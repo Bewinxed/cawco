@@ -17,7 +17,7 @@
 </script>
 
 <script lang="ts">
-  import { Drawer as DrawerPrimitive } from "vaul-svelte";
+  import { Dialog as DrawerPrimitive } from "bits-ui";
   import { cn } from "#lib/utils.js";
 
   let {

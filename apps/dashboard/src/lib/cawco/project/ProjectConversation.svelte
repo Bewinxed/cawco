@@ -86,7 +86,6 @@
     Tabs,
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
-  import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import {
     IconChevronLeft,
@@ -659,11 +658,7 @@
           <div class="contents" data-slot="tools">{@render switcher()}</div>
         {/if}
         {#if sheet}
-          <Drawer.Close>
-            {#snippet child({ props })}
-              <LayerClose {props} />
-            {/snippet}
-          </Drawer.Close>
+          <Drawer.Close />
         {:else}
           <!-- Docked beside the board: its own Close, as the sheet's, the
                focus back on his seat without the ring (CawFloat's Escape). -->

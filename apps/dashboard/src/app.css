@@ -3,7 +3,7 @@
    in theme, element defaults in base, the libraries' own stylesheets in
    `vendor` under the house's components (Svelte Flow's and Milkdown
    Crepe's by lib/vendor-css, loaded with what draws them; the sheets
-   svelte-sonner, vaul-svelte and Event Calendar load from their own
+   svelte-sonner and Event Calendar load from their own
    components by vite.config.ts's vendorComponentSheets), kit recipes
    in components, single-purpose classes in utilities (with what has to
    outrank the typography plugin, which writes there too), and in `overrides`
@@ -92,37 +92,6 @@
   [data-flip-anchor][data-state="closing"] {
     pointer-events: none;
   }
-  /* vaul's own slide out (slideToBottom and its siblings) sets no fill
-     mode, and bits-ui unmounts the sheet a frame after it finishes: that
-     frame would paint the sheet back fully open. It holds the last frame. */
-  [data-vaul-drawer][data-state="closed"] {
-    animation-fill-mode: forwards;
-  }
-  /* A bottom sheet with stops rises by a transition to its stop, from where
-     it was last styled, not by an animation. While its entrance waits
-     (DrawerFrame, motion/motion-wait) it stands at vaul's own start, below
-     the screen, whatever is written on it meanwhile: the side sheet mounts
-     shut at no transform and is placed at its stop in the open's own task
-     (SideSheet `placeAtSnap`), so its rise had no start and it appeared at
-     rest, in every engine. Let go, it transitions from there to its stop.
-     `!`: vaul writes both inline. With less motion it fades in place. */
-  @variant motion-safe {
-    [data-vaul-drawer][data-vaul-snap-points="true"][data-vaul-drawer-direction="bottom"][data-motion-waits] {
-      transform: translate3d(0, var(--initial-transform, 100%), 0) !important;
-      transition: none !important;
-    }
-  }
-  /* The New Session sheet leaves on the house's exit (The Fast Exit Rule)
-     rather than vaul's half second. Here, on its closed state, and never in
-     its `style`: a style attribute that changes as it closes is written
-     whole, which wiped the transform vaul writes on the sheet while a finger
-     drags it, so a sheet swiped down jumped back up before it slid out
-     (spawn/NewSessionDialog, probe parked-start). */
-  [data-vaul-drawer][data-ns-dialog][data-state="closed"] {
-    animation-duration: var(--duration-base);
-    animation-timing-function: var(--ease-out);
-  }
-
   /* A kit bottom sheet rests on the window's foot and is no taller than the
      window (`100dvh`), with no script in its place or size: where the
      viewport takes `interactive-widget=resizes-content` (app.html) a
@@ -137,7 +106,7 @@
      names its own cap in --drawer-max-height. Only a sheet the kit places
      takes this (data-placed); one that fills a host of its own (the preview
      on the composer, `hosted`) is left where its host puts it. */
-  [data-slot="drawer-content"][data-placed][data-vaul-drawer-direction="bottom"] {
+  [data-slot="drawer-content"][data-placed][data-side="bottom"] {
     top: 0;
     bottom: 0;
     height: fit-content;
@@ -353,13 +322,12 @@
      finger's element up to the nearest scroller, so a scrolling list in the
      sheet would otherwise claim the drag that dismisses it
      (motion/drag.svelte.ts). The sheet's children are its caller's. */
-  [data-slot="sheet-content"][data-side="left"] *,
-  [data-slot="sheet-content"][data-side="right"] * {
+  :is([data-slot="sheet-content"], [data-slot="drawer-content"]):is(
+      [data-side="left"],
+      [data-side="right"]
+    )
+    * {
     touch-action: pan-y;
-  }
-  [data-slot="sheet-content"][data-side="top"] *,
-  [data-slot="sheet-content"][data-side="bottom"] * {
-    touch-action: pan-x;
   }
 
   /* A provider's mark takes its ink as `color` (WebKit resolves
@@ -586,36 +554,6 @@
       min-width: var(--spacing-control-lg);
       min-height: var(--spacing-control-lg);
     }
-  }
-}
-
-/* The preview's phone sheet's grabber (SideSheet's `data-preview-grab`
-   handle) and a thread's sheet's (ThreadSheet's `data-thread-grab`),
-   DESIGN.md's 100×6, and their hit areas. Each sheet is the kit's hosted
-   DrawerContent. vaul-svelte's own handle rules stand in the
-   `vendor` layer (vite.config.ts, vendorComponentSheets), so these win by
-   layer. */
-@layer components {
-  :is(
-    [data-preview-sheet] [data-preview-grab],
-    [data-slot="thread-sheet"] [data-thread-grab]
-  )[data-vaul-handle] {
-    touch-action: none;
-    position: absolute;
-    /* Over the content the sheet holds from its top (SideSurface). */
-    z-index: 3;
-    top: var(--spacing-inside);
-    left: calc(50% - calc(var(--spacing) * 25) / 2);
-    width: calc(var(--spacing) * 25);
-    height: calc(var(--spacing) * 1.5);
-    border-radius: var(--radius-pill);
-    background: var(--color-ui-2);
-    margin: 0;
-    opacity: 1;
-  }
-  :is([data-preview-sheet], [data-slot="thread-sheet"])
-    [data-vaul-handle-hitarea] {
-    height: var(--spacing-control-lg);
   }
 }
 

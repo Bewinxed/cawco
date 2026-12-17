@@ -379,7 +379,6 @@
 @custom-variant variant-home (&[data-variant="home"]);
 @custom-variant variant-list (&[data-variant="list"]);
 @custom-variant variant-static (&[data-variant="static"]);
-@custom-variant vaul-drawer-direction-bottom (&[data-vaul-drawer-direction="bottom"]);
 @custom-variant view-board (&[data-view="board"]);
 @custom-variant view-canvas (&[data-view="canvas"]);
 @custom-variant view-decisions-page (&[data-view="decisions-page"]);

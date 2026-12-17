@@ -6,6 +6,8 @@
  * taken from where it is drawn.
  * Read off the page itself, with nothing laid over it, so a tap or a scroll
  * that starts at the edge is the page's. A mouse is no finger, and goes by.
+ * The sheet readies what it holds as the finger lands (`warm`), so the pull
+ * draws it under the finger from its first frame.
  *
  * A touch on the composer's dock, or beside the composer in the few pixels
  * between it and the edge, is the composer's: its send, its chips row and its
@@ -43,20 +45,30 @@ const onFloat = (sheet: HTMLElement | null, touch: Touch): boolean => {
 export function edgePull({
   open,
   sheet,
+  warm,
 }: {
   open: () => void;
   sheet: () => HTMLElement | null;
+  /** A finger landed where it may pull the sheet, or was not pulling it (motion/drag `drawIn`). */
+  warm?: (on: boolean) => void;
 }): Attachment<HTMLElement> {
   return (node) => {
-    const drawn = drawIn({ edge: "left", open, surface: sheet });
+    const drawn = drawIn({ open, surface: sheet, warm });
     return sideDrag(
       node,
       {
-        land: (touch) =>
-          touch.clientX - node.getBoundingClientRect().left < REACH &&
-          drawn.away() &&
-          !onFloat(sheet(), touch) &&
-          !onComposer(node, touch),
+        land(touch) {
+          const pulls =
+            touch.clientX - node.getBoundingClientRect().left < REACH &&
+            drawn.away() &&
+            !onFloat(sheet(), touch) &&
+            !onComposer(node, touch);
+          if (pulls) {
+            drawn.land();
+          }
+          return pulls;
+        },
+        leave: drawn.leave,
         takes: (inward) => inward > 0,
         take: drawn.take,
         move: drawn.move,

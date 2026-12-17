@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Drawer as DrawerPrimitive } from "vaul-svelte";
+  import { Dialog as DrawerPrimitive } from "bits-ui";
   import {
     type PopoverTriggerLooks,
     popoverTriggerVariants,

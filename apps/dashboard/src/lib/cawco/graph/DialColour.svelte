@@ -121,7 +121,7 @@
     aria-expanded={open}
     aria-label={words.pick(label)}
     class={popoverTriggerVariants({ look: "swatch" })}
-    data-vaul-no-drag
+    data-own-drag
     onclick={() => {
       open = !open;
       onOpenChange?.(open);

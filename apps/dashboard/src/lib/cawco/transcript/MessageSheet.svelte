@@ -32,12 +32,10 @@
   /**
    * The sheet is built the first time it opens, and kept from then on so it
    * can leave as it leaves. A message row on a touch screen is built with
-   * its handle, and a whole drawer under every handle (vaul's Root, its
+   * its handle, and a whole drawer under every handle (its Root, its
    * trigger, its content's portal and their effects) came with each row a
-   * transcript mounted: a hidden pane's rows read the window's size for
-   * the snap points vaul keeps (`useSnapPoints`), each read laying the page
-   * out while those rows were still being written, 22-30ms of a 121-151ms
-   * task at 4x CPU (sidebar-lab settle, a hidden pane's build). Until then
+   * transcript mounted, 22-30ms of a 121-151ms task at 4x CPU when it read
+   * the window's size (sidebar-lab settle, a hidden pane's build). Until then
    * the handle stands alone, with the attributes the closed trigger gives
    * it; a press opens the sheet, which the kit's Root opens as it opens
    * from a click whenever it mounts open (root-open). The open moves the

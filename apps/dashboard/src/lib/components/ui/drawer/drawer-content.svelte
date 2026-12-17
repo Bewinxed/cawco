@@ -5,39 +5,33 @@
   /** Its callers' looks, each as they drew it. */
   const drawerContentVariants = tv({
     variants: {
-      /** Its foot: none at all, a bottom sheet's safe-area foot included (its
+      /** Its foot: none at all (its grabber keeps the kit's room under the
+          surface's edge, `pt-items` in from the box), a bottom sheet's safe-area foot included (its
           content keeps the safe area clear itself), its sides by the safe
           area alone; or its foot by the safe area alone, on a bottom sheet
           only. */
       pad: {
-        none: "p-0 px-safe vaul-drawer-direction-bottom:pb-0",
-        "sheet-safe-bottom": "vaul-drawer-direction-bottom:pb-safe-bottom",
+        none: "p-0 pt-items px-safe side-bottom:pb-0",
+        "sheet-safe-bottom": "side-bottom:pb-safe-bottom",
       },
       /** A sheet in a column that may shrink below its content; or a bottom
           sheet that stands at its cap from the first frame (its own
           --drawer-max-height, else the recipe's 85vh), whatever it holds, so
-          vaul's stops, shares of the screen's height, each hold one height
-          (Files, Caw's sheet, the peek on a touch screen); or one capped at
+          it never grows under what it holds (Caw's sheet, the peek on a
+          touch screen); or one capped at
           the window (`100dvh`) less the room under the screen's top
           (`visible`: New Session, Caw's preview). The placed sheet's
           max-height keeps it inside the window (app.css). */
       height: {
         shrink: "min-h-0",
-        cap: "vaul-drawer-direction-bottom:h-drawer-max-height [--drawer-max-height:85vh]",
-        visible:
-          "vaul-drawer-direction-bottom:h-drawer-max-height drawer-visible-cap",
+        cap: "side-bottom:h-drawer-max-height [--drawer-max-height:85vh]",
+        visible: "side-bottom:h-drawer-max-height drawer-visible-cap",
       },
       /** A side sheet as wide as the room the page gives it (the peek's,
           `peek-sheet-w`, the Shell's trailing pad while it stands open). */
       width: {
-        peek: "data-[vaul-drawer-direction=right]:w-peek-sheet-w",
+        peek: "side-right:w-peek-sheet-w",
       },
-      /** The new-session card: the dialog's theme, no outline,
-          and under reduced motion none of vaul's settling transform (its
-          fade is the base's). `!`: vaul writes that transition inline
-          (use-drawer-root.svelte.js), which only an important
-          declaration outranks;
-          https://tailwindcss.com/docs/styling-with-utility-classes#using-the-important-modifier */
       /** A sheet kept mounted while closed (`forceMount`, the preview's
           sheet of a tab off screen): closed, it is never drawn, from the
           moment it closes. */
@@ -45,7 +39,8 @@
         unseen: "data-closed:invisible",
       },
       look: {
-        "new-session": "ns-theme outline-off motion-reduce:transition-none!",
+        /** The new-session card: the dialog's theme, no outline. */
+        "new-session": "ns-theme outline-off",
       },
     },
   });
@@ -66,27 +61,39 @@
 </script>
 
 <script lang="ts">
+  import { Dialog as DrawerPrimitive } from "bits-ui";
   import type { Snippet } from "svelte";
-  import { Drawer as DrawerPrimitive } from "vaul-svelte";
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import { frameSize } from "#lib/platform/frame-observer.js";
+  import type { Edge, Stops } from "#lib/platform/motion/drag.svelte.js";
   import { mirror } from "#lib/platform/page-marks.js";
   import type { WithoutChildrenOrChild } from "#lib/utils.js";
   import { cn } from "#lib/utils.js";
-  import DrawerFrame from "./drawer-frame.svelte";
-  import DrawerOverlay from "./drawer-overlay.svelte";
-  import { holdStyle } from "./hold-style.js";
+  import { presence } from "../root-presence.svelte.js";
+  import SheetFrame from "../sheet/sheet-frame.svelte";
+  import SheetOverlay from "../sheet/sheet-overlay.svelte";
   import { sheetHeadVariants } from "./sheet-head.js";
 
   let {
     ref = $bindable(null),
     class: className,
     style,
+    side = "bottom",
+    container,
     hosted = false,
     contained = false,
     modal = true,
+    handle,
+    stops,
+    stands,
+    ondrawn,
+    onstood,
+    onOpenAutoFocus,
+    onInteractOutside,
+    onFocusOutside,
+    forceMount = false,
     pad,
     height,
     width,
@@ -98,6 +105,7 @@
     actions,
     restoreScrollDelay = 0,
     grabber,
+    fixed = false,
     children,
     /* Off, as the sheet, the dialog and the popover have it (popover-content
        says why): while a drawer is mounted, bits-ui's text-selection lock
@@ -108,11 +116,7 @@
     preventOverflowTextSelection = false,
     /* Off, as the sheet has it (sheet-content says why): the root never
        scrolls, so there is no page scroll to lock under a drawer, and its
-       scrim takes every press below it. bits-ui's lock read the page's
-       computed style as the drawer mounted and wrote `overflow` and
-       `pointer-events` on <body>, restyling the whole page at each open and
-       close. vaul-svelte took the prop away and forced the lock back on
-       (patches/vaul-svelte@1.0.0-next.7.patch gives it back). */
+       scrim takes every press below it. */
     preventScroll = false,
     ...restProps
   }: WithoutChildrenOrChild<DrawerPrimitive.ContentProps> &
@@ -141,21 +145,32 @@
        * The sheet fills a host of its own (the preview standing on the
        * composer): the host places it, and the kit leaves its place alone.
        * It fills the host whole and draws no surface or grabber of its own
-       * (the host draws both). Closed, it slides down on vaul's curve; a
-       * holder that keeps it mounted while closed hides it (`closed`).
+       * (the host draws both). A holder that keeps it mounted while closed
+       * (`forceMount`) hides it (`closed`).
        */
       hosted?: boolean;
       /**
-       * The sheet stands in a surface of its own, drawn in place there, its
-       * root's `container` the box it stands in: it fills
-       * that box, so vaul's stops, measured on the container, are heights
-       * over the surface's foot wherever the surface stands (a panel's well
-       * on a desk, a phone's sheet at any of its stops). The kit does not
+       * The sheet stands in a surface of its own, drawn in place there,
+       * `container` the box it stands in, which it fills. The kit does not
        * place it on the window's foot, and it keeps no safe area
        * clear: the surface's edges are not the screen's.
        */
       contained?: boolean;
-      /** As its root's `modal`: false, the page under it stays live, to a screen reader too. */
+      /** The edge it comes in from and leaves by. */
+      side?: Edge;
+      /** The box it renders in (`hosted`, `contained`); where it opens without one. */
+      container?: HTMLElement;
+      /** The part a drag starts on, a selector; the whole sheet without one (motion/drag). */
+      handle?: string;
+      /** The heights it may rest at (motion/drag `Stops`). */
+      stops?: Stops;
+      /** Whether this opening stands it at its rest at once: something else brings it in. */
+      stands?: () => boolean;
+      /** Drawn `at` px toward its edge, in every frame it moves. */
+      ondrawn?: (at: number) => void;
+      /** It stands open: slid in, or let go there by a hand. */
+      onstood?: () => void;
+      /** False, the page under it stays live, to a screen reader too: no scrim, and a press on the page lands there while the sheet waits. */
       modal?: boolean;
       /**
        * The grabber is a control: a press steps the sheet to its next stop
@@ -164,32 +179,12 @@
        * drag still moves the sheet.
        */
       grabber?: { label: string; onpress: () => void };
+      /** A sheet no hand moves or puts away draws no grabber. */
+      fixed?: boolean;
       children?: Snippet;
     } = $props();
 
-  /**
-   * A sheet whose root is `modal={false}` is not modal to a screen reader
-   * either: its content says `aria-modal="false"`, held there through every
-   * redraw. vaul-svelte (1.0.0-next.7) does not forward `modal` to bits-ui's
-   * Dialog.Root, and bits-ui (2.20.3) writes `aria-modal="true"` on every
-   * dialog's content: the gap React vaul closed in emilkowalski/vaul#580,
-   * unreleased per #647. Delete this once vaul-svelte forwards `modal`.
-   */
-  $effect(() => {
-    const node = ref;
-    if (modal || !node) {
-      return;
-    }
-    const hold = () => {
-      if (node.getAttribute("aria-modal") !== "false") {
-        node.setAttribute("aria-modal", "false");
-      }
-    };
-    hold();
-    const watch = new MutationObserver(hold);
-    watch.observe(node, { attributeFilter: ["aria-modal"] });
-    return () => watch.disconnect();
-  });
+  const root = presence();
 
   /**
    * What the sheet is, said for the page around it (page-marks): a bottom
@@ -205,10 +200,9 @@
       node,
       "root",
       "data-kit-sheet",
-      ["data-placed", "data-vaul-drawer-direction"],
+      ["data-placed", "data-side"],
       (sheet) =>
-        sheet.hasAttribute("data-placed") &&
-        sheet.dataset.vaulDrawerDirection === "bottom"
+        sheet.hasAttribute("data-placed") && sheet.dataset.side === "bottom"
           ? ["bottom"]
           : []
     );
@@ -216,7 +210,7 @@
 
   const head = sheetHeadVariants();
 
-  /** Its scrim, drawn under it, whose fade waits with its slide (DrawerFrame). */
+  /** Its scrim, drawn under it, as clear as the sheet is off the screen (SheetFrame). */
   let scrim = $state<HTMLElement | null>(null);
 
   /**
@@ -247,15 +241,6 @@
   const floats = $derived(!(hosted || ownHead));
   /** The stack's height where it is not the rest room, px; null where it is. */
   let room = $state<number | null>(null);
-  $effect(() => {
-    const node = ref;
-    if (!(node && floats)) {
-      return;
-    }
-    return holdStyle(node, {
-      "--sheet-room": room === null ? null : `${room}px`,
-    });
-  });
   /** The rest room as the sheet resolves it, px: read in a frame's delivery, on the style that frame is drawn with. */
   const restRoom = (): number =>
     ref
@@ -264,40 +249,23 @@
         ) || 0
       : 0;
 
-  /**
-   * vaul's press handlers, never handed a press in a field: vaul takes
-   * pointer capture on every press in the sheet, which leaves a text field
-   * without iOS's hold-to-select and Paste callout. The press itself goes on
-   * through the page to the document, where bits-ui hears a press outside
-   * an open layer and shuts it (a tap in the prompt shuts the chip's
-   * layer). Stopped before vaul, at the field, it never reached the
-   * document: the layer stayed open over the prompt.
-   */
-  const fieldsFree = (props: Record<string, unknown>) => {
-    const press = props.onpointerdown;
-    return {
-      ...props,
-      onpointerdown: (event: PointerEvent) => {
-        if (
-          event.target instanceof Element &&
-          event.target.closest("input, textarea, select, [contenteditable]")
-        ) {
-          return;
-        }
-        if (typeof press === "function") {
-          press(event);
-        }
-      },
-    };
+  /** A sheet that holds nothing is shut by no press and no focus outside it. */
+  const keepOpen = (event: Event) => {
+    if (!modal) {
+      event.preventDefault();
+    }
   };
 </script>
 
 <!-- It renders where it opens, its scrim and its sheet in the top layer
      (ui/top-layer), unless a frame holds it; a hosted sheet renders in its
-     host (its root's `container`), which stands where it opens. -->
-<DrawerPrimitive.Portal disabled={!hosted}>
-  <DrawerOverlay bind:ref={scrim} />
-  <!-- The surface is drawn on ::before, inset from the sheet's box: a float
+     host (`container`), which stands where it opens. -->
+{#if root.present || forceMount}
+  <DrawerPrimitive.Portal disabled={!hosted} to={container}>
+    {#if modal}
+      <SheetOverlay bind:ref={scrim} />
+    {/if}
+    <!-- The surface is drawn on ::before, inset from the sheet's box: a float
        on the ladder (theme.css `surface`) at its level's ground, ringed and
        shadowed as a float (pin 114: on the page's own ground it read as no
        layer at all), two steps above the surface it opens in, and what
@@ -306,75 +274,91 @@
        screen's edges but along its top.
        Its foot and the sides it reaches keep the safe area clear, the same
        for every sheet (`pb-safe-*`, `safe-sides`), its head by the same
-       insets; the surface under them runs to the screen's edge. Under
-       reduced motion it fades in and out over --duration-fast instead of
-       sliding (DESIGN.md, Sheet: "with reduced motion it fades over
-       120ms"); vaul's slide stands in the `vendor` layer under it
-       (vite.config.ts, vendorComponentSheets). -->
-  <DrawerPrimitive.Content
-    class={cn(
-      "safe-sides data-[vaul-drawer-direction=left]:[--safe-right:0px] data-[vaul-drawer-direction=right]:[--safe-left:0px] steps-float steps-in-page motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex flex-col bg-transparent p-inset px-safe-inset text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-drawer-top-room data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-safe-inset data-[vaul-drawer-direction=left]:pb-safe-inset data-[vaul-drawer-direction=right]:pb-safe-inset data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
-      /* Its entrance or exit waits until a frame has drawn its start
-         (DrawerFrame `data-motion-waits`). `!`: the reduced-motion fade's
-         `animation` shorthand sets the play state back to running. */
-      "data-motion-waits:[animation-play-state:paused]!",
-      drawerContentVariants({ pad, height, width, closed, look }),
-      /* Its edges are its host's, not the screen's. */
-      (hosted || contained) && "[--safe-left:0px] [--safe-right:0px]",
-      hosted &&
-        "absolute inset-0 z-1 m-0 h-full max-h-none w-full p-0 outline-off before:hidden data-[vaul-drawer-direction=bottom]:pb-0",
-      contained &&
-        "absolute inset-x-0 top-0 h-full max-h-none data-[vaul-drawer-direction=bottom]:pb-0",
-      /* Floating its head, the content starts at the surface's top inset so
+       insets; the surface under them runs to the screen's edge. It slides
+       as the kit's sheet does (SheetFrame); under reduced motion it fades in
+       and out over --duration-fast instead (DESIGN.md, Sheet: "with reduced
+       motion it fades over 120ms"). -->
+    <DrawerPrimitive.Content
+      class={cn(
+        "safe-sides side-left:[--safe-right:0px] side-right:[--safe-left:0px] steps-float steps-in-page will-change-transform motion-reduce:state-closed:animate-fade-out motion-reduce:state-closed:anim-dur-fast motion-reduce:state-open:not-data-stood:not-data-in-hand:animate-fade-in motion-reduce:state-open:not-data-stood:not-data-in-hand:anim-dur-fast group/drawer-content fixed z-(--layer-float) flex flex-col bg-transparent p-inset px-safe-inset text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface side-bottom:inset-x-0 side-top:inset-x-0 side-left:inset-y-0 side-right:inset-y-0 side-top:top-0 side-right:right-0 side-left:left-0 side-top:mb-drawer-top-room side-top:max-h-[80vh] side-left:w-3/4 side-right:w-3/4 side-left:phone:max-w-96 side-right:phone:max-w-96 side-bottom:pb-safe-inset side-left:pb-safe-inset side-right:pb-safe-inset side-bottom:before:inset-x-0 side-bottom:before:bottom-0 side-bottom:before:rounded-b-none",
+        drawerContentVariants({ pad, height, width, closed, look }),
+        /* Its edges are its host's, not the screen's. */
+        (hosted || contained) && "[--safe-left:0px] [--safe-right:0px]",
+        hosted &&
+          "absolute inset-0 z-1 m-0 h-full max-h-none w-full p-0 outline-off before:hidden side-bottom:pb-0",
+        contained &&
+          "absolute inset-x-0 top-0 h-full max-h-none side-bottom:pb-0",
+        /* Floating its head, the content starts at the surface's top inset so
          what scrolls runs beneath the head on the 4px grid. */
-      floats &&
-        "head-fade-scope pt-items [--sheet-room:var(--sheet-room-rest)]",
-      floats &&
-        !grabber &&
-        "[--sheet-room-rest:var(--spacing-sheet-head-room-side)] data-[vaul-drawer-direction=bottom]:[--sheet-room-rest:var(--spacing-sheet-head-room)]",
-      className
-    )}
-    data-placed={hosted || contained ? undefined : ""}
-    data-safe-bottom
-    data-slot="drawer-content"
-    {preventOverflowTextSelection}
-    {preventScroll}
-    {restoreScrollDelay}
-    {style}
-    bind:ref
-    {...restProps}
-  >
-    {#snippet child({ props, open })}
-      <DrawerFrame {hosted} {open} props={fieldsFree(props)} {scrim}>
-        {@render body()}
-      </DrawerFrame>
-    {/snippet}
-  </DrawerPrimitive.Content>
-</DrawerPrimitive.Portal>
+        floats &&
+          "head-fade-scope pt-items [--sheet-room:var(--sheet-room-rest)]",
+        floats &&
+          !grabber &&
+          "[--sheet-room-rest:var(--spacing-sheet-head-room-side)] side-bottom:[--sheet-room-rest:var(--spacing-sheet-head-room)]",
+        className
+      )}
+      data-placed={hosted || contained ? undefined : ""}
+      data-safe-bottom
+      data-slot="drawer-content"
+      {forceMount}
+      interactOutsideBehavior={modal ? "close" : "ignore"}
+      onFocusOutside={(event) => {
+        onFocusOutside?.(event);
+        keepOpen(event);
+      }}
+      onInteractOutside={(event) => {
+        onInteractOutside?.(event);
+        keepOpen(event);
+      }}
+      onOpenAutoFocus={(event) => {
+        // The sheet takes no focus of its own: its first control's ring, or a
+        // field's keyboard, is its caller's to ask for.
+        onOpenAutoFocus?.(event);
+        event.preventDefault();
+      }}
+      {preventOverflowTextSelection}
+      {preventScroll}
+      {restoreScrollDelay}
+      {style}
+      bind:ref
+      {...restProps}
+    >
+      {#snippet child({ props, open })}
+        <SheetFrame
+          {handle}
+          {hosted}
+          {ondrawn}
+          {onstood}
+          {open}
+          props={{ ...props, "aria-modal": modal ? "true" : "false" }}
+          room={room ?? undefined}
+          {scrim}
+          {side}
+          {stands}
+          {stops}
+        >
+          {@render body()}
+        </SheetFrame>
+      {/snippet}
+    </DrawerPrimitive.Content>
+  </DrawerPrimitive.Portal>
+{/if}
 
 {#snippet grabbed()}
   {#if grabber}
     <!-- The grabber's own box is the press: its pill drawn inside it, the
-         area round it the touch rule's. A finger's or a mouse's press on it
-         is also vaul's release of the sheet: its pointerup sets
-         `isReleasing` until the next tick (use-drawer-root.svelte.js:367),
-         and a stop asked for inside that window is dropped
-         (use-snap-points.svelte.js:115, `if (!activeSnapPoint.current ||
-         releasing) return;`), so the sheet lagged a stop behind every tap.
-         The step is taken a task later, once the release has settled, as
-         vaul's own Handle takes its cycle (use-drawer-handle.svelte.js,
-         `handleStartCycle`). Under a finger it stands `groups` clear of
+         area round it the touch rule's; a drag from it ends in no press
+         (motion/drag). Under a finger it stands `groups` clear of
          the head row under it, so that row's 28px controls (the design
          graph's faces) reach their 44px at the midpoint between them: a
          `inside` there stopped them at 39.5px (graph-stage r524). -->
     <button
       type="button"
       aria-label={grabber.label}
+      data-sheet-grip
       data-slot="drawer-grabber"
-      class="hitbox pointer-coarse:hitbox:touch-area mx-auto mt-items mb-inside coarse:mb-groups hidden h-4 w-25 shrink-0 place-items-center rounded-pill group-data-[vaul-drawer-direction=bottom]/drawer-content:grid"
-      onclick={() => {
-        setTimeout(grabber.onpress);
-      }}
+      class="touch-none hitbox pointer-coarse:hitbox:touch-area mx-auto mt-items mb-inside coarse:mb-groups hidden h-4 w-25 shrink-0 place-items-center rounded-pill group-data-[side=bottom]/drawer-content:grid"
+      onclick={grabber.onpress}
     >
       <span aria-hidden="true" class={cn(grabberVariants(), "my-0")}></span>
     </button>
@@ -383,7 +367,7 @@
       data-slot="drawer-grabber"
       class={cn(
         grabberVariants(),
-        "hidden group-data-[vaul-drawer-direction=bottom]/drawer-content:block"
+        "hidden group-data-[side=bottom]/drawer-content:block"
       )}
     ></div>
   {/if}
@@ -403,7 +387,7 @@
          overhangs. -->
     <div
       aria-hidden="true"
-      class="pointer-events-none absolute inset-x-2 top-2 z-1 h-drawer-fade-band overflow-clip rounded-t-lg group-data-[vaul-drawer-direction=bottom]/drawer-content:inset-x-0"
+      class="pointer-events-none absolute inset-x-2 top-2 z-1 h-drawer-fade-band overflow-clip rounded-t-lg group-data-[side=bottom]/drawer-content:inset-x-0"
       data-slot="drawer-head-fade"
     >
       <HeadFade
@@ -419,7 +403,8 @@
          bottom sheet's grabber keeps that `items` above itself as its own
          margin (grabberVariants), as the dialog's sheet's grabber does. -->
     <div
-      class="absolute inset-x-0 top-2 z-2 flex flex-col px-safe-inset pt-items group-data-[vaul-drawer-direction=bottom]/drawer-content:pt-0"
+      class="touch-pan-x absolute inset-x-0 top-2 z-2 flex flex-col px-safe-inset pt-items group-data-[side=bottom]/drawer-content:pt-0"
+      data-sheet-grip
       data-slot="drawer-head"
       {@attach frameSize(
         (node: HTMLElement) => ({
@@ -454,7 +439,7 @@
       </div>
     </div>
   {:else}
-    {#if !hosted}
+    {#if !(hosted || fixed)}
       {@render grabbed()}
     {/if}
     <DrawerPrimitive.Title class="sr-only" data-slot="drawer-title"

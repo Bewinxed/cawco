@@ -203,15 +203,6 @@
 :where(
   .data-\[direction\=vertical\]\:before\:w-full[data-direction="vertical"]
 )::before,
-:where(
-  .data-\[vaul-drawer-direction\=bottom\]\:before\:bottom-0[data-vaul-drawer-direction="bottom"]
-)::before,
-:where(
-  .data-\[vaul-drawer-direction\=bottom\]\:before\:inset-x-0[data-vaul-drawer-direction="bottom"]
-)::before,
-:where(
-  .data-\[vaul-drawer-direction\=bottom\]\:before\:rounded-b-none[data-vaul-drawer-direction="bottom"]
-)::before,
 :where(.data-band\:before\:opacity-100[data-band])::before,
 :where(.data-drop-before\:before\:-start-1[data-drop-before])::before,
 :where(.data-drop-before\:before\:absolute[data-drop-before])::before,
@@ -325,6 +316,9 @@
 )::before,
 :where(.reduced-transparency\:before\:backdrop-filter-none)::before,
 :where(.reduced-transparency\:before\:edge-ink-tx-2)::before,
+:where(.side-bottom\:before\:bottom-0[data-side="bottom"])::before,
+:where(.side-bottom\:before\:inset-x-0[data-side="bottom"])::before,
+:where(.side-bottom\:before\:rounded-b-none[data-side="bottom"])::before,
 :where(.svelte-flow__pane)::before,
 :where([data-guides] [data-slot="alert"])::before,
 :where([data-guides] [data-slot="row-list"])::before,
@@ -453,7 +447,6 @@
 :where([data-guides] [data-sonner-toast] > [data-icon])::after,
 :where([data-slot="peer-label"] [data-slot="collapsible-trigger"])::after,
 :where([data-sonner-toast][data-expanded="true"])::after,
-:where([data-vaul-drawer]:not([data-vaul-custom-container="true"]))::after,
 :where(li.ProseMirror-selectednode)::after {
   box-sizing: border-box; /* 1 */
   margin: 0; /* 2 */

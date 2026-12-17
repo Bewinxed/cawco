@@ -7,7 +7,6 @@
 /** The libraries whose Svelte components carry a `<style>` of their own. */
 export const VENDOR_COMPONENT_SHEETS = [
   "svelte-sonner",
-  "vaul-svelte",
   "bits-ui",
   "@xyflow/svelte",
 ];

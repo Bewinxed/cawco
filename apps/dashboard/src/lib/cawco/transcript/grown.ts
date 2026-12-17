@@ -70,7 +70,6 @@ import {
 import { FRAME } from "#lib/platform/motion/edge-cut.js";
 import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
 import { castFilter } from "#lib/platform/motion/ladder-cast.js";
-import { type Sample, sampleAt, spring } from "#lib/platform/motion/spring.js";
 
 /** How far the shoulders curve in for each row of height, as a share of the width. */
 const TAPER = 0.022;
@@ -154,11 +153,10 @@ interface Morph {
 /**
  * A shape a hand holds lowered: how far below where it stands its top is
  * drawn (above, less than 0), how much taller than it stands it is laid out
- * (the room a pull up draws it in), and the spring that moves it, let go.
+ * (the room a pull up draws it in).
  */
 interface Sunk {
   at: number;
-  run: { path: Sample[]; runs: Animation[]; target: number } | null;
   slack: number;
 }
 
@@ -451,7 +449,7 @@ export class GrownShape {
 
   /** How far above the pill it reaches, grown. */
   get ext(): number {
-    return this.#now().ext - this.#sunkAt();
+    return this.#now().ext - (this.#sunk?.at ?? 0);
   }
 
   set ext(ext: number) {
@@ -658,20 +656,6 @@ export class GrownShape {
     this.#liftFoot();
   }
 
-  /** How far below where it stands its top is drawn now, its spring read off its clock. */
-  #sunkAt(): number {
-    const sunk = this.#sunk;
-    if (!sunk?.run) {
-      return sunk?.at ?? 0;
-    }
-    const { path, runs, target } = sunk.run;
-    const played = runs[0]?.currentTime;
-    // One already put down by whoever played it has no clock: it had landed.
-    return typeof played === "number"
-      ? target + sampleAt(path, played / 1000).x
-      : target;
-  }
-
   /** A hand holds it: its top drawn `at` px below where it stands, from wherever it was growing or gliding. For a shape with straight sides. */
   sink(at: number): void {
     if (!this.#sunk) {
@@ -680,27 +664,12 @@ export class GrownShape {
       // Part-grown, it is held at the height it had reached.
       const ext = this.#outline(this.#pose).up;
       this.#pose = { ...this.#pose, open: 1, ext };
-      this.#sunk = { at, run: null, slack: ext };
+      this.#sunk = { at, slack: ext };
       this.paint();
       return;
     }
-    this.#stopSink(at);
+    this.#sunk.at = at;
     this.#drawSunk();
-  }
-
-  /** The hand let go: its top goes along `path`, the spring to `target` below where it stands. Its animations. */
-  sinkAlong(path: Sample[], target: number): Animation[] {
-    const sunk = this.#sunk;
-    if (!sunk) {
-      return [];
-    }
-    const moves = this.#sunkMoves(sunk);
-    const runs = spring(
-      path,
-      moves.map(({ el, frame }) => ({ el, frame: (x) => frame(x + target) }))
-    );
-    sunk.run = { path, runs, target };
-    return runs;
   }
 
   /** The hand is done with it: it stands, still, where the hand left its top. */
@@ -711,18 +680,6 @@ export class GrownShape {
 
   get sunk(): boolean {
     return this.#sunk !== null;
-  }
-
-  /** Its spring put down, its top `at` px below where it stands. */
-  #stopSink(at: number): void {
-    const sunk = this.#sunk;
-    if (sunk) {
-      for (const run of sunk.run?.runs ?? []) {
-        run.cancel();
-      }
-      sunk.run = null;
-      sunk.at = at;
-    }
   }
 
   /**
@@ -774,9 +731,7 @@ export class GrownShape {
     if (!this.#sunk) {
       return;
     }
-    const at = this.#sunkAt();
-    this.#stopSink(at);
-    this.#drawSunk();
+    const { at } = this.#sunk;
     this.#sunk = null;
     this.#halo.box.style.transform = "";
     this.#liftFoot();

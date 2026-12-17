@@ -58,9 +58,9 @@
     }
   });
   /**
-   * How long the prompt waits for the sheet to rise, ms: vaul's half second
-   * entrance, held until its start is drawn (DrawerFrame), and as long again for a slow
-   * phone's frames. Our call.
+   * How long the prompt waits for the sheet to rise, ms: its slide
+   * (--duration-slow), and as long again for a slow phone's frames. Our
+   * call.
    */
   const RISE_MS = 1000;
   /**
@@ -80,18 +80,13 @@
     const foot = document.documentElement.clientHeight;
     return { top: foot - box.height + (field.top - box.top), left: field.left };
   };
-  /** vaul's entrance for a bottom sheet (vaul-svelte drawer.svelte). */
-  const ENTRANCE = "slideFromBottom";
   /** The keys held for the prompt while the sheet rises (platform/keys-ahead): its call off. */
   let keys: (() => void) | null = null;
+  /** Says the sheet has risen: it stands (Drawer.Content `onstood`). */
+  let stood: (() => void) | null = null;
   /**
-   * The sheet's entrance (vaul's `slideFromBottom`) run to its end, heard as
-   * its `animationend` reaches the document. It starts a frame or more after
-   * the press focuses (bits-ui's autofocus comes as the content mounts,
-   * before vaul marks it open), so nothing read before then says where the
-   * sheet will stand: looked at, it stood untransformed with no animation
-   * yet, and the prompt took the keys below the screen. With less motion it
-   * fades in place and has risen at once. Given up on after `RISE_MS`.
+   * The sheet's rise run to its end. Given up on after `RISE_MS`. With less
+   * motion it fades in place and has risen at once.
    */
   const risen = (): Promise<unknown> =>
     new Promise((done) => {
@@ -99,24 +94,13 @@
         done(undefined);
         return;
       }
-      // Heard on the document: the sheet's element is not yet bound
-      // (`card`) as the press focuses.
-      const ended = (event: AnimationEvent) => {
-        if (
-          event.animationName === ENTRANCE &&
-          event.target instanceof HTMLElement &&
-          event.target.hasAttribute("data-ns-dialog")
-        ) {
-          finish();
-        }
-      };
-      const finish = () => {
-        clearTimeout(late);
-        document.removeEventListener("animationend", ended);
-        done(undefined);
-      };
-      document.addEventListener("animationend", ended);
       const late = setTimeout(finish, RISE_MS);
+      function finish() {
+        clearTimeout(late);
+        stood = null;
+        done(undefined);
+      }
+      stood = finish;
     });
   $effect(() => {
     if (!open) {
@@ -131,17 +115,7 @@
   }
 </script>
 
-<Drawer
-  noBodyStyles
-  onOpenChange={dismissed}
-  {open}
-  shouldScaleBackground={false}
->
-  <!-- Its exit is the house's (--duration-base on --ease-out), set on its closed
-       state in app.css by `data-ns-dialog`, never through `style`: a changed
-       style attribute is written whole, which wiped the transform vaul writes
-       on the node while a finger drags it, and a sheet swiped down jumped
-       back up before it slid out. -->
+<Drawer onOpenChange={dismissed} {open}>
   <!-- It stands at its cap from its first frame (`height="visible"`), the
        window less the room under the screen's top, so its head and
        prompt stand where they end and a keyboard that resizes the window
@@ -156,6 +130,7 @@
       opener?.focus({ preventScroll: true });
     }}
     onEscapeKeydown={(event) => form?.escapeStep(event)}
+    onstood={() => stood?.()}
     onOpenAutoFocus={(event) => {
       event.preventDefault();
       // From a trigger the prompt takes the keys; without one the sheet

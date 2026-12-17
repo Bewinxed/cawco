@@ -372,7 +372,7 @@
         class="flex flex-none pt-sheet-room pb-items"
         inert={busy}
       >
-        <Button data-vaul-no-drag onclick={back} size="sm" variant="ghost">
+        <Button data-own-drag onclick={back} size="sm" variant="ghost">
           <I.IconChevronLeft />
           <span>{spawnWords.form.back}</span>
         </Button>
@@ -394,7 +394,7 @@
           <MorphText text={draft.title} wrap={move.step} />
         </h2>
       </div>
-      <LayerClose props={{ onclick: onclose, "data-vaul-no-drag": true }} />
+      <LayerClose props={{ onclick: onclose, "data-own-drag": true }} />
     </div>
   {/if}
   <div
@@ -411,7 +411,7 @@
         : sheet && "pt-items",
     ]}
     data-stepped={move.step || undefined}
-    data-vaul-no-drag
+    data-own-drag
     inert={busy}
     onscroll={bodyScroll}
     ontouchmove={bodyMoved}
@@ -682,7 +682,7 @@
     <div
       class="flex-none pt-items"
       data-slot="start-notice"
-      data-vaul-no-drag
+      data-own-drag
       in:unfold|global
       out:unfold
     >
@@ -704,7 +704,7 @@
       </A.Alert>
     </div>
   {/each}
-  <div class="contents" data-vaul-no-drag>
+  <div class="contents" data-own-drag>
     <SessionFooter
       {busy}
       busyLabel={showing?.stage || continuationStageWords.starting}
@@ -726,7 +726,7 @@
   keys?: string
 )}
   <BarGlass form="group">
-    <BarItem data-vaul-no-drag {icon} {keys} {label} {onclick} />
+    <BarItem data-own-drag {icon} {keys} {label} {onclick} />
   </BarGlass>
 {/snippet}
 {#snippet fixed(

@@ -159,12 +159,12 @@
 <!-- The field: its fill to the value, its figure and unit at its end. A
      press anywhere on it is the field's own (`drag`), so the figure
      takes the caret only from a press without a drag. -->
-<!-- `data-vaul-no-drag`: in the phone's drawer a drag across the field is the
+<!-- `data-own-drag`: in the phone's drawer a drag across the field is the
      field's, never the drawer's. -->
 <InputGroup.Root
   {@attach drag}
   data-dial-field
-  data-vaul-no-drag
+  data-own-drag
   data-dragging={dragging || undefined}
   onmousedown={hold}
   {share}
