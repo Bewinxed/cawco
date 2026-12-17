@@ -61,7 +61,12 @@
     >
   {/if}
   {#if actions}
-    <div class="row-inset-end flex flex-none items-center gap-inside">
+    <!-- Its controls stand closer than their tap areas are wide, so each
+         area stops at the middle of the gap between them (design.css
+         `touch-area`): no press on one lands on its neighbour. -->
+    <div
+      class="row-inset-end flex flex-none items-center gap-inside hit-gap-x-inside"
+    >
       {@render actions()}
     </div>
   {/if}

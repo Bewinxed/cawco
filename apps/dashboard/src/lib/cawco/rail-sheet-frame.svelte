@@ -19,6 +19,7 @@
    */
   import * as Sheet from "#lib/components/ui/sheet/index.js";
   import Sidebar from "./Sidebar.svelte";
+  import { openInFront } from "./sidebar-fixture.js";
 
   let {
     height,
@@ -26,6 +27,8 @@
     /** The frame's height, px. */
     height: number;
   } = $props();
+
+  openInFront();
 </script>
 
 <div

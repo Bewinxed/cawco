@@ -18,6 +18,7 @@ import type { PermissionRequestFrame } from "@cawco/core/frames";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { InstanceRow, SessionPulse } from "@cawco/core/protocol";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
+import { afterNavigate, goto } from "$app/navigation";
 import { page } from "$app/state";
 import { areasState } from "./home/areas.svelte";
 import { grouping, runningPath } from "./home/grouping.svelte";
@@ -127,6 +128,8 @@ export const idOf = (n: number) =>
 
 /** The conversation open in front: its row takes the selection. */
 const OPEN_SESSION = idOf(1);
+/** The open conversation's address. */
+const OPEN_HREF = `/session/${OPEN_SESSION}`;
 
 /** What a session is doing, as its rows and frames say it. */
 type Doing =
@@ -396,6 +399,36 @@ const ask = (instanceId: string, now: number): PermissionRequestFrame => ({
 });
 
 let seeded = false;
+/** The page took the open conversation's address as the fleet was seeded. */
+let openShown = false;
+
+/**
+ * Puts the open conversation in front under Kit's own router (a frame on a
+ * page `vite dev` serves), as the app moves between its tabs: a shallow
+ * `goto` to its address, which sets the address shown (`page.shallow.url`),
+ * the one the rail reads (Sidebar `onWorkspace`). Called as a frame starts,
+ * after `seedSidebar`; on the stage, where `page` took the address as the
+ * fleet was seeded, it does nothing. The move waits for the router to have
+ * put the page in front (`afterNavigate`), and then for a microtask: Kit
+ * calls those callbacks just before it marks itself started, and refuses a
+ * move before that (client.js `_hydrate`).
+ */
+export function openInFront(): void {
+  if (openShown) {
+    return;
+  }
+  // Once: the shallow move is a navigation too, and calls this again.
+  let moved = false;
+  afterNavigate(() => {
+    if (moved) {
+      return;
+    }
+    moved = true;
+    queueMicrotask(() => {
+      goto(OPEN_HREF, { shallow: true, replace: true, state: {} });
+    });
+  });
+}
 
 /**
  * Writes the fleet into the stores, once a page: the machines, projects and
@@ -459,13 +492,15 @@ export function seedSidebar(): void {
     takePermissionRequest(ask(idOf(needs.n), now));
   }
 
-  // The open conversation, in front: the rail marks its row.
-  Object.assign(page, {
-    url: new URL(
-      `/session/${OPEN_SESSION}`,
-      globalThis.location?.origin ?? "http://localhost/"
-    ),
-  });
+  // The open conversation, in front: the rail marks its row. The stage's
+  // stand-in for Kit's `page` (Storybook's way, a plain object) takes its
+  // address here, before any frame draws; Kit's own `page` is the router's
+  // and takes no write, and a frame moves it (`openInFront`).
+  openShown = Reflect.set(
+    page,
+    "url",
+    new URL(OPEN_HREF, globalThis.location?.origin ?? "http://localhost/")
+  );
   workspace.reveal(OPEN_SESSION);
   // cockpit's running sessions out under its row in Projects.
   if (grouping.folded(runningPath("p-cockpit"))) {

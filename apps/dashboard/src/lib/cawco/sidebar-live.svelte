@@ -21,7 +21,7 @@
    * the app, the stage's navigation stubbed.
    */
   import ShellScreen from "./fixtures/shell-screen.svelte";
-  import { idOf } from "./sidebar-fixture";
+  import { idOf, openInFront } from "./sidebar-fixture";
   import { workspace } from "./workspace/workspace.svelte.js";
 
   let {
@@ -31,6 +31,7 @@
     away?: boolean;
   } = $props();
 
+  openInFront();
   // The conversation open in front and two more beside it, as the bar
   // hosts them.
   for (const n of [2, 4, 1]) {
