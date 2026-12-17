@@ -18,7 +18,9 @@
    * the expansion.
    *
    * Motion: opening or closing in front of the reader grows one side into
-   * the other (`sliding`); a surface opening out of a row the page departed
+   * the other (`sliding`); the handle dragged past where a side collapses
+   * glides it shut as the pointer crosses, and open again as it comes back
+   * (`glide`); a surface opening out of a row the page departed
    * (`landKey`, motion/share) clips open from it; a split sized off screen
    * takes its size at once, and so does a split taking its first measured
    * size: what it stood at before it was measured (the server's paint) is
@@ -31,6 +33,7 @@
   import { frameSize } from "#lib/platform/frame-observer.js";
   import {
     dur,
+    ease,
     easeOut,
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
@@ -131,6 +134,8 @@
   /** The surface's widest share beside the page. */
   const SIDE_MAX = SPLIT_SIDE_MAX;
   let sidePane = $state<ReturnType<typeof Resizable.Pane>>();
+  let mainBox = $state<HTMLElement | null>(null);
+  let sideBox = $state<HTMLElement | null>(null);
   /** The surface's width as `kept` says it, in percent, held to the page's narrowest; the default where none is kept. */
   const widthOf = (kept: KeptSplit | null): number =>
     keptWidthOf(
@@ -172,6 +177,8 @@
       event.target.closest('[role="separator"]')
     ) {
       keyed = true;
+      // A key's step is taken at once, whatever was still gliding.
+      endGlide();
       setTimeout(() => {
         keyed = false;
         collapseAgain = false;
@@ -354,6 +361,125 @@
    * frame dropped each way, layout in every frame). 0: held at nothing.
    */
   let pageHold = $state(0);
+  /**
+   * A side the handle was dragged past its collapse point is gliding shut,
+   * or open again (`glide`).
+   */
+  let gliding = $state(false);
+  /** One side is growing into the other in front of the reader. */
+  const moving = $derived(sliding || gliding);
+  let glides: Animation[] = [];
+  /** The panes' shares as they were last laid out, [page, surface], in percent. */
+  let laid: number[] = [];
+  /** A pane's share as it is drawn this moment, mid-motion or at rest. */
+  const drawnShare = (box: HTMLElement): number =>
+    Number(getComputedStyle(box).flexGrow);
+  function endGlide(): void {
+    if (!gliding) {
+      return;
+    }
+    const runs = glides;
+    glides = [];
+    for (const run of runs) {
+      run.cancel();
+    }
+    gliding = false;
+    pageHold = 0;
+  }
+  /**
+   * The panes go from where they are drawn to where they are laid out, on the
+   * slide's clock and curves. Only the start is a keyframe: the end is the
+   * panes' own share, so a pointer that goes on moving the handle meanwhile
+   * moves what they glide to, and a glide begun over another starts from
+   * where that one had got to.
+   */
+  function glide(): void {
+    if (!(mainBox && sideBox)) {
+      return;
+    }
+    const from = [mainBox, sideBox].map((box) => ({
+      box,
+      drawn: drawnShare(box),
+    }));
+    const [pageShare, surfaceShare] = laid;
+    // The page's words keep one width while its box moves over them, as on
+    // the slide; going to nothing, the width they have.
+    pageHold =
+      ((laidWidth - DIVIDER) * pageShare) / 100 ||
+      pageHold ||
+      mainBox.offsetWidth;
+    for (const run of glides) {
+      run.cancel();
+    }
+    const timing = {
+      duration: dur("--duration-slow"),
+      easing: ease(surfaceShare === 0 ? "--ease-in-out" : "--ease-drawer"),
+    };
+    const runs = from.map(({ box, drawn }) =>
+      box.animate([{ flexGrow: `${drawn}`, offset: 0 }], timing)
+    );
+    glides = runs;
+    gliding = true;
+    Promise.allSettled(runs.map((run) => run.finished)).then(() => {
+      if (glides === runs) {
+        endGlide();
+      }
+    });
+  }
+  /**
+   * The group is laid out again. A drag moves the handle one to one, until a
+   * side collapses or comes back: that step is no longer the pointer's own,
+   * so it glides. It glides as the pointer crosses, the button still down,
+   * since that is where the handle stops answering to the hand: the side
+   * shows it is going while the hand can still bring it back.
+   */
+  function laidOut(sizes: number[]): void {
+    const was = laid;
+    laid = sizes;
+    if (!resizing) {
+      return;
+    }
+    const shutBefore = was.indexOf(0);
+    const shutNow = sizes.indexOf(0);
+    if (shutBefore !== shutNow && motionOk.current) {
+      glide();
+    } else if (gliding && sizes[0] > 0) {
+      pageHold = ((laidWidth - DIVIDER) * sizes[0]) / 100;
+    }
+  }
+  /**
+   * A press on the handle while the split moves takes it from where it is
+   * drawn: the split goes to what a drag with its handle there would stand
+   * at (a side under half its narrowest shut, under its narrowest at it),
+   * laid out before the press reaches paneforge, whose drag starts from it.
+   */
+  function catchHandle(event: PointerEvent): void {
+    if (!(
+      moving &&
+      mainBox &&
+      event.isPrimary &&
+      event.button === 0 &&
+      event.target instanceof Element &&
+      event.target.closest('[role="separator"]')
+    )) {
+      return;
+    }
+    const stand = (drawn: number, min: number): number => {
+      if (drawn >= min) {
+        return drawn;
+      }
+      return drawn < min / 2 ? 0 : min;
+    };
+    const pageShare = stand(drawnShare(mainBox), MAIN_MIN);
+    const slid = sliding;
+    dragFrom = savedWidth;
+    resizing = true;
+    sliding = false;
+    sidePane?.resize(stand(100 - pageShare, sideMin ?? 0));
+    if (slid && motionOk.current) {
+      glide();
+    }
+  }
   /** The surface's share as its pane was last laid out, in percent. */
   let laidShare = $state(untrack(() => share));
   /**
@@ -385,7 +511,7 @@
    * narrowest it stood past the screen's edge (1440..1760 at 1440). Opening
    * and closing slide as they did; a share coming back draws it again.
    */
-  const squeezed = $derived(open && laidShare === 0 && !sliding);
+  const squeezed = $derived(open && laidShare === 0 && !moving);
   /** The surface is drawn: open as the split is made, it is from the first paint. */
   let mounted = $state(untrack(() => open && sideSize > 0));
   /** A surface opening out of a departed row: it clips open from it. */
@@ -445,6 +571,8 @@
         untrack(() => !mounted) && landKey !== undefined && departing(landKey);
       mounted = true;
     }
+    // The slide has the panes from here.
+    untrack(endGlide);
     const snapped = snapNext;
     snapNext = false;
     const seen =
@@ -506,7 +634,7 @@
               run.transitionProperty === "flex-grow"
           );
           Promise.allSettled(runs.map((run) => run.finished)).then(() => {
-            if (!gone) {
+            if (!(gone || gliding)) {
               sliding = false;
               pageHold = 0;
               shutting = null;
@@ -525,8 +653,12 @@
         );
     return () => {
       gone = true;
-      // A slide cut short (a drag taking the handle) lets the page go.
-      pageHold = 0;
+      // A slide cut short (a drag taking the handle) lets the page go; a
+      // glide under way holds it for itself. Read off its runs: a teardown
+      // reads a state as it was before the change it runs for.
+      if (glides.length === 0) {
+        pageHold = 0;
+      }
       cancelAnimationFrame(frame);
       cancelAnimationFrame(settle);
       clearTimeout(timer);
@@ -568,14 +700,15 @@
   data-split-open={open || undefined}
   data-split-opening={(sliding && open) || undefined}
   data-split-resizing={resizing || undefined}
-  data-split-sliding={sliding || undefined}
+  data-split-sliding={moving || undefined}
   class="group/split flex min-h-0 min-w-0 flex-1"
   onkeydowncapture={handleKey}
+  onpointerdowncapture={catchHandle}
   role="presentation"
   bind:this={root}
   {@attach measureSplit}
 >
-  <Resizable.PaneGroup direction="horizontal">
+  <Resizable.PaneGroup direction="horizontal" onLayoutChange={laidOut}>
     <!-- Dragged past its narrowest, the page collapses to nothing
          (expanded); dragged back out of the edge it stands at its
          narrowest, then follows the pointer. Collapsed, it is put away:
@@ -593,6 +726,7 @@
       inert={expanded}
       look="split"
       minSize={MAIN_MIN}
+      bind:ref={mainBox}
     >
       {@render main()}
     </Resizable.Pane>
@@ -601,20 +735,23 @@
          edge, where the sidebar's own grip (Shell.svelte `.grip`, 6px over
          the edge) takes the pointer: its hit area stands just inside the
          surface instead, past the grip, so the page can be dragged back
-         out. -->
+         out. While it glides there it is still the line between the two,
+         and can be caught on it. -->
     <Resizable.Handle
       class="z-2"
-      data-expanded={expanded || undefined}
+      data-expanded={(expanded && !gliding) || undefined}
       data-side-divider={open || !open || undefined}
       data-hidden={!open || undefined}
       drawerAway={drawerFirst}
       {flush}
       look="split"
       onDraggingChange={(dragging) => {
-        resizing = dragging;
-        if (dragging) {
+        // A handle caught mid-motion has begun its drag (`catchHandle`).
+        if (dragging && !resizing) {
           dragFrom = savedWidth;
-        } else if (expandAsked) {
+        }
+        resizing = dragging;
+        if (!dragging && expandAsked) {
           // A drag that ends at the edge was never a width: going back
           // gives the one it started from.
           keepWidth(dragFrom);
@@ -678,6 +815,7 @@
           keepWidth(size);
         }
       }}
+      bind:ref={sideBox}
       bind:this={sidePane}
     >
       {#if mounted}
