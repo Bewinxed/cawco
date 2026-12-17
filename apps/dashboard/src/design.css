@@ -414,10 +414,6 @@
       color-scheme: dark;
     }
 
-    /* Inherited, so it is set once here rather than worked out on every
-       element. */
-    scrollbar-color: var(--color-line) transparent;
-
     /* One device pixel as a CSS length, from the screen's resolution: a
        hairline drawn outside a box (a session mark's rim) is sized in whole
        device pixels with it (`round(1.5px, var(--dpx))`). */
@@ -492,7 +488,49 @@
      it under (universal-key-check.ts). */
   * {
     border-color: var(--color-ui-2);
-    scrollbar-width: thin;
+  }
+
+  /* Every scrollbar, said once (the owner's pin 42, 2026-12-17: "style the
+     scrollbars so that they don't have arrows and are more subtle"): a quiet
+     pill on no track, in the ladder's fill. Chromium draws its arrow buttons
+     on any bar styled by the standard properties, thin ones too, and takes
+     `::-webkit-scrollbar` only where neither property is set (CSS Scrollbars
+     Styling, "::-webkit-scrollbar"), so it is styled by that alone and no
+     scroller sets `scrollbar-width` or `scrollbar-color` of its own. A Mac's
+     overlay bars have no arrows and take no room, which the pseudo-element
+     would end: there (app.html `data-overlay-bars`) the platform's own stand.
+     In Firefox and Safari the standard properties style it. */
+  @supports not (
+    selector(::-webkit-scrollbar-button) and (not (font: -apple-system-body))
+  ) {
+    :root {
+      scrollbar-color: var(--color-ui-2) transparent;
+    }
+    * {
+      scrollbar-width: thin;
+    }
+  }
+  @supports selector(::-webkit-scrollbar-button) and
+    (not (font: -apple-system-body)) {
+    :root:not([data-overlay-bars]) ::-webkit-scrollbar {
+      inline-size: var(--spacing-space-2);
+      block-size: var(--spacing-space-2);
+      background: transparent;
+    }
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      min-inline-size: var(--spacing-control-md);
+      min-block-size: var(--spacing-control-md);
+      border: calc(var(--spacing-space-1) / 2) solid transparent;
+      border-radius: var(--radius-pill);
+      background: var(--color-ui-2) content-box;
+    }
+    ::-webkit-scrollbar-thumb:hover,
+    ::-webkit-scrollbar-thumb:active {
+      background-color: var(--color-ui-3);
+    }
   }
 
   /* The ring's colour at rest, so focus only switches the outline on: a
