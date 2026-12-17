@@ -1,14 +1,13 @@
 <script lang="ts">
   /**
-   * Caw's card open from his head on the bar's glass, in a `shell` container
-   * frame of the width asked for (bar-glass-frame), drawn in place as the
-   * Shell draws it (ShellCards): it holds `children`, and `page` stands
-   * under the bar behind it. Caw's head opens and shuts it when `oncaw` is
-   * given.
+   * Caw's card open from his head on a phone's top bar, in a `shell`
+   * container of the width asked for: his head is the bar's own bare item,
+   * as the Shell draws it, the card the kit's popover on it (OpenedCard),
+   * holding `children`, and `page` stands under the bar behind it.
    */
   import type { Snippet } from "svelte";
-  import BarGlassFrame from "#lib/components/ui/bar-glass/bar-glass-frame.svelte";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import NeedsCaw from "../NeedsCaw.svelte";
 
   let {
     width,
@@ -33,30 +32,37 @@
   } = $props();
 
   let shell = $state<HTMLElement | null>(null);
-  const glass = $derived(
-    shell?.querySelector<HTMLElement>("[data-bar-group]") ?? null
+  const head = $derived(
+    shell?.querySelector<HTMLElement>('[data-glass-opens="caw"]') ?? null
   );
 </script>
 
-<BarGlassFrame
-  caw={oncaw ? { expanded: open, onclick: oncaw } : undefined}
-  {height}
-  {width}
-  bind:shell
+<div
+  bind:this={shell}
+  class="@container/shell contain-layout min-h-(--frame-h) w-(--frame-w) pbe-space-8"
+  style:--frame-h="{height}px"
+  style:--frame-w="{width}px"
 >
+  <div
+    class="flex h-top-bar items-center justify-end pe-space-4 pt-top-bar-drop max-desk:pe-space-3 max-desk:pt-space-2"
+    style:--bar-room="var(--spacing-bare-bar-room)"
+  >
+    <NeedsCaw {open} toggle={() => oncaw?.()} />
+  </div>
   {@render page?.()}
-  {#if glass}
+  {#if head}
     <Popover.Root {open}>
       <Popover.Content
         align="end"
-        customAnchor={glass}
+        customAnchor={head}
         height="available"
         interactOutsideBehavior="ignore"
         onOpenAutoFocus={(event) => event.preventDefault()}
+        stands="step"
         width="panel"
       >
         {@render children()}
       </Popover.Content>
     </Popover.Root>
   {/if}
-</BarGlassFrame>
+</div>

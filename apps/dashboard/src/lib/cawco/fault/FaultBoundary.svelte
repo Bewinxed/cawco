@@ -68,7 +68,7 @@
     /**
      * A strip in a pane's tab row, which the phone's bar floats over: its
      * line stands under the bar's row, so it never meets the burger or
-     * Caw's glass.
+     * Caw.
      */
     barOver?: boolean;
     /** The element a line face stands in: `li` for an item of a list. */

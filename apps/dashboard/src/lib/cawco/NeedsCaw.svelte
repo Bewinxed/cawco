@@ -57,8 +57,8 @@
    * inside his circle (assets/mascot/scripts/head_circle.py).
    *
    * A tap on him opens his panel, which the Shell stands where the width
-   * keeps it (`toggle`): the floating panel on a desk, the bar's card on a
-   * phone. Inside, Needs you, longest wait first, then the Notices; choosing
+   * keeps it (`toggle`): the floating panel on a desk, a card under him on a
+   * phone (ShellCards). Inside, Needs you, longest wait first, then the Notices; choosing
    * a row closes it and opens what the row is.
    */
   import { untrack } from "svelte";
@@ -294,8 +294,8 @@
   /** What he has already seen, by key; null until the hub's parked asks are first read (`fleetRead`). */
   let seen: Set<string> | null = null;
 
-  // A new ask, or a new notice: his beat, once. A notice draws nothing on
-  // his rim (the arcs are needs you's), so the beat is how it arrives.
+  // A new ask, or a new notice: his beat, once. A notice counts for
+  // nothing on his badge (it is needs you's), so the beat is how it arrives.
   $effect(() => {
     const keys = [...needs.map((item) => item.key), ...cawNotices.keys];
     if (!boardStore.fleetRead) {

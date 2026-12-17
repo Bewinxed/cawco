@@ -18,11 +18,11 @@
    * its `top` header), with no component of its own, so the real shell is
    * mounted whole over the fleet (fleet.ts), a conversation open in front,
    * and the frame shows the screen's top band: the rail's corner and its
-   * toggle, the bar hosting the conversation's tabs on a desk, and its glass
-   * (Files, Jump, the machines, Caw's head); on a phone the sidebar's toggle
-   * and Caw's glass over the conversation's own tab row.
+   * toggle, the bar hosting the conversation's tabs on a desk, and its items
+   * (Search, Caw's head, the pane's toggle); on a phone the sidebar's toggle
+   * and Caw's head over the conversation's own tab row.
    *
-   * The shell is one to a page (its hang layer, its bar's tab columns and
+   * The shell is one to a page (its bar's tab columns and
    * the workspace it lays out are the page's), so it is drawn once, in the
    * scheme the graph sets.
    */

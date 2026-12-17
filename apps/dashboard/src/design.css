@@ -4358,7 +4358,7 @@
   /* The box paints nothing, so it takes no press: what is pressed is its
      surface, which says whether it takes one (floating-presence
      `pressable`) and is hit only where it is seen. A surface it holds hidden
-     or inert (GlassCard's rehearsal, opened unseen as the page loads) let
+     or inert (one opened unseen as the page loads) let
      the box, at the card's size, take the presses on the sidebar rows under
      it. What the box holds starts from a press of its own (`:where`, under
      every utility and inline style), as the float's words do above. */

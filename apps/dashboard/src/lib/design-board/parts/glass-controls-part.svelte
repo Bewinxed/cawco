@@ -6,7 +6,7 @@
    * SideSurface, its glass, the prominent capsule and Close); the glass
    * floating beside a block in the transcript (InlineBlock's acts, shown at
    * rest) and a replaced block's jump; a dialog's Close (the real Dialog)
-   * and the delegate shelf's; the bar's glass at the frame's width; and the 32px compact
+   * and the delegate shelf's; and the 32px compact
    * control and the kit's 38px tab track beside a 36px glass and the 52px
    * band a head stands it in, so the heights read against each other. Nothing here is restyled: it is
    * the audit the redesign starts from. Its dials pick the token the control's
@@ -19,7 +19,6 @@
   import type { HeadItem } from "#lib/cawco/side/head.js";
   import { HEAD_PRIORITY } from "#lib/cawco/side/head.js";
   import SideSurface from "#lib/cawco/side/SideSurface.svelte";
-  import BarGlassFrame from "#lib/components/ui/bar-glass/bar-glass-frame.svelte";
   import {
     BarGlass,
     BarItem,
@@ -351,17 +350,13 @@
         </div>
       </section>
 
-      <!-- e) The bar's glass at the frame's width (Caw's own glass on a
-           phone, the capsule on a desk), and the heights side by side: the 32px
+      <!-- e) The heights side by side: the 32px
            compact control, the kit's 38px tab track, the 36px glass and
            capsule, the 52px band a head stands its glass in. -->
       <section class="flex flex-col gap-space-3" data-group="scale">
-        {@render group("Bar glass and scale")}
+        {@render group("Scale")}
 
         <div class="flex flex-wrap items-start gap-space-6">
-          <div class="w-full overflow-clip">
-            <BarGlassFrame />
-          </div>
           <div
             class="flex flex-wrap items-center gap-space-4 max-phone:ps-space-4"
             data-slot="heights"

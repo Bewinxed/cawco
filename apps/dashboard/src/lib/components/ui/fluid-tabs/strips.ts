@@ -43,7 +43,7 @@ const FLAT_LIST =
  * start edge (`--strip-ps`), so a tab scrolled past fades at the pane's
  * edge, and a chosen tab is brought clear of that padding and the fade. In
  * a narrow leaf it pads in less; on a phone it is the app's only bar: the
- * bar's height, its two ends left to the sidebar toggle and Caw's glass.
+ * bar's height, its two ends left to the sidebar toggle and Caw.
  * There the track itself starts past the toggle (its margin, not its
  * padding), so a tab scrolled past fades out at the toggle's edge and is
  * never drawn under it: padded, the track ran under the toggle, and a tab
