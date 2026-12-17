@@ -37,6 +37,9 @@ export interface OlderPagesHost {
   readonly jumper: {
     readonly jumping: boolean;
   };
+  readonly keeper: {
+    readonly putPlace: () => boolean;
+  };
   readonly landed: boolean;
   readonly pin: {
     readonly atBottom: boolean;
@@ -382,9 +385,16 @@ export class OlderPages {
       }
       const shrank = this.olderRoom - room;
       const stood = this.viewTop;
-      this.putBack(stood, shrank);
+      const moved = this.putBack(stood, shrank);
       const { scroller } = this.#host.pin;
       this.olderRoom = room;
+      // virtua hears of the view's move in the flush that tells it of the
+      // strip, so the rows there are drawn in this frame. Heard from the
+      // browser's own scroll event, a frame later, it drew the rows of where
+      // the view had stood, and the reader's screen stood empty for a frame.
+      if (moved) {
+        scroller?.dispatchEvent(new Event("scroll"));
+      }
       flushSync();
       if (!(this.#host.landed && scroller) || this.#host.jumper.jumping) {
         return;
@@ -418,7 +428,12 @@ export class OlderPages {
       }
       this.#host.whole.holdView();
     });
-    watch.observe(node);
+    // Its border box: its top padding is the head's room (`--head-room`),
+    // which a phone's pane toggle takes as it comes over a conversation with
+    // an artifact, after the list has landed. Observed by its content box,
+    // the default, that growth was never heard: the list stood 44px under the
+    // composer, and every row moved down by as much as it was drawn.
+    watch.observe(node, { box: "border-box" });
     return () => watch.disconnect();
   };
 
@@ -432,8 +447,16 @@ export class OlderPages {
    * 1,314px on the scratch stack, three turns under a reader who had
    * scrolled up to read, and the place a reload drew was the one they had
    * left.
+   *
+   * The strip can go in the flush that puts the conversation's first page in
+   * front: virtua's scroll for that page is then clamped at an end the strip
+   * no longer holds off, and heard as where the view stood. A reader less
+   * than the strip's height from the tail was put as far up as the strip had
+   * been tall (a place 1,156px up moved to 1,365px up). What was clamped says
+   * nothing of their place, so it is put back by its block (KeptPlace
+   * `putPlace`). Says whether the view was put anywhere.
    */
-  putBack(stood: number | null, shrank: number): void {
+  putBack(stood: number | null, shrank: number): boolean {
     const { scroller, atBottom, touchScroll } = this.#host.pin;
     if (
       !scroller ||
@@ -444,10 +467,15 @@ export class OlderPages {
       touchScroll ||
       this.#host.jumper.jumping
     ) {
-      return;
+      return false;
+    }
+    const end = scroller.scrollHeight - scroller.clientHeight;
+    if (Math.abs(stood - end) <= 1 && this.#host.keeper.putPlace()) {
+      return true;
     }
     scroller.scrollTop = Math.max(0, stood - shrank);
     this.#host.pin.lastWrite = scroller.scrollTop;
+    return true;
   }
 
   constructor(host: OlderPagesHost) {

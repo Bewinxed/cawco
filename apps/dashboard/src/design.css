@@ -464,9 +464,9 @@
        `--color-nest`), until the app moves onto the roles. */
     --nest-ink: var(--color-nest);
     --well-x: calc(var(--spacing) * 0.125);
-    --composer-panel: calc(
-      var(--spacing) * 8.5 + var(--spacing-items) * 2 + 2px
-    );
+    /* One line of the field and its surface's inset either side (the
+       composer's `steps-in`, the ladder's first rung). */
+    --composer-panel: calc(var(--spacing-control-md) + var(--spacing) * 3 * 2);
     --composer-w: min(
       calc(var(--spacing) * 180),
       calc(100% - var(--spacing) * 13)

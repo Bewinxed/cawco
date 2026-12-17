@@ -593,12 +593,13 @@ export class ScrollPin {
   }
 
   /**
-   * The view put at a record the reader pressed comes to rest there as their
+   * The view put at a record the reader pressed, or at the place they left
+   * or scrolled the first screen to, comes to rest there as their
    * own scroll would ({@link onscrollend}): one the end stopped is at the
    * tail and follows it, any other stands away from it. Left standing away
    * at the end itself, the next row came in behind the card over the foot.
    */
-  restsAtRecord(): void {
+  restsWherePut(): void {
     if (
       this.scroller &&
       this.tailTop(this.scroller) - this.scroller.scrollTop <= TAIL_SLACK

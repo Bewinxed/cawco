@@ -140,6 +140,7 @@ export interface KeptPlaceHost {
     readonly list: VirtualizerHandle | undefined;
     readonly listing: HTMLElement | undefined;
     readonly listStart: number;
+    readonly pinBottom: () => void;
     readonly scroller: HTMLElement | undefined;
     readonly touchScroll: boolean;
     readonly viewHeight: number;
@@ -226,6 +227,24 @@ export class KeptPlace {
    * owner's next value, which may be none.
    */
   landingFor: string;
+
+  /**
+   * The reader scrolled the server's first screen to `place`, or back to its
+   * tail (null), and came to rest there (FirstScroll): the list, not drawn
+   * yet, lands there. Kept for the next way back at once, as a rest on the
+   * list is. A record asked for since is where the list lands instead.
+   */
+  standAt = (place: KeptPlaceAt | null): void => {
+    if (this.#host.shown || (this.resume && "at" in this.resume)) {
+      return;
+    }
+    this.resume = place ? { tail: false, ...place } : null;
+    this.#host.pin.atBottom = place === null;
+    rememberPlace(this.landingFor, place);
+    if (place === null && this.#host.landed) {
+      this.#host.pin.pinBottom();
+    }
+  };
 
   /** The row the reader's place is at, while it is being returned to: its index, or -1. */
   anchorIndex = (): number => {
@@ -497,6 +516,18 @@ export class KeptPlace {
    * exact; at the tail the place does not move.
    */
   keptPlace: { block: string; into: number } | null = null;
+
+  /** Puts the view at the place the reader last left it (`keptPlace`), from virtua's sizes as they stand; says whether there is one among the rows. */
+  putPlace = (): boolean => {
+    const index = this.keptPlace
+      ? rowHolding(this.#host.rowDraw.renderedRows, this.keptPlace.block)
+      : -1;
+    if (!this.keptPlace || index < 0) {
+      return false;
+    }
+    this.scrollToRow(index, this.keptPlace.into);
+    return true;
+  };
 
   /** The frame the place is put back in, while it is. */
   keepFrame = 0;
