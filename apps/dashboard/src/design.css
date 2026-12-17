@@ -1166,8 +1166,11 @@
 }
 
 /* A row of items in one capsule of glass (BarGlass's, a player's row of
-   controls, MediaPlayer): its items `inside` apart and inset, under a
-   finger `groups` apart. Its corners are tailwind-super-corners' (the
+   controls, MediaPlayer): its items `inside` apart and inset. Under a
+   finger separate items stand `groups` apart, so each has room round it; a
+   segmented control's glass (`data-glass="segments"`, BarSegments) is one
+   control, so its segments keep `inside` between them and each is itself
+   at least a finger's target wide. Its corners are tailwind-super-corners' (the
    owner's pick 2026-11-24, "use this for all"; the design-system-audit
    page's "super-corners, ends marked"): the capsule tells the library its
    corner and its pad as a `rounded-*` and a `p-*` tell it, the corner as
@@ -1181,8 +1184,13 @@
   gap: var(--spacing-inside);
   border-radius: var(--radius-pill);
   @variant coarse {
-    gap: var(--spacing-groups);
-    --hit-gap-x: var(--spacing-groups);
+    &:not([data-glass="segments"]) {
+      gap: var(--spacing-groups);
+      --hit-gap-x: var(--spacing-groups);
+    }
+    &[data-glass="segments"] > [data-bar-item] {
+      min-inline-size: var(--spacing-control-lg);
+    }
   }
   /* A glass holding one item is that item: no inset, the item the glass's
      whole box, so its hover, press and focus fill the glass as a glass

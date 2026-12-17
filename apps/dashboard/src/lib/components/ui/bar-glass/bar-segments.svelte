@@ -2,14 +2,16 @@
   /**
    * A segmented control standing in a bar's glass (a mode switch:
    * Interact, Comment, Draw), and the only one: bits-ui Tabs whose list is
-   * the glass itself (BarGlass `form="group"`) and whose segments are bar
+   * the glass itself (BarGlass `form="segments"`) and whose segments are bar
    * items (BarItem), so each segment is its neighbours' size and glyph,
    * takes its corners from where it stands in the glass (The Glass Contour
    * Rule) and draws hover, pressed and focus on its own box, its ring
    * inside it; the chosen one is in the selected wash from the first paint,
    * drawn from `value` in its own markup, never by a thumb placed after
-   * a measure. Under a finger each segment's area is 44px wide (the glass's
-   * coarse gap, The 44 Touch Rule). The glass is the switch's one container
+   * a measure. It reads as one control under a finger as on a desk: its
+   * segments stand `inside` apart on both, and under a finger each segment's
+   * own box, its wash with it, is at least 44px wide (design.css
+   * `glass-row`, The 44 Touch Rule). The glass is the switch's one container
    * (HIG, Toolbars: "the section provides a visible container, and the
    * system defines hover and selection state appearances"), so no groove
    * stands inside it: the kit's track (ui/segmented) is the segmented
@@ -100,7 +102,7 @@
     {#snippet child({ props })}
       <BarGlass
         {...props}
-        form="group"
+        form="segments"
         onpointerleave={onpreview ? leave : undefined}
       >
         {#each segments as segment (segment.value)}
