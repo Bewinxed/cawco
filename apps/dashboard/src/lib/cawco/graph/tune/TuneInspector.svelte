@@ -153,7 +153,7 @@
     (view) => view.offer.change.places.length > 0 && view.removed.length === 0
   )}
   {#if said.length > 0 || listed.length > 0}
-    <div class="col-span-full flex min-w-0 flex-col gap-space-1 pt-space-1">
+    <div class="col-span-full flex min-w-0 flex-col gap-inside pt-inside">
       {@render lines(said)}
       {#each listed as view (view.key)}
         {@render places(view, label)}
@@ -182,7 +182,7 @@
     {#each view.offer.change.places as place (place.index)}
       <OptionGroupItem value={String(place.index)}>
         <span class="flex min-w-0 flex-col">
-          <span class="flex min-w-0 items-baseline gap-x-space-2">
+          <span class="flex min-w-0 items-baseline gap-x-items">
             <span class="truncate type-code text-tx">{place.set}</span>
             {#if place.note}
               <span class="truncate type-meta text-tx-2">{place.note}</span>
@@ -237,7 +237,7 @@
   onreset: () => void,
   pending = false
 )}
-  <div class="col-start-1 flex h-row-compact min-w-0 items-center gap-space-1">
+  <div class="col-start-1 flex h-row-compact min-w-0 items-center gap-inside">
     {#if pending}
       <Tip label={words.withAgent}>
         {#snippet children(tip)}
@@ -423,7 +423,7 @@
         </Tip>
       {/each}
       {#if spatialLines.length > 0}
-        <div class="flex min-w-0 basis-full flex-col gap-space-1">
+        <div class="flex min-w-0 basis-full flex-col gap-inside">
           {@render lines(spatialLines)}
         </div>
       {/if}

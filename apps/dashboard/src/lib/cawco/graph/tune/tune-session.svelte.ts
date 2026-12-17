@@ -191,6 +191,35 @@ export interface TuneFieldView {
   was: string;
 }
 
+/** `items` added to `set`. */
+const addAll = (set: Set<string>, items: readonly string[]): void => {
+  for (const one of items) {
+    set.add(one);
+  }
+};
+
+/** A kept change the page found not holding, not put back: what the session is told, and what the person reads (the longhands it moved beside it, else how many elements don't show it). */
+const missedOf = (
+  one: TuneHeld,
+  wrote: TuneWrote
+): { told: TuneTold; words: string } => {
+  const moved = one.moved ?? [];
+  const missed = Math.max(1, one.missed);
+  const what = `${wrote.property} ${wrote.from} → ${wrote.to}`;
+  return {
+    told: {
+      kind: "missed",
+      missed,
+      ...(moved.length > 0 ? { moved } : {}),
+      wrote,
+    },
+    words:
+      moved.length > 0
+        ? tuneFaceWords.movedBeside(what, moved)
+        : tuneFaceWords.missed(what, missed),
+  };
+};
+
 /** A change made for a keep: the element, the field, the change said to the page, and what writes it (the plan the hub writes, or the agent's brief). */
 interface Keeping {
   at: string;
@@ -230,7 +259,7 @@ const valueSaid = (value: string): string =>
     (_, px: string) => `${Math.round(Number(px) * 100) / 100}px`
   );
 
-/** A step as a person reads it: `space-3 (12px)`. */
+/** A step as a person reads it: `items (8px)`. */
 export const stepSaid = (step: TuneStep): string =>
   tuneFaceWords.named(step.name, step.value && valueSaid(step.value));
 
@@ -1817,16 +1846,12 @@ export class TuneSession {
 
   /**
    * The page read a keep's changes once their files landed: a write that
-   * didn't show (a place he picked is one) is put back, or said and told to
-   * the agent; a place that shows, and the agent's edit, say plainly
-   * whether this element reached the value, the agent's reverting nothing.
-   * The element is read again.
+   * didn't show (a place he picked is one), or moved a longhand it wasn't
+   * offered for, is put back, or said and told to the agent; a place that
+   * shows, and the agent's edit, say plainly whether this element reached
+   * the value, the agent's reverting nothing. The element is read again.
    */
-  #checked(
-    ask: number,
-    unseen: boolean,
-    held: { change: TuneChange; held: boolean; missed: number }[]
-  ) {
+  #checked(ask: number, unseen: boolean, held: TuneHeld[]) {
     const check = this.#checks.get(ask);
     this.#checks.delete(ask);
     if (!check) {
@@ -1869,14 +1894,12 @@ export class TuneSession {
     );
   }
 
-  /** What the page read once the files landed: a place that shows and the agent's change said plainly, here; a write that didn't show (a place's too) put back, or said and told to the session. */
-  #read(
-    check: Check,
-    held: { change: TuneChange; held: boolean; missed: number }[]
-  ): TuneTold[] {
+  /** What the page read once the files landed: a place that shows and the agent's change said plainly, here; a write that didn't show (a place's too), or moved a longhand beside its own, put back, or said and told to the session. */
+  #read(check: Check, held: TuneHeld[]): TuneTold[] {
     const told: TuneTold[] = [];
     const undo = new Set<string>();
     const undoing: string[] = [];
+    const moved = new Set<string>();
     for (const one of held) {
       const kept = check.kept.find(
         (each) =>
@@ -1900,29 +1923,26 @@ export class TuneSession {
           words: tuneFaceWords.reached(what),
         });
       } else if (!one.held && kept?.wrote?.undo) {
-        // A write the page didn't show is put back (plan 3.5): its offer is the agent's from now on, and the line says why.
+        // A write the page didn't show, or that moved a longhand it wasn't offered for, is put back (plan 3.5): its offer is the agent's from now on, and the line says why.
         undo.add(kept.wrote.undo);
         undoing.push(what);
+        addAll(moved, one.moved ?? []);
       } else if (!one.held && kept?.wrote) {
-        const { wrote } = kept;
-        told.push({ kind: "missed", missed: Math.max(1, one.missed), wrote });
-        this.#say(check, {
-          kind: "missed",
-          words: tuneFaceWords.missed(
-            `${wrote.property} ${wrote.from} → ${wrote.to}`,
-            Math.max(1, one.missed)
-          ),
-        });
+        const missed = missedOf(one, kept.wrote);
+        told.push(missed.told);
+        this.#say(check, { kind: "missed", words: missed.words });
       }
     }
     if (undo.size > 0) {
-      this.#undo(check, [...undo], [...new Set(undoing)].join(", "));
+      this.#undo(check, [...undo], [...new Set(undoing)].join(", "), [
+        ...moved,
+      ]);
     }
     return told;
   }
 
-  /** The writes a check didn't see put back at once (one file's in one splice, as a keep writes), on Save's path: said in one line, or why one couldn't be. */
-  #undo(check: Check, undo: string[], what: string) {
+  /** The writes a check didn't see put back at once (one file's in one splice, as a keep writes), on Save's path: said in one line, what one moved beside it named, or why one couldn't be. */
+  #undo(check: Check, undo: string[], what: string, moved: string[]) {
     this.#deps
       .keep({ changes: [], undo })
       .then((written) => {
@@ -1936,7 +1956,13 @@ export class TuneSession {
                   failed.why ?? tuneWords.undoUnread
                 ),
               }
-            : { kind: "missed", words: tuneWords.undoneWhy(what) }
+            : {
+                kind: "missed",
+                words:
+                  moved.length > 0
+                    ? tuneWords.undoneMoved(what, moved)
+                    : tuneWords.undoneWhy(what),
+              }
         );
       })
       .catch((error: unknown) => {
