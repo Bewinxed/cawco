@@ -724,7 +724,8 @@ const callKey = (call: TuneCall, root: string): string =>
 
 /** An element's places as the page compares them: its own line's key, every place its template writes it alike at, and its use sites'. */
 interface LineKeys {
-  calls: string[];
+  /** Read as first asked: a line's reach needs none, and a use site's are its chain of components up to the page's. */
+  readonly calls: string[];
   own: string | null;
   places: string[];
   root: string;
@@ -744,8 +745,12 @@ const lineKeysAt = (at: Element, root: string): LineKeys => {
     return had;
   }
   const stamp = stampOf(at);
-  const keys = {
-    calls: callsOf(at).map((each) => callKey(each, root)),
+  let calls: string[] | null = null;
+  const keys: LineKeys = {
+    get calls() {
+      calls ??= callsOf(at).map((each) => callKey(each, root));
+      return calls;
+    },
     own: stamp ? keyOf(stamp, root) : null,
     places: placesOf(at).map((place) => keyOf(place, root)),
     root,
@@ -819,10 +824,10 @@ const drawnFrom = (
   root: string,
   reach: Extract<TuneReachRule, { kind: "call" }>
 ): boolean => {
-  const { calls, own } = lineKeysAt(at, root);
+  const keys = lineKeysAt(at, root);
   return (
-    own === keyOf(reach.stamp, root) &&
-    holdsPlace(calls, { el: at, root }, reach.call)
+    keys.own === keyOf(reach.stamp, root) &&
+    holdsPlace(keys.calls, { el: at, root }, reach.call)
   );
 };
 
@@ -1106,9 +1111,10 @@ const reachedAt = (
 
 /**
  * A longhand beside a kept step, as its check reads it on `style`: its
- * computed value, but a line height beside a type size as its ratio to the
- * size, which a unitless or `em` line height keeps while its pixels follow
- * the size.
+ * computed value; a line height beside a type size with its ratio to the
+ * size too, as `<px> <ratio>`, since one written in the size's units (`1.4`,
+ * `1.2em`) keeps its ratio while its pixels follow the size, and one
+ * written in pixels keeps its pixels ({@link movedBeside}).
  */
 const besideValue = (
   style: CSSStyleDeclaration,
@@ -1122,8 +1128,22 @@ const besideValue = (
   const size = Number.parseFloat(style.getPropertyValue("font-size"));
   const height = Number.parseFloat(value);
   return Number.isFinite(size) && Number.isFinite(height) && size > 0
-    ? `${(height / size).toFixed(3)}em`
+    ? `${value} ${(height / size).toFixed(3)}`
     : value;
+};
+
+/** Whether a longhand beside a kept step moved from `was` to `now` ({@link besideValue}): a line height beside a type size only where neither its pixels nor its ratio stayed. */
+const movedBeside = (was: string, now: string): boolean => {
+  if (was === now) {
+    return false;
+  }
+  const [wasPx, wasRatio] = was.split(" ");
+  const [nowPx, nowRatio] = now.split(" ");
+  return !(
+    wasRatio !== undefined &&
+    nowRatio !== undefined &&
+    (wasPx === nowPx || wasRatio === nowRatio)
+  );
 };
 
 const bound = (value: unknown): value is number | null =>
@@ -5360,7 +5380,8 @@ export function startTune(deps: TuneDeps) {
                 const style = styleOf(el);
                 return (one.besides ?? [])
                   .filter(
-                    ([name, was]) => besideValue(style, name, change) !== was
+                    ([name, was]) =>
+                      movedBeside(was, besideValue(style, name, change))
                   )
                   .map(([name]) => name);
               })
