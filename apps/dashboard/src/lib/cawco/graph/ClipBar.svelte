@@ -27,7 +27,8 @@
    * plays nothing (T9: stillness after a keyboard nudge).
    *
    * A press on a bar, or a drag of it, selects its row (the row's settings
-   * open under it). Unless ⌥ is held, a dragged edge settles on another
+   * open under it) as it is let go: opened at the press, they moved the bar
+   * out from under the hand. Unless ⌥ is held, a dragged edge settles on another
    * bar's edge it comes within `8px` of, as on a duration token.
    * Under a finger a bar's ends grip outside it, so its whole width is its
    * body's: two 44px end areas covered a 29px bar, and no finger could
@@ -49,10 +50,10 @@
    * repeat glyph after them. While the lanes are zoomed (`view`), every
    * place and length is read on the part shown.
    */
-  import type { PointerEventHandler } from "svelte/elements";
   import { IconRepeat } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
+  import { centreOf, scrub, shareAcross } from "#lib/platform/motion/scrub.js";
   import { browser } from "$app/env";
   import { figureOf } from "./figures";
   import {
@@ -80,7 +81,7 @@
     track: Track;
     /** Its row is the one whose settings are open. */
     selected?: boolean;
-    /** A press or a drag on one of its bars. */
+    /** A press or a drag on one of its bars, let go. */
     onselect: () => void;
     /** Every other bar's edges on the lane, ms: where a dragged edge settles. */
     edges: (run: Run) => number[];
@@ -152,19 +153,26 @@
       };
     };
     const start = (part: RunPart) => () => {
-      onselect();
       taken = { from: run.from, to: run.to };
       travelled = 0;
       holding = { id: run.id, part };
     };
+    /** The bar let go: its row opens now, never under the hand. A drag the browser took (`dropped`) holds nothing any more. */
     const end = () => {
       const next = held;
       held = null;
       holding = null;
       if (next) {
+        onselect();
         commit(run, next, true);
       }
     };
+    const dropped = () => {
+      held = null;
+      holding = null;
+    };
+    // Heard here before interact.js hears it at the document and ends the drag as it ends a lift.
+    node.addEventListener("pointercancel", dropped);
     const target = interact(node)
       .draggable({
         listeners: {
@@ -190,7 +198,10 @@
         },
       })
       .styleCursor(false);
-    return () => target.unset();
+    return () => {
+      node.removeEventListener("pointercancel", dropped);
+      target.unset();
+    };
   };
 
   /** The arrows, Shift, Home and End on a part of a run, through the drag's own rule. */
@@ -223,6 +234,14 @@
   /** A run of one clip of several legs: where each ends is a mark to drag. */
   const legged = (run: Run) =>
     run.clips.length === 1 && (run.clips[0]?.legs.length ?? 0) > 0;
+  /** A stretch of the move, ms. */
+  interface Span {
+    from: number;
+    to: number;
+  }
+  /** A leg's end as drawn (`w-2`), and how far outside the bar its end grips' middles stand under a finger (`coarse:w-6`), px. */
+  const LEG_WIDE = browser ? 2 * numberOf("--spacing") : 0;
+  const GRIP_OUT = browser ? 3 * numberOf("--spacing") : 0;
   /** The legs a drag holds, by its clip. */
   let legsHeld = $state<{ id: string; legs: number[] } | null>(null);
   /** The legs with leg `leg`'s end at `offset`: held between the legs either side, a step of the clip apart. */
@@ -230,7 +249,7 @@
     clip: Clip,
     leg: number,
     offset: number,
-    span: { from: number; to: number }
+    span: Span
   ): number[] => {
     const legs = [...(legsHeld?.id === clip.id ? legsHeld.legs : clip.legs)];
     const gap = runStep() / Math.max(runStep(), span.to - span.from);
@@ -239,69 +258,84 @@
     legs[leg] = Math.min(high, Math.max(low, offset));
     return legs;
   };
-  /** A leg's end dragged: its place across the bar on 10 ms steps, settling on another bar's edge it comes near unless ⌥ is held. */
-  const legGrab =
-    (
-      clip: Clip,
-      leg: number,
-      span: { from: number; to: number }
-    ): PointerEventHandler<HTMLElement> =>
-    (event) => {
-      if (event.shiftKey || event.button !== 0) {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      onselect();
-      const node = event.currentTarget;
-      const bar = node.parentElement?.getBoundingClientRect();
-      if (!bar) {
-        return;
-      }
-      node.setPointerCapture(event.pointerId);
-      const long = span.to - span.from;
-      const others = edges({
-        id: "",
-        clips: [],
-        floor: 0,
-        from: 0,
-        to: 0,
-        ran: { from: 0, to: 0 },
-      });
-      const place = (next: PointerEvent) => {
-        const share = (next.clientX - bar.left) / Math.max(1, bar.width);
-        let t = Math.round((span.from + share * long) / runStep()) * runStep();
-        if (!next.altKey) {
-          const near = others.find(
-            (edge) =>
-              Math.abs(edge - t) <= (NEAR_PX / Math.max(1, wide)) * across
-          );
-          t = near ?? t;
+  /**
+   * A leg's end dragged: its place across the bar on 10 ms steps, settling
+   * on another bar's edge it comes near unless ⌥ is held. It selects its row
+   * as it is let go, as the bar does.
+   */
+  const legGrab = (clip: () => Clip, leg: number, span: () => Span) =>
+    scrub({
+      take: (event, handle) => {
+        const bar = handle.parentElement;
+        if (!bar) {
+          return null;
         }
-        legsHeld = {
-          id: clip.id,
-          legs: legsWith(clip, leg, (t - span.from) / Math.max(1, long), span),
+        // The bar's own drag leaves it alone (interact.js hears a press at the document).
+        event.stopPropagation();
+        const taken = clip();
+        const at = span();
+        const long = at.to - at.from;
+        const others = edges({
+          id: "",
+          clips: [],
+          floor: 0,
+          from: 0,
+          to: 0,
+          ran: { from: 0, to: 0 },
+        });
+        return {
+          from: centreOf(handle),
+          move: ({ x }, next) => {
+            const share = shareAcross(x, bar);
+            let t =
+              Math.round((at.from + share * long) / runStep()) * runStep();
+            if (!next.altKey) {
+              const near = others.find(
+                (edge) =>
+                  Math.abs(edge - t) <= (NEAR_PX / Math.max(1, wide)) * across
+              );
+              t = near ?? t;
+            }
+            legsHeld = {
+              id: taken.id,
+              legs: legsWith(taken, leg, (t - at.from) / Math.max(1, long), at),
+            };
+          },
+          lift: () => {
+            const next = legsHeld;
+            legsHeld = null;
+            onselect();
+            if (next && next.legs.join() !== taken.legs.join()) {
+              onlegs(taken, next.legs, true);
+            }
+          },
+          cancel: () => {
+            legsHeld = null;
+          },
         };
-      };
-      const up = () => {
-        node.removeEventListener("pointermove", place);
-        node.removeEventListener("pointerup", up);
-        node.removeEventListener("pointercancel", up);
-        const next = legsHeld;
-        legsHeld = null;
-        if (next && next.legs.join() !== clip.legs.join()) {
-          onlegs(clip, next.legs, true);
-        }
-      };
-      node.addEventListener("pointermove", place);
-      node.addEventListener("pointerup", up);
-      node.addEventListener("pointercancel", up);
-    };
+      },
+    });
+  /**
+   * How wide a leg's end may reach under a finger, past its own width: up
+   * to the middle of the way to its neighbours (another leg, the bar's end
+   * grips outside it), and never so far that the bar's legs together take
+   * more than half of it, so its body can still be held.
+   */
+  const legRoom = (legs: number[], leg: number, span: Span): string => {
+    const long = ((span.to - span.from) / across) * wide;
+    const at = legs[leg] * long;
+    const room = Math.min(
+      long / (2 * legs.length),
+      leg > 0 ? at - legs[leg - 1] * long : at + GRIP_OUT,
+      leg < legs.length - 1 ? legs[leg + 1] * long - at : long - at + GRIP_OUT
+    );
+    return `${room - LEG_WIDE}px`;
+  };
   /** A leg's end stepped: the arrows 10 ms, Shift 100 ms; a key's nudge plays nothing. */
   const legKey = (
     clip: Clip,
     leg: number,
-    span: { from: number; to: number },
+    span: Span,
     event: KeyboardEvent
   ) => {
     const step = event.shiftKey ? RUN_BIG_STEP : runStep();
@@ -421,7 +455,7 @@
       data-run={run.id}
       data-slot="run-bar"
       onkeydown={keyOf(run, "body")}
-      onpointerdown={onselect}
+      onclick={onselect}
       role="slider"
       style:--from={pct(span.from)}
       style:--wide={len(span.to - span.from)}
@@ -485,6 +519,11 @@
         {#each legs as offset, leg (leg)}
           <!-- Where leg `leg + 1` ends and the next begins: a slider of its own. -->
           <span
+            {@attach legGrab(
+              () => clip,
+              leg,
+              () => span
+            )}
             aria-label={words.legEnds(runName(at), leg + 1, legs.length + 1)}
             aria-valuemax={Math.round(span.to)}
             aria-valuemin={Math.round(span.from)}
@@ -493,16 +532,16 @@
             )}
             aria-valuetext={ms(span.from + offset * (span.to - span.from))}
             class={[
-              "hitbox pointer-fine:hitbox:pointer-area absolute inset-y-0 start-(--at) grid w-2 -translate-x-1/2 cursor-ew-resize touch-none place-items-center rtl:translate-x-1/2",
+              "hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area coarse:hit-gap-x-(--leg-room) absolute inset-y-0 start-(--at) grid w-2 -translate-x-1/2 cursor-ew-resize place-items-center rtl:translate-x-1/2",
             ]}
             data-slot="leg-end"
             onkeydown={(event) => {
               event.stopPropagation();
               legKey(clip, leg, span, event);
             }}
-            onpointerdown={legGrab(clip, leg, span)}
             role="slider"
             style:--at="{offset * 100}%"
+            style:--leg-room={legRoom(legs, leg, span)}
             tabindex="0"
           >
             <span aria-hidden="true" class={["h-full w-px", INK[track.kind]]}

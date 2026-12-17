@@ -76,7 +76,9 @@
   import { IconKeyboardLinear, IconMinimize, IconRefresh } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { newId } from "#lib/platform/id.js";
-  import { appear } from "#lib/platform/motion/curves.svelte.js";
+  import { appear, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { centreOf, scrub } from "#lib/platform/motion/scrub.js";
+  import { integrate, Release, sampleAt } from "#lib/platform/motion/spring.js";
   import { store, stored } from "#lib/platform/storage.js";
   import { track } from "#lib/platform/track.js";
   import FaultDetails from "../fault/FaultDetails.svelte";
@@ -167,6 +169,8 @@
   let video = $state<HTMLVideoElement>();
   let canvas = $state<HTMLCanvasElement>();
   let overviewCanvas = $state<HTMLCanvasElement>();
+  /** The part in view, marked on the overview. */
+  let overviewMark = $state<HTMLDivElement>();
   let well = $state<HTMLDivElement>();
   let screenBox = $state<HTMLDivElement>();
   let layer = $state<HTMLDivElement>();
@@ -198,6 +202,8 @@
   const TAP_SLOP = 8;
   /** How far two fingers move apart or together, px, before they pinch; or together, before they scroll. */
   const TWO_SLOP = 12;
+  /** How far the picture coasts once let go: its speed held for this long, ms (the recall wheel's). */
+  const COAST = 216;
   /** A finger held this long without moving is a long press, as a phone's (Android's 500 ms). */
   const HOLD_MS = 500;
   /** The desktop layout on a phone opens at this share of its size: the takeover pitch's measure, where a form's column fits the sheet and its text reads. */
@@ -398,7 +404,7 @@
   });
 
   /** The desktop layout's picture, while the person holds it: its zoom (0, the whole page in the screen) and where it stands, px. */
-  let view = $state({ scale: 0, x: 0, y: 0 });
+  let view = $state.raw({ scale: 0, x: 0, y: 0 });
   /** The person moved the picture since the layout opened: where the page's focus stands no longer moves it. */
   let placed = false;
   /** The picture's zoom that shows the whole page across the screen. */
@@ -437,6 +443,88 @@
     if (next.scale !== view.scale || next.x !== view.x || next.y !== view.y) {
       view = next;
     }
+  }
+
+  /** The picture's speed under the finger panning it, along each side. */
+  const handX = new Release();
+  const handY = new Release();
+  /** The frame of the coast under way; null while the picture stands. */
+  let coasting: number | null = null;
+
+  /** The picture stops where it is drawn; whether it was moving. */
+  function catchPicture(): boolean {
+    if (coasting === null) {
+      return false;
+    }
+    cancelAnimationFrame(coasting);
+    coasting = null;
+    return true;
+  }
+  $effect(() => () => {
+    catchPicture();
+  });
+
+  /**
+   * One side of a coast: from `stands`, at `speed` px/ms, to rest as far on as
+   * that speed carries it or at the page's edge, `most`. The spring's
+   * response is the one at which it leaves at the hand's speed and only
+   * slows from there, however near the edge is.
+   */
+  function coastAlong(stands: number, speed: number, most: number) {
+    const to = Math.max(0, Math.min(most, stands + speed * COAST));
+    if (Math.abs(to - stands) < 1) {
+      return () => ({ at: stands, done: true });
+    }
+    const response = Math.PI * Math.abs((to - stands) / speed);
+    const path = integrate(
+      stands - to,
+      speed * 1000,
+      Math.max(dur("--duration-fast"), response)
+    );
+    const end = path.at(-1)?.t ?? 0;
+    return (seconds: number) => ({
+      at: to + sampleAt(path, seconds).x,
+      done: seconds >= end,
+    });
+  }
+
+  /**
+   * The picture let go while panned: it runs on at the hand's speed and
+   * slows to rest, held to the page's edges. Whatever else moves it
+   * meanwhile (Fit the page, the overview, the sheet's size) ends the coast.
+   */
+  function coast(now: number) {
+    if (!motionOk.current) {
+      return;
+    }
+    const alongX = coastAlong(
+      view.x,
+      handX.velocity(now),
+      Math.max(0, pageBox.w - screen.w)
+    );
+    const alongY = coastAlong(
+      view.y,
+      handY.velocity(now),
+      Math.max(0, pageBox.h - screen.h)
+    );
+    const { scale } = view;
+    const from = performance.now();
+    let drawn = view;
+    const step = (frame: number) => {
+      coasting = null;
+      if (view !== drawn) {
+        return;
+      }
+      const seconds = Math.max(0, frame - from) / 1000;
+      const x = alongX(seconds);
+      const y = alongY(seconds);
+      setView(scale, x.at, y.at);
+      drawn = view;
+      if (!(x.done && y.done)) {
+        coasting = requestAnimationFrame(step);
+      }
+    };
+    coasting = requestAnimationFrame(step);
   }
 
   // The desktop layout opens at reading size on a phone, at the page's
@@ -637,13 +725,14 @@
    * What the fingers are doing: forwarded as touch (the phone layout); a
    * finger held still, its word selected and a mouse button down after it;
    * on the desktop layout's picture, one finger not yet moved (a tap or a
-   * hold to come), panning it, two fingers (pinching it or scrolling the
+   * hold to come, or `caught`: it stopped the picture running on, and is
+   * neither), panning it, two fingers (pinching it or scrolling the
    * page, once they have moved), or two fingers done and one still down.
    */
   type Gesture =
     | { kind: "touch" }
     | { kind: "select" }
-    | { kind: "wait" }
+    | { kind: "wait"; caught: boolean }
     | { kind: "pan" }
     | {
         kind: "two";
@@ -870,11 +959,12 @@
 
   function pictureDown(event: PointerEvent) {
     fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const caught = catchPicture();
     const point = at(event);
     if (fingers.size === 1) {
-      gesture = { kind: "wait" };
+      gesture = { kind: "wait", caught };
       downAt = { x: event.clientX, y: event.clientY };
-      if (point) {
+      if (point && !caught) {
         armHold(point);
       }
       return;
@@ -902,24 +992,26 @@
     const client = { x: event.clientX, y: event.clientY };
     fingers.set(event.pointerId, client);
     switch (gesture?.kind) {
-      case "wait":
-        if (Math.hypot(client.x - downAt.x, client.y - downAt.y) > TAP_SLOP) {
+      case "wait": {
+        const dx = client.x - downAt.x;
+        const dy = client.y - downAt.y;
+        const gone = Math.hypot(dx, dy);
+        if (gone > TAP_SLOP) {
           clearTimeout(holdTimer);
           gesture = { kind: "pan" };
           placed = true;
-          setView(
-            zoom,
-            view.x - (client.x - downAt.x),
-            view.y - (client.y - downAt.y)
-          );
+          handX.clear();
+          handY.clear();
+          handX.push(view.x, event.timeStamp);
+          handY.push(view.y, event.timeStamp);
+          // From where the finger crossed the slop, so the picture sets out from rest.
+          const past = (gone - TAP_SLOP) / gone;
+          pan(dx * past, dy * past, event.timeStamp);
         }
         return;
+      }
       case "pan":
-        setView(
-          zoom,
-          view.x - (client.x - before.x),
-          view.y - (client.y - before.y)
-        );
+        pan(client.x - before.x, client.y - before.y, event.timeStamp);
         return;
       case "select": {
         const point = at(event);
@@ -942,6 +1034,13 @@
     }
   }
 
+  /** The picture moved under one finger by `dx`, `dy`, client px. */
+  function pan(dx: number, dy: number, now: number) {
+    setView(zoom, view.x - dx, view.y - dy);
+    handX.push(view.x, now);
+    handY.push(view.y, now);
+  }
+
   function pictureLift(
     event: PointerEvent,
     phase: "up" | "cancel",
@@ -950,7 +1049,14 @@
     fingers.delete(event.pointerId);
     clearTimeout(holdTimer);
     const point = at(event);
-    if (gesture?.kind === "wait" && phase === "up" && point) {
+    if (phase === "up" && gesture?.kind === "pan") {
+      coast(event.timeStamp);
+    } else if (
+      phase === "up" &&
+      gesture?.kind === "wait" &&
+      !gesture.caught &&
+      point
+    ) {
       to.button(point.x, point.y, 0, true);
       to.button(point.x, point.y, 0, false);
     }
@@ -964,8 +1070,12 @@
   ) {
     const { mid, dist } = pair();
     if (two.mode === "wait") {
-      if (Math.abs(dist - two.dist) > TWO_SLOP) {
+      const spread = dist - two.dist;
+      if (Math.abs(spread) > TWO_SLOP) {
         two.mode = "pinch";
+        // From the spread at which the slop was crossed, so the picture sets out from its own zoom.
+        two.dist += Math.sign(spread) * TWO_SLOP;
+        two.mid = mid;
       } else if (Math.hypot(mid.x - two.mid.x, mid.y - two.mid.y) > TWO_SLOP) {
         two.mode = "scroll";
       } else {
@@ -989,7 +1099,7 @@
     two.last = mid;
   }
 
-  /** The picture zoomed by the fingers' spread, the page's point under their first middle kept under their middle. */
+  /** The picture zoomed by the fingers' spread, the page's point under their middle as the pinch began kept under their middle. */
   function pinch(
     two: Extract<Gesture, { kind: "two" }>,
     mid: { x: number; y: number },
@@ -1171,30 +1281,42 @@
     }
   });
 
-  /** A press on the overview: the view moved to centre there. */
-  function overviewAt(
-    event: PointerEvent & { currentTarget: EventTarget & HTMLElement }
-  ) {
-    const box = overviewCanvas?.getBoundingClientRect();
-    if (!(box && box.width > 0 && box.height > 0)) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.type === "pointerdown") {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } else if (event.buttons === 0) {
-      return;
-    }
-    placed = true;
-    const pageW = page.w * zoom;
-    const pageH = page.h * zoom;
-    setView(
-      zoom,
-      ((event.clientX - box.left) / box.width) * pageW - screen.w / 2,
-      ((event.clientY - box.top) / box.height) * pageH - screen.h / 2
-    );
-  }
+  /**
+   * The overview under a pointer: the marked part drags from wherever on it
+   * it is taken; a press beside it centres it there.
+   */
+  const overviewScrub = scrub({
+    take: (event) => {
+      const map = overviewCanvas;
+      const mark = overviewMark?.getBoundingClientRect();
+      if (!(map && mark && overviewMark)) {
+        return null;
+      }
+      const was = { placed, view };
+      const onMark =
+        event.clientX >= mark.left &&
+        event.clientX <= mark.right &&
+        event.clientY >= mark.top &&
+        event.clientY <= mark.bottom;
+      return {
+        from: onMark ? centreOf(overviewMark) : undefined,
+        move: ({ x, y }) => {
+          const box = map.getBoundingClientRect();
+          placed = true;
+          setView(
+            zoom,
+            ((x - box.left) / Math.max(1, box.width)) * pageBox.w -
+              screen.w / 2,
+            ((y - box.top) / Math.max(1, box.height)) * pageBox.h - screen.h / 2
+          );
+        },
+        lift: () => undefined,
+        cancel: () => {
+          ({ placed, view } = was);
+        },
+      };
+    },
+  });
 
   /** An arrow key on the overview: the view moved a quarter of the screen that way. */
   function overviewKey(event: KeyboardEvent) {
@@ -1423,7 +1545,7 @@
         <div
           bind:this={layer}
           aria-label={browserWords.view}
-          class="absolute inset-0 outline-none data-driving:cursor-default data-driving:touch-none"
+          class="absolute inset-0 outline-none data-driving:cursor-default data-driving:touch-none data-driving:select-none data-driving:touch-callout-none"
           data-driving={driving || undefined}
           data-slot="browser-input"
           oncontextmenu={(event) => {
@@ -1481,22 +1603,22 @@
              view marked: a button that moves the view, to where it is
              pressed, or a step at a time by the arrow keys. -->
         <button
+          {@attach overviewScrub}
           aria-label={browserWords.overview}
           class={elevatedVariants({
             look: "panel",
             class:
-              "absolute end-inset top-inset z-1 aspect-(--page-ratio) w-22 touch-none overflow-hidden rounded-xs edge-ink-tx-2 p-0",
+              "absolute end-inset top-inset z-1 aspect-(--page-ratio) w-22 overflow-hidden rounded-xs edge-ink-tx-2 p-0",
           })}
           data-slot="browser-overview"
           onkeydown={overviewKey}
-          onpointerdown={overviewAt}
-          onpointermove={overviewAt}
           style:--page-ratio={page.w / page.h}
           type="button"
         >
           <canvas bind:this={overviewCanvas} class="absolute inset-0 size-full"
           ></canvas>
           <div
+            bind:this={overviewMark}
             class="absolute start-(--view-x) top-(--view-y) h-(--view-h) w-(--view-w) rounded-xs border-2 border-accent"
             style:--view-h="{Math.min(
               /* @limit external: a percentage runs from 0 to 100 */ 100,

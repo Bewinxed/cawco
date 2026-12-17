@@ -812,6 +812,8 @@
    */
   /** The folded view's button, drawn while the tools stand folded. */
   let viewItem = $state<HTMLElement | null>(null);
+  /** The controls' card while it stands, to take the focus as it opens. */
+  let dialsCardBox = $state<HTMLElement | null>(null);
   const dialsHung = $derived(rising === "dials" && !tuneUp && !narrow);
   /** The dials shown or put away: their item's press, or a press outside their card or Escape while it stands. */
   const toggleDials = () => {
@@ -2120,9 +2122,15 @@
   <Popover.Content
     align="end"
     aria-label={words.dialsFace}
+    bind:ref={dialsCardBox}
     customAnchor={viewItem}
     data-slot="dials-card"
     height="available"
+    onOpenAutoFocus={(event) => {
+      // The card, not its first figure: a field with the caret is typed in, and takes no drag.
+      event.preventDefault();
+      requestAnimationFrame(() => dialsCardBox?.focus({ preventScroll: true }));
+    }}
     overflow="scroll"
     side="top"
     width="panel"

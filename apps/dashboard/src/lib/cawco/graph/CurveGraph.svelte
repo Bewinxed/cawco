@@ -8,9 +8,9 @@
    * control points, each dragged with the pointer or moved with the arrow
    * keys (0.05, Shift 0.01). Letting go hands the four numbers back.
    */
-  import type { PointerEventHandler } from "svelte/elements";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
+  import { centreOf, scrub } from "#lib/platform/motion/scrub.js";
 
   let {
     at = [0, 0, 1, 1],
@@ -57,7 +57,6 @@
   const shown = $derived(held && held.for === at ? held.at : at);
   const [x1 = 0, y1 = 0, x2 = 1, y2 = 1] = $derived(shown);
   let box = $state<HTMLElement>();
-  let dragging: 0 | 1 | null = null;
   const STEP = 0.05;
   const FINE = 0.01;
 
@@ -70,34 +69,38 @@
     );
     return next;
   };
-  const fromPointer = (
-    event: PointerEvent,
-    from: HTMLElement
-  ): [number, number] => {
-    const r = from.getBoundingClientRect();
-    return [
-      (event.clientX - r.left) / r.width,
-      HIGH - ((event.clientY - r.top) / r.height) * (HIGH - LOW),
-    ];
-  };
-  const take =
-    (point: 0 | 1): PointerEventHandler<HTMLElement> =>
-    (event) => {
-      event.preventDefault();
-      event.currentTarget.setPointerCapture(event.pointerId);
-      dragging = point;
-    };
-  const drag = (event: PointerEvent) => {
-    if (dragging !== null && box) {
-      held = { for: at, at: place(dragging, ...fromPointer(event, box)) };
-    }
-  };
-  const letGo = () => {
-    if (held && dragging !== null) {
-      onbend?.(held.at);
-    }
-    dragging = null;
-  };
+  /** Control point `point` dragged: it keeps its distance from the hand, and a drag cancelled leaves the curve as it was. */
+  const bend = (point: 0 | 1) =>
+    scrub({
+      take: (_, handle) => {
+        if (!box) {
+          return null;
+        }
+        const graph = box;
+        const was = held;
+        let bent: number[] | null = null;
+        return {
+          from: centreOf(handle),
+          move: ({ x, y }) => {
+            const r = graph.getBoundingClientRect();
+            bent = place(
+              point,
+              (x - r.left) / r.width,
+              HIGH - ((y - r.top) / r.height) * (HIGH - LOW)
+            );
+            held = { for: at, at: bent };
+          },
+          lift: () => {
+            if (bent) {
+              onbend?.(bent);
+            }
+          },
+          cancel: () => {
+            held = was;
+          },
+        };
+      },
+    });
   const key = (point: 0 | 1) => (event: KeyboardEvent) => {
     const by = event.shiftKey ? FINE : STEP;
     const move = {
@@ -124,14 +127,7 @@
   ]);
 </script>
 
-<div
-  bind:this={box}
-  class="relative aspect-16/9 w-full touch-none"
-  onpointercancel={letGo}
-  onpointermove={drag}
-  onpointerup={letGo}
-  role="presentation"
->
+<div bind:this={box} class="relative aspect-16/9 w-full" role="presentation">
   <svg
     aria-hidden="true"
     class={wellVariants({
@@ -175,6 +171,7 @@
   {#each onbend && !linearPath ? points : [] as point, index (index)}
     {@const which = index === 0 ? 0 : 1}
     <span
+      {@attach bend(which)}
       aria-label={words.curvePoint(index + 1)}
       aria-valuetext="{point.x.toFixed(2)}, {point.y.toFixed(2)}"
       class={elevatedVariants({
@@ -183,7 +180,6 @@
           "hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area absolute start-(--x) top-(--y) size-3 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-pill edge-ink-tx-2 rtl:translate-x-1/2 p-0",
       })}
       onkeydown={key(which)}
-      onpointerdown={take(which)}
       role="slider"
       aria-valuenow={point.x}
       style:--x="{point.x * 100}%"
