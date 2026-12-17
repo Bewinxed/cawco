@@ -26,7 +26,9 @@
  *   properties its own sheets declare that name a space step
  *   (`--space-*`, `--spacing-space-*`), else every `--spacing*`, each
  *   resolved to px on the page; a control's padding its mark recipe works
- *   out is on the grid, a gap handed out of free room is left out;
+ *   out is on the grid, as is padding that gives back what a text trim took
+ *   (`mark-line`), which pads nothing in any list below; a gap handed out
+ *   of free room is left out;
  * - how the boxes are built round the words: paddings stacked into one
  *   edge, boxes carrying a radius or isolation they never draw, and text
  *   inside more than core `CHAIN_MOST` padded boxes under its surface.
@@ -419,6 +421,7 @@ class LayoutReader {
   readonly #readings: Reading[] = [];
   readonly #root: string;
   readonly #styles = new Map<Element, CSSStyleDeclaration>();
+  readonly #trims: TrimRooms;
   readonly #zoomed: number;
 
   constructor(
@@ -431,6 +434,7 @@ class LayoutReader {
     this.#layers = layers;
     this.#pen = drawing.ownerDocument.createElement("canvas").getContext("2d");
     this.#root = root;
+    this.#trims = new TrimRooms(drawing, this.styleOf);
     this.#zoomed = Number(frame.style.zoom) || 1;
     this.#origin = frame.getBoundingClientRect();
     this.#groupOf.set(drawing, this.#newReading(drawing, null));
@@ -461,6 +465,21 @@ class LayoutReader {
       this.#styles.set(el, style);
     }
     return style;
+  };
+
+  /** Whether `el`'s padding on `side` only gives back what its text trim took there. */
+  readonly givesBack = (el: Element, side: SpacingRead["side"]): boolean =>
+    this.#trims.givesBack(el, side);
+
+  /** `el`'s paddings that hold room of their own: one that gives back its text trim is 0. */
+  readonly roomOf = (el: Element): ChainLink["padding"] => {
+    const [top, right, bottom, left] = paddingOf(this.styleOf(el));
+    return [
+      this.givesBack(el, "top") ? 0 : top,
+      right,
+      this.givesBack(el, "bottom") ? 0 : bottom,
+      left,
+    ];
   };
 
   get boxes(): Map<Element, LayoutBox> {
@@ -793,7 +812,7 @@ class LayoutReader {
           at && at !== reading.el && this.#reads(at);
           at = at.parentElement
         ) {
-          if (paddingOf(this.styleOf(at)).some((one) => one >= SAME_EDGE)) {
+          if (this.roomOf(at).some((one) => one >= SAME_EDGE)) {
             links.unshift(at);
           }
         }
@@ -816,7 +835,7 @@ class LayoutReader {
           },
           chain: links.map((el): ChainLink => ({
             ...this.placeOf(el),
-            padding: paddingOf(this.styleOf(el)),
+            padding: this.roomOf(el),
           })),
           lines: 1,
           surface: this.placeOf(reading.el),
@@ -868,14 +887,8 @@ export function readLayout(
     reader.lineEdges(id);
   }
   const misses = reader.nearMisses();
-  const spacing = spacingOf(
-    elements,
-    reader.boxes,
-    reader.styleOf,
-    tokens,
-    reader.placeOf,
-    owners,
-    recipe.recipeOf
+  const spacing = spacingOf(elements, reader, tokens, (el, side, value) =>
+    reader.givesBack(el, side) ? "text-trim" : recipe.recipeOf(el, side, value)
   );
   recipe.release();
   const stacked = stackedOf(elements, reader);
@@ -1096,14 +1109,9 @@ function paddedOf(
   const sides = PAST_SIDES.filter((side) => cut[side] > 0);
   let padded: Element | null = clip === drawing ? null : clip.parentElement;
   while (padded) {
-    const style = reader.styleOf(padded);
-    const of: Record<(typeof PAST_SIDES)[number], string> = {
-      top: style.paddingTop,
-      right: style.paddingRight,
-      bottom: style.paddingBottom,
-      left: style.paddingLeft,
-    };
-    if (sides.some((side) => lengthOf(of[side]) > 0)) {
+    const [top, right, bottom, left] = reader.roomOf(padded);
+    const of: Past = { top, right, bottom, left };
+    if (sides.some((side) => of[side] > 0)) {
       return padded;
     }
     padded = padded === drawing ? null : padded.parentElement;
@@ -1538,20 +1546,21 @@ const CHILDREN_READ = 200;
  */
 function spacingOf(
   walked: Element[],
-  boxes: Map<Element, LayoutBox>,
-  styleOf: (el: Element) => CSSStyleDeclaration,
+  reader: LayoutReader,
   tokens: Record<string, number>,
-  placeOf: (el: Element) => LayoutPlace,
-  owners: Owners,
   recipeOf: Recipe
 ): SpacingRead[] {
+  const { boxes, owners, placeOf, styleOf } = reader;
   const kept = new Map<string, SpacingRead>();
   const keep: Keep = (el, kind, side, value, box) => {
     if (value < OPTICAL_MOST) {
       return;
     }
     const place = placeOf(el);
-    const key = `${place.source ?? place.el}|${kind}|${side}|${px(value)}`;
+    const token =
+      (kind === "padding" ? recipeOf(el, side, value) : null) ??
+      tokenFor(tokens, value);
+    const key = `${place.source ?? place.el}|${kind}|${side}|${px(value)}|${token}`;
     const known = kept.get(key);
     if (known) {
       known.count += 1;
@@ -1562,9 +1571,7 @@ function spacingOf(
       kind,
       side,
       px: px(value),
-      token:
-        (kind === "padding" ? recipeOf(el, side, value) : null) ??
-        tokenFor(tokens, value),
+      token,
       box,
       count: 1,
     };
@@ -1595,7 +1602,135 @@ const paddingOf = (style: CSSStyleDeclaration): ChainLink["padding"] => [
   lengthOf(style.paddingLeft),
 ];
 
-/** A padding side the mark recipe worked out, by the recipe's class; null for one written by hand. */
+/** A `text-box-edge` whose trim leaves a band from the alphabetic baseline up one font unit: that unit. */
+const TRIM_BAND = /^(ex|cap) alphabetic$/u;
+/** A block container, the one box a text trim reaches or runs on through (CSS Inline 3); a flex, grid or table box keeps its whole line. */
+const BLOCK_FLOW = /^(?:block|inline-block|list-item|flow-root|table-cell)$/u;
+/** The font properties `1lh`, `1ex` and `1cap` are measured from. */
+const FACE = [
+  "font-family",
+  "font-size",
+  "font-size-adjust",
+  "font-stretch",
+  "font-style",
+  "font-variation-settings",
+  "font-weight",
+  "line-height",
+] as const;
+
+/**
+ * The room text trims took and their padding gives back (design.css
+ * `mark-text`, `mark-line`, `mark-cap`): a run trimmed to its x-height or
+ * capitals (`text-box: trim-both`) is padded by `(1lh - 1ex) / 2` (`1cap`)
+ * on each block side, so its box stands as tall as its line and its
+ * letters' middle is the box's. Such a padding is the trim's other half, no
+ * spacing. The band is read off the element's own computed `text-box-edge`,
+ * and the px resolved by the browser in the element's own face and line.
+ */
+class TrimRooms {
+  readonly #host: Element;
+  readonly #rooms = new Map<string, number>();
+  readonly #styleOf: (el: Element) => CSSStyleDeclaration;
+
+  constructor(host: Element, styleOf: (el: Element) => CSSStyleDeclaration) {
+    this.#host = host;
+    this.#styleOf = styleOf;
+  }
+
+  /** Whether `el`'s padding on `side` is what its trim took there: the recipe's own length, on a side the trim reaches. */
+  givesBack(el: Element, side: SpacingRead["side"]): boolean {
+    if (side !== "top" && side !== "bottom") {
+      return false;
+    }
+    const style = this.#styleOf(el);
+    const band =
+      style.getPropertyValue("text-box-trim") === "trim-both"
+        ? TRIM_BAND.exec(style.getPropertyValue("text-box-edge"))?.[1]
+        : undefined;
+    if (!band) {
+      return false;
+    }
+    const padding = lengthOf(
+      side === "top" ? style.paddingTop : style.paddingBottom
+    );
+    return (
+      padding > 0 &&
+      Math.abs(this.#roomOf(style, band) - padding) < SAME_EDGE &&
+      BLOCK_FLOW.test(style.display) &&
+      this.#endsInLine(el, side) === true
+    );
+  }
+
+  /** `(1lh - 1<band>) / 2` in `style`'s face and line, px; each face resolved once in a probe. */
+  #roomOf(style: CSSStyleDeclaration, band: string): number {
+    const face = FACE.map((name) => [name, style.getPropertyValue(name)]);
+    const key = JSON.stringify([band, face]);
+    let room = this.#rooms.get(key);
+    if (room === undefined) {
+      const probe = this.#host.ownerDocument.createElement("span");
+      for (const [name = "", value = ""] of face) {
+        probe.style.setProperty(name, value);
+      }
+      probe.style.position = "absolute";
+      probe.style.visibility = "hidden";
+      probe.style.paddingLeft = `calc((1lh - 1${band}) / 2)`;
+      this.#host.append(probe);
+      room = lengthOf(styleIn(probe).paddingLeft);
+      probe.remove();
+      this.#rooms.set(key, room);
+    }
+    return room;
+  }
+
+  /**
+   * Whether what `el` holds first (`top`) or last (`bottom`) in its flow is
+   * a line, its own or that of a block no padding or border stands before:
+   * where a trim reaches. Null when it holds nothing in flow.
+   */
+  #endsInLine(el: Element, side: "top" | "bottom"): boolean | null {
+    const nodes = [...el.childNodes];
+    for (const node of side === "top" ? nodes : nodes.reverse()) {
+      if (isA(node, "Element")) {
+        const ends = this.#lineAt(node, side);
+        if (ends !== null) {
+          return ends;
+        }
+      } else if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
+        return true;
+      }
+    }
+    return null;
+  }
+
+  /** {@link #endsInLine} for one child: true for an inline one, null for one out of flow or empty. */
+  #lineAt(child: Element, side: "top" | "bottom"): boolean | null {
+    const style = this.#styleOf(child);
+    const { display } = style;
+    if (
+      display === "none" ||
+      style.position === "absolute" ||
+      style.position === "fixed" ||
+      style.cssFloat !== "none"
+    ) {
+      return null;
+    }
+    if (display === "contents") {
+      return this.#endsInLine(child, side);
+    }
+    if (display.startsWith("inline")) {
+      return true;
+    }
+    const before =
+      side === "top"
+        ? lengthOf(style.paddingTop) + lengthOf(style.borderTopWidth)
+        : lengthOf(style.paddingBottom) + lengthOf(style.borderBottomWidth);
+    return BLOCK_FLOW.test(display) && !child.matches(REPLACED) && before === 0
+      ? this.#endsInLine(child, side)
+      : false;
+  }
+}
+
+/** A padding side a recipe worked out: the mark recipe's class, or `text-trim` for one that gives back its text trim ({@link TrimRooms}); null for one written by hand. */
 type Recipe = (
   el: Element,
   side: SpacingRead["side"],
@@ -1735,7 +1870,7 @@ function stackOn(
     return null;
   }
   const index = SIDES.indexOf(side);
-  const inners = on.map((kid) => paddingOf(reader.styleOf(kid.el))[index] ?? 0);
+  const inners = on.map((kid) => reader.roomOf(kid.el)[index] ?? 0);
   const [inner = 0] = inners;
   const even = inners.every((one) => Math.abs(one - inner) < SAME_EDGE);
   return inner >= OPTICAL_MOST && even
@@ -1748,7 +1883,8 @@ function stackOn(
  * on a padded side of it (their edge on its content's, within core
  * `SAME_EDGE`) draw no edge of their own and are each padded on that side
  * by the same px ({@link stackOn}); the sides with one outer and inner
- * padding said together. A child that draws an edge pads inside that edge,
+ * padding said together. Padding that gives back a text trim
+ * ({@link TrimRooms}) is none. A child that draws an edge pads inside that edge,
  * which is no stack; children padded apart are read by their starts. A box
  * with words of its own beside its children is left out.
  */
@@ -1760,7 +1896,7 @@ function stackedOf(
   for (const el of elements) {
     const box = reader.boxes.get(el);
     const style = reader.styleOf(el);
-    const [top, right, bottom, left] = paddingOf(style);
+    const [top, right, bottom, left] = reader.roomOf(el);
     const outer: Record<BoxSide, number> = { top, right, bottom, left };
     if (
       !box ||
@@ -1928,7 +2064,7 @@ function inertOf(
     if (carries.length === 0) {
       continue;
     }
-    if (paddingOf(style).some((one) => one >= SAME_EDGE)) {
+    if (reader.roomOf(el).some((one) => one >= SAME_EDGE)) {
       carries.push("padding");
     }
     const inert: InertBox = { ...reader.placeOf(el), box, carries };

@@ -119,7 +119,8 @@ export interface NearMiss {
  * across, `y` down), measured between their boxes. `token` names the
  * spacing token it equals, or the mark recipe that worked it out (a
  * control's `mark-h-*`: its height less its line, round its words, on the
- * grid by construction); null when it is off every one. `count` how many
+ * grid by construction), or `text-trim` for padding that gives back what a
+ * text trim took (`mark-line`); null when it is off every one. `count` how many
  * times the same written spacing stands in the drawing (a list's rows);
  * `box` is its first. A gap its container hands out of its free room (an
  * auto margin, `space-between` and its kin) is no written spacing, and is
