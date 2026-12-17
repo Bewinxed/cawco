@@ -268,7 +268,6 @@
               showing={ID}
               trayRows={[
                 {
-                  delegatesOf: lent.delegatesOf,
                   id: ID,
                   prompts: lent.prompts,
                   recap: lent.recap,

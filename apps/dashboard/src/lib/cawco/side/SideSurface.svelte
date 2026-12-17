@@ -5,8 +5,8 @@
    * - the header leads with the Plan | Preview switch while both are there,
    *   then what is on show (`title`, `subtitle`): the words the switch does
    *   not already say, so "Preview" or "Plan" is never said twice; then the
-   *   pane's own controls (`actions`), Expand on a desk (expand.ts) and
-   *   Close, every one in the same button recipe and press;
+   *   pane's own controls (`actions`), Expand on a desk for the preview
+   *   (expand.ts) and Close, every one in the same button recipe and press;
    * - the well is the content's ground (`surface-well`), the card's whole
    *   width under the head: a page's (the preview's). Text that reads on
    *   the card itself (the plan's) stands on the card, with no well
@@ -30,8 +30,8 @@
    * (`pt-(--side-room)`, never a margin) and names the scroll timeline the
    * head's scroll edge effect plays on (`head-fade-scroller`,
    * HeadFade under the head), so at rest its first line clears the head and
-   * scrolled it blurs and fades beneath it, as a transcript does under its
-   * pane's bar. A page in a frame that is not CawCo's own document stands
+   * scrolled it blurs and fades beneath it on a soft edge, as a transcript
+   * does under its pane's tabs, the glass reading over the rest. A page in a frame that is not CawCo's own document stands
    * under the room instead (PreviewPane): its layout is not ours to push
    * down.
    *
@@ -85,6 +85,7 @@
     closing = false,
     closeFailed = false,
     recessed = true,
+    pageUnder = false,
     of,
     mode,
     well = $bindable(),
@@ -127,14 +128,16 @@
     actions?: Snippet;
     /** The pane's own controls, before Expand and Close, standing by the head's priority rule (head.ts). */
     items?: HeadItem[];
-    /** Close: the card goes from beside the page. None where nothing stands beside it to return to (an artifact's own tab), and no Close is drawn. */
+    /** Close: the card goes from beside the page. None where nothing stands beside it to return to (an artifact's own tab), or where the card is put away from elsewhere (the session's pane, by the bar's toggle), and no Close is drawn. */
     onclose?: () => void | Promise<void>;
     closing?: boolean;
     closeFailed?: boolean;
     /** The content stands in the well; false: on the card itself. */
     recessed?: boolean;
+    /** A page in a frame runs under the head (the preview's): the head's edge effect stands at rest. */
+    pageUnder?: boolean;
     /** What the card holds, its hook (`data-side-card`): the pane's own name. */
-    of?: "preview" | "task" | "file";
+    of?: "preview" | "task" | "file" | "changes" | "files";
     /**
      * A page's mode in the well (the preview's): Comment and Draw mark the
      * well's edge with a 1px seam inside its box, never a second ring;
@@ -146,8 +149,14 @@
     /** The well's content. */
     children: Snippet;
   } = $props();
-  /** The split's Expand, on a desk; none in a sheet or the artifact's own tab. */
-  const expand = sideExpand();
+  /**
+   * The split's Expand, on a desk, for the preview alone: a page is what
+   * wants the whole window (the owner's pin 31, 2026-12-13: "why is there an
+   * expand button for non-preview panes? never asked for this"); none in a
+   * sheet or the artifact's own tab.
+   */
+  const split = sideExpand();
+  const expand = $derived(of === "preview" ? split : undefined);
   const expanded = $derived(!!expand?.expanded);
 
   /** Expand, then the pane's controls, in head order: Expand leads the glass (the owner's pin on the Working area). */
@@ -593,7 +602,10 @@
 
 <!-- On a phone's preview sheet (SideSheet's `data-preview-sheet`) the card
      is the sheet's own content: the sheet draws the surface and the edge,
-     and the card no second sheet inside it. It fills the sheet from its top,
+     and the card no second sheet inside it, and no step of the ladder: what
+     it holds reads the sheet's own ground as the one it stands on (painting
+     none yet counted a step, the rows of Library's list stood paler than the
+     sheet by night). It fills the sheet from its top,
      clipped to the sheet's top corners, so what it holds meets the sheet's
      arc and draws no square edge under it; its head's room takes the
      grabber's strip (space-3) above the bar band. Its corner is a pane's
@@ -605,9 +617,10 @@
   data-side-surface-expanded={expanded || undefined}
   aria-label={label}
   class={cn(
-    floatingSurface({ stands: "step" }),
-    placement === "sheet" ? "side-room-sheet" : "side-room-bar",
-    "rounded-pane group/card @container relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden p-0 head-fade-scope data-side-surface-expanded:rounded-none data-side-surface-expanded:border-0 data-side-surface-expanded:shadow-none in-data-cawco-headed:rounded-none in-data-cawco-headed:border-0 in-data-cawco-headed:shadow-none in-data-preview-sheet:h-auto in-data-preview-sheet:max-h-(--card-max) in-data-preview-sheet:flex-1 in-data-preview-sheet:rounded-t-pane in-data-preview-sheet:rounded-b-none in-data-preview-sheet:border-0 in-data-preview-sheet:bg-transparent in-data-preview-sheet:shadow-none motion-safe:in-data-split-sliding:transition-[border-radius,box-shadow] motion-safe:in-data-split-sliding:duration-(--duration-slow) motion-safe:in-data-split-sliding:ease-drawer"
+    placement === "sheet"
+      ? "side-room-sheet"
+      : [floatingSurface({ stands: "step" }), "side-room-bar"],
+    "rounded-pane group/card @container relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden p-0 head-fade-scope data-side-surface-expanded:rounded-none data-side-surface-expanded:border-0 data-side-surface-expanded:shadow-none in-data-cawco-headed:rounded-none in-data-cawco-headed:border-0 in-data-cawco-headed:shadow-none in-data-split-flush:rounded-none! in-data-split-flush:border-0! in-data-split-flush:shadow-none! in-data-preview-sheet:h-auto in-data-preview-sheet:max-h-(--card-max) in-data-preview-sheet:flex-1 in-data-preview-sheet:rounded-t-pane in-data-preview-sheet:rounded-b-none motion-safe:in-data-split-sliding:transition-[border-radius,box-shadow] motion-safe:in-data-split-sliding:duration-(--duration-slow) motion-safe:in-data-split-sliding:ease-drawer"
   )}
   style:--card-max="calc(100% - var(--sheet-hidden, 0px))"
   bind:this={section}
@@ -628,9 +641,15 @@
   <!-- The scroll edge effect under the head (HeadFade, as BarFloat draws
        it): what scrolls beneath the head blurs and fades into the ground
        it stands on, from the first scroll; clear at rest and over a page
-       in a frame, which names no timeline here. -->
+       in a frame, which names no timeline here. A soft edge (Apple's scroll
+       edge effect, "soft" over a hard one's opaque band): the transcript's
+       own depth under its tabs (`--spacing-space-6`), its glass capsules
+       reading over what passes under them on their own material, and the
+       page under the head's height still in view, never a head's height of
+       it hidden (the owner, 2026-12-12: "there's too much fade at the top
+       of the preview too"). -->
   <HeadFade
-    band="var(--side-room)"
+    atRest={pageUnder}
     tint={recessed ? "ground-below" : "ground-here"}
   />
   <header
@@ -756,7 +775,8 @@
     <div
       class={wellVariants({
         flush: true,
-        class: "relative flex min-h-0 flex-1",
+        class:
+          "relative flex min-h-0 flex-1 in-data-split-flush:rounded-none! in-data-split-flush:shadow-none! in-data-preview-sheet:rounded-none! in-data-preview-sheet:shadow-none!",
       })}
       data-slot="well-row"
     >

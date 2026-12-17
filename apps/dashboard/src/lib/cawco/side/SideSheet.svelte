@@ -90,7 +90,6 @@
   const COMPOSER_PARTS = [
     PILL,
     '[data-slot="ask"]',
-    '[data-slot="lift"] [data-tray-chip]',
     '[data-slot="suggest"]:has([data-slot="track"])',
     '[data-slot="progress-slot"] > *',
     '[data-slot="perch"]',
