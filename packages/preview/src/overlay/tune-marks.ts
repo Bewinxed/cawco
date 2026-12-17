@@ -53,8 +53,7 @@ const MARGIN_PROXIMITY = 28;
 /** The side of a handle's own press area, px (`.grip::before`): under a mouse, and under a finger (HIG's smallest target, `[data-touch]`). */
 const HANDLE_ROOM = 24;
 const FINGER_ROOM = 44;
-/** How far out from where it belongs a handle with no room there is tried, in press areas, and by what step, px. Ours: past the other four handles round a 16px mark. */
-const HANDLE_OUT = 4;
+/** By what step a handle with no room where it belongs is tried further out, px. Ours: finer than any handle is wide. */
 const HANDLE_OUT_STEP = 2;
 /** The least a label keeps from the window's edges, and a side's figure from the opposite side's, px. */
 const LABEL_INSET = 4;
@@ -1105,6 +1104,10 @@ const ANY_WAY: readonly Point[] = [
   { x: 0, y: -1 },
   { x: 1, y: 0 },
   { x: -1, y: 0 },
+  { x: 1, y: 1 },
+  { x: 1, y: -1 },
+  { x: -1, y: 1 },
+  { x: -1, y: -1 },
 ];
 /** The way a padding's or a corner's handle faces, which it is moved by first; none for the gap's and the margin's. */
 const facing = (meta: HandleMeta): readonly Point[] =>
@@ -1187,7 +1190,7 @@ const partLabels = (first: LabelSpan, second: LabelSpan): void => {
   first.at = heldIn(first, first.at - Math.max(0, over()));
 };
 
-/** What presses the handles: the side of each one's press area, and the field whose handle a point of the window shows (`zoneAt`); null where every one is shown. */
+/** What presses the handles: the side of each one's press area, and the field whose handles a point of the window shows (`zoneAt`), which alone take presses there; null where every one is shown, and every one takes them. */
 interface Presser {
   room: number;
   zoneAt: ((at: Point) => TuneGrip | null) | null;
@@ -1216,70 +1219,107 @@ const reachable = (
   );
 };
 
-/**
- * The handles of an element too small for them where they belong (one
- * field's zone or press area over another's every handle), each field's with
- * room of its own: a handle that would stand within another field's press
- * area is left out where its field has one that doesn't, and else moved out
- * from the element, the shortest way, to the first place clear of the rest
- * and inside the window. Any other element's as they are.
- */
-const spreadSpots = (
-  spots: Spots,
-  by: Presser
-): { crowded: boolean; spots: Spots } => {
-  const reached = ROOM_ORDER.every((grip) => {
-    const mine = HANDLES.filter(
-      (meta) => meta.grip === grip && spots[meta.id] !== null
-    );
-    return mine.length === 0 || mine.some((meta) => reachable(meta, spots, by));
-  });
-  if (reached) {
-    return { crowded: false, spots };
-  }
+/** Whether two handles' press areas, squares of side `room` round each, have nothing in common. */
+const areApart = (a: Point, b: Point, room: number): boolean =>
+  Math.abs(a.x - b.x) >= room || Math.abs(a.y - b.y) >= room;
+
+/** A field's handles that stand somewhere. */
+const handlesOf = (grip: TuneGrip, spots: Spots): HandleMeta[] =>
+  HANDLES.filter((meta) => meta.grip === grip && spots[meta.id] !== null);
+
+/** Each field's handles where they belong, but one that would stand over another of its own (the top and bottom of a line of words): they do the same, so the first that is reached stays alone. */
+function ownApart(spots: Spots, by: Presser): Spots {
   const out: Spots = { ...spots };
-  const taken: Point[] = [];
-  const clear = (at: Point): boolean =>
-    inWindow(at) &&
-    taken.every((one) => Math.hypot(one.x - at.x, one.y - at.y) >= by.room);
   for (const grip of ROOM_ORDER) {
-    const mine = HANDLES.filter(
-      (meta) => meta.grip === grip && spots[meta.id] !== null
-    );
+    const mine = handlesOf(grip, spots);
+    const first = [
+      ...mine.filter((meta) => reachable(meta, spots, by)),
+      ...mine,
+    ];
     const kept: Point[] = [];
-    for (const meta of mine) {
+    for (const meta of new Set(first)) {
       const at = spots[meta.id] as Point;
-      if (clear(at)) {
+      if (kept.every((one) => areApart(one, at, by.room))) {
         kept.push(at);
       } else {
         out[meta.id] = null;
       }
     }
-    if (kept.length === 0) {
-      const moved = movedOut(mine, spots, clear, by.room * HANDLE_OUT);
-      if (moved) {
-        out[moved.id] = moved.at;
-        kept.push(moved.at);
+  }
+  return out;
+}
+
+/** Whether the handles that take presses at once stand clear where they belong: by a finger, which every one of them does, each of every other; by a pointer, a handle of each field where its field's alone are shown. */
+function haveRoom(spots: Spots, by: Presser): boolean {
+  if (by.zoneAt) {
+    return ROOM_ORDER.every((grip) => {
+      const mine = handlesOf(grip, spots);
+      return (
+        mine.length === 0 || mine.some((meta) => reachable(meta, spots, by))
+      );
+    });
+  }
+  const shown = HANDLES.flatMap((meta) => spots[meta.id] ?? []);
+  return shown.every(
+    (at, index) =>
+      inWindow(at) &&
+      shown.slice(index + 1).every((other) => areApart(at, other, by.room))
+  );
+}
+
+/**
+ * The handles with room for each one that shows, at any size of element: no
+ * press area of one over another's that takes presses at the same time, so
+ * each press opens the field its handle stands for. Where they have none
+ * where they belong ({@link haveRoom}), each field in turn takes what is
+ * left: a handle of its that stands clear stays, one that doesn't is left
+ * out, and where none does one is moved out from the element, the shortest
+ * way, to the first place clear of the rest and inside the window.
+ */
+const spreadSpots = (
+  belong: Spots,
+  by: Presser
+): { crowded: boolean; spots: Spots } => {
+  const spots = ownApart(belong, by);
+  if (haveRoom(spots, by)) {
+    return { crowded: false, spots };
+  }
+  const out: Spots = { ...belong };
+  const taken: Point[] = [];
+  const clear = (at: Point): boolean =>
+    inWindow(at) && taken.every((one) => areApart(one, at, by.room));
+  for (const grip of ROOM_ORDER) {
+    const mine = handlesOf(grip, belong);
+    let shown = 0;
+    for (const meta of mine) {
+      const at = belong[meta.id] as Point;
+      if (clear(at)) {
+        taken.push(at);
+        shown += 1;
+      } else {
+        out[meta.id] = null;
       }
     }
-    taken.push(...kept);
+    const moved = shown === 0 ? movedOut(mine, belong, clear) : null;
+    if (moved) {
+      out[moved.id] = moved.at;
+      taken.push(moved.at);
+    }
   }
   return { crowded: true, spots: out };
 };
 
-/** Of a field's handles, the one clear of the rest after the shortest move out the way it faces, and where; else any way (the window's edge is in the way of its own), and the first where it belongs when none is. */
+/** Of a field's handles, the one clear of the rest after the shortest move out the way it faces, and where; else any way (the window's edge is in the way of its own); null where the window has no room for one. */
 const movedOut = (
   handles: HandleMeta[],
   spots: Spots,
-  clear: (at: Point) => boolean,
-  furthest: number
+  clear: (at: Point) => boolean
 ): { at: Point; id: HandleId } | null => {
-  const moved =
+  const furthest = Math.max(window.innerWidth, window.innerHeight);
+  return (
     movedBy(handles, spots, clear, furthest, facing) ??
-    movedBy(handles, spots, clear, furthest, () => ANY_WAY);
-  const [first] = handles;
-  const at = first ? spots[first.id] : null;
-  return moved ?? (first && at ? { at, id: first.id } : null);
+    movedBy(handles, spots, clear, furthest, () => ANY_WAY)
+  );
 };
 
 /** The first of a field's handles clear of the rest as each is moved out by its `ways`, a step at a time; null where none is. */
@@ -2003,7 +2043,7 @@ export function tuneMarks(
       computeHandleSpots(rect, pad, scale, radPx, gapGeo, at, room);
     // Asked of the handles where they belong, whatever the pointer is over now: they never move under it.
     const belong = spotsWith(null);
-    const spaced = spreadSpots(belong, {
+    const by: Presser = {
       room,
       zoneAt: byFinger
         ? null
@@ -2015,10 +2055,16 @@ export function tuneMarks(
               gapGeo,
               bandUnder(at)
             ),
-    });
-    const spread = spaced.crowded
-      ? spaced
-      : { crowded: false, spots: spotsWith(marginAt) };
+    };
+    const spaced = spreadSpots(belong, by);
+    // A margin's side under the pointer has the margin's handle on it, which is its field's only one.
+    const spread =
+      spaced.crowded || !marginAt
+        ? spaced
+        : {
+            crowded: false,
+            spots: { ...spaced.spots, margin: spotsWith(marginAt).margin },
+          };
     const { spots } = spread;
     lastChosenRect = rect;
     lastChosenSpots = spread;
