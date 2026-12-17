@@ -51,8 +51,8 @@
   // @limit measured: the top of what the graph draws (yOf maps HIGH to its top edge), so a dragged point stays on the graph
   const HIGH = 1.25;
   const yOf = (p: number) => (H * (HIGH - p)) / (HIGH - LOW);
-  /** The numbers while a point is held; the curve's own at rest. */
-  let held = $state<{ for: number[]; at: number[] } | null>(null);
+  /** The numbers while a point is held; the curve's own at rest. Raw, so `held.for` stays the array it was handed and `held.for === at` holds. */
+  let held = $state.raw<{ for: number[]; at: number[] } | null>(null);
   /** The curve as he left it stands until the numbers come back changed. */
   const shown = $derived(held && held.for === at ? held.at : at);
   const [x1 = 0, y1 = 0, x2 = 1, y2 = 1] = $derived(shown);

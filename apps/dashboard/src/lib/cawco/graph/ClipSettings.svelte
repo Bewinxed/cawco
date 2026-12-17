@@ -134,8 +134,6 @@
     "--ease-out",
     "--ease-in-out",
     "--ease-drawer",
-    "--ease-in-out",
-    "--ease-drawer",
     "linear",
   ] as const;
   const houseEasing = (token: (typeof HOUSE)[number]) =>
