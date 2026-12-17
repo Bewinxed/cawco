@@ -44,7 +44,7 @@
 </script>
 
 <div class="flex w-full min-w-0 flex-col items-center">
-  <div class="flex flex-col items-center gap-space-2">
+  <div class="flex flex-col items-center gap-items">
     <Button
       data-lead
       label={again ? regionFaultWords.reloadPage : commonWords.tryAgain}
@@ -54,7 +54,7 @@
     <ShowDetails controls={detailsId} bind:shown />
   </div>
   {#if shown}
-    <div class="mt-space-3 w-full min-w-0">
+    <div class="mt-items w-full min-w-0">
       <FaultDetails {details} id={detailsId} />
     </div>
   {/if}

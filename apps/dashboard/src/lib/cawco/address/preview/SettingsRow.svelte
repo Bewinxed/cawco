@@ -30,10 +30,10 @@
 </script>
 
 <div
-  class="flex min-w-0 flex-wrap items-center gap-x-space-4 gap-y-space-2 py-space-3"
+  class="flex min-w-0 flex-wrap items-center gap-x-groups gap-y-items py-items"
   data-settings-row
 >
-  <div class="grid min-w-0 flex-1 gap-space-1">
+  <div class="grid min-w-0 flex-1 gap-inside">
     <span class="type-label text-tx">Word address</span>
     <RowLine class="type-meta text-tx-2" {line} />
   </div>

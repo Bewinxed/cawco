@@ -85,7 +85,7 @@
     "group/rail flex flex-col",
     variant === "rail" &&
       cn(elevatedVariants({ look: "panel" }), "w-58 flex-none overflow-y-auto"),
-    "px-space-2 pt-0 pb-space-4 variant-list:pb-space-2"
+    "px-items pt-0 pb-groups variant-list:pb-items"
   )}
   data-variant={variant}
   {@attach highlight({
@@ -98,7 +98,7 @@
     <div data-slot="group" class="flex flex-col">
       <h2
         data-slot="config-rail-label"
-        class="pt-space-4 px-space-3 pb-space-2 type-label text-tx-2"
+        class="pt-inset px-inset pb-items type-label text-tx-2"
       >
         {group}
       </h2>
@@ -112,7 +112,7 @@
               data-slot="row"
               aria-busy={section.counted && count === null ? "true" : undefined}
               aria-current={current === section.slug ? "page" : undefined}
-              class="group/row mark-line relative flex items-center gap-space-3 h-row pl-space-2 pr-space-3 rounded-sm text-tx no-underline transition-control aria-current-page:text-accent group-variant-list/rail:h-control-lg focus-inset press-tint"
+              class="group/row mark-line relative flex items-center gap-items h-row pl-items pr-inset rounded-sm text-tx no-underline transition-control aria-current-page:text-accent group-variant-list/rail:h-control-lg focus-inset press-tint"
               href="/config/{section.slug}"
             >
               <IconTile
@@ -127,7 +127,7 @@
               >
               {#if unsavedIn(store, section.slug)}
                 <span
-                  class="flex-none size-space-2 rounded-pill bg-tx motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:starting:opacity-0"
+                  class="flex-none size-2 rounded-pill bg-tx motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:starting:opacity-0"
                   data-box
                   title={words.unsaved}
                   ><span class="sr-only">{words.unsaved}</span></span

@@ -1533,7 +1533,7 @@
   /** A view that fills its pane stands on the pane's foot at its own padding. */
   const PANE_FOOT: Record<string, string> = {
     board: "pb-0",
-    canvas: "pb-space-4",
+    canvas: "pb-groups",
     "decisions-page": "pb-0",
   };
   /**
@@ -1550,7 +1550,7 @@
    * frame stood 0px tall.
    */
   const paneFoot = $derived([
-    PANE_FOOT[reading.current ? "board" : paneView] ?? "pb-space-6",
+    PANE_FOOT[reading.current ? "board" : paneView] ?? "pb-groups",
     docked && "max-phone:pb-vh-85",
   ]);
   /**
@@ -1595,7 +1595,7 @@
 {#snippet strip(roomy: boolean | null)}
   <div
     data-slot="strip"
-    class="flex min-w-0 items-center gap-space-3 pt-0 pe-space-6 pb-space-4 ps-space-6 max-desk:px-space-4"
+    class="flex min-w-0 items-center gap-items pt-0 pe-inset pb-inset ps-inset"
   >
     <ViewTabs
       {current}
@@ -1620,7 +1620,7 @@
          something (DESIGN.md, Title bars follow Liquid Glass: "Its items are
          bare symbols … each named for the screen reader and in its
          tooltip"), so the views keep the room. -->
-    <div data-form="compact" class="flex flex-none items-center gap-space-2">
+    <div data-form="compact" class="flex flex-none items-center gap-items">
       <!-- Filter, on the views of the tasks: whole in the bar; on a phone,
            where the row has no room for it, its glyph and count stand while
            a filter does, and the head's ⋯ opens it. -->
@@ -1741,7 +1741,7 @@
   />
 {/snippet}
 {#snippet tableBody(_block: string)}
-  <div class="flex flex-col gap-space-3">
+  <div class="flex flex-col gap-items">
     {#if adding}
       <div class={elevatedVariants({ look: "panel", class: "max-w-144" })}>
         <NewTaskForm
@@ -1800,22 +1800,21 @@
         place="projects:view"
       >
         {#if view}
-          <div class="flex flex-col gap-space-3">
+          <div class="flex flex-col gap-items">
             {#if view.draft}
               <!-- The tab already says `draft`; the bar says what it is and
                offers the two answers, kept together on one row. -->
               <div
                 class={wellVariants({
                   look: "bar",
-                  class:
-                    "flex flex-wrap items-center gap-x-space-3 gap-y-space-2",
+                  class: "flex flex-wrap items-center gap-x-items gap-y-items",
                 })}
                 out:crossOut
               >
                 <span class="type-label min-w-0 shrink grow basis-56 text-tx"
                   >{viewsWords.drafted(viewLabel(view.name))}</span
                 >
-                <div class="flex flex-none gap-space-2">
+                <div class="flex flex-none gap-items">
                   <Button
                     label={viewsWords.keep}
                     onclick={() => keep(view.name)}
@@ -1839,15 +1838,15 @@
               <RowFault
                 again={fault?.again}
                 data-view-refusal={view.name}
-                end="var(--spacing-space-3)"
-                indent="var(--spacing-space-3)"
+                end="var(--inset)"
+                indent="var(--inset)"
                 reason={fault?.reason}
               />
             {:else}
               <!-- A kept view's head: its ⋯ places it on a page, as a block. -->
               <div
                 data-slot="view-head"
-                class="mark-line flex min-h-control-sm items-center gap-space-2 px-space-1"
+                class="mark-line flex min-h-control-sm items-center gap-items px-inside"
               >
                 <span
                   aria-hidden="true"
@@ -1893,8 +1892,8 @@
               <RowFault
                 again={fault?.again}
                 data-view-refusal={view.name}
-                end="var(--spacing-space-1)"
-                indent="var(--spacing-space-1)"
+                end="var(--spacing-inside)"
+                indent="var(--spacing-inside)"
                 reason={fault?.reason}
               />
             {/if}
@@ -1998,7 +1997,7 @@
       <SetupScene act={setupAction} seat={canTalk ? cawAt80 : undefined} />
     </div>
   {:else if setUpFresh && value === "board" && newIn}
-    <div class="flex min-h-0 w-full flex-auto flex-col gap-space-4">
+    <div class="flex min-h-0 w-full flex-auto flex-col gap-groups">
       <div class={ON_BOARD_ROOM}>
         <SetUpBar
           first={newIn}
@@ -2036,7 +2035,7 @@
               title="Nothing on the board yet"
             >
               {#snippet more(look)}
-                <div class="flex flex-wrap items-start gap-space-2">
+                <div class="flex flex-wrap items-start gap-items">
                   <NewTaskForm
                     oncreate={(title, stage) => board.create(title, stage)}
                     primary={look.primary}
@@ -2094,7 +2093,7 @@
 {/snippet}
 
 {#if !project}
-  <div class="flex flex-1 items-center justify-center p-space-6">
+  <div class="flex flex-1 items-center justify-center p-inset">
     <p class="type-body text-tx-2">
       No such project. It may have been removed; pick another from the rail.
     </p>
@@ -2187,7 +2186,7 @@
             {#if lead.problem}
               <Alert
                 data-id-page-notice
-                class="me-space-6 mb-space-3 ms-space-6 w-auto max-desk:mx-space-4"
+                class="me-inset mb-items ms-inset w-auto max-desk:mx-inset"
                 variant="warning"
               >
                 <AlertDescription>{lead.problem}</AlertDescription>
@@ -2196,7 +2195,7 @@
             {#if board.stages && board.stages.problems.length > 0}
               <Alert
                 data-id-page-notice
-                class="me-space-6 mb-space-3 ms-space-6 w-auto max-desk:mx-space-4"
+                class="me-inset mb-items ms-inset w-auto max-desk:mx-inset"
                 variant="warning"
               >
                 <AlertDescription>{unreadStages}</AlertDescription>
@@ -2205,7 +2204,7 @@
             {#if board.list && board.list.problems.length > 0}
               <Alert
                 data-id-page-notice
-                class="me-space-6 mb-space-3 ms-space-6 w-auto max-desk:mx-space-4"
+                class="me-inset mb-items ms-inset w-auto max-desk:mx-inset"
                 variant="warning"
               >
                 <AlertDescription
@@ -2218,7 +2217,7 @@
                  title or id, and why, and where they wait to be tried
                  again: said where the restore landed, until dismissed. -->
               <RestoreHeldAlert
-                class="me-space-6 mb-space-3 ms-space-6 w-auto max-desk:mx-space-4"
+                class="me-inset mb-items ms-inset w-auto max-desk:mx-inset"
                 ondismiss={() => restoreHeld.dismiss(projectId)}
                 rows={heldBack}
               />
@@ -2228,7 +2227,7 @@
                  once, here, with its Retry. -->
               <Alert
                 data-id-page-notice
-                class="me-space-6 mb-space-3 ms-space-6 w-auto max-desk:mx-space-4"
+                class="me-inset mb-items ms-inset w-auto max-desk:mx-inset"
                 variant="warning"
               >
                 <AlertDescription>{unread}</AlertDescription>
@@ -2370,11 +2369,11 @@
     ]}
     data-view={reading.current ? "board" : paneView}
     style:--draft-bleed-end={sheetQuery.current
-      ? "var(--spacing-space-4)"
-      : "var(--spacing-space-6)"}
+      ? "var(--spacing-groups)"
+      : "var(--spacing-groups)"}
     style:--draft-bleed-start={sheetQuery.current
-      ? "var(--spacing-space-4)"
-      : "var(--spacing-space-6)"}
+      ? "var(--spacing-groups)"
+      : "var(--spacing-groups)"}
   >
     {#if reading.current}
       <!-- The board at its real layout, its columns standing empty: the
@@ -2382,7 +2381,7 @@
       <div
         aria-hidden="true"
         class={[
-          "grid auto-cols-(--skeleton-col) grid-flow-col gap-space-3 overflow-hidden max-phone:auto-cols-(--skeleton-col-phone)",
+          "grid auto-cols-(--skeleton-col) grid-flow-col gap-items overflow-hidden max-phone:auto-cols-(--skeleton-col-phone)",
           ON_BOARD_INSET,
         ]}
         style:--skeleton-col={"minmax(var(--spacing-board-column), var(--spacing-board-column-max))"}
@@ -2453,7 +2452,7 @@
     >
       <div
         class="relative w-full"
-        style:block-size="calc({viewFoot}px + var(--spacing-space-4))"
+        style:block-size="calc({viewFoot}px + var(--spacing) * 4)"
       >
         <Composer
           fleet={composerFleet}

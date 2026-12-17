@@ -30,7 +30,7 @@
 
 <p
   data-slot="callback"
-  class="flex max-w-measure min-w-0 flex-col gap-space-1 text-tx-2 type-meta"
+  class="flex max-w-measure min-w-0 flex-col gap-inside text-tx-2 type-meta"
 >
   <span>{words.callbackLine}</span>
   <code class="min-w-0 type-code wrap-anywhere text-tx select-all"

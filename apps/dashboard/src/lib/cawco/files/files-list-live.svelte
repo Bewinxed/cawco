@@ -31,7 +31,7 @@
   const none = () => undefined;
 </script>
 
-<div class={["flex min-h-0 flex-col p-space-2", whole ? "h-auto" : "h-120"]}>
+<div class={["flex min-h-0 flex-col p-items", whole ? "h-auto" : "h-120"]}>
   <FilesList
     instanceId={session}
     onask={none}

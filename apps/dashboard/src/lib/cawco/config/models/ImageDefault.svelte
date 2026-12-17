@@ -150,7 +150,7 @@
 <!-- The way to put something right: a link in the meta line it follows. -->
 {#snippet fixLink(fix: ImageFix)}
   <a
-    class="mark-line hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area inline-flex items-center gap-space-1 type-meta whitespace-nowrap text-accent no-underline transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
+    class="mark-line hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area inline-flex items-center gap-inside type-meta whitespace-nowrap text-accent no-underline transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
     href={fixHref(fix)}
   >
     <span>{fix.label}</span>
@@ -160,7 +160,7 @@
 
 <div
   data-slot="group"
-  class="@container/images flex flex-col gap-space-2 border-t border-ui pt-space-4"
+  class="@container/images flex flex-col gap-items border-t border-ui pt-groups"
   data-group="images"
 >
   <SectionHeader {hue} icon={IconImage} label={words.heading} level={2}>
@@ -173,10 +173,10 @@
   </p>
 
   <div
-    class="grid min-w-0 grid-cols-1 items-start gap-space-4 @phone/images:grid-cols-2 @phone/images:gap-space-6"
+    class="grid min-w-0 grid-cols-1 items-start gap-groups @phone/images:grid-cols-2"
     data-slot="split"
   >
-    <div class="flex min-w-0 flex-col gap-space-2" data-slot="providers">
+    <div class="flex min-w-0 flex-col gap-items" data-slot="providers">
       <OptionGroup
         aria-label={words.providers}
         layout="list"
@@ -188,14 +188,14 @@
             <span class="grid h-lh place-items-center type-label">
               <ProviderMark provider={MARKS[provider]} />
             </span>
-            <span class="flex min-w-0 flex-col gap-space-1">
+            <span class="flex min-w-0 flex-col gap-inside">
               <span class="type-label text-tx">{words.name(provider)}</span>
               <span class="type-meta text-tx-2 text-pretty"
                 >{words.runsOn(provider)}</span
               >
               {#if stands.of > 0}
                 <span
-                  class="mark-line num flex items-center gap-space-1 type-meta"
+                  class="mark-line num flex items-center gap-inside type-meta"
                   data-slot="standing"
                 >
                   <!-- Every machine: the done mark. Short of that, the needs-you
@@ -223,7 +223,7 @@
       <!-- The Gemini API's own setting, under its option (the last), tied
            to it by the rule down its lead edge; it waits, disabled, while
            another provider is chosen. -->
-      <div class="ms-space-4 border-s border-ui ps-space-3" data-slot="model">
+      <div class="ms-inset border-s border-ui ps-inset" data-slot="model">
         <Field id="images-model" label={words.model}>
           <Select.Root
             disabled={value.provider !== MODEL_PROVIDER}
@@ -242,7 +242,7 @@
                     {#if index === 0}
                       <span class="text-tx-2">{words.modelDefault}</span>
                     {/if}
-                    <span class="num ms-auto ps-space-3 text-tx-2"
+                    <span class="num ms-auto ps-inset text-tx-2"
                       >{words.modelPrice(one)}</span
                     >
                   {/snippet}
@@ -259,8 +259,8 @@
       <SaveFault {fault} />
     </div>
 
-    <div class="flex min-w-0 flex-col gap-space-4" data-slot="chosen">
-      <div class="flex min-w-0 flex-col gap-space-1">
+    <div class="flex min-w-0 flex-col gap-groups" data-slot="chosen">
+      <div class="flex min-w-0 flex-col gap-inside">
         <h3 class="m-0 type-label text-tx-2" id="images-machines">
           {words.machinesHead(value.provider)}
         </h3>
@@ -282,7 +282,7 @@
               {@const fix = lack ? words.fix(lack) : null}
               {@const state = stateOf(machine)}
               <li
-                class="flex min-h-14 items-center gap-x-space-3 border-b border-ui py-space-1 last:border-b-0"
+                class="flex min-h-14 items-center gap-x-items border-b border-ui py-inside last:border-b-0"
                 data-lack={lack?.kind}
                 data-state={state}
               >
@@ -301,7 +301,7 @@
                     <span class="type-meta text-tx-2">{words.offline}</span>
                   {:else if lack}
                     <span
-                      class="flex min-w-0 flex-wrap items-baseline gap-x-space-2"
+                      class="flex min-w-0 flex-wrap items-baseline gap-x-items"
                     >
                       <span
                         class="min-w-0 type-meta text-pretty"

@@ -147,21 +147,18 @@
   <!-- The lane's step in (the well's `lane` pad) is each part's own: the
        head's and the foot's round their words, the list's inside its
        scroll, so a card's edge draws inside the clip. -->
-  <header
-    data-slot="head"
-    class="flex flex-col gap-0 px-space-3 pt-space-2 pb-space-1"
-  >
-    <span class="mark-line flex min-h-space-6 items-center gap-space-2">
+  <header data-slot="head" class="flex flex-col gap-0 pb-items">
+    <span class="mark-line flex min-h-6 items-center gap-items">
       {#if kind === "you"}
         <IconNeedsYou
           aria-hidden="true"
-          class="-me-space-1 size-icon-16 flex-none text-caution"
+          class="-me-inside size-icon-16 flex-none text-caution"
         />
       {:else if kind}
         {@const mark = markOf({ kind, icon, color })}
         <span
           aria-hidden="true"
-          class="-me-space-1 grid flex-none place-items-center text-(--stage-hue)"
+          class="-me-inside grid flex-none place-items-center text-(--stage-hue)"
           data-box
           data-slot="stage-mark"
           style:--stage-hue={mark.hue}><mark.glyph class="size-icon-16" /></span
@@ -191,7 +188,7 @@
     data-slot="cards"
     class={[
       !phone.current && "kit-edge-fade-block",
-      "m-0 flex min-h-control-lg flex-auto list-none flex-col gap-space-1 overflow-y-auto p-space-1 max-phone:flex-none max-phone:overflow-visible",
+      "flex min-h-control-lg flex-auto list-none -mx-inset -my-inside flex-col gap-items overflow-y-auto px-inset py-inside max-phone:flex-none max-phone:overflow-visible",
     ]}
     bind:this={list}
     {@attach reflow()}
@@ -223,7 +220,7 @@
           <span
             class={stepVariants({
               step: "up",
-              class: "absolute end-space-3 top-2.5 flex",
+              class: "absolute end-inset top-2.5 flex",
             })}
           >
             <Checkbox
@@ -241,15 +238,15 @@
         {#if moving?.(task.id)}
           <span
             data-slot="moving"
-            class="mark-line flex items-center gap-space-1 px-space-2 pt-space-1 pb-0 type-meta text-tx-2"
+            class="mark-line flex items-center mark-inside pt-inside pb-0 type-meta text-tx-2"
             ><Spinner aria-hidden="true" box="small" /><span>Moving…</span
             ></span
           >
         {/if}
         <RowFault
           again={fault?.again}
-          end="var(--spacing-space-2)"
-          indent="var(--spacing-space-2)"
+          end="var(--spacing-items)"
+          indent="var(--spacing-items)"
           reason={fault?.reason}
         />
       </li>
@@ -259,10 +256,7 @@
     <!-- At the column's foot at every width: on a desk the list fills the
          column above it; on a phone the list is as tall as its cards, and
          the foot still stands at the column's end, not under its head. -->
-    <div
-      data-slot="foot"
-      class="mt-auto flex-none px-space-1 pb-space-1 [&>*]:w-full"
-    >
+    <div data-slot="foot" class="mt-auto flex-none [&>*]:w-full">
       {@render foot()}
     </div>
   {/if}

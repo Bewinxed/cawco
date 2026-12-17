@@ -97,8 +97,8 @@
   <!-- What it is for, named over it in the meta role: the label says it is
        a field of its own to change, and its box stands on the column's
        edges with the stages. -->
-  <div class="flex flex-col gap-space-1" data-slot="setup-aim">
-    <label class="ps-space-3 type-meta text-tx-2" for="{uid}-aim"
+  <div class="flex flex-col gap-inside" data-slot="setup-aim">
+    <label class="type-meta text-tx-2" for="{uid}-aim"
       >{setupPageWords.aim}</label
     >
     <Textarea
@@ -119,7 +119,7 @@
      a phone each card is as tall as its words. -->
 <div
   bind:this={grid}
-  class="grid grid-cols-(--cols) auto-rows-(--rows) gap-space-3 pb-space-3 max-phone:auto-rows-auto max-phone:items-start"
+  class="grid grid-cols-(--cols) auto-rows-(--rows) gap-items max-phone:auto-rows-auto max-phone:items-start"
   data-slot="board"
   style:--cols={COLS}
   style:--rows={ROWS}

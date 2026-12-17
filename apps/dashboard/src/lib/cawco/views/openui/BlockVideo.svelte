@@ -99,7 +99,7 @@
       <div
         class={wellVariants({
           class:
-            "grid aspect-16/9 w-full place-items-center content-center gap-space-1 text-tx-2",
+            "grid aspect-16/9 w-full place-items-center content-center gap-inside text-tx-2",
         })}
         data-slot="clip-still"
       >
@@ -113,7 +113,7 @@
     </div>
   {/if}
   {#if caption}
-    <figcaption class="mt-space-2 type-meta text-tx-2 wrap-anywhere">
+    <figcaption class="mt-items type-meta text-tx-2 wrap-anywhere">
       {caption}
     </figcaption>
   {/if}

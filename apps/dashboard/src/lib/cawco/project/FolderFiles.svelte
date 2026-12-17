@@ -27,13 +27,13 @@
   });
 </script>
 
-<ul class="m-0 mt-space-3 flex list-none flex-wrap gap-space-2 p-0">
+<ul class="m-0 mt-items flex list-none flex-wrap gap-items p-0">
   {#each files as path (path)}
     <li>
       <a
         aria-current={shown === path ? "page" : undefined}
         class={chipVariants({
-          class: "group/file mark-line gap-space-2 text-center no-underline",
+          class: "group/file mark-line mark-inside text-center no-underline",
         })}
         data-chosen={shown === path || undefined}
         data-folder-chip={path}

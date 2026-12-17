@@ -19,10 +19,10 @@
 </script>
 
 <!-- biome-ignore-start lint/a11y/noRedundantRoles : WebKit drops a list's semantics once its markers are styled away (VoiceOver reads no list). -->
-<ul class="m-0 grid list-none gap-space-2 p-0" role="list">
+<ul class="m-0 grid list-none gap-items p-0" role="list">
   <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->
   {#each facts as fact (fact.text)}
-    <li class="mark-line flex min-w-0 items-start gap-space-2 type-body">
+    <li class="mark-line flex min-w-0 items-start gap-items type-body">
       <span class={["mark-cell", cell]}>
         {#if fact.mark === "yes"}
           <IconSuccess aria-label="Yes" class="size-icon-16 text-success" />

@@ -97,7 +97,7 @@
     class="flex min-h-0 flex-1 flex-col overflow-y-auto pt-side-room head-fade-scroller"
     data-folder-file={path}
   >
-    <div class="flex flex-col gap-space-2 p-space-4">
+    <div class="flex flex-col gap-items p-inset">
       <!-- Its path, which the bar names by the file alone: words to read
            and copy, wrapping where it runs long. -->
       <bdi data-slot="page-path" class="type-code wrap-anywhere text-tx-2"

@@ -87,7 +87,7 @@
   ready={settings !== null}
   {section}
 >
-  <div data-slot="group" class="flex flex-col gap-space-2">
+  <div data-slot="group" class="flex flex-col gap-groups">
     <p data-slot="note" class="type-meta max-w-measure text-pretty text-tx-2">
       A previewed app runs on an origin of its own, so it never shares the
       dashboard's storage or sign-ins. Every open preview moves to the new
@@ -154,7 +154,7 @@
         </p>
       {/if}
       <!-- What the names need before Save, where the operator sets them. -->
-      <div class="flex flex-col gap-space-2">
+      <div class="flex flex-col gap-items">
         <p class="type-label text-tx">Before you save</p>
         <p
           data-slot="note"
@@ -165,7 +165,7 @@
         </p>
         <ol
           data-slot="note"
-          class="type-meta flex max-w-measure flex-col gap-space-1 ps-space-4 text-tx-2 list-decimal"
+          class="type-meta flex max-w-measure flex-col gap-inside ps-groups text-tx-2 list-decimal"
         >
           {#if byPort}
             <li>

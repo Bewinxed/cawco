@@ -102,9 +102,9 @@
   }
 </script>
 
-<div class="flex flex-col gap-space-3" data-outcome={install.state}>
+<div class="flex flex-col gap-items" data-outcome={install.state}>
   {#if install.state === "joined"}
-    <div class="mark-line flex items-center gap-space-2">
+    <div class="mark-line flex items-center gap-items">
       <!-- The success check lands once, fading in where it stands. -->
       <span class="inline-grid" data-box in:arrive|global
         ><StepMark state="done" /></span
@@ -114,8 +114,8 @@
       </p>
     </div>
     <!-- A long name wraps Open onto a line of its own, at the end. -->
-    <div class="flex flex-wrap items-center gap-space-2">
-      <div class="mark-line flex min-w-0 flex-1 items-start gap-space-2">
+    <div class="flex flex-wrap items-center gap-items">
+      <div class="mark-line flex min-w-0 flex-1 items-start gap-items">
         <span class="mark-cell type-body">
           <span
             aria-hidden="true"
@@ -158,9 +158,9 @@
     {/if}
   {:else}
     {#if install.state === "lost"}
-      <div class="mark-line flex items-start gap-space-2">
+      <div class="mark-line flex items-start gap-items">
         <span class="mark-cell type-body"><StepMark state="failed" /></span>
-        <div class="flex flex-col gap-space-1" aria-live="assertive" data-box>
+        <div class="flex flex-col gap-inside" aria-live="assertive" data-box>
           <p class="m-0 type-body text-tx wrap-anywhere">
             The hub restarted during the install and lost it.
           </p>
@@ -174,7 +174,7 @@
         </div>
       </div>
     {:else if install.state === "stopped"}
-      <div class="mark-line flex items-start gap-space-2">
+      <div class="mark-line flex items-start gap-items">
         <span class="mark-cell type-body"><StepMark state="stopped" /></span>
         <p class="m-0 type-body text-pretty text-tx wrap-anywhere">
           {#if install.route === "command"}
@@ -196,8 +196,8 @@
       </div>
       <MonoWell label="The output's last lines" lines={install.tail} rows={3} />
     {:else if words}
-      <div class="flex flex-col gap-space-2">
-        <div class="mark-line flex items-center gap-space-2">
+      <div class="flex flex-col gap-items">
+        <div class="mark-line flex items-center mark-inside">
           <StepMark state="failed" />
           <p
             data-slot="headline"
@@ -250,7 +250,7 @@
         {refused}
       </p>
     {/if}
-    <div class="flex items-center gap-space-2">
+    <div class="flex items-center gap-items">
       {#if install.state !== "lost"}
         <Button
           data-connect-keep

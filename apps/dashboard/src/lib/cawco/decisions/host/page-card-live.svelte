@@ -68,9 +68,9 @@
 <!-- The page's column on its recessed ground, at the page's inset (fault/states DecisionColumn's). -->
 <div>
   <div
-    class="mx-auto flex w-full max-w-136 min-w-0 flex-col p-space-4"
+    class="mx-auto flex w-full max-w-136 min-w-0 flex-col p-inset"
     data-slot="page-card"
-    style:--card-in="var(--spacing-space-4)"
+    style:--card-in="var(--inset)"
   >
     <Decision props={drawn} renderNode={node} />
   </div>

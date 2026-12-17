@@ -54,7 +54,7 @@
 </script>
 
 <div
-  class="group flex min-w-0 flex-col gap-space-2"
+  class="group flex min-w-0 flex-col gap-items"
   data-compact={compact || undefined}
 >
   {#if !compact && (post.alternates?.length ?? 0) > 0}
@@ -78,7 +78,7 @@
   {/if}
   <ol
     aria-label={parts.length > 1 ? words.thread : words.post}
-    class="m-0 flex list-none flex-col gap-space-2 p-0"
+    class="m-0 flex list-none flex-col gap-items p-0"
   >
     {#each parts as text, index (index)}
       {@const length = postLength(text)}
@@ -86,14 +86,14 @@
         class={elevatedVariants({
           look: "inset",
           class:
-            "relative flex flex-col gap-space-2 group-data-compact:px-space-3 group-data-compact:py-space-2 not-first:before:absolute not-first:before:start-post-joint-x not-first:before:bottom-full not-first:before:h-post-joint-reach not-first:before:w-space-1 not-first:before:bg-ui-2",
+            "relative flex flex-col gap-items group-data-compact:px-inset group-data-compact:py-items not-first:before:absolute not-first:before:start-post-joint-x not-first:before:bottom-full not-first:before:h-post-joint-reach not-first:before:w-1 not-first:before:bg-ui-2",
         })}
         data-slot="post-card-card"
         data-part={index}
       >
         <div
           data-slot="who"
-          class="mark-line flex min-w-0 items-center gap-space-2"
+          class="mark-line flex min-w-0 items-center gap-items"
         >
           <IconTile data-slot="mark" aria-hidden="true" data-box
             ><span class="type-meta font-medium text-tx"
@@ -129,9 +129,9 @@
     {/each}
   </ol>
   {#if !compact && (post.community || post.media)}
-    <dl class="m-0 flex flex-col gap-space-1">
+    <dl class="m-0 flex flex-col gap-inside">
       {#if post.community}
-        <div class="flex flex-col gap-space-1">
+        <div class="flex flex-col gap-inside">
           <dt class="type-meta text-tx-2">{words.community}</dt>
           <dd data-slot="name" class="m-0 type-label text-tx">
             {post.community}
@@ -139,10 +139,10 @@
         </div>
       {/if}
       {#if media.length > 0}
-        <div class="flex flex-col gap-space-1">
+        <div class="flex flex-col gap-inside">
           <dt class="type-meta text-tx-2">{words.media}</dt>
           <!-- mark-line: each media file stands on its own, a picture or a player, beside no words -->
-          <dd class="m-0 flex flex-wrap gap-space-2 type-meta text-tx">
+          <dd class="m-0 flex flex-wrap gap-items type-meta text-tx">
             {#each media as file (file)}
               {@const kind = deliverableKind(file)}
               {#if kind === "image"}
@@ -169,7 +169,7 @@
           </dd>
         </div>
       {:else if post.media}
-        <div class="flex flex-col gap-space-1">
+        <div class="flex flex-col gap-inside">
           <dt class="type-meta text-tx-2">{words.mediaPlan}</dt>
           <dd data-slot="sentence" class="m-0 type-body text-pretty text-tx">
             {post.media.plan}

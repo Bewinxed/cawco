@@ -209,7 +209,7 @@
   class={[
     "group flex h-full min-h-0",
     railed &&
-      "group-view-board:pe-space-6 max-desk:group-view-board:pe-space-4 max-phone:group-view-board:data-rail-open:ps-space-4",
+      "group-view-board:pe-inset max-phone:group-view-board:data-rail-open:ps-inset",
     tasks.length > 0 && "max-phone:h-auto",
   ]}
   data-rail-open={railed && railOpen ? "" : undefined}
@@ -218,10 +218,8 @@
     data-slot="board"
     bind:this={board}
     class={[
-      "kit-edge-fade grid h-full min-h-0 min-w-0 flex-auto auto-cols-(--cols) grid-flow-col gap-space-3 overflow-x-auto overflow-y-hidden overscroll-x-contain px-space-1 pb-space-3 group-view-board:ps-space-6 max-desk:group-view-board:ps-space-4 max-phone:auto-cols-(--cols-phone)",
-      railed
-        ? "pe-space-3"
-        : "group-view-board:pe-space-6 max-desk:group-view-board:pe-space-4",
+      "kit-edge-fade grid h-full min-h-0 min-w-0 flex-auto auto-cols-(--cols) grid-flow-col gap-items overflow-x-auto overflow-y-hidden overscroll-x-contain px-inside pb-items group-view-board:ps-inset max-phone:auto-cols-(--cols-phone)",
+      railed ? "pe-inset" : "group-view-board:pe-inset",
       "max-phone:snap-x max-phone:snap-mandatory max-phone:group-data-rail-open:hidden",
       tasks.length > 0 && "max-phone:h-auto",
     ]}
@@ -245,7 +243,7 @@
     {#if railOpen}
       <div
         data-slot="rail-open"
-        class="mb-space-3 flex min-h-0 w-task-board-w flex-none flex-col gap-space-1 max-phone:w-full"
+        class="mb-items flex min-h-0 w-task-board-w flex-none flex-col gap-inside max-phone:w-full"
       >
         <TaskColumn
           archived
@@ -277,7 +275,7 @@
         class={wellVariants({
           look: "lane",
           class:
-            "select-none press-tint mb-space-3 flex w-control-lg flex-none flex-col items-center gap-space-2 border-none border-current px-0 py-space-3 text-tx-2",
+            "select-none press-tint mb-items flex w-control-lg flex-none flex-col items-center gap-items border-none border-current px-0 py-items text-tx-2",
         })}
         onclick={() => setRail(true)}
         type="button"

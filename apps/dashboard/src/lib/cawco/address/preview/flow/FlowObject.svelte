@@ -46,7 +46,7 @@
 </script>
 
 {#if flow.step === "start" && flow.network === "netbird"}
-  <div class="grid min-w-0 gap-space-1" data-slot="key-field">
+  <div class="grid min-w-0 gap-inside" data-slot="key-field">
     <label class="type-label text-tx" for={keyId}>Setup key</label>
     <Input
       id={keyId}
@@ -87,7 +87,7 @@
   >
     {#if flow.phoneOpened}
       <p
-        class="mark-line m-0 flex min-w-0 items-center justify-start gap-space-2 py-space-2 type-label text-tx"
+        class="mark-line m-0 flex min-w-0 items-center justify-start mark-inside py-items type-label text-tx"
         data-slot="phone-name"
         in:arrive
         out:depart
@@ -111,7 +111,7 @@
   <!-- The secure address, as the answering address stands: its lock beside
        the well, the glyph alone. -->
   <div
-    class="mark-line flex min-w-0 items-center gap-space-2"
+    class="mark-line flex min-w-0 items-center mark-inside"
     data-slot="secure-address"
   >
     <IconLock aria-label="Secure" class="size-icon-16 flex-none text-success" />
@@ -126,13 +126,13 @@
     </p>
   </div>
 {:else if flow.step === "done"}
-  <div class="grid min-w-0 gap-space-3">
+  <div class="grid min-w-0 gap-items">
     <!-- The address, named once, large and mono: Open beside it, and Copy
          only where this page has a clipboard; elsewhere it selects whole. -->
     <div
       class={wellVariants({
         pad: "line",
-        class: "flex min-w-0 flex-wrap items-center gap-space-2",
+        class: "flex min-w-0 flex-wrap items-center gap-items",
       })}
       data-slot="live-address"
     >
@@ -140,7 +140,7 @@
         class="min-w-0 flex-1 type-title font-mono wrap-anywhere text-tx select-all"
         >{flow.address}</code
       >
-      <span class="flex flex-none gap-space-1">
+      <span class="flex flex-none gap-items">
         <Button
           data-icon="inline-end"
           href={flow.address}
@@ -161,7 +161,7 @@
     </div>
     <!-- biome-ignore-start lint/a11y/noRedundantRoles : WebKit drops a list's semantics once its markers are styled away (VoiceOver reads no list). -->
     <ul
-      class="m-0 grid min-w-0 list-none gap-space-2 p-0"
+      class="m-0 grid min-w-0 list-none gap-items p-0"
       data-slot="done-marks"
       role="list"
       {@attach reflow()}
@@ -169,7 +169,7 @@
       <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->
       {#each doneMarks(flow, form) as mark, index (index)}
         <li
-          class="mark-line flex min-w-0 flex-wrap items-center gap-x-space-2 type-body text-tx"
+          class="mark-line flex min-w-0 flex-wrap items-center gap-x-items type-body text-tx"
           data-mark={mark.kind}
         >
           <span class="mark-cell w-icon-16">

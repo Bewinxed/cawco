@@ -35,7 +35,7 @@
   let query = $state("");
 </script>
 
-<div class="flex min-w-0 flex-col gap-space-3" data-slot="decisions-list">
+<div class="flex min-w-0 flex-col gap-items" data-slot="decisions-list">
   <div class="w-full max-w-ch-60" data-slot="search">
     <InputGroup.Root>
       <InputGroup.Addon><IconSearch /></InputGroup.Addon>

@@ -122,7 +122,7 @@
   /**
    * The marks whose label would stand on the one before it, by their time:
    * each label held where it draws (centred on its time, flush inside
-   * either edge), and kept only `--spacing-space-1` or more past the last label
+   * either edge), and kept only `4px` or more past the last label
    * kept. The twentieth of the strip a day keeps from "now" is a share:
    * at a phone's width "now" and "Wed" ran into each other inside it. Its
    * hairline stays; the label stands hidden.
@@ -166,7 +166,7 @@
     if (width <= 0) {
       return out;
     }
-    const gap = numberOf("--spacing-space-1");
+    const gap = numberOf("--spacing-inside");
     let lastRight = Number.NEGATIVE_INFINITY;
     all.forEach((mark, i) => {
       const w = labels[i]?.offsetWidth ?? 0;
@@ -193,15 +193,15 @@
   >
     <span
       data-slot="schedule-bar"
-      class="@container relative block h-space-2 rounded-xs bg-ui-2"
+      class="@container relative block h-2 rounded-xs bg-ui-2"
     >
       {#each schedule.runs as at, i (at)}
         {@const nextRun = i === 0 && !paused}
         <span
           data-run-tick
           class={[
-            "absolute start-(--at) w-space-1 translate-x-(--keep) rounded-xs",
-            nextRun && "-inset-y-space-1 bg-tx",
+            "absolute start-(--at) w-1 translate-x-(--keep) rounded-xs",
+            nextRun && "-inset-y-1 bg-tx",
             !nextRun && "inset-y-0 bg-tx-2",
           ]}
           data-at={at / schedule.span}
@@ -232,7 +232,7 @@
             style:--keep={KEEP}
           >
             <span
-              class="absolute top-0 start-0 h-space-1 w-px translate-x-(--keep) bg-tx-2"
+              class="absolute top-0 start-0 h-1 w-px translate-x-(--keep) bg-tx-2"
             ></span>
             <span
               data-mark-label

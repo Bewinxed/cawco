@@ -6,7 +6,7 @@
  */
 
 /** One group in a card: its label over its controls. */
-export const CARD_GROUP = "flex min-w-0 flex-col gap-space-2";
+export const CARD_GROUP = "flex min-w-0 flex-col gap-items";
 
 /** A group's label: the row and option label's step, in strong ink (the four-step scale's second). */
 export const GROUP_LABEL = "m-0 type-label font-medium text-tx";

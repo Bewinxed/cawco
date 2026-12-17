@@ -44,8 +44,8 @@
 >
   {#each options as option, index (option.value)}
     <OptionGroupItem digit={index + 1} value={option.value}>
-      <span class="flex min-w-0 flex-col gap-space-1">
-        <span class="flex flex-wrap items-center gap-space-2">
+      <span class="flex min-w-0 flex-col gap-inside">
+        <span class="flex flex-wrap items-center gap-items">
           <span class="type-label text-tx">{option.name}</span>
           {#if option.value === recommended}
             <Badge variant="brand"><span>{words.recommended}</span></Badge>

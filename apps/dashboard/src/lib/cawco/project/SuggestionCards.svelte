@@ -50,7 +50,7 @@
   <ul
     data-slot="cards"
     aria-label={conversationWords.suggestionsLabel}
-    class="m-0 grid list-none auto-rows-(--cards-rows) grid-cols-1 gap-space-2 p-0 @sm:grid-cols-(--cards-cols) group-data-rows/suggestions:flex group-data-rows/suggestions:flex-col group-data-rows/suggestions:items-start"
+    class="m-0 grid list-none auto-rows-(--cards-rows) grid-cols-1 gap-items p-0 @sm:grid-cols-(--cards-cols) group-data-rows/suggestions:flex group-data-rows/suggestions:flex-col group-data-rows/suggestions:items-start"
     style:--cards-cols={"repeat(auto-fit, minmax(min(100%, calc(var(--spacing) * 44)), 1fr))"}
     style:--cards-rows="1fr"
   >
@@ -61,7 +61,7 @@
             look: "panel",
             press: true,
             class:
-              "mark-line type-label flex size-full min-h-14 items-box-start gap-space-2 text-start text-pretty text-tx group-data-rows/suggestions:h-auto group-data-rows/suggestions:min-h-control-md group-data-rows/suggestions:w-auto group-data-rows/suggestions:max-w-full group-data-rows/suggestions:rounded-sm group-data-rows/suggestions:edge-ink-tx-2 group-data-rows/suggestions:px-space-3 group-data-rows/suggestions:py-space-2 focus-halo",
+              "mark-line type-label flex size-full min-h-14 items-box-start gap-items text-start text-pretty text-tx group-data-rows/suggestions:h-auto group-data-rows/suggestions:min-h-control-md group-data-rows/suggestions:w-auto group-data-rows/suggestions:max-w-full group-data-rows/suggestions:rounded-sm group-data-rows/suggestions:edge-ink-tx-2 group-data-rows/suggestions:px-inset group-data-rows/suggestions:py-items focus-halo",
           })}
           data-slot="suggestion"
           onclick={() => onpick(suggestion.text)}
@@ -80,7 +80,7 @@
               /></span
             >
           {/if}
-          <span class="flex min-w-0 flex-col gap-space-1" data-box>
+          <span class="flex min-w-0 flex-col gap-inside" data-box>
             <span data-slot="suggestion-text" class="wrap-anywhere"
               >{suggestion.text}</span
             >

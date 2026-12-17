@@ -101,7 +101,7 @@
   const insets = $derived({
     top: headRoom,
     bottom: browser
-      ? numberOf("--spacing-control-md") + 2 * numberOf("--spacing-space-4")
+      ? numberOf("--spacing-control-md") + 2 * numberOf("--spacing-groups")
       : 0,
   });
 
@@ -116,11 +116,11 @@
   const lengths = $derived(
     browser
       ? {
-          card: 52 * (numberOf("--spacing-space-1") || 4),
-          head: numberOf("--spacing-space-6"),
-          pad: numberOf("--spacing-space-3"),
-          label: 40 * (numberOf("--spacing-space-1") || 4),
-          labelLine: numberOf("--spacing-space-4"),
+          card: 52 * (numberOf("--spacing") || 4),
+          head: 6 * numberOf("--spacing"),
+          pad: numberOf("--spacing-items"),
+          label: 40 * (numberOf("--spacing") || 4),
+          labelLine: 4 * numberOf("--spacing"),
         }
       : { card: 0, head: 0, pad: 0, label: 0, labelLine: 0 }
   );
@@ -313,7 +313,7 @@
   });
   const translateExtent = $derived.by(
     (): [[number, number], [number, number]] => {
-      const gutter = browser ? numberOf("--spacing-space-8") : 0;
+      const gutter = browser ? numberOf("--spacing-sections") : 0;
       if (!bounds) {
         return [
           [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY],
@@ -486,7 +486,7 @@
       </div>
       <!-- The zoom tools over the map's foot, outside its fade. -->
       <div
-        class="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-space-4"
+        class="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-inset"
       >
         <div class="pointer-events-auto">
           <FlowCanvasTools
@@ -508,7 +508,7 @@
     <span
       bind:this={ruler}
       aria-hidden="true"
-      class="pointer-events-none invisible absolute start-0 top-0 max-w-40 border px-space-1 type-meta"
+      class="pointer-events-none invisible absolute start-0 top-0 max-w-40 border px-inside type-meta"
     ></span>
   </div>
 {/if}

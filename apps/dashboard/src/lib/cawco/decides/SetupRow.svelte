@@ -41,7 +41,7 @@
 
 <section
   aria-labelledby="{uid}-label"
-  class="min-w-0 border-b border-ui py-space-3 last:border-b-0"
+  class="min-w-0 border-b border-ui py-items last:border-b-0"
   data-row={id}
   style:--row-open="calc(var(--spacing) * 36) minmax(0, 1fr)"
   style:--row-folded="calc(var(--spacing) * 36) minmax(0, 1fr) auto"
@@ -49,7 +49,7 @@
 >
   {#if open || readOnly}
     <div
-      class="grid min-w-0 grid-cols-(--row-open) gap-x-space-3 gap-y-space-2 @max-phone/member-setup:grid-cols-1"
+      class="grid min-w-0 grid-cols-(--row-open) gap-x-items gap-y-items @max-phone/member-setup:grid-cols-1"
     >
       <h3
         class={["m-0 type-label", open ? "font-medium text-tx" : "text-tx-2"]}
@@ -57,13 +57,13 @@
       >
         {label}
       </h3>
-      <div class="flex min-w-0 flex-col gap-space-3" transition:unfold>
+      <div class="flex min-w-0 flex-col gap-items" transition:unfold>
         {@render children()}
       </div>
     </div>
   {:else}
     <div
-      class="grid min-w-0 grid-cols-(--row-folded) items-center gap-x-space-3 gap-y-space-1 @max-phone/member-setup:grid-cols-(--row-narrow)"
+      class="grid min-w-0 grid-cols-(--row-folded) items-center gap-x-items gap-y-inside @max-phone/member-setup:grid-cols-(--row-narrow)"
     >
       <h3
         class="m-0 type-label text-tx-2 @max-phone/member-setup:col-start-1"

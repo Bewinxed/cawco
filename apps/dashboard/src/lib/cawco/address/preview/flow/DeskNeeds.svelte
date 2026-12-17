@@ -54,19 +54,19 @@
 <section
   bind:this={desk.frame}
   aria-labelledby="flow-needs-head"
-  class="grid w-95 max-w-full content-start gap-space-2"
+  class="grid w-95 max-w-full content-start gap-items"
   data-frame="needs"
 >
-  <h2 id="flow-needs-head" class="m-0 px-space-3 type-label text-tx-2">
+  <h2 id="flow-needs-head" class="m-0 px-inset type-label text-tx-2">
     Needs you
   </h2>
   <div
-    class="grid gap-space-1"
+    class="grid gap-inside"
     {@attach highlight({ rows: '[data-slot="cover"]' })}
   >
     {#if shown}
       <div
-        class="data-open:mb-space-2"
+        class="data-open:mb-items"
         data-open={flow.open.needs || undefined}
         data-slot="address-slot"
       >

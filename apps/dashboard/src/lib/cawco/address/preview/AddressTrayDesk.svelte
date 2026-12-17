@@ -126,33 +126,33 @@
 <svelte:document {onpointerdown} />
 
 <div
-  class="grid min-h-195 content-start gap-space-4 ground-here p-space-4"
+  class="grid min-h-195 content-start gap-groups ground-here p-inset"
   data-address-desk={direction}
 >
   <!-- The floating tray stands over the page, not in its flow: the page
        keeps room under it for as tall as it is, so its foot never falls
        past the page's. -->
   <main
-    class="mx-auto grid w-full max-w-measure content-start gap-space-4 pb-(--float-room)"
+    class="mx-auto grid w-full max-w-measure content-start gap-groups pb-(--float-room)"
     style:--float-room={tray.open && tray.source === "settings"
       ? `${floatHeight}px`
       : "0px"}
   >
     {#if tray.source === "needs"}
-      <section aria-labelledby="address-needs-head" class="grid gap-space-2">
-        <h2 id="address-needs-head" class="m-0 px-space-3 type-label text-tx-2">
+      <section aria-labelledby="address-needs-head" class="grid gap-items">
+        <h2 id="address-needs-head" class="m-0 px-inset type-label text-tx-2">
           Needs you
         </h2>
         <div
-          class="grid gap-space-1"
+          class="grid gap-inside"
           {@attach highlight({ rows: '[data-slot="cover"]' })}
         >
           {#if !tray.stopped}
             <!-- Open, the tray stands one group step (the list's gap and
-                 this margin, --spacing-space-3 in all) off the row under it, the
+                 this margin, 12px in all) off the row under it, the
                  same in every state; closed, the row is a row among rows. -->
             <div
-              class="data-open:mb-space-2"
+              class="data-open:mb-items"
               data-open={tray.open || undefined}
               data-slot="address-slot"
             >
@@ -174,7 +174,7 @@
         </div>
       </section>
     {:else}
-      <section aria-labelledby="address-settings-head" class="grid gap-space-2">
+      <section aria-labelledby="address-settings-head" class="grid gap-items">
         <h2 id="address-settings-head" class="m-0 type-title text-tx">
           Devices
         </h2>

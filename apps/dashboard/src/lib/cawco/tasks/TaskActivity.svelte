@@ -223,8 +223,8 @@
   );
 </script>
 
-<section data-slot="activity" class="flex flex-col gap-space-2">
-  <div class="flex items-end gap-space-2">
+<section data-slot="activity" class="flex flex-col gap-items">
+  <div class="flex items-end gap-items">
     <h3 class={sectionHeadVariants({ inset: "flush", class: "flex-auto" })}>
       Activity
     </h3>
@@ -258,7 +258,7 @@
       {pieces}
     />
   </SkeletonOf>
-  <div data-slot="composer" class="flex flex-col gap-space-1">
+  <div data-slot="composer" class="flex flex-col gap-inside">
     <!-- The session Composer, words only; it stands on this box's foot
          (Composer .dock), the box as tall as what it stands. The dock
          rises by the screen's bottom inset, so the box holds it too
@@ -267,7 +267,7 @@
       data-slot="task-activity-field"
       class="relative w-full"
       data-safe-bottom
-      style:block-size="calc({commentFoot}px + var(--spacing-space-4) +
+      style:block-size="calc({commentFoot}px + var(--spacing) * 4 +
       var(--safe-bottom))"
     >
       <Composer

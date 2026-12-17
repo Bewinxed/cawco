@@ -86,9 +86,9 @@
   {@attach (node) =>
     morph({ ms: dur("--duration-slow"), followUnfolds: true })(node)}
 >
-  <TraySurface class="gap-space-4" deskPad="p-space-4" {form}>
-    <div class="grid min-w-0 gap-space-3" data-tray-content>
-      <div class="grid min-w-0 gap-space-2" data-slot="lead">
+  <TraySurface class="gap-groups" deskPad="p-inset" {form}>
+    <div class="grid min-w-0 gap-items" data-tray-content>
+      <div class="grid min-w-0 gap-items" data-slot="lead">
         <!-- Caw on the axis: the head row's sides are equal, so his centre
              is the tray's, with ‹ or nothing before him and × after. -->
         <div
@@ -100,7 +100,7 @@
             {#if flow.back}
               <Button
                 aria-label="Back"
-                class="-ms-space-2"
+                class="-ms-items"
                 icon={IconChevronLeft}
                 onclick={() => flow.goBack()}
                 size="icon-sm"
@@ -115,7 +115,7 @@
           <span class="col-3 row-1 flex justify-end">
             <Button
               aria-label="Close"
-              class="-me-space-2"
+              class="-me-items"
               icon={IconClose}
               onclick={onpark}
               size="icon-sm"
@@ -134,7 +134,7 @@
       <div class="relative grid min-w-0">
         {#key body}
           <div
-            class="grid min-w-0 gap-space-3 text-start"
+            class="grid min-w-0 gap-items text-start"
             data-slot="state"
             in:arrive
             out:depart
@@ -168,8 +168,8 @@
           <div
             class={[
               form === "desk"
-                ? "flex flex-wrap items-center gap-space-2"
-                : "grid gap-space-2",
+                ? "flex flex-wrap items-center gap-items"
+                : "grid gap-items",
               form === "desk" && "justify-end",
             ]}
             data-slot="actions"
@@ -187,7 +187,7 @@
             <!-- The buttons as one group: they wrap together, never apart. -->
             <span
               class={form === "desk"
-                ? "ms-auto flex flex-wrap justify-end gap-space-2"
+                ? "ms-auto flex flex-wrap justify-end gap-items"
                 : "contents"}
               data-slot="buttons"
             >
@@ -213,7 +213,7 @@
         <!-- On a desk, Show details stands in the actions' row, its fold under
                it; a failure's stands on its own row under its way out (§4.5). -->
         {#if form === "desk" && failed}
-          <div class="grid min-w-0 pt-space-3">
+          <div class="grid min-w-0 pt-items">
             <FlowDetails
               bind:open={details}
               {flow}

@@ -37,7 +37,7 @@
   const when = (at: number) => new Date(at).toLocaleString();
 </script>
 
-<span class="flex min-w-0 flex-auto flex-wrap items-center gap-space-2">
+<span class="flex min-w-0 flex-auto flex-wrap items-center gap-items">
   <Select.Root
     disabled={moving}
     onValueChange={onmove}
@@ -86,7 +86,7 @@
   {#if task.labels.length > 0}
     <!-- Its labels, as the board's card draws them: facts at the
          line's end, never a row of their own. -->
-    <span class="flex flex-wrap gap-space-1 ms-auto">
+    <span class="flex flex-wrap gap-inside ms-auto">
       {#each task.labels as label (label)}
         <Badge variant="secondary"><span>{label}</span></Badge>
       {/each}

@@ -379,7 +379,7 @@
   {/if}
 {/snippet}
 
-<div class="flex min-w-0 flex-col gap-space-3">
+<div class="flex min-w-0 flex-col gap-items">
   {#if tie}
     <!-- The tie as a connected thing's row (ConnectionsSection's sign-ins):
          where tasks sync, by whose sign-in, how the two sides stand; Sync
@@ -449,7 +449,7 @@
           {/if}
           {#if tie.statusesAdded && tie.githubProject && "name" in tie.githubProject}
             <!-- The Status options the hub last added to the Project: told on the tie, never in the Caw chat. -->
-            <div class="flex min-w-0 flex-col gap-space-1">
+            <div class="flex min-w-0 flex-col gap-inside">
               <p class="m-0 min-w-0 text-pretty text-tx type-meta">
                 {boardStatusWords.addedTitle(
                   tie.githubProject.name,
@@ -509,7 +509,7 @@
         aria-labelledby="{uid}-leave"
         data-slot="leave-tie"
       >
-        <div class="flex min-w-0 flex-col gap-space-1">
+        <div class="flex min-w-0 flex-col gap-inside">
           <p class="m-0 text-tx type-label" id="{uid}-leave">
             {words.tasks.leaveTie.says(words.tasks.homes[tie.home].name)}
           </p>
@@ -517,9 +517,7 @@
             {words.tasks.leaveTie.keeps(words.tasks.site[tie.home])}
           </p>
         </div>
-        <p
-          class="m-0 flex min-w-0 items-center gap-space-2 mark-line type-meta"
-        >
+        <p class="m-0 flex min-w-0 items-center gap-items mark-line type-meta">
           <ProviderLogo class="flex-none" provider={tie.home} />
           <span class="min-w-0 wrap-anywhere text-tx type-code"
             >{tie.target.label}</span
@@ -528,7 +526,7 @@
             >{words.tasks.linkedCount(tie.linked)}</span
           >
         </p>
-        <div class="flex justify-end gap-space-2">
+        <div class="flex justify-end gap-items">
           <Button
             label={words.cancel}
             onclick={() => {
@@ -563,10 +561,10 @@
            height follows it (motion/morph). -->
         <div class="relative min-w-0" {@attach morph()}>
           {#key setupHome}
-            <div class="flex min-w-0 flex-col gap-space-4" {@attach setupIn}>
-              <div class="flex min-w-0 flex-col gap-space-1">
+            <div class="flex min-w-0 flex-col gap-groups" {@attach setupIn}>
+              <div class="flex min-w-0 flex-col gap-inside">
                 <p
-                  class="m-0 flex items-center gap-space-2 mark-line text-tx type-label"
+                  class="m-0 flex items-center mark-inside mark-line text-tx type-label"
                   id="{uid}-setup"
                 >
                   <ProviderLogo class="flex-none" provider={setupHome} />
@@ -580,14 +578,14 @@
               <!-- Sign-in: its label's row holds the way to manage them, trailing. -->
               <div class={FORM_FIELD}>
                 <div
-                  class="flex min-w-0 items-center justify-between gap-space-2"
+                  class="flex min-w-0 items-center justify-between gap-items"
                 >
                   <p class={FORM_LABEL} id="{uid}-connection">
                     {words.tasks.connectionLabel}
                   </p>
                   {#if setupConnections.length > 0}
                     <Button
-                      class="-my-space-1"
+                      class="-my-inside"
                       href={hrefOf("connections")}
                       label={words.tasks.openConnections}
                       size="xs"
@@ -613,7 +611,7 @@
                     {#if setupConnections.length === 0}
                       <!-- Said on the form's own ground, the way on beside it. -->
                       <div
-                        class="flex min-w-0 flex-wrap items-center gap-space-2"
+                        class="flex min-w-0 flex-wrap items-center gap-items"
                       >
                         <p
                           class="m-0 min-w-0 flex-auto text-pretty text-tx-2 type-meta"
@@ -783,7 +781,7 @@
                 {/if}
               {/if}
 
-              <div class="flex justify-end gap-space-2">
+              <div class="flex justify-end gap-items">
                 <Button
                   label={words.cancel}
                   onclick={closeSetup}

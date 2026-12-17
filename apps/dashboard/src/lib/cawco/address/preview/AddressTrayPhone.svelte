@@ -31,7 +31,7 @@
 
   /** The sheet stands at most 85% of the screen, Caw's room over its edge included. */
   const SHEET_ROOM =
-    "calc(calc(var(--spacing) * 195) * 0.85 - var(--spacing-space-8))";
+    "calc(var(--spacing) * 195 * 0.85 - var(--spacing-sections))";
 
   let sheetEl = $state<HTMLElement | null>(null);
   let scrimEl = $state<HTMLElement | null>(null);
@@ -72,16 +72,16 @@
 <svelte:window {onkeydown} />
 
 <div
-  class="grid content-start gap-space-3 ground-here"
+  class="grid content-start gap-items ground-here"
   data-address-phone={direction}
 >
   <div class="h-195">
     <ScreenFrame data-phone-screen>
-      <div class="grid content-start gap-space-3 px-space-1 pt-space-4">
+      <div class="grid content-start gap-items px-inside pt-groups">
         {#if tray.source === "needs"}
-          <h2 class="m-0 px-space-3 type-title text-tx">Needs you</h2>
+          <h2 class="m-0 px-inset type-title text-tx">Needs you</h2>
           <div
-            class="grid gap-space-1"
+            class="grid gap-inside"
             {@attach highlight({ rows: '[data-slot="cover"]' })}
           >
             {#if !tray.stopped}
@@ -99,8 +99,8 @@
             />
           </div>
         {:else}
-          <h2 class="m-0 px-space-3 type-title text-tx">Devices</h2>
-          <div class="grid px-space-3">
+          <h2 class="m-0 px-inset type-title text-tx">Devices</h2>
+          <div class="grid px-inset">
             <SettingsRow
               line={started
                 ? rowLine(tray)

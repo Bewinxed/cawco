@@ -55,17 +55,17 @@
       title={words.none}
     />
   {:else}
-    <div class="flex min-w-0 flex-col gap-space-6" {@attach reflow()}>
+    <div class="flex min-w-0 flex-col gap-groups" {@attach reflow()}>
       {#each groups as group (group.provider)}
         <section
           data-slot="group"
           aria-labelledby="provider-{group.provider}"
-          class="flex min-w-0 flex-col gap-space-2"
+          class="flex min-w-0 flex-col gap-items"
           data-flip
         >
           <header
             data-slot="head"
-            class="mark-line flex min-h-space-6 items-center gap-space-2 px-space-2"
+            class="mark-line flex min-h-6 items-center gap-items px-items"
           >
             <ProviderMark provider={group.provider} />
             <h2

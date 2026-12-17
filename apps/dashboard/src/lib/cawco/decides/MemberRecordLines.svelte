@@ -83,7 +83,7 @@
 
 {#snippet line(shown: Figure[])}
   <p
-    class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-space-3 gap-y-space-1 type-label text-tx"
+    class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-items gap-y-inside type-label text-tx"
   >
     {#each shown as figure (figure.text)}
       {#if figure.href}

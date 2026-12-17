@@ -220,7 +220,7 @@ You are a <role>, working in one repository at a time.
       />
     {/snippet}
     {#if conflict}
-      <div class="flex flex-col gap-space-2" in:unfold out:unfold>
+      <div class="flex flex-col gap-items" in:unfold out:unfold>
         <p class="type-meta text-caution">
           {memoryWords.changedElsewhere}
         </p>
@@ -231,7 +231,7 @@ You are a <role>, working in one repository at a time.
             oldContent={conflict.content}
           />
         {/key}
-        <div data-slot="acts" class="flex flex-wrap gap-space-2">
+        <div data-slot="acts" class="flex flex-wrap gap-items">
           <Button
             disabled={saving}
             onclick={takeLatest}

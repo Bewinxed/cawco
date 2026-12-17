@@ -88,7 +88,7 @@
 {#snippet filesColumn(rows: import("svelte").Snippet)}
   <div
     style:--lead-pad="var(--lead-glyph-pad)"
-    style:--row-end="calc(var(--spacing-space-6) + var(--spacing-space-2))"
+    style:--row-end="calc(var(--spacing) * 6 + var(--spacing-items))"
   >
     {@render rows()}
   </div>
@@ -100,8 +100,8 @@
 
 <Piece name="files-artifact-rows">{@render filesColumn(artifactRows)}</Piece>
 <Piece name="files-comment-rows">
-  <div class="px-space-2 py-space-2">
-    <ol class="m-0 flex list-none flex-col gap-space-1 p-0">
+  <div class="px-items py-items">
+    <ol class="m-0 flex list-none flex-col gap-inside p-0">
       {#each PINS as pin (pin.id)}
         <PinRow
           back={BACK}
@@ -118,8 +118,8 @@
   </div>
 </Piece>
 <Piece name="files-comment-rows.empty">
-  <div class="px-space-2 py-space-2">
-    <p class="m-0 px-space-2 py-space-3 text-tx type-label">
+  <div class="px-items py-items">
+    <p class="m-0 px-items py-items text-tx type-label">
       {commentWords.noneOpen}
     </p>
   </div>

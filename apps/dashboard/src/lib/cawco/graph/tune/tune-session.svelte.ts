@@ -177,7 +177,7 @@ interface Keeping {
   step: string;
 }
 
-/** A step as a person reads it: `space-3 (12px)`. */
+/** A step as a person reads it: ``items` (12px)`. */
 export const stepSaid = (step: TuneStep): string =>
   step.value ? `${step.name} (${step.value})` : step.name;
 

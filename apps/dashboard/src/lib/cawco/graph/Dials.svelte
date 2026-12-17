@@ -201,10 +201,10 @@
    * the undo glyph stays beside what it marks.
    */
   const COLUMNS =
-    "fit-content(calc(var(--spacing) * 48)) minmax(0, 1fr) var(--spacing-space-6)";
+    "fit-content(calc(var(--spacing) * 48)) minmax(0, 1fr) calc(var(--spacing) * 6)";
   /** Narrow: the name takes what it needs up to two fifths, its control the rest. */
   const NARROW_COLUMNS =
-    "fit-content(40%) minmax(0, 1fr) var(--spacing-space-6)";
+    "fit-content(40%) minmax(0, 1fr) calc(var(--spacing) * 6)";
   /** A layer's open and close, for the control named `key`. */
   const layerOf = (key: string) => (next: boolean) => {
     if (next) {
@@ -237,7 +237,7 @@
      muted ink, under the part's head, set apart by the space above it. -->
 {#snippet groupHead(text: string)}
   <h4
-    class="col-span-full m-0 flex min-h-space-6 min-w-0 items-end text-tx-2 type-label"
+    class="col-span-full m-0 flex min-h-6 min-w-0 items-end text-tx-2 type-label"
   >
     <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
       >{text}</span
@@ -262,7 +262,7 @@
        pan sideways.
        It takes its rows' height, up to what the face has. -->
   <div
-    class="kit-edge-fade-block -m-space-1 min-h-0 min-w-0 flex-initial overflow-y-auto p-space-1 head-fade-scroller coarse:-me-space-3 coarse:pe-space-3 coarse:pb-space-4"
+    class="kit-edge-fade-block -m-inside min-h-0 min-w-0 flex-initial overflow-y-auto p-inside head-fade-scroller coarse:-me-inset coarse:pe-inset coarse:pb-inset"
     data-slot="dials-rows"
   >
     <!-- One grid for every section, so each control starts on one edge
@@ -272,25 +272,25 @@
     <!-- Under a floating head the rows clear it at rest (`--face-top`). -->
     <div aria-hidden="true" class="h-face-room"></div>
     <div
-      class="grid min-w-0 max-w-124 grid-cols-(--cols) gap-x-space-3 gap-y-space-4 @max-sm/dials:grid-cols-(--narrow)"
+      class="grid min-w-0 max-w-124 grid-cols-(--cols) gap-x-items gap-y-groups @max-sm/dials:grid-cols-(--narrow)"
       data-slot="dials-grid"
     >
       {#if dials.length > 0}
         <section
           aria-label={stateProps ? words.dials.agentHead : undefined}
-          class="col-span-full grid min-w-0 grid-cols-subgrid gap-y-space-3"
+          class="col-span-full grid min-w-0 grid-cols-subgrid gap-y-items"
           data-slot="dials-agent"
         >
           {#if stateProps}
             {@render partHead(words.dials.agentHead)}
           {/if}
           <div
-            class="col-span-full grid min-w-0 grid-cols-subgrid gap-y-space-4"
+            class="col-span-full grid min-w-0 grid-cols-subgrid gap-y-groups"
           >
             {#each sections as section (section.head)}
               <section
                 aria-label={section.head ?? undefined}
-                class="col-span-full grid min-w-0 grid-cols-subgrid gap-y-space-2"
+                class="col-span-full grid min-w-0 grid-cols-subgrid gap-y-items"
               >
                 {#if section.head}
                   {@render groupHead(section.head)}
@@ -324,8 +324,8 @@
         <section
           aria-label={title}
           class={[
-            "col-span-full grid min-w-0 grid-cols-subgrid gap-y-space-3",
-            dials.length > 0 && "border-t border-t-ui pt-space-4",
+            "col-span-full grid min-w-0 grid-cols-subgrid gap-y-items",
+            dials.length > 0 && "border-t border-t-ui pt-groups",
           ]}
           data-slot="dials-props"
         >
@@ -335,7 +335,7 @@
                (the owner's pin 12: it read as "another option in the
                picker, not a feature of the picker"). -->
           <div
-            class="col-span-full flex min-w-0 flex-wrap items-center justify-between gap-x-space-4 gap-y-space-2"
+            class="col-span-full flex min-w-0 flex-wrap items-center justify-between gap-x-groups gap-y-items"
             data-slot="dials-props-head"
           >
             <h3 class="m-0 min-w-0 text-tx type-title text-pretty">
@@ -372,9 +372,7 @@
               />
             {/if}
           </div>
-          <div
-            class="col-span-full grid min-w-0 grid-cols-subgrid gap-y-space-2"
-          >
+          <div class="col-span-full grid min-w-0 grid-cols-subgrid gap-y-items">
             {#each own.props as prop (prop.name)}
               <DialRow
                 dial={prop}
@@ -402,16 +400,14 @@
          start, the state's saves at the controls' end, together on a line
          of their own where one line can't hold all three. -->
     <div
-      class="grid min-w-0 max-w-124 flex-none grid-cols-(--cols) gap-x-space-3 pt-space-3 @max-sm/dials:grid-cols-(--narrow)"
+      class="grid min-w-0 max-w-124 flex-none grid-cols-(--cols) gap-x-items pt-items @max-sm/dials:grid-cols-(--narrow)"
       data-slot="dials-foot"
     >
-      <div
-        class="col-span-full flex min-w-0 flex-wrap items-center gap-space-1"
-      >
+      <div class="col-span-full flex min-w-0 flex-wrap items-center gap-inside">
         {#if changed.length > 0 || propsChanged.length > 0}
           <Button
             aria-label={words.dials.resetAllSaid}
-            class="-ms-space-2"
+            class="-ms-items"
             data-slot="reset-all"
             icon={IconReset}
             label={words.resetAll}
@@ -421,7 +417,7 @@
           />
         {:else}
           <Button
-            class="-ms-space-3"
+            class="-ms-inset"
             data-slot="undo-reset"
             onclick={onundo}
             size="sm"
@@ -430,7 +426,7 @@
         {/if}
         {#if stateProps && propsChanged.length > 0}
           <div
-            class="ms-auto flex flex-wrap items-center justify-end gap-space-1"
+            class="ms-auto flex flex-wrap items-center justify-end gap-items"
           >
             <Button
               data-slot="save-new"

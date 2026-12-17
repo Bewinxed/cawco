@@ -15,13 +15,13 @@
 
 <section
   aria-label={String(props.title ?? "")}
-  class="flex min-w-0 flex-col pt-space-2"
+  class="flex min-w-0 flex-col pt-items"
   data-slot="section"
 >
-  <h2 class="type-label pb-space-3 text-tx-2 wrap-anywhere">
+  <h2 class="type-label pb-items text-tx-2 wrap-anywhere">
     {String(props.title ?? "")}
   </h2>
-  <div class="flex min-w-0 flex-col gap-space-4">
+  <div class="flex min-w-0 flex-col gap-groups">
     {@render renderNode(props.children)}
   </div>
 </section>

@@ -43,7 +43,7 @@
 
 {#if waiting || status}
   <footer
-    class="flex min-w-0 flex-wrap items-center justify-between gap-x-space-2 gap-y-space-2 border-t border-ui pt-space-3"
+    class="flex min-w-0 flex-wrap items-center justify-between gap-x-items gap-y-items border-t border-ui pt-items"
     data-slot="tune-foot"
     transition:slide={{ duration: dur("--duration-slow"), easing: easeOut }}
   >
@@ -54,7 +54,7 @@
         </p>
         {#if widths}
           <p
-            class="mark-line m-0 flex min-w-0 items-center gap-space-1 type-meta text-tx-3"
+            class="mark-line m-0 flex min-w-0 items-center mark-inside type-meta text-tx-3"
           >
             <IconMonitor class="size-icon-16 flex-none" data-box />
             <span class="truncate num"
@@ -66,7 +66,7 @@
           </p>
           {#if widths.beaten}
             <p
-              class="mark-line m-0 flex min-w-0 items-start gap-space-1 type-meta text-tx-3 text-pretty"
+              class="mark-line m-0 flex min-w-0 items-start mark-inside type-meta text-tx-3 text-pretty"
             >
               <IconWarningTriangle class="size-icon-16 flex-none" data-box />
               <span class="min-w-0 num"
@@ -79,7 +79,7 @@
           {/if}
         {/if}
       </div>
-      <div class="flex flex-none items-center gap-space-1">
+      <div class="flex flex-none items-center gap-inside">
         <Tip label={tuneFaceWords.resetAll}>
           {#snippet children(tip)}
             <Button
@@ -108,7 +108,7 @@
     {#if status}
       <p
         class={[
-          "mark-line m-0 flex min-w-0 basis-full items-start gap-space-1 type-meta text-pretty",
+          "mark-line m-0 flex min-w-0 basis-full items-start mark-inside type-meta text-pretty",
           fault ? "text-caution" : "text-tx-2",
         ]}
         role="status"

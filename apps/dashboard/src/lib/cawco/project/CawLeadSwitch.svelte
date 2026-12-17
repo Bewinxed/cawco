@@ -131,7 +131,7 @@
   <label
     data-slot="lead-switch"
     class={[
-      "flex items-center gap-space-2",
+      "flex items-center gap-items",
       oneLine ? "whitespace-nowrap" : "flex-wrap",
     ]}
     bind:this={anchor}

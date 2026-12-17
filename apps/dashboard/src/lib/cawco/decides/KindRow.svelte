@@ -85,7 +85,7 @@
 
 <li
   bind:this={row}
-  class="col-span-full grid lead-axis min-w-0 grid-cols-subgrid gap-y-space-2 border-b border-ui py-space-3 last:border-b-0"
+  class="col-span-full grid lead-axis min-w-0 grid-cols-subgrid gap-y-items border-b border-ui py-items last:border-b-0"
   data-bones-row
   data-kind-row={kind.id}
 >
@@ -95,7 +95,7 @@
   />
   {#if rename}
     <form
-      class="col-start-2 -col-end-1 row-start-1 flex min-w-0 flex-col gap-space-2"
+      class="col-start-2 -col-end-1 row-start-1 flex min-w-0 flex-col gap-groups"
       onsubmit={async (event) => {
         event.preventDefault();
         await who.doneRename();
@@ -159,7 +159,7 @@
     </form>
   {:else}
     <div class="col-start-2 row-start-1 lead-words min-w-0">
-      <span class="mark-line flex min-w-0 items-center gap-x-space-1">
+      <span class="mark-line flex min-w-0 items-center gap-x-inside">
         <span class="min-w-0 type-label font-medium text-tx wrap-anywhere"
           >{kind.name}</span
         >
@@ -178,7 +178,7 @@
     </div>
     {#if holder}
       <p
-        class="mark-line m-0 col-start-3 row-start-1 flex min-w-0 items-center gap-x-space-2 @max-sm/kinds:col-start-2 @max-sm/kinds:row-start-2"
+        class="mark-line m-0 col-start-3 row-start-1 flex min-w-0 items-center gap-x-items @max-sm/kinds:col-start-2 @max-sm/kinds:row-start-2"
       >
         <span class="sr-only">{decidesWords.whoAcrossFleet(holder.name)}</span>
         <MemberFace member={holder} size={24} />
@@ -191,7 +191,7 @@
     <div
       class="col-start-4 row-start-1 lead-mark lead-fit-control-sm @max-sm/kinds:col-start-3 @max-sm/kinds:row-span-2"
     >
-      <span class="flex items-center gap-x-space-3">
+      <span class="flex items-center gap-x-items">
         <Button
           aria-label={decidesWords.rename(kind.name)}
           data-rename
@@ -237,7 +237,7 @@
           {@const Mark = kindGlyph(other.id)}
           {@const decider = who.fleetHolder(other.id)}
           <OptionGroupItem value={other.id}>
-            <span class="mark-line flex min-w-0 items-center gap-x-space-2">
+            <span class="mark-line flex min-w-0 items-center gap-x-items">
               <Mark aria-hidden="true" class="size-icon-16 flex-none" />
               <Facts class="min-w-0" tone="inherit">
                 <span>{other.name}</span>

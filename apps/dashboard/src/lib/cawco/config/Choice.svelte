@@ -46,7 +46,7 @@
 
 <div
   data-slot="choice"
-  class="kit-edge-fade no-scrollbar -m-space-2 flex min-w-0 overflow-x-auto overscroll-x-contain p-space-2"
+  class="kit-edge-fade no-scrollbar -m-items flex min-w-0 overflow-x-auto overscroll-x-contain p-items"
   {@attach chosenInView}
 >
   <ToggleGroup.Root

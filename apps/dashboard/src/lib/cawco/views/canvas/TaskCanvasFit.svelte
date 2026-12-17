@@ -75,7 +75,7 @@
     // cards it starts with, which dagre centres on the graph's middle) is:
     // whole if it fits, else from its own start.
     const zoom = floor;
-    const inset = numberOf("--spacing-space-4");
+    const inset = numberOf("--spacing-groups");
     const across = direction === "TB" ? "x" : "y";
     const along = direction === "TB" ? "y" : "x";
     const size = { x: width, y: height };

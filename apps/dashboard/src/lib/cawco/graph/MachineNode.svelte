@@ -19,10 +19,7 @@
   class={wellVariants({ look: "lane", flush: true, class: "size-full" })}
   data-slot="machine"
 >
-  <h3
-    class="m-0 truncate px-space-3 pt-space-2 type-label text-tx-2"
-    title={name}
-  >
+  <h3 class="m-0 truncate px-inset pt-items type-label text-tx-2" title={name}>
     {name}
   </h3>
 </div>

@@ -46,8 +46,8 @@
     style:--docked-areas-side={'"page dock"'}
     style:--docked-cols="minmax(0, 1fr)"
     style:--docked-cols-side={preview
-      ? "minmax(0, 1fr) min(calc(2 * calc(var(--spacing) * 95) + var(--spacing-space-6)), calc(100% - calc(var(--spacing) * 60) - var(--spacing-space-6)))"
-      : "minmax(0, 1fr) min(calc(calc(var(--spacing) * 95) + var(--spacing-space-6)), calc(100% - calc(var(--spacing) * 60) - var(--spacing-space-6) - var(--spacing-space-6)))"}
+      ? "minmax(0, 1fr) min(calc(2 * var(--spacing) * 95 + var(--spacing) * 6), calc(100% - var(--spacing) * 60 - var(--spacing) * 6))"
+      : "minmax(0, 1fr) min(calc(var(--spacing) * 95 + var(--spacing) * 6), calc(100% - var(--spacing) * 60 - var(--spacing) * 6 - var(--spacing) * 6))"}
     style:--docked-rows="minmax(0, 1fr)"
     style:--docked-rows-row={preview
       ? "minmax(0, 1fr) 75%"

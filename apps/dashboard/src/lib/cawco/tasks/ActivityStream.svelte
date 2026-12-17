@@ -65,18 +65,18 @@
       data-bones-row={row || undefined}
       data-slot="comment"
       class={wellVariants({
-        class: "flex flex-col gap-space-1 px-space-3 py-space-2",
+        class: "flex flex-col gap-inside px-inset py-items",
       })}
     >
       <span
-        class="mark-line flex flex-wrap items-baseline gap-x-space-2 type-meta"
+        class="mark-line flex flex-wrap items-baseline gap-x-items type-meta"
         >{@render asker(each.who)}
         {#if each.via}
           {@const source = externalItemWords.source[each.via.source]}
           <a
             data-box
             data-slot="via"
-            class="mark-line inline-flex items-center gap-space-1 self-center text-tx-2 no-underline hover:text-tx focus-inset"
+            class="mark-line inline-flex items-center mark-inside self-center text-tx-2 no-underline hover:text-tx focus-inset"
             href={each.via.url}
             rel="noreferrer"
             target="_blank"
@@ -105,7 +105,7 @@
     <li
       data-bones-row={row || undefined}
       data-slot="change"
-      class="grid grid-cols-(--cols) items-box-start gap-space-2 type-meta text-tx-2"
+      class="grid grid-cols-(--cols) items-box-start gap-items type-meta text-tx-2"
       style:--cols="var(--spacing-icon-16) minmax(0, 1fr) auto"
     >
       <span class="mark-cell"
@@ -123,7 +123,7 @@
 {#if pieces.length === 0}
   <p class="type-meta text-tx-2">{empty}</p>
 {:else}
-  <ol class="m-0 flex list-none flex-col gap-space-2 p-0">
+  <ol class="m-0 flex list-none flex-col gap-items p-0">
     <!-- Comments are append-only: the hub puts back one taken out of the file by hand (tasks.ts strayComments). -->
     {#each pieces as piece (piece.kind === "one" ? piece.line.key : piece.key)}
       {#if piece.kind === "one"}
@@ -148,7 +148,7 @@
             <Collapsible.Content>
               <ol
                 data-slot="inner"
-                class="m-0 flex list-none flex-col gap-space-2 pt-space-2 pr-0 pb-0 pl-space-4"
+                class="m-0 flex list-none flex-col gap-items pt-items pr-0 pb-0 pl-inset"
               >
                 {#each piece.lines as each (each.key)}
                   {@render line(each, false)}

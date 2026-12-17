@@ -36,12 +36,12 @@
 </script>
 
 <div
-  class="flex h-dvh items-start justify-end ground-here px-space-3 pt-tune-face-bench-top pb-space-3"
+  class="flex h-dvh items-start justify-end ground-here px-inset pt-bench-top pb-items"
 >
   <div
     class={[
       floatingSurface({ motion: "pop" }),
-      "flex max-h-full w-72 min-h-0 max-w-full flex-col overflow-hidden p-space-3",
+      "flex max-h-full w-72 min-h-0 max-w-full flex-col overflow-hidden p-inset",
     ]}
     data-slot="graph-rising"
   >

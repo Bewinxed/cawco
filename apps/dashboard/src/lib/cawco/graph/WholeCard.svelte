@@ -36,7 +36,7 @@
   class={elevatedVariants({
     look: "inset",
     class: [
-      "flex min-w-0 flex-col gap-space-1 px-space-3 py-space-2 transition-control focus-halo-within",
+      "flex min-w-0 flex-col gap-inside px-inset py-items transition-control focus-halo-within",
       wide ? "w-auto" : "w-52",
       card.kept && "edge-ink-accent",
       card.against && "outline-solid outline-2 outline-label-green",
@@ -47,7 +47,7 @@
   style:--xy-handle-background-color="transparent"
   style:--xy-handle-border-color="transparent"
 >
-  <div class="mark-line flex min-w-0 items-center gap-space-2">
+  <div class="mark-line flex min-w-0 items-center gap-items">
     <!-- The name's button reaches over the whole card (its ::before), so a
          press anywhere on it keeps the state, and a pin on it is named by
          the name. -->
@@ -74,7 +74,7 @@
         <span
           {...tip}
           id={`${uid}-marks`}
-          class="relative z-1 flex min-w-0 flex-wrap items-center gap-x-space-2 gap-y-space-1 self-start"
+          class="relative z-1 flex min-w-0 flex-wrap items-center gap-x-items gap-y-inside self-start"
         >
           <span class="sr-only"
             >{card.marks.map((mark) => mark.said).join(". ")}</span
@@ -82,7 +82,7 @@
           {#each card.marks as mark (mark.said)}
             <span
               aria-hidden="true"
-              class="mark-line flex items-center gap-space-1 type-meta text-tx-2"
+              class="mark-line flex items-center gap-inside type-meta text-tx-2"
               data-box
             >
               {#if mark.tone === "fail"}

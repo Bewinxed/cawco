@@ -99,7 +99,7 @@ const LONGHAND: Record<TuneProperty, (side: TuneSide) => string> = {
   "outline-color": () => "outline-color",
   "box-shadow": () => "box-shadow",
 };
-/** The class a written step is, by property and field: `px-space-5`, `rounded-md`. */
+/** The class a written step is, by property and field: `px-items`, `rounded-md`. */
 const CLASS_OF: Record<string, string> = {
   "padding:x": "px-",
   "padding:y": "py-",

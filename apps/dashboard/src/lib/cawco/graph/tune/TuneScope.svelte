@@ -39,7 +39,7 @@
   });
 </script>
 
-<div class="flex min-w-0 flex-col gap-space-1" data-slot="tune-scope">
+<div class="flex min-w-0 flex-col gap-inside" data-slot="tune-scope">
   <ToggleGroup.Root
     aria-label={tuneFaceWords.scope}
     fill
@@ -82,7 +82,7 @@
   </ToggleGroup.Root>
   {#if beyond}
     <p
-      class="mark-line m-0 flex min-w-0 items-start gap-space-1 pt-space-1 type-meta text-tx-3 text-pretty"
+      class="mark-line m-0 flex min-w-0 items-start mark-inside pt-inside type-meta text-tx-3 text-pretty"
     >
       <IconLayers class="size-icon-16 flex-none" data-box />
       <span class="min-w-0 truncate">{beyond}</span>

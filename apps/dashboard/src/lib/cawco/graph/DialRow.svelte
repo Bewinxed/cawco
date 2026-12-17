@@ -196,7 +196,7 @@
     </div>
     <!-- The undo glyph's column, held in every row: a changed
          value's way back, in the edit's ink. -->
-    <span class="flex h-control-md w-space-6 items-center justify-center">
+    <span class="flex h-control-md w-6 items-center justify-center">
       {#if edited}
         {@const wasSaid = said(was)}
         <Tip label={words.dials.resetTo(wasSaid)}>
@@ -223,7 +223,7 @@
       <p
         aria-hidden="true"
         class={[
-          "mark-line col-start-2 m-0 flex min-w-0 items-center gap-space-1 pt-space-1 type-meta text-tx-2",
+          "mark-line col-start-2 m-0 flex min-w-0 items-center gap-inside pt-inside type-meta text-tx-2",
           atEnd && "justify-end",
         ]}
         data-slot="dial-was"
@@ -234,8 +234,7 @@
             data-box
             class={edgeVariants({
               rise: "flat",
-              class:
-                "checker block size-space-3 flex-none overflow-clip rounded-xs",
+              class: "checker block size-3 flex-none overflow-clip rounded-xs",
             })}
             ><span
               class="block size-full bg-(--was)"
@@ -254,7 +253,7 @@
   <!-- On a phone the picker unfolds under its row across the
        face, and is brought into view once it stands. -->
   <div
-    class="col-span-full min-w-0 scroll-mb-space-4"
+    class="col-span-full min-w-0 scroll-mb-inset"
     data-vaul-no-drag
     onintroend={(event) => bringIntoView(event.currentTarget)}
     transition:unfold

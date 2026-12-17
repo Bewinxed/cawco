@@ -90,7 +90,7 @@
   {/if}
 {/snippet}
 
-<div class="flex min-w-0 flex-col gap-space-4">
+<div class="flex min-w-0 flex-col gap-groups">
   <section aria-labelledby="{uid}-account" class={CARD_GROUP}>
     <p class={GROUP_LABEL} id="{uid}-account">{words.account.heading}</p>
 

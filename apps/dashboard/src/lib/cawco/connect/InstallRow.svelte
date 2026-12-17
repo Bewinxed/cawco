@@ -132,7 +132,7 @@
   data-state={install.state}
   aria-haspopup="dialog"
   aria-label="{name}: {line}. Open"
-  class="select-none group/install flex h-14 w-full items-center gap-space-2 rounded-sm px-space-2 text-start text-tx transition-control press-tint focus-inset"
+  class="select-none group/install flex h-14 w-full items-center gap-items rounded-sm px-items text-start text-tx transition-control press-tint focus-inset"
   onclick={(event) => connect.openInstall(install.id, event.currentTarget)}
   {@attach clock.watch}
 >
@@ -145,8 +145,8 @@
     style:color={machineHue(index, install.state === "joined")}
     ><Icon class="size-icon-16 flex-none" /></span
   >
-  <span data-slot="words" class="flex min-w-0 flex-1 flex-col gap-space-1">
-    <span class="mark-line flex min-w-0 items-center gap-space-2">
+  <span data-slot="words" class="flex min-w-0 flex-1 flex-col gap-inside">
+    <span class="mark-line flex min-w-0 items-center gap-items">
       <span
         data-slot="name"
         data-box
@@ -157,7 +157,7 @@
         <span
           data-box
           data-slot="marks"
-          class="flex flex-none items-center gap-space-1"
+          class="flex flex-none items-center gap-inside"
           aria-hidden="true"
         >
           {#each rows as row (row.step)}
@@ -169,7 +169,7 @@
     <span
       data-slot="step"
       class={[
-        "mark-line flex min-w-0 items-center gap-space-2 type-meta",
+        "mark-line flex min-w-0 items-center mark-inside type-meta",
         past ? "text-caution" : "text-tx-2",
       ]}
     >
@@ -177,8 +177,7 @@
       <span class="flex min-w-0 whitespace-nowrap" data-box
         ><span class="min-w-0 overflow-clip text-ellipsis"
           ><MorphText text={words} /></span
-        >{#if time}<span class="ms-space-3 num flex-none">{time}</span
-          >{/if}</span
+        >{#if time}<span class="ms-items num flex-none">{time}</span>{/if}</span
       >
     </span>
   </span>

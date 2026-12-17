@@ -80,7 +80,7 @@
               {#if i > 0 && columns[i]}
                 <!-- Its heading, in the card only: the band is hidden there. -->
                 <span
-                  class="me-space-2 hidden type-meta text-tx-2 @max-phone/table:inline"
+                  class="me-items hidden type-meta text-tx-2 @max-phone/table:inline"
                   data-slot="cell-heading">{columns[i]}</span
                 >
               {/if}

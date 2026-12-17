@@ -249,7 +249,7 @@
     {:else if Object.keys(reading).length > 0}
       <p
         data-slot="note"
-        class="mark-line type-meta flex max-w-measure items-center gap-space-2 text-tx-2"
+        class="mark-line type-meta flex max-w-measure items-center mark-inside text-tx-2"
         role="status"
       >
         <Spinner class="shrink-0" />

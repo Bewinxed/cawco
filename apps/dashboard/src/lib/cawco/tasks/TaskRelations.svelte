@@ -120,7 +120,7 @@
 {#snippet ref(id: string, remove?: () => void)}
   <span
     class={wellVariants({
-      class: "flex items-center gap-space-1 min-h-control-sm p-0 pe-space-1",
+      class: "flex items-center gap-items min-h-control-sm p-0 pe-inside",
     })}
   >
     <Button
@@ -166,7 +166,7 @@
     <span
       class={wellVariants({
         class:
-          "flex items-center gap-space-1 min-h-control-sm py-0 ps-space-2 pe-space-1",
+          "flex items-center gap-inside min-h-control-sm py-0 ps-items pe-inside",
       })}
     >
       <span class="flex-auto min-w-0 overflow-clip text-ellipsis type-label">
@@ -190,10 +190,10 @@
       {/if}
     </span>
   {/if}
-  <span class="ps-space-2 type-meta text-tx-2">
+  <span class="ps-items type-meta text-tx-2">
     {one.flag
       ? `Blocked: ${one.label} ${one.flag}`
-      : one.state}{#if one.via}<span class="ms-space-3"
+      : one.state}{#if one.via}<span class="ms-items"
         >through {byId.get(one.via)?.title ?? one.via}</span
       >{/if}
   </span>
@@ -205,22 +205,22 @@
   remove: ((id: string) => void) | null
 )}
   <div
-    class="grid grid-cols-(--edge-cols) items-box-start gap-space-2"
+    class="grid grid-cols-(--edge-cols) items-box-start gap-items"
     style:--edge-cols="var(--spacing-task-label) minmax(0, 1fr)"
   >
-    <span class="pt-space-1 type-label text-tx-2">{name}</span>
-    <div data-slot="edge-list" class="flex flex-col gap-space-1 min-w-0">
+    <span class="pt-inside type-label text-tx-2">{name}</span>
+    <div data-slot="edge-list" class="flex flex-col gap-inside min-w-0">
       {#each ids as id (id)}
         {@render ref(id, remove ? () => remove(id) : undefined)}
       {:else}
-        <span class="pt-space-1 type-meta text-tx-2">None</span>
+        <span class="pt-inside type-meta text-tx-2">None</span>
       {/each}
     </div>
   </div>
 {/snippet}
 
-<section class="flex flex-col gap-space-2">
-  <div class="flex items-end gap-space-2">
+<section class="flex flex-col gap-items">
+  <div class="flex items-end gap-items">
     <h3 class={sectionHeadVariants({ inset: "flush", class: "flex-auto" })}>
       Relations
     </h3>
@@ -233,7 +233,7 @@
         {/snippet}
       </Popover.Trigger>
       <Popover.Content align="end" width="wide">
-        <div data-slot="pick" class="flex flex-col gap-space-2">
+        <div data-slot="pick" class="flex flex-col gap-items">
           <Choice
             label="Edge"
             onchange={(next) => {
@@ -252,13 +252,14 @@
               : "Find a task…"}
             bind:value={query}
           />
-          <ul class="flex flex-col max-h-56 m-0 p-0 overflow-y-auto list-none">
+          <ul
+            class="-mx-inset my-0 flex max-h-56 list-none flex-col overflow-y-auto p-0"
+          >
             {#if pasted}
               <li>
                 <button
                   class={menuItemVariants({
-                    class:
-                      "select-none flex items-center gap-space-2 w-full text-start",
+                    class: "select-none flex items-center gap-items text-start",
                   })}
                   data-menu-item
                   onclick={() => write(pasted)}
@@ -272,7 +273,7 @@
               </li>
             {/if}
             {#if conditionsFault}
-              <li class="pt-space-1 type-meta text-tx-2">
+              <li class="px-inset pt-inside type-meta text-tx-2">
                 {conditionsFault}
               </li>
             {/if}
@@ -280,8 +281,7 @@
               <li>
                 <button
                   class={menuItemVariants({
-                    class:
-                      "select-none flex items-center gap-space-2 w-full text-start",
+                    class: "select-none flex items-center gap-items text-start",
                   })}
                   data-menu-item
                   onclick={() => write(each.handle)}
@@ -302,8 +302,7 @@
               <li>
                 <button
                   class={menuItemVariants({
-                    class:
-                      "select-none flex items-center gap-space-2 w-full text-start",
+                    class: "select-none flex items-center gap-items text-start",
                   })}
                   data-menu-item
                   onclick={() => write(each.id)}
@@ -318,7 +317,9 @@
               </li>
             {:else}
               {#if !pasted && conditionCandidates.length === 0}
-                <li class="pt-space-1 type-meta text-tx-2">No task matches.</li>
+                <li class="px-inset pt-inside type-meta text-tx-2">
+                  No task matches.
+                </li>
               {/if}
             {/each}
           </ul>
@@ -327,15 +328,15 @@
     </Popover.Root>
   </div>
   <div
-    class="grid grid-cols-(--edge-cols) items-box-start gap-space-2"
+    class="grid grid-cols-(--edge-cols) items-box-start gap-items"
     style:--edge-cols="var(--spacing-task-label) minmax(0, 1fr)"
   >
-    <span class="pt-space-1 type-label text-tx-2">Waits on</span>
-    <div data-slot="edge-list" class="flex flex-col gap-space-1 min-w-0">
+    <span class="pt-inside type-label text-tx-2">Waits on</span>
+    <div data-slot="edge-list" class="flex flex-col gap-inside min-w-0">
       {#each task.waits as one (one.target)}
         <div class="flex flex-col min-w-0">{@render wait(one)}</div>
       {:else}
-        <span class="pt-space-1 type-meta text-tx-2">None</span>
+        <span class="pt-inside type-meta text-tx-2">None</span>
       {/each}
     </div>
   </div>
@@ -354,11 +355,11 @@
     <!-- Found in a pin's thread: the pin's own chip. -->
     {@const drawn = referenceOf(task.foundInNamed.href)}
     <div
-      class="grid grid-cols-(--edge-cols) items-box-start gap-space-2"
+      class="grid grid-cols-(--edge-cols) items-box-start gap-items"
       style:--edge-cols="var(--spacing-task-label) minmax(0, 1fr)"
     >
-      <span class="pt-space-1 type-label text-tx-2">Found in</span>
-      <span class="pt-space-1 min-w-0 type-label">
+      <span class="pt-inside type-label text-tx-2">Found in</span>
+      <span class="pt-inside min-w-0 type-label">
         {#if drawn.draw === "element"}
           <drawn.element
             id={drawn.id}

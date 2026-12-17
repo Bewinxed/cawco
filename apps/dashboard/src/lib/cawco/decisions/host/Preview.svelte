@@ -245,7 +245,7 @@
       return;
     }
     if (known) {
-      return `calc(${known.parts.reduce((all, part) => all + part.h, 0)}px + ${known.parts.length - 1} * var(--spacing-space-3))`;
+      return `calc(${known.parts.reduce((all, part) => all + part.h, 0)}px + ${known.parts.length - 1} * var(--spacing-items))`;
     }
     return `${screenHeight(namedWidth ?? FORMS.desk)}px`;
   });
@@ -765,7 +765,7 @@
   /**
    * The box's least height where a fault stands in it: the picture's own as
    * its wait held it (its said height, else its stories' as the media knows
-   * them, `--spacing-space-3` between), so the card keeps its place and shape when
+   * them, `12px` between), so the card keeps its place and shape when
    * the picture fails, or a named width's screen height; null for a screen
    * naming no width, or a canvas never drawn anywhere, which hold the kit
    * picture's.
@@ -781,7 +781,7 @@
       return null;
     }
     const sum = known.parts.reduce((all, part) => all + part.h, 0);
-    return `calc(${sum}px + ${known.parts.length - 1} * var(--spacing-space-3))`;
+    return `calc(${sum}px + ${known.parts.length - 1} * var(--spacing-items))`;
   });
   /**
    * A component canvas's box holds its picture's shape from its first paint
@@ -817,15 +817,11 @@
 {/snippet}
 
 {#snippet wait()}
-  <!-- The well's wait (BrowserView.svelte's wait): one muted meta line at the well's top, `--spacing-space-4` in, after the live dot, arriving after the wait grace. The well stands it over its piece and holds it at the page's top while any of the piece is in view (Well.svelte `status`), so a frame taller than the view says it however far it is scrolled, never from a middle below the fold or under the page's foot. The live region stands throughout; its line comes and goes inside it. -->
-  <p
-    class="m-0 p-space-4 text-tx-2 type-meta"
-    data-slot="wait-row"
-    role="status"
-  >
+  <!-- The well's wait (BrowserView.svelte's wait): one muted meta line at the well's top, `16px` in, after the live dot, arriving after the wait grace. The well stands it over its piece and holds it at the page's top while any of the piece is in view (Well.svelte `status`), so a frame taller than the view says it however far it is scrolled, never from a middle below the fold or under the page's foot. The live region stands throughout; its line comes and goes inside it. -->
+  <p class="m-0 p-inset text-tx-2 type-meta" data-slot="wait-row" role="status">
     {#if waitLine}
       <span
-        class="mark-line flex items-start gap-space-2 animate-fade-in anim-delay-loop"
+        class="mark-line flex items-start gap-items animate-fade-in anim-delay-loop"
         ><span class="mark-cell"><LiveDot /></span><span
           class="min-w-0 wrap-anywhere">{waitLine}</span
         ></span
@@ -954,7 +950,7 @@
         <!-- In the picture's own place and shape (`heldHeight`, else the kit picture's 16:10), never a box that says nothing: what happened in one line, then Try again. Its height is the picture's, never its words': a picture shorter than them scrolls them, and nothing on the page moves when it fails. -->
         <div
           class={[
-            "flex w-full flex-col items-center justify-center-safe gap-space-2 p-space-4 text-center",
+            "flex w-full flex-col items-center justify-center-safe gap-items p-inset text-center",
             heldHeight === null
               ? "aspect-16/10 max-h-vb-80"
               : "h-(--held-h) overflow-y-auto",
@@ -1039,7 +1035,7 @@
           <!-- A canvas waiting its turn or loading: its bones at its picture's own shape as the page's media knows it (`known`: what an embed of these stories said, else each story as drawn, one under another; the kit's picture where none was ever drawn), over its frame once that holds its height; it goes in its reveal as the frame comes. -->
           <div class="absolute inset-0" data-slot="embed-wait" out:reveal>
             {#if tall === null && known}
-              <div class="flex flex-col items-start gap-space-3">
+              <div class="flex flex-col items-start gap-items">
                 {#each known.parts as part, at (at)}
                   {@render bonesIn(part.w === null ? "w-full" : "", {
                     h: `${part.h}px`,
@@ -1060,7 +1056,7 @@
     <!-- The hub opened no origin for it as it served the page (every preview port in use): its words, and Try again serves the page's media again in place (Host.svelte's `cawco:revision`). -->
     <div
       data-slot="embed-unopened"
-      class="flex flex-wrap items-center gap-space-3 w-full"
+      class="flex flex-wrap items-center gap-items w-full"
       role="alert"
     >
       <p class="flex-1 min-w-0 m-0 type-meta text-danger wrap-anywhere">

@@ -129,7 +129,7 @@
     </p>
   {/if}
   {#if caption}
-    <figcaption class="mt-space-2 type-meta text-tx-2 wrap-anywhere">
+    <figcaption class="mt-items type-meta text-tx-2 wrap-anywhere">
       {caption}
     </figcaption>
   {/if}

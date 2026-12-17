@@ -75,7 +75,7 @@
 
 <figure
   class={[
-    "m-0 flex min-w-0 flex-col gap-space-2",
+    "m-0 flex min-w-0 flex-col gap-items",
     picture !== undefined && "well-hug max-phone:in-data-bleeds:well-bleed",
     ratio !== undefined && "picture-row",
   ]}
@@ -109,7 +109,7 @@
   {#if caption || action}
     <figcaption
       class={[
-        "flex flex-wrap items-center justify-between gap-space-2",
+        "flex flex-wrap items-center justify-between gap-items",
         picture !== undefined && "max-phone:in-data-bleeds:well-bleed-words",
       ]}
       data-slot="media-foot"

@@ -47,7 +47,7 @@
   const tall = Number(query.get("h") ?? 360);
   const grid = query.has("grid");
   /** The cards' grid: as many columns as hold a card at 240px. */
-  const CARDS = "grid grid-cols-(--card-cols) gap-space-3";
+  const CARDS = "grid grid-cols-(--card-cols) gap-items";
   /** Its columns: as many as hold a card at 240px. */
   const CARD_COLS = "repeat(auto-fill, minmax(calc(var(--spacing) * 60), 1fr))";
   const asked = (query.get("pieces") ?? "rows,card").split(",");
@@ -92,7 +92,7 @@
 <svelte:head><title>Skeletons</title></svelte:head>
 
 {#snippet stack()}
-  <div class="flex w-(--box) max-w-full flex-col gap-space-4" style:--box={box}>
+  <div class="flex w-(--box) max-w-full flex-col gap-groups" style:--box={box}>
     {#each shown ? copies : [] as copy (copy)}
       {#if grid}
         <div style:--card-cols={CARD_COLS}>
@@ -146,9 +146,9 @@
   </div>
 {/snippet}
 
-<div class="ground-here p-space-4 text-tx">
+<div class="ground-here p-inset text-tx">
   {#if layout === "sidebar"}
-    <div class="flex gap-space-6">
+    <div class="flex gap-groups">
       <aside>{@render stack()}</aside>
       <main class="flex-1">
         <h1 class="type-title">Board</h1>

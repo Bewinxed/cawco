@@ -34,11 +34,11 @@
 
 <!-- Folded until pressed, so the picture as first drawn is the design alone. -->
 <details
-  class="group/jump grid gap-space-2 rounded-sm border border-dashed border-ui-2 p-space-3"
+  class="group/jump grid gap-items rounded-sm border border-dashed border-ui-2 p-inset"
   data-jump-control
 >
   <summary
-    class="press-tint focus-inset flex list-none flex-wrap items-baseline justify-between gap-x-space-3 gap-y-space-1 rounded-xs type-meta text-tx-2 details-marker:hidden"
+    class="press-tint focus-inset flex list-none flex-wrap items-baseline justify-between gap-x-items gap-y-inside rounded-xs type-meta text-tx-2 details-marker:hidden"
   >
     <span class="type-label text-tx">Story control</span>
     <span class="wrap-anywhere"
@@ -46,9 +46,9 @@
       move on by themselves.</span
     >
   </summary>
-  <div class="flex flex-wrap items-end gap-x-space-3 gap-y-space-2">
+  <div class="flex flex-wrap items-end gap-x-items gap-y-items">
     <label
-      class="grid min-w-0 gap-space-1 type-meta text-tx-2"
+      class="grid min-w-0 gap-inside type-meta text-tx-2"
       for="{ids}-state"
     >
       State
@@ -76,7 +76,7 @@
       </NativeSelect>
     </label>
     <label
-      class="grid min-w-0 gap-space-1 type-meta text-tx-2"
+      class="grid min-w-0 gap-inside type-meta text-tx-2"
       for="{ids}-network"
     >
       Network
@@ -100,7 +100,7 @@
       </NativeSelect>
     </label>
     <label
-      class="grid min-w-0 gap-space-1 type-meta text-tx-2"
+      class="grid min-w-0 gap-inside type-meta text-tx-2"
       for="{ids}-cause"
     >
       Failure cause
@@ -124,10 +124,7 @@
         {/each}
       </NativeSelect>
     </label>
-    <label
-      class="grid min-w-0 gap-space-1 type-meta text-tx-2"
-      for="{ids}-from"
-    >
+    <label class="grid min-w-0 gap-inside type-meta text-tx-2" for="{ids}-from">
       Opened from
       <NativeSelect
         id="{ids}-from"
@@ -153,9 +150,9 @@
     </label>
   </div>
   <div
-    class="flex flex-wrap items-center gap-x-space-4 gap-y-space-2 type-meta text-tx"
+    class="flex flex-wrap items-center gap-x-groups gap-y-items type-meta text-tx"
   >
-    <span class="flex items-center gap-space-2">
+    <span class="flex items-center gap-items">
       <Checkbox
         bind:checked={tray.nameTaken}
         data-jump="taken"
@@ -163,7 +160,7 @@
       />
       <label for="{ids}-taken">cawco was taken</label>
     </span>
-    <span class="flex items-center gap-space-2">
+    <span class="flex items-center gap-items">
       <Checkbox
         checked={!tray.overHttps}
         data-jump="http"
@@ -174,7 +171,7 @@
       />
       <label for="{ids}-http">Dashboard opened at plain http (no Copy)</label>
     </span>
-    <span class="flex items-center gap-space-2">
+    <span class="flex items-center gap-items">
       <Checkbox
         checked={!tray.seesPhone}
         data-jump="phone-unseen"

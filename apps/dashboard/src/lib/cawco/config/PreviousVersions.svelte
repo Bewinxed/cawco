@@ -71,7 +71,7 @@
 </p>
 <!-- Rows that come and go (Show all, a restore's new version) go through
      reflow, what follows sliding. -->
-<div class="flex flex-col gap-space-2" {@attach reflow()}>
+<div class="flex flex-col gap-items" {@attach reflow()}>
   {#if failed}
     <p class="type-meta text-caution" role="alert">{failed}</p>
   {:else if versions.length === 0}
@@ -84,11 +84,11 @@
     <ul class="flex flex-col m-0 p-0 list-none">
       {#each visibleVersions as version (version.id)}
         <li
-          class="flex flex-wrap items-center justify-between gap-space-2 py-space-2 not-first:border-t not-first:border-t-ui"
+          class="flex flex-wrap items-center justify-between gap-items py-items not-first:border-t not-first:border-t-ui"
           data-flip
           data-bones-row
         >
-          <span class="flex flex-col gap-space-1">
+          <span class="flex flex-col gap-inside">
             <span class="type-label text-tx">{version.name}</span>
             <Facts class="max-w-measure" data-slot="note">
               <span>{new Date(version.createdAt).toLocaleString()}</span>

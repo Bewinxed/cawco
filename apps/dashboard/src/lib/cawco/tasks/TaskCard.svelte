@@ -89,7 +89,7 @@
     look: "inset",
     press: true,
     class:
-      "focus-inset flex flex-col gap-space-1 px-space-3 pt-space-2 pb-space-3 text-tx no-underline transition-[background-color,opacity] duration-(--duration-fast) ease-out data-dragging:opacity-40 not-data-dragging:group-data-moving/task:opacity-60 group-data-picked/task:bg-ui",
+      "focus-inset flex flex-col gap-inside px-inset pt-items pb-items text-tx no-underline transition-[background-color,opacity] duration-(--duration-fast) ease-out data-dragging:opacity-40 not-data-dragging:group-data-moving/task:opacity-60 group-data-picked/task:bg-ui",
   })}
   data-task-card
   data-flip-enter={flying ? "own" : undefined}
@@ -104,7 +104,7 @@
 >
   <span
     data-task-head
-    class="flex min-h-icon-20 items-center gap-space-1 group-data-pickable/task:pe-space-6"
+    class="flex min-h-icon-20 items-center gap-inside group-data-pickable/task:pe-inset"
   >
     <span
       data-slot="id"
@@ -143,7 +143,7 @@
   >
   {#if flags.live || task.kind === "you" || asks || approves || date}
     <span
-      class="mark-line inline-flex items-center gap-space-2 type-meta text-tx-2 group-data-picked/task:text-accent"
+      class="mark-line inline-flex items-center gap-items type-meta text-tx-2 group-data-picked/task:text-accent"
     >
       {#if asks || approves}
         <!-- Waiting on you outranks working: the attempt is stopped on you. -->
@@ -174,7 +174,7 @@
   {#if task.todos.total > 0 || waitsOn.length > 0 || task.labels.length > 0 || task.links.length > 0}
     <span
       data-slot="foot"
-      class="mt-space-1 flex flex-wrap items-center gap-x-space-2 gap-y-space-1 type-meta text-tx-2 group-data-picked/task:text-accent"
+      class="mt-inside flex flex-wrap items-center gap-x-items gap-y-inside type-meta text-tx-2 group-data-picked/task:text-accent"
     >
       {#if task.todos.total > 0}
         <TodoCount
@@ -184,7 +184,7 @@
       {/if}
       {#if waitsOn.length > 0}
         <span
-          class="mark-line inline-flex min-w-0 items-center gap-space-1"
+          class="mark-line inline-flex min-w-0 items-center gap-inside"
           title={waitsOn
             .map((wait) =>
               wait.flag ? `Blocked: ${wait.label} ${wait.flag}` : wait.label
@@ -212,7 +212,7 @@
         <!-- A link's mark and ref: the card is a link itself, so the pane's row is the link out. -->
         <span
           data-slot="link"
-          class="mark-line inline-flex items-center gap-space-1"
+          class="mark-line inline-flex items-center mark-inside"
           title="{externalItemWords.source[link.source]} {externalItemWords
             .kind[link.kind]} {link.ref}"
         >

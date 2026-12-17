@@ -94,7 +94,7 @@
           title={roomName}
           trapFocus={false}
         >
-          <div class="flex min-h-0 flex-auto flex-col gap-space-3 px-space-4">
+          <div class="flex min-h-0 flex-auto flex-col gap-items px-inset">
             <div class="flex min-w-0 items-center">
               {@render switcher()}
             </div>
@@ -104,7 +104,7 @@
     {/if}
   </div>
 {:else}
-  <div class="ground-here p-space-4">
+  <div class="ground-here p-inset">
     <Elevated
       look="panel"
       flush
@@ -113,7 +113,7 @@
     >
       <div class="flex flex-col">
         <div
-          class="absolute inset-x-0 top-0 z-2 flex h-13 min-w-0 items-center ps-space-4 pe-space-2"
+          class="absolute inset-x-0 top-0 z-2 flex h-13 min-w-0 items-center ps-inset pe-items"
         >
           {@render switcher()}
         </div>

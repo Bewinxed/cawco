@@ -83,7 +83,7 @@
     </Button>
   {/snippet}
 
-  <div data-slot="group" class="flex flex-col gap-space-2">
+  <div data-slot="group" class="flex flex-col gap-items">
     <SectionHeader hue={section.hue} icon={section.icon} label={words.fleet} />
     {#if types.length === 0}
       <FleetEmpty

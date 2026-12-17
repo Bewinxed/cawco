@@ -47,7 +47,7 @@
 {/snippet}
 
 <div
-  class="flex min-h-0 min-w-0 flex-1 flex-col gap-space-3"
+  class="flex min-h-0 min-w-0 flex-1 flex-col gap-items"
   data-slot="tune-face"
 >
   {#if session.refusal}
@@ -57,8 +57,8 @@
   {/if}
 
   {#if session.reading}
-    <header class="flex min-w-0 flex-col gap-space-2" aria-busy="true">
-      <div class="flex h-control-xs min-w-0 items-center gap-space-2">
+    <header class="flex min-w-0 flex-col gap-items" aria-busy="true">
+      <div class="flex h-control-xs min-w-0 items-center gap-inside">
         <h3 class="m-0 min-w-0 truncate type-label text-tx">
           {session.reading}
         </h3>
@@ -72,12 +72,12 @@
   {:else if element}
     {#key element.selection.at}
       <div
-        class="flex min-h-0 min-w-0 flex-1 flex-col gap-space-3"
+        class="flex min-h-0 min-w-0 flex-1 flex-col gap-items"
         in:fade={{ duration: dur("--duration-slow"), easing: easeOut }}
       >
-        <header class="flex min-w-0 flex-col gap-space-2">
+        <header class="flex min-w-0 flex-col gap-items">
           <div
-            class="flex h-control-xs min-w-0 items-center justify-between gap-space-2"
+            class="flex h-control-xs min-w-0 items-center justify-between gap-items"
           >
             <h3
               class="m-0 min-w-0 flex-1 truncate type-label text-tx"
@@ -91,7 +91,7 @@
               })}
             >
               {@render stepButton("parent")}
-              <span aria-hidden="true" class="h-space-3 w-px bg-ui"></span>
+              <span aria-hidden="true" class="h-3 w-px bg-ui"></span>
               {@render stepButton("child")}
             </div>
           </div>
@@ -104,7 +104,7 @@
         </header>
 
         <div
-          class="-mx-space-2 min-h-0 flex-1 overflow-x-clip overflow-y-auto border-t border-ui px-space-2 pt-space-3"
+          class="-mx-items min-h-0 flex-1 overflow-x-clip overflow-y-auto border-t border-ui px-items pt-items"
         >
           <TuneInspector {session} />
         </div>
@@ -112,7 +112,7 @@
     {/key}
   {:else if !session.refusal}
     <div
-      class="flex flex-col items-center gap-space-2 py-space-6 text-center"
+      class="flex flex-col items-center gap-items py-groups text-center"
       in:fade={{ duration: dur("--duration-slow"), easing: easeOut }}
     >
       <span

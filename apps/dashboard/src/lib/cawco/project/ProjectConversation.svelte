@@ -554,7 +554,7 @@
    * instead.
    */
   const reserved = $derived(
-    `calc(var(--float-foot) + ${composerFoot > 0 ? `${composerFoot}px` : "var(--composer-panel)"} + var(--spacing-space-2))`
+    `calc(var(--float-foot) + ${composerFoot > 0 ? `${composerFoot}px` : "var(--composer-panel)"} + var(--spacing-items))`
   );
 </script>
 
@@ -751,7 +751,7 @@
           data-slot="pane"
           class="@container relative flex min-h-0 min-w-0 flex-auto flex-col pb-(--reserved)"
           data-safe-bottom
-          style:--composer-clearance="var(--spacing-space-4)"
+          style:--composer-clearance="var(--spacing-groups)"
           style:--reserved={reserved}
         >
           <!-- The hero, on the composer's start edge (ConversationHero). -->

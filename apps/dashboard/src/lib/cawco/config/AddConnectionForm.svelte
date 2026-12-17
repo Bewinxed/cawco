@@ -72,22 +72,22 @@
   };
 </script>
 
-<div class="mb-space-4" transition:unfold>
+<div class="mb-groups" transition:unfold>
   <form
     class={elevatedVariants({
       look: "inset",
-      class: cn(cn("flex max-w-measure flex-col gap-space-3", className)),
+      class: cn(cn("flex max-w-measure flex-col gap-groups", className)),
     })}
     data-slot="add"
     aria-label={words.signInService(service.label)}
     {onsubmit}
   >
-    <p class="flex items-center gap-space-2 mark-line text-tx type-label">
+    <p class="flex items-center mark-inside mark-line text-tx type-label">
       <ProviderLogo class="flex-none" provider={service.service} />
       <span>{words.signInService(service.label)}</span>
     </p>
     {#if service.ways.length > 1}
-      <div data-slot="way" class="flex min-w-0 flex-col gap-space-1">
+      <div data-slot="way" class="flex min-w-0 flex-col gap-inside">
         <p class="text-tx-2 type-meta">{words.signsInWith}</p>
         <Choice
           label={words.signsInWith}
@@ -200,7 +200,7 @@
         {problem}
       </p>
     {/if}
-    <div class="flex justify-end gap-space-2">
+    <div class="flex justify-end gap-items">
       <Button
         disabled={pending}
         label={words.cancel}

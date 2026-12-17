@@ -61,24 +61,24 @@
       <TrayCaw ledge pose={tray.pose.pose} size={CAW} />
     </div>
   {/if}
-  <TraySurface class="gap-space-4" deskPad="p-space-4" {form}>
-    <div class="grid min-w-0 gap-space-4" data-tray-content>
+  <TraySurface class="gap-groups" deskPad="p-inset" {form}>
+    <div class="grid min-w-0 gap-groups" data-tray-content>
       {#if failed}
-        <div class="flex justify-center pt-space-2">
+        <div class="flex justify-center pt-items">
           <TrayCaw pose={tray.pose.pose} size={CAW_DOWN} />
         </div>
       {/if}
       <!-- The title, ‹ before it on an optional station reached from
              another, × after it on every state. -->
       <div
-        class="grid grid-cols-(--head-cols) items-start gap-x-space-2"
+        class="grid grid-cols-(--head-cols) items-start gap-x-items"
         style:--head-cols="auto minmax(0, 1fr) auto"
       >
         {#if tray.back}
           <span class="col-1 flex">
             <Button
               aria-label="Back"
-              class="-ms-space-2"
+              class="-ms-items"
               icon={IconChevronLeft}
               onclick={() => tray.goBack()}
               size="icon-sm"
@@ -99,7 +99,7 @@
         </h2>
         <Button
           aria-label="Close"
-          class="col-3 -me-space-2"
+          class="col-3 -me-items"
           icon={IconClose}
           onclick={() => tray.park()}
           size="icon-sm"

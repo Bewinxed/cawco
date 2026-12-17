@@ -19,7 +19,7 @@
    * are made for), its arrowhead at the state it reaches, and the act that
    * makes it (its label) where dagre left room for it, so no arrow crosses
    * a card's title and no label stands on a card. A press on the arrow
-   * (a band `--spacing-space-4` wide along it, the line itself being 1.5px) or on
+   * (a band `16px` wide along it, the line itself being 1.5px) or on
    * its act opens its move.
    */
   import { type Edge, EdgeLabel, type EdgeProps } from "@xyflow/svelte";
@@ -60,7 +60,7 @@
 {#if route}
   {@const path = basis(route.points)}
   <path
-    class="fill-none stroke-transparent stroke-(length:--spacing-space-4)"
+    class="fill-none stroke-transparent stroke-(length:--spacing-groups)"
     d={path}
     data-slot="route-hit"
   />
@@ -79,7 +79,7 @@
           look: "inset",
           press: true,
           class:
-            "hitbox pointer-fine:hitbox:pointer-area block max-w-40 px-space-1 py-0 text-start type-meta text-tx",
+            "hitbox pointer-fine:hitbox:pointer-area block max-w-40 px-inside py-0 text-start type-meta text-tx",
         })}
         onclick={route.open}
         tabindex="-1"

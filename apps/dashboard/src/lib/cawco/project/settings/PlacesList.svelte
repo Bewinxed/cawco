@@ -158,7 +158,7 @@
   };
 </script>
 
-<div class="flex min-w-0 flex-col gap-space-3">
+<div class="flex min-w-0 flex-col gap-items">
   <RowList divided label={words.places.heading}>
     {#each record.places as place (place.id)}
       {@const machine = place.machineId
@@ -214,7 +214,7 @@
         {#snippet below()}
           {#if place.locateTo}
             <!-- A Change path held for its machine, away: said with Call off. -->
-            <div class="flex min-w-0 flex-wrap items-center gap-space-2">
+            <div class="flex min-w-0 flex-wrap items-center gap-items">
               <p class="m-0 min-w-0 flex-auto text-pretty text-tx-2 type-meta">
                 {folderWords.locateWaits(
                   place.locateTo,
@@ -242,7 +242,7 @@
             reason={refused[`drop.${place.id}`]}
           />
           {#if dropping === place.id}
-            <div class="flex min-w-0 flex-col gap-space-2" transition:unfold>
+            <div class="flex min-w-0 flex-col gap-items" transition:unfold>
               <p class="m-0 text-pretty text-tx type-meta">
                 {words.places.dropSays(
                   place.path,
@@ -250,7 +250,7 @@
                 )}
                 <span class="text-tx-2">{words.places.dropKeeps}</span>
               </p>
-              <div class="flex justify-end gap-space-2">
+              <div class="flex justify-end gap-items">
                 <Button
                   label={words.cancel}
                   onclick={() => {
@@ -339,7 +339,7 @@
         </Field>
         <RowFault reason={scratchRefusal} />
         <RowFault again={() => onretry("addPlace")} reason={refused.addPlace} />
-        <div class="flex justify-end gap-space-2">
+        <div class="flex justify-end gap-items">
           <Button
             label={words.cancel}
             onclick={stopAdding}

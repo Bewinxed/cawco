@@ -65,7 +65,7 @@
   class={elevatedVariants({
     look: "panel",
     flush: true,
-    class: "flex min-w-0 scroll-mt-space-4 flex-col",
+    class: "flex min-w-0 scroll-mt-inset flex-col",
   })}
   data-slot="record"
   id={card.id}
@@ -84,7 +84,7 @@
        is uncovered, each chip pops in, as the hub files it. -->
   <div
     data-slot="body"
-    class="flex min-w-0 flex-col items-start gap-space-3 p-space-4"
+    class="flex min-w-0 flex-col items-start gap-items p-inset"
     {@attach reflow()}
   >
     <h3 data-slot="question" class="type-label max-w-full text-pretty text-tx">
@@ -94,7 +94,7 @@
       {#each chosen as option (option.id)}
         <p
           data-slot="chosen"
-          class="flex max-w-full min-w-0 flex-wrap items-center gap-x-space-2 gap-y-space-1"
+          class="flex max-w-full min-w-0 flex-wrap items-center gap-x-items gap-y-inside"
         >
           <span data-slot="sel" class={chipVariants()} data-chosen>
             <Kbd data-box look="keycap">{option.keycap}</Kbd><span
@@ -121,7 +121,7 @@
     {#if card.note}
       <p
         data-slot="note"
-        class="mark-line type-body flex max-w-full items-start gap-space-2 text-tx"
+        class="mark-line type-body flex max-w-full items-start gap-items text-tx"
       >
         <span aria-hidden="true" class="mark-cell"
           ><span
@@ -139,7 +139,7 @@
     {#if card.tasks.length > 0}
       <p
         data-slot="tasks"
-        class="flex max-w-full min-w-0 flex-wrap gap-space-2"
+        class="flex max-w-full min-w-0 flex-wrap gap-items"
         data-flip
       >
         {#each card.tasks as id (id)}
@@ -175,7 +175,7 @@
       <div data-slot="fold-wrap" class="flex max-w-full flex-col">
         <!-- The toggle hangs into the card's leading inset: its words line up
              with the card's text. -->
-        <div data-slot="fold-row" class="-ms-space-2 -my-space-1 max-w-full">
+        <div data-slot="fold-row" class="-ms-items -my-inside max-w-full">
           <Button
             data-toggle
             aria-controls="{fid}-others"
@@ -207,7 +207,7 @@
             data-slot="fold-inner"
             class="fold-item opacity-0 blur-fold transition-fold-fade group-data-open/fold:opacity-100 group-data-open/fold:filter-none motion-safe:group-data-open/fold:duration-(--duration-slow) motion-reduce:filter-none motion-reduce:transition-[opacity] motion-reduce:duration-(--duration-base) motion-reduce:group-data-open/fold:duration-(--duration-slow)"
           >
-            <div class="flex flex-col gap-space-2 pt-space-3">
+            <div class="flex flex-col gap-items pt-items">
               {#if card.why}
                 <p data-slot="why" class="type-meta text-tx-2">
                   {card.why}
@@ -216,7 +216,7 @@
               {#each others as option (option.id)}
                 <p
                   data-slot="other"
-                  class="flex min-w-0 flex-wrap items-center gap-x-space-2 gap-y-space-1"
+                  class="flex min-w-0 flex-wrap items-center gap-x-items gap-y-inside"
                 >
                   <span class={chipVariants({ class: "opacity-50" })}>
                     <Kbd data-box look="keycap">{option.keycap}</Kbd><span

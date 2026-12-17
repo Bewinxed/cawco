@@ -56,7 +56,7 @@
     <Button
       aria-controls={foldId}
       aria-expanded={open}
-      class="-mx-space-2"
+      class="-mx-items"
       data-tray-details
       onclick={() => {
         open = !open;
@@ -87,11 +87,7 @@
     </span>
   {/if}
   {#if open}
-    <div
-      id={foldId}
-      class="grid min-w-0 gap-space-3 pt-space-2"
-      transition:unfold
-    >
+    <div id={foldId} class="grid min-w-0 gap-items pt-items" transition:unfold>
       <Tabs
         onValueChange={(next) => {
           if (next === "facts" || next === "raw") {
@@ -109,7 +105,7 @@
       {#if tab === "facts"}
         <FactList cell="grid size-icon-16 place-items-center" {facts} />
       {:else}
-        <div class="grid min-w-0 gap-space-1">
+        <div class="grid min-w-0 gap-inside">
           <pre
             class={wellVariants({
               look: "code",
@@ -125,12 +121,12 @@
         </div>
       {/if}
       {#if tray.step !== "unsupported"}
-        <div class="grid gap-space-2 border-t border-t-ui pt-space-2">
+        <div class="grid gap-items border-t border-t-ui pt-items">
           {#if tray.stopping}
             <p class="m-0 type-body text-pretty text-tx" transition:unfold>
               {cost}
             </p>
-            <span class="flex flex-wrap justify-end gap-space-2">
+            <span class="flex flex-wrap justify-end gap-items">
               <Button
                 label="Keep it"
                 onclick={() => {

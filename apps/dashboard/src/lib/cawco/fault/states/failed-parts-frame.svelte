@@ -51,7 +51,7 @@
 
 {#snippet transcript(pill = true)}
   <div
-    class="flex min-h-0 flex-1 flex-col justify-end gap-space-4 px-space-6 pb-space-4"
+    class="flex min-h-0 flex-1 flex-col justify-end gap-groups px-inset pb-inset"
   >
     <p class="m-0 max-w-measure text-pretty text-tx type-body">
       The side panel crash: your console shows a list that got two items with
@@ -60,7 +60,7 @@
     {#if pill}
       <Elevated class="max-w-composer-w" flush look="panel">
         <div
-          class="flex h-control-md items-center px-space-3 text-tx-2 type-body"
+          class="flex h-control-md items-center px-inset text-tx-2 type-body"
         >
           Write to Claude Code
         </div>
@@ -111,10 +111,10 @@
     {@render transcript()}
     <div class="absolute inset-x-0 top-2/5 bottom-0 flex flex-col">
       <Elevated look="pane-sheet" class="relative flex-1" data-preview-sheet>
-        <div class="flex min-h-0 flex-col pt-space-3">
+        <div class="flex min-h-0 flex-col pt-items">
           <span
             aria-hidden="true"
-            class="mx-auto mb-space-1 block h-1.5 w-25 flex-none rounded-pill bg-ui-2"
+            class="mx-auto mb-inside block h-1.5 w-25 flex-none rounded-pill bg-ui-2"
           ></span>
           <RegionBoundary part="preview">
             <Throws {builds} {stuck}>{@render stand()}</Throws>

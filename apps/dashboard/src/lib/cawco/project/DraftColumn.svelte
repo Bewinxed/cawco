@@ -105,16 +105,16 @@
 <section
   class={wellVariants({
     look: "lane",
-    class: "group/col flex flex-col gap-space-1",
+    class: "group/col flex flex-col gap-items",
   })}
   aria-label={setupWords.draftStage(stage.name)}
   data-kind={stage.kind}
   data-share="stage:{stage.name}"
   data-slot="draft-column"
 >
-  <header class="flex flex-col gap-0 ps-space-2 pe-0 pt-space-1 pb-space-1">
+  <header class="flex flex-col gap-0">
     <!-- mark-line: the name is a field, a box of its own; the glyph and More stand centred on it as boxes. -->
-    <span class="flex min-h-control-sm items-center gap-space-2">
+    <span class="flex min-h-control-sm items-center gap-items">
       {#if stage.kind === "you"}
         <IconNeedsYou
           aria-hidden="true"
@@ -269,10 +269,7 @@
   <!-- What this project does with work here, only where its hooks say: in
        the meta role, under the name it describes. -->
   {#if holds}
-    <p
-      class="m-0 px-space-2 pb-space-2 type-meta text-pretty text-tx-2"
-      data-slot="holds"
-    >
+    <p class="m-0 type-meta text-pretty text-tx-2" data-slot="holds">
       {holds}
     </p>
   {/if}

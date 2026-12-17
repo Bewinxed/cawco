@@ -60,11 +60,11 @@
 {#snippet head(props: Record<string, unknown> = {})}
   <div
     {...props}
-    class={["flex gap-x-space-3", brief ? "items-center" : "items-start"]}
+    class={["flex gap-x-items", brief ? "items-center" : "items-start"]}
   >
     <MemberFace {member} size={48} />
     <div class="flex min-w-0 flex-auto flex-col">
-      <div class="flex min-w-0 items-start gap-x-space-1">
+      <div class="flex min-w-0 items-start gap-x-inside">
         <h2
           class="min-w-0 flex-auto font-medium wrap-anywhere type-body"
           id="member-{member.id}"
@@ -89,7 +89,7 @@
   class={elevatedVariants({
     look: "panel",
     class: cn([
-      "row-span-3 grid min-w-0 grid-rows-subgrid gap-y-space-2 text-tx transition-control data-over:bg-ui data-over:edge-ink-accent",
+      "row-span-3 grid min-w-0 grid-rows-subgrid gap-y-items text-tx transition-control data-over:bg-ui data-over:edge-ink-accent",
       editing && "inset-ring-2 inset-ring-accent",
     ]),
   })}
@@ -123,7 +123,7 @@
   </p>
   <!-- Its tiles are a reflow list: a tile arriving opens its place, one
        leaving closes it (Roster). -->
-  <div class="flex min-w-0 flex-col gap-space-2" {@attach reflow()}>
+  <div class="flex min-w-0 flex-col gap-items" {@attach reflow()}>
     {#if tiles}
       {@render tiles()}
     {:else}

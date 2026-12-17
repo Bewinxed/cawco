@@ -35,7 +35,7 @@
   <Glyph aria-hidden="true" class="size-icon-16 text-tx-2" />
 {/snippet}
 
-<div class="flex min-w-0 flex-col gap-space-1">
+<div class="flex min-w-0 flex-col gap-inside">
   <PickTiles
     cols={2}
     disabled={!record.hubReachable}

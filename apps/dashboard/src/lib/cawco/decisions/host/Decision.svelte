@@ -560,11 +560,11 @@
   class={host.bare
     ? cn(
         "relative",
-        "group/card flex min-w-0 scroll-mt-space-4 flex-col gap-space-4"
+        "group/card flex min-w-0 scroll-mt-inset flex-col gap-groups"
       )
     : elevatedVariants({
         look: "panel",
-        class: "group/card flex min-w-0 scroll-mt-space-4 flex-col gap-space-4",
+        class: "group/card flex min-w-0 scroll-mt-inset flex-col gap-groups",
       })}
   {@attach morph()}
   data-bare={host.bare || undefined}
@@ -582,7 +582,7 @@
   </header>
   <div
     bind:this={body}
-    class="@container flex min-w-0 flex-col gap-space-4"
+    class="@container flex min-w-0 flex-col gap-groups"
     data-slot="decision-body"
   >
     <!-- A write of the person's the hub or the bounds refused (an agent's browser writes no pick): its reason first in the card's body, over the options, which stand as the hub kept them; the page's live region says it. -->
@@ -609,7 +609,7 @@
       <div
         bind:this={optionsGrid}
         class={[
-          "group/options grid w-full min-w-0 grid-flow-row-dense gap-space-3 has-data-fills:grid-cols-1",
+          "group/options grid w-full min-w-0 grid-flow-row-dense gap-items has-data-fills:grid-cols-1",
           optionColumns,
         ]}
         data-bleeds={storyWidth > 0 ? "" : undefined}
@@ -670,7 +670,7 @@
         <!-- A ghost's ink starts inside its box: it hangs back by its padding so its first letter stands on the card's text edge, as RelayJourney's ghosts do. -->
         <div bind:this={noteAdd}>
           <Button
-            class="-ms-space-3"
+            class="-ms-inset"
             disabled={!bridge()}
             onclick={askNote}
             size="sm"
@@ -678,7 +678,7 @@
           >
         </div>
         <div bind:this={noteField}>
-          <div class="flex flex-col gap-space-2">
+          <div class="flex flex-col gap-items">
             <!-- Its field has its id, as every field of a page does, and `data-cawco-unkept`: the overlay keeps a page's named fields as answers of their own (preview overlay/fields.ts `keyOf`), and the note is this card's, written through `cawco.note` alone. Named by this line. -->
             <span class="type-label text-tx-2" id={`decision-${id}-note-label`}
               >{words.noteField}</span
@@ -713,7 +713,7 @@
       <!-- Two pictures side by side where the card's body holds both at their real width (each well its pictures' pitch, `grid-cols-fit-story`), or, where neither says its width (a page that takes the room it is given), in equal columns once the body holds two at a readable width; one, three and more, or words (a Row, a Text, a Badge) beside a picture, one under another, where a story's well reaches the screen's edges on a phone (`data-bleeds`, Well.svelte). -->
       <div
         class={[
-          "grid min-w-0 gap-space-3 has-data-fills:grid-cols-1",
+          "grid min-w-0 gap-items has-data-fills:grid-cols-1",
           mediaColumns,
         ]}
         data-bleeds={pictures ? undefined : ""}

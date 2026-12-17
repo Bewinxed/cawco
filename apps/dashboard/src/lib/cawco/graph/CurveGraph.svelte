@@ -180,7 +180,7 @@
       class={elevatedVariants({
         look: "panel",
         class:
-          "hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area absolute start-(--x) top-(--y) size-space-3 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-pill edge-ink-tx-2 rtl:translate-x-1/2 p-0",
+          "hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area absolute start-(--x) top-(--y) size-3 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-pill edge-ink-tx-2 rtl:translate-x-1/2 p-0",
       })}
       onkeydown={key(which)}
       onpointerdown={take(which)}

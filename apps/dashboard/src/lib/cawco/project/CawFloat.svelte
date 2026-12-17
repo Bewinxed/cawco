@@ -179,7 +179,7 @@
 {:else if open}
   <!-- The card recipe, its content edge to edge and clipped by its radius; it
        fills the place the page's grid gives it. It comes in as a sheet does,
-       from its own side by --spacing-space-2 as it fades, over --duration-slow on the
+       from its own side by 8px as it fades, over --duration-slow on the
        drawer curve; with less motion it only fades (`appearOnMount`). Not
        by `@starting-style`: in iOS 27.2 Safari its starting-style rise ran
        no transition and the panel only faded (probe-kit ios-safari-motion,
@@ -189,7 +189,7 @@
       look: "panel",
       flush: true,
       class:
-        "grid-area-dock in-data-caw-open:phone:mx-space-4 in-data-caw-open:phone:mt-0 in-data-caw-open:phone:mb-space-6 in-data-caw-open:@phone:mt-space-6 in-data-caw-open:@phone:mr-space-6 in-data-caw-open:@phone:mb-space-6 in-data-caw-open:@phone:ml-0 flex min-h-0 min-w-0 flex-col",
+        "grid-area-dock in-data-caw-open:phone:mx-inset in-data-caw-open:phone:mt-0 in-data-caw-open:phone:mb-groups in-data-caw-open:@phone:mt-groups in-data-caw-open:@phone:mr-groups in-data-caw-open:@phone:mb-groups in-data-caw-open:@phone:ml-0 flex min-h-0 min-w-0 flex-col",
     })}
     aria-label="Caw, {projectName}"
     data-caw-dock

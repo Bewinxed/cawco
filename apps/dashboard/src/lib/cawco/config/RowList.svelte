@@ -25,7 +25,7 @@
      every SectionRow's lead, text, controls, and `below` note align by
      construction. -->
 <div
-  class="-mx-space-2"
+  class="-mx-items"
   {@attach highlight({ rows: '[data-slot="row"], [data-slot="cover"]' })}
 >
   <ul
@@ -33,10 +33,10 @@
     class={[
       "@container/rows my-0 rows-grid list-none gap-x-0 p-0",
       divided
-        ? "[&>li]:relative [&>li:not(:first-child)]:before:absolute [&>li:not(:first-child)]:before:inset-x-space-2 [&>li:not(:first-child)]:before:top-0 [&>li:not(:first-child)]:before:border-t [&>li:not(:first-child)]:before:border-ui"
-        : "gap-y-space-1",
+        ? "[&>li]:relative [&>li:not(:first-child)]:before:absolute [&>li:not(:first-child)]:before:inset-x-items [&>li:not(:first-child)]:before:top-0 [&>li:not(:first-child)]:before:border-t [&>li:not(:first-child)]:before:border-ui"
+        : "gap-y-inside",
     ]}
-    style:--row-cols={"var(--spacing-space-2) var(--spacing-lead) var(--spacing-space-3) minmax(0, 1fr) auto var(--spacing-space-2)"}
+    style:--row-cols={"var(--spacing-items) var(--spacing-lead) var(--spacing-items) minmax(0, 1fr) auto var(--spacing-items)"}
     {@attach reflow()}
   >
     {@render children()}

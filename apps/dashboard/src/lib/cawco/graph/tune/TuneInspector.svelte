@@ -115,7 +115,7 @@
 </script>
 
 {#snippet sourcePick(view: TuneFieldView, label: string)}
-  <div class="flex min-w-0 flex-wrap items-center gap-space-1 pt-space-1">
+  <div class="flex min-w-0 flex-wrap items-center gap-inside pt-inside">
     <span class="type-meta text-tx-3">{words.setIn}</span>
     <!-- One source of several: the kit's segmented pick, its track in a
          scroller of its own where the paths outrun the row. -->
@@ -155,7 +155,7 @@
 
 {#snippet removed(view: TuneFieldView)}
   <div
-    class="flex h-row-compact min-w-0 items-center gap-space-2"
+    class="flex h-row-compact min-w-0 items-center gap-items"
     data-tune-removed
   >
     <span class="flex-none type-meta font-medium text-accent"
@@ -192,7 +192,7 @@
   was: string,
   onreset: () => void
 )}
-  <div class="col-start-1 flex h-row-compact min-w-0 items-center gap-space-1">
+  <div class="col-start-1 flex h-row-compact min-w-0 items-center gap-inside">
     {#if changed}
       <Tip label={graphWords.dials.resetTo(was)}>
         {#snippet children(tip)}
@@ -205,7 +205,7 @@
           >
             <span
               aria-hidden="true"
-              class="size-space-1 rounded-pill bg-accent group-focus-visible/reset:hidden group-hover/row:hidden"
+              class="size-1 rounded-pill bg-accent group-focus-visible/reset:hidden group-hover/row:hidden"
             ></span>
             <IconReset
               class="hidden size-icon-16 group-focus-visible/reset:block group-hover/row:block"
@@ -223,9 +223,9 @@
   </div>
 {/snippet}
 
-<div class="flex min-w-0 flex-col gap-space-2" data-slot="tune-inspector">
+<div class="flex min-w-0 flex-col gap-items" data-slot="tune-inspector">
   <div
-    class="grid min-w-0 grid-cols-(--cols) items-center gap-x-space-2 gap-y-space-1"
+    class="grid min-w-0 grid-cols-(--cols) items-center gap-x-items gap-y-inside"
     style:--cols={COLUMNS}
   >
     {#each CARD_ROWS as row (row.name)}
@@ -233,7 +233,7 @@
         {@const view = session.field(row.key)}
         {#if view}
           <div
-            class="group/row col-span-full grid grid-cols-subgrid items-center gap-y-space-1"
+            class="group/row col-span-full grid grid-cols-subgrid items-center gap-y-inside"
             data-tune-row={row.name}
           >
             {@render rowLabel(row.name, view.changed, view.was, () =>
@@ -296,7 +296,7 @@
           {@const changed = widthView.changed || colorView.changed}
           {@const was = widthView.changed ? widthView.was : colorView.was}
           <div
-            class="group/row col-span-full grid grid-cols-subgrid items-center gap-y-space-1"
+            class="group/row col-span-full grid grid-cols-subgrid items-center gap-y-inside"
             data-tune-row={row.name}
           >
             {@render rowLabel(row.name, changed, was, () => {
@@ -351,7 +351,7 @@
 
   {#if spatialEdits.length > 0}
     <div
-      class="flex min-w-0 flex-wrap items-center gap-space-1 border-t border-ui pt-space-2"
+      class="flex min-w-0 flex-wrap items-center gap-inside border-t border-ui pt-items"
       data-slot="tune-spatial-edits"
       transition:slide={{ duration: dur("--duration-slow"), easing: easeOut }}
     >

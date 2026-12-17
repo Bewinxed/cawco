@@ -18,7 +18,7 @@
 </script>
 
 <ul
-  class="m-0 grid list-none grid-cols-(--kind-cols) gap-x-space-3 p-0 @max-sm/kinds:grid-cols-(--kind-cols-narrow)"
+  class="m-0 grid list-none grid-cols-(--kind-cols) gap-x-items p-0 @max-sm/kinds:grid-cols-(--kind-cols-narrow)"
   style:--kind-cols="var(--spacing-lead) minmax(0, 1fr) auto auto"
   style:--kind-cols-narrow="var(--spacing-lead) minmax(0, 1fr) auto"
 >

@@ -28,7 +28,7 @@
    *
    * A press on a bar, or a drag of it, selects its row (the row's settings
    * open under it). Unless ⌥ is held, a dragged edge settles on another
-   * bar's edge it comes within `--spacing-space-2` of, as on a duration token.
+   * bar's edge it comes within `8px` of, as on a duration token.
    * Under a finger a bar's ends grip outside it, so its whole width is its
    * body's: two 44px end areas covered a 29px bar, and no finger could
    * move it. Its ends are
@@ -128,8 +128,8 @@
       onretime(run, next.from, next.to, replay);
     }
   };
-  /** How near a dragged edge must come to another bar's to settle on it: `--spacing-space-2` of the lane, in ms. */
-  const NEAR_PX = browser ? numberOf("--spacing-space-2") : 0;
+  /** How near a dragged edge must come to another bar's to settle on it: `8px` of the lane, in ms. */
+  const NEAR_PX = browser ? numberOf("--spacing-items") : 0;
 
   /**
    * The bar of `run` made an interact.js target: its body draggable, its
@@ -352,7 +352,7 @@
    */
   const GRIPS = 3;
   let grip = $state(0);
-  const POINTER_FLOOR = browser ? numberOf("--spacing-space-6") : 0;
+  const POINTER_FLOOR = browser ? 6 * numberOf("--spacing") : 0;
 </script>
 
 <div
@@ -447,7 +447,7 @@
           aria-valuenow={Math.round(edge)}
           aria-valuetext={ms(edge)}
           class={[
-            "hitbox pointer-fine:hitbox:pointer-area absolute inset-y-0 grid w-space-2 cursor-ew-resize touch-none place-items-center rounded-xs",
+            "hitbox pointer-fine:hitbox:pointer-area absolute inset-y-0 grid w-2 cursor-ew-resize touch-none place-items-center rounded-xs",
             end === "start" ? "start-0" : "end-0",
             // A bar too narrow for its grips stands them outside its ends.
             // Under a finger every end grips outside its bar, its area
@@ -458,7 +458,7 @@
               (end === "start"
                 ? "-translate-x-full rtl:translate-x-full"
                 : "translate-x-full rtl:-translate-x-full"),
-            "coarse:-inset-y-space-3 coarse:w-space-6",
+            "coarse:-inset-y-3 coarse:w-6",
             end === "start"
               ? "coarse:-translate-x-full coarse:justify-items-end coarse:rtl:translate-x-full"
               : "coarse:translate-x-full coarse:justify-items-start coarse:rtl:-translate-x-full",
@@ -475,7 +475,7 @@
         >
           <span
             aria-hidden="true"
-            class={["h-space-3 w-px rounded-pill", INK[track.kind]]}
+            class={["h-3 w-px rounded-pill", INK[track.kind]]}
           ></span>
         </div>
       {/each}
@@ -493,7 +493,7 @@
             )}
             aria-valuetext={ms(span.from + offset * (span.to - span.from))}
             class={[
-              "hitbox pointer-fine:hitbox:pointer-area absolute inset-y-0 start-(--at) grid w-space-2 -translate-x-1/2 cursor-ew-resize touch-none place-items-center rtl:translate-x-1/2",
+              "hitbox pointer-fine:hitbox:pointer-area absolute inset-y-0 start-(--at) grid w-2 -translate-x-1/2 cursor-ew-resize touch-none place-items-center rtl:translate-x-1/2",
             ]}
             data-slot="leg-end"
             onkeydown={(event) => {
@@ -530,9 +530,9 @@
       <!-- Held inside the lane at its end: past it, it widened the face's scroller. -->
       <span
         aria-hidden="true"
-        class="pointer-events-none absolute inset-y-0 start-(--from) grid place-items-center ps-space-1 text-tx-2"
+        class="pointer-events-none absolute inset-y-0 start-(--from) grid place-items-center ps-inside text-tx-2"
         style:--from="min({pct(span.to + times * period)}, calc(100% -
-        var(--spacing-icon-16) - var(--spacing-space-1)))"
+        var(--spacing-icon-16) - var(--spacing-inside)))"
       >
         <IconRepeat class="size-icon-16" />
       </span>

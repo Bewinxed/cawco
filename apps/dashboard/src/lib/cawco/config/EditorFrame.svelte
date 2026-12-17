@@ -111,20 +111,20 @@
        height on a list and in its editor. The commit row is the card's own
        foot, held at the page's foot while the fields run on under it. -->
   <div
-    class="flex flex-auto flex-col min-h-0 overflow-y-auto px-space-4 py-space-2 has-data-sticky-foot:scroll-pb-sticky-foot-room"
+    class="flex flex-auto flex-col min-h-0 overflow-y-auto px-inset py-items has-data-sticky-foot:scroll-pb-sticky-foot-room"
   >
     <div
       data-slot="body"
       class={elevatedVariants({
         look: "panel",
         class:
-          "flex grow shrink-0 basis-auto flex-col gap-space-6 max-w-245 px-space-6 pt-space-6 pb-0",
+          "flex grow shrink-0 basis-auto flex-col gap-groups max-w-245 px-inset pt-inset pb-0",
       })}
     >
-      <header data-slot="head" class="flex items-start gap-space-2">
+      <header data-slot="head" class="flex items-start gap-items">
         {#if tile}
           <IconTile
-            class="mt-space-1"
+            class="mt-inside"
             data-share="icon:{page.url.pathname}"
             data-slot="tile"
             {@attach land(() => `icon:${page.url.pathname}`)}
@@ -133,7 +133,7 @@
           </IconTile>
         {:else if section}
           <IconTile
-            class="mt-space-1"
+            class="mt-inside"
             data-share="icon:{page.url.pathname}"
             data-slot="tile"
             icon={section.icon}
@@ -141,10 +141,7 @@
             {@attach land(() => `icon:${page.url.pathname}`)}
           />
         {/if}
-        <div
-          data-slot="lead"
-          class="flex flex-auto flex-col gap-space-2 min-w-0"
-        >
+        <div data-slot="lead" class="flex flex-auto flex-col gap-items min-w-0">
           {@render header()}
         </div>
         {#if ondelete && deleteLabel}
@@ -177,7 +174,7 @@
         mounted
         place="views:editor-sections:{sectionSlot}"
       >
-        <div data-slot="slot" class="flex min-w-0 flex-col gap-space-4">
+        <div data-slot="slot" class="flex min-w-0 flex-col gap-groups">
           {@render children()}
         </div>
       </SkeletonOf>

@@ -257,9 +257,7 @@
           seated
           setup={null}
         />
-        <div
-          class="flex w-full min-w-0 ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4 max-phone:hidden"
-        >
+        <div class="flex w-full min-w-0 px-inset max-phone:hidden">
           <ViewTabs
             current={view}
             hrefOf={(next) => `/project/${shown.project.id}?view=${next}`}

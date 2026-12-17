@@ -53,7 +53,7 @@
   {section}
 >
   {#if chosen}
-    <div class="flex flex-col gap-space-4" data-slot="own-tools">
+    <div class="flex flex-col gap-groups" data-slot="own-tools">
       <ToolChoice
         fault={faults.helpers}
         heading={words.helpers.heading}
@@ -82,7 +82,7 @@
       />
       <!-- True of both switches, so at the foot under both. -->
       <div
-        class="flex max-w-measure flex-col gap-space-1 border-t border-ui pt-space-4 type-meta text-pretty text-tx-2"
+        class="flex max-w-measure flex-col gap-inside border-t border-ui pt-groups type-meta text-pretty text-tx-2"
       >
         <p class="m-0">{words.untouched}</p>
         {#if running > 0}

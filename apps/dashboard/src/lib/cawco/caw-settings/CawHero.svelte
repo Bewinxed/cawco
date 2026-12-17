@@ -124,7 +124,7 @@
 
 <section
   data-slot="caw-hero"
-  class={["relative isolate grid", sheet && "-mx-space-4"]}
+  class={["relative isolate grid", sheet && "-mx-inset"]}
 >
   <!-- The scene, a short 5:2 band across the panel's width: the 16:10
        picture framed on Caw, the corkboard and the lamp, its window top and
@@ -155,7 +155,7 @@
 
   <!-- His switch, in a capsule of the bar's glass at the hero's
        top-right corner, over either scene. -->
-  <div class="absolute end-space-3 top-space-3 z-1">
+  <div class="absolute end-inset top-inset z-1">
     <BarGlass form="group">
       <!-- The switch and its words on one line in the capsule: they never
            wrap, so the words never fall under the switch. -->
@@ -163,7 +163,7 @@
            it while he is being turned off). -->
       <Tip disabled={!asleep} label={cawOffWords.waits}>
         {#snippet children(tip)}
-          <span {...tip} class="flex h-control-sm items-center px-space-2">
+          <span {...tip} class="mx-items flex h-control-sm items-center">
             <CawLeadSwitch
               {disabled}
               oneLine
@@ -178,7 +178,7 @@
       </Tip>
     </BarGlass>
   </div>
-  <div class="flex flex-col gap-space-3 px-space-4">
+  <div class="flex flex-col gap-items px-inset">
     <!-- What the switch says after it: the stops parked there once its
          confirm is pressed, a refusal. -->
     <CawLeadSwitch

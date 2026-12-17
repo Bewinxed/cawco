@@ -284,7 +284,7 @@
 
 {#snippet does()}
   {#if adding}
-    <div class="flex min-w-0 flex-col gap-space-2">
+    <div class="flex min-w-0 flex-col gap-inside">
       <label class="type-meta text-tx-2" for="{uid}-name"
         >{decidesWords.nameLabel}</label
       >
@@ -310,7 +310,7 @@
     </p>
   {/if}
   {#if adding || member?.type === "agent"}
-    <div class="flex min-w-0 flex-col gap-space-2">
+    <div class="flex min-w-0 flex-col gap-inside">
       <label class="type-meta text-tx-2" for="{uid}-job"
         >{decidesWords.jobLabel}</label
       >
@@ -348,7 +348,7 @@
 {/snippet}
 
 {#snippet runs()}
-  <p class="m-0 -mb-space-1 type-meta text-tx-2" aria-hidden="true">
+  <p class="m-0 -mb-inside type-meta text-tx-2" aria-hidden="true">
     {decidesWords.harnessLabel}
   </p>
   <OptionTiles
@@ -369,7 +369,7 @@
   />
   {@render problemLine("runs")}
   {#if models.length > 0}
-    <div class="flex min-w-0 flex-col gap-space-2">
+    <div class="flex min-w-0 flex-col gap-items">
       <p class="m-0 type-meta text-tx-2" id="{uid}-model">
         {decidesWords.modelLabel}
       </p>
@@ -400,7 +400,7 @@
     </div>
   {/if}
   {#if !isCaw}
-    <div class="flex min-w-0 flex-col gap-space-2">
+    <div class="flex min-w-0 flex-col gap-items">
       <p class="m-0 type-meta text-tx-2" aria-hidden="true">
         {decidesWords.effortLabel}
       </p>
@@ -421,7 +421,7 @@
       {/if}
     </div>
     <label
-      class="flex min-h-control-lg items-center gap-space-2 type-label text-tx"
+      class="flex min-h-control-lg items-center gap-items type-label text-tx"
     >
       <Checkbox bind:checked={setup.draft.delegates} />
       <span>{decidesWords.delegatesLabel}</span>
@@ -431,7 +431,7 @@
 
 {#snippet knows()}
   {#if isCaw}
-    <p class="m-0 flex min-w-0 flex-col gap-space-1 type-label">
+    <p class="m-0 flex min-w-0 flex-col gap-inside type-label">
       {#if who.projectId !== null && project !== null}
         <a
           class="text-accent underline-offset-2 wrap-anywhere can-hover:hover:underline focus-halo rounded-xs"
@@ -445,8 +445,8 @@
       >
     </p>
   {:else}
-    <fieldset class="m-0 flex min-w-0 flex-col gap-space-1 border-0 p-0">
-      <legend class="mb-space-1 type-meta text-tx-2"
+    <fieldset class="m-0 flex min-w-0 flex-col gap-inside border-0 p-0">
+      <legend class="mb-inside type-meta text-tx-2"
         >{decidesWords.skillsLabel}</legend
       >
       {#if who.skills.length === 0}
@@ -458,7 +458,7 @@
           {#each who.skills as skill (skill.id)}
             <li>
               <label
-                class="flex min-h-control-lg items-start gap-space-2 py-space-1"
+                class="flex min-h-control-lg items-start gap-items py-inside"
               >
                 <Checkbox
                   bind:checked={
@@ -486,7 +486,7 @@
         </ul>
       {/if}
     </fieldset>
-    <div class="flex min-w-0 flex-col gap-space-2">
+    <div class="flex min-w-0 flex-col gap-items">
       <label class="type-meta text-tx-2" for="{uid}-instructions"
         >{decidesWords.instructionsLabel}</label
       >
@@ -516,7 +516,7 @@
           : undefined}
       <li>
         <label
-          class="mark-line flex min-h-control-lg items-center gap-space-2 py-space-1"
+          class="mark-line flex min-h-control-lg items-center gap-items py-inside"
         >
           <Checkbox
             data-box
@@ -612,7 +612,7 @@
   class="@container/member-setup flex max-h-pop-max-h min-h-0 min-w-0 flex-col"
   data-setup={setup.key}
 >
-  <header class="flex min-w-0 items-start gap-x-space-3 p-space-3">
+  <header class="flex min-w-0 items-start gap-x-items p-inset">
     {#if pictured}
       <button
         aria-expanded={setup.picking}
@@ -628,7 +628,7 @@
           class={elevatedVariants({
             look: "panel",
             class:
-              "absolute -end-space-1 -bottom-space-1 grid size-6 place-items-center rounded-pill text-tx p-0",
+              "absolute -end-1 -bottom-1 grid size-6 place-items-center rounded-pill text-tx p-0",
           })}
         >
           <IconPen aria-hidden="true" class="size-icon-16" />
@@ -656,10 +656,10 @@
 
   <div
     bind:this={body}
-    class="min-h-0 flex-auto overflow-y-auto overscroll-contain px-space-3"
+    class="min-h-0 flex-auto overflow-y-auto overscroll-contain px-inset"
   >
     {#if setup.picking}
-      <div class="pb-space-3" transition:unfold>
+      <div class="pb-items" transition:unfold>
         <PicturePicker
           member={face}
           onpicked={(picture) => who.pickPicture(picture)}
@@ -668,7 +668,7 @@
     {/if}
 
     {#if member === null && setup.adding === null}
-      <div class="flex min-w-0 flex-col gap-space-2 pb-space-3">
+      <div class="flex min-w-0 flex-col gap-items pb-items">
         <OptionTiles
           cols={3}
           digits
@@ -704,16 +704,14 @@
       </SetupRow>
     {/each}
 
-    <AskHere asker={who.asker} at="remove:{setup.key}" class="pb-space-3" />
+    <AskHere asker={who.asker} at="remove:{setup.key}" class="pb-items" />
   </div>
 
   {#if member !== null || setup.adding !== null}
-    <footer
-      class="flex min-w-0 flex-col gap-space-2 border-t border-ui p-space-3"
-    >
+    <footer class="flex min-w-0 flex-col gap-items border-t border-ui p-inset">
       <RowFault reason={footFault} />
       <div
-        class="flex min-w-0 flex-wrap items-center justify-end gap-x-space-3 gap-y-space-2"
+        class="flex min-w-0 flex-wrap items-center justify-end gap-x-items gap-y-items"
       >
         <p class="m-0 me-auto min-w-0 type-meta text-tx-2 text-pretty">
           {decidesWords.fromNowOn}
@@ -721,7 +719,7 @@
             <span class="text-danger"> {decidesWords.toFix(count)}</span>
           {/if}
         </p>
-        <div class="flex flex-none items-center gap-space-2">
+        <div class="flex flex-none items-center gap-items">
           <Button
             label={decidesWords.cancel}
             onclick={() => who.cancelSetup()}
@@ -775,7 +773,7 @@
         />
       {/if}
       {#if member !== null && !member.builtIn && !BUILT_IN_MEMBERS.some((builtIn) => builtIn === member.id)}
-        <div class="border-t border-ui pt-space-2">
+        <div class="border-t border-ui pt-items">
           <Button
             disabled={removeAsked}
             label={decidesWords.remove}

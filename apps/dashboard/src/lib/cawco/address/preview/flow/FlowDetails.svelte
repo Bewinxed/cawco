@@ -47,12 +47,12 @@
   {#if open}
     <div
       id={foldId}
-      class="grid min-w-0 gap-space-3 pt-space-2 text-start"
+      class="grid min-w-0 gap-items pt-items text-start"
       transition:unfold
     >
       <FactList cell="w-icon-16" facts={factsFor(flow)} />
       {#if failed}
-        <div class="grid min-w-0 gap-space-1">
+        <div class="grid min-w-0 gap-inside">
           <span class="type-label text-tx-2">What came back</span>
           <pre
             class={wellVariants({
@@ -71,12 +71,12 @@
         </div>
       {/if}
       {#if !(failed && flow.cause === "unsupported")}
-        <div class="grid gap-space-2 border-t border-t-ui pt-space-2">
+        <div class="grid gap-items border-t border-t-ui pt-items">
           {#if flow.stopping}
             <p class="m-0 type-body text-pretty text-tx" transition:unfold>
               {cost}
             </p>
-            <span class="flex flex-wrap justify-end gap-space-2">
+            <span class="flex flex-wrap justify-end gap-items">
               <Button
                 label="Cancel"
                 onclick={() => {
@@ -124,7 +124,7 @@
       <Button
         aria-controls={foldId}
         aria-expanded={open}
-        class="-ms-space-2"
+        class="-ms-items"
         data-tray-details
         label={open ? "Hide details" : "Show details"}
         onclick={() => {

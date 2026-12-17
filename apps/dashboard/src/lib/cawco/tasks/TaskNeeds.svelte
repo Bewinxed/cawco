@@ -175,12 +175,12 @@
 </script>
 
 {#if asks.length > 0 || actions.length > 0 || failed || blockers.length > 0 || builtOn.length > 0}
-  <div data-slot="task-needs-needs-stack" class="flex flex-col gap-space-3">
+  <div data-slot="task-needs-needs-stack" class="flex flex-col gap-groups">
     {#each asks as blocked, index (blocked.request.requestId)}
       <section data-slot="needs" aria-label="Its session asks">
         <Alert icon={IconNeedsYou} variant="warning">
           <AlertTitle data-slot="head"
-            ><span class="flex items-baseline gap-space-2">
+            ><span class="flex items-baseline gap-items">
               <span>Its session asks you</span>
               <span
                 data-slot="when"
@@ -216,7 +216,7 @@
           variant={proposed ? "warning" : "destructive"}
         >
           <AlertTitle data-slot="head"
-            ><span class="flex items-baseline gap-space-2">
+            ><span class="flex items-baseline gap-items">
               {#if proposed}
                 <span>Approve {action.tool} on {action.connection}</span>
               {:else}
@@ -234,7 +234,7 @@
             </span></AlertTitle
           >
           <AlertDescription
-            ><div class="flex flex-col gap-space-3">
+            ><div class="flex flex-col gap-items">
               <p class="m-0">
                 {#if action.state === "unknown"}
                   Check {action.service}.
@@ -258,7 +258,7 @@
           >
           <AlertAction data-slot="peers" data-acts
             ><div
-              class="flex flex-wrap items-center gap-space-2 coarse:gap-space-4"
+              class="flex flex-wrap items-center gap-items coarse:gap-groups"
             >
               {#if proposed}
                 <Button
@@ -312,7 +312,7 @@
       >
         <Alert variant="destructive">
           <AlertTitle data-slot="head"
-            ><span class="flex items-baseline gap-space-2">
+            ><span class="flex items-baseline gap-items">
               <span
                 >{lastAttempt.state === "cancelled"
                   ? "Its session was stopped"
@@ -326,7 +326,7 @@
             </span></AlertTitle
           >
           <AlertDescription
-            ><div class="flex flex-col gap-space-3">
+            ><div class="flex flex-col gap-items">
               {#if lastAttempt.endedHow}
                 <p class="m-0">{lastAttempt.endedHow}</p>
               {/if}
@@ -355,13 +355,13 @@
 
     {#if blockers.length > 0}
       <section
-        class={wellVariants({ class: "flex flex-col gap-space-3" })}
+        class={wellVariants({ class: "flex flex-col gap-items" })}
         data-slot="needs"
         aria-label="Waits on"
       >
         <h3
           data-slot="head"
-          class="flex items-center gap-space-2 m-0 type-label text-tx mark-line"
+          class="flex items-center mark-inside m-0 type-label text-tx mark-line"
         >
           <IconLock
             data-task-needs-glyph
@@ -373,10 +373,10 @@
               : `${blockers.length} things not settled yet`}</span
           >
         </h3>
-        <ul class="flex flex-col gap-space-1 m-0 p-0 list-none">
+        <ul class="flex flex-col gap-inside m-0 p-0 list-none">
           {#each blockers as wait (wait.target)}
-            <li class="flex flex-col gap-space-1 min-w-0">
-              <div class="flex items-center gap-space-2 min-w-0">
+            <li class="flex flex-col gap-inside min-w-0">
+              <div class="flex items-center gap-items min-w-0">
                 {#if wait.kind === "task"}
                   <span class="flex-none type-code text-tx-2"
                     >{wait.target}</span
@@ -434,15 +434,15 @@
     {/if}
     {#if builtOn.length > 0}
       <section
-        class={wellVariants({ class: "flex flex-col gap-space-3" })}
+        class={wellVariants({ class: "flex flex-col gap-items" })}
         data-slot="needs"
         aria-label="Built on a decision that moved"
       >
-        <ul class="flex flex-col gap-space-1 m-0 p-0 list-none">
+        <ul class="flex flex-col gap-inside m-0 p-0 list-none">
           {#each builtOn as moved (moved.target)}
             {@const drawn = referenceOf(moved.href)}
             <li
-              class="flex flex-wrap items-baseline gap-space-1 min-w-0 type-label text-tx"
+              class="flex flex-wrap items-baseline gap-inside min-w-0 type-label text-tx"
             >
               <span>Built on</span>
               {#if drawn.draw === "element"}

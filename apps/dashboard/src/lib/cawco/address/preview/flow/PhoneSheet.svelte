@@ -58,10 +58,10 @@
 
 <div class="h-211 w-97.5 max-w-full flex-none">
   <ScreenFrame data-frame="phone">
-    <div class="grid content-start gap-space-3 px-space-1 pt-space-4">
-      <h2 class="m-0 px-space-3 type-title text-tx">Needs you</h2>
+    <div class="grid content-start gap-items px-inside pt-groups">
+      <h2 class="m-0 px-inset type-title text-tx">Needs you</h2>
       <div
-        class="grid gap-space-1"
+        class="grid gap-inside"
         {@attach highlight({ rows: '[data-slot="cover"]' })}
       >
         {#if shown}

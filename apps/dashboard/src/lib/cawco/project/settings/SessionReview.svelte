@@ -67,7 +67,7 @@
 </script>
 
 {#if review && harness}
-  <div class="flex min-w-0 flex-col gap-space-4">
+  <div class="flex min-w-0 flex-col gap-groups">
     <RowList label={words.on}>
       <SectionRow
         enabled={review.on}
@@ -85,7 +85,7 @@
         {/snippet}
       </SectionRow>
     </RowList>
-    <div class="grid min-w-0 gap-space-3 @sm:grid-cols-2">
+    <div class="grid min-w-0 gap-items @sm:grid-cols-2">
       <Field id="review-model" label={words.model}>
         <ModelCombobox
           class="w-full"

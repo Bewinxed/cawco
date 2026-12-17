@@ -69,9 +69,9 @@
     network={tray.facts.name}
   />
 {:else if tray.step === "admin"}
-  <div class="grid min-w-0 gap-space-2" data-slot="admin-command">
+  <div class="grid min-w-0 gap-items" data-slot="admin-command">
     <p
-      class="m-0 flex flex-wrap items-baseline gap-x-space-2 type-meta text-tx-2"
+      class="m-0 flex flex-wrap items-baseline gap-x-items type-meta text-tx-2"
     >
       <span>Auth ID</span>
       <code class="type-code whitespace-nowrap text-tx select-all"
@@ -81,7 +81,7 @@
     <AdminCommand {command} copy={tray.overHttps} />
   </div>
 {:else if tray.step === "key"}
-  <div class="grid min-w-0 gap-space-1" data-slot="key-field">
+  <div class="grid min-w-0 gap-inside" data-slot="key-field">
     <label class="type-label text-tx" for={keyId}>Setup key</label>
     <Input
       id={keyId}
@@ -100,7 +100,7 @@
 {:else if tray.step === "secure" && tray.certs && tray.issuesCerts}
   <p
     class={wellVariants({
-      class: "mark-line flex min-w-0 items-center gap-space-2",
+      class: "mark-line flex min-w-0 items-center mark-inside",
     })}
     data-slot="secure-address"
   >
@@ -112,7 +112,7 @@
 {:else if tray.step === "keep"}
   <ExpiryLine off={tray.expiryOff} />
 {:else if tray.step === "phone" && form === "desk"}
-  <div class="grid min-w-0 gap-space-3">
+  <div class="grid min-w-0 gap-items">
     <PhoneQr
       address={tray.phoneAddress}
       domain={tray.facts.domain}
@@ -134,17 +134,17 @@
     </span>
   </div>
 {:else if tray.step === "live"}
-  <div class="grid min-w-0 gap-space-2">
+  <div class="grid min-w-0 gap-items">
     <AddressList {tray} />
     <!-- The optional stations, as marks: one done is its tick and words;
          one not done is a text action that reopens its tray. -->
     <p
-      class="m-0 flex flex-wrap items-center gap-x-space-3 gap-y-space-1 type-meta text-tx-2"
+      class="m-0 flex flex-wrap items-center gap-x-items gap-y-inside type-meta text-tx-2"
       data-slot="station-marks"
     >
       {#each stationMarks(tray) as mark (mark.label)}
         {#if mark.done}
-          <span class="mark-line inline-flex items-center gap-space-1">
+          <span class="mark-line inline-flex items-center mark-inside">
             <IconSuccess aria-hidden="true" class="size-icon-16 text-success" />
             <span>{mark.label}</span>
           </span>

@@ -8,7 +8,7 @@
    * project's suggestions as rows. From the room's top, its inline padding the composer's
    * own column (centred, with half its desk nudge, c-composer-nudge), so its
    * glyph, the title, the line and the suggestions share the composer's start
-   * edge (--spacing-space-3 where the composer goes edge to edge,
+   * edge (12px where the composer goes edge to edge,
    * under 900px): words over rows take the rows' edge (DESIGN.md, The
    * Alignment Rule). It clears the composer as a transcript does, and the
    * panel's bar where one floats over it; its scroll is the bar's scroll edge
@@ -32,7 +32,7 @@
 </script>
 
 <div
-  class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto head-fade-scroller px-hero-px pt-bar-room pb-composer-clearance max-desk:px-space-3"
+  class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto head-fade-scroller px-hero-px pt-bar-room pb-composer-clearance max-desk:px-inset"
   data-slot="conversation-hero"
   in:crossIn
 >

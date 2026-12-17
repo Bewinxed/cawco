@@ -10,10 +10,8 @@
 </script>
 
 {#snippet setting(label: string, line: string)}
-  <div
-    class="flex flex-wrap items-center justify-between gap-space-3 py-space-3"
-  >
-    <span class="grid gap-space-1">
+  <div class="flex flex-wrap items-center justify-between gap-items py-items">
+    <span class="grid gap-inside">
       <span class="type-label text-tx">{label}</span>
       <span class="type-meta text-tx-2">{line}</span>
     </span>

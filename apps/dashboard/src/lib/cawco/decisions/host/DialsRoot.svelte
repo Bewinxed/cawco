@@ -48,18 +48,18 @@
     data-theme={scheme.now}
     class={["type-body text-tx antialiased", scheme.now === "dark" && "dark"]}
   >
-    <!-- Undocked, a box over the page inset by --spacing-space-4 that takes no
+    <!-- Undocked, a box over the page inset by 16px that takes no
            pointer, the column at its bottom-right: the room's width at most,
            scrolling inside the box past the window's height. -->
     <div
       class={[
         !docked &&
-          "pointer-events-none fixed inset-space-4 flex flex-col items-end justify-end",
+          "pointer-events-none fixed inset-inset flex flex-col items-end justify-end",
       ]}
     >
       <div
         class={[
-          "flex flex-col gap-space-3",
+          "flex flex-col gap-items",
           !docked &&
             "pointer-events-auto max-h-full w-100 max-w-full min-h-0 overflow-y-auto",
         ]}

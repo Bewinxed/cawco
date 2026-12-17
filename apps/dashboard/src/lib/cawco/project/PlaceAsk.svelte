@@ -82,8 +82,8 @@
 
 {#if card}
   <Elevated look="float" flush data-flip data-slot="place-question">
-    <div class="flex max-w-measure min-w-0 flex-col gap-space-4 p-space-3">
-      <div class="flex min-w-0 flex-col gap-space-1">
+    <div class="flex max-w-measure min-w-0 flex-col gap-groups p-inset">
+      <div class="flex min-w-0 flex-col gap-inside">
         <h3 class="m-0 type-label text-tx">{words.askHere}</h3>
         {#if suggested}
           <p class="m-0 type-meta text-tx-2">{words.suggested}</p>
@@ -106,7 +106,7 @@
           reason={copy.failed.reason}
         />
       {:else}
-        <p class="mark-line m-0 flex min-w-0 items-center gap-space-2">
+        <p class="mark-line m-0 flex min-w-0 items-center gap-items">
           <LiveDot />
           <span class="min-w-0 type-label text-tx"
             >{words.copying(copy.machine)}</span
@@ -193,7 +193,7 @@
         />
       {/if}
       <!-- What Add folder would do, read from the machine before anything runs. -->
-      <div aria-live="polite" class="flex min-w-0 flex-col gap-space-1">
+      <div aria-live="polite" class="flex min-w-0 flex-col gap-inside">
         {#if draft.refused}
           <RowFault reason={draft.refused} />
         {:else if draft.plan.state === "refused"}

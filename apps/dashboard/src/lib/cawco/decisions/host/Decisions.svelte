@@ -123,7 +123,7 @@
   let scroller = $state<HTMLDivElement>();
   /**
    * A pictured page's column: as many options abreast as its room holds,
-   * each its picture at 1:1 (`--spacing-space-3` between them), inside the card's
+   * each its picture at 1:1 (`12px` between them), inside the card's
    * and the page's insets; the largest such step that fits, never under `--decision-page-max`; the room's
    * whole width where not one fits, so a picture wider than the room shows
    * as much of itself as it can, scrolling sideways in its well. Read from the
@@ -142,14 +142,14 @@
       const style = getComputedStyle(box);
       const px = (name: string) =>
         Number.parseFloat(style.getPropertyValue(name)) || 0;
-      const gap = px("--spacing-space-3");
+      const gap = px("--spacing-items");
       const insets = 2 * (px("--page-in") + px("--card-in"));
       const abreast = Math.floor(
         (box.clientWidth - insets + gap) / (story + gap)
       );
       const step =
         abreast > 0 ? abreast * (story + gap) - gap + insets : box.clientWidth;
-      pageWidth = Math.max(337 * px("--spacing-space-1"), step);
+      pageWidth = Math.max(337 * px("--spacing"), step);
     };
     read();
     const sizes = frameObserver(read);
@@ -259,7 +259,7 @@
     data-slot="page-scroll"
   >
     <div
-      class="mx-auto flex w-full min-w-0 max-w-column-w flex-col gap-space-4 overflow-x-clip px-page-in pt-page-in pb-space-4"
+      class="mx-auto flex w-full min-w-0 max-w-column-w flex-col gap-groups overflow-x-clip px-page-in pt-page-in pb-groups"
       data-slot="page-column"
     >
       <!-- The page's title: under a panel's head, which names the page by
@@ -268,7 +268,7 @@
            is the project's name renamed in place. -->
       <header
         class={[
-          "mark-line type-title flex min-w-0 items-start gap-space-3 py-space-2",
+          "mark-line type-title flex min-w-0 items-start gap-items py-items",
           !setupPage && "in-data-cawco-headed:hidden",
         ]}
         data-slot="page-head"
@@ -314,15 +314,15 @@
   <!-- Its words and Send on one row at a desk; under a finger the count's bar gives way first, then Send wraps under the count. -->
   <footer
     {@attach morph()}
-    class="min-w-0 overflow-hidden pt-space-3 pb-safe-space-3 scrollbar-gutter-stable max-phone:no-scrollbar in-data-cawco-bare-scroll:no-scrollbar"
+    class="min-w-0 overflow-hidden pt-items pb-safe-inset scrollbar-gutter-stable max-phone:no-scrollbar in-data-cawco-bare-scroll:no-scrollbar"
     data-safe-bottom
     data-slot="page-foot"
   >
     <div
-      class="mx-auto flex w-full min-w-0 max-w-column-w flex-wrap items-center justify-between gap-space-3 px-page-in"
+      class="mx-auto flex w-full min-w-0 max-w-column-w flex-wrap items-center justify-between gap-items px-page-in"
     >
       <p
-        class="mark-line type-meta num flex min-w-0 grow items-center gap-space-3 text-tx-2"
+        class="mark-line type-meta num flex min-w-0 grow items-center gap-items text-tx-2"
         data-slot="meter"
         class:invisible={setupPage}
       >

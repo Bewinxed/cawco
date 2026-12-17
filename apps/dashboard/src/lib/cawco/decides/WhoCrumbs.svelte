@@ -10,10 +10,10 @@
 
 <nav
   aria-label={decidesWords.crumbs}
-  class="flex flex-wrap items-baseline justify-between gap-x-space-4 gap-y-space-1 type-label"
+  class="flex flex-wrap items-baseline justify-between gap-x-groups gap-y-inside type-label"
 >
   <ol
-    class="m-0 flex min-w-0 list-none flex-wrap items-baseline gap-x-space-2 p-0"
+    class="m-0 flex min-w-0 list-none flex-wrap items-baseline gap-x-items p-0"
   >
     <li class="min-w-0">
       <a

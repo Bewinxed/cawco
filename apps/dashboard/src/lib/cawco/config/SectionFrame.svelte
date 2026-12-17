@@ -115,14 +115,14 @@
 {/snippet}
 
 <div
-  class="flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto px-space-4 py-space-2 has-data-sticky-foot:scroll-pb-sticky-foot-room"
+  class="flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto px-inset py-items has-data-sticky-foot:scroll-pb-sticky-foot-room"
 >
   <div
     data-slot="body"
     class={elevatedVariants({
       look: "panel",
       class:
-        "flex max-w-245 shrink-0 grow basis-auto flex-col gap-space-6 p-space-6",
+        "flex max-w-245 shrink-0 grow basis-auto flex-col gap-groups p-inset",
     })}
     {@attach morph()}
   >
@@ -134,20 +134,17 @@
          actions wider than its 9rem leave go under it. -->
     <div
       data-slot="lead"
-      class="flex flex-wrap items-center justify-between gap-space-3"
+      class="flex flex-wrap items-center justify-between gap-items"
     >
-      <div class="flex min-w-36 grow basis-0 flex-col gap-space-1">
+      <div class="flex min-w-36 grow basis-0 flex-col gap-inside">
         {#if section.purpose}
-          <p class="flex flex-wrap items-center gap-space-2 text-pretty">
+          <p class="flex flex-wrap items-center gap-items text-pretty">
             {section.purpose}
           </p>
         {/if}
       </div>
       {#if actions}
-        <div
-          data-slot="actions"
-          class="flex flex-wrap items-center gap-space-2"
-        >
+        <div data-slot="actions" class="flex flex-wrap items-center gap-items">
           {@render actions(down, headPrimary)}
         </div>
       {/if}
@@ -162,9 +159,9 @@
         bones={viewsConfigRowsBones}
         place={rowsSlot}
       >
-        <div data-slot="slot" class="flex min-w-0 flex-col gap-space-4">
+        <div data-slot="slot" class="flex min-w-0 flex-col gap-groups">
           {#if toolbar}
-            <div class="flex flex-wrap items-center gap-space-2">
+            <div class="flex flex-wrap items-center gap-items">
               {@render toolbar()}
             </div>
           {/if}

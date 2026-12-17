@@ -253,7 +253,7 @@
     <!-- Open in panel: the kit's glass symbol floating over the drawing's
          top trailing corner (a layer's Close's material, LayerClose), its
          name in its tooltip; it takes no row of its own. -->
-    <div class="absolute end-space-3 top-space-3 z-1">
+    <div class="absolute end-inset top-inset z-1">
       <BarGlass form="group">
         <BarItem
           icon={IconExternal}
@@ -270,7 +270,7 @@
     <BlockDesign {design} frame={frameAsked} />
   {:else if problem}
     <p
-      class="m-0 px-space-2 py-space-2 type-meta text-tx-2 wrap-anywhere"
+      class="m-0 px-items py-items type-meta text-tx-2 wrap-anywhere"
       data-slot="media-gone"
     >
       {transcriptWords.blockPageFailed(title, problem)}
@@ -340,7 +340,7 @@
        width, with no frame or caption of its own: the Pick's frame holds
        it, its option's open act opens it, and why it didn't open stands
        under it. -->
-  <div class="grid min-w-0 gap-space-1" data-slot="block-preview">
+  <div class="grid min-w-0 gap-inside" data-slot="block-preview">
     {@render drawing()}
     {#if openRefused}
       <p class="m-0 type-meta text-danger wrap-anywhere" role="alert">
@@ -352,21 +352,18 @@
   <!-- A design's directions: the option card is their frame, the caption
        under it on the card's text edge. -->
   <div
-    class={["relative flex min-w-0 flex-col gap-space-1", BLOCK_ROOM[size]]}
+    class={["relative flex min-w-0 flex-col gap-inside", BLOCK_ROOM[size]]}
     data-slot="block-preview"
   >
     {@render drawing()}
     {#if caption}
-      <p class="m-0 ps-space-3 type-meta text-pretty text-tx-2 wrap-anywhere">
+      <p class="m-0 ps-inset type-meta text-pretty text-tx-2 wrap-anywhere">
         {caption}
       </p>
     {/if}
     {@render openAct()}
     {#if openRefused}
-      <p
-        class="m-0 ps-space-3 type-meta text-danger wrap-anywhere"
-        role="alert"
-      >
+      <p class="m-0 ps-inset type-meta text-danger wrap-anywhere" role="alert">
         {transcriptWords.blockOpenFailed(title, openRefused)}
       </p>
     {/if}
@@ -377,7 +374,7 @@
     class={elevatedVariants({
       look: "preview",
       class: cn(
-        "m-0 flex max-w-full min-w-0 flex-col gap-space-1 [&>[data-slot=direction-well]]:grow",
+        "m-0 flex max-w-full min-w-0 flex-col gap-inside [&>[data-slot=direction-well]]:grow",
         BLOCK_ROOM[size]
       ),
     })}
@@ -385,18 +382,13 @@
   >
     {@render drawing()}
     {#if caption}
-      <figcaption
-        class="min-w-0 ps-space-2 pb-space-1 type-meta text-pretty text-tx-2 wrap-anywhere"
-      >
+      <figcaption class="min-w-0 type-meta text-pretty text-tx-2 wrap-anywhere">
         {caption}
       </figcaption>
     {/if}
     {@render openAct()}
     {#if openRefused}
-      <p
-        class="m-0 ps-space-2 type-meta text-danger wrap-anywhere"
-        role="alert"
-      >
+      <p class="m-0 type-meta text-danger wrap-anywhere" role="alert">
         {transcriptWords.blockOpenFailed(title, openRefused)}
       </p>
     {/if}

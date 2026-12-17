@@ -64,7 +64,7 @@
 
 {#snippet words()}
   <span
-    class="flex w-full min-w-0 flex-wrap items-start justify-between gap-x-space-2 gap-y-tile-gap justify-self-stretch"
+    class="flex w-full min-w-0 flex-wrap items-start justify-between gap-x-items gap-y-inside justify-self-stretch"
   >
     <!-- The label's line and the badge are one 20px step tall, so standing
          from the top they share the first line. -->

@@ -37,7 +37,7 @@
 >
   <DropdownMenu.GroupHeading>{words.glyph}</DropdownMenu.GroupHeading>
   <div
-    class="grid grid-cols-7 gap-space-1 px-space-1 pb-space-1 coarse:phone:grid-cols-5"
+    class="grid grid-cols-7 gap-inside px-inset pb-items coarse:phone:grid-cols-5"
   >
     {#each STAGE_ICONS as icon (icon)}
       {@const Mark = STAGE_GLYPHS[icon]}
@@ -62,7 +62,7 @@
   value={stage.color ?? ""}
 >
   <DropdownMenu.GroupHeading>{words.color}</DropdownMenu.GroupHeading>
-  <div class="flex gap-space-1 px-space-1 pb-space-1">
+  <div class="flex gap-inside px-inset pb-items">
     <DropdownMenu.RadioItem
       aria-label={words.noColor}
       closeOnSelect={false}

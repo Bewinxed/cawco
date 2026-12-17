@@ -47,7 +47,7 @@
 </script>
 
 <div
-  class="min-h-(--frame-h) ground-here px-space-4 py-space-3"
+  class="min-h-(--frame-h) ground-here px-inset py-items"
   style:--frame-h={`${height}px`}
 >
   <div class="w-full max-w-95">

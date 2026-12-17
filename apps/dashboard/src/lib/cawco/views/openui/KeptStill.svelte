@@ -69,7 +69,7 @@
   {/each}
 {:else}
   <p
-    class="m-0 px-space-2 py-space-2 type-meta text-tx-2 wrap-anywhere"
+    class="m-0 px-items py-items type-meta text-tx-2 wrap-anywhere"
     data-slot="kept-still"
   >
     {transcriptWords.blockNoStill(name)}

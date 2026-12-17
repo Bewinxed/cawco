@@ -61,7 +61,7 @@
 
 <div
   data-slot="group"
-  class="@container/tools flex flex-col gap-space-3 border-t border-ui pt-space-4 first:border-t-0 first:pt-0"
+  class="@container/tools flex flex-col gap-items border-t border-ui pt-groups first:border-t-0 first:pt-0"
 >
   <SectionHeader {hue} {icon} label={heading} level={2}>
     {#snippet right()}
@@ -70,9 +70,9 @@
   </SectionHeader>
 
   <div
-    class="grid min-w-0 grid-cols-1 items-start gap-space-4 @phone/tools:grid-cols-2 @phone/tools:gap-space-6"
+    class="grid min-w-0 grid-cols-1 items-start gap-groups @phone/tools:grid-cols-2"
   >
-    <div class="flex min-w-0 flex-col gap-space-3">
+    <div class="flex min-w-0 flex-col gap-items">
       <ToolOptions
         label={heading}
         onpick={onchoose}
@@ -83,7 +83,7 @@
       <SaveFault {fault} />
     </div>
 
-    <div class="flex min-w-0 flex-col gap-space-1">
+    <div class="flex min-w-0 flex-col gap-inside">
       <h3 class="m-0 type-label text-tx-2" id="{id}-agents">
         {words.onEachAgent}
       </h3>
@@ -93,7 +93,7 @@
       >
         {#each shown as line (line.harness)}
           <li
-            class="flex min-h-14 items-center gap-x-space-3 border-b border-ui py-space-1 last:border-b-0"
+            class="flex min-h-14 items-center gap-x-items border-b border-ui py-inside last:border-b-0"
             data-state={line.state}
           >
             <span

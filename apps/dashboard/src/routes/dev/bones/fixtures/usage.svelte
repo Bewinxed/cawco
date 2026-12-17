@@ -196,7 +196,7 @@
 <Piece name="usage-where-it-goes"
   ><div class="flex flex-col overflow-x-clip" data-slot="list">
     <div class="relative flex flex-col" data-slot="group">
-      <div class="relative flex flex-col gap-space-1">
+      <div class="relative flex flex-col gap-inside">
         {#each ITEMS as item (item.id)}
           <div><WhereItGoesRow {item} live={true} /></div>
         {/each}

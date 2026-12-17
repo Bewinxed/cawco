@@ -17,10 +17,10 @@
 </script>
 
 {#if task}
-  <div class="flex flex-col gap-space-1">
+  <div class="flex flex-col gap-inside">
     <TaskCard href={view.hrefOf(task.id)} onopen={view.onopen} {task} />
     {#if extra.length > 0}
-      <Facts as="p" class="mx-space-3" facts={extra} />
+      <Facts as="p" class="mx-inset" facts={extra} />
     {/if}
   </div>
 {/if}

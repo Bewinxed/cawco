@@ -25,7 +25,7 @@
   onMount(installCapture);
 </script>
 
-<main class="flex flex-col items-start gap-space-4">
+<main class="flex flex-col items-start gap-groups">
   {#each fixtures as [path, Fixture] (path)}
     <Fixture />
   {/each}

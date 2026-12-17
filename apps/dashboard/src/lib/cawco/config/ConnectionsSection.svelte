@@ -768,19 +768,19 @@
 <!-- Sign in to GitHub's first way: each account a fleet machine's gh is
      signed in to, its scopes, and one press that connects it. -->
 {#snippet ghAccounts()}
-  <div data-slot="gh" class="flex min-w-0 flex-col gap-space-2">
+  <div data-slot="gh" class="flex min-w-0 flex-col gap-items">
     {#if gh === null}
       <p class="type-meta text-tx-2" role="status">{words.ghLooking}</p>
     {:else}
       {#if gh.signIns.length > 0}
-        <ul aria-label={words.ghList} class="flex min-w-0 flex-col gap-space-4">
+        <ul aria-label={words.ghList} class="flex min-w-0 flex-col gap-groups">
           {#each gh.signIns as one (ghKey(one))}
             <li
               data-slot="gh-account"
               aria-label={words.ghAccountOn(one.login, one.machine)}
-              class="flex min-w-0 flex-wrap items-center gap-x-space-3 gap-y-space-2"
+              class="flex min-w-0 flex-wrap items-center gap-x-items gap-y-items"
             >
-              <span class="flex min-w-0 grow basis-0 flex-col gap-space-1">
+              <span class="flex min-w-0 grow basis-0 flex-col gap-inside">
                 <span class="type-label wrap-anywhere text-tx">{one.login}</span
                 >
                 <span class="type-meta wrap-anywhere text-tx-2"
@@ -788,7 +788,7 @@
                 >
                 <span
                   data-slot="gh-scopes"
-                  class="flex min-w-0 flex-wrap items-center gap-space-1"
+                  class="flex min-w-0 flex-wrap items-center gap-inside"
                 >
                   <span class="sr-only">{words.ghScopes}</span>
                   {#each one.scopes as scope (scope)}
@@ -902,7 +902,7 @@
          each card signs in to one service, its row then saying how it goes. -->
     <div
       data-slot="connections-page-empty"
-      class="@container flex flex-col gap-space-3"
+      class="@container flex flex-col gap-items"
     >
       <p
         data-slot="empty-line"
@@ -915,7 +915,7 @@
       <ul
         data-slot="cards"
         aria-label={words.servicesLabel}
-        class="grid auto-rows-fr grid-cols-1 gap-space-2 @sm:grid-cols-(--cards-cols)"
+        class="grid auto-rows-fr grid-cols-1 gap-items @sm:grid-cols-(--cards-cols)"
         style:--cards-cols={"repeat(auto-fill, minmax(min(100%, calc(var(--spacing) * 44)), 1fr))"}
       >
         {#each SERVICES as service (service.service)}
@@ -925,7 +925,7 @@
                 look: "panel",
                 press: true,
                 class:
-                  "mark-line type-label flex size-full min-h-14 items-center gap-space-2 text-start text-tx",
+                  "mark-line type-label flex size-full min-h-14 items-center mark-inside text-start text-tx",
               })}
               data-slot="connections-page-card"
               onclick={() => startAdding(service)}
@@ -990,7 +990,7 @@
                    page, opened from the row's button. -->
               <p
                 data-slot="device-code"
-                class="flex min-w-0 flex-wrap items-center gap-x-space-2 gap-y-space-1 type-meta text-tx-2"
+                class="flex min-w-0 flex-wrap items-center gap-x-items gap-y-inside type-meta text-tx-2"
                 role="status"
               >
                 <span>{words.deviceEnter}</span>
@@ -1011,7 +1011,7 @@
               <form
                 data-slot="row-app"
                 aria-label={words.appOf(labelOf(row))}
-                class="flex min-w-0 max-w-measure flex-col gap-space-3 py-space-2"
+                class="flex min-w-0 max-w-measure flex-col gap-items py-items"
                 onsubmit={(event) => {
                   event.preventDefault();
                   saveApp(row);
@@ -1023,7 +1023,7 @@
                   {callbackUrl}
                   bind:draft={rowApp}
                 />
-                <div class="flex justify-end gap-space-2">
+                <div class="flex justify-end gap-items">
                   <Button
                     disabled={appPending}
                     label={words.cancel}
@@ -1049,7 +1049,7 @@
               <form
                 data-slot="row-ask"
                 aria-label={words.key(labelOf(row))}
-                class="flex min-w-0 flex-wrap items-center gap-x-space-2 gap-y-space-1 type-meta text-tx"
+                class="flex min-w-0 flex-wrap items-center gap-x-items gap-y-inside type-meta text-tx"
                 onsubmit={(event) => {
                   event.preventDefault();
                   saveKey(row);
@@ -1096,7 +1096,7 @@
           {/snippet}
           {#snippet trailing()}
             {#if shown.chips.length > 0}
-              <span class="inline-flex flex-wrap items-center gap-space-1">
+              <span class="inline-flex flex-wrap items-center gap-inside">
                 <span class="sr-only">{words.projectsMayUse}</span>
                 {#each shown.chips as chip (chip)}
                   <Badge variant="secondary"><span>{chip}</span></Badge>
@@ -1164,10 +1164,16 @@
     }
   }
 >
-  <Popover.Content align="end" customAnchor={chooseAnchor} width="narrow">
+  <Popover.Content
+    align="end"
+    customAnchor={chooseAnchor}
+    gap="none"
+    pad="rows"
+    width="narrow"
+  >
     {#if choosing}
       {@const row = choosing}
-      <p class="type-label px-space-2 pt-space-2 pb-space-1 text-tx">
+      <p class="type-label px-inset pt-items pb-inside text-tx">
         {words.projectsFor(labelOf(row))}
       </p>
       <ul class="flex flex-col">
@@ -1175,8 +1181,7 @@
           <li>
             <label
               class={menuItemVariants({
-                class:
-                  "type-label flex w-full items-center gap-space-2 px-space-2 text-tx",
+                class: "type-label flex items-center gap-items text-tx",
               })}
               data-menu-item
             >

@@ -37,8 +37,8 @@
     !wrap && "flex-wrap",
     "items-start",
     center && "justify-center",
-    "gap-x-space-2",
-    !wrap && "gap-y-space-1",
+    "gap-x-items",
+    !wrap && "gap-y-inside",
     "type-meta text-tx-2",
   ]}
 >
