@@ -37,8 +37,7 @@
  * on every preview origin), the daemon reads a sheet ({@link STORIES_PATH}:
  * its stories, args and props), writes one ({@link WRITE_PATH}: a story's
  * args, a story added, duplicated, removed or moved), reads what it loads
- * ({@link WEIGHT_PATH}) and lists the components ({@link COMPONENTS_PATH},
- * spec §6's discovery).
+ * ({@link WEIGHT_PATH}).
  */
 
 import { fork, spawnSync } from "node:child_process";
@@ -68,15 +67,9 @@ import {
   AS_PAGE,
   CANVAS_PATH,
   CANVAS_PLAN_ID,
-  COMPONENTS_PATH,
   type ComponentDoc,
   canvasOf,
-  type DesignCard,
-  type DesignLink,
-  type DesignMap,
-  type DesignQuery,
   FORMS,
-  type Found,
   GENERATION_PARAM,
   HEALTH_PATH,
   MODULES_PATH,
@@ -150,7 +143,6 @@ import type {
   ViteDevServer,
 } from "vite";
 import { runPromise, runSync } from "../daemon-runtime";
-import { PACKAGE_TREES } from "../package-trees";
 import { fromPromise, type Rejected } from "../rejected";
 import { holdCheckers, propsOf } from "./docgen";
 import {
@@ -1611,11 +1603,6 @@ const reportKey = (file: string, directions: string, view: string): string =>
 
 /** The file a kept report's place names ({@link reportKey}). */
 const reportedFile = (key: string): string => key.split("\n")[0] ?? key;
-
-/** States file `file`'s report as drawn as written, else in any directions: what the design map reads of it. */
-const reportOfFile = (file: string) =>
-  reports.get(reportKey(file, "", "")) ??
-  [...reports.entries()].find(([key]) => reportedFile(key) === file)?.[1];
 
 /**
  * The states files a page said it is drawing (its sweep had not reached
@@ -3614,304 +3601,6 @@ async function formatted(
   });
 }
 
-/** Folders whose components are a framework's routes, never a component a sheet shows (spec §6), and package and build trees; a dot-dir (`.cawco`) is passed over too. */
-const ROUTE_DIRS: ReadonlySet<string> = new Set([
-  "routes",
-  "pages",
-  "app",
-  ...PACKAGE_TREES,
-]);
-const COMPONENT_FILE = /\.(?:svelte|vue|[jt]sx)$/u;
-/** A `.tsx`/`.jsx` file worth asking react-docgen about: one that exports a capitalised name. Our prefilter. */
-const CAPITAL_EXPORT =
-  /export\s+(?:default\s+)?(?:const|function|class|let)\s+[A-Z]|export\s+default\s+[A-Z]|export\s*\{[^}]*\b[A-Z]/u;
-const recognised = new Map<string, { at: number; name: string | null }>();
-
-/** Every component file under `dir`, routes and builds left out. */
-function componentFiles(dir: string): string[] {
-  let entries: string[];
-  try {
-    entries = readdirSync(dir, { withFileTypes: true }).map((one) =>
-      one.isDirectory() ? `${one.name}/` : one.name
-    );
-  } catch {
-    return [];
-  }
-  return entries.flatMap((entry) => {
-    if (entry.endsWith("/")) {
-      const name = entry.slice(0, -1);
-      return ROUTE_DIRS.has(name) || name.startsWith(".")
-        ? []
-        : componentFiles(join(dir, name));
-    }
-    return COMPONENT_FILE.test(entry) && !STORY_FILE.test(entry)
-      ? [join(dir, entry)]
-      : [];
-  });
-}
-
-/** A `.tsx`/`.jsx` file's component name, when react-docgen recognises one exported from it; kept by the file's time. */
-async function reactComponent(file: string): Promise<string | null> {
-  const at = statTime(file);
-  const hit = recognised.get(file);
-  if (hit?.at === at) {
-    return hit.name;
-  }
-  const text = readFileSync(file, "utf8");
-  let name: string | null = null;
-  if (CAPITAL_EXPORT.test(text)) {
-    const docgen = await import("react-docgen");
-    try {
-      const docs = docgen.parse(text, {
-        filename: file,
-        babelOptions: { babelrc: false, configFile: false, root },
-      });
-      name = docs[0] ? (docs[0].displayName ?? fileName(file)) : null;
-    } catch {
-      name = null;
-    }
-  }
-  recognised.set(file, { at, name });
-  return name;
-}
-const statTime = (file: string): number =>
-  statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
-const fileName = (file: string): string =>
-  (file.split(sep).at(-1) ?? file).replace(EXTENSION, "");
-const EXTENSION = /\.[^.]+$/u;
-
-/** The toolchain root's source folder: Nuxt's own (`app/` from Nuxt 4, where it holds components, not routes), else `src/` when it has one. */
-const sourceTop = (): string =>
-  nuxtOptions?.srcDir ??
-  (existsSync(join(root, "src")) ? join(root, "src") : root);
-
-/**
- * The components in folder `under` (absolute, in the toolchain root) (spec
- * §6's discovery): every `.svelte` and `.vue` file of the root's source
- * folder (`src/` when it has one) inside it, and every `.tsx`/`.jsx`
- * exporting a component react-docgen recognises, routes and builds left
- * out; each with the story files whose meta mounts it, wherever in the
- * source folder they are.
- */
-async function discovered(under: string): Promise<Found[]> {
-  // Nuxt's source dir is its own (`app/` from Nuxt 4), and its `app/` holds components, not routes.
-  const top =
-    nuxtOptions?.srcDir ??
-    (existsSync(join(root, "src")) ? join(root, "src") : root);
-  const all = componentFiles(top).filter(
-    (file) => file === under || file.startsWith(`${under}${sep}`)
-  );
-  // Each story file's meta component, resolved as Vite resolves the import: no props read.
-  const shown = await Promise.all(
-    (all.length > 0 ? storyFilesUnder(top) : []).map(async (story) => {
-      try {
-        const read = readStoryFile(story, readFileSync(story, "utf8"));
-        const source = read.meta.component
-          ? read.imports.get(read.meta.component)
-          : undefined;
-        return { story, file: source ? await resolved(source, story) : null };
-      } catch {
-        return { story, file: null };
-      }
-    })
-  );
-  const sheets = new Map<string, string[]>();
-  for (const { story, file } of shown) {
-    if (file) {
-      sheets.set(file, [...(sheets.get(file) ?? []), relative(root, story)]);
-    }
-  }
-  const names = await Promise.all(
-    all.map((file) =>
-      file.endsWith(".svelte") || file.endsWith(".vue")
-        ? fileName(file)
-        : reactComponent(file)
-    )
-  );
-  return all.flatMap((file, at) => {
-    const name = names[at];
-    return name
-      ? [{ name, file: relative(root, file), sheets: sheets.get(file) ?? [] }]
-      : [];
-  });
-}
-
-/** The component files `file` imports (absolute), resolved as Vite resolves them. */
-const componentImports = async (file: string): Promise<string[]> =>
-  (await importedFiles(file)).filter(
-    (one) => COMPONENT_FILE.test(one) && !STORY_FILE.test(one)
-  );
-
-/** A component's name from its file. */
-const nameOf = (file: string): string => fileName(file);
-
-/**
- * The design map (design graph §4, `design_map`): the library under
- * `dir`, each component with its states, what a browser drew of them, the
- * components it renders (made of) and those that render it (used in), from
- * the frames' component chains the stage's reports keep and, before any page
- * has drawn, a static scan of each component's imports. Paged; one
- * component's card when asked.
- */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one pass joins the scan, the stories and the reports into each card
-async function designMap(ask: DesignQuery): Promise<DesignMap> {
-  const top = ask.dir ? resolve(root, ask.dir) : sourceTop();
-  const inside = relative(root, top);
-  if (inside.startsWith("..") || !existsSync(top)) {
-    throw new StoryRefusal({
-      message: `${ask.dir} is no folder inside ${root}: dir is a folder from the toolchain root, like src/lib.`,
-    });
-  }
-  const library = await discovered(top);
-  let found = library;
-  if (ask.query) {
-    const needle = ask.query.toLowerCase();
-    found = found.filter((one) => one.name.toLowerCase().includes(needle));
-  }
-  if (ask.component) {
-    const wanted = relative(root, resolve(root, ask.component));
-    found = found.filter((one) => one.file === wanted);
-    if (found.length === 0) {
-      throw new StoryRefusal({
-        message: `${ask.component} is no component under ${inside || "."}: name its file from the toolchain root, like src/lib/Card.svelte, or call without component for the list.`,
-      });
-    }
-  }
-  const total = found.length;
-  const limit = Math.max(1, ask.limit ?? total);
-  const start = Math.max(0, Number(ask.cursor ?? 0) || 0);
-  const page = found.slice(start, start + limit);
-  const detailed = ask.detailed || !!ask.component;
-  // Made of and used in: the static scan over the whole source folder, then each drawn frame's chain.
-  const madeOf = new Map<string, Map<string, DesignLink>>();
-  const usedIn = new Map<string, Map<string, DesignLink>>();
-  const link = (from: string, to: string, at: string | null) => {
-    if (from === to) {
-      return;
-    }
-    const made = madeOf.get(from) ?? new Map<string, DesignLink>();
-    const had = made.get(to);
-    made.set(to, { name: nameOf(to), file: to, at: at ?? had?.at ?? null });
-    madeOf.set(from, made);
-    const used = usedIn.get(to) ?? new Map<string, DesignLink>();
-    const was = used.get(from);
-    used.set(from, {
-      name: nameOf(from),
-      file: from,
-      at: at ?? was?.at ?? null,
-    });
-    usedIn.set(to, used);
-  };
-  const everything = componentFiles(sourceTop());
-  const imports = await Promise.all(everything.map(componentImports));
-  everything.forEach((file, at) => {
-    for (const to of imports[at] ?? []) {
-      link(relative(root, file), relative(root, to), null);
-    }
-  });
-  const statesOf = new Map<
-    string,
-    { file: string; read: ReturnType<typeof readStoryFile> }[]
-  >();
-  for (const one of found) {
-    for (const sheet of one.sheets) {
-      const abs = resolve(root, sheet);
-      const read = readStoryFile(abs, readFileSync(abs, "utf8"));
-      statesOf.set(one.file, [
-        ...(statesOf.get(one.file) ?? []),
-        { file: sheet, read },
-      ]);
-      for (const frame of reportOfFile(sheet)?.section.frames ?? []) {
-        for (const part of frame.parts) {
-          link(one.file, part.file, part.at);
-        }
-      }
-    }
-  }
-  const components: DesignCard[] = await Promise.all(
-    page.map(async (one) => {
-      const sheets = statesOf.get(one.file) ?? [];
-      const frames = one.sheets.flatMap(
-        (sheet) => reportOfFile(sheet)?.section.frames ?? []
-      );
-      const made = [...(madeOf.get(one.file)?.values() ?? [])];
-      const used = [...(usedIn.get(one.file)?.values() ?? [])];
-      const card: DesignCard = {
-        name: one.name,
-        file: one.file,
-        states: sheets.reduce(
-          (sum, sheet) => sum + sheet.read.stories.length,
-          0
-        ),
-        drawn: frames.filter((frame) => frame.state === "drawn").length,
-        usedIn: detailed ? used : used.length,
-        madeOf: detailed ? made : made.length,
-      };
-      if (!detailed) {
-        return card;
-      }
-      card.statesFiles = one.sheets;
-      card.stories = sheets.flatMap((sheet) =>
-        sheet.read.stories.map((story) => {
-          const own = (reportOfFile(sheet.file)?.section.frames ?? []).filter(
-            (frame) => frame.story === story.name
-          );
-          return {
-            name: story.name,
-            label: story.label,
-            interactions: [...new Set(own.map((frame) => frame.interaction))],
-            drawn: own.some((frame) => frame.state === "drawn"),
-          };
-        })
-      );
-      card.moves = sheets.flatMap((sheet) =>
-        sheet.read.stories.flatMap((story) =>
-          story.from && story.play ? [{ from: story.from, to: story.name }] : []
-        )
-      );
-      if (ask.component) {
-        card.props = (await propsOf(resolve(root, one.file), one.name)).props;
-      }
-      return card;
-    })
-  );
-  const more = start + limit < total;
-  return {
-    root: ".",
-    dir: inside || ".",
-    components,
-    total,
-    has_more: more,
-    next_cursor: more ? String(start + limit) : null,
-    ...(more
-      ? {
-          steer: `${start + page.length} of ${total} under ${inside || "."}: narrow with dir or query, or pass cursor "${start + limit}".`,
-        }
-      : {}),
-  };
-}
-
-/** Every story file under `dir`, routes and builds left out. */
-function storyFilesUnder(dir: string): string[] {
-  let entries: { dir: boolean; name: string }[];
-  try {
-    entries = readdirSync(dir, { withFileTypes: true }).map((one) => ({
-      name: one.name,
-      dir: one.isDirectory(),
-    }));
-  } catch {
-    return [];
-  }
-  return entries.flatMap((one) => {
-    if (one.dir) {
-      return ROUTE_DIRS.has(one.name) || one.name.startsWith(".")
-        ? []
-        : storyFilesUnder(join(dir, one.name));
-    }
-    return STORY_FILE.test(one.name) ? [join(dir, one.name)] : [];
-  });
-}
-
 /** A module Vite prebundled, kept by the browser at its `?v=` address. */
 const PREBUNDLED = /\/node_modules\/\.vite\/deps\/|[?&]v=/u;
 /** How many of a story file's imports a weight names. The design's number. */
@@ -4285,21 +3974,6 @@ async function serveStage(
   }
   if (path === HEALTH_PATH) {
     json(res, 200, { ok: true });
-    return;
-  }
-  if (path === COMPONENTS_PATH) {
-    const ask = url.searchParams;
-    await designMap({
-      dir: ask.get("dir") ?? undefined,
-      query: ask.get("query") ?? undefined,
-      component: ask.get("component") ?? undefined,
-      cursor: ask.get("cursor") ?? undefined,
-      limit: ask.has("limit") ? Number(ask.get("limit")) : undefined,
-      detailed: ask.get("detailed") === "1",
-    }).then(
-      (map) => json(res, 200, map),
-      (error) => refusedWith(res, error)
-    );
     return;
   }
   if (path === TUNE_PATH && req.method === "POST") {

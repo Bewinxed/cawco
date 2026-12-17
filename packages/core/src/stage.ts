@@ -1283,13 +1283,10 @@ export interface SheetImport {
   via: string[];
 }
 
-/** Where the daemon reads the stage's components (§6's discovery), next to the stage. */
-export const COMPONENTS_PATH = "/__cawco/components";
-
 /** The daemon's control method that writes a sheet's story file through its stage ({@link SheetWrite}). */
 export const STAGE_WRITE = "stageWrite";
 
-/** The daemon's control method that lists a toolchain root's components through its stage. */
+/** The daemon's control method that lists a workspace's components, read from source (agent design-map). */
 export const STAGE_COMPONENTS = "stageComponents";
 
 /** The stage's own answer that it serves; read every {@link STAGE_HEALTH_MS} by the daemon next to it. */
@@ -1855,19 +1852,12 @@ export interface SheetWritten {
   sheet: SheetRead;
 }
 
-/** A component the stage found (§6's discovery): its name, its file, and the story files that show it. */
-export interface Found {
-  file: string;
-  name: string;
-  sheets: string[];
-}
-
 /**
- * What `design_map` asks the stage (design graph §4): the components
- * under `dir` (from the toolchain root; omitted, its source folder), those
- * whose name holds `query`, or the one card of `component` (a file);
- * `limit` at a time from `cursor`, each a count line or (`detailed`) its
- * card.
+ * What `design_map` asks (design graph §4): the components under `dir`
+ * (from the workspace's root; omitted, every toolchain root's source
+ * folder), those whose name holds `query`, or the one card of `component`
+ * (a file); `limit` at a time from `cursor`, each a count line or
+ * (`detailed`) its card.
  */
 export interface DesignQuery {
   component?: string;
@@ -1878,46 +1868,47 @@ export interface DesignQuery {
   query?: string;
 }
 
-/** Where a component is used, or what it renders: the other component, and the call site when a draw saw it. */
+/** Where a component is used, or what it renders: the other component, and its first call site (`file:line`) where its markup names it. */
 export interface DesignLink {
   at: string | null;
   file: string;
   name: string;
 }
 
-/** A component in the library, as the map answers it: counts, or its card. */
+/** A component in the library, as the map answers it: counts, or its card. Every file is from the workspace's root. */
 export interface DesignCard {
-  /** Frames a browser drew of its states (rest and forced), from the stage's reports. */
-  drawn: number;
   file: string;
   madeOf: number | DesignLink[];
   /** Flow moves its states files declare (`from` + `play`), detailed only. */
   moves?: { from: string; to: string }[];
   name: string;
-  /** Its props as docgen reads them, for one component's card only. */
+  /** Its props as its source declares them, for one component's card only. */
   props?: PropMeta[];
+  /** What the props read could not follow (a type imported from elsewhere, a rest of an element's attributes), one sentence; card only. */
+  propsNote?: string;
   /** Stories across its states files. */
   states: number;
   /** Its states files, detailed only. */
   statesFiles?: string[];
-  stories?: {
-    drawn: boolean;
-    interactions: Interaction[];
-    label: string | null;
-    name: string;
-  }[];
+  stories?: { label: string | null; name: string }[];
   usedIn: number | DesignLink[];
+}
+
+/** A toolchain root a map read: its folder from the workspace's root, its toolchain, and how many components it holds under the map's folder. */
+export interface DesignRoot {
+  components: number;
+  dir: string;
+  toolchain: StageToolchain;
 }
 
 /** A page of the design map. */
 export interface DesignMap {
   components: DesignCard[];
-  /** The folder the page covers, from the toolchain root. */
+  /** The folder the page covers, from the workspace's root. */
   dir: string;
   has_more: boolean;
   next_cursor: string | null;
-  /** The toolchain root, from the clone's root. */
-  root: string;
+  roots: DesignRoot[];
   /** What to do when the page was cut, one sentence. */
   steer?: string;
   total: number;

@@ -14,7 +14,7 @@ A **drift** is a value in the UI that the design system does not hold: a literal
    - colours: `#[0-9a-fA-F]{3,8}\b`, `rgba?\(`, `hsla?\(`, `oklch\(`, named colours in style values, colour utilities with arbitrary values (`bg-[#…]`)
    - lengths: `px`, `rem` and `em` values on margin, padding, gap, inset, width and radius that are not on the scale; arbitrary-value utilities (`p-[13px]`)
    - finish and motion: `box-shadow`, `cubic-bezier(`, `ms` and `s` durations, `transition` and `animation` values not taken from tokens
-   - components: markup that rebuilds a recipe (a hand-made button, chip or dialog) instead of using it
+   - components: markup that rebuilds a recipe or a component `design_map` lists (a hand-made button, chip or dialog) instead of mounting it
 
    Done when every match is listed with `file:line`, the literal and the token or recipe it should be. A literal with no fitting token is listed as "needs a token".
 3. **Report**: group the drifts by component or screen, worst first (a wrong colour role before an off-by-one spacing), with counts per kind. In a project, write the report as a file in the project's folder or repository and name its path. Done when the person has the report.

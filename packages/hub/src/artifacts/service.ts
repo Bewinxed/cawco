@@ -6746,8 +6746,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
     /**
      * `design_map`: the components of the place `at` names (the session's
-     * own when absent, places.ts), paged, or one component's card (agent
-     * stage.ts `stageComponents`), when the session reaches it to see.
+     * own when absent, places.ts), paged, or one component's card, read
+     * from its source by its machine's daemon (agent stage.ts
+     * `stageComponents`), when the session reaches it to see.
      */
     designMap: async (
       instanceId: string,

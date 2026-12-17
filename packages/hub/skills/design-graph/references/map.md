@@ -1,12 +1,18 @@
-# The map: reuse, never rewrite
+# The kit: mount, never redraw
 
-`design_map` is the library: the components under a folder (`dir`, or the source folder), each with how many states it has, how many frames were drawn, what it is **made of** and where it is **used in**. Made of and used in come from two places: every drawn frame's component chain (each element's own file and the call site of each component above it), and a static scan of each component's imports, so a component is mapped before any page has drawn it.
+`design_map` is the project's kit, read from its source with nothing installed or started: every component of each toolchain root (its `src/`, routes left out) by folder, each with how many places use it and how many states its states files hold. **Used in** and **made of** come from each file's imports, barrels and namespace imports (`<Dialog.Content>`) followed to the component file behind them, routes counted among the users, each with its first call site (`file:line`).
 
-- `design_map({ query: "card" })`: find by name. Paged: 50 at a time, `cursor` for more; `dir` narrows a big repository.
-- `design_map({ component: "src/lib/Card.svelte" })`: its card: props, states files, stories with the interactions they reach, moves, used in and made of with each call site.
+- `design_map()`: the whole kit by folder. In a repository with several apps, every root's; `dir` narrows to one app or one folder.
+- `design_map({ query: "card" })`: find by name.
+- `design_map({ component: "apps/web/src/lib/Card.svelte" })`: its card: props as its source declares them (type, default, options, description), its states files and stories, moves, used in and made of with each call site.
 
-**The screen rule: mount parts, never redraw them.** A screen is a real component that composes components. Its states file imports the screen; the screen imports its parts. Before writing markup, look the part up: if the map has it, import it and pass its props. A frame's `parts` (in `artifact_read` with `state`) is the proof: a screen whose frame shows a button's markup with no `Button` in its parts redrew it. `parts` reads the story's root: a part drawn only inside a layer portalled out of it (a popover's rows) is listed in that part's own states file.
+**Kit first.** Every part of what you build is one of two things before you write its markup:
+
+- **In the kit**: the map lists a component that draws it. Import it and pass its props; its card says which.
+- **A gap**: nothing the map lists draws it. Ask the person (`ask`) whether to build it, or add it to the kit first: its own component in the kit's folder, on the design system's tokens, with a states file of its states, then mounted like any other. A part drawn inline inside a screen is a gap left open.
+
+**The screen rule.** A screen is a real component that composes components. Its states file imports the screen; the screen imports its parts. A frame's `parts` (in `artifact_read` with `state`) is the proof: a screen whose frame shows a button's markup with no `Button` in its parts redrew it. `parts` reads the story's root: a part drawn only inside a layer portalled out of it (a popover's rows) is listed in that part's own states file.
 
 **Used in is where a piece ships.** Follow used in up from the piece as far as its context reaches (`SKILL.md` step 3): the live story mounts that surface with the piece in its place, so the person meets it where the product has it.
 
-A part changed once changes everywhere it is used: an instance is an import. Check `usedIn` before changing a part's props, and read each screen that uses it again.
+A part changed once changes everywhere it is used: an instance is an import. Check used in before changing a part's props, and read each screen that uses it again.

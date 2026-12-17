@@ -3866,11 +3866,11 @@ const startDaemon = (rediscover = false) =>
         ? Promise.reject(new Error(AGENT_RESTARTING))
         : renderStage(ports, ref, ask, signal)
     );
-    // A toolchain root's components, as its stage finds them (spec §6's discovery).
+    // A workspace's components, read from its source (design-map), no stage started.
     supervisor.declareControl(STAGE_COMPONENTS, (ref, query) =>
       fenced()
         ? Promise.reject(new Error(AGENT_RESTARTING))
-        : stageComponents(ports, ref, query ?? {})
+        : stageComponents(ref, query ?? {})
     );
     // A preview's server, started or woken and kept up in its workspace or place (stage.ts): the one the person is served.
     supervisor.declareControl(STAGE_SERVE, (ref, serve) =>

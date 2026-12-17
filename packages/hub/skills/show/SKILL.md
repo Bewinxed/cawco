@@ -54,5 +54,6 @@ Write what the person decides and the outcome they want, in plain words, and let
 - the piece, its context (alone, or the surface or screen that holds it), and the task they do in it;
 - the states the judgement needs, the choices that become directions, and the values worth a dial;
 - the product components it ships in, by name from `design_map`, and the mock data's shape (how many rows, the longest name);
+- that it is made of the kit's components (`design_map`), and that a part the kit lacks comes back to you as a question or is added to the kit before it is mounted;
 - for a call the server lacks, that the mock stands at the store function the component calls, named in the report;
 - what comes back: one design graph handed up unopened, and a report naming anything in it no product component draws.

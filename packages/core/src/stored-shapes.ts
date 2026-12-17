@@ -2123,31 +2123,19 @@ const PropMetaShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type PropMetaOutput = z.output<typeof PropMetaShape>;
 
-const InteractionShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(z.enum(INTERACTIONS), "Interaction", "packages/core/src/stage.ts")
-);
-export type InteractionOutput = z.output<typeof InteractionShape>;
-
 const DesignCardShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
-      drawn: z.number(),
       file: z.string(),
       madeOf: z.union([z.number(), z.array(DesignLinkShape.unwrap())]),
       moves: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
       name: z.string(),
       props: z.array(PropMetaShape.unwrap()).optional(),
+      propsNote: z.string().optional(),
       states: z.number(),
       statesFiles: z.array(z.string()).optional(),
       stories: z
-        .array(
-          z.object({
-            drawn: z.boolean(),
-            interactions: z.array(InteractionShape.unwrap()),
-            label: z.string().nullable(),
-            name: z.string(),
-          })
-        )
+        .array(z.object({ label: z.string().nullable(), name: z.string() }))
         .optional(),
       usedIn: z.union([z.number(), z.array(DesignLinkShape.unwrap())]),
     }),
@@ -2157,6 +2145,28 @@ const DesignCardShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type DesignCardOutput = z.output<typeof DesignCardShape>;
 
+const StageToolchainShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(STAGE_TOOLCHAINS),
+    "StageToolchain",
+    "packages/core/src/stage.ts"
+  )
+);
+export type StageToolchainOutput = z.output<typeof StageToolchainShape>;
+
+const DesignRootShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      components: z.number(),
+      dir: z.string(),
+      toolchain: StageToolchainShape.unwrap(),
+    }),
+    "DesignRoot",
+    "packages/core/src/stage.ts"
+  )
+);
+export type DesignRootOutput = z.output<typeof DesignRootShape>;
+
 const DesignMapShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -2164,7 +2174,7 @@ const DesignMapShape = /* @__PURE__ */ builtOnUse(() =>
       dir: z.string(),
       has_more: z.boolean(),
       next_cursor: z.string().nullable(),
-      root: z.string(),
+      roots: z.array(DesignRootShape.unwrap()),
       steer: z.string().optional(),
       total: z.number(),
     }),
@@ -2224,15 +2234,6 @@ const StageStateOfShape = /* @__PURE__ */ builtOnUse(() =>
     "packages/core/src/stage.ts"
   )
 );
-
-const StageToolchainShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.enum(STAGE_TOOLCHAINS),
-    "StageToolchain",
-    "packages/core/src/stage.ts"
-  )
-);
-export type StageToolchainOutput = z.output<typeof StageToolchainShape>;
 
 const SheetStageStateShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
@@ -5161,6 +5162,11 @@ const StyleDeltaShape = /* @__PURE__ */ builtOnUse(() =>
   )
 );
 export type StyleDeltaOutput = z.output<typeof StyleDeltaShape>;
+
+const InteractionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(INTERACTIONS), "Interaction", "packages/core/src/stage.ts")
+);
+export type InteractionOutput = z.output<typeof InteractionShape>;
 
 const PartUseShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

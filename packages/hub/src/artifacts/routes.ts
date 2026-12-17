@@ -325,10 +325,12 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
         verify: await artifacts.verifyFor(params.id, params.artifact),
       })
     )
-    // The library of the session's workspace: its components, paged, or one's card (design_map).
+    // The library of the session's workspace: its components, paged, or one's
+    // card (design_map). An agent's alone, so out of the app's API document.
     .get(
       "/api/instances/:id/artifacts/design-map",
       {
+        detail: { hide: true },
         query: t.Object({
           dir: t.Optional(t.String({ minLength: 1 })),
           at: t.Optional(t.String({ minLength: 1 })),
