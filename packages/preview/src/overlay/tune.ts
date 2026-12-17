@@ -133,6 +133,7 @@ import {
   placesOf,
   placesRead,
   runtimePlaces,
+  STAMP_ATTRIBUTE,
   stampOf,
 } from "./tune-choose";
 import { sameOn, topLevel } from "./tune-color";
@@ -984,6 +985,8 @@ interface Chosen {
   shown: Set<string>;
   /** The parts a Remove leaves showing as they do now, every side of them: nothing to take away. */
   stays: Set<number>;
+  /** The stage's stamp each line it knows carries, by its key: every element of that line, whatever tag, carries it alike. */
+  stamped: Map<string, string>;
   steps: Map<TuneProperty, TuneStep[]>;
   traced: TuneTraced | null;
   /** Why the host gave no offers (unreachable, refused); null where it answered. */
@@ -3005,6 +3008,14 @@ export function startTune(deps: TuneDeps) {
       part.traced = answered?.winners[at] ?? null;
     }
     const root = answered?.root ?? "";
+    const stamped = new Map<string, string>();
+    for (const each of [el, ...made.ladder, ...chainOf(el)]) {
+      const stamp = stampOf(each);
+      const attribute = each.getAttribute(STAMP_ATTRIBUTE);
+      if (stamp && attribute !== null) {
+        stamped.set(keyOf(stamp, root), attribute);
+      }
+    }
     return {
       demoted: new Map(),
       reachedAt: mounts.count,
@@ -3028,6 +3039,7 @@ export function startTune(deps: TuneDeps) {
       scales: made.scales,
       shown: new Set(),
       steps: new Map(),
+      stamped,
       traced: answered,
       unanswered: "code" in traced ? traced : null,
     };
@@ -3118,9 +3130,10 @@ export function startTune(deps: TuneDeps) {
     switch (reach.kind) {
       case "stamp":
       case "call": {
-        // Any tag: one line may draw several (`<svelte:element>`, a JSX `<Tag>`, Vue's `<component :is>`), and its stamp marks each.
+        // Any tag: one line may draw several (`<svelte:element>`, a JSX `<Tag>`, Vue's `<component :is>`), and its stamp marks each, by its stamp's attribute where the stage stamps it.
         const classes = reach.added ? [] : reach.signature;
-        return `*${classes.map((name) => `.${CSS.escape(name)}`).join("")}`;
+        const stamped = one.stamped.get(keyOf(reach.stamp, one.root));
+        return `${stamped === undefined ? "*" : `[${STAMP_ATTRIBUTE}="${CSS.escape(stamped)}"]`}${classes.map((name) => `.${CSS.escape(name)}`).join("")}`;
       }
       case "stamps":
         return reach.added ? "*" : `.${CSS.escape(reach.token)}`;
@@ -3611,7 +3624,7 @@ export function startTune(deps: TuneDeps) {
       return null;
     }
     one.fallbacks = fallbacks;
-    await unstampedPlaces(one);
+    await fiberPlaces(one);
     const foundAt = mounts.count;
     if (!(
       live() &&
@@ -3639,8 +3652,8 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** The native selector of each reach rule a part's offers name that stands on lines ({@link candidatesOf}): a rule's own reach needs no place. */
-  const lineSelectorsOf = (one: Chosen): Set<string> => {
-    const selectors = new Set<string>();
+  const lineSelectorsOf = (one: Chosen): Map<string, boolean> => {
+    const selectors = new Map<string, boolean>();
     for (const [p, part] of one.parts.entries()) {
       const link = part.traced?.link ?? 0;
       for (const scope of ["line", "every"] as const) {
@@ -3653,7 +3666,11 @@ export function startTune(deps: TuneDeps) {
         for (const rule of rules) {
           const selector = candidatesOf(one, part, rule, link);
           if (selector) {
-            selectors.add(selector);
+            // A use site or a variants call's stamps are told by where each element is used, which React's fibers say of a stamped one too.
+            selectors.set(
+              selector,
+              selectors.get(selector) === true || rule.kind !== "stamp"
+            );
           }
         }
       }
@@ -3662,20 +3679,22 @@ export function startTune(deps: TuneDeps) {
   };
 
   /**
-   * On a page React drew without stamps, the places of every element a
-   * reach may name, read to their end: an element whose place is still
-   * being read is no element of its line, and a reach found then leaves it
-   * out (a card a chart draws among the others).
+   * On a page React drew, the places a reach reads off the fibers of every
+   * element it may name, read to their end: an element whose place is still
+   * being read is no element of its line, nor drawn from a use site, and a
+   * reach found then leaves it out (a card a chart draws among the others,
+   * the cells a stamped page's mapped row draws from one use). A stamped
+   * element's own place is its stamp's; its use sites are its fibers'.
    */
-  const unstampedPlaces = async (one: Chosen): Promise<void> => {
+  const fiberPlaces = async (one: Chosen): Promise<void> => {
     // A page React didn't draw has no place to read: the chosen element says which the page is.
     if (!(reactDrew(one.el) || (one.anchor && reactDrew(one.anchor)))) {
       return;
     }
     const els = new Set<Element>();
-    for (const selector of lineSelectorsOf(one)) {
+    for (const [selector, uses] of lineSelectorsOf(one)) {
       for (const el of queried(selector)) {
-        if (reactDrew(el) && stampOf(el) === null) {
+        if (reactDrew(el) && (uses || stampOf(el) === null)) {
           els.add(el);
         }
       }
