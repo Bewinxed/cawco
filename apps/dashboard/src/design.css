@@ -4035,8 +4035,17 @@
    of the line is cut with its first child's elbow.
    The line's weight and every length it is placed by are whole device
    pixels (--dpx, from the screen's resolution), so it is the same crisp line in every
-   frame. */
+   frame.
+   The list is the stacking context its lines, marks and ages stand in
+   (`isolate`): those are drawn on levels over its rows (`z-index`), and
+   with the list's level standing open they were drawn in the scroller's,
+   after the list. WebKit lays the list on a layer of its own, and each of
+   them, standing over that layer, had to be a layer too (46 in a phone's
+   rail: every line, mark and age); iOS draws a layer as it comes into
+   view, so on the first flick the marks, ages and lines came up to five
+   rows behind the words. Inside the list they are drawn with its rows. */
 @utility kit-tree {
+  isolation: isolate;
   /* The gap between the rows of a level, and between a parent and its
      first child; the gap between two rows at the root, the list's own. */
   --line-gap: var(--spacing-inside);
