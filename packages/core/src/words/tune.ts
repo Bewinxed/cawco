@@ -72,6 +72,11 @@ export const tuneWords = {
   /** An animation or transition holds the value now. */
   animated: (property: string) =>
     `An animation holds its ${property} right now.`,
+  /** A component whose use site's class goes to another element than this one (a kit's `<Input>` gives it to the box round the field), or may. */
+  classStrays: (component: string, tag: string, elsewhere: boolean) =>
+    elsewhere
+      ? `${quoted(component)} doesn't put a class you pass on this <${tag}>.`
+      : `Can't prove ${quoted(component)} puts a class you pass on this <${tag}>.`,
   /** A kit component that takes no class. */
   kitNoClass: (component: string) => `${component} takes no class.`,
   /** A kit component that keeps its own class beside a passed one. */
@@ -449,11 +454,6 @@ export const tuneFaceWords = {
   /** A value by its name and what it comes to (`space-3 (12px)`); the value alone where nothing names it. */
   named: (name: string, value: string) =>
     name && value ? `${name} (${value})` : name || value,
-  /** What Reset goes back to for a value off the steps: what sets it, then the value; the value alone where nothing sets it. */
-  setTo: (by: string, value: string) => (by ? `${by}, ${value}` : value),
-  /** A value written off the design system's steps, to a reader. */
-  offStep: (code: string) => `${code}, not a design token`,
-  /** Two places set the value: which one a change writes. */
   /** A value whose sides differ, each group of sides after its own: `0px top; 16px right, bottom, left`. */
   apart: (groups: readonly { sides: readonly string[]; value: string }[]) =>
     groups
@@ -462,6 +462,11 @@ export const tuneFaceWords = {
           `${value} ${sides.map((side) => side.toLowerCase()).join(", ")}`
       )
       .join("; "),
+  /** What Reset goes back to for a value off the steps: what sets it, then the value; the value alone where nothing sets it. */
+  setTo: (by: string, value: string) => (by ? `${by}, ${value}` : value),
+  /** A value written off the design system's steps, to a reader. */
+  offStep: (code: string) => `${code}, not a design token`,
+  /** Two places set the value: which one a change writes. */
   setIn: "Set in",
   /** A field's sides as a line names them. */
   sideNames: {

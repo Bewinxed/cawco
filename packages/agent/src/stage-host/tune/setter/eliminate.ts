@@ -22,7 +22,7 @@
  * inactive literal whose classes others supplied.
  */
 
-import type { Literal, Open, Reach, Route } from "./walk";
+import type { Choice, Literal, Open, Passage, Reach, Route } from "./walk";
 
 /** Why a literal was ruled in or out. */
 export interface Proof {
@@ -46,11 +46,15 @@ export type Placement =
 const holds = (literal: Literal, name: string): boolean =>
   literal.tokens.some((one) => one.name === name);
 
+/** Whether two choices are one: made at one point, or by two conditionals on one name, which hold or don't together. */
+const sameChoice = (a: Choice, b: Choice): boolean =>
+  a.id === b.id || (a.test !== undefined && a.test === b.test);
+
 /** Whether two routes take different branches of one choice. */
 const conflict = (a: Route, b: Route): boolean =>
   a.choices.some((one) =>
     b.choices.some(
-      (other) => other.id === one.id && other.branch !== one.branch
+      (other) => sameChoice(one, other) && other.branch !== one.branch
     )
   );
 
@@ -114,6 +118,87 @@ function judge(
         proof: { literal: holder.id, how: "absence", by: missing.name },
       }
     : { kind: "left" };
+}
+
+/** Whether ways a class may come, each the choices still open on it, are every way there is: one has none open, or every branch of one choice has a way. */
+function everyWay(ways: readonly Choice[][]): boolean {
+  if (ways.some((way) => way.length === 0)) {
+    return true;
+  }
+  const [choice] = ways[0] ?? [];
+  if (!choice?.of) {
+    return false;
+  }
+  return Array.from({ length: choice.of }, (_, at) => String(at)).every(
+    (branch) =>
+      everyWay(
+        ways
+          .filter((way) =>
+            way.every(
+              (one) => !sameChoice(one, choice) || one.branch === branch
+            )
+          )
+          .map((way) => way.filter((one) => !sameChoice(one, choice)))
+      )
+  );
+}
+
+/**
+ * Whether a class given at a use site's prop reaches the element, of the
+ * `passages` the walk made through that prop: it does (`yes`) where every
+ * choice on one way is the branch taken, or every branch has a way; it
+ * doesn't (`no`) where each way has a branch not taken (a kit's `<Input>`
+ * gives its class to the box round the field). A branch is taken where its
+ * test is a constant at this use, or where a literal proven active stands
+ * in it; else neither is proven (`unsure`).
+ */
+export function lands(
+  passages: readonly Passage[],
+  reach: Reach,
+  onElement: ReadonlySet<string> | null
+): "yes" | "no" | "unsure" {
+  const active = [
+    ...(onElement ? activeLiterals(reach.literals, onElement) : []),
+  ].map(([literal]) => literal);
+  const given = active.some((literal) =>
+    passages.some(
+      ({ attribute, file }) =>
+        attribute &&
+        literal.file === file &&
+        attribute.start <= literal.start &&
+        literal.end <= attribute.end
+    )
+  );
+  if (given) {
+    return "yes";
+  }
+  // What an active literal's every route takes is taken.
+  const facts = active.flatMap(({ routes: [first, ...rest] }) =>
+    (first?.choices ?? []).filter((choice) =>
+      rest.every((route) =>
+        route.choices.some(
+          (one) => sameChoice(one, choice) && one.branch === choice.branch
+        )
+      )
+    )
+  );
+  const takes = (choice: Choice): boolean | null => {
+    const fact = facts.find((one) => sameChoice(one, choice));
+    return choice.taken ?? (fact ? fact.branch === choice.branch : null);
+  };
+  const open = passages.filter(({ choices }) =>
+    choices.every((choice) => takes(choice) !== false)
+  );
+  if (open.length === 0) {
+    return "no";
+  }
+  return everyWay(
+    open
+      .filter(({ optional }) => !optional)
+      .map(({ choices }) => choices.filter((one) => takes(one) === null))
+  )
+    ? "yes"
+    : "unsure";
 }
 
 /** A class in reach that isn't on the element, and whether its literal applies there: proven to, proven not to, or not proven. */
