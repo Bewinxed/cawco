@@ -1078,7 +1078,7 @@ export interface TuneKeptMessage {
   by: "tune" | "agent";
   changes: TuneChange[];
   id: string;
-  /** When the write began, epoch ms: an update that landed since is the write's, even one that reached the page before this word. */
+  /** When the write began, epoch ms: an update that landed since may be the write's, one that reached the page before this word among them. */
   since: number;
 }
 export interface TuneChecked {
