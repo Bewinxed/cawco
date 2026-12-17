@@ -64,7 +64,7 @@ import { deviceDocName, tendDeviceDocs } from "@cawco/core/doc-link";
 import type { MapDoc } from "@cawco/core/doc-maps";
 import { PIN_MAPS } from "@cawco/core/doc-maps";
 import { docMeta } from "@cawco/core/doc-meta";
-import { refusalWords } from "@cawco/core/hub-refusal";
+import { problemDetail, refusalWords } from "@cawco/core/hub-refusal";
 import { pageByOf } from "@cawco/core/stage";
 import {
   TUNE_TRACE_ACTION,
@@ -89,6 +89,9 @@ const SYNC_PATH =
   /^\/(?:preview\/[^/]+\/[^/]+\/)?__cawco\/artifact\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/u;
 
 export const NO_ARTIFACT = "This page has no artifact to keep its state in.";
+
+/** A trace the stage or the hub refused, its message theirs: a reason that names its own place, never a failure to read. */
+export class TraceRefused extends Error {}
 
 /** This page's id among the views of its artifact: the hub names one main view to place the marks (core `DocMeta.placer`). */
 const PLACER = newId();
@@ -897,7 +900,11 @@ export const artifact = {
       body: JSON.stringify(ask),
     });
     if (!response.ok) {
-      throw new Error(refusalWords(await response.text(), response.status));
+      const body = await response.text();
+      const refused = problemDetail(body);
+      throw refused === null
+        ? new Error(refusalWords(body, response.status))
+        : new TraceRefused(refused);
     }
     const traced = tuneTracedOf(await response.json());
     if (!traced) {
