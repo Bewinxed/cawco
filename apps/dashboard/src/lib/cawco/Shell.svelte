@@ -27,6 +27,7 @@
   import { stepVariants } from "#lib/components/ui/elevated/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import ResizableCover from "#lib/components/ui/resizable/resizable-cover.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
   import { DRAWER_QUERY } from "#lib/hooks/is-mobile.svelte.js";
@@ -50,6 +51,7 @@
   } from "#lib/platform/motion/curves.svelte.js";
   import { pageIn, pageOut, route } from "#lib/platform/motion/route.svelte.js";
   import { reflow, reflowOn } from "#lib/platform/motion/rows.svelte.js";
+  import { sideDrag } from "#lib/platform/motion/side-drag.js";
   import {
     clampRail,
     keepPrefs,
@@ -257,6 +259,10 @@
     rememberRail();
   }
 
+  /** The edge is being drawn: the page is covered by the resize cursor (ResizableCover). */
+  let railDragged = $state(false);
+  /** A pointer or a finger has the edge: no other takes it. */
+  let railHeld = false;
   /**
    * Dragging the handle writes the width onto the rail itself, not through
    * `--rail-w`.
@@ -281,42 +287,80 @@
    * `railWidth` is NOT written while dragging: it is what `aria-valuenow`
    * says, and a state write a frame would render the slider for nothing. It
    * catches up on release.
+   *
+   * The edge is taken where it stands: `move` puts it `travel` px from
+   * there, so it keeps its distance from the hand. Let go, the width is
+   * kept if the hand moved; a press that moved nothing chose nothing.
    */
-  function startDrag(event: PointerEvent & { currentTarget: HTMLElement }) {
-    // The primary button alone drags. On Linux a secondary press opens the
-    // context menu on its way down and its release never reaches the page.
-    if (event.button !== 0) {
-      return;
+  function holdRail(): {
+    move: (travel: number) => void;
+    end: () => void;
+  } | null {
+    const rail = railBox;
+    if (railHeld || !rail) {
+      return null;
     }
-    const handle = event.currentTarget;
-    // The grip is a child of the rail it resizes.
-    const rail = handle.parentElement;
-    if (!rail) {
-      return;
-    }
-    handle.setPointerCapture(event.pointerId);
+    railHeld = true;
+    const from = drawnWidth();
     // Coalesced to a frame: a 120 Hz pointer emitting two moves in one frame
     // would otherwise pay for the layout twice and show one of them.
     let frame = 0;
-    let latest = drawnWidth();
+    let latest = from;
+    let moved = false;
     const paint = () => {
       frame = 0;
-      latest = clampRail(latest);
       rail.style.width = `${latest}px`;
       rail.style.flexBasis = `${latest}px`;
       // The brand over the rail follows it, frame by frame.
       brand?.style.setProperty("--brand-rail", `${latest}px`);
     };
-    const move = (e: PointerEvent) => {
-      latest = e.clientX;
-      frame ||= requestAnimationFrame(paint);
-    };
-    const stop = () => {
-      if (frame) {
+    return {
+      move(travel) {
+        // A browser sends a move of nothing as the button goes down.
+        if (!moved && travel === 0) {
+          return;
+        }
+        latest = clampRail(from + travel);
+        moved = true;
+        railDragged = true;
+        frame ||= requestAnimationFrame(paint);
+      },
+      end() {
+        railHeld = false;
+        railDragged = false;
         cancelAnimationFrame(frame);
+        if (moved) {
+          setRail(latest);
+          brand?.style.removeProperty("--brand-rail");
+        }
+      },
+    };
+  }
+
+  function startDrag(event: PointerEvent & { currentTarget: HTMLElement }) {
+    // The primary button alone drags. On Linux a secondary press opens the
+    // context menu on its way down and its release never reaches the page.
+    // A second finger is nobody's drag: the first keeps the edge.
+    if (event.button !== 0 || !event.isPrimary) {
+      return;
+    }
+    const held = holdRail();
+    if (!held) {
+      return;
+    }
+    const handle = event.currentTarget;
+    const { pointerId, clientX } = event;
+    handle.setPointerCapture(pointerId);
+    const move = (e: PointerEvent) => {
+      if (e.pointerId === pointerId) {
+        held.move(e.clientX - clientX);
       }
-      setRail(latest);
-      brand?.style.removeProperty("--brand-rail");
+    };
+    const stop = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) {
+        return;
+      }
+      held.end();
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("lostpointercapture", stop);
     };
@@ -326,14 +370,48 @@
     handle.addEventListener("lostpointercapture", stop);
   }
 
+  /** How far either side of the rail's edge a finger finds it: 44px across. */
+  const RAIL_REACH = 22;
   /**
-   * A key steps the width, and the step is a tween: the rail goes from the
-   * width it is drawn at (a step still in flight included) to the new one
-   * over --duration-fast, so held arrows glide instead of stuttering. The
-   * pointer drag above stays 1:1: it writes the width directly and nothing
-   * tweens it.
+   * A finger beside the grip, within reach of the edge, takes it by moving
+   * sideways. Read off the page (motion/side-drag) with nothing laid over
+   * it: a tap there is the row's or the trailing button's under it, and an
+   * up and down stroke scrolls what it is on.
    */
-  let railStep: Animation | undefined;
+  const railReach: Attachment<HTMLElement> = (row) => {
+    let held: ReturnType<typeof holdRail> = null;
+    const unread = sideDrag(
+      row,
+      {
+        land: (touch) =>
+          !(railHeld || railHidden) &&
+          railBox !== null &&
+          // On the grip itself it is the grip's, from its first pixel.
+          !(
+            touch.target instanceof Element &&
+            touch.target.closest("[data-rail-grip]")
+          ) &&
+          Math.abs(touch.clientX - railBox.getBoundingClientRect().right) <=
+            RAIL_REACH,
+        takes: () => true,
+        take() {
+          held = holdRail();
+        },
+        move: (travel) => held?.move(travel),
+        release() {
+          held?.end();
+          held = null;
+        },
+      },
+      { first: true }
+    );
+    return () => {
+      unread();
+      held?.end();
+    };
+  };
+
+  /** A key steps the width, landing at once as every key's action does (motion/keyed). */
   function resizeKey(event: KeyboardEvent & { currentTarget: HTMLElement }) {
     const step = event.shiftKey ? 32 : 8;
     let next: number;
@@ -354,23 +432,7 @@
         return;
     }
     event.preventDefault();
-    const rail = event.currentTarget.parentElement;
-    if (!rail) {
-      return;
-    }
-    const from = rail.getBoundingClientRect().width;
-    railStep?.cancel();
     setRail(next);
-    const to = drawnWidth();
-    if (motionOk.current && from !== to) {
-      railStep = rail.animate(
-        [
-          { width: `${from}px`, flexBasis: `${from}px` },
-          { width: `${to}px`, flexBasis: `${to}px` },
-        ],
-        { duration: dur("--duration-fast"), easing: ease("--ease-out") }
-      );
-    }
   }
 
   /**
@@ -1911,7 +1973,11 @@
       </div>
     </header>
     <!-- Under the bar, the screen's width: the rail, then the page. -->
-    <div data-slot="shell-row" class="relative flex flex-auto min-h-0">
+    <div
+      data-slot="shell-row"
+      class="relative flex flex-auto min-h-0"
+      {@attach railed ? railReach : undefined}
+    >
       <!-- The rail holds the screen's leading edge, so it keeps a landscape
          notch's inset clear inside its own width, in the sidebar's ground:
          its outer edge stays where a drag puts it (`startDrag`). -->
@@ -1958,19 +2024,24 @@
            pointer it takes presses up to its midpoint stops (DESIGN.md, The
            24 Pointer Rule): 2px past either side, short of the rail rows'
            edge 8px in and of a stroke begun 6px into the page beside it (ink
-           8), which draws and does not resize. -->
+           8), which draws and does not resize. A finger takes the edge from
+           22px either side (`railReach`). -->
         <div
           aria-label="Resize sidebar"
           aria-orientation="vertical"
           aria-valuemax={RAIL_MAX}
           aria-valuemin={RAIL_MIN}
           aria-valuenow={railWidth}
-          class="hitbox pointer-fine:hitbox:pointer-area hit-gap-x-inside absolute inset-y-0 end-0 w-1.5 translate-x-1/2 cursor-col-resize touch-none select-none z-5 focus-halo"
+          data-rail-grip
+          class="hitbox pointer-fine:hitbox:pointer-area hit-gap-x-inside absolute inset-y-0 end-0 w-1.5 translate-x-1/2 cursor-ew-resize touch-none select-none z-5 focus-halo"
           onkeydown={resizeKey}
           onpointerdown={startDrag}
           role="slider"
           tabindex="0"
         ></div>
+        {#if railDragged}
+          <ResizableCover />
+        {/if}
       </aside>
 
       <!-- Open only under the drawer's line: widened past it while open, the
