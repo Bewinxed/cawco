@@ -1255,13 +1255,14 @@ function keptCheckOf(text: string | null): KeptCheck | null {
         }
       : null;
   });
-  const all = Array.isArray(read.kept) ? read.kept.map(tuneChangeOf) : null;
+  const all = Array.isArray(said.kept) ? said.kept.map(tuneChangeOf) : null;
   return kept.every((one) => one !== null) && all?.every((one) => one !== null)
     ? {
         at: said.at,
         ask: said.ask,
         id: said.id,
         changes: kept as KeptCheck["changes"],
+        kept: all as TuneChange[],
         ...(said.again === true ? { again: true as const } : {}),
       }
     : null;
@@ -5361,6 +5362,17 @@ export function startTune(deps: TuneDeps) {
   /** What a kept change gives once its files reach the page: each element the written change wins on, at the widths it covers, read against what it computed as drawn. */
   const checkKept = (check: KeptCheck): TuneHeld[] => {
     const root = [...chosen.values()][0]?.root ?? "";
+    const flow = [...chosen.values()][0]?.read.flows;
+    /** The longhands any change of the keep is for on `el`, and their logical names: a Remove's the sides it takes. */
+    const keptFor = (el: Element): Set<string> =>
+      new Set(
+        check.kept.flatMap((change) =>
+          setLonghands(change).flatMap((longhand) => [
+            longhand,
+            ...logicalNamesOf(longhand, flow?.get(el) ?? "lt"),
+          ])
+        )
+      );
     return check.changes.map((entry) => {
       const { beaten, change, covers, each } = entry;
       // The elements the check was made on, while the page that made it stands: a hot update may leave them no place to be found again by (a React fiber kept across it, a library's shared place).
@@ -5381,12 +5393,14 @@ export function startTune(deps: TuneDeps) {
                 !sameOn(el, longhand, style.getPropertyValue(longhand), value)
             );
           }).length,
-          // Every other longhand of the declaration it wrote computes as it did before the keep.
+          // Every other longhand of the declaration it wrote computes as it did before the keep, but one a change of the keep is for (a field's row gap from a class, its column gap from a rule), the keep's own.
           moved: [
             ...new Set(
               reach.flatMap(({ el, one }) => {
                 const style = styleOf(el);
+                const own = keptFor(el);
                 return (one.besides ?? [])
+                  .filter(([name]) => !own.has(name))
                   .filter(([name, was]) =>
                     besideMoved(
                       name,
@@ -5584,34 +5598,19 @@ export function startTune(deps: TuneDeps) {
         })
       )
     );
-    // What the keep offers, every change of it: one change's side moved by another of the keep (a gap's row beside its column) is offered.
-    const flowOf = one.read.flows.get(one.el) ?? "lt";
-    const offered = new Set(
-      changes.flatMap((each) =>
-        setLonghands(each).flatMap((longhand) => [
-          longhand,
-          ...logicalNamesOf(longhand, flowOf),
-        ])
-      )
-    );
     const besides = moved.map(({ change, els }, at) => {
       const atRest = rest[at];
       const late = els.filter((el) => !atRest?.has(el));
-      const both = new Map([
+      return new Map([
         ...(atRest ?? []),
         ...(late.length > 0 ? (besidesRead(one, change, late) ?? []) : []),
       ]);
-      return new Map(
-        [...both].map(([el, pairs]) => [
-          el,
-          pairs.filter(([name]) => !offered.has(name)),
-        ])
-      );
     });
     return {
       at: Date.now(),
       ask,
       id: one.id,
+      kept: changes,
       changes: moved.map(({ change, els }, at) => {
         const p = partAtOf(one, change);
         const { beaten, covers, kind } = keptOffer(one, p, change);
