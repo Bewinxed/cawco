@@ -153,6 +153,8 @@ const DECLARATION = /([\w-]+)\s*:\s*([^;{}]+?)\s*(?:;|(?=\}))/gu;
 /** One declaration of a printed rule as text, its trailing `;` and the space before it. */
 const DECLARATION_TEXT = /\s*([\w-]+)\s*:\s*[^;{}]+?\s*(?:;|(?=\}))/gu;
 const AT_RULE = /^\s*(@[^{]+?)\s*\{/u;
+/** What ends a custom property's name in a `var()`. */
+const VAR_NAME_END = /[\s,)]/u;
 const VAR_OF = /^var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)$/u;
 const VAR_IN = /var\(\s*(--[\w-]+)/gu;
 const VALUE_PUNCTUATION = /\s*([(),/*+])\s*/gu;
@@ -706,7 +708,7 @@ export const rootOfClass = (tw: Tailwind, candidate: string): string | null => {
  * the same utility with the token's key (`px-space-2` → `px-space-3`), the
  * same arbitrary property reading the token (`[--btn-gap:var(--a)]` →
  * `[--btn-gap:var(--b)]`), or, for a utility with no value (`type-label`),
- * the one of its family that reads the token (`type-body`). Its variants,
+ * the one of its family that gives the token (`type-body`). Its variants,
  * modifier and importance are the candidate's. Null where Tailwind makes no
  * such class: Tune writes only a class that reads the step.
  */
@@ -769,7 +771,13 @@ function computeStepClass(
   const family = familyOf(parsed.root ?? base.replace(BANG, ""));
   const siblings = familyClasses(tw, family);
   cssOfMany(tw, siblings.map(wholeOf));
-  return siblings.map(made).find((one) => one !== null) ?? null;
+  // Nothing in its name is the step's, so it is the step's only by giving it: one that works the token into a value of its own (`kit-tree-row`'s indent) gives another at every step.
+  return (
+    siblings
+      .map(made)
+      .find((one) => one !== null && givesToken(tw, one, token, property)) ??
+    null
+  );
 }
 
 /**
@@ -856,6 +864,46 @@ const readsToken = (
     (one) =>
       reaches(one.property, property) &&
       tokensOf(tw, candidate, one).within.includes(token)
+  );
+
+/** Whether `var(token)` stands in a value as it is, not worked into a function's (`calc(…)`, `color-mix(…)`): a whole value, or one of a shorthand's (`400 var(--text-sm) / 1rem`). A value that has no such `var()` names the token otherwise (a v3 theme's), and stands. */
+function standsWhole(value: string, token: string): boolean {
+  let depth = 0;
+  let met = false;
+  for (let at = 0; at < value.length; at += 1) {
+    if (value.startsWith("var(", at)) {
+      const [name = ""] = value
+        .slice(at + 4)
+        .trimStart()
+        .split(VAR_NAME_END);
+      if (name === token) {
+        if (depth === 0) {
+          return true;
+        }
+        met = true;
+      }
+    }
+    if (value[at] === "(") {
+      depth += 1;
+    } else if (value[at] === ")") {
+      depth -= 1;
+    }
+  }
+  return !met;
+}
+
+/** Whether what class `candidate` writes for `property` is `token` itself ({@link standsWhole}). */
+const givesToken = (
+  tw: Tailwind,
+  candidate: string,
+  token: string,
+  property: string
+): boolean =>
+  (writtenBy(tw, candidate) ?? []).some(
+    (one) =>
+      reaches(one.property, property) &&
+      tokensOf(tw, candidate, one).within.includes(token) &&
+      standsWhole(one.value, token)
   );
 
 /** Whether class `candidate` writes `property` (itself, a shorthand of it, or a logical name of it), whatever value. */
