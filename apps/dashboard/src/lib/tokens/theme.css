@@ -2888,6 +2888,7 @@
   );
   /* cawco/side/SideSheet.svelte */
   --spacing-host-top: env(safe-area-inset-top, 0px);
+  --spacing-host-foot: env(safe-area-inset-bottom, 0px);
   /* components/ui/thinking-indicator/thinking-indicator.svelte */
   --spacing-indicator-gap: var(--indicator-gap);
   /* cawco/AskItems.svelte */

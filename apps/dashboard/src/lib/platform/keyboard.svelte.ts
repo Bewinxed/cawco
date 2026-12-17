@@ -115,6 +115,14 @@ class SoftKeyboard {
     }
     return this.roomed ? "0px" : UNREAD;
   }
+
+  /** {@link overlap} in px, over the screen's inset as `rest` read it: where a box on the keyboard comes to stand. */
+  overlapOver(rest: number): number {
+    if (this.inset > 0) {
+      return this.inset;
+    }
+    return this.roomed ? 0 : rest;
+  }
 }
 
 export const softKeyboard = new SoftKeyboard();
