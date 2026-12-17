@@ -103,7 +103,7 @@
 </script>
 
 <div
-  class="flex flex-col gap-items border-t border-t-ui pt-groups"
+  class="isolate flex flex-col gap-items border-t border-t-ui pt-groups"
   {@attach highlight({ rows: "li > button" })}
 >
   <SectionHeader

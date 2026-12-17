@@ -62,7 +62,7 @@
 <div
   bind:this={ref}
   aria-label={label}
-  class="flex flex-col"
+  class="isolate flex flex-col"
   role="listbox"
   {@attach highlight({
     rows: '[data-slot="item"]',

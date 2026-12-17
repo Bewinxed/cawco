@@ -734,7 +734,7 @@
 
 {#if said || hasSections}
   <div
-    class={cn("@container relative flex flex-col gap-items", className)}
+    class={cn("isolate @container relative flex flex-col gap-items", className)}
     data-recap-records
     {@attach highlight({ rows: "[data-recap-open]" })}
   >

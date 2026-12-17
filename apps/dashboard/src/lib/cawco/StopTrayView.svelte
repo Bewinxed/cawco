@@ -928,7 +928,7 @@
         <div
           data-slot="list"
           class={[
-            "flex min-w-0 flex-col gap-inside",
+            "isolate flex min-w-0 flex-col gap-inside",
             look === "card" && "-mx-items",
           ]}
           {@attach highlight({ rows: "[data-picking]" })}

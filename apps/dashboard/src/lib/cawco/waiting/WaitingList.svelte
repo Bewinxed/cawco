@@ -62,7 +62,7 @@
 <!-- The highlight draws in a shadow root, which a list element cannot hold. -->
 <div
   data-slot="waiting-list"
-  class="relative flex flex-col"
+  class="isolate relative flex flex-col"
   {@attach highlight({ rows: "[data-waiting-face]" })}
 >
   <ul class="flex flex-col">

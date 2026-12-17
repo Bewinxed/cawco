@@ -1085,7 +1085,7 @@
       >
         <div
           data-slot="timeline"
-          class="grid min-w-0 grid-cols-(--cols) gap-x-items @max-sm/move:grid-cols-1"
+          class="isolate grid min-w-0 grid-cols-(--cols) gap-x-items @max-sm/move:grid-cols-1"
           style:--cols={"minmax(calc(var(--spacing) * 48), 38%) minmax(0, 1fr)"}
           {@attach (node: HTMLElement) => {
             // Not passive: a pinch or a Ctrl-wheel zooms the lanes, never the page.

@@ -219,7 +219,7 @@
 
 {#if waitingMachines().length > 0}
   <!-- Machines waiting to be admitted (hub hub-auth.ts): first, as they wait on you. -->
-  <div {@attach highlight({ rows: '[data-slot="row"]' })}>
+  <div class="isolate" {@attach highlight({ rows: '[data-slot="row"]' })}>
     <ul
       data-slot="list"
       class="mx-0 mt-0 mb-groups flex list-none flex-col gap-0 p-0"
@@ -270,7 +270,7 @@
 {/if}
 {#if newcomers.length > 0}
   <!-- Installs under way or waiting on the person: each one press back into its window. -->
-  <div {@attach highlight({ rows: '[data-slot="row"]' })}>
+  <div class="isolate" {@attach highlight({ rows: '[data-slot="row"]' })}>
     <ul
       data-slot="list"
       data-installs
@@ -295,7 +295,7 @@
   >
     Connect a machine to run sessions
   </p>
-  <div {@attach highlight({ rows: '[data-slot="row"]' })}>
+  <div class="isolate" {@attach highlight({ rows: '[data-slot="row"]' })}>
     <ul data-slot="list" class="m-0 flex list-none flex-col gap-0 p-0">
       {#each CONNECT_WAYS as way (way.route)}
         {@const Icon = way.icon}
@@ -330,7 +330,7 @@
 {:else}
   <!-- The fleet's servers waiting on a sign-in: once for the fleet, ahead of its machines. -->
   <SignInWaits names={signInsWaiting(boardStore.machines)} />
-  <div {@attach highlight({ rows: '[data-slot="row"]' })}>
+  <div class="isolate" {@attach highlight({ rows: '[data-slot="row"]' })}>
     <ul
       data-slot="list"
       class="m-0 flex list-none flex-col gap-0 p-0"

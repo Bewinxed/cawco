@@ -248,7 +248,7 @@
   </div>
   <TraySurface class="gap-items" deskPad="p-inset" {form}>
     <div
-      class="grid min-w-0 gap-items"
+      class="isolate grid min-w-0 gap-items"
       data-tray-content
       {@attach highlight({ rows: "li > button" })}
     >

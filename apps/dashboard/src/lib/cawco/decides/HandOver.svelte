@@ -48,7 +48,7 @@
 </script>
 
 <div
-  class="flex flex-col gap-inside"
+  class="isolate flex flex-col gap-inside"
   {@attach highlight({ rows: "li > button" })}
 >
   <p class="px-inset pt-inside text-pretty text-tx-2 type-meta" id={headId}>

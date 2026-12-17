@@ -267,6 +267,7 @@
                  for the trigger. -->
             <div
               {...own(props)}
+              class="isolate"
               aria-label={surface?.label}
               id={`${surface?.id}-popover`}
               role="presentation"

@@ -548,7 +548,7 @@
           <div
             data-slot="list"
             aria-label={spawnWords.model.list(harnessName(listHarness))}
-            class="kit-edge-fade-block relative grid h-75 content-box-start gap-0 overflow-x-hidden overflow-y-auto overscroll-y-auto px-inside pt-inside scroll-foot-inside"
+            class="isolate kit-edge-fade-block relative grid h-75 content-box-start gap-0 overflow-x-hidden overflow-y-auto overscroll-y-auto px-inside pt-inside scroll-foot-inside"
             id={`${uid}-models`}
             role="listbox"
             style:--row-cols={oneMaker ? PICK_ROW_COLS_UNLED : PICK_ROW_COLS}

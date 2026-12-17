@@ -363,7 +363,7 @@
     class={elevatedVariants({
       look: "panel",
       class:
-        "grid grid-cols-(--list-cols) gap-x-items @max-phone/decisions:grid-cols-(--list-cols-narrow)",
+        "isolate grid grid-cols-(--list-cols) gap-x-items @max-phone/decisions:grid-cols-(--list-cols-narrow)",
     })}
     data-slot="list"
     {@attach reflow()}

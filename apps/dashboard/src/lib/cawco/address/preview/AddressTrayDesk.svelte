@@ -144,7 +144,7 @@
           Needs you
         </h2>
         <div
-          class="grid gap-inside"
+          class="isolate grid gap-inside"
           {@attach highlight({ rows: '[data-slot="cover"]' })}
         >
           {#if !tray.stopped}

@@ -941,7 +941,7 @@
       >
         <div
           data-slot="pin-list-read"
-          class="py-inside"
+          class="isolate py-inside"
           {@attach keepScroll}
           {@attach highlight({
             rows: "[data-pin-row]",

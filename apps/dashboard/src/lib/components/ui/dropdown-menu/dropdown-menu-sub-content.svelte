@@ -46,7 +46,7 @@
   {preventOverflowTextSelection}
   class={cn(
     floatingSurface({ inset: "rows" }),
-    "relative w-auto min-w-36 origin-(--kit-origin) overflow-y-auto overflow-x-hidden",
+    "relative isolate w-auto min-w-36 origin-(--kit-origin) overflow-y-auto overflow-x-hidden",
     dropdownMenuSubContentVariants({ width, min }),
     className
   )}

@@ -225,7 +225,7 @@
      compared state, where it stood, its ring dashed; one that came in or
      changed, the kept state. -->
 {#snippet differenceLines()}
-  <div {@attach highlight({ rows: "li > button" })}>
+  <div class="isolate" {@attach highlight({ rows: "li > button" })}>
     <ul
       id="{uid}-differences"
       data-slot="differences"

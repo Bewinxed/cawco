@@ -272,7 +272,7 @@
       </form>
       <div
         aria-label={label}
-        class="-mx-inset flex flex-col"
+        class="isolate -mx-inset flex flex-col"
         role="listbox"
         {@attach highlight({
           rows: "button",

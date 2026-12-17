@@ -45,7 +45,10 @@
 </script>
 
 {#if look === "list"}
-  <div {@attach highlight({ rows: '[data-slot="suggestion"]' })}>
+  <div
+    class="isolate"
+    {@attach highlight({ rows: '[data-slot="suggestion"]' })}
+  >
     <ul
       aria-label={label}
       class={[

@@ -94,7 +94,7 @@
           <!-- Flat rows on the section's own surface, as the live list draws
                them: the rows' hairlines are the only rule. -->
           <div
-            class="min-w-0"
+            class="isolate min-w-0"
             {@attach highlight({ rows: '[data-slot="account-list-row-link"]' })}
           >
             <ul

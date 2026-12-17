@@ -61,7 +61,7 @@
     <div class="grid content-start gap-items px-inside pt-groups">
       <h2 class="m-0 px-inset type-title text-tx">Needs you</h2>
       <div
-        class="grid gap-inside"
+        class="isolate grid gap-inside"
         {@attach highlight({ rows: '[data-slot="cover"]' })}
       >
         {#if shown}

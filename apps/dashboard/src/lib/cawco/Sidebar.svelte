@@ -999,7 +999,7 @@
       {#if sheet}
         <SidebarPart>
           <!-- The pill's host. -->
-          <div {@attach highlight(PILL)}>
+          <div class="isolate" {@attach highlight(PILL)}>
             <Sidebar.Menu aria-label="Places">
               <Sidebar.MenuItem>
                 <!-- The board is the place while it is on screen; with a

@@ -203,7 +203,7 @@
   >
     <div
       data-slot="sessions-count-card"
-      class="flex flex-col"
+      class="isolate flex flex-col"
       bind:this={card}
       {@attach highlight({ rows: '[data-slot="item"]' })}
     >

@@ -913,6 +913,7 @@
 
 {#snippet choiceRows(rows: ProviderChoice[], group: string)}
   <div
+    class="isolate"
     {@attach highlight({ rows: "[data-choice]:not([aria-disabled='true'])" })}
   >
     <ul
