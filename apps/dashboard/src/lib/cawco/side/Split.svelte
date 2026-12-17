@@ -110,8 +110,9 @@
     /** The surface has the whole split, or is sliding to it: the page is out of reach. */
     pageAway?: boolean;
     /**
-     * While it slides, the page's width as the slide will land it, in px: its
-     * content is laid out at that width once, as the slide starts, and only
+     * While it slides, the width the page's content keeps, in px: the one the
+     * slide lands it at, or the one it had where it lands at nothing
+     * (`holdPage`). It is laid out there once, as the slide starts, and only
      * the panes' boxes move under it (app.css `[data-page-held]`). Laid out at
      * the page pane's width on every frame instead, a long conversation's
      * lines rewrapped through the whole slide (SplitSlide.stories.ts at 4x: a
@@ -373,6 +374,16 @@
   /** A pane's share as it is drawn this moment, mid-motion or at rest. */
   const drawnShare = (box: HTMLElement): number =>
     Number(getComputedStyle(box).flexGrow);
+  /**
+   * The page's words keep one width while its box moves over them, on every
+   * slide and glide: the one they land at, or, landing at nothing, the one
+   * they are drawn at now. `landing` is the page's share there, in percent.
+   */
+  function holdPage(landing: number): void {
+    pageHold =
+      ((laidWidth - DIVIDER) * landing) / 100 ||
+      (mainBox?.firstElementChild?.getBoundingClientRect().width ?? 0);
+  }
   function endGlide(): void {
     if (!gliding) {
       return;
@@ -401,12 +412,7 @@
       drawn: drawnShare(box),
     }));
     const [pageShare, surfaceShare] = laid;
-    // The page's words keep one width while its box moves over them, as on
-    // the slide; going to nothing, the width they have.
-    pageHold =
-      ((laidWidth - DIVIDER) * pageShare) / 100 ||
-      pageHold ||
-      mainBox.offsetWidth;
+    holdPage(pageShare);
     for (const run of glides) {
       run.cancel();
     }
@@ -581,16 +587,12 @@
       !snapped &&
       !fromUnsized;
     sliding = seen;
-    // The surface's share it slides to, and the page's width beside it then.
-    // Expanded, the page is nothing and out of sight: nothing is held.
-    let target = 0;
-    if (opening) {
-      target = full ? 100 : untrack(() => sideSize);
+    if (seen) {
+      // `sideSize` is the surface's share it slides to: 0 shut, 100 expanded.
+      untrack(() => holdPage(100 - sideSize));
+    } else {
+      pageHold = 0;
     }
-    const landing = untrack(
-      () => ((laidWidth - DIVIDER) * (100 - target)) / 100
-    );
-    pageHold = seen && landing > 0 && target < 100 ? landing : 0;
     let settle = 0;
     let gone = false;
     // The size is this page's own, held to the floor (`sideSize`): paneforge
@@ -691,7 +693,7 @@
 <!-- Opening or closing in front of the reader grows one side into the
      other: the split's size change is the information. Opening decelerates
      into place on the drawer curve; closing is a morph on --ease-in-out.
-     The page's words take their landing width as the slide starts
+     The page's words keep one width from the slide's start
      (`pageHold`), so the slide lays out only the panes' boxes. Any other
      size — a drag, a pane sized off screen — is taken at once. -->
 <div
