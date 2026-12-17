@@ -40,7 +40,13 @@ import { Effect } from "effect";
 import type { CssParse } from "../css-source";
 import { type Code, type Node, offsetAt } from "../source";
 import { reaches, shorthandsOf, type Tailwind, writtenBy } from "../tailwind";
-import { type Hidden, hiddenIn, type Proof, placementOf } from "./eliminate";
+import {
+  type Hidden,
+  hiddenIn,
+  lands,
+  type Proof,
+  placementOf,
+} from "./eliminate";
 import { TuneProject } from "./project";
 import type { Use } from "./scope";
 import {
@@ -285,6 +291,8 @@ export interface LineFacts {
   }[];
   /** The spread on the start tag that can give its class in place of one written there; null for none. */
   replaced: Replacing | null;
+  /** The use sites whose component takes a class that isn't proven to reach the element, innermost use first: it goes to another element of the component's (`no`), or may (`unsure`). */
+  strays: { component: string; lands: "no" | "unsure" }[];
   tag: { end: number; start: number };
 }
 
@@ -570,7 +578,12 @@ function expressionOf(attribute: Node): Node | null {
 }
 
 /** Where This line can add a class to the walk's start tag, and the use-site props the reach passes whose value reaches its class. */
-function lineFacts(start: Start, reach: Reach, jsx: JsxClass): LineFacts {
+function lineFacts(
+  start: Start,
+  reach: Reach,
+  jsx: JsxClass,
+  onElement: ReadonlySet<string> | null
+): LineFacts {
   const tag = start.path.at(-1) as Node;
   const { code } = start;
   const { key } = classKeysOf(code, tag, jsx);
@@ -601,13 +614,22 @@ function lineFacts(start: Start, reach: Reach, jsx: JsxClass): LineFacts {
     attribute = { kind: "text", start: named.start, end: named.end };
   }
   const props: LineFacts["props"] = [];
-  // A use-site prop is a place for a class only where its value is what reaches the element's class; a prop the tag spreads as an object passes keys, and a class written there reaches nothing.
-  for (const one of reach.passages.filter((each) => each.carriesClass)) {
-    const had = props.some(
-      (each) =>
-        each.file === one.file && each.tag === one.tag && each.key === one.key
+  const strays: LineFacts["strays"] = [];
+  // A use-site prop is a place for a class only where its value is what reaches the element's class, by every way its component takes there ({@link lands}); a prop the tag spreads as an object passes keys, and a class written there reaches nothing.
+  const carrying = reach.passages.filter((each) => each.carriesClass);
+  const met = new Set<string>();
+  for (const one of carrying) {
+    const keyed = (each: typeof one) => `${each.file}:${each.tag}:${each.key}`;
+    if (met.has(keyed(one))) {
+      continue;
+    }
+    met.add(keyed(one));
+    const landing = lands(
+      carrying.filter((each) => keyed(each) === keyed(one)),
+      reach,
+      onElement
     );
-    if (!had) {
+    if (landing === "yes") {
       const span = one.attribute;
       props.push({
         file: one.file,
@@ -631,6 +653,8 @@ function lineFacts(start: Start, reach: Reach, jsx: JsxClass): LineFacts {
               }))
           : [],
       });
+    } else {
+      strays.push({ component: one.component, lands: landing });
     }
   }
   return {
@@ -640,6 +664,7 @@ function lineFacts(start: Start, reach: Reach, jsx: JsxClass): LineFacts {
     attribute,
     props,
     replaced: reach.replaced,
+    strays,
   };
 }
 
@@ -973,7 +998,7 @@ function literalAnswer(
         lineMerges: lineMergesOf(
           placement.setter,
           reach,
-          lineFacts(start, reach, ctx.jsx)
+          lineFacts(start, reach, ctx.jsx, ctx.onElement)
         ),
       };
     }
@@ -1118,7 +1143,10 @@ export const settersOf = Effect.fn("settersOf")(function* (
   }
   return {
     placed: placed.kind === "start" ? placed.placed : "none",
-    line: start && reach ? lineFacts(start, reach, project.jsx) : null,
+    line:
+      start && reach
+        ? lineFacts(start, reach, project.jsx, ctx.onElement)
+        : null,
     winners,
   };
 });
