@@ -19,7 +19,9 @@ import {
 } from "@cawco/core/svelte-meta";
 import { reactPlaceReader } from "./react-place";
 
-/** A stamped element's place (`data-insp-path="<file>:<line>:<column>:<tag>"`). */
+/** The stage's stamp of an element's place, `<file>:<line>:<column>:<tag>`: every element one line draws carries it alike. */
+export const STAMP_ATTRIBUTE = "data-insp-path";
+/** A stamped element's place ({@link STAMP_ATTRIBUTE}). */
 const STAMPED = /^(.*):(\d+):(\d+):([\w.$-]+)$/u;
 
 /** React elements' places read off their fibers (./react-place.ts), kept for the page's life. */
@@ -38,7 +40,7 @@ function writtenAt(el: Element): TuneStamp | null {
     return { file: loc.file, line: loc.line, column: loc.column + 1 };
   }
   const [, file, line, column] =
-    el.getAttribute("data-insp-path")?.match(STAMPED) ?? [];
+    el.getAttribute(STAMP_ATTRIBUTE)?.match(STAMPED) ?? [];
   return file === undefined
     ? null
     : { file, line: Number(line), column: Number(column) };
