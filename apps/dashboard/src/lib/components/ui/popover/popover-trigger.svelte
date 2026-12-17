@@ -15,11 +15,10 @@
    *   ui/chip's `state` recipe.
    * - `count`: a count drawn on the kit's Badge (`badge`), a numeral at
    *   meta size (The Earned Count Rule) that opens what it counts.
-   * - `strip`, `strip-home`: the usage strip, one control one height
+   * - `strip-home`: the phone home's usage strip, one control one height
    *   whatever it says, painting its own ground under the pointer or open
-   *   (`ring-ground-*`, the dials' reserve notch); `strip-home` on the phone
-   *   home's raised card; `strip-lines` the limits as a line per account,
-   *   as tall as its lines.
+   *   (`ring-ground-*`, the dials' reserve notch).
+   * - `runway`: the sidebar's usage row, as tall as its lanes.
    * - `meter`: the composer's context meter, a glyph and its figure;
    *   `warning-9`, `data-critical` and `data-compacting` take their inks.
    * - `mark`: a status mark or badge that opens what it reports
@@ -44,9 +43,7 @@
         state: chipVariants({ variant: "state" }),
         count:
           "pressable type-code num h-icon-16 min-w-icon-16 overflow-visible px-space-1 text-tx leading-none",
-        strip:
-          "press-tint flex h-control-lg items-center rounded-sm px-space-3 text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui hover:ring-ground-ui aria-expanded:bg-ui aria-expanded:ring-ground-ui",
-        "strip-lines":
+        runway:
           "press-tint flex w-full items-center rounded-sm px-space-2 py-space-1 text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui hover:ring-ground-ui aria-expanded:bg-ui aria-expanded:ring-ground-ui",
         "strip-home":
           "press-tint flex h-14 items-center rounded-sm px-space-4 text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui hover:ring-ground-ui aria-expanded:bg-ui aria-expanded:ring-ground-ui",

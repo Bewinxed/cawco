@@ -472,6 +472,64 @@ const barCss = [
   ),
 ];
 
+/**
+ * Stretches of one bar, each its own ink (ui/dot-chart `DotLanes`): a
+ * stretch runs from the share `--dm-from` to `--dm-to`, both
+ * landing on whole columns as the bar's own fill does, so two that meet
+ * share no column and leave none unlit between them.
+ */
+const columnAt = (share: string) =>
+  `round(down, calc((100% + ${BAR.pitch - BAR.dot}px) * var(${share}, 0) + 0.5px), ${BAR.pitch}px)`;
+const stretchCss = [
+  ".dm-bar > .dm-bar-stretch {",
+  `  left: ${columnAt("--dm-from")};`,
+  `  inline-size: calc(${columnAt("--dm-to")} - ${columnAt("--dm-from")});`,
+  "}",
+];
+
+// ───────────────────────────── the lanes
+
+/**
+ * Lanes of time, one above the next on one grid (ui/dot-chart `DotLanes`),
+ * each `--dm-rows` squares tall: a lane is a bar whose stretches are when it
+ * is lit. The last row's gap is transparent, so lanes meet on the step.
+ */
+const laneCss = [
+  "/* A box as wide as the whole columns its room holds, so what stands in it",
+  "   with a lane ends where the lane's last square does. */",
+  ".dm-columns {",
+  `  inline-size: calc(round(down, 100% + ${BAR.pitch - BAR.dot}px, ${BAR.pitch}px) - ${BAR.pitch - BAR.dot}px);`,
+  "}",
+  ".dm-lanes {",
+  "  display: block;",
+  `  block-size: calc(var(--dm-lanes) * var(--dm-rows) * ${BAR.pitch}px);`,
+  "}",
+  ".dm-lanes > .dm-bar {",
+  "  position: relative;",
+  "  display: block;",
+  `  block-size: calc(var(--dm-rows) * ${BAR.pitch}px);`,
+  "}",
+  "/* Where a lane answers the pointer: its own squares and the gap under",
+  "   them, the first and the last out to the edges of the row the chart is",
+  "   centred in (theme.css `--spacing-runway-row`). */",
+  ".dm-lane-hit {",
+  "  position: absolute;",
+  "  inset-inline: 0;",
+  `  top: calc(var(--dm-at) * var(--dm-rows) * ${BAR.pitch}px);`,
+  `  bottom: calc(100% - (var(--dm-at) + 1) * var(--dm-rows) * ${BAR.pitch}px);`,
+  "}",
+  ".dm-lane-hit[data-first] {",
+  "  top: min(0px, calc(50% - var(--spacing-runway-row) / 2));",
+  "}",
+  ".dm-lane-hit[data-last] {",
+  "  bottom: min(0px, calc(50% - var(--spacing-runway-row) / 2));",
+  "}",
+  "/* Lit, but not the one in use: the language's dim level. */",
+  ".dm-bar-dim {",
+  "  opacity: 0.45;",
+  "}",
+];
+
 // ───────────────────────────── shared rules
 
 const SHARED = [
@@ -619,6 +677,8 @@ const shared = await formatText(
     ...glyphCss,
     ...effortCss,
     ...barCss,
+    ...stretchCss,
+    ...laneCss,
     "}",
     "",
   ].join("\n")
