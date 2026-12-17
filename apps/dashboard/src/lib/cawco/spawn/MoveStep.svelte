@@ -59,12 +59,18 @@
       );
       return named ? holdingCheckout(there, named.path) : undefined;
     });
-    /** One machine, the folder named on another, or none and no checkout there. */
+    /**
+     * One machine, the folder named on another, or none and no checkout
+     * there. A project with no checkout anywhere (notes, an office: no
+     * repository) has nothing to move: its session starts in the folder the
+     * form names, as one of no project does.
+     */
     readonly to = $derived.by(() => {
       const { project, machineIds, continueFrom, repo } = this.#draft;
       const [target] = machineIds;
       if (
         !project ||
+        this.checkouts.length === 0 ||
         machineIds.length !== 1 ||
         continueFrom ||
         repo !== undefined
