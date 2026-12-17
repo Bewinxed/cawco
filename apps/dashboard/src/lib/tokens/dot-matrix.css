@@ -1984,8 +1984,12 @@
     }
   }
   .dm-bar > .dm-bar-stretch {
-    left: round(down, calc((100% + 1px) * var(--dm-from, 0) + 0.5px), 4px);
-    inline-size: calc(
+    left: min(
+      round(down, calc((100% + 1px) * var(--dm-from, 0) + 0.5px), 4px),
+      100% - 3px
+    );
+    inline-size: max(
+      3px,
       min(
           round(down, calc((100% + 1px) * var(--dm-to, 0) + 0.5px), 4px),
           100%

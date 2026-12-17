@@ -478,14 +478,15 @@ const barCss = [
  * landing on whole columns as the bar's own fill does, so two that meet
  * share no column and leave none unlit between them. One that runs to the
  * bar's end ends on its last square, as the track does, and never a
- * column's gap past it.
+ * column's gap past it. One shorter than a column still lights the column it
+ * starts in: what is there for any time is drawn.
  */
 const columnAt = (share: string) =>
   `round(down, calc((100% + ${BAR.pitch - BAR.dot}px) * var(${share}, 0) + 0.5px), ${BAR.pitch}px)`;
 const stretchCss = [
   ".dm-bar > .dm-bar-stretch {",
-  `  left: ${columnAt("--dm-from")};`,
-  `  inline-size: calc(min(${columnAt("--dm-to")}, 100%) - ${columnAt("--dm-from")});`,
+  `  left: min(${columnAt("--dm-from")}, 100% - ${BAR.dot}px);`,
+  `  inline-size: max(${BAR.dot}px, min(${columnAt("--dm-to")}, 100%) - ${columnAt("--dm-from")});`,
   "}",
 ];
 
