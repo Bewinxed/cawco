@@ -42,6 +42,7 @@ import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
 import { track } from "#lib/platform/track.js";
 import { minimizedAsks } from "../minimized-asks.svelte";
 import type { PendingPermission } from "../stores/sessions.svelte";
+import { askSize } from "./ask-size.svelte";
 import type { ComposerDraft } from "./composer-draft.svelte";
 import { GrownShape, layoutScale, measureShape } from "./grown";
 
@@ -287,7 +288,9 @@ export class GrownAsk {
       // card over --duration-base, which resizes it.
       const sizes = frameObserver(() => {
         if (this.askRaised) {
-          this.#fitAsk(dur("--duration-base"));
+          // Under the person's drag (AskGrips) the shape is the card's
+          // edge, one to one: eased, it trailed the grip.
+          this.#fitAsk(askSize.dragging ? 0 : dur("--duration-base"));
         }
       });
       sizes.observe(node);
@@ -301,6 +304,19 @@ export class GrownAsk {
         sizes.disconnect();
         window.removeEventListener("resize", remeasure);
       };
+    });
+
+    // A grip the person holds sets the card's height (AskGrips): the shape
+    // takes it in the same frame, as the event's effects flush, so its edge
+    // is the card's under the pointer. Heard from the card's resize, it
+    // stood a frame behind.
+    $effect(() => {
+      track(askSize.height, askSize.read);
+      untrack(() => {
+        if (this.askRaised && askSize.dragging) {
+          this.#fitAsk(0);
+        }
+      });
     });
 
     // What stands over the ask comes, goes or changes height, or a keyboard

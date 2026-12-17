@@ -165,6 +165,9 @@ export const askWords = {
   /** Several questions in one ask, answered one at a time: on to the next, and back to the one before. */
   nextQuestion: "Next",
   previousQuestion: "Back",
+  /** A question card's grips on a desk, read out: its height, and the split between what is read and the answer. */
+  resizeCard: "Resize the question",
+  resizeColumns: "Resize the context beside the question",
   /** A question's own answer field. */
   yourAnswer: "Your answer…",
   yourAnswerTo: (question: string) => `Your answer to: ${question}`,

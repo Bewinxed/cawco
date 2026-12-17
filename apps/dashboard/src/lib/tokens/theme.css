@@ -2065,18 +2065,49 @@
    (`data-ask-foot`, the stepper) under it. The body (`data-ask-body`) lends
    both the card's tracks (subgrid), so what is read runs beside the foot
    too. The card is as tall as the answer needs, at least its share where
-   there is that much to read (`--spacing-ask-room-wide`). Narrower, the
-   card stands in one column, what is read over the question in the body's
-   one scroller. */
+   there is that much to read (`--spacing-ask-room-wide`). The person sizes
+   both (AskGrips): its height by the grip on its top edge (`--ask-h`), and
+   what is read's share of the width by the divider between the columns
+   (`--ask-read-share`, 2 to 3 by default). Narrower, the card stands in one
+   column, what is read over the question in the body's one scroller, and
+   nothing resizes it. */
 @utility ask-columns {
   @container ask (width >= --theme(--container-phone)) {
     &[data-reads] {
       display: grid;
-      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      /* The least each column keeps as the divider moves (design.css
+         @property: lengths, so the grips read them in px). */
+      --ask-read-min: calc(var(--spacing) * 50);
+      --ask-answer-min: calc(var(--spacing) * 80);
+      --ask-most: var(--ask-max);
+      grid-template-columns:
+        clamp(
+          var(--ask-read-min),
+          calc((100% - var(--spacing-groups)) * var(--ask-read-share, 0.4)),
+          calc(100% - var(--spacing-groups) - var(--ask-answer-min))
+        )
+        minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr) auto;
       column-gap: var(--spacing-groups);
-      block-size: --theme(--spacing-ask-room-wide);
+      /* The person's height (`--ask-h`, AskGrips), else the default; never
+         under the question with one answer and its foot (`--ask-floor`),
+         nor past the room over the pill. */
+      block-size: clamp(
+        var(--ask-floor, 0px),
+        var(--ask-h, --theme(--spacing-ask-room-wide)),
+        var(--ask-max)
+      );
       max-block-size: none;
+      & > [data-ask-grip] {
+        display: block;
+      }
+      & > [data-ask-divider] {
+        display: block;
+        grid-column: 2;
+        grid-row: 2 / -1;
+        justify-self: start;
+        margin-inline-start: calc(var(--spacing-groups) / -2);
+      }
       & > [data-ask-title] {
         grid-column: 1 / -1;
       }
