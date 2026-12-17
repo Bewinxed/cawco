@@ -5,8 +5,7 @@
    * and read is the quiet default, and says nothing: the line is not drawn
    * and takes no room. The hub's connection is never said here: the
    * connection band (HubBand) is the one place it is, and while the hub is
-   * away the board holds its last rows under it. The machines live beside
-   * Jump (MachinesButton), whose glyph says when one is down.
+   * away the board holds its last rows under it.
    */
   import { crossOut } from "#lib/platform/motion/curves.svelte.js";
   import { home } from "./home-state.svelte";

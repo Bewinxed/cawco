@@ -4,7 +4,7 @@
    * opened from, or in the screen's middle where none opened it: the kit's
    * popover, anchored to that control, under it and ending on its edge, or
    * over the composer it was called from; else the kit's dialog, a phone's
-   * bottom sheet. Either is the kit's surface as the kit draws it, its focus,
+   * bottom sheet, as a card that asks for one is from any control (`sheet`). Either is the kit's surface as the kit draws it, its focus,
    * Escape, a press outside and its place the kit's own.
    */
   import type { ComponentProps, Snippet } from "svelte";
@@ -26,6 +26,7 @@
     card,
     label,
     titled = true,
+    sheet = false,
     popover,
     dialog = {},
     children,
@@ -35,6 +36,8 @@
     label: string;
     /** In the screen's middle it leads with its name and Close; off for one that leads with its own field. */
     titled?: boolean;
+    /** The dialog whatever opened it: a card as tall as a phone's screen has no room over or under a control. */
+    sheet?: boolean;
     /** Its size and insets as a popover. */
     popover: PopoverLooks;
     /** Its size and insets as a dialog. */
@@ -49,6 +52,15 @@
     opener?.matches('[data-slot="composer"]')
       ? ({ align: "start", side: "top" } as const)
       : ({ align: "end", side: "bottom" } as const)
+  );
+
+  /**
+   * From a bar's own item, one level above the bar: the open item takes the
+   * bar's ground (bar-item), and the card stands over it (the owner's pin
+   * 44, 17 December 2026). From anything else, a float's two.
+   */
+  const stands = $derived(
+    opener?.matches("[data-glass-opens]") ? "step" : "float"
   );
 
   const onOpenChange = (next: boolean) => {
@@ -86,7 +98,7 @@
   };
 </script>
 
-{#if opener}
+{#if opener && !sheet}
   <Popover.Root {onOpenChange} {open}>
     <Popover.Content
       {...popover}
@@ -97,6 +109,7 @@
       {escapeKeydownBehavior}
       {onCloseAutoFocus}
       {onInteractOutside}
+      {stands}
     >
       {@render children()}
     </Popover.Content>
