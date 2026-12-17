@@ -33,6 +33,7 @@ import {
   varOf,
 } from "./tune-cascade-names";
 import { type Answer, flatParent } from "./tune-cascade-read";
+import { measureNodeIn } from "./tune-outside";
 
 type Declared = [string, string];
 
@@ -63,9 +64,6 @@ export interface Measure {
   values: readonly string[];
 }
 
-export const MEASURE_STYLE =
-  "display:block!important;transition:none!important;animation:none!important";
-
 /** A measure for each job: what the element's longhand computes with its declarations, under the line style the element has (a width its style hides moves nothing there either). */
 export function jobMeasures(el: Element, jobs: readonly GivenJob[]): Measure[] {
   const { borderStyle } = styleOf(el);
@@ -85,8 +83,7 @@ function jobNode(
   borderStyle: string,
   job: GivenJob
 ): HTMLElement {
-  const node = wrap.ownerDocument.createElement("cawco-tune-measure");
-  node.style.cssText = MEASURE_STYLE;
+  const node = measureNodeIn(wrap);
   if (job.property === "border-width") {
     node.style.setProperty("border-style", borderStyle);
   } else if (job.property === "outline-width") {
@@ -95,7 +92,6 @@ function jobNode(
   for (const [name, value] of job.declarations) {
     node.style.setProperty(name, value);
   }
-  wrap.append(node);
   return node;
 }
 
