@@ -293,9 +293,7 @@
     var(--spacing-control-md) + 2 * var(--spacing-bar-inset)
   );
   /* The window's top bar (Shell): its height, which what floats under it
-     clears, its items' own on a desk (below, at the desk's width); and the
-     room over its glass on a phone (its tabs' centre line, off the grid, is
-     `--top-bar-tabs` below). */
+     clears, its items' own on a desk (below, at the desk's width). */
   --spacing-top-bar: var(--spacing-control-lg);
   /* Every item the desk's top bar holds outside a glass, the session tabs
      (its bar items stand centred in it), one height, centred on the bar. */
@@ -305,9 +303,6 @@
      Start session) centres on the tabs' line, this far down. */
   --spacing-top-bar-drop: calc(
     var(--spacing-top-bar) - var(--spacing-top-bar-item)
-  );
-  --spacing-top-bar-glass: calc(
-    (var(--spacing-top-bar) - var(--spacing-control-md)) / 2
   );
   /* The same room over a bar item standing bare on a desk's bar, in no glass
      (`--bar-room`, which counts a glass's pad besides: bar-item
@@ -2402,20 +2397,14 @@
      dials, glass-controls-part.svelte). A value is computed where it is
      declared, so a sum declared on :root alone keeps :root's height under
      a box that sets its own. The theme's own sums are named here by
-     `--theme()`, written once in @theme above; the two declared here are
-     no @theme tokens:
+     `--theme()`, written once in @theme above; the one declared here is
+     no @theme token:
      - `glass-round`: a glass capsule's end (BarGlass, a player's row) as
        a length, never the pill's 999px, which a box with a small corner
-       beside it scales to nothing (design.css `glass-row`).
-     - `top-bar-tabs`: on a phone, the line the top bar's tabs centre on,
-       the glass's own centre line had it stood at the bar's foot, where
-       Caw's tab and the sidebar toggle's glyph centre too. */
+       beside it scales to nothing (design.css `glass-row`). */
   :root,
   [data-tokens] {
     --glass-round: calc(var(--spacing-control-md) / 2);
-    --top-bar-tabs: calc(
-      var(--spacing-top-bar) - var(--spacing-control-md) / 2
-    );
   }
   /* A desk's top bar is as tall as its row: its items (the session tabs,
      the sidebar's toggle and the brand, Files, Ask Caw) fill it, centred,
@@ -2513,7 +2502,6 @@
     --spacing-glass-item: --theme(--spacing-glass-item inline);
     --spacing-bar-float: --theme(--spacing-bar-float inline);
     --spacing-bar-band: --theme(--spacing-bar-band inline);
-    --spacing-top-bar-glass: --theme(--spacing-top-bar-glass inline);
     --spacing-block-acts: --theme(--spacing-block-acts inline);
     --radius-pane: --theme(--radius-pane inline);
   }
@@ -2532,8 +2520,6 @@
 
 /* Component lengths (scripts/codemods/lengths-to-tokens.ts): each a length a component reads that varies where it stands (a share of its box or the screen, a font's unit, a token declared again under a query, a safe area) or a slot a part sets for what stands in it, named once so a utility reads it. Inline, so each resolves where it is read, as the variable did. */
 @theme inline {
-  /* components/ui/bar-glass/bar-glass.svelte */
-  --radius-tools-round: calc(var(--spacing-control-sm) / 2);
   /* cawco/tasks/TaskFields.svelte */
   --spacing-add-edge: calc((var(--spacing) * 2 + var(--hit-edge)) * -1);
   /* cawco/AskHere.svelte */
@@ -2868,10 +2854,6 @@
   --spacing-tool-group-fields-start: calc(
     var(--x-hang) - var(--spacing-space-3)
   );
-  /* components/ui/bar-glass/bar-glass.svelte */
-  --spacing-tools-top: calc(
-    var(--top-bar-tabs) - var(--spacing-control-sm) / 2
-  );
   /* cawco/Shell.svelte */
   --spacing-top-end: calc(
     var(--spacing-space-6) + env(safe-area-inset-right, 0px)
@@ -3198,12 +3180,6 @@
    system's tokens alone, so the root's one value holds wherever it is read
    (scripts/codemods/lengths-to-tokens.ts). */
 @theme static {
-  /* components/ui/bar-glass/bar-glass.svelte */
-  --spacing-bar-glass-tools-round: calc(var(--spacing-control-sm) / 2);
-  /* components/ui/bar-glass/bar-glass.svelte */
-  --spacing-bar-glass-tools-top: calc(
-    var(--top-bar-tabs) - var(--spacing-control-sm) / 2
-  );
   /* cawco/tasks/BulkBar.svelte */
   --spacing-bulk-bar-min-h: calc(
     var(--spacing-control-sm) + var(--spacing-space-2)

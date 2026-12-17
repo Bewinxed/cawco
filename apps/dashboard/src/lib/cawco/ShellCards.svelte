@@ -59,6 +59,7 @@
   dialog={{ body: "document", bodyPad: "flush", width: "form" }}
   label="Jump to"
   popover={{ gap: "none", height: "available", pad: "none", width: "finder" }}
+  sheet={phone.current}
   titled={phone.current}
 >
   <div class="flex h-120 min-h-0 flex-col max-phone:h-dvh">

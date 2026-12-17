@@ -1586,7 +1586,7 @@
        no scroll is left once a keyboard goes. While an iPhone's Home Screen
        app launches, iOS has not sized the window yet and the page says its
        height (app.html, `cawco-launch`). As wide as the window, it is
-       the `shell` container the bar's glass takes its form from (BarGlass
+       the `shell` container the bar takes its form from (its
        `@max-desk/shell`): the bar beside a docked rail is narrower than
        the window, so it could not be. `data-first-paint` while it still
        draws the server's answers (first-render.svelte.ts), until the
@@ -1611,7 +1611,7 @@
          slot starts at the bar's edge whether it holds the crumb or the
          tabs. Under the narrow query (NARROW_QUERY) its first paint is the
          narrow bar already, its inset and ground. On the phone's one row
-         (44px, the compact bar's) the toggle's glyph and Caw's glass each
+         (44px, the compact bar's) the toggle's glyph and the trailing items each
          stand c-bar-phone-edge in from the screen's edge, inside a
          landscape notch's inset: the toggle's touch area starts at the
          screen's edge and pads its glyph in, so the row's leading pad is
@@ -1849,14 +1849,13 @@
              completely different container"; "why does this still look like
              the old way on mobile?"), centred on the tabs' line: Search, a
              desk's alone (a phone's is its sidebar's), Jump hanging from it
-             by a press or ⌘K (bar-glass `deskOpener`); Caw's face, what waits
+             by a press; Caw's face, what waits
              on the person counted on it; then the pane of the conversation in
              front, opened or put away, while it has anything to show: beside
              the page on a desk, as the sidebar's own toggle stands in the
              leading corner (RailToggle), and the sheet over it on a phone. -->
         <div
           class="flex h-top-bar items-center gap-space-1 pt-top-bar-drop max-desk:gap-space-2 max-desk:pt-space-2"
-          data-bar-group={railed === false || undefined}
           style:--bar-room="var(--spacing-bare-bar-room)"
           style:--turn-dur="var(--duration-slow)"
         >
