@@ -29,18 +29,8 @@
    */
   import { sessionSideWords as words } from "@cawco/core/words/session-side";
   import { type Snippet, untrack } from "svelte";
-  import {
-    BarGlass,
-    BarItem,
-    BarSegments,
-  } from "#lib/components/ui/bar-glass/index.js";
-  import {
-    IconFileCode,
-    IconFiles,
-    IconLayersMinimal,
-    IconListCheck,
-    IconMonitor,
-  } from "#lib/icons.js";
+  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
+  import { IconLayersMinimal } from "#lib/icons.js";
   import { moveInto } from "#lib/platform/move-node.js";
   import type PreviewPaneView from "../preview/PreviewPane.svelte";
   import { previewPaneModule } from "../preview/preview-pane-module";
@@ -62,6 +52,7 @@
   import { besideAsked, putAway } from "../tasks/beside.svelte";
   import { type SideExpand, setSideExpand } from "./expand";
   import SideSheet from "./SideSheet.svelte";
+  import SideSwitch from "./SideSwitch.svelte";
   import Split from "./Split.svelte";
 
   let {
@@ -337,18 +328,6 @@
   // --- the switch -------------------------------------------------------------
 
   const home = new SwitchHome();
-  const GLYPH: Record<SideTab, typeof IconMonitor> = {
-    preview: IconMonitor,
-    changes: IconFileCode,
-    files: IconFiles,
-    task: IconListCheck,
-  };
-  const NAME: Record<SideTab, string> = {
-    preview: words.preview,
-    changes: words.changes,
-    files: words.library,
-    task: words.task,
-  };
   /** Where the switch stands now: the tab on show's head while the pane is open, the corner while it is away on a desk. */
   const holder = $derived.by((): SideTab | "corner" | null => {
     if (phone === true ? sheetOpen : desktopOpen) {
@@ -459,19 +438,9 @@
   </div>
   <div bind:this={home.parking}>
     <div bind:this={home.box} class="flex" data-slot="side-switch">
-      <BarSegments
-        label={words.label}
-        onValueChange={(next) => {
-          const tab = tabs.find((one) => one === next);
-          if (tab) {
-            openOn(tab);
-          }
-        }}
-        segments={tabs.map((tab) => ({
-          value: tab,
-          label: NAME[tab],
-          icon: GLYPH[tab],
-        }))}
+      <SideSwitch
+        onchoose={openOn}
+        {tabs}
         value={holder === "corner" ? null : shown}
       />
     </div>
