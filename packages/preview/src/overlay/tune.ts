@@ -1143,6 +1143,9 @@ interface Drawn {
   stands: () => boolean;
 }
 
+/** A step's longhands beside it, as its check reads them on each element of its reach: by the element's line and place there. */
+type Besides = { at: number; key: string; values: [string, string][] }[];
+
 /** One kept change's check, as it waits out the files' arrival (across a reload too). */
 interface KeptCheck {
   ask: number;
@@ -1154,7 +1157,7 @@ interface KeptCheck {
     /** The widths it reaches: an element drawn at another keeps its own value. */
     covers: TuneCovers;
     /** For a step written in or beside a declaration, each element of its reach by its line and place there, with what it computed before the keep for every longhand of that declaration the change wasn't offered for: a keep moves none of them. */
-    besides?: { at: number; key: string; values: [string, string][] }[];
+    besides?: Besides;
     /** For a removal, each element of its reach by its line and place there, with the value it falls back to: elements of one reach fall back each to their own. */
     each?: { at: number; expected: string; key: string }[];
     expected: string;
@@ -2524,6 +2527,90 @@ export function startTune(deps: TuneDeps) {
     });
   };
 
+  /**
+   * Each element of a step's reach, read at rest: what it computes for
+   * every longhand of the declaration the step writes in or beside and of
+   * the declaration the page found winning (`padding` for a write at
+   * `--card-pad`), but those the change was offered for and their logical
+   * names, and the variable a write at one is for. Undefined for a step
+   * that writes in no declaration.
+   */
+  const besidesRead = (
+    one: Chosen,
+    { part, source }: { part: ChosenPart; source: TuneSource },
+    change: TuneChange,
+    index: Index
+  ): Besides | undefined => {
+    const declared = planOf(source.plan)?.declared?.name ?? null;
+    const reach = reachOf(one, part, source, index).filter((el) =>
+      reachedAt(el, source.covers, source.beaten)
+    );
+    const [first] = reach;
+    if (!(declared && first)) {
+      return undefined;
+    }
+    const set = part.read.winner.chain[0]?.set;
+    const names = new Set([
+      declared,
+      ...(set && set.kind !== "default" ? [set.property] : []),
+    ]);
+    // The page's own CSSOM names a declaration's longhands.
+    const scratch = first.ownerDocument.createElement("div").style;
+    for (const name of names) {
+      scratch.setProperty(name, "initial");
+    }
+    const longhands = Array.from(scratch).filter(
+      (name) => !(name === declared && name.startsWith("--"))
+    );
+    return reach.flatMap((el) => {
+      const key = index.keys.get(el)?.own;
+      if (!key) {
+        return [];
+      }
+      const offered = new Set(
+        change.sides.flatMap((side) =>
+          twinsOf(el, longhandOf(change.property, side))
+        )
+      );
+      const now = styleOf(el);
+      return [
+        {
+          key,
+          at: (index.byStamp.get(key) ?? []).indexOf(el),
+          values: longhands
+            .filter((name) => !offered.has(name))
+            .map((name): [string, string] => [
+              name,
+              besideValue(now, name, change),
+            ]),
+        },
+      ];
+    });
+  };
+
+  /** Each chosen element's steps' longhands beside them, read at rest just before the panel's changes were drawn: by the element's id, then by the change. */
+  const restBesides = new Map<string, Map<string, Besides>>();
+
+  /** The longhands beside each of an element's steps, read at rest: its own drawing off, before its keep writes a file. */
+  const readAtRest = (one: Chosen, plans: PreviewPlan[]) => {
+    const index = indexOf(one.traced.root);
+    const read = new Map<string, Besides>();
+    for (const plan of plans) {
+      if (!plan.ok || isRemoveStep(plan.change.step)) {
+        continue;
+      }
+      const found = sourceFor(one, plan.change);
+      const besides =
+        typeof found === "string"
+          ? undefined
+          : besidesRead(one, found, plan.change, index);
+      if (besides) {
+        read.set(changeKey(plan.change), besides);
+      }
+    }
+    restBesides.set(one.id, read);
+  };
+
   /** A chosen element's changes drawn, replacing what was drawn of them: each change's reach marked, its rule put. */
   const preview = (
     id: string,
@@ -2554,6 +2641,10 @@ export function startTune(deps: TuneDeps) {
       glide(new Set([...prevMarked, ...nextEls]));
     }
     undraw(id);
+    if (!quiet) {
+      // A redraw (quiet) follows a sheet's update, which may be a keep's own write: rest is read only as the panel draws.
+      readAtRest(one, plans);
+    }
     const made: Drawn[] = [];
     const failed: { change: number; words: string }[] = [];
     for (const plan of plans) {
@@ -2749,52 +2840,6 @@ export function startTune(deps: TuneDeps) {
     });
   };
 
-  /**
-   * Each element of a step's reach, read before its keep lands: what it
-   * computes for every longhand of the declaration `declared` the step
-   * writes in or beside, but those the change was offered for and their
-   * logical names. Undefined for a step that writes in no declaration.
-   */
-  const besidesRead = (
-    declared: string | null,
-    change: TuneChange,
-    reach: Element[],
-    index: Index
-  ): KeptCheck["changes"][number]["besides"] => {
-    const [first] = reach;
-    if (!(declared && first)) {
-      return undefined;
-    }
-    // The page's own CSSOM names a declaration's longhands.
-    const scratch = first.ownerDocument.createElement("div").style;
-    scratch.setProperty(declared, "initial");
-    const longhands = Array.from(scratch);
-    return reach.flatMap((el) => {
-      const key = index.keys.get(el)?.own;
-      if (!key) {
-        return [];
-      }
-      const offered = new Set(
-        change.sides.flatMap((side) =>
-          twinsOf(el, longhandOf(change.property, side))
-        )
-      );
-      const now = styleOf(el);
-      return [
-        {
-          key,
-          at: (index.byStamp.get(key) ?? []).indexOf(el),
-          values: longhands
-            .filter((name) => !offered.has(name))
-            .map((name): [string, string] => [
-              name,
-              besideValue(now, name, change),
-            ]),
-        },
-      ];
-    });
-  };
-
   /** A kept step's check: each element of its reach, at the widths it covers, against the step's value. */
   const keptStep = (
     one: Chosen,
@@ -2821,12 +2866,8 @@ export function startTune(deps: TuneDeps) {
     const reach = reachOf(one, part, source, index).filter((el) =>
       reachedAt(el, covers, beaten)
     );
-    const besides = besidesRead(
-      planOf(source.plan)?.declared?.name ?? null,
-      change,
-      reach,
-      index
-    );
+    // Read at rest as the panel drew it: once the keep is under way, the page may hold its written file already.
+    const besides = restBesides.get(one.id)?.get(changeKey(change));
     return {
       beaten,
       ...(besides ? { besides } : {}),
@@ -2929,6 +2970,7 @@ export function startTune(deps: TuneDeps) {
         return step ? [step] : [];
       }),
     };
+    restBesides.delete(id);
     sessionStorage.setItem(KEPT_KEY, JSON.stringify(check));
     // No update at all: the files never reached the page.
     const unseen = setTimeout(() => {

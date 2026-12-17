@@ -65,7 +65,12 @@ import {
   valueParts,
 } from "./css-source";
 import { type Step, stepsOf } from "./scale";
-import { componentOf, declarationsFor } from "./shorthand";
+import {
+  componentOf,
+  declarationsFor,
+  fedBy,
+  isCustomProperty,
+} from "./shorthand";
 import {
   attributeName,
   attributesOf,
@@ -114,7 +119,7 @@ import {
 
 /** What the trace reaches of the stage host: its root, the project's resolver and parsers. */
 export interface TuneHost {
-  postcss: () => Promise<CssParse | null>;
+  postcss: () => Promise<CssParse>;
   resolve: (source: string, importer: string) => Promise<string | null>;
   root: string;
   svelte: () => Promise<SvelteParse | null>;
@@ -140,7 +145,7 @@ const refusalOf = (
 /** Everything one trace reads. */
 interface Ctx {
   ask: TuneAsk;
-  css: CssParse | null;
+  css: CssParse;
   host: TuneHost;
   reader: Reader;
   tw: Tailwind | null;
@@ -459,16 +464,6 @@ function ruleSetter(
     conditions: set.conditions,
     property: set.property,
   };
-  if (!ctx.css) {
-    throw new Refused(
-      refusalOf(
-        "unreadable",
-        words.unreadable(where, "the project's PostCSS isn't installed"),
-        ["pin"],
-        pin
-      )
-    );
-  }
   const inBlock = STYLE_SHEET.test(set.sheet ?? "");
   if (!(inBlock || CSS_FILE.test(file))) {
     throw new Refused(
@@ -602,11 +597,69 @@ function fontSizePart(value: string): { at: number; text: string } | null {
 const offeredOf = (winner: TuneWinner): string[] =>
   winner.sides.map((side) => longhandOf(winner.property, side));
 
+/** What a write at declaration `property` is for: a custom property (a variable link, `--card-pad`) itself, whole; else the part's sides' longhands. */
+const writtenFor = (property: string, winner: TuneWinner): string[] =>
+  isCustomProperty(property) ? [property] : offeredOf(winner);
+
+/**
+ * Whether a variable link written whole moves exactly the part's sides:
+ * the longhands the winning declaration takes from the variable (the
+ * first of the chain's variables, each variable between it and `link` a
+ * bare alias of the next, `--a: var(--b)`) are the part's own. `given` is
+ * the variable's value as written.
+ */
+function feedsOnlyThePart(
+  winner: TuneWinner,
+  link: TuneLink,
+  given: string
+): boolean {
+  const at = winner.chain.indexOf(link);
+  const first = winner.chain[0]?.set;
+  const variable = winner.chain[1]?.variable;
+  if (at < 1 || !first || first.kind === "default" || !variable) {
+    return false;
+  }
+  for (let one = 1; one < at; one += 1) {
+    const set = winner.chain[one]?.set;
+    const next = winner.chain[one + 1]?.variable;
+    if (!(set && set.kind !== "default" && next && isAliasOf(set.text, next))) {
+      return false;
+    }
+  }
+  const fed = fedBy(first.property, first.text, variable, given);
+  const offered = offeredOf(winner);
+  return (
+    fed !== null &&
+    fed.length === offered.length &&
+    fed.every((one) => offered.includes(one))
+  );
+}
+
+/** Whether a setter is a variable (`--card-pad: 8px`) that, written whole, would move more than the part's sides, or can't be told not to. */
+function feedsMore(setter: Setter, winner: TuneWinner): boolean {
+  const { set } = setter.link;
+  if (set.kind === "default" || !isCustomProperty(set.property)) {
+    return false;
+  }
+  const given =
+    setter.kind === "rule"
+      ? setter.found.value.text.replace(IMPORTANT_TAIL, "")
+      : set.text;
+  return !feedsOnlyThePart(winner, setter.link, given);
+}
+
+/** Whether a value is a bare `var()` of `variable` (`var(--b)`), no fallback. */
+const isAliasOf = (text: string, variable: string): boolean =>
+  text.replace(SPACES_ALL, "") === `var(${variable})`;
+const SPACES_ALL = /\s+/gu;
+
 /**
  * Where a step goes in declaration `found` for the part's sides: the one
  * component of its value that gives them and nothing else, read by the
  * property's grammar (shorthand.ts); else beside it, their longhands
- * written after it. `important` is the declaration's `!important` where
+ * written after it. A variable (`--card-pad`) is written whole: the trace
+ * stops at one only where it feeds the part's sides and no other
+ * ({@link feedsMore}). `important` is the declaration's `!important` where
  * the value's span leaves it out.
  */
 function valueSpot(
@@ -619,7 +672,7 @@ function valueSpot(
 ): ValueSpot {
   const whole = found.value;
   const value = whole.text.replace(IMPORTANT_TAIL, "");
-  const offered = offeredOf(winner);
+  const offered = writtenFor(found.property, winner);
   const component = componentOf(found.property, value, offered);
   if (component) {
     return {
@@ -855,6 +908,10 @@ function setterOf(
         break;
       }
       throw error;
+    }
+    if (last !== null && feedsMore(setter, winner)) {
+      // Written whole, this variable would move what the part isn't: the link that reads it takes the write.
+      break;
     }
     const token = tokenSet(setter, winner) ?? link.token;
     last = { link: index, setter, token };
@@ -1837,7 +1894,7 @@ function ruleSource(
     // A rule of its own under the band, after this one: the rule as written keeps every other width.
     const condition =
       band.kind === "up" ? `(width >= ${band.px}px)` : `(width < ${band.px}px)`;
-    const longhands = offeredOf(winner);
+    const longhands = writtenFor(found.property, winner);
     const { indent, inner, apart } = found;
     // What it covers is its condition as written; a wider class of the element's stops it only from a layer Tailwind orders under its utilities.
     const covers: TuneCovers =

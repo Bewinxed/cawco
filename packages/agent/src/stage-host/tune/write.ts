@@ -50,7 +50,12 @@ import {
 } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { stepsOf } from "./scale";
-import { declaredIn, longhandsOf, movedBeside } from "./shorthand";
+import {
+  declaredIn,
+  isCustomProperty,
+  longhandsOf,
+  movedBeside,
+} from "./shorthand";
 import {
   baseOf,
   isThemeShadowClass,
@@ -213,7 +218,10 @@ function movesUnoffered(
   if (!inside) {
     return null;
   }
-  const offered = plan.sides.map((side) => longhandOf(plan.property, side));
+  // A variable is what a write at it is for (`--card-pad`), whole; else the sides' longhands.
+  const offered = isCustomProperty(inside.name)
+    ? [inside.name]
+    : plan.sides.map((side) => longhandOf(plan.property, side));
   const value = inside.text.replace(IMPORTANT_TAIL, "");
   const code = `${inside.name}: ${value.trim()}`;
   const from = plan.start - inside.start;

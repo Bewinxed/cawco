@@ -34,6 +34,7 @@ const BUNDLED: [name: string, home: string, through?: string][] = [
   ],
   ["@jridgewell/trace-mapping", "https://github.com/jridgewell/sourcemaps"],
   ["css-tree", "https://github.com/csstree/csstree"],
+  ["postcss", "https://github.com/postcss/postcss"],
   // The agent reaches tailwindcss only through @cawco/design-tokens, whose dependency it is.
   [
     "tailwindcss",

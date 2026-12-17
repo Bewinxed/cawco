@@ -26,7 +26,7 @@ export interface HostParts {
 }
 
 let svelteKept: Promise<SvelteParse | null> | undefined;
-let postcssKept: Promise<CssParse | null> | undefined;
+let postcssKept: Promise<CssParse> | undefined;
 const warmedCss = new Set<string>();
 
 /** The project's own Svelte compiler's `parse`; null where it has none. */
@@ -43,8 +43,8 @@ const svelteOf = (parts: HostParts): Promise<SvelteParse | null> => {
   return svelteKept;
 };
 
-/** The project's own PostCSS `parse`; null where it has none. */
-const postcssOf = (root: string): Promise<CssParse | null> => {
+/** The project's own PostCSS `parse`, else CawCo's. */
+const postcssOf = (root: string): Promise<CssParse> => {
   postcssKept ??= projectPostcss(root);
   return postcssKept;
 };
@@ -86,10 +86,7 @@ function looksLikeTailwind(entry: string): boolean {
 
 async function warmSheetNow(root: string, file: string): Promise<void> {
   try {
-    const parse = await postcssOf(root);
-    if (parse) {
-      warmCssSheet(parse, file);
-    }
+    warmCssSheet(await postcssOf(root), file);
     if (looksLikeTailwind(file)) {
       await tailwindAt(root, file);
     }
@@ -127,9 +124,7 @@ async function preloadNow(root: string, parts: HostParts): Promise<void> {
     ]);
     const entry = manifestTailwind(root);
     if (entry) {
-      if (parse) {
-        warmCssSheet(parse, entry);
-      }
+      warmCssSheet(parse, entry);
       await tailwindAt(root, entry);
     }
   } catch {

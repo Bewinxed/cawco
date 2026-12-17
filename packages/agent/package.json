@@ -63,6 +63,7 @@
     "image-size": "2.0.4",
     "pdfjs-dist": "6.5.438",
     "playwright-core": "^1.66.0",
+    "postcss": "8.5.35",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "turn-server": "0.8.0",
