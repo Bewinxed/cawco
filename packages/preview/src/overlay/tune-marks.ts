@@ -21,7 +21,7 @@
  *   with live curved-corner / proportional-spacing previews and one-click Reset.
  */
 
-import { isA, SizeWatch, styleOf } from "@cawco/core/realm";
+import { isA, MoveWatch, SizeWatch, sameBox, styleOf } from "@cawco/core/realm";
 import {
   GRIP_FIELD,
   manualStep,
@@ -1799,6 +1799,8 @@ export function tuneMarks(
   let laidOut: IntersectionObserver | null = null;
   /** The chosen element's box as that notice gave it, for the paint it starts. */
   let laidBox: { box: DOMRectReadOnly; el: Element } | null = null;
+  /** The box, in the top viewport, the edge was last drawn at for the element chosen or read; null when none stands. */
+  let shownAt: DOMRect | null = null;
   /** An element's box in the top viewport: the notice's where it just gave one, else read (layout clean by then). */
   const boxOf = (el: Element): DOMRect =>
     laidBox?.el === el ? inTop(el, DOMRect.fromRect(laidBox.box)) : rectOf(el);
@@ -2554,6 +2556,7 @@ export function tuneMarks(
       // Read for what is marked no more: what is marked now has its own paint due.
       return;
     }
+    shownAt = chosen?.rect ?? read?.rect ?? null;
     if (leaving) {
       letGoSelection(leaving, opacity);
       leaving = null;
@@ -2602,13 +2605,17 @@ export function tuneMarks(
   const paintDue = (): boolean =>
     laidOut !== null &&
     (marking?.el ?? reading?.el ?? hovered)?.isConnected === true;
-  /** The marks drawn anew in the next frame, to stand where the page has their element in it: while it scrolls, changes size with the window, or is dragged. */
+  /**
+   * The marks drawn anew in the next frame, to stand where the page has their
+   * element in it: while it scrolls, changes size with the window, or is
+   * dragged. A paint waiting on layout's notice is taken over: that notice
+   * comes after this frame is drawn.
+   */
   const follow = () => {
-    if (paintDue()) {
-      return;
-    }
     laidOut?.disconnect();
     laidOut = null;
+    cancelAnimationFrame(drawing);
+    drawing = 0;
     if (!frame) {
       frame = requestAnimationFrame(paint);
     }
@@ -2618,6 +2625,20 @@ export function tuneMarks(
       follow();
     } else if (!(frame || paintDue())) {
       paintLaidOut();
+    }
+  };
+  /** The marks read at `box`, the element's box as a frame laid it out (none: read), and drawn as the next frame begins. */
+  const drawAt = (target: Element, box: DOMRectReadOnly | null) => {
+    laidBox = box ? { el: target, box } : null;
+    try {
+      const read = readMarks();
+      cancelAnimationFrame(drawing);
+      drawing = requestAnimationFrame(() => {
+        drawing = 0;
+        draw(read);
+      });
+    } finally {
+      laidBox = null;
     }
   };
   /**
@@ -2649,18 +2670,7 @@ export function tuneMarks(
         return;
       }
       laidOut = null;
-      const entry = entries.at(-1);
-      laidBox = entry ? { el: target, box: entry.boundingClientRect } : null;
-      try {
-        const read = readMarks();
-        cancelAnimationFrame(drawing);
-        drawing = requestAnimationFrame(() => {
-          drawing = 0;
-          draw(read);
-        });
-      } finally {
-        laidBox = null;
-      }
+      drawAt(target, entries.at(-1)?.boundingClientRect ?? null);
     });
     laidOut = observer;
     observer.observe(target);
@@ -2903,10 +2913,48 @@ export function tuneMarks(
   };
   let observedEl: Element | null = null;
   // Each element watched by an observer of its own window's: a width's document's element by its frame's (core realm.ts).
+  // Its size changed: its box read as the notice comes, after this frame's layout and before its paint, and the marks drawn there, in the frame that resized it.
   const resizeObserver = new SizeWatch(() => {
-    if (marking || reading) {
-      repaint();
+    const target = observedEl;
+    if (!target) {
+      return;
     }
+    if (held) {
+      repaint();
+      return;
+    }
+    laidOut?.disconnect();
+    laidOut = null;
+    cancelAnimationFrame(frame);
+    frame = 0;
+    cancelAnimationFrame(drawing);
+    drawing = 0;
+    laidBox = { el: target, box: target.getBoundingClientRect() };
+    try {
+      draw(readMarks());
+    } finally {
+      laidBox = null;
+    }
+  });
+  // Its box moved with its size kept (a sibling above it grew, its list reordered, its root zoomed): the marks stand where the frame that moved it laid it out, from the box the notice brings.
+  const moveWatch = new MoveWatch((box) => {
+    const target = observedEl;
+    // The edge stands at that box already (a scroll's paint drew it there in the frame that moved it), or a frame's paint is asked, which reads the page as the next frame lays it out.
+    if (
+      !target ||
+      frame ||
+      (shownAt && sameBox(shownAt, inTop(target, DOMRect.fromRect(box))))
+    ) {
+      return;
+    }
+    if (held) {
+      follow();
+      return;
+    }
+    // Its box as this frame laid it out: a paint another notice asked for would wait for the next frame's.
+    laidOut?.disconnect();
+    laidOut = null;
+    drawAt(target, box);
   });
   const observeTarget = (el: Element | null) => {
     if (observedEl === el) {
@@ -2916,6 +2964,7 @@ export function tuneMarks(
       resizeObserver.unobserve(observedEl);
     }
     observedEl = el;
+    moveWatch.watch(el);
     if (el) {
       resizeObserver.observe(el);
     }
