@@ -266,7 +266,7 @@
 <div
   data-slot="rail"
   aria-label={label}
-  class={cn(looks.root(), className)}
+  class={cn("isolate", looks.root(), className)}
   data-axis={axis}
   onfocusout={() => {
     tip = -1;

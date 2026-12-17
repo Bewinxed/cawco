@@ -179,7 +179,7 @@
     aria-label="Template"
     data-slot="icon-cards"
     {disabled}
-    class={iconCardsVariants({ class: "gap-y-sections" })}
+    class={iconCardsVariants({ class: "isolate gap-y-sections" })}
     onValueChange={(next) => {
       selected = OFFERED_TEMPLATES.find((one) => one === next) ?? null;
     }}

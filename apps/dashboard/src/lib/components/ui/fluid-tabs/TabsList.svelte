@@ -569,6 +569,7 @@
 <div
   data-slot="ff-tabs-list"
   class={cn(
+    "isolate",
     tabsListVariants({
       size: tabs.size,
       variant: tabs.variant,

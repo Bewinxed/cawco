@@ -82,7 +82,7 @@
   data-slot="rail"
   aria-label={words.title}
   class={cn(
-    "group/rail flex flex-col",
+    "isolate group/rail flex flex-col",
     variant === "rail" &&
       cn(elevatedVariants({ look: "panel" }), "w-58 flex-none overflow-y-auto"),
     "px-items pt-0 pb-groups variant-list:pb-items"

@@ -85,7 +85,7 @@
     {#if fleet === "none"}
       <div
         data-slot="icon-cards"
-        class={iconCardsVariants({ class: "w-full" })}
+        class={iconCardsVariants({ class: "isolate w-full" })}
         {@attach highlight({
           rows: '[data-slot="icon-card"]',
           selected: '[data-slot="icon-card"][data-open]',

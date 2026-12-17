@@ -88,10 +88,10 @@
      glide popover's inset, `glide-row-r`. -->
 <div
   class={embedded
-    ? "relative grid grid-cols-1 gap-0"
+    ? "isolate relative grid grid-cols-1 gap-0"
     : elevatedVariants({
         look: "inset",
-        class: "grid grid-cols-1 gap-0 ",
+        class: "isolate grid grid-cols-1 gap-0 ",
       })}
   data-slot="perms"
   aria-label={spawnWords.permissionModes}

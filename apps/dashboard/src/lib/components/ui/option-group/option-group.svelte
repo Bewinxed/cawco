@@ -226,7 +226,11 @@
 <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: a radiogroup is a composite widget; its keys are the group's own (WAI-ARIA APG radio pattern). -->
 <!-- biome-ignore lint/a11y/noStaticElementInteractions: its role is radiogroup or group, set from `multiple`. -->
 <div
-  class={cn(optionGroupVariants({ layout, rows }), className)}
+  class={cn(
+    optionGroupVariants({ layout, rows }),
+    !multiple && "isolate",
+    className
+  )}
   aria-disabled={disabled || undefined}
   data-layout={layout ?? "chips"}
   data-slot="option-group"

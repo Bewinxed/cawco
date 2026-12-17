@@ -237,3 +237,6 @@ scripts/lint/fixtures/design/planted-svg-image.svelte:14:16 house/no-svg-image
 scripts/lint/fixtures/design/planted-svg-image.svelte:19:13 house/no-svg-image
 scripts/lint/fixtures/design/planted-svg-image.svelte:21:11 house/no-svg-image
 scripts/lint/fixtures/design/planted-svg-image.svelte:21:11 design/no-arbitrary-values
+scripts/lint/fixtures/design/planted-highlight.svelte:13:28 house/highlight-isolates
+scripts/lint/fixtures/design/planted-highlight.svelte:16:6 house/highlight-isolates
+scripts/lint/fixtures/design/planted-highlight.svelte:29:6 house/highlight-isolates

@@ -19,8 +19,8 @@
  *   selection fades where it was, so hover becomes selection with no frame
  *   of both and none of neither.
  *
- * All three layers are drawn under the rows (the container isolates, they
- * sit at z-index -1), measured from the rows' own rects and radii, and each
+ * All three layers are drawn under the rows (the container isolates in its
+ * own markup, they sit at z-index -1), measured from the rows' own rects and radii, and each
  * is one rounded box with its row's own corners, so a fill never has a seam
  * to show. It moves by `translate` and shows by its `opacity`: a glide
  * between rows of one size and a fade run on the compositor, however busy
@@ -755,14 +755,14 @@ export function highlight(options: HighlightOptions) {
       look,
       bases = false,
     } = options;
-    // The list isolates, so the layers at -1 stand under its rows and over
-    // nothing outside it. Unpositioned, it is the layers' containing block
-    // by the sheet's own default for `[data-highlight]` (design.css), which a
-    // list's own position outranks: read here as it mounted, its computed
-    // style restyled the page between the writes of the flush that mounted it.
+    // The list isolates in its own markup (`isolate`, held by the lint rule
+    // house/highlight-isolates), so the layers at -1 stand under its rows
+    // and over nothing outside it, from the server's paint on. Unpositioned,
+    // it is the layers' containing block by the sheet's own default for
+    // `[data-highlight]` (design.css), which a list's own position outranks:
+    // read here as it mounted, its computed style restyled the page between
+    // the writes of the flush that mounted it.
     container.dataset.highlight = look ?? "";
-    const ownIsolate = !container.classList.contains("isolate");
-    container.classList.add("isolate");
     const ghost = layerOf("highlight-ghost");
     const trail = layerOf("highlight-trail");
     const pill = layerOf("highlight-pill");
@@ -2247,9 +2247,6 @@ export function highlight(options: HighlightOptions) {
       }
       delete container.dataset.highlight;
       container.removeAttribute("data-ghost-shown");
-      if (ownIsolate) {
-        container.classList.remove("isolate");
-      }
     };
   };
 }

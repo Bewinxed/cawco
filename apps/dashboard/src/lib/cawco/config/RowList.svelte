@@ -25,7 +25,7 @@
      every SectionRow's lead, text, controls, and `below` note align by
      construction. -->
 <div
-  class="-mx-items"
+  class="isolate -mx-items"
   {@attach highlight({ rows: '[data-slot="row"], [data-slot="cover"]' })}
 >
   <ul

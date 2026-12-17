@@ -394,7 +394,7 @@
     >
   </h3>
   <div
-    class="grid grid-cols-(--links-cols) gap-x-items @min-phone/links:grid-cols-(--links-cols-wide) @min-phone/links:gap-x-groups"
+    class="isolate grid grid-cols-(--links-cols) gap-x-items @min-phone/links:grid-cols-(--links-cols-wide) @min-phone/links:gap-x-groups"
     data-slot="link-groups"
     style:--links-cols={COLS}
     style:--links-cols-wide={COLS_WIDE}

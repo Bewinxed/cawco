@@ -242,7 +242,7 @@
 </script>
 
 <div
-  class={slots.container()}
+  class={[slots.container(), ghostRows && "isolate"]}
   data-slot="table-container"
   {@attach ghostRows ? highlight({ rows: ghostRows }) : undefined}
 >

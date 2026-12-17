@@ -50,7 +50,7 @@
       data-slot="tile"
       data-open={task.id === open || undefined}
     >
-      <div {@attach highlight({ rows: '[data-slot="head"]' })}>
+      <div class="isolate" {@attach highlight({ rows: '[data-slot="head"]' })}>
         <a
           data-slot="head"
           class="press-tint focus-inset grid min-h-control-sm grid-cols-(--head-cols) items-center gap-items rounded-sm px-items text-inherit no-underline"

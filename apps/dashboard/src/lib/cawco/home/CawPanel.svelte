@@ -219,6 +219,7 @@
 >
   {#if needsShown && needs.length > 0}
     <section
+      class="isolate"
       data-slot="section"
       aria-labelledby="caw-needs"
       data-flip="box"

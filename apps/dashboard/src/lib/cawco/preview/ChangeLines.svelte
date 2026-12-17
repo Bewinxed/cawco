@@ -132,7 +132,7 @@
     <span aria-hidden="true" class="w-row-compact flex-none"></span>
   {/if}
   <div
-    class="flex min-w-0 flex-1 flex-col gap-inside"
+    class="isolate flex min-w-0 flex-1 flex-col gap-inside"
     {@attach highlight({ rows: "li > button" })}
   >
     {#if unanswered}

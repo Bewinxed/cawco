@@ -101,7 +101,7 @@
     <div
       aria-label={label}
       aria-multiselectable={picked ? true : undefined}
-      class="flex flex-col"
+      class="isolate flex flex-col"
       role="listbox"
       {@attach highlight({
         rows: '[data-slot="item"]',
