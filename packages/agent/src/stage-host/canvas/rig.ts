@@ -19,7 +19,6 @@
  */
 
 import { readWithin } from "@cawco/core/bounded";
-import { styleOf } from "@cawco/core/realm";
 import {
   type AnimationRead,
   argDirectionsOf,
@@ -36,6 +35,7 @@ import {
   type Story,
   type SweepStep,
   screenHeight,
+  viewDrawnKey,
 } from "@cawco/core/stage";
 import { queriesIn, userEventIn } from "@cawco/core/stage-play";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
@@ -60,7 +60,6 @@ import {
   valuesOf,
 } from "./measure";
 import {
-  type BodyWidth,
   type Column,
   FORCED,
   frameTick,
@@ -74,9 +73,11 @@ import {
   type Section,
   statesOwn,
   untilSettled,
-  type WidthSlot,
 } from "./page";
 import { allClass, type PseudoState } from "./pseudo";
+
+/** Where the rig reads a story: at a width in px, always. */
+type RigColumn = Column & { width: number };
 
 /** The pseudo-class whose rules decide whether an interaction is reached. */
 const DECIDES: Record<Exclude<Interaction, "rest">, PseudoState[]> = {
@@ -155,12 +156,10 @@ export function readerOf(page: Page): Reader {
    * A body stood in the rig's width's document (runtime.ts: a viewport the
    * page holds where nobody sees it), at the width `width` it is read at:
    * the document's viewport sized to that width and its screen first, so
-   * the story lays out against it as against the app's window. A story of
-   * no width of its own is read in a desk's.
+   * the story lays out against it as against the app's window.
    */
-  function stand(body: HTMLElement, width: BodyWidth): void {
-    const across = typeof width === "number" ? width : FORMS.desk;
-    page.sizeFrame(across, screenHeight(across));
+  function stand(body: HTMLElement, width: number): void {
+    page.sizeFrame(width, screenHeight(width));
     page.frame?.holder.append(body);
   }
 
@@ -195,53 +194,14 @@ export function readerOf(page: Page): Reader {
     return found;
   }
 
-  const formWords = (story: Story, slot: WidthSlot): string => {
-    const width = page.widthOf(story, slot);
-    if (width === null) {
+  /** The form a story is read in: the width the read names, else its own; `fit` for neither. */
+  const formWords = (story: Story): string => {
+    const width = view.widths?.[0] ?? story.form?.width;
+    if (width === undefined) {
       return "fit";
-    }
-    if (width === "window") {
-      return "window";
     }
     const preset = Object.entries(FORMS).find(([, one]) => one === width)?.[0];
     return `${preset ?? "width"} ${width}`;
-  };
-
-  /**
-   * A body that drew at its floor (its `min-inline-size`) with no width of
-   * its own: the story gave it none, and its content measures nothing (a
-   * size container), so it shrank to the floor and reads as a sliver. Said
-   * as its failure, in words; no width is put in its place. Null when it
-   * stands at a width of its own or past the floor.
-   */
-  function atFloor(
-    story: Story,
-    slot: WidthSlot,
-    body: HTMLElement
-  ): PageError | null {
-    if (page.widthOf(story, slot) !== null) {
-      return null;
-    }
-    const width = body.offsetWidth;
-    const floor = Number.parseFloat(styleOf(body).minInlineSize) || 0;
-    return floor > 0 && width <= floor + 0.5
-      ? {
-          message: `drawn ${Math.round(width)}px wide: the story has no width of its own; give it a viewport or a width`,
-          file: null,
-          line: null,
-          column: null,
-        }
-      : null;
-  }
-
-  /** How wide `body` is laid out for `story` at `slot`: the width it names, else as its content or the window lays it. */
-  const laidAcross = (
-    story: Story,
-    slot: WidthSlot,
-    body: HTMLElement
-  ): number => {
-    const width = page.widthOf(story, slot);
-    return typeof width === "number" ? width : body.offsetWidth;
   };
 
   /**
@@ -253,7 +213,7 @@ export function readerOf(page: Page): Reader {
   function frameOf(
     story: Story,
     body: HTMLElement,
-    column: Column,
+    column: RigColumn,
     error: PageError | undefined,
     box: FrameRender["box"]
   ): FrameRender {
@@ -271,8 +231,7 @@ export function readerOf(page: Page): Reader {
       };
       drawnAs = "failed";
     } else if (drew(body)) {
-      said = atFloor(story, column.width, body) ?? undefined;
-      drawnAs = said ? "failed" : "drawn";
+      drawnAs = "drawn";
     }
     // Read at rest only: a forced state's frame is its rest's, the state put on.
     const look =
@@ -283,10 +242,10 @@ export function readerOf(page: Page): Reader {
     return {
       story: story.name,
       label: story.label,
-      form: formWords(story, column.width),
+      form: formWords(story),
       interaction: column.interaction,
       scheme: page.schemeOf(column),
-      width: laidAcross(story, column.width, body),
+      width: column.width,
       state: drawnAs,
       box,
       text: firstWords(body),
@@ -493,7 +452,7 @@ export function readerOf(page: Page): Reader {
       const body = document.createElement("div");
       body.className = "cawco-frame-body";
       const story = section.mod?.SHEET.stories.find((one) => one.name === to);
-      const width = story ? page.widthOf(story, "own") : null;
+      const width = widthRead(story);
       page.sizeBody(body, width, page.fills(section, to));
       stand(body, width);
       let mounted: Mounted | undefined;
@@ -520,15 +479,20 @@ export function readerOf(page: Page): Reader {
   };
 
   /**
-   * The column `story` is read in: the view's scheme, at the width it is
-   * judged at: its own where it names one (`parameters.viewport`), so a
-   * phone story's frames read at 390 whatever width the view picked; else
-   * the view's width picked, else its own.
+   * The width `story` is read at, by the rule its picture is drawn by
+   * (stage.ts `slotOf`), so the two agree: the width the read names, over
+   * the story's own (`parameters.viewport`) as the drawing takes it; else
+   * its own, else the desk's. Only a read names a width here: the width a
+   * person picks is their own page's, which reads nothing.
    */
-  const rigColumn = (story: Story): Column => ({
+  const widthRead = (story: Story | undefined): number =>
+    view.widths?.[0] ?? story?.form?.width ?? FORMS.desk;
+
+  /** The column `story` is read in: the view's scheme, at {@link widthRead}. */
+  const rigColumn = (story: Story): RigColumn => ({
     interaction: "rest",
     scheme: view.scheme === "both" ? "light" : view.scheme,
-    width: story.form ? "own" : (view.widths?.[0] ?? "own"),
+    width: widthRead(story),
   });
 
   /** A story mounted in the rig, in a body of its own dressed as the drawing would be: in a direction, with its args over the story's. */
@@ -545,7 +509,7 @@ export function readerOf(page: Page): Reader {
       story,
       page.fills(section, story.name)
     );
-    stand(body, page.widthOf(story, rigColumn(story).width));
+    stand(body, rigColumn(story).width);
     const into: { error?: PageError } = {};
     const mounted = page.mountInto(
       body,
@@ -856,6 +820,14 @@ export function readerOf(page: Page): Reader {
     const posted: PostedReport = {
       ...report,
       directions: directionsDrawnKey(page.spec.directions),
+      view: viewDrawnKey({
+        width: view.widths?.[0],
+        scheme: page.schemeOf({
+          interaction: "rest",
+          scheme: view.scheme === "both" ? "light" : view.scheme,
+          width: "own",
+        }),
+      }),
       readFrom: Object.fromEntries(
         report.sections.map((one) => [one.file, readFrom.get(one.file) ?? 0])
       ),

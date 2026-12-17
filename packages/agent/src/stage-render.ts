@@ -58,6 +58,7 @@ import {
   RENDER_STATE_PARAM,
   REPORT_DIRECTIONS_PARAM,
   REPORT_PATH,
+  REPORT_VIEW_PARAM,
   type RenderAsk,
   type RenderReport,
   readerOwed,
@@ -66,6 +67,7 @@ import {
   type StageRendered,
   screenHeight,
   sectionPlansOf,
+  viewAskedKey,
 } from "@cawco/core/stage";
 import type { MeasureRead } from "@cawco/core/stage-measure";
 import { ReportAnswerSchema } from "@cawco/core/stored-shapes";
@@ -664,7 +666,9 @@ async function keptReader(
 async function stageReport(
   origin: string,
   files: readonly string[],
-  directions: RenderAsk["directions"]
+  directions: RenderAsk["directions"],
+  /** The width and scheme its frames are drawn at (core `viewDrawnKey`); "" for a read that names neither. */
+  view = ""
 ): Promise<RenderReport> {
   const query = new URLSearchParams(
     files.map((file): [string, string] => ["file", file])
@@ -672,6 +676,9 @@ async function stageReport(
   const drawnIn = directionsDrawnKey(directions);
   if (drawnIn) {
     query.set(REPORT_DIRECTIONS_PARAM, drawnIn);
+  }
+  if (view) {
+    query.set(REPORT_VIEW_PARAM, view);
   }
   const answer = await fetch(`${origin}${REPORT_PATH}?${query}`);
   if (!answer.ok) {
@@ -920,7 +927,12 @@ async function drawAsked(
         first: firsts?.[file] ?? null,
       }));
     // The stage's report: every section as its last draw left it, the ones this read drew and the ones it did not.
-    const report = await stageReport(pages.origin, ask.files, ask.directions);
+    const report = await stageReport(
+      pages.origin,
+      ask.files,
+      ask.directions,
+      viewAskedKey(ask)
+    );
     if (ask.measure) {
       const browser = context.browser();
       if (!browser) {

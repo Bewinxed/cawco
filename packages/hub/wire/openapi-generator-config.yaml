@@ -206,6 +206,7 @@ typeOverrides:
     RuleMatchKind: OpenEnums.RuleMatchKind
     RuleTiming: OpenEnums.RuleTiming
     RuleWatch: OpenEnums.RuleWatch
+    Scheme: OpenEnums.Scheme
     SendBackBy: OpenEnums.SendBackBy
     SendMode: OpenEnums.SendMode
     SendState: OpenEnums.SendState

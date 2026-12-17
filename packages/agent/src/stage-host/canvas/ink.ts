@@ -238,7 +238,7 @@ function ownBox(body: HTMLElement, crop?: StoryCrop | null): DrawnBox {
   };
 }
 
-/** Box `box` of drawing `body` grown to hold each of `layers` whole, on whichever side it reaches past, from the body's start. */
+/** Box `box` of drawing `body` grown at its foot and its end to hold each of `layers`, the sides its frame grows by (layers.ts `holdLayers`), so a reading with no frame says the box its picture is. */
 function grownBox(
   body: HTMLElement,
   box: DrawnBox,
@@ -263,21 +263,18 @@ function grownBox(
     windowOf(body)
   );
   const own = (page: number) => Math.ceil(page / scale);
-  const up = own(reach.top);
-  const back = own(reach.left);
   return {
-    x: box.x - back,
-    y: box.y - up,
-    w: box.w + back + own(reach.right),
-    h: box.h + up + own(reach.bottom),
+    ...box,
+    w: box.w + own(reach.right),
+    h: box.h + own(reach.bottom),
   };
 }
 
 /**
  * The box drawing `body` stands at for every reading of it: its own box
  * ({@link ownBox}) grown to hold each floating layer in `layers` (layers.ts
- * `layersOf`, what its story opened outside it) whole, on whichever side it
- * reaches past, from the body's start.
+ * `layersOf`, what its story opened outside it) below it and past its end,
+ * from the body's start.
  */
 export const drawnBox = (
   body: HTMLElement,

@@ -75,6 +75,7 @@ import {
   type DesignLink,
   type DesignMap,
   type DesignQuery,
+  FORMS,
   type Found,
   GENERATION_PARAM,
   HEALTH_PATH,
@@ -90,6 +91,7 @@ import {
   RENDERED_PATH,
   REPORT_DIRECTIONS_PARAM,
   REPORT_PATH,
+  REPORT_VIEW_PARAM,
   type RenderReport,
   type ReportAnswer,
   SECTION_BROKEN,
@@ -1597,20 +1599,22 @@ const reports = new Map<
 >();
 
 /**
- * A kept report's place: its states file and the set of arg directions its
- * page drew every story in (core `directionsDrawnKey`, "" for none), so a
- * page that draws a file as written and one that draws it in a design's
- * directions each keep their own.
+ * A kept report's place: its states file, the set of arg directions its
+ * page drew every story in (core `directionsDrawnKey`, "" for none) and the
+ * width and scheme it drew them at (core `viewDrawnKey`, "" for a read that
+ * names neither), so a page that draws a file as written, one that draws it
+ * in a design's directions and one that draws it at a width asked each keep
+ * their own.
  */
-const reportKey = (file: string, directions: string): string =>
-  `${file}\n${directions}`;
+const reportKey = (file: string, directions: string, view: string): string =>
+  `${file}\n${directions}\n${view}`;
 
 /** The file a kept report's place names ({@link reportKey}). */
 const reportedFile = (key: string): string => key.split("\n")[0] ?? key;
 
 /** States file `file`'s report as drawn as written, else in any directions: what the design map reads of it. */
 const reportOfFile = (file: string) =>
-  reports.get(reportKey(file, "")) ??
+  reports.get(reportKey(file, "", "")) ??
   [...reports.entries()].find(([key]) => reportedFile(key) === file)?.[1];
 
 /**
@@ -1666,7 +1670,12 @@ async function keepReport(body: unknown): Promise<void> {
       drawingSaid.set(drawn.file, performance.now());
       continue;
     }
-    reports.set(reportKey(drawn.file, report.directions ?? ""), {
+    const place = reportKey(
+      drawn.file,
+      report.directions ?? "",
+      report.view ?? ""
+    );
+    reports.set(place, {
       at: report.at,
       by: report.by,
       errors: report.page.errors.map(sourced),
@@ -1780,7 +1789,9 @@ function sheetFindings(
 async function reportOf(
   files: string[],
   /** The set of arg directions its frames are drawn in (core `directionsDrawnKey`), "" for none. */
-  directions = ""
+  directions = "",
+  /** The width and scheme its frames are drawn at (core `viewDrawnKey`), "" for a read that names neither. */
+  view = ""
 ): Promise<RenderReport> {
   const sections: SectionRender[] = [];
   const unnamed: string[] = [];
@@ -1817,7 +1828,7 @@ async function reportOf(
     codeNamed.push(...said.codeNamed);
     Object.assign(froms, said.froms);
     const hash = await contentHash(file);
-    const kept = reports.get(reportKey(file, directions));
+    const kept = reports.get(reportKey(file, directions, view));
     if (kept && (!newest || kept.at > newest.at)) {
       newest = kept;
     }
@@ -1849,7 +1860,7 @@ async function reportOf(
                 : "fit",
               interaction: "rest" as const,
               scheme: "light" as const,
-              width: one.form?.width ?? 0,
+              width: one.form?.width ?? FORMS.desk,
               ...failed,
               box: { x: 0, y: 0, w: 0, h: 0 },
               text: "",
@@ -4405,7 +4416,8 @@ async function serveStage(
   if (path === REPORT_PATH) {
     await reportOf(
       files,
-      url.searchParams.get(REPORT_DIRECTIONS_PARAM) ?? ""
+      url.searchParams.get(REPORT_DIRECTIONS_PARAM) ?? "",
+      url.searchParams.get(REPORT_VIEW_PARAM) ?? ""
     ).then(
       (report) =>
         json(res, 200, {

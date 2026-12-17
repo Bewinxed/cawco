@@ -836,6 +836,8 @@ export interface PostedReport extends PageReport {
   /** Each story of a posted section whose drawing threw. */
   threw: StoryThrew[];
   unloaded: SectionUnloaded[];
+  /** The width and scheme the page drew every story at ({@link viewDrawnKey}); "" for a read that names neither: the stage keeps a report for each. */
+  view?: string;
 }
 
 /** A section as its page drew it: the stage stamps its content hash as it keeps it ({@link SectionRender} `hash`), and when it was drawn as it answers it (`drawn`). */
@@ -1020,6 +1022,29 @@ export const directionsDrawnKey = (
 
 /** The canvas's report query naming the set of arg directions its frames are drawn in ({@link directionsDrawnKey}). */
 export const REPORT_DIRECTIONS_PARAM = "directions";
+
+/**
+ * What names the width and scheme a stage's page draws every story at:
+ * "" for a read that names neither, each story at its own width, else the
+ * desk's ({@link FORMS}), in light. The stage keeps a report for each, so a
+ * read that names a width never stands over one that names none.
+ */
+export const viewDrawnKey = ({
+  scheme = "light",
+  width,
+}: {
+  scheme?: Scheme;
+  width?: number;
+}): string =>
+  width === undefined && scheme === "light" ? "" : `${width ?? ""}/${scheme}`;
+
+/** {@link viewDrawnKey} of the report `ask` is answered with: its state's; "" where it measures, which reads nothing for a report. */
+export const viewAskedKey = (
+  ask: Pick<RenderAsk, "measure" | "state">
+): string => (ask.measure || !ask.state ? "" : viewDrawnKey(ask.state));
+
+/** The canvas's report query naming the width and scheme its frames are drawn at ({@link viewDrawnKey}). */
+export const REPORT_VIEW_PARAM = "view";
 
 /**
  * The key a direction is told apart by ({@link CanvasDirection}): its

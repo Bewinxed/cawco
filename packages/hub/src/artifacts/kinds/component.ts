@@ -25,8 +25,10 @@ import {
   type StageState,
   type StageUnreached,
   type StoryOp,
+  screenHeight,
   statesEntryOf,
   storyRefOf,
+  viewAskedKey,
 } from "@cawco/core/stage";
 import type { ComparedStill } from "@cawco/core/stage-graph";
 import type { MeasureRead } from "@cawco/core/stage-measure";
@@ -186,12 +188,14 @@ const directionsAsked = (spec: CanvasSpec | undefined) => {
 /** The narrowest width a drawn frame stands at that is a screen's, not a component's, px: a desk's (core `GRAPH_WIDTHS`' tablet and up are a screen's own widths; under them a part of one). Ours. */
 const SCREEN_WIDTH_FROM = 1024;
 
-/** The first story of `report` drawn as a whole screen (a frame at {@link SCREEN_WIDTH_FROM} or wider), as `Story at 1440px`; null where none is. */
+/** The first story of `report` drawn as a whole screen (a frame at {@link SCREEN_WIDTH_FROM} or wider, and, where its story names no width, so stands stretched to the desk's, as tall as a desk's screen), as `Story at 1440px`; null where none is. */
 const screensDrawn = (report: RenderReport): string | null => {
   for (const section of report.sections) {
     const wide = section.frames.find(
       (frame) =>
-        frame.interaction === "rest" && frame.box.w >= SCREEN_WIDTH_FROM
+        frame.interaction === "rest" &&
+        frame.box.w >= SCREEN_WIDTH_FROM &&
+        (frame.form !== "fit" || frame.box.h >= screenHeight(frame.width))
     );
     if (wide) {
       return `${wide.story} at ${Math.round(wide.box.w)}px`;
@@ -333,7 +337,9 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
    * report), kept in the canvas's doc (`meta.drawnShapes`, core
    * `CanvasShapes.drawn`) for a decision page's Preview of it: its
    * skeleton stands at that shape before any embed of it has said its own.
-   * A story the report has no drawn rest frame of keeps the size it had.
+   * A story the report has no drawn rest frame of keeps the size it had, and
+   * so does one that names no width and fills the one it was read at: that
+   * width is the read's, not its own.
    */
   const drawnWritten = (row: ArtifactRow, report: RenderReport) => {
     const doc = docs.doc(row.id);
@@ -344,7 +350,8 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
         frame.interaction === "rest" &&
         frame.state === "drawn" &&
         frame.box.w > 0 &&
-        frame.box.h > 0
+        frame.box.h > 0 &&
+        !(frame.form === "fit" && frame.box.w >= frame.width)
       ) {
         now[frame.story] = { w: frame.box.w, h: frame.box.h };
       }
@@ -361,14 +368,23 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
    * beside the canvas's doc (db artifact-draws.ts), so a stage that slept,
    * restarted or was made again never reads as nothing drawn. Only a new
    * draw changes it; a Send, the person's or the hub's, never touches it.
-   * Every report the hub takes from a stage comes through here.
+   * Every report the hub takes from a stage comes through here. One drawn
+   * at a width or scheme a read named (`view`, core `viewAskedKey`) answers
+   * that read alone and is not kept: the kept draw is the one a read that
+   * names neither answers from.
    */
-  const drawnHeld = (row: ArtifactRow, from: RenderReport): RenderReport => {
+  const drawnHeld = (
+    row: ArtifactRow,
+    from: RenderReport,
+    view = ""
+  ): RenderReport => {
     const { kept, report } = drawsHeld(from, (file) =>
       db.draws.drawOf(row.id, file)
     );
-    db.draws.keep(row.id, kept);
-    drawnWritten(row, report);
+    if (view === "") {
+      db.draws.keep(row.id, kept);
+      drawnWritten(row, report);
+    }
     // The person's graph loads the stories its agent named and their moves alone (core `namedKept`).
     return namedReport(report, sheetOf(row)?.spec.named);
   };
@@ -1583,7 +1599,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
           return rendered;
         }
         ({ png, undrawn, plansUnread, layout, measured } = rendered);
-        report = drawnHeld(row, rendered.report);
+        report = drawnHeld(row, rendered.report, viewAskedKey(ask));
         if (layout) {
           const frameKey = `${row.id}|${JSON.stringify(ask.state ?? null)}`;
           layoutBefore =
@@ -1640,7 +1656,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
             ),
             moves: movesSaid(report),
             stories: sheets.flatMap((one) => storiesSaid(one.sheet, report)),
-            ...(ask.state ? { frame: stateSaid(report, ask.state) } : {}),
+            ...(ask.state ? { frame: stateSaid(report, ask.state, spec) } : {}),
           }
         : {}),
       ...(opened ? { weight: opened.weight } : {}),

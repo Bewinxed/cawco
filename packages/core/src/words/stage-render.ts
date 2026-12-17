@@ -79,6 +79,21 @@ export const stageRenderWords = {
    */
   stateUndrawn: (state: string, at: SweepAt | null) =>
     `State ${state}'s section did not finish drawing${at ? `: its page went quiet while it was still ${stageRenderWords.step(at)} in ${at.file}` : ": its page went quiet before it began it"}. Read the design graph without render to see its stage's errors, or split its states file in two (each a section of the design graph, with its own moves), then read the state again.`,
+  /** A state read of a story no browser has drawn. */
+  storyUndrawn: (story: string) =>
+    `No frame of ${story} is drawn: read with render: true to draw it now.`,
+  /** A state read of an interaction its story's CSS has no rule for, where the story is drawn as asked: those it has. */
+  interactionUnreached: (
+    story: string,
+    asked: string,
+    reached: readonly string[]
+  ) => `${story} has no ${asked} frame: its CSS reaches ${reached.join(", ")}.`,
+  /** Where a frame is drawn, as an answer names it: its width and scheme, and its direction where the design has any. */
+  drawnAt: (width: number, scheme: string, direction: string | null) =>
+    `${width}px ${scheme}${direction === null ? "" : ` in ${direction}`}`,
+  /** A state read that names a width, scheme or direction the last draw does not hold: each the story is drawn at ({@link stageRenderWords.drawnAt}), and the read that draws the one asked. */
+  placeUndrawn: (story: string, drawn: readonly string[]) =>
+    `This read answers from the last draw, which has ${story} at ${drawn.join(", ")}. Send the same state with render: true to draw it as asked.`,
   /** A posed state whose fonts or animations were still going as its page went quiet (agent frame-picture.ts `poseState`). */
   unsettled: (state: string) =>
     `State ${state} did not settle: its fonts or animations are still going.`,

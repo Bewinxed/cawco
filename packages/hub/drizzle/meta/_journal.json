@@ -3662,6 +3662,13 @@
       "when": 1797433251087,
       "tag": "0530_session_commits_from_git",
       "breakpoints": true
+    },
+    {
+      "idx": 531,
+      "version": "6",
+      "when": 1797494876055,
+      "tag": "0531_draws_read_again",
+      "breakpoints": true
     }
   ]
 }
