@@ -34,7 +34,14 @@ export type Binding =
   | { kind: "function"; node: Node }
   | { imported: string; kind: "import"; source: string }
   /** A component's prop, passed at its use site, else its default. `component` is the component's function (JSX); null for a Svelte file's own props. */
-  | { component: Node | null; fallback: Node | null; key: string; kind: "prop" }
+  | {
+      component: Node | null;
+      fallback: Node | null;
+      key: string;
+      kind: "prop";
+      /** The component writes it itself (`open = !open`, `bind:open`): what it was passed says nothing of it later. */
+      written?: true;
+    }
   /** A component's props as an object (`props`, a rest `...rest`), less the keys taken out before it. */
   | { component: Node | null; excluded: string[]; kind: "props" }
   /** A key path into another value (`const { root } = recipe()`). */
@@ -202,20 +209,28 @@ export const frameId = (frame: Map<string, Binding> | undefined): number => {
 
 interface Writes {
   assigned: Map<string, Node[]>;
+  /** Names the template binds (`bind:value={x}`): what is bound to them writes them. */
+  bound: Set<string>;
   other: Set<string>;
 }
 
 const moduleFrames = new WeakMap<Code, Map<string, Binding>>();
 
-/** Every value assigned to each name anywhere in the file (`x = …`), and the names written other ways (`x += …`). */
+/** The name a template's `bind:` binds; null for any other node, or a path. */
+const boundBy = (node: Node): string | null =>
+  node.type === "BindDirective" ? nameOf(nodeAt(node, "expression")) : null;
+
+/** Every value assigned to each name anywhere in the file (`x = …`), the names the template binds, and those written other ways (`x += …`). */
 function writesIn(code: Code): Writes {
   const assigned = new Map<string, Node[]>();
+  const bound = new Set<string>();
   const other = new Set<string>();
   for (const root of [
     ...code.programs,
     ...(code.fragment ? [code.fragment] : []),
   ]) {
     for (const node of everyNode(root)) {
+      bound.add(boundBy(node) ?? "");
       const left = nodeAt(node, "left");
       const name =
         node.type === "AssignmentExpression" && left?.type === "Identifier"
@@ -229,7 +244,7 @@ function writesIn(code: Code): Writes {
       }
     }
   }
-  return { assigned, other };
+  return { assigned, bound, other };
 }
 
 /** The bindings declared at the top of a file's scripts, kept per parse. */
@@ -290,7 +305,11 @@ function declareImports(
 }
 
 /** A name a props pattern declares (`$props()`, a component's first parameter): one prop, or the rest of them. */
-const propBinding = (one: Named, component: Node | null): Binding =>
+const propBinding = (
+  one: Named,
+  component: Node | null,
+  writes: Writes | null = null
+): Binding =>
   one.rest
     ? { kind: "props", excluded: one.rest, component }
     : {
@@ -298,6 +317,11 @@ const propBinding = (one: Named, component: Node | null): Binding =>
         key: one.keys[0] ?? one.name,
         fallback: one.fallback,
         component,
+        ...(writes?.assigned.has(one.name) ||
+        writes?.bound.has(one.name) ||
+        writes?.other.has(one.name)
+          ? { written: true }
+          : {}),
       };
 
 /** A name a destructuring declares: a key path into its initialiser. */
@@ -345,7 +369,7 @@ function declareVariables(
     for (const one of namesIn(id)) {
       frame.set(
         one.name,
-        props ? propBinding(one, null) : pickBinding(one, init)
+        props ? propBinding(one, null, writes) : pickBinding(one, init)
       );
     }
   }

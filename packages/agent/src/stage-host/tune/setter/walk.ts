@@ -3,7 +3,7 @@
  * place, every string literal, template part and class-object key the
  * element's class can come from, each with its span.
  *
- * It never works out which branch or variant applied. It keeps two facts
+ * It never works out which branch or variant gave a literal. It keeps two facts
  * per literal, for each route it was reached by:
  * - the choices on the way (a conditional's branch, a variant group's
  *   option, a list's element, a snippet's render site): two literals whose
@@ -78,9 +78,15 @@ import {
 /* --- What a reach holds ---------------------------------------------------- */
 
 /** A branch taken at one choice point: the point's id and the branch. */
-interface Choice {
+export interface Choice {
   branch: string;
   id: string;
+  /** How many branches the point has, where the walk lists them all. */
+  of?: number;
+  /** Whether it is the branch the point takes, where its test is a constant at this use ({@link Walk.taken}); absent where it isn't. */
+  taken?: boolean;
+  /** What a conditional tests, where that is one name: two on one name take the same branch. */
+  test?: string;
 }
 
 /** One way the walk reached a literal. */
@@ -158,15 +164,23 @@ export interface Replacing {
 }
 
 /** A component prop the walk read at a use site: where a class added at that use site goes in. */
-interface Passage {
+export interface Passage {
   /** Its attribute on the use-site tag; null where the tag passes it by a spread or not at all. */
   attribute: { end: number; start: number } | null;
+  /** The use site binds it (`bind:open`), so the component or the page may change it. */
+  bound: boolean;
   /** Its value is what reaches the element's class: false for a prop whose value is an object the element's tag spreads (`{...triggerData}`), of which a key may. */
   carriesClass: boolean;
+  /** The choices on the way from the element's class to the prop: the class it gives reaches the element where each takes its branch. */
+  choices: Choice[];
+  /** The component the use site calls, as its tag names it. */
+  component: string;
   file: string;
   key: string;
   /** The merging calls between the prop's value and the element (as a route names them). */
   merges: string[];
+  /** It passes an `a && b` on the way ({@link Route}). */
+  optional: boolean;
   /** The spread on the use-site tag that can give the prop in place of one written there ({@link Replacing}); null for none. */
   replaced: Replacing | null;
   /** Where the use-site tag starts in its file. */
@@ -308,6 +322,12 @@ const LISTY = new Set([
   "StringLiteral",
 ]);
 const STRINGS = new Set(["Literal", "StringLiteral"]);
+const CONSTANTS = new Set([
+  "Literal",
+  "StringLiteral",
+  "NumericLiteral",
+  "BooleanLiteral",
+]);
 const NOTHING = new Set([
   "UnaryExpression",
   "UpdateExpression",
@@ -1009,15 +1029,109 @@ class Walk {
   ): Walked<void> {
     return Effect.gen({ self: this }, function* () {
       const id = this.choiceId(node, ctx);
+      const test =
+        node.type === "ConditionalExpression" ? nodeAt(node, "test") : null;
+      const taken = test ? yield* this.taken(test, ctx) : null;
+      const named = test ? this.testName(test, ctx) : null;
       for (const [at, branch] of branches.entries()) {
         if (branch) {
-          yield* each(branch, {
-            ...ctx,
-            choices: [...ctx.choices, { id, branch: String(at) }],
-          });
+          const choice: Choice = {
+            id,
+            branch: String(at),
+            of: branches.length,
+            ...(taken === null ? {} : { taken: taken === (at === 0) }),
+            ...(named ? { test: named } : {}),
+          };
+          yield* each(branch, { ...ctx, choices: [...ctx.choices, choice] });
         }
       }
     });
+  }
+
+  /** What a conditional tests, where that is one name bound in the file: the name's own key, in this call. */
+  testName(test: Node, ctx: Ctx): string | null {
+    const name = test.type === "Identifier" ? nameOf(test) : null;
+    const found = name ? lookup(ctx.scope, name) : null;
+    return found
+      ? `${ctx.instance}|${found.scope.code.file}:${name}:${frameId(found.scope.frames.at(-1))}`
+      : null;
+  }
+
+  /**
+   * Whether a conditional's test holds, where it is a constant for this
+   * element: a literal, or a prop the component never writes that its use
+   * site passes a literal for, or leaves at a literal default (`area`, true
+   * unless `area={false}`), or the opposite of one. Null for any other: it
+   * may change while the page runs.
+   */
+  taken(test: Node, ctx: Ctx): Walked<boolean | null> {
+    const inner = WRAPPERS.has(test.type) ? nodeAt(test, "expression") : null;
+    if (inner) {
+      return this.taken(inner, ctx);
+    }
+    const argument =
+      test.type === "UnaryExpression" && test.operator === "!"
+        ? nodeAt(test, "argument")
+        : null;
+    if (argument) {
+      return this.taken(argument, ctx).pipe(
+        Effect.map((held) => (held === null ? null : !held))
+      );
+    }
+    if (CONSTANTS.has(test.type) && "value" in test) {
+      return Effect.succeed(Boolean(test.value));
+    }
+    return test.type === "Identifier"
+      ? this.propHolds(test, ctx)
+      : Effect.succeed(null);
+  }
+
+  /** Whether the prop a name is holds at this use ({@link taken}); null for any other name, and for a prop whose value the walk can't list. */
+  propHolds(test: Node, ctx: Ctx): Walked<boolean | null> {
+    const binding = lookup(ctx.scope, nameOf(test) ?? "")?.binding;
+    if (binding?.kind !== "prop" || binding.written) {
+      return Effect.succeed(null);
+    }
+    return Effect.gen({ self: this }, function* () {
+      // Asked aloud, so what the walk can't follow is heard, then forgotten: the test gives the element no class.
+      const opened = this.opens.length;
+      const passed = this.passages.length;
+      const [value, ...more] = yield* this.valuesOf(test, ctx);
+      const unsure =
+        this.opens.length > opened ||
+        this.passages.slice(passed).some((one) => one.bound);
+      this.opens.length = opened;
+      this.passages.length = passed;
+      if (unsure || more.length > 0) {
+        return null;
+      }
+      // A prop no use site passes and no default stands for is undefined.
+      return value ? yield* this.holds(value) : false;
+    });
+  }
+
+  /** Whether a constant a use site passes holds ({@link taken}): `area`, `area={false}`, `area="x"`. */
+  holds(value: Value): Walked<boolean | null> {
+    if ("node" in value) {
+      return this.taken(value.node, value.ctx);
+    }
+    if (!("parts" in value)) {
+      return Effect.succeed(null);
+    }
+    if (value.parts === true) {
+      return Effect.succeed(true);
+    }
+    const [one, ...more] = [value.parts as Node | Node[]].flat();
+    if (!one || more.length > 0) {
+      return Effect.succeed(null);
+    }
+    if (one.type === "Text") {
+      return Effect.succeed(one.end > one.start);
+    }
+    const expression = nodeAt(one, "expression");
+    return expression
+      ? this.taken(expression, value.ctx)
+      : Effect.succeed(null);
   }
 
   /** `a && b`: b alone (a falsy `a` gives no class); `a || b`, `a ?? b`: one of the two. */
@@ -2574,6 +2688,10 @@ class Walk {
       if (!quiet) {
         this.passages.push({
           use: index,
+          bound: found.attribute?.type === "BindDirective",
+          choices: at.choices,
+          component: tagNameOf(code, tag),
+          optional: at.optional,
           carriesClass: at.spread !== true,
           file: code.file,
           tag: tag.start,
