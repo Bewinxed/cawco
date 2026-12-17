@@ -53,18 +53,32 @@ const TOUCH_ROW_PX = 44;
 const COMPACT_ROW_PX = 28;
 
 /**
+ * Rows' worth of the sheet above its lists' first row: its header, Search,
+ * Files and Recent's head (196px on a phone, where four rows are 176).
+ */
+const ROWS_ABOVE = 4;
+
+/**
  * The first screen of the phone's sheet: the rows that reach past where the
  * list would ask for more, in the window as it stands. The sheet is only
  * ever built in the browser, so it reads the window where a first paint
- * can't, and WebKit styles all it holds anew at each open and close: at
- * `FIRST_SCREEN_ROWS`, a desk's tall window's, a phone's sheet held 1,453
- * elements to show 345.
+ * can't. Its size is what an open costs: WebKit styles all the sheet holds
+ * anew at each open and close, about 0.09ms an element in Linux WebKit 2405
+ * (1,614 elements at `FIRST_SCREEN_ROWS` 151ms, 995 at 31 rows 92ms).
+ *
+ * Tried and left, 2026-12-17: each row skipped on its own
+ * (`content-visibility: auto`) while the sheet rests and slides in, with the
+ * rest's `opacity: 0` and `pointer-events` no longer inherited. A later
+ * open's longest pass halved, and the work of every open grew by a third to
+ * two fifths, a first open's longest pass stood as it was and a close's
+ * grew. Kept on while the sheet stands, WebKit draws a skipped row only once
+ * it is in view, so a fast scroll would show it empty.
  */
 export const sheetRows = (): number =>
   Math.ceil(
     (innerHeight + AHEAD_PX) /
       (matchMedia("(pointer: coarse)").matches ? TOUCH_ROW_PX : COMPACT_ROW_PX)
-  );
+  ) - ROWS_ABOVE;
 
 /**
  * The rows of the lists in one scroller (the wide rail, the phone's home
