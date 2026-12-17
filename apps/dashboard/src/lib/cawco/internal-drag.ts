@@ -17,7 +17,10 @@
  * any file let go where nothing takes it ({@link guardDrops}).
  */
 
-import { draggable } from "@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter";
+import {
+  draggable,
+  monitorForElements,
+} from "@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter";
 import { disableNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/element/disable-native-drag-preview";
 import { preventUnhandled } from "@atlaskit/pragmatic-drag-and-drop/prevent-unhandled";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/utils/combine";
@@ -63,74 +66,77 @@ export interface DragEnd {
 }
 
 /** The pointer of a Pragmatic location. */
-export const pointOf = (input: {
-  clientX: number;
-  clientY: number;
-}): DragPoint => ({ x: input.clientX, y: input.clientY });
-
-/** A Pragmatic drop's end, from its location. */
-export const endOf = (location: {
-  current: {
-    dropTargets: { data: Record<string | symbol, unknown>; element: Element }[];
-    input: { clientX: number; clientY: number };
-  };
-}): DragEnd => ({
-  at: pointOf(location.current.input),
-  targets: location.current.dropTargets.map(({ data, element }) => ({
-    data,
-    element,
-  })),
+const pointOf = (input: { clientX: number; clientY: number }): DragPoint => ({
+  x: input.clientX,
+  y: input.clientY,
 });
 
+type Preview = NonNullable<
+  Parameters<typeof draggable>[0]["onGenerateDragPreview"]
+>;
+
 /**
- * One of the dashboard's own drag sources (a task card, a kind's tile) on
- * Pragmatic drag and drop: the browser's data emptied ({@link bareDrag}),
- * {@link internalData} alone carried, and `data-dragging` on `node` while it
- * is in the air. A source that draws its own ghost passes `ghost`: the
- * browser's snapshot is turned off, and its steps and its end are heard
- * by a monitor of its own (Pragmatic hands a source its drop only while it
- * is still registered, and a monitor whatever became of the source).
- * `onEnd` hears where it was let go and the drop targets under it,
- * innermost first. Returns its removal.
+ * One of the dashboard's own drag sources (a task card, a kind's tile, a
+ * block's head) on Pragmatic drag and drop: the browser's data emptied
+ * ({@link bareDrag}) and {@link internalData} alone carried. The browser's
+ * snapshot is turned off, for the source draws its own ghost
+ * (drag-ghost.ts), unless `preview` draws one. `onMove` hears each step and
+ * `onEnd` where it was let go, however it ends (a drop, Escape, the window
+ * losing it), by a monitor of the drag's own: Pragmatic hands a source its
+ * drop only while it is still registered, and a monitor whatever became of
+ * the source, drawn again mid-drag. Returns its removal.
  */
 export function internalDraggable(
   node: HTMLElement,
   source: {
-    canDrag?: () => boolean;
+    canDrag?: (at: DragPoint) => boolean;
     data: () => Record<string, unknown>;
-    ghost?: boolean;
-    onEnd?: (drop: DragEnd) => void;
+    onEnd: (drop: DragEnd) => void;
+    onMove?: (at: DragPoint) => void;
     onStart: (at: DragPoint) => void;
+    preview?: Preview;
   }
 ): () => void {
+  const { canDrag, preview } = source;
   return combine(
     bareDrag(node),
     draggable({
       element: node,
-      canDrag: source.canDrag,
+      canDrag: canDrag && (({ input }) => canDrag(pointOf(input))),
       getInitialData: source.data,
       getInitialDataForExternal: internalData,
-      onGenerateDragPreview: ({ nativeSetDragImage }) => {
-        if (source.ghost) {
-          disableNativeDragPreview({ nativeSetDragImage });
+      onGenerateDragPreview: (args) => {
+        if (preview) {
+          preview(args);
+        } else {
+          disableNativeDragPreview(args);
         }
       },
-      onDragStart: ({ location }) => {
-        node.dataset.dragging = "";
+      onDragStart: ({ location: start }) => {
         // A ghost the page draws lands where it is let go: the browser's
         // own put-back (a dragend held while its snapshot slides home) is
         // not drawn, so a drop anywhere is taken at once.
-        if (source.ghost) {
+        if (!preview) {
           preventUnhandled.start();
         }
-        source.onStart(pointOf(location.current.input));
-      },
-      onDrop: ({ location }) => {
-        delete node.dataset.dragging;
-        if (source.ghost) {
-          preventUnhandled.stop();
-        }
-        source.onEnd?.(endOf(location));
+        const stop = monitorForElements({
+          onDrag: ({ location }) =>
+            source.onMove?.(pointOf(location.current.input)),
+          onDrop: ({ location: { current } }) => {
+            stop();
+            if (!preview) {
+              preventUnhandled.stop();
+            }
+            source.onEnd({
+              at: pointOf(current.input),
+              targets: current.dropTargets.map(({ data, element }) => ({
+                data,
+                element,
+              })),
+            });
+          },
+        });
+        source.onStart(pointOf(start.current.input));
       },
     })
   );

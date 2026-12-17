@@ -79,7 +79,7 @@
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import type { ProjectBlocks } from "./arrangement.svelte";
   import Block from "./Block.svelte";
-  import { BlockDragState, watchDrops } from "./block-dnd.svelte";
+  import { BlockDragState } from "./block-dnd.svelte";
 
   let {
     page,
@@ -219,7 +219,10 @@
 
   // --- what the person does to a block ----------------------------------------
 
-  const drag = new BlockDragState();
+  const drag = new BlockDragState({
+    order: () => places.map((place) => place.block),
+    move: (block, to) => blocks.move(page, block, to),
+  });
   /** The block whose width is being changed: its box tweens (`morph`). */
   let resizing = $state<string | null>(null);
 
@@ -307,10 +310,6 @@
       style:--columns={columns}
       style:--block-cols="repeat(var(--columns), minmax(0, 1fr))"
       {@attach reflow()}
-      {@attach watchDrops(
-        () => ({ order: places.map((place) => place.block), page }),
-        (block, to) => blocks.move(page, block, to)
-      )}
     >
       {#each shown as place, index (place.block)}
         {@const item = items[place.block]}

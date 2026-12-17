@@ -22,6 +22,7 @@ import {
   type TaskView,
   updateTask,
 } from "#lib/cawco/project-tasks.js";
+import { boardDrag } from "#lib/cawco/tasks/board-dnd.svelte.js";
 import type { TaskFind } from "#lib/cawco/tasks/task-find.svelte.js";
 import { clearPicks, selection } from "#lib/cawco/tasks/task-select.svelte.js";
 import { taskShare } from "#lib/cawco/tasks/task-share.js";
@@ -321,20 +322,15 @@ export class ProjectBoard {
    * sentence (which names the moves that are open) is thrown to whoever
    * asked: the board says it under the card, the sheet beside its picker.
    */
-  async move(
-    id: string,
-    stage: string,
-    source?: HTMLElement,
-    reason?: string
-  ): Promise<TaskView> {
-    departShared(taskShare(id), source);
+  async move(id: string, stage: string, reason?: string): Promise<TaskView> {
+    this.#depart(id);
     this.moving = { ...this.moving, [id]: stage };
     try {
       const task = await moveTask(this.#project(), id, stage, reason);
       this.patch(task);
       return task;
     } catch (error) {
-      departShared(taskShare(id));
+      this.#depart(id);
       throw error;
     } finally {
       const { [id]: _, ...rest } = this.moving;
@@ -343,15 +339,27 @@ export class ProjectBoard {
     }
   }
 
-  drop(id: string, stage: string, source?: HTMLElement) {
+  /** The card flies from where it stands, unless a drag's ghost carries it. */
+  #depart(id: string) {
+    if (!boardDrag.aloft(id)) {
+      departShared(taskShare(id));
+    }
+  }
+
+  /** A move whose refusal the card says; answers whether the hub took it. */
+  async drop(id: string, stage: string): Promise<boolean> {
     const { [id]: _, ...rest } = this.refusedMoves;
     this.refusedMoves = rest;
-    this.move(id, stage, source).catch((error: unknown) => {
+    try {
+      await this.move(id, stage);
+      return true;
+    } catch (error) {
       this.refusedMoves = {
         ...this.refusedMoves,
         [id]: { reason: message(error), stage },
       };
-    });
+      return false;
+    }
   }
 
   refusedMove(id: string) {
@@ -412,9 +420,7 @@ export class ProjectBoard {
   }
 
   bulkDrop(ids: string[], dropTo: string, reason: string) {
-    return this.bulk("Dropping", ids, (id) =>
-      this.move(id, dropTo, undefined, reason)
-    );
+    return this.bulk("Dropping", ids, (id) => this.move(id, dropTo, reason));
   }
 
   bulkLabel(ids: string[], label: string) {

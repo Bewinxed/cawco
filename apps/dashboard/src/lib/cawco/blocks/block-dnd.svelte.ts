@@ -14,23 +14,36 @@
  *
  * While a block is in the air the page draws two things (wireframe §1.3):
  * the source's slot where it stood, and the drop indicator on the edge of
- * the block nearest the pointer; nothing else moves. The preview is the
- * head alone, at the grab point. A drop is a request: the arrangement is
- * written and the blocks reflow when the hub answers.
+ * the block nearest the pointer; nothing else moves. What the hand carries
+ * is the head alone, at the grab point: the page's own ghost under a mouse
+ * or pen (drag-ghost.ts), the platform's lift on a phone.
+ *
+ * A drop is a request: the arrangement is written, and the blocks reflow when
+ * the hub answers. The ghost flies from the hand to where the head will
+ * stand at once; its slot goes there with the reflow, and the block is drawn
+ * in it once both are down. Refused, or let go anywhere else, the ghost
+ * flies back to the slot.
  */
-import {
-  draggable,
-  dropTargetForElements,
-  monitorForElements,
-} from "@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter";
-import { combine } from "@atlaskit/pragmatic-drag-and-drop/utils/combine";
+import { dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter";
 import { preserveOffsetOnSource } from "@atlaskit/pragmatic-drag-and-drop/utils/preserve-offset-on-source";
 import { setCustomNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/utils/set-custom-native-drag-preview";
 import { attachClosestEdge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge/attach-closest-edge";
 import { extractClosestEdge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge/extract-closest-edge";
 import type { Edge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/types";
+import { detach } from "@cawco/core/detach";
+import { tick } from "svelte";
 import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
-import { bareDrag, internalData } from "../internal-drag";
+import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
+import { reflowOn } from "#lib/platform/motion/rows.svelte.js";
+import {
+  type Aim,
+  boxOf,
+  drawn,
+  type Ghost,
+  ghostDraggable,
+} from "../drag-ghost";
+import { type DragEnd, internalDraggable } from "../internal-drag";
+import { coarse } from "../workspace/dnd.svelte";
 
 interface BlockDrag {
   block: string;
@@ -47,84 +60,174 @@ const asDrag = (data: Record<string | symbol, unknown>): BlockDrag | null =>
 
 /** What one page's blocks read while one of them is in the air. */
 export class BlockDragState {
-  /** The block in the air, whose slot stands where it was. */
+  /** The block in the air, whose slot stands where it was, until it is down. */
   dragging = $state<string | null>(null);
   /** The block the pointer is nearest, and the edge the drop would take. */
   over = $state<{ block: string; edge: Edge } | null>(null);
+  /** Every block of the page in its order, hidden ones included. */
+  readonly order: () => string[];
+  /** Moves a block to its place in that order; answers whether the hub took it. */
+  readonly move: (block: string, to: number) => Promise<boolean>;
+
+  constructor(page: Pick<BlockDragState, "move" | "order">) {
+    this.order = page.order;
+    this.move = page.move;
+  }
 }
 
 /** A press on one of these in the head is that control's, never a drag. */
 const CONTROLS = "button, a, input, [role='menu'], [role='menuitem']";
 
+/** What the face and the head share, so its words land on the head's. */
+const GLYPH = "[data-slot=glyph]";
+
+/** What the hand carries: the head's glyph, title and count, on a float's ground at the head's own corner. */
+function faceOf(head: HTMLElement): HTMLElement {
+  const face = head.cloneNode(true);
+  if (!(face instanceof HTMLElement)) {
+    throw new TypeError("A block's head is an element");
+  }
+  for (const tool of face.querySelectorAll("[data-block-tools]")) {
+    tool.remove();
+  }
+  face.setAttribute("data-block-preview", "");
+  face.classList.add(
+    ...elevatedVariants({ look: "float", class: "rounded-sm p-0" })
+      .split(" ")
+      .filter(Boolean)
+  );
+  face.style.inlineSize = "max-content";
+  return face;
+}
+
 /**
- * The head as the block's drag handle. `preview` is drawn under the pointer
- * at the grab point: the head's glyph, title and count, on its own surface.
+ * The head as the block's drag handle, its face under the pointer at the
+ * grab point.
  */
 export function dragHead(
   state: BlockDragState,
   params: () => { block: string; page: string }
 ) {
-  return (head: HTMLElement) =>
-    // A head's text never types into a field it is let go over (internal-drag.ts).
-    combine(
-      bareDrag(head),
-      draggable({
-        element: head,
-        canDrag: ({ input }) =>
-          !document
-            .elementFromPoint(input.clientX, input.clientY)
-            ?.closest(CONTROLS),
-        getInitialData: () => ({ kind: "cawco/block", ...params() }),
-        getInitialDataForExternal: internalData,
-        onGenerateDragPreview: ({ nativeSetDragImage, location }) => {
-          // Where the head was taken hold of, kept inside the preview, which
-          // is only as wide as its glyph, title and count.
-          const grab = preserveOffsetOnSource({
-            element: head,
-            input: location.current.input,
-          });
-          setCustomNativeDragPreview({
-            nativeSetDragImage,
-            getOffset: (args) => {
-              const at = grab(args);
-              return {
-                x: Math.min(at.x, args.container.getBoundingClientRect().width),
-                y: at.y,
-              };
-            },
-            render: ({ container }) => {
-              const face = head.cloneNode(true);
-              if (!(face instanceof HTMLElement)) {
-                return;
-              }
-              for (const tool of face.querySelectorAll("[data-block-tools]")) {
-                tool.remove();
-              }
-              face.setAttribute("data-block-preview", "");
-              // In the air it floats: the float rung's ground, edge and
-              // shadow, at the head's own corner.
-              face.classList.add(
-                ...elevatedVariants({
-                  look: "float",
-                  class: "rounded-sm p-0",
-                })
-                  .split(" ")
-                  .filter(Boolean)
-              );
-              face.style.inlineSize = "max-content";
-              container.append(face);
-            },
-          });
+  return (head: HTMLElement) => {
+    const source = {
+      canDrag: ({ x, y }: { x: number; y: number }) =>
+        state.dragging === null &&
+        !document.elementFromPoint(x, y)?.closest(CONTROLS),
+      data: () => ({ kind: "cawco/block", ...params() }),
+    };
+    const lift = () => {
+      state.dragging = params().block;
+    };
+    if (!coarse()) {
+      return ghostDraggable(head, {
+        ...source,
+        face: () => {
+          const node = faceOf(head);
+          // The ghost's own edge, which it sets down as it lands.
+          node.style.boxShadow = "none";
+          return { node, part: GLYPH };
         },
-        onDragStart: () => {
-          state.dragging = params().block;
-        },
-        onDrop: () => {
-          state.dragging = null;
-          state.over = null;
-        },
-      })
+        onLift: lift,
+        onEnd: (ghost, drop, now) => land(state, { ghost, head }, drop, now),
+      });
+    }
+    return internalDraggable(head, {
+      ...source,
+      onStart: lift,
+      onEnd: (drop) => {
+        const { dragging: block } = state;
+        state.dragging = null;
+        state.over = null;
+        const to = block === null ? null : placeOf(state.order(), block, drop);
+        if (block !== null && to !== null) {
+          detach(state.move(block, to), "move");
+        }
+      },
+      preview: ({ nativeSetDragImage, location }) => {
+        // Where the head was taken hold of, kept inside the preview, which
+        // is only as wide as its glyph, title and count.
+        const grab = preserveOffsetOnSource({
+          element: head,
+          input: location.current.input,
+        });
+        setCustomNativeDragPreview({
+          nativeSetDragImage,
+          getOffset: (args) => {
+            const at = grab(args);
+            return {
+              x: Math.min(at.x, args.container.getBoundingClientRect().width),
+              y: at.y,
+            };
+          },
+          render: ({ container }) => {
+            container.append(faceOf(head));
+          },
+        });
+      },
+    });
+  };
+}
+
+/** Let go at `now`: the ghost flies to where its block's head will stand, or back to where it does. */
+async function land(
+  state: BlockDragState,
+  { ghost, head }: { ghost: Ghost; head: HTMLElement },
+  drop: DragEnd,
+  now: number
+) {
+  const { dragging: block } = state;
+  const section = head.closest<HTMLElement>("[data-block]");
+  const here: Aim = () => boxOf(head.querySelector(GLYPH));
+  state.over = null;
+  const to = block === null ? null : placeOf(state.order(), block, drop);
+  if (block !== null && to !== null && section) {
+    const next = state.order().filter((one) => one !== block);
+    next.splice(to, 0, block);
+    detach(
+      ghost.settle(() => inOrder(section, next, here), now),
+      "settle"
     );
+    const moved = await state.move(block, to);
+    await tick();
+    const grid = section.parentElement;
+    if (moved && grid) {
+      // The blocks go to their places from this frame, as the ghost is
+      // already on its way: the head's place is read before they start.
+      reflowOn(grid, {
+        start: Number(document.timeline.currentTime),
+        duration: dur("--duration-slow"),
+        easing: ease("--ease-in-out"),
+      });
+    }
+    detach(ghost.settle(here), "settle");
+    // Its slot is down too once the slide the reflow gave it is over.
+    await drawn();
+    await Promise.allSettled(
+      section.getAnimations().map((run) => run.finished)
+    );
+  } else {
+    detach(ghost.settle(here, now), "settle");
+  }
+  await ghost.rest();
+  state.dragging = null;
+  ghost.leave();
+}
+
+/** What `aim` finds with the blocks beside `section` laid out in `order`, the page drawn as it was. */
+function inOrder(section: HTMLElement, order: string[], aim: Aim) {
+  const blocks = [
+    ...(section.parentElement?.querySelectorAll<HTMLElement>(
+      ":scope > [data-block]"
+    ) ?? []),
+  ];
+  for (const one of blocks) {
+    one.style.order = String(order.indexOf(one.dataset.block ?? ""));
+  }
+  const box = aim();
+  for (const one of blocks) {
+    one.style.order = "";
+  }
+  return box;
 }
 
 /**
@@ -194,31 +297,18 @@ export function dropOnBlock(
     });
 }
 
-/**
- * Hears every drop of one page's blocks: `onmove` gets the block and its
- * place in the page's new order (`order`, every block of the page, hidden
- * ones included). A drop on the block itself, or on nothing, moves nothing.
- */
-export function watchDrops(
-  params: () => { order: string[]; page: string },
-  onmove: (block: string, to: number) => void
-) {
-  return () =>
-    monitorForElements({
-      canMonitor: ({ source }) => asDrag(source.data)?.page === params().page,
-      onDrop: ({ source, location }) => {
-        const drag = asDrag(source.data);
-        const [target] = location.current.dropTargets;
-        const edge = target ? extractClosestEdge(target.data) : null;
-        const onto = target?.data.block;
-        if (drag && typeof onto === "string" && edge && onto !== drag.block) {
-          const to = placeAt(params().order, drag.block, onto, edge);
-          if (to !== null) {
-            onmove(drag.block, to);
-          }
-        }
-      },
-    });
+/** The place in `order` a drop gives `block`; null for one on itself, on nothing, or that moves nothing. */
+function placeOf(
+  order: string[],
+  block: string,
+  { targets }: DragEnd
+): number | null {
+  const [target] = targets;
+  const edge = target ? extractClosestEdge(target.data) : null;
+  const onto = target?.data.block;
+  return typeof onto === "string" && edge && onto !== block
+    ? placeAt(order, block, onto, edge)
+    : null;
 }
 
 /**
