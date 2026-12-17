@@ -42839,14 +42839,16 @@
                               "type": "string"
                             },
                             "scheme": {
-                              "const": "dark",
-                              "type": "string"
+                              "$ref": "#/components/schemas/Scheme"
                             },
                             "state": {
                               "$ref": "#/components/schemas/FrameState"
                             },
                             "story": {
                               "type": "string"
+                            },
+                            "width": {
+                              "type": "number"
                             }
                           },
                           "required": [
@@ -42855,8 +42857,10 @@
                             "elements",
                             "form",
                             "interaction",
+                            "scheme",
                             "state",
-                            "story"
+                            "story",
+                            "width"
                           ]
                         },
                         {
@@ -42893,14 +42897,16 @@
                               "type": "string"
                             },
                             "scheme": {
-                              "const": "dark",
-                              "type": "string"
+                              "$ref": "#/components/schemas/Scheme"
                             },
                             "state": {
                               "$ref": "#/components/schemas/FrameState"
                             },
                             "story": {
                               "type": "string"
+                            },
+                            "width": {
+                              "type": "number"
                             }
                           },
                           "required": [
@@ -42908,8 +42914,10 @@
                             "direction",
                             "form",
                             "interaction",
+                            "scheme",
                             "state",
-                            "story"
+                            "story",
+                            "width"
                           ]
                         }
                       ]
@@ -63610,6 +63618,13 @@
           "nextRuns",
           "nextRunsCut",
           "words"
+        ]
+      },
+      "Scheme": {
+        "type": "string",
+        "enum": [
+          "dark",
+          "light"
         ]
       },
       "ScratchWorktree": {

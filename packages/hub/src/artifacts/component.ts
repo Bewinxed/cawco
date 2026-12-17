@@ -611,7 +611,8 @@ const frameLine = (
   label: frame.label,
   form: frame.form,
   interaction: frame.interaction,
-  ...(frame.scheme === "light" ? {} : { scheme: frame.scheme }),
+  scheme: frame.scheme,
+  width: frame.width,
   state: frame.state,
   box: { w: frame.box.w, h: frame.box.h },
   ...elementsSaid(frame),
@@ -828,34 +829,74 @@ export const stateAmbiguity = (
     : null;
 };
 
+/**
+ * Why no frame of `drawn` (the story's, as the report has them drawn)
+ * answers `ask`: the interactions drawn at the width, scheme and direction
+ * it names, where any is; else each width, scheme and direction the story
+ * is drawn at.
+ */
+const unmatchedSaid = (
+  drawn: readonly FrameHeld[],
+  ask: StateAsk,
+  interaction: Interaction,
+  spec: CanvasSpec | undefined
+): string => {
+  if (drawn.length === 0) {
+    return stageRenderWords.storyUndrawn(ask.story);
+  }
+  const here = drawn.filter(({ frame }) => standsAt(frame, ask));
+  return here.length > 0
+    ? stageRenderWords.interactionUnreached(ask.story, interaction, [
+        ...new Set(here.map(({ frame }) => frame.interaction)),
+      ])
+    : stageRenderWords.placeUndrawn(ask.story, [
+        ...new Set(
+          drawn.map(({ frame, file }) =>
+            stageRenderWords.drawnAt(
+              frame.width,
+              frame.scheme,
+              frame.direction === undefined
+                ? null
+                : directionNamed(spec, file, frame.direction)
+            )
+          )
+        ),
+      ]);
+};
+
+/** Whether `frame` is drawn at the width, scheme and direction `ask` names: any, where it names none. */
+const standsAt = (frame: FrameRender, ask: StateAsk): boolean =>
+  (!ask.direction || frame.direction === ask.direction) &&
+  (!ask.scheme || frame.scheme === ask.scheme) &&
+  (!ask.width || frame.width === ask.width);
+
 /** One frame's computed-style delta from rest, the transitions it fires, where its elements are written, and its parts. */
-export function stateSaid(report: RenderReport, ask: StateAsk) {
+export function stateSaid(
+  report: RenderReport,
+  ask: StateAsk,
+  spec: CanvasSpec | undefined
+) {
   const interaction = ask.interaction ?? "rest";
   const { story } = storyRefOf(ask.story);
-  const held = holdersIn(report, ask.story).flatMap(
-    (section) => section.frames
-  );
-  const frames = held.filter(
-    (one) =>
-      one.story === story &&
-      one.interaction === interaction &&
-      (!ask.direction || one.direction === ask.direction) &&
-      (!ask.scheme || one.scheme === ask.scheme) &&
-      (!ask.width || one.width === ask.width)
-  );
-  const [frame] = frames;
-  if (!frame) {
-    const drawn = held
+  const held = holdersIn(report, ask.story).flatMap((section) =>
+    section.frames
       .filter((one) => one.story === story)
-      .map((one) => one.interaction);
+      .map((one): FrameHeld => ({ frame: one, file: section.file }))
+  );
+  const frame = held.find(
+    (one) => one.frame.interaction === interaction && standsAt(one.frame, ask)
+  )?.frame;
+  if (!frame) {
     return {
       story: ask.story,
       interaction,
       state: "none" as const,
-      why:
-        drawn.length > 0
-          ? `${ask.story} has no ${interaction} frame: its CSS reaches ${[...new Set(drawn)].join(", ")}.`
-          : `No frame of ${ask.story} is drawn: read with render: true to draw it now.`,
+      why: unmatchedSaid(
+        held.filter((one) => one.frame.state !== "unseen"),
+        ask,
+        interaction,
+        spec
+      ),
     };
   }
   return {

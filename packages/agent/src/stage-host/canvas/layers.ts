@@ -28,15 +28,13 @@ const BODY = ".cawco-frame-body";
 const PAGE_OWN =
   "#cawco-frame, #cawco-canvas, [data-cawco-probe], script, style, link, template, noscript";
 
-/** How far a frame's layers reach past each of its sides, px, 0 where they stand inside it. */
+/** How far a frame's layers reach past its foot and its end, the sides it grows by, px; 0 where they stand inside it. */
 export interface Reach {
   bottom: number;
-  left: number;
   right: number;
-  top: number;
 }
 
-const NONE: Reach = { top: 0, right: 0, bottom: 0, left: 0 };
+const NONE: Reach = { right: 0, bottom: 0 };
 
 /** A box on screen by its edges. */
 export interface Edges {
@@ -261,7 +259,7 @@ export function paintedBox(layer: HTMLElement, view: Edges): Edges | null {
   return box;
 }
 
-/** How far what `layers` paint in window `view` reaches past `box` (on screen) on each side, screen px. */
+/** How far what `layers` paint in window `view` reaches past the foot and the end of `box` (on screen), screen px. */
 export function reachPast(
   box: Edges,
   layers: readonly HTMLElement[],
@@ -271,10 +269,8 @@ export function reachPast(
   for (const layer of layers) {
     const painted = paintedBox(layer, view);
     if (painted) {
-      reach.top = Math.max(reach.top, box.top - painted.top);
       reach.right = Math.max(reach.right, painted.right - box.right);
       reach.bottom = Math.max(reach.bottom, painted.bottom - box.bottom);
-      reach.left = Math.max(reach.left, box.left - painted.left);
     }
   }
   return reach;

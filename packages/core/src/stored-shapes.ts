@@ -5324,6 +5324,7 @@ const PostedReportShape = /* @__PURE__ */ builtOnUse(() =>
       readFrom: z.record(z.string(), z.number()),
       threw: z.array(StoryThrewShape.unwrap()),
       unloaded: z.array(SectionUnloadedShape.unwrap()),
+      view: z.string().optional(),
     }),
     "PostedReport",
     "packages/core/src/stage.ts"
