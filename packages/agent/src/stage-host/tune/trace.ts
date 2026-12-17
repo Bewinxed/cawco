@@ -3902,6 +3902,15 @@ function lineSpot(
   const { ctx, answer } = part;
   const literal = answer?.kind === "literal" ? answer : null;
   const [use] = line.props;
+  const [stray] = line.strays;
+  if (stray && !use) {
+    throw refused(
+      part,
+      "class-strays",
+      words.classStrays(stray.component, ctx.ask.tag, stray.lands === "no"),
+      "every"
+    );
+  }
   const replaced = use ? use.replaced : line.replaced;
   if (replaced) {
     const at = `${fromRoot(ctx.host.root, use ? use.file : line.file)}:${replaced.line}`;
