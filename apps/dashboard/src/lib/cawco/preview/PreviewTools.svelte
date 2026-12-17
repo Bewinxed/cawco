@@ -112,10 +112,9 @@
   data-safe-bottom
   data-slot="preview-tools"
   class={[
-    // Beside the conversation its pane runs to the screen's foot, where the
-    // home indicator is and the screen's foot strip paints (ScreenEdges): it
-    // stands clear of them, as a sheet's floor already does.
-    "not-in-data-preview-sheet:pb-safe-bottom",
+    // Its pane runs to the screen's foot, beside the conversation and in a
+    // phone's sheet, where the home indicator is: it stands clear of it.
+    "pb-safe-bottom",
     "pointer-events-none absolute inset-x-0 bottom-inset z-1 mb-(--lift) flex flex-nowrap items-end gap-items px-inset transition-[translate,opacity] duration-(--duration-slow) ease-drawer",
     // Spread, its groups keep their own width, so the row's need is theirs
     // (the surface folds them past it); centred (folded), a group that

@@ -102,7 +102,12 @@
       );
     }
   }
-  :root[data-kit-sheet~="bottom"] body,
+  :root[data-kit-sheet~="pane"] body {
+    background: light-dark(oklch(from #fffcf0 l 0 h), #403e3c);
+  }
+  :root[data-kit-sheet~="bottom"] body {
+    background: light-dark(oklch(from #fffcf0 l 0 h), #282726);
+  }
   :root[data-kit-sheet~="side"] body {
     background: light-dark(oklch(from #fffcf0 l 0 h), #100f0f);
   }

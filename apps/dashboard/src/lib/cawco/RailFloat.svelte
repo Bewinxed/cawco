@@ -16,6 +16,7 @@
 
 <div
   class="pointer-events-none absolute start-items top-items z-3 phone:hidden [&>*]:pointer-events-auto"
+  data-chrome
   data-slot="rail-float"
   {@attach phoneRail.toggle}
 >

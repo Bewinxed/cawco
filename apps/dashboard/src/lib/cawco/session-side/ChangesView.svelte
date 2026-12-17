@@ -495,7 +495,7 @@
   bind:section
 >
   <div
-    class="@container/changes flex min-h-0 flex-auto flex-col pt-side-room"
+    class="@container/changes flex min-h-0 flex-auto flex-col pt-side-room pb-sheet-foot"
     data-face={face}
     data-slot="changes"
     {@attach measured}

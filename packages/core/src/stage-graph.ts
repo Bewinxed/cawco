@@ -1477,24 +1477,37 @@ const SCROLL_DEAD = 12;
 
 /**
  * Which way a page scrolled, said once it turns past a dead zone
- * ({@link SCROLL_DEAD}): fed each scroll's top, it calls `turned` with
- * `down` when the way changes, so the panel's tools over the drawing's
- * foot leave on the way down and come back on the way up.
+ * ({@link SCROLL_DEAD}): `scrolled` is fed each scroll's top, and whether
+ * the person made it, and calls `turned` with `down` when the way changes,
+ * so the panel's tools over the drawing's foot leave on the way down and
+ * come back on the way up, or at a tap (`back`). A drawing that scrolls
+ * itself down turns nothing: the person's next scroll is read from there.
  */
-export function scrollTurns(
-  turned: (down: boolean) => void
-): (top: number) => void {
+export function scrollTurns(turned: (down: boolean) => void): {
+  back: () => void;
+  scrolled: (top: number, person: boolean) => void;
+} {
   let from = 0;
   let down = false;
-  return (top) => {
-    if (Math.abs(top - from) < SCROLL_DEAD) {
-      return;
-    }
-    const now = top > from && top > 0;
-    from = top;
+  const turn = (now: boolean) => {
     if (now !== down) {
       down = now;
       turned(now);
     }
+  };
+  return {
+    back: () => turn(false),
+    scrolled: (top, person) => {
+      if (!person && top > from) {
+        from = top;
+        return;
+      }
+      if (Math.abs(top - from) < SCROLL_DEAD) {
+        return;
+      }
+      const now = top > from && top > 0;
+      from = top;
+      turn(now);
+    },
   };
 }

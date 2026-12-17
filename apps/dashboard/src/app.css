@@ -864,10 +864,10 @@
     --edge-top-fade: var(--duration-base);
     --edge-bottom-fade: var(--duration-base);
   }
-  :root[data-kit-sheet~="bottom"] [data-screen-edge] {
-    --edge-bottom-background: var(--screen-raised);
-    /* biome-ignore lint/plugin/no-raw-motion: a step a millisecond long is no beat: it ends in transitionend, where ScreenEdges reads the colour, and a 0s change fires none. */
-    --edge-bottom-fade: 1ms;
+  :root[data-kit-sheet~="bottom"] [data-slot="edge-bottom"],
+  :root[data-kit-sheet~="pane"] [data-slot="edge-bottom"] {
+    --edge-shown: 0;
+    --edge-show-fade: 0s;
   }
   :root[data-kit-sheet~="side"] [data-screen-edge] {
     --edge-top-background: var(--screen-raised);

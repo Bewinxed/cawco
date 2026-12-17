@@ -2979,6 +2979,10 @@
   --spacing-reserved: calc(var(--composer-top) + var(--spacing-items));
   /* cawco/Shell.svelte, cawco/project/ProjectPage.svelte, components/ui/dialog/dialog-content.svelte, components/ui/drawer/drawer-content.svelte */
   --spacing-safe-bottom: var(--safe-bottom);
+  /* cawco/session-side/ChangesView.svelte: the home indicator's room under a phone's conversation sheet (SideSheet `--sheet-foot`) */
+  --spacing-sheet-foot: var(--sheet-foot, 0px);
+  /* cawco/preview/PreviewPane.svelte */
+  --spacing-over-safe-foot: calc(100% - var(--safe-bottom));
   /* cawco/ScreenEdges.svelte */
   --spacing-edge-bottom: max(
     var(--spacing-icon-16),

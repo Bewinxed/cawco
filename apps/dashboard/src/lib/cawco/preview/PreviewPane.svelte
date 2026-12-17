@@ -1271,8 +1271,13 @@
      alike (the owner's pins 9 and 29: the floating bar reserves no band);
      the head's edge effect stands over a framed page at rest, so the title
      and its glass read over whatever the page draws there, and a page CawCo
-     draws pads its own scroller by the head's room (`place.headRoom`). -->
+     draws pads its own scroller by the head's room (`place.headRoom`). At
+     the screen's foot a served page ends over the home indicator's room, as
+     Safari lays out a page that asks for no more (`viewport-fit`): framed,
+     it reads no inset of its own. A design graph's drawing runs to the
+     foot, under its tools. -->
 {#snippet frameTags()}
+  {@const servedOnFoot = !(inset || paneSheet.inGraph)}
   {#if previewReach.paneOrigin && previewFrame.frame}
     {@const { key, src } = previewFrame.frame}
     <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: load starts the overlay handshake. -->
@@ -1281,7 +1286,8 @@
       data-ready={(!covered &&
         (previewFrame.loaded || previewFrame.standing !== null)) ||
         undefined}
-      class="absolute start-0 top-0 block h-full w-full scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100"
+      class="absolute start-0 top-0 block h-over-safe-foot w-full scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100"
+      data-safe-bottom={servedOnFoot || undefined}
       data-under-head
       allow="clipboard-write"
       onerror={() => previewFrame.loadedFrame(key)}
@@ -1311,10 +1317,11 @@
          page in a frame does: the box starts under the head's room, and the
          head's title, controls and Close stand whatever the canvas holds. -->
     <div
+      data-safe-bottom={inset ? undefined : ""}
       data-slot="canvas-slot"
       aria-hidden="true"
       class={[
-        "absolute inset-x-0 bottom-0 pointer-events-none",
+        "absolute inset-x-0 bottom-safe-bottom pointer-events-none",
         inset ? "top-0" : "top-side-room",
       ]}
       bind:this={paneCanvas.canvasSlot}
@@ -1409,7 +1416,7 @@
         <div
           class={[
             floatingSurface({ motion: "pop" }),
-            "absolute z-2 flex min-h-0 flex-col overflow-hidden p-inset not-in-data-preview-sheet:mb-safe-bottom",
+            "absolute z-2 flex min-h-0 flex-col overflow-hidden p-inset mb-safe-bottom",
             paneLayout.railSheet
               ? "inset-x-inset bottom-inset max-h-1/2"
               : "end-inset top-face-top bottom-inset w-72 preview-face-top",
@@ -1834,7 +1841,7 @@
       data-slot="failure"
       data-pane-failure
       data-safe-bottom
-      class="absolute inset-x-0 bottom-0 p-inset not-in-data-preview-sheet:pb-safe-inset"
+      class="absolute inset-x-0 bottom-0 p-inset pb-safe-inset"
       transition:appear
     >
       <Alert variant="destructive">

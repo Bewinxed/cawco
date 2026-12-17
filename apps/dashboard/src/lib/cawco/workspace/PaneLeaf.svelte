@@ -517,7 +517,7 @@
 
   <!-- Full size puts the strip away with the rail (full-size.svelte.ts). -->
   {#if railFloats}
-    <div class={["contents", hosted === "wide" && "wide:hidden"]}>
+    <div class={["contents", hosted === "wide" && "wide:hidden"]} data-chrome>
       <RegionBoundary barOver face="strip" part="tabs">
         <PaneTabs {leaf} travel={swipe.travel} />
       </RegionBoundary>

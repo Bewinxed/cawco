@@ -347,8 +347,6 @@ export class PageWire {
         pinComposer.cancelComposer();
         if (paneSheet.link) {
           paneSheet.link.presses += 1;
-          // A press brings the tools back, as a tap does an iOS toolbar.
-          paneSheet.link.scrolledDown = false;
         }
         break;
       case "cawco:pin-at":
@@ -429,7 +427,7 @@ export class PageWire {
         break;
       }
       case STAGE_SCROLLED: {
-        // Which way the drawing's page scrolled: the tools over its foot step aside going down.
+        // Which way the person scrolled the drawing's page: the tools over its foot step aside going down, and a tap brings them back as it does an iOS toolbar.
         const said = stageScrolledOf(message);
         if (said && paneSheet.link) {
           paneSheet.link.scrolledDown = said.down;

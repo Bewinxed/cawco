@@ -175,6 +175,7 @@
     variant === "page" && "flex-auto overflow-y-auto",
     variant === "rail" && "flex-none",
   ]}
+  data-chrome
   data-home-variant={variant}
   data-flip={variant === "rail" ? "box" : undefined}
   data-regroup-root={variant === "page" || undefined}
@@ -228,7 +229,12 @@
     {#if machinesThere}
       <!-- Anchored as New project's ask is (its page pads 24px on a
            phone): the groups' own top padding and this margin make that. -->
-      <div data-slot="machines" class="mx-0 mt-groups mb-groups" data-flip>
+      <div
+        data-slot="machines"
+        data-words
+        class="mx-0 mt-groups mb-groups"
+        data-flip
+      >
         <MachinesEmpty
           fleet={machinesThere}
           ongone={() => {
@@ -271,7 +277,12 @@
     {/if}
 
     {#if variant === "page" && firstRunning}
-      <div data-slot="first-run" class="mx-0 mt-groups mb-groups" data-flip>
+      <div
+        data-slot="first-run"
+        data-words
+        class="mx-0 mt-groups mb-groups"
+        data-flip
+      >
         <FirstRunHere />
       </div>
     {/if}

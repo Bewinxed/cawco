@@ -26,6 +26,7 @@
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { land, waiting } from "#lib/platform/motion/share.svelte.js";
+  import { hold } from "#lib/platform/page-marks.js";
   import { closePeeks } from "../HoverPanel.svelte";
   import { lightbox } from "../lightbox/lightbox-state.svelte";
   import { previewsStore } from "../stores/previews.svelte";
@@ -120,8 +121,9 @@
   const fromButton = untrack(() => waiting(share));
   /**
    * The sheet's stops, vaul's snap points, lowest first. The host reaches
-   * the screen's foot (less the home indicator's room), and each stop is a
-   * height shown over that foot.
+   * the screen's foot, and each stop is a height shown over that foot: the
+   * sheet's ground runs under the home indicator, and what it holds keeps
+   * clear of it (`--safe-bottom`).
    *
    * - `open`, where it opens on a phone: its floor the screen's foot, over
    *   the composer, its chips, its suggestions and the plan's ring. Its top
@@ -163,8 +165,10 @@
   let composerRoom = $state(0);
   /** The room above the pill's top, from the safe area's top: a phone's `open` stop. */
   let abovePill = $state(0);
-  /** The pill's room: from its top to the screen's foot. */
+  /** The pill's room: from its top to the home indicator's. */
   let pillRoom = $state(0);
+  /** The home indicator's room at the screen's foot. */
+  let footRoom = $state(0);
   /**
    * A phone's open stop as its sheet first stood: the pill's room and the
    * room above it, read from the first frame the sheet stands in with the
@@ -218,7 +222,8 @@
   const values = $derived.by((): Record<Stop, number | string> => {
     const middle = Math.min(viewportHeight * 0.6, aboveComposer);
     const onIt = composerRoom + middle;
-    const over = 2 * pillRoom + Math.min(viewportHeight * 0.6, abovePill);
+    const over =
+      footRoom + 2 * pillRoom + Math.min(viewportHeight * 0.6, abovePill);
     return {
       tab: px(composerRoom + Number.parseFloat(TAB)),
       lower: px(onIt),
@@ -326,6 +331,18 @@
       typeof snap === "number" ? hostHeight * snap : Number.parseFloat(snap);
     hiddenWas = Math.max(0, hostHeight - visible) + clipped;
     return hiddenWas;
+  });
+  /**
+   * The sheet is the screen's foot: open, or still sliding down, with its
+   * floor there. Said on the root, so the foot's strip steps aside for its
+   * ground (ScreenEdges). What it holds that draws no foot room of its own
+   * pads by `--sheet-foot`, the home indicator's room while it is there.
+   */
+  const atFoot = $derived(!(away || settled || onComposer));
+  $effect(() => {
+    if (atFoot) {
+      return hold("root", "data-kit-sheet", "pane");
+    }
   });
   /** The host's clip at `room`: the composer's room off its foot, or none. */
   const insetOf = (room: number) => `inset(0px 0px ${room}px 0px)`;
@@ -758,9 +775,9 @@
     // The lower stop's floor is the top of the composer standing over this
     // conversation — the tray row and the suggestion row on it — which is
     // its group's composer, drawn outside the pane; the open stop's is the
-    // screen's foot it stands on, less the home indicator's room. A
-    // conversation that cannot be written to has none, and both floors are
-    // the pane's own foot, less the step the composer would have stood on.
+    // screen's foot it stands on. A conversation that cannot be written to
+    // has none: a phone's sheet stands on the pane's own foot, the screen's,
+    // and a desk's a step over it, where the composer would have stood.
     const composer = node
       .closest('[data-slot="leaf"]')
       ?.querySelector<HTMLElement>(
@@ -772,7 +789,11 @@
       const offset = Number.parseFloat(
         getComputedStyle(node).getPropertyValue("--spacing-groups")
       );
-      const drawn = composer ? drawnTop(composer) : box.bottom - offset;
+      const insets = getComputedStyle(frame);
+      const safeTop = Number.parseFloat(insets.top);
+      const safeFoot = Number.parseFloat(insets.paddingBottom);
+      const paneFoot = covers.current ? safeFoot : offset;
+      const drawn = composer ? drawnTop(composer) : box.bottom - paneFoot;
       asking = composer?.hasAttribute("data-asking") ?? false;
       // The window is the layout viewport, which a keyboard resizes where
       // the viewport says `interactive-widget=resizes-content` (app.html).
@@ -785,11 +806,9 @@
         return;
       }
       viewportHeight = windowHeight;
-      const insets = getComputedStyle(frame);
-      const safeTop = Number.parseFloat(insets.top);
-      const safeFoot = Number.parseFloat(insets.paddingBottom);
-      // The sheet's floor is the screen's foot less the home indicator's
-      // room, and never a keyboard's top. The composer's `--safe-bottom` is
+      // What the sheet holds ends at the screen's foot less the home
+      // indicator's room, its ground at the foot itself, and neither at a
+      // keyboard's top. The composer's `--safe-bottom` is
       // what a keyboard covers while its field is typed in, eased as the
       // keyboard moves (design.css, platform/keyboard.svelte.ts): read for
       // the floor, it left the sheet as short as the keyboard made it.
@@ -810,9 +829,10 @@
         foot === undefined ? composerTop : foot - safeFoot,
         composerTop
       );
-      hostHeight = floor - safeTop;
+      footRoom = safeFoot;
+      hostHeight = floor + safeFoot - safeTop;
       aboveComposer = composerTop - safeTop;
-      composerRoom = floor - composerTop;
+      composerRoom = floor + safeFoot - composerTop;
       // The pill's place with no keyboard: a phone's sheet stands over it.
       placePill(composer, composerTop, stands - safeFoot, floor, safeTop);
     };
@@ -964,9 +984,12 @@
           look: "pane-sheet",
           class: "safe-sides relative flex flex-1 flex-col min-h-0 px-safe",
         })}
+        data-floor={onComposer ? "composer" : undefined}
         data-slot="sheet"
         {@attach land(() => share, { mode: "clip" })}
-        style="--sheet-hidden: {hidden}px"
+        style="--sheet-hidden: {hidden}px; --sheet-foot: {atFoot
+          ? footRoom
+          : 0}px"
       >
         <Vaul.Handle
           data-preview-grab

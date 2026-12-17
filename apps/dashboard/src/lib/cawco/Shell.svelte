@@ -1744,6 +1744,7 @@
          join of the glass does, so the shelf holds one inset at both
          ends. -->
     <header
+      data-chrome
       data-slot="top-bar"
       data-full={full || undefined}
       data-peek-beside={peekBeside() || undefined}
@@ -2202,6 +2203,7 @@
            both under the bar. -->
         <div class="flex min-h-0 flex-auto" data-slot="shell-body">
           <main
+            data-chrome
             data-slot="shell-content"
             data-floating={floating || undefined}
             data-under={(!underSides && under) || undefined}
@@ -2224,6 +2226,7 @@
            a flex child of the content. -->
             <div
               data-slot="swap"
+              data-words
               class="grid grid-rows-1 grid-cols-1 flex-auto min-h-0"
             >
               {#key pageKey}

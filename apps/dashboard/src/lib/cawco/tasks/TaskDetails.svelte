@@ -133,9 +133,12 @@
   };
 </script>
 
+<!-- Its foot clears the home indicator where it runs to the screen's foot
+     (a phone's sheet); a phone's task page pads that itself. -->
 <div
   data-slot="task-body"
-  class="flex flex-auto flex-col gap-groups pt-items px-inset pb-groups border-t border-t-ui"
+  data-safe-bottom
+  class="flex flex-auto flex-col gap-groups pt-items px-inset pb-safe-groups in-data-project-page:max-phone:pb-groups border-t border-t-ui"
 >
   <TaskNeeds
     ended={false}

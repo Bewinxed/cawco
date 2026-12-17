@@ -1573,7 +1573,7 @@
        clips what it holds). -->
   <div
     bind:this={well}
-    class="relative grid flex-1 min-h-0 place-items-center overflow-hidden data-framed:content-start data-framed:justify-items-start data-framed:gap-items data-framed:p-inset not-data-framed:not-data-fill:data-[form=phone]:p-inset"
+    class="relative grid flex-1 min-h-0 place-items-center overflow-hidden data-framed:content-start data-framed:justify-items-start data-framed:gap-items data-framed:p-inset data-framed:pb-safe-foot not-data-framed:not-data-fill:data-[form=phone]:p-inset"
     data-form={mine ? form : undefined}
     data-fill={handheld || undefined}
     data-framed={addressAtFoot || undefined}
@@ -1837,7 +1837,7 @@
     {/if}
     {#if refusal}
       <div
-        class="absolute inset-x-0 bottom-0 p-inset not-in-data-preview-sheet:pb-safe-inset"
+        class="absolute inset-x-0 bottom-0 p-inset pb-safe-inset"
         data-safe-bottom
         data-slot="browser-refusal"
       >
