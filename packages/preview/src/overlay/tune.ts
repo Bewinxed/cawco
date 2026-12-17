@@ -1165,6 +1165,8 @@ interface KeptCheck {
     stamps: string[];
   }[];
   id: string;
+  /** Every change of the keep, those with no check of their own too: a longhand any of them is for is the keep's own. */
+  kept: TuneChange[];
 }
 
 /** Whether a change reaches `el` as drawn ({@link widthOf}): at a width it covers, and not where a wider class `el` carries wins over it. */
@@ -1365,12 +1367,14 @@ function keptCheckOf(text: string | null): KeptCheck | null {
         }
       : null;
   });
-  return kept.every((one) => one !== null)
+  const all = Array.isArray(read.kept) ? read.kept.map(tuneChangeOf) : null;
+  return kept.every((one) => one !== null) && all?.every((one) => one !== null)
     ? {
         at: read.at,
         ask: read.ask,
         id: read.id,
         changes: kept as KeptCheck["changes"],
+        kept: all as TuneChange[],
       }
     : null;
 }
@@ -2798,6 +2802,16 @@ export function startTune(deps: TuneDeps) {
   const checkKept = (check: KeptCheck): TuneHeld[] => {
     const root = [...chosen.values()][0]?.traced.root ?? "";
     const index = indexOf(root);
+    // A longhand any change of the keep is for (a field's row gap from a class, its column gap from a rule) is the keep's own on every change of it.
+    const keptOn = (el: Element): Set<string> =>
+      new Set(
+        check.kept.flatMap((change) =>
+          (isRemoveStep(change.step)
+            ? (removedSides(change.step, change.sides) ?? change.sides)
+            : change.sides
+          ).flatMap((side) => twinsOf(el, longhandOf(change.property, side)))
+        )
+      );
     return check.changes.map(
       ({
         beaten,
@@ -2838,9 +2852,17 @@ export function startTune(deps: TuneDeps) {
                 return [];
               }
               const now = styleOf(el);
+              const kept = keptOn(el);
               return one.values
-                .filter(([name, was]) =>
-                  besideMoved(name, was, besideValue(now, name, change), change)
+                .filter(
+                  ([name, was]) =>
+                    !kept.has(name) &&
+                    besideMoved(
+                      name,
+                      was,
+                      besideValue(now, name, change),
+                      change
+                    )
                 )
                 .map(([name]) => name);
             })
@@ -2974,6 +2996,7 @@ export function startTune(deps: TuneDeps) {
       at: Date.now(),
       ask,
       id,
+      kept: changes,
       changes: changes.flatMap((change) => {
         const part = one.parts.find(
           (each) =>
