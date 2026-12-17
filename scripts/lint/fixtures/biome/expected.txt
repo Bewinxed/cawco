@@ -151,3 +151,7 @@ no-scroll-driven/apps/dashboard/src/planted.css:7:3 no-scroll-driven
 no-scroll-driven/apps/dashboard/src/planted.css:8:3 no-scroll-driven
 no-scroll-driven/apps/dashboard/src/planted.css:9:3 no-scroll-driven
 no-scroll-driven/apps/dashboard/src/planted.css:10:34 no-scroll-driven
+no-svg-image/apps/dashboard/src/planted.css:4:3 no-svg-image
+no-svg-image/apps/dashboard/src/planted.css:5:3 no-svg-image
+no-svg-image/apps/dashboard/src/planted.css:6:3 no-svg-image
+no-svg-image/apps/dashboard/src/planted.css:10:3 no-svg-image

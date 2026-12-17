@@ -2539,37 +2539,8 @@
       infinite;
 }
 /* The kit's skeleton (SkeletonOf, the owner's decisions of 2026-11-25): its
-   drawing's marks and wells, its band of light, and its hand-over. Each
+   drawing's wells, its band of light, and its hand-over. Each
    bone is drawn in markup by its kind; what a class cannot say is here. */
-/* A mark: a line icon, drawn in the bone's own ink through its art. */
-@utility sketch-mark {
-  background-color: currentColor;
-  mask: var(--sketch-art) center / contain no-repeat;
-}
-@utility sketch-icon-folder {
-  --sketch-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M3 7.5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z%22/%3E%3C/svg%3E");
-}
-@utility sketch-icon-document {
-  --sketch-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M7 3h7l4 4v14H7z%22/%3E%3Cpath d=%22M14 3v4h4%22/%3E%3Cpath d=%22M9.5 12h6M9.5 15.5h6%22/%3E%3C/svg%3E");
-}
-@utility sketch-icon-chip {
-  --sketch-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M8 8h8v8H8z%22/%3E%3Cpath d=%22M10 4v4M14 4v4M10 16v4M14 16v4M4 10h4M4 14h4M16 10h4M16 14h4%22/%3E%3C/svg%3E");
-}
-@utility sketch-icon-person {
-  --sketch-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%228.5%22 r=%223.8%22/%3E%3Cpath d=%22M4.5 20.5a7.5 7.5 0 0 1 15 0%22/%3E%3C/svg%3E");
-}
-@utility sketch-icon-globe {
-  --sketch-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228.5%22/%3E%3Cpath d=%22M3.5 12h17%22/%3E%3Cpath d=%22M12 3.5c3 2.6 3 14.4 0 17c-3-2.6-3-14.4 0-17z%22/%3E%3C/svg%3E");
-}
-@utility sketch-icon-tesseract {
-  --sketch-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M5 5h14v14H5z%22/%3E%3Cpath d=%22M9 9h6v6H9z%22/%3E%3Cpath d=%22M5 5l4 4M19 5l-4 4M5 19l4-4M19 19l-4-4%22/%3E%3C/svg%3E");
-}
-@utility sketch-icon-terminal {
-  --sketch-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M3.5 5h17v14h-17z%22/%3E%3Cpath d=%22M7 10l3 2.5L7 15M12.5 15.5h4.5%22/%3E%3C/svg%3E");
-}
-@utility sketch-icon-key {
-  --sketch-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%228%22 cy=%2212%22 r=%224%22/%3E%3Cpath d=%22M12 12h9M17 12v3.5M20 12v2.5%22/%3E%3C/svg%3E");
-}
 /* A picture's well: the house's dot-matrix language (the 5x5 glyphs, the
    progress dots), two interleaved lattices of square LEDs at 30% of the
    drawing's strength (the well's own 70% read back out), fading toward the

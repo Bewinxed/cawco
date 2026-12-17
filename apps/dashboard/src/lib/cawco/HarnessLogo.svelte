@@ -1,6 +1,9 @@
 <script lang="ts" module>
   import type { HarnessKind } from "@cawco/core/harness/kinds";
-  import { LogoClaude, LogoOpenai, SvgAntigravity } from "@cawco/icons/marks";
+  import { LogoClaude, LogoOpenai } from "@cawco/icons/marks";
+  import agy1x from "../assets/brand/antigravity@1x.png?inline";
+  import agy2x from "../assets/brand/antigravity@2x.png?inline";
+  import agy3x from "../assets/brand/antigravity@3x.png?inline";
   import OpenCodeLogo from "./OpenCodeLogo.svelte";
   import PiLogo from "./PiLogo.svelte";
 
@@ -11,16 +14,16 @@
    * Codex's is OpenAI's, `logos:openai-icon`.
    */
   /**
-   * Antigravity's mark as an image of its SVG: drawn in place it is 67
+   * Antigravity's mark as a picture of its SVG at this size, for each
+   * display's ratio (`bun run antigravity-mark`): drawn in place it is 67
    * elements and ten blur filters, a sixth of New Session's sheet, each
    * styled and its blurs painted on the open. Its colours are its own (no
-   * `currentColor`), so as an image it draws the same. A data URL loads in
-   * the task that sets it, so it is in the first frame that draws it.
+   * `currentColor`), so as a picture it draws the same. Never an SVG image:
+   * one loaded empties WebKit's font cache, and the next restyle of the root
+   * goes over the whole page (scripts/lint/design/svg-image.mjs). A data URL
+   * loads in the task that sets it, so it is in the first frame that draws it.
    */
-  const AGY = `data:image/svg+xml,${encodeURIComponent(
-    // An image's SVG names its own namespace; Iconify's source leaves it out.
-    SvgAntigravity.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ')
-  )}`;
+  const AGY = `${agy1x} 1x, ${agy2x} 2x, ${agy3x} 3x`;
   const MARKS = {
     claude: LogoClaude,
     opencode: OpenCodeLogo,
@@ -67,6 +70,7 @@
       alt=""
       class="size-full"
       draggable="false"
-      src={Mark}
+      src={agy1x}
+      srcset={Mark}
     />{:else}<Mark class="size-full" />{/if}</span
 >

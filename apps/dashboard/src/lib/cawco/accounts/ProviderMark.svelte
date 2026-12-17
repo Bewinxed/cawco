@@ -15,6 +15,7 @@
   }: { provider: string; mono?: boolean; size?: number } = $props();
 
   const mark = $derived(markOf(provider));
+  const uid = $props.id();
 </script>
 
 <span
@@ -31,9 +32,6 @@
     <!-- The mark's own source, from the icon sets bundled at build. -->
     {@html mark.logo}
   {:else}
-    <i
-      class="size-full bg-current mask-(--mask) mask-contain mask-center mask-no-repeat"
-      style:--mask={mark.mask}
-    ></i>
+    {@html mark.silhouette(uid)}
   {/if}
 </span>

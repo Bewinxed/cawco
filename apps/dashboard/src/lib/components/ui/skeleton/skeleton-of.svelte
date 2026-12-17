@@ -342,17 +342,7 @@
     rule: "bg-current opacity-45 reduced-transparency:opacity-70",
     well: "sketch-well loops border border-current opacity-70 reduced-transparency:opacity-85",
     words: "flex items-center overflow-hidden whitespace-pre font-mono",
-    mark: "sketch-mark",
-  };
-  const ICON: Record<string, string> = {
-    folder: "sketch-icon-folder",
-    document: "sketch-icon-document",
-    chip: "sketch-icon-chip",
-    person: "sketch-icon-person",
-    globe: "sketch-icon-globe",
-    tesseract: "sketch-icon-tesseract",
-    terminal: "sketch-icon-terminal",
-    key: "sketch-icon-key",
+    mark: "",
   };
   /**
    * The bones' own box's look, a grid's and each copy's alike. A size
@@ -381,7 +371,6 @@
     [
       "absolute top-(--sketch-y) left-(--sketch-x) box-border h-(--sketch-h) w-(--sketch-w) rounded-(--sketch-r) text-(length:--sketch-glyph) tracking-(--sketch-track)",
       LOOK[item.kind],
-      item.icon ? ICON[item.icon] : "",
       fades ? "group-busy-false/sk:animate-sketch-out" : "",
     ].join(" ");
 
@@ -492,6 +481,9 @@
   }
 </script>
 
+<!-- A mark is an inline <svg>, never an SVG image (a mask's url): one loaded
+     empties WebKit's font cache, and the next listener added restyles the
+     whole page (scripts/lint/design/svg-image.mjs). -->
 {#snippet lines(items: Item[], fades: boolean, from: number)}
   {#each items as item, k (k)}
     <span
@@ -504,7 +496,16 @@
       style:--sketch-w={item.w}
       style:--sketch-x={item.x}
       style:--sketch-y={item.y}
-      >{#if item.glyphs}{item.glyphs}{/if}</span
+      >{#if item.glyphs}{item.glyphs}{:else if item.icon}<svg
+          aria-hidden="true"
+          class="block size-full"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+          viewBox="0 0 24 24"><path d={item.icon} /></svg
+        >{/if}</span
     >
   {/each}
 {/snippet}
