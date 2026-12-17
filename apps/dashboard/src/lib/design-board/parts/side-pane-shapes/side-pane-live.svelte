@@ -226,14 +226,18 @@
       workspace.reveal(ID);
     });
   });
-  // Caw's panel floats over the screen only in its own situation; the
-  // glass's card is the page's one, so every other story shuts it.
+  // Caw's panel floats over the screen only in its own situation; every
+  // other story shuts the shell's card.
   $effect(() => {
     untrack(() => {
       const floats = scene === "caw";
-      // A desk's Caw floats from Ask Caw; a phone's hangs from his head on the glass.
+      // A desk's Caw floats from Ask Caw; a phone's opens from his head on the glass.
       cawPanel.open = floats && !phone.current;
-      barGlass.open = floats && phone.current ? "caw" : null;
+      if (floats && phone.current) {
+        barGlass.show("caw");
+      } else {
+        barGlass.shut();
+      }
     });
   });
 

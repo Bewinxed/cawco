@@ -1,7 +1,7 @@
 /**
  * A float's place in the page: where it opens, in the top layer. Every kit
  * float (a popover, a menu and its submenus, a select's list, a tooltip, a
- * hanging card, a dialog, a sheet, a drawer) renders in place, beside the
+ * dialog, a sheet, a drawer) renders in place, beside the
  * control that opens it, and is shown as a manual popover (the HTML
  * `popover` attribute), so it escapes every clip and stacking context round
  * it while it keeps its DOM ancestry: it inherits the level, the grounds
@@ -187,7 +187,7 @@ function leave(node: HTMLElement): void {
 
 /**
  * In the top layer while it is drawn. A float kept in the page while shut
- * (the phone's sidebar, the glass's hanging card, New Session's popovers)
+ * (the phone's sidebar, New Session's popovers)
  * stands there from the open that ends its rest until its exit has played
  * and it rests again (`data-offscreen` on its own box), and at rest is
  * back where it renders, unseen: shown as it mounted shut, it stood in the

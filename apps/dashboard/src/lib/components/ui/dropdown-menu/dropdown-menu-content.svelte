@@ -34,10 +34,7 @@
   import type { LayerPlacement } from "#lib/components/ui/anchored.svelte.js";
   import FloatingBody from "#lib/components/ui/floating-body.svelte";
   import { menuSurface } from "#lib/components/ui/menu-surface.svelte.js";
-  import {
-    type FloatingSurfaceLooks,
-    floatingSurface,
-  } from "#lib/components/ui/popover/popover-content.svelte";
+  import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { cn } from "#lib/utils.js";
   import { browser } from "$app/env";
@@ -58,16 +55,16 @@
     onCloseAutoFocus,
     width,
     min,
-    motion,
-    child: callerChild,
     children,
     /* Off: see popover-content.svelte. */
     preventOverflowTextSelection = false,
     ...restProps
-  }: Omit<DropdownMenuPrimitive.ContentStaticProps, keyof LayerPlacement> &
+  }: Omit<
+    DropdownMenuPrimitive.ContentStaticProps,
+    "child" | keyof LayerPlacement
+  > &
     LayerPlacement &
-    DropdownMenuContentLooks &
-    FloatingSurfaceLooks & {} = $props();
+    DropdownMenuContentLooks = $props();
 
   // Never flush with the screen's edge, as the popover: it keeps the pages'
   // gutter from it, pushed back in when its place would run it off a phone.
@@ -106,11 +103,7 @@
 <DropdownMenuPrimitive.ContentStatic
   {preventOverflowTextSelection}
   class={cn(
-    floatingSurface({
-      motion,
-      inset: "rows",
-      stands: motion === "hang" ? "card" : "float",
-    }),
+    floatingSurface({ inset: "rows" }),
     "relative w-(--kit-anchor-width) min-w-48 origin-(--kit-origin) overflow-y-auto overflow-x-hidden outline-none",
     dropdownMenuContentVariants({ width, min }),
     className
@@ -124,12 +117,6 @@
   {...restProps}
 >
   {#snippet child(snippet)}
-    <FloatingBody
-      {callerChild}
-      {children}
-      {forceMount}
-      {snippet}
-      wrapper={surface.layer}
-    />
+    <FloatingBody {children} {forceMount} {snippet} wrapper={surface.layer} />
   {/snippet}
 </DropdownMenuPrimitive.ContentStatic>

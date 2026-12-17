@@ -8,16 +8,16 @@
 
   /**
    * The dashboard's one finder: what was typed is there again when it opens
-   * again, as the glass's card is shut and opened.
+   * again, as Jump is shut and opened.
    */
   const finder = new FinderState();
 </script>
 
 <script lang="ts">
   /**
-   * Find in the glass's card (GlassCard's Jump face; ⌘K through the shell's
-   * shortcuts, shell-shortcut.ts): the finder's contents, hung where the
-   * Jump palette hung, opening what it finds where the dashboard opens it.
+   * Find in Jump's card (ShellCards; ⌘K through the shell's shortcuts,
+   * shell-shortcut.ts): the finder's contents, opening what it finds where
+   * the dashboard opens it.
    *
    * - A session or a stored session: its conversation. At a moment,
    *   `?at=<docId>` with the engine's own record id (a transcript record's
@@ -47,9 +47,19 @@
   let { phone = false, onclose }: { phone?: boolean; onclose: () => void } =
     $props();
 
+  /** The finder's field, which takes the focus as the card opens. */
+  let field = $state<HTMLInputElement | null>(null);
+
   onMount(() => {
     finder.open();
-    return () => finder.close();
+    // Once the card is shown (ui/top-layer): hidden, a field takes none.
+    const frame = requestAnimationFrame(() =>
+      field?.focus({ preventScroll: true })
+    );
+    return () => {
+      cancelAnimationFrame(frame);
+      finder.close();
+    };
   });
 
   // Words handed over to be found in every session (bar-glass `jumpWith`).
@@ -132,10 +142,9 @@
 
   async function opened({ result, moment }: Opening) {
     if (result.kind === "machine") {
-      // The machines, opened onto this one, where "Check machines" opens
-      // them: the glass's card swaps Jump for them (the phone's sidebar, on
-      // a phone; Shell).
-      barGlass.showMachine(result.id);
+      // The machines, opened onto this one, where Jump stands (the phone's
+      // sidebar, on a phone; Shell).
+      barGlass.showMachine(result.id, barGlass.openerOf("jump"));
       return;
     }
     await go(await hrefOf(result, moment));
@@ -175,17 +184,16 @@
   }
 </script>
 
-<!-- The glass's Jump face is `c-find-w` wide, right-aligned under the bar,
-     its foot clear of the screen's (HangCard's `jump` frame). On a phone it
-     is the sheet the wireframe draws, always its full height, and the finder
-     fills it: the field stays at its foot over the keyboard and the best
-     match nearest it however many rows the words leave. -->
+<!-- It fills its card: on a phone's sheet the field stays at its foot over
+     the keyboard, and the best match nearest it however many rows the words
+     leave. -->
 <Finder
-  class="max-desk:flex-1"
+  class="flex-1"
   {finder}
   {onclose}
   onmachine={machine}
   onopen={opened}
   onopenwaiting={openedWaiting}
   {phone}
+  bind:field
 />

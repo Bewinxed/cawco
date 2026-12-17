@@ -65,9 +65,7 @@
   } from "#lib/cawco/workspace/composer-dock.svelte.js";
   import PaneTabs from "#lib/cawco/workspace/PaneTabs.svelte";
   import type { LeafNode } from "#lib/cawco/workspace/workspace.svelte.js";
-  import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
-  import { frameSize } from "#lib/platform/frame-observer.js";
   import { store } from "#lib/platform/storage.js";
   import { startPageWorkspace } from "../../fixtures/page-workspace";
 
@@ -250,8 +248,6 @@
   });
 
   setPaneFleet(fleetPane);
-  const layerId = $props.id();
-  const layer = hangLayer(layerId);
 
   const leaf = $state<LeafNode>({
     id: "working-area",
@@ -273,26 +269,15 @@
     })
   );
 
-  /**
-   * The frame is a desk window's shape at whatever width the canvas draws it
-   * (the stage's own 16:10, core stage.ts), so a wider stage is filled, never
-   * framed in air; its height is the shell's the app's parts read.
-   */
-  let shellHeight = $state(0);
   const lent = $derived(composerBindings.get(ID));
 </script>
 
+<!-- A desk window's shape at whatever width the canvas draws it (the stage's
+     own 16:10, core stage.ts), so a wider stage is filled, never framed in
+     air. -->
 <div
   class="@container/shell contain-layout relative flex aspect-16/10 w-full flex-col text-tx"
-  data-hang-layer={layer.id}
   data-working-area
-  style:--shell-h={`${shellHeight}px`}
-  {@attach frameSize(
-    (node: HTMLElement) => node.clientHeight,
-    (value) => {
-      shellHeight = value;
-    }
-  )}
   {@attach relayInFrames}
   {@attach keepFloat}
 >

@@ -26,15 +26,12 @@
     composerBindings,
     composerOf,
   } from "#lib/cawco/workspace/composer-dock.svelte.js";
-  import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import { SESSIONS } from "./fleet";
   import PartFrame from "./PartFrame.svelte";
 
   // As the app's layout provides them to every pane under it.
   setPaneFleet(fleetPane);
   provideMarkdownFleet(() => liveMarkdown);
-  const uid = $props.id();
-  const layer = hangLayer(uid);
 
   const ID = SESSIONS.asking;
   const lent = $derived(composerBindings.get(ID));
@@ -43,7 +40,6 @@
 <PartFrame>
   <div
     class="@container/leaf level-pane relative flex h-200 max-h-dvh min-w-0 flex-col overflow-hidden ground-here contain-layout"
-    data-hang-layer={layer.id}
     data-slot="leaf"
   >
     <div

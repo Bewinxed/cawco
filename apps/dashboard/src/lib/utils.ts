@@ -147,7 +147,6 @@ const twMergeConfig = {
       // The custom-property setters, one group to a property.
       "hit-gap-x": [{ "hit-gap-x": [validators.isAny] }],
       "hit-gap-y": [{ "hit-gap-y": arbitrary }],
-      "caw-neck": [{ "caw-neck": arbitrary }],
       "rail-step": [{ "rail-step": arbitrary }],
       "fade-inset-end": [{ "fade-inset-end": arbitrary }],
       // A mark box's block padding, by a step or by its control's height
@@ -219,7 +218,6 @@ const twMerge = extendTailwindMerge<
   | "ring-ground"
   | "hit-gap-x"
   | "hit-gap-y"
-  | "caw-neck"
   | "rail-step"
   | "fade-inset-end"
   | "mark-py"

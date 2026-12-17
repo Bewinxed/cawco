@@ -4,19 +4,9 @@
  * the height the element is drawn at right now, so a toggle caught mid-flight
  * turns back from where it is; open, the element is left at its natural
  * height, so content that arrives later is never clipped to a measurement.
- *
- * Folding shut inside a box whose height changes are drawn by its clip (a
- * hung card: motion/edge-cut), nothing is laid out until the fold ends: the
- * element keeps its place, cut shut from its foot, while what stands after
- * it moves up by `transform` and the box's foot rises with it, and in the
- * frame it ends the element is laid out shut and they stand where they
- * were drawn. Animated by height there, the card was laid out again on
- * every frame of a stop tray's landings. Anywhere else nothing would carry
- * the edge under what moved, so the height folds.
  */
 import type { TransitionConfig } from "svelte/transition";
 import { dur, ease, easeOut, motionOk } from "./curves.svelte";
-import { cutterOf, type EdgeCut } from "./edge-cut";
 import { reflowsFrom, reread } from "./rows.svelte";
 
 export interface FoldOptions {
@@ -81,13 +71,12 @@ function settler(
 
 /**
  * `animation` moves `node` until the next fold takes it: when it has run,
- * the node `settle`s; either way `ended` hears that it is over.
+ * the node `settle`s.
  */
 function owns(
   node: HTMLElement,
   animation: Animation,
-  settle: () => void,
-  ended?: () => void
+  settle: () => void
 ): void {
   running.set(node, animation);
   folding.add(node);
@@ -98,7 +87,6 @@ function owns(
         settle();
         animation.cancel();
       }
-      ended?.();
     },
     () => {
       // Superseded by the next fold, which owns the node now; cancelled by
@@ -107,7 +95,6 @@ function owns(
         running.delete(node);
         folding.delete(node);
       }
-      ended?.();
     }
   );
 }
@@ -143,17 +130,6 @@ export function fold(
   if (still && !fade) {
     settle();
     return;
-  }
-  const cutter = open || still ? undefined : cutterOf(node);
-  if (cutter) {
-    return slideShut(node, cutter, settle, {
-      distance: start + startGap + gap,
-      height: start,
-      gap: startGap,
-      ms,
-      easing,
-      fade: fade ? startOpacity : null,
-    });
   }
   const frames = heightFrames(still, {
     height: [start, open ? node.offsetHeight : 0],
@@ -206,27 +182,6 @@ function heightFrames(
     }
   });
   return frames;
-}
-
-/**
- * A fold shut inside a box cut by its clip (motion/edge-cut): laid out as
- * it stood, with the margin it had, until it ends; the box draws the
- * motion, and the node is laid out shut in the frame it ends.
- */
-function slideShut(
-  node: HTMLElement,
-  cutter: EdgeCut,
-  settle: () => void,
-  { gap, ...slide }: Parameters<EdgeCut["slide"]>[1] & { gap: number }
-): Animation {
-  node.style.overflow = "";
-  node.style.marginBottom = gap ? `${gap}px` : "";
-  for (const heard of foldStarts) {
-    heard(node);
-  }
-  const animation = cutter.slide(node, slide);
-  owns(node, animation, settle, () => cutter.settled(animation));
-  return animation;
 }
 
 /**

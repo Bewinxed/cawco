@@ -10,9 +10,8 @@
    * picture's foot fades through a short gradient into the panel's surface
    * (`surface-raised`). What being asleep means is said where it is chosen,
    * in the confirm card, and in the switch's tooltip while he sleeps, so
-   * nothing under the hero moves as he turns. Turning him off with sessions running asks in a card that
-   * comes down out of the capsule, one shape with it (CawLeadSwitch's
-   * `hang`, BarCard), and goes back up into it; what the switch says after
+   * nothing under the hero moves as he turns. Turning him off with sessions
+   * running asks in a card under the switch (CawLeadSwitch); what the switch says after
    * it (the stops parked there once put away, a refusal) stands under the
    * hero.
    *
@@ -169,19 +168,15 @@
   <div class="absolute end-space-3 top-space-3 z-1">
     <BarGlass form="group">
       <!-- The switch and its words on one line in the capsule: they never
-           wrap, so the words never fall under the switch; positioned, so
-           they stand over the glass's join while the confirm hangs. -->
+           wrap, so the words never fall under the switch. -->
       <!-- Asleep, its tooltip says what that means (the confirm card says
            it while he is being turned off). -->
       <Tip disabled={!asleep} label={cawOffWords.waits}>
         {#snippet children(tip)}
-          <span
-            {...tip}
-            class="relative flex h-control-sm items-center px-space-2"
-          >
+          <span {...tip} class="flex h-control-sm items-center px-space-2">
             <CawLeadSwitch
               {disabled}
-              hang
+              oneLine
               label={asleep ? words.switchOff : words.switchOn}
               {lead}
               part="switch"

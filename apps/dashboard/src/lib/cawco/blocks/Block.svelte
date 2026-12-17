@@ -161,8 +161,7 @@
       data-box
     >
       {@render action?.()}
-      <!-- More in a glass of its own, its menu hung from that glass as one
-           shape with it (BarMenu), as a head's menus hang. -->
+      <!-- More in a glass of its own. -->
       <BarMore label={commonWords.moreFor(title)}>
         <DropdownMenu.Item disabled={first} onSelect={() => onmove(-1)}>
           <IconArrowUp />
