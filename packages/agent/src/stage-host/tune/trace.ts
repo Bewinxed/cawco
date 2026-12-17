@@ -512,8 +512,8 @@ function placed(
   const setter = file
     ? ruleSetter(ctx, { link, owner, file, pin })
     : searchedRule(ctx, { link, owner, pin });
-  // Tailwind's CLI prints its output over again from the project's own sources: a write there would be lost.
-  if (setter.kind === "rule" && TAILWIND_BUILT.test(setter.found.text)) {
+  // A file Tailwind prints from the project's sources (its CLI's output, rebuilt on every change): a write there is lost, and its tokens read the theme it built. A rule found by search is held to it as one its sheet names.
+  if (setter.kind === "rule" && TAILWIND_BANNER.test(setter.found.text)) {
     throw new Refused(
       refusalOf(
         "built",
@@ -526,8 +526,8 @@ function placed(
   return setter;
 }
 
-/** The banner Tailwind's CLI prints first in a stylesheet it builds. */
-const TAILWIND_BUILT = /^\s*\/\*! tailwindcss v/u;
+/** Tailwind's banner, which its build prints at the head of every stylesheet it makes (`/*! tailwindcss v4.3.5 | MIT License | … *\/`). */
+const TAILWIND_BANNER = /^\s*\/\*! tailwindcss v\d/u;
 
 /** A rule the page serves from a sheet that names no file of the project, found in its stylesheets and CSS Modules by what it is (rule-search.ts). */
 function searchedRule(
@@ -1384,7 +1384,7 @@ function setterOf(
       // Written whole, this variable would move what the part isn't: the link that reads it takes the write.
       break;
     }
-    const token = tokenSet(ctx, setter, winner) ?? link.token;
+    const token = tokenSet(setter, winner) ?? link.token;
     last = { link: index, setter, token };
     if (token === null || isStep(ctx, scale, token)) {
       break;
@@ -1404,7 +1404,7 @@ function setterOf(
 }
 
 /** The token a setter's value reads for the part's sides, read off the source (a page's text may have the token written in place). */
-function tokenSet(ctx: Ctx, setter: Setter, winner: TuneWinner): string | null {
+function tokenSet(setter: Setter, winner: TuneWinner): string | null {
   if (setter.kind === "class") {
     return setter.written.property === "font"
       ? tokenOf(
