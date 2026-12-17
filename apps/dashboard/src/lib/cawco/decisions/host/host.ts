@@ -9,8 +9,8 @@
  */
 
 import { mount } from "svelte";
+import { reportErrorsTo } from "#lib/platform/error-report.js";
 import { watchEdgeFades } from "#lib/platform/motion/fade-runs.svelte.js";
-import { reportErrorsTo } from "../../error-report.js";
 import { relayAway } from "./away";
 import Host from "./Host.svelte";
 import { bridge, picks, refusal, sent, takeServed } from "./page.svelte.js";

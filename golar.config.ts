@@ -19,7 +19,8 @@
  * script-CSS shadow rule (scripts/lint/design/shadows.mjs) over
  * packages/preview's and packages/agent's source, the dev-hooks rule
  * (scripts/lint/design/dev-hooks.mjs) over the dashboard's and core's
- * source, each with the fixtures that prove it (scripts/lint/fixtures). The
+ * source, the import rule (scripts/lint/import-handled.ts) over the code a
+ * page runs, each with the fixtures that prove it (scripts/lint/fixtures). The
  * files are those git tracks or would track, narrowed to the list
  * `CAWCO_CHECK_FILES` names (one repository path a line) when it is set.
  *
@@ -33,6 +34,7 @@ import { defineConfig } from "golar/unstable";
 import { closedTextColumn } from "./scripts/lint/closed-text-column.ts";
 import { edenAnswersRead } from "./scripts/lint/eden-answers-read.ts";
 import { hubPathByHand } from "./scripts/lint/hub-path-by-hand.ts";
+import { importHandled } from "./scripts/lint/import-handled.ts";
 import { noFetchAlias } from "./scripts/lint/no-fetch-alias.ts";
 import { problemKept } from "./scripts/lint/problem-kept.ts";
 import { switchExhaustiveness } from "./scripts/lint/switch-exhaustiveness.ts";
@@ -55,6 +57,8 @@ const SEPARATOR_FIXTURES = `${LINT_FIXTURES}separators/**/*.{svelte,ts}`;
 const SCRIPT_CSS_FIXTURES = `${LINT_FIXTURES}shadow-css/*.ts`;
 /** The development branches and page globals the dev-hooks rule must refuse, and the contexts only tooling sets that the tooling-context rule must. */
 const DEV_HOOK_FIXTURES = `${LINT_FIXTURES}dev-hooks/*.{svelte,ts}`;
+/** The dynamic imports nobody holds that the import rule must refuse. */
+const IMPORT_FIXTURES = `${LINT_FIXTURES}import-handled.ts`;
 /** The bindings of `fetch` to another sender the alias rule must refuse. */
 const FETCH_ALIAS_FIXTURES = `${LINT_FIXTURES}fetch-alias*.ts`;
 
@@ -140,6 +144,17 @@ const product = within(
     "packages/core/src/**/*.ts"
   )
 );
+// The code a page runs, whose dynamic imports must be heard when they fail
+// (scripts/lint/import-handled.ts): the dashboard's, core's and the
+// preview overlay's source.
+const paged = within(
+  tracked(
+    "apps/dashboard/src/**/*.ts",
+    "apps/dashboard/src/**/*.svelte",
+    "packages/core/src/**/*.ts",
+    "packages/preview/src/**/*.ts"
+  )
+);
 // The product's words, every string of which a person reads
 // (scripts/lint/design/separators.mjs).
 const words = within(tracked("packages/core/src/words/**/*.ts"));
@@ -195,6 +210,10 @@ export default defineConfig({
       {
         files: [...hubCallers.map(literal), FETCH_ALIAS_FIXTURES],
         rules: [noFetchAlias],
+      },
+      {
+        files: [...paged.map(literal), IMPORT_FIXTURES],
+        rules: [importHandled],
       },
       {
         files: hub.map(literal),

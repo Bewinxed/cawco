@@ -24,6 +24,7 @@
 import { fencedBlocks } from "@cawco/core/markdown-code";
 import { createMermaidPlugin } from "@pierre/words/mermaid";
 import type { MermaidPlugin } from "svelte-words";
+import { reportError } from "#lib/platform/error-report.js";
 import { fontsReady } from "#lib/platform/fonts-ready.js";
 
 type Pele = typeof import("pele/lazy");
@@ -93,11 +94,15 @@ function pluginOf(
  */
 export function mermaidFor(source: string): MermaidPlugin | undefined {
   if (loading === undefined && holdsMermaid(source)) {
-    loading = Promise.all([import("pele/lazy"), fontsReady()]).then(
-      ([pele]) => {
+    loading = Promise.all([import("pele/lazy"), fontsReady()])
+      .then(([pele]) => {
         plugin = pluginOf(pele, labelFont());
-      }
-    );
+      })
+      .catch((error: unknown) => {
+        // Told, and the next markdown that draws a diagram asks again.
+        loading = undefined;
+        reportError(error);
+      });
   }
   return plugin;
 }

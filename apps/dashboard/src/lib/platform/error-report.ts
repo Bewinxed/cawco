@@ -16,9 +16,9 @@
 
 import { fitReport } from "@cawco/core/page-faults";
 import { PREVIEW_ERRORS_PATH } from "@cawco/core/preview/routes";
-import { isLeaving, toldWhileHere } from "#lib/cawco/leaving.js";
 import { hub } from "#lib/platform/hub.js";
 import { hubReached } from "#lib/platform/hub-read.js";
+import { isLeaving, toldWhileHere } from "#lib/platform/leaving.js";
 
 const WINDOW_MS = 60_000;
 const FIRST_FRAME = /^\s*at\s|@/u;
@@ -188,6 +188,17 @@ export function reportError(
   } catch {
     // A malformed thrown value or unavailable transport must not alter the app.
   }
+}
+
+/**
+ * A part of the app that failed to load (a chunk an `import()` asked for),
+ * told to the hub's log and thrown on to whoever waits for it. WebKit fires
+ * no `unhandledrejection` for an import nobody holds, so a loader tells it
+ * here itself (scripts/lint/import-handled.ts).
+ */
+export function loadFailed(error: unknown): never {
+  reportError(error);
+  throw error;
 }
 
 /**

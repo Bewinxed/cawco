@@ -36,6 +36,7 @@ import {
   setContext,
 } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
+import { reportError } from "#lib/platform/error-report.js";
 import { dur } from "../../platform/motion/curves.svelte";
 import { artifactsOf, readArtifacts } from "../files/files.svelte";
 import { LIVE_REPLY as LIVE } from "../markdown-blocks";
@@ -266,7 +267,13 @@ export const loadInlineBlock = (): void => {
     return;
   }
   asked = true;
-  import("./InlineBlock.svelte").then((module) => {
-    loadedBlock.InlineBlock = module.default;
-  });
+  import("./InlineBlock.svelte")
+    .then((module) => {
+      loadedBlock.InlineBlock = module.default;
+    })
+    .catch((error: unknown) => {
+      // Told, and the next block that comes near the view asks again.
+      asked = false;
+      reportError(error);
+    });
 };

@@ -8,8 +8,9 @@
  * once per list and key in a tab. It only reports: the list stays as it
  * is, and the throw that follows is the boundary's to hold.
  */
+
+import { reportError } from "#lib/platform/error-report.js";
 import { browser } from "$app/env";
-import { reportError } from "./error-report";
 
 /** What moved the page last, by what it was, and when (`performance.now()`). */
 const changes = new Map<string, number>();

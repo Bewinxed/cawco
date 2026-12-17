@@ -116,7 +116,7 @@ export const OVERLAY_PATH = "/__cawco/overlay.js";
 
 /**
  * Where a page on a preview origin sends its errors (a decision page's host,
- * dashboard lib/cawco/error-report.ts): the hub's own path there, answered as
+ * dashboard lib/platform/error-report.ts): the hub's own path there, answered as
  * its `/api/dashboard-errors` is (hub dashboard-errors.ts), since every path
  * outside `/__cawco/` on a preview origin is the previewed page's.
  */

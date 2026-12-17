@@ -88,11 +88,17 @@
    */
   let runtime: Promise<typeof import("@rive-app/canvas")> | undefined;
   function riveRuntime() {
-    runtime ??= import("@rive-app/canvas").then(({ default: rive }) => {
-      rive.RuntimeLoader.setWasmUrl(riveWasm);
-      rive.RuntimeLoader.setWasmFallbackUrl(null);
-      return rive;
-    });
+    // A load that failed is told, and the next staging asks again.
+    runtime ??= import("@rive-app/canvas")
+      .then(({ default: rive }) => {
+        rive.RuntimeLoader.setWasmUrl(riveWasm);
+        rive.RuntimeLoader.setWasmFallbackUrl(null);
+        return rive;
+      })
+      .catch((error: unknown) => {
+        runtime = undefined;
+        return loadFailed(error);
+      });
     return runtime;
   }
 
@@ -287,6 +293,7 @@
    * `reducedMotion` is written for that Caw alone, as `stageCaw`'s rest does.
    */
   import { untrack } from "svelte";
+  import { loadFailed } from "#lib/platform/error-report.js";
   import {
     dur,
     ease,

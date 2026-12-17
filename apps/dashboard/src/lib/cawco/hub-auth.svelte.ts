@@ -31,9 +31,9 @@ import {
   hubData,
   hubDone,
 } from "#lib/platform/hub-read.js";
+import { leaveThePage } from "#lib/platform/leaving.js";
 import { readJson, unstore, writeJson } from "#lib/platform/storage.js";
 import { heardFrame, heardSince, readLeaves } from "./heard";
-import { leaveThePage } from "./leaving";
 import { servedNeeds } from "./served-needs";
 
 /** Where pairing stands for this browser. */

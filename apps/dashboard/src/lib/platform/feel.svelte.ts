@@ -18,6 +18,7 @@
 import { detach } from "@cawco/core/detach";
 import { MediaQuery } from "svelte/reactivity";
 import { z } from "zod";
+import { reportError } from "#lib/platform/error-report.js";
 import { readJson, writeJson } from "./storage";
 
 type Cuelume = typeof import("cuelume");
@@ -79,8 +80,9 @@ function load(): void {
       warm();
     },
     (error: unknown) => {
-      // Without them the composer is only quiet: nothing it does waits on a cue.
-      console.warn("[feel] sound and touch did not load", error);
+      // Without them the composer is only quiet: nothing it does waits on a
+      // cue. Told all the same: a part of the app that did not load.
+      reportError(error, { about: "Sound and touch did not load" });
     }
   );
 }

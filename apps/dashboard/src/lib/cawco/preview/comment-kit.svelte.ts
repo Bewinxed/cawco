@@ -3,6 +3,7 @@
  */
 import type { Pin } from "@cawco/core/comments/model";
 import { untrack } from "svelte";
+import { reportError } from "#lib/platform/error-report.js";
 import { afterPaint } from "../workspace/warm.svelte";
 import type { CommentDrafts } from "./comment-drafts.svelte";
 import { commentAttachments, NEXT_COMMENT } from "./comment-rows";
@@ -43,13 +44,19 @@ export class CommentKit {
       import("./CommentComposer.svelte"),
       import("./PinCard.svelte"),
       import("./comment-drafts.svelte"),
-    ]).then(([composer, card, kept]) => {
-      this.kit = {
-        CommentComposer: composer.default,
-        PinCard: card.default,
-        commentDrafts: kept.commentDrafts,
-      };
-    });
+    ])
+      .then(([composer, card, kept]) => {
+        this.kit = {
+          CommentComposer: composer.default,
+          PinCard: card.default,
+          commentDrafts: kept.commentDrafts,
+        };
+      })
+      .catch((error: unknown) => {
+        // Told, and the kit stays unloaded until it is next asked for.
+        this.kitLoading = null;
+        reportError(error);
+      });
     return this.kitLoading;
   };
 

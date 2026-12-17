@@ -189,6 +189,16 @@ function early(thrown: unknown): void {
   }
 }
 
+/**
+ * `thrown` as a fault the page met: a throw or a rejection nobody handled,
+ * or a load the overlay's own code holds (its page module's `import()`,
+ * which in WebKit fires no `unhandledrejection` when nobody holds it).
+ */
+export function faultThrown(thrown: unknown): void {
+  early(thrown);
+  heard(thrownFault(thrown));
+}
+
 /** Starts hearing the page's faults: once, before any script of the page's. */
 export function watchFaults(): void {
   // In the capture phase: an element's failed load does not bubble.
@@ -214,8 +224,7 @@ export function watchFaults(): void {
     true
   );
   addEventListener("unhandledrejection", (event: PromiseRejectionEvent) => {
-    early(event.reason);
-    heard(thrownFault(event.reason));
+    faultThrown(event.reason);
   });
   addEventListener(PAGE_FAULT_EVENT, (event) => {
     const { detail } = event as CustomEvent<unknown>;
