@@ -1,16 +1,17 @@
 /**
- * What a section's stories hold of their own: each story that names a module
- * in its `beforeEach` (host.ts `ownSet`) is evaluated in its own Vite
+ * What a section's stories hold of their own: each story with a
+ * `beforeEach`, its own or its meta's, is evaluated in its own Vite
  * `ModuleRunner` (the Vite serving the page's, `vite/module-runner`), wired
  * as Vite's runner in a server is, with its transport here:
  *
- * - a private module (the states file, the modules it imports with
- *   `import()`, and every module of the project's own a chain from the
- *   states file reaches them through) is code the stage made for runners
+ * - a private module (the states file, what its stories' setup brings in
+ *   with `import()`, and every module of the project's own a chain from the
+ *   states file reaches them through: host.ts `ownSet`) is code the stage
+ *   made for runners
  *   (host.ts `runnerCode`): the client environment's transform, in Vite's
  *   runner shape. Every runner of the page shares one copy of each
  *   module's code, fetched once for a section (`OWN_PATH`), and evaluates
- *   it itself with the stock `ESModulesEvaluator`.
+ *   it itself ({@link evaluatorOf}).
  * - every other module is `{ externalize }` at the page's own address (its
  *   key, its HMR stamp): the page's one instance, the framework's runtime
  *   and the `$app` stand-ins among them.
@@ -37,6 +38,7 @@ import { MODULES_PATH, OWN_PATH } from "@cawco/core/stage";
 import { type OwnAnswer, ownAnswer } from "@cawco/core/stage-own";
 import { originalPositionFor, TraceMap } from "@jridgewell/trace-mapping";
 import type {
+  ModuleEvaluator,
   ModuleRunner,
   ModuleRunnerTransport,
   ModuleRunnerTransportHandlers,
@@ -61,8 +63,6 @@ export interface OwnModules {
   modules: Map<string, Record<string, unknown>>;
   /** Each story a built page draws beside another that seeds the page's modules (runtime.ts `sharedSeeds`), with why it is not drawn. */
   refused?: Map<string, string>;
-  /** Each own story whose seed can't reach its component, with the component's file. */
-  unreached: Map<string, string>;
 }
 
 /** Where a runner's code names itself ({@link ownPlace}): served by nothing, read back by the page. */
@@ -168,13 +168,16 @@ export function ownPlace(
 }
 
 /** What the stage holds of states file `file`'s own stories (`OWN_PATH`). */
-async function ownAnswerOf(file: string): Promise<OwnAnswer> {
+async function ownAnswerOf(file: string, stories: number): Promise<OwnAnswer> {
   // Beside the page, as its sheet is read (core `OWN_PATH`).
   const at = new URL(
     OWN_PATH.slice(OWN_PATH.lastIndexOf("/") + 1),
     location.href
   );
-  at.search = new URLSearchParams({ file }).toString();
+  at.search = new URLSearchParams({
+    file,
+    stories: String(stories),
+  }).toString();
   const answer = await fetch(at);
   const body: unknown = await answer.json();
   if (!answer.ok) {
@@ -277,6 +280,51 @@ function transportOf(
   };
 }
 
+/** A private module's code as a function of the context a runner evaluates it in. */
+interface Compiled {
+  code: string;
+  run: (...context: unknown[]) => Promise<void>;
+}
+/** Each module's code compiled once, by its address, for each document's copy of Vite's runner. */
+const compiledBy = new WeakMap<RunnerModule, Map<string, Compiled>>();
+
+/**
+ * Vite's `ESModulesEvaluator`, its code compiled once a document in place
+ * of once a runner: a story is evaluated anew before every mount, and a
+ * component's leftovers (a derived value a page's signal still lists) hold
+ * its modules past its unmount, each with a copy of its source and its
+ * compiled code (about 11 MB a mount of ShellParts, 5 compiled once). The
+ * code's names are the context's own keys, whatever this Vite passes. It is
+ * compiled by the evaluator's own realm, the width's document's, so its
+ * globals are that window's.
+ */
+function evaluatorOf(vite: RunnerModule): ModuleEvaluator {
+  const stock = new vite.ESModulesEvaluator();
+  const AsyncFunction = stock.runInlinedModule.constructor as new (
+    ...said: string[]
+  ) => Compiled["run"];
+  const compiled = compiledBy.get(vite) ?? new Map<string, Compiled>();
+  compiledBy.set(vite, compiled);
+  return {
+    startOffset: stock.startOffset,
+    runExternalModule: (file) => stock.runExternalModule(file),
+    async runInlinedModule(context, code, module) {
+      const names = Object.keys(context).sort();
+      let kept = compiled.get(module.id);
+      if (kept?.code !== code) {
+        kept = {
+          code,
+          run: new AsyncFunction(...names, `"use strict";\n${code}`),
+        };
+        compiled.set(module.id, kept);
+      }
+      const given = new Map<string, unknown>(Object.entries(context));
+      await kept.run(...names.map((name) => given.get(name)));
+      Object.seal(context.__vite_ssr_exports__);
+    },
+  };
+}
+
 /** A runner for one own story: the stage's code for its private modules, the page's own for every other. */
 function runnerOf(
   vite: RunnerModule,
@@ -294,21 +342,24 @@ function runnerOf(
         url: keyedAt(path, prefix),
       }),
     },
-    new vite.ESModulesEvaluator()
+    evaluatorOf(vite)
   );
 }
 
 /**
- * States file `file`'s own stories, each evaluated in a runner of its own;
- * null when none of its stories names a module. `runnerModule` loads Vite's
+ * Stories `stories` of states file `file`, each evaluated in a runner of
+ * its own; null when their setup brings in no module for them. `runnerModule` loads Vite's
  * runner the first time a section needs one.
  */
 export async function ownModulesOf(
   file: string,
+  stories: readonly string[],
   runnerModule: () => Promise<RunnerModule>
 ): Promise<OwnModules | null> {
-  const answer = await ownAnswerOf(file);
-  if (answer.stories.length === 0) {
+  const answer = await ownAnswerOf(file, stories.length);
+  // The states file, every runner's entry (host.ts `ownSet`).
+  const [entry] = answer.urls;
+  if (entry === undefined) {
     return null;
   }
   const vite = await runnerModule();
@@ -323,7 +374,6 @@ export async function ownModulesOf(
       return [[url, "error" in code ? code : sharedOf(url, code)] as const];
     })
   );
-  const unreached = new Map(Object.entries(answer.unreached));
   /** Each story's runner, the one its `modules` came from. */
   const runners = new Map<string, ModuleRunner>();
   const close = async () => {
@@ -335,7 +385,7 @@ export async function ownModulesOf(
   const evaluated = async (story: string) => {
     const runner = runnerOf(vite, codes, prefix);
     try {
-      modules.set(story, await runner.import(answer.entry));
+      modules.set(story, await runner.import(entry));
       runners.set(story, runner);
     } catch (error) {
       await runner.close();
@@ -352,12 +402,10 @@ export async function ownModulesOf(
     return () => Promise.resolve();
   };
   try {
-    await Promise.all(
-      answer.stories.filter((story) => !unreached.has(story)).map(evaluated)
-    );
+    await Promise.all(stories.map(evaluated));
   } catch (error) {
     await close();
     throw error;
   }
-  return { close, fresh, modules, unreached };
+  return { close, fresh, modules };
 }

@@ -838,7 +838,8 @@ const ownFile = (file: string): boolean =>
  * `hotUpdate`).
  *
  * `reloads`: the states file and its stories' private modules, whose save
- * loads the section's module again and redraws it. Every other file of
+ * loads the section's module again and redraws it, where the page holds any
+ * ({@link ownHolders}). Every other file of
  * `files` (a component, a file it imports) is swapped in place by its
  * framework's own HMR.
  */
@@ -864,10 +865,12 @@ async function drawnFrom(abs: string, text: string): Promise<Drawn> {
     }
     level = (await Promise.all(fresh.map(importedFiles))).flat();
   }
-  const own = await ownSetOf(relative(root, abs)).catch(() => null);
+  const file = relative(root, abs);
+  const own = await ownSetOf(file).catch(() => null);
+  const held = (ownHolders.get(file) ?? 0) > 0;
   return {
     files: [...new Set([...files, ...(own?.files ?? [])])].sort(),
-    reloads: new Set([abs, ...(own?.files ?? [])]),
+    reloads: new Set([abs, ...(held ? (own?.files ?? []) : [])]),
   };
 }
 
@@ -1478,8 +1481,8 @@ ${
  * a private module of its stories, or of a file no component accepts (the
  * plugin's `hotUpdate`) loads it again, with its sheet read anew, and the
  * runtime remounts that section alone (`cawco:section`) and hands the
- * inspector the new sheet. A story that names a module in
- * its `beforeEach` mounts from its own runner's copy of the states file
+ * inspector the new sheet. A story with a
+ * `beforeEach` mounts from its own runner's copy of the states file
  * (canvas own.ts), whose private modules ({@link ownSet}) are walked here,
  * ahead of the page's ask for them.
  */
@@ -1487,7 +1490,10 @@ async function sectionModule(file: string): Promise<string> {
   const abs = resolve(root, file);
   const sheet: SectionSheet = { ...(await sheetOf(file)).sheet, file };
   // The page asks for it once its section has loaded (OWN_PATH); a walk that fails says so then.
-  ownSetOf(file).catch(() => undefined);
+  // Ahead of the ask only where one is likely, by the file's own words: the walk reads every module it reaches.
+  if (readFileSync(abs, "utf8").includes("beforeEach")) {
+    ownSetOf(file).catch(() => undefined);
+  }
   return `import * as module from ${JSON.stringify(abs)};
 export const SHEET = ${JSON.stringify(sheet)};
 export { module };
@@ -3628,7 +3634,7 @@ async function weightOf(file: string): Promise<SheetWeight | null> {
   }
   // Each story that runs in a runner of its own loads its private modules once more (ownSet).
   const held = await ownSetOf(file);
-  const ownLoads = held.stories.length - Object.keys(held.unreached).length;
+  const ownLoads = ownHolders.get(file) ?? 0;
   const privateUrls = new Set(
     held.urls.map((url) => graphAddress(url, dev.config.base))
   );
@@ -4029,7 +4035,11 @@ async function serveStage(
       });
       return;
     }
-    await ownAnswer(dev, file).then(
+    await ownAnswer(
+      dev,
+      file,
+      Number(url.searchParams.get("stories")) || 0
+    ).then(
       (answer) => json(res, 200, answer),
       (error) => refusedWith(res, error)
     );
@@ -4963,25 +4973,22 @@ export const deserialize = (result) => JSON.parse(result);`,
 };
 
 /**
- * What a states file's stories hold of their own: each story that names a
- * module in its `beforeEach` (or the meta's, story-file.ts `standIns`) is
- * evaluated in its own `ModuleRunner` on the canvas page (canvas own.ts),
- * which evaluates the private modules itself and takes every other module
- * from the page, so what its `beforeEach` writes into them is its frames'
- * alone.
+ * The modules a states file's stories hold of their own: each story that
+ * has a `beforeEach` (or whose meta has one), as the page finds it on the
+ * export whatever wrote it, is evaluated in its own `ModuleRunner` on the
+ * canvas page (canvas own.ts), which evaluates the private modules itself
+ * and takes every other module from the page, so what its `beforeEach`
+ * writes into them is its frames' alone.
  */
 interface OwnSet {
-  /** The states file's address as the page's code names it: each runner's entry. */
-  entry: string;
   /** The private modules' files (absolute): kept on the stage, an edit to one loads the section again ({@link drawnFrom}). */
   files: string[];
-  /** The stories that run in a runner of their own, by export name. */
-  stories: string[];
-  /** Each such story whose component is no private module (its seed can't reach it): the component's file from the root. */
-  unreached: Record<string, string>;
-  /** The private modules, by the address the page's code imports each at (the dev server's base in it). */
+  /** The private modules, by the address the page's code imports each at (the dev server's base in it), the states file's, each runner's entry, first; none where the file brings no module in for its stories. */
   urls: string[];
 }
+
+/** How many stories of each states file (from the root) a page holds modules of their own for, as it last asked ({@link OWN_PATH}): the page alone can tell, from the stories as they run. */
+const ownHolders = new Map<string, number>();
 
 /** Each states file's own set, kept until a file is edited, created or deleted (the plugin's `hotUpdate`): an edit may add or drop an import. */
 const ownKept = runSync(
@@ -4996,85 +5003,149 @@ function ownSetOf(file: string): Promise<OwnSet> {
   return runPromise(Cache.get(ownKept, file));
 }
 
-/**
- * States file `file`'s own set, walked now ({@link ownSetOf}). Its private
- * modules: the states file, the modules it imports with `import()` (its
- * `beforeEach`'s, a glob's or a template's included, as Vite writes them
- * out), and every module of the project's own through which an import
- * chain from the states file reaches one of those, each module's imports
- * read off the code Vite serves it ({@link importsOf}): static, dynamic and
- * glob. A module asked for with a query (a component's style block,
- * `?raw`, `?url`) is the page's: Vite serves it apart from its file's code,
- * and CSS holds no module state.
- */
-async function ownSet(file: string): Promise<OwnSet> {
-  const abs = resolve(root, file);
-  const stories = [
-    ...readStoryFile(abs, readFileSync(abs, "utf8")).standIns.keys(),
-  ];
-  const dev = server;
-  if (!dev || stories.length === 0) {
-    return { entry: "", files: [], stories: [], unreached: {}, urls: [] };
-  }
-  const top = addressOf(abs);
-  // Each of the project's own modules the states file reaches, with what imports it.
-  const importers = new Map<string, string[]>();
-  const fileAt = new Map<string, string>([[top, abs]]);
-  const named = new Set<string>();
-  const seen = new Set<string>([top]);
-  let level = [top];
-  while (level.length > 0) {
-    const next: string[] = [];
-    await Promise.all(
-      level.map(async (url) => {
-        for (const one of await importsOf(url)) {
-          if (!(one.file && ownFile(one.file)) || one.url.includes("?")) {
-            continue;
-          }
-          importers.set(one.url, [...(importers.get(one.url) ?? []), url]);
-          fileAt.set(one.url, one.file);
-          if (url === top && one.dynamic) {
-            named.add(one.url);
-          }
-          if (!seen.has(one.url)) {
-            seen.add(one.url);
-            next.push(one.url);
-          }
-        }
-      })
+/** A component's file, in any framework the stage draws. */
+const COMPONENT_FILE = /\.(?:astro|jsx|svelte|tsx|vue)$/u;
+
+/** The project's own modules walked so far for one states file: what each imports, and its file. */
+interface OwnGraph {
+  fileAt: Map<string, string>;
+  imports: Map<string, Imported[]>;
+}
+
+/** Every module of the project's own reached from `from`, itself included, going on from each `through` lets by; kept in `graph` as it goes. */
+async function reachedIn(
+  graph: OwnGraph,
+  from: string[],
+  through: (url: string) => boolean = () => true
+): Promise<Set<string>> {
+  const found = new Set(from);
+  const readAt = async (url: string) => {
+    const own = (graph.imports.get(url) ?? (await importsOf(url))).filter(
+      (one) => one.file && ownFile(one.file) && !one.url.includes("?")
     );
-    level = next;
-  }
-  // Up from the named modules: every module a chain to one of them runs through.
-  const own = new Set<string>([top, ...named]);
-  const queue = [...named];
-  for (let url = queue.shift(); url; url = queue.shift()) {
-    for (const up of importers.get(url) ?? []) {
-      if (!own.has(up)) {
-        own.add(up);
-        queue.push(up);
+    graph.imports.set(url, own);
+    return own;
+  };
+  let level = from;
+  while (level.length > 0) {
+    const read = await Promise.all(level.map(readAt));
+    level = [];
+    for (const one of read.flat()) {
+      graph.fileAt.set(one.url, one.file ?? "");
+      if (!found.has(one.url) && through(one.url)) {
+        found.add(one.url);
+        level.push(one.url);
       }
     }
   }
-  const { sheet } = await sheetOf(file);
-  const unreached: Record<string, string> = {};
-  for (const story of sheet.stories) {
-    const component = story.component ?? sheet.meta.component;
-    if (
-      stories.includes(story.name) &&
-      component &&
-      !own.has(addressOf(resolve(root, component)))
-    ) {
-      unreached[story.name] = component;
+  return found;
+}
+
+/** What imports each module of `all`, by its address. */
+function importersIn(
+  graph: OwnGraph,
+  all: Iterable<string>
+): Map<string, string[]> {
+  const importers = new Map<string, string[]>();
+  for (const url of all) {
+    for (const one of graph.imports.get(url) ?? []) {
+      importers.set(one.url, [...(importers.get(one.url) ?? []), url]);
     }
   }
+  return importers;
+}
+
+/**
+ * States file `file`'s own set, walked now ({@link ownSetOf}), off the
+ * graph Vite serves ({@link importsOf}) and never off how a `beforeEach`
+ * is written.
+ *
+ * What sets a story up is the states file, the modules it reaches with no
+ * component between (its helpers, its fixtures), and those its components
+ * don't reach. Each module any of these brings in with `import()` is the
+ * story's own, and where that is setup too (a fixture that writes stores),
+ * so is what it imports. Every module an import chain from the states file
+ * reaches one of those through is private as well, so the component reads
+ * the copy the seed wrote.
+ *
+ * Everything else is the page's: a module setup imports statically, what a
+ * store brought in imports in turn, and what the project's preview file
+ * reaches ({@link previewFile}), which every story stands in. Wider cuts
+ * were measured on the dashboard and left. Every module private: 1,395 a
+ * mount for a story of its Shell, whose page stalled. A store's imports
+ * private too: each mount of ShellParts had the hub's socket and its timers
+ * of its own, which held its modules past its unmount, 775 of them to 295. A
+ * module asked for with a query (a component's style block, `?raw`,
+ * `?url`) is the page's too: Vite serves it apart from its file's code, and
+ * CSS holds no module state.
+ */
+async function ownSet(file: string): Promise<OwnSet> {
+  const abs = resolve(root, file);
+  const top = addressOf(abs);
+  const dev = server;
+  if (!dev) {
+    return { files: [], urls: [] };
+  }
+  const graph: OwnGraph = { fileAt: new Map([[top, abs]]), imports: new Map() };
+  const importsAt = (url: string) => graph.imports.get(url) ?? [];
+  const mounted = new Set(
+    [...(await sheetOf(file)).mounted.keys()].map((one) =>
+      addressOf(resolve(root, one))
+    )
+  );
+  const preview = previewFile();
+  const shared = await reachedIn(graph, preview ? [addressOf(preview)] : []);
+  /** Whether module `url` is no component, and none the preview file reaches. */
+  const script = (url: string) =>
+    !(COMPONENT_FILE.test(url) || shared.has(url));
+  const scripts = await reachedIn(graph, [top], script);
+  const drawn = await reachedIn(graph, [...mounted]);
+  const all = await reachedIn(graph, [top]);
+  const importers = importersIn(graph, all);
+  /** Whether module `url` is the stories' setup, no part of the product: out of their components' reach, or imported by setup and the mounted components alone. */
+  const isSetup = (url: string, asked = new Set<string>()): boolean => {
+    if (!drawn.has(url) || asked.has(url)) {
+      return true;
+    }
+    asked.add(url);
+    return (
+      !COMPONENT_FILE.test(url) &&
+      (importers.get(url) ?? []).every(
+        (up) => mounted.has(up) || isSetup(up, asked)
+      )
+    );
+  };
+  const own = new Set(
+    [...all]
+      .filter((url) => scripts.has(url) || !drawn.has(url))
+      .flatMap(importsAt)
+      .filter((one) => one.dynamic && !shared.has(one.url))
+      .map((one) => one.url)
+  );
+  // A set's iterator reaches what is added while it runs: a fixture's own imports, the stores it writes among them.
+  for (const url of own) {
+    const writes = script(url) && isSetup(url) ? importsAt(url) : [];
+    for (const one of writes.filter((each) => script(each.url))) {
+      own.add(one.url);
+    }
+  }
+  if (own.size === 0) {
+    return { files: [], urls: [] };
+  }
+  // Up from each, every module a chain to it runs through: the set's iterator again.
+  for (const url of own) {
+    for (const up of importers.get(url) ?? []) {
+      if (!shared.has(up)) {
+        own.add(up);
+      }
+    }
+  }
+  own.delete(top);
   const { base } = dev.config;
+  const urls = [top, ...own];
   return {
-    entry: `${base}${top.slice(1)}`,
-    files: [...own].flatMap((url) => fileAt.get(url) ?? []),
-    stories,
-    unreached,
-    urls: [...own].map((url) => `${base}${url.slice(1)}`),
+    files: urls.flatMap((url) => graph.fileAt.get(url) ?? []),
+    urls: urls.map((url) => `${base}${url.slice(1)}`),
   };
 }
 
@@ -5116,7 +5187,10 @@ async function runnerCode(dev: DevServer, url: string): Promise<OwnCode> {
       return shaped
         ? {
             code: shaped.code,
-            map: shaped.map ?? null,
+            // Its places alone: the code it maps to is what the stage serves, and whole it doubled the answer.
+            map: shaped.map
+              ? { ...shaped.map, sourcesContent: undefined }
+              : null,
             etag:
               served.etag ?? createHash("sha256").update(code).digest("hex"),
           }
@@ -5128,11 +5202,21 @@ async function runnerCode(dev: DevServer, url: string): Promise<OwnCode> {
   return runPromise(kept);
 }
 
-/** States file `file`'s own set with every private module's code ({@link runnerCode}): one answer for every runner of its section. */
-async function ownAnswer(dev: DevServer, file: string): Promise<OwnAnswer> {
-  const { files: _files, ...set } = await ownSetOf(file);
+/** States file `file`'s own set with every private module's code ({@link runnerCode}), for the `stories` the page makes runners for: one answer for every runner of its section. */
+async function ownAnswer(
+  dev: DevServer,
+  file: string,
+  stories: number
+): Promise<OwnAnswer> {
+  const { urls } = await ownSetOf(file);
+  const held = urls.length > 0 ? stories : 0;
+  if ((ownHolders.get(file) ?? 0) > 0 !== held > 0) {
+    // Which of its files load the section again turns on it ({@link drawnFrom}).
+    runSync(Cache.invalidateAll(drawnKept));
+  }
+  ownHolders.set(file, held);
   const modules = await Promise.all(
-    set.urls.map(
+    urls.map(
       async (url) =>
         [
           url,
@@ -5140,7 +5224,7 @@ async function ownAnswer(dev: DevServer, file: string): Promise<OwnAnswer> {
         ] as const
     )
   );
-  return { ...set, modules: Object.fromEntries(modules) };
+  return { modules: Object.fromEntries(modules), urls };
 }
 
 /** An `import()` of anything but a literal: Vite's import analysis warns of each that says no `@vite-ignore`. */

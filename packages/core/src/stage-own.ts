@@ -1,7 +1,7 @@
 /**
  * WHAT A STAGE ANSWERS AT `OWN_PATH` (stage.ts), AS ITS CANVAS PAGE READS
- * IT: a states file's stories that run in a module runner of their own, and
- * their private modules' code (agent stage-host host.ts makes it, canvas
+ * IT: the private modules of a states file's stories that run in a module
+ * runner of their own, and their code (agent stage-host host.ts makes it, canvas
  * own.ts reads it). The page reads it off `fetch`, so it is JSON until this
  * parse reads it.
  */
@@ -27,15 +27,9 @@ const OWN_CODE = union([
 export type OwnCode = InferOutput<typeof OWN_CODE>;
 
 const OWN_ANSWER = object({
-  /** The states file's address as the page's code names it: each runner's entry. */
-  entry: string(),
   /** Each private module's code, by the address the page's code imports it at. */
   modules: record(string(), OWN_CODE),
-  /** The stories that run in a runner of their own, by export name. */
-  stories: array(string()),
-  /** Each such story whose component is no private module (its seed can't reach it): the component's file from the root. */
-  unreached: record(string(), string()),
-  /** The private modules, by the address the page's code imports each at (the dev server's base in it). */
+  /** The private modules, by the address the page's code imports each at (the dev server's base in it), the states file's, each runner's entry, first; none where its stories' setup brings none in. */
   urls: array(string()),
 });
 
