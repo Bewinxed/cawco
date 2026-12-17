@@ -16,7 +16,6 @@ import { connectReveal } from "./connect-sign-ins.svelte";
 import { blockKey, blockReveal } from "./inline-blocks.svelte";
 import type { Built } from "./row-build.svelte";
 import type { Row } from "./rows";
-import { trayNews, trayReveal } from "./tray.svelte";
 
 export interface LiveRegionHost {
   readonly active: boolean;
@@ -180,35 +179,6 @@ export class LiveRegion {
       }
     });
 
-    // The end of a turn is a state change, not a row: the last thing the agent
-    // said may have landed several frames before it stopped working. `busy`
-    // falling is the only honest signal for it.
-    // `busy` is still TRACKED off screen — it flips once a turn, not once a
-    // frame, so it costs nothing — but only a pane on screen says so out loud.
-    // Following it either way is what keeps `wasBusy` honest: dropping the
-    // bookkeeping while hidden would make the next switch announce a turn that
-    // finished minutes ago.
-    // A finished chip pressed while its delegate's report is off screen: the
-    // report comes into view (and the chip, seeing it, flies there).
-    $effect(() => {
-      const want = trayReveal.get(this.#host.session.instanceId);
-      if (!(want && this.#host.active)) {
-        return;
-      }
-      untrack(() => {
-        trayReveal.delete(this.#host.session.instanceId);
-        const index = this.#host.rowDraw.renderedRows.findIndex(
-          (row) => row.kind === "single" && row.message.id === want
-        );
-        if (index >= 0) {
-          this.#host.pin.list?.scrollToIndex(index, {
-            align: "center",
-            smooth: true,
-          });
-        }
-      });
-    });
-
     // Jump to latest version pressed on a replaced block: the newest
     // version's row comes into view, unless its block is drawn already, and
     // the block itself is brought to the view's middle and marked once drawn
@@ -278,19 +248,14 @@ export class LiveRegion {
       });
     });
 
-    $effect(() => {
-      const news = trayNews.get(this.#host.session.instanceId);
-      if (!(news && this.#host.active && this.#host.landed)) {
-        return;
-      }
-      // The delegate tray's news: a delegate started, finished or failed.
-      untrack(() => {
-        if (news.polite) {
-          this.announcement = news.polite;
-        }
-      });
-    });
-
+    // The end of a turn is a state change, not a row: the last thing the agent
+    // said may have landed several frames before it stopped working. `busy`
+    // falling is the only honest signal for it.
+    // `busy` is still TRACKED off screen — it flips once a turn, not once a
+    // frame, so it costs nothing — but only a pane on screen says so out loud.
+    // Following it either way is what keeps `wasBusy` honest: dropping the
+    // bookkeeping while hidden would make the next switch announce a turn that
+    // finished minutes ago.
     $effect(() => {
       const { busy } = this.#host.session;
       if (this.#host.active && this.#host.landed && this.wasBusy && !busy) {

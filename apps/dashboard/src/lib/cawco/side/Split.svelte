@@ -66,10 +66,16 @@
     main,
     side,
     after,
+    flush = false,
   }: {
     /** The surface is open beside the page: on a desk, with something to show. */
     open: boolean;
-    /** The name the surface's width and its expansion are kept under for this page (kept-split.svelte.ts). */
+    /**
+     * The name the surface's width and its expansion are kept under for this
+     * page (kept-split.svelte.ts). Handed another while open (a pane whose
+     * tabs each keep their own width), the surface slides to that name's
+     * width, or to `defaultWidth` as it is then where none is kept.
+     */
     keep: string;
     /**
      * The pane does not split for certain: it has not said yet whether it
@@ -108,6 +114,16 @@
     side: Snippet;
     /** What stands in the split beside its panes: a phone's sheets. */
     after?: Snippet;
+    /**
+     * The surface is the column beside the page itself (a conversation's
+     * own pane, SideSplit), not a card set in it: no inset round it, and
+     * its card meets the column's edges with no corner, edge or shadow of
+     * its own (SideSurface, `in-data-split-flush`), the handle's hairline
+     * the one line between page and pane (the owner's pin, 2026-12-12: "why
+     * is this preview using a rounded container? we already have the pane
+     * as a container").
+     */
+    flush?: boolean;
   } = $props();
 
   /** The page's narrowest share beside the surface: dragged past it, the page collapses to nothing and the surface is expanded. */
@@ -125,6 +141,14 @@
   const keptAtStart = untrack(() => keptSplit(keep));
   /** The page's own width for the surface, in percent: read untracked. */
   let savedWidth = widthOf(keptAtStart);
+  /**
+   * Counts each time the surface was handed another name to keep its width
+   * under (`keep`: a pane whose tabs each keep their own width, SideSplit):
+   * the surface takes that name's width in front of the reader, as it
+   * opens.
+   */
+  let keptTurn = $state(0);
+  let keepWas = untrack(() => keep);
   let resizing = $state(false);
   /** The kept width when the handle was taken: a drag that ends expanded gives it back. */
   let dragFrom = untrack(() => defaultWidth);
@@ -298,6 +322,8 @@
    * split, or on the width kept; one the handle reached is where it stands.
    */
   const sideSize = $derived.by(() => {
+    // biome-ignore lint/complexity/noVoid: another name's width is a size asked for
+    void keptTurn;
     if (!(open && fits)) {
       return 0;
     }
@@ -331,6 +357,27 @@
   /** The surface's share as its pane was last laid out, in percent. */
   let laidShare = $state(untrack(() => share));
   /**
+   * The share the surface closes from, while it slides shut in front of the
+   * reader; null otherwise. The pane is laid out at it until the slide takes
+   * it to nothing (`layoutSize`): paneforge lays the group out again the
+   * moment its `defaultSize` changes, so closing, which made that 0, had shut
+   * the pane before the slide began (the owner's pin 48, 2026-12-17: "it
+   * snaps shut instead of animating").
+   */
+  let shutting = $state<number | null>(null);
+  let stoodOpen = untrack(() => open && fits);
+  $effect.pre(() => {
+    const stands = open && fits;
+    if (stands) {
+      shutting = null;
+    } else if (stoodOpen && untrack(() => visible) && motionOk.current) {
+      shutting = untrack(() => laidShare) || null;
+    }
+    stoodOpen = stands;
+  });
+  /** The share paneforge lays the surface out at. */
+  const layoutSize = $derived(shutting ?? sideSize);
+  /**
    * The surface open with no room: the handle taken to the far edge, by the
    * keyboard's End or the pointer alike, collapses its pane to nothing (the
    * APG window splitter's End "may completely collapse the secondary pane").
@@ -345,11 +392,16 @@
   let fromRow = $state(false);
 
   // The kept state as this browser keeps it, once the first paint lets go of
-  // the server's copy (another window may have moved it since).
+  // the server's copy (another window may have moved it since), and again
+  // under each name it is handed.
   $effect(() => {
     const kept = keptSplit(keep);
     savedWidth = widthOf(kept);
     expandAsked = kept?.expanded === true;
+    if (keep !== keepWas) {
+      keepWas = keep;
+      keptTurn += 1;
+    }
   });
   /** The split's width is measured: until then it stands as the server drew it. */
   const measured = $derived(laidWidth > DIVIDER);
@@ -362,6 +414,10 @@
     // Expanding or going back is a change of size in front of the reader: it
     // slides as opening does.
     const full = expanded;
+    // Another name's width is a size asked for in front of the reader, as
+    // expanding is.
+    // biome-ignore lint/complexity/noVoid: read for its change alone
+    void keptTurn;
     const pane = sidePane;
     // The split's first size with its width known (the first paint's, or a
     // pane shown after it stood unmeasured) stands where the split already
@@ -378,8 +434,10 @@
     // beside it): nothing moves, so nothing slides. Played anyway, the
     // collapse that changed nothing read every animation under the split
     // in the frame after the page hydrated.
-    if (!opening && pane.isCollapsed()) {
+    // Read for this run alone: heard, its own collapse ended the slide it began.
+    if (!opening && untrack(() => pane.isCollapsed())) {
       sliding = false;
+      shutting = null;
       return;
     }
     if (opening) {
@@ -430,6 +488,7 @@
     // pane saying it takes the sheet and the collapse). A slide starts from
     // the size laid out now, in the next frame.
     if (!seen) {
+      shutting = null;
       size();
     }
     const frame = requestAnimationFrame(() => {
@@ -450,6 +509,7 @@
             if (!gone) {
               sliding = false;
               pageHold = 0;
+              shutting = null;
             }
           });
         }
@@ -528,7 +588,7 @@
       style={pageHold > 0 ? `--page-hold: ${pageHold}px` : undefined}
       collapsedSize={0}
       collapsible
-      defaultSize={100 - sideSize}
+      defaultSize={100 - layoutSize}
       drawer={drawerFirst ? "whole" : undefined}
       inert={expanded}
       look="split"
@@ -548,6 +608,7 @@
       data-side-divider={open || !open || undefined}
       data-hidden={!open || undefined}
       drawerAway={drawerFirst}
+      {flush}
       look="split"
       onDraggingChange={(dragging) => {
         resizing = dragging;
@@ -569,12 +630,12 @@
       data-sliding={sliding || undefined}
       collapsedSize={0}
       collapsible
-      defaultSize={sideSize}
+      defaultSize={layoutSize}
       drawer={drawerFirst ? "away" : undefined}
-      floored={!measured && sideSize > 0}
+      floored={!measured && layoutSize > 0}
       look="split"
       maxSize={100}
-      minSize={Math.min(SIDE_MAX, sideMin ?? (sideSize || MAIN_MIN))}
+      minSize={Math.min(SIDE_MAX, sideMin ?? (layoutSize || MAIN_MIN))}
       onResize={(size) => {
         share = size;
         laidShare = size;
@@ -607,9 +668,13 @@
         if (size === 0) {
           return;
         }
-        // The reader's width is kept; the floor holding it up in a narrow
-        // split is not, so a wider one opens at the width they chose.
-        if (resizing || size > (sideMin ?? 0) + 0.01) {
+        // The reader's width is kept, a size their hand set (the pointer's
+        // or a key's) and nothing else: the floor holding it up in a narrow
+        // split, or the width a tab stood at as the pane turned to another
+        // tab, is not, so each tab opens at its own kept or default width
+        // (the Files tab took Preview's width under its own name as the
+        // pane turned to it).
+        if (resizing || keyed) {
           keepWidth(size);
         }
       }}
@@ -627,7 +692,8 @@
         <div
           data-split-shown={open || undefined}
           hidden={squeezed}
-          class="w-full min-w-xs p-space-4 opacity-0 transform-(--surface-off) transition-[opacity] duration-(--duration-slow) ease-out group-data-split-expanded/split:p-0 motion-safe:transition-[opacity,transform] motion-safe:duration-(--duration-slow) data-split-shown:opacity-100 data-split-shown:transform-(--surface-on) data-split-shown:ease-out motion-safe:in-data-split-sliding:data-split-shown:transition-split-surface"
+          data-split-flush={flush || undefined}
+          class="w-full min-w-xs p-space-4 data-split-flush:p-0 opacity-0 transform-(--surface-off) transition-[opacity] duration-(--duration-slow) ease-out group-data-split-expanded/split:p-0 motion-safe:transition-[opacity,transform] motion-safe:duration-(--duration-slow) data-split-shown:opacity-100 data-split-shown:transform-(--surface-on) data-split-shown:ease-out motion-safe:in-data-split-sliding:data-split-shown:transition-split-surface"
           style:--surface-off="translateX(var(--spacing-space-6))"
           style:--surface-on="translateX(0)"
           in:surfaceIn
