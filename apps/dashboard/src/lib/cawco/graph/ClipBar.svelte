@@ -15,11 +15,14 @@
    * interactable, its body dragged (its delay) and its two ends resized
    * (its start or its length). A press does nothing; interact.js starts a
    * drag only once the pointer travels. The drag's distance from where it
-   * was taken goes through one rule (motion `moveRun`): the one snapper
-   * (`snapRun`: 10 ms on the body, the duration ladder on an end, 10 ms
-   * steps while ⌥ is held) and the clamps (`clampRun*`).
-   * Letting go retimes that run's clips (motion `retimeRun`) and the move
-   * plays once on the stage.
+   * was taken goes through one rule: a body's, motion `moveRun` (10 ms
+   * steps, and another bar's edge it comes within `8px` of). An end stands
+   * exactly where the hand has it (`stretchRun`) and settles as it is let
+   * go, on the house spring at the hand's speed: on the duration token or
+   * the other bar's edge within `8px` of it, else, or with ⌥ held, on its
+   * 10 ms step. Letting go retimes that run's clips (motion `retimeRun`)
+   * and the move plays once on the stage. A press on a bar still settling
+   * stops it there, and takes it from there.
    *
    * Keyboard (WAI-ARIA APG, Slider): each bar's body and each end is a
    * slider of its own; the arrows move it 10 ms, with Shift 100 ms, Home and
@@ -28,8 +31,7 @@
    *
    * A press on a bar, or a drag of it, selects its row (the row's settings
    * open under it) as it is let go: opened at the press, they moved the bar
-   * out from under the hand. Unless ⌥ is held, a dragged edge settles on another
-   * bar's edge it comes within `8px` of, as on a duration token.
+   * out from under the hand.
    * Under a finger a bar's ends grip outside it, so its whole width is its
    * body's: two 44px end areas covered a 29px bar, and no finger could
    * move it. Its ends are
@@ -52,8 +54,10 @@
    */
   import { IconRepeat } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import { numberOf } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { centreOf, scrub, shareAcross } from "#lib/platform/motion/scrub.js";
+  import { Settle } from "#lib/platform/motion/settle.js";
+  import { Release } from "#lib/platform/motion/spring.js";
   import { browser } from "$app/env";
   import { figureOf } from "./figures";
   import {
@@ -63,6 +67,7 @@
     type Run,
     type RunPart,
     runStep,
+    stretchRun,
     type Track,
   } from "./motion";
 
@@ -112,8 +117,30 @@
   let held = $state<{ id: string; from: number; to: number } | null>(null);
   /** The part a pointer holds, by its run: its cursor. */
   let holding = $state<{ id: string; part: RunPart } | null>(null);
-  const spanOf = (run: Run) =>
-    held?.id === run.id ? held : { from: run.from, to: run.to };
+  /** An end let go, on its way to where it settles: `x` px from there, along the lane. */
+  let settling = $state<{
+    id: string;
+    part: "start" | "end";
+    x: number;
+  } | null>(null);
+  const settle = new Settle((x) => {
+    if (settling) {
+      settling = x === 0 ? null : { ...settling, x };
+    }
+  });
+  $effect(() => () => settle.drop());
+  const toMs = (px: number) => (wide > 0 ? (px / wide) * across : 0);
+  /** Where a run is drawn: under the hand, or where it stands, an end still settling short of it. */
+  const spanOf = (run: Run) => {
+    const { from, to } = held?.id === run.id ? held : run;
+    if (settling?.id !== run.id) {
+      return { from, to };
+    }
+    const off = toMs(settling.x);
+    return settling.part === "end"
+      ? { from, to: Math.max(from, to + off) }
+      : { from: Math.min(to, from + off), to };
+  };
   const many = $derived(track.runs.length > 1);
 
   /** A run's name for a reader: the row's, and which run when it has several. */
@@ -139,44 +166,87 @@
   const grabbable = (run: Run) => (node: HTMLElement) => {
     let taken = { from: run.from, to: run.to };
     const sign = () => (getComputedStyle(node).direction === "rtl" ? -1 : 1);
-    /** The gesture's distance from where it was taken, ms. */
+    /** The gesture's distance from where it was taken, px along the lane. */
     let travelled = 0;
-    const toMs = (px: number) => (wide > 0 ? (px / wide) * across : 0);
+    /** The end's speed under the hand. */
+    const hand = new Release();
+    const near = () => ({ edges: edges(run), within: toMs(NEAR_PX) });
+    const from = () => ({ ...run, ...taken });
     const follow = (part: RunPart, dx: number, free: boolean) => {
       travelled += dx * sign();
-      held = {
-        id: run.id,
-        ...moveRun({ ...run, ...taken }, part, toMs(travelled), scale, free, {
-          edges: edges(run),
-          within: toMs(NEAR_PX),
-        }),
-      };
+      const by = toMs(travelled);
+      if (part === "body") {
+        const next = moveRun(from(), part, by, scale, free ? null : near());
+        held = { id: run.id, ...next };
+        return;
+      }
+      const next = stretchRun(from(), part, by, scale);
+      held = { id: run.id, ...next };
+      const edge = part === "end" ? next.to : next.from;
+      hand.push((edge / across) * wide, performance.now());
     };
-    const start = (part: RunPart) => () => {
+    const start = (part: RunPart) => {
       taken = { from: run.from, to: run.to };
+      if (settling?.id === run.id && settling.part === part) {
+        taken = spanOf(run);
+        settle.drop();
+        settling = null;
+      } else {
+        settle.resume();
+      }
       travelled = 0;
+      hand.clear();
       holding = { id: run.id, part };
     };
     /** The bar let go: its row opens now, never under the hand. A drag the browser took (`dropped`) holds nothing any more. */
-    const end = () => {
-      const next = held;
+    const end = (event: { altKey: boolean }) => {
+      const last = held;
+      const part = holding?.part ?? "body";
       held = null;
       holding = null;
-      if (next) {
-        onselect();
-        commit(run, next, true);
+      if (!last) {
+        return;
       }
+      onselect();
+      if (part === "body") {
+        commit(run, last, true);
+        return;
+      }
+      const next = moveRun(
+        from(),
+        part,
+        toMs(travelled),
+        scale,
+        event.altKey ? null : near()
+      );
+      const off = part === "end" ? last.to - next.to : last.from - next.from;
+      commit(run, next, true);
+      const x = (off / across) * wide;
+      settling = { id: run.id, part, x };
+      settle.go(x, hand.velocity(performance.now()), dur("--duration-base"));
     };
     const dropped = () => {
       held = null;
       holding = null;
+      settle.resume();
     };
+    /** A press stops an end still settling; let go unmoved, it goes on. */
+    const pressed = () => {
+      if (settling?.id === run.id) {
+        settle.hold();
+      }
+    };
+    const lifted = () => settle.resume();
     // Heard here before interact.js hears it at the document and ends the drag as it ends a lift.
+    // Its own finger taken by a pinch on the lanes (motion/pinch) is a drag dropped too.
     node.addEventListener("pointercancel", dropped);
+    node.addEventListener("lostpointercapture", dropped);
+    node.addEventListener("pointerdown", pressed);
+    node.addEventListener("pointerup", lifted);
     const target = interact(node)
       .draggable({
         listeners: {
-          start: start("body"),
+          start: () => start("body"),
           move: (event) => follow("body", event.dx, event.altKey),
           end,
         },
@@ -187,7 +257,7 @@
           right: "[data-run-end='end']",
         },
         listeners: {
-          start: (event) => start(event.edges?.left ? "start" : "end")(),
+          start: (event) => start(event.edges?.left ? "start" : "end"),
           move: (event) =>
             follow(
               event.edges?.left ? "start" : "end",
@@ -200,6 +270,9 @@
       .styleCursor(false);
     return () => {
       node.removeEventListener("pointercancel", dropped);
+      node.removeEventListener("lostpointercapture", dropped);
+      node.removeEventListener("pointerdown", pressed);
+      node.removeEventListener("pointerup", lifted);
       target.unset();
     };
   };
@@ -219,7 +292,7 @@
       return;
     }
     event.preventDefault();
-    commit(run, moveRun(run, part, by, scale, true), false);
+    commit(run, moveRun(run, part, by, scale), false);
   };
 
   /** The most repeats a bar draws before the glyph: past it, the lane's end is far off. */

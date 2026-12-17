@@ -115,12 +115,6 @@ const shapeOf = (easing: string): string =>
 const tokenOf = (ms: number): string | null =>
   LADDER.find((name) => Math.round(dur(name)) === Math.round(ms)) ?? null;
 
-/** The ladder's length nearest `ms`: where a held bar's length snaps (the owner's "Snap, and ⌥ frees it"). */
-const snapLength = (ms: number): number =>
-  LADDER.map((name) => Math.round(dur(name))).reduce((best, one) =>
-    Math.abs(one - ms) < Math.abs(best - ms) ? one : best
-  );
-
 /**
  * A row's kind: the family of its most telling property over all its clips
  * (core `clipKindOf`), so a row whose clips animate "height, opacity", or a
@@ -455,14 +449,8 @@ const clampRunResizeStart = (
 /** The part of a run a gesture holds. */
 export type RunPart = "body" | "start" | "end";
 
-/**
- * The one snapper: a body on 10 ms steps; an end's length on the duration
- * ladder (motion `snapLength`), on 10 ms steps while `free` (⌥ held).
- */
-const snapRun = (part: RunPart, ms: number, free: boolean): number =>
-  part === "body" || free
-    ? Math.round(ms / runStep()) * runStep()
-    : snapLength(ms);
+/** `ms` on a run's 10 ms steps. */
+const onStep = (ms: number): number => Math.round(ms / runStep()) * runStep();
 
 /** The other bars' edges a run's moving edge settles on, and how near it must come, ms. */
 export interface Neighbours {
@@ -470,14 +458,11 @@ export interface Neighbours {
   within: number;
 }
 
-/** `at` settled on the nearest neighbouring edge within reach, else as it stands. */
-const toEdge = (at: number, near: Neighbours | null): number => {
-  if (!near) {
-    return at;
-  }
-  let best = at;
-  let gap = near.within;
-  for (const edge of near.edges) {
+/** The edge nearest `at` within reach of it; null with none. */
+const edgeNear = (at: number, near: Neighbours | null): number | null => {
+  let best: number | null = null;
+  let gap = near?.within ?? 0;
+  for (const edge of near?.edges ?? []) {
     if (Math.abs(edge - at) <= gap) {
       gap = Math.abs(edge - at);
       best = edge;
@@ -487,30 +472,48 @@ const toEdge = (at: number, near: Neighbours | null): number => {
 };
 
 /**
+ * A run with one of its ends moved by `by` ms, exactly there, held to its
+ * clamps: under the hand, the end is where the hand is.
+ */
+export function stretchRun(
+  run: Run,
+  part: "start" | "end",
+  by: number,
+  end: number
+): { from: number; to: number } {
+  const length = run.to - run.from;
+  if (part === "end") {
+    const next = clampRunResizeEnd(length + by, run.from, end);
+    return { from: run.from, to: run.from + next };
+  }
+  const next = clampRunResizeStart(run.from + by, run.from, length, run.floor);
+  return { from: next.at, to: next.at + next.length };
+}
+
+/**
  * Where a run stands after `part` is moved by `by` ms, snapped and held
- * to the lane `[0, end]`: one rule for a drag and a key. Unless `free`
- * (⌥ held, or a key's own step), the edge that moves settles on another
- * bar's edge it comes near (T9: "settles on the project's duration tokens
- * and on neighbouring clips' edges").
+ * to the lane `[0, end]`: one rule for a drag and a key. With `near`, the
+ * edge that moves settles on another bar's edge it comes within reach of
+ * (T9: "settles on the project's duration tokens and on neighbouring clips'
+ * edges"), an end also where the run would last a duration token; anywhere
+ * else, and with none (⌥ held, or a key's own step), it takes 10 ms steps.
  */
 export function moveRun(
   run: Run,
   part: RunPart,
   by: number,
   end: number,
-  free: boolean,
   near: Neighbours | null = null
 ): { from: number; to: number } {
   const length = run.to - run.from;
-  const edges = free ? null : near;
   if (part === "body") {
     // On 10 ms steps of its delay, from the moment the move set it off: a
     // step of the time since the move began left delays of 397 ms.
-    const snapped =
-      run.floor + snapRun("body", run.from + by - run.floor, free);
+    const snapped = run.floor + onStep(run.from + by - run.floor);
     // Either edge of the body may meet a neighbour; the nearer one wins.
-    const byStart = toEdge(snapped, edges) - snapped;
-    const byEnd = toEdge(snapped + length, edges) - (snapped + length);
+    const byStart = (edgeNear(snapped, near) ?? snapped) - snapped;
+    const ends = snapped + length;
+    const byEnd = (edgeNear(ends, near) ?? ends) - ends;
     const shift =
       byStart !== 0 && (byEnd === 0 || Math.abs(byStart) <= Math.abs(byEnd))
         ? byStart
@@ -518,24 +521,29 @@ export function moveRun(
     const at = clampRunMove(snapped + shift, length, run.floor, end);
     return { from: at, to: at + length };
   }
+  const tokens = durationTokens().map(({ ms }) => ms);
   if (part === "end") {
-    const snapped = run.from + snapRun("end", length + by, free);
-    const next = clampRunResizeEnd(
-      toEdge(snapped, edges) - run.from,
-      run.from,
-      end
+    const at = run.to + by;
+    const settled = edgeNear(
+      at,
+      near && {
+        ...near,
+        edges: [...near.edges, ...tokens.map((ms) => run.from + ms)],
+      }
     );
-    return { from: run.from, to: run.from + next };
+    const to = settled ?? run.from + onStep(at - run.from);
+    return stretchRun(run, "end", to - run.to, end);
   }
-  const moved = clampRunResizeStart(run.from + by, run.from, length, run.floor);
-  const snapped = snapRun("start", moved.length, free);
-  const begins = clampRunResizeStart(
-    toEdge(run.to - snapped, edges),
-    run.from,
-    length,
-    run.floor
+  const at = run.from + by;
+  const settled = edgeNear(
+    at,
+    near && {
+      ...near,
+      edges: [...near.edges, ...tokens.map((ms) => run.to - ms)],
+    }
   );
-  return { from: begins.at, to: begins.at + begins.length };
+  const from = settled ?? run.to - onStep(run.to - at);
+  return stretchRun(run, "start", from - run.from, end);
 }
 
 /**
