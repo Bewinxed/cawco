@@ -49,6 +49,19 @@
  * document's elements finds one. The box itself starts from
  * `all: initial`, set on it as important, and its root's sheet gives it no
  * backdrop and no `::before` or `::after`, whatever the page's rules say.
+ *
+ * What a layer inherits stops at the box too, so the overlay looks the same
+ * whatever the page's root says. `all` sets back every property but two,
+ * which is why the box writes those itself: `direction` and `unicode-bidi`
+ * (css-cascade-5 §3.2). One length crosses without being inherited: `rem`,
+ * the page's root's font size, which a page is free to set (`html {
+ * font-size: 62.5% }` makes 13px text 8px). So the overlay has a rem of its
+ * own, {@link OWN_REM}, and no sheet of it writes the page's
+ * (scripts/runtime-bundles-check.ts). Nor is `zoom` inherited, yet the
+ * root's draws all that stands in it larger, the overlay with it, and each
+ * mark placed at a box as the window has it would stand that much further
+ * out again: the box undoes its root's ({@link undoZoom}).
+ *
  * What only a rule of the document's can do for a layer (an anchor's name is
  * the document's) goes in the one sheet of the box's outside its root
  * ({@link documentRule}).
@@ -63,8 +76,16 @@ export const TOP_TAG = "cawco-top";
 const TOP_SHEET = `:host::backdrop { all: initial !important; }
 :host::before, :host::after { content: none !important; }`;
 
-const TOP_STYLE =
-  "all:initial!important;display:block!important;position:absolute!important;inset:0 auto auto 0!important;width:0!important;height:0!important;overflow:visible!important;color-scheme:light dark!important";
+/**
+ * The overlay's own rem: the size text is where nothing sets one, which is
+ * the one the person chose in their browser (16px unless they did). A
+ * registered length, so `1em` is read once, on the box, whose font size is
+ * the initial `medium`, and every layer inherits the px it came to; a plain
+ * custom property would be `1em` of whatever reads it.
+ */
+const OWN_REM = "--cawco-rem";
+
+const TOP_STYLE = `all:initial!important;direction:ltr!important;unicode-bidi:normal!important;${OWN_REM}:1em!important;display:block!important;position:absolute!important;inset:0 auto auto 0!important;width:0!important;height:0!important;overflow:visible!important;color-scheme:light dark!important`;
 
 /** Each document's box, by its root and its sheet in the document's scope, made the first time a layer of the overlay stands there. */
 const tops = new WeakMap<
@@ -339,6 +360,38 @@ export function overlayTop(doc: Document): ShadowRoot {
   return topIn(doc).root;
 }
 
+/**
+ * `top` drawn at the window's own scale, whatever `zoom` its document's
+ * root has: at one over it, set as soon as the page is laid out, and again
+ * as the root's changes, which a box as wide as the window (`span`) hears:
+ * the window is fewer of its px across under a zoom.
+ */
+function undoZoom(top: HTMLElement, span: HTMLElement, view: Window): void {
+  const { documentElement } = top.ownerDocument;
+  const { ResizeObserver: Observer } = view as Window & typeof globalThis;
+  new Observer(() => {
+    const zoom = Number.parseFloat(styleOf(documentElement).zoom) || 1;
+    const undone = String(1 / zoom);
+    if (top.style.zoom !== undone) {
+      top.style.setProperty("zoom", undone, "important");
+    }
+  }).observe(span);
+}
+
+/** {@link OWN_REM} made a length in `view`, which its documents share. */
+function registerRem(view: Window & typeof globalThis): void {
+  try {
+    view.CSS.registerProperty({
+      name: OWN_REM,
+      syntax: "<length>",
+      inherits: true,
+      initialValue: "16px",
+    });
+  } catch {
+    // Registered in this window already (the overlay loaded again into one page).
+  }
+}
+
 /** `doc`'s box, made and placed as {@link overlayTop} says. */
 function topIn(doc: Document): { root: ShadowRoot; rules: HTMLStyleElement } {
   const held = tops.get(doc);
@@ -346,13 +399,19 @@ function topIn(doc: Document): { root: ShadowRoot; rules: HTMLStyleElement } {
     place(held.root.host as HTMLElement);
     return held;
   }
+  const view = doc.defaultView ?? window;
+  registerRem(view);
   const top = doc.createElement(TOP_TAG);
   top.style.cssText = TOP_STYLE;
   top.popover = "manual";
   const root = top.attachShadow({ mode: "open" });
   const sheet = doc.createElement("style");
   sheet.textContent = TOP_SHEET;
-  root.append(sheet);
+  const span = doc.createElement("div");
+  span.style.cssText =
+    "position:fixed;inset:0;visibility:hidden;pointer-events:none";
+  root.append(sheet, span);
+  undoZoom(top, span, view);
   // In no slot, it draws nothing where it stands.
   const rules = doc.createElement("style");
   top.append(rules);
