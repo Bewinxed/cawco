@@ -2,6 +2,7 @@
  * The delegation tools a session lists and calls through the hub's door.
  */
 
+import { HUB_RESTARTING } from "@cawco/core/binary-updates";
 import { Elysia, problem, t } from "elysia";
 import {
   check,
@@ -16,6 +17,7 @@ import {
 import type { createDelegationMcp } from "../delegation-mcp";
 import { hidden } from "../hidden";
 import type { HubContext } from "../hub-context";
+import { waitsForHubRestart } from "../restart-holds";
 
 /** An object that is no array, as a call's arguments are. */
 const Arguments = pipe(
@@ -89,6 +91,13 @@ export const delegationRoutes = (
           });
         }
         const input = call.output;
+        // A call that came in while the hub restarts waits it out, before its key is taken (restart-holds.ts).
+        if (waitsForHubRestart(input.name)) {
+          return problem(503, {
+            code: "hub-restarting",
+            detail: HUB_RESTARTING,
+          });
+        }
         if (
           input.name === "generate_image" ||
           input.name === "continue_session" ||

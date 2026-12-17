@@ -7,7 +7,7 @@
  * - `update_machines`, for `POST /api/binary-updates/check` and `POST
  *   /api/agents/:id/update`: the check runs at once; installing asks the
  *   person first when the hub requires paired devices (asks.ts), the
- *   hub installing it once they approve ({@link installBuild}), and runs at
+ *   hub installing it once they approve ({@link startInstalls}), and runs at
  *   once while it trusts its network.
  * - `design_write`: the project's design system (design-system.ts): one a
  *   session builds in its own workspace's clone is written at once; every
@@ -92,11 +92,19 @@ export const HUB_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The newest build installed on `machines`, each answering for itself: what
- * `update_machines` runs, at once or once the person approved it
- * (asks.ts `carryOut`).
+ * The newest build asked of `machines`: what `update_machines` runs, at once
+ * or once the person approved it (asks.ts `carryOut`). It answers once each
+ * machine was sent the install, never after the installs: an install
+ * restarts the agent relaying the call, and on the hub's own machine the hub
+ * answering it, and each drains the work in flight first, this call among
+ * it. Waited on, the call held the restart it asked for until the drain gave
+ * up on it, and the restart then cut it (2026-12-17, 21:55:16 to 21:56:30 on
+ * obelisk: "connection closed before the tool call was answered"). Each
+ * machine's outcome is its update state, which the hub keeps and every
+ * machine's row shows; a machine that refused the install says why in the
+ * hub's log.
  */
-export const installBuild = async (
+export const startInstalls = async (
   deps: Pick<HubToolsDeps, "checkBuild" | "updateAgent">,
   machines: readonly string[]
 ) => {
@@ -104,18 +112,26 @@ export const installBuild = async (
   if (!answered(found)) {
     return found;
   }
-  const updates = await Promise.all(
-    machines.map(async (id) => {
-      const report = await deps.updateAgent(id, {
+  for (const id of machines) {
+    deps
+      .updateAgent(id, {
         version: found.version,
         commandId: crypto.randomUUID(),
-      });
-      return answered(report)
-        ? { machine: id, report }
-        : { machine: id, error: report.response.detail };
-    })
-  );
-  return { found, updates };
+      })
+      .then(
+        (report) => {
+          console.info(
+            `[update_machines] ${id}: ${answered(report) ? `${report.installed ? "installing" : "not installing"} ${found.version}${report.skipped ? `; ${report.skipped}` : ""}` : report.response.detail}`
+          );
+        },
+        (error: unknown) => {
+          console.warn(
+            `[update_machines] ${id}: the install of ${found.version} was not sent: ${error instanceof Error ? error.message : String(error)}`
+          );
+        }
+      );
+  }
+  return { found, started: [...machines] };
 };
 
 export interface HubToolsDeps {
@@ -215,7 +231,7 @@ export const createHubTools =
               machines,
             })
           : undefined;
-        return recorded ?? (await installBuild(deps, machines));
+        return recorded ?? (await startInstalls(deps, machines));
       }),
       DESIGN_WRITE_DEFINITION.run(({ files, why }) =>
         deps.designWrite(me(), files, why, toolUseId)

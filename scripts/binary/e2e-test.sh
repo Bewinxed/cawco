@@ -1012,15 +1012,15 @@ hub_self_update() {
   # A watcher, started before the update is asked for, asks the hub to start sessions on its own machine the moment
   # that machine says installing.
   watch_install "$hubc" http://127.0.0.1:3456 "$hid" hubstart "$rigdir/watch-hub.txt"
-  # A running session makes CawCo tool calls over its MCP connection to the gateway from before the install
-  # until after it (e2e-call-during-install.ts), each answer awaited before the next.
+  # A running session asks for the install itself, with `update_machines` over its MCP connection to the gateway,
+  # then makes CawCo tool calls from before the install until after it (e2e-call-during-install.ts), each answer
+  # awaited before the next.
   start_session "$hid" toolcaller > /dev/null
   wait_until 60 'session_running toolcaller'
-  run_script "$hubc" /shared/e2e-call-during-install.ts http://127.0.0.1:3456 "$hid" http://127.0.0.1:14060 \
-    "$(child_pids "$hubc" toolcaller)" > "$rigdir/calls.txt" 2>&1 &
   use_feed next
   learn
-  install_now_request "$hid"
+  run_script "$hubc" /shared/e2e-call-during-install.ts http://127.0.0.1:3456 "$hid" http://127.0.0.1:14060 \
+    "$(child_pids "$hubc" toolcaller)" > "$rigdir/calls.txt" 2>&1 &
   wait_until 300 '[[ "$(build_version $hid)" == $NEXT ]]'
   wait_until 120 'grep -q "^done " "$rigdir/watch-hub.txt"'
   echo "== what the hub-machine watcher sent and what came back"
@@ -1041,6 +1041,8 @@ calls_through_install() {
   wait_until 900 'grep -q "^done " "$rigdir/calls.txt"'
   echo "== the session's tool calls through the install"
   cat "$rigdir/calls.txt"
+  grep -q '^trigger ok' "$rigdir/calls.txt" \
+    || { echo "ASSERTION FAILED: the session's update_machines, which restarts the agent and hub serving it, did not come back with its answer"; return 1; }
   grep -Eq '^done calls=[0-9]+ failed=0 duringInstall=[1-9]' "$rigdir/calls.txt" \
     || { echo "ASSERTION FAILED: a tool call made while the machine installed failed, or none was made during it"; return 1; }
 }
@@ -1106,7 +1108,7 @@ rig_hubself() {
   setup "the hub's own machine updates, with a child held and sessions asked for while it installs" hub_self_update
   setup_done
   check "a session start requested while the hub's own machine installs runs once afterwards, one child, none lost" hub_starts_held 900
-  check "every CawCo tool call a running session makes over MCP while its machine's agent restarts for an install returns its normal result" calls_through_install 900
+  check "a session's update_machines, which restarts the agent and the hub serving it, returns its answer, and every CawCo tool call the session makes over MCP while they restart returns its normal result" calls_through_install 900
   check "a child held by the session keeper survives the update on that keeper, untouched, while the new build's keeper becomes the machine's" held_survives
   check "the update copied the hub's database before it swapped" 'copy_made "$BASE"'
   check "the update moves the hub's machine from 3000 to 3455 from the build it installs, no service install run: the dashboard's socket on 0.0.0.0:3455, its loopback socket on [::1]:3455 alone (none without ::1), 3455 the dashboard and nothing on 3000, the hub's unit loses its 3000 alone, the agent's unit untouched, the install's record names localhost:3455" units_carried

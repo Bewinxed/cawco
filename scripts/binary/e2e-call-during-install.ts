@@ -9,6 +9,10 @@
  *
  *   cawco e2e-call-during-install.ts <hub url> <machineId> <gateway url> <session pid>
  *
+ * Its first call is the install itself: `update_machines` for the machine, made as the session, the call whose
+ * own effect restarts the agent relaying it and the hub answering it (hub-tools.ts `startInstalls`). Its line is
+ * `trigger ok` or `trigger failed: <what came back>`.
+ *
  * The session acts with its own id and credential, read from its held process's environment, as its
  * harness does. Output, one line each: `call <n> <tool> before=<phase> after=<phase> ok` or `... failed:
  * <what came back>`, then `done calls=<n> failed=<n> duringInstall=<n>`.
@@ -83,6 +87,24 @@ const CALLS = [
   },
   { name: "list_sessions", arguments: {} },
 ] as const;
+
+// The install, asked by the session itself.
+try {
+  const started = await client.callTool(
+    { name: "update_machines", arguments: { machine: machineId } },
+    undefined,
+    { timeout: CALL_MS }
+  );
+  console.log(
+    started.isError
+      ? `trigger failed: ${JSON.stringify(started.content)}`
+      : `trigger ok: ${JSON.stringify(started.content)}`
+  );
+} catch (error) {
+  console.log(
+    `trigger failed: ${error instanceof Error ? error.message : String(error)}`
+  );
+}
 
 let calls = 0;
 let failed = 0;

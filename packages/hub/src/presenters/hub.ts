@@ -3,30 +3,20 @@
  * build check found and each machine's install, what a design write did,
  * what a verdict recorded.
  */
-import type { UpdateReport } from "@cawco/core/protocol";
 import type { CapabilityCallsReport } from "../capability-calls";
 import type { DesignWritten } from "../design-system";
 import { ago, count, lines, listed } from "./words";
 
-/** `update_machines`: the build found, then each machine's install. */
+/** `update_machines`: the build found, then the machines asked to install it (hub-tools.ts `startInstalls`). */
 export const machinesUpdatedWords = (updated: {
   found: { channel?: string; notes?: string; version: string };
-  updates?: (
-    | { machine: string; report: UpdateReport }
-    | { error: string; machine: string }
-  )[];
+  started?: string[];
 }): string =>
   lines(
     `The newest build is ${updated.found.version}${updated.found.channel ? ` on ${updated.found.channel}` : ""}.`,
-    updated.updates === undefined
+    updated.started === undefined
       ? "Every machine was told; nothing was installed."
-      : updated.updates.map((one) => {
-          if ("error" in one) {
-            return `- ${one.machine}: not installed, ${one.error}`;
-          }
-          const { report } = one;
-          return `- ${one.machine}: ${report.installed ? "installed" : "not installed"}${report.restarted.length > 0 ? `, restarted ${listed(report.restarted)}` : ""}${report.skipped ? `; ${report.skipped}` : ""}`;
-        })
+      : `Installing it on ${count(updated.started.length, "machine")}: ${listed(updated.started)}. Each one installs once its running work has drained, and restarts its agent, the hub's own machine the hub too; its row shows how its install went.`
   );
 
 /** `design_write`: what it wrote, kept and still misses, or the proposal it parked. */

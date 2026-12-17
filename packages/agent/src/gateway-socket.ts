@@ -67,15 +67,22 @@ export const serveHanded = async (
   const dir = join(tmpdir(), `cawco-gateway-${process.pid}-${randomUUID()}`);
   mkdirSync(dir, { mode: 0o700 });
   const path = join(dir, "http.sock");
-  // No idle limit, as on the port itself: a long call's stream may go
-  // minutes without a byte (Bun's own default cuts it at 10 s).
-  const http = Bun.serve({
-    unix: path,
-    fetch: (request, server) => {
-      server.timeout(request, 0);
-      return fetch(request);
-    },
-  });
+  // No idle limit, as on the port itself: a call's stream goes silent from
+  // its first event until its answer, minutes for a long call. Bun's default
+  // cuts a connection after 10 s with no byte, and `server.timeout(request,
+  // 0)` does not lift it on a unix socket's streamed answer; `idleTimeout: 0`
+  // does (measured, Bun 1.4.5, 2026-12-17: a 13 s stream reset at 12 s with
+  // either of the first two, whole with the third). Cut every 10 s, a long
+  // call was resumed and cut again until Claude Code gave it up ("connection
+  // closed before the tool call was answered", obelisk 21:55). Bun's types
+  // (1.4.3) offer the option on a TCP server's options alone, which the
+  // runtime reads on a unix one all the same (the measure above), so the
+  // unix options are written with it and handed over as the options type.
+  const options: Bun.Serve.UnixServeOptions<undefined> & {
+    fetch: typeof fetch;
+    idleTimeout: number;
+  } = { unix: path, idleTimeout: 0, fetch };
+  const http = Bun.serve(options as Bun.Serve.Options<undefined>);
   chmodSync(path, 0o600);
   const listeners = await Promise.all(
     fds.map(
