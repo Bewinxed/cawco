@@ -55,6 +55,7 @@
   import { paneDrafts } from "./composer-draft.svelte";
   import Delegate from "./Delegate.svelte";
   import { disclosureAt } from "./disclosure.svelte";
+  import { FirstScroll } from "./first-scroll.svelte";
   import {
     ConversationBlocks,
     provideInlineBlocks,
@@ -70,6 +71,7 @@
   import { MountedRows } from "./mounted-rows.svelte";
   import NoticeRun from "./NoticeRun.svelte";
   import { OlderPages } from "./older-pages.svelte";
+  import { rowHolding } from "./open-at.svelte";
   import ParkedRecord from "./ParkedRecord.svelte";
   import QuestionCard from "./QuestionCard.svelte";
   import TranscriptRow from "./Row.svelte";
@@ -308,6 +310,9 @@
     get keeper(): KeptPlace {
       return keeper;
     },
+    get firstScroll(): FirstScroll {
+      return firstScroll;
+    },
     get older(): OlderPages {
       return older;
     },
@@ -447,6 +452,8 @@
 
   const keeper = new KeptPlace(host);
 
+  const firstScroll = new FirstScroll(host);
+
   const seek = new RecordSeek(host);
 
   const older = new OlderPages(host);
@@ -517,14 +524,23 @@
       !shown &&
       rowDraw.renderedRows.length > 0
   );
-  /** The row the server drew the reader's place from, and how far into it; null with no place drawn. */
+  /**
+   * The place this transcript was made at. The reader's own scroll of the
+   * first screen moves the place the list lands at (KeptPlace `standAt`),
+   * never the rows the server drew.
+   */
+  const madeAt = untrack(() => keeper.resume);
+  /** The row the server drew the reader's place from, and how far into it; null with no place drawn, and once a record is sought. */
   const servedAt = $derived.by(() => {
-    const at = untrack(() => (firstScreen ? keeper.resume : null));
-    if (!(at && !at.tail && "block" in at) || shown) {
+    if (
+      !(firstScreen && madeAt && !madeAt.tail && "block" in madeAt) ||
+      shown ||
+      seek.asked > 0
+    ) {
       return null;
     }
-    const index = keeper.anchorIndex();
-    return index < 0 ? null : { index, into: at.into };
+    const index = rowHolding(rowDraw.renderedRows, madeAt.block);
+    return index < 0 ? null : { index, into: madeAt.into };
   });
   const servedPlace = $derived(servedAt !== null);
   /** The rows the first screen at the reader's place draws: from the one at the view's top, a screen's worth and more. */
@@ -1116,6 +1132,7 @@
 {#if servedRows}
   <div
     {@attach served.read}
+    {@attach firstScroll.read}
     data-slot="first-screen"
     class="absolute inset-0 isolate flex flex-col-reverse overflow-y-auto anchor-none px-inset reading-visual tx-columns"
   >
@@ -1133,8 +1150,13 @@
     <!-- No room before these rows: the turns before them are the list's
          to bring, once it is drawn. The server's copy of the room drew a
          skeleton of turns above rows it had already drawn, every layer of
-         it, which the list's own strip then stood in for elsewhere. -->
-    <div class="isolate flex flex-col-reverse reading-visual">
+         it, which the list's own strip then stood in for elsewhere. The
+         head's room stands over them as it does over the list's, so a short
+         conversation's rows start where the list's will. -->
+    <div
+      class="isolate flex flex-col-reverse pt-(--head-room,0px) reading-visual"
+      style:--head-room={headRoom}
+    >
       {#if fromServer}
         <!-- The server's rows, a root of their own it draws and the
              browser keeps as they came, never building them. -->
@@ -1157,15 +1179,18 @@
      rows from the one at the view's top, standing as far up as the reader
      had scrolled into it, top to bottom, where the list returns to them
      (KeptPlace `restore`). Painted as the page's HTML brings it: each row
-     comes under the ones already drawn, and none moves. -->
+     comes under the ones already drawn, and none moves. It scrolls on from
+     that place, over the foot the list stands on, and the list is drawn
+     where the reader left it (FirstScroll). -->
 {#if servedAt}
   <div
     {@attach served.read}
+    {@attach firstScroll.read}
     data-slot="first-screen"
-    class="absolute inset-0 isolate overflow-hidden px-inset tx-columns"
+    class="absolute inset-0 isolate overflow-y-auto anchor-none px-inset tx-columns"
   >
     <div
-      class="isolate -translate-y-(--place-into)"
+      class="isolate -mt-(--place-into)"
       style:--place-into="{servedAt.into}px"
     >
       {#if fromServer}
@@ -1178,6 +1203,11 @@
       {:else}
         <ServedRows newestFirst={false} rows={placeRows} row={servedRow} />
       {/if}
+      <div
+        aria-hidden="true"
+        class="h-(--foot-height)"
+        style:--foot-height="calc({FOOT_ROOM} + {pin.roomHeight}px)"
+      ></div>
     </div>
   </div>
 {/if}

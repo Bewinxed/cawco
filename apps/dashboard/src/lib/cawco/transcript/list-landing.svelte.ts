@@ -20,6 +20,9 @@ import type { Tail } from "./scroll-pin.svelte";
 
 export interface ListLandingHost {
   readonly active: boolean;
+  readonly firstScroll: {
+    readonly moving: boolean;
+  };
   readonly keeper: {
     readonly anchorIndex: () => number;
     readonly holdPlace: () => void;
@@ -45,8 +48,8 @@ export interface ListLandingHost {
     readonly parkedRoom: HTMLElement | undefined;
     readonly pinBottom: (tail?: Tail | null) => void;
     readonly readTail: () => Tail | null;
+    readonly restsWherePut: () => void;
     readonly scroller: HTMLElement | undefined;
-    readonly standsAway: () => void;
   };
   readonly rowBuild: {
     readonly builtPrint: string;
@@ -65,12 +68,32 @@ export interface ListLandingHost {
   shown: boolean;
 }
 
-/**
- * How long the reveal waits for the list to stand where the server's rows
- * stand (`standsAsServed`) before it draws the list as it is, ms: a list
- * settles in a few frames, and one that cannot is not held off screen.
- */
-const SETTLE_MS = 4000;
+/** Where the rows of `container` in `view` stand, top to bottom; null while one of them is hidden awaiting its size. */
+function drawnIn(container: HTMLElement, view: DOMRect): DOMRect[] | null {
+  const boxes: DOMRect[] = [];
+  for (const item of container.children) {
+    const box = item.getBoundingClientRect();
+    if (box.bottom > view.top && box.top < view.bottom) {
+      if (item instanceof HTMLElement && item.style.visibility === "hidden") {
+        return null;
+      }
+      boxes.push(box);
+    }
+  }
+  return boxes.sort((a, b) => a.top - b.top);
+}
+
+/** Whether the rows at `boxes`, top to bottom, stand with no gap between them. */
+const abut = (boxes: readonly DOMRect[]): boolean =>
+  boxes.every((box, i) => i === 0 || box.top <= boxes[i - 1].bottom + 1);
+
+/** Whether the rows in view stand at `now` where they stood at `was`. */
+const standStill = (
+  was: readonly DOMRect[],
+  now: readonly DOMRect[]
+): boolean =>
+  was.length === now.length &&
+  now.every((box, i) => box.top === was[i].top && box.height === was[i].height);
 
 export class ListLanding {
   readonly #host: ListLandingHost;
@@ -134,7 +157,7 @@ export class ListLanding {
       this.#host.keeper.keptPlace = kept;
       this.#host.keeper.holdUntil = performance.now() + LANDING_HOLD_MS;
       this.#host.keeper.holdPlace();
-      this.#host.pin.standsAway();
+      this.#host.pin.restsWherePut();
     }
   }
 
@@ -281,7 +304,8 @@ export class ListLanding {
      * frame later — any change to the rows in between starts the wait again —
      * so the frame that shows the rows is never the frame that moved them.
      * Meanwhile a cold load's rows stand on screen as the server drew them
-     * (`servedRows`), and go in that frame. It waits for the newest page and for
+     * (`servedRows`), and go in that frame, never while the reader scrolls
+     * them (FirstScroll `moving`). It waits for the newest page and for
      * nothing older — with one exception, the reader's own place (below).
      * What arrives after the reveal — a read again, an older page in front —
      * keeps the rows on screen measured and in place: see `frontOnly` and the
@@ -306,6 +330,7 @@ export class ListLanding {
       if (
         this.#host.shown ||
         reading ||
+        this.#host.firstScroll.moving ||
         !(this.#host.landed && this.#host.mounted.admitAll && node && container)
       ) {
         return;
@@ -335,34 +360,20 @@ export class ListLanding {
        * end stands there, and no row is waited for. Asked for a row all the
        * same, the list was never drawn while the card stood.
        */
-      const measured = (): boolean => {
+      const measured = (): DOMRect[] | null => {
         const view = node.getBoundingClientRect();
-        const boxes: DOMRect[] = [];
-        for (const item of container.children) {
-          const box = item.getBoundingClientRect();
-          if (box.bottom > view.top && box.top < view.bottom) {
-            if (
-              item instanceof HTMLElement &&
-              item.style.visibility === "hidden"
-            ) {
-              return false;
-            }
-            boxes.push(box);
-          }
+        const boxes = drawnIn(container, view);
+        if (!boxes) {
+          return null;
         }
-        boxes.sort((a, b) => a.top - b.top);
         const end = this.#host.pin.parkedRoom?.getBoundingClientRect().top;
         if (
           node.scrollTop > 0 &&
           (boxes[0]?.top ?? end ?? view.bottom) > view.top + 1
         ) {
-          return false;
+          return null;
         }
-        return (
-          boxes.every(
-            (box, i) => i === 0 || box.top <= boxes[i - 1].bottom + 1
-          ) && standsAsServed()
-        );
+        return abut(boxes) ? boxes : null;
       };
       /**
        * THE LIST IS DRAWN WHERE THE SERVER'S ROWS STAND. A cold load's rows
@@ -377,15 +388,16 @@ export class ListLanding {
        * moved down at once.
        *
        * A row the server drew in view the list has not drawn yet, or draws
-       * elsewhere, is a list still settling, waited for again in the next
-       * frame (`wait`) up to `SETTLE_MS`: a list that never stands as served
-       * (a row the reader's own state draws otherwise) is drawn as it is.
+       * elsewhere, is a list still settling, or one that stands otherwise
+       * for good: a turn came in since the server read the page, or the
+       * reader's own state draws a row otherwise. The next frame tells them
+       * apart (`ready`).
        */
       const standsAsServed = (): boolean => {
         const served = node.parentElement?.querySelector<HTMLElement>(
           ':scope > [data-slot="first-screen"]'
         );
-        if (!served || performance.now() > settleBy) {
+        if (!served) {
           return true;
         }
         const view = served.getBoundingClientRect();
@@ -403,34 +415,39 @@ export class ListLanding {
             !drawn ||
             Math.abs(drawn.getBoundingClientRect().top - box.top) > 1
           ) {
-            again = true;
             return false;
           }
         }
         return true;
       };
-      /** When the list is drawn as it stands, served or not (`standsAsServed`). */
-      const settleBy = performance.now() + SETTLE_MS;
-      /** The last read found the list not yet where the server's rows stand: read again next frame. */
-      let again = false;
+      /** Where the last frame found the list's rows in view, not where the server's stand; null with none. */
+      let stood: DOMRect[] | null = null;
       // Measured in the next frame's callbacks, never in the task that
       // changed the rows (a tab switch landing a pane among them): reading
       // the rows there lays the page out mid-task. The callbacks run before
       // that frame's layout, so the rows are shown in the frame they are
       // found measured, as before.
       /**
-       * Measured, and standing where the server's rows stand: a list still
-       * settling with nothing left of its own to write (no style or row
-       * changed since) is read again in the next frame (`again`).
+       * Measured, and standing where the server's rows stand, or standing
+       * still: what settles a list (the pin's write, virtua's measuring)
+       * lands within the frame that asked for it, so one whose rows stand
+       * where the frame before found them has settled, and is drawn as it
+       * is. One still moving is read again in the next frame. Held to a time
+       * instead, a conversation a turn came into while it loaded kept the
+       * server's rows on screen for four seconds.
        */
       const ready = (): boolean => {
-        again = false;
-        if (measured()) {
+        const boxes = measured();
+        if (!boxes) {
+          stood = null;
+          return false;
+        }
+        const last = stood;
+        stood = boxes;
+        if (standsAsServed() || (last !== null && standStill(last, boxes))) {
           return true;
         }
-        if (again) {
-          wait();
-        }
+        wait();
         return false;
       };
       const wait = (): void => {

@@ -45,7 +45,7 @@ export interface RecordSeekHost {
     farFromLatest: boolean;
     readonly lastTop: number;
     readonly pinBottom: () => void;
-    readonly restsAtRecord: () => void;
+    readonly restsWherePut: () => void;
     readonly scroller: HTMLElement | undefined;
     readonly standsAway: () => void;
     readonly stopFollow: () => void;
@@ -82,7 +82,7 @@ export class RecordSeek {
    * list there; once drawn, `seeking` does the same in place. Either way the
    * view then stands off the tail, so nothing that arrives there moves it,
    * until the reader scrolls; one that came to rest on the tail follows it
-   * (ScrollPin `restsAtRecord`). A record the whole conversation does not hold opens at
+   * (ScrollPin `restsWherePut`). A record the whole conversation does not hold opens at
    * the latest row, and the dock says so.
    */
   /** Bumped by each ask: what re-runs a reveal under way to read back to it. */
@@ -165,7 +165,7 @@ export class RecordSeek {
       this.#host.pin.standsAway();
     } else {
       this.#host.region.announcement = "Opened at that line.";
-      this.#host.pin.restsAtRecord();
+      this.#host.pin.restsWherePut();
     }
   }
 
