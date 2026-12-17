@@ -33,10 +33,14 @@
      a box that scrolls is a compositing layer of its own in WebKit, painted
      only where it lay in view at the last commit, and the phone's sidebar
      slid in from off screen with its lower rows blank for its first frames
-     (iOS 27.2 Simulator, 2026-12-05). It scrolls once the sheet stands. -->
+     (iOS 27.2 Simulator, 2026-12-05). It scrolls once the sheet stands.
+     It scrolls up and down only: its inline axis is hidden and never
+     overscrolls, so nothing in it, a row a pixel too wide or a label's
+     hidden words, gives a finger room to pan it sideways (the phone's
+     sheet slid sideways under the owner's thumb, 2026-12-17). -->
 <div
   class={cn(
-    "no-scrollbar flex min-h-0 flex-1 flex-col gap-space-2 overflow-auto in-data-coming-in:overflow-hidden in-data-rest:overflow-hidden",
+    "no-scrollbar flex min-h-0 flex-1 flex-col gap-space-2 overflow-x-hidden overflow-y-auto overscroll-x-none in-data-coming-in:overflow-hidden in-data-rest:overflow-hidden",
     sidebarContentVariants({ pad }),
     className
   )}
