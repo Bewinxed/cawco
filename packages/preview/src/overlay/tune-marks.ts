@@ -261,8 +261,8 @@ const STYLE = `
     --tune-caution:var(--color-caution, light-dark(#b26200, #da702c));
     --tune-caution-bg:color-mix(in oklab, var(--tune-caution) 12%, transparent);
     --tune-accent:var(--color-accent, light-dark(#cc4b1f, #e87a4e));
-    --tune-type-meta:400 var(--text-sm, 0.75rem) / var(--leading-sm, 1rem) var(--font-sans, system-ui, sans-serif);
-    --tune-type-label:500 var(--text-base, 0.875rem) / var(--leading-base, 1.25rem) var(--font-sans, system-ui, sans-serif);
+    --tune-type-meta:400 var(--text-sm, 12px) / var(--leading-sm, 16px) var(--font-sans, system-ui, sans-serif);
+    --tune-type-label:500 var(--text-base, 14px) / var(--leading-base, 20px) var(--font-sans, system-ui, sans-serif);
   }
   .tune [hidden] { display:none !important; }
   .tune[data-pressed] * { pointer-events:none !important; }
@@ -332,7 +332,7 @@ const STYLE = `
     border-radius:var(--radius-xs);
     background:color-mix(in oklab, var(--tune-bg) 86%, transparent);
     color:var(--tune-ink);
-    font:400 var(--text-sm, 0.75rem) / var(--leading-sm, 1rem) var(--font-mono, ui-monospace, monospace);
+    font:400 var(--text-sm, 12px) / var(--leading-sm, 16px) var(--font-mono, ui-monospace, monospace);
     font-variant-numeric:tabular-nums; white-space:nowrap;
   }
   .band-remove {
@@ -377,8 +377,8 @@ const STYLE = `
 
   .tag {
     position:fixed; top:0; left:0; box-sizing:border-box; pointer-events:none;
-    display:flex; align-items:center; gap:var(--spacing-inside);
-    max-width:min(22rem, calc(100vw - 24px)); padding:3px 9px;
+    display:flex; align-items:center; gap:var(--spacing-space-1);
+    max-width:min(calc(var(--cawco-rem) * 22), calc(100vw - 24px)); padding:3px 9px;
     border-radius:var(--radius-pill); font:var(--tune-type-meta); white-space:nowrap;
     translate:0 -100%;
     opacity:0;
