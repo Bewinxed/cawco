@@ -8,11 +8,13 @@
    * what its conversation carried (FilesView); and a task stood beside it while one is
    * (TaskPane, tasks/beside.svelte.ts). A tab is built the first time it is
    * shown and kept, so a page in the preview stays loaded behind another
-   * tab; the tab shown comes in on a cross-fade. SideSplit stands it beside
+   * tab, and a tab shown again stands where it was scrolled to; the tab
+   * shown comes in on a cross-fade. SideSplit stands it beside
    * the conversation, or in the sheet on a phone.
    */
   import type { Snippet } from "svelte";
   import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
+  import { scrollPlaces } from "#lib/platform/scroll-places.js";
   import RegionBoundary from "../RegionBoundary.svelte";
   import FailedSurface from "../side/FailedSurface.svelte";
   import ChangesView from "./ChangesView.svelte";
@@ -120,6 +122,7 @@
         data-tab={tab}
         hidden={tab !== shown}
         {@attach fadeIn(tab)}
+        {@attach scrollPlaces}
       >
         <RegionBoundary part={tab}>
           {@render tabBody(tab)}

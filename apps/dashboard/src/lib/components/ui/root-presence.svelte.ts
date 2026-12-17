@@ -36,9 +36,15 @@ function rootPresence(shown: () => boolean): (open: boolean) => void {
       settled = false;
     }
   });
+  // Derived, so what reads it hears only its change: read raw, an overlay
+  // closing (still present, its exit playing) ran every reader again, and a
+  // sheet let go half way out had its drag taken down and its spring
+  // cancelled in the close it asked for: it jumped back to fully open, then
+  // was gone (sheet-content `dragToDismiss`).
+  const present = $derived(shown() || !settled);
   providePresence({
     get present() {
-      return shown() || !settled;
+      return present;
     },
   });
   return (open) => {

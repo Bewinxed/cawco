@@ -89,6 +89,7 @@
   import { guardDrops } from "./internal-drag";
   import NeedsCaw from "./NeedsCaw.svelte";
   import Overlays from "./Overlays.svelte";
+  import { phoneRail } from "./phone-rail.svelte";
   import RailToggle from "./RailToggle.svelte";
   import RegionBoundary from "./RegionBoundary.svelte";
   import { RAIL_STAGES } from "./rail-build.svelte";
@@ -170,20 +171,17 @@
   const firstWidth = untrack(() => railWidth);
   /** The width the rail is drawn at, as a number. */
   const drawnWidth = () => railWidth ?? tokenWidth();
-  let railOpen = $state(false);
   /** The sheet opens on its machines (Sidebar `machinesAsked`). */
   let railMachines = $state(false);
-  /** The sidebar toggle: what invokes the phone's sheet. */
-  let burger = $state<HTMLElement | null>(null);
   /**
    * A card opened from inside the phone's sheet: the sheet closes as
    * the card opens, taking the field that invoked it, so the card is handed
-   * what invoked the sheet, the burger, to give the focus back to (bar-glass
+   * what invoked the sheet, its toggle, to give the focus back to (bar-glass
    * `invoker`, WAI-ARIA APG's dialog pattern).
    */
   function fromSheet(card: ShellCard) {
-    barGlass.invoker = burger;
-    railOpen = false;
+    barGlass.invoker = phoneRail.invoker;
+    phoneRail.open = false;
     barGlass.show(card, null);
   }
 
@@ -647,7 +645,7 @@
       return;
     }
 
-    railOpen = false;
+    phoneRail.open = false;
   });
 
   /**
@@ -1123,7 +1121,7 @@
   $effect(() => {
     if (railed !== false) {
       railBuild.reset();
-    } else if (railOpen) {
+    } else if (phoneRail.open) {
       railBuild.finish();
     } else {
       railBuild.start();
@@ -1137,7 +1135,7 @@
    * twice.
    */
   $effect(() => {
-    navSheet.open = railOpen && railed === false;
+    navSheet.open = phoneRail.open && railed === false;
   });
 
   /** Where each of the rail's scroll boxes stood, by name ("" its own). */
@@ -1400,8 +1398,9 @@
   }
 
   /* ── The phone's one row ─────────────────────────────────────────────
-     Under the drawer's line the bar is one row: the sidebar toggle, then
-     the tabs, then Caw's head (NeedsCaw). Search and Machines are in the
+     Under the drawer's line the bar is one row: the sidebar toggle (on a
+     phone with tabs in front, floating under the row instead: RailFloat),
+     then the tabs, then Caw's head (NeedsCaw). Search and Machines are in the
      sidebar, and there is no title: the tabs say where you are. With a
      conversation in front the group's own tab strip is that row, and the
      bar floats over its two ends (the strip leaves them room); anywhere
@@ -1471,7 +1470,7 @@
       untrack(() => {
         barGlass.shut();
         railMachines = true;
-        railOpen = true;
+        phoneRail.open = true;
       });
     }
   });
@@ -1486,11 +1485,11 @@
       return;
     }
     untrack(() => {
-      if (railOpen && railed === false) {
+      if (phoneRail.open && railed === false) {
         if (connect.anchor?.closest("[data-rail-sheet]")) {
-          connect.anchor = burger;
+          connect.anchor = phoneRail.invoker;
         }
-        railOpen = false;
+        phoneRail.open = false;
       }
     });
   });
@@ -1508,11 +1507,11 @@
     // biome-ignore lint/complexity/noVoid: read-only dependency, a reopen while open
     void spawning.opening;
     untrack(() => {
-      if (railOpen && railed === false) {
+      if (phoneRail.open && railed === false) {
         if (!spawning.anchor || spawning.anchor.closest("[data-rail-sheet]")) {
-          spawning.anchor = burger;
+          spawning.anchor = phoneRail.invoker;
         }
-        railOpen = false;
+        phoneRail.open = false;
       }
     });
   });
@@ -1718,19 +1717,21 @@
       <!-- The sidebar's own item on the phone's row; at the 900px line the
            rail returns and it retires. A bare glyph (owner, variant B), its
            centre on the tabs' centre line (the row's floor, a step down),
-           its 44px touch area starting at the screen's edge. -->
+           its 44px touch area starting at the screen's edge. With a
+           conversation's tabs in front on a phone, the tabs start the row
+           and it floats at the group's leading corner (RailFloat). -->
       <div
-        class="flex h-top-bar flex-none items-center ps-items pt-items desk:hidden max-desk:group-data-floating/top:pointer-events-auto group-data-under/top:pointer-events-auto"
+        class="flex h-top-bar flex-none items-center ps-items pt-items desk:hidden max-phone:group-data-floating/top:hidden max-desk:group-data-floating/top:pointer-events-auto group-data-under/top:pointer-events-auto"
+        {@attach phoneRail.toggle}
       >
         <BarItem
           data-slot="burger"
           icon={IconSidebar}
           label={sidebarWords.openNavigation}
           onclick={() => {
-            railOpen = true;
+            phoneRail.open = true;
           }}
           tip={false}
-          bind:ref={burger}
         />
       </div>
       {#if railed !== false}
@@ -1919,9 +1920,12 @@
              leading corner (RailToggle). On a phone the bar holds Caw alone,
              compact (BarItem `size`), so the tabs keep their room: the
              pane's sheet has its toggle floating at the conversation's
-             corner (SideSplit). -->
+             corner (SideSplit). Wider than a phone and under the desk's line
+             the toggle is back beside him, `groups` clear: his count stands
+             past his compact box by a figure or two, and at `inside` it
+             covered the toggle's glyph. -->
         <div
-          class="flex h-top-bar items-center gap-inside pt-top-bar-drop max-desk:pt-items"
+          class="flex h-top-bar items-center gap-inside pt-top-bar-drop max-desk:gap-groups max-desk:pt-items"
           style:--bar-room="var(--spacing-bare-bar-room)"
           style:--turn-dur="var(--duration-slow)"
         >
@@ -2050,9 +2054,9 @@
       {#if railed === false}
         <Sheet.Root
           bind:open={
-            () => railOpen && railed === false,
+            () => phoneRail.open && railed === false,
             (open) => {
-              railOpen = open;
+              phoneRail.open = open;
             }
           }
         >
@@ -2088,7 +2092,7 @@
               <RegionBoundary face="line" part="sidebar">
                 <Sidebar
                   build={railBuild}
-                  held={!railOpen}
+                  held={!phoneRail.open}
                   bind:machinesAsked={railMachines}
                   {narrow}
                   onsearch={() => fromSheet("jump")}
@@ -2116,7 +2120,7 @@
         bind:this={mainBox}
         {@attach railed === false
           ? edgePull(() => {
-              railOpen = true;
+              phoneRail.open = true;
             })
           : undefined}
       >

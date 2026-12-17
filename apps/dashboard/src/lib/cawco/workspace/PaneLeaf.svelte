@@ -38,6 +38,7 @@
   import { servedPrefix } from "#lib/platform/served-root/served-root.js";
   import { browser } from "$app/env";
   import { page } from "$app/state";
+  import RailFloat from "../RailFloat.svelte";
   import RegionBoundary from "../RegionBoundary.svelte";
   import type { TrayRow } from "../transcript/offer-stack.svelte";
   import {
@@ -169,6 +170,8 @@
   /** A pane's distance from the active tab along the strip; nowhere, with no tab showing. */
   const deltaOf = (paneId: string) =>
     activeIndex < 0 ? Number.NaN : leaf.tabs.indexOf(paneId) - activeIndex;
+  /** The group has its own strip, which the phone's bar floats over, its toggle under the strip. */
+  const railFloats = $derived(!(hosted === true || bare));
   /** Whether the reader's keyboard belongs to this group. */
   const isFocusedLeaf = $derived(workspace.focusedLeafId === leaf.id);
   /**
@@ -513,7 +516,7 @@
   ></span>
 
   <!-- Full size puts the strip away with the rail (full-size.svelte.ts). -->
-  {#if !(hosted === true || bare)}
+  {#if railFloats}
     <div class={["contents", hosted === "wide" && "wide:hidden"]}>
       <RegionBoundary barOver face="strip" part="tabs">
         <PaneTabs {leaf} travel={swipe.travel} />
@@ -532,11 +535,21 @@
   <!-- What stands under the strip: the conversations, and the composer over
        them. The composer's column runs from this box's top, so nothing it
        stands up (the return's recap, a grown ask, a layer) reaches the strip
-       or the phone's bar floating over it. -->
+       or the phone's bar floating over it. On a phone the sidebar's toggle
+       and the pane's float at its two top corners (RailFloat, SideSplit),
+       and what it holds clears their row at rest (`--head-room`), whether
+       or not the conversation has a pane: added as its first thing to show
+       came, the room left a conversation read at its end 44px short of it. -->
   <div
     data-slot="under-strip"
-    class="relative flex min-h-0 min-w-0 flex-auto flex-col"
+    class={[
+      "relative flex min-h-0 min-w-0 flex-auto flex-col",
+      railFloats && "max-phone:clears-bar-float",
+    ]}
   >
+    {#if railFloats}
+      <RailFloat />
+    {/if}
     <!-- Every open conversation has a slot, built in the background. Where
          the strip can be swiped, the two neighbours are also painted, parked
          either side, so a swipe reveals a current transcript; a pointer
@@ -630,7 +643,7 @@
             {#if shown}
               {@const projectId = projectOfTab(paneId) ?? ""}
               {@const ProjectPage = (await projectPage()).default}
-              <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+              <div class="flex min-h-0 min-w-0 flex-1 flex-col under-bar-float">
                 <RegionBoundary face="page" part="page">
                   <ProjectPage
                     front={isActive && seen}

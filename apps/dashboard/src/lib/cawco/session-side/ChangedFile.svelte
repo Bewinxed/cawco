@@ -148,7 +148,10 @@
   {@attach watch}
 >
   {#if seen}
-    <h3 class="sticky top-side-room z-2 m-0 -mx-items ground-here">
+    <!-- It sticks under the head: its scroller pads its top by the head's room,
+         and a stuck box stands inside that padding, so it asks for no more.
+         Asked again, it stood a head's height down, over its own diff. -->
+    <h3 class="sticky top-0 z-2 m-0 -mx-items ground-here">
       <Button
         align="row"
         aria-expanded={!folded}

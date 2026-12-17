@@ -27,9 +27,11 @@ export type SideTab = (typeof SIDE_TABS)[number];
 
 const KeptPaneShape = z.object({
   away: z.literal(true).optional(),
+  /** The tab Preview took the open pane over from: where its Close goes back to. Kept with Preview alone. */
+  from: z.enum(SIDE_TABS).exclude(["preview"]).optional(),
   tab: z.enum(SIDE_TABS),
 });
-type KeptPane = z.output<typeof KeptPaneShape>;
+export type KeptPane = z.output<typeof KeptPaneShape>;
 const KeptPanesShape = z.record(z.string(), z.unknown());
 
 /**

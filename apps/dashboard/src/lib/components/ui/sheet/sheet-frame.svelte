@@ -32,10 +32,10 @@
    * frame (iOS 27.2 Simulator, 2026-12-05). Its loops start, and its layers
    * are lifted, once it stands.
    *
-   * Its entrance and its exit wait at their start until the next frame
-   * (`data-motion-waits`, motion/motion-wait): WebKit starts their clock as
-   * their style is resolved, and a press that built the sidebar in its own
-   * task spent the slide before the sheet's first frame.
+   * Its entrance and its exit wait at their start until a frame has drawn
+   * it there (`data-motion-waits`, motion/motion-wait): WebKit starts their
+   * clock as their style is resolved, and the work of the sheet's first
+   * frame spent the slide before it was seen.
    */
   import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
@@ -79,14 +79,11 @@
     () => sheet
   );
 
-  /** Its entrance or exit waits for the next frame (`data-motion-waits`). */
-  const moving = motionWait(() => open);
-  // Its scrim holds at its start with it, so the dim and the sheet move on
-  // one clock: held alone, the sheet waited while its scrim faded in, the
-  // phone's sidebar dimming the page for most of a second before it came.
-  $effect(() => {
-    scrim?.toggleAttribute("data-motion-waits", moving.waits);
-  });
+  /** Its entrance or exit waits to be drawn at its start, its scrim with it (`data-motion-waits`). */
+  const moving = motionWait(
+    () => open,
+    () => scrim
+  );
 
   /** Its entrance has ended since it last opened: it stands in view. */
   let stood = $state(false);
@@ -95,7 +92,7 @@
       stood = false;
     }
   });
-  /** On its way in: open, its entrance not yet ended. */
+  /** On its way in: open, its entrance not yet ended. Standing, it carries its exit, paused (`data-stood`, sheet-content). */
   const comingIn = $derived(open && !stood);
 
   /**
@@ -126,6 +123,7 @@
   data-motion-waits={moving.waits || undefined}
   data-offscreen={rest || undefined}
   data-rest={rest || undefined}
+  data-stood={(open && stood) || undefined}
   style:pointer-events={presses.value}
   style:--sheet-away={away}
   style:--sheet-room={room === undefined ? undefined : `${room}px`}

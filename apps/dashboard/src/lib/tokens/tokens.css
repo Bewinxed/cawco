@@ -352,6 +352,20 @@
       oklch(0% 0 0 / 0.004),
       oklch(0% 0 0 / 0)
     );
+    --head-tint-mask-up: linear-gradient(
+      to top,
+      oklch(0% 0 0 / 1),
+      oklch(0% 0 0 / 0.996),
+      oklch(0% 0 0 / 0.968),
+      oklch(0% 0 0 / 0.892),
+      oklch(0% 0 0 / 0.744),
+      oklch(0% 0 0 / 0.5),
+      oklch(0% 0 0 / 0.256),
+      oklch(0% 0 0 / 0.108),
+      oklch(0% 0 0 / 0.032),
+      oklch(0% 0 0 / 0.004),
+      oklch(0% 0 0 / 0)
+    );
     --level: level-0;
     --level-label: "0";
     --ground: light-dark(var(--day-ground), #100f0f);

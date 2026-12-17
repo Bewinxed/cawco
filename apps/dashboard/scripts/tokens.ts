@@ -633,7 +633,9 @@ const inkRules = INKS.map((role) =>
 /**
  * A head's tint as a mask (design.css `mask-head-tint`): its share at each
  * stop, eased out from whole to none. A mask reads only its alpha, so it is
- * black at each share, with no colour to work out.
+ * black at each share, with no colour to work out. The curve is its own
+ * mirror, so the same stops read upwards (`--head-tint-mask-up`) are what it
+ * leaves: a fill coming up out of its top edge (`mask-top-dissolve-*`).
  */
 const HEAD_TINT = [
   1, 0.996, 0.968, 0.892, 0.744, 0.5, 0.256, 0.108, 0.032, 0.004, 0,
@@ -645,6 +647,7 @@ const root = [
   `--glow-danger: ${pair("color-mix(in oklab, {color.danger} 35%, transparent)")};`,
   `--prose-bullet: ${pair("oklch(from {color.tx-2} l c h / 0.55)")};`,
   `--head-tint-mask: linear-gradient(${HEAD_TINT.map((alpha) => `oklch(0% 0 0 / ${alpha})`).join(", ")});`,
+  `--head-tint-mask-up: linear-gradient(to top, ${HEAD_TINT.map((alpha) => `oklch(0% 0 0 / ${alpha})`).join(", ")});`,
 ];
 
 const made = [

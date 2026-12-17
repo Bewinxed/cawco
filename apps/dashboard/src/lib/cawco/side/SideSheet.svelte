@@ -507,7 +507,9 @@
    * measured, and the held-off transition is committed by a read of style
    * alone: read off the host's box and the drawer's, it laid the page out
    * in the middle of whatever wrote the style (24ms of a switch to a
-   * conversation, at 4x CPU, as a dialog in the sheet closed).
+   * conversation, at 4x CPU, as a dialog in the sheet closed). A sheet
+   * already set for that place keeps its way there: the transition held off
+   * cut its slide short.
    */
   function placeAtSnap(): void {
     if (!(drawer && hostHeight && snap !== null)) {
@@ -515,9 +517,13 @@
     }
     const visibleHeight =
       typeof snap === "number" ? hostHeight * snap : Number.parseFloat(snap);
+    const at = `translate3d(0px, ${hostHeight - visibleHeight}px, 0px)`;
+    if (drawer.style.transform === at) {
+      return;
+    }
     const held = drawer.style.transition;
     drawer.style.transition = "none";
-    drawer.style.transform = `translate3d(0, ${hostHeight - visibleHeight}px, 0)`;
+    drawer.style.transform = at;
     getComputedStyle(drawer).getPropertyValue("transition-property");
     drawer.style.transition = held;
   }

@@ -92,8 +92,8 @@
     <div
       data-slot="layer"
       class={[
-        "invisible absolute inset-x-0 top-solid bottom-0 opacity-0",
-        atRest && "visible opacity-100",
+        "absolute inset-x-0 top-solid bottom-0",
+        atRest ? "opacity-100" : "invisible opacity-0",
       ]}
       style="-webkit-backdrop-filter: {layerBlur(
         layer
@@ -104,8 +104,8 @@
   <div
     data-slot="layer"
     class={[
-      "invisible absolute inset-x-0 top-solid bottom-0 opacity-0 mask-head-tint",
-      atRest && "visible opacity-100",
+      "absolute inset-x-0 top-solid bottom-0 mask-head-tint",
+      atRest ? "opacity-100" : "invisible opacity-0",
       tint,
     ]}
   ></div>

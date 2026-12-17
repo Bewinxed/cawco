@@ -13,7 +13,7 @@
  * 0.3 px/ms, it leaves: the spring every hand-driven surface settles on
  * (motion/spring.ts) carries it the rest of the way at the speed
  * the finger left it, and `dismiss` is called at once, so the surface closes
- * while it travels. Otherwise the same spring puts it back. What `fade`
+ * as it sets out. Otherwise the same spring puts it back. What `fade`
  * returns (a scrim) follows the share of the surface still on screen.
  *
  * Ownership is decided on the first real movement: along the axis it is the
@@ -35,12 +35,22 @@
  * handler writes a translate straight onto it, and the settle is handed to
  * the compositor as keyframes. A spring back ends with the inline styles
  * cleared, on the frame its last keyframe already painted. A dismissal keeps
- * its last keyframe (`fill: forwards`), which outranks the surface's own CSS
- * exit, so the close its `dismiss` starts waits out the spring (bits-ui
- * unmounts once every animation on the node has finished) without drawing a
- * second exit over it.
+ * its last keyframe (`fill: forwards`), and the close its `dismiss` starts
+ * waits out the spring (bits-ui unmounts once every animation on the node has
+ * finished), drawn over the surface's own exit, which a script's animation
+ * outranks. From the finger's first hold until the surface rests again or is
+ * gone it says `data-in-hand`, for a surface that carries its exit while it
+ * stands (the kit sheet, `data-stood`): an animation outranks the transform
+ * the finger writes, so it is put down while the finger has the surface and
+ * carried anew once it rests.
+ *
+ * The frame a dismissal closes in is a dear one, and WebKit starts an
+ * animation's clock ahead of that work, so the spring waits where the finger
+ * left the surface until that frame is drawn (motion-wait `onceDrawn`):
+ * started in it, the spring was over before it was seen.
  */
 import { motionOk } from "./curves.svelte";
+import { onceDrawn } from "./motion-wait.svelte";
 import { integrate, Release, spring } from "./spring";
 
 /** The edge a surface came in from, and leaves through. */
@@ -67,6 +77,9 @@ const RESIST = 0.35;
 const RESIST_MAX = 0.25;
 /** What holds its own drag, so a surface leaves a touch on it alone (vaul's mark). */
 const OWN_DRAG = "[data-vaul-no-drag]";
+
+/** On a surface while a drag moves it. */
+const IN_HAND = "data-in-hand";
 
 type Phase = "idle" | "armed" | "dragging" | "gone";
 
@@ -119,8 +132,12 @@ export function dragToDismiss({ edge, dismiss, fade }: DragToDismiss) {
       }
     };
 
+    /** The drag moves the surface, or hands it back to its stylesheet. */
+    const inHand = (held: boolean) => node.toggleAttribute(IN_HAND, held);
+
     const clear = () => {
       written = false;
+      inHand(false);
       node.style.transform = "";
       if (scrim) {
         scrim.style.opacity = "";
@@ -193,10 +210,26 @@ export function dragToDismiss({ edge, dismiss, fade }: DragToDismiss) {
       const out = allowed && (offset / size > COMMIT || v > FLICK);
       if (out) {
         phase = "gone";
-        if (motionOk.current) {
-          settle(size, Math.max(v, 0));
+        if (!motionOk.current) {
+          // It fades where the finger left it, by its stylesheet.
+          inHand(false);
+          dismiss();
+          return;
+        }
+        settle(size, Math.max(v, 0));
+        const leaving = settling;
+        for (const animation of leaving) {
+          animation.pause();
         }
         dismiss();
+        onceDrawn(() => {
+          // Taken away meanwhile, it has nothing left to play.
+          if (settling === leaving) {
+            for (const animation of leaving) {
+              animation.play();
+            }
+          }
+        });
         return;
       }
       phase = "idle";
@@ -243,6 +276,7 @@ export function dragToDismiss({ edge, dismiss, fade }: DragToDismiss) {
       size = horizontal ? node.offsetWidth : node.offsetHeight;
       scrim = fade?.() ?? null;
       base = current();
+      inHand(true);
       stopAll();
       hand.clear();
     };

@@ -47,6 +47,7 @@
   import SessionSide from "../session-side/SessionSide.svelte";
   import { followSide, sideData } from "../session-side/side-data.svelte";
   import {
+    type KeptPane,
     keepPane,
     keptPane,
     SIDE_TABS,
@@ -182,20 +183,28 @@
   const kept = $derived(keptPane(viewId));
   /**
    * The tab on show: the one last chosen while it has something in it, else
-   * the first that has. With nothing to show it stays the one chosen,
-   * which the pane draws while it closes.
+   * the first that has. Put away, or with nothing to show, it stays the one
+   * chosen, which the pane draws while it closes: a preview closed with its
+   * pane slides out with its page.
    */
   const shown = $derived<SideTab>(
-    kept && tabs.includes(kept.tab)
+    kept && (tabs.includes(kept.tab) || kept.away)
       ? kept.tab
       : (tabs[0] ?? kept?.tab ?? "preview")
   );
   /** The pane is open, wherever it stands: something to show, and not put away. */
   const open = $derived(tabs.length > 0 && kept?.away !== true);
 
-  /** Opens the pane on `tab`, as the person or an agent asked. */
+  /** The tab the pane stood open on as of the last update; null while it was away. */
+  let stoodOn: SideTab | null = null;
+
+  /** Opens the pane on `tab`, as the person or an agent asked: on Preview, with the tab it takes over from. */
   function openOn(tab: SideTab): void {
-    keepPane(viewId, { tab });
+    let from: KeptPane["from"];
+    if (tab === "preview" && stoodOn !== null) {
+      from = stoodOn === "preview" ? kept?.from : stoodOn;
+    }
+    keepPane(viewId, { tab, from });
     sheetAsked = true;
   }
 
@@ -278,6 +287,11 @@
     }
   });
   const surfaceBuilt = $derived(placed || (stood && tabs.length > 0));
+  // Read by the next ask, so after everything above that may be one: an ask
+  // in this update finds the tab it takes over from.
+  $effect(() => {
+    stoodOn = (phone === true ? sheetOpen : desktopOpen) ? shown : null;
+  });
 
   /**
    * Puts the pane away, or opens it: the bar's toggle, the sheet's Close. On
@@ -286,15 +300,37 @@
    */
   function toggle(): void {
     const tab = kept?.tab ?? shown;
-    if (phone === true) {
-      if (sheetOpen) {
-        sheetAsked = false;
-      } else {
-        openOn(tab);
-      }
+    const from = kept?.from;
+    if (phone === true && sheetOpen) {
+      sheetAsked = false;
       return;
     }
-    keepPane(viewId, desktopOpen ? { tab, away: true } : { tab });
+    keepPane(viewId, desktopOpen ? { tab, from, away: true } : { tab, from });
+    if (phone === true) {
+      sheetAsked = true;
+    }
+  }
+
+  /**
+   * The preview's Close (the owner, 2026-12-17). Come to from Library, the
+   * pane goes back to Library as it was left, the preview staying a press
+   * away. Else in a sheet it puts the sheet away. Beside the conversation
+   * the preview closes: back to the tab it took the pane over from while
+   * that has something, else the pane goes with it, as its toggle puts it.
+   */
+  function closeFromPreview(): void {
+    const from = kept?.from;
+    const back = from && tabs.includes(from) ? from : undefined;
+    if (back === "files") {
+      openOn(back);
+      return;
+    }
+    if (phone === true) {
+      toggle();
+      return;
+    }
+    keepPane(viewId, back ? { tab: back } : { tab: "preview", away: true });
+    closePreview(viewId);
   }
   // The shell's toggle for this conversation, while its pane has anything.
   $effect(() => {
@@ -360,7 +396,7 @@
   {@const PreviewPane = (await previewPaneModule()).default}
   <PreviewPane
     instanceId={viewId}
-    onclose={sheet ? toggle : null}
+    onclose={closeFromPreview}
     onScreen={sheet ? visible && active : visible}
     {sheet}
     {switcher}
@@ -376,10 +412,7 @@
 {#snippet main()}
   <!-- The pane's own row, as the split's pane lays it out, for the corner
        the put-away switch stands in. -->
-  <div
-    class="relative flex min-h-0 min-w-0 flex-1 data-floats:@max-desk/shell:clears-bar-float"
-    data-floats={(phone === true && tabs.length > 0) || undefined}
-  >
+  <div class="relative flex min-h-0 min-w-0 flex-1">
     {@render children()}
     {#if phone === false}
       <!-- Put away, the switch floats at the conversation's top trailing
@@ -392,8 +425,9 @@
     {:else if phone === true && tabs.length > 0}
       <!-- On a phone the pane's toggle floats in the same corner, one item
            in the kit's glass, so the phone's top bar keeps its room for the
-           tabs (the owner, 2026-12-17); the transcript clears it at rest
-           (`--head-room`). A sheet in a desk's narrow pane keeps the bar's
+           tabs (the owner, 2026-12-17), the sidebar's toggle mirroring it
+           at the leading corner (RailFloat); the transcript clears both at
+           rest (PaneLeaf `--head-room`). A sheet in a desk's narrow pane keeps the bar's
            toggle (Shell), so it stands only under the shell's desk line. -->
       <div
         class="pointer-events-none absolute end-items top-items z-3 @desk/shell:hidden [&>*]:pointer-events-auto"

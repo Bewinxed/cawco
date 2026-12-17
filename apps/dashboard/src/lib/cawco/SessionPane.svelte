@@ -2486,15 +2486,27 @@
       <!-- A named state, not an empty pane: what happened, in one line,
                and the one thing that can be done about it. -->
       {#if faultView}
-        <div class="flex min-h-0 flex-auto flex-col" in:crossIn out:leave>
+        <div
+          class="flex min-h-0 flex-auto flex-col under-bar-float"
+          in:crossIn
+          out:leave
+        >
           {@render faultState(faultView)}
         </div>
       {:else if unaddressable}
-        <div class="flex min-h-0 flex-auto flex-col" in:crossIn out:leave>
+        <div
+          class="flex min-h-0 flex-auto flex-col under-bar-float"
+          in:crossIn
+          out:leave
+        >
           {@render missingState()}
         </div>
       {:else if blank}
-        <div class="flex min-h-0 flex-auto flex-col" in:crossIn out:leave>
+        <div
+          class="flex min-h-0 flex-auto flex-col under-bar-float"
+          in:crossIn
+          out:leave
+        >
           <!-- Its own agent fills it (The Empty Starts Work Rule, a
                session's own case): the ask goes in this composer, unsent;
                with none here, the New Session form in its folder. -->
@@ -2625,11 +2637,13 @@
   {:else if faultView}
     <!-- No session in the store yet, and the server's read was refused: the
          same named state the pane's own read would show. -->
-    <div class="flex min-h-0 flex-auto flex-col">
+    <div class="flex min-h-0 flex-auto flex-col under-bar-float">
       {@render faultState(faultView)}
     </div>
   {:else if unaddressable}
-    <div class="flex min-h-0 flex-auto flex-col">{@render missingState()}</div>
+    <div class="flex min-h-0 flex-auto flex-col under-bar-float">
+      {@render missingState()}
+    </div>
   {:else}
     <!-- No session in the store yet: the same placeholder the transcript
          area shows, so the two loading moments look like one, drawn only

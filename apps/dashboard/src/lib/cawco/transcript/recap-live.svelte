@@ -37,6 +37,7 @@
   import NeedsCaw from "../NeedsCaw.svelte";
   import { fleetPane } from "../preview/fleet-pane.svelte";
   import { setPaneFleet } from "../preview/pane-fleet";
+  import RailFloat from "../RailFloat.svelte";
   import SessionPane from "../SessionPane.svelte";
   import { boardState } from "../stores/board.svelte";
   import { takeReturnRecap } from "../stores/recaps.svelte";
@@ -238,11 +239,15 @@
   <LadderRoot data-slot="leaf">
     <PaneTabs {leaf} />
     <!-- The phone's bar, floating over the two ends of the tab row as the
-         shell's does (Shell `data-floating`): the sidebar's toggle and Caw. A desk's bar hosts the tabs, so the row alone is it. -->
+         shell's does (Shell `data-floating`): the sidebar's toggle, which
+         on a phone floats under it instead (RailFloat), and Caw. A desk's
+         bar hosts the tabs, so the row alone is it. -->
     <div
       class="pointer-events-none absolute inset-x-0 top-0 z-(--layer-bar) hidden h-top-bar items-center ps-top-inset-start pe-top-inset-end *:pointer-events-auto max-desk:flex"
     >
-      <div class="flex h-top-bar items-center self-start ps-items pt-items">
+      <div
+        class="flex h-top-bar items-center self-start ps-items pt-items max-phone:hidden"
+      >
         <BarItem
           icon={IconSidebar}
           label={sidebarWords.openNavigation}
@@ -257,8 +262,9 @@
     </div>
     <div
       data-slot="under-strip"
-      class="relative flex min-h-0 min-w-0 flex-auto flex-col"
+      class="relative flex min-h-0 min-w-0 flex-auto flex-col max-phone:clears-bar-float"
     >
+      <RailFloat />
       <div
         data-slot="stack"
         class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"

@@ -12,7 +12,11 @@ const lengthOf = (node: Element, name: string): number =>
  * A head's layers coming in over the first `--head-fade-run` of its
  * scroller's scroll (HeadFade), written from where the scroller stands:
  * each layer's opacity rises with the scroll over that run, and it is
- * hidden (`visibility`) where nothing has scrolled under it.
+ * hidden (`visibility`) where nothing has scrolled under it. Shown, it takes
+ * its pane's visibility (`inherit`), never `visible`: a pane laid out behind
+ * the one in front is hidden by `visibility` alone (PaneLeaf
+ * `data-pane-settling`), which a descendant's own `visible` undoes, and its
+ * fade was drawn over the front pane's glass.
  *
  * The scroller is found as a scroll timeline in scope once was: the nearest
  * box round the head that says `--head-fade-scope` (`head-fade-scope`), and
@@ -46,7 +50,7 @@ export const headScrub: Attachment<HTMLElement> = (band) => {
     shown = share;
     for (const layer of layers()) {
       layer.style.opacity = share > 0 ? String(share) : "";
-      layer.style.visibility = share > 0 ? "visible" : "";
+      layer.style.visibility = share > 0 ? "inherit" : "";
     }
   };
   /** Where the scroller stood, read in the delivery. */
