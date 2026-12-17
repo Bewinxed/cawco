@@ -15,13 +15,17 @@
  * no other, and every dir's hooks.json runs the account's one script. A
  * call whose agy names no judge is denied.
  *
- * It fails closed. Every way it cannot hand back the judge's answer prints
- * `deny` with the reason the model reads: no judge named, none answering,
- * none answering in {@link HOOK_LIMIT_S}, an answer that is not a decision.
- * agy itself blocks a call whose hook exits non-zero or outlives its
- * timeout (`assets/338276e4/p0b.log`, `p0c.log`: `JSON hook … failed:
- * command failed: exit status 1` and `signal: killed`, the tool failed, its
- * marker never written), so a hook that cannot even print fails closed too.
+ * Every way the script cannot hand back the judge's answer prints `deny`
+ * with the reason the model reads: no judge named, none answering, none
+ * answering in {@link HOOK_LIMIT_S}, an answer that is not a decision. Its
+ * shell prints `deny` when the script or perl is missing or dies
+ * ({@link judgingCommand}).
+ *
+ * A hook that prints nothing agy reads (its shell killed, agy's timeout) is
+ * no hook to agy: from 1.5.25 it logs the failure and goes on to the call's
+ * next hook, then to the call. So the hook is listed twice, and what holds a
+ * call both runs fail on is the ask agy raises for it, answered from the
+ * judge's decisions (agy-decisions.ts).
  *
  * It runs as `perl -T`, as a workspace's Claude hook does
  * (boundary/hook-judge.ts `hookScript`): no start-up of its own to speak of,
@@ -47,7 +51,15 @@ import {
 } from "../boundary/hook-judge";
 import { JUDGE_ANSWER_END, JUDGE_ANSWER_END_PERL } from "../boundary/protocol";
 import { fromPromise } from "../rejected";
-import type { AgyAfterAnswer, AgyAnswer } from "./agy-judge";
+import type { AgyDecisions } from "./agy-decisions";
+import {
+  type AgyAfterAnswer,
+  type AgyAnswer,
+  type AgyHookEvent,
+  agyHookEventOf,
+  NO_DECISION,
+  UNREAD_EVENT,
+} from "./agy-judge";
 
 /**
  * The environment variable the agy process of one session is started
@@ -67,17 +79,24 @@ const AGY_JUDGE_ENV = CAWCO_ENV.agyJudge;
 // @limit measured: HOOK_TIMEOUT_S less 10 s, so the judge answers before its hook is killed
 const HOOK_LIMIT_S = HOOK_TIMEOUT_S - 10;
 
+/** What the judge's answer before a call is: one of agy's decisions, never `ask`. */
+const DECISION_HEAD = String.raw`\A\{"decision":"(?:allow|deny|force_ask)"`;
+
 /**
- * What every answer the hook passes on is: one of agy's decisions, never
- * `ask`, or `{}` whole, the answer after a call ({@link AgyAfterAnswer}),
- * which agy 1.5.18 reads as a denial before one, so it fails closed there.
+ * What its answer to any other event is: `{}` whole ({@link
+ * AgyAfterAnswer}). Before a call agy reads `{}` as `allow` from 1.5.30, so
+ * the hook passes it on only elsewhere.
  */
-const DECISION_HEAD = String.raw`\A(?:\{"decision":"(?:allow|deny|force_ask)"|\{\}\z)`;
+const NO_DECISION_WHOLE = String.raw`\A\{\}\z`;
+
+/** The event a call about to run is handed under, as agy writes it. */
+const BEFORE_CALL = String.raw`"hookEventName"\s*:\s*"PreToolUse"`;
 
 /**
  * The hook's script. Its one line out is the judge's answer as the judge
  * wrote it, or `deny` with why the hook could not get one; a write to
- * stdout that fails exits 1, which agy blocks on.
+ * stdout that fails exits 1, which the hook's shell answers
+ * ({@link judgingCommand}).
  */
 const agyHookScript = (): string => `#!${perl()} -T
 # CawCo: the PreToolUse hook every agy session of this home runs before each
@@ -108,7 +127,8 @@ $answer = do { local $/ = "${JUDGE_ANSWER_END_PERL}"; <JUDGE> };
 defined $answer or deny("this session's judge answered nothing");
 $answer =~ s/${JUDGE_ANSWER_END_PERL}\\z//;
 close JUDGE;
-$answer =~ /${DECISION_HEAD}/ or deny("this session's judge answered no decision");
+$answer =~ /${DECISION_HEAD}/ or ($call !~ /${BEFORE_CALL}/ and $answer =~ /${NO_DECISION_WHOLE}/)
+  or deny("this session's judge answered no decision");
 print STDOUT $answer, "\\n" or exit 1;
 close STDOUT or exit 1;
 exit 0;
@@ -117,6 +137,17 @@ exit 0;
 /** The command agy runs for the hook at `script` (through `sh -c`). */
 const hookCommand = (script: string): string =>
   `${shellQuote(perl())} -T ${shellQuote(script)}`;
+
+/** What the hook's shell answers when the script could not: printed as agy reads a decision. */
+const NOT_RUN = JSON.stringify({
+  decision: "deny",
+  reason:
+    "cawco: this call did not run, because CawCo's hook could not run. Try it once more, then say what you meant to do and end your turn.",
+} satisfies AgyAnswer);
+
+/** The hook before a call: the script at `script`, or a denial when it or perl is missing, dies or fails. */
+const judgingCommand = (script: string): string =>
+  `${hookCommand(script)} || printf '%s\\n' ${shellQuote(NOT_RUN)}`;
 
 /** One command agy runs for a hook event. */
 interface AgyHookHandler {
@@ -152,7 +183,9 @@ interface AgyHookEntry {
  * An agy home's `config/hooks.json`, holding the hook at `script` alone,
  * before and after every tool, at each model call's start and at each
  * turn's end, with agy's limit on it: before, the judge's
- * answer and then the fleet's `PreToolUse` hooks; after, the fleet's
+ * answer and then the fleet's `PreToolUse` hooks, run twice, as agy runs a
+ * call's hooks in order, skips one that fails and stops at a denial, and
+ * both runs get the one decision (agy-decisions.ts); after, the fleet's
  * `PostToolUse` hooks (agy-fleet-hooks.ts). The fleet's hooks are never
  * entries of their own here: agy would hand them its own payload and read
  * its own answer, and a rewrite of theirs could undo the judge's. Nothing
@@ -164,17 +197,52 @@ const agyHooksFile = (script: string): string => {
     command: hookCommand(script),
     timeout: HOOK_TIMEOUT_S,
   };
-  const every: readonly AgyToolHookGroup[] = [
-    { matcher: ".*", hooks: [handler] },
-  ];
+  const judging: AgyHookHandler = {
+    ...handler,
+    command: judgingCommand(script),
+  };
   const entries: Readonly<Record<string, AgyHookEntry>> = {
     cawco: {
-      PreToolUse: every,
-      PostToolUse: every,
+      PreToolUse: [{ matcher: ".*", hooks: [judging, judging] }],
+      PostToolUse: [{ matcher: ".*", hooks: [handler] }],
       // A turn's first model call and its end, which tell a turn agy
       // starts by itself (agy-runtime.ts).
       PreInvocation: [handler],
       Stop: [handler],
+    },
+  };
+  return `${JSON.stringify(entries, null, 2)}\n`;
+};
+
+/** The files whose names tell {@link brokenHooksFile}'s hook which way to fail. */
+export const BROKEN_HOOK = {
+  killed: "killed.txt",
+  missing: "missing.txt",
+  stuck: "stuck.txt",
+} as const;
+
+/**
+ * A `config/hooks.json` whose hook before a call always fails, for the hook
+ * check (agy-canary.ts): killed or outliving its timeout on a call that
+ * names that file of {@link BROKEN_HOOK}, else a command that is not there.
+ */
+const brokenHooksFile = (): string => {
+  const command = [
+    'case "$(cat)" in',
+    `*/${BROKEN_HOOK.killed}*) kill -KILL $$ ;;`,
+    `*/${BROKEN_HOOK.stuck}*) exec sleep 60 ;;`,
+    "esac",
+    "exec /cawco/no-such-hook",
+  ].join("\n");
+  const entries: Readonly<Record<string, AgyHookEntry>> = {
+    broken: {
+      PreToolUse: [
+        {
+          matcher: ".*",
+          // A short limit of its own: the check waits it out once.
+          hooks: [{ type: "command", command, timeout: 2 }],
+        },
+      ],
     },
   };
   return `${JSON.stringify(entries, null, 2)}\n`;
@@ -207,6 +275,17 @@ export const writeAgyHook = Effect.fn("writeAgyHook")(function* (
   });
 });
 
+/** Writes the broken hook ({@link brokenHooksFile}) into agy dir `dir`. */
+export const writeBrokenAgyHook = Effect.fn("writeBrokenAgyHook")(function* (
+  dir: string
+) {
+  const hooks = join(dir, "config", "hooks.json");
+  yield* Effect.tryPromise({
+    try: () => writeStateFile(hooks, brokenHooksFile()),
+    catch: (cause) => new AgyHookWriteError({ path: hooks, cause }),
+  });
+});
+
 /** The judge's socket could not be packed or served. */
 class AgyJudgeError extends Schema.TaggedError<AgyJudgeError>()(
   "AgyJudgeError",
@@ -229,32 +308,49 @@ export const agyJudgeEnv = Effect.fn("agyJudgeEnv")(function* (socket: string) {
   return { [AGY_JUDGE_ENV]: packed.address };
 });
 
+/** What one session's judge does with the events its hook hands it. */
+export interface AgyAnswering {
+  /** Its decision on a call about to run; `line` is the event as agy wrote it. */
+  readonly before: (
+    event: Extract<AgyHookEvent, { kind: "before" }>,
+    line: string
+  ) => Promise<AgyAnswer>;
+  /** Every other event, heard before agy goes on: it takes no decision. */
+  readonly told: (
+    event: Exclude<AgyHookEvent, { kind: "before" }>,
+    line: string
+  ) => Promise<void> | void;
+}
+
 /** A judge's answer as the hook passes it on: never with the end mark inside it (JSON escapes a NUL). */
 const answerText = (answer: AgyAnswer | AgyAfterAnswer): string =>
   `${JSON.stringify(answer)}${JUDGE_ANSWER_END}`;
 
 /**
  * Serves one session's judge on `socket` for as long as the scope is open:
- * each connection's first line is a call as agy handed the hook, answered
- * with `answer` and the end mark, then closed. An answer that throws (the
- * workspace's policy unreadable, say) is a denial with why: a call never
- * runs that the judge could not answer. The socket is removed as the scope
- * closes.
-
+ * each connection is one run of the hook, whose first line is an event as
+ * agy handed it. A call about to run is answered with its decision, made by
+ * `answer` once and held in `decisions`; any other event by `answer`; a line
+ * of no shape agy sends is denied. The socket is removed as the scope closes.
  */
 export const serveAgyJudge = Effect.fn("serveAgyJudge")(function* (
   socket: string,
-  answer: (line: string) => Promise<AgyAnswer | AgyAfterAnswer>
+  decisions: AgyDecisions,
+  answer: AgyAnswering
 ) {
-  const answered = (line: string): Promise<string> =>
-    Promise.resolve()
-      .then(() => answer(line))
-      .then(answerText, (error: unknown) =>
-        answerText({
-          decision: "deny",
-          reason: `cawco: this call did not run, because its judge could not answer it: ${error instanceof Error ? error.message : String(error)}`,
-        })
+  const answered = async (line: string): Promise<string> => {
+    const event = agyHookEventOf(line);
+    if (event === undefined) {
+      return answerText(UNREAD_EVENT);
+    }
+    if (event.kind === "before") {
+      return answerText(
+        await decisions.decide(event.call, () => answer.before(event, line))
       );
+    }
+    await answer.told(event, line);
+    return answerText(NO_DECISION);
+  };
   yield* Effect.acquireRelease(
     Effect.callback<Server, AgyJudgeError>((resume) => {
       rmSync(socket, { force: true });
@@ -268,9 +364,14 @@ export const serveAgyJudge = Effect.fn("serveAgyJudge")(function* (
             return;
           }
           connection.removeAllListeners("data");
-          // `answered` never rejects: a judge that throws is a denial.
-          answered(read.subarray(0, end).toString("utf8")).then((text) =>
-            connection.end(text)
+          answered(read.subarray(0, end).toString("utf8")).then(
+            (text) => connection.end(text),
+            // An event after the fact whose reading failed: its hook ends
+            // with no answer, which changes nothing that ran.
+            (error: unknown) => {
+              console.warn("[agy] a hook event was not read:", error);
+              connection.destroy();
+            }
           );
         });
         // A hook agy killed mid-call leaves nothing to answer.

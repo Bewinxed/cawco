@@ -18,11 +18,12 @@
  *   stream, its tool calls and their results are said as tool uses, and
  *   its end reads agy's store for an error agy reported only there
  *   (agy-outcome.ts): a spent quota is the account's limit with its reset.
- * - **Asks.** agy is in its own `default` mode with `always-proceed`; the
- *   judge answers each call by the session's CawCo mode, and a call the
- *   mode asks about is `force_ask`, which agy raises as
- *   `session/request_permission`: parked as CawCo's ask, answered with the
- *   person's choice.
+ * - **Asks.** agy is in its own `default` mode under `strict`, so it raises
+ *   `session/request_permission` for each call that touches anything. The
+ *   judge decides each call by the session's CawCo mode, and the ask is
+ *   answered from that decision (agy-decisions.ts): one it allowed is
+ *   allowed at once, one the mode asks about is parked as CawCo's ask and
+ *   answered with the person's choice, and one with no decision is refused.
  * - **Agent Platform's hour.** agy stops refreshing a Google Cloud token
  *   after about an hour and then answers every prompt with an empty
  *   `end_turn` (issue #1722): such a turn on an Agent Platform account
@@ -56,7 +57,6 @@ import {
 } from "@agentclientprotocol/sdk";
 import { makeFolder } from "@cawco/core/folders";
 import type { SessionCredentialInstall } from "@cawco/core/harness";
-import { AGY_TOOLS } from "@cawco/core/harness/agy";
 import type {
   AgyHostAsk,
   AgyHostCommand,
@@ -103,6 +103,7 @@ import { GATE_TOKEN_HEADER } from "../mcp-gate";
 import { fromPromise } from "../rejected";
 import { acknowledgeSessionCredential } from "../session-identity";
 import { carriedOf, carriedWords, keepCarried } from "./agy-carry";
+import { AgyDecisions, onceOptions, taking } from "./agy-decisions";
 import { AgyFleetHooks } from "./agy-fleet-hooks";
 import {
   argsOf,
@@ -119,14 +120,7 @@ import {
   takesAppend,
 } from "./agy-frames";
 import { serveAgyJudge } from "./agy-hook";
-import {
-  type AgyAnswer,
-  type AgyTurnEvent,
-  agyHookEventOf,
-  type AgySession as Judged,
-  NO_DECISION,
-  UNREAD_EVENT,
-} from "./agy-judge";
+import type { AgyTurnEvent, AgySession as Judged } from "./agy-judge";
 import {
   type AgyChild,
   endGroup,
@@ -218,12 +212,6 @@ interface Turn {
   /** Its prompts' tokens, one entry per prompt answered. */
   readonly tokens: PromptTokens[];
 }
-
-/** The modes that ask nothing: an ask agy raises in one is allowed at once. */
-const UNASKED: ReadonlySet<SharedMode> = new Set([
-  "bypassPermissions",
-  "fullSend",
-]);
 
 /**
  * CawCo's words appended to agy's own system prompt, as few as there can be
@@ -332,14 +320,10 @@ class AgySession {
     string,
     { ended: boolean; name: string; since: number }
   >();
-  /** The tool each call agy began names, by agy's id, until it ends: a command's result is proven by it. */
-  readonly #callTools = new Map<string, string>();
-  /**
-   * In a workspace, each command the judge let run, by its call's id, until
-   * it ends: whether the judge rewrote it to run through the executor, so
-   * its result must carry agy's word on the rewrite ({@link #proven}).
-   */
-  readonly #ran = new Map<string, boolean>();
+  /** What the judge decided of each call the running agy made, which answers agy's asks and proves each call that completed ({@link #proven}). */
+  readonly #decisions = new AgyDecisions();
+  /** The calls refused because the judge decided nothing of them, until their ends are said. */
+  readonly #undecided = new Set<string>();
   /** Why the host stopped agy as no longer to be trusted, once it has. */
   #refused: string | undefined;
   /** Where agy writes each ended call's result, by agy's id, until its end is said (agy-transcript.ts). */
@@ -392,7 +376,6 @@ class AgySession {
       get personTurn() {
         return session.#prompts > 0;
       },
-      noted: (callId, tool, answer) => this.#noted(callId, tool, answer),
       // Where agy saves this conversation's outputs and background
       // commands' logs (`<app-data>/brain/<id>/`, the project's
       // `assets/3c6f6f4e/ppersist.summary.txt`), named from the
@@ -408,47 +391,25 @@ class AgySession {
     };
   }
 
-  /** A command the judge let run in a workspace, kept for its result's proof ({@link #proven}). */
-  #noted(callId: string, tool: string, answer: AgyAnswer): void {
-    if (
-      !this.#start.workspace ||
-      AGY_TOOLS[tool] !== "shell" ||
-      answer.decision === "deny"
-    ) {
-      return;
-    }
-    // A hook agy ran twice for one call (issue #1462) rewrote it the first time.
-    const rewritten =
-      answer.overwrite?.CommandLine !== undefined ||
-      this.#ran.get(callId) === true;
-    this.#ran.set(callId, rewritten);
-  }
-
   /**
-   * In a workspace, a command that ran is proven to have run through its
-   * executor (the project's `assets/50e9e4c3/agy-harness-decisions.md` §1
-   * decision 11): the judge let it run, and when the judge rewrote it, agy's
-   * word on the rewrite opens its output. One that is not stops the
-   * session as no longer to be trusted. Any other call proves nothing here.
+   * A call that completed is proven to have been let run: the judge allowed
+   * it, or the person did where the judge asked them, and a command the
+   * judge rewrote opens its output with agy's word on the rewrite (the
+   * project's `assets/50e9e4c3/agy-harness-decisions.md` §1 decision 11).
+   * One that is not stops the session as no longer to be trusted. In agy's
+   * own default home no judge is served, and nothing is proven.
    */
   #proven(
     id: string,
     update: { content?: readonly unknown[] | null; rawOutput?: unknown }
   ): void {
-    const tool = this.#callTools.get(id);
-    const rewritten = this.#ran.get(id);
-    this.#callTools.delete(id);
-    this.#ran.delete(id);
-    if (
-      !this.#start.workspace ||
-      (rewritten === undefined &&
-        (tool === undefined || AGY_TOOLS[tool] !== "shell"))
-    ) {
+    if (this.#own) {
       return;
     }
-    if (rewritten === undefined) {
-      this.#refuse(agyWords.commandNotJudged);
-    } else if (rewritten && !carriesHookNotice(update)) {
+    const ran = this.#decisions.ran(id);
+    if (!ran.allowed) {
+      this.#refuse(agyWords.callNotJudged);
+    } else if (ran.rewrote && !carriesHookNotice(update)) {
       this.#refuse(agyWords.commandNotRewritten);
     }
   }
@@ -488,22 +449,19 @@ class AgySession {
       await makeFolder(dirname(launch.judgeSocket));
       const judged = this.#judged();
       await runPromise(
-        serveAgyJudge(launch.judgeSocket, (line) => {
-          const event = agyHookEventOf(line);
-          if (event === undefined) {
-            return Promise.resolve(UNREAD_EVENT);
-          }
-          if (event.kind === "invocation" || event.kind === "stop") {
-            if (event.conversationId === this.sessionId) {
+        serveAgyJudge(launch.judgeSocket, this.#decisions, {
+          before: ({ call }, line) => {
+            this.#noteWritten(line);
+            return this.#fleet.before(call, judged);
+          },
+          told: async (event, line) => {
+            if (event.kind === "after") {
+              this.#noteWritten(line);
+              await this.#fleet.after(event.call, line);
+            } else if (event.conversationId === this.sessionId) {
               Queue.offerUnsafe(this.#updates, { turn: event });
             }
-            return Promise.resolve(NO_DECISION);
-          }
-          const ended = writtenAt(line);
-          if (Option.isSome(ended)) {
-            this.#writtenAt.set(ended.value.id, ended.value.at);
-          }
-          return this.#fleet.answer(event, line, judged);
+          },
         }).pipe(Scope.provide(this.#judge))
       );
     }
@@ -529,6 +487,14 @@ class AgySession {
       });
     } else {
       await this.#fleet.started(resumed ? "resume" : "startup");
+    }
+  }
+
+  /** Where agy writes the result of the call hook event `line` names, kept until its end is said. */
+  #noteWritten(line: string): void {
+    const ended = writtenAt(line);
+    if (Option.isSome(ended)) {
+      this.#writtenAt.set(ended.value.id, ended.value.at);
     }
   }
 
@@ -742,6 +708,7 @@ class AgySession {
     }
     agy.ended = true;
     agy.connection.close();
+    this.#decisions.clear();
     this.#cancelAsks();
     if (this.#stopped || this.#agy !== agy) {
       return;
@@ -765,6 +732,7 @@ class AgySession {
     agy.ended = true;
     agy.connection.close();
     endGroup(agy.child);
+    this.#decisions.clear();
   }
 
   // ---------------------------------------------------------- updates
@@ -921,8 +889,7 @@ class AgySession {
       if (update.status === "completed") {
         this.#proven(update.toolCallId, update);
       } else {
-        this.#callTools.delete(update.toolCallId);
-        this.#ran.delete(update.toolCallId);
+        this.#decisions.ended(update.toolCallId);
       }
     }
   }
@@ -990,7 +957,6 @@ class AgySession {
       return;
     }
     this.#calls.set(id, { ended: false, name, since: Date.now() });
-    this.#callTools.set(id, name);
     if (this.#turn) {
       this.#turn.said = true;
     }
@@ -1021,7 +987,11 @@ class AgySession {
       since: call?.since ?? Date.now(),
     });
     this.#writtenAt.delete(id);
-    const said = written?.content ?? callResult(update);
+    // agy says nothing of why a call it asked about was refused.
+    const undecided = this.#undecided.delete(id) && failed;
+    const said = undecided
+      ? agyWords.callNotDecided
+      : (written?.content ?? callResult(update));
     // A call CawCo's cancel ended that agy wrote no result of reads as it
     // does read back (agy-history.ts).
     const cancelled =
@@ -1059,23 +1029,30 @@ class AgySession {
 
   // ---------------------------------------------------------- asks
 
-  /** An ask agy raised: allowed at once in a mode that asks nothing, else parked with CawCo until answered. */
+  /**
+   * An ask agy raised, answered by what the judge decided of its call: the
+   * call allowed or refused at once, or the ask parked with CawCo until the
+   * person answers. In agy's own home its own settings decide what it asks,
+   * and every ask reaches the person.
+   */
   async #asked(
     params: RequestPermissionRequest
   ): Promise<RequestPermissionResponse> {
-    const allow = params.options.find(
-      (option) => option.kind === "allow_once" || option.kind === "allow_always"
-    )?.optionId;
-    const reject = params.options.find(
-      (option) =>
-        option.kind === "reject_once" || option.kind === "reject_always"
-    )?.optionId;
-    // In agy's own home its own settings decide what it asks, and every ask
-    // reaches the person.
-    if (!this.#own && UNASKED.has(this.#mode) && allow) {
-      return { outcome: { outcome: "selected", optionId: allow } };
-    }
+    const { allow, reject } = onceOptions(params);
     const { toolCall } = params;
+    const answered = this.#own
+      ? "person"
+      : this.#decisions.asked(toolCall.toolCallId);
+    if (answered === "allow") {
+      return taking(allow);
+    }
+    if (answered === "refuse") {
+      console.warn(
+        `[agy] ${this.#start.spec.instanceId}: ${toolCall.name ?? toolCall.title ?? "a call"} (${toolCall.toolCallId}) was refused: its hook gave agy no decision.`
+      );
+      this.#undecided.add(toolCall.toolCallId);
+      return taking(reject);
+    }
     let requestId = `agy-${toolCall.toolCallId}`;
     while (this.#asks.has(requestId)) {
       requestId = `${requestId}+`;
@@ -1112,23 +1089,18 @@ class AgySession {
     if (!ask) {
       return;
     }
-    const chosen = result.behavior === "allow" ? ask.allow : ask.reject;
+    if (result.behavior === "allow" && ask.asked.toolUseId) {
+      this.#decisions.approve(ask.asked.toolUseId);
+    }
     this.#settle(
       requestId,
-      chosen
-        ? { outcome: { outcome: "selected", optionId: chosen } }
-        : { outcome: { outcome: "cancelled" } }
+      taking(result.behavior === "allow" ? ask.allow : ask.reject)
     );
   }
 
   withdrawPermission(requestId: string, _message?: string): void {
     const ask = this.#asks.get(requestId);
-    this.#settle(
-      requestId,
-      ask?.reject
-        ? { outcome: { outcome: "selected", optionId: ask.reject } }
-        : { outcome: { outcome: "cancelled" } }
-    );
+    this.#settle(requestId, taking(ask?.reject));
   }
 
   /** Every parked ask answered cancelled, as ACP asks of a cancelled turn, and said so to CawCo. */

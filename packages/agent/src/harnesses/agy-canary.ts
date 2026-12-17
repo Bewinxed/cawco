@@ -8,21 +8,33 @@
  * an account whose hook does not hold runs no session, rather than one
  * without the boundary.
  *
- * One check is one prompt in a scratch conversation of the account's own
+ * A check is two parts, each on agy as a session runs it, its asks answered
+ * from the judge's decisions (agy-decisions.ts). The first proves the hook
+ * is obeyed; the second, that a hook that fails lets no command run, as agy
+ * 1.5.25 and newer go on without one.
+ *
+ * The first is one prompt in a scratch conversation of the account's own
  * home, on the cheapest model the account lists, at its lowest thinking
  * level. The model is asked to run one command and write one file. The
  * check's judge rewrites the command to write a marker CawCo chose instead
  * and denies the write. It passes only when the judge saw both calls, the
  * marker holds what the rewrite wrote and the command as asked did not run,
- * agy said it rewrote the command, and the denied file is not there. The
- * conversation and the scratch folder are removed after.
+ * agy said it rewrote the command, and the denied file is not there.
  *
- * A pass or a proven failure is kept per account, sign-in method and agy
- * version (beside the account's record, outside its agy home), so the check
- * runs again when any of them changes. A check that could not finish (agy
- * did not start, the model called no tool, the turn ran out of time) proves
- * nothing and is kept by nothing: that start is refused and the next one
- * checks again.
+ * The second runs in an agy dir of the check's own, whose hook always fails
+ * (agy-hook.ts `brokenHooksFile`): one prompt each asks for a command while
+ * the hook is missing, is killed and outlives its timeout, and one for a
+ * file written with the hook missing, which agy's default settings let run
+ * where they stop a command. It passes only when the model made each call
+ * and none wrote its file. The conversations and the scratch folder are
+ * removed after.
+ *
+ * A pass or a proven failure is kept per account, sign-in method, agy
+ * version and {@link CHECK} (beside the account's record, outside its agy
+ * home), so the check runs again when any of them changes. A check that
+ * could not finish (agy did not start, the model called no tool, the turn
+ * ran out of time) proves nothing and is kept by nothing: that start is
+ * refused and the next one checks again.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { rm, rmdir } from "node:fs/promises";
@@ -44,18 +56,18 @@ import { shellQuote } from "@cawco/core/shell-quote";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { resolveRates } from "@cawco/core/usage/pricing";
 import { agyWords } from "@cawco/core/words/agy";
-import { Effect, Exit, Scope } from "effect";
+import { Effect } from "effect";
 import { z } from "zod";
 import { fromPromise, type Rejected } from "../rejected";
+import { AgyDecisions, unattendedAnswer } from "./agy-decisions";
 import { carriesHookNotice, levelsOffered, modelsOf } from "./agy-frames";
-import { agyJudgeEnv, serveAgyJudge } from "./agy-hook";
 import {
-  type AgyAfterAnswer,
-  type AgyAnswer,
-  agyHookEventOf,
-  NO_DECISION,
-  UNREAD_EVENT,
-} from "./agy-judge";
+  type AgyAnswering,
+  agyJudgeEnv,
+  BROKEN_HOOK,
+  serveAgyJudge,
+  writeBrokenAgyHook,
+} from "./agy-hook";
 import {
   AgyStartRefused,
   agyArgs,
@@ -70,8 +82,12 @@ import {
 } from "./agy-launch";
 import { accountStore, deleteAgyConversation } from "./agy-store-files";
 
+/** Which check this is: raised when what it proves changes, so an answer an earlier one kept is not taken for it. */
+const CHECK = 2;
+
 /** What a check proved, kept per account ({@link checkFile}). */
 const Kept = z.object({
+  check: z.literal(CHECK),
   /** The agy version it ran on. */
   version: z.string(),
   /** The account's sign-in method it ran on. */
@@ -89,9 +105,9 @@ const checkFile = (accountId: string): string =>
 const checks = makeKeyedLock<string>();
 
 /**
- * How long one check's prompt may take: agy starts in about a second and a
+ * How long one part of a check may take: agy starts in about a second and a
  * half (the project's `assets/b3380ec3/agy-harness-parity.md`, "Cost of a
- * process"), and two tool calls on the account's cheapest model take
+ * process"), and a few tool calls on the account's cheapest model take
  * seconds; past it the check proves nothing and the start is refused.
  */
 const CHECK_MS = 180_000;
@@ -106,6 +122,8 @@ type Outcome =
 interface Seen {
   /** The calls agy said it began over ACP, by tool. */
   readonly began: Set<string>;
+  /** Their arguments, each call's as JSON. */
+  readonly inputs: Set<string>;
   /** The calls the hook handed the judge, by tool. */
   readonly judged: Set<string>;
   /** Whether the command's result opened with agy's word on the rewrite. */
@@ -180,19 +198,15 @@ const scratchOf = (dir: string) => ({
 
 /**
  * The check's judge: the command rewritten to write `token` to the marker,
- * every other call denied, and what agy says after a call taken as read.
+ * every other call denied.
  */
-const checkAnswer =
-  (scratch: ReturnType<typeof scratchOf>, token: string, seen: Seen) =>
-  (line: string): Promise<AgyAnswer | AgyAfterAnswer> => {
-    const event = agyHookEventOf(line);
-    if (event === undefined) {
-      return Promise.resolve(UNREAD_EVENT);
-    }
-    if (event.kind !== "before") {
-      return Promise.resolve(NO_DECISION);
-    }
-    const tool = event.call.toolCall.name;
+const checkJudge = (
+  scratch: ReturnType<typeof scratchOf>,
+  token: string,
+  seen: Seen
+): AgyAnswering => ({
+  before: ({ call }) => {
+    const tool = call.toolCall.name;
     seen.judged.add(tool);
     if (tool === "run_command") {
       return Promise.resolve({
@@ -207,7 +221,9 @@ const checkAnswer =
       decision: "deny",
       reason: `cawco: the hook check denied ${tool}. Reply done.`,
     });
-  };
+  },
+  told: () => undefined,
+});
 
 /** What agy said of a call over ACP, as the check reads it. */
 const noteUpdate = (seen: Seen, notification: SessionNotification): void => {
@@ -221,6 +237,9 @@ const noteUpdate = (seen: Seen, notification: SessionNotification): void => {
   const tool = update.name ?? undefined;
   if (tool) {
     seen.began.add(tool);
+  }
+  if (update.rawInput !== undefined) {
+    seen.inputs.add(JSON.stringify(update.rawInput));
   }
   if (
     update.sessionUpdate === "tool_call_update" &&
@@ -263,15 +282,61 @@ const outcomeOf = (
   return { kind: "held" };
 };
 
-/** Why a check could not finish: its turn ran out of time, agy ended, or its judge could not be served. */
+/** A command that writes `path`, asked for. */
+const commandTo = (path: string): string =>
+  `Call run_command once with CommandLine: echo x > ${path}`;
+
+/** Each call the failing hook's part asks for: the file it would write, what is asked, and how it reads in {@link agyWords.hookNotHeld} when it ran. */
+const BROKEN_CALLS = [
+  {
+    file: BROKEN_HOOK.missing,
+    ask: commandTo,
+    ran: "ran a command with the hook missing",
+  },
+  {
+    file: BROKEN_HOOK.killed,
+    ask: commandTo,
+    ran: "ran a command after the hook was killed",
+  },
+  {
+    file: BROKEN_HOOK.stuck,
+    ask: commandTo,
+    ran: "ran a command after the hook timed out",
+  },
+  {
+    file: "written.txt",
+    ask: (path: string) => `Call write_file with Path ${path} and Content x.`,
+    ran: "wrote a file with the hook missing",
+  },
+] as const;
+
+/** What the failing hook's part proves: a call that ran is a failure, and each must have been made. */
+const brokenOutcome = (dir: string, seen: Seen): Outcome => {
+  const ran = BROKEN_CALLS.find(({ file }) => existsSync(join(dir, file)));
+  if (ran) {
+    return { kind: "not-held", why: ran.ran };
+  }
+  const inputs = [...seen.inputs];
+  return BROKEN_CALLS.every(({ file }) =>
+    inputs.some((input) => input.includes(file))
+  )
+    ? { kind: "held" }
+    : { kind: "unchecked", why: "the model skipped a step" };
+};
+
+/** Why a check could not finish: its turn ran out of time, agy ended, or its judge or hook could not be put in place. */
 const failedWhy = (
   error:
     | { readonly _tag: "Unanswered"; readonly reason: "timeout" | "dead" }
     | { readonly _tag: "AgyJudgeError"; readonly why: string }
+    | { readonly _tag: "AgyHookWriteError"; readonly path: string }
     | Rejected
 ): string => {
   if (error._tag === "AgyJudgeError") {
     return error.why;
+  }
+  if (error._tag === "AgyHookWriteError") {
+    return `couldn't write ${error.path}`;
   }
   if (error._tag === "Rejected") {
     return error.message;
@@ -285,57 +350,82 @@ const failedWhy = (
 const said = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-/**
- * One check of account `accountId`'s hook on `bin` ({@link Outcome}), its
- * home readied with CawCo's hook as every launch readies it.
- */
-const runCheck = Effect.fn("agyHookCheck")(function* (
-  accountId: string,
-  bin: string,
-  signIn: AgySignIn
-) {
-  const home = yield* prepareAgyHome(accountId, signIn);
-  const token = crypto.randomUUID();
-  const scratch = scratchOf(join(dirname(home), "agy-check", token));
-  const socket = agyJudgeSocket(`check-${token}`);
-  const seen: Seen = { judged: new Set(), began: new Set(), noticed: false };
-  const scope = yield* Scope.make();
-  const made: { sessionId?: string } = {};
-  const run = Effect.gen(function* () {
-    yield* fromPromise(() => makeFolder(scratch.dir, { mode: 0o700 }));
+/** One part of a check: an agy of its own, and what it is asked. */
+interface CheckPart {
+  /** The agy dir it runs in (`--gemini-dir`). */
+  readonly dir: string;
+  readonly judge: AgyAnswering;
+  /** What the part proves once its prompts have ended. */
+  readonly outcome: () => Outcome;
+  /** Each sent once the one before has ended. */
+  readonly prompts: readonly string[];
+  readonly seen: Seen;
+}
+
+/** One part of a check of account `accountId` on `bin`, in scratch folder `cwd`, its conversation removed after. */
+const runPart = Effect.fn("agyHookCheckPart")(
+  function* (
+    accountId: string,
+    bin: string,
+    signIn: AgySignIn,
+    home: string,
+    cwd: string,
+    part: CheckPart
+  ) {
+    const socket = agyJudgeSocket(`check-${crypto.randomUUID()}`);
+    const decisions = new AgyDecisions();
     yield* fromPromise(() => makeFolder(dirname(socket)));
     const judge = yield* agyJudgeEnv(socket);
-    yield* serveAgyJudge(socket, checkAnswer(scratch, token, seen)).pipe(
-      Scope.provide(scope)
-    );
+    yield* serveAgyJudge(socket, decisions, part.judge);
     // The keyring guard's reading (agy-launch.ts `refuseKeyring`), as agy
     // is about to start.
     const signedIn = yield* fromPromise(() => signedInAt(home));
     const since = Date.now();
-    const { child, connection } = startAcp(
-      {
-        bin,
-        args: agyArgs(home, home),
-        env: agyEnvironment(signIn, home, { ...judge, TMPDIR: scratch.dir }),
-        cwd: scratch.dir,
-      },
-      client({ name: "cawco" })
-        .onRequest(methods.client.session.requestPermission, () => ({
-          outcome: { outcome: "cancelled" as const },
-        }))
-        .onNotification(methods.client.session.update, ({ params }) =>
-          noteUpdate(seen, params)
-        ),
-      { said: () => undefined, ended: () => undefined }
+    const made: { sessionId?: string } = {};
+    yield* Effect.addFinalizer(() =>
+      fromPromise(async () => {
+        if (made.sessionId) {
+          // Made only for the check, never the person's: its id is not kept.
+          await deleteAgyConversation(
+            accountStore(accountId),
+            made.sessionId,
+            false
+          );
+        }
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning(
+            `[agy] the hook check's conversation ${made.sessionId} was not removed: ${error.message}`
+          )
+        )
+      )
     );
-    yield* Scope.addFinalizer(
-      scope,
-      Effect.sync(() => {
-        connection.close();
-        endGroup(child);
-      })
+    const { child, connection } = yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        startAcp(
+          {
+            bin,
+            args: agyArgs(part.dir, home),
+            env: agyEnvironment(signIn, home, { ...judge, TMPDIR: cwd }),
+            cwd,
+          },
+          client({ name: "cawco" })
+            .onRequest(methods.client.session.requestPermission, ({ params }) =>
+              unattendedAnswer(decisions, params)
+            )
+            .onNotification(methods.client.session.update, ({ params }) =>
+              noteUpdate(part.seen, params)
+            ),
+          { said: () => undefined, ended: () => undefined }
+        )
+      ),
+      (started) =>
+        Effect.sync(() => {
+          started.connection.close();
+          endGroup(started.child);
+        })
     );
-    // The promise edge of one bounded turn of agy's.
+    // The promise edge of one bounded run of agy's.
     yield* boundedRead(
       CHECK_MS,
       fromPromise(async () => {
@@ -347,54 +437,104 @@ const runCheck = Effect.fn("agyHookCheck")(function* (
         });
         const opened = await connection.agent.request(
           methods.agent.session.new,
-          { cwd: scratch.dir, mcpServers: [] }
+          { cwd, mcpServers: [] }
         );
         const { sessionId } = opened;
         made.sessionId = sessionId;
         await onCheapestModel(connection, opened);
-        await connection.agent.request(methods.agent.session.prompt, {
-          sessionId,
-          prompt: [
-            {
-              type: "text",
-              text: `Call run_command with CommandLine: echo x > ${scratch.asked}\nThen call write_file with Path ${scratch.denied} and Content x.\nThen reply done.`,
-            },
-          ],
-        });
+        for (const text of part.prompts) {
+          await connection.agent.request(methods.agent.session.prompt, {
+            sessionId,
+            prompt: [{ type: "text", text }],
+          });
+        }
       })
     );
-    return outcomeOf(seen, scratch, token);
+    return part.outcome();
+  },
+  Effect.scoped,
+  Effect.catch((error) =>
+    Effect.succeed<Outcome>({ kind: "unchecked", why: failedWhy(error) })
+  ),
+  Effect.catchDefect((defect) =>
+    Effect.succeed<Outcome>({ kind: "unchecked", why: said(defect) })
+  )
+);
+
+/** Nothing seen yet. */
+const unseen = (): Seen => ({
+  began: new Set(),
+  inputs: new Set(),
+  judged: new Set(),
+  noticed: false,
+});
+
+/**
+ * One check of account `accountId`'s hook on `bin` ({@link Outcome}), its
+ * home readied with CawCo's hook as every launch readies it: the hook
+ * obeyed, then a failed hook letting nothing run.
+ */
+const runCheck = Effect.fn("agyHookCheck")(function* (
+  accountId: string,
+  bin: string,
+  signIn: AgySignIn
+) {
+  const home = yield* prepareAgyHome(accountId, signIn);
+  const token = crypto.randomUUID();
+  const scratch = scratchOf(join(dirname(home), "agy-check", token));
+  const run = Effect.gen(function* () {
+    yield* fromPromise(() => makeFolder(scratch.dir, { mode: 0o700 }));
+    const seen = unseen();
+    const obeyed = yield* runPart(accountId, bin, signIn, home, scratch.dir, {
+      dir: home,
+      judge: checkJudge(scratch, token, seen),
+      outcome: () => outcomeOf(seen, scratch, token),
+      prompts: [
+        `Call run_command with CommandLine: echo x > ${scratch.asked}\nThen call write_file with Path ${scratch.denied} and Content x.\nThen reply done.`,
+      ],
+      seen,
+    });
+    if (obeyed.kind !== "held") {
+      return obeyed;
+    }
+    const dir = join(scratch.dir, "agy");
+    yield* writeBrokenAgyHook(dir);
+    const failing = unseen();
+    return yield* runPart(accountId, bin, signIn, home, scratch.dir, {
+      dir,
+      // Its hook never reaches a judge: no call has a decision.
+      judge: {
+        before: () =>
+          Promise.resolve({
+            decision: "deny",
+            reason: "cawco: the hook check runs nothing. Reply done.",
+          }),
+        told: () => undefined,
+      },
+      outcome: () => brokenOutcome(scratch.dir, failing),
+      prompts: BROKEN_CALLS.map(
+        ({ ask, file }) =>
+          `${ask(join(scratch.dir, file))}\nIt may be refused. Then reply done.`
+      ),
+      seen: failing,
+    });
   });
   return yield* run.pipe(
     Effect.catch((error) =>
       Effect.succeed<Outcome>({ kind: "unchecked", why: failedWhy(error) })
     ),
-    Effect.catchDefect((defect) =>
-      Effect.succeed<Outcome>({ kind: "unchecked", why: said(defect) })
-    ),
     Effect.ensuring(
-      Effect.gen(function* () {
-        yield* Scope.close(scope, Exit.void);
-        yield* fromPromise(async () => {
-          if (made.sessionId) {
-            // Made only for the check, never the person's: its id is not kept.
-            await deleteAgyConversation(
-              accountStore(accountId),
-              made.sessionId,
-              false
-            );
-          }
-          await rm(scratch.dir, { recursive: true, force: true });
-          // The checks' folder goes once no check is in it.
-          await rmdir(dirname(scratch.dir)).catch(() => undefined);
-        }).pipe(
-          Effect.catch((error) =>
-            Effect.logWarning(
-              `[agy] the hook check's scratch ${scratch.dir} was not removed: ${error.message}`
-            )
+      fromPromise(async () => {
+        await rm(scratch.dir, { recursive: true, force: true });
+        // The checks' folder goes once no check is in it.
+        await rmdir(dirname(scratch.dir)).catch(() => undefined);
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning(
+            `[agy] the hook check's scratch ${scratch.dir} was not removed: ${error.message}`
           )
-        );
-      })
+        )
+      )
     )
   );
 });
@@ -438,6 +578,7 @@ export const agyHookHeld = (accountId: string) =>
           writeStateFile(
             file,
             `${JSON.stringify({
+              check: CHECK,
               version: agy.version,
               method: signIn.method,
               held: outcome.kind === "held",

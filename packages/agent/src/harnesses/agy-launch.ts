@@ -443,13 +443,24 @@ const agyOwnEnvironment = (
 
 /**
  * The home's settings for `signIn` (its app-data dir's `settings.json`): the
- * method agy signs in with, every tool call proceeding without agy's own ask
- * (CawCo's judge asks, agy-judge.ts), and the Google Cloud place where the
- * method names one. Never a credential.
+ * method agy signs in with, how it asks, and the Google Cloud place where
+ * the method names one. Never a credential.
+ *
+ * `strict` makes agy ask CawCo before every command, file read, file write,
+ * MCP tool and workflow, whatever its hook did, and the host answers from
+ * the judge's decision (agy-decisions.ts): a call whose hook failed has none
+ * and is refused. agy's default (`request-review`) asks nothing about a file
+ * inside the session's folder, so a failed hook would let those through, and
+ * `always-proceed` asks about nothing at all. Its agent mode is set to
+ * `default` (`""`), as one left unset is `auto` where its sandbox runs
+ * (changelog 1.5.7), and its own terminal sandbox is off: CawCo's boundary
+ * holds a workspace's commands, and a host session's run on the host.
  */
 const settingsOf = (signIn: AgySignIn) => ({
   auth: { type: signIn.method },
-  toolPermission: "always-proceed",
+  toolPermission: "strict",
+  agentMode: "",
+  enableTerminalSandbox: false,
   artifactReviewPolicy: "always-proceed",
   ...("gcp" in signIn ? { gcp: signIn.gcp } : {}),
 });

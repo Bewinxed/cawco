@@ -5,14 +5,15 @@
  * (its plan mode wrote files, its auto mode ran a shell write outside: the
  * project's `assets/b3380ec3/agy-harness-parity.md` §P-a0, §P-b), so CawCo's
  * mode, the workspace boundary and the fleet's denials are this judge's
- * answers, and agy runs in its own `default` mode with `always-proceed`
- * (`assets/50e9e4c3/agy-harness-decisions.md` §2.4).
+ * answers, and agy runs in its own `default` mode under `strict`, where it
+ * asks before each call that touches anything and the host answers from the
+ * decision given here (agy-decisions.ts).
  *
  * Every answer is an explicit decision, and only one of agy's: `deny` with
  * the reason the model reads, `allow` with an `overwrite` of a workspace
- * command, `force_ask`, or `allow`. agy 1.5.18 denies a call its hook
- * answers `{}` (`assets/cc1d4173/q1-diagA.log`), and its `ask` raised
- * nothing under `always-proceed` (§P-b), so neither stands for anything.
+ * command, `force_ask`, or `allow`. agy reads `{}` before a call as a
+ * denial up to 1.5.29 and as `allow` from 1.5.30 (its changelog), and its
+ * `ask` yields to a rule it keeps, so neither stands for anything.
  * It is an allowlist: a tool agy offers that its table
  * (core harness/agy.ts `AGY_TOOLS`) does not name is denied in words that
  * say so, since agy's list moves by release.
@@ -116,12 +117,6 @@ export interface AgySession {
   readonly denied: ReadonlySet<string>;
   /** Its permission mode, as CawCo names it (core harness/modes.ts `modeOn` has made `auto` Bypass). */
   readonly mode: SharedMode;
-  /**
-   * Each answer the judge gave, by the call's id, which is the id of the
-   * call's ACP `tool_call` (the project's `assets/3c6f6f4e/pa.summary.txt`):
-   * what the host's proof of each command reads (agy-runtime.ts).
-   */
-  readonly noted: (callId: string, tool: string, answer: AgyAnswer) => void;
   /**
    * Its conversation's own dir in its home, once agy has opened it: what
    * agy saves of its outputs and background commands there is the session's
@@ -650,28 +645,28 @@ const conversationOf = (event: AgyHookEvent): string | undefined =>
     : event.conversationId;
 
 /**
- * An image run's answer to one line its hook sent (agy-fleet-hooks.ts
- * `answer`'s reading, the run's own policy): a call about to run is judged
- * by the run's allowlist, every other event agy sends is answered with
- * {@link NO_DECISION}, and a line of no shape agy sends is denied. Each
- * conversation an event comes from is handed to `seen`: the run's own and
- * its subagent's, whose folders hold the image and whose stores the run
- * removes as it ends.
+ * An image run's judge: a call about to run is judged by the run's
+ * allowlist. Each conversation an event comes from is handed to `seen`: the
+ * run's own and its subagent's, whose folders hold the image and whose
+ * stores the run removes as it ends.
  */
-export const agyImageRunAnswerTo = (
-  line: string,
+export const agyImageRunJudge = (
   folder: string,
   seen: (conversationId: string) => void
-): AgyAnswer | AgyAfterAnswer => {
-  const event = agyHookEventOf(line);
-  if (event === undefined) {
-    return UNREAD_EVENT;
-  }
-  const conversationId = conversationOf(event);
-  if (conversationId) {
-    seen(conversationId);
-  }
-  return event.kind === "before"
-    ? imageRunAnswer(event.call, folder)
-    : NO_DECISION;
+) => {
+  const told = (event: AgyHookEvent): void => {
+    const conversationId = conversationOf(event);
+    if (conversationId) {
+      seen(conversationId);
+    }
+  };
+  return {
+    before: (
+      event: Extract<AgyHookEvent, { kind: "before" }>
+    ): Promise<AgyAnswer> => {
+      told(event);
+      return Promise.resolve(imageRunAnswer(event.call, folder));
+    },
+    told,
+  };
 };
