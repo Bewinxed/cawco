@@ -1595,7 +1595,7 @@ const buildPopStepRow = (
   step: TuneStep,
   info: TuneGripState,
   maxPx: number,
-  onPoint: (token: string | null) => void,
+  onFocus: (token: string) => void,
   onPick: (token: string) => void
 ): HTMLButtonElement => {
   const selected = info.token === step.token;
@@ -1635,8 +1635,7 @@ const buildPopStepRow = (
   end.append(pxEl, check);
 
   row.append(lead, end);
-  row.addEventListener("pointerenter", () => onPoint(step.token));
-  row.addEventListener("focus", () => onPoint(step.token));
+  row.addEventListener("focus", () => onFocus(step.token));
   row.addEventListener("click", (event) => {
     event.stopPropagation();
     onPick(step.token);
@@ -1804,6 +1803,15 @@ export function tuneMarks(
   const boxOf = (el: Element): DOMRect =>
     laidBox?.el === el ? inTop(el, DOMRect.fromRect(laidBox.box)) : rectOf(el);
 
+  /** The step the open menu draws as the pointer or the focus stands on it; null for none. */
+  let stepPointed: string | null = null;
+  const pointAt = (token: string | null) => {
+    if (openPop && token !== stepPointed) {
+      stepPointed = token;
+      act({ grip: openPop.handle.grip, point: token });
+    }
+  };
+
   const closePop = () => {
     if (!openPop) {
       return;
@@ -1814,6 +1822,7 @@ export function tuneMarks(
     openPop = null;
     pop.hidden = true;
     pop.replaceChildren();
+    stepPointed = null;
     act({ grip, point: null });
     repaint();
   };
@@ -1873,7 +1882,6 @@ export function tuneMarks(
       const list = div("pop-list");
       list.setAttribute("role", "listbox");
       list.setAttribute("aria-label", SHORT_TITLE[grip]);
-      list.addEventListener("pointerleave", () => act({ grip, point: null }));
       const maxPx = Math.max(
         1,
         ...info.steps.map((s) => {
@@ -1883,20 +1891,13 @@ export function tuneMarks(
       );
       for (const step of info.steps) {
         list.append(
-          buildPopStepRow(
-            grip,
-            step,
-            info,
-            maxPx,
-            (token) => act({ grip, point: token }),
-            (token) => {
-              act({ grip, point: null });
-              if (token !== info.token) {
-                act({ grip, step: token });
-              }
-              closePop();
+          buildPopStepRow(grip, step, info, maxPx, pointAt, (token) => {
+            pointAt(null);
+            if (token !== info.token) {
+              act({ grip, step: token });
             }
-          )
+            closePop();
+          })
         );
       }
       pop.append(list);
@@ -2814,6 +2815,17 @@ export function tuneMarks(
       event.stopPropagation();
     });
   }
+  // The menu hears the pointer for its steps, from the start: once an SVG
+  // image has loaded, WebKit restyles the whole page for the next pointer
+  // listener added to it, and each opening added one for every step.
+  pop.addEventListener("pointerover", ({ target }) => {
+    const on = target instanceof Element ? target : null;
+    const token = on?.closest<HTMLElement>(".pop-row")?.dataset.token;
+    if (token !== undefined || !on?.closest(".pop-list")) {
+      pointAt(token ?? null);
+    }
+  });
+  pop.addEventListener("pointerleave", () => pointAt(null));
 
   /**
    * A press that began on the page ends there: a handle or a figure shown
