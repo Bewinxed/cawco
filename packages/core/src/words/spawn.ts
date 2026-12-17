@@ -344,6 +344,10 @@ export const spawnWords = {
     notUploaded: "A file couldn't upload. Tap it to try again, or remove it.",
     hubUnreachable:
       "No spawn while the hub is unreachable. Reconnect to continue.",
+    /** The page's socket is reconnecting, within the grace before the hub is called unreachable. */
+    hubReconnecting: "Reconnecting to the hub…",
+    /** The page was built for an older wire than the hub's and reads nothing more until it reloads. */
+    pageOlder: "CawCo was updated. Reload this page to start sessions.",
     machineOffline: (machine: string) =>
       `${machine} is offline. Pick another machine, or start when it returns.`,
     dirUnreadable: (machine: string) =>
