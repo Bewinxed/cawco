@@ -41216,7 +41216,7 @@
         ]
       },
       "CarrySpan": {
-        "description": "Which account carries new sessions from `from` to `to`; null: none can.",
+        "description": "Which account carries new sessions from `from` to `to`; null: none can. It\nends where placement stops putting new sessions on the account: at the\nfloor it keeps ({@link Account.reservePct}, {@link Account.sessionReservePct}),\nor its limit with none kept.",
         "type": "object",
         "properties": {
           "accountId": {
@@ -41232,6 +41232,25 @@
         "required": [
           "from",
           "to"
+        ]
+      },
+      "CarryStop": {
+        "description": "When an account would stop taking new sessions, were it to take them all\nfrom now at the fleet's pace, and the window that stops it (null: its\nbench). At the forecast's own moment for one that takes none now.",
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "at": {
+            "type": "number"
+          },
+          "window": {
+            "$ref": "#/components/schemas/WindowRef"
+          }
+        },
+        "required": [
+          "accountId",
+          "at"
         ]
       },
       "CatalogMovedFrame": {
@@ -60822,7 +60841,7 @@
         ]
       },
       "ProviderForecast": {
-        "description": "A provider's accounts as a forecast: each account's windows, and which\naccount carries a person's new sessions (`yours`) and a session's\n(`delegates`) from now to the relay's horizon.",
+        "description": "A provider's accounts as a forecast: each account's windows, and which\naccount carries a person's new sessions (`yours`) and a session's\n(`delegates`) from now to the relay's horizon; `stops`, each account's\nown stop ({@link CarryStop}), none for one that lasts to the horizon.",
         "type": "object",
         "properties": {
           "accounts": {
@@ -60841,6 +60860,12 @@
             "description": "Who bills the account: a provider id. `anthropic` is a Claude subscription\nor Console organization, for Claude Code alone: Anthropic's terms keep its\nOAuth tokens out of every other product. Any other is a provider pi or\nOpenCode speaks, by pi-ai's id for it (`openai-codex` for a ChatGPT\nsubscription, `github-copilot`, `opencode-go`, `zai`…), or OpenCode's own\nid for one pi-ai has no provider for (`zai-coding-plan`, a configured\n`litellm`) — see {@link ProviderInfo}.",
             "type": "string"
           },
+          "stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarryStop"
+            }
+          },
           "yours": {
             "type": "array",
             "items": {
@@ -60852,6 +60877,7 @@
           "accounts",
           "delegates",
           "provider",
+          "stops",
           "yours"
         ]
       },

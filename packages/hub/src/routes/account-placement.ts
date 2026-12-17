@@ -13,7 +13,12 @@ import {
 import { DAY_MS } from "@cawco/core/time";
 import { onePlanWords } from "@cawco/core/words/one-plan";
 import { Elysia, problem, t } from "elysia";
-import { accountForecasts, carrySequence, readPeriods } from "../forecast";
+import {
+  accountForecasts,
+  carrySequence,
+  carryStops,
+  readPeriods,
+} from "../forecast";
 import type { HubContext } from "../hub-context";
 
 import { accountProvider, wireRouting } from "../routes/accounts";
@@ -188,22 +193,21 @@ export const accountPlacementRoutes = ({
               .filter((one) => one.state === "signed-in")
               .map((one) => one.accountId)
           );
-          const carry = (kind: "yours" | "delegates") =>
-            carrySequence({
-              accounts,
-              bench: db.accounts.bench(now),
-              forecasts,
-              kind,
-              now,
-              readings,
-              routing: db.accounts.routing(query.provider),
-              signedIn,
-            });
+          const carried = {
+            accounts,
+            bench: db.accounts.bench(now),
+            forecasts,
+            now,
+            readings,
+            routing: db.accounts.routing(query.provider),
+            signedIn,
+          };
           return {
             provider: query.provider,
             accounts: forecasts,
-            yours: carry("yours"),
-            delegates: carry("delegates"),
+            yours: carrySequence({ ...carried, kind: "yours" }),
+            delegates: carrySequence({ ...carried, kind: "delegates" }),
+            stops: carryStops({ ...carried, kind: "yours" }),
           };
         }
       )

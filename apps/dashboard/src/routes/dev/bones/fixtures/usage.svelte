@@ -95,6 +95,7 @@
       sessions: [],
       stale: false,
       state: "ok",
+      takesUntil: null,
       w5: window(62, 3),
       week: window(48, 71),
     }) as RingAccount;

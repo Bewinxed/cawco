@@ -882,8 +882,6 @@
         <div
           data-slot="group"
           class="group flex flex-col gap-items px-inset pt-items pb-items"
-          data-burn={claude.burn}
-          data-burn-week={claude.burnWeek}
         >
           <!-- One grid for the whole wall, so every dial, every text start
                and every week's end stands on one x down it. An organization

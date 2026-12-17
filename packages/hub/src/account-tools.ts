@@ -34,6 +34,7 @@ import { z } from "zod";
 import type { DbShape } from "./db";
 import {
   type AccountVerdict,
+  breaksFloor,
   type DecidedMove,
   type DecideFacts,
   decide,
@@ -151,12 +152,12 @@ const leftOf = (window: FactWindow): number =>
 
 /**
  * The floor `account` is at or past, as a percent of the window allowed
- * (decide.ts `holdsOn`'s reserve, read as placement reads its reserve: at
- * counts); null when every window keeps its floor.
+ * (decide.ts `breaksFloor` for a new session, as placement reads it); null
+ * when every window keeps its floor.
  */
 const pastFloorOf = (account: FactAccount): number | null => {
   const past = account.windows.find(
-    (one) => one.floorPct > 0 && leftOf(one) <= one.floorPct
+    (one) => one.floorPct > 0 && breaksFloor(leftOf(one), null, one.floorPct)
   );
   return past ? Math.round(100 - past.floorPct) : null;
 };

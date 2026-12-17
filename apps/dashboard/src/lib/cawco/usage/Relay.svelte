@@ -5,10 +5,8 @@
    * now to the 5-hour horizon on a recessed groove, 2px between bands. A
    * span nobody can carry is hatched, the first of them (the stop) behind a
    * 1px ink-strong tick; an
-   * account out of date draws its band at --account-stale-opacity; an
-   * account at its limit draws its band only from the moment it's back,
-   * when that is inside the horizon. Hour ticks under it, each a hairline
-   * at its hour's place on the bar.
+   * account out of date draws its band at --account-stale-opacity. Hour
+   * ticks under it, each a hairline at its hour's place on the bar.
    *
    * Motion: a new reading eases the bands' widths (--duration-slow, ease-out); a
    * band arriving fades in (--duration-base), one leaving fades out (--duration-base).
@@ -65,25 +63,14 @@
         out.push({ kind: "blank", key: `blank@${out.length}`, ms: from - at });
       }
       const ring = span.accountId ? byId.get(span.accountId) : undefined;
-      // An account at its limit carries from the moment it's back, if that
-      // is inside the horizon; never before.
-      const start =
-        ring?.state === "limit" ? Math.max(from, ring.backAt ?? end) : from;
-      if (ring && start < to) {
-        if (start > from) {
-          out.push({
-            kind: "blank",
-            key: `blank@${out.length}`,
-            ms: start - from,
-          });
-        }
+      if (ring) {
         const n = seen.get(ring.id) ?? 0;
         seen.set(ring.id, n + 1);
         out.push({
           kind: "band",
           key: `${ring.id}#${n}`,
           ring,
-          ms: to - start,
+          ms: to - from,
         });
       } else {
         out.push({ kind: "blank", key: `blank@${out.length}`, ms: to - from });
@@ -115,8 +102,8 @@
   /**
    * A band's tooltip: how long its account carries your new sessions,
    * "design carries you from now to +32m". It ends where the relay hands
-   * over, which can come before the account runs out (its dial's tip says
-   * when that is).
+   * over, which can come before the account stops taking new sessions (its
+   * dial's tip says when that is).
    */
   const bandTip = (seg: Segment & { kind: "band" }): string => {
     const from = startOf.get(seg.key) ?? 0;

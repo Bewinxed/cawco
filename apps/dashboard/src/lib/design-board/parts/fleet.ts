@@ -892,12 +892,17 @@ const ACCOUNTS = [
 const resetIn = (inMs: number): string =>
   new Date(Date.now() + inMs).toISOString();
 
+const SESSION = { kind: "session", scopeLabel: null };
+
+/** The spans and stops are what the hub's own walk (forecast.ts `carrySequence`, `carryStops`) answers for {@link ACCOUNTS}. */
 const FORECAST = (): ProviderForecast => {
   const now = Date.now();
+  const personalStops = now + HOUR_MS + 35 * MINUTE_MS;
+  const personalResets = now + 2 * HOUR_MS + 10 * MINUTE_MS;
   const accounts: AccountForecast[] = ACCOUNTS.map(
     ({ account, five, week, resetsIn }) => ({
       accountId: account.id,
-      bindingWindow: { kind: "session", scopeLabel: null },
+      bindingWindow: SESSION,
       lastSeenAt: now - MINUTE_MS,
       windows: [
         {
@@ -923,11 +928,17 @@ const FORECAST = (): ProviderForecast => {
     accounts,
     delegates: [{ accountId: "acct-work", from: now, to: now + 5 * HOUR_MS }],
     provider: CLAUDE_PROVIDER,
+    stops: [
+      { accountId: "acct-personal", at: personalStops, window: SESSION },
+      { accountId: "acct-work", at: now, window: SESSION },
+      { accountId: "acct-studio", at: now, window: SESSION },
+    ],
     yours: [
-      { accountId: "acct-personal", from: now, to: now + 4 * HOUR_MS },
+      { accountId: "acct-personal", from: now, to: personalStops },
+      { accountId: "acct-work", from: personalStops, to: personalResets },
       {
-        accountId: "acct-work",
-        from: now + 4 * HOUR_MS,
+        accountId: "acct-personal",
+        from: personalResets,
         to: now + 5 * HOUR_MS,
       },
     ],
