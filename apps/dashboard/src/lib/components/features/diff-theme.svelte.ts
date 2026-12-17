@@ -58,21 +58,19 @@ const CODE_FACE = `:host {
   overflow-x: clip;
 }`;
 
-const SPACES = /\s+/u;
-
 /**
- * The scheme a box stands in: its own computed `color-scheme` (a pane drawn
- * dark inside a light page says dark), else the app's. The library's shadow
- * root says `color-scheme: light dark`, which follows the OS, so the diff
- * is told the scheme of the box it is drawn in rather than inheriting it.
+ * The scheme a box stands in: the nearest `data-scheme` round it (a pane
+ * drawn dark inside a light page says dark, the kit's `dark` variant's own
+ * rule, tokens/variants.css), else the app's. The library's shadow root
+ * says `color-scheme: light dark`, which follows the OS, so the diff is
+ * told the scheme of the box it is drawn in rather than inheriting it. Read
+ * from the attribute, never the computed style: a diff drawn while others
+ * are written into the page would force a style pass each (the owner's
+ * pin 30, 2026-12-13: 48 forced passes on one tab switch).
  */
 function schemeOf(host: Element, app: "light" | "dark"): "light" | "dark" {
-  const schemes = getComputedStyle(host).colorScheme.split(SPACES);
-  const dark = schemes.includes("dark");
-  if (dark === schemes.includes("light")) {
-    return app;
-  }
-  return dark ? "dark" : "light";
+  const said = host.closest("[data-scheme]")?.getAttribute("data-scheme");
+  return said === "dark" || said === "light" ? said : app;
 }
 
 /**

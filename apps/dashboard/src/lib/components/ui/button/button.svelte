@@ -137,11 +137,6 @@
            is as wide as its words. */
         capsule:
           "rounded-pill [--mark-r:var(--mark-pill)] [--rim-radius:var(--radius-pill)] not-data-box:[--box-px:var(--capsule-px)] not-data-box:min-w-capsule-min-w",
-        /* An item standing on the top bar's floor beside the session tabs
-           (TopBarItem): a tab's own shape, its top corners round and its
-           foot square on the bar's line, so its fill never runs past the
-           bar as a rounded foot would. */
-        tab: "rounded-t-sm rounded-b-none",
       },
       /** In a view's bar (ViewBar, `data-bar`): the composer field's height,
           at least as wide, as wide as its glyph and count make it, never
@@ -149,13 +144,6 @@
       look: {
         "in-bar":
           "group-data-bar:h-control-md group-data-bar:w-auto group-data-bar:min-w-control-md group-data-bar:flex-none group-data-bar:sc-concentric-xs",
-        /* The top bar's burger, under a desk only: on a phone it stands on
-           the bar's floor in a touch area that starts at the screen's edge,
-           its glyph padded in from that edge and down to the tabs' centre
-           line (its box never moved), in the bar's muted ink, and takes the
-           pointer through a floating or underlaid bar. */
-        burger:
-          "desk:hidden max-desk:justify-start max-desk:ps-space-3 max-desk:pt-space-2 max-desk:text-tx-2 max-desk:focus-inset max-desk:group-data-floating/top:pointer-events-auto group-data-under/top:pointer-events-auto",
         /* A lane's own add (a setup's Add stage): the lane's well, a step
            down, as tall as a stage's column, its words muted. */
         lane: "control-sunk h-auto w-full rounded-lg min-h-22 max-phone:min-h-control-md gap-space-2 text-tx-2",

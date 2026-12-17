@@ -6,10 +6,11 @@
    * artifacts and its attachments, both in sight the moment it opens, each
    * under its own head (its glyph, its name, its count) and each scrolling
    * on its own, so neither hides below the other (owner: "each section
-   * should scroll within"); the two part on the vermillion hairline Caw's
-   * panel parts its sections with (owner: "use icons for sections and
-   * separate them with vermillion"). While a region holds more than it
-   * shows, a sign at its foot says how many more, and a press scrolls them
+   * should scroll within"); the two part on the house hairline, the `ui`
+   * edge every divider round them draws, the Session tab's resize handles
+   * included (owner, 2026-12-13: "why do we have two kinds of dividers?").
+   * While a region holds more than it
+   * shows, a sign on its head says how many more, and a press scrolls them
    * into view.
    *
    * Both lists are the hub's (files.svelte.ts): until one answers it claims
@@ -22,52 +23,32 @@
    * raised for, come first (waiting-first.ts), so the dots stand in sight
    * as it opens; the rest after them, newest first.
    *
-   * The artifacts are a masonry of their thumbnails (ArtifactCards), or one
-   * row each in the attachments' shape, as the person picks in the
-   * Artifacts head (owner: "i want to be able to toggle this to list or
-   * thumbnails"): the house rail (motion/Rail), Thumbnails | List by their
-   * icons, at the head's trailing edge, kept in this browser
-   * (files.svelte.ts `artifactsView`), so the bar's card, the drawer and the
-   * float all open on it. On the drawer, whose segments are the heads, it
-   * stands over the artifacts at the same trailing edge. An
-   * attachment row leads with its picture or its file's glyph, its name over
-   * "kind · who · age", and ends on Show in conversation. The search is the
+   * Each list is its files' thumbnails or one row each, as the person picks
+   * in its head (owner: "i want to be able to toggle this to list or
+   * thumbnails"; pin 43, 2026-12-17: "why is there no list option for
+   * attachements?"): the house rail (motion/Rail), Thumbnails | List by
+   * their icons, at the head's trailing edge, kept in this browser for each
+   * (files.svelte.ts `filesLook`). Both lists are one region here
+   * (`region`), their files one kit card (ui/file-card). An
+   * attachment is a card in the artifacts' columns (AttachmentCards), Show in
+   * conversation on its corner. The search is the
    * finder's own field (FindField): artifacts by the hub's search (their
    * names, and the words on their pages, by the find engine's matcher),
    * attachments by the same matcher here; a region nothing matches says so
    * in its own place.
-   *
-   * On a phone (`segmented`) there is no room for two scrolls one over the
-   * other: one list at a time under the kit's segmented control, Artifacts
-   * | Attachments, each segment with its count (while searching, its hits),
-   * the chosen list filling the rest of the drawer (owner: "aren't tabs for
-   * attachments and artifacts a better fit here?").
    */
   import type { ArtifactSummary } from "@cawco/core/protocol";
   import { filesWords } from "@cawco/core/words/files";
   import { waitWords } from "@cawco/core/words/waits";
-  import { untrack } from "svelte";
+  import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { Button } from "#lib/components/ui/button/index.js";
   import EmptyState from "#lib/components/ui/empty/empty-state.svelte";
-  import {
-    TabItem,
-    TabPanel,
-    Tabs,
-    TabsList,
-  } from "#lib/components/ui/fluid-tabs/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { Rail } from "#lib/components/ui/rail/index.js";
+  import fileCardBones from "#lib/components/ui/skeleton/bones/files-artifact-card.bones.json";
   import artifactRowsBones from "#lib/components/ui/skeleton/bones/files-artifact-rows.bones.json";
-  import attachmentRowsBones from "#lib/components/ui/skeleton/bones/files-attachment-rows.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import {
-    IconChevronDown,
-    IconLayers,
-    IconListRows,
-    IconPaperclip,
-    IconThumbnails,
-  } from "#lib/icons.js";
+  import { IconChevronDown, IconListRows, IconThumbnails } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import {
@@ -78,6 +59,8 @@
     revealOut,
   } from "#lib/platform/motion/curves.svelte.js";
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
+  import { reflow } from "#lib/platform/motion/rows.svelte.js";
+  import { turnList } from "#lib/platform/motion/turn.js";
   import { searchArtifacts } from "../artifact-api";
   import FindField from "../find/FindField.svelte";
   import { excerptParts } from "../find/find-rows";
@@ -87,14 +70,15 @@
   import { previewsStore } from "../stores/previews.svelte";
   import { sessionsStore } from "../stores/sessions.svelte";
   import ArtifactCards from "./ArtifactCards.svelte";
-  import AttachmentRows from "./AttachmentRows.svelte";
+  import AttachmentCards from "./AttachmentCards.svelte";
   import {
     type ArtifactCard,
-    type ArtifactsView,
     type AttachmentRow,
     artifactsOf,
-    artifactsView,
     attachmentsOf,
+    type FilesLook,
+    type FilesRegion,
+    filesLook,
     readArtifacts,
     readAttachments,
     searchAttachments,
@@ -104,7 +88,6 @@
 
   let {
     instanceId,
-    segmented = false,
     onpick,
     onshow,
     onask,
@@ -113,8 +96,6 @@
   }: {
     /** The session whose files these are. */
     instanceId: string;
-    /** One list at a time under a segmented control: the phone's drawer. */
-    segmented?: boolean;
     /** An artifact chosen: it opens where the caller shows it. */
     onpick: (artifact: ArtifactSummary) => void;
     /** Show in conversation pressed: the transcript goes to the message. */
@@ -151,8 +132,6 @@
 
   const uid = $props.id();
   let words = $state("");
-  /** The list the segmented control shows. */
-  let list = $state("artifacts");
 
   // Read again each time Files opens: what the session made and was sent
   // since, and the pictures the pane kept.
@@ -342,21 +321,40 @@
     }
     return rows === 1 ? "one" : "own";
   };
-  /** Thumbnails, or one row each: the person's pick, the same in every Files. */
-  const view = $derived(artifactsView.shown);
-  const VIEWS: { id: ArtifactsView; label: string }[] = [
+  /** Each list's thumbnails, or one row each: the person's pick. */
+  const look = $derived({
+    artifacts: filesLook.of("artifacts"),
+    attachments: filesLook.of("attachments"),
+  });
+  const LOOKS: { id: FilesLook; label: string }[] = [
     { id: "thumbnails", label: filesWords.thumbnails },
     { id: "list", label: filesWords.list },
   ];
-  /** The masonry's floor is its head and a card; the list's, its rows' as the attachments' are. */
-  const artifactsFloor = $derived.by(() => {
-    if (view === "list") {
-      return floor(artifactsGhost ? 2 : cards.length);
+  /** The two regions' grid, which moves as either is turned. */
+  let regions = $state<HTMLElement>();
+  /** Turns a list to its other view, each file carried to its place (motion/turn). */
+  const turnTo = (id: FilesRegion, to: FilesLook) => {
+    const change = () => filesLook.set(id, to);
+    const scroller = document.getElementById(`${uid}-${id}-scroll`);
+    const list = scroller?.querySelector<HTMLElement>("[data-files-cards]");
+    if (regions && scroller && list) {
+      turnList(regions, list, scroller, change);
+    } else {
+      change();
     }
-    return cards.length > 0 || artifactsGhost ? "cards" : "own";
-  });
+  };
+  /** A region's least height: its head and a card, or its rows; its own words with nothing to show. */
+  const floorOf = (region: FilesRegion, items: number, ghost: boolean) => {
+    if (look[region] === "list") {
+      return floor(ghost ? 2 : items);
+    }
+    return items > 0 || ghost ? "cards" : "own";
+  };
+  const artifactsFloor = $derived(
+    floorOf("artifacts", cards.length, artifactsGhost)
+  );
   const attachmentsFloor = $derived(
-    floor(attachmentsGhost ? 2 : attachmentHits.length)
+    floorOf("attachments", attachmentHits.length, attachmentsGhost)
   );
 
   /* ── Each region's own scroll ───────────────────────────────────── */
@@ -372,12 +370,14 @@
   };
   /** A region's scroll, measured as it scrolls and resizes: how many of its items stand past its foot (the "N more" sign). */
   const measured =
-    (region: string, items: string): Attachment<HTMLElement> =>
+    (region: FilesRegion): Attachment<HTMLElement> =>
     (scroller) => {
       const measure = () => {
         const foot = scroller.getBoundingClientRect().bottom;
         let past = 0;
-        for (const item of scroller.querySelectorAll(items)) {
+        for (const item of scroller.querySelectorAll(
+          '[data-slot="file-card"]'
+        )) {
           // Where it stands once a slide in flight lands (reflow's
           // `translate`): the sign counts the list as it will rest.
           const [, y = "0"] = getComputedStyle(item).translate.split(" ");
@@ -467,16 +467,12 @@
   };
 </script>
 
-<!-- The calcs every row and head reads. A row's inset from the lead column's
-     centre: its glyph's box, the lead's margin inside it; and the room a row
-     keeps at its end for Show in conversation (the kit's xs button and the
-     gap). Files' column: the search, then the regions or the segmented list,
-     filling what its card or its drawer gives it. -->
-<div
-  class="relative flex min-h-0 flex-1 flex-col"
-  style:--lead-pad="var(--lead-glyph-pad)"
-  style:--row-end="var(--spacing-files-list-row-end)"
->
+<!-- Files' column: the search, then the regions or the segmented list,
+     filling what its pane gives it. Every head, card and line starts on the
+     pane's one inset (`space-4`), each scroller's inside its own box, and no
+     layer pads twice (the owner's pins, 2026-12-13: "can't tell header
+     from content", "terrible use of nested paddings"). -->
+<div class="relative flex min-h-0 flex-1 flex-col">
   {#if nothing}
     <!-- What the skeleton stood in for, in its reveal (reveal). -->
     <div data-files-empty class="flex min-h-0 flex-1 flex-col" in:reveal>
@@ -492,7 +488,7 @@
   {:else}
     <div class="flex min-h-0 flex-1 flex-col" out:revealOut>
       <!-- The finder's own field (FindField), as Jump's. -->
-      <div class="mb-space-1 flex-none" data-files-search>
+      <div class="mb-space-1 flex-none px-space-4" data-files-search>
         <FindField
           aria-label="Search this session's files, by name or by what is in them"
           autocapitalize="off"
@@ -510,83 +506,7 @@
           value={words}
         />
       </div>
-      {#if segmented}
-        <!-- One list at a time under the kit's segmented control (Apple HIG,
-           Segmented controls: "switch between closely related subviews"),
-           each segment its noun and its count, equal widths. The phone's one
-           list: the chosen list fills what is left of the drawer with its own
-           scroll. -->
-        <Tabs
-          class="flex-1"
-          layout="column"
-          onValueChange={(next) => {
-            list = next;
-          }}
-          value={list}
-          values={["artifacts", "attachments"]}
-        >
-          <TabsList
-            aria-label="Artifacts or attachments"
-            class="mt-space-1"
-            fill
-          >
-            <TabItem
-              data-files-segment="artifacts"
-              label="Artifacts"
-              value="artifacts"
-            >
-              {#snippet after()}
-                {#if artifactsCount}
-                  <span class="num text-tx-2" data-files-head-count
-                    >{artifactsCount}</span
-                  >
-                {/if}
-              {/snippet}
-            </TabItem>
-            <TabItem
-              data-files-segment="attachments"
-              label="Attachments"
-              value="attachments"
-            >
-              {#snippet after()}
-                {#if attachmentsCount}
-                  <span class="num text-tx-2" data-files-head-count
-                    >{attachmentsCount}</span
-                  >
-                {/if}
-              {/snippet}
-            </TabItem>
-          </TabsList>
-          <!-- A region's only overflow is its scroller (The 44 Touch Rule:
-               nothing around it clips its scrollbar or its rows' touch
-               areas). -->
-          <TabPanel
-            data-files-region="artifacts"
-            layout="column"
-            value="artifacts"
-          >
-            {#if artifacts && artifacts.length > 0}
-              <!-- The segment is the region's head: its switch stands over
-                   the list at the same trailing edge. -->
-              <div
-                class="flex min-h-control-sm flex-none items-center justify-end pe-space-3"
-                data-files-head
-              >
-                {@render viewSwitch()}
-              </div>
-            {/if}
-            {@render artifactsBody()}
-          </TabPanel>
-          <TabPanel
-            data-files-region="attachments"
-            layout="column"
-            value="attachments"
-          >
-            {@render attachmentsBody()}
-          </TabPanel>
-        </Tabs>
-      {:else}
-        <!-- The two regions share the panel's height. Each track starts at
+      <!-- The two regions share the panel's height. Each track starts at
              its floor (its head and a card, two rows, one, or its own words)
              and grows toward what it holds; the room left is shared out
              evenly between the tracks still growing (grid track sizing), so a
@@ -595,152 +515,133 @@
              phone's, a desk at 200% zoom) the floors are each region's head
              alone, so both heads stay in sight and the rows scroll under
              them. A card's height: a landscape thumbnail and its two lines. -->
-        <div
-          class="grid min-h-0 flex-1 grid-rows-(--region-rows) content-box-start short-window:artifacts-floor-cards:artifacts-min-(--spacing-control-sm) short-window:artifacts-floor-one:artifacts-min-(--spacing-control-sm) short-window:artifacts-floor-two:artifacts-min-(--spacing-control-sm) short-window:attachments-floor-one:attachments-min-(--seam-head-floor) short-window:attachments-floor-two:attachments-min-(--seam-head-floor) tall-window:artifacts-floor-cards:artifacts-min-(--cards-floor) tall-window:artifacts-floor-one:artifacts-min-(--row-floor) tall-window:artifacts-floor-two:artifacts-min-(--rows-floor) tall-window:attachments-floor-one:attachments-min-(--one-floor) tall-window:attachments-floor-two:attachments-min-(--two-floor)"
-          data-artifacts-floor={artifactsFloor}
-          data-attachments-floor={attachmentsFloor}
-          style:--region-rows={"minmax(var(--artifacts-min, min-content), auto) minmax(var(--attachments-min, min-content), auto)"}
-          style:--region-seam="var(--spacing-region-seam)"
-          style:--seam-head-floor="var(--spacing-seam-head-floor)"
-          style:--cards-floor={"var(--spacing-files-list-cards-floor)"}
-          style:--rows-floor={"var(--spacing-files-list-rows-floor)"}
-          style:--row-floor={"var(--spacing-files-list-row-floor)"}
-          style:--two-floor="var(--spacing-seam-two-floor)"
-          style:--one-floor="var(--spacing-seam-one-floor)"
-        >
-          <section
-            aria-labelledby="{uid}-artifacts"
-            class="flex min-h-0 flex-col"
-            data-files-region="artifacts"
-          >
-            <!-- A section's head as Caw's panel heads its sections: its 16px
-                 Solar duotone glyph in the rows' lead column, its name in the
-                 label role and strong ink, its count in meta at the end, over
-                 its region's scroll; the artifacts' Thumbnails | List after
-                 the count, outside the heading, so the heading's name is its
-                 own words. -->
-            <div
-              class="flex min-h-control-sm flex-none items-center gap-space-3 ps-lead-pad pe-space-3"
-              data-files-head
-            >
-              <h3
-                class="type-label mark-line flex min-w-0 flex-auto items-center gap-space-3 text-tx"
-                id="{uid}-artifacts"
-              >
-                <span
-                  class="grid w-row-compact flex-none place-items-center text-tx-2"
-                  data-box
-                  ><IconLayers aria-hidden="true" class="size-icon-16" /></span
-                >
-                <span
-                  class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
-                  >Artifacts</span
-                >
-                {#if artifactsCount}
-                  <span
-                    class="num type-meta ms-auto flex-none whitespace-nowrap text-tx-2"
-                    data-files-head-count>{artifactsCount}</span
-                  >
-                {/if}
-              </h3>
-              {@render viewSwitch()}
-            </div>
-            {@render artifactsBody()}
-          </section>
-          <!-- The regions part on Caw's panel's vermillion hairline: 1px of
-               `brand-solid`, whole (tokens: "Caw's panel's hairline between
-               its sections is brand-solid whole"). -->
-          <section
-            aria-labelledby="{uid}-attachments"
-            class="mt-space-2 flex min-h-0 flex-col border-t border-accent pt-space-2"
-            data-files-region="attachments"
-            data-files-rule
-          >
-            <h3
-              class="type-label mark-line flex min-h-control-sm flex-none items-center gap-space-3 ps-lead-pad pe-space-3 text-tx"
-              data-files-head
-              id="{uid}-attachments"
-            >
-              <span
-                class="grid w-row-compact flex-none place-items-center text-tx-2"
-                data-box
-                ><IconPaperclip aria-hidden="true" class="size-icon-16" /></span
-              >
-              <span
-                class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
-                >Attachments</span
-              >
-              {#if attachmentsCount}
-                <span
-                  class="num type-meta ms-auto flex-none whitespace-nowrap text-tx-2"
-                  data-files-head-count>{attachmentsCount}</span
-                >
-              {/if}
-            </h3>
-            {@render attachmentsBody()}
-          </section>
-        </div>
-      {/if}
+      <div
+        class="grid min-h-0 flex-1 grid-rows-(--region-rows) content-box-start short-window:artifacts-floor-cards:artifacts-min-(--spacing-control-sm) short-window:artifacts-floor-one:artifacts-min-(--spacing-control-sm) short-window:artifacts-floor-two:artifacts-min-(--spacing-control-sm) short-window:attachments-floor-cards:attachments-min-(--seam-head-floor) tall-window:artifacts-floor-cards:artifacts-min-(--cards-floor) tall-window:artifacts-floor-one:artifacts-min-(--row-floor) tall-window:artifacts-floor-two:artifacts-min-(--rows-floor) tall-window:attachments-floor-cards:attachments-min-(--seam-cards-floor) short-window:attachments-floor-one:attachments-min-(--seam-head-floor) short-window:attachments-floor-two:attachments-min-(--seam-head-floor) tall-window:attachments-floor-one:attachments-min-(--seam-row-floor) tall-window:attachments-floor-two:attachments-min-(--seam-rows-floor)"
+        bind:this={regions}
+        {@attach reflow()}
+        data-artifacts-floor={artifactsFloor}
+        data-attachments-floor={attachmentsFloor}
+        style:--region-rows={"minmax(var(--artifacts-min, min-content), auto) minmax(var(--attachments-min, min-content), auto)"}
+        style:--region-seam="var(--spacing-region-seam)"
+        style:--seam-head-floor="var(--spacing-seam-head-floor)"
+        style:--cards-floor={"var(--spacing-files-list-cards-floor)"}
+        style:--rows-floor={"var(--spacing-files-list-rows-floor)"}
+        style:--row-floor={"var(--spacing-files-list-row-floor)"}
+        style:--seam-cards-floor="var(--spacing-seam-cards-floor)"
+        style:--seam-row-floor="var(--spacing-seam-row-floor)"
+        style:--seam-rows-floor="var(--spacing-seam-rows-floor)"
+      >
+        {@render region("artifacts", artifactsCount, artifactsBody)}
+        {@render region("attachments", attachmentsCount, attachmentsBody)}
+      </div>
     </div>
   {/if}
 </div>
 
+<!-- One of the two lists: its head as Caw's panel heads its sections (its
+     name in the label role and strong ink, its count in meta after it), what
+     is past its foot and Thumbnails | List at the head's end, outside the
+     heading, so the heading's name is its own words; then its own scroll.
+     The second parts from the first on the house hairline, 1px of the `ui`
+     edge, as the resize handles draw it. -->
+{#snippet region(id: FilesRegion, count: string | null, body: Snippet)}
+  <section
+    aria-labelledby="{uid}-{id}"
+    class="@container flex min-h-0 flex-col ground-here"
+    data-files-region={id}
+    data-flip="box"
+    data-turn-box
+  >
+    {#if id === "attachments"}
+      <div
+        class="mx-space-4 mt-space-2 mb-space-3 flex-none border-t border-ui"
+        data-files-rule
+        data-turn-box
+      ></div>
+    {/if}
+    <div
+      class="flex min-h-control-sm flex-none items-center gap-space-3 px-space-4 pb-space-1"
+      data-files-head
+      data-turn-box
+    >
+      <h3
+        class="type-label flex min-w-0 flex-auto items-baseline gap-space-2 text-tx"
+        id="{uid}-{id}"
+      >
+        <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
+          >{filesWords[id]}</span
+        >
+        {#if count}
+          <span
+            class="num type-meta flex-none whitespace-nowrap text-tx-2"
+            data-files-head-count>{count}</span
+          >
+        {/if}
+      </h3>
+      {@render moreSign(id)}
+      {#if count}
+        {@render lookSwitch(id)}
+      {/if}
+    </div>
+    {@render body()}
+  </section>
+{/snippet}
+
 <!-- Thumbnails | List: the house rail (motion/Rail, the new-session
      dialog's harness switch) across, each way its icon, its name the
      travelling label and the radio's accessible name. Earned: shown once
-     the session has an artifact to show either way. -->
-{#snippet viewSwitch()}
-  {#if artifacts && artifacts.length > 0}
-    <Rail
-      axis="x"
-      look="well"
-      items={VIEWS}
-      label={filesWords.artifactsView}
-      onpick={(id) => {
-        const picked = VIEWS.find((one) => one.id === id);
-        if (picked) {
-          artifactsView.set(picked.id);
-        }
-      }}
-      value={view}
-    >
-      {#snippet item(way)}
-        {#if way.id === "list"}
-          <IconListRows aria-hidden="true" class="size-icon-16" />
-        {:else}
-          <IconThumbnails aria-hidden="true" class="size-icon-16" />
-        {/if}
-      {/snippet}
-    </Rail>
-  {/if}
+     the list has a file to show either way. -->
+{#snippet lookSwitch(id: FilesRegion)}
+  <Rail
+    axis="x"
+    look="well"
+    items={LOOKS}
+    label={filesWords.showAs[id]}
+    onpick={(way) => {
+      const picked = LOOKS.find((one) => one.id === way);
+      if (picked && picked.id !== look[id]) {
+        turnTo(id, picked.id);
+      }
+    }}
+    value={look[id]}
+  >
+    {#snippet item(way)}
+      {#if way.id === "list"}
+        <IconListRows aria-hidden="true" class="size-icon-16" />
+      {:else}
+        <IconThumbnails aria-hidden="true" class="size-icon-16" />
+      {/if}
+    {/snippet}
+  </Rail>
 {/snippet}
 
-<!-- The sign at the region's trailing foot, over its fade, clear of the
-     scrollbar. -->
+<!-- What stands past a region's foot, on its head, so nothing the region
+     holds ever stands under it (the owner's pin, 2026-12-13). -->
 {#snippet moreSign(region: string)}
   {#if (more[region] ?? 0) > 0}
-    <div class="absolute end-space-3 bottom-space-1 z-1">
-      <Button
-        aria-controls="{uid}-{region}-scroll"
-        data-files-more={more[region]}
-        icon={IconChevronDown}
-        label="{more[region]} more"
-        onclick={() => scrollOn(region)}
-        size="xs"
-        variant="neutral"
-      />
-    </div>
+    <Button
+      aria-controls="{uid}-{region}-scroll"
+      class="flex-none"
+      data-files-more={more[region]}
+      icon={IconChevronDown}
+      label="{more[region]} more"
+      onclick={() => scrollOn(region)}
+      size="xs"
+      variant="neutral"
+    />
   {/if}
 {/snippet}
 
 {#snippet artifactsBody()}
   <RowFault
+    class="mx-space-4"
     again={pickRefused?.again}
     data-files-pick-refused
     reason={pickRefused?.reason}
   />
   {#if artifactsFailed}
     <RowFault
+      class="mx-space-4"
       again={() => readArtifacts(instanceId)}
       data-files-failed
       details={artifactsFailed}
@@ -748,6 +649,7 @@
     />
   {:else if asked && searchFault}
     <RowFault
+      class="mx-space-4"
       again={searchAgain}
       data-files-search-failed
       details={searchFault}
@@ -757,14 +659,14 @@
     <!-- The region's one place: its skeleton, then what the read brought,
          the skeleton handing its place to the read in its reveal (reveal,
          revealOut), and one read to the next in a cross-fade (crossIn). It
-         holds its skeleton, its read, and the "N more" sign over its foot;
+         holds its skeleton, its read, and the "N more" sign stands on its head;
          `relative` pins the view leaving (revealOut). -->
     <div class="relative flex min-h-0 flex-auto flex-col">
       {#if artifacts?.length === 0}
         <!-- A region with nothing made offers to ask for it, on the same
              line, wrapping under the words when the line is short. -->
         <div
-          class="type-meta flex min-h-control-sm flex-wrap items-center justify-between gap-x-space-2 gap-y-space-1 px-space-3 wrap-anywhere text-tx-2"
+          class="type-meta mx-space-4 flex min-h-control-sm flex-wrap items-center justify-between gap-x-space-2 gap-y-space-1 wrap-anywhere text-tx-2"
           in:reveal
         >
           <span>Nothing made yet</span>
@@ -778,53 +680,53 @@
         </div>
       {:else if artifacts && shownHits && cards.length === 0}
         <p
-          class="type-meta flex min-h-control-sm items-center px-space-3 wrap-anywhere text-tx-2"
+          class="type-meta mx-space-4 flex min-h-control-sm items-center wrap-anywhere text-tx-2"
           data-files-none
           in:crossIn
         >
           {filesWords.noArtifactsMatch(shownHits.q)}
         </p>
-      {:else if artifacts === null && artifactsGhost && view === "thumbnails"}
+      {:else if artifacts === null && artifactsGhost && look.artifacts === "thumbnails"}
         <div
           aria-busy="true"
           aria-label="Reading artifacts"
-          class="min-h-0 flex-auto -me-space-2 overflow-hidden pe-space-2"
+          class="min-h-0 flex-auto overflow-hidden px-space-4"
           data-files-wait="artifacts"
           role="status"
           out:revealOut
         >
-          <ArtifactCards cards={[]} ghosts={GHOST_CARDS} {onpick} {view} />
+          <ArtifactCards cards={[]} ghosts={GHOST_CARDS} {onpick} />
         </div>
       {:else if artifacts || artifactsGhost}
         <!-- Each region's own scroll, with the house fade at its foot while
              more is below, at its full length on every width as Caw's panel
-             has it. It pads its end into an equal negative margin (The 44
-             Touch Rule), by Files' card's own inset (`--spacing-space-2`, FilesFace),
-             so a row's Show in conversation keeps its touch area in the
-             scroller's own box, the cards and rows still end on their head's
-             trailing edge, and the scroller (and its scrollbar) ends on the
-             card's edge, never past it. The list's rows wait as their
+             has it. It runs to the pane's edges, its scrollbar on the edge,
+             and insets what it holds, so a row's pill, a card's edge, shadow
+             and selection ring and the 44px touch areas stand in its own
+             box; the list in it is as wide as its head (`w-region`),
+             whatever room a scrollbar takes. The list's rows wait as their
              skeleton past the wait's grace (SkeletonOf hands over in place). -->
         <div
           aria-busy={searching || undefined}
-          class="kit-edge-fade-block fade-len-row min-h-0 flex-auto -me-space-2 overflow-y-auto overscroll-contain pe-space-2 scrollbar-thin scrollbar-thumb-ui-2 scrollbar-track-transparent"
+          class="kit-edge-fade-block fade-len-row min-h-0 flex-auto overflow-x-hidden overflow-y-auto overscroll-contain ps-space-4 pt-space-1 pb-space-4"
           data-files-scroll
           data-files-wait={artifacts ? undefined : "artifacts"}
           id="{uid}-artifacts-scroll"
           in:reveal
-          {@attach measured("artifacts", "[data-files-card]")}
+          {@attach measured("artifacts")}
         >
-          <SkeletonOf
-            label={waitWords.artifacts}
-            bones={artifactRowsBones}
-            loading={artifacts === null}
-            place="files:artifact-rows"
-            typical={{ count: 2 }}
-          >
-            <ArtifactCards {cards} {chosen} {onpick} {view} />
-          </SkeletonOf>
+          <div class="w-region">
+            <SkeletonOf
+              label={waitWords.artifacts}
+              bones={artifactRowsBones}
+              loading={artifacts === null}
+              place="files:artifact-rows"
+              typical={{ count: 2 }}
+            >
+              <ArtifactCards {cards} {chosen} {onpick} view={look.artifacts} />
+            </SkeletonOf>
+          </div>
         </div>
-        {@render moreSign("artifacts")}
       {/if}
     </div>
   {/if}
@@ -833,6 +735,7 @@
 {#snippet attachmentsBody()}
   {#if attachmentsFailed}
     <RowFault
+      class="mx-space-4"
       again={() => readAttachments(instanceId)}
       data-files-failed
       details={attachmentsFailed}
@@ -844,7 +747,7 @@
         <!-- The Empty Starts Work Rule's by-hand way: a person sends
              attachments, so the composer's own Attach is offered. -->
         <div
-          class="type-meta flex min-h-control-sm flex-wrap items-center justify-between gap-x-space-2 gap-y-space-1 px-space-3 wrap-anywhere text-tx-2"
+          class="type-meta mx-space-4 flex min-h-control-sm flex-wrap items-center justify-between gap-x-space-2 gap-y-space-1 wrap-anywhere text-tx-2"
           in:reveal
         >
           <span>Nothing attached yet</span>
@@ -858,39 +761,48 @@
         </div>
       {:else if attachments && attachmentHits.length === 0}
         <p
-          class="type-meta flex min-h-control-sm items-center px-space-3 wrap-anywhere text-tx-2"
+          class="type-meta mx-space-4 flex min-h-control-sm items-center wrap-anywhere text-tx-2"
           data-files-none
           in:crossIn
         >
           {filesWords.noAttachmentsMatch(asked)}
         </p>
       {:else if attachments || attachmentsGhost}
-        <!-- The rows' own scroll: their skeleton past the wait's grace, the
-             rows as they land (SkeletonOf hands over in place). -->
+        <!-- The cards' own scroll: their skeleton past the wait's grace, the
+             cards as they land (SkeletonOf hands over in place). -->
         <div
-          class="kit-edge-fade-block fade-len-row min-h-0 flex-auto -me-space-2 overflow-y-auto overscroll-contain pe-space-2 scrollbar-thin scrollbar-thumb-ui-2 scrollbar-track-transparent"
+          class="kit-edge-fade-block fade-len-row min-h-0 flex-auto overflow-x-hidden overflow-y-auto overscroll-contain ps-space-4 pt-space-1 pb-space-4"
           data-files-scroll
           data-files-wait={attachments ? undefined : "attachments"}
           id="{uid}-attachments-scroll"
           in:reveal
-          {@attach measured("attachments", "[data-files-row]")}
-          {@attach highlight({ rows: "[data-files-row]" })}
+          style:--card-min="var(--spacing-artifact-card-min)"
+          {@attach measured("attachments")}
         >
-          <SkeletonOf
-            label={waitWords.attachments}
-            bones={attachmentRowsBones}
-            loading={attachments === null}
-            place="files:attachment-rows"
-            typical={{ count: 2 }}
-          >
-            <AttachmentRows
-              files={attachmentHits}
-              onopen={openAttachment}
-              {onshow}
-            />
-          </SkeletonOf>
+          <!-- It waits as the artifacts do: one file card's bones, a copy a
+               column in the cards' own grid, or the rows'. -->
+          <div class="w-region">
+            <SkeletonOf
+              label={waitWords.attachments}
+              bones={look.attachments === "list"
+                ? artifactRowsBones
+                : fileCardBones}
+              grid={look.attachments === "list"
+                ? undefined
+                : "grid grid-cols-fill-card-min items-start gap-space-2"}
+              loading={attachments === null}
+              place="files:attachments-{look.attachments}"
+              typical={{ count: 2 }}
+            >
+              <AttachmentCards
+                files={attachmentHits}
+                onopen={openAttachment}
+                {onshow}
+                view={look.attachments}
+              />
+            </SkeletonOf>
+          </div>
         </div>
-        {@render moreSign("attachments")}
       {/if}
     </div>
   {/if}
