@@ -7,6 +7,7 @@
  */
 
 import type { CanvasDial } from "@cawco/core/canvas-dial";
+import { isRecord } from "@cawco/core/is-record";
 import type { LayoutRead } from "@cawco/core/layout-guides";
 import type { ViewScreen } from "@cawco/core/page-wire";
 import {
@@ -141,6 +142,59 @@ export const moduleOf = (
   name: string
 ): Record<string, unknown> =>
   section.own?.modules.get(name) ?? section.mod?.module ?? {};
+
+/** What a story says that its mount takes nothing from: its args, set in place, its label, and the move played into it. */
+const APART_FROM_MOUNT = new Set(["args", "from", "name", "play"]);
+
+/** Everything else a story's export says, by field: what it is mounted with. */
+const mountFieldsOf = (value: unknown): Map<string, unknown> =>
+  new Map(
+    [
+      ...(typeof value === "function" ? [["render", value] as const] : []),
+      ...Object.entries(value ?? {}),
+    ].filter(([field]) => !APART_FROM_MOUNT.has(field))
+  );
+
+/** Whether two stories' `parameters` say the same: plain values by what they hold, anything else by identity. */
+const sameSaid = (a: unknown, b: unknown): boolean => {
+  if (!(isRecord(a) && isRecord(b))) {
+    return Object.is(a, b);
+  }
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => key in b && sameSaid(a[key], b[key]))
+  );
+};
+
+/**
+ * Whether stories `one` and `other` of `section` differ in their args alone,
+ * so an instance mounted as one is the other once its args are set on it.
+ * Any other field of theirs that differs (a `beforeEach`, a decorator, a
+ * render, a component, a parameter, and any field this page reads nothing
+ * of) takes a mount of its own, as does a story that holds modules of its
+ * own (own.ts): an instance reads the modules it was mounted from.
+ */
+export function differInArgsAlone(
+  section: Section,
+  one: string,
+  other: string
+): boolean {
+  if (one === other) {
+    return true;
+  }
+  const mod = moduleOf(section, one);
+  if (mod !== moduleOf(section, other)) {
+    return false;
+  }
+  const a = mountFieldsOf(mod[one]);
+  const b = mountFieldsOf(mod[other]);
+  return [...new Set([...a.keys(), ...b.keys()])].every((field) =>
+    field === "parameters"
+      ? sameSaid(a.get(field) ?? {}, b.get(field) ?? {})
+      : Object.is(a.get(field), b.get(field))
+  );
+}
 
 /**
  * Why a section didn't load: its states file isn't there (`missing`), the
