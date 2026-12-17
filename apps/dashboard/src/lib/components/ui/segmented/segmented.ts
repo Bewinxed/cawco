@@ -1,6 +1,8 @@
+import { detach } from "@cawco/core/detach";
 import { frameObserver } from "#lib/platform/frame-observer.js";
-import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
+import { Carried } from "#lib/platform/motion/carried.js";
 import { loopInStep } from "#lib/platform/motion/in-step.svelte.js";
+import { Release } from "#lib/platform/motion/spring.js";
 import { tv } from "#lib/utils.js";
 
 /**
@@ -76,73 +78,12 @@ const DRAG_SLOP = 3;
 /** The keys that press a focused segment. */
 const PRESS_KEYS = new Set([" ", "Enter"]);
 
-/** Where the lens is drawn right now, its swell left out. */
-const drawn = (lens: HTMLElement): Box => {
-  const style = getComputedStyle(lens);
-  const [x = 0, y = 0] = style.translate
-    .split(" ")
-    .map((part) => Number.parseFloat(part) || 0);
-  return {
-    x,
-    y,
-    w: Number.parseFloat(style.width),
-    h: Number.parseFloat(style.height),
-  };
-};
-
 const boxOf = (one: HTMLElement): Box => ({
   x: one.offsetLeft,
   y: one.offsetTop,
   w: one.offsetWidth,
   h: one.offsetHeight,
 });
-
-/**
- * Stands the lens on `box`, on whole pixels, so its ring and rim never
- * blur across a pixel's edge.
- */
-const write = (lens: HTMLElement, box: Box) => {
-  const x = Math.round(box.x);
-  const y = Math.round(box.y);
-  const w = Math.round(box.w);
-  const h = Math.round(box.h);
-  lens.style.translate = `${x}px ${y}px`;
-  lens.style.width = `${w}px`;
-  lens.style.height = `${h}px`;
-};
-
-/**
- * The lens's glide from one box to the next on --ease-spring over
- * --duration-slow: its move on `translate`, which the compositor runs, and
- * its size, when that changes, in an animation of its own.
- */
-const glide = (lens: HTMLElement, from: Box, to: Box): Animation[] => {
-  const timing = {
-    duration: dur("--duration-slow"),
-    easing: ease("--ease-spring"),
-  };
-  const runs = [
-    lens.animate(
-      [
-        { translate: `${from.x}px ${from.y}px` },
-        { translate: `${to.x}px ${to.y}px` },
-      ],
-      timing
-    ),
-  ];
-  if (from.w !== to.w || from.h !== to.h) {
-    runs.push(
-      lens.animate(
-        [
-          { width: `${from.w}px`, height: `${from.h}px` },
-          { width: `${to.w}px`, height: `${to.h}px` },
-        ],
-        timing
-      )
-    );
-  }
-  return runs;
-};
 
 /** Of `places`, the one whose centre is nearest `centre`. */
 const nearest = (places: HTMLElement[], centre: number) => {
@@ -162,16 +103,17 @@ const nearest = (places: HTMLElement[], centre: number) => {
  * Lays the lens of a segmented group (the single ToggleGroup, the kit's
  * Tabs) over its picked segment and lets a press carry it to another.
  *
- * - A pick glides the lens there ({@link glide}). Its move is its
- *   `translate`, on the compositor; its size changes (a segment of another
- *   width) in an animation of their own, run only when the size changes. A
- *   change caught mid-glide starts from where the lens is on screen, not
- *   where it was headed. With less motion it stands on the pick at once.
+ * - A pick springs the lens there (motion/carried): its move is its
+ *   `translate`, on the compositor, and its width, when the segments'
+ *   differ, a spring of its own. A change caught mid-way goes on from where
+ *   the lens is on screen, at its speed. With less motion it stands on the
+ *   pick at once.
  * - A press on the picked segment swells the lens (`data-pressed`, the
- *   recipe's scale); dragging it carries the lens with the pointer along
- *   its row, held to the track, and the release picks the segment nearest
+ *   recipe's scale) and holds it where it is drawn, still on its way there
+ *   or not; dragging it carries the lens with the pointer along its row,
+ *   held to the track, and the release picks the segment nearest
  *   the lens's centre, as a tap on it would (its `click`, so the group's
- *   own handlers run), the lens gliding on from where it was let go. The
+ *   own handlers run), the lens springing there at the hand's speed. The
  *   pointer is captured by the pressed segment, and the click the release
  *   sends it is swallowed.
  * - A tap on any other segment picks it at once. The picked one stays
@@ -188,43 +130,45 @@ export function segmentedLens(
   { picked, segments }: { picked: string; segments: string }
 ): () => void {
   let last: Box | undefined;
-  let runs: Animation[] = [];
-  const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
+  /** Along the row, and the lens's width; on whole pixels at rest, so its ring and rim never blur across a pixel's edge. */
+  const along = new Carried(lens, (x) => ({
+    translate: `${x}px ${last?.y ?? 0}px`,
+  }));
+  const width = new Carried(lens, (w) => ({ width: `${w}px` }));
 
-  /** The drag under way: the press's start, the lens's box when it began. */
+  /** The drag under way: the press's start, where the lens was drawn then and the speed it had. */
   let drag:
     | {
         pointer: number;
         segment: HTMLElement;
         startX: number;
-        from: Box;
-        min: number;
-        max: number;
+        from: number;
+        v: number;
+        ends: readonly [number, number];
+        hand: Release;
         moved: boolean;
       }
     | undefined;
   /** The click a drag's release sends the pressed segment, swallowed. */
   let swallow = false;
 
-  const running = () => runs.some((run) => run.playState === "running");
-
-  const stop = () => {
-    for (const run of runs) {
-      run.cancel();
-    }
-    runs = [];
+  /** Springs the lens onto `box`. */
+  const go = (box: Box, v?: number, within?: readonly [number, number]) => {
+    last = box;
+    lens.style.height = `${box.h}px`;
+    detach(along.settle(box.x, { v, within }), "lens");
+    detach(width.settle(box.w), "lens");
   };
 
   /**
    * Where the lens goes, read on the layout a delivery has just done: the
-   * picked segment's box, and where the lens is drawn if it is gliding.
+   * picked segment's box.
    * Answered by its write, so no read here lays the page out.
    */
   const place = (animate: boolean): (() => void) | undefined => {
     const on = group.querySelector<HTMLElement>(picked);
     if (!on) {
       return () => {
-        stop();
         lens.style.opacity = "0";
         last = undefined;
       };
@@ -232,7 +176,7 @@ export function segmentedLens(
     const next = boxOf(on);
     // A resize while it glides (the group taking a new segment's width)
     // turns the glide toward the new place, never cutting it to the end.
-    const moving = running();
+    const moving = along.moving || width.moving;
     const moved =
       last !== undefined &&
       (last.x !== next.x ||
@@ -241,19 +185,21 @@ export function segmentedLens(
     if (moving && !moved) {
       return;
     }
-    const from = moving ? drawn(lens) : last;
+    const springs = last !== undefined && moved && (animate || moving);
     return () => {
-      stop();
       lens.style.opacity = "1";
-      write(lens, next);
-      if ((animate || moving) && moved && from && motion.matches) {
-        runs = glide(lens, from, next);
+      if (springs) {
+        go(next);
+        return;
       }
       last = next;
+      lens.style.height = `${next.h}px`;
+      along.stand(next.x);
+      width.stand(next.w);
     };
   };
 
-  /** A pick turned: the lens glides to it, read in the next delivery. */
+  /** A pick turned: the lens springs to it, read in the next delivery. */
   let gliding = false;
 
   /** Every segment on the row at `y`, a drag's landing places. */
@@ -278,17 +224,23 @@ export function segmentedLens(
     if (event.button !== 0 || drag || !segment) {
       return;
     }
-    const from = boxOf(segment);
-    const places = row(from.y);
+    const box = boxOf(segment);
+    const places = row(box.y);
+    const { x, v } = along.at();
+    along.stand(x);
     drag = {
       pointer: event.pointerId,
       segment,
       startX: event.clientX,
-      from,
-      min: Math.min(...places.map((one) => one.offsetLeft)),
-      max: Math.max(
-        ...places.map((one) => one.offsetLeft + one.offsetWidth - from.w)
-      ),
+      from: x,
+      v,
+      ends: [
+        Math.min(...places.map((one) => one.offsetLeft)),
+        Math.max(
+          ...places.map((one) => one.offsetLeft + one.offsetWidth - box.w)
+        ),
+      ],
+      hand: new Release(),
       moved: false,
     };
     segment.setPointerCapture(event.pointerId);
@@ -303,12 +255,11 @@ export function segmentedLens(
     if (!drag.moved && Math.abs(dx) < DRAG_SLOP) {
       return;
     }
-    if (!drag.moved) {
-      drag.moved = true;
-      stop();
-    }
-    const x = Math.min(drag.max, Math.max(drag.min, drag.from.x + dx));
-    write(lens, { ...drag.from, x });
+    drag.moved = true;
+    const [min, max] = drag.ends;
+    const x = Math.round(Math.min(max, Math.max(min, drag.from + dx)));
+    along.stand(x);
+    drag.hand.push(x, event.timeStamp);
   };
 
   const release = (event: PointerEvent) => {
@@ -322,20 +273,32 @@ export function segmentedLens(
       held.segment.releasePointerCapture(held.pointer);
     }
     if (!held.moved) {
+      // Caught on its way and let go unmoved, it goes on.
+      if (last) {
+        go(last, held.v);
+      }
+      placeSoon();
       return;
     }
-    // The lens glides on from where it was let go.
-    last = drawn(lens);
+    const lifted = event.type === "pointerup";
     const landing =
-      event.type === "pointerup"
-        ? nearest(row(held.from.y), last.x + last.w / 2)
-        : undefined;
-    if (landing && landing !== held.segment) {
+      (lifted &&
+        nearest(
+          row(held.segment.offsetTop),
+          along.at().x + held.segment.offsetWidth / 2
+        )) ||
+      held.segment;
+    go(
+      boxOf(landing),
+      lifted ? held.hand.velocity(event.timeStamp) : 0,
+      held.ends
+    );
+    if (landing !== held.segment) {
       landing.click();
       landing.focus({ preventScroll: true });
-    } else {
-      placeSoon();
     }
+    // Where the pick stands is the last word: one refused takes the lens back.
+    placeSoon();
     if (event.type === "pointerup") {
       swallow = true;
       setTimeout(() => {
@@ -367,7 +330,7 @@ export function segmentedLens(
     inside: () => {
       const animate = gliding;
       gliding = false;
-      return drag?.moved ? undefined : place(animate);
+      return drag ? undefined : place(animate);
     },
   });
   const placeSoon = () => {
@@ -380,7 +343,7 @@ export function segmentedLens(
   // strip's pick from "+N" taking a place on its line): the lens follows
   // the picked one to wherever it now stands. A drag holds it meanwhile.
   const changes = new MutationObserver(() => {
-    if (!drag?.moved) {
+    if (!drag) {
       placeSoon();
     }
   });

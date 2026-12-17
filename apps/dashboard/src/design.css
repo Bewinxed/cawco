@@ -1502,6 +1502,12 @@
 @utility dash-unit {
   stroke-dasharray: 1;
 }
+/* A slider's fill, as wide as its track and drawn out past the start, its
+   end standing at `--at` (0 to 1) of the way along, clear of the knob's
+   width (`--kw`): it moves by `translate`, on the compositor. */
+@utility slider-fill {
+  translate: calc((var(--at) - 1) * (100% - var(--kw)));
+}
 /* A drag handle's dots: a tile of one soft dot. */
 @utility drag-dots {
   background-image: radial-gradient(
