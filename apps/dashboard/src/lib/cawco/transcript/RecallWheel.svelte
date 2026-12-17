@@ -51,6 +51,12 @@
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { keyed } from "#lib/platform/motion/keyed.svelte.js";
+  import {
+    integrate,
+    Release,
+    type Sample,
+    sampleAt,
+  } from "#lib/platform/motion/spring.js";
   import { track } from "#lib/platform/track.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import {
@@ -145,10 +151,12 @@
   const FAINT = 0.015;
   /** The rows' perspective (px), from the line's foot at the shape's middle. */
   const DEPTH = 900;
-  /** The tab track's glide: critically damped at a 0.3s response. */
-  const GLIDE = 0.3;
-  const STIFFNESS = ((2 * Math.PI) / GLIDE) ** 2;
-  const DAMPING = (4 * Math.PI) / GLIDE;
+  /** The tab track's glide: the house spring at a 300ms response. */
+  const GLIDE = 300;
+  /** How far a let-go wheel coasts: its speed held for this long, ms. */
+  const COAST = 216;
+  /** How far a press may travel and still be a click on the row under it, px. */
+  const SLOP = 8;
 
   /** One row on the wheel: the draft, a send, or the line that says there is none. */
   interface Row {
@@ -212,13 +220,15 @@
   const pickable = $derived(rows.filter((each) => each.kind !== "none").length);
   const last = () => Math.max(0, pickable - 1);
   const clamp = (v: number) => Math.max(0, Math.min(last(), v));
-  /** Past either end it gives a third of the way, as a scroll view does. */
-  const soft = (v: number) => {
-    if (v < 0) {
-      return v * 0.35;
-    }
-    return v > last() ? last() + (v - last()) * 0.35 : v;
+  /** Past either end it gives this share of the way, as a scroll view does. */
+  const GIVE = 0.35;
+  const pastEnds = (v: number, share: number) => {
+    const end = Math.max(0, Math.min(last(), v));
+    return end + (v - end) * share;
   };
+  /** Where the wheel is drawn for a hand at `v`, and the hand it is drawn at `v` for. */
+  const soft = (v: number) => pastEnds(v, GIVE);
+  const handAt = (v: number) => pastEnds(v, 1 / GIVE);
 
   let ghosts = $state<HTMLElement>();
   /** The query chip's width: read as it mounts, and a change in the next frame (frameSize). */
@@ -237,8 +247,16 @@
 
   let pos = 0;
   let target = 0;
+  /** The roll's speed, px/s: 0 unless it is rolling or a press holds it mid-roll. */
   let speed = 0;
+  /** The roll's frame, 0 while it stands or a hand has it. */
   let frame = 0;
+  /** The roll under way: the row it goes to, its spring's response, ms, and its path there, px. */
+  let goal = 0;
+  let glide = GLIDE;
+  let path: Sample[] = [];
+  /** How far into the path the roll is, s, and when its last frame was. */
+  let along = 0;
   let lastAt = 0;
   let detent: number | null = null;
   let closing = false;
@@ -471,44 +489,57 @@
     }
   }
 
-  /** Rolls toward the nearest row to `target` on the glide spring. */
   /** The first time the roll stands still: the shape's drop and blur may come in. */
   let rested: (() => void) | null = null;
   function atRest(): void {
+    settled?.();
     rested?.();
     rested = null;
   }
 
-  function roll(): void {
+  /** The roll stops where it is drawn, keeping its speed. */
+  function halt(): void {
     cancelAnimationFrame(frame);
+    frame = 0;
+  }
+
+  /** Rolls from where it is drawn, at the speed it has, to the nearest row to `target`. */
+  function roll(response = GLIDE): void {
+    goal = clamp(Math.round(target));
     // A key's roll lands at once (DESIGN.md, The Frequency Rule).
     if (!motionOk.current || keyed.current) {
-      stand(clamp(Math.round(target)));
+      halt();
+      speed = 0;
+      stand(goal);
       draw();
-      settled?.();
       atRest();
+      return;
+    }
+    glide = response;
+    path = integrate((pos - goal) * row, speed, glide);
+    along = 0;
+    if (frame) {
       return;
     }
     lastAt = 0;
     const step = (now: number) => {
-      const dt = lastAt
+      along += lastAt
         ? Math.min(
             /* @limit measured: two frames at 60 Hz; a longer gap is a stalled tab, not motion */ 0.032,
             (now - lastAt) / 1000
           )
         : 1 / 60;
       lastAt = now;
-      const goal = clamp(Math.round(target));
-      speed += (STIFFNESS * (goal - pos) - DAMPING * speed) * dt;
-      pos += speed * dt;
-      if (Math.abs(goal - pos) < 0.002 && Math.abs(speed) < 0.05) {
+      const at = sampleAt(path, along);
+      speed = at.v;
+      if (at === path.at(-1)) {
+        frame = 0;
         stand(goal);
-        speed = 0;
         draw();
-        settled?.();
         atRest();
         return;
       }
+      pos = goal + at.x / row;
       draw();
       frame = requestAnimationFrame(step);
     };
@@ -527,6 +558,7 @@
     await tick();
     // The best match lands on the line; with no query, the newest message.
     detent = null;
+    halt();
     stand(clamp(query.trim() ? 0 : 1));
     speed = 0;
     draw();
@@ -571,7 +603,7 @@
       // The draft rolls home on the wheel's own spring as the shape folds.
       home = rollHome();
     } else {
-      cancelAnimationFrame(frame);
+      halt();
       // The ghost on the line becomes the field's own text.
       if (line && motionOk.current) {
         await line.animate([{ opacity: line.style.opacity }, { opacity: 1 }], {
@@ -622,7 +654,7 @@
   }
 
   /** Takes the row on the line. */
-  function take(andSend: boolean): void {
+  function choose(andSend: boolean): void {
     const chosen = rows[Math.round(pos)];
     if (!chosen || chosen.kind === "none") {
       return;
@@ -643,8 +675,10 @@
       close();
       return;
     }
-    spinTo(0);
+    // Told first: a key's roll, and one under reduced motion, lands at once.
     settled = () => close();
+    target = 0;
+    roll();
   }
 
   /**
@@ -672,7 +706,7 @@
         spinTo(Math.round(target) - 1);
       }
     } else if (event.key === "Enter") {
-      take(event.metaKey || event.ctrlKey);
+      choose(event.metaKey || event.ctrlKey);
     } else if (event.key === "Escape") {
       if (query) {
         setQuery("");
@@ -708,27 +742,9 @@
     return true;
   }
 
-  /** A held press dragged `dy` px from where the wheel came up under it. */
-  export function follow(dy: number): void {
-    if (closing) {
-      return;
-    }
-    settled = null;
-    cancelAnimationFrame(frame);
-    // Dragging down pulls older messages down into the field.
-    stand(soft(1 + dy / row));
-    draw();
-  }
-
-  /** The press lifted, moving at `speedAt` px a ms: the wheel stays up. */
-  export function release(speedAt: number): void {
-    target = clamp(Math.round(pos + speedAt * 6));
-    roll();
-  }
-
   function onwheel(event: WheelEvent): void {
     event.preventDefault();
-    if (closing) {
+    if (closing || press) {
       return;
     }
     settled = null;
@@ -743,54 +759,119 @@
     roll();
   }
 
-  let dragging = false;
-  let dragY = 0;
-  let dragAt = 0;
-  let flick = 0;
-  function ondown(event: PointerEvent): void {
-    dragging = true;
-    dragY = event.clientY;
-    dragAt = performance.now();
-    flick = 0;
-    ghosts?.setPointerCapture(event.pointerId);
+  /** The one press that has the wheel, from its landing to its lift. */
+  interface Press {
+    /** It stopped a roll under way, which was going at this speed, px/s. */
+    caught: number | null;
+    hand: Release;
+    id: number;
+    /** The roll it stopped was still passing rows, not settling onto its own. */
+    passing: boolean;
+    /** It has gone past the slop: it rolls the wheel. */
+    rolling: boolean;
+    /** Where the pointer landed, and where it was last, px. */
+    start: number;
+    y: number;
   }
-  function onmove(event: PointerEvent): void {
-    if (!dragging || closing) {
+  let press: Press | null = null;
+  /** The press just lifted rolled the wheel, or stopped it as rows went by: its click takes no row. */
+  let spent = false;
+
+  function land(event: PointerEvent, rolling: boolean): void {
+    // One press has the wheel: a second finger, or another button, is no one's.
+    if (closing || press || event.button > 0) {
       return;
     }
-    const dy = event.clientY - dragY;
-    const now = performance.now();
-    flick = dy / Math.max(1, now - dragAt);
-    dragY = event.clientY;
-    dragAt = now;
-    cancelAnimationFrame(frame);
-    stand(soft(pos + dy / row));
-    draw();
+    press = {
+      id: event.pointerId,
+      start: event.clientY,
+      y: event.clientY,
+      caught: frame ? speed : null,
+      hand: new Release(),
+      passing: frame !== 0 && Math.round(pos) !== goal,
+      rolling,
+    };
+    press.hand.push(pos * row, event.timeStamp);
+    spent = false;
+    halt();
+    speed = 0;
   }
-  function onup(): void {
-    if (!dragging) {
-      return;
-    }
-    dragging = false;
-    release(flick);
+
+  /** A press on the rows, or on the grown shape around them: it stops the wheel under it. */
+  export function grab(event: PointerEvent): void {
+    land(event, false);
   }
 
   /**
-   * A press on the grown shape around the rows rolls the wheel as a press
-   * on the rows does: the drag is captured onto them from here on.
+   * The held press that brought the wheel up takes it, from where it is
+   * drawn: past its own slop already, it rolls from here on.
    */
-  export function grab(event: PointerEvent): void {
-    if (!closing) {
-      ondown(event);
+  export function take(event: PointerEvent): void {
+    land(event, true);
+  }
+
+  /** The press moved: the wheel moves with it, 1:1. Dragging down pulls older messages down into the field. */
+  function drag(event: PointerEvent): void {
+    if (event.pointerId !== press?.id || closing) {
+      return;
     }
+    // From the hand the wheel is drawn for, so it is the same place however
+    // many moves it took to get there, and whatever older page came in since.
+    const at = handAt(pos) + (event.clientY - press.y) / row;
+    press.y = event.clientY;
+    if (!press.rolling && Math.abs(press.y - press.start) > SLOP) {
+      press.rolling = true;
+      // Held from here, not from the landing: a captured press gives its
+      // click to what captured it, and a click takes the row under it.
+      ghosts?.setPointerCapture(press.id);
+    }
+    // A key may have set it rolling under the press.
+    halt();
+    pos = soft(at);
+    press.hand.push(pos * row, event.timeStamp);
+    if (press.rolling) {
+      settled = null;
+      target = pos;
+    }
+    draw();
+  }
+
+  /** The press lifted: the wheel goes on at the hand's speed, or with the roll it had stopped. */
+  function letGo(event: PointerEvent): void {
+    if (event.pointerId !== press?.id) {
+      return;
+    }
+    const { caught, hand, passing, rolling } = press;
+    press = null;
+    spent = rolling || passing;
+    if (closing) {
+      return;
+    }
+    if (!rolling) {
+      speed = caught ?? 0;
+      roll(caught === null ? GLIDE : glide);
+      return;
+    }
+    // No fling where the reader asked for less motion: the nearest row.
+    const flung = motionOk.current ? hand.velocity(event.timeStamp) : 0;
+    speed = flung * 1000;
+    target = clamp(Math.round(pos + (flung * COAST) / row));
+    if (target === clamp(Math.round(pos))) {
+      roll();
+      return;
+    }
+    // The response at which a spring leaves at the hand's speed and only
+    // slows from there, for as far as it has to go.
+    const coast = Math.PI * Math.abs(((target - pos) * row) / flung);
+    roll(Math.min(Math.PI * COAST, Math.max(GLIDE, coast)));
   }
 
   function pickRow(k: number): void {
-    if (closing || rows[k]?.kind === "none") {
+    if (closing || spent || rows[k]?.kind === "none") {
       return;
     }
     if (Math.round(pos) === k) {
-      take(false);
+      choose(false);
     } else {
       spinTo(k);
     }
@@ -863,7 +944,7 @@
     // The newest message rolls down into the field as it grows.
     spinTo(1);
     return () => {
-      cancelAnimationFrame(frame);
+      halt();
       cancelAnimationFrame(deckFrame);
       field.style.removeProperty("--roll-y");
       field.style.removeProperty("--roll-o");
@@ -887,6 +968,12 @@
   };
 </script>
 
+<svelte:document
+  onpointercancel={letGo}
+  onpointermove={drag}
+  onpointerup={letGo}
+/>
+
 <!-- The field keeps focus and points at the row on the line
      (aria-activedescendant): the list and its rows are never focused. The
      rows stand on the field's line and above it to the shape's top, across
@@ -899,10 +986,7 @@
   aria-label={transcriptWords.recallList}
   class="absolute z-3 start-0 overflow-hidden perspective-origin-bottom touch-none select-none cursor-ns-resize"
   {id}
-  onpointercancel={onup}
-  onpointerdown={ondown}
-  onpointermove={onmove}
-  onpointerup={onup}
+  onpointerdown={grab}
   {onwheel}
   role="listbox"
   tabindex="-1"

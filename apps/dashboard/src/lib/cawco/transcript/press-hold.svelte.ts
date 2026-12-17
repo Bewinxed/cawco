@@ -2,15 +2,17 @@
  * A held press or a swipe up on a touch screen. With the keyboard down the
  * composer is a control you can hold: a finger resting on it
  * --duration-slow brings the wheel up under it, and so does one that
- * swipes up off it; dragging while still down rolls it. A swipe's own
- * rise is the opening's: the roll starts where the finger turns back
- * down, so a swipe lifted while still rising leaves the newest message
- * on the line. Lifting leaves it up: a tap on a row takes it, a tap
- * outside puts it away. Moving any other way first is a scroll or a
- * selection; while the field is being typed in (keyboard up) every touch
- * is the field's: scrolling it, selecting, pasting. The pill takes no pan
- * while the keyboard is down (`touch-action`), so a swipe on it never
- * scrolls the page, and a swipe anywhere else is the page's.
+ * swipes up off it; dragging on while still down hands the press to the
+ * wheel (RecallWheel `take`), which it rolls from where it is drawn. A
+ * swipe's own rise is the opening's: the roll starts once the finger has
+ * turned back down, so a press lifted before it rolled leaves the opening
+ * to land the newest message on the line. Lifting leaves it up: a tap on
+ * a row takes it, a tap outside puts it away. Moving any other way first
+ * is a scroll or a selection; while the field is being typed in (keyboard
+ * up) every touch is the field's: scrolling it, selecting, pasting. The
+ * pill takes no pan while the keyboard is down (`touch-action`), so a
+ * swipe on it never scrolls the page, and a swipe anywhere else is the
+ * page's.
  */
 
 import { FLOAT } from "#lib/components/ui/top-layer.js";
@@ -25,16 +27,17 @@ const ANSWERS_ITSELF = `button, a, input, ${FLOAT}`;
 const SLOP = 8;
 
 interface Press {
-  flick: number;
+  /** Where the wheel came up under it, or the top of a swipe's rise so far. */
   from: number;
   id: number;
-  lastAt: number;
+  /** Where it was last. */
   lastY: number;
   live: boolean;
   /** A swipe that brought the wheel up and is still rising. */
   rising: boolean;
   timer: ReturnType<typeof setTimeout>;
   x: number;
+  /** Where it landed. */
   y: number;
 }
 
@@ -86,11 +89,10 @@ export class PressHold {
         if (!press || event.pointerId !== press.id) {
           return;
         }
-        const now = performance.now();
         if (press.live) {
-          this.#rolling(press, event, now);
+          this.#rolling(press, event);
         } else {
-          this.#undecided(press, event, now);
+          this.#undecided(press, event);
         }
       };
       const lifted = (event: PointerEvent) => {
@@ -112,7 +114,6 @@ export class PressHold {
         setTimeout(() => {
           this.#swallowClick = false;
         }, dur("--duration-slow"));
-        parts.wheel()?.release(press.flick);
       };
       document.addEventListener("pointermove", moved, { passive: false });
       document.addEventListener("pointerup", lifted);
@@ -146,7 +147,7 @@ export class PressHold {
   }
 
   /** A press that is not yet a hold moved: a swipe up brings the wheel up under the finger, any other way first is a scroll or a selection. */
-  #undecided(press: Press, event: PointerEvent, now: number): void {
+  #undecided(press: Press, event: PointerEvent): void {
     const dx = event.clientX - press.x;
     const dy = event.clientY - press.y;
     if (dy < -SLOP && -dy > Math.abs(dx)) {
@@ -155,8 +156,6 @@ export class PressHold {
       press.live = true;
       press.rising = true;
       press.from = event.clientY;
-      press.lastY = event.clientY;
-      press.lastAt = now;
       felt("hold");
       this.#parts.openRecall(false);
     } else if (Math.hypot(dx, dy) > SLOP) {
@@ -167,23 +166,16 @@ export class PressHold {
     }
   }
 
-  /** A hold moved: it rolls the wheel. */
-  #rolling(press: Press, event: PointerEvent, now: number): void {
+  /** A hold moved: past the slop from where the wheel came up, the wheel takes it. */
+  #rolling(press: Press, event: PointerEvent): void {
     event.preventDefault();
-    if (press.rising) {
-      if (event.clientY <= press.from) {
-        press.from = event.clientY;
-        press.lastY = event.clientY;
-        press.lastAt = now;
-        return;
-      }
-      press.rising = false;
+    if (press.rising && event.clientY <= press.from) {
+      press.from = event.clientY;
+      return;
     }
-    press.flick =
-      (event.clientY - press.lastY) / Math.max(1, now - press.lastAt);
-    press.lastY = event.clientY;
-    press.lastAt = now;
-    this.#parts.wheel()?.follow(event.clientY - press.from);
+    if (Math.abs(event.clientY - press.from) > SLOP) {
+      this.#parts.wheel()?.take(event);
+    }
   }
 
   /** The pen on the pill moved: true when the move was the pen's. */
@@ -224,6 +216,7 @@ export class PressHold {
     }
     if (
       event.pointerType !== "touch" ||
+      this.hold ||
       !parts.recallOf() ||
       parts.recall() ||
       draft.lifted ||
@@ -245,15 +238,12 @@ export class PressHold {
       live: false,
       rising: false,
       lastY: event.clientY,
-      lastAt: 0,
-      flick: 0,
       timer: setTimeout(() => {
         if (this.hold?.id !== press.id) {
           return;
         }
         this.hold.live = true;
         this.hold.from = this.hold.lastY;
-        this.hold.lastAt = performance.now();
         felt("hold");
         parts.openRecall(false);
       }, dur("--duration-slow")),
