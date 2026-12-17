@@ -104,12 +104,7 @@ export const durationTokens = (): { tokens: string[]; ms: number }[] => {
 };
 
 /** The house curves, by token. */
-const CURVES = [
-  "--ease-out",
-  "--ease-in-out",
-  "--ease-drawer",
-  "--ease-in-out",
-] as const;
+const CURVES = ["--ease-out", "--ease-in-out", "--ease-drawer"] as const;
 
 const NUMBERS = /-?\d*\.?\d+/gu;
 /** An easing's numbers, so `cubic-bezier(0.23,1,0.32,1)` and `cubic-bezier(0.23, 1, 0.32, 1)` are one curve. */
