@@ -20,6 +20,7 @@
   import { followLinksWith } from "#lib/components/ui/top-layer.js";
   import { watchEdgeFades } from "#lib/platform/motion/fade-runs.svelte.js";
   import { trackKeyed } from "#lib/platform/motion/keyed.svelte.js";
+  import { heardClick, heardTouch } from "#lib/platform/pair-touch.js";
   import { goto } from "$app/navigation";
 
   let { children }: { children: Snippet } = $props();
@@ -47,7 +48,13 @@
      hit-tests by region (Document::invalidateEventListenerRegions). The rest
      are heard from the page's start; `pointerout` came with the composer, as
      the first session opened, so it is held here from the start too. -->
-<svelte:document onpointerout={() => undefined} />
+<!-- A touch a second finger joins lifts into no click (pair-touch.ts):
+     heard in the capture, ahead of every handler under it. -->
+<svelte:document
+  onclickcapture={heardClick}
+  onpointerout={() => undefined}
+  ontouchstartcapture={heardTouch}
+/>
 <!-- The screen's edges, in the page's own top and bottom colours, before
      anything a route draws: straight in the body, so no transformed box
      ever holds them. -->
