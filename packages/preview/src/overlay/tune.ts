@@ -520,6 +520,9 @@ const MEASURED: Partial<Record<TuneProperty, string>> = {
 /** A sentinel no token's value is: a child that computes it read the token as invalid. */
 const SENTINEL = { "font-size": "1.234px", color: "rgb(1, 2, 3)" } as const;
 
+/** A shadow's text on its measure node: a token that says `none` computes what one that is no shadow does. */
+const SHADOW_TEXT = "--cawco-shadow";
+
 type MeasureKind = "color" | "font" | "length" | "shadow";
 
 interface ProbeNode {
@@ -608,10 +611,14 @@ function createMeasureProbe(
     child.style.setProperty("display", "flex", "important");
   }
   child.style.setProperty(longhand, value);
+  if (kind === "shadow") {
+    child.style.setProperty(SHADOW_TEXT, value);
+  }
   wrap.append(child);
   return { child, kind, longhand };
 }
 
+/** What a step's node computes; empty where its token is no value of the property. */
 function readMeasureProbe(probe: ProbeNode): string {
   if (probe.kind === "color") {
     const got = styleOf(probe.child).getPropertyValue("color");
@@ -627,8 +634,13 @@ function readMeasureProbe(probe: ProbeNode): string {
       : SENTINEL["font-size"];
     return bySize === SENTINEL["font-size"] ? "" : bySize;
   }
-  const got = styleOf(probe.child).getPropertyValue(probe.longhand);
-  return probe.kind === "shadow" && got === "none" ? "" : got;
+  const style = styleOf(probe.child);
+  const got = style.getPropertyValue(probe.longhand);
+  return probe.kind === "shadow" &&
+    got === "none" &&
+    style.getPropertyValue(SHADOW_TEXT).trim() !== "none"
+    ? ""
+    : got;
 }
 
 /** One measure per distinct step of every scale. */
@@ -663,7 +675,12 @@ function stepMeasures(
   return [...measures.values()];
 }
 
-/** A property's steps with the values the element resolves them to; a length's or a size's in order of size. */
+/**
+ * A property's steps with the values the element resolves them to; a
+ * length's or a size's in order of size. A token the element resolves to no
+ * value of the property is no step of it (a type role's weight and tracking
+ * stand in its size's namespace).
+ */
 function resolvedSteps(
   property: TuneProperty,
   scale: TuneStepName[],
@@ -671,10 +688,10 @@ function resolvedSteps(
 ): TuneStep[] {
   const kind = measureKindOf(property);
   const longhand = measureLonghandOf(property, kind);
-  const resolved = scale.map((step) => ({
-    ...step,
-    value: values.get(measureKeyOf(kind, longhand, step)) ?? "",
-  }));
+  const resolved = scale.flatMap((step): TuneStep[] => {
+    const value = values.get(measureKeyOf(kind, longhand, step));
+    return value ? [{ ...step, value }] : [];
+  });
   const size = (step: TuneStep) =>
     Number.parseFloat(step.value) || Number.POSITIVE_INFINITY;
   return kind === "length" || kind === "font"
@@ -3179,7 +3196,6 @@ export function startTune(deps: TuneDeps) {
     for (const each of one.steps.get(part.property) ?? []) {
       if (
         Object.hasOwn(source.preview.steps, each.token) &&
-        each.value !== "" &&
         !sameOn(
           one.el,
           part.longhand,
@@ -4742,7 +4758,7 @@ export function startTune(deps: TuneDeps) {
       .get(change.property)
       ?.find((each) => each.token === change.step);
     if (step) {
-      return one.given.step(source, step.token) ?? (step.value || undefined);
+      return one.given.step(source, step.token) ?? step.value;
     }
     const declared = source ? stepDeclarations(source, change) : null;
     if (!(part && declared)) {
