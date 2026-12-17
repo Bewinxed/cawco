@@ -240,6 +240,10 @@ interface SideValue {
   value: string;
 }
 
+/** What each side of a field's parts computes: a part's sides by value, one rule may give them several (`border-radius: 6px 6px 0 0`). */
+const sidesOfParts = (parts: readonly TunePart[]): SideValue[] =>
+  parts.flatMap((part) => part.each);
+
 /** Whether a field's sides have values of their own. */
 const isApart = (each: readonly SideValue[]): boolean =>
   new Set(each.map(({ value }) => value)).size > 1;
@@ -329,7 +333,7 @@ function offOf(
   const alike = parts.every((part) => codeOf(part) === codeOf(first));
   return {
     code: alike ? codeOf(first) : "",
-    value: valueSaid(valueOfSides(property, parts)),
+    value: valueSaid(valueOfSides(property, sidesOfParts(parts))),
     written: alike && first.off !== null && first.off === first.set,
   };
 }
@@ -1030,7 +1034,7 @@ export class TuneSession {
       pending: one.pending[key] !== undefined,
       removed,
       off: mine === undefined ? off : null,
-      value: valueSaid(valueOfSides(property, parts)),
+      value: valueSaid(valueOfSides(property, sidesOfParts(parts))),
       was: wasOf(written, off),
     };
   }
@@ -1072,7 +1076,7 @@ export class TuneSession {
     mine: string | undefined
   ): SideValue[] {
     if (mine === undefined) {
-      return parts;
+      return sidesOfParts(parts);
     }
     const step = this.#stepsNamed(one, property).find(
       (each) => each.token === mine
@@ -1187,7 +1191,7 @@ export class TuneSession {
         rawManual !== null &&
         parts.length > 0 &&
         valueSaid(manualValueOf(nextToken) ?? "") ===
-          valueSaid(valueOfSides(property, parts)));
+          valueSaid(valueOfSides(property, sidesOfParts(parts))));
     const { [key]: was, ...rest } = one.fields;
     if (
       !sameAsWritten &&
