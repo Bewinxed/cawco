@@ -7,7 +7,8 @@
       (paneforge's `flex-grow`) only as its role says. `split`: a page and
       its side surface, whose share slides while the split opens or closes in
       front of the reader (`data-sliding`, on --duration-slow and --ease-in-out;
-      opening, `data-opening`, decelerates on the drawer curve). `grid`: a
+      opening, `data-opening`, decelerates on the drawer curve), and which a
+      box outside can be as wide as (`--page`, design.css `anchors-page`). `grid`: a
       group in the pane grid, clipped to its box, whose share tweens at the
       control tier to a step the keyboard takes on its divider (a drag
       tracks the pointer 1:1). With reduced motion every share is taken at
@@ -16,7 +17,7 @@
     variants: {
       look: {
         split:
-          "flex min-h-0 min-w-0 motion-safe:data-sliding:data-opening:ease-drawer motion-safe:data-sliding:transition-[flex-grow] motion-safe:data-sliding:duration-(--duration-slow) motion-safe:data-sliding:ease-in-out",
+          "anchors-page flex min-h-0 min-w-0 motion-safe:data-sliding:data-opening:ease-drawer motion-safe:data-sliding:transition-[flex-grow] motion-safe:data-sliding:duration-(--duration-slow) motion-safe:data-sliding:ease-in-out",
         grid: "flex min-h-0 min-w-0 overflow-hidden motion-safe:pane-keyed:transition-[flex-grow] motion-safe:pane-keyed:duration-(--duration-fast) motion-safe:pane-keyed:ease-out",
       },
       /** Put away on the narrow side of the app's line (`narrow:`): a grid's group the deck does not show while the server's paint stands (PaneGrid `sides`). */

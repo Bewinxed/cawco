@@ -16,7 +16,6 @@ import { drawnFrom } from "../kept.svelte";
 import {
   previewSplitKey,
   SPLIT_DEFAULT_WIDTH,
-  shareAtStart,
 } from "../side/kept-split.svelte";
 
 const KEY = "cawco-side-pane";
@@ -152,8 +151,7 @@ export interface PaneStand {
 /**
  * How the pane of conversation `viewId` stands while `tabs` have something
  * in them: the one decision of whether it is open and on which tab, for the
- * pane itself (SideSplit), the composer the server draws beside it
- * (`paneShareAtStart`) and the bar's toggle (Shell).
+ * pane itself (SideSplit) and the bar's toggle (Shell).
  */
 export function paneStandOf(
   viewId: string,
@@ -184,19 +182,4 @@ export function keepPaneOpen(
   const tab = kept?.tab ?? shown;
   const from = kept?.from;
   keepPane(viewId, open ? { tab, from } : { tab, from, away: true });
-}
-
-/**
- * The pane's share before the conversation's pane is measured (the
- * server's paint), as the split will stand: the width of the tab on show
- * while the pane is open on `tabs`, null where it is not.
- */
-export function paneShareAtStart(
-  viewId: string,
-  tabs: readonly SideTab[]
-): number | null {
-  const { open, shown } = paneStandOf(viewId, tabs);
-  return open
-    ? shareAtStart(sideKeepOf(viewId, shown), SIDE_WIDTHS[shown])
-    : null;
 }

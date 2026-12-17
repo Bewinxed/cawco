@@ -5,14 +5,7 @@
    * lent (`ServedBindings`), and the group hydrates it on those nodes once
    * the hydrated pane lends it again, or mounts it for a binding lent later.
    *
-   * Its box positions the composer at the foot of the group and lets every
-   * touch outside it through to the transcript, above the panes and under a
-   * drop preview. A side surface expanded over the whole conversation
-   * (SideSplit) leaves the transcript no share: the composer is put away
-   * with it. Before its pane is measured (the server's paint) it sits over
-   * what the stylesheet leaves the transcript, as the split does (Split
-   * `drawerFirst`): beside the surface's floor, or the whole group where
-   * the surface will be the sheet.
+   * Its box (DockBox) stands it over that conversation's page.
    */
   import type { Attachment } from "svelte/attachments";
   import RegionBoundary from "../RegionBoundary.svelte";
@@ -20,6 +13,7 @@
   import { composerFleet } from "../transcript/composer-fleet";
   import type { TrayRow } from "../transcript/offer-stack.svelte";
   import { type ComposerBinding, composerOf } from "./composer-dock.svelte";
+  import DockBox from "./DockBox.svelte";
 
   const {
     lent,
@@ -46,14 +40,7 @@
   } = $props();
 </script>
 
-<div
-  data-slot="dock"
-  data-pane-leaf-away={lent.transcriptShare === 0 || undefined}
-  data-side-unmeasured={lent.sideUnmeasured || undefined}
-  class="pointer-events-none absolute inset-y-0 start-0 z-1 w-(--transcript-share) data-pane-leaf-away:invisible data-side-unmeasured:w-transcript-unmeasured data-side-unmeasured:side-drawer:visible-inherit data-side-unmeasured:side-drawer:w-full"
-  inert={lent.transcriptShare === 0}
-  style:--transcript-share="{lent.transcriptShare * 100}%"
->
+<DockBox {lent}>
   <RegionBoundary face="composer" part="composer">
     <Composer
       fleet={composerFleet}
@@ -66,4 +53,4 @@
       {trayRows}
     />
   </RegionBoundary>
-</div>
+</DockBox>

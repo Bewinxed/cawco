@@ -101,13 +101,9 @@
   import { openArtifactIn } from "./reference-open.svelte";
   import { planAsked } from "./reference-things.svelte";
   import type { SendExtras } from "./send-store";
-  import { sideData } from "./session-side/side-data.svelte";
-  import {
-    paneShareAtStart,
-    sideTabsOf,
-  } from "./session-side/side-state.svelte";
   import { cawOf } from "./session-status";
   import FailedSurface from "./side/FailedSurface.svelte";
+  import { pageAnchorOf } from "./side/page-anchor";
   import SideSplit from "./side/SideSplit.svelte";
   import { setSkills, skillsOf } from "./skill-chips";
   import { asksStore } from "./stores/asks.svelte";
@@ -279,12 +275,10 @@
     asksElsewhere?: (request: PendingPermission) => boolean;
   } = $props();
 
-  /**
-   * The side surface's share of this pane's width, in percent (SideSplit):
-   * 0 while it is closed or a sheet. What is left is the transcript's, and
-   * the group's composer sits over exactly that much.
-   */
-  let previewShare = $state(0);
+  /** The side surface has this pane's whole width (SideSplit), or is sliding to it: the transcript is out of reach, and its composer with it. */
+  let pageAway = $state(false);
+  /** The width the transcript's words keep while the side surface slides, in px; 0 at rest (Split). */
+  let pageHold = $state(0);
   /**
    * The pane's width as the layout below reads it: read as the pane mounts,
    * so the first frame painted is the split or the sheet the pane's width
@@ -394,27 +388,6 @@
       : null
   );
   const besideReads = newestRead();
-  /**
-   * The side surface's share while the pane is not measured yet (the
-   * server's paint, and the client's frames until it is): what the split
-   * stands at then (side-state.svelte.ts `paneShareAtStart`), read here
-   * from what the split opens on: what its pane holds, as the server read
-   * it, and how the person left it. The split says its share through
-   * `previewShare`, which the server's composer, drawn as a root of its own
-   * once this pane has lent it its binding, read before the split had
-   * rendered: it sat over the whole group beside an open panel and moved
-   * to the transcript's share as the page hydrated. Null once the pane is
-   * measured, or with nothing beside.
-   */
-  const sideHolds = sideData(() => viewId);
-  const shareUnmeasured = $derived(
-    drawer === null && !docked
-      ? paneShareAtStart(
-          viewId,
-          sideTabsOf(sideHolds, !!beside && !!(besideStages || besideRefused))
-        )
-      : null
-  );
   async function readBeside(projectId: string): Promise<void> {
     const newest = besideReads.next();
     try {
@@ -2153,19 +2126,16 @@
     get paneVisible() {
       return visible;
     },
-    get transcriptShare() {
-      // A pane that takes its surface as the sheet gives the transcript the
-      // whole group from the frame it says so: the split's own word
-      // (`previewShare`, said once paneforge has laid the collapse out)
-      // came a frame later, and the composer stood that frame at the
-      // split's last share.
-      if (drawer === true) {
-        return 1;
-      }
-      return (100 - (shareUnmeasured ?? previewShare)) / 100;
+    get pageAway() {
+      // A pane that takes its surface as the sheet keeps the transcript,
+      // from the frame it says so: the split's own word comes a frame later.
+      return pageAway && drawer !== true;
     },
-    get sideUnmeasured() {
-      return shareUnmeasured !== null && shareUnmeasured > 0;
+    get pageAnchor() {
+      return pageAnchorOf(viewId);
+    },
+    get pageHold() {
+      return pageHold;
     },
     get recallOf() {
       return viewId;
@@ -2633,7 +2603,8 @@
         taskOpen={!!beside}
         {viewId}
         {visible}
-        bind:share={previewShare}
+        bind:pageAway
+        bind:pageHold
       >
         {@render body(session)}
       </SideSplit>

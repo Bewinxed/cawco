@@ -42,6 +42,12 @@ export interface ComposerBinding {
   onmenu: () => void;
   onstop: () => void;
   onsubmit: (text: string, extras: SendExtras, id: string) => void;
+  /** The name the transcript's page goes by, which the composer's box takes its width from (DockBox, page-anchor.ts). */
+  readonly pageAnchor: string;
+  /** A side surface has the pane's whole width: the composer is out of reach with its transcript. */
+  readonly pageAway: boolean;
+  /** The width the page's words keep while a side surface slides beside them, in px; 0 at rest (Split `pageHold`). */
+  readonly pageHold: number;
   readonly paneVisible: boolean;
   readonly placeholder?: string;
   /** The plan's ring, which opens it over the composer's row; none without a plan. */
@@ -61,20 +67,7 @@ export interface ComposerBinding {
   /** Why the last send failed, or the last command; empty when nothing did. */
   readonly sendError: string;
   readonly sending: boolean;
-  /**
-   * A side surface stands open beside the transcript in a pane not measured
-   * yet (the server's paint): the surface's floor and the sheet's line are
-   * the stylesheet's then (Split `drawerFirst`), and so is the composer's
-   * width over what they leave the transcript.
-   */
-  readonly sideUnmeasured?: boolean;
   readonly suggest: { candidates: SuggestCandidate[] };
-  /**
-   * How much of the pane's width, from its leading edge, the transcript
-   * holds: 1, unless a side preview has the rest. The composer is centred
-   * over the transcript, never over the preview beside it.
-   */
-  readonly transcriptShare: number;
   /** Something stands in the composer's tray row, so the transcript keeps it clear. */
   readonly trayStands?: boolean;
 }
