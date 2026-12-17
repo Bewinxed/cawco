@@ -234,6 +234,16 @@ export function readerOf(page: Page): Reader {
       : null;
   }
 
+  /** How wide `body` is laid out for `story` at `slot`: the width it names, else as its content or the window lays it. */
+  const laidAcross = (
+    story: Story,
+    slot: WidthSlot,
+    body: HTMLElement
+  ): number => {
+    const width = page.widthOf(story, slot);
+    return typeof width === "number" ? width : body.offsetWidth;
+  };
+
   /**
    * A story drawn in `body`, in `column`, read for the render report at
    * `box`: drawn, empty, or failed with why (its mount threw, its own width
@@ -276,7 +286,7 @@ export function readerOf(page: Page): Reader {
       form: formWords(story, column.width),
       interaction: column.interaction,
       scheme: page.schemeOf(column),
-      width: box.w,
+      width: laidAcross(story, column.width, body),
       state: drawnAs,
       box,
       text: firstWords(body),
