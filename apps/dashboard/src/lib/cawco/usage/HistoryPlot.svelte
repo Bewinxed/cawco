@@ -23,8 +23,8 @@
   }: { chart: Plot; live: boolean; label: (at: number) => string } = $props();
 </script>
 
-<div class="flex flex-col gap-space-1">
-  <div class="flex h-24 items-end gap-space-1 border-b border-b-ui">
+<div class="flex flex-col gap-inside">
+  <div class="flex h-24 items-end gap-inside border-b border-b-ui">
     {#each chart.points as point (point.at)}
       {#if !live}
         <span

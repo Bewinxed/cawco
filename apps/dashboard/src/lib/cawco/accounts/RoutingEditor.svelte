@@ -165,7 +165,7 @@
   {/snippet}
 
   <section
-    class="@container/kinds flex min-w-0 flex-col items-start gap-space-4"
+    class="@container/kinds flex min-w-0 flex-col items-start gap-groups"
   >
     <Tabs
       onValueChange={(value) => {
@@ -180,8 +180,7 @@
         {#each [["yours", words.yours], ["delegates", words.delegates]] as const as [kind, label] (kind)}
           <TabItem {label} value={kind}>
             {#snippet trail()}
-              <span
-                class="ms-space-2 font-normal text-tx-2 @max-sm/kinds:hidden"
+              <span class="ms-items font-normal text-tx-2 @max-sm/kinds:hidden"
                 >{strategyLabel(draft[kind].strategy)}</span
               >
             {/snippet}
@@ -211,7 +210,7 @@
   </section>
 
   {#if atLimitStep}
-    <section data-slot="well" class="border-t border-ui pt-space-4">
+    <section data-slot="well" class="border-t border-ui pt-groups">
       <AtLimitBlock
         accounts={limitLanes}
         onePlan={routesOnePlan(provider)}

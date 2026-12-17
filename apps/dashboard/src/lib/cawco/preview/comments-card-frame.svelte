@@ -28,12 +28,12 @@
 
 {#snippet thread()}
   {#each comments as comment, index (index)}
-    <span class="px-space-3 type-label text-tx">{comment.who}</span>
-    <p class="m-0 px-space-3 type-body text-tx-2">{comment.words}</p>
+    <span class="px-inset type-label text-tx">{comment.who}</span>
+    <p class="m-0 px-inset type-body text-tx-2">{comment.words}</p>
   {/each}
 {/snippet}
 
-<div class="@container/shell w-full p-space-4 contain-layout">
+<div class="@container/shell w-full p-inset contain-layout">
   <section
     style:--side-room="var(--spacing-bar-band)"
     aria-label="Preview"
@@ -44,7 +44,7 @@
     })}
   >
     <div
-      class="flex h-bar-band items-center justify-end gap-space-1 px-bar-inset"
+      class="flex h-bar-band items-center justify-end gap-inside px-items"
       data-slot="side-head"
     >
       <BarGlass form="group">
@@ -62,9 +62,9 @@
           {#snippet trigger(props)}
             <BarItem icon={IconChat} label="Comments" {props} tip={false} />
           {/snippet}
-          <ol class="m-0 flex list-none flex-col gap-space-3 p-space-3">
+          <ol class="m-0 flex list-none flex-col gap-items p-inset">
             {#each comments as comment, index (index)}
-              <li class="flex flex-col gap-space-1">
+              <li class="flex flex-col gap-inside">
                 <span class="type-label text-tx">{comment.who}</span>
                 <p class="m-0 type-body text-tx-2">{comment.words}</p>
               </li>

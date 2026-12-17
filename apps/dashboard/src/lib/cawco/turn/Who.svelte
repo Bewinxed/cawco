@@ -112,7 +112,7 @@
   data-turn-who
   data-grouped={grouped || undefined}
   class={[
-    "flex gap-space-2 type-label text-tx-2 mb-space-2 data-grouped:float-end data-grouped:items-baseline data-grouped:justify-end data-grouped:type-meta data-grouped:min-w-ch-9 data-grouped:min-h-who-line-h data-grouped:mb-0 data-grouped:ms-space-3",
+    "flex gap-items type-label text-tx-2 mb-items data-grouped:float-end data-grouped:items-baseline data-grouped:justify-end data-grouped:type-meta data-grouped:min-w-ch-9 data-grouped:min-h-who-line-h data-grouped:mb-0 data-grouped:ms-items",
     !grouped && "lead-axis",
   ]}
 >

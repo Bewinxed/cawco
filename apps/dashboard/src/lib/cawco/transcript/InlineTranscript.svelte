@@ -140,7 +140,7 @@
     {@const drawn = shown.slice(0, limit)}
     {@const runs = wellRuns(drawn)}
     <!-- The transcript, in a well of its own — concentric with what it holds:
-         its radius is its rows' --radius-xs plus its --spacing-space-1 padding.
+         its radius is its rows' --radius-xs plus its --spacing-inside padding.
          Its own x=0 is the host's text column: the well reaches out past it by
          its padding, and every row inside repeats the columns from there. Its
          rows draw their own rails and start their own line: the well publishes
@@ -150,22 +150,22 @@
     <div
       data-slot="inner"
       class={wellVariants({
-        class: "mt-space-2 mb-0 ms-well-start me-0 p-space-1",
+        class: "mt-items mb-0 ms-well-start me-0 p-inside",
       })}
       style:--rail-head="var(--rail)"
-      style:--rail-gap="var(--spacing-space-4)"
+      style:--rail-gap="var(--spacing-groups)"
     >
       {#if loading}
         <p
           data-slot="inline-transcript-empty"
-          class="mark-line flex items-center gap-space-2 p-space-2 type-meta text-tx-2"
+          class="mark-line flex items-center mark-inside p-items type-meta text-tx-2"
         >
           <LiveDot /><span>Loading its transcript…</span>
         </p>
       {:else if shown.length === 0 && fault}
         <p
           data-slot="inline-transcript-empty"
-          class="p-space-2 type-meta text-tx-2"
+          class="p-items type-meta text-tx-2"
         >
           {#if fault.reason !== "offline"}
             Its transcript couldn't be read:
@@ -192,7 +192,7 @@
       {:else if shown.length === 0}
         <p
           data-slot="inline-transcript-empty"
-          class="p-space-2 type-meta text-tx-2"
+          class="p-items type-meta text-tx-2"
         >
           {id
             ? "Nothing in its transcript yet."
@@ -221,7 +221,7 @@
         {:else if r.kind === "thinking"}
           <Thinking live={r.live} text={r.text} />
         {:else if r.kind === "stream"}
-          <div class="mt-space-4">
+          <div class="mt-groups">
             <MessageBody source={r.text} streaming />
           </div>
         {:else if r.kind === "single"}

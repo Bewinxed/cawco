@@ -46,10 +46,10 @@
 
 <section
   aria-label="Home"
-  class="flex min-h-full min-w-0 flex-auto flex-col ground-here px-space-4 pt-space-4"
+  class="flex min-h-full min-w-0 flex-auto flex-col ground-here px-inset pt-inset"
   data-shape="tabs"
 >
-  <div class="flex min-h-0 w-full flex-auto flex-col gap-space-4 pb-space-4">
+  <div class="flex min-h-0 w-full flex-auto flex-col gap-groups pb-groups">
     <Tabs.Root bind:value={tab}>
       <Tabs.List aria-label="Your work" fill>
         <Tabs.Trigger value="needs">
@@ -77,7 +77,7 @@
     </Tabs.Root>
 
     <div
-      class="flex min-h-0 min-w-0 flex-auto flex-col gap-space-3"
+      class="flex min-h-0 min-w-0 flex-auto flex-col gap-items"
       role="tabpanel"
     >
       {#if tab === "needs"}
@@ -107,9 +107,9 @@
 
   <div
     data-slot="dock"
-    class="sticky bottom-0 mt-auto -mx-space-4 bg-(image:--dock-fade) px-space-4 pt-space-3 pb-home-tabs-dock-foot"
+    class="sticky bottom-0 mt-auto -mx-inset bg-(image:--dock-fade) px-inset pt-items pb-safe-inset"
     data-safe-bottom
-    style:--dock-fade={"linear-gradient(transparent, var(--ground) var(--spacing-space-4))"}
+    style:--dock-fade={"linear-gradient(transparent, var(--ground) calc(var(--spacing) * 4))"}
   >
     <Button
       class="w-full"

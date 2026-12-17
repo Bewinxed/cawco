@@ -137,7 +137,7 @@
   <div
     data-slot="head"
     data-session-hover-head
-    class="mark-line mb-space-2 flex min-w-60 items-center gap-space-2"
+    class="mark-line mb-items flex min-w-60 items-center gap-items"
   >
     <!-- Its harness's mark plays its state, and says it in words. -->
     <AgentMark
@@ -162,7 +162,7 @@
   </div>
   <DelegateTail instanceId={id} note={noteOf(id, tone)} />
   {#if open}
-    <div data-slot="acts" class="mt-space-3 flex gap-space-2">
+    <div data-slot="acts" class="mt-items flex gap-items">
       <Button href={open} size="sm" {primary}>{commonWords.openSession}</Button>
     </div>
   {/if}

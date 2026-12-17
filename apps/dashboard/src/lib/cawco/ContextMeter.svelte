@@ -135,7 +135,7 @@
 
   <Popover.Content align="end" pad="none" side="top">
     <div
-      class="mark-line flex items-center gap-space-2 border-b border-ui-2 px-space-3 py-space-3"
+      class="mark-line flex items-center gap-items border-b border-ui-2 px-inset py-items"
     >
       <IconWindow class="size-icon-16 text-tx-2" />
       <span class="type-label">Context window</span>
@@ -152,12 +152,12 @@
     </div>
 
     {#if !usage}
-      <p class="px-space-3 py-space-4 type-label text-tx-2">
+      <p class="p-inset type-label text-tx-2">
         No reading yet. A session has to be running to report what its window
         holds.
       </p>
     {:else}
-      <div class="px-space-3 py-space-3">
+      <div class="px-inset py-items">
         <div
           class={wellVariants({
             flush: true,
@@ -172,17 +172,17 @@
             ></span>
           {/each}
         </div>
-        <p class="mt-space-2 type-label tabular-nums text-tx-2">
+        <p class="mt-items type-label tabular-nums text-tx-2">
           {usage.totalTokens.toLocaleString()}
           of {usage.maxTokens.toLocaleString()} tokens used
         </p>
       </div>
 
       <ul
-        class="max-h-56 overflow-y-auto border-t border-ui-2 px-space-3 py-space-2"
+        class="max-h-56 overflow-y-auto border-t border-ui-2 px-inset py-items"
       >
         {#each usage.categories as category, index (category.name)}
-          <li class="flex items-center gap-space-2 py-space-1 type-label">
+          <li class="flex items-center gap-items py-inside type-label">
             <span
               class="size-2 shrink-0 rounded-xs"
               style:background-color={swatch(index)}
@@ -198,7 +198,7 @@
 
     {#if compacting}
       <p
-        class="mark-line flex items-center gap-space-2 border-t border-ui-2 px-space-3 py-space-2 type-label"
+        class="mark-line flex items-center gap-items border-t border-ui-2 px-inset py-items type-label"
       >
         <span class="breathe loops inline-flex" data-box {@attach loopInStep}
           ><IconCompact class="size-icon-16" /></span
@@ -206,9 +206,7 @@
         <span>Compacting now. The session is rewriting its own context.</span>
       </p>
     {:else if compaction}
-      <p
-        class="border-t border-ui-2 px-space-3 py-space-2 type-label text-tx-2"
-      >
+      <p class="border-t border-ui-2 px-inset py-items type-label text-tx-2">
         {#if compaction.result === "failed"}
           Last compaction failed{compaction.error
             ? `: ${compaction.error}`

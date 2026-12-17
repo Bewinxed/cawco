@@ -124,7 +124,7 @@
          took the version's whole run before the name's flexible one was
          given any, and the name broke a letter to a line. -->
     <ul
-      class="relative col-start-2 col-end-4 row-4 m-0 mt-space-2 grid list-none grid-cols-(--line-cols) gap-x-space-2 gap-y-space-1 p-0 type-meta"
+      class="relative col-start-2 col-end-4 row-4 m-0 mt-items grid list-none grid-cols-(--line-cols) gap-x-items gap-y-inside p-0 type-meta"
       style:--line-cols="var(--spacing-icon-16) minmax(0, 1fr) auto"
     >
       {#each item.lines as line (line.machineId)}
@@ -133,9 +133,7 @@
         {@const why = words.lineWhy[line.state.kind]}
         {@const outputId = `tool-output-${item.spec.id}-${line.machineId}`}
         {@const Machine = machineIcon(line.os)}
-        <li
-          class="mark-line col-span-full grid grid-cols-subgrid gap-y-space-1"
-        >
+        <li class="mark-line col-span-full grid grid-cols-subgrid gap-y-inside">
           <!-- The machine's mark as its row draws it (ui/machine-row). -->
           <Machine
             aria-hidden="true"
@@ -151,7 +149,7 @@
               >{#if line.state.found}<code class="num type-code"
                   >{line.state.found}</code
                 >{/if}{#if why}<span
-                  class={line.state.found ? "ms-space-3" : undefined}
+                  class={line.state.found ? "ms-items" : undefined}
                   >{#if line.state.kind === "failed" && line.state.output}<button
                       aria-controls={outputId}
                       aria-expanded={opened[line.machineId] === true}
@@ -179,7 +177,7 @@
           <!-- What stands under the line: the cause, the output, a refusal. -->
           {#if (line.state.kind === "failed" && (line.state.cause || opened[line.machineId])) || refused}
             <div
-              class="col-start-2 col-end-4 row-start-3 flex min-w-0 flex-col gap-space-1"
+              class="col-start-2 col-end-4 row-start-3 flex min-w-0 flex-col gap-inside"
               data-box
             >
               {#if line.state.kind === "failed" && line.state.cause}
@@ -209,7 +207,7 @@
     </ul>
     {#if sendable > 1 || allRefused}
       <div
-        class="relative col-start-2 col-end-4 row-5 mt-space-2 flex flex-col items-end gap-space-1"
+        class="relative col-start-2 col-end-4 row-5 mt-items flex flex-col items-end gap-inside"
       >
         <RowFault reason={allRefused} />
         <Button

@@ -83,10 +83,10 @@
   });
 </script>
 
-<div class="p-space-4">
+<div class="p-inset">
   <button
     bind:this={anchor}
-    class="rounded-sm bg-ui px-space-3 py-space-2"
+    class="rounded-sm bg-ui px-inset py-items"
     data-start-session
     onclick={open}
     type="button"

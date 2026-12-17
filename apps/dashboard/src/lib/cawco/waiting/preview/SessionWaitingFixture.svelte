@@ -242,7 +242,7 @@
   >
     <div
       class={[
-        "min-h-0 flex-auto overflow-hidden px-space-6 max-desk:px-space-4",
+        "min-h-0 flex-auto overflow-hidden px-inset",
         caw && "pbs-bar-float",
       ]}
     >
@@ -296,7 +296,7 @@
             src={placement === "sheet" ? pagePhone : pageDesk}
           />
         {:else}
-          <div class="grid size-full place-items-center px-space-6">
+          <div class="grid size-full place-items-center px-inset">
             <CoverState waiting={{ line: `Opening ${row.artifact.title}` }} />
           </div>
         {/if}
@@ -313,7 +313,7 @@
     style:--fixture-h="{height}px"
   >
     <div
-      class="flex min-w-0 flex-auto flex-col gap-space-4 p-space-6 max-desk:hidden"
+      class="flex min-w-0 flex-auto flex-col gap-groups p-inset max-desk:hidden"
     >
       <h1 class="type-title m-0">Cawco-Dev</h1>
       <p class="type-body m-0 text-tx-2">
@@ -323,7 +323,7 @@
     <Elevated
       look="panel"
       flush
-      class="relative m-space-2 flex-none max-desk:w-full"
+      class="relative m-items flex-none max-desk:w-full"
       data-caw-panel
       style="--bar-room: var(--spacing-bar-float)"
     >
@@ -371,7 +371,7 @@
     <!-- The shelf: the session's tab, then the bar's trailing glass, a
          step of room above it for the glass's corner counts. -->
     <div
-      class="relative z-2 box-content flex h-control-lg flex-none items-end gap-space-3 pbs-space-3 ps-space-3 pe-space-2"
+      class="relative z-2 box-content flex h-control-lg flex-none items-end gap-items pbs-items ps-inset pe-items"
     >
       <div class="relative min-w-0 flex-auto">
         <Tabs value="this" variant="flat">
@@ -406,11 +406,11 @@
         {@render conversation()}
       </div>
       {#if paged && !phone.current}
-        <div class="flex w-1/2 flex-none flex-col p-space-2">
+        <div class="flex w-1/2 flex-none flex-col p-items">
           {@render panel(paged, "beside")}
         </div>
       {:else if paged}
-        <div class="absolute inset-x-0 bottom-0 top-space-6 z-3 flex flex-col">
+        <div class="absolute inset-x-0 bottom-0 top-6 z-3 flex flex-col">
           {@render panel(paged, "sheet")}
         </div>
       {/if}

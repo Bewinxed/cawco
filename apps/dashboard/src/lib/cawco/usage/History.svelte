@@ -223,14 +223,14 @@
 <section
   class={elevatedVariants({
     look: "panel",
-    class: "flex flex-col gap-space-4",
+    class: "flex flex-col gap-groups",
   })}
   data-slot="history-card"
   aria-labelledby="history-title"
 >
   <header
     data-slot="head"
-    class="flex flex-wrap items-center justify-between gap-space-3"
+    class="flex flex-wrap items-center justify-between gap-items"
   >
     <h2 data-slot="title" class="type-label text-tx-2" id="history-title">
       History
@@ -262,10 +262,10 @@
   {#if failed && !ready}
     <ReadFailed {read} said="Could not read the history from the hub." />
   {:else}
-    <div class="grid grid-cols-2 gap-space-6 max-phone:grid-cols-1">
+    <div class="grid grid-cols-2 gap-groups max-phone:grid-cols-1">
       {#each charts as chart (chart.harness)}
-        <figure class="flex min-w-0 flex-col gap-space-2">
-          <figcaption class="flex items-baseline justify-between gap-space-2">
+        <figure class="flex min-w-0 flex-col gap-items">
+          <figcaption class="flex items-baseline justify-between gap-items">
             <span data-slot="name" class="type-label text-tx"
               >{chart.title}</span
             >

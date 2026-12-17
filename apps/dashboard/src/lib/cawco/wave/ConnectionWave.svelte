@@ -88,7 +88,7 @@
    * the composer takes past that quarter, on a short pane, still fades).
    */
   const TOP =
-    "max(25%, calc(var(--composer-clearance) + var(--spacing-space-8)))";
+    "max(25%, calc(var(--composer-clearance) + var(--spacing-sections)))";
   const stop = (share: number) =>
     `calc(var(--composer-clearance) + (${TOP} - var(--composer-clearance)) * ${share})`;
   const BAND = `linear-gradient(to top, black var(--composer-clearance), rgb(0 0 0 / 0.55) ${stop(0.4)}, rgb(0 0 0 / 0.18) ${stop(0.75)}, transparent ${TOP})`;

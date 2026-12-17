@@ -209,10 +209,10 @@
     >
       <p
         data-slot="head"
-        class="px-space-3 pt-space-2 pb-space-1 text-tx type-meta font-medium"
+        class="px-inset pt-items pb-inside text-tx type-meta font-medium"
         data-flyover-head
       >
-        {name}<span class="ms-space-3 font-normal text-tx-2"
+        {name}<span class="ms-items font-normal text-tx-2"
           >{count === 1 ? "1 session" : `${count} sessions`}</span
         >
       </p>
@@ -221,7 +221,7 @@
           <li>
             <a
               data-slot="item"
-              class="h-row flex items-center gap-space-2 px-space-3 py-0 text-tx no-underline"
+              class="h-row flex items-center gap-items px-inset py-0 text-tx no-underline"
               data-session-link={session.id}
               href={conversationHref(session.id, boardStore.instanceIndex)}
               onclick={opened}

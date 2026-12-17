@@ -33,7 +33,7 @@
 
 <div
   data-slot="finder-field"
-  class="group/field flex items-center flex-none gap-space-2 h-control-lg ps-space-3 pe-space-1 border-b border-b-ui data-phone:h-13 data-phone:border-b-none data-phone:border-t data-phone:border-t-ui"
+  class="group/field flex items-center flex-none gap-items h-control-lg ps-inset pe-inside border-b border-b-ui data-phone:h-13 data-phone:border-b-none data-phone:border-t data-phone:border-t-ui"
   data-phone={phone || undefined}
 >
   <SearchIcon

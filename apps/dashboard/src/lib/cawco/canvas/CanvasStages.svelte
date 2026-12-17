@@ -198,7 +198,7 @@
         {/if}
       {:else if stage.unreached}
         <!-- The hub's refusal (every preview port in use, a pass not given), in its words, and Try again asks again. -->
-        <div class="p-space-4">
+        <div class="p-inset">
           <Alert variant="destructive">
             <AlertTitle
               ><span class="text-pretty wrap-anywhere">{stage.unreached}</span

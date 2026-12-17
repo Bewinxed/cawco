@@ -28,7 +28,7 @@
 <div
   data-bones-row
   data-slot="row"
-  class="grid min-h-row-compact grid-cols-(--row-cols) items-center gap-space-3 max-phone:grid-cols-1 max-phone:gap-space-1 max-phone:py-space-1"
+  class="grid min-h-row-compact grid-cols-(--row-cols) items-center gap-items max-phone:grid-cols-1 max-phone:gap-inside max-phone:py-inside"
   style:--row-cols="minmax(0, 2fr) minmax(0, 3fr)"
 >
   {#if item.href && live}
@@ -41,7 +41,7 @@
   {:else if item.os}
     <span
       data-slot="name"
-      class="mark-line type-body flex items-center gap-space-2 truncate text-tx"
+      class="mark-line type-body flex items-center mark-inside truncate text-tx"
     >
       <OsMark class="size-icon-16 shrink-0" os={item.os} />
       <span>{item.label}</span>
@@ -55,10 +55,10 @@
     <Tooltip.Root>
       <Tooltip.Trigger>
         {#snippet child({ props })}
-          <span {...props} class="flex min-w-0 items-center gap-space-2">
+          <span {...props} class="flex min-w-0 items-center gap-items">
             <span
               data-slot="fill"
-              class="h-space-2 w-(--fill-w) min-w-space-1 flex-none rounded-xs bg-tx-2 motion-safe:transition-[inline-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
+              class="h-2 w-(--fill-w) min-w-1 flex-none rounded-xs bg-tx-2 motion-safe:transition-[inline-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
               style:--share={item.share}
               style:--fill-w={"calc(var(--share) * (100% - calc(var(--spacing) * 22)))"}
             ></span>
@@ -73,10 +73,10 @@
       <Tooltip.Content>{item.tip}</Tooltip.Content>
     </Tooltip.Root>
   {:else}
-    <span class="flex min-w-0 items-center gap-space-2">
+    <span class="flex min-w-0 items-center gap-items">
       <span
         data-slot="fill"
-        class="h-space-2 w-(--fill-w) min-w-space-1 flex-none rounded-xs bg-tx-2 motion-safe:transition-[inline-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
+        class="h-2 w-(--fill-w) min-w-1 flex-none rounded-xs bg-tx-2 motion-safe:transition-[inline-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
         style:--fill-w={"calc(var(--share) * (100% - calc(var(--spacing) * 22)))"}
         style:--share={item.share}
       ></span>

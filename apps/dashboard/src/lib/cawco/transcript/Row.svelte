@@ -110,7 +110,7 @@
    * row it took over, to its own measured height over --duration-base on
    * --ease-out — and a rail row's rail, being its own background, draws down
    * with that opening as one stroke. Only once the place is open does the
-   * content fade up into it (--duration-fast, --spacing-space-2). A rail row's content is what
+   * content fade up into it (--duration-fast, 8px). A rail row's content is what
    * stands on the rail — its children — so the rail is never faded with it;
    * any other row's content is the row. The rows above make room on that one
    * clock instead of jumping by the row's height in the frame it lands: the
@@ -391,7 +391,7 @@
     let last: Animation | null = null;
     const frames = moving
       ? [
-          { opacity: 0, translate: "0 var(--spacing-space-2)" },
+          { opacity: 0, translate: "0 var(--spacing-rise)" },
           { opacity: 1, translate: "0 0" },
         ]
       : [{ opacity: 0 }, { opacity: 1 }];
@@ -600,7 +600,7 @@
 <div
   data-slot="row"
   data-continues={continues || undefined}
-  class="flow-root data-marked:relative data-marked:before:pointer-events-none data-marked:before:absolute data-marked:before:-inset-x-space-2 data-marked:before:inset-y-0 data-marked:before:rounded-sm data-marked:before:bg-highlight motion-safe:data-marked:before:animate-(--mark-in) marked-off:before:opacity-0 motion-safe:data-marked:before:transition-opacity motion-safe:data-marked:before:duration-(--duration-slow) motion-safe:data-marked:before:ease-out"
+  class="flow-root data-marked:relative data-marked:before:pointer-events-none data-marked:before:absolute data-marked:before:-inset-x-2 data-marked:before:inset-y-0 data-marked:before:rounded-sm data-marked:before:bg-highlight motion-safe:data-marked:before:animate-(--mark-in) marked-off:before:opacity-0 motion-safe:data-marked:before:transition-opacity motion-safe:data-marked:before:duration-(--duration-slow) motion-safe:data-marked:before:ease-out"
   data-marked={marked}
   data-row={rowKey}
   bind:this={node}

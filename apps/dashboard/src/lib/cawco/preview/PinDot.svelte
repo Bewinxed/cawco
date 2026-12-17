@@ -17,9 +17,7 @@
     /** Stood in the flow where it is put (a comment row's lead), not on a pin's corner. */
     inline?: boolean;
   } = $props();
-  const place = $derived(
-    inline ? "relative" : "absolute -end-space-1 -top-space-1"
-  );
+  const place = $derived(inline ? "relative" : "absolute -end-1 -top-1");
 </script>
 
 {#if dot === "live"}

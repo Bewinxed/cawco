@@ -41,10 +41,10 @@
   {label}{#if count > 0}&ensp;<span class="num">{count}</span>{/if}
 {/snippet}
 
-<div class="grid min-w-0 grid-cols-fluid-auto lead-axis gap-x-space-2">
+<div class="grid min-w-0 grid-cols-fluid-auto lead-axis gap-x-items">
   <h2
     class={[
-      "m-0 flex min-w-0 lead-axis gap-space-2",
+      "m-0 flex min-w-0 lead-axis gap-items",
       loud ? "type-title text-tx" : "type-label text-tx-2",
     ]}
     {id}

@@ -160,11 +160,11 @@
       >
         <span>{phase}</span>
         {#if view.steps}
-          <span class="ms-space-2"
+          <span class="ms-items"
             >{view.steps} step{view.steps === 1 ? "" : "s"}</span
           >
         {/if}
-        <span class="ms-space-2" role="timer">{elapsed}</span>
+        <span class="ms-items" role="timer">{elapsed}</span>
       </Badge>
     </Collapsible.Trigger>
 
@@ -177,7 +177,7 @@
          running is said by its hue and the pill, not a loop. -->
     {#if view.running}
       <p
-        class="rail-line items-start mt-space-1 mb-0 type-meta text-tx max-w-measure"
+        class="rail-line items-start mt-inside mb-0 type-meta text-tx max-w-measure"
       >
         <span data-slot="rail-cell" aria-hidden="true" class="rail-cell h-lh"
           ><LiveDot /></span
@@ -186,14 +186,14 @@
     {:else if failed && branch.error}
       <p
         data-slot="now"
-        class="rail-hang mt-space-1 mb-0 items-box-start type-meta text-danger max-w-measure"
+        class="rail-hang mt-inside mb-0 items-box-start type-meta text-danger max-w-measure"
       >
         {headline(branch.error)}
       </p>
     {:else if view.report}
       <p
         data-slot="now"
-        class="rail-hang mt-space-1 mb-0 items-box-start type-meta text-tx max-w-measure"
+        class="rail-hang mt-inside mb-0 items-box-start type-meta text-tx max-w-measure"
       >
         {headline(view.report)}
       </p>
@@ -204,16 +204,16 @@
            shut): bits-ui keeps a closed Content's children mounted. The
            subagent's own transcript, in a well of its own. Concentric: the
            well's radius is the --radius-xs (5px) its rows carry plus its
-           --spacing-space-1 (4px) padding, 9px, so its rows' corners follow its own. The transcript's own x=0 is the text column; the
+           --spacing-inside (4px) padding, 9px, so its rows' corners follow its own. The transcript's own x=0 is the text column; the
            well reaches out past it by its padding. -->
       <CollapsibleLazy count={1} open={open.get()}>
         <div
           data-slot="inner"
           class={wellVariants({
-            class: "mt-space-2 mb-0 ms-subagent-inner-start me-0 p-space-1",
+            class: "mt-items mb-0 ms-subagent-inner-start me-0 p-inside",
           })}
           style:--rail-head="var(--rail)"
-          style:--rail-gap="var(--spacing-space-4)"
+          style:--rail-gap="var(--spacing-groups)"
         >
           {#each rows as row (row.key)}
             {#if row.kind === "tools"}
@@ -225,7 +225,7 @@
             {:else if row.kind === "thinking"}
               <Thinking live={row.live} text={row.text} />
             {:else if row.kind === "stream"}
-              <div class="mt-space-4">
+              <div class="mt-groups">
                 <MessageBody source={row.text} streaming />
               </div>
             {:else if row.kind === "single"}
@@ -242,16 +242,14 @@
             <p
               class={elevatedVariants({
                 look: "inset",
-                class: "mt-space-4 type-body text-danger whitespace-pre-wrap",
+                class: "mt-groups type-body text-danger whitespace-pre-wrap",
               })}
             >
               {branch.error}
             </p>
           {:else if view.report}
-            <Elevated as="section" look="inset" class="mt-space-4">
-              <h4
-                class="type-label tracking-caps uppercase text-tx-2 mb-space-2"
-              >
+            <Elevated as="section" look="inset" class="mt-groups">
+              <h4 class="type-label tracking-caps uppercase text-tx-2 mb-items">
                 Report
               </h4>
               <MessageBody source={view.report} />

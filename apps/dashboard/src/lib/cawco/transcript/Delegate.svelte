@@ -477,8 +477,8 @@
          keeps its own mark-sized box so a click on it never toggles. -->
     <div
       data-slot="head"
-      class="flex items-center gap-space-1"
-      style:--hit-gap-x="var(--spacing-space-1)"
+      class="flex items-center gap-inside"
+      style:--hit-gap-x="var(--spacing-inside)"
     >
       <Collapsible.Trigger data-bhead class="group/bhead flex-auto" look="head">
         <!-- The delegate's harness's live mark, playing its tone. -->
@@ -554,7 +554,7 @@
             <span
               class={[
                 "data-ticking:inline-block data-ticking:min-w-ch-7 data-ticking:text-end",
-                pillWords && "ms-space-3",
+                pillWords && "ms-items",
               ]}
               data-ticking={inFlight || undefined}
               role="timer"
@@ -583,7 +583,7 @@
          headline() is the whole first line; the wrap is the layout's. -->
     {#if brief}
       <p
-        class="rail-hang mt-space-1 mb-0 type-body text-tx-2 max-w-measure wrap-anywhere"
+        class="rail-hang mt-inside mb-0 type-body text-tx-2 max-w-measure wrap-anywhere"
       >
         {headline(brief)}
       </p>
@@ -599,7 +599,7 @@
         {#key status.kind}
           <p
             data-slot="now"
-            class="rail-line col-start-1 row-start-1 mt-space-1 mb-0 items-box-start type-meta text-tx data-err:text-danger max-w-measure"
+            class="rail-line col-start-1 row-start-1 mt-inside mb-0 items-box-start type-meta text-tx data-err:text-danger max-w-measure"
             data-err={status.err || undefined}
             in:lineSwap
             out:lineSwap
@@ -634,7 +634,7 @@
          the card's only warm colour. The register is always there for an ask to
          land in; it takes room only with one in it. -->
     <ul
-      class="list-none m-0 p-0 flex flex-col gap-space-1 max-w-measure"
+      class="list-none m-0 p-0 flex flex-col gap-inside max-w-measure"
       {@attach reflow()}
     >
       {#each waiting as ask, index (ask.key)}
@@ -643,7 +643,7 @@
              room. -->
         <li
           data-slot="ask"
-          class="rail-line items-baseline type-body text-tx min-w-0 first:mt-space-1 max-phone:flex-wrap max-phone:gap-y-space-2"
+          class="rail-line items-baseline type-body text-tx min-w-0 first:mt-inside max-phone:flex-wrap max-phone:gap-y-items"
           data-flip
           title={ask.detail}
         >
@@ -657,7 +657,7 @@
             {@const busy = answering?.key === ask.key}
             <span
               data-slot="peers"
-              class="ms-auto flex flex-none items-center gap-space-2 coarse:gap-space-4 max-phone:ms-0 max-phone:basis-full max-phone:ps-x-hang"
+              class="ms-auto flex flex-none items-center gap-items coarse:gap-groups max-phone:ms-0 max-phone:basis-full max-phone:ps-x-hang"
             >
               {#if refusals[ask.key]}
                 <ErrorText
@@ -708,16 +708,16 @@
             <Elevated
               as="section"
               look="inset"
-              class="group/report mt-space-4"
+              class="group/report mt-groups"
               data-delegate-failed={report.failed || undefined}
               data-failed={report.failed || undefined}
             >
               <h4
-                class="type-label tracking-caps uppercase text-tx-2 group-data-failed/report:text-danger mb-space-2"
+                class="type-label tracking-caps uppercase text-tx-2 group-data-failed/report:text-danger mb-items"
               >
                 {report.failed ? "Report, failed" : "Report"}
                 {#if report.count > 1}
-                  <span class="ms-space-2">latest of {report.count}</span>
+                  <span class="ms-items">latest of {report.count}</span>
                 {/if}
               </h4>
               <MessageBody source={report.body} />

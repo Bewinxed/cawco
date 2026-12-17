@@ -50,17 +50,17 @@
   data-notice-run={row.messages.length}
   data-open={open || undefined}
   data-waiting={waiting || undefined}
-  class="group/notice mt-space-3 mb-space-1 data-waiting:opacity-70"
+  class="group/notice mt-items mb-inside data-waiting:opacity-70"
 >
   <button
     aria-expanded={open}
-    class="select-none flex items-center gap-space-3 w-full min-h-control-sm p-0 rounded-xs type-meta text-tx-2 focus-inset hitbox pointer-coarse:hitbox:touch-area"
+    class="select-none flex items-center gap-items w-full min-h-control-sm p-0 rounded-xs type-meta text-tx-2 focus-inset hitbox pointer-coarse:hitbox:touch-area"
     onclick={() => disclosed.set(!open)}
     type="button"
   >
     <span class="h-px flex-1 min-w-0 bg-ui-2"></span>
     <span
-      class="inline-flex items-center gap-space-2 min-w-0 whitespace-nowrap mark-line"
+      class="inline-flex items-center gap-items min-w-0 whitespace-nowrap mark-line"
       ><span data-slot="mark" class="inline-flex items-center" data-box
         ><IconInfo aria-hidden="true" class="flex-none size-icon-16" /></span
       >
@@ -68,7 +68,7 @@
         >{line}</span
       >
       {#if more > 0}
-        <span data-slot="more" class="ms-space-1 flex-none text-tx-2 num"
+        <span data-slot="more" class="ms-inside flex-none text-tx-2 num"
           >{noticeWords.more(more)}</span
         >
       {/if}
@@ -87,12 +87,12 @@
          line with its text under it. -->
     <div
       data-slot="transcript-brief"
-      class="ms-x-text pt-space-1"
+      class="ms-x-text pt-inside"
       data-state="open"
       onintrostart={opening}
       transition:unfold
     >
-      <p data-slot="sent" class="mb-space-1 type-meta text-tx-2">
+      <p data-slot="sent" class="mb-inside type-meta text-tx-2">
         {noticeWords.sent}
       </p>
       {#if row.messages.length === 1}
@@ -100,7 +100,7 @@
           <MessageBody source={newest?.content ?? ""} />
         </div>
       {:else}
-        <ol data-slot="notice-list" class="grid gap-space-3">
+        <ol data-slot="notice-list" class="grid gap-items">
           {#each row.messages as one (one.id)}
             <li data-slot="notice" class="min-w-0">
               <span

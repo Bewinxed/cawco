@@ -89,7 +89,7 @@
     const gap = style.getPropertyValue("--rail-gap").trim();
     const head = style.getPropertyValue("--rail-head").trim();
     return {
-      gap: gap || "var(--spacing-space-4)",
+      gap: gap || "var(--spacing-groups)",
       head: head || "var(--rail)",
     };
   }
@@ -257,7 +257,7 @@
     <section
       data-slot="turn"
       data-grouped={live.grouped || undefined}
-      class="mt-space-4 data-grouped:flow-root data-grouped:mt-space-2"
+      class="mt-groups data-grouped:flow-root data-grouped:mt-items"
     >
       <Who
         grouped={live.grouped}
@@ -279,7 +279,7 @@
     <section
       data-slot="turn"
       data-grouped={live.grouped || undefined}
-      class="mt-space-4 data-grouped:flow-root data-grouped:mt-space-2"
+      class="mt-groups data-grouped:flow-root data-grouped:mt-items"
     >
       <Who grouped={live.grouped} live name={agentName} />
       {@render thinking(live)}

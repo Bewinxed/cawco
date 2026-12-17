@@ -89,8 +89,8 @@
       .place.origin}px; --room: var(--container-xs); --span: var(--hover-span)"
   >
     {#snippet children()}
-      <div data-slot="skill-card" class="grid min-w-0 gap-space-2">
-        <div data-slot="head" class="mark-line flex items-center gap-space-2">
+      <div data-slot="skill-card" class="grid min-w-0 gap-items">
+        <div data-slot="head" class="mark-line flex items-center mark-inside">
           <IconToolSkill
             aria-hidden="true"
             class="size-icon-16 flex-none text-tx-2"

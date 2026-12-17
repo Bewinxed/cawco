@@ -134,7 +134,7 @@
       {:else}
         <div
           aria-hidden="true"
-          class="absolute inset-x-space-4 top-space-4 h-0"
+          class="absolute inset-x-inset top-inset h-0"
           data-ask-stand="{questions.paneId}:{one.key}"
         ></div>
       {/if}

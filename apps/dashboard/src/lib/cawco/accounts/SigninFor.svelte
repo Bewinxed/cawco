@@ -14,9 +14,9 @@
 
 <span
   data-slot="for"
-  class="inline-flex min-w-0 items-start gap-space-2 type-meta text-tx-2"
+  class="inline-flex min-w-0 items-start gap-items type-meta text-tx-2"
 >
-  <span class="inline-flex flex-none items-center gap-space-1">
+  <span class="inline-flex flex-none items-center gap-inside">
     {#each harnesses as harness (harness)}
       <HarnessLogo {harness} />
     {/each}

@@ -580,7 +580,7 @@
   data-slot="comment-rail"
   aria-label={said.comments}
   data-layout={layout}
-  class="relative flex min-h-0 w-xs max-w-full flex-col head-fade-scope data-[layout=beside]:h-full data-[layout=beside]:pb-space-3 data-[layout=sheet]:w-full data-[layout=sheet]:flex-1"
+  class="relative flex min-h-0 w-xs max-w-full flex-col head-fade-scope data-[layout=beside]:h-full data-[layout=beside]:pb-items data-[layout=sheet]:w-full data-[layout=sheet]:flex-1"
   style:--rail-head="{headHeight}px"
 >
   <!-- The bar and what stands under it (the lists, a composer or note
@@ -611,14 +611,14 @@
     <header
       data-slot="head"
       data-searching={searching || undefined}
-      class="relative grid h-control-lg flex-none grid-cols-1 items-center px-space-2 hit-gap-x-space-1 data-[layout=beside]:mt-space-2 coarse:hit-gap-x-space-4 [&>*]:col-start-1 [&>*]:row-start-1"
+      class="relative grid h-control-lg flex-none grid-cols-1 items-center px-items hit-gap-x-inside data-[layout=beside]:mt-items coarse:hit-gap-x-groups [&>*]:col-start-1 [&>*]:row-start-1"
       data-layout={layout}
     >
       {#if searching}
         <!-- The field opens from where Search stood, at the bar's trailing
              end, across the bar, the bar wiped away by the same edge (`wipe`). -->
         <div
-          class="flex min-w-0 flex-1 items-center gap-space-1 coarse:gap-space-4"
+          class="flex min-w-0 flex-1 items-center gap-inside coarse:gap-groups"
           data-slot="search-row"
           in:fieldIn
           out:fieldOut
@@ -674,7 +674,7 @@
         </div>
       {:else}
         <div
-          class="flex min-w-0 flex-1 items-center gap-space-1 coarse:gap-space-4"
+          class="flex min-w-0 flex-1 items-center gap-inside coarse:gap-groups"
           data-slot="bar-row"
           in:barIn
           out:barOut
@@ -687,7 +687,7 @@
              368 on a phone), and the title gave way (HIG, Toolbars: "an
              overflow menu" for what doesn't fit). -->
           <div
-            class="flex min-w-0 flex-1 basis-0 items-center gap-space-1 coarse:gap-space-4"
+            class="flex min-w-0 flex-1 basis-0 items-center gap-inside coarse:gap-groups"
             data-slot="lead"
           >
             {#if layout === "sheet"}
@@ -756,7 +756,7 @@
           </div>
 
           <div
-            class="flex min-w-max flex-1 basis-0 items-center justify-end gap-space-1 coarse:gap-space-4"
+            class="flex min-w-max flex-1 basis-0 items-center justify-end gap-inside coarse:gap-groups"
             data-slot="trail"
           >
             {#if !sending}
@@ -839,7 +839,7 @@
          each keeps 44 tall to the midpoint between them (The 44 Touch
          Rule), as the held note's does. -->
       <div
-        class="flex flex-none flex-col px-space-3 pb-space-3 coarse:pt-space-2"
+        class="flex flex-none flex-col px-inset pb-items coarse:pt-items"
         data-slot="page-composer"
         transition:unfold
       >
@@ -851,7 +851,7 @@
          asks under the card's bar: one note to the agent with everything
          held, then Send. ⌘↩ sends from the note. -->
       <div
-        class="flex flex-none flex-col gap-space-2 px-space-3 pb-space-3 coarse:pt-space-2"
+        class="flex flex-none flex-col gap-items px-inset pb-items coarse:pt-items"
         data-slot="held-note"
         transition:unfold
       >
@@ -876,7 +876,7 @@
             {noteRefused}
           </p>
         {/if}
-        <div class="flex justify-end gap-space-2">
+        <div class="flex justify-end gap-items">
           <Button onclick={closeNote} size="sm" variant="ghost"
             >{said.cancelSearch}</Button
           >
@@ -895,10 +895,10 @@
       <RowFault
         data-pin-list-down
         again={onretry}
-        class="shrink-0 px-space-3 py-space-1"
+        class="shrink-0 px-inset py-inside"
         details={down}
-        end="var(--spacing-space-2)"
-        indent="var(--spacing-space-2)"
+        end="var(--spacing-items)"
+        indent="var(--spacing-items)"
         reason={previewWords.notReachingLine}
       />
     {/if}
@@ -915,8 +915,8 @@
     onscroll={(event) => {
       scroll = event.currentTarget.scrollTop;
     }}
-    style:--fault-indent="var(--spacing-space-2)"
-    style:--fault-end="var(--spacing-space-2)"
+    style:--fault-indent="var(--spacing-items)"
+    style:--fault-end="var(--spacing-items)"
   >
     {#if hold === "quiet"}
       <!-- Inside the wait's grace: its plain surface (The Real Wait Rule). -->
@@ -924,7 +924,7 @@
       <RowFault
         data-pin-list-failed
         again={onretry}
-        class="px-space-2 py-space-2"
+        class="px-inset py-items"
         reason={words.commentsNotRead(failed)}
       />
     {:else}
@@ -941,7 +941,7 @@
       >
         <div
           data-slot="pin-list-read"
-          class="px-space-2 py-space-2"
+          class="py-inside"
           {@attach keepScroll}
           {@attach highlight({
             rows: "[data-pin-row]",
@@ -953,12 +953,12 @@
               {#each searchedGroups as group (group.value)}
                 <!-- The list each hit is in, named over its hits. -->
                 <h3
-                  class="m-0 px-space-2 pt-space-2 pb-space-1 text-tx-2 type-meta first:pt-0"
+                  class="m-0 px-inset pt-items pb-inside text-tx-2 type-meta first:pt-0"
                   data-slot="hits-in"
                 >
                   {group.name} <span class="num">{group.pins.length}</span>
                 </h3>
-                <ol class="m-0 flex list-none flex-col gap-space-1 p-0">
+                <ol class="m-0 flex list-none flex-col gap-0 p-0">
                   {#each group.pins as pin (pin.id)}
                     {@render boundedRow(pin)}
                   {/each}
@@ -967,7 +967,7 @@
             {:else}
               <p
                 data-slot="pin-list-empty"
-                class="m-0 px-space-2 py-space-3 text-tx type-label"
+                class="m-0 px-inset py-items text-tx type-label"
               >
                 {said.noMatch(asked.trim())}
               </p>
@@ -986,7 +986,7 @@
                   out:listSwap.leaveView
                 >
                   {#if shown.length > 0}
-                    <ol class="m-0 flex list-none flex-col gap-space-1 p-0">
+                    <ol class="m-0 flex list-none flex-col gap-0 p-0">
                       {#each shown as pin (pin.id)}
                         {@render boundedRow(pin)}
                       {/each}
@@ -994,7 +994,7 @@
                   {:else}
                     <p
                       data-slot="pin-list-empty"
-                      class="m-0 px-space-2 py-space-3 text-tx type-label"
+                      class="m-0 px-inset py-items text-tx type-label"
                     >
                       {filter === "open" ? said.noneOpen : said.noneResolved}
                     </p>

@@ -22,7 +22,7 @@
   aria-busy="true"
   class={elevatedVariants({
     look: "note",
-    class: "mark-line inline-flex items-center gap-space-2 type-label text-tx",
+    class: "mark-line inline-flex items-center mark-inside type-label text-tx",
   })}
   role="status"
   in:rise={"--duration-slow"}

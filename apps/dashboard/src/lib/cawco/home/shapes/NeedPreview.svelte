@@ -115,7 +115,7 @@
      no card drawn inside it (his pin 19 on Home). -->
 <Dialog.Root bind:open={opened}>
   <Dialog.Content width="document">
-    <div class="flex min-w-0 flex-col gap-space-4">
+    <div class="flex min-w-0 flex-col gap-groups">
       <Dialog.Header icon={IconEye}>
         <Dialog.Title>{need.want}</Dialog.Title>
       </Dialog.Header>

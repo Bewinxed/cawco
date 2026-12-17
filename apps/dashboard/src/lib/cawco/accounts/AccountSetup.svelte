@@ -755,19 +755,19 @@
 
   <div data-slot="host" class="@container/setup min-w-0">
     <div
-      class="grid grid-cols-(--setup-cols) items-box-start gap-space-6 @max-phone/setup:grid-cols-(--setup-cols-narrow) @max-phone/setup:gap-space-4"
+      class="grid grid-cols-(--setup-cols) items-box-start gap-groups @max-phone/setup:grid-cols-(--setup-cols-narrow)"
       style:--setup-cols="calc(var(--spacing) * 46) minmax(0, 1fr)"
       style:--setup-cols-narrow="minmax(0, 1fr)"
     >
       <ol
         aria-label={words.stepsLabel}
-        class="sticky top-0 m-0 flex list-none flex-col gap-space-1 p-0 @max-phone/setup:static @max-phone/setup:flex-row @max-phone/setup:flex-wrap @max-phone/setup:gap-space-1"
+        class="sticky top-0 m-0 flex list-none flex-col gap-inside p-0 @max-phone/setup:static @max-phone/setup:flex-row @max-phone/setup:flex-wrap"
       >
         {#each STEPS as id, place (id)}
           <li
             data-account-setup-done={place < step || undefined}
             aria-current={place === step ? "step" : undefined}
-            class="group mark-line flex min-h-control-md items-center gap-space-3 rounded-sm px-space-3 type-label text-tx-2 transition-[background-color,color] duration-(--duration-base) ease-out @max-phone/setup:px-space-2 data-account-setup-done:text-tx data-cur:bg-ui data-cur:not-data-account-setup-done:text-accent"
+            class="group mark-line flex min-h-control-md items-center gap-items rounded-sm px-inset type-label text-tx-2 transition-[background-color,color] duration-(--duration-base) ease-out @max-phone/setup:px-items data-account-setup-done:text-tx data-cur:bg-ui data-cur:not-data-account-setup-done:text-accent"
             data-cur={place === step || undefined}
           >
             <LiveDot
@@ -792,13 +792,13 @@
              rings of the controls at its edges stay whole. -->
         <div
           data-slot="step-box"
-          class="relative -m-space-1 overflow-hidden"
+          class="relative -m-inside overflow-hidden"
           {@attach morph()}
         >
           {#key step}
             <div
               data-picker={at === "provider" || undefined}
-              class="p-space-1"
+              class="p-inside"
               in:stepIn
               out:stepOut
             >
@@ -818,7 +818,7 @@
                 })}
               {:else if at === "atLimit" && pair}
                 <section class="flex min-w-0 flex-col">
-                  <h2 class="type-title mb-space-4 text-balance text-tx">
+                  <h2 class="type-title mb-groups text-balance text-tx">
                     {words.steps.atLimit}
                   </h2>
                   <AtLimitBlock
@@ -831,7 +831,7 @@
               {:else if at === "done" && pair}
                 {@const line = routingLine(pair, { yours, delegates })}
                 <section class="flex min-w-0 flex-col">
-                  <h2 class="type-title mb-space-4 text-balance text-tx">
+                  <h2 class="type-title mb-groups text-balance text-tx">
                     {words.setUp(nameOf(pair[0]), nameOf(pair[1]))}
                   </h2>
                   <p data-slot="lead" class="text-pretty text-tx-2">
@@ -847,7 +847,7 @@
         {#if refused}
           <p
             data-slot="refused"
-            class="type-meta mt-space-3 text-danger"
+            class="type-meta mt-items text-danger"
             role="alert"
             in:appear
           >
@@ -858,7 +858,7 @@
              (StickyFoot), so Back and Continue stand in view however long
              the step runs, the step passing under the house fade. -->
         <StickyFoot data-slot="foot" onPadding>
-          <div class="flex justify-end gap-space-3">
+          <div class="flex justify-end gap-items">
             <Button
               disabled={step === 0 || busy || (step === 1 && signedIn > 0)}
               label={words.back}
@@ -887,7 +887,7 @@
         data-search
         aria-label={words.search}
         autocomplete="off"
-        class="mb-space-4"
+        class="mb-groups"
         placeholder={words.search}
         spellcheck="false"
         type="search"
@@ -897,14 +897,14 @@
     {#each pickGroups as group (group.label)}
       <h3
         data-slot="ghead"
-        class="type-label px-space-3 pt-space-4 pb-space-1 text-tx-2 first-of-type:pt-0"
+        class="type-label px-inset pt-inset pb-inside text-tx-2 first-of-type:pt-0"
         id="pick-{group.id}"
       >
         {group.label}
       </h3>
       {@render choiceRows(group.rows, group.id)}
     {:else}
-      <p class="type-meta px-space-4 py-space-3 text-tx-2">
+      <p class="type-meta px-inset py-items text-tx-2">
         {words.noMatch(query.trim())}
       </p>
     {/each}
@@ -928,7 +928,7 @@
             data-choice
             {...props}
             aria-disabled={free ? undefined : "true"}
-            class="press-tint select-none mark-line grid min-h-control-lg w-full grid-cols-(--choice-cols) items-center gap-space-3 pr-space-4 pl-space-3 text-start text-inherit aria-disabled:opacity-50 focus-inset"
+            class="press-tint select-none mark-line grid min-h-control-lg w-full grid-cols-(--choice-cols) items-center gap-items pr-inset pl-inset text-start text-inherit aria-disabled:opacity-50 focus-inset"
             onclick={(event) => {
               if (free) {
                 choose(
@@ -982,7 +982,7 @@
   <section class="flex min-w-0 flex-col">
     {#if choice}
       <h2
-        class="mark-line type-title mb-space-4 flex items-center gap-space-3 text-balance text-tx"
+        class="mark-line type-title mb-groups flex items-center gap-items text-balance text-tx"
       >
         <IconTile
           data-box
@@ -995,7 +995,7 @@
       </h2>
     {/if}
     {#if joined || (signedIn > 0 && choice?.signin !== "device-code")}
-      <div class="mb-space-4" in:unfold out:unfold>
+      <div class="mb-groups" in:unfold out:unfold>
         <Alert.Root data-slot="signed-as" role="status" variant="success">
           <Alert.Description>
             {#if joined}
@@ -1056,7 +1056,7 @@
           {@const rows = rowsOn(machine)}
           {#if choice?.signin === "device-code" && rows.others.length > 0}
             <li
-              class="group grid grid-areas-(--mrow-areas) grid-cols-(--mrow-cols) items-center gap-x-space-3 gap-y-space-1 border-t border-t-ui py-space-3 @max-phone/setup:grid-areas-(--mrow-areas-stack) @max-phone/setup:grid-cols-(--mrow-cols-two) data-device:items-box-start"
+              class="group grid grid-areas-(--mrow-areas) grid-cols-(--mrow-cols) items-center gap-x-items gap-y-inside border-t border-t-ui py-items @max-phone/setup:grid-areas-(--mrow-areas-stack) @max-phone/setup:grid-cols-(--mrow-cols-two) data-device:items-box-start"
               data-device
             >
               <span
@@ -1071,7 +1071,7 @@
               >
               <div
                 data-slot="controls"
-                class="col-(--area) row-(--area) flex min-w-0 flex-wrap items-center gap-x-space-3 gap-y-space-2 @max-phone/setup:pt-space-2"
+                class="col-(--area) row-(--area) flex min-w-0 flex-wrap items-center gap-x-items gap-y-items @max-phone/setup:pt-items"
                 style:--area="controls"
               >
                 <DevicePanel
@@ -1085,7 +1085,7 @@
                 />
               </div>
               <span
-                class="mark-line col-(--area) row-(--area) flex items-center gap-space-2 justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-warn:text-caution"
+                class="mark-line col-(--area) row-(--area) flex items-center gap-items justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-warn:text-caution"
                 data-warn={state === "mismatch" || undefined}
                 style:--area="st"
               >
@@ -1101,7 +1101,7 @@
             {@const codex = codexOn(machine.machineId)}
             <!-- Codex's own sign-in, under the machine's first, named once. -->
             <li
-              class="group grid grid-areas-(--mrow-areas) grid-cols-(--mrow-cols) items-center gap-x-space-3 gap-y-space-1 py-space-3 not-data-again:border-t not-data-again:border-t-ui @max-phone/setup:grid-areas-(--mrow-areas-stack) @max-phone/setup:grid-cols-(--mrow-cols-two) data-device:items-box-start"
+              class="group grid grid-areas-(--mrow-areas) grid-cols-(--mrow-cols) items-center gap-x-items gap-y-inside py-items not-data-again:border-t not-data-again:border-t-ui @max-phone/setup:grid-areas-(--mrow-areas-stack) @max-phone/setup:grid-cols-(--mrow-cols-two) data-device:items-box-start"
               data-again={rows.others.length > 0 || undefined}
               data-device
             >
@@ -1117,7 +1117,7 @@
               >
               <div
                 data-slot="controls"
-                class="col-(--area) row-(--area) flex min-w-0 flex-wrap items-center gap-x-space-3 gap-y-space-2 @max-phone/setup:pt-space-2"
+                class="col-(--area) row-(--area) flex min-w-0 flex-wrap items-center gap-x-items gap-y-items @max-phone/setup:pt-items"
                 style:--area="controls"
               >
                 <DevicePanel
@@ -1133,7 +1133,7 @@
                 />
               </div>
               <span
-                class="mark-line col-(--area) row-(--area) flex items-center gap-space-2 justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-warn:text-caution"
+                class="mark-line col-(--area) row-(--area) flex items-center gap-items justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-warn:text-caution"
                 data-warn={codex?.phase === "mismatch" || undefined}
                 style:--area="st"
               >
@@ -1152,7 +1152,7 @@
               paste !== undefined &&
               (paste.phase !== "idle" || paste.url !== null)}
             <li
-              class="group grid grid-areas-(--mrow-areas) grid-cols-(--mrow-cols) items-center gap-x-space-3 gap-y-space-1 border-t border-t-ui py-space-3 @max-phone/setup:grid-areas-(--mrow-areas-stack) @max-phone/setup:grid-cols-(--mrow-cols-two) data-paste:grid-areas-(--mrow-areas-stack) data-paste:grid-cols-(--mrow-cols-two)"
+              class="group grid grid-areas-(--mrow-areas) grid-cols-(--mrow-cols) items-center gap-x-items gap-y-inside border-t border-t-ui py-items @max-phone/setup:grid-areas-(--mrow-areas-stack) @max-phone/setup:grid-cols-(--mrow-cols-two) data-paste:grid-areas-(--mrow-areas-stack) data-paste:grid-cols-(--mrow-cols-two)"
               data-paste
             >
               <b
@@ -1160,7 +1160,7 @@
                 style:--area="name">{name}</b
               >
               <span
-                class="mark-line col-(--area) row-(--area) flex items-center gap-space-2 justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-ok:not-data-warn:text-success data-warn:text-caution"
+                class="mark-line col-(--area) row-(--area) flex items-center gap-items justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-ok:not-data-warn:text-success data-warn:text-caution"
                 data-ok={done || undefined}
                 data-warn={state === "mismatch" || undefined}
                 style:--area="st"
@@ -1187,7 +1187,7 @@
                      Code, in its place (HarnessBlock). -->
                 <div
                   data-slot="controls"
-                  class="col-(--area) row-(--area) min-w-0 group-data-paste:pt-space-2 @max-phone/setup:pt-space-2"
+                  class="col-(--area) row-(--area) min-w-0 group-data-paste:pt-items @max-phone/setup:pt-items"
                   in:unfold
                   style:--area="controls"
                 >
@@ -1200,7 +1200,7 @@
               {:else if paste && asked && !done}
                 <div
                   data-slot="controls"
-                  class="col-(--area) row-(--area) flex min-w-0 flex-wrap items-center gap-x-space-3 gap-y-space-2 group-data-paste:pt-space-2 @max-phone/setup:pt-space-2"
+                  class="col-(--area) row-(--area) flex min-w-0 flex-wrap items-center gap-x-items gap-y-items group-data-paste:pt-items @max-phone/setup:pt-items"
                   in:unfold
                   style:--area="controls"
                   style:--code-flex="1 1 calc(var(--spacing) * 35)"
@@ -1281,7 +1281,7 @@
             </li>
           {/if}
         {:else}
-          <li class="type-meta border-t border-t-ui px-0 py-space-3 text-tx-2">
+          <li class="type-meta border-t border-t-ui px-0 py-items text-tx-2">
             {words.none(harnessWords(choice?.provider ?? CLAUDE_PROVIDER))}
           </li>
         {/each}
@@ -1292,19 +1292,19 @@
 
 {#snippet nameIt()}
   <section class="flex min-w-0 flex-col">
-    <h2 class="type-title mb-space-4 text-balance text-tx">
+    <h2 class="type-title mb-groups text-balance text-tx">
       {words.steps.nameIt}
     </h2>
-    <div class="mb-space-4 flex min-w-0 flex-col items-start gap-space-2">
+    <div class="mb-groups flex min-w-0 flex-col items-start gap-items">
       <span data-slot="account-setup-label" class="type-label text-tx"
         >{words.howItShows}</span
       >
-      <div class="flex max-w-90 min-w-0 items-center gap-space-3">
+      <div class="flex max-w-90 min-w-0 items-center gap-items">
         <AccountTile {hue} provider={choice?.provider ?? ""} />
         <AccountName account={shown} />
       </div>
     </div>
-    <div class="mb-space-4 flex min-w-0 flex-col items-start gap-space-2">
+    <div class="mb-groups flex min-w-0 flex-col items-start gap-inside">
       <label
         data-slot="account-setup-label"
         class="type-label text-tx"
@@ -1321,7 +1321,7 @@
         bind:value={nickname}
       />
     </div>
-    <div class="mb-space-4 flex min-w-0 flex-col items-start gap-space-2">
+    <div class="mb-groups flex min-w-0 flex-col items-start gap-items">
       <span data-slot="account-setup-label" class="type-label text-tx"
         >{accountsWords.colour}</span
       >
@@ -1336,7 +1336,7 @@
   onchoice: (choice: StrategyChoice) => void
 )}
   <section class="flex min-w-0 flex-col">
-    <h2 class="type-title mb-space-4 text-balance text-tx">
+    <h2 class="type-title mb-groups text-balance text-tx">
       {heading}
     </h2>
     {#if pair}

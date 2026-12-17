@@ -29,7 +29,7 @@
     press: true,
     look: "note",
     class:
-      "py-0 select-none mark-line pressable inline-flex items-center gap-space-2 h-control-sm type-label text-tx",
+      "py-0 select-none mark-line pressable inline-flex items-center mark-inside h-control-sm type-label text-tx",
   })}
   onclick={onjump}
   type="button"

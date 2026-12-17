@@ -50,9 +50,7 @@
 
 {#snippet conversation()}
   <div class="h-full min-h-0 w-full overflow-y-auto ground-here">
-    <div
-      class="mx-auto flex max-w-composer-w flex-col gap-space-4 px-space-4 py-space-6"
-    >
+    <div class="mx-auto flex max-w-composer-w flex-col gap-groups p-inset">
       {#each PARAGRAPHS as words, at (at)}
         <p class="text-tx type-body">{words}</p>
       {/each}
@@ -62,7 +60,7 @@
 
 {#snippet card()}
   <Elevated look="float">
-    <div class="flex h-full flex-col gap-space-3 p-space-4">
+    <div class="flex h-full flex-col gap-items p-inset">
       <h2 class="type-title text-tx">Plan</h2>
       <p class="text-tx-2 type-body">
         Fill the empty owner column from each session's project, then run the
@@ -78,7 +76,7 @@
   style:--frame-h="{height}px"
   style:--frame-w="{width}px"
 >
-  <div class="flex flex-none gap-space-2 p-space-2">
+  <div class="flex flex-none gap-items p-items">
     <Button
       onclick={() => {
         open = true;

@@ -170,16 +170,16 @@
   data-slot="suggest"
   data-filled={shown.length > 0 || slow || undefined}
   style:--suggest-lift={"linear-gradient(to top, var(--ground) 55%, var(--ground-clear))"}
-  class="absolute inset-x-0 bottom-suggest-bottom flex flex-col justify-end h-14 pt-space-4 pointer-events-none data-filled:bg-(image:--suggest-lift)"
+  class="absolute inset-x-0 bottom-full mb-items flex flex-col justify-end h-14 pt-groups pointer-events-none data-filled:bg-(image:--suggest-lift)"
 >
   <!-- Drawn only with something in it: chips, or the shimmer of an answer
        on its way; laid out whether it is drawn or not. -->
   {#if shown.length > 0 || slow}
     <fieldset
       data-slot="track"
-      style:--hit-gap-x="var(--spacing-space-2)"
-      style:--hit-gap-y="var(--spacing-space-2)"
-      class="relative min-w-0 m-0 flex flex-nowrap items-center gap-space-2 p-space-1 overflow-x-auto overscroll-x-contain no-scrollbar"
+      style:--hit-gap-x="var(--spacing-items)"
+      style:--hit-gap-y="var(--spacing-items)"
+      class="relative min-w-0 m-0 flex flex-nowrap items-center gap-items p-inside overflow-x-auto overscroll-x-contain no-scrollbar"
       out:fade={{ duration: dur("--duration-fast"), easing: easeOut }}
     >
       <legend class="sr-only flex-none pointer-events-auto"

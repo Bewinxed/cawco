@@ -64,7 +64,7 @@
       <Badge
         as="h3"
         data-slot="release-notes-label"
-        class={[i > 0 && "mt-space-3", "mb-space-2 justify-self-box-start"]}
+        class={[i > 0 && "mt-items", "mb-items justify-self-box-start"]}
         variant={known?.variant ?? "default"}
       >
         {#if known}

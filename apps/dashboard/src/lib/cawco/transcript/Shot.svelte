@@ -374,9 +374,7 @@
     </button>
   {/if}
   {#if caption || path}
-    <figcaption
-      class="flex flex-col gap-space-1 mt-space-2 type-meta text-tx-2"
-    >
+    <figcaption class="flex flex-col gap-inside mt-items type-meta text-tx-2">
       {#if caption}
         <span>{caption}</span>
       {/if}

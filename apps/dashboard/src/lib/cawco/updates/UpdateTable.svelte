@@ -41,7 +41,7 @@
     {/snippet}
     {#snippet cells(machine: Row)}
       <Table.Cell variant="ledger-stacks">
-        <span class="mark-line inline-flex items-center gap-space-1 text-tx">
+        <span class="mark-line inline-flex items-center mark-inside text-tx">
           {#if isCurrent(machine)}
             <IconCheck class="size-icon-16 shrink-0 text-success" />
           {/if}

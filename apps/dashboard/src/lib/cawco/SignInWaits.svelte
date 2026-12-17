@@ -17,13 +17,13 @@
 {#each names as name (name)}
   <RowFault
     data-sign-in-wait={name}
-    end="var(--spacing-space-2)"
+    end="var(--spacing-items)"
     goTo={{
       href: `/config/mcp/${encodeURIComponent(name)}`,
       label: mcpWords.signIn,
       icon: IconKey,
     }}
-    indent="var(--spacing-space-2)"
+    indent="var(--spacing-items)"
     reason={mcpWords.needsSignIn(name)}
   />
 {/each}

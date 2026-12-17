@@ -273,16 +273,16 @@ const FILLS = [0.2, 0.3, 0.15, 0.25];
  * `--c`, set inline on the lane.
  */
 const AT = "absolute left-0 top-0";
-const META = "type-meta leading-space-4 whitespace-nowrap";
+const META = "type-meta leading-icon-16 whitespace-nowrap";
 const STRIP = `${AT} h-2.5 rounded-xs`;
 const PART = {
   root: "absolute inset-0",
   layer: AT,
-  label: `${AT} flex items-center gap-space-2 h-space-4 ${META} font-medium text-tx`,
-  dot: "flex-none size-space-2 rounded-pill bg-(--c)",
+  label: `${AT} flex items-center gap-items h-4 ${META} font-medium text-tx`,
+  dot: "flex-none size-2 rounded-pill bg-(--c)",
   name: "min-w-0 overflow-hidden text-ellipsis",
   pin: "size-icon-16 text-tx-2",
-  clock: `${AT} px-space-1 rounded-xs ${META} tabular-nums text-right text-tx-2`,
+  clock: `${AT} px-inside rounded-xs ${META} tabular-nums text-right text-tx-2`,
   /**
    * The soonest clock's emphasis (Soonest reset): the selection tint, as a
    * search marks its match, never the lane's hue at a wash, which read as a
@@ -298,10 +298,9 @@ const PART = {
   chip: `${AT} size-2.5 rounded-xs bg-(--c) ring-2 ring-ground-here`,
   /** A fork is its parent's chip drawn hollow: the same lane, no extra mark. */
   fork: `${AT} size-2.5 rounded-xs ground-here inset-ring-2 inset-ring-(--c) ring-2 ring-ground-here`,
-  tag: `${AT} px-space-1 rounded-xs bg-ui type-meta font-medium tracking-caps uppercase leading-space-4 tabular-nums text-tx whitespace-nowrap`,
+  tag: `${AT} px-inside rounded-xs bg-ui type-meta font-medium tracking-caps uppercase leading-icon-16 tabular-nums text-tx whitespace-nowrap`,
   /** A caption wraps where the stage is narrow; the stage grows to hold it. */
-  caption:
-    "absolute inset-x-space-3 bottom-space-2 type-meta text-tx text-pretty",
+  caption: "absolute inset-x-inset bottom-items type-meta text-tx text-pretty",
 };
 
 /**

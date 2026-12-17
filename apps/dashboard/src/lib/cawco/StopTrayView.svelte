@@ -725,7 +725,7 @@
       <div
         data-slot="rin"
         class="col-span-full grid min-w-0 grid-cols-subgrid"
-        style:--fault-end="var(--spacing-space-2)"
+        style:--fault-end="var(--spacing-items)"
       >
         <!-- The row's three cells stand on the list's columns (subgrid): its
              mark and title, then its status as wide as the widest status
@@ -739,7 +739,7 @@
           for={picks && choosing ? `${uid}-${row.s.id}` : undefined}
           data-slot="row"
           class={[
-            "group col-span-full grid min-h-row-compact grid-cols-subgrid items-center py-0 pr-space-2 pl-space-2 text-tx",
+            "group col-span-full grid min-h-row-compact grid-cols-subgrid items-center py-0 pr-items pl-items text-tx",
             picks && "rounded-sm",
             picks && choosing && "press-tint",
           ]}
@@ -748,7 +748,7 @@
         >
           <span
             data-slot="lead"
-            class="flex min-w-0 items-center gap-space-2 mark-line"
+            class="flex min-w-0 items-center mark-inside mark-line"
             data-box
           >
             <SessionMark
@@ -774,7 +774,7 @@
                own under the title. -->
           <span
             data-slot="status"
-            class="inline-flex items-center gap-space-1 mark-line type-label whitespace-nowrap text-tx-2 @max-sm/stop-tray:group-data-away:col-span-full @max-sm/stop-tray:group-data-away:row-start-2 @max-sm/stop-tray:group-data-away:ps-stat-away-indent @max-sm/stop-tray:group-data-away:pb-space-1"
+            class="inline-flex items-center gap-inside mark-line type-label whitespace-nowrap text-tx-2 @max-sm/stop-tray:group-data-away:col-span-full @max-sm/stop-tray:group-data-away:row-start-2 @max-sm/stop-tray:group-data-away:ps-stat-away-indent @max-sm/stop-tray:group-data-away:pb-inside"
             data-stop-tray-tone={status.tone}
             data-box
           >
@@ -855,21 +855,20 @@
 
 {#if job.open}
   <!-- Unfolds under what asked for it, in the page's flow. In a card, its
-       words and actions stand one row gap in from the rows' fills, as a
-       menu's do, the fills one gap in from its edge (the card's
-       `c-floating-pad`). -->
+       words and actions stand on the card's inset, the rows' fills an item's
+       room past them. -->
   <section
     aria-labelledby="{uid}-title"
     class={cn(
       "@container/stop-tray min-w-0 ps-ask-indent pe-ask-end",
-      look === "section" ? "py-space-1" : "py-space-2",
+      look === "section" && "py-inside",
       className
     )}
     data-stop-tray={job.projectId}
     data-stop-kind={job.kind}
     data-phase={phase}
-    style:--ask-indent={look === "card" ? "var(--spacing-space-2)" : undefined}
-    style:--ask-end={look === "card" ? "var(--spacing-space-2)" : undefined}
+    style:--ask-indent={look === "card" ? "0px" : undefined}
+    style:--ask-end={look === "card" ? "0px" : undefined}
     in:unfold
     out:unfold
     {...rest}
@@ -884,14 +883,14 @@
       bind:this={tile}
       data-slot="tile"
       class={[
-        "flex flex-col gap-space-3",
+        "flex flex-col gap-items",
         look === "section" && elevatedVariants({ look: "inset" }),
       ]}
       {@attach land(() => share)}
       {@attach morph()}
     >
-      <div data-slot="head" class="flex min-w-0 gap-space-3">
-        <div data-slot="words" class="grid min-w-0 flex-auto gap-space-1">
+      <div data-slot="head" class="flex min-w-0 gap-items">
+        <div data-slot="words" class="grid min-w-0 flex-auto gap-inside">
           <!-- Its words cross-fade where they stand as he is off. -->
           <p
             data-slot="title"
@@ -929,8 +928,8 @@
         <div
           data-slot="list"
           class={[
-            "flex min-w-0 flex-col gap-space-1",
-            look === "card" && "-mx-space-2",
+            "flex min-w-0 flex-col gap-inside",
+            look === "card" && "-mx-items",
           ]}
           {@attach highlight({ rows: "[data-picking]" })}
           in:unfold
@@ -944,7 +943,7 @@
               for="{uid}-all"
               data-slot="all"
               class={[
-                "flex min-h-row-compact items-center gap-space-2 rounded-sm mark-line ps-space-2 pe-space-2",
+                "flex min-h-row-compact items-center gap-items rounded-sm mark-line ps-items pe-items",
                 choosing && "press-tint",
               ]}
               data-picking={choosing || undefined}
@@ -973,7 +972,7 @@
           <ul
             data-slot="sessions"
             aria-label={picks ? cawOffWords.list : "Running sessions"}
-            class="kit-tree grid grid-cols-(--tray-cols) gap-x-space-2"
+            class="kit-tree grid grid-cols-(--tray-cols) gap-x-items"
             data-roots="touch"
             style:--tray-cols={trayCols}
           >
@@ -997,7 +996,7 @@
       <!-- The end refused: the hub's words, beside the confirm that goes on
            from here, from the title's own start. -->
       <RowFault end="0" indent="0" reason={job.refusal} />
-      <div data-slot="actions" class="flex flex-wrap justify-end gap-space-2">
+      <div data-slot="actions" class="flex flex-wrap justify-end gap-items">
         <!-- While the end itself runs nothing can call it back: it fades
              where it stands, holding its place, and Close fades in there. -->
         <span

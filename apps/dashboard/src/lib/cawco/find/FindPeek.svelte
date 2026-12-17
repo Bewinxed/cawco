@@ -66,7 +66,7 @@
 <div
   data-slot="peek"
   {id}
-  class="group/peek grid grid-cols-(--peek-cols) gap-x-space-3 gap-y-space-1 ms-icon-row-text mt-0 mb-space-2 py-space-1 pe-0 ps-space-3 border-s border-s-ui-2 type-meta leading-icon-20 data-phone:type-label data-phone:font-normal data-phone:leading-row-compact"
+  class="group/peek grid grid-cols-(--peek-cols) gap-x-items gap-y-inside ms-icon-row-text mt-0 mb-items py-inside pe-0 ps-inset border-s border-s-ui-2 type-meta leading-icon-20 data-phone:type-label data-phone:font-normal data-phone:leading-row-compact"
   data-phone={phone || undefined}
   style:--peek-cols="max-content minmax(0, 1fr)"
 >
@@ -90,7 +90,7 @@
           shown,
           { before: "report “", after: "”" }
         )}
-      ></span><span data-slot="num" class="ms-space-3 num"
+      ></span><span data-slot="num" class="ms-items num"
         >{age(conversation.lastReport.at, now)}</span
       ></span
     >
@@ -102,7 +102,7 @@
         {@const key = keyOf(i)}
         <button
           id={idOf(key)}
-          class="group/moment relative flex select-none items-center gap-space-2 w-moment-w min-w-0 -mx-space-1 px-space-1 rounded-xs text-start text-tx cursor-default press-tint group-data-phone/peek:min-h-control-lg"
+          class="group/moment relative flex select-none items-center gap-items w-moment-w min-w-0 -mx-inside px-inside rounded-xs text-start text-tx cursor-default press-tint group-data-phone/peek:min-h-control-lg"
           aria-selected={activeKey === key}
           data-active={activeKey === key ? "" : undefined}
           data-find-row
@@ -124,10 +124,10 @@
               before: "“",
               after: "”",
             })}
-            ><span class="me-space-3"
+            ><span class="me-items"
               >{AUTHOR[moment.author]}{#if moment.at !== null}<span
                   data-slot="num"
-                  class="ms-space-3 num">{age(moment.at, now)}</span
+                  class="ms-items num">{age(moment.at, now)}</span
                 >{/if}</span
             ></span
           >
@@ -143,7 +143,7 @@
     <span data-slot="find-peek-label" class="text-tx-2">said</span>
     <span
       data-slot="value"
-      class="mark-line flex min-w-0 items-start gap-space-2 text-tx-2"
+      class="mark-line flex min-w-0 items-start gap-items text-tx-2"
       ><span class="mark-cell"><LiveDot /></span><span class="min-w-0"
         >Asking {momentsState.machine}…</span
       ></span
@@ -152,7 +152,7 @@
     <span data-slot="find-peek-label" class="text-tx-2">said</span>
     <span data-slot="value" class="min-w-0 text-tx-2"
       >{momentsState.machine} didn't answer<Button
-        class="ms-space-3"
+        class="ms-items"
         pad="none"
         size="xs"
         variant="link"
@@ -170,7 +170,7 @@
   {/if}
   {#if !phone}
     <span data-slot="foot" class="col-span-full text-tx-2" aria-hidden="true"
-      >↵ open<span class="ms-space-3">← fold</span></span
+      >↵ open<span class="ms-items">← fold</span></span
     >
   {/if}
 </div>

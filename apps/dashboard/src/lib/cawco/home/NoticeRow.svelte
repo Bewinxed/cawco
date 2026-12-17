@@ -6,7 +6,7 @@
    * (Windows, Slack, Linear, GitHub). Only that cell is the ✕'s: every line
    * under the first, a footer's buttons too, runs to the row's trailing
    * edge, the panel's one trailing edge. The first line keeps the ✕'s room
-   * clear (`--x-room`, which each caller's first line pads by).
+   * clear (`pe-x-room`, which each caller's first line pads by).
    *
    * The ✕ is the one way it leaves: acknowledging is global
    * (`notices.acknowledge`), so there is no swipe and no light dismiss of a
@@ -38,41 +38,31 @@
   } = $props();
 </script>
 
-<!-- `--x-ink`: how far inside its 24px box the ✕'s ink stops, the box's
-     padding round the 16px glyph plus the glyph's own side bearing (Close:
-     its stroke ends at 18.75 of 24). The ✕ hangs past the trailing edge by
-     that much, so its ink ends on the panel's one trailing edge, where a
-     wait's figures and Approve's fill end; its box keeps its size, and its
-     focus ring stands inside it (`focus-inset`), clear of the list's clip, as
-     Peek's does (DESIGN.md, The One Ring Rule). An entry of
-     a group (`nested`): the same columns, less air between entries. -->
+<!-- An entry of
+     a group (`nested`): the same columns, less air between entries. The ✕
+     stands a notch from the row's trailing edge, where a row's fill ends,
+     its ring inside it (`focus-inset`), clear of the list's clip. -->
 <article
   data-slot="notice"
   aria-label={label}
-  class="group relative grid min-h-control-lg grid-cols-(--columns) items-box-start gap-x-space-3 px-space-3 py-space-3 data-nested:min-h-0 data-nested:py-space-1"
+  class="group relative grid min-h-control-lg grid-cols-(--columns) items-box-start gap-x-items px-inset py-items data-nested:min-h-0 data-nested:py-inside"
   data-flip="box"
   data-nested={nested || undefined}
   style:--columns="var(--spacing-row-compact) minmax(0, 1fr)"
-  style:--x-ink={"var(--spacing-notice-row-x-ink)"}
 >
   <span data-slot="lead" class="grid size-row-compact place-items-center"
     >{@render lead()}</span
   >
-  <!-- The first line pads by `--x-room` so its words stop `space-2` short of
-       the ✕'s box. -->
-  <div
-    data-slot="body"
-    class="flex min-w-0 flex-col gap-space-1"
-    style:--x-room={"var(--spacing-notice-row-x-room)"}
-  >
+  <!-- The first line keeps the ✕'s room clear (`pe-x-room`), its words an
+       item's room short of the ✕'s box. -->
+  <div data-slot="body" class="flex min-w-0 flex-col gap-inside">
     {@render children()}
   </div>
-  <!-- The first line's trailing cell: the label line's middle, its ink on
-       the row's trailing edge. An entry's first line is in body type: the ✕
-       centres on that. -->
+  <!-- The first line's trailing cell: as tall as the line, its middle the
+       line's. -->
   <span
     data-slot="end"
-    class="absolute end-end-edge top-notice-end-top flex type-label group-data-nested:top-notice-end-top-nested group-data-nested:type-body"
+    class="absolute end-inside top-items flex group-data-nested:top-inside"
   >
     <Button
       data-slot="x"

@@ -2,7 +2,7 @@
   /**
    * The side panel (SideSurface) beside a conversation, in a frame of its
    * own (its states file's): the page's room on the left, the panel in the
-   * split's room on the right as Split stands it (`p-space-4`), holding a
+   * split's room on the right as Split stands it (`p-inset`), holding a
    * page, so its corner is read against its head's Close glass and the
    * pane beside it.
    */
@@ -20,13 +20,13 @@
 </script>
 
 <div class="flex h-120 w-full text-tx">
-  <div class="flex min-w-0 flex-1 flex-col gap-space-2 px-space-6 pt-space-6">
+  <div class="flex min-w-0 flex-1 flex-col gap-items px-inset pt-inset">
     <p class="m-0 type-body text-tx">
       It's open beside the conversation. Pin anything that reads wrong and I'll
       fix it here.
     </p>
   </div>
-  <div class="flex w-120 max-w-1/2 min-w-0 flex-col p-space-4">
+  <div class="flex w-120 max-w-1/2 min-w-0 flex-col p-inset">
     <SideSurface
       label="Preview"
       of="preview"
@@ -36,7 +36,7 @@
       {title}
     >
       <div
-        class="flex size-full flex-col gap-space-2 ground-here p-space-6 pt-side-room"
+        class="flex size-full flex-col gap-items ground-here p-inset pt-side-room"
       >
         <p class="m-0 type-title text-tx">This week</p>
         <p class="m-0 type-body text-tx-2">

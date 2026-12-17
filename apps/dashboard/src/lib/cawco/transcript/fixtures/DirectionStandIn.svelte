@@ -30,10 +30,10 @@
 
 <DirectionWell {drawing} name={direction.name} {onretry}>
   <div
-    class="flex flex-col gap-space-3 p-space-4"
+    class="flex flex-col gap-items p-inset"
     style:--color-ui={DIRECTION_GREYS[direction.file]}
   >
-    <div class="flex flex-wrap items-center gap-space-1">
+    <div class="flex flex-wrap items-center gap-items">
       <!-- Its menu open: the ghost's look under the pointer. -->
       <Button
         aria-expanded={true}

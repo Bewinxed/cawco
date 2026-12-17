@@ -340,19 +340,19 @@
 <section
   class={elevatedVariants({
     look: "panel",
-    class: "flex flex-col gap-space-4",
+    class: "flex flex-col gap-groups",
   })}
   data-slot="where-it-goes-card"
   aria-labelledby="where-title"
 >
   <header
     data-slot="head"
-    class="flex flex-wrap items-center justify-between gap-space-3"
+    class="flex flex-wrap items-center justify-between gap-items"
   >
     <h2 data-slot="title" class="type-label text-tx-2" id="where-title">
       Where it goes
     </h2>
-    <div class="flex flex-wrap gap-space-2">
+    <div class="flex flex-wrap gap-items">
       <Tabs
         onValueChange={(next) => {
           const picked = HARNESSES.find((one) => one === next);
@@ -417,7 +417,7 @@
             {@const id = entry.group.machineId}
             <div
               data-slot="group"
-              class="relative flex flex-col not-first:pt-space-2"
+              class="relative flex flex-col not-first:pt-items"
               data-flip={plan ? undefined : "box"}
               data-kind={entry.kind}
               data-machine={id}
@@ -426,7 +426,7 @@
                 <!-- Where these ran, said once for the rows under it. -->
                 <h3
                   data-slot="machine"
-                  class="mark-line type-label m-0 flex items-center gap-space-2 py-space-1 text-tx-2"
+                  class="mark-line type-label m-0 flex items-center mark-inside py-inside text-tx-2"
                   data-key="head:{id}"
                   style:animation={headAnim(entry.kind, id)}
                   style:opacity={headUnseen(entry.kind, id) ? "0" : undefined}
@@ -435,7 +435,7 @@
                   <span>{entry.group.name}</span>
                 </h3>
               {/if}
-              <div class="relative flex flex-col gap-space-1">
+              <div class="relative flex flex-col gap-inside">
                 {#if plan?.layered.has(id) && entry.gone.length}
                   <!-- The rows this group had, leaving in the places the new
                    ones take, each new one arriving as its place clears. -->
@@ -460,7 +460,7 @@
            the relay like any other line. -->
           <div
             data-slot="more-slot"
-            class="flex flex-col items-start pt-space-2 kind-gone:pt-0"
+            class="flex flex-col items-start pt-items kind-gone:pt-0"
             data-kind={more ? "stay" : "gone"}
             data-machine="more"
           >
@@ -497,7 +497,7 @@
   <div
     data-layer={layer || undefined}
     aria-hidden="true"
-    class="pointer-events-none flex flex-col gap-space-1 data-layer:absolute data-layer:inset-x-0 data-layer:top-0"
+    class="pointer-events-none flex flex-col gap-inside data-layer:absolute data-layer:inset-x-0 data-layer:top-0"
     data-leaving
     inert
   >

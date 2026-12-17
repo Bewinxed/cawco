@@ -112,7 +112,7 @@
   data-slot="block"
   aria-labelledby={headId}
   class={[
-    "group/block relative flex min-w-0 flex-col gap-space-2 data-dragging:rounded-lg data-dragging:-outline-offset-1 data-dragging:outline-1 data-dragging:outline-ui-2 data-dragging:outline-dashed",
+    "group/block relative flex min-w-0 flex-col gap-items data-dragging:rounded-lg data-dragging:-outline-offset-1 data-dragging:outline-1 data-dragging:outline-ui-2 data-dragging:outline-dashed",
     drag.dragging === id && wellVariants({ flush: true }),
   ]}
   data-block={id}
@@ -121,8 +121,8 @@
   data-flip
   data-span={span}
   style:grid-column="span {span}"
-  style:--fill-h-coarse={"calc(var(--block-fill) - var(--spacing-control-lg) - var(--spacing-space-2))"}
-  style:--fill-h-fine={"calc(var(--block-fill) - var(--spacing-control-sm) - var(--spacing-space-2))"}
+  style:--fill-h-coarse={"calc(var(--block-fill) - var(--spacing-control-lg) - var(--spacing) * 2)"}
+  style:--fill-h-fine={"calc(var(--block-fill) - var(--spacing-control-sm) - var(--spacing) * 2)"}
   {@attach dropOnBlock(drag, () => ({ block: id, columns, page }))}
   {@attach resizing &&
     morph({ width: true, on: ["data-wide", "data-narrow", "data-span"] })}
@@ -131,7 +131,7 @@
        twice (its head and body hidden). -->
   <header
     data-slot="block-head"
-    class="mark-line press-tint flex min-h-control-sm min-w-0 cursor-grab items-center gap-space-2 rounded-sm px-space-1 select-none touch-callout-none group-data-dragging/block:invisible coarse:min-h-control-lg data-block-preview:px-space-3"
+    class="mark-line press-tint flex min-h-control-sm min-w-0 cursor-grab items-center gap-items rounded-sm px-inside select-none touch-callout-none group-data-dragging/block:invisible coarse:min-h-control-lg data-block-preview:px-inset"
     {@attach dragHead(drag, () => ({ block: id, page }))}
   >
     <span
@@ -150,13 +150,13 @@
     {#if meta}
       <span
         data-slot="meta"
-        class="inline-flex flex-none items-center gap-space-1"
+        class="inline-flex flex-none items-center gap-inside"
         data-box>{@render meta()}</span
       >
     {/if}
     <span
       data-slot="tools"
-      class="ms-auto flex flex-none cursor-default items-center gap-space-2"
+      class="ms-auto flex flex-none cursor-default items-center gap-items"
       data-block-tools
       data-box
     >
@@ -190,7 +190,7 @@
             >
           </DropdownMenu.RadioGroup>
           {#if columns === 1}
-            <p class="m-0 px-space-3 pb-space-1 type-meta text-tx-2">
+            <p class="m-0 px-inset pb-inside type-meta text-tx-2">
               {words.widerScreens}
             </p>
           {/if}

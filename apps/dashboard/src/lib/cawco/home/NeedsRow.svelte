@@ -71,7 +71,7 @@
      .mark-text, centred on the lead mark (the rows under it hold other things) -->
 <div
   data-slot="row"
-  class="group/row relative grid min-h-control-lg row-inset grid-cols-(--row-cols) items-baseline gap-x-items sc-concentric-sm py-space-2 data-stale:opacity-55"
+  class="group/row relative grid min-h-control-lg row-inset grid-cols-(--row-cols) items-baseline gap-x-items sc-concentric-sm py-items data-stale:opacity-55"
   data-flip
   data-artifact={artifact}
   data-kind={kind}
@@ -79,8 +79,6 @@
   data-peek={peek || undefined}
   data-share={share}
   data-stale={held || undefined}
-  style:--peek-glyph="var(--spacing-icon-16)"
-  style:--peek-ink={"var(--spacing-needs-row-peek-ink)"}
   style:--row-cols="auto minmax(0, 1fr) auto"
 >
   <!-- The whole row opens it; the panel closes. A choice opens nothing:
@@ -119,7 +117,7 @@
   <!-- The first row's words stand on the lead's middle (.mark-text,
        app.css). Peek, the title line's trailing cell, as a notice's ✕ is
        (NoticeRow): the wait and, with no wait, the title keep its room clear
-       (`--peek-room`), `space-2` short of its box. -->
+       (`peek-room`), an item's room short of its box. -->
   <span
     data-slot="name"
     class={[

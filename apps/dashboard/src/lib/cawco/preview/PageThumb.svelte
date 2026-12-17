@@ -28,7 +28,7 @@
     class={wellVariants({
       flush: true,
       class:
-        "h-16 w-22.5 shrink-0 data-single:data-[scheme=dark]:p-space-1 [&_[data-slot=shot-box]]:min-h-0 [&_img]:object-top data-single:data-[scheme=dark]:[&_img]:rounded-xs",
+        "h-16 w-22.5 shrink-0 data-single:data-[scheme=dark]:p-inside [&_[data-slot=shot-box]]:min-h-0 [&_img]:object-top data-single:data-[scheme=dark]:[&_img]:rounded-xs",
     })}
     data-slot="page-thumb"
     data-scheme={scheme}

@@ -39,12 +39,12 @@
 
 <div
   bind:this={shell}
-  class="@container/shell contain-layout min-h-(--frame-h) w-(--frame-w) pbe-space-8"
+  class="@container/shell contain-layout min-h-(--frame-h) w-(--frame-w) pbe-sections"
   style:--frame-h="{height}px"
   style:--frame-w="{width}px"
 >
   <div
-    class="flex h-top-bar items-center justify-end pe-space-4 pt-top-bar-drop max-desk:pe-space-3 max-desk:pt-space-2"
+    class="flex h-top-bar items-center justify-end pe-inset pt-top-bar-drop max-desk:pt-items"
     style:--bar-room="var(--spacing-bare-bar-room)"
   >
     <NeedsCaw {open} toggle={() => oncaw?.()} />

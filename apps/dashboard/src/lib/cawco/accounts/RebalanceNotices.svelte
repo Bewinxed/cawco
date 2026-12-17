@@ -57,7 +57,7 @@
   </NoticeRow>
   <ul
     data-slot="entries"
-    class="m-0 flex list-none flex-col px-0 pt-0 pb-space-2"
+    class="m-0 flex list-none flex-col px-0 pt-0 pb-items"
   >
     {#each notices as notice (notice.id)}
       {@const words = rebalanceWords(notice)}

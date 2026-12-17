@@ -180,10 +180,10 @@
       return;
     }
     const box = chip.getBoundingClientRect();
-    const inset = px("--spacing-space-2");
-    const gap = px("--spacing-space-1");
+    const inset = px("--spacing-items");
+    const gap = px("--spacing-inside");
     const span = innerWidth - 2 * inset;
-    const widest = Math.min(110 * px("--spacing-space-1"), span);
+    const widest = Math.min(110 * px("--spacing"), span);
     const x = Math.round(
       Math.max(inset, Math.min(box.left, innerWidth - widest - inset))
     );
@@ -419,11 +419,11 @@
 {#snippet thread(shown: Pin, sheet = false)}
   <!-- What the thread is on, and the way to it there. -->
   <div
-    class="flex min-w-0 flex-wrap items-center gap-x-space-2 gap-y-space-1 px-space-3 type-meta text-tx-2"
+    class="flex min-w-0 flex-wrap items-center gap-x-items gap-y-inside px-inset type-meta text-tx-2"
     data-doc={sync.state}
     data-slot="thread-where"
   >
-    <span class="mark-line flex min-w-0 flex-1 items-center gap-space-1">
+    <span class="mark-line flex min-w-0 flex-1 items-center mark-inside">
       <Glyph aria-hidden="true" class="size-icon-16 flex-none" data-box />
       <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
         >{page?.title ?? ""}</span
@@ -544,9 +544,9 @@
   >
     {#snippet children()}
       <div
-        class="flex min-h-0 min-w-0 w-(--thread-w) max-h-(--thread-h) flex-col gap-space-2"
+        class="flex min-h-0 min-w-0 w-(--thread-w) max-h-(--thread-h) flex-col gap-items"
         data-slot="thread-panel"
-        style:--thread-h={"calc(var(--room) - 2 * var(--spacing-space-3) - 2 * var(--border-w))"}
+        style:--thread-h={"calc(var(--room) - 2 * var(--inset) - 2 * var(--border-w))"}
         style:--thread-w="calc(min(calc(var(--spacing) * 110), {place.span}px) -
         2 * var(--border-w))"
       >

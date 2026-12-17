@@ -77,7 +77,7 @@
   name={direction.name}
 >
   {#if mount}
-    <div class="min-w-0 p-space-4">
+    <div class="min-w-0 p-inset">
       <mount.component {...mount.args} />
     </div>
   {/if}

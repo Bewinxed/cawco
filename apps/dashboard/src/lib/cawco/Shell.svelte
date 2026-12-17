@@ -128,7 +128,7 @@
     65 *
     Number.parseFloat(
       getComputedStyle(document.documentElement).getPropertyValue(
-        "--spacing-space-1"
+        "--spacing-inside"
       )
     );
 
@@ -1135,8 +1135,8 @@
   /* ── The bar's slot ──────────────────────────────────────────────────
      The hosted tabs, a page's strip, the crumb and Configure's back link
      take turns in one slot. The one leaving is lifted out of the row where
-     it stands and fades over --duration-fast; the one arriving rises --spacing-space-2 as
-     it fades in over the same length, and a hosted strip comes down --spacing-space-2
+     it stands and fades over --duration-fast; the one arriving rises 8px as
+     it fades in over the same length, and a hosted strip comes down 8px
      from the bar's edge instead. With less motion, only the fades run.
      The session's strip is the session surface's, so like the surface it
      is kept once it has been drawn: under another spoke it is lifted out
@@ -1148,7 +1148,7 @@
     easing: easeOut,
     css: (t: number, u: number) =>
       motionOk.current
-        ? `opacity: ${t}; transform: translateY(calc(var(--spacing-space-2) * ${u}))`
+        ? `opacity: ${t}; transform: translateY(calc(var(--spacing-rise) * ${u}))`
         : `opacity: ${t}`,
   });
 
@@ -1307,8 +1307,7 @@
                 ? [
                     {
                       opacity: 0,
-                      transform:
-                        "translateY(calc(-1 * var(--spacing-space-2)))",
+                      transform: "translateY(calc(-1 * var(--spacing-rise)))",
                     },
                     { opacity: 1, transform: "none" },
                   ]
@@ -1533,7 +1532,7 @@
   class={buttonVariants({
     variant: "neutral",
     class:
-      "sr-only z-(--layer-skip) focus:not-sr-only focus:absolute focus:start-space-4 focus:top-space-4",
+      "sr-only z-(--layer-skip) focus:not-sr-only focus:absolute focus:start-inset focus:top-inset",
   })}
   href="#main-content">Skip to content</a
 >
@@ -1548,7 +1547,7 @@
      pinned where its border box stands (crossOut), and a margin would carry
      it along. A long name (a session's, a project's) ends in an ellipsis and
      keeps clear of the cluster beside it: the bar's own gap plus
-     --spacing-space-3 of margin, outside the box its text is clipped to,
+     12px of margin, outside the box its text is clipped to,
      past the 16px a name needs from a control. `side` stands it on one side
      of a line only, while the server's paint stands for both. -->
 {#snippet crumbName(side?: string)}
@@ -1560,7 +1559,7 @@
     data-led={railed !== false || undefined}
     data-over-rail={(railed !== false && !railHidden) || undefined}
     class={[
-      "min-w-0 truncate ps-space-6 data-led:ps-space-1 desk:data-over-rail:ps-crumb-in me-space-3 max-desk:ps-0 coarse:portrait:ps-0",
+      "min-w-0 truncate ps-inset data-led:ps-inside desk:data-over-rail:ps-crumb-in me-items max-desk:ps-0 coarse:portrait:ps-0",
       side,
     ]}
     in:riseIn
@@ -1649,7 +1648,7 @@
       data-under-drawer={underSides?.drawer || undefined}
       data-under-upright={underSides?.upright || undefined}
       class={[
-        "group/top peer/top @container/top relative h-top-bar shrink-0 flex data-peek-beside:me-peek-sheet-w data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-top-end desk:not-coarse:data-hosting:pe-shelf-end desk:not-portrait:data-hosting:pe-shelf-end coarse:portrait:desk:ps-space-6 max-desk:ps-top-inset-start max-desk:pe-top-inset-end max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline",
+        "group/top peer/top @container/top relative h-top-bar shrink-0 flex data-peek-beside:me-peek-sheet-w data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-items py-0 ps-0 pe-top-inset-end desk:not-coarse:data-hosting:pe-shelf-end desk:not-portrait:data-hosting:pe-shelf-end coarse:portrait:desk:ps-inset max-desk:ps-top-inset-start max-desk:pe-top-inset-end max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline",
         hosting && stepVariants({ step: "down" }),
       ]}
       {@attach reflow()}
@@ -1660,7 +1659,7 @@
            centre on the tabs' centre line (the row's floor, a step down),
            its 44px touch area starting at the screen's edge. -->
       <div
-        class="flex h-top-bar flex-none items-center ps-space-2 pt-space-2 desk:hidden max-desk:group-data-floating/top:pointer-events-auto group-data-under/top:pointer-events-auto"
+        class="flex h-top-bar flex-none items-center ps-items pt-items desk:hidden max-desk:group-data-floating/top:pointer-events-auto group-data-under/top:pointer-events-auto"
       >
         <BarItem
           data-slot="burger"
@@ -1683,7 +1682,7 @@
         <div
           data-slot="rail-show"
           aria-hidden="true"
-          class="box-content flex-none size-glass-item ps-space-2 max-desk:hidden coarse:portrait:desk:-ms-space-6"
+          class="box-content flex-none size-glass-item ps-items max-desk:hidden coarse:portrait:desk:-ms-inset"
         ></div>
         <!-- The app's mark and wordmark beside the toggle, over the rail,
              and what is started from anywhere at the rail's end: a session
@@ -1697,19 +1696,19 @@
              icon is misaligned with the rest of the tab bar"). The phone's
              sheet carries its own (Sidebar). -->
         <div
-          class="flex flex-none items-center justify-between gap-space-1 self-stretch pt-top-bar-drop max-desk:hidden data-railed:absolute data-railed:inset-y-0 data-railed:start-10 data-railed:z-1 data-railed:w-brand-w data-railed:pe-inside"
+          class="flex flex-none items-center justify-between gap-inside self-stretch pt-top-bar-drop max-desk:hidden data-railed:absolute data-railed:inset-y-0 data-railed:start-10 data-railed:z-1 data-railed:w-brand-w data-railed:pe-inside"
           data-railed={!railHidden || undefined}
           data-slot="brand"
           style:--brand-start={"var(--spacing-shell-brand-start)"}
           bind:this={brand}
         >
           <a
-            class="flex items-center gap-space-2 rounded-xs px-space-1 no-underline focus-inset"
+            class="flex items-center mark-inside rounded-xs px-inside no-underline focus-inset"
             href="/session"
           >
             <img
               alt=""
-              class="size-space-4 flex-none rounded-xs outline -outline-offset-1 outline-image-edge"
+              class="size-4 flex-none rounded-xs outline -outline-offset-1 outline-image-edge"
               height="18"
               src={cawcoIcon}
               width="18"
@@ -1738,7 +1737,7 @@
       <div
         data-slot="slot"
         data-flip
-        class="relative flex grow shrink basis-0 items-center self-stretch min-w-0 max-desk:pe-space-3 coarse:portrait:pe-space-3 max-desk:group-data-floating/top:invisible group-data-under/top:[&>*]:pointer-events-auto"
+        class="relative flex grow shrink basis-0 items-center self-stretch min-w-0 max-desk:pe-inset coarse:portrait:pe-inset max-desk:group-data-floating/top:invisible group-data-under/top:[&>*]:pointer-events-auto"
       >
         {#if barLeaves.length > 0}
           <!-- Nothing inside reaches the strip's own size or what is
@@ -1774,7 +1773,7 @@
                 class="group/col absolute inset-y-0 start-0 w-full flex min-w-0 overflow-hidden data-seam:shadow-(--seam-line) data-lone:start-lone-start data-lone:w-(--lone-w)"
                 data-col={leaf.id}
                 data-lone={(barLeaves.length === 1 && !railHidden) || undefined}
-                style:--lone-start={"calc(var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) - var(--spacing-control-xs) - 2 * var(--spacing-space-2))"}
+                style:--lone-start={"calc(var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) - var(--spacing-control-xs) - 2 * var(--spacing) * 2)"}
                 style:--lone-w={"min(100% - var(--lone-start), 100cqi - var(--rail-w, var(--spacing-rail)) - env(safe-area-inset-left, 0px))"}
                 data-focused={(groupsApart &&
                   workspace.focusedLeafId === leaf.id) ||
@@ -1788,7 +1787,7 @@
                      stray line at the start of the shelf). -->
                 <span
                   aria-hidden="true"
-                  class="absolute inset-y-0 start-0 w-space-1 bg-tx-2 opacity-0 z-2 pointer-events-none group-data-focused/col:opacity-50 motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+                  class="absolute inset-y-0 start-0 w-1 bg-tx-2 opacity-0 z-2 pointer-events-none group-data-focused/col:opacity-50 motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
                 ></span>
                 <RegionBoundary face="strip" part="tabs">
                   <PaneTabs hosted {leaf} />
@@ -1822,7 +1821,7 @@
             {#if configSection}
               <span
                 data-slot="title"
-                class="ms-space-2 min-w-0 self-center truncate type-label text-tx"
+                class="ms-items min-w-0 self-center truncate type-label text-tx"
                 >{configSection}</span
               >
             {/if}
@@ -1845,7 +1844,7 @@
            back, as the toggle does. -->
       <div
         data-slot="right"
-        class="relative ms-auto flex min-w-0 items-center desk:self-stretch group-data-hosting/top:flex-none group-data-hosting/top:ps-space-3 max-desk:self-stretch max-desk:group-data-hosting/top:flex-initial max-desk:group-data-hosting/top:ps-0 coarse:portrait:group-data-hosting/top:flex-initial coarse:portrait:group-data-hosting/top:ps-0 max-desk:group-data-floating/top:[&>*]:pointer-events-auto group-data-under/top:[&>*]:pointer-events-auto"
+        class="relative ms-auto flex min-w-0 items-center desk:self-stretch group-data-hosting/top:flex-none group-data-hosting/top:ps-inset max-desk:self-stretch max-desk:group-data-hosting/top:flex-initial max-desk:group-data-hosting/top:ps-0 coarse:portrait:group-data-hosting/top:flex-initial coarse:portrait:group-data-hosting/top:ps-0 max-desk:group-data-floating/top:[&>*]:pointer-events-auto group-data-under/top:[&>*]:pointer-events-auto"
       >
         <!-- One row, one part, at every width (the owner's pins 38, 44 and
              47, 2026-12-17: "make it next to caw's icon"; "each of them has a
@@ -1861,7 +1860,7 @@
              pane's sheet has its toggle floating at the conversation's
              corner (SideSplit). -->
         <div
-          class="flex h-top-bar items-center gap-inside pt-top-bar-drop max-desk:pt-space-2"
+          class="flex h-top-bar items-center gap-inside pt-top-bar-drop max-desk:pt-items"
           style:--bar-room="var(--spacing-bare-bar-room)"
           style:--turn-dur="var(--duration-slow)"
         >
@@ -1967,7 +1966,7 @@
           aria-valuemax={RAIL_MAX}
           aria-valuemin={RAIL_MIN}
           aria-valuenow={railWidth}
-          class="hitbox pointer-fine:hitbox:pointer-area hit-gap-x-space-1 absolute inset-y-0 end-0 w-1.5 translate-x-1/2 cursor-col-resize touch-none select-none z-5 focus-halo"
+          class="hitbox pointer-fine:hitbox:pointer-area hit-gap-x-inside absolute inset-y-0 end-0 w-1.5 translate-x-1/2 cursor-col-resize touch-none select-none z-5 focus-halo"
           onkeydown={resizeKey}
           onpointerdown={startDrag}
           role="slider"

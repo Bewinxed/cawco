@@ -95,7 +95,7 @@
   {/snippet}
   <a
     data-slot="cover"
-    class="press-tint focus-inset absolute -inset-x-space-2 inset-y-0 rounded-sm"
+    class="press-tint focus-inset absolute -inset-x-2 inset-y-0 rounded-sm"
     {href}
     ><span class="sr-only"
       >{WORD[state]}: {title}. {doing}{brief && where ? ` ${where}` : ""}</span
@@ -117,7 +117,7 @@
   {#if where && !brief}
     <!-- Its project and what came of it, each its own item a gap apart. -->
     <span
-      class="pointer-events-none relative flex min-w-0 gap-space-2 overflow-x-clip whitespace-nowrap type-meta text-tx-2 in-data-held:opacity-55"
+      class="pointer-events-none relative flex min-w-0 gap-items overflow-x-clip whitespace-nowrap type-meta text-tx-2 in-data-held:opacity-55"
       data-slot="where"
     >
       {#if project}

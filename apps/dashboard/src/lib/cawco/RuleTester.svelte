@@ -64,8 +64,8 @@
 
 <!-- On the section's own surface: the editor's card holds no well of its
      own (DESIGN.md, The Frame Recesses Rule). -->
-<div class="flex flex-col gap-space-2">
-  <div class="flex flex-wrap items-baseline justify-between gap-space-2">
+<div class="flex flex-col gap-items">
+  <div class="flex flex-wrap items-baseline justify-between gap-items">
     <span class="type-label text-tx">Try it</span>
     <span
       aria-live="polite"
@@ -102,7 +102,7 @@
     >
       <p
         data-slot="layer"
-        class="col-start-1 row-start-1 p-space-3 wrap-break-word whitespace-pre-wrap"
+        class="col-start-1 row-start-1 p-inset wrap-break-word whitespace-pre-wrap"
       >
         {sample}
       </p>
@@ -110,7 +110,7 @@
         <p
           data-slot="layer"
           aria-hidden="true"
-          class="col-start-1 row-start-1 p-space-3 wrap-break-word whitespace-pre-wrap text-transparent"
+          class="col-start-1 row-start-1 p-inset wrap-break-word whitespace-pre-wrap text-transparent"
           in:crossIn
           out:crossOut
         >

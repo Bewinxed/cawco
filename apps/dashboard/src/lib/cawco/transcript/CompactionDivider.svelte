@@ -173,7 +173,7 @@
   aria-label={row.brief === null || failed
     ? undefined
     : `Compacted, ${open ? "hide" : "show"} the summary`}
-  class="group/divider hitbox pointer-coarse:hitbox:touch-area mt-space-2 flex min-h-control-sm w-full items-center gap-space-2 p-0 text-accent focus-inset transition-[color] duration-(--duration-fast) ease-out divider-chevron select-none type-meta hover:enabled:text-accent data-failed:block data-failed:text-start data-failed:text-danger"
+  class="group/divider hitbox pointer-coarse:hitbox:touch-area mt-items flex min-h-control-sm w-full items-center gap-items p-0 text-accent focus-inset transition-[color] duration-(--duration-fast) ease-out divider-chevron select-none type-meta hover:enabled:text-accent data-failed:block data-failed:text-start data-failed:text-danger"
   disabled={row.brief === null || failed}
   onclick={() => disclosed.set(!open)}
   type="button"
@@ -211,7 +211,7 @@
   </span>
   <!-- mark-line: a line of text; Caw and the chevron stand in it on
        vertical-align: middle, the x-height's middle. The centre: the word,
-       and the chevron's 12px mark a --spacing-space-1 gap after it. The chevron
+       and the chevron's 12px mark a --spacing-inside gap after it. The chevron
        takes no room in the layout, in or out: as it comes in the centre
        makes room by moving, never by resizing; pressed, the centre gives
        and the line holds; it moves on two clocks, the chevron's and the
@@ -224,7 +224,7 @@
     ><!-- Caw's slot: his still's box, its middle on the word's x-height; as
           wide as Caw at work while it runs, closing to his mark's box as it
           ends, on the line's clock. --><span
-      class="relative me-space-2 inline-block h-4.5 w-4.5 align-middle group-data-live/divider:w-space-8 motion-safe:transition-[inline-size,margin-inline-end] motion-safe:duration-(--duration-slow) motion-safe:ease-out"
+      class="relative me-items inline-block h-4.5 w-4.5 align-middle group-data-live/divider:w-8 motion-safe:transition-[inline-size,margin-inline-end] motion-safe:duration-(--duration-slow) motion-safe:ease-out"
       data-caw
       >{#if working}
         <span class="absolute top-1/2 left-1/2 block -translate-1/2 leading-0"
@@ -274,7 +274,7 @@
           spot (on-screen movement, not an entrance): the
           chevron's clock, and the turn's. --><span
       data-slot="chev"
-      style:--chev-x="calc(var(--chev) * var(--spacing-space-1))"
+      style:--chev-x="calc(var(--chev) * var(--spacing))"
       class="inline-block h-icon-16 w-0 align-middle opacity-(--chev) transition-[opacity] duration-(--chev-dur) ease-(--chev-ease)"
       ><IconChevron
         aria-hidden="true"
@@ -303,7 +303,7 @@
          is the transcript's failure look (SystemLine): its glyph on the
          glyph column, its words in the fail ink, no band down its side. -->
     <span
-      class="ms-x-rail block ps-space-3 type-label text-danger"
+      class="ms-x-rail block ps-inset type-label text-danger"
       in:fade={{ duration: dur("--duration-base"), easing: easeOut }}
     >
       <span class="rail-line"
@@ -311,7 +311,7 @@
           ><IconError class="size-icon-16" /></span
         ><b>Couldn't compact the conversation</b></span
       >
-      <span data-slot="reason" class="rail-hang mt-space-1 block text-pretty"
+      <span data-slot="reason" class="rail-hang mt-inside block text-pretty"
         >{reason}</span
       >
     </span>
@@ -324,14 +324,14 @@
   <!-- The brief, at the text column, where a note's body opens. -->
   <div
     data-slot="transcript-brief"
-    class="ms-x-text pt-space-1"
+    class="ms-x-text pt-inside"
     data-state="open"
     onintrostart={opening}
     transition:unfold
   >
     <div data-slot="body" {@attach morph()}>
       {#if facts}
-        <p class="mb-space-2 text-tx-2 type-meta">{facts}</p>
+        <p class="mb-items text-tx-2 type-meta">{facts}</p>
       {/if}
       <MessageBody source={row.brief} />
     </div>

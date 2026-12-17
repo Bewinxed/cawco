@@ -100,7 +100,7 @@
     const sized = frameObserver(
       () => {
         const least =
-          numberOf("--spacing-measure") + 2 * numberOf("--spacing-space-4");
+          numberOf("--spacing-measure") + 2 * numberOf("--spacing-groups");
         walk.docked = width < least;
       },
       {
@@ -124,9 +124,10 @@
    * (option-group `tileTracks`).
    */
   function fitIn(room: number, count: number, element: Element): Fit {
-    const gap = numberOf("--spacing-space-2");
+    const gap = numberOf("--spacing-items");
+    // The frame's inset and its well's, two rungs of the ladder in the card.
     const inset =
-      2 * (numberOf("--spacing-tile-px") + numberOf("--spacing-space-3"));
+      2 * (numberOf("--spacing-items") + numberOf("--spacing-inside"));
     const share = (room - (count - 1) * gap) / count;
     const { width } = element.getBoundingClientRect();
     if (
@@ -158,8 +159,8 @@
     if (!(sheet && page)) {
       return { fit, scroll: 0 };
     }
-    const gutter = numberOf("--spacing-space-3");
-    const ring = numberOf("--spacing-space-1") + numberOf("--focus-ring-w");
+    const gutter = numberOf("--spacing-items");
+    const ring = numberOf("--spacing-inside") + numberOf("--focus-ring-w");
     const frame = page.getBoundingClientRect();
     const box = element.getBoundingClientRect();
     const top = frame.top + gutter;
@@ -229,7 +230,7 @@
     }
   });
   $effect(() => {
-    sideOffset = numberOf("--spacing-space-3");
+    sideOffset = numberOf("--spacing-items");
   });
 
   // Beside the page, each question opens with what it stands on in view, a
@@ -253,11 +254,11 @@
 {/snippet}
 
 {#snippet head(question: Question)}
-  <div class="flex min-w-0 flex-col gap-space-1">
+  <div class="flex min-w-0 flex-col gap-inside">
     <!-- The head's end holds Answer later, as a sheet's head ends on its
          Close: the questions go away unanswered and wait. -->
-    <div class="flex min-w-0 items-center gap-space-3">
-      <div class="flex min-w-0 grow items-baseline justify-between gap-space-3">
+    <div class="flex min-w-0 items-center gap-items">
+      <div class="flex min-w-0 grow items-baseline justify-between gap-items">
         <p class="m-0 type-label text-balance text-tx" id="{uid}-question">
           {question.question}
         </p>
@@ -307,7 +308,7 @@
               {@render question.picture?.(one.value)}
             </div>
           {/snippet}
-          <span class="flex min-w-0 items-baseline gap-x-space-2 type-label">
+          <span class="flex min-w-0 items-baseline gap-x-items type-label">
             {@render keycap(at + 1)}<span class="min-w-0">{one.name}</span>
           </span>
         </OptionShown>
@@ -368,7 +369,7 @@
 {#snippet foot(question: Question)}
   <!-- A line that can't stand beside Pick at a reading width takes its own
        row over it; Pick keeps the row's end. -->
-  <div class="flex min-w-0 flex-wrap items-baseline gap-space-3">
+  <div class="flex min-w-0 flex-wrap items-baseline gap-items">
     {#if answer !== undefined}
       <span class="type-meta text-tx-2" role="status"
         >{elementAskWords.picked(nameOf(answer))}</span
@@ -386,7 +387,7 @@
 
 {#snippet body(question: Question)}
   <div
-    class="flex min-w-0 flex-col gap-space-3"
+    class="flex min-w-0 flex-col gap-items"
     data-slot="question"
     {@attach readOf(question)}
   >
@@ -394,7 +395,7 @@
     {#if layout === "inPlace" && !question.line && answer === undefined}
       <!-- Pick stands at the chips' end, on their last line, so no row
            holds it alone. -->
-      <div class="flex min-w-0 items-end gap-space-3">
+      <div class="flex min-w-0 items-end gap-items">
         {@render options(question)}
         {@render pickButton()}
       </div>

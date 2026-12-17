@@ -9,7 +9,7 @@
    * first part, the bottom edge on its last, a hairline where the next
    * message follows. Every part has the same box whatever its place, so a
    * run growing or shrinking changes paint only. It stands inside a Turn
-   * (`--pad`) and imports nothing of the transcript or the fleet.
+   * (`inset`) and imports nothing of the transcript or the fleet.
    */
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
@@ -63,7 +63,7 @@
   class={elevatedVariants({
     look: "run",
     class: cn(
-      "flow-root ms-well-x px-well-pad py-space-2 data-headed:pt-0 data-lifted:py-0 motion-safe:transition-[padding-block] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer",
+      "flow-root ms-well-x px-inset py-items data-headed:pt-0 data-lifted:py-0 motion-safe:transition-[padding-block] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer",
       extra
     ),
   })}

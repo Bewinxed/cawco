@@ -134,7 +134,7 @@
          spinner at its start. -->
     <p
       class={cn(
-        "mark-line type-meta m-0 flex items-center gap-space-1 py-space-1 ps-ask-indent pe-ask-end text-tx-2",
+        "mark-line type-meta m-0 flex items-center mark-inside py-inside ps-ask-indent pe-ask-end text-tx-2",
         className
       )}
       role="status"

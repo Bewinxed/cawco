@@ -205,7 +205,7 @@
     chip.dataset.serial = item.serial;
     // A reference on the prompt's line: one line box tall less its 1px
     // margin each side, so a line holding chips keeps the prompt's leading.
-    chip.className = `m-px inline-flex h-prompt-chip items-center gap-space-1 rounded-sm bg-ui ps-space-1 pe-space-2 align-top font-sans type-label leading-none font-medium whitespace-nowrap text-tx select-all ${edgeVariants({ rise: "flat" })}`;
+    chip.className = `m-px inline-flex h-prompt-chip items-center gap-inside rounded-sm bg-ui ps-inside pe-items align-top font-sans type-label leading-none font-medium whitespace-nowrap text-tx select-all ${edgeVariants({ rise: "flat" })}`;
     const mark = document.createElement("span");
     mark.className = "inline-flex [&>svg]:size-icon-16";
     mark.style.color = item.hue ?? "";
@@ -397,7 +397,7 @@
     data-slot="editor"
     aria-label={spawnWords.prompt}
     aria-multiline="true"
-    class="h-control-lg data-grown:h-30 max-phone:h-30 w-full overflow-auto rounded-t-lg bg-transparent px-space-4 pt-space-3 pb-space-2 type-body max-phone:text-input-floor coarse:text-input-floor whitespace-pre-wrap break-word text-tx max-phone:overscroll-contain motion-safe:phone:transition-[height] motion-safe:phone:duration-(--duration-slow) motion-safe:phone:ease-in-out"
+    class="h-control-lg data-grown:h-30 max-phone:h-30 w-full overflow-auto rounded-t-lg bg-transparent px-inset pt-items pb-items type-body max-phone:text-input-floor coarse:text-input-floor whitespace-pre-wrap break-word text-tx max-phone:overscroll-contain motion-safe:phone:transition-[height] motion-safe:phone:duration-(--duration-slow) motion-safe:phone:ease-in-out"
     contenteditable="true"
     enterkeyhint="enter"
     id="session-prompt"
@@ -418,7 +418,7 @@
          be cut, never ending mid-hint. -->
     <span
       aria-hidden="true"
-      class="pointer-events-none absolute inset-x-space-4 top-space-3 flex h-prompt-lh flex-wrap gap-x-space-1 overflow-hidden type-body max-phone:text-input-floor coarse:text-input-floor text-tx-2"
+      class="pointer-events-none absolute inset-x-inset top-inset flex h-prompt-lh flex-wrap gap-x-inside overflow-hidden type-body max-phone:text-input-floor coarse:text-input-floor text-tx-2"
       ><span class="min-w-0 truncate">{spawnWords.form.promptPlaceholder}</span>
       <span class="whitespace-nowrap max-phone:hidden"
         >{spawnWords.form.promptKeys}</span

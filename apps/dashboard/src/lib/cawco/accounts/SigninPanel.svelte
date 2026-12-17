@@ -98,7 +98,7 @@
   {@const { sentence, lines } = quotedScreen(text)}
   <div
     data-slot="error"
-    class="flex flex-col gap-space-1"
+    class="flex flex-col gap-inside"
     data-signin-problem
     id="{codeId}-problem"
     role="alert"
@@ -114,11 +114,11 @@
   </div>
 {/snippet}
 
-<div data-slot="panel" class="flex flex-col gap-space-3" bind:this={panel}>
+<div data-slot="panel" class="flex flex-col gap-items" bind:this={panel}>
   {#if !online}
     <p class="type-meta text-tx-2">{words.offline(machine)}</p>
   {/if}
-  <div data-slot="row" class="flex min-w-0 items-center gap-space-2">
+  <div data-slot="row" class="flex min-w-0 items-center gap-items">
     {#if flow.url}
       <Button
         href={flow.url}
@@ -157,7 +157,7 @@
   {/if}
   <form
     data-slot="row"
-    class="flex min-w-0 items-center gap-space-2"
+    class="flex min-w-0 items-center gap-items"
     onsubmit={(event) => {
       event.preventDefault();
       flow.done();
@@ -194,7 +194,7 @@
   {:else if flow.phase === "signed-in"}
     <p
       data-slot="got"
-      class="mark-line type-meta flex items-start gap-space-2 self-start rounded-xs text-tx-2"
+      class="mark-line type-meta flex items-start gap-items self-start rounded-xs text-tx-2"
       role="status"
       tabindex="-1"
       bind:this={outcome}
@@ -214,7 +214,7 @@
   {:else if flow.phase === "mismatch"}
     <p
       data-slot="warn"
-      class="mark-line type-meta flex items-start gap-space-2 text-caution"
+      class="mark-line type-meta flex items-start gap-items text-caution"
       role="alert"
       in:appear
     >

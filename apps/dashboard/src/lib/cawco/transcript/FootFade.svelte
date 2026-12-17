@@ -12,7 +12,7 @@
    * standing box; docked, the composer has its own place and the fade is a
    * thin edge at the scrollport's foot. With no clearance named it is
    * `--foot-fade`. It is solid at its foot. With `solid` (a length from
-   * the foot) it is solid that high, then dissolves over `--spacing-space-8`: rows
+   * the foot) it is solid that high, then dissolves over `32px`: rows
    * pass behind it as they pass behind the pill, and nothing stands over
    * words being read. It dissolves into the ground it stands on
    * (`--ground`, the pane's).
@@ -31,7 +31,7 @@
   style:--fade-solid={solid ?? null}
   style:--foot-fade-h={solid === undefined
     ? "var(--composer-clearance, calc(var(--spacing) * 24))"
-    : `calc(${solid} + var(--spacing-space-8))`}
+    : `calc(${solid} + var(--spacing-sections))`}
   style:--foot-fade-image={"linear-gradient(to top, var(--ground) 22%, var(--ground-clear))"}
   style:--foot-fade-standing-image={"linear-gradient(to top, var(--ground) var(--fade-solid), var(--ground-clear))"}
   transition:fade={{ duration: dur("--duration-fast"), easing: easeOut }}

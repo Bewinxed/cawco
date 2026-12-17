@@ -28,7 +28,7 @@
 {/snippet}
 
 <div
-  class="mark-line type-meta num grid grid-cols-(--key-cols) items-center gap-x-space-2 gap-y-space-1"
+  class="mark-line type-meta num grid grid-cols-(--key-cols) items-center gap-x-items gap-y-inside"
   style:--c={ring.color}
   style:--key-cols={"auto calc(var(--spacing) * 13) calc(var(--spacing) * 21) minmax(0, 1fr)"}
 >

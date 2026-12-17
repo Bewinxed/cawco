@@ -95,12 +95,12 @@
   type="button"
 >
   <span
-    class="grid min-w-0 grid-cols-fluid-auto items-center gap-x-space-2 px-space-3 py-space-2 type-code text-tx-2"
+    class="grid min-w-0 grid-cols-fluid-auto items-center gap-x-items px-inset py-items type-code text-tx-2"
   >
     <bdi class="line-clip">{change.path}</bdi>
-    <span class="flex items-center gap-space-2">
+    <span class="flex items-center gap-inside">
       {#if meta}
-        <span class="num flex gap-space-1">
+        <span class="num flex gap-inside">
           <span class="text-label-green">+{stats.added}</span>
           <span class="text-label-red">−{stats.removed}</span>
         </span>
@@ -108,11 +108,11 @@
       <IconMaximize class="size-icon-16 flex-none" />
     </span>
   </span>
-  <span class="flex min-w-0 flex-col pb-space-2" data-slot="lines">
+  <span class="flex min-w-0 flex-col pb-items" data-slot="lines">
     {#each lines as line, i (i)}
       <span
         class={[
-          "flex min-w-0 gap-space-2 border-s-2 px-space-3 type-code",
+          "flex min-w-0 gap-items border-s-2 px-inset type-code",
           line.sign === "+"
             ? "border-label-green bg-label-green-tint text-tx"
             : "border-label-red bg-label-red-tint text-tx-2",

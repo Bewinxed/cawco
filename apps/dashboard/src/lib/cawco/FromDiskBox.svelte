@@ -43,9 +43,9 @@
 </script>
 
 {#snippet listed(each: Place[])}
-  <ul class="m-0 flex min-w-0 list-none flex-col gap-space-2 p-0">
+  <ul class="m-0 flex min-w-0 list-none flex-col gap-items p-0">
     {#each each as place (`${place.machine}\0${place.path}`)}
-      <li class="flex min-w-0 flex-col gap-space-1">
+      <li class="flex min-w-0 flex-col gap-inside">
         <span class="type-label text-tx">{place.machine}</span>
         <!-- The path reads from its end: the folder's tail stays when
              it is cut, and one that fits starts under its machine's
@@ -66,9 +66,9 @@
 
 <!-- What the box decides stands under its words, from where they start
      (`--box-indent`: the box and its gap). -->
-<div data-from-disk class="grid min-w-0 grid-cols-1 gap-space-2">
+<div data-from-disk class="grid min-w-0 grid-cols-1 gap-items">
   <label
-    class="mark-line flex min-w-0 items-center gap-space-2 type-label text-tx data-disabled:text-tx-2"
+    class="mark-line flex min-w-0 items-center gap-items type-label text-tx data-disabled:text-tx-2"
     data-disabled={disabled || undefined}
   >
     <Checkbox
@@ -87,12 +87,12 @@
     >
   </label>
   {#key checked}
-    <div class="grid min-w-0 grid-cols-1 gap-space-2 ps-icon-text" in:unfold>
+    <div class="grid min-w-0 grid-cols-1 gap-items ps-icon-text" in:unfold>
       {#if checked && removed.length > 0}
         {@render listed(removed)}
       {/if}
       {#if checked && kept.length > 0}
-        <div class="grid min-w-0 grid-cols-1 gap-space-2" data-stays>
+        <div class="grid min-w-0 grid-cols-1 gap-items" data-stays>
           <span class="type-label text-tx">{projectEndWords.staysOnDisk}</span>
           {@render listed(kept)}
         </div>

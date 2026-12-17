@@ -346,10 +346,10 @@
            own. -->
       <header
         data-slot="bar"
-        class="flex h-control-lg items-center gap-space-2 ps-space-4 pe-space-2"
+        class="flex h-control-lg items-center gap-items ps-inset pe-items"
       >
         <h2
-          class="mark-line m-0 flex min-w-0 flex-1 items-center gap-space-2 type-body font-medium"
+          class="mark-line m-0 flex min-w-0 flex-1 items-center gap-items type-body font-medium"
         >
           <!-- The directory's hue, the same one its row wears: the peek
                belongs to a project. -->
@@ -412,7 +412,7 @@
   </ContextMenu.Root>
 
   <div
-    class="mark-line flex items-center gap-space-2 px-space-4 pb-space-3 type-meta"
+    class="mark-line flex items-center gap-items px-inset pb-items type-meta"
   >
     <SessionMark
       agent={sessionHarness(target.viewId)}
@@ -427,7 +427,7 @@
     >
     {#if activity === "working" && tool}
       <span
-        class="mark-line flex min-w-0 items-center gap-space-2 text-tx-2"
+        class="mark-line flex min-w-0 items-center gap-items text-tx-2"
         data-box
       >
         <span class="shrink-0">{toolWord(tool.name)}</span>
@@ -438,7 +438,7 @@
       </span>
     {/if}
     {#if running}
-      <span class="ml-auto flex shrink-0 items-center gap-space-1" data-box>
+      <span class="ml-auto flex shrink-0 items-center gap-inside" data-box>
         <ContextMeter
           compaction={session?.lastCompaction ?? null}
           onrefresh={() => {
@@ -459,7 +459,7 @@
   <RowFault
     again={act?.fault?.again}
     againLabel={act?.fault?.againLabel}
-    class="px-space-4 pb-space-3"
+    class="px-inset pb-items"
     reason={act?.fault?.reason}
   />
 
@@ -475,7 +475,7 @@
     <div
       class={wellVariants({
         class:
-          "mx-space-4 mb-space-3 flex flex-col gap-space-2 rounded-sm px-space-3 py-space-3 text-needs",
+          "mx-inset mb-items flex flex-col gap-items rounded-sm px-inset py-items text-needs",
       })}
     >
       <p class="type-body">{summary}</p>
@@ -508,7 +508,7 @@
              neutral, apart at the row's two ends. -->
         <div
           data-slot="choice"
-          class="flex items-center justify-between gap-space-8"
+          class="flex items-center justify-between gap-groups"
         >
           <Button
             data-approve
@@ -550,7 +550,7 @@
     <p
       class={wellVariants({
         class:
-          "mx-space-4 mb-space-3 rounded-sm px-space-3 py-space-3 type-body text-danger",
+          "mx-inset mb-items rounded-sm px-inset py-items type-body text-danger",
       })}
     >
       {row?.lastError || "Failed without saying why."}
@@ -561,13 +561,13 @@
     <p
       class={wellVariants({
         class:
-          "mx-space-4 mb-space-3 rounded-sm px-space-3 py-space-3 type-body text-danger",
+          "mx-inset mb-items rounded-sm px-inset py-items type-body text-danger",
       })}
     >
       {damagedWords(row.damaged)}
     </p>
   {:else if stale}
-    <p class="border-t border-line px-space-4 py-space-3 type-meta text-tx-2">
+    <p class="border-t border-line px-inset py-items type-meta text-tx-2">
       {UNKNOWN_HINT}
     </p>
   {/if}
@@ -576,15 +576,15 @@
        Capped, because a peek is a glance — a forty-step plan scrolls inside
        its own section rather than pushing the tail off. -->
   {#if progress && progress.total > 0}
-    <div class="flex flex-col border-t border-line pb-space-3">
-      <p class="px-space-4 pt-space-3 pb-space-1 type-label">
-        {planWords.plan}<span class="ms-space-3 text-tx-2"
+    <div class="flex flex-col border-t border-line pb-items">
+      <p class="px-inset pt-items pb-inside type-label">
+        {planWords.plan}<span class="ms-items text-tx-2"
           >{progress.done} of {progress.total}</span
         >
       </p>
       <div
         data-slot="peek-plan"
-        class="max-h-48 overflow-y-auto overscroll-contain px-space-4"
+        class="max-h-48 overflow-y-auto overscroll-contain px-inset"
       >
         <PlanTree nodes={planRows} />
       </div>
@@ -599,11 +599,11 @@
        and drawing the next row over them. -->
   {#key target.viewId}
     <div
-      class="flex min-h-0 flex-1 flex-col gap-space-3 overflow-y-auto border-t border-line px-space-4 py-space-3 [&>*]:shrink-0"
+      class="flex min-h-0 flex-1 flex-col gap-items overflow-y-auto border-t border-line px-inset py-items [&>*]:shrink-0"
       {@attach followTail()}
     >
       {#if session?.loading && tail.length === 0}
-        <p class="mark-line flex items-center gap-space-2 type-meta">
+        <p class="mark-line flex items-center mark-inside type-meta">
           <LiveDot /><span>Reading…</span>
         </p>
       {:else if session?.readFault && tail.length === 0}
@@ -616,7 +616,7 @@
       {:else}
         {#each tail as message, index (message.id ?? index)}
           {#if message.type === "tool.use" || message.type === "tool.handoff"}
-            <p class="flex items-baseline gap-space-2 type-meta text-tx-2">
+            <p class="flex items-baseline gap-items type-meta text-tx-2">
               <span class="shrink-0"
                 >{toolWord(message.metadata?.toolName ?? message.content)}</span
               >
@@ -629,7 +629,7 @@
           {:else if message.type === "user.peer"}
             <!-- The one voice worth tinting: what the session was asked. -->
             <p
-              class="line-clamp-4 rounded-lg bg-highlight px-space-3 py-space-2 type-body wrap-break-word whitespace-pre-wrap"
+              class="line-clamp-4 rounded-lg bg-highlight px-inset py-items type-body wrap-break-word whitespace-pre-wrap"
             >
               {message.content}
             </p>
@@ -651,7 +651,7 @@
           <p class="type-body wrap-break-word whitespace-pre-wrap">
             {streamed}
             <span
-              class="inline-block h-icon-16 w-space-1 rounded-xs bg-accent align-text-bottom"
+              class="inline-block h-icon-16 w-1 rounded-xs bg-accent align-text-bottom"
             ></span>
           </p>
         {/if}

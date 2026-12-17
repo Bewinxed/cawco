@@ -378,7 +378,7 @@ export class GrownAsk {
       return { column: 0, max: 0 };
     }
     const gap = Number.parseFloat(
-      getComputedStyle(shell).getPropertyValue("--spacing-space-8")
+      getComputedStyle(shell).getPropertyValue("--spacing-sections")
     );
     const { top } = dockEl.getBoundingClientRect();
     // In the layout's px: the panel may still be rising out of its scale.

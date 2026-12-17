@@ -186,8 +186,8 @@
   <div
     data-slot="top"
     class={[
-      "flex flex-col gap-space-2 data-bare:p-0",
-      variant === "page" && "px-space-4 pt-space-4 pb-space-3",
+      "flex flex-col gap-items data-bare:p-0",
+      variant === "page" && "px-inset pt-inset pb-items",
       wide && "w-full max-w-measure",
       variant === "rail" && "px-inset pb-groups",
     ]}
@@ -202,7 +202,7 @@
            (home `limitsShown`). Fleet on a desk shows the limits too: the
            hub and the machines are what it is for. -->
       <!-- The strip's card lines up with the status line's text. -->
-      <div class="-mx-space-2">
+      <div class="-mx-items">
         <UsageMeter />
       </div>
     {/if}
@@ -211,7 +211,7 @@
   <div
     class={[
       "flex flex-col",
-      variant === "page" && "gap-space-4 px-space-4 pt-space-2 pb-space-6",
+      variant === "page" && "gap-groups px-inset pt-items pb-inset",
       wide && "w-full max-w-measure",
       variant === "rail" && "gap-groups",
     ]}
@@ -219,20 +219,16 @@
     {#if wide && !noFleet && !machineless}
       <!-- Fleet on a desk: each machine, its harnesses and its state (its
            menu on right-click), then Add machine. -->
-      <section
-        aria-label="Machines"
-        class="flex flex-col gap-space-2"
-        data-flip
-      >
-        <h2 class="m-0 px-space-2 type-label text-tx">Machines</h2>
+      <section aria-label="Machines" class="flex flex-col gap-items" data-flip>
+        <h2 class="m-0 px-items type-label text-tx">Machines</h2>
         <MachinesList />
       </section>
     {/if}
 
     {#if machinesThere}
-      <!-- Anchored as New project's ask is (its page pads --spacing-space-6 on a
+      <!-- Anchored as New project's ask is (its page pads 24px on a
            phone): the groups' own top padding and this margin make that. -->
-      <div data-slot="machines" class="mx-0 mt-space-4 mb-space-6" data-flip>
+      <div data-slot="machines" class="mx-0 mt-groups mb-groups" data-flip>
         <MachinesEmpty
           fleet={machinesThere}
           ongone={() => {
@@ -251,7 +247,7 @@
            by his enter, or by a fade where his status has none, and fades
            out, keeping his place until he has gone. -->
       <figure
-        class="mx-0 my-space-4 flex flex-col items-center gap-space-2"
+        class="mx-0 my-groups flex flex-col items-center gap-items"
         data-flip
       >
         <Caw
@@ -275,7 +271,7 @@
     {/if}
 
     {#if variant === "page" && firstRunning}
-      <div data-slot="first-run" class="mx-0 mt-space-4 mb-space-6" data-flip>
+      <div data-slot="first-run" class="mx-0 mt-groups mb-groups" data-flip>
         <FirstRunHere />
       </div>
     {/if}
@@ -293,9 +289,9 @@
          while a machine is online to start one on. -->
     <div
       data-slot="dock"
-      class="sticky bottom-0 mt-auto bg-(image:--dock-fade) px-space-4 pt-space-3 pb-home-dock-foot"
+      class="sticky bottom-0 mt-auto bg-(image:--dock-fade) px-inset pt-items pb-safe-inset"
       data-safe-bottom
-      style:--dock-fade={"linear-gradient(var(--ground-clear), var(--ground) var(--spacing-space-4))"}
+      style:--dock-fade={"linear-gradient(var(--ground-clear), var(--ground) calc(var(--spacing) * 4))"}
     >
       <Button
         primary={firstRunning ? undefined : claim}

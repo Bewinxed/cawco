@@ -100,7 +100,7 @@
 
 <div
   data-slot="transcript"
-  class="tx-columns min-h-0 ps-space-6 pe-space-6 pt-space-2 pb-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
+  class="tx-columns min-h-0 px-inset pt-items pb-inset"
 >
   <Turn you>
     <Who name="You" timestamp="2026-11-11T14:02:00Z" you />

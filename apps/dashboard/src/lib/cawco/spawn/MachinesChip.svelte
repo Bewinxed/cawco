@@ -98,7 +98,7 @@
     <button
       data-slot="row"
       aria-pressed={on}
-      class="select-none ns-in press-tint relative flex min-h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx transition-[background-color,border-radius] duration-(--duration-base) ease-out aria-pressed:bg-ui disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-[background-color,border-radius,transform]"
+      class="select-none ns-in press-tint row-inset relative flex min-h-control-lg items-center gap-items py-items text-start text-tx transition-[background-color,border-radius] duration-(--duration-base) ease-out aria-pressed:bg-ui disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-[background-color,border-radius,transform]"
       data-fh="1"
       data-machine-id={row.id}
       disabled={!row.online}
@@ -122,7 +122,7 @@
     </button>
   {/each}
   {#if machines.length === 0}
-    <div class="ns-in px-space-2 py-space-4 text-center type-meta text-tx-2">
+    <div class="ns-in px-inset py-groups text-center type-meta text-tx-2">
       {spawnWords.machines.noneCheckedIn}
     </div>
   {/if}
@@ -131,7 +131,7 @@
        space of the rows still coming in between. -->
   <div
     data-slot="divider"
-    class="ns-in mx-space-1 my-space-1 border-t border-ui"
+    class="ns-in my-inside border-t border-ui"
     style:--delay={staggered(machines.length + 1)}
   ></div>
   <button
@@ -139,7 +139,7 @@
     data-add
     class={menuItemVariants({
       class:
-        "select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx-2 hover:text-tx disabled:cursor-not-allowed disabled:opacity-50",
+        "select-none ns-in press-tint relative flex h-control-lg items-center gap-items py-items text-start text-tx-2 hover:text-tx disabled:cursor-not-allowed disabled:opacity-50",
     })}
     data-fh="1"
     data-menu-item

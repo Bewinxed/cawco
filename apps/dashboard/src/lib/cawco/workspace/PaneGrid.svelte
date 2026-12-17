@@ -418,16 +418,16 @@
 {:else}
   <!-- The deck's ground, the lifted cards floating over it, its two
        fingers' own (deck.svelte.ts); a box of no layout of its own on the
-       grid. Parked by delta: `--spacing-space-3` is `GAP` in deck.svelte.ts;
+       grid. Parked by delta: 12px is `GAP` in deck.svelte.ts;
        keep them equal. -->
   <div
     data-slot="pane-grid"
     class={deck === true
       ? "relative flex min-h-0 min-w-0 flex-auto touch-pan-x touch-pan-y overflow-hidden"
       : "contents"}
-    style:--park-up="translate3d(0, calc(-100% - var(--spacing-space-3)), 0)"
+    style:--park-up="translate3d(0, calc(-100% - var(--spacing-items)), 0)"
     style:--park-here="translate3d(0, 0, 0)"
-    style:--park-down="translate3d(0, calc(100% + var(--spacing-space-3)), 0)"
+    style:--park-down="translate3d(0, calc(100% + var(--spacing-items)), 0)"
     {@attach deck === true && stackAction}
   >
     {@render tree()}
@@ -441,14 +441,14 @@
       <div
         aria-hidden="true"
         data-lifted={deckLift.on || undefined}
-        class="pointer-events-none absolute top-1/2 right-space-3 z-5 -translate-y-1/2 opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-lifted:opacity-100"
+        class="pointer-events-none absolute top-1/2 right-inset z-5 -translate-y-1/2 opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-lifted:opacity-100"
       >
-        <div class="flex flex-col gap-space-2" transition:fadeDots>
+        <div class="flex flex-col gap-items" transition:fadeDots>
           {#each grid.leaves as one (one.id)}
             <span class="flex" transition:fadeDots>
               <span
                 data-slot="dot"
-                class="size-space-2 rounded-pill bg-tx-2 opacity-50 transition-[height,opacity] duration-(--duration-base) ease-out data-dot-on:h-space-4 data-dot-on:bg-tx data-dot-on:opacity-100 motion-reduce:transition-[opacity] motion-reduce:duration-(--duration-base)"
+                class="size-2 rounded-pill bg-tx-2 opacity-50 transition-[height,opacity] duration-(--duration-base) ease-out data-dot-on:h-4 data-dot-on:bg-tx data-dot-on:opacity-100 motion-reduce:transition-[opacity] motion-reduce:duration-(--duration-base)"
                 data-dot-on={one.id === grid.focusedLeafId || undefined}
               ></span>
             </span>

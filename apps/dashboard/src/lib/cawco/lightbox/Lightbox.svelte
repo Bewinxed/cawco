@@ -157,7 +157,7 @@
          it is open, and clears it at once (floating-presence). -->
     <DialogPrimitive.Content
       preventOverflowTextSelection={false}
-      class="pointer-events-none fixed inset-0 z-(--layer-float) flex items-center justify-center p-space-4 outline-off"
+      class="pointer-events-none fixed inset-0 z-(--layer-float) flex items-center justify-center p-inset outline-off"
       onEscapeKeydown={(event) => {
         event.preventDefault();
         dismiss();
@@ -201,12 +201,12 @@
     >
       <div
         class={dialogTray.body({
-          class: "flex min-h-0 flex-col gap-space-3 text-tx",
+          class: "flex min-h-0 flex-col gap-items text-tx",
         })}
       >
         <header
           data-slot="doc-head"
-          class="flex items-center gap-space-1 -me-space-2 -mt-space-2"
+          class="flex items-center gap-inside -me-items -mt-items"
         >
           <DialogPrimitive.Title class="min-w-0 flex-1 truncate type-label"
             >{doc.name}</DialogPrimitive.Title

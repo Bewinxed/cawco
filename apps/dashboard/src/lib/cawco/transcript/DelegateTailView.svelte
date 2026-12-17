@@ -58,7 +58,7 @@
       <div
         data-slot="row"
         data-bones-row
-        class="mark-line flex-none h-delegate-tail-view-row flex items-center gap-space-2 min-w-0 type-meta whitespace-nowrap kind-ask:text-needs kind-asked:text-tx-2 kind-fail:text-danger"
+        class="mark-line flex-none h-delegate-tail-view-row flex items-center gap-items min-w-0 type-meta whitespace-nowrap kind-ask:text-needs kind-asked:text-tx-2 kind-fail:text-danger"
         data-delegate-tail-kind={row?.kind}
         data-kind={row?.kind}
       >

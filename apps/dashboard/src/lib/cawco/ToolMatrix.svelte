@@ -57,7 +57,7 @@
    * the machine's name beside it reads whole.
    */
   const STACKED =
-    "flex items-center gap-space-2 @max-phone/table:flex-col @max-phone/table:items-end @max-phone/table:gap-space-1";
+    "flex items-center gap-items @max-phone/table:flex-col @max-phone/table:items-end @max-phone/table:gap-inside";
 
   /** Machines that reported a harness this hub cannot run. */
   const unknownOn = $derived(
@@ -159,7 +159,7 @@
       // On a phone's card: its own line under the machine and its version,
       // from the machine's name to the card's end, the quiet tick included,
       // so its Reinstall is in reach.
-      "@max-phone/table:col-span-full @max-phone/table:ps-space-6",
+      "@max-phone/table:col-span-full @max-phone/table:ps-inset",
     ]}
   >
     {#if moved && update}
@@ -199,7 +199,7 @@
           </Popover.Trigger>
           <Popover.Content align="start" gap="none" pad="none" width="widest">
             <header
-              class="flex items-baseline gap-space-1 border-b border-ui px-space-3 py-space-2"
+              class="flex items-baseline gap-inside border-b border-ui px-inset py-items"
             >
               <span class="type-label text-tx">{head}</span>
               {#if toolStatus.method}
@@ -209,8 +209,8 @@
               {/if}
             </header>
             <pre
-              class="max-h-56 overflow-auto px-space-3 py-space-2 type-code whitespace-pre-wrap wrap-anywhere">{toolStatus.detail}</pre>
-            <footer class="border-t border-ui px-space-3 py-space-2">
+              class="max-h-56 overflow-auto px-inset py-items type-code whitespace-pre-wrap wrap-anywhere">{toolStatus.detail}</pre>
+            <footer class="border-t border-ui px-inset py-items">
               {@render installAct("Retry", toolWords.updating, false)}
             </footer>
           </Popover.Content>
@@ -221,8 +221,8 @@
            chip (DESIGN.md, The Idle Has No Fill Rule's quiet row). A tool
            CawCo keeps current has no Reinstall: its own update is the one
            path. -->
-      <span class="flex items-center gap-space-2">
-        <span class="mark-line inline-flex items-center gap-space-1 text-tx">
+      <span class="flex items-center gap-items">
+        <span class="mark-line inline-flex items-center gap-inside text-tx">
           <IconCheck
             aria-label="Current"
             class="size-icon-16 shrink-0 text-success"
@@ -256,7 +256,7 @@
     {:else if shown === "missing"}
       {@render installAct("Install", "Installing…", false)}
     {:else if shown === "failed"}
-      <span class="flex items-center gap-space-1">
+      <span class="flex items-center gap-inside">
         <Popover.Root>
           <!-- A real button, its badge its whole look (the trigger's `mark`). -->
           <Popover.Trigger
@@ -277,7 +277,7 @@
           </Popover.Trigger>
           <Popover.Content align="start" gap="none" pad="none" width="widest">
             <header
-              class="flex items-baseline gap-space-1 border-b border-ui px-space-3 py-space-2"
+              class="flex items-baseline gap-inside border-b border-ui px-inset py-items"
             >
               <span class="type-label text-tx"
                 >{spec.name}
@@ -293,13 +293,13 @@
             </header>
             {#if toolStatus?.detail}
               <pre
-                class="max-h-56 overflow-auto px-space-3 py-space-2 type-code whitespace-pre-wrap wrap-anywhere">{toolStatus.detail}</pre>
+                class="max-h-56 overflow-auto px-inset py-items type-code whitespace-pre-wrap wrap-anywhere">{toolStatus.detail}</pre>
             {:else}
-              <p class="px-space-3 py-space-2 type-body text-tx-2">
+              <p class="px-inset py-items type-body text-tx-2">
                 The machine did not say why.
               </p>
             {/if}
-            <footer class="border-t border-ui px-space-3 py-space-2">
+            <footer class="border-t border-ui px-inset py-items">
               {@render installAct(
                 outdated && !kept ? "Update" : "Retry",
                 outdated ? toolWords.updating : "Installing…",
@@ -331,7 +331,7 @@
         </Popover.Content>
       </Popover.Root>
     {:else}
-      <span class="flex items-center gap-space-1">
+      <span class="flex items-center gap-inside">
         <Tooltip.Root>
           <Tooltip.Trigger>
             {#snippet child({ props })}
@@ -363,7 +363,7 @@
        so the State stays as narrow as its act. The row's own press is the
        way on, so the fault offers none of its own. -->
   <RowFault
-    class="@max-phone/table:col-span-full @max-phone/table:ps-space-6"
+    class="@max-phone/table:col-span-full @max-phone/table:ps-inset"
     reason={pressRefused(machine.machineId, spec.id)}
   />
 {/snippet}
@@ -390,18 +390,18 @@
        scrolls sideways: under 640px each row is a card, the machine across
        its start and the tool's state at its end. An offline machine says so
        in words; its row keeps full ink. -->
-  <div class="flex flex-col gap-space-6">
+  <div class="flex flex-col gap-groups">
     {#each catalog as spec (spec.id)}
       {@const policy = policyOf(spec)}
       <section
         aria-labelledby="tool-{spec.id}"
-        class="flex min-w-0 flex-col gap-space-2"
+        class="flex min-w-0 flex-col gap-items"
         data-tool={spec.id}
       >
         <header
-          class="flex flex-wrap items-center justify-between gap-x-space-4 gap-y-space-2"
+          class="flex flex-wrap items-center justify-between gap-x-groups gap-y-items"
         >
-          <span class="mark-line flex min-w-0 items-center gap-space-2">
+          <span class="mark-line flex min-w-0 items-center gap-items">
             <!-- The CLI's own mark, as harness marks stand beside their names. -->
             {#if hasMark(spec.id)}
               <HarnessLogo data-box harness={spec.id} />
@@ -422,13 +422,13 @@
             </a>
             <span data-slot="num" class="num type-meta text-tx-2"
               >{installedOn(spec)}/{machines.length} installed{#if cantRunOn(spec) > 0}<span
-                  class="ms-space-3"
+                  class="ms-items"
                   >{toolWords.cantRunCount(cantRunOn(spec))}</span
                 >{/if}</span
             >
           </span>
           <label
-            class="mark-line flex items-center gap-space-2 type-label text-tx-2"
+            class="mark-line flex items-center gap-items type-label text-tx-2"
           >
             <Switch
               data-box
@@ -476,7 +476,7 @@
             </Table.Cell>
             <Table.Cell inCard="lends" settle="top" variant="ledger-stacks">
               <div
-                class="flex flex-col items-start gap-space-1 whitespace-normal @max-phone/table:contents"
+                class="flex flex-col items-start gap-inside whitespace-normal @max-phone/table:contents"
               >
                 {@render cell(machine, spec, online)}
               </div>
@@ -490,7 +490,7 @@
            AgentRow.unknownHarnesses): one quiet line per machine, under
            the ledgers of the ones it can. -->
       <div
-        class="flex min-w-0 flex-col gap-space-1 contain-inline-size"
+        class="flex min-w-0 flex-col gap-inside contain-inline-size"
         data-unknown-harnesses
       >
         {#each unknownOn as machine (machine.machineId)}

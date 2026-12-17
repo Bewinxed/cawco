@@ -182,11 +182,11 @@
   class="group/relay flex flex-col"
   data-instant={instant || undefined}
   data-relay
-  style:--relay-gap="var(--spacing-space-1)"
+  style:--relay-gap="var(--spacing-inside)"
 >
   <div
     aria-label="Next 5 hours: {label}"
-    class="flex h-space-2 gap-space-1 overflow-hidden rounded-xs bg-ui-2 hover-none:h-space-3 coarse:h-space-3 max-phone:h-space-3"
+    class="flex h-2 gap-inside overflow-hidden rounded-xs bg-ui-2 hover-none:h-3 coarse:h-3 max-phone:h-3"
     data-relay-bar
     role="img"
   >
@@ -252,10 +252,7 @@
         data-tick={tick.hour}
         style:inset-inline-start={tick.at}
       >
-        <span
-          data-slot="mark"
-          class="h-space-1 w-px flex-none bg-tx-2"
-          data-tick-mark
+        <span data-slot="mark" class="h-1 w-px flex-none bg-tx-2" data-tick-mark
         ></span>
         <span
           data-slot="relay-label"

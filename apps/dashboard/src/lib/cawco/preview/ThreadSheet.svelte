@@ -336,7 +336,7 @@
         bind:this={surface}
         class={elevatedVariants({
           look: "sheet",
-          class: "relative flex h-(--sheet-shown) min-h-0 flex-col pt-space-3",
+          class: "relative flex h-(--sheet-shown) min-h-0 flex-col",
         })}
         data-slot="thread-sheet"
         style:--sheet-shown="calc(100% - {below}px)"
@@ -370,8 +370,8 @@
              stops paint at the room's edge. -->
         <div
           class={[
-            "flex min-h-0 min-w-0 flex-1 flex-col gap-space-2 pt-space-2 pb-sheet-pb",
-            !flush && "px-space-3",
+            "flex min-h-0 min-w-0 flex-1 flex-col gap-items pt-items pb-safe-foot",
+            !flush && "px-inset",
           ]}
           data-slot="thread-sheet-body"
         >

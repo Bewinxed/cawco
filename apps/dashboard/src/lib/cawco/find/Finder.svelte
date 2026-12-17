@@ -626,14 +626,14 @@
 {#snippet whoChips()}
   <div
     data-slot="chips"
-    class="flex items-center flex-none flex-wrap gap-space-1 min-h-control-md px-space-2"
+    class="flex items-center flex-none flex-wrap gap-inside min-h-control-md px-items"
     data-flip
     role="toolbar"
     aria-label="Who said it"
   >
     {#each WHO as who (who.value)}
       <button
-        class={chipVariants({ class: "select-none gap-space-1" })}
+        class={chipVariants({ class: "select-none gap-inside" })}
         aria-pressed={(finder.by ?? "anyone") === who.value}
         onclick={() => {
           if (finder.parsed.me && who.value !== "me") {
@@ -647,7 +647,7 @@
     {/each}
     {#each finder.projectChips as word (word)}
       <span
-        class={chipVariants({ class: "gap-space-1 pe-space-1" })}
+        class={chipVariants({ class: "gap-inside pe-inside" })}
         data-chosen
         data-flip="pop"
         ><span>{word}</span><Button
@@ -662,7 +662,7 @@
     {#if finder.parsed.time}
       {@const time = finder.parsed.time}
       <span
-        class={chipVariants({ class: "gap-space-1 pe-space-1" })}
+        class={chipVariants({ class: "gap-inside pe-inside" })}
         data-chosen
         data-flip="pop"
         ><span>{time}</span><Button
@@ -678,13 +678,13 @@
     {#if finder.searching}
       <span
         data-slot="searching"
-        class="mark-line inline-flex items-center gap-space-2 ms-auto pe-space-1 type-meta text-tx-2"
+        class="mark-line inline-flex items-center gap-inside ms-auto pe-inside type-meta text-tx-2"
         aria-hidden="true"><span>{searchingWords}</span><Spinner /></span
       >
     {:else if finder.coverage?.asked && !short}
       <span
         data-slot="covered"
-        class="inline-flex items-center gap-space-1 ms-auto pe-space-1 type-meta text-tx-2"
+        class="inline-flex items-center gap-inside ms-auto pe-inside type-meta text-tx-2"
         >{machineCount === 1
           ? "The machine answered"
           : `All ${machineCount} machines answered`}</span
@@ -752,7 +752,7 @@
     <!-- biome-ignore lint/a11y/useSemanticElements: an option group inside a listbox (WAI-ARIA listbox); a fieldset groups form controls, not options -->
     <div
       data-slot="acts"
-      class="flex flex-none flex-col ms-icon-row-text ps-space-3 border-s border-s-ui-2 mb-items"
+      class="flex flex-none flex-col ms-icon-row-text ps-inset border-s border-s-ui-2 mb-items"
       aria-label={`${item.result.title}, what to do`}
       data-flip
       role="group"
@@ -761,7 +761,7 @@
         {@const k = `${row}#${act}`}
         <button
           id={idOf(k)}
-          class="mark-line select-none flex items-center gap-space-2 w-full h-space-8 px-space-2 rounded-sm text-start type-label text-tx cursor-default press-tint"
+          class="mark-line select-none flex items-center gap-items w-full h-8 px-items rounded-sm text-start type-label text-tx cursor-default press-tint"
           aria-selected={activeKey === k}
           data-active={activeKey === k ? "" : undefined}
           data-find-row

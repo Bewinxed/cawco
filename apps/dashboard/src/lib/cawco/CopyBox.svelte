@@ -42,7 +42,7 @@
     look: "code",
     pad: "line",
     class:
-      "flex h-control-md min-w-0 items-center gap-space-2 data-wrap:h-auto data-wrap:min-h-control-md data-wrap:flex-wrap data-wrap:gap-y-space-1 data-wrap:py-space-1",
+      "flex h-control-md min-w-0 items-center gap-items data-wrap:h-auto data-wrap:min-h-control-md data-wrap:flex-wrap data-wrap:gap-y-inside data-wrap:py-inside",
   })}
   data-wrap={wrap || undefined}
 >

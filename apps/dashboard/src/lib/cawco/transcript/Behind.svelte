@@ -66,11 +66,11 @@
   data-floating={floating || undefined}
   data-slot="behind"
   class={[
-    "flex flex-wrap items-center justify-center gap-x-space-2 p-space-2 type-meta text-tx-2 text-center",
+    "flex flex-wrap items-center justify-center gap-x-items p-items type-meta text-tx-2 text-center",
     floating &&
       elevatedVariants({
         look: "note",
-        class: "w-max max-w-full px-space-3 pointer-events-auto",
+        class: "w-max max-w-full px-inset pointer-events-auto",
       }),
   ]}
   role="status"

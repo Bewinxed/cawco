@@ -88,10 +88,10 @@
      glide popover's inset, `glide-row-r`. -->
 <div
   class={embedded
-    ? "relative grid grid-cols-1 gap-space-1"
+    ? "relative grid grid-cols-1 gap-0"
     : elevatedVariants({
         look: "inset",
-        class: "grid grid-cols-1 gap-space-1 p-space-1",
+        class: "grid grid-cols-1 gap-0 ",
       })}
   data-slot="perms"
   aria-label={spawnWords.permissionModes}
@@ -112,7 +112,7 @@
         : undefined}
       class={menuItemVariants({
         class:
-          "ns-in press-tint relative flex select-none min-h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx disabled:cursor-not-allowed disabled:opacity-50",
+          "ns-in press-tint relative flex select-none min-h-control-lg items-center gap-items py-items text-start text-tx disabled:cursor-not-allowed disabled:opacity-50",
       })}
       data-fh="1"
       data-menu-item

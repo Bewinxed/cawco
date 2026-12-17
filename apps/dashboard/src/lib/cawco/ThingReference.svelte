@@ -62,8 +62,8 @@
     () => chip,
     () => !!thing,
     (r) => {
-      const room = 70 * (numberOf("--spacing-space-1") || 4);
-      const inset = numberOf("--spacing-space-2") || 8;
+      const room = 70 * (numberOf("--spacing") || 4);
+      const inset = numberOf("--spacing-items") || 8;
       return {
         x: Math.max(inset, Math.min(r.left, innerWidth - room - inset)),
         y: r.bottom,
@@ -104,7 +104,7 @@
       aria-hidden="true"
       class={tipBubbleVariants({
         class:
-          "absolute start-(--peek-x) top-(--peek-y) flex flex-col gap-space-1 max-w-70 mt-space-1 px-space-2 py-space-1 motion-safe:animate-fade-in motion-safe:anim-dur-fast",
+          "absolute start-(--peek-x) top-(--peek-y) flex flex-col gap-inside max-w-70 mt-inside px-items py-inside motion-safe:animate-fade-in motion-safe:anim-dur-fast",
       })}
       style:--peek-x="{peek.at.x}px"
       style:--peek-y="{peek.at.y}px"

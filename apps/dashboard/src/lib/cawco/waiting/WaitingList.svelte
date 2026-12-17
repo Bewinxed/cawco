@@ -72,7 +72,7 @@
       <li class="relative" data-waiting-row>
         <!-- The face is the highlight's row: hover, press and focus draw on its one rounded box. -->
         <button
-          class="focus-inset press-tint grid w-full grid-cols-(--waiting-cols) items-start gap-x-space-3 rounded-sm px-space-3 py-space-2 text-start"
+          class="focus-inset press-tint row-inset grid grid-cols-(--waiting-cols) items-start gap-x-items rounded-sm py-items text-start"
           data-kind={row.kind}
           data-waiting-face
           onclick={() => onopen(row)}
@@ -86,7 +86,7 @@
           >
             <Glyph aria-hidden="true" class="size-icon-16" />
           </span>
-          <span class="flex min-w-0 flex-col gap-space-1">
+          <span class="flex min-w-0 flex-col gap-inside">
             <span class="type-body line-clamp-3 wrap-anywhere text-tx"
               >{row.words}</span
             >
@@ -97,8 +97,8 @@
         </button>
         <RowFault
           again={() => onopen(row)}
-          end="var(--spacing-space-3)"
-          indent="var(--spacing-card-text)"
+          end="var(--inset)"
+          indent="calc(var(--inset) + var(--spacing-row-text))"
           reason={faultOf(row)}
         />
       </li>

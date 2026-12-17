@@ -121,7 +121,7 @@
         data-slot="clear"
         class={[
           chipParts.remove,
-          "ns-check hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area z-1 -mr-space-1 inline-flex size-space-4 items-center justify-center",
+          "ns-check hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area z-1 -mr-inside inline-flex size-4 items-center justify-center",
         ]}
         onclick={(event) => {
           event.stopPropagation();
@@ -143,7 +143,7 @@
     {/if}
   {/snippet}
   {#if draft}
-    <div class="ns-panel grid gap-space-2 p-space-1">
+    <div class="ns-panel grid gap-items px-inset py-items">
       <InputGroup.Root data-slot="project-chip-field" height="phone-lg">
         <InputGroup.Addon><Files /></InputGroup.Addon>
         <InputGroup.Input
@@ -175,7 +175,7 @@
       </InputGroup.Root>
       <div
         data-slot="actions"
-        class="mt-space-1 flex items-center justify-end gap-space-2"
+        class="mt-inside flex items-center justify-end gap-items"
       >
         <span class="type-meta min-w-0 flex-1 truncate text-danger" role="alert"
           >{createError}</span
@@ -211,7 +211,7 @@
         aria-pressed={on}
         class={menuItemVariants({
           class:
-            "select-none ns-in press-tint relative flex min-h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx",
+            "select-none ns-in press-tint relative flex min-h-control-lg items-center gap-items py-items text-start text-tx",
         })}
         data-fh="1"
         data-menu-item
@@ -240,7 +240,7 @@
          space of the rows still coming in between. -->
     <div
       data-slot="divider"
-      class="ns-in mx-space-1 my-space-1 border-t border-ui"
+      class="ns-in my-inside border-t border-ui"
       style:--delay={staggered(projects.length)}
     ></div>
     <button
@@ -248,7 +248,7 @@
       data-add
       class={menuItemVariants({
         class:
-          "select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx-2 hover:text-tx",
+          "select-none ns-in press-tint relative flex h-control-lg items-center gap-items py-items text-start text-tx-2 hover:text-tx",
       })}
       data-fh="1"
       data-menu-item

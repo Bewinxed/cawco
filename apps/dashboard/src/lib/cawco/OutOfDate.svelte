@@ -109,7 +109,7 @@
 
 <section
   id="out-of-date"
-  class="flex min-w-0 flex-col gap-space-3"
+  class="flex min-w-0 flex-col gap-items"
   data-slot="group"
 >
   <SectionHeader
@@ -165,7 +165,7 @@
           variant="ledger-stacks"
         >
           <span
-            class="mark-line flex min-w-0 flex-wrap items-center gap-x-space-2 @phone/table:min-h-control-lg @max-phone/table:ps-space-6"
+            class="mark-line flex min-w-0 flex-wrap items-center gap-x-items @phone/table:min-h-control-lg @max-phone/table:ps-inset"
           >
             {#if hasMark(row.spec.id)}
               <HarnessLogo data-box harness={row.spec.id} />
@@ -191,7 +191,7 @@
           variant="ledger-stacks"
         >
           <div
-            class="flex flex-col items-start gap-space-1 whitespace-normal @phone/table:min-h-control-lg @phone/table:justify-center @max-phone/table:ps-space-6"
+            class="flex flex-col items-start gap-inside whitespace-normal @phone/table:min-h-control-lg @phone/table:justify-center @max-phone/table:ps-inset"
           >
             <ToolUpdateCell
               blocks

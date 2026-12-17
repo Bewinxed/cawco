@@ -70,13 +70,13 @@
         <Table.Cell {...machineCell} {settle} variant="ledger-stacks">
           <span
             class={[
-              "flex min-w-0 items-center gap-space-2",
+              "flex min-w-0 items-center mark-inside",
               settle === "top" && "@phone/table:min-h-control-lg",
             ]}
           >
             <OsMark class="size-icon-16 shrink-0 text-tx-2" os={machine.os} />
             <span class="flex min-w-0 flex-col">
-              <span class="mark-line flex min-w-0 items-start gap-space-2">
+              <span class="mark-line flex min-w-0 items-start gap-items">
                 <!-- The row's title: it wraps whole, never cut, at a
                      hostname's own breaks (its hyphens), past them only
                      where one part is wider than the column. -->

@@ -242,7 +242,7 @@
     <div
       class="pointer-events-none absolute inset-x-0 top-0 z-(--layer-bar) hidden h-top-bar items-center ps-top-inset-start pe-top-inset-end *:pointer-events-auto max-desk:flex"
     >
-      <div class="flex h-top-bar items-center self-start ps-space-2 pt-space-2">
+      <div class="flex h-top-bar items-center self-start ps-items pt-items">
         <BarItem
           icon={IconSidebar}
           label={sidebarWords.openNavigation}
@@ -250,7 +250,7 @@
         />
       </div>
       <div class="ms-auto flex items-center self-stretch">
-        <div class="flex h-top-bar items-center pt-space-2">
+        <div class="flex h-top-bar items-center pt-items">
           <NeedsCaw open={false} toggle={() => undefined} />
         </div>
       </div>

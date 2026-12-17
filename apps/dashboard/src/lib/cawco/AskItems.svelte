@@ -35,7 +35,7 @@
 {#snippet row(item: AskItem, kids: number)}
   <div
     data-slot="row"
-    class="mark-line flex min-h-row-compact items-center gap-space-2 py-0 pe-space-2 ps-space-2 text-tx"
+    class="mark-line flex min-h-row-compact items-center gap-items py-0 pe-items ps-items text-tx"
   >
     {#if item.lead.kind === "session"}
       <SessionMark
@@ -75,7 +75,7 @@
 <ul
   data-slot="reach"
   aria-label={label}
-  class="kit-tree flex flex-col -mx-space-2 my-0 max-h-56 justify-self-stretch overflow-y-auto overflow-x-clip overscroll-contain px-space-2 py-space-1"
+  class="kit-tree flex flex-col -mx-items my-0 max-h-56 justify-self-stretch overflow-y-auto overflow-x-clip overscroll-contain px-items py-inside"
   data-roots="touch"
 >
   {#each rows as { key, line, node } (key)}

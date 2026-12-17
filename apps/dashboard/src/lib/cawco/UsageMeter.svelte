@@ -401,7 +401,7 @@
   {#if !(shown || gap || limitsRead)}
     <!-- The limits are on their way: the live dot beside the words. -->
     <span
-      class="mark-line flex min-w-0 items-center gap-space-2 type-meta text-tx-2"
+      class="mark-line flex min-w-0 items-center mark-inside type-meta text-tx-2"
       ><LiveDot /><span
         class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
         >{limits.empty}</span
@@ -421,20 +421,20 @@
          reach past their 16px line (the label face's ascent), and a clip
          at the line's top cut them (the owner's audit, "45m" cut 1px). -->
     <span
-      class="flex h-control-md min-w-0 flex-1 flex-wrap gap-x-space-2 overflow-x-clip clip-block-end group-variant-home/strip:gap-x-space-6"
+      class="flex h-control-md min-w-0 flex-1 flex-wrap gap-x-items overflow-x-clip clip-block-end group-variant-home/strip:gap-x-groups"
     >
       {#if claude}
         <span
-          class="flex h-control-md flex-auto flex-col justify-center gap-space-1"
+          class="flex h-control-md flex-auto flex-col justify-center gap-inside"
           data-cell="claude"
         >
           <span
-            class="flex h-icon-16 min-w-0 items-center gap-space-2 whitespace-nowrap"
+            class="flex h-icon-16 min-w-0 items-center gap-items whitespace-nowrap"
           >
             <span
               data-slot="mark"
               aria-hidden="true"
-              class="inline-flex size-space-4 flex-none overflow-hidden rounded-xs"
+              class="inline-flex size-4 flex-none overflow-hidden rounded-xs"
               ><ClaudeIcon class="size-full" /></span
             >
             <!-- The marks are the part of line 1 that gives: they ask for a
@@ -510,16 +510,16 @@
           {@const week = weekLeft(plan.ring)}
           {@const Mark = plan.mark}
           <span
-            class="flex h-control-md flex-none flex-col justify-center gap-space-1"
+            class="flex h-control-md flex-none flex-col justify-center gap-inside"
             data-cell={group.id}
           >
             <span
-              class="flex h-icon-16 min-w-0 items-center gap-space-2 whitespace-nowrap"
+              class="flex h-icon-16 min-w-0 items-center gap-items whitespace-nowrap"
             >
               <span
                 data-slot="mark"
                 aria-hidden="true"
-                class="inline-flex size-space-4 flex-none overflow-hidden rounded-xs"
+                class="inline-flex size-4 flex-none overflow-hidden rounded-xs"
                 ><Mark class="size-full" /></span
               >
               <Rings reveal ring={plan.ring} size={16} />
@@ -562,7 +562,7 @@
        its own key: resting on it or a tap says whose it is and what each
        limit has left, opening to the side that covers the fewest cells. -->
   {@const tip = dialTip(ring, c, now)}
-  <!-- The dial, centred on the two lines, the wall's space-1 gap before the
+  <!-- The dial, centred on the two lines, the wall's `inside` gap before the
        status slot: the slot's marks still stand clear of the ring's ink, the
        ring curving away from its box at the second line's height. Every
        dial is its tooltip's trigger: a bare button, the ring itself. -->
@@ -648,9 +648,9 @@
 {#snippet sessionsChip(ring: RingAccount, shown: string)}
   {#if ring.sessions.length > 0}
     <!-- The count, 16px. Its touch area reaches the full 44px up and down,
-         and space-5 / 2 to either side: a count in the last column stays
+         and `groups` / 2 to either side: a count in the last column stays
          inside the wall's padding, so the accounts never scroll sideways. -->
-    <span class="ms-auto grid" style:--hit-gap-x="var(--spacing-space-4)">
+    <span class="ms-auto grid" style:--hit-gap-x="var(--spacing-groups)">
       <SessionsCount
         account={ring.name}
         name={shown}
@@ -693,7 +693,7 @@
     ? { local: plan.name, domain: "" }
     : (names.get(ring.id) ?? { local: ring.name, domain: "" })}
   {@const shown = `${name.local}${name.domain}`}
-  <!-- A cell: one row on its column's five tracks (subgrid), space-1 in on
+  <!-- A cell: one row on its column's five tracks (subgrid), `inside` in on
        every side, in meta. The carrier wears a ring in the outline button's
        edge (3:1 on the raised surface); an account at its limit the limit
        wash, which the dial's reserve notch takes as its ground; the cell a
@@ -708,7 +708,7 @@
     {...props}
     aria-label={cellLabel(ring, c, plan?.said ?? shown)}
     class={[
-      "relative col-span-5 grid min-w-0 grid-cols-subgrid grid-rows-(--cell-rows) content-box-start items-box-start rounded-sm p-space-1 transition-[background-color] duration-(--duration-base) ease-out data-carrying:inset-ring data-carrying:inset-ring-tx-2 data-lit:bg-ui motion-reduce:transition-off",
+      "relative col-span-5 grid min-w-0 grid-cols-subgrid grid-rows-(--cell-rows) content-box-start items-box-start rounded-sm p-inside transition-[background-color] duration-(--duration-base) ease-out data-carrying:inset-ring data-carrying:inset-ring-tx-2 data-lit:bg-ui motion-reduce:transition-off",
       ring.state === "limit" &&
         ring.id !== lit &&
         elevatedVariants({ look: "tint", class: "ink-danger" }),
@@ -731,7 +731,7 @@
          the line's end, on the share's end x. A name that wraps makes this
          line taller, the time's line stays beneath it. -->
     <span
-      class="col-span-3 col-start-3 row-1 flex h-auto min-w-0 items-center gap-space-1 whitespace-normal"
+      class="col-span-3 col-start-3 row-1 flex h-auto min-w-0 items-center gap-inside whitespace-normal"
     >
       {#if plan}
         {@const Mark = plan.mark}
@@ -794,8 +794,8 @@
     {#if !(shown || gap) && notes.length === 0}
       <p
         class={[
-          "p-space-3 type-meta text-tx-2",
-          !limitsRead && "mark-line flex items-center gap-space-2",
+          "p-inset type-meta text-tx-2",
+          !limitsRead && "mark-line flex items-center mark-inside",
         ]}
       >
         {#if !limitsRead}<LiveDot />{/if}<span>{limits.empty}</span>
@@ -804,19 +804,19 @@
     {#if claude}
       <header
         class={[
-          "flex flex-none flex-col gap-space-2",
-          sheet ? "px-space-4 pt-space-1 pb-space-3" : "px-space-4 py-space-3",
+          "flex flex-none flex-col gap-items",
+          sheet ? "px-inset pt-inside pb-items" : "px-inset py-items",
         ]}
         data-pop-head
       >
-        <div class="flex items-center justify-between gap-space-2">
+        <div class="flex items-center justify-between gap-items">
           <h3
-            class="mark-line flex items-center gap-space-2 p-0 type-label text-tx"
+            class="mark-line flex items-center gap-items p-0 type-label text-tx"
           >
             <span
               data-slot="mark"
               aria-hidden="true"
-              class="inline-flex size-space-4 flex-none overflow-hidden rounded-xs"
+              class="inline-flex size-4 flex-none overflow-hidden rounded-xs"
               data-box><ClaudeIcon class="size-full" /></span
             >
             <span>Claude</span>
@@ -840,7 +840,7 @@
                 >{#if stop?.back}
                   <span
                     aria-hidden="true"
-                    class="me-space-1 inline-grid align-middle text-tx-2"
+                    class="me-inside inline-grid align-middle text-tx-2"
                     data-stop-back><IconRefresh class="size-icon-16" /></span
                   >
                 {/if}
@@ -877,11 +877,11 @@
       {@attach wholeRows}
     >
       {#if claude}
-        <!-- Claude's accounts: the wall, space-3 under the head's
+        <!-- Claude's accounts: the wall, `items` under the head's
              hairline. -->
         <div
           data-slot="group"
-          class="group flex flex-col gap-space-3 px-space-3 pt-space-3 pb-space-2"
+          class="group flex flex-col gap-items px-inset pt-items pb-items"
           data-burn={claude.burn}
           data-burn-week={claude.burnWeek}
         >
@@ -899,10 +899,10 @@
                and cells stand on the wall's grid. An organization's name
                over its accounts: meta, no chrome of its own, across the
                wall, starting on the dials' start edge. Every block after the
-               first stands the same space-3 from the one before. -->
+               first stands the same `items` from the one before. -->
           <div
             data-slot="wall"
-            class="grid grid-cols-(--wall-cols) gap-space-1"
+            class="grid grid-cols-(--wall-cols) gap-inside"
             data-flyover-span
             style:--wall-cols={"repeat(2, auto var(--spacing-icon-16) minmax(0, 1fr) var(--spacing-icon-16) auto)"}
           >
@@ -914,7 +914,7 @@
               >
                 {#if block.head}
                   <h4
-                    class="col-span-full px-space-1 pt-0 pb-space-1 type-meta text-tx-2 group-not-first/block:mt-space-2"
+                    class="col-span-full px-inside pt-0 pb-inside type-meta text-tx-2 group-not-first/block:mt-items"
                     data-flyover-edge
                     data-org-head
                   >
@@ -935,7 +935,7 @@
               <div data-slot="block" class="contents" data-org-group={group.id}>
                 <!-- The providers parted by a space step, a whole row of the
                      wall's grid. -->
-                <span aria-hidden="true" class="col-span-full h-space-2"></span>
+                <span aria-hidden="true" class="col-span-full h-2"></span>
                 {#each group.plans as plan (plan.ring.id)}
                   {@render cell(plan.ring, null, sideFor())}
                 {/each}
@@ -950,19 +950,18 @@
              providers parts them. -->
         <section
           data-slot="group"
-          class="group flex flex-col gap-space-2 px-space-3 py-space-2"
+          class="group flex flex-col gap-items px-inset py-items"
         >
           <div
             data-slot="wall"
-            class="grid grid-cols-(--wall-cols) gap-space-1"
+            class="grid grid-cols-(--wall-cols) gap-inside"
             data-flyover-span
             style:--wall-cols={"repeat(2, auto var(--spacing-icon-16) minmax(0, 1fr) var(--spacing-icon-16) auto)"}
           >
             {#each planGroups as group, i (group.id)}
               <div data-slot="block" class="contents" data-org-group={group.id}>
                 {#if i > 0}
-                  <span aria-hidden="true" class="col-span-full h-space-2"
-                  ></span>
+                  <span aria-hidden="true" class="col-span-full h-2"></span>
                 {/if}
                 {#each group.plans as plan (plan.ring.id)}
                   {@render cell(plan.ring, null, sideFor())}
@@ -976,13 +975,13 @@
         <!-- Claude's gap: the whole why the strip's line stands for, and
              the sign-in that fixes it when one does. -->
         <div
-          class="flex flex-col items-start gap-space-2 p-space-3 type-meta text-tx-2"
+          class="flex flex-col items-start gap-items p-inset type-meta text-tx-2"
         >
-          <p class="mark-line flex items-center gap-space-2">
+          <p class="mark-line flex items-center gap-items">
             <span
               data-slot="mark"
               aria-hidden="true"
-              class="inline-flex size-space-4 flex-none overflow-hidden rounded-xs"
+              class="inline-flex size-4 flex-none overflow-hidden rounded-xs"
               data-box><ClaudeIcon class="size-full" /></span
             >
             <span>{gap.reason}</span>
@@ -1004,19 +1003,19 @@
              Its own padding parts it from the group, the gap or the note
              before it. -->
         <p
-          class="mark-line flex items-center gap-space-2 p-space-3 type-meta text-tx-2"
+          class="mark-line flex items-center gap-items p-inset type-meta text-tx-2"
         >
           <span
             data-slot="mark"
             aria-hidden="true"
-            class="inline-flex size-space-4 flex-none overflow-hidden rounded-xs"
+            class="inline-flex size-4 flex-none overflow-hidden rounded-xs"
             data-box><Mark class="size-full" /></span
           >
           <span>{note.text}</span>
         </p>
       {/each}
     </div>
-    <div data-slot="foot" class="flex-none px-space-4 py-space-3" data-pop-foot>
+    <div data-slot="foot" class="flex-none px-inset py-items" data-pop-foot>
       <Button
         class={sheet ? "w-full" : undefined}
         href="/usage"
