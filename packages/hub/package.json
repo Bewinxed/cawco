@@ -73,6 +73,7 @@
     "lightningcss": "1.33.0",
     "oxc-parser": "0.161.0",
     "postcss": "8.5.30",
+    "prettier": "3.9.10",
     "re2js": "2.8.6",
     "resolve.exports": "2.0.4",
     "rfc6902": "5.3.0",

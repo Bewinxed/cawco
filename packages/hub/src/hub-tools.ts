@@ -9,10 +9,10 @@
  *   person first when the hub requires paired devices (asks.ts), the
  *   hub installing it once they approve ({@link installBuild}), and runs at
  *   once while it trusts its network.
- * - `design_write`: the project's design system, written at the root of the
- *   caller's repository or in its project's folder (design-system.ts): a
- *   system being built is written at once; a change to one the project
- *   already had is a proposal the person approves.
+ * - `design_write`: the project's design system (design-system.ts): one a
+ *   session builds in its own workspace's clone is written at once; every
+ *   other write (the project's system, its folder, its default branch from
+ *   any other checkout) is a proposal the person approves.
  * - `design_verdict`: a design check's verifier's one answer (design-verify.ts):
  *   its must-fix findings, each tied to an element, or none for a pass.
  * - `acceptance_verdict`: an acceptance check's reviewer's answer on one
@@ -284,7 +284,9 @@ const DESIGN_WRITE_DEFINITION = defineTool(
             .string()
             .min(1)
             .optional()
-            .describe("A file where you work, in place of content."),
+            .describe(
+              "In place of content: a file in your workspace's clone, else on the project's default branch."
+            ),
         })
       )
       .min(1)
@@ -294,7 +296,7 @@ const DESIGN_WRITE_DEFINITION = defineTool(
     why: z
       .string()
       .optional()
-      .describe("Required to change an existing system: why."),
+      .describe("Required for a proposal: why, in one line."),
   },
   designWrittenWords
 );
