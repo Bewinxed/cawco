@@ -26,7 +26,6 @@
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { onDestroy, untrack } from "svelte";
   import { BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
   import { IconSidebar } from "#lib/icons.js";
   import { track } from "#lib/platform/track.js";
@@ -87,8 +86,6 @@
   provideMarkdownFleet(() => liveMarkdown);
 
   const ID = untrack(() => nextId(recap.waiting.length > 0));
-  const frame = $props.id();
-  const layer = hangLayer(frame);
   const leaf = $state<LeafNode>({
     id: `recap-${ID}`,
     t: "l",
@@ -236,9 +233,7 @@
 
 <div
   class="@container/shell relative isolate flex h-(--fixture-h) w-full flex-col overflow-clip text-tx contain-layout"
-  data-hang-layer={layer.id}
   style:--fixture-h="{height}px"
-  style:--shell-h="{height}px"
 >
   <LadderRoot data-slot="leaf">
     <PaneTabs {leaf} />

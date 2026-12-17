@@ -386,7 +386,7 @@
      whole box (`.tab`), however they were opened: the card is the
      popover's, the menu the context menu's. The card renders where it opens,
      in the top layer, and takes its form from the `shell` container round
-     it (the Shell's, `--shell-h` its height). */
+     it (the Shell's). */
   /** The tab's box, the card's anchor, by the tab's id. */
   function anchorOf(id: string): HTMLElement | null {
     return (

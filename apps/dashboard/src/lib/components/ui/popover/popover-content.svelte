@@ -140,6 +140,7 @@
     morphs,
     bare = false,
     arrow = false,
+    stands = "float",
     glides = false,
     ownWidth = false,
     width,
@@ -175,6 +176,8 @@
        * its edge (`pad` none would clip the arrow).
        */
       arrow?: boolean;
+      /** Where it stands from what it opens in: a float's two steps up, or one (`step`), from a bar whose open item lies on the bar itself (OpenedCard). */
+      stands?: "float" | "step";
       /**
        * It glides to a new anchor its site names while it stands open (a
        * question's walk), from where it was drawn, on the compositor
@@ -304,7 +307,7 @@
 <PopoverPrimitive.ContentStatic
   {preventOverflowTextSelection}
   class={cn(
-    floatingSurface({ stands: arrow ? "arrowed" : "float" }),
+    floatingSurface({ stands: arrow ? "arrowed" : stands }),
     "flex w-72 origin-(--kit-origin) flex-col gap-space-4 type-label outline-hidden",
     bare && "border-current border-none bg-none bg-transparent p-0 shadow-none",
     popoverContentVariants({
