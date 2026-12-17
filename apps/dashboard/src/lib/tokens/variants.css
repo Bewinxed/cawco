@@ -160,9 +160,18 @@
    scheduled the list's children to restyle. */
 @custom-variant beside-ghost (:where([data-slot="ff-tabs-list"][data-ghost-shown]) > &);
 
-/* Not under the pointer, whatever the pointer (Tailwind's `not-hover:`
-   also matches wherever its hover cannot happen). */
-@custom-variant unhovered (&:not(:hover));
+/* Where hover: is not: no pointer on it, or none that can rest (a finger's
+   tap leaves `:hover` on what it touched). */
+@custom-variant unhovered {
+  &:not(:hover) {
+    @slot;
+  }
+  @media not ((hover: hover) and (pointer: fine)) {
+    &:hover {
+      @slot;
+    }
+  }
+}
 
 /* A row whose link is held down (config SectionRow). */
 @custom-variant has-link-active (&:has([data-link]:active));
