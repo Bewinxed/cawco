@@ -175,6 +175,7 @@ export const MEASURED = {
     "--parked-room",
     "--place-into",
     "--row-estimate",
+    "padding-bottom",
     "padding-top",
   ],
   "src/lib/cawco/home/caw-card-frame.svelte": ["--frame-h", "--frame-w"],

@@ -10,6 +10,8 @@ export interface ListWholeHost {
   readonly landed: boolean;
   readonly older: {
     readonly olderRoom: number;
+    /** What the list's box holds under its rows while they are drawn past its end. */
+    readonly past: number;
   };
   readonly pin: {
     readonly atBottom: boolean;
@@ -207,6 +209,7 @@ export class ListWhole {
     const range =
       this.#host.older.olderRoom +
       height +
+      this.#host.older.past +
       this.rooms.foot +
       this.rooms.parked -
       viewport;
@@ -290,15 +293,22 @@ export class ListWhole {
    * heard on the same style all the same, which loses its
    * `pointer-events: none` in that write (virtua's `isScrolling` ends with
    * the held change).
+   *
+   * A row that wraps to another width is held by how far through it the
+   * reader was: a phone turned on its side makes a reply of 2,000px one of
+   * 900px, and held by its top, the 1,500px the reader had read into it put
+   * them past its end (`stood`).
+   *
+   * Says whether there was a row to hold the view by.
    */
-  holdView(): void {
+  holdView(): boolean {
     const { seen } = this;
     const { scroller } = this.#host.pin;
     if (
       !(
         seen &&
         scroller &&
-        seen.row.isConnected &&
+        this.#drawnAgain(seen) &&
         this.#host.landed &&
         this.#host.shown &&
         this.#host.visible
@@ -308,13 +318,19 @@ export class ListWhole {
       this.#host.pin.touchScroll ||
       seen.writes !== this.#host.pin.writes
     ) {
-      return;
+      return false;
     }
-    const stands =
-      seen.row.getBoundingClientRect().top -
-      scroller.getBoundingClientRect().top;
+    const box = seen.row.getBoundingClientRect();
+    if (this.#unmeasured(seen)) {
+      return true;
+    }
+    const stands = box.top - scroller.getBoundingClientRect().top;
+    const stood =
+      seen.top < 0 && box.width !== seen.width
+        ? Math.round((seen.top * box.height * 64) / seen.height) / 64
+        : seen.top;
     const now = scroller.scrollTop;
-    if (stands !== seen.top) {
+    if (stands !== stood) {
       // Where the view would stand with no spare, on the layout's own
       // 1/64px steps; the whole pixel at or past it, and the spare the rest.
       // Above the scroller's top the spare takes all of it: on iOS WebKit
@@ -323,7 +339,7 @@ export class ListWhole {
       // before the list leaving with the last page moved every row 54px up,
       // then down again at rest. virtua's write at rest gives the room back,
       // and the spare is a part of a pixel again.
-      const bare = Math.round((now - this.spare + stands - seen.top) * 64) / 64;
+      const bare = Math.round((now - this.spare + stands - stood) * 64) / 64;
       const offset = Math.max(0, Math.ceil(bare));
       if (offset - bare !== this.spare) {
         this.spare = offset - bare;
@@ -349,22 +365,73 @@ export class ListWhole {
       seen.offset = scroller.scrollTop;
       seen.writes = this.#host.pin.writes;
     }
+    return true;
   }
 
   /**
    * The row at the view's top as the reader's own scroll, or a write of this
-   * component's, last left it: its element, how far below the scroller's
-   * top it stood (`holdView`), the scroll offset then, and the count of
+   * component's, last left it: its element and its size, how far below the
+   * scroller's top it stood (`holdView`), the scroll offset then, and the count of
    * this component's writes then (ScrollPin `writes`): another write since
    * (a place put back, the end followed) moved it as meant, and it is seen
    * again at the scroll that write makes.
    */
   seen: {
+    height: number;
+    key: string;
     offset: number;
     row: HTMLElement;
     top: number;
+    width: number;
     writes: number;
   } | null = null;
+
+  /**
+   * Whether the row seen is drawn, taking the element virtua drew it again
+   * as if its own: virtua mounts a row anew as the range it draws is cut
+   * again (a phone turned back upright), and held by the element it took
+   * down, the view was held by nothing from then on, virtua's scroll for the
+   * rows measured above moved it, and the reader near the foot of a long
+   * reply was put at the start of the next one (Chromium at 390). One the
+   * list has not measured yet (virtua's `hide`) is not taken.
+   */
+  #drawnAgain(seen: { key: string; row: HTMLElement }): boolean {
+    if (seen.row.isConnected) {
+      return true;
+    }
+    const row = rowsBox(this.#host.pin.listing)?.querySelector<HTMLElement>(
+      `:scope > * > [data-row="${CSS.escape(seen.key)}"]`
+    );
+    if (!row || row.parentElement?.style.visibility === "hidden") {
+      return false;
+    }
+    seen.row = row;
+    return true;
+  }
+
+  /**
+   * The row seen has wrapped to a size virtua has not measured yet: the
+   * strip before the list is heard before virtua's rows, in the same frame
+   * (OlderPages `keepPlace`). Held there, the view stood where virtua, by the
+   * size it still had, drew rows past the row the reader saw: it took that
+   * row down and drew the next reply at the top. The hold waits for virtua's
+   * measurement, whose write it hears before the frame is painted
+   * (`wholeHeight`).
+   */
+  #unmeasured(seen: { key: string; row: HTMLElement }): boolean {
+    const { list } = this.#host.pin;
+    const item = seen.row.parentElement;
+    const index = this.#host.rowDraw.renderedRows.findIndex(
+      (row) => row.key === seen.key
+    );
+    return (
+      !!list &&
+      !!item &&
+      index >= 0 &&
+      Math.abs(list.getItemSize(index) - item.getBoundingClientRect().height) >
+        0.5
+    );
+  }
 
   /** Takes the row the reader sees at the view's top at `offset` (`seenAt`) as seen (`seen`), or nothing at none. Read in the scroll event, on the layout virtua's read of it has just laid out. */
   see(offset: number | null): void {
@@ -381,17 +448,32 @@ export class ListWhole {
             offset - this.#host.older.olderRoom - this.spare
           )?.row
         : null;
+    const box = row?.getBoundingClientRect();
     this.seen =
-      row && scroller && offset !== null
+      row && box && scroller && offset !== null
         ? {
+            height: box.height,
+            key: row.dataset.row ?? "",
             offset,
             row,
-            top:
-              row.getBoundingClientRect().top -
-              scroller.getBoundingClientRect().top,
+            top: box.top - scroller.getBoundingClientRect().top,
+            width: box.width,
             writes: this.#host.pin.writes,
           }
         : null;
+  }
+
+  /**
+   * A turn of the phone scrolled the view (ScrollPin `whoseScroll`): what the
+   * reader saw before it stays seen, whatever was written on the way, and
+   * the hold puts it back at each size the turn passes through. Seen again
+   * there instead, with the rows wrapped already and the view not yet put
+   * back, a long reply's paragraph 5 was held at its paragraph 8.
+   */
+  keepSeen(): void {
+    if (this.seen) {
+      this.seen.writes = this.#host.pin.writes;
+    }
   }
 
   wholeHeight = (node: HTMLElement) => {

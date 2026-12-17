@@ -5,7 +5,7 @@
  * genuine arrivals — and blocked-on-you — through a dedicated live region
  * beside the log, never through the virtualized container itself.
  */
-import { onDestroy, untrack } from "svelte";
+import { flushSync, onDestroy, untrack } from "svelte";
 import type { CacheSnapshot } from "virtua";
 import type { VirtualizerHandle } from "virtua/svelte";
 import { browser } from "$app/env";
@@ -103,6 +103,22 @@ const settling = (item: Element): boolean =>
 
 /** The most frames a place is put back over while the rows around it measure: our own call. */
 const KEEP_FRAMES = 12;
+
+/** How long the reader's place is held once the scroller last changed its width, ms: a phone's turn, and its rows measuring at the new width. Our own call. */
+export const TURN_HOLD_MS = 1000;
+
+/**
+ * The reader's place (`placeAt`): the block at the view's top and how far
+ * into its row, and that row's size and the scroller's width as it was read
+ * (`size`, `width`), which say how far through the row it is once the row
+ * wraps to another width.
+ */
+export interface ReaderPlace {
+  block: string;
+  into: number;
+  size?: number;
+  width?: number;
+}
 
 /** How long a landing's place is held once the list is drawn, ms: our own call. */
 export const LANDING_HOLD_MS = 1500;
@@ -285,8 +301,9 @@ export class KeptPlace {
    * tail's rows have none), and how far past that row's top the view stands
    * (less than nothing when the row seen begins under the top).
    */
-  placeAt(top: number): { block: string; into: number } | null {
-    if (!this.#host.pin.list || this.#host.rowDraw.renderedRows.length === 0) {
+  placeAt(top: number): ReaderPlace | null {
+    const { list, scroller } = this.#host.pin;
+    if (!list || this.#host.rowDraw.renderedRows.length === 0) {
       return null;
     }
     for (let index = this.topRow(top); index >= 0; index -= 1) {
@@ -294,14 +311,122 @@ export class KeptPlace {
       if (block) {
         return {
           block,
-          into:
-            top -
-            this.#host.pin.listStart -
-            this.#host.pin.list.getItemOffset(index),
+          into: top - this.#host.pin.listStart - list.getItemOffset(index),
+          size: list.getItemSize(index),
+          width: scroller?.clientWidth,
         };
       }
     }
     return null;
+  }
+
+  /**
+   * How far into the row at `index` the reader's `place` now stands: as far
+   * through it as it was, where the row has wrapped to another width since
+   * the place was read (a phone turned, its pane resized). A reply of
+   * 3,872px read a quarter through is a quarter through at 2,288px, not
+   * 908px into it, two thirds of a landscape view further on.
+   */
+  #intoNow(place: ReaderPlace, index: number): number {
+    const { list, scroller } = this.#host.pin;
+    if (
+      !(list && scroller && place.size && place.width) ||
+      scroller.clientWidth === place.width
+    ) {
+      return place.into;
+    }
+    return (place.into * list.getItemSize(index)) / place.size;
+  }
+
+  /**
+   * THE READER'S PLACE HOLDS THROUGH A TURN. The scroller changed its width
+   * (ScrollPin `whoseScroll`): the rows wrap again, virtua measures them over
+   * the next frames and takes some down and builds others, and the strip
+   * over the list comes or goes. The reader's place is put back at each
+   * frame of that (`holdPlace`), as far through its row as they were, until
+   * `TURN_HOLD_MS` after the last change of width. Held by the row's element
+   * alone (ListWhole `holdView`), the view stood where virtua, by a size it
+   * had not measured again yet, drew the reply after it, and took the
+   * reader's down.
+   */
+  holdTurn = (): void => {
+    const until = performance.now() + TURN_HOLD_MS;
+    if (performance.now() >= this.#turnUntil) {
+      this.#turnMoved = this.readerMoved;
+    }
+    this.#turnUntil = until;
+    this.holdUntil = Math.max(this.holdUntil, until);
+    if (this.keepFrame === 0) {
+      this.holdPlace();
+    }
+  };
+
+  /** Until when a turn holds the reader's place (`holdTurn`), performance.now(). */
+  #turnUntil = 0;
+
+  /** The reader's moves as the turn began (`readerMoved`): one of theirs since ends the turn's hold. */
+  #turnMoved = 0;
+
+  /**
+   * The rows resized while a turn holds the reader's place (ScrollPin
+   * `onresize`, inside virtua's observer, before the frame paints): the place
+   * is put back on the sizes virtua has just measured, in that frame. Put
+   * back only in the next frame's callbacks, the frame between painted the
+   * reply after the reader's, virtua having taken theirs down as it measured
+   * it shorter. virtua draws the rows of the place in the same frame
+   * (`#drawPut`).
+   */
+  putInTurn = (): void => {
+    if (
+      performance.now() >= this.#turnUntil ||
+      this.readerMoved !== this.#turnMoved ||
+      !this.#mayHold()
+    ) {
+      return;
+    }
+    if (this.#putPlace()) {
+      queueMicrotask(this.#drawPut);
+    }
+  };
+
+  /**
+   * virtua draws the rows of the place just put back before the frame
+   * paints: told only by the browser's scroll event, a frame later, it drew
+   * the rows of where the view had stood, and the frame between was blank.
+   */
+  readonly #drawPut = (): void => {
+    this.#host.pin.scroller?.dispatchEvent(new Event("scroll"));
+    flushSync();
+  };
+
+  /** Whether a kept place may be put back now: nothing else holds the view, and no finger moves it. */
+  #mayHold(): boolean {
+    return (
+      !!this.keptPlace &&
+      this.#host.landed &&
+      this.#host.shown &&
+      !this.#host.pin.atBottom &&
+      !this.#host.pin.touchScroll &&
+      !this.#host.jumper.jumping &&
+      this.#host.seek.seeking === null &&
+      (this.resume === null || this.resume.tail)
+    );
+  }
+
+  /** Puts the kept place back (`scrollToRow`); says whether the view moved. */
+  #putPlace(): boolean {
+    const place = this.keptPlace;
+    if (!place) {
+      return false;
+    }
+    // The row at the view's top first: it is the place's unless the list
+    // moved under it, and the whole list is read for it only then.
+    const top = this.topRow(this.#host.pin.lastTop);
+    const index =
+      top >= 0 && blockOf(this.#host.rowDraw.renderedRows[top]) === place.block
+        ? top
+        : rowHolding(this.#host.rowDraw.renderedRows, place.block);
+    return index >= 0 && this.scrollToRow(index, this.#intoNow(place, index));
   }
 
   /**
@@ -515,7 +640,7 @@ export class KeptPlace {
    * (`holdPlace`). A change only in front is virtua's own `shift`, which is
    * exact; at the tail the place does not move.
    */
-  keptPlace: { block: string; into: number } | null = null;
+  keptPlace: ReaderPlace | null = null;
 
   /** The frame the place is put back in, while it is. */
   keepFrame = 0;
@@ -557,15 +682,7 @@ export class KeptPlace {
   holdPlace = (): void => {
     cancelAnimationFrame(this.keepFrame);
     this.keepFrame = 0;
-    const place = this.keptPlace;
-    if (
-      !(place && this.#host.landed && this.#host.shown) ||
-      this.#host.pin.atBottom ||
-      this.#host.pin.touchScroll ||
-      this.#host.jumper.jumping ||
-      this.#host.seek.seeking !== null ||
-      (this.resume !== null && !this.resume.tail)
-    ) {
+    if (!this.#mayHold()) {
       return;
     }
     const moved = this.readerMoved;
@@ -583,18 +700,12 @@ export class KeptPlace {
         ) {
           return;
         }
-        // The row at the view's top first: it is the place's unless the list
-        // moved under it, and the whole list is read for it only then.
-        const top = this.topRow(this.#host.pin.lastTop);
-        const index =
-          top >= 0 &&
-          blockOf(this.#host.rowDraw.renderedRows[top]) === place.block
-            ? top
-            : rowHolding(this.#host.rowDraw.renderedRows, place.block);
-        const put = index >= 0 && this.scrollToRow(index, place.into);
+        const put = this.#putPlace();
         if (put) {
           frames += 1;
-          this.keptPlace = place;
+          if (performance.now() < this.#turnUntil) {
+            this.#drawPut();
+          }
         }
         const now = performance.now();
         this.holdWhileFilling(now);

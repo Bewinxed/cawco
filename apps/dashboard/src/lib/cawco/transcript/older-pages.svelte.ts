@@ -62,7 +62,7 @@ export interface OlderPagesHost {
   readonly shown: boolean;
   readonly visible: boolean;
   readonly whole: {
-    readonly holdView: () => void;
+    readonly holdView: () => boolean;
   };
 }
 
@@ -220,6 +220,29 @@ export class OlderPages {
   viewTop: number | null = null;
 
   /**
+   * Where the view stood as the room was let go (`#letRoomGo`), read there,
+   * before the change is drawn. The browser clamps the view in the layout
+   * that takes the room's height away, and the scroll event that clamp
+   * fires comes before the strip's resize is heard: `viewTop` is then where
+   * the clamp left it, and the room's height was taken off it a second
+   * time. With the conversation's first page landing as a phone was turned,
+   * a reader at its newest reply was put at its 32nd turn.
+   */
+  #stoodBefore: number | null = null;
+
+  /** The room is let go (`go`: `#roomStands`, `roomHeld`): where the view stands is kept (`#stoodBefore`) if the strip goes with it. */
+  #letRoomGo(go: () => void): void {
+    const stood =
+      this.strip === "room"
+        ? (this.#host.pin.scroller?.scrollTop ?? null)
+        : null;
+    go();
+    if (stood !== null && this.strip !== "room") {
+      this.#stoodBefore = stood;
+    }
+  }
+
+  /**
    * A scroll to `top`: its upward speed, kept for the lead (`lead`). A
    * write of virtua's at rest (its held scroll) moves the view down and
    * reads as no speed up.
@@ -243,7 +266,9 @@ export class OlderPages {
   rested(): void {
     this.speed = 0;
     this.#last = null;
-    this.roomHeld = false;
+    this.#letRoomGo(() => {
+      this.roomHeld = false;
+    });
     this.readHeld();
   }
 
@@ -313,15 +338,33 @@ export class OlderPages {
    */
   held = $state(0);
 
-  /** Reads `held` off virtua's offsets as they stand. */
+  /**
+   * THE LIST ENDS WHERE ITS ROWS ARE DRAWN. The same hold the other way
+   * round (`held`): rows above the view that came out shorter leave every
+   * row drawn that much lower than the list's own box until the scroll rests,
+   * the last ones past its end, px. The box is given that room under its rows
+   * (the markup), so what stands after them stays after them and the view is
+   * not clamped short of them. Without it a phone turned on its side at the
+   * tail was clamped by what its rows lost in height as they wrapped wider,
+   * virtua then took the whole of it off again at rest, and the newest row
+   * stood under the composer (92px, WebKit, 390 to 844).
+   */
+  past = $state(0);
+
+  /** Reads `held` and `past` off virtua's offsets as they stand. */
   readHeld(): void {
     const { list } = this.#host.pin;
-    const next =
+    const drawn =
       list && this.#host.rowDraw.renderedRows.length > 0
-        ? Math.max(0, -list.getItemOffset(0))
+        ? list.getItemOffset(0)
         : 0;
-    if (next !== this.held) {
-      this.held = next;
+    const held = Math.max(0, -drawn);
+    const past = Math.max(0, drawn);
+    if (held !== this.held) {
+      this.held = held;
+    }
+    if (past !== this.past) {
+      this.past = past;
     }
   }
 
@@ -396,9 +439,24 @@ export class OlderPages {
         return;
       }
       const shrank = this.olderRoom - room;
-      const stood = this.viewTop;
-      const moved = this.putBack(stood, shrank);
+      const stood =
+        room < this.olderRoom
+          ? (this.#stoodBefore ?? this.viewTop)
+          : this.viewTop;
+      this.#stoodBefore = null;
       const { scroller } = this.#host.pin;
+      // Away from the tail the row the reader sees holds the view wherever
+      // the view has been put since it was seen (ListWhole `holdView`): a
+      // page landed in front in the same frame, and virtua's scroll for it,
+      // already moved it, and the strip's height taken off where it stood
+      // as well put the reader six replies back (Chromium, a phone turned
+      // as the conversation's first page came in). Where no row is seen,
+      // the offset is put back by the strip's change.
+      const was = scroller?.scrollTop;
+      const moved =
+        !this.#host.pin.atBottom && this.#host.whole.holdView()
+          ? scroller?.scrollTop !== was
+          : this.putBack(stood, shrank);
       this.olderRoom = room;
       // virtua hears of the view's move in the flush that tells it of the
       // strip, so the rows there are drawn in this frame. Heard from the
@@ -485,9 +543,11 @@ export class OlderPages {
         this.#roomStands = true;
         return;
       }
-      return afterPaint(() => {
-        this.#roomStands = false;
-      });
+      return afterPaint(() =>
+        this.#letRoomGo(() => {
+          this.#roomStands = false;
+        })
+      );
     });
 
     // Rows put in front or taken from it: virtua has shifted its offsets in

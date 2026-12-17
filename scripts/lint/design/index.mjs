@@ -219,7 +219,10 @@ const INLINE_STYLES = {
     "perspective",
     "width",
   ],
-  "src/lib/cawco/transcript/Transcript.svelte": ["padding-top"],
+  "src/lib/cawco/transcript/Transcript.svelte": [
+    "padding-bottom",
+    "padding-top",
+  ],
   "src/lib/cawco/updates/ChannelCards.svelte": [
     "inset-inline-end",
     "inset-inline-start",
