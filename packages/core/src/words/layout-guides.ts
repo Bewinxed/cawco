@@ -161,7 +161,7 @@ export const layoutWords = {
     const head = [
       `Layout, as the alignment guides read it (drawing ${read.width}×${read.height} px). Its picture draws what is wrong, each labelled with its number below.`,
       tokens.length > 0
-        ? `Spacing tokens matched: ${tokens.map(([name, px]) => `${name} ${px}`).join(", ")}; a control's padding worked out by its mark-h recipe is on the grid.`
+        ? `Spacing tokens matched: ${tokens.map(([name, px]) => `${name} ${px}`).join(", ")}; a control's padding worked out by its mark-h recipe is on the grid, and so is padding that gives back a text trim (mark-line).`
         : "The page declares no spacing tokens, so every written padding and gap is off the grid.",
     ];
     const leftOut = read.leftOut
