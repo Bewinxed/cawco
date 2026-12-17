@@ -437,10 +437,10 @@ const gripStateOf = (view: TuneFieldView | null): TuneGripState => {
 
 const FILE_DIR = /^.*\//u;
 
-/** What one of a field's parts does on Keep: its sides, its offer, and where a write goes. */
+/** What one of a field's parts does on Keep: its sides, its offer (`still` where the waiting step gives it what it shows now, so nothing is written or asked for it), and where a write goes. */
 interface PartDoes {
   at: string;
-  kind: TuneOffer<unknown>["kind"];
+  kind: TuneOffer<unknown>["kind"] | "still";
   sides: readonly TuneSide[];
   why: string;
 }
@@ -459,7 +459,9 @@ function linesOf(property: TuneProperty, parts: PartDoes[]): string[] {
   }
   if (groups.size === 1) {
     const [first] = parts;
-    return first && first.kind !== "write" ? [first.why] : [];
+    return first && first.kind !== "write" && first.kind !== "still"
+      ? [first.why]
+      : [];
   }
   return [...groups.values()].map((group) => {
     const [first] = group;
@@ -473,6 +475,8 @@ function linesOf(property: TuneProperty, parts: PartDoes[]): string[] {
     let what = first?.why ?? "";
     if (first?.kind === "write") {
       what = tuneFaceWords.writtenAt(places.join(", "));
+    } else if (first?.kind === "still") {
+      what = tuneFaceWords.unchanged;
     } else if (first?.kind === "agent") {
       what = tuneFaceWords.toAgent(what);
     }
@@ -955,10 +959,12 @@ export class TuneSession {
     );
   }
 
-  /** What a field's change does at the element's scope: its first part's offer, the places of the part that lists several, and the steps each part's source writes. */
+  /** What a field's change does at the element's scope: its first part's offer, the places of the part that lists several, the steps each part's source writes, and what each part does on Keep with the step `mine` waiting. */
   #writesOf(
     one: Held,
-    parts: TunePart[]
+    key: FieldKey,
+    parts: TunePart[],
+    mine: string | undefined
   ): {
     change: TuneGripOffer["change"];
     does: PartDoes[];
@@ -998,7 +1004,10 @@ export class TuneSession {
       }
       does.push({
         at: source.at,
-        kind: offer.kind,
+        kind:
+          mine !== undefined && this.#takesNothing(one, key, part, found, mine)
+            ? "still"
+            : offer.kind,
         sides: part.sides,
         why: offer.why,
       });
@@ -1022,8 +1031,8 @@ export class TuneSession {
     }
     const all = this.#givenSteps(one, property, parts);
     const standing = standingOf(parts);
-    const writes = this.#writesOf(one, parts);
     const mine = one.fields[key];
+    const writes = this.#writesOf(one, key, parts, mine);
     const removed = removedOf(property, parts, mine);
     const steps = this.#stepsOf(all, writes.writable, writes.still, standing);
     const pointed =
@@ -1398,6 +1407,27 @@ export class TuneSession {
     { ask: number; changes: TuneChange[]; keys: FieldKey[]; of: string }
   >();
 
+  /** Whether part `part` of field `key`, its source `found`, takes nothing of `step`: a step or a value it would show as it does now changes nothing of it, so nothing is written or asked for it. */
+  #takesNothing(
+    one: Held,
+    key: FieldKey,
+    part: TunePart,
+    found: { source: TuneReached },
+    step: string
+  ): boolean {
+    if (isRemoveStep(step)) {
+      return false;
+    }
+    return (
+      one.still.has(stillKey(key, { sides: part.sides, step })) ||
+      (manualValueOf(step) === null &&
+        !(
+          found.source.steps.includes(step) &&
+          !found.source.still.includes(step)
+        ))
+    );
+  }
+
   /** An element's waiting changes, each part's, at its scope and source, with what writes it. */
   #changesOf(
     one: Held,
@@ -1418,16 +1448,7 @@ export class TuneSession {
       }
       return parts.flatMap((part) => {
         const found = this.#sourceOf(one, part);
-        // A step or a value this part would show as it does now changes nothing of it: nothing is written for it.
-        if (
-          !found ||
-          one.still.has(stillKey(key, { sides: part.sides, step })) ||
-          (manualValueOf(step) === null &&
-            !(
-              found.source.steps.includes(step) &&
-              !found.source.still.includes(step)
-            ))
-        ) {
+        if (!found || this.#takesNothing(one, key, part, found, step)) {
           return [];
         }
         const [property] = key.split(":") as [TuneProperty];
