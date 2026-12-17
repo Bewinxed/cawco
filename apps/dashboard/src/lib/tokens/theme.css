@@ -2053,6 +2053,75 @@
    `position-anchor`), so the previewed page's own components are restyled
    by nothing, and it glides from one element to the next as one thing
    (AskedRing), growing from its top start. */
+/* An ask over the composer that has something to read before its answer
+   (`data-reads`; cawco/transcript Prompt: a question's context;
+   ParkedPrompt: a card's reason), in an ask panel a desk's width (Composer `@container/ask`, at
+   the phone container's width or more): two columns. What is read
+   (`data-ask-read`) stands on the left over the card's whole height under
+   its title and scrolls by itself; the question with its every answer
+   (`data-ask-answer`) stands on the right, the wider, so its answers' lines
+   wrap less and it stands whole wherever the card's cap holds it (past it,
+   it scrolls), the card's foot
+   (`data-ask-foot`, the stepper) under it. The body (`data-ask-body`) lends
+   both the card's tracks (subgrid), so what is read runs beside the foot
+   too. The card is as tall as the answer needs, at least its share where
+   there is that much to read (`--spacing-ask-room-wide`). Narrower, the
+   card stands in one column, what is read over the question in the body's
+   one scroller. */
+@utility ask-columns {
+  @container ask (width >= --theme(--container-phone)) {
+    &[data-reads] {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      column-gap: var(--spacing-groups);
+      block-size: --theme(--spacing-ask-room-wide);
+      max-block-size: none;
+      & > [data-ask-title] {
+        grid-column: 1 / -1;
+      }
+      & > [data-ask-body] {
+        display: grid;
+        grid-column: 1 / -1;
+        grid-row: 2 / -1;
+        grid-template-columns: subgrid;
+        grid-template-rows: subgrid;
+        padding: 0;
+        overflow: visible;
+        mask-image: none;
+      }
+      & [data-ask-read] {
+        grid-column: 1;
+        grid-row: 1 / -1;
+        min-block-size: 0;
+        margin: 0;
+        padding-block: var(--spacing-groups);
+        padding-inline: var(--spacing-inset) 0;
+        overflow-y: auto;
+      }
+      & [data-ask-answer] {
+        grid-column: 2;
+        grid-row: 1;
+        align-self: start;
+        min-block-size: 0;
+        max-block-size: 100%;
+        /* Its options' rings and lifts draw whole inside its clip, its
+           words on the column's edge. */
+        margin: 0;
+        margin-inline-start: calc(-1 * var(--spacing-inside));
+        padding-block: var(--spacing-groups);
+        padding-inline: var(--spacing-inside) var(--spacing-inset);
+        overflow-y: auto;
+      }
+      & > [data-ask-foot] {
+        grid-column: 2;
+        grid-row: 3;
+        padding-inline-start: 0;
+      }
+    }
+  }
+}
+
 /* The room a question stands in over a preview's frame (cawco/question
    QuestionsOnPage): the frame less what of the preview's own chrome stands
    over its foot (`--ask-foot`, its tool pill's room). It is the float's
@@ -2632,6 +2701,23 @@
       min(
         calc(var(--pane-most) * (var(--ask-column) - var(--tray-row))),
         calc(var(--ask-answer, 0px) + var(--ask-read, 0px))
+      )
+    )
+  );
+  /* theme.css `ask-columns`: an ask in two columns stands as tall as its answer needs (`--ask-answer`: its title, the answer's column and its foot), up to `--pane-most` of the composer's column; at least as tall as what is read needs (`--ask-read`) up to the recap card's share; never past the room over the pill (`--ask-max`). Until they are measured, at the share. */
+  --spacing-ask-room-wide: min(
+    var(--ask-max),
+    max(
+      min(
+        calc(var(--pane-share) * (var(--ask-column) - var(--tray-row))),
+        var(
+          --ask-read,
+          calc(var(--pane-share) * (var(--ask-column) - var(--tray-row)))
+        )
+      ),
+      min(
+        calc(var(--pane-most) * (var(--ask-column) - var(--tray-row))),
+        var(--ask-answer, 0px)
       )
     )
   );

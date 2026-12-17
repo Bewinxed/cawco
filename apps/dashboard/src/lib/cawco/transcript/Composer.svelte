@@ -1350,12 +1350,13 @@
              reach while the ask waits (the owner, 2026-12-06: "the whole
              composer disappears"). It stands at the pill's level, so what
              is lifted in it (its buttons, its chips) stands a step above
-             the grown shape's ground. -->
+             the grown shape's ground. Its width is the container an ask
+             lays its columns out by (theme.css `ask-columns`). -->
         <div
           data-slot="ask"
           class={stepVariants({
             step: "up",
-            class: "absolute inset-x-0 bottom-(--ask-base) z-3",
+            class: "@container/ask absolute inset-x-0 bottom-(--ask-base) z-3",
           })}
           inert={!grown.askShown}
           bind:this={grown.askPanel}

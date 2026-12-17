@@ -112,6 +112,11 @@
 
   let card = $state<HTMLElement>();
   let body = $state<HTMLElement>();
+  /** A card's reason, read beside its question and options on a desk (theme.css `ask-columns`). */
+  let read = $state<HTMLElement | null>(null);
+  /** The question and its options, beside the reason on a desk. */
+  let answerPart = $state<HTMLElement | null>(null);
+  let foot = $state<HTMLElement | null>(null);
   /** Why the last write wasn't kept; null once one was. */
   let refused = $state<string | null>(null);
   /** What the last write was, for what its refusal says: a pick, his own words, or a dismissal. */
@@ -305,7 +310,10 @@
       ) ?? null;
   });
   const needs = askNeeds(
-    () => (card && body && through ? { card, body, through } : null),
+    () =>
+      card && body && through
+        ? { card, body, through, read, answer: answerPart, foot }
+        : null,
     () => [otherOpen, hasFoot, refused, elsewhere]
   );
 
@@ -370,8 +378,9 @@
      whole inside that padding. -->
 <section
   aria-label={title}
-  class="group/hitl @container/parked flex max-h-ask-room flex-col"
+  class="group/hitl @container/parked ask-columns flex max-h-ask-room flex-col"
   data-prompt-shown={shown || undefined}
+  data-reads={(item.kind === "card" && !!item.card.why) || undefined}
   data-slot="hitl"
   data-parked={item.kind}
   style:--ask-answer={needs.answer}
@@ -379,6 +388,7 @@
   bind:this={card}
 >
   <h2
+    data-ask-title
     class={[
       "flex items-center gap-inside px-inset pt-inset mark-line type-label text-tx [&>[data-slot=glyph]]:mark-room",
       PART,
@@ -428,6 +438,7 @@
       "kit-edge-fade-block relative min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain px-inset pt-groups scroll-foot-groups",
       PART,
     ]}
+    data-ask-body
     data-slot="body"
     bind:this={body}
     style:--part-delay={staggered(1)}
@@ -451,7 +462,22 @@
         {/snippet}
       </DirectionPick>
     {:else if decisionProps}
-      <Decision props={decisionProps} renderNode={option} />
+      {#if item.kind === "card" && item.card.why}
+        <!-- The card's reason, read beside its question and options where
+             the composer is a desk's width (`ask-columns`); narrower, the
+             card says it under its options, as a page's card does. -->
+        <p
+          bind:this={read}
+          class="hidden @phone/ask:block text-pretty wrap-anywhere text-tx-2 type-body"
+          data-ask-read
+          data-slot="why"
+        >
+          {item.card.why}
+        </p>
+      {/if}
+      <div bind:this={answerPart} class="min-w-0" data-ask-answer>
+        <Decision props={decisionProps} renderNode={option} />
+      </div>
     {/if}
   </div>
 
@@ -461,7 +487,9 @@
        Answer. -->
   {#if hasFoot}
     <div
+      bind:this={foot}
       class={["flex-none px-inset pb-groups", PART]}
+      data-ask-foot
       data-slot="foot"
       style:--part-delay={staggered(2)}
     >
