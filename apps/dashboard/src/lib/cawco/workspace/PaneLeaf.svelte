@@ -580,13 +580,19 @@
              or focusable" (`content-visibility: hidden`, `.pane-hidden`) — and a
              pane laid out off screen is hidden (`.pane-settling`). Said again
              with `inert`, an inherited style (CSS `interactivity`), every switch
-             set and lifted it on two panes, restyling each of their elements. -->
+             set and lifted it on two panes, restyling each of their elements.
+             The pane's own box, skipped or not, still takes the pointer over
+             the one shown, so a pane put away is clipped to nothing
+             (`clipped-away`), which hit-testing honours: `pointer-events`,
+             inherited, restyled every element of both panes a switch, the
+             one shown in its frame and the one put away once its loops were
+             asked for (`holdSkipped`; 25,435 elements, 227ms at 1x, with a
+             Changes tab of 810 files in each). -->
         <!-- Put away, it is also `data-offscreen` (motion/rest.ts): a skipped
              subtree still runs its loops, and a skeleton's sweep went on in a
              pane put away (tab-return, leg 3), so design.css's rest rule takes
              them off the animation path. Set
-             and lifted with `.pane-hidden`, in the one update that already
-             restyles the pane whole; the skip holds back that
+             and lifted with `.pane-hidden`; the skip holds back the loops'
              restyle under it, so the pane asks its loops' style once it has
              painted (`holdSkipped`). Laid out off screen (`.pane-settling`:
              its transcript built and not yet drawn) it is `data-offscreen`
@@ -599,7 +605,7 @@
           data-pane-hidden={!(shown || laidOut) || undefined}
           data-offscreen={!shown || undefined}
           data-slot="pane"
-          class="absolute inset-0 flex group-data-swipe/stack:not-data-pane-hidden:not-data-pane-settling:will-change-transform group-data-swipe/stack:delta-minus-1:transform-(--park-left) group-data-swipe/stack:delta-0:transform-(--park-here) group-data-swipe/stack:delta-1:transform-(--park-right) data-pane-hidden:pointer-events-none data-pane-hidden:content-visibility-hidden data-pane-settling:invisible"
+          class="absolute inset-0 flex group-data-swipe/stack:not-data-pane-hidden:not-data-pane-settling:will-change-transform group-data-swipe/stack:delta-minus-1:transform-(--park-left) group-data-swipe/stack:delta-0:transform-(--park-here) group-data-swipe/stack:delta-1:transform-(--park-right) data-pane-hidden:clipped-away data-pane-hidden:content-visibility-hidden data-pane-settling:invisible"
           data-delta={delta}
           data-pane={paneId}
           inert={shown && !isActive && paneId !== outgoing}

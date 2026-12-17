@@ -1,0 +1,60 @@
+diff --git a/dist/internal/utils/style.js b/dist/internal/utils/style.js
+index fba01d421d11eb642bf91fa5abc3cee69d6d3604..3c041641e50d95c4f3a841b1f49312099087bca6 100644
+--- a/dist/internal/utils/style.js
++++ b/dist/internal/utils/style.js
+@@ -1,7 +1,3 @@
+-/* Global cursor state */
+-let currentState = null;
+-/* Global cursor element */
+-let element = null;
+ /**
+  * Returns the cursor style for a given cursor state.
+  */
+@@ -22,29 +18,13 @@ export function getCursorStyle(state) {
+     }
+ }
+ /**
+- * Resets the global cursor style to the default.
++ * The resize cursor is the handle's own, held through the drag by its
++ * caller: a page-wide `*{cursor: …!important}` rule, written as a drag
++ * starts and ends (and as it meets a pane's limit), restyles every element
++ * on the page each time. Kept as no-ops for paneforge's callers.
+  */
+-export function resetGlobalCursorStyle() {
+-    if (element === null)
+-        return;
+-    document.head.removeChild(element);
+-    currentState = null;
+-    element = null;
+-}
+-/**
+- * Sets the global cursor style to the given state.
+- */
+-export function setGlobalCursorStyle(state, doc) {
+-    if (currentState === state)
+-        return;
+-    currentState = state;
+-    const style = getCursorStyle(state);
+-    if (element === null) {
+-        element = doc.createElement("style");
+-        doc.head.appendChild(element);
+-    }
+-    element.innerHTML = `*{cursor: ${style}!important;}`;
+-}
++export function resetGlobalCursorStyle() { }
++export function setGlobalCursorStyle(state, doc) { }
+ /**
+  * Computes the flexbox style for a pane given its layout and drag state.
+  */
+@@ -69,8 +49,8 @@ export function computePaneFlexBoxStyle({ defaultSize, dragState, layout, panesA
+         flexShrink: 1,
+         // Without this, pane sizes may be unintentionally overridden by their content
+         overflow: "hidden",
+-        // Disable pointer events inside of a pane during resize
+-        // This avoid edge cases like nested iframes
+-        pointerEvents: dragState !== null ? "none" : undefined,
++        // No `pointer-events: none` on the panes during a drag: inherited, it
++        // restyled every element in both panes as the drag started and ended.
++        // The caller covers the page for the drag instead (frames included).
+     };
+ }

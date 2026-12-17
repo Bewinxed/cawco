@@ -23,6 +23,45 @@
       requestAnimationFrame(pump);
     }
   }
+
+  /**
+   * One observer a review, every file's section a target of it: one
+   * observer a file was 810 observers in a change set that size, each
+   * asked for its intersections every frame. Its root is the review's
+   * scroll, so "near" is a screen of the review either side: against the
+   * page's viewport, the margin reached nothing the review's scroll clips,
+   * and a section came near only once it stood in view.
+   */
+  const nearings = new WeakMap<Element, IntersectionObserver>();
+  const onNear = new WeakMap<Element, () => void>();
+  function whenNear(
+    root: Element,
+    node: Element,
+    near: () => void
+  ): () => void {
+    let nearing = nearings.get(root);
+    if (!nearing) {
+      const made = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              made.unobserve(entry.target);
+              onNear.get(entry.target)?.();
+            }
+          }
+        },
+        { root, rootMargin: "100% 0px" }
+      );
+      nearings.set(root, made);
+      nearing = made;
+    }
+    onNear.set(node, near);
+    nearing.observe(node);
+    return () => {
+      onNear.delete(node);
+      nearing.unobserve(node);
+    };
+  }
 </script>
 
 <script lang="ts">
@@ -49,9 +88,12 @@
   let {
     instanceId,
     file,
+    review,
   }: {
     instanceId: string;
     file: FolderChangedFile;
+    /** The review's scroll, which the section's nearness is read against. */
+    review: HTMLElement;
   } = $props();
 
   const slash = $derived(file.path.lastIndexOf("/"));
@@ -65,130 +107,143 @@
    * box's head.
    */
   const heldRows = $derived((file.added ?? 0) + (file.removed ?? 0) + 8);
-  /** It has come within a screen of the view: its sides are read. */
+  /** It has come within a screen of the view: its head and its diff's room are drawn. */
+  let seen = $state(false);
+  /** Its turn to draw has come (`drawInTurn`), once seen: its sides are read. */
   let near = $state(false);
 
   /** Marks the section near once it comes within a screen of the review's scroll, one file a frame (`drawInTurn`). */
   const watch = (node: HTMLElement) => {
     let gone = false;
-    const seen = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          seen.disconnect();
-          drawInTurn(() => {
-            if (!gone) {
-              near = true;
-            }
-          });
+    const unwatch = whenNear(review, node, () => {
+      seen = true;
+      drawInTurn(() => {
+        if (!gone) {
+          near = true;
         }
-      },
-      { rootMargin: "100% 0px" }
-    );
-    seen.observe(node);
+      });
+    });
     return () => {
       gone = true;
-      seen.disconnect();
+      unwatch();
     };
   };
 </script>
 
+<!-- Until it first comes within a screen of the view, an empty box at the
+     size it will draw at (`data-unseen`); after, skipped while it is off
+     screen (`changed-file`: `content-visibility: auto`) at the size it last
+     stood at. A change set of hundreds of files holds, restyles and lays
+     out only the sections near the view: drawn whole, 810 files were 13,800
+     elements. Its box takes its head's reach past the review's inset
+     (`-mx-items`, given back as its padding), so the skip's paint
+     containment cuts nothing the head draws. -->
 <section
   aria-label={file.path}
-  class="scroll-mt-side-room"
+  class="changed-file -mx-items px-items scroll-mt-side-room"
+  style:--held-rows={heldRows}
   data-changed-file={file.path}
+  data-unseen={!seen || undefined}
   data-status={file.status}
   {@attach watch}
 >
-  <h3 class="sticky top-side-room z-2 m-0 -mx-items ground-here">
-    <Button
-      align="row"
-      aria-expanded={!folded}
-      class="w-full"
-      gap="loose"
-      onclick={() => {
-        folded = !folded;
-      }}
-      ring="inset"
-      size="compact"
-      title={file.path}
-      variant="ghost"
-      width="shrink"
-    >
-      <IconChevronDown
-        aria-hidden="true"
-        class={[
-          "size-icon-16 flex-none text-tx-2 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast)",
-          folded && "-rotate-90",
-        ]}
-      />
-      <span class="flex min-w-0 flex-auto items-baseline whitespace-nowrap">
-        {#if folder}<span class="flex min-w-0 type-code text-tx-2"
-            ><MiddleClip text={folder} /></span
-          >{/if}<span
+  {#if seen}
+    <h3 class="sticky top-side-room z-2 m-0 -mx-items ground-here">
+      <Button
+        align="row"
+        aria-expanded={!folded}
+        class="w-full"
+        gap="loose"
+        onclick={() => {
+          folded = !folded;
+        }}
+        ring="inset"
+        size="compact"
+        title={file.path}
+        variant="ghost"
+        width="shrink"
+      >
+        <IconChevronDown
+          aria-hidden="true"
           class={[
-            "flex-none type-code",
-            file.status === "deleted" ? "text-tx-2 line-through" : "text-tx",
-          ]}>{name}</span
-        >
-      </span>
-      {#if file.status === "added" || file.status === "deleted"}
-        <span class="flex-none type-meta text-tx-2"
-          >{file.status === "added" ? words.fileAdded : words.fileDeleted}</span
-        >
-      {/if}
-      {#if file.added === null || file.removed === null}
-        <span class="flex-none type-meta text-tx-2">{words.binary}</span>
-      {:else}
-        <span class="flex flex-none gap-inside whitespace-nowrap num type-meta">
-          {#if file.added > 0}<span class="text-success">+{file.added}</span
-            >{/if}
-          {#if file.removed > 0}<span class="text-danger">−{file.removed}</span
-            >{/if}
+            "size-icon-16 flex-none text-tx-2 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast)",
+            folded && "-rotate-90",
+          ]}
+        />
+        <span class="flex min-w-0 flex-auto items-baseline whitespace-nowrap">
+          {#if folder}<span class="flex min-w-0 type-code text-tx-2"
+              ><MiddleClip text={folder} /></span
+            >{/if}<span
+            class={[
+              "flex-none type-code",
+              file.status === "deleted" ? "text-tx-2 line-through" : "text-tx",
+            ]}>{name}</span
+          >
         </span>
-      {/if}
-    </Button>
-  </h3>
-  {#if !folded}
-    <div class="pt-inside pb-groups">
-      {#if file.added === null || file.removed === null}
-        <p class="m-0 type-meta text-tx-2">{words.binaryFile}</p>
-      {:else if near}
-        {#await fileSides(instanceId, file)}
+        {#if file.status === "added" || file.status === "deleted"}
+          <span class="flex-none type-meta text-tx-2"
+            >{file.status === "added"
+              ? words.fileAdded
+              : words.fileDeleted}</span
+          >
+        {/if}
+        {#if file.added === null || file.removed === null}
+          <span class="flex-none type-meta text-tx-2">{words.binary}</span>
+        {:else}
+          <span
+            class="flex flex-none gap-inside whitespace-nowrap num type-meta"
+          >
+            {#if file.added > 0}<span class="text-success">+{file.added}</span
+              >{/if}
+            {#if file.removed > 0}<span class="text-danger"
+                >−{file.removed}</span
+              >{/if}
+          </span>
+        {/if}
+      </Button>
+    </h3>
+    {#if !folded}
+      <div class="pt-inside pb-groups">
+        {#if file.added === null || file.removed === null}
+          <p class="m-0 type-meta text-tx-2">{words.binaryFile}</p>
+        {:else if near}
+          {#await fileSides(instanceId, file)}
+            <div
+              aria-label={words.reading}
+              class="diff-held rounded-sm bg-ui"
+              role="status"
+              style:--held-rows={heldRows}
+            ></div>
+          {:then sides}
+            {#if sides.binary}
+              <p class="m-0 type-meta text-tx-2">
+                {words.binaryFile}
+              </p>
+            {:else}
+              <DiffView
+                filePath={file.path}
+                named={false}
+                newContent={sides.after}
+                oldContent={sides.before}
+              />
+            {/if}
+          {:catch failure}
+            <p class="m-0 type-meta text-danger" role="alert">
+              {failure instanceof Error ? failure.message : String(failure)}
+            </p>
+          {/await}
+        {:else}
+          <!-- Until it comes near, its rows' room, worked from what it added
+               and removed and the context round them, so the scroll stands
+               still as the diffs above it arrive. -->
           <div
             aria-label={words.reading}
             class="diff-held rounded-sm bg-ui"
             role="status"
             style:--held-rows={heldRows}
           ></div>
-        {:then sides}
-          {#if sides.binary}
-            <p class="m-0 type-meta text-tx-2">
-              {words.binaryFile}
-            </p>
-          {:else}
-            <DiffView
-              filePath={file.path}
-              named={false}
-              newContent={sides.after}
-              oldContent={sides.before}
-            />
-          {/if}
-        {:catch failure}
-          <p class="m-0 type-meta text-danger" role="alert">
-            {failure instanceof Error ? failure.message : String(failure)}
-          </p>
-        {/await}
-      {:else}
-        <!-- Until it comes near, its rows' room, worked from what it added
-             and removed and the context round them, so the scroll stands
-             still as the diffs above it arrive. -->
-        <div
-          aria-label={words.reading}
-          class="diff-held rounded-sm bg-ui"
-          role="status"
-          style:--held-rows={heldRows}
-        ></div>
-      {/if}
-    </div>
+        {/if}
+      </div>
+    {/if}
   {/if}
 </section>

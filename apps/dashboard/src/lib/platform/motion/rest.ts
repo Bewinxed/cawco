@@ -43,7 +43,11 @@ export function restWhenHidden(): () => void {
  * none once it was held; tab-return 1a, an empty transcript's breath). A
  * loop's computed style, asked for, restyles what the skip held back, the
  * rest among it. Asked after the paint, the rest of the page is styled
- * already, so that is all it restyles.
+ * already, so that is all it restyles, as long as putting the pane away
+ * changed nothing its descendants inherit: an inherited property flipped
+ * on the pane's box (its `pointer-events`, once) left every element under
+ * it waiting, and this one read restyled them all (25,435 elements, 227ms
+ * at 1x).
  *
  * What runs once (an entrance: the cover's wait-grace fade, a row's reveal)
  * is finished there, standing at its end: nothing runs while the pane is

@@ -84,9 +84,19 @@ export function flatTree<T>(
 
 /** A row's attributes: its depth and place, for the lines and for a reader. */
 export const lineAttrs = (line: Line) => ({
+  ...lineData(line),
+  ...lineAria(line),
+});
+
+/** What the tree's CSS reads off a row: {@link lineAttrs}' half for a row drawn inside a list item of its own (a virtualized tree's, ChangesView). */
+export const lineData = (line: Line) => ({
   "data-line-row": "",
   "data-line-depth": line.depth,
   "data-line-first": line.first && line.depth > 0 ? "" : undefined,
+});
+
+/** A row's place among its siblings, for the list item that holds it: {@link lineAttrs}' other half. */
+export const lineAria = (line: Line) => ({
   "aria-level": line.depth + 1,
   "aria-posinset": line.pos,
   "aria-setsize": line.size,

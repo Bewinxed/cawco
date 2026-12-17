@@ -1336,6 +1336,14 @@
 @utility content-visibility-hidden {
   content-visibility: hidden;
 }
+/* A box that takes no pointer over what stands under it and draws nothing,
+   its subtree's style left alone: clipped to nothing, which hit-testing
+   honours. `pointer-events: none` and `visibility: hidden` are inherited,
+   so set on a box they restyle every element under it (a pane put away,
+   PaneLeaf). */
+@utility clipped-away {
+  clip-path: inset(50%);
+}
 @utility scheme-inherit {
   color-scheme: inherit;
 }
@@ -4669,6 +4677,27 @@
     calc(var(--spacing) * 5 * var(--held-rows, 1)),
     calc(var(--spacing) * 100)
   );
+}
+
+/* A changed file's section in a review of hundreds (ChangedFile): skipped
+   while off screen, standing at the size it last drew at, or before it has
+   drawn at its head over its held rows (`diff-held`, `--held-rows`) and the
+   room round them. */
+@utility changed-file {
+  --changed-file-held: calc(
+    var(--spacing-row-compact) + var(--spacing-inside) + var(--spacing-groups) +
+      min(
+        calc(var(--spacing) * 5 * var(--held-rows, 1)),
+        calc(var(--spacing) * 100)
+      )
+  );
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto var(--changed-file-held);
+  /* Not yet come near the view: an empty box that size, drawn whole once
+     it comes within a screen. */
+  &[data-unseen] {
+    block-size: var(--changed-file-held);
+  }
 }
 
 /* As many columns as the region holds at its least card width (`--card-min`, set

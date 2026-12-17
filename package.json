@@ -116,7 +116,8 @@
     "@excalidraw/excalidraw@0.18.1": "patches/@excalidraw%2Fexcalidraw@0.18.1.patch",
     "virtua@0.56.0": "patches/virtua@0.56.0.patch",
     "modern-screenshot@4.7.0": "patches/modern-screenshot@4.7.0.patch",
-    "torph@0.2.0": "patches/torph@0.2.0.patch"
+    "torph@0.2.0": "patches/torph@0.2.0.patch",
+    "paneforge@1.0.2": "patches/paneforge@1.0.2.patch"
   },
   "trustedDependencies": []
 }

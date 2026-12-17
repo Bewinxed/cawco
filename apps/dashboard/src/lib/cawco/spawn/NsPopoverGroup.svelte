@@ -255,7 +255,7 @@
             {@attach away}
             class={seen && !dropped
               ? undefined
-              : "invisible content-visibility-hidden"}
+              : "clipped-away content-visibility-hidden"}
             data-offscreen={!seen || undefined}
             data-anchor-glide={morphing || undefined}
             inert={!seen}
@@ -307,7 +307,7 @@
                   data-ns-member
                   class={on
                     ? "grid grid-cols-1 content-start gap-ns-pop-gap overflow-clip clip-margin-2"
-                    : "invisible absolute start-0 top-0 grid w-(--kept-w) grid-cols-1 content-start gap-ns-pop-gap content-visibility-hidden"}
+                    : "clipped-away absolute start-0 top-0 grid w-(--kept-w) grid-cols-1 content-start gap-ns-pop-gap content-visibility-hidden"}
                   inert={!on}
                   style={`--ns-pop-gap:${member.gap}px;--kept-w:${popoverWidth(member.width)}`}
                   {@attach showing(member)}

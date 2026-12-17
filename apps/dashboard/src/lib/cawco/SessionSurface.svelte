@@ -756,10 +756,12 @@
 <div class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden">
   <!-- The board is a HOME rather than a peer: it is what is there when no
        conversation is, and it holds its scroll position underneath the
-       groups rather than being rebuilt on every visit. -->
+       groups rather than being rebuilt on every visit. Put away, it is
+       skipped and clipped to nothing (`clipped-away`), so it takes no
+       pointer over the groups and leaves its rows' style alone. -->
   <div
     data-slot="board"
-    class="absolute inset-0 flex min-h-0 min-w-0 data-hidden:pointer-events-none data-hidden:content-visibility-hidden wide:data-hidden-wide:pointer-events-none wide:data-hidden-wide:content-visibility-hidden narrow:data-hidden-narrow:pointer-events-none narrow:data-hidden-narrow:content-visibility-hidden"
+    class="absolute inset-0 flex min-h-0 min-w-0 data-hidden:clipped-away data-hidden:content-visibility-hidden wide:data-hidden-wide:clipped-away wide:data-hidden-wide:content-visibility-hidden narrow:data-hidden-narrow:clipped-away narrow:data-hidden-narrow:content-visibility-hidden"
     data-hidden={(!sides && boardHidden) || undefined}
     data-hidden-wide={sides || undefined}
     data-hidden-narrow={(sides && !narrowOnBoard) || undefined}
