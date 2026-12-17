@@ -806,7 +806,7 @@
   {@const sub = node.kind !== "group" && node.kind !== "project"}
   {#if item.head && node.kind === "group"}
     <!-- A first-level group: the list's heading, no row of the tree. -->
-    <li class="not-first:mt-space-3" data-flip="box">
+    <li class="not-first:mt-groups" data-flip="box">
       <SidebarHead
         label={node.group.label}
         ontoggle={() => grouping.toggle(node.group.path)}
@@ -894,7 +894,7 @@
 {/snippet}
 
 <div
-  class="flex h-full min-w-0 flex-1 flex-col overflow-hidden text-tx"
+  class="steps-in-page flex h-full min-w-0 flex-1 flex-col overflow-hidden text-tx"
   bind:this={railEl}
   {@attach highlight({ rows: ROWS })}
 >
@@ -906,7 +906,10 @@
          wordmark; and in the header's corner what is started from anywhere:
          a session (⇧⌘N). Jump lives on the tab row (Shell), beside the
          conversations it jumps between. -->
-      <div data-slot="sidebar-brand-row" class="flex items-center gap-space-1">
+      <div
+        data-slot="sidebar-brand-row"
+        class="me-items flex items-center gap-inside"
+      >
         <Sidebar.Menu aria-label="Workspace" class="flex-1">
           <Sidebar.MenuItem>
             <Sidebar.MenuButton isActive={false} row="nav">
@@ -994,7 +997,7 @@
         <SidebarPart>
           <!-- The pill's host. -->
           <div {@attach highlight(PILL)}>
-            <Sidebar.Menu aria-label="Places" gap="tight">
+            <Sidebar.Menu aria-label="Places">
               <Sidebar.MenuItem>
                 <!-- The board is the place while it is on screen; with a
                    conversation or a project open, its row is the one
@@ -1106,7 +1109,7 @@
           typical={{ count: 6 }}
         >
           {#if orderedProjects.length === 0}
-            <p class="px-space-3 type-meta text-tx-2" data-flip>
+            <p class="px-inset type-meta text-tx-2" data-flip>
               {boardStore.machines.length === 0
                 ? sidebarWords.noProjectsNoMachines
                 : sidebarWords.noProjects}
@@ -1146,7 +1149,7 @@
         {#snippet actions()}
           <span class="num type-meta text-tx-2">{machinesOnline} online</span>
         {/snippet}
-        <MachinesList rail />
+        <MachinesList edges />
       </SidebarPart>
     {/if}
   </Sidebar.Content>
@@ -1155,7 +1158,11 @@
 
   <!-- The rail's foot, a part as every slot of it is, standing at the
        rail's bottom under the content that scrolls. -->
-  <SidebarPart data-slot="sidebar-foot" {@attach reflow()}>
+  <SidebarPart
+    class="gap-items pt-items pb-inside"
+    data-slot="sidebar-foot"
+    {@attach reflow()}
+  >
     {#if stands(RAIL_STAGE.footer)}
       <!-- Limits are read on machines: with none online the strip would only
          repeat the empty fleet (home `limitsShown`). -->
@@ -1165,8 +1172,9 @@
       <!-- One row at every rail width: the product holds no name for the
          reader (a single operator, called "you"), so the user chip is its
          avatar alone and says "You" in its tooltip. -->
-      <div class="flex items-center gap-space-1" data-flip>
-        <Sidebar.Menu aria-label="User" class="w-auto">
+      <div class="flex items-center gap-inside px-inside" data-flip>
+        <!-- The face stands in the column the rows' marks over it fill. -->
+        <Sidebar.Menu aria-label="User" class="ms-items w-auto">
           <Sidebar.MenuItem>
             <!-- The reader's avatar, with their presence on its corner and its
                menu: Appear away, and the machines that count. -->
@@ -1180,7 +1188,7 @@
              streams in moves none before it along. -->
         <div
           data-slot="sidebar-settings"
-          class="ms-auto flex min-w-26 items-center gap-space-1"
+          class="ms-auto flex min-w-26 items-center gap-inside"
         >
           <Tip label="Configure">
             {#snippet children(tip)}

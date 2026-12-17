@@ -10,7 +10,7 @@
       strong ink; or (`room`) parted by the room above it alone, no seam. */
   const sidebarGroupLabelVariants = tv({
     variants: {
-      pad: { rail: "px-space-3" },
+      pad: { rail: "px-inset" },
       end: { action: "pointer-coarse:h-11 pr-0" },
       seam: {
         section:

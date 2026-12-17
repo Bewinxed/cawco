@@ -7,7 +7,7 @@
       while more stands below (design.css `scroll-edge-foot`, its run
       written by platform/scroll-foot.ts). */
   const sidebarContentVariants = tv({
-    variants: { pad: { rail: "gap-0 scroll-edge-foot" } },
+    variants: { pad: { rail: "gap-sections scroll-edge-foot" } },
   });
 
   type SidebarContentLooks = VariantProps<typeof sidebarContentVariants>;

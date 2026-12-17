@@ -614,8 +614,8 @@
   aria-label={label}
   class={cn(
     placement === "sheet"
-      ? "side-room-sheet"
-      : [floatingSurface({ stands: "step" }), "side-room-bar"],
+      ? "side-room-sheet steps-in-page"
+      : [floatingSurface({ stands: "pane" }), "side-room-bar"],
     "rounded-pane group/card @container relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden p-0 head-fade-scope data-side-surface-expanded:rounded-none data-side-surface-expanded:border-0 data-side-surface-expanded:shadow-none in-data-cawco-headed:rounded-none in-data-cawco-headed:border-0 in-data-cawco-headed:shadow-none in-data-split-flush:rounded-none! in-data-split-flush:border-0! in-data-split-flush:shadow-none! in-data-preview-sheet:h-auto in-data-preview-sheet:max-h-(--card-max) in-data-preview-sheet:flex-1 in-data-preview-sheet:rounded-t-pane in-data-preview-sheet:rounded-b-none motion-safe:in-data-split-sliding:transition-[border-radius,box-shadow] motion-safe:in-data-split-sliding:duration-(--duration-slow) motion-safe:in-data-split-sliding:ease-drawer"
   )}
   style:--card-max="calc(100% - var(--sheet-hidden, 0px))"
@@ -652,7 +652,7 @@
     data-slot="side-head"
     data-fitted={all.length > 0 || undefined}
     data-placement={placement}
-    class="absolute inset-x-0 top-0 z-2 flex h-side-room items-center gap-space-1 px-bar-inset data-[placement=sheet]:pt-space-3 opacity-(--head-shown) hit-gap-x-space-1 coarse:data-fitted:gap-space-2 coarse:data-fitted:hit-gap-x-space-2"
+    class="absolute inset-x-0 top-0 z-2 flex h-side-room items-center gap-inside px-bar-inset data-[placement=sheet]:pt-space-3 opacity-(--head-shown) hit-gap-x-inside coarse:data-fitted:gap-items coarse:data-fitted:hit-gap-x-items"
     bind:this={head}
   >
     {#if placement === "sheet" && onclose}
@@ -676,7 +676,7 @@
       data-led={inLead.some((one) => stands(one.key)) || undefined}
       data-controlled={titleControl ? "" : undefined}
       data-switched={switcher && switcherAt === "start" ? "" : undefined}
-      class="-m-space-1 flex min-w-(--name-keeps) flex-1 items-center overflow-hidden p-space-1 ps-space-3 [&>*]:max-w-full data-led:me-0 data-led:flex-initial data-switched:ps-space-2 data-controlled:not-data-switched:ps-space-1"
+      class="-m-inside flex min-w-(--name-keeps) flex-1 items-center overflow-hidden p-inside ps-space-3 [&>*]:max-w-full data-led:me-0 data-led:flex-initial data-switched:ps-space-2 data-controlled:not-data-switched:ps-space-1"
       style:--name-keeps="{nameKeeps}px"
       bind:this={identity}
     >

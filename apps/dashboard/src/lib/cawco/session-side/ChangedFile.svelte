@@ -99,7 +99,7 @@
   data-status={file.status}
   {@attach watch}
 >
-  <h3 class="sticky top-side-room z-2 m-0 -mx-space-2 ground-here">
+  <h3 class="sticky top-side-room z-2 m-0 -mx-items ground-here">
     <Button
       align="row"
       aria-expanded={!folded}
@@ -139,9 +139,7 @@
       {#if file.added === null || file.removed === null}
         <span class="flex-none type-meta text-tx-2">{words.binary}</span>
       {:else}
-        <span
-          class="flex flex-none gap-space-1 whitespace-nowrap num type-meta"
-        >
+        <span class="flex flex-none gap-inside whitespace-nowrap num type-meta">
           {#if file.added > 0}<span class="text-success">+{file.added}</span
             >{/if}
           {#if file.removed > 0}<span class="text-danger">−{file.removed}</span
@@ -151,7 +149,7 @@
     </Button>
   </h3>
   {#if !folded}
-    <div class="pt-space-1 pb-space-4">
+    <div class="pt-inside pb-groups">
       {#if file.added === null || file.removed === null}
         <p class="m-0 type-meta text-tx-2">{words.binaryFile}</p>
       {:else if near}

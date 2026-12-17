@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
    * One part of the sidebar: every slot of it (its places, Recent,
-   * Projects, Machines) stands in one, on the rail's padding and gap, so
-   * the parts share one left edge and one rhythm. A part with a name heads
+   * Projects, Machines) stands in one, a section of the rail: it pads
+   * nothing, its rows stand on the rail's inset, so the parts share one
+   * left edge and one rhythm. A part with a name heads
    * itself with it (SidebarHead), never a row of the tree under it, its
    * controls (`actions`) at the head's end; a part that folds
    * (`ontoggle`) is folded from its name, and folded holds nothing.
@@ -35,7 +36,7 @@
   } & Omit<HTMLAttributes<HTMLElement>, "children"> = $props();
 </script>
 
-<Sidebar.Group aria-label={label} pad="part" {...rest} bind:ref>
+<Sidebar.Group aria-label={label} {...rest} bind:ref>
   {#if label}
     <SidebarHead {actions} {label} {ontoggle} {open} />
   {/if}

@@ -35,11 +35,14 @@
     variants: {
       /** Where it stands on the ladder, from where it opens (it renders
           there, ui/top-layer): a float two steps up (theme.css `surface`);
-          a step up with a float's edge (`surface-step`: the side panel
-          beside the page, SideSurface). */
+          a step up with a float's edge (`surface-step`: a card from a bar's
+          own item, OpenedCard), its inset a float's; or that step holding a
+          page of its own (the side panel beside the page, SideSurface), its
+          inset a page's. */
       stands: {
         float: "surface",
-        step: "surface-step",
+        step: "surface-step steps-in-float",
+        pane: "surface-step steps-in-page",
         /* A float that points at what it stands on with its arrow
            (ui/layer-arrow): its look drawn so the arrow is one shape with
            it (theme.css `surface-arrowed`). */

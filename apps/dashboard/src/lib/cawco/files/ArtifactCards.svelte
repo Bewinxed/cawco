@@ -169,7 +169,7 @@
     <SkeletonOf
       label={waitWords.artifacts}
       bones={cardBones}
-      grid="grid grid-cols-fill-card-min items-start gap-space-2"
+      grid="grid grid-cols-fill-card-min items-start gap-items"
       loading
       place="files:artifact-cards"
       typical={{ count: ghosts }}
@@ -182,7 +182,7 @@
       "relative grid",
       view === "list"
         ? "grid-cols-1"
-        : "grid-cols-fill-card-min items-start gap-space-2",
+        : "grid-cols-fill-card-min items-start gap-items",
     ]}
     aria-label="Artifacts"
     data-files-cards

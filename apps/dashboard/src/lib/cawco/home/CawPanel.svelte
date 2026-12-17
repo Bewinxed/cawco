@@ -226,14 +226,14 @@
     >
       <div
         data-slot="head"
-        class="mark-line flex items-center gap-space-2 px-space-3 pt-space-2 pb-space-1"
+        class="mark-line flex items-center gap-items px-inset pt-items pb-inside"
       >
         <!-- The section's glyph centred in the panel's one lead column, so
              its title starts on the rows' text column. -->
         <span
           data-slot="needs"
           data-caw-panel-glyph
-          class="me-space-1 grid w-row-compact flex-none place-items-center self-center text-caution"
+          class="grid w-row-compact flex-none place-items-center self-center text-caution"
           data-box
           ><IconNeedsYou aria-hidden="true" class="size-icon-16" /></span
         >
@@ -242,7 +242,7 @@
         >
         <span data-slot="count" class="type-meta num text-tx-2">{asking}</span>
       </div>
-      <ul class="m-0 grid list-none gap-y-space-1 p-0">
+      <ul class="m-0 grid list-none gap-y-0 p-0">
         {#each needs as item (item.key)}
           <li data-flip>
             {#if item.kind === "conversation"}
@@ -260,16 +260,16 @@
     <section
       data-slot="section"
       aria-labelledby="caw-notices"
-      class={[needs.length > 0 && "mt-space-4"]}
+      class={[needs.length > 0 && "mt-groups"]}
       data-flip="box"
     >
       <div
         data-slot="head"
-        class="mark-line flex items-center gap-space-2 px-space-3 pt-space-2 pb-space-1"
+        class="mark-line flex items-center gap-items px-inset pt-items pb-inside"
       >
         <span
           data-slot="glyph"
-          class="me-space-1 grid w-row-compact flex-none place-items-center self-center text-tx-2"
+          class="grid w-row-compact flex-none place-items-center self-center text-tx-2"
           data-box><IconNotices aria-hidden="true" class="size-icon-16" /></span
         >
         <span data-slot="title" class="type-label text-tx" id="caw-notices"
@@ -289,7 +289,7 @@
             data-clear
             aria-label="Clear all {noticeCount} notices"
             data-box
-            class="ms-auto -my-space-1 self-center"
+            class="ms-auto -my-inside self-center"
             margin="hang-end"
             ring="inset"
             onclick={clearAll}
@@ -300,13 +300,13 @@
         {/if}
       </div>
       <!-- Notices part by the kit's row gap (ui/row `RowList`), with no rule. -->
-      <ul data-slot="notices" class="m-0 grid list-none gap-y-space-1 p-0">
+      <ul data-slot="notices" class="m-0 grid list-none gap-y-0 p-0">
         {#if damaged}
           <!-- The damaged record: its words on the rows' text column, Reset
                at the panel's one trailing edge, the hub's refusal under
                them. -->
           <li
-            class="grid grid-cols-(--damaged-cols) items-box-start gap-x-space-2 gap-y-space-1 py-space-2 pe-space-3 ps-card-text"
+            class="grid grid-cols-(--damaged-cols) items-box-start gap-x-items gap-y-inside py-items pe-inset ps-caw-text"
             data-flip
             style:--damaged-cols="1fr auto"
           >
@@ -382,7 +382,7 @@
     <!-- mark-line: Caw stands above the words, not beside them -->
     <div
       data-slot="caw-panel-empty"
-      class="grid justify-items-center gap-space-2 px-space-4 pt-space-6 pb-space-4 type-label text-tx-2 outline-off"
+      class="grid justify-items-center gap-items px-inset pt-space-6 pb-inset type-label text-tx-2 outline-off"
       data-flip
       role="status"
       tabindex="-1"

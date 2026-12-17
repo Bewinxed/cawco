@@ -87,8 +87,10 @@
          (`grid-cols-1`: minmax(0, 1fr)), so a part that cannot shrink by the
          edge wraps inside it rather than widening the column past the
          scroller, whose `overflow-y` scrolls the x axis too (pin 1 on the
-         edge sheet: a footer's buttons drew a scrollbar under it). */
-      grid: "grid min-h-0 flex-1 grid-cols-1 gap-space-6 overflow-y-auto overscroll-contain [&:has(>[data-slot=dialog-header]_[data-slot=icon-tile])]:[--dialog-text-edge:var(--spacing-dialog-text-edge-tile)] [&>:not([data-slot=dialog-header])]:ms-dialog-text-edge",
+         edge sheet: a footer's buttons drew a scrollbar under it). What it
+         holds stands on a page's inset (`steps-in-page`): a dialog holds a
+         page of its own, wherever it opens. */
+      grid: "steps-in-page grid min-h-0 flex-1 grid-cols-1 gap-space-6 overflow-y-auto overscroll-contain [&:has(>[data-slot=dialog-header]_[data-slot=icon-tile])]:[--dialog-text-edge:var(--spacing-dialog-text-edge-tile)] [&>:not([data-slot=dialog-header])]:ms-dialog-text-edge",
     },
     variants: {
       bodyPad: {

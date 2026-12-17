@@ -95,7 +95,7 @@
     "relative grid",
     view === "list"
       ? "grid-cols-1"
-      : "grid-cols-fill-card-min items-start gap-space-2",
+      : "grid-cols-fill-card-min items-start gap-items",
   ]}
   data-files-cards="attachments"
   style:--card-min="var(--spacing-artifact-card-min)"
@@ -142,7 +142,7 @@
             />
           {:else if lines}
             <span
-              class="absolute inset-0 overflow-clip px-space-2 py-space-2 type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
+              class="absolute inset-0 overflow-clip p-inset type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
               data-files-lines>{lines}</span
             >
           {:else}

@@ -106,7 +106,7 @@
       "before:pointer-events-none before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:bg-transparent",
       view === "card"
         ? "surface-flow block aspect-page overflow-clip rounded-lg aria-selected:outline-2 aria-selected:outline-accent"
-        : "flex min-h-control-lg items-center gap-space-2 rounded-sm px-space-2 ground-here aria-selected:bg-ui",
+        : "flex min-h-control-lg items-center gap-inside rounded-sm px-items ground-here aria-selected:bg-ui",
       view === "row" && corner && "coarse:pe-row-corner",
       as === "span"
         ? "cursor-default"
@@ -186,7 +186,7 @@
       <!-- The caption over the preview's foot, on a fade into the card's own
            ground so its words read over a picture as over a page. -->
       <span
-        class="absolute inset-x-0 bottom-0 -z-2 grid gap-space-1 bg-linear-to-t from-ground-here from-55% to-transparent px-space-2 pt-space-6 pb-space-2"
+        class="absolute inset-x-0 bottom-0 -z-2 grid gap-inside bg-linear-to-t from-ground-here from-55% to-transparent px-inset pt-space-6 pb-inset"
         data-slot="file-card-caption"
         data-turn="words"
       >
@@ -196,7 +196,7 @@
           >
         {/if}
         <span
-          class="mark-line type-meta flex min-w-0 items-center gap-space-2 font-medium"
+          class="mark-line type-meta flex min-w-0 items-center gap-inside font-medium [&>svg]:mark-room"
           data-slot="file-card-name"
         >
           <Glyph aria-hidden="true" class="size-icon-16 flex-none text-tx-2" />
@@ -204,7 +204,7 @@
           {@render when()}
         </span>
       </span>
-      {#if needs}{@render mark("top-space-2 end-space-2")}{/if}
+      {#if needs}{@render mark("top-inset end-inset")}{/if}
     </span>
   {:else}
     <span class="contents">
@@ -218,7 +218,7 @@
         {#if needs}{@render mark("top-0 end-0")}{/if}
       </span>
       <span
-        class="flex min-w-0 flex-auto items-center gap-space-2"
+        class="flex min-w-0 flex-auto items-center gap-items"
         data-turn="words"
       >
         <span class="flex min-w-0 flex-auto flex-col">
@@ -246,7 +246,7 @@
 <!-- A row reaches its own inset past the list's edges, so its glyph stands
      on the line a card's edge does. -->
 <div
-  class="group/row relative min-w-0 data-[view=row]:-mx-space-2"
+  class="group/row relative min-w-0 data-[view=row]:-mx-items"
   data-flip
   data-slot="file-card"
   data-turn-item
@@ -298,8 +298,9 @@
   {#if corner}
     <div
       class={[
-        "absolute end-space-2",
-        view === "card" ? "top-space-2" : "inset-y-0 flex items-center",
+        view === "card"
+          ? "absolute end-inset top-inset"
+          : "absolute end-items inset-y-0 flex items-center",
       ]}
       data-turn="corner"
     >

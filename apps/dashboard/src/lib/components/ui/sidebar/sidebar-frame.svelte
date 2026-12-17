@@ -27,10 +27,10 @@
   } = $props();
 </script>
 
-<div class="flex w-rail-sheet max-w-full flex-col py-space-2">
+<div class="steps-in-page flex w-rail-sheet max-w-full flex-col py-items">
   <Sidebar.Content>
-    <Sidebar.Group pad="rail">
-      <Sidebar.Menu aria-label="Places" gap="tight">
+    <Sidebar.Group>
+      <Sidebar.Menu aria-label="Places">
         {#each places as place (place.words)}
           <Sidebar.MenuItem>
             <Sidebar.MenuButton isActive={current === place.words} row="nav">
@@ -46,10 +46,10 @@
         {/each}
       </Sidebar.Menu>
     </Sidebar.Group>
-    <Sidebar.Group pad="rail">
+    <Sidebar.Group>
       <Sidebar.GroupLabel pad="rail" seam="section">Projects</Sidebar.GroupLabel
       >
-      <Sidebar.Menu aria-label="Projects" gap="tight">
+      <Sidebar.Menu aria-label="Projects">
         {#each projects as project (project)}
           <Sidebar.MenuItem>
             <Sidebar.MenuButton isActive={current === project} row="nav">

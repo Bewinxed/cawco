@@ -57,13 +57,13 @@
 <div
   data-slot="bar"
   class={[
-    "pointer-events-none absolute inset-x-0 top-0 z-2 grid h-bar-float items-start gap-space-2 px-bar-inset pt-bar-inset [&_[data-slot=tools]]:pointer-events-auto",
+    "pointer-events-none absolute inset-x-0 top-0 z-2 grid h-bar-float items-start gap-items px-bar-inset pt-bar-inset [&_[data-slot=tools]]:pointer-events-auto",
     center
       ? "grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]"
       : "grid-cols-[minmax(0,1fr)_auto]",
   ]}
 >
-  <div class="flex min-w-0 items-center gap-space-2">
+  <div class="flex min-w-0 items-center gap-items">
     {@render leading?.()}
   </div>
   {#if center}
@@ -71,7 +71,7 @@
       {@render center()}
     </div>
   {/if}
-  <div class="flex items-center gap-space-2 justify-self-end">
+  <div class="flex items-center gap-items justify-self-end">
     {@render trailing?.()}
   </div>
 </div>

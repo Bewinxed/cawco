@@ -2988,7 +2988,9 @@
    formatting contexts", in Chromium and WebKit alike), which keeps its whole
    line and takes the padding on top (a run made a grid of two stacked
    wordings stood 33px around its 20px line). Its layout goes inside it, or
-   it says `data-box`; `bun run check` refuses one (mark-line-check.ts). */
+   it says `data-box`; a kit part whose root is such a container says it on
+   that root itself and trims its own items (Facts), so wherever it is set
+   it never takes a line's padding. */
 @utility mark-text {
   :where(&) {
     text-box: trim-both ex alphabetic;
@@ -3890,7 +3892,7 @@
   }
   &[data-roots-tall] {
     --line-root: calc(
-      var(--spacing-space-3) + var(--mark-size, var(--spacing-icon-20)) / 2
+      var(--tree-inset) + var(--mark-size, var(--spacing-icon-20)) / 2
     );
   }
 }
@@ -3908,10 +3910,15 @@
   @apply session-row-ends relative flex items-center rounded-sm text-tx transition-control data-stale:opacity-55 data-archivable:touch-pan-y;
   --swipe-x: calc(var(--swipe, 0px) * -1);
 }
-/* The row's link (or its rename form): the hit, the touch floor, the
-   compact row's tighter pads, and its slide while drawn away. */
+/* The row's link (or its rename form): the hit, the touch floor, a list
+   row's inset (`row-inset`: its words on its surface's inset, its fill a
+   notch from the surface's edge, rows touching), its mark as square as its
+   line (`mark-room`), and its slide while drawn away. */
 @utility session-row-row {
-  @apply session-row-hit flex flex-auto items-center gap-space-2 min-w-0 min-h-space-8 coarse:min-h-control-lg py-space-1 pl-space-3 pr-space-3 text-inherit no-underline rounded-inherit group-data-compact/session-row:gap-space-2 group-data-compact/session-row:min-h-row-compact coarse:group-data-compact/session-row:min-h-control-lg group-data-compact/session-row:py-0 group-data-compact/session-row:pl-space-2 group-data-compact/session-row:pr-space-2 group-data-swiping/session-row:translate-x-(--swipe-x) group-not-data-swiping/session-row:transition-control-slide;
+  @apply session-row-hit row-inset flex flex-auto items-center gap-inside min-w-0 min-h-control-sm coarse:min-h-control-lg py-space-1 text-inherit no-underline rounded-inherit group-data-compact/session-row:py-0 group-data-swiping/session-row:translate-x-(--swipe-x) group-not-data-swiping/session-row:transition-control-slide;
+  & > .tree-mark {
+    @apply mark-room;
+  }
 }
 /* The words: at a desk they yield the room the row's end acts take while
    those show (`data-archivable`, `data-peek`, under the pointer or the
@@ -4059,10 +4066,20 @@
   }
 }
 /* The rail's trees (Recent and Projects, in the rail and the phone's home,
-   and an "N older" box in them): their rows the compact row, the touch
-   floor tall under a finger (SessionRow, GroupParent, a project's row). */
+   and an "N older" box in them): their rows the rail's list rows, the touch
+   floor tall under a finger (SessionRow, GroupParent, a project's row), each
+   standing on its surface's inset (`row-inset`). Rows touch: a row's height
+   parts it from the next (theme.css, Space by relationship). A level steps
+   in by the row's own margin (`--row-step`, which `row-inset` reads), never
+   by a padding of its item, a box that draws nothing; a row a level or more
+   in starts its fill where its parent's glyph ends (`--row-notch`), clear
+   of the line that reaches it. A box of rows inside a row (an "N older"
+   box) stands at its row's step. */
 @utility kit-tree-rail {
-  --tree-y: calc(var(--spacing-row-compact) / 2);
+  --line-gap: 0px;
+  --line-root-gap: 0px;
+  --tree-inset: var(--inset);
+  --tree-y: calc(var(--spacing-control-sm) / 2);
   /* A level in is its parent's mark and the row's gap after it: a child's
      mark stands where its parent's words start, the same column down the
      whole tree (owner, on the reference layout: "this is not aligned with
@@ -4072,23 +4089,46 @@
      (TreeMark, 16px), so every rail and arm is placed from the box the
      rows draw. */
   --tree-glyph: var(--spacing-icon-16);
+  --tree-arm: calc(var(--tree-glyph) / 2 + var(--spacing-items));
+  --tree-air: var(--spacing-items);
+  @variant coarse {
+    --tree-y: calc(var(--spacing-control-lg) / 2);
+  }
+  & > .kit-tree-row {
+    --row-step: calc(
+      var(--line-depth) * var(--line-step) + var(--line-root) -
+        var(--tree-inset) - var(--tree-glyph) / 2
+    );
+    padding-inline-start: 0;
+    &:not([data-line-depth="0"]) {
+      --row-notch: calc(2 * var(--spacing));
+    }
+    & > .kit-tree {
+      margin-inline-start: var(--row-step);
+    }
+  }
+}
+/* A file tree (a change's index, ChangesView): its rows the compact row,
+   the touch floor tall under a finger, its glyph a 16px icon, each level
+   stepped in by its item's inset. */
+@utility kit-tree-files {
+  --tree-y: calc(var(--spacing-row-compact) / 2);
+  --tree-glyph: var(--spacing-icon-16);
   --tree-arm: calc(var(--tree-glyph) / 2 + var(--spacing-space-2));
   --tree-air: var(--tree-inset, var(--spacing-space-2));
   @variant coarse {
     --tree-y: calc(var(--spacing-control-lg) / 2);
   }
 }
-/* A row the compact row's height under a finger too (an "N older" row,
+/* A row the rail's row height under a finger too (an "N older" row,
    OlderRows). */
 @utility kit-tree-compact {
-  --tree-y: calc(var(--spacing-row-compact) / 2);
+  --tree-y: calc(var(--spacing-control-sm) / 2);
 }
 /* A two-line session row (SessionRow not compact: Recent with no project
-   level): its lead the space ladder's 11px in, its glyph on the middle of
-   its two lines. A list whose roots are these rows (`data-roots-tall`)
-   steps every level in from their column. */
+   level): its glyph on the middle of its two lines. A list whose roots are
+   these rows (`data-roots-tall`) steps every level in from their column. */
 @utility kit-tree-tall {
-  --tree-inset: var(--spacing-space-3);
   --tree-y: calc(calc(var(--spacing) * 12) / 2);
 }
 /* A plan's steps (PlanTree): each row's mark an icon wide and a label line

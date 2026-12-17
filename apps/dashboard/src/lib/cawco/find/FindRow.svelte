@@ -94,7 +94,7 @@
   <button
     data-slot="row"
     {id}
-    class="group/row relative box-border grid min-h-13 w-full cursor-default grid-cols-(--row-cols) grid-rows-(--row-rows) items-center gap-x-space-2 rounded-sm px-space-3 mark-line py-space-2 text-start outline-off select-none press-tint data-peekable:pe-control-lg data-phone:min-h-14 data-phone:py-space-3"
+    class="group/row relative box-border grid min-h-13 row-inset cursor-default grid-cols-(--row-cols) grid-rows-(--row-rows) items-center gap-x-items rounded-sm mark-line py-space-2 text-start outline-off select-none press-tint data-peekable:pe-control-lg data-phone:min-h-14 data-phone:py-space-3"
     aria-describedby={peeked ? `${id}-peek` : undefined}
     aria-label={row.spoken}
     aria-posinset={posinset}
@@ -175,7 +175,7 @@
           >
         {/if}
         {#each row.meta as word, i (word)}
-          <span class={[(shownWord || i > 0) && "ms-space-3"]}>{word}</span>
+          <span class={[(shownWord || i > 0) && "ms-items"]}>{word}</span>
         {/each}
       </span>
     {/if}
@@ -191,7 +191,7 @@
         {@attach said(row.reason.parts, shown, {
           before: ` ${row.reason.source} “`,
           after: "”",
-        })}><span class="pe-space-1">↳</span></span
+        })}><span class="pe-inside">↳</span></span
       >
     {/if}
   </button>
