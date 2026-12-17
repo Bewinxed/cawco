@@ -28,13 +28,15 @@ const BODY = ".cawco-frame-body";
 const PAGE_OWN =
   "#cawco-frame, #cawco-canvas, [data-cawco-probe], script, style, link, template, noscript";
 
-/** How far a frame's layers reach past its foot and its end, the sides it grows by, px; 0 where they stand inside it. */
+/** How far a frame's layers reach past each of its sides, px, 0 where they stand inside it. */
 export interface Reach {
   bottom: number;
+  left: number;
   right: number;
+  top: number;
 }
 
-const NONE: Reach = { right: 0, bottom: 0 };
+const NONE: Reach = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /** A box on screen by its edges. */
 export interface Edges {
@@ -44,15 +46,27 @@ export interface Edges {
   top: number;
 }
 
+/** The children a width's document's body held as it opened: the app's own page (its shell's markup, a stand-in for keys it keeps for its life), no layer any story opened. */
+const shellOwn = new WeakSet<Element>();
+
+/** Every child document `doc`'s body holds now kept as its own page's ({@link shellOwn}): called as a width's document opens, before any story mounts (frame-doc.ts). */
+export function keepShell(doc: Document): void {
+  for (const one of doc.body.children) {
+    shellOwn.add(one);
+  }
+}
+
 /**
  * Every floating layer in document `doc`: each child of its body that
- * holds no drawing and is none of the document's own parts. A play's
- * `canvas` searches them beside its drawing (stage.ts, rig.ts).
+ * holds no drawing and is none of the document's own parts, nor the app's
+ * page it opened with. A play's `canvas` searches them beside its drawing
+ * (stage.ts, rig.ts).
  */
 export const layersOnPage = (doc: Document): HTMLElement[] =>
   [...doc.body.children].filter(
     (one): one is HTMLElement =>
       isA(one, "HTMLElement") &&
+      !shellOwn.has(one) &&
       !one.matches(PAGE_OWN) &&
       !one.querySelector(BODY)
   );
@@ -259,7 +273,7 @@ export function paintedBox(layer: HTMLElement, view: Edges): Edges | null {
   return box;
 }
 
-/** How far what `layers` paint in window `view` reaches past the foot and the end of `box` (on screen), screen px. */
+/** How far what `layers` paint in window `view` reaches past `box` (on screen) on each side, screen px. */
 export function reachPast(
   box: Edges,
   layers: readonly HTMLElement[],
@@ -269,8 +283,10 @@ export function reachPast(
   for (const layer of layers) {
     const painted = paintedBox(layer, view);
     if (painted) {
+      reach.top = Math.max(reach.top, box.top - painted.top);
       reach.right = Math.max(reach.right, painted.right - box.right);
       reach.bottom = Math.max(reach.bottom, painted.bottom - box.bottom);
+      reach.left = Math.max(reach.left, box.left - painted.left);
     }
   }
   return reach;
@@ -299,31 +315,19 @@ export interface LayersHeld {
 }
 
 /**
- * Frame `frame` grown at its foot and its end to hold every layer drawing
- * `body` opened ({@link layersOf}) below it and past its end, as far as
- * its width's document's viewport shows each: the page scrolls to it, a
- * picture holds it, and a Preview's holder sizes to it. Measured now and
- * again in the next animation frame after a layer comes or goes, moves,
- * resizes or ends its motion, the drawing resizes, or its viewport does;
- * and as its holder lays the frame out anew (`now`). The frame is never
- * watched itself: its growth would be heard as its own resize.
- * The reach is read against the frame's own box, the size it stands at
- * before it grows, so growing it moves neither the drawing nor a layer
- * placed against it, and a layer read before its kit placed it is read
- * again where it lands. A drawing stands at its viewport's start, so no
- * layer stands above it or before its start. A frame scaled on screen
- * (Fit's zoom, a map card's column) is grown in its own px. The release
- * lets it go.
+ * `heard` called whenever drawing `body` or a layer of its document may
+ * have moved: the drawing or a layer resized, moved (its kit writes its
+ * style), came or went, or ended its motion, or its viewport resized.
+ * Answers the watch's end.
  */
-export function holdLayers(frame: HTMLElement, body: HTMLElement): LayersHeld {
+export function watchLayers(body: HTMLElement, heard: () => void): () => void {
   const doc = body.ownerDocument;
   const view = viewOf(body);
-  let asked = 0;
-  const sizes = new SizeWatch(() => soon());
-  const changes = new MutationObserver(() => soon());
+  const sizes = new SizeWatch(heard);
+  const changes = new MutationObserver(heard);
   const comings = new MutationObserver(() => {
     watch();
-    soon();
+    heard();
   });
   /** The drawing and each layer of its document watched for their moves and sizes; the document's body for the layers that come and go. */
   function watch(): void {
@@ -347,6 +351,44 @@ export function holdLayers(frame: HTMLElement, body: HTMLElement): LayersHeld {
       });
     }
   }
+  watch();
+  comings.observe(doc.body, { childList: true });
+  view.addEventListener("resize", heard);
+  doc.addEventListener("animationend", heard, true);
+  doc.addEventListener("transitionend", heard, true);
+  return () => {
+    sizes.disconnect();
+    changes.disconnect();
+    comings.disconnect();
+    view.removeEventListener("resize", heard);
+    doc.removeEventListener("animationend", heard, true);
+    doc.removeEventListener("transitionend", heard, true);
+  };
+}
+
+/** The data attribute a frame cut to its story's crop carries (ink.ts `holdCrop`): its cut holds its layers on every side, so it is never grown for them here. */
+export const CUT_FRAME = "cawcoCut";
+
+/**
+ * Frame `frame` grown at its foot and its end to hold every layer drawing
+ * `body` opened ({@link layersOf}) below it and past its end, as far as
+ * its width's document's viewport shows each: the page scrolls to it, a
+ * picture holds it, and a Preview's holder sizes to it. Measured now and
+ * again in the next animation frame after a layer comes or goes, moves,
+ * resizes or ends its motion, the drawing resizes, or its viewport does
+ * ({@link watchLayers}); and as its holder lays the frame out anew (`now`).
+ * The frame is never watched itself: its growth would be heard as its own
+ * resize. The reach is read against the frame's own box, the size it
+ * stands at before it grows, so growing it moves neither the drawing nor a
+ * layer placed against it, and a layer read before its kit placed it is
+ * read again where it lands. An uncut drawing stands at its viewport's
+ * start, so no layer stands above it or before its start; a frame cut to
+ * its crop holds its layers in its cut (ink.ts `holdCrop`) and is not grown
+ * here. A frame scaled on screen (Fit's zoom, a map card's column) is grown
+ * in its own px. The release lets it go.
+ */
+export function holdLayers(frame: HTMLElement, body: HTMLElement): LayersHeld {
+  let asked = 0;
   function write(next: Grown): void {
     const was = grownBy(frame);
     if (next.bottom === was.bottom && next.right === was.right) {
@@ -369,7 +411,10 @@ export function holdLayers(frame: HTMLElement, body: HTMLElement): LayersHeld {
   function now(): void {
     cancelAnimationFrame(asked);
     asked = 0;
-    if (!(frame.isConnected && frame.checkVisibility())) {
+    if (
+      !(frame.isConnected && frame.checkVisibility()) ||
+      CUT_FRAME in frame.dataset
+    ) {
       write(UNGROWN);
       return;
     }
@@ -392,23 +437,13 @@ export function holdLayers(frame: HTMLElement, body: HTMLElement): LayersHeld {
   function soon(): void {
     asked ||= requestAnimationFrame(now);
   }
-  const ended = () => soon();
-  watch();
-  comings.observe(doc.body, { childList: true });
-  view.addEventListener("resize", ended);
-  doc.addEventListener("animationend", ended, true);
-  doc.addEventListener("transitionend", ended, true);
+  const unwatch = watchLayers(body, soon);
   now();
   return {
     now,
     release: () => {
       cancelAnimationFrame(asked);
-      sizes.disconnect();
-      changes.disconnect();
-      comings.disconnect();
-      view.removeEventListener("resize", ended);
-      doc.removeEventListener("animationend", ended, true);
-      doc.removeEventListener("transitionend", ended, true);
+      unwatch();
       write(UNGROWN);
     },
   };
