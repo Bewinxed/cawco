@@ -856,7 +856,7 @@ export class CdpTakeover {
       return [call("Emulation.clearDeviceMetricsOverride"), touch];
     }
     // Else the viewport is set as Playwright sets every viewport
-    // (playwright-core 1.64.1 `_updateViewport`).
+    // (playwright-core 1.66.0 `_updateViewport`).
     const metrics =
       layout.form === "phone"
         ? {

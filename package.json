@@ -91,7 +91,7 @@
     "fontkit": "2.0.4",
     "golar": "https://github.com/Bewinxed/golar/releases/download/v0.1.11-cawco.7/golar-0.1.11-cawco.7.tgz",
     "knip": "6.43.0",
-    "playwright-core": "^1.65.2",
+    "playwright-core": "^1.66.0",
     "postcss": "^8.5.30",
     "prettier": "3.9.10",
     "prettier-plugin-svelte": "4.1.1",

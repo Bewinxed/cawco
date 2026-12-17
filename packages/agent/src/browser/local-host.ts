@@ -227,7 +227,7 @@ const chromiumArgs = (at: {
   // Linux's keyring (`--password-store=basic`) and the person's macOS
   // login Keychain, whose access can wait on a prompt no one sees
   // (`--use-mock-keychain`), the pair Playwright and Puppeteer launch
-  // Chromium with (playwright-core 1.64.1 `chromiumSwitches`).
+  // Chromium with (playwright-core 1.66.0 `chromiumSwitches`).
   "--password-store=basic",
   "--use-mock-keychain",
   "--disable-sync",
@@ -253,7 +253,7 @@ const chromiumArgs = (at: {
   // every page reads (pointer: none) and (hover: none). Blink's pointer
   // and hover settings say a mouse instead (ui::PointerType FINE = 4,
   // ui::HoverType HOVER = 2), the switch Playwright launches every
-  // headless Chromium with (playwright-core 1.64.1). A page that
+  // headless Chromium with (playwright-core 1.66.0). A page that
   // emulates touch (`Emulation.setTouchEmulationEnabled`) still reads
   // coarse while it does.
   "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
