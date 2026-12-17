@@ -129,7 +129,7 @@
    * it (`.press-tint`).
    *
    * A parent folds the rows under it (`fold`): its mark says their count
-   * and is the switch (motion/branch). Peek (`peek`) rises at the row's end
+   * and is the switch (motion/branch). Peek rises at the row's end
    * for a live session, in the wide layout only (a desk and an iPad; a
    * phone has none). A finished row can be archived (`onarchive`): a
    * pointer has a button left of Peek, a finger swipes the row away, and
@@ -190,7 +190,6 @@
     done = false,
     context = false,
     compact = false,
-    peek = true,
     fold = null,
     onarchive,
     mark,
@@ -222,8 +221,6 @@
     context?: boolean;
     /** One line, for a tree in the rail: no meta line, the age in a column. */
     compact?: boolean;
-    /** A live session offers Peek at the row's end. */
-    peek?: boolean;
     /** The rows under it, when it is a parent (tree.ts). */
     fold?: {
       count: number;
@@ -266,8 +263,7 @@
    * Peek rises at the row's end: a live session's, and only in the wide
    * layout (peek.svelte.ts).
    */
-  const peeks = $derived(peek && instance !== null);
-  const showPeek = $derived(peeks && peekable());
+  const showPeek = $derived(instance !== null && peekable());
   /**
    * The trailing column's width (the wider of the age and the count), on its
    * row's words as `--trail-w`: what rises over the row's end on hover (Peek,
@@ -501,8 +497,8 @@
   {/if}
   <!-- The trailing column is as wide as the wider of its two cells and
        never yields. The row's gap is a mark's; words and what trails them
-       sit closer (in a tree, the row's own gap: --end-gap, what stands
-       between them). While the row's controls show (under a desk's pointer
+       sit closer (--end-gap: `inside`, or in a tree `items`, so the widest
+       age stands clear of the title). While the row's controls show (under a desk's pointer
        or the focus), they stand in its place at the row's end and it steps
        out of sight, keeping its room. The age, at the title
        line's end: only as wide as it is, so the title keeps the rest; its
@@ -686,9 +682,9 @@
       <Tip disabled={peekTipOff()} label="Peek" lazy>
         {#snippet children(tip)}
           <!-- A fine pointer finds it on hover or focus; a touch screen
-               always shows it, in the row's flow at its end, with the
-               house's 44px of touch area (`hitbox`), its glyph the
-               house's touch size (`icon-20`, the bar's symbols): at 16px its
+               always shows it, in the room the row keeps at its end
+               (design.css `session-row-row`), with the house's 44px of
+               touch area (`hitbox`), its glyph the house's touch size (`icon-20`, the bar's symbols): at 16px its
                duotone read faint at arm's length. A phone has no peek: the
                button is never drawn there (peek.svelte.ts), and the narrow
                query holds before the page is live. -->

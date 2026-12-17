@@ -357,7 +357,6 @@
           home.archivable(row)
             ? () => archive(home.treeOf(row.id))
             : undefined}
-          peek={false}
           quiet={!(entry?.status === "needs" || entry?.unread)}
           regroup="regroup:session:{row.id}"
           {stale}
@@ -379,7 +378,6 @@
           line={tall ? project.name : ""}
           {machineId}
           mark={node.entry.mark}
-          peek={false}
           quiet
           regroup="regroup:stored:{node.entry.key}"
           {stale}
