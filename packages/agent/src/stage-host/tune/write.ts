@@ -44,8 +44,8 @@ import {
 } from "@cawco/core/stage-tune";
 import { baseOf } from "@cawco/core/tailwind-class";
 import { tuneWords as words } from "@cawco/core/words/tune";
-import { builtOf, builtWords } from "./generated";
 import { z } from "zod";
+import { builtOf, builtWords } from "./generated";
 import { brokenBy } from "./intact";
 import {
   declaredIn,

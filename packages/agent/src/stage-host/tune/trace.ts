@@ -26,6 +26,7 @@ import {
   isColorProperty,
   longhandOf,
   manualStep,
+  packageOf,
   planKeyOf,
   plannedText,
   planOf,
@@ -48,6 +49,7 @@ import {
   type TunePreviewRule,
   type TuneProperty,
   type TuneReachRule,
+  type TuneRebuild,
   type TuneRefusal,
   type TuneRemoval,
   type TuneRemoveSpan,
@@ -259,6 +261,8 @@ const SPACE_RUNS = /\s+/gu;
 const APPLY = "@apply";
 /** Where an `@apply`'s list ends: its `;`, or its block's brace where it has none. */
 const APPLY_END = /[;}]/u;
+/** A negative utility's sign before its root (`-mx` of `-mx-inside`). */
+const NEGATIVE_ROOT = /^-/u;
 /** A class a `class:` directive can name: no variant, no bracket. */
 const DIRECTIVE_CLASS = /^[\w-]+$/u;
 /** The theme namespaces whose presence marks a stylesheet as a Tailwind entry. */
@@ -308,8 +312,20 @@ const placeOf = (root: string, file: string, text: string, offset: number) =>
   `${fromRoot(root, file)}:${lineAt(text, offset)}`;
 
 /** A stamp's place, `file:line`; the file alone for a place with no line (a Vue library component's, overlay tune-choose.ts `vueLibraryPlace`). */
-const stampPlace = (stamp: TuneStamp): string =>
-  stamp.line > 0 ? `${stamp.file}:${stamp.line}` : stamp.file;
+const stampPlace = (
+  stamp: TuneStamp,
+  calls: readonly TuneCall[] = []
+): string => {
+  const pkg = packageOf(stamp.file);
+  if (pkg === null) {
+    return stamp.line > 0 ? `${stamp.file}:${stamp.line}` : stamp.file;
+  }
+  // A package's file is no element's place: its nearest use in the project is, else the component and its package.
+  const use = calls.find((one) => packageOf(one.file) === null);
+  return use
+    ? stampPlace(use)
+    : words.library(basename(stamp.file).replace(EXTENSION, ""), pkg);
+};
 
 /* --- The scale and the band ------------------------------------------- */
 
@@ -477,7 +493,7 @@ function placed(
     return { kind: "default", link, owner };
   }
   const pin = words.pin(
-    stampPlace(owner.stamp),
+    stampPlace(owner.stamp, owner.calls),
     property,
     set.text,
     "{to}",
@@ -601,14 +617,14 @@ function unbuiltAll(
   built: { by: string | null; file: string } | null;
   found: Found;
 } | null {
-  const placed: {
+  const places: {
     built: { by: string | null; file: string } | null;
     found: Found;
   }[] = [];
   let refusal: unknown = null;
   for (const one of rules) {
     try {
-      placed.push(unbuilt(ctx, one, pin));
+      places.push(unbuilt(ctx, one, pin));
     } catch (error) {
       if (!(error instanceof Refused)) {
         throw error;
@@ -616,7 +632,7 @@ function unbuiltAll(
       refusal ??= error;
     }
   }
-  const [first, ...rest] = placed;
+  const [first, ...rest] = places;
   if (!first) {
     if (refusal) {
       throw refusal;
@@ -637,7 +653,7 @@ function searchedRule(
 ): Setter {
   const { link, owner, pin } = at;
   const set = link.set as Extract<TuneLink["set"], { kind: "rule" }>;
-  const placed = unbuiltAll(
+  const writable = unbuiltAll(
     ctx,
     rulesMatching(ctx.css, ctx.host.root, {
       selector: set.selector,
@@ -647,7 +663,7 @@ function searchedRule(
     }),
     pin
   );
-  if (!placed) {
+  if (!writable) {
     throw new Refused(
       refusalOf(
         isReset(declaredAt(set)) ? "reset" : "no-rule",
@@ -659,7 +675,7 @@ function searchedRule(
       )
     );
   }
-  const { also, built, found } = placed;
+  const { also, built, found } = writable;
   return {
     kind: "rule",
     built,
@@ -785,15 +801,15 @@ function ruleSetter(
     throw builtRefused(ctx, file, sheetBuilt, pin);
   }
   // The sheet's own rule, or one of a file it imports; in a file the project generates, the source declaration it copies.
-  const placed = unbuiltAll(
+  const writable = unbuiltAll(
     ctx,
     block
       ? styleBlockRules(ctx, ctx.css, file, Number(block[1] ?? 0), asked)
       : [sheetRule(ctx, ctx.css, file, asked)].filter((one) => one !== null),
     pin
   );
-  if (placed) {
-    const { also, built, found } = placed;
+  if (writable) {
+    const { also, built, found } = writable;
     // Several rules of one style block alike (its selector written twice): each a place he picks among.
     return {
       kind: "rule",
@@ -1161,10 +1177,14 @@ function classKeys(
   return keys;
 }
 
+/** The colour a class is tried with, and its channels as Tailwind v3 prints an arbitrary colour, its opacity variable after them (`rgb(18 52 86 / var(--tw-divide-opacity, 1))`). */
+const COLOUR_SAMPLE = "#123456";
+const COLOUR_SAMPLE_CHANNELS = "rgb(18 52 86 ";
+
 /** A value of `property` a class can be tried with: what one typed by hand stands for. */
 const sampleOf = (property: TuneProperty): string => {
   if (isColorProperty(property)) {
-    return "#123456";
+    return COLOUR_SAMPLE;
   }
   return property === "box-shadow" ? "0 1px 2px #123456" : "13px";
 };
@@ -1192,7 +1212,8 @@ function typedAs(
 function ownRootOf(part: Part, setter: ClassSetter): string | null {
   const { property, sides } = part.winner;
   const tw = part.ctx.tw as Tailwind;
-  const root = rootOfClass(tw, setter.token);
+  // A negative utility (`-mx`) gives the value it is written with negated, and a value typed by hand is the value the element is to show: it is written by the root that gives it as typed (`mx-[13px]` for 13px, `mx-[-13px]` for -13px).
+  const root = rootOfClass(tw, setter.token)?.replace(NEGATIVE_ROOT, "");
   if (!root || root === utilityRoot(property, sides)) {
     return null;
   }
@@ -1204,10 +1225,16 @@ function ownRootOf(part: Part, setter: ClassSetter): string | null {
   const gives = written?.some(
     (one) =>
       reaches(one.property, longhand) &&
-      one.value.replaceAll(fallback, ")").includes(sample)
+      printedAs(sample).some((form) =>
+        one.value.replaceAll(fallback, ")").includes(form)
+      )
   );
   return gives ? root : null;
 }
+
+/** The ways Tailwind prints {@link sampleOf}'s value in a declaration: as written, and (a colour, in v3) as its channels. */
+const printedAs = (sample: string): string[] =>
+  sample === COLOUR_SAMPLE ? [sample, COLOUR_SAMPLE_CHANNELS] : [sample];
 
 /** A value typed by hand where a declaration reads it (core `TunePreviewRule.typed`). */
 const TYPED_VALUE = "{value}";
@@ -1715,7 +1742,7 @@ const briefOf = (
   const { ask } = part.ctx;
   return words.brief({
     action,
-    at: `${stampPlace(ask.stamp)} (<${ask.tag}>)`,
+    at: `${stampPlace(ask.stamp, ask.calls)} (<${ask.tag}>)`,
     uses: ask.calls
       .filter((one) => !one.file.includes(NODE_MODULES))
       .slice(0, USES_SAID)
@@ -1743,7 +1770,7 @@ function drawnSource(part: Part): TuneSource {
     longhandOf(winner.property, side)
   );
   return {
-    at: stampPlace(ctx.ask.stamp),
+    at: stampPlace(ctx.ask.stamp, ctx.ask.calls),
     set: part.from,
     covers: part.covers,
     beaten: null,
@@ -1761,7 +1788,7 @@ function drawnSource(part: Part): TuneSource {
       ),
       css: {},
       band: null,
-      typed: drawnBeside(winner.property),
+      typed: drawnBeside(winner.property, winner.sides, winner.hidden),
     },
     plan: "",
   };
@@ -1769,7 +1796,7 @@ function drawnSource(part: Part): TuneSource {
 
 /** A removal an `agent` Remove is drawn by and never written: the element's own. */
 const drawnRemoval = (part: Part): TuneRemoval => ({
-  at: stampPlace(part.ctx.ask.stamp),
+  at: stampPlace(part.ctx.ask.stamp, part.ctx.ask.calls),
   set: part.from,
   note: null,
   alone: sidesInOrder(part.winner.property, part.winner.sides),
@@ -2236,9 +2263,13 @@ function libraryUnplaced(
   }
   const calls = owner.stamp === ctx.ask.stamp ? ctx.asked.calls : owner.calls;
   const use = calls.find((one) => !libraryPlace(ctx, one));
-  const library = basename(owner.stamp.file).replace(EXTENSION, "");
+  // Named by the component the project uses and its package, never by the package's file on disk.
+  const library = words.library(
+    use?.component ?? basename(owner.stamp.file).replace(EXTENSION, ""),
+    packageOf(owner.stamp.file) ?? basename(owner.stamp.file)
+  );
   if (!use) {
-    return words.drawnBy(library, stampPlace(owner.stamp));
+    return words.drawnBy(library, null);
   }
   const file = fromRoot(ctx.host.root, fileOf(ctx.host.root, use.file));
   return words.drawnBy(library, use.line > 0 ? `${file}:${use.line}` : file);
@@ -2251,7 +2282,10 @@ function notProven(part: Part): Refused {
   if (answer?.kind !== "not-proven") {
     return new Refused({
       code: "not-found",
-      words: words.notFound(part.from, stampPlace(setter.owner.stamp)),
+      words: words.notFound(
+        part.from,
+        stampPlace(setter.owner.stamp, setter.owner.calls)
+      ),
       offers: ["pin"],
       pin: "",
     });
@@ -2825,7 +2859,7 @@ interface Part {
 /** The pin a part's refusal carries. */
 const pinOf = (part: Part, why: string): string =>
   words.pin(
-    stampPlace(part.setter.owner.stamp),
+    stampPlace(part.setter.owner.stamp, part.setter.owner.calls),
     part.winner.property,
     part.from || part.winner.value,
     "{to}",
@@ -2872,7 +2906,7 @@ function elementOf(
     throw new Refused(
       refusalOf(
         "no-element",
-        words.noElement(stampPlace(owner.stamp)),
+        words.noElement(stampPlace(owner.stamp, owner.calls)),
         ["pin"],
         ""
       )
@@ -2936,9 +2970,13 @@ const declaredAt = (
   selector: set.selector,
 });
 
+/** Whether a border width's line style hides it on every side of the part: its write goes with the style that shows it. */
+const lineHidden = ({ winner }: Part): boolean =>
+  winner.property === "border-width" && Boolean(winner.hidden);
+
 /** A part as the line writes it: a width its line style hides with the style that shows it; refused where none can go with it. */
 function shownPart(part: Part): Part {
-  if (!part.winner.hidden) {
+  if (!lineHidden(part)) {
     return part;
   }
   const shown = hiddenPart(part);
@@ -2950,7 +2988,7 @@ function shownPart(part: Part): Part {
 
 async function everyScope(part: Part): Promise<TuneSource[]> {
   const { setter } = part;
-  if (part.winner.hidden) {
+  if (lineHidden(part)) {
     throw refused(part, "no-line-style", words.noLineStyle, "line");
   }
   if (setter.kind === "default") {
@@ -3165,20 +3203,21 @@ async function sharedReach(
     shared.name
   );
   const own = stampKey(owner.stamp);
+  const library = libraryPlace(ctx, owner.stamp);
   // The owner's own tag reads it, whether or not the file walk placed it; an element a library draws has no line of its own (a package's place is every element it draws), and its use sites are among the callers.
   const stamps =
-    callers.stamps.some((one) => stampKey(one) === own) ||
-    libraryPlace(ctx, owner.stamp)
+    callers.stamps.some((one) => stampKey(one) === own) || library
       ? callers.stamps
       : [owner.stamp, ...callers.stamps];
-  if (stamps.length === 1) {
+  // One line of the project's own reads it: the elements that line draws. A library's element is drawn from its one use site, whatever else the package draws at its own file.
+  if (stamps.length === 1 && !library) {
     return {
       reach: { kind: "stamp", stamp: owner.stamp, signature, ...added },
       files: [owner.stamp.file],
     };
   }
   return {
-    reach: { kind: "stamps", stamps, token, except: [], ...added },
+    reach: { kind: "stamps", stamps, token, signature, except: [], ...added },
     files: callers.files.includes(owner.stamp.file)
       ? callers.files
       : [owner.stamp.file, ...callers.files],
@@ -3313,6 +3352,25 @@ function bandedRule(
   };
 }
 
+/**
+ * Where the page reads a rule setter's value from: the rule itself, under
+ * the part's band; or a file the project generates from it (`built`), which
+ * takes a write once its generator prints it again: the source holds its
+ * one value at every width the generator prints, and a rule of its own
+ * under a width it never reads.
+ */
+const readFrom = (
+  part: Part,
+  setter: Extract<Setter, { kind: "rule" }>
+): { band: Band; covers: TuneCovers; rebuild: TuneRebuild | null } =>
+  setter.built
+    ? {
+        band: NO_BAND,
+        covers: NO_BAND.covers,
+        rebuild: { by: setter.built.by, built: setter.built.file },
+      }
+    : { band: part.band, covers: part.covers, rebuild: null };
+
 /** A rule written in a file: its declaration's value, or the part of it the sides take, replaced by the step's CSS ({@link stepCss}); under a band, a rule of its own after it. */
 function ruleSource(
   part: Part,
@@ -3321,8 +3379,7 @@ function ruleSource(
 ): TuneSource {
   const { ctx, winner, steps } = part;
   const { found } = setter;
-  // The source a generated file copies holds its one value at every width, which the generator prints again; a rule of its own under a width it never reads.
-  const band = setter.built ? NO_BAND : part.band;
+  const { band, covers: written, rebuild } = readFrom(part, setter);
   const at = placeOf(
     ctx.host.root,
     found.file,
@@ -3452,11 +3509,9 @@ function ruleSource(
     set: found.rule.selector,
     reach: ruleReach(part, found),
     files: [fromRoot(ctx.host.root, found.file)],
-    // The page reads the generated file, which takes the write when its generator prints it again.
-    note: setter.built
-      ? words.rebuild(setter.built.by, setter.built.file)
-      : null,
-    covers: setter.built ? NO_BAND.covers : part.covers,
+    note: null,
+    rebuild,
+    covers: written,
     beaten: null,
     preview: {
       kind: "in-place",
@@ -3697,7 +3752,10 @@ function bearerLine(part: Part, every: Scoped): TuneSource[] {
   throw refused(
     part,
     "bearer-shared",
-    words.bearerShared(setter.owner.name, stampPlace(setter.owner.stamp)),
+    words.bearerShared(
+      setter.owner.name,
+      stampPlace(setter.owner.stamp, setter.owner.calls)
+    ),
     every.writable ? "every" : null
   );
 }
@@ -4043,7 +4101,7 @@ function lineSpot(
     throw refused(
       part,
       "no-element",
-      words.noElement(stampPlace(ctx.ask.stamp)),
+      words.noElement(stampPlace(ctx.ask.stamp, ctx.ask.calls)),
       "every"
     );
   }
@@ -4098,7 +4156,7 @@ function codedClass({ ctx }: Part, line: LineFacts): string | undefined {
  */
 function lineHolds(part: Part): void {
   const { answer, setter, ctx } = part;
-  const at = stampPlace(ctx.ask.stamp);
+  const at = stampPlace(ctx.ask.stamp, ctx.ask.calls);
   const { line } = ctx;
   if (line && HTML_FILE.test(line.file)) {
     const coded = codedClass(part, line);
@@ -4145,7 +4203,7 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
     throw refused(
       part,
       "no-element",
-      words.noElement(stampPlace(ctx.ask.stamp)),
+      words.noElement(stampPlace(ctx.ask.stamp, ctx.ask.calls)),
       "every"
     );
   }
@@ -4400,7 +4458,7 @@ const refusedBoth = (refusal: TuneRefusal): Removals => ({
 /** The pin a removal's refusal carries: what to take away, where, and why Tune couldn't. */
 const removePin = (part: Part, said: string): string =>
   words.removePin(
-    stampPlace(part.setter.owner.stamp),
+    stampPlace(part.setter.owner.stamp, part.setter.owner.calls),
     part.winner.property,
     part.from || part.winner.value,
     said
@@ -5057,6 +5115,17 @@ async function removalsOf(part: Part, setter: Setter): Promise<Removals> {
           )
         );
       }
+      if (setter.built) {
+        // The page's declaration stands in a file the project generates: deleting the source's takes it out of what the generator copies it to, which no drawing shows.
+        return refusedBoth(
+          removeRefusal(
+            part,
+            "built",
+            words.built(setter.built.by, setter.built.file, null),
+            ["pin"]
+          )
+        );
+      }
       const place = rulePlace(part, setter);
       return {
         every: removeTraced(part, "every", [place]),
@@ -5098,7 +5167,7 @@ async function removals(
         said,
         ["pin"],
         words.removePin(
-          stampPlace(ctx.ask.stamp),
+          stampPlace(ctx.ask.stamp, ctx.ask.calls),
           property,
           first?.set.kind === "rule" || first?.set.kind === "inline"
             ? first.set.text
