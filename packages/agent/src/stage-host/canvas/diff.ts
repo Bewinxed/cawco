@@ -13,7 +13,7 @@
  * ({@link partsRead}), the hub's render reading the compared one.
  */
 
-import { isA, styleOf } from "@cawco/core/realm";
+import { childElements, isA, styleOf } from "@cawco/core/realm";
 import type {
   DifferenceRead,
   DrawingBox,
@@ -46,7 +46,7 @@ function placeOf(el: Element, root: Element): string {
   while (at && at !== root) {
     const tag = at.localName;
     const rank = at.parentElement
-      ? [...at.parentElement.children]
+      ? [...childElements(at.parentElement)]
           .filter((one) => one.localName === tag)
           .indexOf(at)
       : 0;

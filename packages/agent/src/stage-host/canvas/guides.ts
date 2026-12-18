@@ -73,7 +73,7 @@ import {
   type StackedPadding,
   TEXT_MISS_MIN,
 } from "@cawco/core/layout-guides";
-import { isA, styleOf as styleIn } from "@cawco/core/realm";
+import { childElements, isA, styleOf as styleIn } from "@cawco/core/realm";
 import { layoutWords } from "@cawco/core/words/layout-guides";
 import { inTop, rectOf } from "@cawco/preview/overlay/frames";
 import { seeThrough } from "./ground";
@@ -1351,7 +1351,7 @@ function laidChildren(
   styleOf: (el: Element) => CSSStyleDeclaration
 ): Element[] {
   const out: Element[] = [];
-  for (const child of el.children) {
+  for (const child of childElements(el)) {
     const style = styleOf(child);
     if (style.display === "contents") {
       out.push(...laidChildren(child, styleOf));
@@ -1916,7 +1916,7 @@ function fillsInState(el: Element): boolean {
  */
 function coveredBy(kid: Kid, parent: Element, reader: LayoutReader): boolean {
   const own = rectOf(kid.el);
-  return [...parent.children].some((other) => {
+  return [...childElements(parent)].some((other) => {
     if (other === kid.el) {
       return false;
     }
@@ -2100,7 +2100,7 @@ function radiusShows(
     el.matches(FOCUSABLE) ||
     el.matches(REPLACED) ||
     pseudosOf(el).some((one) => isSurface(one)) ||
-    [...el.children].some(
+    [...childElements(el)].some(
       (child) => radiiOf(styleOf(child)).join(" ") === radii
     )
   );

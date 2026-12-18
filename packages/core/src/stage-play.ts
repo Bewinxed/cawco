@@ -242,7 +242,7 @@ export function queriesIn(
             node.nodeType === Node.TEXT_NODE &&
             matches(node.textContent ?? "", want)
         ) ||
-        (matches(renderedText(el) ?? "", want) && el.children.length === 0)
+        (matches(renderedText(el) ?? "", want) && el.childElementCount === 0)
     );
   const allByRole = (role: string, options?: { name?: string | RegExp }) =>
     roots().flatMap((root) =>
