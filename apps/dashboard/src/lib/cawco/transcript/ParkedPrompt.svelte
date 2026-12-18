@@ -365,7 +365,7 @@
   );
   /** The part classes every part of the card comes up with (Prompt's). */
   const PART =
-    "opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)";
+    "opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:delay-(--part-delay)";
 </script>
 
 <!-- What the card hands its options to draw: each Option node, as the page's renderer draws it. -->

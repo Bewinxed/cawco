@@ -190,7 +190,7 @@
   /**
    * The pane stands as tall as its card, with the composer's own room over
    * it (`sections` step the grown ask keeps under the dock's top,
-   * grown-ask.svelte.ts `#askRoom`). The composer lays out in a stage
+   * composer-stack.svelte.ts `room`). The composer lays out in a stage
    * taller than any card, docked at the pane's foot, so the room it gives
    * the card never shrinks with the pane; the pane shows the stage's foot
    * and clips the empty room above it.

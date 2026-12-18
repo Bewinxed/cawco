@@ -3281,6 +3281,8 @@
   --spacing-dialog-text-edge: var(--dialog-text-edge, 0px);
   /* cawco/find/FindLayer.svelte */
   --spacing-find-room: var(--find-room);
+  /* cawco/transcript/ComposerStack.svelte: the stack's window, the pane's column over the pill where the pill comes to rest (composer-stack.svelte.ts `column`) */
+  --spacing-stack-column: var(--stack-column);
   /* cawco/plan/PlanPane.svelte */
   --spacing-plan-room: var(--plan-room);
   /* cawco/waiting/WaitingCard.svelte */

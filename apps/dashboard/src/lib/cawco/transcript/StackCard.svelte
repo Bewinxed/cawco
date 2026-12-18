@@ -1,0 +1,188 @@
+<script lang="ts">
+  /**
+   * One card of the composer's stack (composer-stack.svelte.ts): its whole
+   * form and its small one, on one ground. It hangs from the stack window's
+   * foot, as tall as the window, so its ground runs on under the cards in
+   * front of it whatever its height, and only its `translate` moves, on the
+   * stack's clock (`StackEntry.moveTo`): it rises out of the pill and sinks
+   * back into it behind what stands in front of it. Every card, in front or
+   * behind, is the same raised card (`Elevated` panel: a step up, its ring
+   * and its lift), level with the composer it grows from; the deck reads by
+   * overlap, a card behind narrowed a side step for each card in front of it.
+   */
+  import { type Snippet, untrack } from "svelte";
+  import { Elevated, stepVariants } from "#lib/components/ui/elevated/index.js";
+  import { IconChevronUp } from "#lib/icons.js";
+  import { frameSize } from "#lib/platform/frame-observer.js";
+  import type {
+    ComposerStack,
+    StackEntry,
+    StackPile,
+  } from "./composer-stack.svelte";
+
+  let {
+    entry,
+    pile,
+    stack,
+    width,
+    room,
+    mark,
+    children,
+  }: {
+    entry: StackEntry;
+    pile: StackPile;
+    stack: ComposerStack;
+    /** The pill's width, px: what a card behind is narrowed from. */
+    width: number;
+    /** The room the front card has, px. */
+    room: number;
+    mark: Snippet;
+    /** Its whole form's body, told whether its parts are up and the room it is laid out in. */
+    children: Snippet<[shown: boolean, room: number]>;
+  } = $props();
+
+  const at = $derived(pile.placeOf(entry));
+  /**
+   * The room it is laid out in: the front's while it stands whole, and the
+   * last of those while it folds, leaves or waits folded, so nothing over
+   * the pill changing then (a minimized question's bar growing the pill)
+   * lays a card out again that no one sees.
+   */
+  let laidIn = 0;
+  const kept = $derived.by(() => {
+    if (laidIn === 0 || (at.form === "whole" && !entry.leaving)) {
+      laidIn = room;
+    }
+    return laidIn;
+  });
+  /** Those with no form of their own, counted on the small form. */
+  const more = $derived(
+    at.form === "small"
+      ? Object.values(pile.places).filter((one) => one.form === "hidden").length
+      : 0
+  );
+  /** A card behind stands a side step (`space-3`) in from the one in front, each side. */
+  const STEP = 12;
+  const narrowed = $derived(
+    width > 0 ? (width - 2 * STEP * at.depth) / width : 1
+  );
+  const INSETS = ["inset-x-0", "inset-x-3", "inset-x-6"] as const;
+
+  // Where it stands, on the pile's clock: placed once it is measured, from
+  // where it is drawn each time after; leaving, down into the pill and off
+  // the page once there.
+  $effect(() => {
+    const now = at;
+    const move = pile.move();
+    untrack(() => {
+      if (entry.height === null) {
+        return;
+      }
+      if (!(entry.placed || entry.leaving)) {
+        pile.arrive(entry);
+      }
+      entry.moveTo(now.top, move, now.form === "whole");
+      if (entry.leaving && now.top === 0) {
+        const gone = entry;
+        gone.landed().then(
+          () => {
+            if (gone.leaving && pile.cards.get(gone.key) === gone) {
+              stack.leave(pile, gone);
+            }
+          },
+          () => undefined
+        );
+      }
+    });
+  });
+  $effect(() => () => entry.stop());
+</script>
+
+<div
+  data-slot="stack-card"
+  data-form={at.form}
+  data-kind={entry.kind}
+  class="pointer-events-auto absolute inset-x-0 top-full z-(--stack-z) h-full"
+  style:--stack-z={at.z}
+  {@attach (node: HTMLElement) => {
+    entry.el = node;
+    return () => {
+      if (entry.el === node) {
+        entry.el = null;
+      }
+    };
+  }}
+>
+  <div
+    aria-hidden="true"
+    class="absolute inset-0 origin-top scale-x-(--stack-narrowed) motion-safe:transition-[scale] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer"
+    style:--stack-narrowed={narrowed}
+    {@attach (node: HTMLElement) => {
+      entry.ground = node;
+      return () => {
+        if (entry.ground === node) {
+          entry.ground = null;
+        }
+      };
+    }}
+  >
+    <Elevated look="panel" class="absolute inset-0">
+      {#snippet children()}{/snippet}
+    </Elevated>
+  </div>
+  <!-- Its body, as tall as it lays out: the height the card stands. -->
+  <div
+    class={stepVariants({
+      step: "up",
+      class: "absolute inset-x-0 top-0",
+    })}
+    inert={!(at.form === "whole" && entry.shown) || entry.leaving}
+    {@attach (node: HTMLElement) => {
+      entry.body = node;
+      return () => {
+        if (entry.body === node) {
+          entry.body = null;
+        }
+      };
+    }}
+    {@attach frameSize(
+      (node: HTMLElement) => node.offsetHeight,
+      (value) => {
+        entry.height = value;
+      }
+    )}
+  >
+    {@render children(entry.shown && at.form === "whole", kept)}
+  </div>
+  {#if at.form === "small"}
+    <!-- Its small form: as wide as the card it names, in by the step its
+         depth takes, one kit row tall. -->
+    <div
+      class={stepVariants({
+        step: "up",
+        class: ["absolute top-0", INSETS[at.depth]],
+      })}
+    >
+      <button
+        type="button"
+        aria-label={entry.surface.label}
+        class={[
+          "press-tint focus-inset flex h-row w-full items-center gap-items rounded-t-lg border-none bg-transparent px-inset py-0 text-start type-label",
+          entry.surface.waits ? "text-needs" : "text-tx-2",
+        ]}
+        onclick={() => pile.bring(entry.key)}
+      >
+        <span
+          aria-hidden="true"
+          class="inline-grid size-4 flex-none place-items-center"
+          >{@render mark()}</span
+        >
+        <span class="min-w-0 flex-auto truncate">{entry.surface.says}</span>
+        {#if more > 0}
+          <span class="flex-none font-normal num">+{more}</span>
+        {/if}
+        <IconChevronUp aria-hidden="true" class="size-icon-16 flex-none" />
+      </button>
+    </div>
+  {/if}
+</div>

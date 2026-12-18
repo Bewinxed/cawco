@@ -13,9 +13,10 @@
   let {
     look = "panel",
   }: {
-    /** The surface it shows: a card, a form inside it, a card of rows, a pressed card, a Preview's frame, a float, a sheet, a note, a run of parts. */
+    /** The surface it shows: a card, a form inside it, a card of rows, a pressed card, a Preview's frame, a float, a sheet, a note, a run of parts, a card on a panel joined to it. */
     look?:
       | "panel"
+      | "joined"
       | "inset"
       | "ledger"
       | "press"
@@ -101,6 +102,24 @@
         <p class="m-0 type-body text-tx-2">
           The limits card's numbers sit too close to its title.
         </p>
+      </Elevated>
+    </div>
+  {:else if look === "joined"}
+    <!-- A card standing on a panel's top edge as one shape: the panel open
+         and square there (`joins: "above"`), as the composer's pill stands
+         under a card grown out of it. -->
+    <div class="flex flex-col">
+      <Elevated
+        class="flex flex-col gap-items rounded-b-none edge-open-bottom"
+        look="panel"
+      >
+        <p class="m-0 type-label text-tx">Run the migration check now?</p>
+        <p class="m-0 type-body text-tx-2">
+          It copies the production database and runs every pending migration.
+        </p>
+      </Elevated>
+      <Elevated class="type-body text-tx-2" joins="above" look="panel">
+        Message the agent…
       </Elevated>
     </div>
   {:else if look === "run"}

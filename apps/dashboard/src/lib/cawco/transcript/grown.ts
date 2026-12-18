@@ -43,12 +43,13 @@
  * Every size is measured once, before it is made (`measureShape`); a frame
  * only writes.
  *
- * A parked ask grows the same shape to hold its card (Composer): its sides
- * rise straight (`taper: false`), since nothing in it leans back, and its
- * top is solid to the edge (`fade: false`), since its first line is the
- * ask's title, not an oldest row going out of sight.
+ * The `/` and `@` menus grow the same shape to hold their rows
+ * (grown-menu.svelte.ts): its sides rise straight (`taper: false`), since
+ * nothing in it leans back, and its top is solid to the edge (`fade:
+ * false`). A parked ask stands on the composer's stack instead
+ * (composer-stack.svelte.ts), which moves by transform alone.
  *
- * A hand may draw that card's shape part-folded (`sink`): its top as far
+ * A hand may draw a menu's shape part-folded (`sink`): its top as far
  * below where it stands as the hand has pulled the card, its foot on the
  * pill, cut by transform and clip as a glide is ({@link GrownShape.glideBase}),
  * so a move lays nothing out. Whatever takes the shape next (a fold, a new
@@ -521,29 +522,6 @@ export class GrownShape {
       (row) => !this.#carried.has(row)
     );
     return this.#glideTop("base", change, rows, beforeLand);
-  }
-
-  /**
-   * What stands in it was laid out taller or shorter over the same foot
-   * (`row`, which it clips, on its own foot): its top goes there and the
-   * words in the row go with it, one move on the same frames as a change of
-   * the pill's height is ({@link glideBase}). Morphed there instead
-   * ({@link morphTo}), the outline is a path the page draws each frame while
-   * the words' travel is the compositor's, a frame ahead of it: the
-   * question's title ran up to 15px past the edge it stands under. On its
-   * way up or down already, it morphs on.
-   */
-  glideExt(change: Omit<GrowChange, "at">, row: HTMLElement): void {
-    this.#endGlide();
-    const words = row.firstElementChild;
-    if (this.#morph || !(words instanceof HTMLElement)) {
-      this.morphTo(1, change.to, change.ms);
-      return;
-    }
-    this.#glideTop("ext", change, [words]);
-    // The words' foot starts past the row's, over the pill: cut there.
-    const cut = { clipPath: PILL_CUT };
-    this.#glide?.runs.push(row.animate([cut, cut], change.ms));
   }
 
   /** The glide of everything over the foot as `part` goes from one height to another, `movers` with it; as {@link glideBase} says. */
@@ -1497,7 +1475,7 @@ const PAINT_CONTAINS = /\b(?:paint|strict|content)\b/u;
  * width. A length read off `getBoundingClientRect()` divided by it is the
  * layout's, which is what a shape drawn in that box is cut in.
  */
-export function layoutScale(el: HTMLElement): number {
+function layoutScale(el: HTMLElement): number {
   const laid = el.offsetWidth;
   const shown = el.getBoundingClientRect().width;
   return laid > 0 && shown > 0 ? shown / laid : 1;

@@ -1,25 +1,26 @@
 /**
  * The swipe down that puts away a card the composer has grown into: a
- * parked ask's (grown-ask.svelte.ts) and the @ menu's
- * (grown-menu.svelte.ts). The card and the shape round it go with the
- * finger as one (motion/drag `rides`, GrownShape `sink`), its words fading
- * as it sinks into the pill; let go, it folds away or stands back up, and
- * it is dismissed once it has landed, so a finger catches it until then.
+ * parked ask's on the composer's stack (grown-ask.svelte.ts, ComposerStack
+ * `hold`) and the @ menu's (grown-menu.svelte.ts, GrownShape `sink`). The
+ * card and what draws it go with the finger as one (motion/drag `rides`),
+ * its words fading as it sinks into the pill; let go, it folds away or
+ * stands back up, and it is dismissed once it has landed, so a finger
+ * catches it until then.
  */
 import { dragToDismiss, type Rider } from "#lib/platform/motion/drag.svelte.js";
 import { holdingBy } from "../workspace/swiping.svelte";
-import type { GrownShape } from "./grown";
 
-/** The shape a card stands in, as a finger takes the card. */
+/** What draws a card, as a finger takes the card. */
 export interface Standing {
   /** How tall the card is laid out. */
   height: () => number;
   /** How much of its height it leaves standing, put away. */
   leaves: number;
-  /** The shape is brought to the card's height: it changed under the hand, or the hand took it as it grew. */
-  refit: () => void;
-  shape: GrownShape;
-  /** The card still stands in it: folding, or handed on, the shape is no longer the hand's. */
+  /** The hand is done with it: it stands where it stood, brought to the card's height. */
+  rest: () => void;
+  /** Drawn `at` px down toward the pill, under the hand. */
+  sink: (at: number) => void;
+  /** The card still stands in it: folding, or handed on, it is no longer the hand's. */
   stands: () => boolean;
 }
 
@@ -47,21 +48,17 @@ export const swipeAway =
         if (!now) {
           return null;
         }
-        const { height, leaves, refit, shape, stands } = now;
+        const { height, leaves, rest, sink, stands } = now;
         return {
           reach: height() - leaves,
           stand: (at) => {
             if (stands()) {
-              shape.sink(at);
+              sink(at);
             }
           },
           rest: () => {
-            if (!(stands() && shape.sunk)) {
-              return;
-            }
-            shape.unsink();
-            if (Math.abs(height() - shape.ext) >= 0.5) {
-              refit();
+            if (stands()) {
+              rest();
             }
           },
         };

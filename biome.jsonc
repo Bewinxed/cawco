@@ -45,6 +45,10 @@
     // never one (DESIGN.md, Motion grammar); the markup and script half is
     // Golar's (scripts/lint/design/raw-motion.mjs).
     "./scripts/lint/no-raw-motion.grit",
+    // The composer's stack moves on the compositor alone: an animate() in
+    // its own files names only transform, translate and opacity
+    // (composer-stack-plan, speed rule 2).
+    "./scripts/lint/stack-moves-composited.grit",
     // Every shadow is the surface ladder's (tokens.css `--lift-shadow`,
     // `--float-shadow`, and as a filter `--lift-drop`, `--float-drop`), or a
     // ring, a hairline or a recess's inner shade; the markup and script half

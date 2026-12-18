@@ -2445,6 +2445,18 @@
     transition: opacity var(--duration-base) var(--ease-out);
   }
 }
+/* A part that comes up as the card it stands in rises (a card on the
+   composer's stack: an ask's title, body and foot): its fade and its slide,
+   both composited, no blur on what moves; with less motion only its fade
+   runs. */
+@utility transition-fade-slide {
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    translate var(--duration-slow) var(--ease-drawer);
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--duration-base) var(--ease-out);
+  }
+}
 @utility transition-fold-fade {
   transition:
     opacity var(--duration-base) var(--ease-out),
