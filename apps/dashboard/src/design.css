@@ -1157,6 +1157,15 @@
 @utility w-page-held {
   width: var(--page-hold, 100%);
 }
+/* The side surface at the width it lands at while its pane slides (Split
+   `surfaceHold`), its end on the pane's end, so the pane's edge moves over
+   it and nothing in it is laid out again; its least width as at rest. */
+@utility w-surface-held {
+  width: var(--surface-hold);
+  margin-inline-start: calc(
+    100% - max(var(--surface-hold), var(--container-xs))
+  );
+}
 
 /* A field edited in place that spans its column, its box on the column's
    edges with the rows beside it, while its words keep the reading measure:
