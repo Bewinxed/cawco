@@ -37,8 +37,14 @@ import { type Standing, swipeAway } from "./grown-swipe";
 
 /** What every ask parked on a composer carries. */
 interface AskCommon {
-  /** It waited before the page came, which is still arriving: it stands as its bar until the page knows whether it folds here. */
-  arriving?: boolean;
+  /**
+   * It waited before the page came, which is still arriving. `folds` where
+   * the page folds what waited on arrival (a phone's screen): it stands as
+   * its bar, folded in the pill, until the page knows what waited.
+   * `stands` elsewhere: the composer grows into it from the stack's build,
+   * as it will once the page knows, so it never rises after the page.
+   */
+  arriving?: "folds" | "stands";
   /** Who asks, as the conversation names its agent ("Caw" in a project's conversation). */
   asker: string;
   /** The asks waiting behind this one, by their ids (`askIdOf`). */
@@ -120,9 +126,14 @@ export const askParksOf = (ask: ComposerAsk): boolean =>
   ask.kind === "parked" ||
   !!questionsOf(ask.request.toolName, ask.request.input);
 
-/** The ask stands as its bar: the reader minimized it, or the page it waited for is still arriving (`arriving`). */
+/**
+ * The ask stands as its bar, folded in the pill on the composer's stack:
+ * the reader minimized it, or it waited before the page came on a screen
+ * that folds what waited (`arriving`).
+ */
 export const askFoldedOf = (ask: ComposerAsk): boolean =>
-  askParksOf(ask) && !!(ask.arriving || minimizedAsks.has(askIdOf(ask)));
+  askParksOf(ask) &&
+  (ask.arriving === "folds" || minimizedAsks.has(askIdOf(ask)));
 
 /** The key an ask stands on the composer's stack by. */
 export const askKeyOf = (ask: ComposerAsk): string => `ask:${askIdOf(ask)}`;

@@ -60,6 +60,16 @@
 
   const at = $derived(pile.placeOf(entry));
   /**
+   * Its parts are up: from its rise's cue while it stands whole; and, built
+   * with its pile, from its first frame where it will stand in front, so
+   * nothing in it comes up as the page settles.
+   */
+  const up = $derived(
+    entry.stood && !entry.placed
+      ? pile.ahead === entry
+      : entry.shown && at.form === "whole"
+  );
+  /**
    * The room and the column it is laid out in: the front's while it stands
    * whole over the pill, and the last of those while it folds, leaves, waits
    * folded or waits in the pill under what the person opened, so nothing
@@ -149,9 +159,9 @@
   );
   const INSETS = ["inset-x-0", "inset-x-3", "inset-x-6"] as const;
 
-  // Where it stands, on the pile's clock: placed once it is measured, from
-  // where it is drawn each time after; leaving, down into the pill and off
-  // the page once there.
+  // Where it stands, on the pile's clock: placed once it is measured (in
+  // the room the stack has read), from where it is drawn each time after;
+  // leaving, down into the pill and off the page once there.
   $effect(() => {
     const now = at;
     const move = pile.move();
@@ -203,6 +213,8 @@
   data-kind={entry.kind}
   class="pointer-events-auto absolute inset-x-0 top-full z-(--stack-z) h-full"
   style:--stack-z={at.z}
+  onpointerdown={() => pile.settle()}
+  onfocusin={() => pile.settle()}
   {@attach (node: HTMLElement) => {
     entry.el = node;
     return () => {
@@ -214,8 +226,9 @@
 >
   <div
     aria-hidden="true"
-    class="absolute inset-0 origin-top scale-x-(--stack-narrowed) motion-safe:transition-[scale] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer"
+    class="absolute inset-0 origin-top scale-x-(--stack-narrowed) motion-safe:transition-[scale] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer data-still:transition-none"
     style:--stack-narrowed={narrowed}
+    data-still={pile.still || undefined}
     {@attach (node: HTMLElement) => {
       entry.ground = node;
       return () => {
@@ -251,18 +264,15 @@
         }
       };
     }}
-    {@attach frameSize(
-      (node: HTMLElement) => node.offsetHeight,
-      (value) => {
-        entry.height = value;
-      }
-    )}
+    {@attach stack.laid &&
+      frameSize(
+        (node: HTMLElement) => node.offsetHeight,
+        (value) => {
+          entry.height = value;
+        }
+      )}
   >
-    {@render children(
-      entry.shown && at.form === "whole",
-      kept.room,
-      kept.column
-    )}
+    {@render children(up, kept.room, kept.column)}
   </div>
   {#if at.form === "whole" && !entry.leaving && entry.height !== null}
     <!-- Its top edge, which sizes it: a finger or a pointer that lands on

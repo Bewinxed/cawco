@@ -76,40 +76,46 @@ const readPane = async (
   waits: ServedWaits | null;
 }> => {
   const hub = hubThrough(fetch);
-  const [read, held, items, questions, parked, note] = await Promise.all([
-    readWithin(FIRST_SCREEN_WAIT_MS, (signal) =>
-      hubAsk(
-        hub.api.instances({ id: viewId }).transcript.get({
-          query: through
-            ? { limit: String(FIRST_SCREEN_PAGE), through }
-            : { limit: String(FIRST_SCREEN_PAGE) },
-          fetch: { signal },
-        })
-      )
-    ),
-    readWithin(FIRST_SCREEN_WAIT_MS, (signal) =>
-      hubRead(hub.api.instances({ id: viewId }).pane.get({ fetch: { signal } }))
-    ),
-    hubRead(hub.api["work-items"].get({ query: { parent: viewId } })),
-    hubRead(hub.api.instances({ id: viewId }).questions.get()),
-    hubRead(hub.api.instances({ id: viewId }).parked.get()),
-    hubRead(hub.api.instances({ id: viewId })["away-note"].get()),
-  ]);
+  const [read, held, items, questions, parked, note, offers] =
+    await Promise.all([
+      readWithin(FIRST_SCREEN_WAIT_MS, (signal) =>
+        hubAsk(
+          hub.api.instances({ id: viewId }).transcript.get({
+            query: through
+              ? { limit: String(FIRST_SCREEN_PAGE), through }
+              : { limit: String(FIRST_SCREEN_PAGE) },
+            fetch: { signal },
+          })
+        )
+      ),
+      readWithin(FIRST_SCREEN_WAIT_MS, (signal) =>
+        hubRead(
+          hub.api.instances({ id: viewId }).pane.get({ fetch: { signal } })
+        )
+      ),
+      hubRead(hub.api["work-items"].get({ query: { parent: viewId } })),
+      hubRead(hub.api.instances({ id: viewId }).questions.get()),
+      hubRead(hub.api.instances({ id: viewId }).parked.get()),
+      hubRead(hub.api.instances({ id: viewId })["away-note"].get()),
+      hubRead(hub.api["project-offers"].get()),
+    ]);
   const pane =
     held.kind === "answered" && held.value.ok
       ? { viewId, ...held.value.value }
       : null;
   const tray = items.ok ? { parent: viewId, items: items.value } : null;
-  // What it waits on the person for, and the note over its composer
-  // (waiting/served-waits.ts): all read, or none served, so a pane never
-  // stands half of it.
+  // What it waits on the person for, and the note and the project offer
+  // over its composer (waiting/served-waits.ts): all read, or none served,
+  // so a pane never stands half of it.
   const waits =
-    questions.ok && parked.ok && note.ok
+    questions.ok && parked.ok && note.ok && offers.ok
       ? {
           viewId,
           questions: questions.value.questions,
           parked: parked.value.items,
           awayNote: note.value.note,
+          projectOffer:
+            offers.value.find((offer) => offer.instanceId === viewId) ?? null,
         }
       : null;
   if (read.kind === "unanswered") {
