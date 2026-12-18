@@ -27,15 +27,17 @@
  * `fade` returns (a scrim) follows the share of the surface on screen.
  *
  * A surface that `slides` is opened and closed by its owner (`data-state`)
- * and moved by this: in over --duration-slow and out over --duration-base on
- * the drawer's curve, from where it is drawn, or on the spring at the speed
- * it had when it is turned round on its way. It is stood off its edge in the
- * change that opens it, before it is painted. It moves on the frames it is
- * drawn in (motion/settle), so a slow first frame, the one that styles and
- * paints all it holds, spends none of its way. Leaving, it and its scrim hold
- * an animation that draws nothing, since bits-ui takes them off the page
- * when they have none. With less motion, or from a key, it stands at once,
- * and its stylesheet fades it where it is.
+ * and moved by this, from where it is drawn: in over --duration-slow on the
+ * drawer's curve, and out over --duration-base on CSS's accelerating curve,
+ * which gathers speed to the edge, so the whole of its time is seen (curves
+ * `easeIn`); or on the spring at the speed it had when it is turned round on
+ * its way. It is stood off its edge in the change that opens it, before it
+ * is painted. It moves on the frames it is drawn in (motion/settle), so a
+ * slow first frame, the one that styles and paints all it holds, spends none
+ * of its way. Leaving, it and its scrim hold an animation that draws
+ * nothing, since bits-ui takes them off the page when they have none. With
+ * less motion, or from a key, it stands at once, and its stylesheet fades it
+ * where it is.
  *
  * A surface cut to a shape of its own (a card grown out of the composer)
  * names what `rides` with it, drawn at the surface's place in every frame.
@@ -77,7 +79,7 @@
  */
 import { flushSync } from "svelte";
 import { banded, unbanded } from "./carried";
-import { dur, motionOk } from "./curves.svelte";
+import { dur, easeIn, motionOk } from "./curves.svelte";
 import { keyed } from "./keyed.svelte";
 import { roomToward, scrollersUnder } from "./scrollers";
 import { Settle } from "./settle";
@@ -529,7 +531,7 @@ export function dragToDismiss({
       });
       if (v === 0) {
         const to = edgeward();
-        go("away", to, eased(at - to, dur("--duration-base")));
+        go("away", to, eased(at - to, dur("--duration-base"), easeIn));
       } else {
         goOut(v);
       }
