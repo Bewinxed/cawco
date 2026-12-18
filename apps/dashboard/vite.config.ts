@@ -10,6 +10,7 @@ import {
 import { documentLayers, layerFaults } from "@cawco/core/css-layers";
 import { CSS_TARGET } from "@cawco/core/css-target";
 import { linkedRebundle } from "@cawco/core/linked-rebundle";
+import { reexportHotUpdate } from "@cawco/core/reexport-hot-update";
 import { devServerWords } from "@cawco/core/words/dev-server";
 import { placedIcons } from "@cawco/icons/compiler";
 import adapter from "@sveltejs/adapter-node";
@@ -470,6 +471,8 @@ export default defineConfig(({ command }) => {
       themeNamesImports(),
       workspacePackagesWatched(),
       linkedRebundle(),
+      // A component's module-script export passed on by an index's `export … from` (ui/button `buttonVariants`) reaches what imports it there on a hot update.
+      reexportHotUpdate(),
       houseFaces(),
       vendorComponentSheets(),
       hubProxy(),
