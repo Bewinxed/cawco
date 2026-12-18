@@ -1,11 +1,12 @@
 /**
  * Accounts shaped like a real fleet's, as the hub answers them
  * (`/api/accounts`, its forecast, its limit readings), for the sidebar
- * usage meter's states file: five at different use, one at its week's limit
- * and one about to start again; the same five nearly out, and all spent; one
- * account, and one that lasts; an account signed out; six with plenty of room, six about to run out, six that just did, and ten with room; six with plenty of room, six about to run out, and six that just did; a fleet with only other plans; and one with nothing signed in. Each
- * fleet's spans are what the hub's own walk (packages/hub/src/forecast.ts
- * `carrySequence`, `carryStops`) answers for its readings.
+ * usage meter's states file: six with plenty of room, six about to run
+ * out, six that just did, ten with room, one account, an account signed
+ * out, a fleet with only other plans, and one with nothing signed in. Each
+ * fleet's spans and stops are what the hub's own walk
+ * (packages/hub/src/forecast.ts `carrySequence`, `carryStops`) answers for
+ * its readings, ending a turn at the account's reserve.
  */
 import {
   ACCOUNT_RESERVE,
@@ -49,31 +50,15 @@ interface Fleet {
 const at = (hours: number, minutes = 0) =>
   hours * HOUR_MS + minutes * MINUTE_MS;
 
-/** Two accounts trading turns from now until `until`, each a percent of use long. */
-const traded = (
-  names: [string, string],
-  until: number,
-  each: number
-): Fleet["spans"] =>
-  Array.from({ length: Math.floor(until / each) }, (_, i) => [
-    names[i % 2 === 0 ? 0 : 1],
-    (i + 1) * each,
-  ]);
-
 /** Which fleet a story stands on. */
 export type FleetKind =
   | "alone"
-  | "busy"
-  | "level"
   | "crunch"
-  | "low"
   | "none"
-  | "one"
   | "out"
   | "plans"
   | "plenty"
   | "signed-out"
-  | "spent"
   | "ten";
 
 const FLEETS: Record<FleetKind, Fleet> = {
@@ -333,129 +318,9 @@ const FLEETS: Record<FleetKind, Fleet> = {
     spans: [["Personal", at(5)]],
     stops: [],
   },
-  busy: {
-    claude: [
-      {
-        name: "Personal",
-        hue: "orange",
-        five: [42, at(4, 40), 38],
-        week: [34, 3 * DAY_MS, 5],
-      },
-      {
-        name: "Work",
-        hue: "blue",
-        five: [88, at(0, 8), 12],
-        week: [60, 4 * DAY_MS, 2],
-      },
-      {
-        name: "Research",
-        hue: "green",
-        five: [55, at(4, 50)],
-        week: [71, 2 * DAY_MS],
-      },
-      {
-        name: "Studio",
-        hue: "violet",
-        five: [20, at(2, 5)],
-        week: [100, DAY_MS + at(6)],
-      },
-    ],
-    go: [36, at(1, 25)],
-    spans: [
-      ["Research", at(0, 2)],
-      ["Personal", at(0, 8)],
-      ["Work", at(0, 9)],
-      ["Personal", at(0, 49)],
-      ["Research", at(1, 4)],
-      ["Work", at(2, 39)],
-      ["Research", at(2, 51)],
-      ["Work", at(2, 52)],
-      [null, at(4, 40)],
-      ["Personal", at(4, 50)],
-      ["Research", at(4, 51)],
-      ["Personal", at(5)],
-    ],
-    stops: [
-      ["Personal", at(0, 46), "session"],
-      ["Work", 0, "session"],
-      ["Research", at(0, 30), "session"],
-      ["Studio", 0, "weekly_all"],
-    ],
-  },
+
   // Placed by Spread: each new percent of use hands new sessions to the other.
-  level: {
-    claude: [
-      {
-        name: "Personal",
-        hue: "orange",
-        five: [34, at(3, 30), 14],
-        week: [30, 3 * DAY_MS, 2],
-      },
-      {
-        name: "Work",
-        hue: "blue",
-        five: [33, at(4, 12), 12],
-        week: [28, 4 * DAY_MS, 2],
-      },
-    ],
-    spans: [
-      ...traded(["Work", "Personal"], at(3, 35), at(0, 2.3)),
-      ["Personal", at(4, 12)],
-      ["Work", at(4, 42)],
-      ["Personal", at(5)],
-    ],
-    stops: [
-      ["Personal", at(1, 46), "session"],
-      ["Work", at(1, 48), "session"],
-    ],
-  },
-  low: {
-    claude: [
-      {
-        name: "Personal",
-        hue: "orange",
-        five: [58, at(1, 50), 38],
-        week: [52, 3 * DAY_MS, 5],
-      },
-      {
-        name: "Work",
-        hue: "blue",
-        five: [88, at(2, 30), 12],
-        week: [64, 4 * DAY_MS, 2],
-      },
-      {
-        name: "Research",
-        hue: "green",
-        five: [58, at(3, 15)],
-        week: [71, 2 * DAY_MS],
-      },
-      {
-        name: "Studio",
-        hue: "violet",
-        five: [20, at(2, 5)],
-        week: [100, DAY_MS + at(6)],
-      },
-    ],
-    go: [80, at(1, 25)],
-    spans: [
-      ["Research", at(0, 2)],
-      ["Personal", at(0, 29)],
-      ["Research", at(0, 53)],
-      [null, at(1, 50)],
-      ["Personal", at(2, 30)],
-      ["Work", at(2, 31)],
-      ["Personal", at(3, 27)],
-      ["Work", at(4, 20)],
-      ["Research", at(4, 28)],
-      ["Work", at(5)],
-    ],
-    stops: [
-      ["Personal", at(0, 26), "session"],
-      ["Work", 0, "session"],
-      ["Research", at(0, 26), "session"],
-      ["Studio", 0, "weekly_all"],
-    ],
-  },
+
   "signed-out": {
     claude: [
       {
@@ -484,61 +349,6 @@ const FLEETS: Record<FleetKind, Fleet> = {
   },
   none: { claude: [], spans: [], stops: [] },
   plans: { claude: [], go: [36, at(1, 25)], spans: [], stops: [] },
-  spent: {
-    claude: [
-      {
-        name: "Personal",
-        hue: "orange",
-        five: [100, at(0, 40)],
-        week: [58, 3 * DAY_MS],
-      },
-      {
-        name: "Work",
-        hue: "blue",
-        five: [100, at(1, 55)],
-        week: [66, 4 * DAY_MS],
-      },
-      {
-        name: "Research",
-        hue: "green",
-        five: [100, at(2, 30)],
-        week: [74, 2 * DAY_MS],
-      },
-      {
-        name: "Studio",
-        hue: "violet",
-        five: [20, at(2, 5)],
-        week: [100, DAY_MS + at(6)],
-      },
-    ],
-    go: [100, at(3, 12)],
-    spans: [
-      [null, at(0, 40)],
-      ["Personal", at(5)],
-    ],
-    stops: [
-      ["Personal", 0, "session"],
-      ["Work", 0, "session"],
-      ["Research", 0, "session"],
-      ["Studio", 0, "weekly_all"],
-    ],
-  },
-  one: {
-    claude: [
-      {
-        name: "Personal",
-        hue: "orange",
-        five: [42, at(2, 10), 22],
-        week: [38, 3 * DAY_MS, 3],
-      },
-    ],
-    spans: [
-      ["Personal", at(1, 44)],
-      [null, at(2, 10)],
-      ["Personal", at(5)],
-    ],
-    stops: [["Personal", at(1, 44), "session"]],
-  },
 };
 
 const idOf = (name: string) => `acct-${name.toLowerCase()}`;
@@ -591,7 +401,7 @@ const accountOf = (seed: Seed, order: number, now: number): Account => ({
 });
 
 /** A fleet's accounts, their forecast and the limits read, as the hub answers them at `now`. */
-export function runwayFleet(
+function runwayFleet(
   kind: FleetKind,
   now: number
 ): {
@@ -695,9 +505,14 @@ export interface FleetStores {
 
 /** Stands the meter on a fleet, as the hub's reads would bring it. */
 export function standFleet(
-  kind: FleetKind,
+  kind: FleetKind | "loading",
   { accounts, board, forecast, limits }: FleetStores
 ): void {
+  if (kind === "loading") {
+    // Nothing read yet: the accounts as the page starts.
+    accounts.accountsState.accounts = null;
+    return;
+  }
   const now = Date.now();
   const fleet = runwayFleet(kind, now);
   accounts.accountsState.accounts = fleet.view;

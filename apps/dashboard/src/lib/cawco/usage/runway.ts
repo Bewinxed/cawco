@@ -1,21 +1,7 @@
-/**
- * The next five hours of new Claude sessions, a lane per account (Runway):
- * what the hub's forecast says of each and nothing past it. Pure: a
- * function of the accounts as the rings have them (rings.ts), the
- * forecast's spans (hub forecast.ts `carrySequence`) and the clock.
- */
-import type { CarrySpan } from "@cawco/core/accounts";
 import { MINUTE_MS } from "@cawco/core/time";
 import { usageMeterWords } from "@cawco/core/words/usage-meter";
-import { usageStripWords } from "@cawco/core/words/usage-strip";
 import { HARNESS_INK } from "../mark";
-import { fmt, HORIZON_MS, type RingAccount, type StopFigure } from "./rings";
-
-/**
- * How the meter's row draws what is left: a bar an account, or one tank
- * of them all.
- */
-export type MeterLook = "bars" | "tank";
+import { fmt, type RingAccount, type StopFigure } from "./rings";
 
 /** An account on the runway. */
 export interface RunwayAccount {
@@ -23,13 +9,6 @@ export interface RunwayAccount {
   ring: RingAccount;
   /** It is signed in on a machine: on none, nothing can start on it. */
   signedIn: boolean;
-}
-
-/** A lit run of an account's lane, as shares of the five hours; `inUse`, new sessions start on it then. */
-export interface LaneStretch {
-  from: number;
-  inUse: boolean;
-  to: number;
 }
 
 /**
@@ -45,74 +24,6 @@ const WHOLE_DAYS = / 0h$/u;
 const timeTo = (at: number, now: number): string =>
   fmt(Math.max(0, at - now)).replace(WHOLE_DAYS, "");
 
-/**
- * When an account next takes new sessions, were it their turn: now, or once
- * the limit or the reserve that keeps them off it starts again; null when
- * nothing says when.
- */
-function readyAt(
-  ring: RingAccount,
-  spans: CarrySpan[],
-  now: number
-): number | null {
-  if (ring.state === "limit") {
-    return ring.backAt;
-  }
-  const { takesUntil } = ring;
-  if (takesUntil === null || takesUntil.at > (spans[0]?.from ?? now)) {
-    return now;
-  }
-  const window = takesUntil.limit === "5-hour" ? ring.w5 : ring.week;
-  return window?.resetsAt ?? null;
-}
-
-/**
- * An account's lane. In use: the forecast's own spans. Waiting: from when
- * it can take a session ({@link readyAt}) until its first turn, or to the
- * end where it has none; the forecast's walk spends only the account in
- * use, so one that waits keeps what it has. Turns it trades with another
- * ({@link TRADED_MS}) are one stretch, so both are lit while they trade. After a turn the forecast doesn't say whether
- * anything was left, so the lane is dark until its next.
- */
-export function laneOf(
-  { ring, signedIn }: RunwayAccount,
-  spans: CarrySpan[],
-  now: number
-): LaneStretch[] {
-  const end = now + HORIZON_MS;
-  const stretches: LaneStretch[] = [];
-  const add = (from: number, to: number, inUse: boolean) => {
-    const start = Math.max(from, now);
-    const stop = Math.min(to, end);
-    if (stop > start) {
-      stretches.push({
-        from: (start - now) / HORIZON_MS,
-        inUse,
-        to: (stop - now) / HORIZON_MS,
-      });
-    }
-  };
-  const turns = spans.filter((span) => span.accountId === ring.id);
-  if (signedIn) {
-    add(readyAt(ring, spans, now) ?? end, turns[0]?.from ?? end, false);
-  }
-  let open: CarrySpan | undefined;
-  for (const turn of turns) {
-    if (open && turn.from - open.to < TRADED_MS) {
-      open = { ...open, to: turn.to };
-    } else {
-      if (open) {
-        add(open.from, open.to, true);
-      }
-      open = turn;
-    }
-  }
-  if (open) {
-    add(open.from, open.to, true);
-  }
-  return stretches;
-}
-
 /** One of an account's limits: what is left of it, percent, and how long until it starts again. */
 interface ChargeLimit {
   left: number;
@@ -120,7 +31,7 @@ interface ChargeLimit {
   resets: string | null;
 }
 
-/** An account as what it has left (the meter's bars and tank, and their list). */
+/** An account as what it has left (the meter's bars, and their list). */
 export interface Charge {
   /** Why no new session starts on it, naming the limit; null while one can. */
   blocked: string | null;
@@ -257,55 +168,6 @@ export function leftFact(ring: RingAccount, now: number): AccountFact {
   }
   const left = `${ring.stale ? "~" : ""}${Math.round(ring.binds?.left ?? 100)}%`;
   return { out: false, text: usageMeterWords.left(left) };
-}
-
-/**
- * An account's turn: how long new sessions start on it, or when they will;
- * with none in the five hours, what it has left or why it can take none.
- * `alone` says it whole, for a tooltip with no heading over it.
- */
-export function turnFact(
-  { ring, signedIn }: RunwayAccount,
-  spans: CarrySpan[],
-  now: number,
-  alone = false
-): AccountFact {
-  if (!signedIn) {
-    return { out: true, text: usageMeterWords.signedOut };
-  }
-  const turn = spans.find((span) => span.accountId === ring.id);
-  // At its limit, it has a turn now only on extra usage.
-  if (!turn || (ring.state === "limit" && turn.from > now)) {
-    return leftFact(ring, now);
-  }
-  if (turn.from > now) {
-    const time = timeTo(turn.from, now);
-    return {
-      out: false,
-      text: alone
-        ? usageMeterWords.takesIn(time)
-        : usageMeterWords.starts(time),
-    };
-  }
-  const time =
-    turn.to - now >= HORIZON_MS - MINUTE_MS
-      ? usageStripWords.beyondWindow
-      : timeTo(turn.to, now);
-  return {
-    out: false,
-    text: alone ? usageMeterWords.takesFor(time) : usageMeterWords.lasts(time),
-  };
-}
-
-/** What is left across the plans, where they are all there is: each counts the same. */
-export function plansLeft(plans: RingAccount[]): number {
-  const sum = plans.reduce(
-    (total, ring) =>
-      total + (ring.state === "limit" ? 0 : (ring.binds?.left ?? 100)),
-    0
-  );
-  // Anything left is never said as nothing left.
-  return sum > 0 ? Math.max(1, Math.round(sum / plans.length)) : 0;
 }
 
 /** Whole hours with no minutes over: "2h 00m" is "2h". */

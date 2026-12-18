@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * The sidebar's usage meter: how long new sessions can start, and on which
-   * account, in one row (RunwayRow) that opens each account (RunwayList): a
+   * The sidebar's usage meter: what each account and plan has left, in one
+   * row of dot-matrix bars (RunwayRow) that opens each account (RunwayLimits): a
    * popover over it with a fine pointer, the house bottom sheet under a
    * finger, with the way to the Usage page at its foot. Everything it says
    * of the next five hours is the hub's forecast (runway.ts). While the
@@ -22,39 +22,27 @@
   import { startForecast, usage } from "./forecast.svelte";
   import { limits } from "./limits.svelte";
   import RunwayLimits from "./RunwayLimits.svelte";
-  import RunwayList from "./RunwayList.svelte";
   import RunwayRow from "./RunwayRow.svelte";
   import { fmt, HORIZON_MS, stopFigure } from "./rings";
   import {
     type Charge,
     chargeOf,
     chargePhrase,
-    laneOf,
-    type MeterLook,
     planCharge,
-    plansLeft,
     type RunwayAccount,
-    turnFact,
     WHOLE_HOURS,
   } from "./runway";
 
-  let {
-    look = null,
-  }: {
-    /** What is left on each account, as bars or one tank; none, the next five hours, a lane per account. */
-    look?: MeterLook | null;
-  } = $props();
-
   onMount(startForecast);
 
-  /** What is left on each account and plan, in the person's own order, which no hand-over shuffles; none where no `look` asks for it. */
+  /** What is left on each account and plan, in the person's own order, which no hand-over shuffles; none with nothing to draw. */
   function chargesOf(
     claudes: RunwayAccount[],
     from: number,
     at: number,
     carrier: string | null
   ): Charge[] | null {
-    if (!(look && claudes.length + limits.plans.length > 0)) {
+    if (claudes.length + limits.plans.length === 0) {
       return null;
     }
     const place = new Map(
@@ -94,12 +82,6 @@
         (one) => one.accountId === ring.id && one.state === "signed-in"
       ),
     }));
-    const lanes = accounts.map((one) => ({
-      id: one.ring.id,
-      color: one.ring.color,
-      stretches: laneOf(one, spans, now),
-      tip: { title: one.name, label: turnFact(one, spans, now, true).text },
-    }));
     const stop = claude ? stopFigure(claude, now) : null;
     const lastsMs =
       claude?.stopAt && claude.stopAt - now < HORIZON_MS
@@ -118,37 +100,17 @@
             fmt(claude.backAt - now).replace(WHOLE_HOURS, "")
           )
         : null;
-    const [only] = limits.plans;
-    let phrase: string;
-    if (charges) {
-      phrase = chargePhrase(charges, stop, lastsMs);
-    } else if (stop) {
-      phrase = stop.back
-        ? usageMeterWords.back(stop.figure)
-        : usageMeterWords.left(stop.figure);
-    } else {
-      phrase = only
-        ? usageMeterWords.leftOn(
-            `${plansLeft(limits.plans.map((plan) => plan.ring))}%`,
-            limits.plans.length,
-            only.name
-          )
-        : limits.empty;
-    }
+    const phrase = charges
+      ? chargePhrase(charges, stop, lastsMs)
+      : limits.empty;
     return {
-      accounts,
       back,
       charges,
-      lanes,
-      lastsMs,
       now,
       phrase,
-      spans,
-      stop,
     };
   });
-  const { accounts, back, charges, lanes, lastsMs, now, phrase, spans, stop } =
-    $derived(held());
+  const { back, charges, now, phrase } = $derived(held());
 
   let open = $state(false);
 
@@ -176,15 +138,7 @@
 </script>
 
 {#snippet row()}
-  <RunwayRow
-    {charges}
-    {lanes}
-    {lastsMs}
-    look={look ?? undefined}
-    out={stop?.back ?? false}
-    {phrase}
-    quiet={open}
-  />
+  <RunwayRow {charges} {phrase} quiet={open} />
 {/snippet}
 
 {#snippet list(sheet: boolean)}
@@ -210,11 +164,7 @@
       <div
         class="kit-edge-fade-block -mx-inset min-h-0 overflow-y-auto overscroll-contain px-inset fold-room-groups"
       >
-        {#if charges}
-          <RunwayLimits {back} {charges} {now} {phrase} />
-        {:else}
-          <RunwayList {accounts} {now} {spans} />
-        {/if}
+        <RunwayLimits {back} charges={charges ?? []} {now} {phrase} />
       </div>
       <Button
         class={sheet ? "w-full" : "self-start"}

@@ -10,8 +10,7 @@
    * The sidebar's usage meter (usage/Runway) where it ships: the real sidebar at its own
    * width beside the page on a desk, and in the phone's sheet over its
    * scrim (RailSheet). Drawn in place, out of the top layer (`data-layer-frame`).
-   * `opened` presses the meter; `alone` draws its row by itself; `look`
-   * draws what each account has left, and `pointed` rests a pointer on one.
+   * `opened` presses the meter; `alone` draws its row by itself; `pointed` rests a pointer on one account's bar.
    */
   import { BitsConfig } from "bits-ui";
   import { untrack } from "svelte";
@@ -27,14 +26,12 @@
   import * as limits from "../stores/usage.svelte";
   import * as forecast from "./forecast.svelte";
   import Runway from "./Runway.svelte";
-  import type { MeterLook } from "./runway";
   import { type FleetKind, standFleet } from "./runway-fleet";
 
   let {
     opened = false,
     alone = false,
     fleet,
-    look = null,
     pointed = false,
   }: {
     /** The meter pressed open on its accounts. */
@@ -42,9 +39,7 @@
     /** The meter's row by itself, at the sidebar's width. */
     alone?: boolean;
     /** The accounts it stands on, set again as the person steps to another story; none, as the story's own `beforeEach` left them. */
-    fleet?: FleetKind;
-    /** What each account has left, in place of its five hours. */
-    look?: MeterLook | null;
+    fleet?: FleetKind | "loading";
     /** A pointer rests on one account. */
     pointed?: boolean;
   } = $props();
@@ -63,7 +58,7 @@
 
 {#if alone}
   <div class="w-rail" data-slot="meter-room">
-    <SidebarPart><Runway {look} /></SidebarPart>
+    <SidebarPart><Runway /></SidebarPart>
   </div>
 {:else}
   <div
@@ -75,8 +70,7 @@
     ]}
     {@attach opened &&
       pressShown("[data-meter]", { pointer: true, release: true })}
-    {@attach pointed &&
-      pointShown("[data-meter-bar]:nth-child(2), .dm-lane-reach", 0.05)}
+    {@attach pointed && pointShown("[data-meter-bar]:nth-child(2)", 0.5)}
   >
     {#if layer}
       <BitsConfig defaultPortalTo={layer}>
@@ -92,12 +86,12 @@
               titleHidden
               trapFocus={false}
             >
-              <Sidebar meterLook={look} narrow sheet />
+              <Sidebar narrow sheet />
             </Sheet.Content>
           </Sheet.Root>
         {:else}
           <div class="flex h-full w-rail">
-            <Sidebar meterLook={look} narrow={false} />
+            <Sidebar narrow={false} />
           </div>
         {/if}
       </BitsConfig>

@@ -1,37 +1,23 @@
 /**
  * The sidebar's usage meter (Component Story Format 3, live components) at
- * the foot of the real sidebar (runway-live): the next five hours of new
- * sessions, a lane of dots per account, in one row that opens each account.
- * Each story stands on its own fleet of accounts (runway-fleet.ts), written
- * through the stores the meter reads.
+ * the foot of the real sidebar (runway-live): a dot-matrix bar for each
+ * account and plan, lit by what it has left, in one row that opens each
+ * account's limits. Each story stands on a fleet of accounts
+ * (runway-fleet.ts) whose spans are the hub's own walk over its readings.
+ * The fleet is an arg, which the graph sets on the drawing as the person
+ * steps between stories; each story's `beforeEach` gives it stores of its
+ * own where all are drawn at once.
  */
-
 import { HttpResponse, http } from "msw";
 import { standHub } from "#lib/cawco/hub/hub-fixture.js";
-import { type FleetKind, runwayFleet } from "./runway-fleet";
+import { standFleet } from "./runway-fleet";
 import RunwayLive from "./runway-live.svelte";
-
-/** The stores the meter reads, each story's own copy of them. */
-interface Stores {
-  accounts: typeof import("../stores/accounts.svelte");
-  forecast: typeof import("./forecast.svelte");
-  limits: typeof import("../stores/usage.svelte");
-}
-
-/** Stands a story on a fleet of accounts, as the hub's reads would bring it. */
-function stand(kind: FleetKind, { accounts, forecast, limits }: Stores): void {
-  const now = Date.now();
-  const fleet = runwayFleet(kind, now);
-  accounts.accountsState.accounts = fleet.view;
-  limits.adoptUsageLimits(fleet.limits);
-  forecast.holdForecast(fleet.forecast, now);
-}
 
 export default {
   title: "Sidebar/Usage meter",
   component: RunwayLive,
-  args: { opened: false },
-  parameters: { crop: { selector: '[data-slot="meter-room"]' } },
+  args: { fleet: "plenty", opened: false, pointed: false },
+  parameters: { crop: { selector: '[data-slot="meter-foot"]' } },
   async beforeEach() {
     // The forecast is the story's own: the hub's read of it brings none.
     await standHub({
@@ -44,81 +30,69 @@ export default {
   },
 };
 
-/** Five accounts: one in use, two waiting, one at its limit, and a plan beside them. */
-export const Live = {
+/** Six accounts and a plan, plenty of room: press the meter for each account. */
+export const Plenty = {
+  // The whole sidebar, with the room its list opens in.
+  parameters: { crop: { selector: '[data-slot="meter-room"]' } },
+  args: { fleet: "plenty" },
   async beforeEach() {
-    stand("busy", {
+    standFleet("plenty", {
       accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
   },
 };
 
-/** Pressed: who new sessions start on, and when. */
-export const Opened = {
-  args: { opened: true },
+/** Every account is low, and new sessions stop in about 2 hours. */
+export const Crunch = {
+  args: { fleet: "crunch" },
   async beforeEach() {
-    stand("busy", {
+    standFleet("crunch", {
       accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
   },
 };
 
-/** Pressed with two accounts about level, new sessions going to each in turn. */
-export const TakingTurnsOpened = {
-  args: { opened: true },
+/** I'm pointing at one account. */
+export const AccountPointed = {
+  args: { fleet: "crunch", pointed: true },
   async beforeEach() {
-    stand("level", {
+    standFleet("crunch", {
       accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
   },
 };
 
-/** Less than an hour left on every account. */
-export const NearlyOut = {
+/** I pressed the meter while every account is low. */
+export const CrunchOpened = {
+  // The whole sidebar, with the room its list opens in.
+  parameters: { crop: { selector: '[data-slot="meter-room"]' } },
+  args: { fleet: "crunch", opened: true },
   async beforeEach() {
-    stand("low", {
+    standFleet("crunch", {
       accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
   },
 };
 
-/** Pressed with less than an hour left. */
-export const NearlyOutOpened = {
-  args: { opened: true },
+/** Nothing can start now: the first account is back in 1h 10m. */
+export const NothingLeft = {
+  args: { fleet: "out" },
   async beforeEach() {
-    stand("low", {
+    standFleet("out", {
       accounts: await import("../stores/accounts.svelte"),
-      forecast: await import("./forecast.svelte"),
-      limits: await import("../stores/usage.svelte"),
-    });
-  },
-};
-
-/** Every account is at its limit, so it says when the first is back. */
-export const AllAtLimit = {
-  async beforeEach() {
-    stand("spent", {
-      accounts: await import("../stores/accounts.svelte"),
-      forecast: await import("./forecast.svelte"),
-      limits: await import("../stores/usage.svelte"),
-    });
-  },
-};
-
-/** Pressed with every account at its limit: when each is back. */
-export const AllAtLimitOpened = {
-  args: { opened: true },
-  async beforeEach() {
-    stand("spent", {
-      accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
@@ -127,33 +101,39 @@ export const AllAtLimitOpened = {
 
 /** I have one account. */
 export const OneAccount = {
+  args: { fleet: "alone" },
   async beforeEach() {
-    stand("one", {
+    standFleet("alone", {
       accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
   },
 };
 
-/** Pressed with one account. */
-export const OneAccountOpened = {
-  args: { opened: true },
+/** I have ten accounts. */
+export const TenAccounts = {
+  args: { fleet: "ten" },
   async beforeEach() {
-    stand("one", {
+    standFleet("ten", {
       accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
   },
 };
 
-/** One of my two accounts is signed out. */
+/** One of my two accounts is signed out, and I pressed the meter. */
 export const SignedOutOpened = {
-  args: { opened: true },
+  // The whole sidebar, with the room its list opens in.
+  parameters: { crop: { selector: '[data-slot="meter-room"]' } },
+  args: { fleet: "signed-out", opened: true },
   async beforeEach() {
-    stand("signed-out", {
+    standFleet("signed-out", {
       accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
@@ -162,9 +142,26 @@ export const SignedOutOpened = {
 
 /** I have no Claude account, only another plan. */
 export const PlansOnly = {
+  args: { fleet: "plans" },
   async beforeEach() {
-    stand("plans", {
+    standFleet("plans", {
       accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
+      forecast: await import("./forecast.svelte"),
+      limits: await import("../stores/usage.svelte"),
+    });
+  },
+};
+
+/** Nothing is signed in yet, and I pressed the meter. */
+export const NotSignedInOpened = {
+  // The whole sidebar, with the room its list opens in.
+  parameters: { crop: { selector: '[data-slot="meter-room"]' } },
+  args: { fleet: "none", opened: true },
+  async beforeEach() {
+    standFleet("none", {
+      accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
@@ -173,31 +170,11 @@ export const PlansOnly = {
 
 /** The limits are on their way. */
 export const Loading = {
+  args: { fleet: "loading" },
   async beforeEach() {
-    // Nothing read yet: each store as the page starts.
-    const accounts = await import("../stores/accounts.svelte");
-    accounts.accountsState.accounts = null;
-  },
-};
-
-/** Nothing is signed in yet. */
-export const NotSignedIn = {
-  args: { opened: true },
-  async beforeEach() {
-    stand("none", {
+    standFleet("loading", {
       accounts: await import("../stores/accounts.svelte"),
-      forecast: await import("./forecast.svelte"),
-      limits: await import("../stores/usage.svelte"),
-    });
-  },
-};
-
-/** The row by itself: point at a lane. */
-export const Row = {
-  args: { alone: true },
-  async beforeEach() {
-    stand("busy", {
-      accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
