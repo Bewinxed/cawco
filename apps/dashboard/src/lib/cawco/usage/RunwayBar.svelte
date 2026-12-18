@@ -3,7 +3,8 @@
    * One account's bar in the sidebar meter's row (RunwayBars), in the kit's
    * dot-matrix language (tokens/dot-matrix.css `dm-meter-bar`): its squares
    * lit from its foot in its harness's ink as far as it has left, a column
-   * wider while new sessions go to it, faint while none can. While sessions
+   * wider while new sessions go to it, faint while none can, its lit squares a level down while its reading is out
+   * of date. While sessions
    * run on it its top lit row flickers on the thinking sparks' steps, in
    * step with every other live mark (motion/in-step), at its own phase so
    * two never flicker as one; held lit under reduced motion.
@@ -31,7 +32,8 @@
   class="dm-meter-bar text-tx"
   data-carrying={charge.carrying || undefined}
   data-held={charge.blocked !== null || undefined}
-  style:--c={charge.color}
+  data-stale={charge.estimate !== null || undefined}
+  style:--account-ink={charge.color}
   style:--dm-lit={spending ? lit - 1 : lit}
 >
   {#if spending}
