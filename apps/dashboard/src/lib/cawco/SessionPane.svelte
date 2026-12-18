@@ -1553,30 +1553,38 @@
    * `StackLayer`): one open at a time, grown out of the pill; shut, kept
    * built in the pill, so opening it builds nothing.
    */
-  const stackLayers = $derived.by((): StackLayer[] => {
-    const layers: StackLayer[] = [];
-    if (waitList.rows.length > 0) {
-      layers.push({
-        body: waitingBody,
-        chip: "waiting-chip",
-        close: () => openWaiting(false),
-        kind: "waiting",
-        label: waitingWords.title,
-        open: waitList.shown,
-      });
-    }
-    if (planProgressNow) {
-      layers.push({
-        body: planBody,
-        chip: "plan-ring",
-        close: () => openPlan(false),
-        kind: "plan",
-        label: planWords.plan,
-        open: planOpen,
-      });
-    }
-    return layers;
-  });
+  // Each its own, so one opening or shutting hands the stack a new card for
+  // it alone: built together, every press handed both cards a new layer
+  // (and a new `close`), and the stack drew both again.
+  const closeWaiting = () => openWaiting(false);
+  const closePlan = () => openPlan(false);
+  const waitingLayer = $derived<StackLayer | null>(
+    waitList.rows.length > 0
+      ? {
+          body: waitingBody,
+          chip: "waiting-chip",
+          close: closeWaiting,
+          kind: "waiting",
+          label: waitingWords.title,
+          open: waitList.shown,
+        }
+      : null
+  );
+  const planLayer = $derived<StackLayer | null>(
+    planProgressNow
+      ? {
+          body: planBody,
+          chip: "plan-ring",
+          close: closePlan,
+          kind: "plan",
+          label: planWords.plan,
+          open: planOpen,
+        }
+      : null
+  );
+  const stackLayers = $derived(
+    [waitingLayer, planLayer].filter((layer) => layer !== null)
+  );
   /**
    * What the session put to the person outside a tool call (core
    * parked.ts): its design graphs' picks between directions and its
