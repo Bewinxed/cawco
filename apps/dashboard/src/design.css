@@ -671,9 +671,10 @@
      being typed in stands on the keyboard (`data-on-keyboard`), so it pads
      by what the keyboard covers of the screen's foot (--keyboard-overlap,
      @property above), the screen's inset until a keyboard is read: both
-     written by platform/keyboard.svelte.ts from the keyboard's first frame
-     rising and falling, and eased on the keyboard's own curve
-     (`--ease-keyboard`), so the box rides it. */
+     written by platform/keyboard.svelte.ts as the page hears of the
+     keyboard: taken at once as it rises (`data-keyboard-rise`), so the box
+     stands over the keys from that frame, and eased on the keyboard's own
+     curve (`--ease-keyboard`) as it falls, so the box rides them down. */
   [data-safe-bottom] {
     --safe-bottom: env(safe-area-inset-bottom);
   }
@@ -695,6 +696,21 @@
     [data-safe-bottom] {
       transition: --safe-bottom var(--duration-keyboard) var(--ease-keyboard);
     }
+  }
+  /* Whatever stands on a keyboard takes its rise in one step: the page
+     hears of the keys frames into their rise, and eased from there it stood
+     behind them (platform/keyboard.svelte.ts, "How it gets there"). */
+  [data-keyboard-rise] {
+    transition: none;
+  }
+  /* An ask grown out of a pill that stands on a keyboard takes the whole
+     room over the pill (`--ask-max`): its share of the column keeps the
+     conversation in view, and with the keys up the person is answering.
+     At its share it stood about 200px tall over an iPhone's keyboard, its
+     question and options scrolled out under its head and its context
+     (27.2 Simulator, 2026-12-18). */
+  [data-on-keyboard] [data-slot="ask"] {
+    --pane-share: 1;
   }
 
   /* A float mounted and not yet shown (ui/top-layer `data-to-show`), for

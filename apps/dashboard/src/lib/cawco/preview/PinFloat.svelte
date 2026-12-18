@@ -161,8 +161,9 @@
    * the well's foot stands under the keyboard's top, px, from the
    * keyboard's first frame until it has gone (platform/keyboard.svelte.ts).
    * It rises by that less the home indicator's room its foot keeps, which
-   * the keyboard covers, so its words stand its inset over the keys, on the
-   * keyboard's clock. Its field takes the focus with no pan of Safari's
+   * the keyboard covers, so its words stand its inset over the keys: at once
+   * as the keys rise, on the keyboard's curve as they fall (`rising`,
+   * platform/keyboard.svelte.ts "How it gets there"). Its field takes the focus with no pan of Safari's
    * (`data-keyboard-rides`), which ran the page's head off the top and left
    * the sheet stood 89pt over the keys.
    */
@@ -644,12 +645,13 @@
   class={[
     "group/pour pointer-events-auto absolute z-2 flex flex-col max-h-(--float-max)",
     sheet
-      ? "inset-x-0 bottom-0 w-full max-h-well-share-70 -translate-y-under-keys transition-[translate] duration-(--duration-keyboard) ease-keyboard motion-reduce:transition-none"
+      ? "inset-x-0 bottom-0 w-full max-h-well-share-70 -translate-y-under-keys transition-[translate] duration-(--duration-keyboard) ease-keyboard motion-reduce:transition-none data-keyboard-rise:transition-none"
       : "left-0 top-0 w-float-w will-change-transform",
     !(sheet || card) && popMotion,
   ]}
   data-bare={bare || undefined}
   data-keyboard-rides={sheet || undefined}
+  data-keyboard-rise={(sheet && softKeyboard.rising) || undefined}
   data-sheet={sheet || undefined}
   data-side={place?.side}
   data-slot={slot}

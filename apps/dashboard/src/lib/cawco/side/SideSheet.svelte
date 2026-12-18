@@ -419,8 +419,9 @@
    * there on --ease-drawer (grown.ts), and the sheet standing on it goes with
    * it, on the outline's own clock: its length and its start, read from it,
    * since the sheet hears of it a frame or two in. A keyboard the ask's field
-   * is typed in on moves the card the same way, on the keyboard's clock: the
-   * composer's `--safe-bottom` transition (design.css). Any other new
+   * is typed in on moves the card the same way as it falls, on the
+   * keyboard's clock: the composer's `--safe-bottom` transition (design.css);
+   * its rise is taken at once, and so is the sheet's. Any other new
    * geometry (the window) is taken at once:
    * taken so for the card too, the sheet jumped by all the card gained or
    * gave up, and stood off its top while the outline eased. The sheet stands
@@ -445,6 +446,12 @@
     endRide();
     restand(sheet, { cut: true });
     clipTo(clipped);
+    // A keyboard's rise is taken in one step (platform/keyboard.svelte.ts
+    // "How it gets there"): with no outline easing either, there is no
+    // clock to ride, and the sheet stands where the composer already is.
+    if (!clock && composerNode?.hasAttribute("data-keyboard-rise")) {
+      return;
+    }
     const length =
       clock?.effect?.getComputedTiming().duration ?? dur("--duration-base");
     // Another height while it rides that clock: it goes on from where it

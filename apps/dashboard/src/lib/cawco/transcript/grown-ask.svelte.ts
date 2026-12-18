@@ -145,11 +145,11 @@ export interface GrownAskParts {
 }
 
 /**
- * How far the dock's foot is still to rise (less: to fall), px, as its inset
- * eases to a keyboard's or back (design.css `[data-safe-bottom]`, on the
- * keyboard's curve): the end of its running transition less where it
- * stands. The ask's room is taken where the pill comes to rest, so the card
- * that fits it then fits it all the way.
+ * How far the dock's foot is still to fall, px (less than 0), as its inset
+ * eases back from a keyboard's (design.css `[data-safe-bottom]`, on the
+ * keyboard's curve; a rise is taken at once): the end of its running
+ * transition less where it stands. The ask's room is taken where the pill
+ * comes to rest, so the card that fits it then fits it all the way.
  */
 function footStill(dock: HTMLElement): number {
   const easing = dock
