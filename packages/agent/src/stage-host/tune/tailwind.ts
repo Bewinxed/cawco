@@ -354,9 +354,7 @@ function multipliesAtOne(
   }
   const two = candidate.replace(STEP_ONE, (one) => one.replace("1", "2"));
   const [css] = system.candidatesToCss([two]);
-  return (css ?? "")
-    .replace(SPACE_RUNS, "")
-    .includes(`calc(var(${token})*2)`);
+  return (css ?? "").replace(SPACE_RUNS, "").includes(`calc(var(${token})*2)`);
 }
 
 /** `namespace`'s numbered step `times` where the namespace is one multiplier; null otherwise. */
