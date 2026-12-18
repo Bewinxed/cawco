@@ -42,10 +42,6 @@ interface Press {
 }
 
 export interface PressHoldParts {
-  /** An ask holds the composer. */
-  askOpen: () => boolean;
-  /** The canvas stands over the field. */
-  canvasUp: () => boolean;
   draft: () => ComposerDraft;
   field: () => HTMLDivElement | null;
   /** The canvas grows out of the pill: a pen's swipe up. */
@@ -55,6 +51,8 @@ export interface PressHoldParts {
   /** The wheel, while it is up: whether keys reach it from the field. */
   recall: () => { keys: boolean } | null;
   recallOf: () => string | undefined;
+  /** Nothing else the person opens may come up: an ask, the canvas or an opened surface holds the composer (ComposerStack `refuses`). */
+  refuses: () => boolean;
   /** The wheel the held press rolls. */
   wheel: () => ReturnType<ComposerFleet["RecallWheel"]> | undefined;
 }
@@ -203,12 +201,7 @@ export class PressHold {
     if (event.pointerType === "pen") {
       this.#pen =
         parts.recallOf() &&
-        !(
-          parts.recall() ||
-          draft.lifted ||
-          parts.askOpen() ||
-          parts.canvasUp()
-        ) &&
+        !(parts.recall() || draft.lifted || parts.refuses()) &&
         !(target instanceof Element && target.closest(ANSWERS_ITSELF))
           ? { id: event.pointerId, x: event.clientX, y: event.clientY }
           : null;
@@ -220,7 +213,7 @@ export class PressHold {
       !parts.recallOf() ||
       parts.recall() ||
       draft.lifted ||
-      parts.askOpen() ||
+      parts.refuses() ||
       document.activeElement === parts.field()
     ) {
       return;

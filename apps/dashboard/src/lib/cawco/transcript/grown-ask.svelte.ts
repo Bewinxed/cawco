@@ -138,7 +138,7 @@ export interface GrownAskParts {
   hold: (key: string) => Omit<Standing, "leaves"> | null;
   /** The composer's stack holds an ask in the conversation written to, from its arrival until its fold has landed. */
   holds: () => boolean;
-  /** What else grows out of the pill puts itself away: the ask has it. */
+  /** The canvas steps aside: the ask has the composer (what the stack holds, the stack puts away itself). */
   putAway: () => void;
   shell: () => HTMLElement | undefined;
 }

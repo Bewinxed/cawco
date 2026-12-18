@@ -18,6 +18,11 @@ import { track } from "#lib/platform/track.js";
 import type MentionField from "../find/MentionField.svelte";
 import type { ComposerDraft } from "./composer-draft.svelte";
 import type { ComposerFleet } from "./composer-fleet";
+import type {
+  ComposerStack,
+  OpenedOutline,
+  OpenedSurface,
+} from "./composer-stack.svelte";
 import { fieldClock } from "./field-flight.svelte";
 import { measureShape } from "./grown";
 import { sentByReader } from "./recall";
@@ -69,10 +74,6 @@ function foldDeck(
 type Recalled = ReturnType<ComposerFleet["sessionsStore"]["session"]> | null;
 
 export interface ComposerRecallParts {
-  /** An ask holds the composer. */
-  askOpen: () => boolean;
-  /** The canvas stands over the field. */
-  canvasUp: () => boolean;
   /** The `/` menu is put away: the wheel's opening closes it. */
   dismissMenu: () => void;
   draft: () => ComposerDraft;
@@ -81,8 +82,6 @@ export interface ComposerRecallParts {
   floor: () => number;
   /** Whether a draft of this height folds to its first line while the field is not written in. */
   folds: (whole: number) => boolean;
-  /** A held press is on the pill (press-hold.svelte.ts). */
-  holding: () => boolean;
   mentionField: () => ReturnType<typeof MentionField> | undefined;
   pill: () => HTMLFormElement | undefined;
   /** The session being written to, as the sessions store reads it. */
@@ -90,6 +89,8 @@ export interface ComposerRecallParts {
   /** The conversation whose sent messages the composer recalls. */
   recallOf: () => string | undefined;
   shell: () => HTMLElement | undefined;
+  /** The composer's stack, which the wheel stands on in front of every pile. */
+  stack: () => ComposerStack;
   /** mod+Enter's send, which the wheel's send is. */
   submit: (cuts: boolean) => void;
 }
@@ -130,6 +131,32 @@ export class ComposerRecall {
   hintBack = $state<ReturnType<typeof setTimeout> | 0>(0);
   readonly recallId = `recall-${newId()}`;
   readonly #parts: ComposerRecallParts;
+  /**
+   * The wheel as it stands on the composer's stack: in front of every
+   * pile, holding the composer until it has folded away; a press outside
+   * the composer puts it back to the draft, one on its outline rolls it as
+   * a press on its rows does, and a touch it rolls pans no page; an ask
+   * arriving puts it away.
+   */
+  readonly #surface: OpenedSurface = {
+    holdsTouch: true,
+    kind: "recall",
+    pointer: (event) => this.wheel?.pointer(event),
+    press: (event, outside) => {
+      if (outside) {
+        this.wheel?.back();
+      } else {
+        this.wheel?.grab(event);
+      }
+    },
+    putAway: () => this.putAway(),
+  };
+  /** The wheel's outline, grown and folded by the stack. */
+  readonly outline: OpenedOutline = {
+    fold: (base) => this.#parts.stack().fold(this.#surface, base),
+    grow: (measure, ext, how) =>
+      this.#parts.stack().grow(this.#surface, measure, ext, how),
+  };
   /** What the wheel rolls, read only while it is up. */
   readonly sentHere = $derived.by(() => {
     const recalled = this.#parts.recalled();
@@ -168,64 +195,18 @@ export class ComposerRecall {
       track(parts.draft());
       untrack(() => this.putAway());
     });
-
-    // While the wheel is up, a press anywhere outside the composer puts it
-    // away, back to the draft. The grown shape is the composer's: a press on
-    // it, around the rows, rolls the wheel as a press on the rows does.
-    $effect(() => {
-      if (!this.recall) {
-        return;
-      }
-      const outside = (event: PointerEvent) => {
-        const { target } = event;
-        if (!(target instanceof Element && parts.shell()?.contains(target))) {
-          this.wheel?.back();
-        } else if (target.closest('[data-slot="grown-halo"]')) {
-          this.wheel?.grab(event);
-        }
-      };
-      document.addEventListener("pointerdown", outside, true);
-      return () => document.removeEventListener("pointerdown", outside, true);
-    });
-
-    // A touch the wheel is rolling must not pan the page under it. Pointer
-    // events cannot cancel a pan, and touch-action alone has not always held
-    // on iOS Safari, so the touch's own moves are cancelled while it belongs
-    // to the wheel: one that began on the composer, or the held press that
-    // brought the wheel up mid-touch.
-    $effect(() => {
-      if (!this.recall) {
-        return;
-      }
-      let ours = untrack(() => parts.holding());
-      const began = (event: TouchEvent) => {
-        const { target } = event;
-        ours = target instanceof Node && !!parts.shell()?.contains(target);
-      };
-      const moved = (event: TouchEvent) => {
-        if (ours && event.cancelable) {
-          event.preventDefault();
-        }
-      };
-      document.addEventListener("touchstart", began, {
-        capture: true,
-        passive: true,
-      });
-      document.addEventListener("touchmove", moved, {
-        capture: true,
-        passive: false,
-      });
-      return () => {
-        document.removeEventListener("touchstart", began, true);
-        document.removeEventListener("touchmove", moved, true);
-      };
-    });
   }
 
   /** The wheel is put away at once: its deck back, nothing rolling. */
   putAway(): void {
+    const was = this.recall;
     this.deckOut(0);
     this.recall = null;
+    // Only one that stood: a composer first handed its draft has put none
+    // on its stack, which is not made yet.
+    if (was) {
+      this.#parts.stack().close(this.#surface);
+    }
     this.reopen = false;
     this.wheeling = false;
   }
@@ -240,8 +221,7 @@ export class ComposerRecall {
       !(this.#parts.recallOf() && field()) ||
       this.recall ||
       draft().lifted ||
-      this.#parts.askOpen() ||
-      this.#parts.canvasUp()
+      this.#parts.stack().refuses
     ) {
       return false;
     }
@@ -346,8 +326,7 @@ export class ComposerRecall {
       !(this.#parts.recallOf() && fieldEl && shellEl && pillEl && this.ctrls) ||
       this.recall ||
       draft().lifted ||
-      this.#parts.askOpen() ||
-      this.#parts.canvasUp()
+      this.#parts.stack().refuses
     ) {
       return;
     }
@@ -361,6 +340,7 @@ export class ComposerRecall {
       caret: mentionField()?.selection() ?? [0, 0],
       measured,
     };
+    this.#parts.stack().open(this.#surface);
     this.wheeling = true;
     this.#parts.dismissMenu();
     // Keys reach the wheel from the field.
@@ -431,6 +411,7 @@ export class ComposerRecall {
     const again = this.reopen;
     this.reopen = false;
     this.recall = null;
+    this.#parts.stack().close(this.#surface);
     // The field's hint comes back once the rows are gone, never under them.
     clearTimeout(this.hintBack);
     this.hintBack = setTimeout(() => {
