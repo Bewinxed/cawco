@@ -87,7 +87,7 @@ const cardIn = (column: Element | null, taskId: string) =>
 function faceOf(card: HTMLElement): Face {
   const node = document.createElement("li");
   node.className = "group/task list-none";
-  const row = card.parentElement;
+  const row = card.closest("li");
   for (const state of ["data-pickable", "data-picked"]) {
     node.toggleAttribute(state, row?.hasAttribute(state) ?? false);
   }
