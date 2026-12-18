@@ -29,6 +29,8 @@ export const artifactWords = {
   /** A promoted row's tag: its commit, short. */
   promoted: (commit: string) => `Promoted ${commit}`,
   promotedTitle: "Promoted into the project's folder",
+  /** Who made a file Library lists for another conversation, said to a reader and in its tooltip (its chip shows it). */
+  madeBy: (session: string) => `Made by ${session}`,
   notRemoved: (title: string, why: string) => `${title} wasn't removed: ${why}`,
   /** What describes the title (the menu's first row and its tooltip) once the person's Send is in and the session has not changed it since. */
   sentTo: (session: string) => `Sent to ${session}`,

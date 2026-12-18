@@ -38683,6 +38683,10 @@
           "kind": {
             "$ref": "#/components/schemas/ArtifactKind"
           },
+          "madeBy": {
+            "description": "The session that made it: its maker (a delegate that handed it up, or\nthe session itself), else, on one made before makers were kept, the\nsession whose panel holds it; null for a project's page whose session\nis gone. Library names it on a card listed in another session's.",
+            "type": "string"
+          },
           "name": {
             "description": "Its slug, what the agent's tools and its URLs name it by; never shown to the person.",
             "type": "string"

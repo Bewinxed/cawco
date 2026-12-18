@@ -1162,6 +1162,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       shownAt: row.shownAt?.toISOString() ?? null,
+      madeBy: row.madeBy ?? row.instanceId,
       ...(isProjectPage(row) ? { project: row.projectId } : {}),
       promoted: getMeta(docs.doc(row.id), "promoted") ?? null,
       thumbnail: thumbnailOf(row),
@@ -3566,16 +3567,43 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     putBeforePerson(row);
 
   /**
-   * Files' list of the session's artifacts, newest first: those that
-   * reached the person ({@link reachedPerson}), less a listed decision
-   * page's embedded media (its Canvases and Previews), which are reached
-   * through their page and get no row of their own.
+   * Whether `row`, held by a session under the Library's own, is its
+   * tree's work for the Library: it reached the person ({@link
+   * reachedPerson}), and is not that session's own conversation's (its
+   * browser, the person's canvas in its composer, a block of its reply).
+   */
+  const treeWork = (row: ArtifactRow): boolean => {
+    const meta = docMeta(docs.doc(row.id));
+    return (
+      row.kind !== "browser" &&
+      !meta.has("draft") &&
+      meta.get("inline") !== true &&
+      reachedPerson(row)
+    );
+  };
+
+  /**
+   * Library's list of a conversation's artifacts, newest first: every one
+   * made for it, by it or by its delegation tree (the owner, 2026-12-18:
+   * "many artifacts belonging to this session aren't attributed in the
+   * library"). Its own panel's that reached the person ({@link
+   * reachedPerson}), a delegate's handed up to it among them, and those
+   * the sessions under it, at any depth, hold in their own panels
+   * ({@link treeWork}): one a delegate kept is still the work it was
+   * started for. Each names its maker (`madeBy`), and each stays its
+   * holder's, listed in that session's own Library too. Less a listed
+   * decision page's embedded media (its Canvases and Previews), which are
+   * reached through their page and get no row of their own.
    */
   const filesOf = (instance: InstanceRow): ArtifactRow[] => {
     // The browser the session uses gets its artifact here too, made the
     // first time: a session whose panel never opened lists it in Files.
     deps.listing(instance);
-    const rows = db.ofInstance(instance.id).filter(reachedPerson);
+    const under = [...deps.under(instance)].filter((id) => id !== instance.id);
+    const rows = [
+      ...db.ofInstance(instance.id).filter(reachedPerson),
+      ...db.ofInstances(under).filter(treeWork),
+    ].sort(newestFirst);
     const embedded = new Set(rows.flatMap(mediaOf));
     return rows.filter((row) => !embedded.has(row.id));
   };

@@ -5,6 +5,7 @@
  * `listFiles`), answered at the network's edge (hub/hub-fixture.ts
  * `http`), one session per story.
  */
+import type { FindConversation, FindSessionsAnswer } from "@cawco/core/find";
 import type { ArtifactSummary, SessionAttachments } from "@cawco/core/protocol";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { hubPath } from "@cawco/hub/client";
@@ -28,6 +29,7 @@ const artifact = (
   id,
   kind,
   name: id,
+  madeBy: null,
   pending: null,
   promoted: null,
   sent: false,
@@ -75,6 +77,91 @@ const MIXED = [
   artifact("e5f7", "component", "Tray chip, every state", 40 * MINUTE_MS),
 ];
 
+/** The orchestrator whose Library the handed-up story reads, and the delegates of its tree that made its artifacts. */
+const ORCHESTRATOR = "737fdc24-orchestrator";
+const DELEGATES = {
+  elevations: {
+    id: "182030e6-d69a-4acd-b34c-14fbd3d20862",
+    title: "Build Home elevation dials graph",
+  },
+  switcher: {
+    id: "bc9554c1-6b1f-4af0-b318-b066f3ed87a3",
+    title: "Phone tab switcher: hold, slide and lift on a tab",
+  },
+  meter: {
+    id: "ef740eb9-fd91-4f86-bc25-6d94887abb76",
+    title: "Draw two single-lane usage meters for a pick",
+  },
+} as const;
+
+/** The orchestrator's Library: its own page, a graph a delegate handed up to its panel, and two its delegates kept in their own. */
+const HANDED = [
+  artifact("f1a0", "component", "Home elevations", 25 * MINUTE_MS, {
+    madeBy: DELEGATES.elevations.id,
+  }),
+  artifact("f2b1", "component", "Phone tab switcher", 50 * MINUTE_MS, {
+    madeBy: DELEGATES.switcher.id,
+  }),
+  artifact("f3c2", "page", "Changes pane pitch", 3 * HOUR_MS, {
+    madeBy: ORCHESTRATOR,
+    pending: {
+      pending: [{ kind: "answers", answered: 0, asked: 1 }],
+      raisedAt: now,
+    },
+    waiting: true,
+  }),
+  artifact(
+    "f4d3",
+    "component",
+    "Usage meter: what each account has left",
+    20 * HOUR_MS,
+    { madeBy: DELEGATES.meter.id }
+  ),
+];
+
+/** The delegates as the hub's names answer them (`POST /api/find/sessions`), so each chip reads its title. */
+const conversationOf = (
+  delegate: (typeof DELEGATES)[keyof typeof DELEGATES]
+): FindConversation => ({
+  kind: "conversation",
+  id: delegate.id,
+  instanceId: delegate.id,
+  handle: `cawco-${delegate.id.slice(0, 8)}#${delegate.id.slice(0, 8)}`,
+  title: delegate.title,
+  lastActivity: now - 20 * MINUTE_MS,
+  matched: [],
+  score: 0,
+  project: { id: "70ac3d41", name: "Cawco-Dev" },
+  children: { count: 0 },
+  cwd: `/home/omar/.worktrees/cawco-${delegate.id.slice(0, 8)}`,
+  dir: `cawco-${delegate.id.slice(0, 8)}`,
+  harness: "claude",
+  lastReport: null,
+  machine: { id: "e23f317f2b28c3f3", name: "obelisk-of-light" },
+  moments: [],
+  parent: { id: ORCHESTRATOR, title: "Orchestrate CawCo web fixes" },
+  purpose: delegate.title,
+  role: "delegate",
+  sessionId: null,
+  state: "sleeping",
+  task: null,
+});
+const NAMED = new Map<string, FindConversation>(
+  Object.values(DELEGATES).map((one) => [one.id, conversationOf(one)])
+);
+
+/** The hub's names, answered for the delegates above and nothing else. */
+const NAMES_HUB: RequestHandler = http.post(
+  `*${hubPath(hub.api.find.sessions)}`,
+  async ({ request }) => {
+    const { names } = (await request.json()) as { names: string[] };
+    const answer: FindSessionsAnswer = Object.fromEntries(
+      names.map((name) => [name, NAMED.get(name) ?? null])
+    );
+    return HttpResponse.json(answer);
+  }
+);
+
 const NO_ATTACHMENTS: SessionAttachments = {
   attachments: [],
   harness: "claude",
@@ -86,17 +173,20 @@ export const SESSIONS = {
   mixed: "737fdc24-several",
   carried: "737fdc24-carried",
   sent: "737fdc24-sent-only",
+  handed: ORCHESTRATOR,
 } as const;
 const MADE: Record<string, ArtifactSummary[]> = {
   [SESSIONS.one]: ONE,
   [SESSIONS.mixed]: MIXED,
   [SESSIONS.carried]: MIXED,
   [SESSIONS.sent]: [],
+  [SESSIONS.handed]: HANDED,
 };
 
 /** The hub's routes Files reads, answered for each session above. */
-export const FILES_HUB: RequestHandler[] = Object.entries(MADE).flatMap(
-  ([id, made]) => {
+export const FILES_HUB: RequestHandler[] = [
+  NAMES_HUB,
+  ...Object.entries(MADE).flatMap(([id, made]) => {
     const route = hub.api.instances({ id });
     return [
       http.get(`*${hubPath(route.artifacts.files)}`, () =>
@@ -110,8 +200,8 @@ export const FILES_HUB: RequestHandler[] = Object.entries(MADE).flatMap(
         )
       ),
     ];
-  }
-);
+  }),
+];
 
 /** What each session of another states file made and carried, as `answerFilesOf` set it. */
 const ANSWERED = new Map<

@@ -42,6 +42,7 @@ const artifact = (
   does: kind === "page" ? "pick" : "judge",
   id,
   kind,
+  madeBy: null,
   name: id,
   pending: null,
   promoted: null,
@@ -82,7 +83,8 @@ export const ARTIFACTS: ArtifactSummary[] = [
     "page",
     "Row x before and after, at 1440",
     34 * MINUTE_MS,
-    { thumbnail: PAGE_PICTURE }
+    // Made by a delegate of the session (delegatesOf): its chip names it.
+    { madeBy: "ds-wi-side-rows", thumbnail: PAGE_PICTURE }
   ),
   artifact("ar-sheet", "browser", "The sidebar sheet at 390px", HOUR_MS, {
     thumbnail: { at: "1", single: true, width: 390, height: 844 },

@@ -72,3 +72,19 @@ export const PhoneNothingMade = {
   args: { session: SESSIONS.sent, tabbed: true },
   parameters: { viewport: 390 },
 };
+
+/** An orchestrator's Library: its own page beside what its delegates made, each naming the delegate on its chip. */
+export const HandedUp = {
+  args: { session: SESSIONS.handed },
+};
+
+/** The same, as a list: the delegate's chip leads each row's second line. */
+export const HandedUpList = {
+  args: { session: SESSIONS.handed, view: "list" },
+};
+
+/** On a phone, the orchestrator's Library as it opens. */
+export const PhoneHandedUp = {
+  args: { session: SESSIONS.handed, tabbed: true },
+  parameters: { viewport: 390 },
+};

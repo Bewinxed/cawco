@@ -17,14 +17,19 @@
     createdAt: AT,
     updatedAt: AT,
     shownAt: null,
+    madeBy: null,
     pending: null,
     promoted: null,
     sent: false,
     thumbnail: null,
   } as unknown as ArtifactSummary;
   const ARTIFACT_ROWS: ArtifactCard[] = [
-    { artifact: ARTIFACT, within: null },
-    { artifact: { ...ARTIFACT, id: "art-release-notes-2" }, within: null },
+    { artifact: ARTIFACT, maker: null, within: null },
+    {
+      artifact: { ...ARTIFACT, id: "art-release-notes-2" },
+      maker: null,
+      within: null,
+    },
   ];
 
   /** A comment as the rail shows most: a place, the person's words, the agent's answer. */
@@ -128,7 +133,7 @@
 <!-- One file card, alone: the artifacts' and the attachments' skeletons
      draw a copy a column, each column as narrow as `--card-min`. -->
 <Piece name="files-artifact-card" narrowest={140}>
-  <ArtifactFileCard card={{ artifact: ARTIFACT, within: null }} />
+  <ArtifactFileCard card={{ artifact: ARTIFACT, maker: null, within: null }} />
 </Piece>
 
 <!-- The page to come, edge to edge in the box it will fill: a preview's
