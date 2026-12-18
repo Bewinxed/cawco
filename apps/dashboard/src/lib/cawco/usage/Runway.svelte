@@ -16,6 +16,7 @@
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
+  import { railHeld } from "../rail-build.svelte";
   import { accountsStore } from "../stores/accounts.svelte";
   import { startForecast, usage } from "./forecast.svelte";
   import { limits } from "./limits.svelte";
@@ -26,51 +27,54 @@
 
   onMount(startForecast);
 
-  const now = $derived(usage.now);
-  const { claude, spans } = $derived(usage);
-  /** Claude's accounts in the order new sessions take them. */
-  const accounts = $derived.by((): RunwayAccount[] => {
+  /**
+   * All the row says, read off the forecast and the time, held while the
+   * phone's sheet it stands in is closed (rail-build `railHeld`): nothing in
+   * a closed sheet is drawn again, and it reads them again as it opens.
+   */
+  const held = railHeld(() => {
+    const { claude, now, spans } = usage;
     const signins = accountsStore.accounts?.signins ?? [];
-    return (claude?.accounts ?? []).map((ring) => ({
+    /** Claude's accounts in the order new sessions take them. */
+    const accounts = (claude?.accounts ?? []).map((ring): RunwayAccount => ({
       ring,
       name: limits.nameOf(ring),
       signedIn: signins.some(
         (one) => one.accountId === ring.id && one.state === "signed-in"
       ),
     }));
-  });
-
-  let open = $state(false);
-
-  const lanes = $derived(
-    accounts.map((one) => ({
+    const lanes = accounts.map((one) => ({
       id: one.ring.id,
       color: one.ring.color,
       stretches: laneOf(one, spans, now),
       tip: { title: one.name, label: turnFact(one, spans, now, true).text },
-    }))
-  );
-  const stop = $derived(claude ? stopFigure(claude, now) : null);
-  const phrase = $derived.by(() => {
+    }));
+    const stop = claude ? stopFigure(claude, now) : null;
+    const [only] = limits.plans;
+    let phrase: string;
     if (stop) {
-      return stop.back
+      phrase = stop.back
         ? usageMeterWords.back(stop.figure)
         : usageMeterWords.left(stop.figure);
+    } else {
+      phrase = only
+        ? usageMeterWords.leftOn(
+            `${plansLeft(limits.plans.map((plan) => plan.ring))}%`,
+            limits.plans.length,
+            only.name
+          )
+        : limits.empty;
     }
-    const [only] = limits.plans;
-    return only
-      ? usageMeterWords.leftOn(
-          `${plansLeft(limits.plans.map((plan) => plan.ring))}%`,
-          limits.plans.length,
-          only.name
-        )
-      : limits.empty;
+    const lastsMs =
+      claude?.stopAt && claude.stopAt - now < HORIZON_MS
+        ? claude.stopAt - now
+        : null;
+    return { accounts, lanes, lastsMs, now, phrase, spans, stop };
   });
-  const lastsMs = $derived(
-    claude?.stopAt && claude.stopAt - now < HORIZON_MS
-      ? claude.stopAt - now
-      : null
-  );
+  const { accounts, lanes, lastsMs, now, phrase, spans, stop } =
+    $derived(held());
+
+  let open = $state(false);
 
   const touch = new MediaQuery(
     "(hover: none), (pointer: coarse), (max-width: 640px)"

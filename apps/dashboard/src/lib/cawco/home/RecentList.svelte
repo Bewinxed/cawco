@@ -48,6 +48,7 @@
   import {
     RAIL_STAGE,
     railHeld,
+    railHeldText,
     railKept,
     screenRows,
   } from "../rail-build.svelte";
@@ -139,14 +140,16 @@
     yours: sidebarWords.yourTurn,
   };
 
-  /** A row's age: when it last moved (a stored transcript, when its file last changed). */
-  const ageAt = (at: number): string =>
-    at === 0 ? "" : dueText(at, formatAgeShort);
+  /** Ages held with the rows while the lists are unseen (rail-build `railHeldText`). */
+  const heldAge = railHeldText();
+  /** A row's age, by its row's key: when it last moved (a stored transcript, when its file last changed). */
+  const ageAt = (key: string, at: number): string =>
+    heldAge(key, () => (at === 0 ? "" : dueText(at, formatAgeShort)));
   const hintAt = (at: number): string =>
     at === 0
       ? "No activity recorded"
       : `${sidebarWords.lastActivity} ${formatDistanceToNow(new Date(at))}`;
-  const ageOf = (row: BoardRow): string => ageAt(lastAt(row));
+  const ageOf = (row: BoardRow): string => ageAt(row.id, lastAt(row));
   const ageHint = (row: BoardRow): string => hintAt(lastAt(row));
 
   /** How many sessions a group holds, at every level under it. */
@@ -382,7 +385,7 @@
           regroup="regroup:stored:{node.entry.key}"
           {stale}
           title={sessionTitle(info)}
-          trail={ageAt(info.lastModified)}
+          trail={ageAt(node.entry.key, info.lastModified)}
           word={WORD[node.entry.status]}
         />
       {:else}

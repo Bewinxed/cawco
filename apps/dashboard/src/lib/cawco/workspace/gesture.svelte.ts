@@ -589,15 +589,24 @@ export function createSwipe(
       } else {
         targetId = offset > 0 ? prev : null;
       }
-      // The neighbour the finger uncovers is drawn now: the flush reveals
-      // its kept pane before the panes are gathered. A conversation only: a
-      // page of another kind is built once it is in front, never under a
-      // finger that may not keep it.
-      if (targetId && isSessionTab(targetId) && !drawn.includes(targetId)) {
-        draw(targetId);
-        flushSync();
-        clear();
-        panes = gather();
+      // The neighbour the finger uncovers is drawn now: its kept pane
+      // revealed, or its slot made with the transcript's bones (PaneLeaf),
+      // and taken into the panes the finger moves as soon as it stands in
+      // the stack, the flush's or a move after. A conversation only: a page
+      // of another kind is built once it is in front, never under a finger
+      // that may not keep it.
+      if (targetId && isSessionTab(targetId)) {
+        if (!drawn.includes(targetId)) {
+          draw(targetId);
+          flushSync();
+        }
+        if (!panes.some((pane) => pane.el.dataset.pane === targetId)) {
+          const found = gather();
+          if (found.some((pane) => pane.el.dataset.pane === targetId)) {
+            clear();
+            panes = found;
+          }
+        }
       }
       paint(offset);
       past = goesOn(travelled(), 0);
