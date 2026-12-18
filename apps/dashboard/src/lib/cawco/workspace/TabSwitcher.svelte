@@ -1,23 +1,23 @@
 <script lang="ts">
   /**
-   * The phone's tab switcher (tab-switcher.svelte.ts): the tabs open in the
-   * held tab's strip, grouped by project, hanging from the strip. Its rows
-   * are the rail's own (SessionRow, compact) under the rail's group heads
-   * (SidebarHead), so the list reads as the strip's tabs stood on end, on
-   * demand. The lit row wears the list's pill (highlight), gliding from row
-   * to row under the finger. Each row is a finger's height; a finger held
-   * near the list's top or foot scrolls it, faster the nearer the edge.
+   * The phone's tab switcher (tab-switcher.svelte.ts): the tabs open in a
+   * group's bar, hung from the bar as the kit's popover, grouped by project
+   * under the rail's group heads (SidebarHead), each the rail's own row
+   * (SessionRow, compact): the bar's tabs stood on end, on demand. The row
+   * under a held finger is lit by the list's pill (highlight), gliding from
+   * row to row; a finger held near the list's top or foot scrolls it,
+   * faster the nearer the edge.
    *
-   * Opened by a tap (the tab's menu, `tapped`) or drawn as a slide has it
-   * (`shown`), it is the same list, a tap on a row choosing it.
+   * A finger's place is read against the rows' boxes, measured at the
+   * first move over the list and again once its arrival's motion has
+   * settled, and the scroll's own offset: a move reads no layout and
+   * writes nothing but the lit row, and only when it changes.
    */
-  import { bringIntoView } from "@cawco/core/bring-into-view";
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { untrack } from "svelte";
-  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import * as Popover from "#lib/components/ui/popover/index.js";
   import { dueText } from "#lib/platform/due-text.svelte.js";
-  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import { rowHref } from "../links";
   import SessionRow from "../SessionRow.svelte";
@@ -44,80 +44,113 @@
 
   let scroller = $state<HTMLElement | null>(null);
 
-  /**
-   * The row under a point, by its laid-out box (not by hit testing, which
-   * the list's opening clip would refuse), and only where the list's
-   * scroll shows it.
-   */
-  function rowAt(x: number, y: number): string | null {
-    const view = scroller?.getBoundingClientRect();
-    if (!view || y < view.top || y > view.bottom) {
-      return null;
-    }
-    for (const one of scroller?.querySelectorAll<HTMLElement>(
-      "[data-switch-row]"
-    ) ?? []) {
-      const r = one.getBoundingClientRect();
-      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
-        return one.dataset.switchRow ?? null;
+  /** The list's box and each row's span down its scroll, read once it stands. */
+  let view: DOMRect | null = null;
+  let spans: { id: string; top: number; bottom: number }[] = [];
+  let scrolled = 0;
+  /** Where the finger is, for the edge's scroll. */
+  let finger = { x: 0, y: 0 };
+
+  function measure(list: HTMLElement) {
+    view = list.getBoundingClientRect();
+    scrolled = list.scrollTop;
+    const top = view.top - scrolled;
+    spans = [...list.querySelectorAll<HTMLElement>("[data-switch-row]")].map(
+      (row) => {
+        const box = row.getBoundingClientRect();
+        return {
+          id: row.dataset.switchRow ?? "",
+          top: box.top - top,
+          bottom: box.bottom - top,
+        };
       }
-    }
-    return null;
+    );
   }
 
-  // A held finger near the list's top or foot scrolls it, faster the
-  // nearer the edge, and the row under it is read again as the list moves.
+  /** The row under a point, from the measured spans. */
+  function rowAt(x: number, y: number): string | null {
+    if (!view && scroller) {
+      measure(scroller);
+    }
+    if (
+      !view ||
+      x < view.left ||
+      x > view.right ||
+      y < view.top ||
+      y > view.bottom
+    ) {
+      return null;
+    }
+    const down = y - view.top + scrolled;
+    return (
+      spans.find((one) => down >= one.top && down < one.bottom)?.id ?? null
+    );
+  }
+
+  function light(id: string | null) {
+    if (switcher.lit !== id) {
+      switcher.lit = id;
+    }
+  }
+
+  // A held finger near the list's top or foot scrolls it, and the row
+  // under it is read again as the list moves.
   let frame = 0;
   function edgeScroll() {
     frame = 0;
-    const box = scroller?.getBoundingClientRect();
-    if (!(scroller && box && switcher.open && switcher.mode === "held")) {
+    if (!(scroller && view && switcher.open && switcher.mode === "held")) {
       return;
     }
-    const { x, y } = switcher;
+    const { x, y } = finger;
     let step = 0;
-    if (y > box.bottom - EDGE) {
-      step = Math.min(1, (y - (box.bottom - EDGE)) / EDGE) * SCROLL_MAX;
-    } else if (y < box.top + EDGE) {
-      step = -Math.min(1, (box.top + EDGE - y) / EDGE) * SCROLL_MAX;
+    if (y > view.bottom - EDGE) {
+      step = Math.min(1, (y - (view.bottom - EDGE)) / EDGE) * SCROLL_MAX;
+    } else if (y < view.top + EDGE) {
+      step = -Math.min(1, (view.top + EDGE - y) / EDGE) * SCROLL_MAX;
     }
-    if (step !== 0) {
-      scroller.scrollTop += step;
-      switcher.lit = rowAt(
-        x,
-        Math.min(Math.max(y, box.top + 1), box.bottom - 1)
-      );
-      frame = requestAnimationFrame(edgeScroll);
+    const room = scroller.scrollHeight - scroller.clientHeight;
+    const next = Math.min(Math.max(scrolled + step, 0), room);
+    if (next === scrolled) {
+      return;
     }
+    scrolled = next;
+    scroller.scrollTop = next;
+    light(rowAt(x, Math.min(Math.max(y, view.top + 1), view.bottom - 1)));
+    frame = requestAnimationFrame(edgeScroll);
   }
 
   $effect(() => {
-    if (!switcher.open) {
+    const list = scroller;
+    if (!(switcher.open && list)) {
       return;
     }
     untrack(() => {
+      view = null;
+      // Its boxes are read again once its arrival has settled: read while
+      // it rises, they stood where it was on its way.
+      const settled = (event: Event) => {
+        if (event.target === list) {
+          view = null;
+        }
+      };
+      list.addEventListener("transitionend", settled);
+      list.addEventListener("animationend", settled);
       aim.at = (x, y) => {
-        switcher.x = x;
-        switcher.y = y;
-        switcher.lit = rowAt(x, y);
+        finger = { x, y };
+        light(rowAt(x, y));
         if (!frame) {
           frame = requestAnimationFrame(edgeScroll);
         }
       };
-      if (switcher.mode === "held") {
-        aim.at(switcher.x, switcher.y);
-      } else if (switcher.lit) {
-        // Drawn with a row lit: that row in view.
-        const { lit } = switcher;
-        requestAnimationFrame(() => {
-          const row = scroller?.querySelector(
-            `[data-switch-row="${CSS.escape(lit)}"]`
-          );
-          if (row) {
-            bringIntoView(row, { at: "third" });
-          }
-        });
-      }
+      const onScroll = () => {
+        scrolled = list.scrollTop;
+      };
+      list.addEventListener("scroll", onScroll, { passive: true });
+      return () => {
+        list.removeEventListener("transitionend", settled);
+        list.removeEventListener("animationend", settled);
+        list.removeEventListener("scroll", onScroll);
+      };
     });
     return () => {
       aim.at = null;
@@ -126,189 +159,77 @@
     };
   });
 
-  /** Shown in the top layer as it mounts, so no strip's clip or stacking holds it. */
-  function topLayer(node: HTMLElement) {
-    node.showPopover();
-    return () => {
-      if (node.matches(":popover-open")) {
-        node.hidePopover();
-      }
-    };
-  }
-
-  /** A press outside the list a tap opened, or Escape, closes it. */
-  function dismiss(node: HTMLElement) {
-    const down = (event: PointerEvent) => {
-      if (
-        switcher.mode !== "held" &&
-        event.target instanceof Node &&
-        !node.contains(event.target)
-      ) {
-        closeSwitcher();
-      }
-    };
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        closeSwitcher();
-      }
-    };
-    window.addEventListener("pointerdown", down, true);
-    window.addEventListener("keydown", key, true);
-    return () => {
-      window.removeEventListener("pointerdown", down, true);
-      window.removeEventListener("keydown", key, true);
-    };
-  }
-
   const ageOf = (row: SwitchRow) =>
     row.at === 0 ? "" : dueText(row.at, formatAgeShort);
 
-  /** A tap on a row opens it in place, as the lift does. */
+  /** A tap on a row opens it in place, as a lift on it does. */
   function tapRow(id: string, event: MouseEvent) {
     event.preventDefault();
     choose(id);
   }
 </script>
 
-{#if switcher.open}
-  <div
+<Popover.Root
+  onOpenChange={(open) => {
+    if (!open) {
+      closeSwitcher();
+    }
+  }}
+  open={switcher.open}
+>
+  <!-- Hung from the bar, the room's width under the phone line; as tall as
+       its rows, and scrolling past the room under the bar. It takes the
+       focus only when a tap opened it. -->
+  <Popover.Content
+    align="start"
     aria-label={transcriptWords.openConversations}
-    class={[
-      "tab-switcher fixed m-0 flex flex-col overflow-visible border-0 bg-transparent p-0 text-tx",
-      motionOk.current ? "tab-switcher-slide" : "tab-switcher-fade",
-    ]}
+    collisionPadding={12}
+    customAnchor={switcher.anchor}
     data-slot="tab-switcher"
-    popover="manual"
-    role="dialog"
-    style:--from-top="{switcher.from?.bottom ?? 0}px"
-    {@attach topLayer}
-    {@attach dismiss}
-  >
-    <Elevated flush>
-      <div
-        bind:this={scroller}
-        data-switch-scroll
-        class="switch-scroll isolate overflow-y-auto overscroll-contain fold-flat p-rows"
-        {@attach highlight(PILL)}
-      >
-        <ul class="kit-tree kit-tree-rail flex flex-col">
-          {#each switcher.groups as one (one.id)}
-            <li class="not-first:mt-items" data-switch-head={one.id}>
-              <SidebarHead label={one.name} />
-            </li>
-            {#each one.rows as item (item.id)}
-              {@const instance =
-                boardStore.instanceIndex.byId.get(item.id) ?? null}
-              <li
-                class="kit-tree-row group/menu-sub-item"
-                data-selected={switcher.lit === item.id || undefined}
-                data-switch-row={item.id}
-                onclickcapture={(event) => tapRow(item.id, event)}
-              >
-                <SessionRow
-                  active={item.front}
-                  compact
-                  href={rowHref(item.id)}
-                  {instance}
-                  machineId={instance?.machineId ?? ""}
-                  quiet={switcher.lit !== item.id}
-                  title={item.title}
-                  trail={ageOf(item)}
-                />
-              </li>
-            {/each}
-          {/each}
-        </ul>
-      </div>
-    </Elevated>
-  </div>
-{/if}
-
-<style>
-  @layer components {
-    /* Where it hangs: a step under the strip's foot and in from the
-       screen's sides, as tall as its rows, down to the screen's foot above
-       the home indicator at most. */
-    .tab-switcher {
-      inset: calc(var(--from-top) + var(--spacing-inside)) var(--spacing-items)
-        auto;
-      width: auto;
-      -webkit-user-select: none;
-      user-select: none;
-      -webkit-touch-callout: none;
-    }
-    .switch-scroll {
-      max-height: calc(
-        100dvh - var(--from-top) - var(--spacing-inside) -
-          var(--spacing-items) - env(safe-area-inset-bottom, 0px)
-      );
-    }
-    /* It comes out from under the strip, its foot first: a clip opening
-       down. With less motion it fades in where it stands. */
-    .tab-switcher-slide {
-      animation: switcher-slide var(--duration-base) var(--ease-out);
-    }
-    .tab-switcher-fade {
-      animation: switcher-fade var(--duration-fast) var(--ease-out);
-    }
-    /* The hold's fill on its tab (PaneTabs): it runs across the tab at the
-       hold's own pace while the finger is still, and stands whole, a step
-       stronger, once the hold has armed; let go, it is gone at once. With
-       less motion it does not run: it stands whole at the arming. */
-    /* css-scope: the fill is PaneTabs' own span, named by its data-slot, drawn by the switcher it arms */
-    :global([data-slot="tab"] > [data-slot="hold-fill"]) {
-      position: absolute;
-      inset: 0;
-      z-index: 1;
-      pointer-events: none;
-      background: var(--color-ui-2);
-      clip-path: inset(0 100% 0 0);
-      opacity: 0;
-      transition:
-        clip-path var(--duration-fast) var(--ease-out),
-        opacity var(--duration-fast) var(--ease-out),
-        background-color var(--duration-fast) var(--ease-out);
-    }
-    /* css-scope: the same fill, as the hold runs */
-    :global(
-      [data-slot="tab"][data-holding="pressing"] > [data-slot="hold-fill"]
-    ) {
-      clip-path: inset(0 0 0 0);
-      opacity: 1;
-      transition: clip-path var(--arm-ms) linear;
-    }
-    /* css-scope: the same fill, once the hold has armed */
-    :global(
-      [data-slot="tab"][data-holding]:not([data-holding="pressing"])
-        > [data-slot="hold-fill"]
-    ) {
-      clip-path: inset(0 0 0 0);
-      opacity: 1;
-      background: var(--color-ui-3);
-    }
-    @media (prefers-reduced-motion: reduce) {
-      /* css-scope: the same fill, with less motion */
-      :global(
-        [data-slot="tab"][data-holding="pressing"] > [data-slot="hold-fill"]
-      ) {
-        opacity: 0;
-        transition: none;
+    fixedSide
+    height="available"
+    onCloseAutoFocus={(event) => event.preventDefault()}
+    onOpenAutoFocus={(event) => {
+      if (switcher.mode === "held") {
+        event.preventDefault();
       }
-    }
-  }
-  @keyframes switcher-slide {
-    from {
-      clip-path: inset(0 0 100% 0 round var(--radius-lg));
-      translate: 0 calc(-1 * var(--spacing-items));
-    }
-    to {
-      clip-path: inset(0 0 0 0 round var(--radius-lg));
-      translate: 0 0;
-    }
-  }
-  @keyframes switcher-fade {
-    from {
-      opacity: 0;
-    }
-  }
-</style>
+    }}
+    pad="rows"
+    side="bottom"
+    sideOffset={4}
+    trapFocus={switcher.mode === "tapped"}
+    bind:ref={scroller}
+  >
+    <div class="isolate" {@attach highlight(PILL)}>
+      <ul
+        class="kit-tree kit-tree-rail flex flex-col select-none touch-callout-none"
+      >
+        {#each switcher.groups as one (one.id)}
+          <li class="not-first:mt-items">
+            <SidebarHead label={one.name || transcriptWords.noProject} />
+          </li>
+          {#each one.rows as item (item.id)}
+            {@const instance =
+              boardStore.instanceIndex.byId.get(item.id) ?? null}
+            <li
+              class="kit-tree-row group/menu-sub-item"
+              data-selected={switcher.lit === item.id || undefined}
+              data-switch-row={item.id}
+              onclickcapture={(event) => tapRow(item.id, event)}
+            >
+              <SessionRow
+                active={item.front}
+                compact
+                href={rowHref(item.id)}
+                {instance}
+                machineId={instance?.machineId ?? ""}
+                title={item.title}
+                trail={ageOf(item)}
+              />
+            </li>
+          {/each}
+        {/each}
+      </ul>
+    </div>
+  </Popover.Content>
+</Popover.Root>

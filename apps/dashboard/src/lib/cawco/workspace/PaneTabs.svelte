@@ -116,12 +116,12 @@
     swallowClick,
   } from "./tab-drag.svelte";
   import {
+    ARM_MS,
     hold,
-    holdTab,
+    holdBar,
     keepTouch,
     openSwitcher,
     switcher,
-    switcherTune,
   } from "./tab-switcher.svelte";
   import { projectHref, projectOfTab } from "./tabs";
   import { warm } from "./warm.svelte";
@@ -299,6 +299,8 @@
   const touch = new MediaQuery(
     "(hover: none), (pointer: coarse), (max-width: 640px)"
   );
+  /** The bar: what a hold anywhere on it takes, and what the switcher hangs from. */
+  let bar = $state<HTMLElement | null>(null);
   let detailId = $state<string | null>(null);
   let detailAnchor = $state<HTMLElement | null>(null);
   let detailsOpen = $state(false);
@@ -1119,16 +1121,57 @@
 
 <!-- `''` when the board is showing: a value no segment carries, so nothing
      is drawn as chosen. -->
+<!-- A finger's hold anywhere on the bar, on a tab or in its own room, is
+     the switcher's (tab-switcher `holdBar`, the owner, 18 Dec: "make the
+     gesture work by long holding on the tab bar itself"). -->
 <Tabs
+  class="group/bar relative"
+  data-armed={(hold.leafId === leaf.id &&
+    hold.tab === null &&
+    hold.phase !== "pressing" &&
+    hold.phase !== "idle") ||
+    undefined}
+  data-arming={(hold.leafId === leaf.id &&
+    hold.tab === null &&
+    hold.phase === "pressing") ||
+    undefined}
   data-session-tabs
   data-strip={leaf.id}
+  onpointerdown={(event: PointerEvent & { currentTarget: HTMLElement }) => {
+    if (touch.current) {
+      holdBar(event, {
+        closeMenu: () => {
+          menuFor = null;
+        },
+        leafId: leaf.id,
+        openMenu,
+      });
+    }
+  }}
   onValueChange={(id) => workspace.activate(id, leaf.id)}
+  style="--arm-ms: {ARM_MS}ms"
+  {@attach keepTouch}
+  {@attach (node) => {
+    bar = node;
+    return () => {
+      if (bar === node) {
+        bar = null;
+      }
+    };
+  }}
   strip={hosted ? HOSTED_STRIP : SESSION_STRIP}
   {travel}
   value={leaf.active ?? ""}
   values={leaf.tabs}
   variant="flat"
 >
+  <!-- The hold's fill across the bar's own room, under its tabs, as the
+       tab's own fill runs (above). -->
+  <span
+    aria-hidden="true"
+    class="pointer-events-none absolute inset-0 origin-left scale-x-0 bg-ui-2 opacity-0 rtl:origin-right motion-safe:transition-[scale,opacity,background-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out group-data-arming/bar:scale-x-100 group-data-arming/bar:opacity-100 motion-safe:group-data-arming/bar:duration-(--arm-ms) motion-safe:group-data-arming/bar:ease-linear motion-reduce:group-data-arming/bar:opacity-0 group-data-armed/bar:scale-x-100 group-data-armed/bar:bg-ui-3 group-data-armed/bar:opacity-100"
+    data-slot="bar-hold-fill"
+  ></span>
   <TabsList
     aria-label={transcriptWords.openTabs(groupNumber, workspace.leaves.length)}
     onscroll={scrolledUnderCard}
@@ -1160,7 +1203,12 @@
           undefined}
         class="group/tab pane-tab-pads pane-tab-needs relative flex max-w-60 max-desk:max-w-1/2 min-w-0 flex-none touch-pan-x select-none touch-callout-none data-drop-after:z-5 data-drop-before:z-5 motion-safe:reordering:not-data-following:transition-[translate] motion-safe:reordering:not-data-following:duration-(--duration-slow) motion-safe:reordering:not-data-following:ease-drawer data-drop-before:before:absolute data-drop-before:before:inset-y-1 data-drop-before:before:-start-1 data-drop-before:before:z-4 data-drop-before:before:w-1 data-drop-before:before:rounded-pill data-drop-before:before:bg-tx data-drop-after:after:absolute data-drop-after:after:inset-y-1 data-drop-after:after:-end-1 data-drop-after:after:z-4 data-drop-after:after:w-1 data-drop-after:after:rounded-pill data-drop-after:after:bg-tx"
         data-chosen={chosen ? "" : undefined}
-        data-holding={hold.tab === tab.id ? hold.phase : undefined}
+        data-arming={(hold.tab === tab.id && hold.phase === "pressing") ||
+          undefined}
+        data-armed={(hold.tab === tab.id &&
+          hold.phase !== "pressing" &&
+          hold.phase !== "idle") ||
+          undefined}
         data-tone={tab.tone}
         onpointerdown={(event) => {
           pressedTab(chosen);
@@ -1168,13 +1216,8 @@
             warm.reach(leaf.id, tab.id);
           }
           pullMenu(event);
+          // A finger's hold is the bar's (`holdBar`); a mouse carries the tab.
           if (touch.current) {
-            holdTab(event, {
-              frontId: leaf.active,
-              leafId: leaf.id,
-              openMenu,
-              sessionId: tab.id,
-            });
             return;
           }
           pressTab(event, {
@@ -1206,17 +1249,22 @@
           leaveDetails();
         }}
         style:--tone={RIM_INK[tab.tone]}
-        style:--arm-ms="{switcherTune.armMs}ms"
         use:tabDropTarget={{ leafId: leaf.id, index: i, sessionId: tab.id }}
         out:leavingTab={tab.id}
         {@attach attachmentsOf(tab.id).enter}
         {@attach attachmentsOf(tab.id).land}
         {@attach noNativeDrag}
-        {@attach keepTouch}
       >
-        <!-- The hold's fill: it runs across the tab as the hold arms, and
-             stands whole once it has (tab-switcher, the arming seen). -->
-        <span aria-hidden="true" data-slot="hold-fill"></span>
+        <!-- The hold's fill on the tab under the finger: it runs across the
+             tab at the hold's own pace, and stands whole, a step stronger,
+             once the hold has armed; let go, it is gone at once
+             (tab-switcher, the arming seen, never felt). With less motion it
+             does not run: it stands whole at the arming. -->
+        <span
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-0 origin-left scale-x-0 bg-ui-2 opacity-0 rtl:origin-right motion-safe:transition-[scale,opacity,background-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out z-1 group-data-arming/tab:scale-x-100 group-data-arming/tab:opacity-100 motion-safe:group-data-arming/tab:duration-(--arm-ms) motion-safe:group-data-arming/tab:ease-linear motion-reduce:group-data-arming/tab:opacity-0 group-data-armed/tab:scale-x-100 group-data-armed/tab:bg-ui-3 group-data-armed/tab:opacity-100"
+          data-slot="hold-fill"
+        ></span>
         {#if i > 0}
           {@render divider(
             "absolute inset-y-0 start-0 group-hover/strip:scale-y-100"
@@ -1229,9 +1277,8 @@
           {#if touch.current}
             <ContextMenu.Item
               onSelect={() => {
-                const anchor = anchorOf(tab.id);
-                if (anchor) {
-                  openSwitcher(leaf.id, anchor, leaf.active, "tapped");
+                if (bar) {
+                  openSwitcher(leaf.id, bar, "tapped");
                 }
               }}
             >

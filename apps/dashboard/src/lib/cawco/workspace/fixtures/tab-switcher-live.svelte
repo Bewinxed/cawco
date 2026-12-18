@@ -1,21 +1,15 @@
 <script lang="ts" module>
-  import { detach } from "@cawco/core/detach";
   import { MINUTE_MS } from "@cawco/core/time";
   import { startPageWorkspace } from "#lib/cawco/fixtures/page-workspace.js";
-  import { standHub } from "#lib/cawco/hub/hub-fixture.js";
   import { patchBoardRows, rowById } from "#lib/cawco/stores/board.svelte.js";
-  import {
-    partsHub,
-    SESSIONS,
-    seedParts,
-  } from "#lib/design-board/parts/fleet.js";
+  import { SESSIONS, seedParts } from "#lib/design-board/parts/fleet.js";
 
   // The page's workspace, started as the app starts it, before the fleet
   // opens its conversation in it; then the parts' fleet, once a page
-  // (fleet.ts): four projects, nine sessions.
+  // (fleet.ts): four projects, nine sessions. The hub it stands on is its
+  // states file's (`beforeEach`).
   startPageWorkspace();
   seedParts();
-  detach(standHub(partsHub), "story hub");
 
   /** A session's id past the fleet's own (sidebar-fixture `idOf`). */
   const idOf = (n: number) =>
@@ -135,94 +129,70 @@
 <script lang="ts">
   /**
    * The phone's tab switcher (tsk-731), live in the real Shell over the
-   * parts' fleet, twelve of its sessions open as tabs: hold a tab and rest
-   * for its menu, or hold it and slide for the list of the strip's open
-   * tabs. What the dials tune (the arming time, the menu's rest, what a
-   * slide does once the menu is open) is the hold's own tuning
-   * (tab-switcher.svelte.ts).
+   * parts' fleet, twelve of its sessions open as tabs. It opens on the list
+   * as the tab menu's All open opens it; a press on the bar puts it away,
+   * and a hold anywhere on the bar and a slide bring it back.
    */
   import { untrack } from "svelte";
   import Shell from "#lib/cawco/Shell.svelte";
   import {
     closeSwitcher,
     openSwitcher,
-    switcher,
-    switcherTune,
   } from "#lib/cawco/workspace/tab-switcher.svelte.js";
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
   import { relayInFrames } from "./frame-relay";
 
   let {
-    armMs = 400,
-    restMs = 300,
-    menuMove = "items",
+    open = TABS.length,
     again = 0,
   }: {
-    /** How long a still finger holds a tab before it is armed, ms. */
-    armMs?: number;
-    /** How long an armed finger rests before the tab's menu opens, ms. */
-    restMs?: number;
-    /** A finger that moves once the menu is open: onto its items, or into the list. */
-    menuMove?: "items" | "switcher";
+    /** How many of the twelve the bar holds, the one in front always among them. */
+    open?: number;
     /** Presses of Start again. */
     again?: number;
   } = $props();
 
-  /** The row a slide has lit in the first look: a bug from a client project, an hour into the day. */
-  const LIT = idOf(68);
-
-  /**
-   * The first look: the list out from the strip's second tab as a slide
-   * has it, a row lit, once the strip is laid out. A tap outside puts it
-   * away, and the strip is there to hold.
-   */
+  /** The first look: the list out from the bar, once the bar is laid out. */
   function showList() {
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
-        const [, tab] = document.querySelectorAll<HTMLElement>(
-          '[data-session-tabs] [data-slot="tab"]'
-        );
-        if (!tab) {
-          return;
+        const bar = document.querySelector<HTMLElement>("[data-session-tabs]");
+        if (bar) {
+          openSwitcher(workspace.focusedLeafId, bar, "tapped");
         }
-        openSwitcher(workspace.focusedLeafId, tab, SESSIONS.working, "shown");
-        switcher.lit = LIT;
       })
     );
   }
 
-  $effect.pre(() => {
-    switcherTune.armMs = armMs;
-    switcherTune.restMs = restMs;
-    switcherTune.menuMove = menuMove;
-  });
-
   /**
-   * The strip as it starts, and again at each press of Start again
-   * (`press`, read so the press reruns it): these tabs and no others, the
-   * same one in front, and the list out as a slide has it.
+   * The bar as it starts, and again at each press of Start again (`press`,
+   * read so the press reruns it): these tabs and no others, the same one in
+   * front, and with all twelve, the list out as All open opens it.
    */
-  function start(press: number) {
+  function start(press: number, count: number) {
     untrack(() => {
       if (press < 0) {
         return;
       }
       closeSwitcher();
-      // The strip holds these and no others, whatever the page kept.
+      // The bar holds these and no others, whatever the page kept.
+      const held = TABS.slice(-Math.max(1, count));
       for (const leaf of workspace.leaves) {
         for (const id of [...leaf.tabs]) {
-          if (!TABS.includes(id)) {
+          if (!held.includes(id)) {
             workspace.close(id);
           }
         }
       }
-      for (const id of TABS) {
+      for (const id of held) {
         workspace.reveal(id);
       }
-      showList();
+      if (count === TABS.length) {
+        showList();
+      }
     });
   }
-  $effect.pre(() => start(again));
+  $effect.pre(() => start(again, open));
 </script>
 
 <!-- The frame is the window: the shell fills it, as it fills the page. -->
