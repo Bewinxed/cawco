@@ -1010,24 +1010,51 @@
     };
   };
 
+  /** A keyframe's property as its CSS name: `clipPath`, `clip-path`. */
+  const cssName = (key: string) =>
+    key.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
+
   function turn(to: boolean) {
+    // A turn caught on its way (a card brought back as it folds) turns
+    // back from where its parts are drawn now, never from either end.
+    const drawnNow = new Map<Element, Keyframe>();
     for (const one of turning) {
+      const effect = one.effect as KeyframeEffect | null;
+      const el = effect?.target;
+      if (effect && el) {
+        // The one property its run moves, as drawn now.
+        const style = getComputedStyle(el);
+        const moved = Object.keys(effect.getKeyframes()[0] ?? {}).filter(
+          (key) =>
+            !["offset", "easing", "composite", "computedOffset"].includes(key)
+        );
+        drawnNow.set(
+          el,
+          Object.fromEntries(
+            moved.map((key) => [key, style.getPropertyValue(cssName(key))])
+          )
+        );
+      }
       one.cancel();
     }
     turning = [];
+    const caught = narrowing;
     narrowing = false;
     const box = canvas.column;
-    if (!(box && dockEl && motionOk.current) || to === wide) {
+    // Already where it is going, and not caught turning the other way.
+    if (!(box && dockEl && motionOk.current) || (to === wide && !caught)) {
       wide = to;
       return;
     }
-    const before = box.offsetWidth;
-    // Its width on the other side of the turn, read once.
-    dockEl.toggleAttribute("data-reads-wide", to);
-    const after = box.offsetWidth;
-    dockEl.toggleAttribute("data-reads-wide", !to);
-    const side = Math.abs(after - before) / 2;
-    if (side < 1 || before <= 0 || after <= 0) {
+    // Its two widths, read once: the wide and its own.
+    dockEl.toggleAttribute("data-reads-wide", true);
+    const wideWidth = box.offsetWidth;
+    dockEl.toggleAttribute("data-reads-wide", false);
+    const ownWidth = box.offsetWidth;
+    dockEl.toggleAttribute("data-reads-wide", wide);
+    const side = (wideWidth - ownWidth) / 2;
+    if (side < 1 || ownWidth <= 0) {
+      dockEl.toggleAttribute("data-reads-wide", to);
       wide = to;
       return;
     }
@@ -1036,6 +1063,8 @@
       dockEl.toggleAttribute("data-reads-wide", true);
       wide = true;
     }
+    const before = ownWidth;
+    const after = wideWidth;
     /** The width it stands at, laid out, and the one it is drawn at at the turn's narrow end, as a share of it. */
     const narrowShare = Math.min(before, after) / Math.max(before, after);
     const timing: KeyframeAnimationOptions = {
@@ -1044,9 +1073,20 @@
       // The turn back holds its last frame until the width has narrowed.
       fill: to ? "none" : "forwards",
     };
-    /** From its narrow end to its wide end, or back. */
+    /** From its narrow end to its wide end, or back; from where it is drawn when the turn was caught. */
     const play = (el: Element, narrow: Keyframe, full: Keyframe) => {
-      turning.push(el.animate(to ? [narrow, full] : [full, narrow], timing));
+      const from = drawnNow.get(el);
+      const opening = to ? narrow : full;
+      const first = from
+        ? Object.fromEntries(
+            Object.keys(opening).map((key) => [key, from[key]])
+          )
+        : opening;
+      const run = el.animate([first, to ? full : narrow], timing);
+      // On this frame's time, as the stack's clock starts (composer-stack
+      // `clockOf`), so the width turns with the card from its first frame.
+      run.startTime = document.timeline.currentTime;
+      turning.push(run);
     };
     const parts = turnParts(box);
     for (const el of parts.grounds) {
@@ -1149,7 +1189,7 @@
           (card) => card.moving
         );
         if (moving || frames >= MOVE_WAIT_FRAMES) {
-          glide.play();
+          glide.startTime = document.timeline.currentTime;
           return;
         }
         frames += 1;
