@@ -610,14 +610,19 @@ function gatheredSaid(error: unknown): void {
  * error thrown from it that names no module is given the id of the module
  * at `url`, the one whose transform threw, and goes on as Vite's own:
  * kept by `keepSent` under that module, with its sheets. An error that
- * gathers others ({@link gatheredSaid}) says them as its own first.
+ * gathers others ({@link gatheredSaid}) says them as its own first. A
+ * transform that succeeds lets go of the errors of modules no page asks
+ * for any more ({@link letGoUnasked}).
  */
 function nameFailedModules(dev: DevServer): void {
   const env = dev.environments.client;
   const transform = env.transformRequest.bind(env);
   env.transformRequest = async (url, ...rest) => {
     try {
-      return await transform(url, ...rest);
+      const result = await transform(url, ...rest);
+      // Its imports are in the graph now: an import it dropped may leave a failed module no page asks for.
+      letGoUnasked();
+      return result;
     } catch (error) {
       gatheredSaid(error);
       if (error instanceof Object && !Reflect.get(error, "id")) {
@@ -4712,6 +4717,76 @@ const keepSent = (err: ErrorPayload["err"]): string[] => {
   return sheets;
 };
 
+/**
+ * The problems kept under `keys` let go: the daemon told, and every section
+ * they broke that nothing else breaks now drawn again ({@link SECTION_MENDED}).
+ * A page's own problem (a story that threw, a module the browser refused)
+ * is cleared by the redraw itself, so it holds no section back.
+ */
+function letGo(keys: string[]): void {
+  const gone = keys.flatMap((key) => {
+    const was = stageErrors.get(key);
+    return was && stageErrors.delete(key) ? [was] : [];
+  });
+  if (gone.length === 0) {
+    return;
+  }
+  tellErrors();
+  const still = new Set(
+    [...stageErrors.values()].flatMap((error) =>
+      error.kind === "page" ? [] : error.sheets
+    )
+  );
+  const files = [...new Set(gone.flatMap((was) => was.sheets))].filter(
+    (one) => !still.has(one)
+  );
+  if (files.length > 0) {
+    server?.environments.client.hot.send(SECTION_MENDED, { files });
+  }
+}
+
+/**
+ * Each compile error kept under a module no page asks for any more let go
+ * ({@link pageAsks}): an importer that compiled without its import, or a
+ * deleted importer, leaves it with no importers, and a module no page
+ * imports never compiles again to clear its own error. Run after every
+ * module a page asks for compiles (Vite's import analysis has written its
+ * imports into the graph by then) and after every hot update. A module the
+ * graph doesn't know (an error kept under a plugin's own `loc.file`) stays.
+ */
+function letGoUnasked(): void {
+  const graph = server?.environments.client.moduleGraph;
+  if (!graph) {
+    return;
+  }
+  letGo(
+    [...stageErrors].flatMap(([key, error]) => {
+      const mods = error.kind === "compile" && graph.getModulesByFile(key);
+      return mods && ![...mods].some((mod) => pageAsks(mod.id ?? undefined))
+        ? [key]
+        : [];
+    })
+  );
+}
+
+/**
+ * Every problem kept of `file` (absolute), deleted, let go but its
+ * `missing` one ({@link keepMissing}): its compile error, its section's
+ * page problem and its stories' throws ({@link threwKey}) are of code that
+ * no longer exists. A page that still imports it asks for it again, and is
+ * answered with what is true now.
+ */
+function letGoDeleted(file: string): void {
+  const prefix = threwKey(file, "");
+  letGo(
+    [...stageErrors].flatMap(([key, error]) =>
+      (key === file || key.startsWith(prefix)) && error.kind !== "missing"
+        ? [key]
+        : []
+    )
+  );
+}
+
 /** The stage's `hotUpdate` ({@link stageHot}): the sections a save reaches, loaded again or told they are swapped in place. */
 async function stageHotUpdate(
   this: { environment: { name: string } },
@@ -4731,6 +4806,11 @@ async function stageHotUpdate(
   if (!graph || this.environment.name !== "client") {
     return;
   }
+  if (type === "delete") {
+    letGoDeleted(file);
+  }
+  // A deleted importer's imports are let go of in the graph before this hook (Vite's `onFileDelete`).
+  letGoUnasked();
   if (type !== "update" || isManifest(file)) {
     runSync(Cache.invalidateAll(drawnKept));
   }
@@ -4764,7 +4844,7 @@ async function stageHotUpdate(
 /**
  * The plugin: the sheet's page, its virtual module and its stories; every
  * compile error the client is sent, kept until its module compiles again
- * and told to the daemon; and Vite's launch-editor endpoint refused, which
+ * or no page asks for it, and told to the daemon; and Vite's launch-editor endpoint refused, which
  * opens any path on this machine (`/etc/hostname` among them) and reaches
  * anyone who can view the preview.
  */
@@ -4804,21 +4884,7 @@ function cawcoStage() {
       order: "post" as const,
       handler(_code: string, id: string) {
         tuneWarmCss(root, id);
-        const key = errorKeyOf(id);
-        const was = stageErrors.get(key);
-        if (stageErrors.delete(key)) {
-          tellErrors();
-          // A page's own problem (a story that threw, a module the browser refused) is cleared by the redraw itself.
-          const still = new Set(
-            [...stageErrors.values()].flatMap((error) =>
-              error.kind === "page" ? [] : error.sheets
-            )
-          );
-          const files = (was?.sheets ?? []).filter((one) => !still.has(one));
-          if (files.length > 0) {
-            server?.environments.client.hot.send(SECTION_MENDED, { files });
-          }
-        }
+        letGo([errorKeyOf(id)]);
         return null;
       },
     },
