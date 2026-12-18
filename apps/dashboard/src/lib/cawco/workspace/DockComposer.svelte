@@ -6,9 +6,19 @@
    * the hydrated pane lends it again, or mounts it for a binding lent later.
    *
    * Its box (DockBox) stands it over that conversation's page.
+   *
+   * A root of its own holds none of the pane's context, so it stands in the
+   * lending conversation itself, as the pane does (SessionPane): a chip in a
+   * question card grown out of it, or in the recap over it, opens its
+   * artifact on that conversation's panel (session-here.ts) and stands its
+   * task beside it (tasks/beside-here.ts). Without it a chip in the card
+   * opened its artifact in the panel of the session that made it, which no
+   * screen showed, and a tap on it on a phone opened nothing.
    */
   import type { Attachment } from "svelte/attachments";
   import RegionBoundary from "../RegionBoundary.svelte";
+  import { provideSessionHere } from "../session-here";
+  import { provideBeside } from "../tasks/beside-here";
   import Composer from "../transcript/Composer.svelte";
   import { composerFleet } from "../transcript/composer-fleet";
   import type { TrayRow } from "../transcript/offer-stack.svelte";
@@ -38,6 +48,9 @@
     /** The group's swipe, on the recaps standing over its panes (gesture.svelte.ts `cards`). */
     recapSwipe: Attachment<HTMLElement>;
   } = $props();
+
+  provideSessionHere(() => lent.session);
+  provideBeside(() => lent.session);
 </script>
 
 <DockBox {lent}>

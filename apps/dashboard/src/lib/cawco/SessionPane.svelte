@@ -101,6 +101,7 @@
   import { openArtifactIn } from "./reference-open.svelte";
   import { planAsked } from "./reference-things.svelte";
   import type { SendExtras } from "./send-store";
+  import { provideSessionHere } from "./session-here";
   import { cawOf } from "./session-status";
   import FailedSurface from "./side/FailedSurface.svelte";
   import { pageAnchorOf } from "./side/page-anchor";
@@ -356,6 +357,16 @@
    * again.
    */
   provideBeside(() => (docked ? null : viewId));
+  /**
+   * Every chip in the pane stands in this conversation, outside its
+   * transcript as much as in it: in the composer it draws itself (docked,
+   * or the server's first paint) and the question card grown out of it, the
+   * recap over it, a page in its panel. Pressed there, it opens its artifact
+   * on the panel on screen (reference-open.svelte.ts `openReference`). The
+   * group's composer is a root of its own, and stands in the conversation
+   * it is lent by (DockComposer, the binding's `session`).
+   */
+  provideSessionHere(() => viewId);
   const beside = $derived(besideOf(viewId));
   /**
    * The task the card draws: the one beside, else the one just put away,
@@ -2138,6 +2149,9 @@
       return pageHold;
     },
     get recallOf() {
+      return viewId;
+    },
+    get session() {
       return viewId;
     },
     onsubmit,
