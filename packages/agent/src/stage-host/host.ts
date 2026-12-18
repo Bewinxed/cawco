@@ -151,7 +151,11 @@ import type {
 } from "vite";
 import { runPromise, runSync } from "../daemon-runtime";
 import { fromPromise, type Rejected } from "../rejected";
-import { holdCheckers, propsOf } from "./docgen";
+import { APP_CHILD, answerApp, appEnded, relayToApp } from "./app-server";
+import { compiledOnce, type ResolvedConfig } from "./compiled-once";
+import { answerDocgen, DOCGEN_CHILD, holdCheckers, propsOf } from "./docgen";
+import { type ImportLiteral, importLiterals } from "./import-literals";
+import { packed, packPlanOf, packServed } from "./packs";
 import { confirmedAsk } from "./place-confirm";
 import {
   entryOf,
@@ -5489,6 +5493,7 @@ const plugins = (stamped = true) => [
   cawcoStage(),
   stageHot(),
   linkedRebundle(),
+  ...(framework === "svelte" ? [svelteKept()] : []),
   ...(stamped ? stamps() : []),
   cawcoStandIns(),
   appRoutes(),
