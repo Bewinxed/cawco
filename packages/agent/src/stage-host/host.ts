@@ -146,6 +146,7 @@ import type {
 } from "vite";
 import { runPromise, runSync } from "../daemon-runtime";
 import { fromPromise, type Rejected } from "../rejected";
+import { APP_CHILD, answerApp, appEnded, relayToApp } from "./app-server";
 import { compiledOnce, type ResolvedConfig } from "./compiled-once";
 import { answerDocgen, DOCGEN_CHILD, holdCheckers, propsOf } from "./docgen";
 import { type ImportLiteral, importLiterals } from "./import-literals";
@@ -1916,6 +1917,9 @@ const VIEWPORT_META = /<meta\b[^>]*\bname=["']viewport["']/iu;
 const PLACEHOLDER = /%[\w.-]+%/gu;
 const INLINE_SCRIPT = /<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/giu;
 const TRAILING_SLASH = /\/$/u;
+
+/** The stage's own addresses: none is the project's. */
+const STAGE_OWN = /^\/(?:@cawco|__cawco)\//u;
 
 /** A JSON answer, never cached. */
 const json = (res: ServerResponse, status: number, body: unknown) => {
@@ -4173,6 +4177,11 @@ async function serveStage(
     path !== WEIGHT_PATH &&
     path !== REPORT_PATH
   ) {
+    // An address of the stage's own that it serves nothing at answers so at once: passed on, the project's server answered it, and on the dashboard its first answer started the whole app's server.
+    if (STAGE_OWN.test(path)) {
+      json(res, 404, { error: `The stage serves nothing at ${path}.` });
+      return;
+    }
     next();
     return;
   }
@@ -5435,6 +5444,72 @@ function svelteKept() {
   };
 }
 
+/**
+ * What a story asks of the project's own server, relayed to it in a process
+ * of its own (app-server.ts): right after Vite's own middleware, ahead of
+ * the project's (a hook ordered first; SvelteKit's handler comes after it),
+ * for an app that serves its own routes (`appType: "custom"`). A single page
+ * app's routes are Vite's own HTML fallback, which answers at once, and
+ * Astro's and Nuxt's are their toolchain's own.
+ */
+function appRoutes() {
+  return {
+    name: "cawco:stage-app",
+    configureServer: {
+      order: "pre" as const,
+      handler(dev: DevServer & { config: { appType?: string } }) {
+        appEnded();
+        if (toolchain !== "vite" || dev.config.appType !== "custom") {
+          return;
+        }
+        return () => {
+          dev.middlewares.use(relayToApp);
+        };
+      },
+    },
+  };
+}
+
+/** The project's own server, as the child runs it (app-server.ts): its config with the stage's stand-ins and kept compiles, no dependency optimized for a browser (its pages load their modules from the stage), no HMR socket, on a port of its own. */
+async function appListening(): Promise<number> {
+  const vite: Vite = await import(projectPackage("vite").href);
+  const configFile = CONFIGS.map((name) => resolve(root, name)).find(
+    existsSync
+  );
+  const started = await vite.createServer({
+    root,
+    configFile: configFile ?? false,
+    cacheDir: join(CACHE_DIR, "app"),
+    clearScreen: false,
+    logLevel: "warn",
+    plugins: [
+      ...(framework === "svelte" ? [svelteKept()] : []),
+      cawcoStandIns(),
+      {
+        name: "cawco:stage-app-only",
+        configResolved(config: {
+          environments: {
+            client: {
+              optimizeDeps: { include?: string[]; noDiscovery?: boolean };
+            };
+          };
+        }) {
+          const { optimizeDeps } = config.environments.client;
+          optimizeDeps.noDiscovery = true;
+          optimizeDeps.include = [];
+        },
+      },
+    ],
+    server: { host: HOST, port: 0, strictPort: false, hmr: false, ws: false },
+  });
+  await started.listen();
+  const address = started.httpServer?.address();
+  if (!(typeof address === "object" && address)) {
+    throw new Error("Vite listened on no port.");
+  }
+  return address.port;
+}
+
 const CONFIGS = ["ts", "mts", "js", "mjs", "cts", "cjs"].map(
   (ext) => `vite.config.${ext}`
 );
@@ -5447,6 +5522,7 @@ const plugins = () => [
   linkedRebundle(),
   ...(framework === "svelte" ? [svelteKept()] : [stamp()]),
   cawcoStandIns(),
+  appRoutes(),
 ];
 
 /**
@@ -5675,6 +5751,8 @@ if (process.env[BUILD_CHILD] === "1") {
   answerBuild();
 } else if (process.env[DOCGEN_CHILD] === "1") {
   answerDocgen();
+} else if (process.env[APP_CHILD] === "1") {
+  answerApp(appListening);
 } else {
   try {
     await lexerReady();
@@ -5692,6 +5770,7 @@ if (process.env[BUILD_CHILD] === "1") {
     setInterval(() => say("beat"), BEAT_MS);
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
       process.on(signal, () => {
+        appEnded();
         started.close().finally(() => process.exit(0));
       });
     }
