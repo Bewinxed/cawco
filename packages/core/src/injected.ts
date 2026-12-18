@@ -752,18 +752,25 @@ export const artifactCommentsNotice = (
 ): string =>
   `${markerTag("artifact-comments", { id: artifact.id, kind: artifact.kind, name: artifact.name, title: artifact.title })}${commentsLine(artifact)}${sections.join("\n\n")}`;
 
+/** A reason's closing full stop, dropped where it is quoted inside a sentence. */
+const CLOSING_STOP = /\.$/u;
+
 /**
  * A sheet's compile errors from its stage (live components, core
  * `stage.ts`), delivered by themselves once quiet on the person's marks'
  * channel, under the stage's own origin (hub hub-words.ts
- * `ARTIFACT_ERRORS_ORIGIN`): never the person's act. Riding a Send with the
- * person's marks, they are sections of the comments notice, under theirs.
+ * `ARTIFACT_ERRORS_ORIGIN`): never the person's act, to the session that
+ * made the sheet, whose workspace serves its stage; told to its holder
+ * when that maker takes no input (`of`). Riding a Send with the person's
+ * marks, they are sections of the comments notice, under theirs.
  */
 export const artifactErrorsNotice = (
   { id, kind, name, title }: ArtifactComments,
-  sections: string[]
+  sections: string[],
+  /** Another session's sheet, told to its holder because its maker takes no input: that maker, and why. */
+  of?: { maker: string; why: string }
 ): string =>
-  `${markerTag("artifact-errors", { id, kind, name, title })}[CawCo] The ${kind} "${name}" (artifact ${id}) does not compile on its stage; the panel shows the last good render under the error. Fix each at its file:line:column; artifact_read lists the errors standing, and none once it compiles.\n\n${sections.join("\n\n")}`;
+  `${markerTag("artifact-errors", { id, kind, name, title })}[CawCo] The ${kind} "${name}" (artifact ${id}) does not compile on its stage; the panel shows the last good render under the error. ${of ? `It is the sheet ${of.maker} made in its workspace, and ${of.maker} takes no input now (${of.why.replace(CLOSING_STOP, "")}): it is yours to fix, in a follow-up of that work. ` : ""}Fix each at its file:line:column; artifact_read lists the errors standing, and none once it compiles.\n\n${sections.join("\n\n")}`;
 
 /**
  * What the person saved from a sheet's inspector (live components spec §5),

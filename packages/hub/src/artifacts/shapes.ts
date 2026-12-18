@@ -800,21 +800,22 @@ export interface Removed {
   } | null;
 }
 
-/** What a delivery of the person's marks carries: the words, the pictures, and the texts and files their comments attach. */
-export interface MarksDelivery {
+/**
+ * What a delivery on an artifact's marks' channel carries, by whose word it
+ * is: `person` when it carries what the person did (their pins, replies,
+ * resolves, saves, asks again), its notice (core `artifactCommentsNotice`
+ * or `artifactSavesNotice`) sent as their act (core `ARTIFACT_ORIGIN`);
+ * `stage` for a sheet's compile errors alone, one section each, the
+ * stage's word (hub-words.ts `ARTIFACT_ERRORS_ORIGIN`), never the person's,
+ * whose notice is written once its session is known (artifact-events.ts
+ * `deliverArtifactMarks`: its maker's, else its holder's, told whose sheet
+ * it is).
+ */
+export type MarksDelivery = {
   /** The texts folded in and the files the session's machine keeps (core attachments.ts), as a send carries them. */
   attachments: SendAttachment[];
-  /**
-   * Whose word it is: `person` when it carries what the person did (their
-   * pins, replies, resolves, saves, asks again), sent as their act (core
-   * `ARTIFACT_ORIGIN`); `stage` for a sheet's compile errors alone, the
-   * stage's word (hub-words.ts `ARTIFACT_ERRORS_ORIGIN`), never the person's.
-   */
-  by: "person" | "stage";
   images: TurnImage[];
-  /** The notice: the person's comments (core `artifactCommentsNotice`), their saves, or the stage's errors alone. */
-  text: string;
-}
+} & ({ by: "person"; text: string } | { by: "stage"; errors: string[] });
 
 /** Whether someone took a delivery of the marks; why not, when no one did. */
 export type MarksOutcome = { ok: true } | { ok: false; reason: string };
