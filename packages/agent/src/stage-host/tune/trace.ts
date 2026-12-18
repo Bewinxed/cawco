@@ -20,6 +20,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
+import { sameCondition, sameSelector } from "@cawco/core/css-compare";
 import {
   arbitraryClassOf,
   drawnBeside,
@@ -78,6 +79,7 @@ import {
   type CssParse,
   declarationIn,
   declarationsIn,
+  declarationsOf,
   type Found,
   rootDeclaration,
   sheetOrder,
@@ -217,6 +219,18 @@ interface Owner {
   stamp: TuneStamp;
 }
 
+/**
+ * A write in the token source a generated file copies ({@link unbuilt}):
+ * what builds the file and the file, from the root; and the rules the file
+ * prints the declaration into, each a rule of the generated file that
+ * declares the property with the source's value, as the page compares it.
+ */
+interface Rebuilt {
+  by: string | null;
+  copies: { chain: string[]; conditions: string[]; file: string }[];
+  file: string;
+}
+
 /** Where a part's value is set, as the trace placed it. */
 type Setter =
   | ({
@@ -229,8 +243,8 @@ type Setter =
   | {
       /** Where the page's sheet names no file (a bundler's chunk), the other rules of the project's written the same (rule-search.ts): places the person picks among. */
       also?: Found[];
-      /** The generated file the page's rule stands in, where `found` is the source declaration it copies ({@link declaredFrom}): what builds it, and the file, from the root. */
-      built: { by: string | null; file: string } | null;
+      /** The generated file the page's rule stands in, where `found` is the source declaration it copies ({@link declaredFrom}). */
+      built: Rebuilt | null;
       found: Found;
       kind: "rule";
       link: TuneLink;
@@ -592,7 +606,7 @@ function unbuilt(
   ctx: Ctx,
   found: Found,
   pin: string
-): { built: { by: string | null; file: string } | null; found: Found } {
+): { built: Rebuilt | null; found: Found } {
   const built = builtFile(ctx, found.file);
   if (!built) {
     return { built: null, found };
@@ -601,8 +615,17 @@ function unbuilt(
   if (!source) {
     throw builtRefused(ctx, found.file, built, pin);
   }
+  const value = sameValue(source.value.text);
+  const copies = declarationsOf(
+    ctx.css,
+    found.file,
+    found.text,
+    found.property
+  ).flatMap(({ chain, conditions, value: copied }) =>
+    sameValue(copied) === value ? [{ chain, conditions, file: found.file }] : []
+  );
   return {
-    built: { by: built.by, file: fromRoot(ctx.host.root, found.file) },
+    built: { by: built.by, copies, file: fromRoot(ctx.host.root, found.file) },
     found: source,
   };
 }
@@ -614,11 +637,11 @@ function unbuiltAll(
   pin: string
 ): {
   also: Found[];
-  built: { by: string | null; file: string } | null;
+  built: Rebuilt | null;
   found: Found;
 } | null {
   const places: {
-    built: { by: string | null; file: string } | null;
+    built: Rebuilt | null;
     found: Found;
   }[] = [];
   let refusal: unknown = null;
@@ -3371,6 +3394,51 @@ const readFrom = (
       }
     : { band: part.band, covers: part.covers, rebuild: null };
 
+/**
+ * The reach of a write in the token source a generated file copies: every
+ * rule the file prints the declaration into ({@link Rebuilt}), and the
+ * source's own where it is a style rule (`:root`, not `@theme`), as the page
+ * has each; the page draws the step in each in place, as the generator will
+ * print it.
+ */
+function rebuiltReach(ctx: Ctx, found: Found, rebuilt: Rebuilt): TuneReachRule {
+  const entry = ctx.tw?.entry ?? null;
+  const sheets = (file: string) =>
+    entry && sheetOrder(entry).includes(file) ? [entry, file] : [file];
+  const own = found.rule.selector.startsWith("@")
+    ? []
+    : [
+        {
+          chain: [sameSelector(found.rule.selector)],
+          conditions: found.conditions.map(sameCondition),
+          file: found.file,
+        },
+      ];
+  return {
+    kind: "rule",
+    taken: {
+      rules: [...own, ...rebuilt.copies].map(({ chain, conditions, file }) => ({
+        chain,
+        conditions,
+        plain: true,
+        sheets: sheets(file),
+        within: [],
+      })),
+      unread: false,
+      utilities: [],
+    },
+  };
+}
+
+/** The reach of a write in rule `found`'s body, or, where it stands in the source a generated file copies, in every copy too ({@link rebuiltReach}). */
+const sourceReach = (
+  part: Part,
+  setter: Extract<Setter, { kind: "rule" }>
+): TuneReachRule =>
+  setter.built
+    ? rebuiltReach(part.ctx, setter.found, setter.built)
+    : ruleReach(part, setter.found);
+
 /** A rule written in a file: its declaration's value, or the part of it the sides take, replaced by the step's CSS ({@link stepCss}); under a band, a rule of its own after it. */
 function ruleSource(
   part: Part,
@@ -3464,7 +3532,7 @@ function ruleSource(
     return {
       at,
       set: found.rule.selector,
-      reach: ruleReach(part, found),
+      reach: sourceReach(part, setter),
       files: [fromRoot(ctx.host.root, found.file)],
       note: null,
       covers,
@@ -3507,7 +3575,7 @@ function ruleSource(
   return {
     at,
     set: found.rule.selector,
-    reach: ruleReach(part, found),
+    reach: sourceReach(part, setter),
     files: [fromRoot(ctx.host.root, found.file)],
     note: null,
     rebuild,
