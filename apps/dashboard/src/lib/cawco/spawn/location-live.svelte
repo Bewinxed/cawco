@@ -26,7 +26,6 @@
     releaseRepos,
     reposOf,
   } from "./fixtures/location-mock";
-  import LifetimeChip from "./LifetimeChip.svelte";
   import LocationChip from "./LocationChip.svelte";
   import LocationSection from "./LocationSection.svelte";
   import NsPopoverGroup from "./NsPopoverGroup.svelte";
@@ -116,8 +115,7 @@
   let repo = $derived(startRepo);
   let dir = $derived(startDir);
   /** The chip whose popover stands open; the location's as it opens. */
-  let popover = $state<"location" | "lifetime" | null>("location");
-  let ephemeral = $state(false);
+  let popover = $state<"location" | null>("location");
   /** What the form's own handlers do with the location: a press sets it in place. */
   const form = {
     ondir: (value: string) => {
@@ -205,16 +203,6 @@
         open={popover === "location"}
         reading=""
         {repo}
-      />
-      <LifetimeChip
-        {ephemeral}
-        onchange={(next) => {
-          popover = next ? "lifetime" : null;
-        }}
-        onlifetime={(value) => {
-          ephemeral = value;
-        }}
-        open={popover === "lifetime"}
       />
     </NsPopoverGroup>
   {/if}

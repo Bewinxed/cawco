@@ -57,6 +57,9 @@
     force,
     meter = null,
     tracks = false,
+    tools,
+    settled,
+    animation,
     class: className,
     onpick,
   }: {
@@ -67,8 +70,12 @@
     value?: string;
     /** The second line. */
     detail: string;
-    /** The tooltip's words under the name: the whole of what the row shortens. */
-    full: string;
+    /**
+     * What the row doesn't show, line by line: why it can't be picked, what
+     * its limit means. A line the row already draws (its name, its second
+     * line) is never said again.
+     */
+    full?: string;
     /** At its limit: the name muted, the second line in the status ink. */
     limited?: boolean;
     /** Its limit is being checked again: the live dot in the trailing slot. */
@@ -92,10 +99,43 @@
     tracks?: boolean;
     /** Its box's place in the list around it, with `tracks`. */
     class?: string;
+    /**
+     * Controls of the picked row's own (a model's effort and mode chips),
+     * in the row's trailing tracks over its option, so the row stays one box
+     * under one highlight; their presses are theirs, never a pick. On a
+     * phone they take a line of their own under the name, the option
+     * reaching round them.
+     */
+    tools?: Snippet;
+    /** The pick has settled where its list's selection pill may stand (`data-active`): a list whose rows slide in keeps it off until they land. */
+    settled?: boolean;
+    /** Its box's `animation`, with `tracks`: a list's entrance or leave per row. */
+    animation?: string;
     onpick: () => void;
   } = $props();
 
   const glide = glideHere();
+  /** Its name or second line is cut short where it is drawn: read as the pointer or the focus reaches it. */
+  let cut = $state(false);
+  const readCut = (event: Event) => {
+    const row = event.currentTarget as HTMLElement;
+    cut = [...row.querySelectorAll<HTMLElement>("[data-cut]")].some(
+      (one) => one.scrollWidth > one.clientWidth
+    );
+  };
+  /**
+   * The tooltip: only what the row doesn't show (DESIGN.md, Should It
+   * Exist): the whole name and second line where either is cut short, and
+   * the lines of `full` the row doesn't draw. None at all otherwise.
+   */
+  const extra = $derived(
+    (full ?? "")
+      .split("\n")
+      .filter((line) => line && line !== name && line !== detail)
+  );
+  const tipLabel = $derived(
+    [...(cut ? [name, detail] : []), ...extra].filter(Boolean).join("\n")
+  );
   const hostNow = pickHost();
   const inMenu = $derived(hostNow() === "menu");
   /** A pick in a menu: `onpick` runs, and a row at its limit holds the menu open on it. */
@@ -123,11 +163,13 @@
     class="col-start-2 grid size-icon-16 place-items-center group-aria-disabled:opacity-50"
     >{@render lead()}</span
   >
-  <span data-slot="text" class="col-start-4 grid min-w-0 grid-cols-1 pe-items">
+  <!-- The words end a step short of the next column: a gutter between the
+       row's columns (its margin), the row's own padding its one inset. -->
+  <span data-slot="text" class="col-start-4 grid min-w-0 grid-cols-1 me-items">
     <span
       data-slot="name"
       class="min-w-0 truncate text-tx type-label group-aria-disabled:opacity-50 group-data-limited:text-tx-2"
-      ><bdi>{name}</bdi></span
+      data-cut><bdi>{name}</bdi></span
     >
     {#if detail && meter}
       <!-- The room as the account chip draws it (AccountSwitch): the ring
@@ -147,6 +189,7 @@
       <span
         data-slot="detail"
         class="min-w-0 truncate text-tx-2 tabular-nums type-meta group-data-limited:text-caution data-mono:type-code"
+        data-cut
         data-mono={mono || undefined}>{detail}</span
       >
     {/if}
@@ -172,9 +215,21 @@
      are its own. -->
 <div
   data-slot="pick-row"
-  class={tracks ? ["rows-grid items-center", className] : "row-cells"}
+  onfocusin={readCut}
+  onpointerenter={readCut}
+  class={tracks
+    ? ["rows-grid items-center animate-(--row-anim)", className]
+    : "row-cells"}
+  style:--row-anim={animation}
 >
-  <Tip {glide} label={full} lazy side="right" title={name}>
+  <Tip
+    disabled={!tipLabel}
+    {glide}
+    label={tipLabel}
+    lazy
+    side="right"
+    title={name}
+  >
     {#snippet children(tip)}
       {#if inMenu}
         <ContextMenu.RadioItem
@@ -202,7 +257,11 @@
           aria-busy={checking || undefined}
           aria-disabled={disabled || undefined}
           aria-selected={picked}
-          class={OPTION}
+          class={[
+            OPTION,
+            tools && "max-phone:row-end-3 max-phone:grid-rows-subgrid",
+          ]}
+          data-active={settled || undefined}
           data-limited={limited || undefined}
           data-pick-row
           {disabled}
@@ -215,6 +274,14 @@
       {/if}
     {/snippet}
   </Tip>
+  {#if tools}
+    <div
+      data-slot="tools"
+      class="relative col-start-5 col-end-7 row-start-1 flex items-center justify-end max-phone:col-start-4 max-phone:row-start-2 max-phone:pb-items"
+    >
+      {@render tools()}
+    </div>
+  {/if}
   {#if force && inMenu}
     <ContextMenu.Item onSelect={force.onforce}>
       {#snippet child({ props })}

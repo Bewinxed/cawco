@@ -410,7 +410,7 @@
               "col-start-1 row-start-1 flex items-baseline contain-inline-size",
               align === "start"
                 ? "justify-start"
-                : "justify-center transition-[translate] duration-(--duration-slow) ease-spring motion-reduce:transition-off data-slot-empty:-translate-x-[calc((1cap+var(--btn-gap))/2)] rtl:data-slot-empty:translate-x-[calc((1cap+var(--btn-gap))/2)]",
+                : "justify-center transition-[translate] duration-(--duration-slow) ease-spring motion-reduce:transition-off data-slot-empty:-translate-x-slot-room-half rtl:data-slot-empty:translate-x-slot-room-half",
             ]}
             data-slot-empty={(beside && shows === null) || undefined}
             >{#if beside}{@render slot(true)}{/if}<span

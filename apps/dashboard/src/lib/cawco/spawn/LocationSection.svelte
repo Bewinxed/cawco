@@ -138,6 +138,7 @@
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { EmptyState } from "#lib/components/ui/empty/index.js";
   import {
     TabItem,
     Tabs,
@@ -155,7 +156,6 @@
    * a folder that is not there.
    */
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
-  import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import {
     IconFolder as Folder,
     IconFolderOpen as FolderOpen,
@@ -165,12 +165,7 @@
     IconChevronUp as Up,
   } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import {
-    CURVE,
-    dur,
-    numberOf,
-    staggered,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { CURVE, dur, numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { folds, unfold } from "#lib/platform/motion/fold.svelte.js";
   import { didntAnswer } from "../hub/control";
   import { TRY_AGAIN } from "../unanswered";
@@ -218,7 +213,9 @@
   let path = $state("~");
   let folders = $state<FsEntry[]>([]);
   let listingFolders = $state(false);
+  /** The folder a listing of couldn't be had: its illustrated state, with Try again. */
   let listError = $state("");
+  let failedAt = $state("");
   let request = 0;
   const trailing = /\/+$/u;
   const rootPrefix = /^~\/?|^\//u;
@@ -251,10 +248,14 @@
           break;
         case "unanswered":
           // The listing on screen stands; this says why it did not move.
-          listError = didntAnswer(machineId, read, {
-            missed: spawnWords.location.listingMissed,
-            again: TRY_AGAIN,
-          });
+          console.warn(
+            didntAnswer(machineId, read, {
+              missed: spawnWords.location.listingMissed,
+              again: TRY_AGAIN,
+            })
+          );
+          failedAt = next;
+          listError = spawnWords.location.folderUnread(next);
           return;
         default:
           unhandled("read", read);
@@ -267,7 +268,9 @@
       if (id !== request) {
         return;
       }
-      listError = failureWords(cause);
+      console.warn(failureWords(cause));
+      failedAt = next;
+      listError = spawnWords.location.folderUnread(next);
     } finally {
       if (id === request) {
         listingFolders = false;
@@ -410,10 +413,6 @@
     }
   });
 
-  /** The path box's label: where the clone goes, or where the session works. */
-  const pathLabel = $derived(
-    mode === "repo" ? spawnWords.location.cloneInto : spawnWords.location.workIn
-  );
   /** The browser under the path box folds open and shut; read when a fold plays, the duration a root token. */
   const PANEL = {
     get ms() {
@@ -474,9 +473,14 @@
   </div>
 
   <div data-slot="path" class="grid min-w-0 gap-items">
-    <span class="text-tx-2 type-label" id={`${uid}-path`}
-      ><MorphText text={pathLabel} /></span
-    >
+    <!-- Over a repository the field is where its clone goes, a second
+         thing, so it says so; with Folder chosen just above, the field is
+         that folder and needs no label of its own. -->
+    {#if mode === "repo"}
+      <span class="text-tx-2 type-label" id={`${uid}-path`}
+        >{spawnWords.location.cloneInto}</span
+      >
+    {/if}
     <!-- What it holds is clipped to its corners and is no scroller (the
          browser's foot sticks past it to the popover's), so as its grid's
          item it takes no width of its own content's: `min-w-0`, or the
@@ -507,7 +511,10 @@
           >
           <input
             aria-invalid={reading && !informational ? true : undefined}
-            aria-labelledby={`${uid}-path`}
+            aria-label={mode === "repo"
+              ? undefined
+              : spawnWords.location.workIn}
+            aria-labelledby={mode === "repo" ? `${uid}-path` : undefined}
             autocapitalize="off"
             data-autofocus={(asked && mode === "dir") || undefined}
             class="min-h-control-sm min-w-0 flex-1 p-0 type-body coarse:text-input-floor font-(family-name:--font-mono) text-tx placeholder:text-tx-2 max-phone:min-h-control-lg"
@@ -520,41 +527,37 @@
             value={dir}
           />
           {#if locked}
-            <span class="flex flex-none ns-in"
-              ><Badge size="cell" variant="live"
-                >{spawnWords.location.fromProject}</Badge
-              ></span
+            <Badge class="flex-none" size="cell" variant="live"
+              >{spawnWords.location.fromProject}</Badge
             >
-            <span class="flex flex-none ns-in" style:--delay={staggered(1)}>
-              <Button
-                onclick={onoverride}
-                size="sm"
-                tone="quiet"
-                variant="ghost"
-              >
-                {spawnWords.location.override}
-              </Button>
-            </span>
+            <Button
+              class="flex-none"
+              onclick={onoverride}
+              size="sm"
+              tone="quiet"
+              variant="ghost"
+            >
+              {spawnWords.location.override}
+            </Button>
           {:else}
-            <span class="flex flex-none ns-in">
-              <Button
-                aria-expanded={browsing}
-                disabled={!machineId}
-                id="session-browse"
-                onclick={toggleBrowse}
-                size="sm"
-                variant="neutral"
-              >
-                {#if browsing}
-                  <Up class="size-icon-16 flex-none text-tx-2" /><span
-                    >{spawnWords.location.close}</span
-                  >
-                {:else}
-                  <Search class="size-icon-16 flex-none text-tx-2" />
-                  <span>{spawnWords.location.browse}</span>
-                {/if}
-              </Button>
-            </span>
+            <Button
+              class="flex-none"
+              aria-expanded={browsing}
+              disabled={!machineId}
+              id="session-browse"
+              onclick={toggleBrowse}
+              size="sm"
+              variant="neutral"
+            >
+              {#if browsing}
+                <Up class="size-icon-16 flex-none text-tx-2" /><span
+                  >{spawnWords.location.close}</span
+                >
+              {:else}
+                <Search class="size-icon-16 flex-none text-tx-2" />
+                <span>{spawnWords.location.browse}</span>
+              {/if}
+            </Button>
           {/if}
         </div>
         <div inert={!browsing} {@attach folds(() => browsing, PANEL)}>
@@ -642,13 +645,19 @@
                     {spawnWords.location.loadingFolders}
                   </div>
                 {:else if listError}
-                  <div
-                    data-slot="location-section-empty"
-                    class="px-inset py-items text-center wrap-anywhere text-danger type-meta"
-                    role="alert"
-                  >
-                    {listError}
-                  </div>
+                  <!-- Illustrated, meaningful, recoverable (L-adbeb0): Try
+                       again, or back to the folder that listed. -->
+                  <EmptyState
+                    actionSize="sm"
+                    kind="failed"
+                    retry={() => list(failedAt)}
+                    scene="page-missing"
+                    secondary={{
+                      label: spawnWords.location.backTo(path),
+                      onclick: () => list(path),
+                    }}
+                    title={listError}
+                  />
                 {:else}
                   {#each folders as folder (`${path}/${folder.name}`)}
                     <Button

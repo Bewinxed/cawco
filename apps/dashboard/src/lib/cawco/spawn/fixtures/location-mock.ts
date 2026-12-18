@@ -30,6 +30,7 @@ const ANSWERS = [
   "no-gh",
   "signed-out",
   "old-daemon",
+  "unread",
 ] as const;
 export type MockAnswer = (typeof ANSWERS)[number];
 
@@ -429,6 +430,9 @@ export async function reposOf(machineId: string): Promise<MachineRepos> {
   switch (answer) {
     case "loading":
       return new Promise(() => undefined);
+    case "unread":
+      // gh answered something the dashboard can't read.
+      throw new Error("gh answered something that isn't a repository list");
     case "no-gh":
     case "signed-out":
     case "old-daemon":

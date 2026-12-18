@@ -97,7 +97,7 @@ const TILES = "src/lib/components/ui/option-group/option-tiles.svelte:78";
 const CHIP = "src/lib/components/ui/chip/index.ts:76";
 const BEYOND_CHIP = [
   "src/lib/cawco/spawn/NewSessionForm.svelte",
-  "src/lib/cawco/spawn/ChoiceChip.svelte",
+  "src/lib/cawco/spawn/StartSettings.svelte",
   "src/lib/cawco/spawn/SkillChip.svelte",
   "src/lib/cawco/project/settings/RepoGit.svelte",
   "src/lib/cawco/tasks/TasksEnter.svelte",

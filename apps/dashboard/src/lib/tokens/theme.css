@@ -3177,12 +3177,39 @@
   --spacing-badge-corner-start: calc(
     50% + var(--count-glyph) / 2 - var(--spacing-icon-16) / 2
   );
+  /* components/ui/segment-switch/segment-switch.svelte: the room each side of a picked segment's glyph and word inside the lens, a notch past an item's */
+  --spacing-segment-word: calc(var(--spacing) * 3);
+  /* cawco/spawn/LocationChip.svelte: a path in the mono face lowered onto the sans words' baseline beside it, half what their cap height (the root's face) has over its own */
+  --spacing-mono-drop: calc((1rcap - 1cap) / 2);
   /* components/ui/button/pending-content.svelte: a button's glyph slot trimmed to the cap height */
   --spacing-slot-trim: calc((1cap - var(--btn-icon)) / 2);
-  /* components/ui/button/pending-content.svelte: the same, with the gap to its words */
-  --spacing-slot-trim-end: calc((1cap - var(--btn-icon)) / 2 + var(--btn-gap));
-  /* components/ui/button/pending-content.svelte: the room a glyph beside the words keeps */
-  --spacing-slot-room: calc(1cap + var(--btn-gap));
+  /* components/ui/button/pending-content.svelte: the same, with the gap to its words, on the 4px grid (the mark box's gap less the glyph's overhang came to 10px on a 36px button) */
+  --spacing-slot-trim-end: round(
+    nearest,
+    calc((1cap - var(--btn-icon)) / 2 + var(--btn-gap)),
+    var(--spacing)
+  );
+  /* components/ui/button/pending-content.svelte: the room a glyph beside the words keeps: its trimmed cell and its gap */
+  --spacing-slot-room: calc(
+    (1cap + var(--btn-icon)) / 2 +
+      round(
+        nearest,
+        calc((1cap - var(--btn-icon)) / 2 + var(--btn-gap)),
+        var(--spacing)
+      )
+  );
+  /* components/ui/button/pending-content.svelte: half that room, which the words slide by to stand centred while the slot is empty (each written whole: a token is read where it is used, so none names another that reads the button's own) */
+  --spacing-slot-room-half: calc(
+    (
+        (1cap + var(--btn-icon)) / 2 +
+          round(
+            nearest,
+            calc((1cap - var(--btn-icon)) / 2 + var(--btn-gap)),
+            var(--spacing)
+          )
+      ) /
+      2
+  );
   /* components/ui/button/rim-countdown.svelte: the countdown's rim over the button's border on each side */
   --spacing-rim-box: calc(100% + 2 * var(--border-w));
   /* components/ui/chip/variants.ts: an inline chip's corner, concentric with what its pad holds */

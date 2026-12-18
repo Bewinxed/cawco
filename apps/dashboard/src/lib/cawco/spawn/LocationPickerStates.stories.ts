@@ -79,6 +79,9 @@ export const SignedOut = { args: { answer: "signed-out" } };
 /** The machine's CawCo is too old to list repositories. */
 export const OldDaemon = { args: { answer: "old-daemon" } };
 
+/** The machine's list couldn't be read: Try again, or paste a git URL. */
+export const ReposUnread = { args: { answer: "unread" } };
+
 /** Working in a folder that isn't on the machine. */
 export const FolderMissing = { args: { mode: "dir", dir: "~/code/new-thing" } };
 

@@ -73,7 +73,7 @@
   type Listing =
     | { kind: "reading" }
     | { kind: "read"; answer: MachineRepos }
-    | { kind: "unread"; words: string };
+    | { kind: "unread" };
 
   /** One owner of the listed repositories. */
   interface Owner {
@@ -327,6 +327,7 @@
   import { untrack } from "svelte";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import * as Command from "#lib/components/ui/command/index.js";
+  import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
@@ -436,9 +437,12 @@
   /** Where the first of the swap's leaving rows stood in the list, px: the rows in view leave, from there. */
   let leftFrom = $state(0);
 
+  /** Presses of Try again: each reads the machine's repositories again. */
+  let tries = $state(0);
   $effect(() => {
     const id = machineId;
-    const held = lastRead.get(id);
+    // Try again reads afresh: the list read before doesn't stand for it.
+    const held = tries > 0 ? undefined : lastRead.get(id);
     listing = held ? { kind: "read", answer: held } : { kind: "reading" };
     if (!id) {
       return;
@@ -458,13 +462,15 @@
           case "unanswered":
             // A list read before stands; this says why it did not move.
             if (!held) {
-              listing = {
-                kind: "unread",
-                words: didntAnswer(id, read, {
+              // Why the list didn't come is the log's; the person reads
+              // what didn't happen and what to do here.
+              console.warn(
+                didntAnswer(id, read, {
                   missed: spawnWords.location.reposMissed,
                   again: TRY_AGAIN,
-                }),
-              };
+                })
+              );
+              listing = { kind: "unread" };
             }
             return;
           default:
@@ -473,7 +479,8 @@
       })
       .catch((cause: unknown) => {
         if (!(stale || held)) {
-          listing = { kind: "unread", words: failureWords(cause) };
+          console.warn(failureWords(cause));
+          listing = { kind: "unread" };
         }
       });
     return () => {
@@ -489,7 +496,7 @@
   /** Why there is no list to show, in a sentence; "" while there is one, or while it is read. */
   const why = $derived.by(() => {
     if (listing.kind === "unread") {
-      return listing.words;
+      return spawnWords.location.reposUnread(machineName);
     }
     if (listing.kind === "reading") {
       return "";
@@ -507,6 +514,11 @@
         return unhandled("answer", listing.answer);
     }
   });
+  /** The list can't be had here (unread, gh missing or signed out, an old daemon): its illustrated state. */
+  const refused = $derived(
+    listing.kind === "unread" ||
+      (listing.kind === "read" && listing.answer.kind !== "listed")
+  );
   /** The owners, latest active first (the newest update among their repositories), the most repositories first among equals. */
   const owners = $derived.by(() => {
     const byLogin = new Map<string, Owner>();
@@ -991,6 +1003,7 @@
       autocomplete="off"
       autocorrect="off"
       data-autofocus={focus || undefined}
+      id={`${uid}-search`}
       oninput={(event) => search(event.currentTarget.value)}
       {onkeydown}
       placeholder={spawnWords.location.search}
@@ -1243,17 +1256,31 @@
           >{words}</span
         >{/each}</span
     >
-    {#if !(rows.length || reading)}
+    {#if !(rows.length || reading) && refused}
+      <!-- Illustrated, meaningful, recoverable (L-adbeb0): Try again, or
+           paste a git URL, which needs no list. -->
+      <div data-slot="repo-list-empty" class="col-span-full">
+        <EmptyState
+          actionSize="sm"
+          kind="failed"
+          retry={() => {
+            tries += 1;
+          }}
+          scene="page-failed"
+          secondary={{
+            label: spawnWords.location.pasteUrl,
+            onclick: () => document.getElementById(`${uid}-search`)?.focus(),
+          }}
+          title={why}
+        />
+      </div>
+    {:else if !(rows.length || reading)}
       <p
         data-slot="repo-list-empty"
         class="col-span-full m-0 px-items py-groups text-pretty text-tx-2 type-meta"
         role="status"
       >
-        {#if why}
-          {why}
-        {:else}
-          {spawnWords.location.noMatch(typed)}
-        {/if}
+        {why || spawnWords.location.noMatch(typed)}
       </p>
     {/if}
   </div>

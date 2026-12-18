@@ -6,6 +6,7 @@
  * draws none of it, so it is not written into it (scripts/words-swift.ts).
  */
 
+import type { EffortLevel } from "../harness/kinds";
 import type { OfferedMode } from "../harness/modes";
 import { configurePage } from "./configure";
 
@@ -261,10 +262,21 @@ export const spawnWords = {
     bypassPermissions: "Bypass",
     fullSend: "Full Send",
   } satisfies Record<OfferedMode, string>,
+  /** Each mode in one word, beside its mark on New Session's model row. */
+  modeWords: {
+    default: "Ask",
+    plan: "Plan",
+    acceptEdits: "Edits",
+    auto: "Auto",
+    bypassPermissions: "Bypass",
+    fullSend: "Full",
+  } satisfies Record<OfferedMode, string>,
   /** The model picker's search field, by its accessible name. */
   searchModels: "Search models",
   /** The mode chip while no mode is picked: Start waits on one. */
   unchosenMode: "Choose a mode",
+  /** The same, in one word beside its mark on New Session's model row. */
+  unchosenModeWord: "Mode",
   /**
    * A start that names no permission mode, refused before anything starts
    * (hub server.ts `settleMode`): the harness and the machine by name.
@@ -291,10 +303,10 @@ export const spawnWords = {
    * disabled with the reason stated), for what nothing else on the form says.
    */
   held: {
-    machine: "Choose a machine to run this session on.",
-    mode: "Choose a permission mode to start.",
-    repo: "Choose a repository, or paste its git URL.",
-    uploading: "Wait for your file to finish uploading.",
+    machine: "Choose a machine",
+    mode: "Choose a permission mode",
+    repo: "Choose a repository or paste its URL",
+    uploading: "Waiting for your file to upload",
   },
   /** The mode chip's accessible name: "Permission mode: Ask first". */
   permissionModeHead: PERMISSION_MODE,
@@ -349,15 +361,15 @@ export const spawnWords = {
     /** The page was built for an older wire than the hub's and reads nothing more until it reloads. */
     pageOlder: "CawCo was updated. Reload this page to start sessions.",
     machineOffline: (machine: string) =>
-      `${machine} is offline. Pick another machine, or start when it returns.`,
+      `${machine} is offline. Pick another machine.`,
     dirUnreadable: (machine: string) =>
       `That directory can't be read on ${machine}. Check the path and try again.`,
     folderMissing: (machines: string) =>
-      `Folder missing. Start creates it on ${machines}.`,
+      `Start creates this folder on ${machines}`,
     /** The folder is a project checkout's that has gone (hub launches.ts `placeHolding`): a start there is refused. */
     placeMissing: (machines: string) =>
       `The project's folder is missing on ${machines}. Put it back there, or pick another folder.`,
-    enterDirectory: "Enter the directory this session should work in.",
+    enterDirectory: "Choose a folder",
     /** A machine that didn't say what the folder is, at a start's check or its press. */
     folderUnanswered: (machine: string) =>
       `${machine} didn't say whether the folder is there. Try again.`,
@@ -410,7 +422,7 @@ export const spawnWords = {
     noMatches: "No matches",
     /** The prompt's placeholder, and its keys beside it. */
     promptPlaceholder: "What should the agent do first?",
-    promptKeys: "Type @ for a machine or project, / for skills and plugins",
+    promptKeys: "@ for a machine or project, / for skills",
   },
 
   /** The account chip. */
@@ -418,14 +430,9 @@ export const spawnWords = {
     name: "Account",
     chip: (account: string) => `Account: ${account}`,
     auto: "Auto",
+    /** An account with no usage read yet, as placement's reason says it (hub placement.ts). */
     noReading: "no reading yet",
     atLimit: "at its limit, back in ",
-    neverBackup: "never a backup, only when picked",
-    left: (percent: number) => `${percent}% left`,
-    /** After `left`, the binding window by its noun ("5 hours", "week", "Fable week"): " of its week". */
-    ofWindow: (name: string) => ` of its ${name}`,
-    ofWindowResets: (name: string, when: string) =>
-      ` of its ${name}, resets in ${when}`,
   },
 
   /** The effort chip and its scale. */
@@ -437,26 +444,41 @@ export const spawnWords = {
     noneWhy: "This model has no effort setting",
     notExposed: "Effort n/a",
     notExposedWhy: (harness: string) => `${harness} doesn't expose effort`,
+    /** Each level cut short, beside its mark on New Session's model row. */
+    short: {
+      low: "Low",
+      medium: "Med",
+      high: "High",
+      xhigh: "Xhigh",
+      max: "Max",
+    } satisfies Record<EffortLevel, string>,
   },
 
-  /** The lifetime chip. */
+  /** A fork's fixed lifetime chip. */
   lifetime: {
-    chip: (name: string) => `Session lifetime: ${name}`,
-    persistent: "Persistent",
-    persistentDesc: "Stays on the board after its task, to pick up again.",
     ephemeral: "Ephemeral",
-    ephemeralDesc: "Ends and clears itself when its task is done.",
   },
 
-  /** The context chip: start with the instruction context, or clean (core `SpawnPayload.clean`). */
+  /** A session started without its instructions (core `SpawnPayload.clean`). */
   context: {
-    chip: (name: string) => `Context: ${name}`,
-    full: "Full context",
-    fullDesc: "Its instruction files, memory, skills and hooks.",
-    clean: "Clean",
-    cleanDesc: "Starts with its prompt and CawCo's tools alone.",
     /** The session's own mark, where its other start facts show. */
     mark: "Clean start",
+  },
+
+  /** How the session starts, on Start's line before it: two icon switchers, each segment named by its tooltip. */
+  options: {
+    lifetime: "Lifetime",
+    /** Each segment's word, shown while it is picked. */
+    persistentName: "Persistent",
+    ephemeralName: "Ephemeral",
+    withMemoryName: "Memory",
+    noMemoryName: "No memory",
+    persistent: "Persistent: stays after its task",
+    ephemeral: "Ephemeral: ends when its task is done",
+    memory: "Memory",
+    withMemory: "With memory",
+    /** No instruction files, memory, skills or hooks (core `SpawnPayload.clean`). */
+    noMemory: "No memory: skips instructions, memory, skills",
   },
 
   /** The machines chip and its rows. */
@@ -469,7 +491,8 @@ export const spawnWords = {
     running: (count: number) => `${count} session${count === 1 ? "" : "s"}`,
     willClone: "will clone",
     willCloneSized: (size: string) => `will clone ${size}`,
-    noneCheckedIn: "No machines have checked in.",
+    noneCheckedIn: "No machines have checked in",
+    noneOnline: "Every machine is offline",
     connect: "Connect a machine…",
   },
 
@@ -524,6 +547,12 @@ export const spawnWords = {
     private: "Private",
     loadingRepos: "Reading repositories…",
     reposMissed: "the repositories didn't come back",
+    /** The list couldn't be read, whatever the reason: what didn't happen, and the way on. */
+    reposUnread: (machine: string) => `Couldn't list ${machine}'s repositories`,
+    pasteUrl: "Paste a git URL",
+    /** A folder whose listing couldn't be had, and the way back to the last one that listed. */
+    folderUnread: (folder: string) => `Couldn't open ${folder}`,
+    backTo: (folder: string) => `Back to ${folder}`,
     noMatch: (query: string) =>
       `No repository matches “${query}”. Paste a git URL to clone any other.`,
     noRepos: "No repositories on GitHub yet. Paste a git URL to clone one.",
@@ -553,7 +582,10 @@ export const spawnWords = {
   model: {
     harness: "Harness",
     notInstalledOn: (machine: string) => `Not installed on ${machine}`,
-    notInstalled: "not installed",
+    /** A harness the machine doesn't have, as the list's illustrated state names it. */
+    harnessNotOn: (harness: string, machine: string) =>
+      `${harness} isn't on ${machine}`,
+    notInstalled: "Not installed",
     search: "Search or paste a model id…",
     clear: "Clear",
     list: (harness: string) => `${harness} models`,
@@ -562,6 +594,8 @@ export const spawnWords = {
     noMatch: (harness: string, query: string) =>
       `No ${harness} models match "${query}"`,
     noneReported: (harness: string) => `No ${harness} models reported yet`,
+    /** The list the hub couldn't read, as its illustrated state names it; the why follows. */
+    unreadTitle: (harness: string) => `${harness}'s models couldn't be read`,
     /** A model the chosen machine does not run, on its row. */
     notOn: (machine: string) => `Not on ${machine}`,
     /** A model the account the session runs on does not offer, on its row. */

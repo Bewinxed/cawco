@@ -1,9 +1,5 @@
 <script lang="ts" module>
-  import {
-    type Account,
-    accountNameAmong,
-    CLAUDE_PROVIDER,
-  } from "@cawco/core/accounts";
+  import { type Account, accountNameAmong } from "@cawco/core/accounts";
   import { spawnWords } from "@cawco/core/words/spawn";
   import { accountMark, markColour } from "../mark";
   import { accountsStore } from "../stores/accounts.svelte";
@@ -25,28 +21,18 @@
     value: string | null;
   }
 
-  /** An account as its row reads: its rings, and a key line of what is left. */
+  /**
+   * An account as its row reads: its rings, and, only while it is at its
+   * limit and so out of reach, when it is back (what the rings show needs
+   * no words).
+   */
   const optionOf = (one: Account) => {
     const all = accountsStore.accounts?.accounts ?? [];
     const ring = usage.claude?.accounts.find((r) => r.id === one.id) ?? null;
-    const { account } = spawnWords;
-    const left = (at: number | null) =>
-      at === null ? "" : fmt(at - usage.now);
-    let line: Part[] =
-      one.provider === CLAUDE_PROVIDER ? [account.noReading] : [];
-    if (ring?.state === "limit") {
-      line = [account.atLimit, { strong: left(ring.backAt) }];
-    } else if (one.neverBackup) {
-      line = [account.neverBackup];
-    } else if (ring?.binds) {
-      const { binds } = ring;
-      line = [
-        { strong: account.left(binds.left) },
-        binds.resetsAt === null
-          ? account.ofWindow(binds.noun)
-          : account.ofWindowResets(binds.noun, left(binds.resetsAt)),
-      ];
-    }
+    const line: Part[] =
+      ring?.state === "limit" && ring.backAt !== null
+        ? [spawnWords.account.atLimit, { strong: fmt(ring.backAt - usage.now) }]
+        : [];
     return {
       id: one.id,
       name: accountNameAmong(one, all),
@@ -67,11 +53,12 @@
   /**
    * The New session form's account chip, among the chosen model's tool
    * chips after effort and permissions: the account the session will run
-   * on, as a dot in its colour and its name. Its popover lists Auto (with
-   * placement's reason) and each account with its small rings and a key
-   * line; a pick holds for this session only.
+   * on, as a dot in its colour and its name. Its popover lists Auto and
+   * each account with its small rings, rows on the surface's own inset as
+   * the form's other lists stand, the pick under the list's pill; a pick
+   * holds for this session only.
    */
-  import { IconSuccess as Check, IconChevronDown as Down } from "#lib/icons.js";
+  import { IconChevronDown as Down } from "#lib/icons.js";
   import AccountName from "../accounts/AccountName.svelte";
   import { startForecast } from "../usage/forecast.svelte";
   import Rings from "../usage/Rings.svelte";
@@ -112,6 +99,7 @@
   {onchange}
   {open}
   rows="[data-account-option]"
+  selected={'[aria-selected="true"]'}
   triggerClass={chipVariants({
     variant: "setting",
     // Never wider than the heading's line: a long address ends in its ellipsis.
@@ -122,20 +110,24 @@
 >
   {#snippet trigger()}
     {#if shown}
-      <span
-        data-slot="dot"
-        class="size-2 flex-none rounded-pill bg-(--c)"
-        style:--c={shown.color}
-      ></span>
+      <!-- The dot in a glyph's cell (`mark-icon`), so it stands from the
+           words as a glyph does on every chip. -->
+      <span class="mark-icon size-icon-16" data-box
+        ><span
+          data-slot="dot"
+          class="size-2 flex-none rounded-pill bg-(--c)"
+          style:--c={shown.color}
+        ></span></span
+      >
     {/if}
     <span data-slot="chip-label" data-account-chip>{label}</span>
     <Down data-slot="chevron" />
   {/snippet}
-  <!-- Every row on one grid: a lead column, the words (its name in the
-       label role over a meta line), the tick. Auto has no mark of its own, so
-       its lead stands empty and its words start where every account's do. A
-       row out of reach fades its mark and name (DESIGN.md, Disabled: 50%
-       opacity); its meta line, which says why, stays whole in muted ink. -->
+  <!-- Every row on one grid: a lead column and the words. Auto has no mark
+       of its own, so its lead stands empty and its words start where every
+       account's do. A row out of reach fades its mark and name (DESIGN.md,
+       Disabled: 50% opacity); its line, which says when it is back, stays
+       whole in muted ink. -->
   <div
     data-slot="list"
     aria-label={spawnWords.account.name}
@@ -154,19 +146,11 @@
       data-menu-item
       onclick={() => pick(null)}
       role="option"
-      style:--cols="var(--spacing-icon-16) minmax(0, 1fr) var(--spacing-icon-16)"
+      style:--cols="var(--spacing-icon-16) minmax(0, 1fr)"
       type="button"
     >
       <span aria-hidden="true"></span>
-      <span data-slot="words" class="flex min-w-0 flex-col gap-inside">
-        <span class="type-label">{autoName}</span>
-        {#if tool.auto.why}
-          <span class="text-pretty text-tx-2 type-meta">{tool.auto.why}</span>
-        {/if}
-      </span>
-      <Check
-        class="size-icon-16 text-accent opacity-0 transition-[opacity] duration-(--duration-fast) ease-out group-aria-selected:opacity-100 motion-reduce:transition-off"
-      />
+      <span data-slot="words" class="type-label min-w-0">{autoName}</span>
     </button>
     {#each options as option (option.id)}
       <button
@@ -181,7 +165,7 @@
         disabled={option.disabled}
         onclick={() => pick(option.id)}
         role="option"
-        style:--cols={"var(--spacing-icon-16) minmax(0, 1fr) var(--spacing-icon-16)"}
+        style:--cols="var(--spacing-icon-16) minmax(0, 1fr)"
         type="button"
       >
         <span
@@ -209,9 +193,6 @@
             >
           {/if}
         </span>
-        <Check
-          class="size-icon-16 text-accent opacity-0 transition-[opacity] duration-(--duration-fast) ease-out group-aria-selected:opacity-100 motion-reduce:transition-off"
-        />
       </button>
     {/each}
   </div>

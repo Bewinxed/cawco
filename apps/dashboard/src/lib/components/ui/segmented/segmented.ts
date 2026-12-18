@@ -122,12 +122,18 @@ const nearest = (places: HTMLElement[], centre: number) => {
  *   The arrow keys stay the group's own.
  *
  * `picked` finds the picked segment, `segments` every segment a drag may
- * land on.
+ * land on. `flips`: the group is one button that a press anywhere flips
+ * (ui/segment-switch), so a tap on the picked segment reaches it as any
+ * other does; only the click a drag's release sends is swallowed.
  */
 export function segmentedLens(
   group: HTMLElement,
   lens: HTMLElement,
-  { picked, segments }: { picked: string; segments: string }
+  {
+    picked,
+    segments,
+    flips = false,
+  }: { picked: string; segments: string; flips?: boolean }
 ): () => void {
   let last: Box | undefined;
   /** Along the row, and the lens's width; on whole pixels at rest, so its ring and rim never blur across a pixel's edge. */
@@ -308,7 +314,7 @@ export function segmentedLens(
   };
 
   const hush = (event: MouseEvent) => {
-    if (swallow || pickedAt(event)) {
+    if (swallow || (!flips && pickedAt(event))) {
       swallow = false;
       event.stopPropagation();
       event.preventDefault();

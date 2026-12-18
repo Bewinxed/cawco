@@ -3,7 +3,7 @@
    * The glide popover (`roomy`, the new-session form's own popovers) open
    * in a frame of its own (its states file's), holding the rows its chips
    * hold, so their corners are read against the surface's (The Concentric
-   * Rule). The lifetime, project and machines chips are the real ones, fed
+   * Rule). The project and machines chips are the real ones, fed
    * the rows the form hands them; the permission list is the real
    * PermissionSection, embedded as ModePick embeds it. Each opens its
    * surface on the page (bits-ui's portal), under its chip. A press on a
@@ -15,7 +15,6 @@
     IconChevronDown as Down,
     IconServerSquare as Server,
   } from "#lib/icons.js";
-  import LifetimeChip from "./LifetimeChip.svelte";
   import MachinesChip from "./MachinesChip.svelte";
   import NsPopover from "./NsPopover.svelte";
   import type { MachineItem, ProjectItem } from "./ns-types";
@@ -27,7 +26,7 @@
     height,
   }: {
     /** Which chip's popover stands open. */
-    which: "lifetime" | "project" | "machines" | "permission";
+    which: "project" | "machines" | "offline" | "permission";
     /** The frame's least height, px: room for the popover under its chip. */
     height: number;
   } = $props();
@@ -82,9 +81,7 @@
 </script>
 
 <div class="relative min-h-(--frame-h) p-inset" style:--frame-h={`${height}px`}>
-  {#if which === "lifetime"}
-    <LifetimeChip ephemeral={false} onchange={still} onlifetime={still} open />
-  {:else if which === "project"}
+  {#if which === "project"}
     <ProjectChip
       home="/home/you"
       onchange={still}
@@ -95,9 +92,15 @@
       projectId="cockpit"
       projects={PROJECTS}
     />
-  {:else if which === "machines"}
+  {:else if which === "machines" || which === "offline"}
     <MachinesChip
-      machines={MACHINES}
+      machines={which === "offline"
+        ? MACHINES.map((one) => ({
+            ...one,
+            online: false,
+            load: spawnWords.machines.offline,
+          }))
+        : MACHINES}
       onchange={still}
       ontoggle={toggle}
       open
