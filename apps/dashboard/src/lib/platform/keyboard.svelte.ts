@@ -91,6 +91,7 @@
  */
 import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
+import { MediaQuery } from "svelte/reactivity";
 import { frameObserver } from "./frame-observer";
 import { raisesKeyboard } from "./raises-keyboard";
 
@@ -100,6 +101,9 @@ const ON = "data-on-keyboard";
 const RISE = "data-keyboard-rise";
 /** Until a keyboard is read: the screen's inset, where the box stood. */
 const UNREAD = "env(safe-area-inset-bottom)";
+
+/** A soft keyboard can rise: a touch screen is among the pointers. */
+const softKeysRise = new MediaQuery("(any-pointer: coarse)");
 
 /** The events a person's press ends in, any of which can bring a field the focus. */
 const ENDS = ["click", "pointerup", "touchend"] as const;
@@ -177,18 +181,22 @@ export const softKeyboard = new SoftKeyboard();
  * every box standing on the window's foot stands on, measured against the
  * visual viewport's foot. Both are in the coordinates fixed boxes stand in:
  * `offsetTop` is the visual viewport's offset from the layout viewport.
+ *
+ * Only where a soft keyboard can rise: a touch screen among the pointers
+ * (`any-pointer: coarse`). With none, nothing ever covers the window's foot,
+ * and nothing is heard or read.
  */
 export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
   const viewport = window.visualViewport;
-  if (!viewport) {
+  if (!(viewport && softKeysRise.current)) {
     return;
   }
   /** The boxes that hold the field the keys were last taken for. */
   let on: HTMLElement[] = [];
   /** Those and the boxes that stand clear of them: each carries the figure. */
   let holding: HTMLElement[] = [];
-  /** The shell's height as the keys were taken, a keyboard not yet up. */
-  let rest = shell.offsetHeight;
+  /** The shell's height as the keys were taken, a keyboard not yet up: read with the first figures. */
+  let rest = 0;
   /** The figure the boxes were last given, px: 0 with no keyboard up. */
   let given = 0;
 
@@ -233,37 +241,74 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     holding = boxes;
   };
 
-  const measure = () => {
+  /** The keyboard's figures, read off the visual viewport and the shell. */
+  const figures = () => {
     // A pinch zoom shrinks the visual viewport with no keyboard.
     const zoomed = Math.abs(viewport.scale - 1) > 0.01;
     const foot = viewport.offsetTop + viewport.height;
-    softKeyboard.foot = Math.round(foot);
     const stands = shell.getBoundingClientRect();
-    const height = zoomed
-      ? 0
-      : Math.max(0, Math.round(stands.height - viewport.height));
-    const inset = zoomed ? 0 : Math.max(0, Math.round(stands.bottom - foot));
-    const roomed = keysTaken() && Math.round(stands.height) < rest;
+    return {
+      foot: Math.round(foot),
+      height: zoomed
+        ? 0
+        : Math.max(0, Math.round(stands.height - viewport.height)),
+      inset: zoomed ? 0 : Math.max(0, Math.round(stands.bottom - foot)),
+      roomed: keysTaken() && Math.round(stands.height) < rest,
+    };
+  };
+
+  /** Takes the figures read: true where the keyboard's changed. */
+  const take = ({
+    foot,
+    height,
+    inset,
+    roomed,
+  }: ReturnType<typeof figures>): boolean => {
+    softKeyboard.foot = foot;
     if (
-      inset !== softKeyboard.inset ||
-      roomed !== softKeyboard.roomed ||
-      height !== softKeyboard.height
+      inset === softKeyboard.inset &&
+      roomed === softKeyboard.roomed &&
+      height === softKeyboard.height
     ) {
-      softKeyboard.height = height;
-      softKeyboard.inset = inset;
-      softKeyboard.roomed = roomed;
+      return false;
+    }
+    softKeyboard.height = height;
+    softKeyboard.inset = inset;
+    softKeyboard.roomed = roomed;
+    return true;
+  };
+
+  const measure = () => {
+    if (take(figures())) {
       write();
     }
   };
 
+  /**
+   * A focus's figures, read on the layout the frame has just done (the
+   * shared size observer's delivery) and written there, before it paints.
+   * Read in the focus's own event, every focus laid the page out under the
+   * writes of the press that moved it (a tab of the side pane: 31ms).
+   */
+  const reading = frameObserver(null, {
+    inside: () => {
+      if (!softKeyboard.up) {
+        rest = shell.offsetHeight;
+      }
+      const now = figures();
+      return () => {
+        take(now);
+        write();
+      };
+    },
+  });
+
   /** The focus moved: on the document, or into a page's frame, which is told on the window alone. */
   const taken = () => {
-    if (!softKeyboard.up) {
-      rest = shell.offsetHeight;
-    }
     softKeyboard.focused = focusedNow();
-    measure();
-    write();
+    if (!reading.readInFrame()) {
+      reading.readNext();
+    }
   };
 
   /** The riding field the focus last came to, until the frame that sends it on. */
@@ -340,12 +385,9 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
   for (const type of ENDS) {
     window.addEventListener(type, ended, { capture: true });
   }
-  // Read and written outside the attachment's own run, which would run
-  // again on what it writes.
-  untrack(() => {
-    softKeyboard.focused = focusedNow();
-    measure();
-  });
+  // Written outside the attachment's own run, which would run again on
+  // what it writes.
+  untrack(taken);
   return () => {
     viewport.removeEventListener("resize", measure);
     viewport.removeEventListener("scroll", measure);
@@ -358,6 +400,7 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
       window.removeEventListener(type, ended, { capture: true });
     }
     sending.disconnect();
+    reading.disconnect();
     for (const box of holding) {
       box.style.removeProperty(VAR);
       box.removeAttribute(ON);
