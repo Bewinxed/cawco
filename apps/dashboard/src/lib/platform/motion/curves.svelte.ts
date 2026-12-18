@@ -75,6 +75,16 @@ export const easeOut = bezier(0.23, 1, 0.32, 1);
 export const easeInOut = bezier(0.77, 0, 0.175, 1);
 /** `--ease-drawer`: popovers, drawers, pages. */
 export const easeDrawer = bezier(0.32, 0.72, 0, 1);
+/**
+ * CSS's own accelerating curve (its keyword for `cubic-bezier(0.42, 0, 1,
+ * 1)`): what a press sends off the screen. It sets out from rest and
+ * gathers speed, so it crosses the screen's edge at its fastest and every
+ * frame of its time is seen. On `--ease-drawer` a sheet sent off over
+ * `--duration-base` covered 85% of its way in the first 60ms and crept the
+ * rest as a sliver at the edge: closed in three frames (27.2 Simulator,
+ * 2026-12-18).
+ */
+export const easeIn = bezier(0.42, 0, 1, 1);
 
 /**
  * A motion token as the stylesheet defines it (app.css), so JS motion and

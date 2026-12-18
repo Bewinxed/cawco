@@ -68,11 +68,16 @@ export function integrate(
 
 /**
  * The way from `x0` px away from rest, standing still, to rest over `ms` on
- * the drawer's curve: what a press moves, as `integrate` is what a hand does.
+ * `curve` (the drawer's unless named): what a press moves, as `integrate` is
+ * what a hand does.
  */
-export function eased(x0: number, ms: number): Sample[] {
+export function eased(
+  x0: number,
+  ms: number,
+  curve: (t: number) => number = easeDrawer
+): Sample[] {
   const steps = Math.max(1, Math.ceil(ms / 1000 / STEP));
-  const at = (i: number) => x0 * (1 - easeDrawer(i / steps));
+  const at = (i: number) => x0 * (1 - curve(i / steps));
   const t = (i: number) => (i / steps) * (ms / 1000);
   return Array.from({ length: steps + 1 }, (_, i) => ({
     t: t(i),
