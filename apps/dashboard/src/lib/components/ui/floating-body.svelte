@@ -8,8 +8,16 @@
    * takes no press (floating-presence). A surface under bits-ui's
    * forceMount hands its presence among its props (`shouldRender`); a
    * submenu, mounted by bits-ui only while it is drawn (`mounted`), hands
-   * none. `inertClosed`: closing, it takes no focus either (a
-   * menu whose item gave the focus away). `attach`: what the surface itself
+   * none. Kept by its site (`forceMount`: built ahead of the act that opens
+   * it, and left built once shut), it stands at rest while it is not drawn:
+   * `data-offscreen` on its layer's box, which takes it out of the top layer
+   * (top-layer.ts) and its loops off the animation path (motion/rest),
+   * hidden and inert, laid out where it renders. Open in the top layer
+   * unseen, it held the document there for nothing: in a Home Screen app
+   * on an iPhone, an element in the top layer freezes the status bar, so it
+   * no longer follows light and dark (sonner.svelte, 49e23b2f68).
+   * `inertClosed`: closing, it takes no focus either (a menu whose item
+   * gave the focus away). `attach`: what the surface itself
    * carries while it is open, let go as it closes.
    */
   import type { Snippet } from "svelte";
@@ -35,12 +43,19 @@
     attach?: Attachment<HTMLElement>;
   } = $props();
 
-  /** Kept drawn by its site, mounted only while drawn, or drawn while bits-ui's presence says so. */
-  const shown = $derived(forceMount || mounted || drawn(snippet.props));
+  /** Drawn: mounted only while drawn, or while bits-ui's presence says so. */
+  const seen = $derived(mounted || drawn(snippet.props));
+  /** Kept by its site and not drawn: at rest. */
+  const rests = $derived(forceMount === true && !seen);
 </script>
 
-{#if shown}
-  <div {...wrapper}>
+{#if seen || forceMount}
+  <div
+    {...wrapper}
+    data-offscreen={rests || undefined}
+    inert={rests || undefined}
+    class={rests ? "invisible" : undefined}
+  >
     <div
       {...own(snippet.props)}
       inert={inertClosed ? !snippet.open : undefined}

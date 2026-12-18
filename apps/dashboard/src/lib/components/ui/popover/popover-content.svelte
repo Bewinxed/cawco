@@ -54,6 +54,10 @@
       inset: { rows: "p-rows" },
       motion: {
         pop: popMotion,
+        /* It stands or goes at once, with no entrance or exit: a list a
+           held finger slides out (the phone tab switcher), drawn under the
+           finger in the slide's frame. */
+        none: "",
       },
     },
     defaultVariants: { motion: "pop", stands: "float" },
@@ -163,6 +167,7 @@
     glides = false,
     ownWidth = false,
     unseen = false,
+    motion = "pop",
     width,
     height,
     overflow,
@@ -215,17 +220,21 @@
        */
       ownWidth?: boolean;
       /**
-       * Open and laid out, and not yet seen: a float its site builds ahead
-       * of the act that shows it (the phone tab switcher's list, built while
-       * the page is idle and shown at a slide), so the showing mounts,
-       * places and lays out nothing. `visibility: hidden`, as the phone's
-       * sidebar rests in its closed sheet: no press reaches it, no screen
-       * reader reads it, and what it holds counts as not rendered
-       * (platform/rendered.ts), so its rows' loops rest. Turned by an
-       * attribute of its own: a class turning on it is a change its morph
-       * measures the page for.
+       * Open and placed, and not yet seen: a float its site opens as the
+       * person's act begins and shows as it completes (the phone tab
+       * switcher's list, opened as a hold arms and shown at the slide), so
+       * the showing mounts, places and lays out nothing. `visibility:
+       * hidden`, as the phone's sidebar rests in its closed sheet: no press
+       * reaches it, no screen reader reads it, and what it holds counts as
+       * not rendered (platform/rendered.ts), so its rows' loops rest.
+       * Shown at once, its site's surface comes and goes with no motion
+       * (`motion` none). Turned by an attribute of its own: a class turning on it is a change its morph measures the page
+       * for. Built ahead of the act, it is kept shut (`forceMount`), at
+       * rest out of the top layer (floating-body), never open unseen.
        */
       unseen?: boolean;
+      /** How it comes and goes: the kit's `pop`, or at once (`none`). */
+      motion?: "pop" | "none";
     } = $props();
 
   // Under the phone line it spans the room it stands in less its gutter
@@ -333,7 +342,7 @@
 <PopoverPrimitive.ContentStatic
   {preventOverflowTextSelection}
   class={cn(
-    floatingSurface({ stands: arrow ? "arrowed" : stands }),
+    floatingSurface({ stands: arrow ? "arrowed" : stands, motion }),
     "flex w-72 origin-(--kit-origin) flex-col gap-groups type-label outline-hidden",
     bare && "border-current border-none bg-none bg-transparent p-0 shadow-none",
     popoverContentVariants({
