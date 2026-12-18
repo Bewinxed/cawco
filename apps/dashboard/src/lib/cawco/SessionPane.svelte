@@ -102,6 +102,7 @@
   import { planAsked } from "./reference-things.svelte";
   import type { SendExtras } from "./send-store";
   import { provideSessionHere } from "./session-here";
+  import { sessionNamed } from "./session-names.svelte";
   import { cawOf } from "./session-status";
   import FailedSurface from "./side/FailedSurface.svelte";
   import { pageAnchorOf } from "./side/page-anchor";
@@ -465,9 +466,23 @@
    */
   const isLive = $derived(boardStore.rowOf(viewId) !== undefined);
 
-  /** Asks the hub holds under this id with no session behind it (a project's memory proposal, hub memory.ts). */
+  /**
+   * A session stands behind this id: a row this browser holds, or one the
+   * hub's names hold, which hold every session it ever started however long
+   * ago it left the board (session-names `sessionNamed`). Null, so false,
+   * while the hub's names are asked.
+   */
+  const isSession = $derived(sessionNamed(viewId) !== null);
+  /**
+   * Asks the hub holds under this id with no session behind it (a project's
+   * memory proposal, hub memory.ts). A session's own ask is never one, on
+   * the board or off it: a routine's conversation aged off the board with
+   * a question out was taken for one, and its pane drew the ask in its
+   * composer and nothing else for good, no rows, no wait, no fault
+   * (2026-12-18).
+   */
   const rowless = $derived(
-    isLive ? [] : parkedAsks(sessionsStore.session(viewId)?.pending ?? [])
+    isSession ? [] : parkedAsks(sessionsStore.session(viewId)?.pending ?? [])
   );
   /**
    * An ask is answered where it was made: a delegate type proposal opens
@@ -487,17 +502,20 @@
    * else. No
    * transcript is read and no "no such session" is said; the composer is
    * the card (it grows into the ask). Kept once seen, so the pane does not
-   * read or say anything in the moment between the answer and its close.
+   * read or say anything in the moment between the answer and its close,
+   * for as long as no session is named by the id: one seen while the
+   * hub's names were still asked is the session's own, and its pane is its
+   * conversation once they answer.
    */
   const asking = $derived(rowless.some((one) => !one.originInstanceId));
   let askHeld = $state(false);
-  const askAlone = $derived(asking || askHeld);
+  const askAlone = $derived(asking || (askHeld && !isSession));
   // Answered (or settled anywhere), the pane closes as its tab's own close
   // does: back to the tab it was opened from, else a neighbour (workspace
   // `close`).
   $effect(() => {
     const now = asking;
-    const row = isLive;
+    const row = isSession;
     untrack(() => {
       if (now) {
         askHeld = true;

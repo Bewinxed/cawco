@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { StageColor, StageIcon, StageKind } from "@cawco/core/views";
   import { setupPageWords } from "@cawco/core/words/onboarding";
-  import { type Snippet, tick } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { MediaQuery } from "svelte/reactivity";
+  import { Virtualizer } from "virtua/svelte";
   import type { TaskSummary } from "#lib/cawco/project-tasks.js";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
@@ -96,32 +97,123 @@
   const count = $derived(cards.length);
 
   /**
-   * The cards a column draws until the page is live: a first screen of them,
-   * a tall desk's column (1600px of cards some 90px apart). The server's
-   * HTML carries these alone: every card is some 7 KB of markup, and a board
-   * of a few hundred tasks was most of a megabyte of HTML, all but a screen
-   * of it below the fold. The rest are drawn in the task after the column
-   * mounts, and read where they stand (`reread`): none of them is taken for
-   * an arrival to animate.
-   */
-  // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
-  const FIRST_CARDS = 16;
-  let whole = $state(false);
-  let list = $state<HTMLElement>();
-  $effect(() => {
-    const later = setTimeout(() => {
-      whole = true;
-      tick().then(() => reread(reflowsFrom(list ?? null)));
-    });
-    return () => clearTimeout(later);
-  });
-  const drawn = $derived(whole ? cards : cards.slice(0, FIRST_CARDS));
-  /**
    * A phone's column holds all its cards and the page scrolls them; at a
    * desk the column scrolls its own, under the house edge fade (DESIGN.md:
    * hidden content has a fade that draws).
    */
   const phone = new MediaQuery(PHONE_QUERY);
+
+  /**
+   * A COLUMN DRAWS THE CARDS IN AND NEAR ITS VIEW, HOWEVER MANY IT HOLDS.
+   *
+   * virtua's `Virtualizer`, the transcript's own, over the column's cards:
+   * each card is some 18 nodes and 7 KB of markup, and a board of 714 tasks
+   * drawn whole was 12.9k nodes and some 85 MB of script heap, built again
+   * each time a phone arrived at a conversation the project's tab stood
+   * beside, as the deck draws both swipe neighbours (PaneLeaf `shown`;
+   * heavy-switch, iOS 27.3, 2026-12-18). At a desk the list scrolls itself;
+   * on a phone the page does, and the list stands `margin` below the top
+   * of the page's content.
+   *
+   * The server draws a first screen of cards (`ssrCount`): a tall desk's
+   * column, 1600px of cards some 90px apart. Its HTML was most of a
+   * megabyte for a board of a few hundred tasks, drawn whole.
+   *
+   * A card stays drawn wherever the list scrolls while something holds it
+   * (`held`): the focus, a ghost carrying it, a move the hub has not
+   * answered or refused, the card just added. A card drawn again as the
+   * list scrolls is no arrival: only one this column did not hold at its
+   * last change is uncovered as new (`stood`).
+   */
+  // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
+  const FIRST_CARDS = 16;
+  /** The overflows a box scrolls its content by. */
+  const SCROLLS = new Set(["auto", "scroll"]);
+  let list = $state<HTMLElement>();
+  /** The page's scroller a phone's cards scroll in: the nearest box up from the column that scrolls up and down. */
+  const pageScroller = $derived.by(() => {
+    let up = phone.current ? list?.parentElement : null;
+    while (up && !SCROLLS.has(getComputedStyle(up).overflowY)) {
+      up = up.parentElement;
+    }
+    return up ?? undefined;
+  });
+  /** How far the list's top stands below the top of the page's content, on a phone. */
+  let margin = $state(0);
+  function placeList() {
+    const scroller = pageScroller;
+    const rows = list?.firstElementChild;
+    if (!(scroller && rows)) {
+      return;
+    }
+    margin = Math.round(
+      rows.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top -
+        scroller.clientTop +
+        scroller.scrollTop
+    );
+  }
+  $effect(() => {
+    if (!pageScroller) {
+      return;
+    }
+    const frame = requestAnimationFrame(placeList);
+    return () => cancelAnimationFrame(frame);
+  });
+  /** The card the focus is in, kept drawn as the list scrolls. */
+  let focused = $state<string | null>(null);
+  const held = $derived(
+    cards.flatMap((task, index) =>
+      task.id === focused ||
+      task.id === fresh ||
+      boardDrag.aloft(task.id) ||
+      moving?.(task.id) ||
+      refused?.(task.id)
+        ? [index]
+        : []
+    )
+  );
+  /** The cards at the column's last change: one drawn again as the list scrolls is not uncovered as new. */
+  const stood = new Set(untrack(() => cards.map((task) => task.id)));
+  $effect(() => {
+    stood.clear();
+    for (const task of cards) {
+      stood.add(task.id);
+    }
+  });
+  // The rows the first screen grows to once the list measures its view are
+  // read where they stand: none of them is an arrival to animate.
+  $effect(() => {
+    const later = setTimeout(() => {
+      tick().then(() => reread(reflowsFrom(list ?? null)));
+    });
+    return () => clearTimeout(later);
+  });
+  const rowOf = ({
+    item: task,
+    index,
+  }: {
+    item: TaskSummary;
+    index: number;
+  }) => ({
+    class:
+      "group/card group/task list-none data-new:[&_[data-task-card]]:animate-row-flash",
+    "aria-busy": moving?.(task.id) || undefined,
+    "aria-posinset": index + 1,
+    "aria-setsize": cards.length,
+    "data-archived": archived || undefined,
+    "data-flip": "",
+    "data-flip-enter":
+      stood.has(task.id) ||
+      waiting(taskShare(task.id)) ||
+      boardDrag.aloft(task.id)
+        ? "own"
+        : undefined,
+    "data-moving": moving?.(task.id) || undefined,
+    "data-new": fresh === task.id || undefined,
+    "data-pickable": onpick ? "" : undefined,
+    "data-picked": (picked?.(task.id) ?? false) || undefined,
+  });
   /** The quiet word under the name: the stage's kind, or what the column holds. */
   const kindWord = $derived.by(() => {
     if (kind) {
@@ -186,79 +278,100 @@
       >{kindWord}</span
     >
   </header>
-  <ol
+  <div
     data-slot="cards"
     class={[
       !phone.current && "kit-edge-fade-block",
-      "flex min-h-control-lg flex-auto list-none -mx-inset -my-inside flex-col gap-items overflow-y-auto px-inset pt-inside fold-room-inside max-phone:flex-none max-phone:overflow-visible",
+      "flex min-h-control-lg flex-auto -mx-inset -my-inside flex-col overflow-y-auto px-inset pt-inside fold-room-inside max-phone:flex-none max-phone:overflow-visible",
     ]}
     bind:this={list}
+    onfocusin={(event) => {
+      focused =
+        (event.target as Element)
+          .closest("[data-task]")
+          ?.getAttribute("data-task") ?? null;
+    }}
+    onfocusout={(event) => {
+      if (!(
+        event.relatedTarget instanceof Node &&
+        list?.contains(event.relatedTarget)
+      )) {
+        focused = null;
+      }
+    }}
     {@attach reflow()}
   >
-    {#each drawn as task (task.id)}
-      {@const fault = refused?.(task.id) ?? null}
-      {@const on = picked?.(task.id) ?? false}
-      <!-- A card that moved here flies in, or its ghost does: its row is not
-           uncovered as a new one. -->
-      <li
-        class="group/card group/task data-pickable:relative data-new:[&>[data-task-card]]:animate-row-flash"
-        aria-busy={moving?.(task.id) || undefined}
-        data-archived={archived || undefined}
-        data-flip
-        data-flip-enter={waiting(taskShare(task.id)) || boardDrag.aloft(task.id)
-          ? "own"
-          : undefined}
-        data-moving={moving?.(task.id) || undefined}
-        data-new={fresh === task.id || undefined}
-        data-pickable={onpick ? "" : undefined}
-        data-picked={on || undefined}
+    <!-- Observed from its mount: a list that crosses the phone's width
+         scrolls in another box, and is made again for it. -->
+    {#key pageScroller}
+      <Virtualizer
+        as="ol"
+        data={cards}
+        getKey={(task) => task.id}
+        item="li"
+        itemProps={rowOf}
+        keepMounted={held}
+        onresize={placeList}
+        onscroll={placeList}
+        scrollRef={pageScroller}
+        ssrCount={FIRST_CARDS}
+        startMargin={pageScroller ? margin : 0}
       >
-        <TaskCard
-          date={dateOf(task.id)}
-          href={hrefOf(task.id)}
-          {onopen}
-          {task}
-        />
-        {#if onpick}
-          <!-- The tick stands beside the card, not in it: the card is a link.
-               It stands over the card, so it stands on the card's step
-               (`steps-up`, as the card's own `surface-flow` steps): its
-               recess is cut into the card, never into the column under it. -->
-          <span
-            class={stepVariants({
-              step: "up",
-              class: "absolute end-inset top-2.5 flex",
-            })}
-          >
-            <Checkbox
-              data-task-column-pick
-              aria-label="Pick {task.id} {task.title}"
-              checked={on}
-              onclick={(event: MouseEvent) => {
-                event.preventDefault();
-                onpick(task.id, !on, event.shiftKey);
-              }}
-              reveal="card-pick"
+        {#snippet children(task: TaskSummary, index: number)}
+          {@const fault = refused?.(task.id) ?? null}
+          {@const on = picked?.(task.id) ?? false}
+          <!-- The step between cards is inside the row, under its card:
+               virtua places each row by the size it measures, its content
+               box, which a row's own padding or margin stands outside of. -->
+          <div class={index < cards.length - 1 ? "pb-items" : undefined}>
+            <TaskCard
+              date={dateOf(task.id)}
+              href={hrefOf(task.id)}
+              {onopen}
+              {task}
             />
-          </span>
-        {/if}
-        {#if moving?.(task.id)}
-          <span
-            data-slot="moving"
-            class="mark-line flex items-center mark-inside pt-inside pb-0 type-meta text-tx-2"
-            ><Spinner aria-hidden="true" box="small" /><span>Moving…</span
-            ></span
-          >
-        {/if}
-        <RowFault
-          again={fault?.again}
-          end="var(--spacing-items)"
-          indent="var(--spacing-items)"
-          reason={fault?.reason}
-        />
-      </li>
-    {/each}
-  </ol>
+            {#if onpick}
+              <!-- The tick stands beside the card, not in it: the card is a link.
+                 It stands over the card, so it stands on the card's step
+                 (`steps-up`, as the card's own `surface-flow` steps): its
+                 recess is cut into the card, never into the column under it. -->
+              <span
+                class={stepVariants({
+                  step: "up",
+                  class: "absolute end-inset top-2.5 flex",
+                })}
+              >
+                <Checkbox
+                  data-task-column-pick
+                  aria-label="Pick {task.id} {task.title}"
+                  checked={on}
+                  onclick={(event: MouseEvent) => {
+                    event.preventDefault();
+                    onpick(task.id, !on, event.shiftKey);
+                  }}
+                  reveal="card-pick"
+                />
+              </span>
+            {/if}
+            {#if moving?.(task.id)}
+              <span
+                data-slot="moving"
+                class="mark-line flex items-center mark-inside pt-inside pb-0 type-meta text-tx-2"
+                ><Spinner aria-hidden="true" box="small" /><span>Moving…</span
+                ></span
+              >
+            {/if}
+            <RowFault
+              again={fault?.again}
+              end="var(--spacing-items)"
+              indent="var(--spacing-items)"
+              reason={fault?.reason}
+            />
+          </div>
+        {/snippet}
+      </Virtualizer>
+    {/key}
+  </div>
   {#if foot}
     <!-- At the column's foot at every width: on a desk the list fills the
          column above it; on a phone the list is as tall as its cards, and
