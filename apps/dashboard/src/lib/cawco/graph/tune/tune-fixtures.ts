@@ -135,6 +135,7 @@ const source = (
   steps: tokensOf(steps),
   still: [],
   gives: {},
+  rebuild: null,
 });
 /** A change's offer at a scope. */
 type Offer = TuneOffer<TuneReached>;
@@ -175,6 +176,7 @@ const refused = (
       steps: tokensOf([...SPACING, ...RADIUS, ...TYPE, ...INK, ...FILL]),
       still: [],
       gives: {},
+      rebuild: null,
     },
   ],
   why: words,
