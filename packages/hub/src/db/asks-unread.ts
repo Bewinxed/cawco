@@ -63,8 +63,8 @@ const SOURCE_READS = `(${isObject(SOURCE)} AND ${isText(`${SOURCE}.at`)} AND ${o
 /** What an approve ask asks: its tool, its input, who carries it, its source's facts. */
 const APPROVE_READS = `${isText("$.asked.tool")} AND ${isObject("$.asked.input")} AND ${isObject("$.asked.carry")} AND ${isOneOf("$.asked.carry.by", ["hub"])} AND ${isText("$.asked.carry.tool")} AND ${optional(SOURCE, SOURCE_READS)}`;
 
-/** A question's options, each a label and a description. */
-const OPTIONS_READ = `${entryType("q", "options")} = 'array' AND NOT EXISTS (SELECT 1 FROM json_each(record, q.fullkey || '.options') o WHERE NOT coalesce(${entryType("o")} = 'object' AND ${entryType("o", "label")} = 'text' AND ${entryType("o", "description")} = 'text', 0))`;
+/** A question's options, each a label and a description, and the one recommended marked so. */
+const OPTIONS_READ = `${entryType("q", "options")} = 'array' AND NOT EXISTS (SELECT 1 FROM json_each(record, q.fullkey || '.options') o WHERE NOT coalesce(${entryType("o")} = 'object' AND ${entryType("o", "label")} = 'text' AND ${entryType("o", "description")} = 'text' AND (${entryType("o", "recommended")} IS NULL OR ${entryType("o", "recommended")} IN ('true', 'false')), 0))`;
 
 /** What a question asks: one or more questions in the house shape, whether work waits, and what waits or goes ahead. */
 const QUESTION_READS = `json_array_length(record, '$.asked.questions') >= 1 AND ${everyEntry("$.asked.questions", "q", `${entryType("q")} = 'object' AND ${entryType("q", "header")} = 'text' AND ${entryType("q", "multiSelect")} IN ('true', 'false') AND ${entryType("q", "question")} = 'text' AND ${OPTIONS_READ}`)} AND ${isFlag("$.asked.blocks")} AND ${optional("$.asked.waiting", isText("$.asked.waiting"))} AND ${optional("$.asked.meanwhile", isText("$.asked.meanwhile"))}`;

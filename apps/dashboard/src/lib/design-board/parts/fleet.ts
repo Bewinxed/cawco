@@ -295,7 +295,8 @@ const MACHINES_QUESTION: UserQuestion = {
   multiSelect: false,
   options: [
     {
-      label: "Dot centred in the lead column (Recommended)",
+      label: "Dot centred in the lead column",
+      recommended: true,
       description:
         "Every row's words start at the same x; the dot stands where a mark would.",
     },

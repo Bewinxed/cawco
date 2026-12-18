@@ -37,6 +37,7 @@ import { type AskAnswer, FULL_SEND_ANSWER } from "@cawco/core/asks";
 import type { BackoffPolicy } from "@cawco/core/backoff";
 import type { RestartHold } from "@cawco/core/binary-updates";
 import { readWithin } from "@cawco/core/bounded";
+import { askToolOn } from "@cawco/core/cawco-tools";
 import {
   ANY_TYPE,
   deniedToolsOn,
@@ -106,6 +107,7 @@ import { withPastedText } from "@cawco/core/transcript-rules";
 import { unhandled } from "@cawco/core/unhandled";
 import { pricedRequest } from "@cawco/core/usage/pricing";
 import { configurePage } from "@cawco/core/words/configure";
+import { deniedToolWords } from "@cawco/core/words/denied-tools";
 import { PERMISSION_DENIED } from "@cawco/core/words/permission-lines";
 import {
   mcpNotConnectedLine,
@@ -872,6 +874,9 @@ const fieldOptions = (
       ]
     : [];
 };
+
+/** The `metadata.kind` of the form OpenCode's own `question` tool asks with. */
+const QUESTION_FORM = "question";
 
 /** A form's fields as the fleet's questions, by field key. */
 const formQuestions = (
@@ -2332,16 +2337,39 @@ export class OpencodeSession implements HarnessSession {
   }
 
   /**
-   * A form OpenCode put to the session: the `question` tool's (2.0's
-   * replacement for 1.x's questions, settled #4) or any other, parked as the
-   * fleet's question. Only the ask is raised here: the transcript row is the
-   * `question` call the form rides on.
+   * A form OpenCode put to the session, parked as the fleet's question: an
+   * MCP server's elicitation, a plugin's, its web search's provider consent.
+   * Only the ask is raised here. The `question` tool's form (`metadata.kind`
+   * "question") is refused instead, with the pointer at CawCo's `ask`: the
+   * tool is denied at spawn (`sessionFleetDenials`), and a session whose
+   * rules predate that denial still gets the pointer and asks nobody.
    */
   #formAsked(form: FormInfo): void {
     if (this.#seenGates.has(form.id) || this.#resolvedGates.has(form.id)) {
       return;
     }
     this.#seenGates.add(form.id);
+    if (form.metadata?.kind === QUESTION_FORM) {
+      this.#resolvedGates.add(form.id);
+      console.log(
+        `[opencode] refused the question tool's form ${form.id}: CawCo's ask is the one question tool`
+      );
+      detach(
+        this.#replyForm(
+          form.id,
+          { form, keys: new Map() },
+          {
+            behavior: "deny",
+            message: deniedToolWords.questionInstead(
+              OPENCODE.nativeTools.questions.join(", "),
+              askToolOn(OPENCODE.kind)
+            ),
+          }
+        ),
+        "replyForm"
+      );
+      return;
+    }
     const { questions, keys } = formQuestions(form);
     this.#questions.set(form.id, { form, keys });
     const tool = form.metadata?.tool;

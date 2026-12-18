@@ -1670,15 +1670,25 @@ const UserAnswersShape = /* @__PURE__ */ builtOnUse(() =>
 export const UserAnswersSchema = UserAnswersShape;
 export type UserAnswersOutput = z.output<typeof UserAnswersShape>;
 
+const UserQuestionOptionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      description: z.string(),
+      label: z.string(),
+      recommended: z.boolean().optional(),
+    }),
+    "UserQuestionOption",
+    "packages/core/src/session-messages.ts"
+  )
+);
+
 const UserQuestionShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       context: z.string().optional(),
       header: z.string(),
       multiSelect: z.boolean(),
-      options: z.array(
-        z.object({ label: z.string(), description: z.string() })
-      ),
+      options: z.array(UserQuestionOptionShape.unwrap()),
       question: z.string(),
     }),
     "UserQuestion",

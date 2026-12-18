@@ -29,7 +29,8 @@ export const OLD_LOGS_SHORT: UserQuestion[] = [
     multiSelect: false,
     options: [
       {
-        label: "Archive them (Recommended)",
+        label: "Archive them",
+        recommended: true,
         description:
           "Frees about 95 GB; each one opens again in a few seconds.",
       },
@@ -60,7 +61,8 @@ export const PITCH_ONE: UserQuestion[] = [
     multiSelect: false,
     options: [
       {
-        label: "Build it (Recommended)",
+        label: "Build it",
+        recommended: true,
         description: "Both days, and you look at the movement before it lands.",
       },
       {
@@ -84,7 +86,8 @@ export const PITCH_THREE: UserQuestion[] = [
     multiSelect: false,
     options: [
       {
-        label: "The recap (Recommended)",
+        label: "The recap",
+        recommended: true,
         description: "The question stays next to the field you answer it from.",
       },
       {

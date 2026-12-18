@@ -514,7 +514,7 @@ export const PickAnsweredHere = {
     picks: sizePicks({
       state: "answered",
       outcome: "answered",
-      answers: ["24px (recommended)"],
+      answers: ["24px"],
       by: { via: "page", behavior: "allow" },
     }),
   },
@@ -644,7 +644,7 @@ export const PickBetweenPicturesAnswered = {
         record: pickRecord(SHOTS_BLOCK, "shots", {
           state: "answered",
           outcome: "answered",
-          answers: ["24px (recommended)"],
+          answers: ["24px"],
           by: { via: "page", behavior: "allow" },
         }),
       },
@@ -691,7 +691,7 @@ export const PickOfFourPicturesAnswered = {
         record: pickRecord(LEAD_BLOCK, "lead", {
           state: "answered",
           outcome: "answered",
-          answers: ["Table written (recommended)"],
+          answers: ["Table written"],
           by: { via: "page", behavior: "allow" },
         }),
       },

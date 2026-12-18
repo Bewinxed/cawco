@@ -1,8 +1,10 @@
 <script lang="ts">
   import { QUESTION_UNSHOWN } from "@cawco/core/ask-tools";
-  import { optionName, questionsOf } from "@cawco/core/question";
+  import { questionsOf } from "@cawco/core/question";
   import type { UserAnswers, UserQuestion } from "@cawco/core/session-messages";
+  import { decisionsWords } from "@cawco/core/words/decisions";
   import { untrack } from "svelte";
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import {
     chipsVariants,
     chipVariants,
@@ -322,9 +324,10 @@
     >
       {#each settled ? [] : q.options as opt, i (i)}
         <span class={chipVariants()} data-key={shareKey(index, i)} out:leave>
-          <Kbd data-box look="keycap">{i + 1}</Kbd><span
-            >{optionName(opt.label)}</span
-          >
+          <Kbd data-box look="keycap">{i + 1}</Kbd><span>{opt.label}</span
+          >{#if opt.recommended === true}<Badge variant="brand"
+              ><span>{decisionsWords.recommended}</span></Badge
+            >{/if}
         </span>
       {/each}
       {#if answered}
@@ -337,7 +340,7 @@
               ms: dur("--duration-slow"),
             })}
           >
-            <span>{optionName(opt.label)}</span>
+            <span>{opt.label}</span>
           </span>
         {/each}
       {/if}

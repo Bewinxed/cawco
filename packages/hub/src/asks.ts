@@ -288,10 +288,12 @@ const callOf = (envelope: ArrivingAsk): AskedPermit => {
 const HARNESS_QUESTIONS = z.array(UserQuestionShape).min(1);
 
 /**
- * What a parked prompt is kept as ({@link keep}): a harness's question as
- * the hub's question, its work waiting on the answer as the harness's call
- * did; any other prompt as a permit. Undefined for a question in no shape a
- * card reads.
+ * What a parked prompt is kept as ({@link keep}): a harness's form (an
+ * OpenCode MCP server's elicitation, a plugin's; agent opencode-session.ts
+ * `#formAsked`) as the hub's question, its work waiting on the answer as the
+ * harness's call did; any other prompt as a permit. A harness's own question
+ * tool never parks here: every one is refused at its agent with the pointer
+ * at CawCo's `ask`. Undefined for a question in no shape a card reads.
  */
 const keptAsk = (
   envelope: ArrivingAsk

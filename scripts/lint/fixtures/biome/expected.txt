@@ -159,3 +159,7 @@ no-svg-image/apps/dashboard/src/planted.css:4:3 no-svg-image
 no-svg-image/apps/dashboard/src/planted.css:5:3 no-svg-image
 no-svg-image/apps/dashboard/src/planted.css:6:3 no-svg-image
 no-svg-image/apps/dashboard/src/planted.css:10:3 no-svg-image
+no-recommended-text/apps/dashboard/src/planted.ts:5:23 no-recommended-text
+no-recommended-text/apps/dashboard/src/planted.ts:6:22 no-recommended-text
+no-recommended-text/apps/dashboard/src/planted.ts:7:21 no-recommended-text
+no-recommended-text/apps/dashboard/src/planted.ts:8:21 no-recommended-text

@@ -2753,6 +2753,9 @@
                           },
                           "description": {
                             "type": "string"
+                          },
+                          "recommended": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -13138,16 +13141,19 @@
                                         "items": {
                                           "type": "object",
                                           "properties": {
+                                            "description": {
+                                              "type": "string"
+                                            },
                                             "label": {
                                               "type": "string"
                                             },
-                                            "description": {
-                                              "type": "string"
+                                            "recommended": {
+                                              "type": "boolean"
                                             }
                                           },
                                           "required": [
-                                            "label",
-                                            "description"
+                                            "description",
+                                            "label"
                                           ]
                                         }
                                       },
@@ -13199,16 +13205,19 @@
                                         "items": {
                                           "type": "object",
                                           "properties": {
+                                            "description": {
+                                              "type": "string"
+                                            },
                                             "label": {
                                               "type": "string"
                                             },
-                                            "description": {
-                                              "type": "string"
+                                            "recommended": {
+                                              "type": "boolean"
                                             }
                                           },
                                           "required": [
-                                            "label",
-                                            "description"
+                                            "description",
+                                            "label"
                                           ]
                                         }
                                       },
@@ -13880,16 +13889,19 @@
                                                 "items": {
                                                   "type": "object",
                                                   "properties": {
+                                                    "description": {
+                                                      "type": "string"
+                                                    },
                                                     "label": {
                                                       "type": "string"
                                                     },
-                                                    "description": {
-                                                      "type": "string"
+                                                    "recommended": {
+                                                      "type": "boolean"
                                                     }
                                                   },
                                                   "required": [
-                                                    "label",
-                                                    "description"
+                                                    "description",
+                                                    "label"
                                                   ]
                                                 }
                                               },
@@ -13941,16 +13953,19 @@
                                                 "items": {
                                                   "type": "object",
                                                   "properties": {
+                                                    "description": {
+                                                      "type": "string"
+                                                    },
                                                     "label": {
                                                       "type": "string"
                                                     },
-                                                    "description": {
-                                                      "type": "string"
+                                                    "recommended": {
+                                                      "type": "boolean"
                                                     }
                                                   },
                                                   "required": [
-                                                    "label",
-                                                    "description"
+                                                    "description",
+                                                    "label"
                                                   ]
                                                 }
                                               },

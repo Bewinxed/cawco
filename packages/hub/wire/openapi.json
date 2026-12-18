@@ -14299,6 +14299,9 @@
                                   },
                                   "label": {
                                     "type": "string"
+                                  },
+                                  "recommended": {
+                                    "type": "boolean"
                                   }
                                 },
                                 "required": [
@@ -71096,19 +71099,7 @@
           "options": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "description": {
-                  "type": "string"
-                },
-                "label": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "description",
-                "label"
-              ]
+              "$ref": "#/components/schemas/UserQuestionOption"
             }
           },
           "question": {
@@ -71176,6 +71167,26 @@
         "required": [
           "outcome",
           "questions"
+        ]
+      },
+      "UserQuestionOption": {
+        "description": "One option of a {@link UserQuestion}.",
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "recommended": {
+            "description": "The option its asker recommends: at most one per question, set on\nCawCo's `ask` (hub ask-fields.ts). A card draws the Recommended badge\nfrom it alone; the label is the asker's words as written.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "description",
+          "label"
         ]
       },
       "Verb": {

@@ -15,11 +15,23 @@ export const QUESTIONS_MAX = 4;
 /** A task's handle, as a project numbers its tasks. */
 const TASK_HANDLE = /^tsk-\d+$/u;
 
+/** One option as a tool takes it: its `recommended` described for the agent. */
+const OPTION = UserQuestionShape.shape.options.element.extend({
+  recommended: z
+    .boolean()
+    .optional()
+    .describe(
+      "true on the one option you recommend, and its label and description never say so."
+    ),
+});
+
 /**
- * One question as a tool takes it: the house shape, its `context` described
- * for the agent, since the person answers from the card alone.
+ * One question as a tool takes it: the house shape, its `context` and its
+ * options' `recommended` described for the agent, since the person answers
+ * from the card alone.
  */
 const QUESTION = UserQuestionShape.extend({
+  options: z.array(OPTION),
   context: z
     .string()
     .trim()
@@ -42,7 +54,7 @@ const FIELDS = {
 /** The fields of a question to the person as `ask` takes them, each described. */
 export const QUESTION_FIELDS = {
   questions: FIELDS.questions.describe(
-    "Related questions asked as one, answered one at a time in a row: each a question, its context, a short header, and its options (label, description); multiSelect when several may be picked. The card shows one question at a time with its own context, and holds all the person needs to answer it: the background in `context`, what each choice does in its option's description."
+    "Related questions asked as one, answered one at a time in a row: each a question, its context, a short header, and its options (label, description, recommended); multiSelect when several may be picked. The card shows one question at a time with its own context, and holds all the person needs to answer it: the background in `context`, what each choice does in its option's description."
   ),
   blocks: FIELDS.blocks.describe(
     "true when going the wrong way would waste work, so it waits on the answer; false when you go ahead meanwhile, saying with what in `meanwhile`."
@@ -64,6 +76,13 @@ export const QUESTION_SHAPE = z.object(FIELDS);
  * is asked. Undefined when it may be.
  */
 export const questionRefusal = (asked: QuestionInput): string | undefined => {
+  const twice = asked.questions.find(
+    (question) =>
+      question.options.filter((option) => option.recommended).length > 1
+  );
+  if (twice) {
+    return `“${twice.question}” recommends more than one option: set \`recommended: true\` on the one you recommend; nothing was asked.`;
+  }
   if (asked.blocks && !asked.waiting) {
     return "A question that blocks work names what is paused in `waiting`; nothing was asked.";
   }

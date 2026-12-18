@@ -135,10 +135,6 @@ export interface BlockPick {
   waiting?: string;
 }
 
-/** The label an option is asked and answered by: its own, marked when it is the recommended one (as decisions.ts writes a turned-down option). */
-export const pickAskLabel = (option: BlockPickOption): string =>
-  option.recommended ? `${option.label} (recommended)` : option.label;
-
 /** Why a Pick can't be asked, in a sentence its agent reads; null when it can. */
 const pickRefusal = (pick: BlockPick): string | null => {
   if (!DECISION_ID.test(pick.id)) {
@@ -171,8 +167,8 @@ const pickRefusal = (pick: BlockPick): string | null => {
 
 /**
  * A Pick as the question its block asks (core asks.ts `QUESTION_ASKED`):
- * its question under the block's name, each option by {@link pickAskLabel}
- * with its line, kept by the block's name, the Pick's id and `at`, the
+ * its question under the block's name, each option by its label
+ * with its line and its `recommended` flag, kept by the block's name, the Pick's id and `at`, the
  * reply that drew it. A sentence, for its agent, when it can't be asked.
  */
 export const pickQuestion = (
@@ -194,8 +190,9 @@ export const pickQuestion = (
         question: pick.question.trim(),
         multiSelect: pick.multiple,
         options: pick.options.map((one) => ({
-          label: pickAskLabel(one),
+          label: one.label,
           description: one.line?.trim() ?? "",
+          ...(one.recommended ? { recommended: true } : {}),
         })),
       },
     ],
@@ -209,7 +206,7 @@ export const pickQuestion = (
  * A block's Pick as the session's question stands
  * (`GET /api/instances/:id/block-picks`): its ask, by the block's name and
  * the Pick's id; whether it was answered or dismissed; the labels answered
- * (each {@link pickAskLabel}'s); and who answered, where.
+ * (each an option's own); and who answered, where.
  */
 export interface BlockPickRecord {
   answers: string[];

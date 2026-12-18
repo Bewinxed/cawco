@@ -123,6 +123,9 @@
     // Values are compared as values (Bun.deepEquals), never as their JSON,
     // in the hub and the agent.
     "./scripts/lint/no-serialise-compare.grit",
+    // A question's recommended option is its `recommended: true` flag, never
+    // read from its label's words (core session-messages.ts).
+    "./scripts/lint/no-recommended-text.grit",
     // Effect is the hub's and the agent's internals: the dashboard imports
     // none of it, nor the house Effect kit (packages/core/src/effect/).
     "./scripts/lint/effect-backend-only.grit",

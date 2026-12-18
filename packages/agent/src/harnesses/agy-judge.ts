@@ -29,6 +29,7 @@
  */
 import { isAbsolute, relative, resolve } from "node:path";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
+import { askToolOn } from "@cawco/core/cawco-tools";
 import { deniedInsteadBy, deniedToolsBy } from "@cawco/core/delegate-types";
 import {
   AGY,
@@ -173,8 +174,7 @@ const CLASS_DENIED: Partial<Record<AgyToolClass, string>> = {
     "agy's own subagents, workflows and swarms are off in CawCo: hand work off with CawCo's `delegate` tool instead.",
   browser:
     "agy's own browser is off in CawCo: use the chrome-devtools tools CawCo gives this session instead.",
-  question:
-    "agy's own question and permission tools are off in CawCo: ask the person with CawCo's `ask` tool instead.",
+  question: `agy's own question and permission tools are off in CawCo: ask the person with ${askToolOn("agy")} instead, with \`recommended: true\` on the option you recommend.`,
   config:
     "agy's own plugins, marketplace and agent definitions are off in CawCo: they would change agy's setup for later sessions.",
   schedule: stepWaitWords.instead,
