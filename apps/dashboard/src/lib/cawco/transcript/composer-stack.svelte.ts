@@ -511,6 +511,11 @@ function clockOf(ms: number): Animation {
     document.timeline
   );
   clock.play();
+  // Started on this frame's time, never pending for the next: a card that
+  // rides it starts with it, and a move asked mid-way (a fold turned back
+  // into a rise) sets off in the frame it was asked in, from where the card
+  // stands, where a pending clock held it a frame on its old way.
+  clock.startTime = document.timeline.currentTime;
   return clock;
 }
 
@@ -945,6 +950,28 @@ export class StackPile {
     const held = this.#move;
     if (held && held.to === to && this.#movedOn === turn) {
       return held;
+    }
+    // A move asked again on its way (the card measured again in the frames
+    // after it set out: a question brought back re-laid at the room the bar
+    // gave back), the same way, keeps its clock and only retargets; each card rides that
+    // clock from where it is drawn. A new clock each time stood the card
+    // still, pending, a frame for every measure (4, ~110ms, before it rose,
+    // and one more frame mid-rise).
+    if (
+      held?.own &&
+      held.ms > 0 &&
+      held.clock.playState !== "finished" &&
+      held.clock.playState !== "idle" &&
+      this.#movedOn === turn &&
+      Math.abs(to - held.to) >= 0.5 &&
+      // The same way: a turn back (a fold asked while it rises) is a move
+      // of its own, on its own clock.
+      (to - held.from) * (held.to - held.from) > 0
+    ) {
+      const retargeted = { ...held, to };
+      this.#move = retargeted;
+      this.#settle(retargeted);
+      return retargeted;
     }
     // Brought forward: the front card goes down into the pill and up
     // behind, a fold and a rise in one, so on a fold's length.
