@@ -67,6 +67,12 @@ export interface ComposerBinding {
   /** Why the last send failed, or the last command; empty when nothing did. */
   readonly sendError: string;
   readonly sending: boolean;
+  /**
+   * The conversation lending it, whose pane holds it: what stands in the
+   * composer (a question card grown out of it, the recap over it) stands in
+   * that conversation, as its transcript does (DockComposer).
+   */
+  readonly session: string;
   readonly suggest: { candidates: SuggestCandidate[] };
   /** Something stands in the composer's tray row, so the transcript keeps it clear. */
   readonly trayStands?: boolean;
