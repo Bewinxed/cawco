@@ -14,10 +14,11 @@
   import { Elevated, stepVariants } from "#lib/components/ui/elevated/index.js";
   import { IconChevronUp } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import type {
-    ComposerStack,
-    StackEntry,
-    StackPile,
+  import {
+    type ComposerStack,
+    firstControl,
+    type StackEntry,
+    type StackPile,
   } from "./composer-stack.svelte";
 
   let {
@@ -81,13 +82,17 @@
       if (!(entry.placed || entry.leaving)) {
         pile.arrive(entry);
       }
-      entry.moveTo(now.top, move, now.form === "whole");
+      const dip = pile.dips === entry.key;
+      if (dip) {
+        pile.dips = null;
+      }
+      entry.moveTo(now.top, move, now.form === "whole", dip);
       if (entry.leaving && now.top === 0) {
         const gone = entry;
         gone.landed().then(
           () => {
             if (gone.leaving && pile.cards.get(gone.key) === gone) {
-              stack.leave(pile, gone);
+              stack.leave(pile, gone, pile.cards.get(pile.order[0]));
             }
           },
           () => undefined
@@ -96,6 +101,20 @@
     });
   });
   $effect(() => () => entry.stop());
+
+  /**
+   * Its small form was pressed from the keys: once it stands whole and its
+   * parts are up, the keys go to its first control, where the press's
+   * button, gone with the small form, left them on the page.
+   */
+  let keysIn = $state(false);
+  $effect(() => {
+    if (!(keysIn && entry.shown && at.form === "whole" && entry.body)) {
+      return;
+    }
+    keysIn = false;
+    firstControl(entry.body)?.focus();
+  });
 </script>
 
 <div
@@ -170,7 +189,11 @@
           "press-tint focus-inset flex h-row w-full items-center gap-items rounded-t-lg border-none bg-transparent px-inset py-0 text-start type-label",
           entry.surface.waits ? "text-needs" : "text-tx-2",
         ]}
-        onclick={() => pile.bring(entry.key)}
+        onclick={(event) => {
+          // A press from the keys says no point: `detail` counts clicks.
+          keysIn = event.detail === 0;
+          pile.bring(entry.key);
+        }}
       >
         <span
           aria-hidden="true"

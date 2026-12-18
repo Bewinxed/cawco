@@ -1,30 +1,34 @@
 /**
- * The cards standing on the tray row, one conversation's at a time: its
- * offer, or the away note (a stack each, Composer). A
+ * The offers standing on the tray row, one conversation's at a time. A
  * composer keeps the row of every conversation it can be handed (`trayRows`)
  * and draws the one it writes to (`showing`): handed the next, it shows that
  * one's, already built and laid out, where building it in the switch put its
  * card into the page inside the click. A conversation's delegates fold under
  * it in the sidebar, never on this row.
  */
+
+import type { AwayNote } from "@cawco/core/away-note";
 import { type Snippet, untrack } from "svelte";
 import { frameSize } from "#lib/platform/frame-observer.js";
 import { handOver } from "#lib/platform/motion/rows.svelte.js";
 import type { ComposerAsk } from "./grown-ask.svelte";
 
+/** The away note standing on a conversation's pile (AwayNoteCard). */
+export interface TrayNote {
+  /** Put away: it stands, out of reach, until the transcript has drawn what it uncovers (SessionPane `standingNote`), and then goes. */
+  goes: boolean;
+  note: AwayNote;
+}
+
 export interface TrayRow {
   /** The ask parked on the conversation, built on its pile of the composer's stack (composer-stack.svelte.ts); none with none. */
   ask?: ComposerAsk | null;
+  /** The note its session left the person while they were away, a card of the conversation's pile on the composer's stack (composer-stack.svelte.ts); none with none. */
+  awayNote?: TrayNote;
   /** The conversation's id: what `showing` names. */
   id: string;
   /** What stands on the tray row: an offer, never an ask. */
   prompts?: Snippet;
-  /** The away note, over the offer, or over the ask the composer has grown into. */
-  recap?: Snippet;
-  /** The height of what the transcript stands over that card, as CSS says it: room the card leaves; none where it is not said. */
-  recapOver?: string;
-  /** That card stands; taken so where it is not said. One leaving keeps no room while it goes. */
-  recapStands?: boolean;
   /** Something stands in the tray row, which the transcript then keeps clear; taken so where it is not said. */
   trayStands?: boolean;
 }
@@ -34,8 +38,6 @@ export interface OfferStackParts {
   card: (row: TrayRow) => Snippet | undefined;
   /** Which of `trayRows` is drawn: the conversation being written to. */
   showing: () => string;
-  /** Whether a conversation's card stands: one that says it does not keeps no room, from the update that says so. */
-  stands?: (row: TrayRow) => boolean;
   trayRows: () => TrayRow[];
 }
 
@@ -48,13 +50,9 @@ export class OfferStack {
    * column to say so.
    */
   readonly offerHeights: Record<string, number> = $state({});
-  readonly stack = $derived.by(() => {
-    const showing = this.#parts.showing();
-    const row = this.#parts.trayRows().find((one) => one.id === showing);
-    return row && this.#parts.stands?.(row) === false
-      ? 0
-      : (this.offerHeights[showing] ?? 0);
-  });
+  readonly stack = $derived.by(
+    () => this.offerHeights[this.#parts.showing()] ?? 0
+  );
   /** The rows with a card to stand on the tray row. */
   readonly offered = $derived.by(() =>
     this.#parts.trayRows().flatMap((row) => {

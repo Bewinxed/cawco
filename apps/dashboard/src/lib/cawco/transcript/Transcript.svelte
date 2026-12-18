@@ -53,6 +53,7 @@
   import CompactionDivider from "./CompactionDivider.svelte";
   import ConnectCard from "./ConnectCard.svelte";
   import { paneDrafts } from "./composer-draft.svelte";
+  import type { StackMove } from "./composer-stack.svelte";
   import Delegate from "./Delegate.svelte";
   import { disclosureAt } from "./disclosure.svelte";
   import { FirstScroll } from "./first-scroll.svelte";
@@ -101,11 +102,11 @@
     agentName,
     onlanded,
     onshown,
-    onover,
     firstScreen = false,
     parkedHeight = 0,
     cardLeaves = false,
     onuncovered,
+    footMove,
     latestInset,
     afterRows,
     afterRowsAtWork = false,
@@ -137,13 +138,6 @@
     onlanded?: () => void;
     onshown?: (shown: boolean) => void;
     /**
-     * Told the height of what the dock stands over the composer's cards, as
-     * CSS says it (the lines, the way back to the latest row or to where
-     * find left the reader), and nothing while it stands nothing: a card
-     * as tall as its room pushed them up behind the bar over the top.
-     */
-    onover?: (height: string | undefined) => void;
-    /**
      * The rows are the server's first screen of this conversation (the
      * page a cold load was served with): stood in, painted at the tail from
      * the server's HTML on, until the list has landed and is drawn in their
@@ -171,6 +165,8 @@
     cardLeaves?: boolean;
     /** The card goes now, the rows with it. */
     onuncovered?: () => void;
+    /** The composer's stack's move now (ComposerFoot `move`): the rows coming down into the room a card leaves ride its clock (SendSlides `slideFoot`). */
+    footMove?: () => StackMove | null;
     /** Where the way back to the tail rests, up from the scroller's foot, when the pane says (a docked conversation's). */
     latestInset?: string;
     /**
@@ -276,6 +272,9 @@
     },
     get onuncovered() {
       return onuncovered;
+    },
+    get footMove() {
+      return footMove;
     },
     get session() {
       return session;
@@ -483,17 +482,6 @@
   const jumper = new JumpToLatest(host);
 
   const finder = new TranscriptFind(host);
-
-  const pillStands = $derived(finder.showLatest || finder.showBack);
-  const dockOver = $derived(
-    pillStands
-      ? `calc(${dockRoom}px + var(--spacing-control-sm) + var(--spacing-items))`
-      : `${dockRoom}px`
-  );
-  $effect(() => {
-    const over = pillStands || dockRoom > 0 ? dockOver : undefined;
-    untrack(() => onover?.(over));
-  });
 
   const region = new LiveRegion(host);
 

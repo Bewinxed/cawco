@@ -98,8 +98,8 @@
   /**
    * The composer's top as drawn, where it lands: the highest thing it
    * draws, as its stack publishes it (ComposerStack `reach`: the pill, the
-   * tray row while something stands in it, the stack's cards, the recap and
-   * the offer), off the column's foot; with `pill`, the column's own top.
+   * tray row while something stands in it, the stack's cards (the ask, the
+   * away note) and the offer), off the column's foot; with `pill`, the column's own top.
    * Neither while the column is not drawn (faded to nothing, as it rises in).
    */
   function drawnTop(composer: HTMLElement, pill = false): number {

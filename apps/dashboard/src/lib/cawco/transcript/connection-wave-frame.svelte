@@ -266,8 +266,7 @@
                 {
                   id: ID,
                   prompts: lent.prompts,
-                  recap: lent.recap,
-                  recapStands: lent.recapStands,
+                  awayNote: lent.awayNote,
                   trayStands: lent.trayStands,
                 },
               ]}

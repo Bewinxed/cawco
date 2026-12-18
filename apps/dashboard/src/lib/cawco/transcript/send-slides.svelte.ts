@@ -9,7 +9,9 @@ import { untrack } from "svelte";
 import type { VirtualizerHandle } from "virtua/svelte";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { BLEED } from "#lib/platform/motion/rows.svelte.js";
+import { track } from "#lib/platform/track.js";
 import type { Handoff, Ticket } from "./arrivals.svelte";
+import type { StackMove } from "./composer-stack.svelte";
 import type { Fold, Row } from "./rows";
 
 /**
@@ -57,6 +59,8 @@ export interface SendSlidesHost {
   };
   /** The card over the foot was put away, and stands until `onuncovered`. */
   readonly cardLeaves: boolean;
+  /** The composer's stack's move now, whose clock the rows coming down into a card's room ride. */
+  readonly footMove: (() => StackMove | null) | undefined;
   readonly landed: boolean;
   readonly mounted: {
     readonly narrow: boolean;
@@ -65,6 +69,8 @@ export interface SendSlidesHost {
     readonly staging: boolean;
   };
   readonly onuncovered: (() => void) | undefined;
+  /** How far what rises past the composer's rows (its stack) stands over the foot, px. */
+  readonly parkedHeight: number;
   readonly pin: {
     readonly atBottom: boolean;
     readonly list: VirtualizerHandle | undefined;
@@ -492,6 +498,54 @@ export class SendSlides {
   }
 
   /**
+   * THE ROWS RIDE THE STACK. The composer's stack changing the room it
+   * stands in over the foot (a card rising out of the pill, the next one
+   * taking the front at its own height, one brought forward) moves the
+   * tail at a reader's end by as much: read where each row is drawn before
+   * the room changes, they travel to where they stand after it on the
+   * stack's own move (`slideFoot`), and never jump ahead of the card. Only
+   * while the stack moves on its own clock, so find's places, or a
+   * keyboard's fall the stack rides, move the rows as they did. A card put away is noted at its own act
+   * (`#uncover`).
+   */
+  #noteRoom(): void {
+    if (this.footWas || this.#held || this.#noted) {
+      return;
+    }
+    const move = this.#host.footMove?.();
+    if (!(
+      move?.own &&
+      move.ms > 0 &&
+      (move.clock.pending || move.clock.playState === "running")
+    )) {
+      return;
+    }
+    if (
+      !untrack(
+        () =>
+          this.#host.landed &&
+          this.#host.arrivals.watched &&
+          motionOk.current &&
+          this.#host.pin.pinned()
+      )
+    ) {
+      return;
+    }
+    const end = this.#clear();
+    if (end === null) {
+      return;
+    }
+    const feet = new Map<HTMLElement, number>();
+    for (const node of [...this.#rowNodes(), ...this.#under()]) {
+      const foot = node.getBoundingClientRect().bottom;
+      if (foot <= end + 1) {
+        feet.set(node, foot);
+      }
+    }
+    this.footWas = { at: performance.now(), end, feet };
+  }
+
+  /**
    * The card goes and the rows set out: each is read where it is drawn, and
    * the update that takes the card and its room puts the view at the tail
    * before the frame is painted (`slideFoot`, from the pin). A row drawn
@@ -531,10 +585,12 @@ export class SendSlides {
   }
 
   /**
-   * THE ROWS COME DOWN INTO THE ROOM A CARD LEAVES. The pin has put the tail
-   * at the foot the card stood on: each row starts where it was drawn and
-   * travels to where it stands now, the card going down ahead of the last of
-   * them on the same clock (recap-motion.ts). A row drawn nowhere before (one
+   * THE ROWS GO WITH THE ROOM A CARD LEAVES OR TAKES. The pin has put the
+   * tail at the foot the stack now stands on: each row starts where it was
+   * drawn and travels to where it stands now, the card going down into the
+   * pill (or rising out of it) with the last of them on the composer's
+   * stack's own clock (`footMove`): its length, its curve and its start, so
+   * the rows' foot and the stack's top go as one edge. A row drawn nowhere before (one
    * that arrived behind the card) comes out from under the row above it as
    * that one moves, cut at that row's foot, travelling with the row under
    * it, or with the list's end. One flight per row, on the
@@ -558,10 +614,7 @@ export class SendSlides {
       return;
     }
     this.footWas = null;
-    const timing = {
-      duration: dur("--duration-slow"),
-      easing: ease("--ease-in-out"),
-    };
+    const { timing, clock } = this.#footTiming();
     const view = scroller.getBoundingClientRect();
     const origin = listing.getBoundingClientRect().top;
     const first = this.#host.rowDraw.renderedRows[0]?.key;
@@ -598,9 +651,32 @@ export class SendSlides {
         node,
         by,
         known === undefined ? Math.max(0, above - by) : 0,
-        timing
+        timing,
+        clock
       );
     }
+  }
+
+  /** The rows' slide down into a card's room: on the composer's stack's move while it runs, else a fold's length. */
+  #footTiming(): { clock: Animation | null; timing: KeyframeAnimationOptions } {
+    const move = this.#host.footMove?.();
+    if (
+      move &&
+      move.ms > 0 &&
+      (move.clock.pending || move.clock.playState === "running")
+    ) {
+      return {
+        clock: move.clock,
+        timing: { duration: move.ms, easing: move.easing },
+      };
+    }
+    return {
+      clock: null,
+      timing: {
+        duration: dur("--duration-slow"),
+        easing: ease("--ease-in-out"),
+      },
+    };
   }
 
   /**
@@ -636,19 +712,29 @@ export class SendSlides {
    */
   sliding = 0;
 
-  /** A slide on `node`, counted for as long as it runs. */
+  /** A slide on `node`, counted for as long as it runs; on `clock`, started where it started, so the two stand at one point of one curve. */
   startSlide(
     node: HTMLElement,
     keyframes: Keyframe[],
-    options: KeyframeAnimationOptions
+    options: KeyframeAnimationOptions,
+    clock: Animation | null = null
   ): void {
     this.sliding += 1;
     const settled = () => {
       this.sliding -= 1;
     };
-    node
-      .animate(keyframes, { id: SLIDE, ...options })
-      .finished.then(settled, settled);
+    const run = node.animate(keyframes, { id: SLIDE, ...options });
+    if (clock) {
+      clock.ready.then(
+        () => {
+          if (run.playState !== "finished" && clock.startTime !== null) {
+            run.startTime = clock.startTime;
+          }
+        },
+        () => undefined
+      );
+    }
+    run.finished.then(settled, settled);
   }
 
   /**
@@ -688,12 +774,13 @@ export class SendSlides {
     this.#travel(node, delta, gained, timing);
   }
 
-  /** `node` sets out from `delta` px off its place, `gained` px of its top cut and opening as it travels. */
+  /** `node` sets out from `delta` px off its place, `gained` px of its top cut and opening as it travels; on `clock`, from its start. */
   #travel(
     node: HTMLElement,
     delta: number,
     gained: number,
-    timing: KeyframeAnimationOptions
+    timing: KeyframeAnimationOptions,
+    clock: Animation | null = null
   ): void {
     for (const running of node.getAnimations()) {
       if (running.id === SLIDE) {
@@ -706,7 +793,8 @@ export class SendSlides {
     this.startSlide(
       node,
       [{ translate: `0 ${delta}px` }, { translate: "0 0" }],
-      timing
+      timing,
+      clock
     );
     if (gained <= 0) {
       return;
@@ -718,7 +806,8 @@ export class SendSlides {
         { clipPath: `inset(${gained}px ${open} ${open})` },
         { clipPath: `inset(0px ${open} ${open})` },
       ],
-      timing
+      timing,
+      clock
     );
   }
 
@@ -778,6 +867,32 @@ export class SendSlides {
   constructor(host: SendSlidesHost) {
     this.#host = host;
     this.foldMove = false;
+
+    // The stack's room changing, before the update that draws it: where
+    // the rows stand is read on the layout as it was.
+    let room = untrack(() => host.parkedHeight);
+    let shrank = false;
+    $effect.pre(() => {
+      const now = host.parkedHeight;
+      if (now !== room) {
+        shrank = now < room;
+        room = now;
+        untrack(() => this.#noteRoom());
+      }
+    });
+    // A room that shrank at the tail took the view down with it as the
+    // update laid it out (the scroll clamped to the shorter list): the rows
+    // set out in that same frame, or they stood a frame at their new place
+    // over the card still folding, and came back up to ride it from there.
+    $effect(() => {
+      track(host.parkedHeight);
+      untrack(() => {
+        if (shrank) {
+          shrank = false;
+          this.slideFoot();
+        }
+      });
+    });
 
     // After the update that brought the rows the card uncovers, before it
     // is painted.

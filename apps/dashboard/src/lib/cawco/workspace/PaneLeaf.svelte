@@ -158,9 +158,7 @@
       ask: binding.ask,
       id,
       prompts: binding.prompts,
-      recap: binding.recap,
-      recapStands: binding.recapStands,
-      recapOver: binding.recapOver,
+      awayNote: binding.awayNote,
       trayStands: binding.trayStands,
     };
   }
@@ -340,7 +338,7 @@
     get switchDir() {
       return switchDir;
     },
-    recapSwipe: swipe.cards,
+    stackSwipe: swipe.stack,
   });
 
   /**

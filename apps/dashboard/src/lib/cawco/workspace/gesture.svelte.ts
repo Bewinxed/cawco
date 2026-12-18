@@ -120,8 +120,8 @@ export function createSwipe(
   // for values no template reads. Only a change of target or of side of the
   // commit point reaches the header.
   let root: HTMLElement | null = null;
-  /** The cards over the panes (`cards`, below); null with none. */
-  let cards: HTMLElement | null = null;
+  /** The composer's stack over the panes (`stack`, below); null with none. */
+  let stack: HTMLElement | null = null;
   /** The group takes the swipe now. */
   let live = false;
   let offset = 0;
@@ -183,20 +183,20 @@ export function createSwipe(
     };
   };
 
-  /** A pane and the card standing over it, if one does and the pane is painted: they move as one. */
-  const withCard = (pane: Pane): Pane[] => {
+  /** A pane and its conversation's pile on the composer's stack, if it holds a card and the pane is painted: they move as one. */
+  const withPile = (pane: Pane): Pane[] => {
     const id = pane.el.dataset.pane;
-    const card =
-      cards && id && !veiled.includes(id)
-        ? cards.querySelector<HTMLElement>(
-            `[data-card-of="${CSS.escape(id)}"]:not(:empty)`
+    const pile =
+      stack && id && !veiled.includes(id)
+        ? stack.querySelector<HTMLElement>(
+            `[data-stack-of="${CSS.escape(id)}"]:not(:empty)`
           )
         : null;
-    return card ? [pane, { el: card, delta: pane.delta }] : [pane];
+    return pile ? [pane, { el: pile, delta: pane.delta }] : [pane];
   };
 
   const gather = (): Pane[] =>
-    gatherParked(root, '[data-slot="pane"][data-pane]').flatMap(withCard);
+    gatherParked(root, '[data-slot="pane"][data-pane]').flatMap(withPile);
 
   /** A pane's parking place, in px: the stylesheet's `±100%`, evaluated. */
   const rest = (delta: number) => delta * width;
@@ -204,9 +204,9 @@ export function createSwipe(
   const paint = (x: number) => {
     for (const { el, delta } of panes) {
       el.style.transform = `translate3d(${rest(delta) + x}px, 0, 0)`;
-      // The card of a conversation not being written to is put away
-      // (Composer `cards`): seen for as long as its pane is moving in or out.
-      if (el.dataset.cardOf !== undefined) {
+      // The pile of a conversation not being written to is put away
+      // (ComposerStack): seen for as long as its pane is moving in or out.
+      if (el.dataset.stackOf !== undefined) {
         el.style.visibility = "visible";
       }
     }
@@ -479,7 +479,7 @@ export function createSwipe(
     );
     panes = gather().filter((pane) => pane.delta !== -dir);
     if (out) {
-      panes.push(...withCard({ el: out, delta: -dir }));
+      panes.push(...withPile({ el: out, delta: -dir }));
     }
     offset = (now?.x ?? 0) + dir * width;
     // The strip's choice rides the settle, as after a swipe, whether the tab
@@ -493,7 +493,7 @@ export function createSwipe(
   }
 
   /**
-   * A finger's listeners on `node`, the stack or the cards over it. `touchmove`
+   * A finger's listeners on `node`, the panes or the composer's stack over them. `touchmove`
    * must be non-passive so the gesture can claim the touch once it owns it.
    */
   function listen(node: HTMLElement): () => void {
@@ -779,17 +779,17 @@ export function createSwipe(
       };
     },
     /**
-     * The box of cards standing over the panes in the composer's root, each
-     * named for its conversation (`data-card-of`): the away note
-     * (Composer `recapSwipe`). A finger starts the swipe on one as it does
-     * on the pane under it, and each card travels with its own pane.
+     * The composer's stack over the panes, in the composer's root, a pile
+     * for each conversation (`data-stack-of`, ComposerStack). A finger
+     * starts the swipe on a card as it does on the pane under it, and each
+     * pile travels with its own pane while the pill stays.
      */
-    cards(node: HTMLElement) {
-      cards = node;
+    stack(node: HTMLElement) {
+      stack = node;
       const unlisten = listen(node);
       return () => {
         unlisten();
-        cards = null;
+        stack = null;
       };
     },
   };

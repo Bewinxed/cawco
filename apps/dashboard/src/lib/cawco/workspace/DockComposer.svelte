@@ -9,7 +9,7 @@
    *
    * A root of its own holds none of the pane's context, so it stands in the
    * lending conversation itself, as the pane does (SessionPane): a chip in a
-   * question card grown out of it, or in the away note over it, opens its
+   * card grown out of it (a question, the away note) opens its
    * artifact on that conversation's panel (session-here.ts) and stands its
    * task beside it (tasks/beside-here.ts). Without it a chip in the card
    * opened its artifact in the panel of the session that made it, which no
@@ -32,7 +32,7 @@
     trayRows,
     showing,
     switchDir,
-    recapSwipe,
+    stackSwipe,
   }: {
     /** The binding of the conversation it writes to, kept as last lent while it goes. */
     lent: ComposerBinding;
@@ -45,8 +45,8 @@
     showing: string;
     /** Which way the last switch went along the strip. */
     switchDir: number;
-    /** The group's swipe, on the away notes standing over its panes (gesture.svelte.ts `cards`). */
-    recapSwipe: Attachment<HTMLElement>;
+    /** The group's swipe, on the composer's stack, whose piles travel with their panes (gesture.svelte.ts `stack`). */
+    stackSwipe: Attachment<HTMLElement>;
   } = $props();
 
   provideSessionHere(() => lent.session);
@@ -60,7 +60,7 @@
       {...composerOf(lent)}
       {held}
       {landing}
-      {recapSwipe}
+      {stackSwipe}
       {showing}
       {switchDir}
       {trayRows}
