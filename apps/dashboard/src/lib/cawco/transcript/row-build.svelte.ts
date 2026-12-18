@@ -309,6 +309,13 @@ export class RowBuild {
     if (this.held) {
       return this.STILL_BUILD();
     }
+    // Nobody sees it: nothing it holds is drawn again until it is shown,
+    // whatever else moved meanwhile (the session, a step of a fold, a second
+    // step, a page in front). The rise that shows it folds in all of it,
+    // behind that switch's paint (`hold`).
+    if (!(this.#host.visible || this.#host.isFocused) && this.primed) {
+      return this.STILL_BUILD();
+    }
     // A pane born off screen would otherwise hold an empty transcript until it
     // was first looked at, so the first build never consults the tier.
     if (!this.#host.isFocused && this.primed) {
