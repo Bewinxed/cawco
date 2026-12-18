@@ -23,6 +23,31 @@ export const usageMeterWords = {
   /** The same, said of one account by itself. */
   takesFor: (time: string) => `New sessions for ${time}`,
   takesIn: (time: string) => `New sessions in ${time}`,
+  /** When no account takes a new session any more, at today's pace. */
+  runsOut: (time: string, short: boolean) =>
+    short ? `Runs out in ${time}` : `Runs out in about ${time}`,
+  /** Nothing in the next five hours runs out. */
+  lasts5h: "Lasts 5h or more",
+  /** Every account is at its limit: when the first is back. */
+  firstBack: (time: string) => `First back in ${time}`,
+  /** The account it comes back on, under the time it runs out. */
+  backOn: (name: string, time: string) => `${name} is back in ${time}`,
+  /** Why no new session starts on an account: its limit, or the reserve it keeps of it. */
+  reached: (limit: string, reserve: boolean) =>
+    `${limit === "week" ? "Weekly" : limit} ${reserve ? "reserve" : "limit"} reached`,
+  /** Over the opened list's two columns. */
+  leftColumn: "Left",
+  resetsColumn: "Resets in",
+  /** A limit of an account, in its tip. */
+  fiveHours: "5 hours",
+  week: "Week",
+  month: "Month",
+  limit: (name: string, left: string, resets: string | null) =>
+    resets === null
+      ? `${name}: ${left} left`
+      : `${name}: ${left} left, resets in ${resets}`,
+  /** Over what every account has left together. */
+  together: "All accounts",
   /** The two ends of the next five hours. */
   now: "Now",
   horizon: "In 5 hours",

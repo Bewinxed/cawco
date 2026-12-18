@@ -16,16 +16,89 @@
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
+  import { HARNESS_INK } from "../mark";
   import { railHeld } from "../rail-build.svelte";
   import { accountsStore } from "../stores/accounts.svelte";
   import { startForecast, usage } from "./forecast.svelte";
   import { limits } from "./limits.svelte";
+  import RunwayLimits from "./RunwayLimits.svelte";
   import RunwayList from "./RunwayList.svelte";
   import RunwayRow from "./RunwayRow.svelte";
-  import { HORIZON_MS, stopFigure } from "./rings";
-  import { laneOf, plansLeft, type RunwayAccount, turnFact } from "./runway";
+  import { fmt, HORIZON_MS, stopFigure } from "./rings";
+  import {
+    type Charge,
+    chargeOf,
+    laneOf,
+    type MeterLook,
+    planCharge,
+    plansLeft,
+    type RunwayAccount,
+    turnFact,
+  } from "./runway";
+
+  let {
+    look = null,
+  }: {
+    /** What is left on each account, as bars or one tank; none, the next five hours, a lane per account. */
+    look?: MeterLook | null;
+  } = $props();
+
+  /** Whole hours with no minutes over: "2h 00m" is "2h". */
+  const WHOLE_HOURS = / 00m$/u;
 
   onMount(startForecast);
+
+  /** What is left on each account and plan, in the person's own order, which no hand-over shuffles; none where no `look` asks for it. */
+  function chargesOf(
+    accounts: RunwayAccount[],
+    from: number,
+    now: number
+  ): Charge[] | null {
+    if (!(look && accounts.length + limits.plans.length > 0)) {
+      return null;
+    }
+    const place = new Map(
+      accountsStore.accounts?.accounts.map((one) => [one.id, one.order])
+    );
+    return accounts
+      .toSorted(
+        (a, b) => (place.get(a.ring.id) ?? 0) - (place.get(b.ring.id) ?? 0)
+      )
+      .map((one) => chargeOf(one, from, now))
+      .concat(
+        limits.plans.map((plan) =>
+          planCharge(
+            plan,
+            plan.ring.id === usage.openCode?.id
+              ? HARNESS_INK.opencode
+              : HARNESS_INK.antigravity,
+            now
+          )
+        )
+      );
+  }
+
+  /** What the bars' tips close on: when new sessions stop, or come back. */
+  function chargePhrase(
+    all: Charge[],
+    stop: ReturnType<typeof stopFigure> | null,
+    lastsMs: number | null
+  ): string {
+    const [only, second] = all;
+    const time = stop?.figure.replace(WHOLE_HOURS, "") ?? "";
+    if (stop?.back) {
+      return second
+        ? usageMeterWords.firstBack(time)
+        : usageMeterWords.back(time);
+    }
+    if (lastsMs !== null) {
+      return usageMeterWords.runsOut(time, all.length > 7);
+    }
+    if (!second) {
+      return usageMeterWords.left(`${Math.round(only?.left ?? 0)}%`);
+    }
+    return usageMeterWords.lasts5h;
+  }
 
   /**
    * All the row says, read off the forecast and the time, held while the
@@ -50,9 +123,23 @@
       tip: { title: one.name, label: turnFact(one, spans, now, true).text },
     }));
     const stop = claude ? stopFigure(claude, now) : null;
+    const lastsMs =
+      claude?.stopAt && claude.stopAt - now < HORIZON_MS
+        ? claude.stopAt - now
+        : null;
+    const charges = chargesOf(accounts, spans[0]?.from ?? now, now);
+    const back =
+      claude?.back && claude.backAt !== null
+        ? usageMeterWords.backOn(
+            limits.nameOf(claude.back),
+            fmt(claude.backAt - now).replace(WHOLE_HOURS, "")
+          )
+        : null;
     const [only] = limits.plans;
     let phrase: string;
-    if (stop) {
+    if (charges) {
+      phrase = chargePhrase(charges, stop, lastsMs);
+    } else if (stop) {
       phrase = stop.back
         ? usageMeterWords.back(stop.figure)
         : usageMeterWords.left(stop.figure);
@@ -65,13 +152,19 @@
           )
         : limits.empty;
     }
-    const lastsMs =
-      claude?.stopAt && claude.stopAt - now < HORIZON_MS
-        ? claude.stopAt - now
-        : null;
-    return { accounts, lanes, lastsMs, now, phrase, spans, stop };
+    return {
+      accounts,
+      back,
+      charges,
+      lanes,
+      lastsMs,
+      now,
+      phrase,
+      spans,
+      stop,
+    };
   });
-  const { accounts, lanes, lastsMs, now, phrase, spans, stop } =
+  const { accounts, back, charges, lanes, lastsMs, now, phrase, spans, stop } =
     $derived(held());
 
   let open = $state(false);
@@ -101,8 +194,10 @@
 
 {#snippet row()}
   <RunwayRow
+    {charges}
     {lanes}
     {lastsMs}
+    look={look ?? undefined}
     out={stop?.back ?? false}
     {phrase}
     quiet={open}
@@ -132,7 +227,11 @@
       <div
         class="kit-edge-fade-block -mx-inset min-h-0 overflow-y-auto overscroll-contain px-inset fold-room-groups"
       >
-        <RunwayList {accounts} {now} {spans} />
+        {#if charges}
+          <RunwayLimits {back} {charges} {now} {phrase} />
+        {:else}
+          <RunwayList {accounts} {now} {spans} />
+        {/if}
       </div>
       <Button
         class={sheet ? "w-full" : "self-start"}

@@ -2676,4 +2676,93 @@
   .dm-bar-dim {
     opacity: 0.45;
   }
+  .dm-lane {
+    position: relative;
+    display: block;
+    container-type: inline-size;
+    block-size: calc(var(--dm-rows) * var(--dm-pitch) - var(--dm-gap));
+  }
+  .dm-lane-ink {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    --dm-across: round(down, calc(100cqi + var(--dm-gap)), var(--dm-pitch));
+    inline-size: calc(var(--dm-across) - var(--dm-gap));
+    background-color: color-mix(
+      in oklab,
+      currentColor var(--dot-off),
+      transparent
+    );
+    background-image: var(--dm-ink);
+    --dm-full: #000;
+    --dm-dim: rgb(0 0 0 / 0.45);
+    mask-image:
+      repeating-linear-gradient(
+        to right,
+        #000 0 calc(var(--dm-pitch) - var(--dm-gap)),
+        #0000 0 var(--dm-pitch)
+      ),
+      repeating-linear-gradient(
+        #000 0 calc(var(--dm-pitch) - var(--dm-gap)),
+        #0000 0 var(--dm-pitch)
+      ),
+      var(--dm-levels);
+    mask-composite: intersect;
+  }
+  /* The column pointed at (`--dm-column`), where the lane's tip stands, and
+   the one area that answers a pointer: the whole lane, as tall as the row
+   it is centred in (theme.css `--spacing-runway-row`). */
+  .dm-lane-column {
+    position: absolute;
+    inset-block: 0;
+    left: calc(var(--dm-column) * var(--dm-pitch));
+    inline-size: calc(var(--dm-pitch) - var(--dm-gap));
+  }
+  .dm-lane-column > .dm-lane-reach {
+    position: absolute;
+    inset-block: min(0px, calc(50% - var(--spacing-runway-row) / 2));
+    left: calc(-1 * var(--dm-column) * var(--dm-pitch));
+    inline-size: 100cqi;
+  }
+  .dm-lane,
+  .dm-meter-bar,
+  .dm-meter-cell {
+    --dm-pitch: max(var(--dpx), round(4px, var(--dpx)));
+    --dm-gap: max(var(--dpx), round(1px, var(--dpx)));
+  }
+  [data-many] :is(.dm-meter-bar, .dm-meter-cell) {
+    --dm-pitch: max(var(--dpx), round(3px, var(--dpx)));
+    --dm-gap: max(var(--dpx), round(1px, var(--dpx)));
+  }
+  .dm-meter-bar {
+    inline-size: calc(2 * var(--dm-pitch) - var(--dm-gap));
+    block-size: calc(7 * var(--dm-pitch) - var(--dm-gap));
+    background-color: color-mix(
+      in oklab,
+      currentColor var(--dot-off),
+      transparent
+    );
+    background-image: linear-gradient(
+      transparent calc((7 - var(--dm-lit, 0)) * var(--dm-pitch)),
+      var(--c) 0
+    );
+    mask-image:
+      repeating-linear-gradient(
+        to right,
+        #000 0 calc(var(--dm-pitch) - var(--dm-gap)),
+        #0000 0 var(--dm-pitch)
+      ),
+      repeating-linear-gradient(
+        #000 0 calc(var(--dm-pitch) - var(--dm-gap)),
+        #0000 0 var(--dm-pitch)
+      );
+    mask-composite: intersect;
+  }
+  .dm-meter-bar[data-held] {
+    opacity: 0.45;
+  }
+  /* A bar's cell: its bar, and a column's room after it. */
+  .dm-meter-cell {
+    inline-size: calc(3 * var(--dm-pitch));
+  }
 }

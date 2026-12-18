@@ -3,7 +3,7 @@
  * (`/api/accounts`, its forecast, its limit readings), for the sidebar
  * usage meter's states file: five at different use, one at its week's limit
  * and one about to start again; the same five nearly out, and all spent; one
- * account; an account signed out; a fleet with only other plans; and one with nothing signed in. Each
+ * account, and one that lasts; an account signed out; six with plenty of room, six about to run out, six that just did, and ten with room; six with plenty of room, six about to run out, and six that just did; a fleet with only other plans; and one with nothing signed in. Each
  * fleet's spans are what the hub's own walk (packages/hub/src/forecast.ts
  * `carrySequence`, `carryStops`) answers for its readings.
  */
@@ -60,9 +60,273 @@ const traded = (
 
 /** Which fleet a story stands on. */
 export type FleetKind =
-  "busy" | "level" | "low" | "none" | "one" | "plans" | "signed-out" | "spent";
+  | "alone"
+  | "busy"
+  | "level"
+  | "crunch"
+  | "low"
+  | "none"
+  | "one"
+  | "out"
+  | "plans"
+  | "plenty"
+  | "signed-out"
+  | "spent"
+  | "ten";
 
 const FLEETS: Record<FleetKind, Fleet> = {
+  plenty: {
+    claude: [
+      {
+        name: "Personal",
+        hue: "orange",
+        five: [38, at(4, 30), 14],
+        week: [34, 3 * DAY_MS, 1],
+      },
+      {
+        name: "Work",
+        hue: "blue",
+        five: [12, at(4, 5), 6],
+        week: [41, 4 * DAY_MS, 1],
+      },
+      {
+        name: "Research",
+        hue: "green",
+        five: [55, at(1, 50)],
+        week: [62, 2 * DAY_MS],
+      },
+      {
+        name: "Studio",
+        hue: "violet",
+        five: [30, at(2, 35)],
+        week: [48, 5 * DAY_MS],
+      },
+      {
+        name: "Client",
+        hue: "cyan",
+        five: [90, at(0, 55)],
+        week: [70, DAY_MS + at(8)],
+      },
+      {
+        name: "Nightly",
+        hue: "rose",
+        five: [8, at(4, 40)],
+        week: [100, DAY_MS + at(2)],
+      },
+    ],
+    go: [36, at(1, 25)],
+    spans: [
+      ["Personal", at(2, 6)],
+      ["Work", at(4, 30)],
+      ["Personal", at(5)],
+    ],
+    stops: [
+      ["Personal", at(2, 6), "session"],
+      ["Work", at(3, 24), "session"],
+      ["Research", at(1, 15), "session"],
+      ["Studio", at(2, 30), "session"],
+      ["Client", 0, "session"],
+      ["Nightly", 0, "weekly_all"],
+    ],
+  },
+  crunch: {
+    claude: [
+      {
+        name: "Personal",
+        hue: "orange",
+        five: [72, at(3, 40), 6],
+        week: [52, 3 * DAY_MS, 0.5],
+      },
+      {
+        name: "Work",
+        hue: "blue",
+        five: [74, at(4, 10), 3],
+        week: [64, 4 * DAY_MS, 0.5],
+      },
+      {
+        name: "Research",
+        hue: "green",
+        five: [76, at(4, 25)],
+        week: [49, 2 * DAY_MS],
+      },
+      {
+        name: "Studio",
+        hue: "violet",
+        five: [93, at(4, 40)],
+        week: [44, 5 * DAY_MS],
+      },
+      {
+        name: "Client",
+        hue: "cyan",
+        five: [20, at(2, 5)],
+        week: [100, DAY_MS + at(6)],
+      },
+      {
+        name: "Nightly",
+        hue: "rose",
+        five: [88, at(4, 50)],
+        week: [92, DAY_MS + at(6)],
+      },
+    ],
+    go: [82, at(1, 25)],
+    spans: [
+      ["Personal", at(0, 53)],
+      ["Research", at(1, 20)],
+      ["Work", at(2)],
+      [null, at(3, 40)],
+      ["Personal", at(5)],
+    ],
+    stops: [
+      ["Personal", at(0, 53), "session"],
+      ["Work", at(0, 40), "session"],
+      ["Research", at(0, 27), "session"],
+      ["Studio", 0, "session"],
+      ["Client", 0, "weekly_all"],
+      ["Nightly", 0, "weekly_all"],
+    ],
+  },
+  out: {
+    claude: [
+      {
+        name: "Personal",
+        hue: "orange",
+        five: [100, at(1, 10), 14],
+        week: [58, 3 * DAY_MS, 1],
+      },
+      {
+        name: "Work",
+        hue: "blue",
+        five: [100, at(2)],
+        week: [66, 4 * DAY_MS],
+      },
+      {
+        name: "Research",
+        hue: "green",
+        five: [100, at(2, 50)],
+        week: [74, 2 * DAY_MS],
+      },
+      {
+        name: "Studio",
+        hue: "violet",
+        five: [100, at(3, 30)],
+        week: [61, 5 * DAY_MS],
+      },
+      {
+        name: "Client",
+        hue: "cyan",
+        five: [20, at(2, 5)],
+        week: [100, DAY_MS + at(6)],
+      },
+      {
+        name: "Nightly",
+        hue: "rose",
+        five: [100, at(4, 20)],
+        week: [80, DAY_MS + at(6)],
+      },
+    ],
+    go: [100, at(2, 40)],
+    spans: [
+      [null, at(1, 10)],
+      ["Personal", at(4, 20)],
+      ["Research", at(5)],
+    ],
+    stops: [
+      ["Personal", 0, "session"],
+      ["Work", 0, "session"],
+      ["Research", 0, "session"],
+      ["Studio", 0, "session"],
+      ["Client", 0, "weekly_all"],
+      ["Nightly", 0, "session"],
+    ],
+  },
+  ten: {
+    claude: [
+      {
+        name: "Personal",
+        hue: "orange",
+        five: [18, at(4, 30), 10],
+        week: [12, 3 * DAY_MS, 1],
+      },
+      {
+        name: "Work",
+        hue: "blue",
+        five: [20, at(3, 10), 5],
+        week: [36, 4 * DAY_MS, 1],
+      },
+      {
+        name: "Research",
+        hue: "green",
+        five: [41, at(1, 50)],
+        week: [30, 2 * DAY_MS],
+      },
+      {
+        name: "Studio",
+        hue: "violet",
+        five: [8, at(2, 35)],
+        week: [53, 5 * DAY_MS],
+      },
+      {
+        name: "Client",
+        hue: "cyan",
+        five: [62, at(3, 55)],
+        week: [40, DAY_MS + at(8)],
+      },
+      {
+        name: "Nightly",
+        hue: "rose",
+        five: [29, at(4, 40)],
+        week: [22, 2 * DAY_MS],
+      },
+      {
+        name: "Evals",
+        hue: "amber",
+        five: [88, at(1, 15)],
+        week: [45, 6 * DAY_MS],
+      },
+      {
+        name: "Agency",
+        hue: "blue",
+        five: [100, at(0, 50)],
+        week: [61, 3 * DAY_MS],
+      },
+      {
+        name: "Sandbox",
+        hue: "green",
+        five: [4, at(4, 55)],
+        week: [10, 6 * DAY_MS],
+      },
+      {
+        name: "Team",
+        hue: "violet",
+        five: [33, at(2, 20)],
+        week: [45, 4 * DAY_MS],
+      },
+    ],
+    spans: [
+      ["Personal", at(4, 8)],
+      ["Work", at(4, 30)],
+      ["Personal", at(5)],
+    ],
+    stops: [
+      ["Personal", at(4, 8), "session"],
+      ["Client", at(1, 12), "session"],
+      ["Nightly", at(3, 24), "session"],
+      ["Evals", 0, "session"],
+      ["Agency", 0, "session"],
+    ],
+  },
+  alone: {
+    claude: [
+      {
+        name: "Personal",
+        hue: "orange",
+        five: [42, at(2, 10), 8],
+        week: [38, 3 * DAY_MS, 1],
+      },
+    ],
+    spans: [["Personal", at(5)]],
+    stops: [],
+  },
   busy: {
     claude: [
       {
@@ -413,4 +677,23 @@ export function runwayFleet(
         })),
     },
   };
+}
+
+/** The stores the meter reads. */
+export interface FleetStores {
+  accounts: typeof import("../stores/accounts.svelte");
+  forecast: typeof import("./forecast.svelte");
+  limits: typeof import("../stores/usage.svelte");
+}
+
+/** Stands the meter on a fleet, as the hub's reads would bring it. */
+export function standFleet(
+  kind: FleetKind,
+  { accounts, forecast, limits }: FleetStores
+): void {
+  const now = Date.now();
+  const fleet = runwayFleet(kind, now);
+  accounts.accountsState.accounts = fleet.view;
+  limits.adoptUsageLimits(fleet.limits);
+  forecast.holdForecast(fleet.forecast, now);
 }

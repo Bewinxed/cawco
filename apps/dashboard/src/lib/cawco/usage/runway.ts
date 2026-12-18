@@ -8,7 +8,14 @@ import type { CarrySpan } from "@cawco/core/accounts";
 import { MINUTE_MS } from "@cawco/core/time";
 import { usageMeterWords } from "@cawco/core/words/usage-meter";
 import { usageStripWords } from "@cawco/core/words/usage-strip";
+import { HARNESS_INK } from "../mark";
 import { fmt, HORIZON_MS, type RingAccount } from "./rings";
+
+/**
+ * How the meter's row draws what is left: a bar an account, or one tank
+ * of them all.
+ */
+export type MeterLook = "bars" | "tank";
 
 /** An account on the runway. */
 export interface RunwayAccount {
@@ -105,6 +112,122 @@ export function laneOf(
   }
   return stretches;
 }
+
+/** One of an account's limits: what is left of it, percent, and how long until it starts again. */
+interface ChargeLimit {
+  left: number;
+  name: string;
+  resets: string | null;
+}
+
+/** An account as what it has left (the meter's bars and tank, and their list). */
+export interface Charge {
+  /** Why no new session starts on it, naming the limit; null while one can. */
+  blocked: string | null;
+  color: string;
+  id: string;
+  /** Percent left on whichever of its limits is nearer. */
+  left: number;
+  limits: ChargeLimit[];
+  name: string;
+}
+
+/**
+ * Why no new session starts on an account now: signed out, or the limit the
+ * hub's walk stops it at (`takesUntil`), reached or down to the reserve it
+ * keeps of it. An account past its 5-hour reserve is one, though its state
+ * reads as fine (`RingState` knows the week's reserve alone).
+ */
+function blockedBy(
+  { ring, signedIn }: RunwayAccount,
+  at: number
+): string | null {
+  if (!signedIn) {
+    return usageMeterWords.signedOut;
+  }
+  const { takesUntil } = ring;
+  if (takesUntil && takesUntil.at <= at) {
+    const window = takesUntil.limit === "5-hour" ? ring.w5 : ring.week;
+    return usageMeterWords.reached(
+      takesUntil.limit,
+      ring.state !== "limit" && (window?.left ?? 0) > 0
+    );
+  }
+  return ring.state === "limit"
+    ? usageMeterWords.reached(ring.limitOn === "5h" ? "5-hour" : "week", false)
+    : null;
+}
+
+/** What an account has left, at `now`; `from`, the forecast's own moment. */
+export function chargeOf(
+  one: RunwayAccount,
+  from: number,
+  now: number
+): Charge {
+  const { name, ring, signedIn } = one;
+  return {
+    blocked: blockedBy(one, from),
+    color: HARNESS_INK.claude,
+    id: ring.id,
+    left: !signedIn || ring.state === "limit" ? 0 : (ring.binds?.left ?? 100),
+    limits: limitsOf(ring, now),
+    name,
+  };
+}
+
+/** A plan beside Claude's accounts (opencode Go's, an Antigravity group's) as what it has left, in its harness's ink. */
+export function planCharge(
+  { name, ring }: { name: string; ring: RingAccount },
+  ink: string,
+  now: number
+): Charge {
+  const out = ring.state === "limit";
+  return {
+    blocked: out
+      ? usageMeterWords.reached(
+          ring.limitOn === "5h" ? "5-hour" : "week",
+          false
+        )
+      : null,
+    color: ink,
+    id: ring.id,
+    left: out ? 0 : (ring.binds?.left ?? 100),
+    limits: limitsOf(ring, now),
+    name,
+  };
+}
+
+/** A ring's limits, each what is left and when it starts again. */
+function limitsOf(ring: RingAccount, now: number): ChargeLimit[] {
+  return [
+    { name: usageMeterWords.fiveHours, of: ring.w5 },
+    { name: usageMeterWords.week, of: ring.week },
+    { name: usageMeterWords.month, of: ring.month },
+  ].flatMap(({ name, of }) =>
+    of
+      ? [
+          {
+            left: of.left,
+            name,
+            resets: of.resetsAt === null ? null : timeTo(of.resetsAt, now),
+          },
+        ]
+      : []
+  );
+}
+
+/** An account's tip: why it takes no new session, then its limits, a line each, then `more`. */
+export const chargeSaid = (
+  { blocked, limits }: Charge,
+  more: string | null = null
+): string =>
+  [
+    ...(blocked ? [blocked] : []),
+    ...limits.map(({ left, name, resets }) =>
+      usageMeterWords.limit(name, `${Math.round(left)}%`, resets)
+    ),
+    ...(more ? [more] : []),
+  ].join("\n");
 
 /** What an account says at its line's end, and whether it is out. */
 export interface AccountFact {
