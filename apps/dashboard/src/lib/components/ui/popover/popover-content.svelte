@@ -90,13 +90,18 @@
          its corners: a row's fill would otherwise cover the ring where the
          corner curves in. */
       pad: {
-        none: "overflow-clip fold-flat p-0",
+        none: "p-0",
         rows: "overflow-y-auto overflow-x-hidden p-rows fold-flat",
       },
       overflow: {
         scroll: "overflow-y-auto fold-room-0 overscroll-contain",
-        clip: "overflow-hidden fold-flat",
+        clip: "",
       },
+      /* What stands at its foot where it clips (pad `none`, overflow
+         `clip`): its own rows, flat (`fold-flat`), or a lifted piece, which
+         keeps the fold's room under it (a member's setup, its acts in its
+         foot). */
+      foot: { flat: "", lifted: "" },
       gap: {
         none: "gap-0",
         inside: "gap-inside",
@@ -104,6 +109,17 @@
       },
       look: { "new-session": "ns-theme" },
     },
+    compoundVariants: [
+      { pad: "none", foot: "flat", class: "overflow-clip fold-flat" },
+      { pad: "none", foot: "lifted", class: "overflow-clip fold-room-0" },
+      { overflow: "clip", foot: "flat", class: "overflow-hidden fold-flat" },
+      {
+        overflow: "clip",
+        foot: "lifted",
+        class: "overflow-hidden fold-room-0",
+      },
+    ],
+    defaultVariants: { foot: "flat" },
   });
 
   type PopoverContentLooks = VariantProps<typeof popoverContentVariants>;
@@ -152,6 +168,7 @@
     pad,
     gap,
     look,
+    foot,
     forceMount = false,
     trapFocus = false,
     onInteractOutside,
@@ -313,6 +330,7 @@
       pad,
       gap,
       look,
+      foot,
     }),
     /* Under the phone line its layer spans its room (`spans`), and it
          fills its layer, whatever width its site gives. */

@@ -1804,7 +1804,8 @@
 /* A clip where no lift stands at its foot (house/fold-room): its content
    is flat (a menu's or a list box's rows, words, a picture, a bar), or what
    fills it is a scroller that keeps its own room. Its room is its own step
-   alone, with no fold's floor. */
+   alone, with no fold's floor; said of itself alone (tokens.css registers
+   `--fold-reach` uninherited), never of a clip inside it. */
 @utility fold-flat {
   --fold-reach: 0px;
 }

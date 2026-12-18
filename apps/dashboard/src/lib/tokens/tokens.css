@@ -11,6 +11,18 @@
   inherits: false;
 }
 
+/* The room a clip keeps at its foot (design.css `fold-room-*`,
+   edge-fade.css `kit-edge-fade-block`): a lift's on the pane and one step
+   in flow above it (a lifted piece inside a lifted piece there), at every
+   level alike; a deeper shadow is cut at a fold. Its own, never inherited:
+   a clip that says its content is flat (`fold-flat`, 0px) says it of
+   itself, never of a scroller inside it. */
+@property --fold-reach {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 9px;
+}
+
 /* The values a piece that steps draws with (`from-`): its own, never
    inherited (tokens.ts, the ladder's rule). */
 @property --from-level-label {
@@ -320,7 +332,6 @@
     --day-ui-3: oklch(84.6304% 0 102.053);
   }
   :root {
-    --fold-reach: 9px;
     --glow-accent: light-dark(
       oklab(51% 0.142574 0.092589 / 0.35),
       oklab(70% 0.121353 0.088168 / 0.35)
