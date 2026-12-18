@@ -88,12 +88,19 @@
   const ELSEWHERE = /^<a (?=[^>]*\shref="(?!\/))/u;
   /** Each `<br>` the words wrote, a line break (literal-html.ts). */
   const broken = (html: string): string => html.replaceAll(BREAK, "<br>");
-  /** A table scrolls sideways inside the prose's width. */
+  /**
+   * A table scrolls sideways inside the prose's width, its edge fading
+   * while more of it stands past that edge (the house edge fade), so a
+   * column cut at the edge reads as more to scroll to. It reaches a pixel
+   * past the words either side and gives it back as padding, so the ring
+   * of a code chip on the first or last column's edge stands whole inside
+   * the scroller's clip.
+   */
   const components = {
     a: (html: string) =>
       html.replace(ELSEWHERE, '<a target="_blank" rel="noopener noreferrer" '),
     table: (html: string) =>
-      `<div class="max-w-full overflow-x-auto fold-flat">${html}</div>`,
+      `<div class="kit-edge-fade -mx-px overflow-x-auto fold-flat px-px">${html}</div>`,
     p: broken,
     li: broken,
     td: broken,
