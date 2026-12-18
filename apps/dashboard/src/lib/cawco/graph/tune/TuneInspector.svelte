@@ -119,7 +119,7 @@
     <span class="type-meta text-tx-3">{words.setIn}</span>
     <!-- One source of several: the kit's segmented pick, its track in a
          scroller of its own where the paths outrun the row. -->
-    <div class="min-w-0 max-w-full overflow-x-auto">
+    <div class="min-w-0 max-w-full overflow-x-auto fold-flat">
       <ToggleGroup.Root
         aria-label="{label}: {words.setIn}"
         bind:value={

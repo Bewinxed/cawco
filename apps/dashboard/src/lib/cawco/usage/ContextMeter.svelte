@@ -58,7 +58,7 @@
         >
           <span
             aria-hidden="true"
-            class="group/bar relative block h-x-height min-w-0 flex-1 overflow-hidden rounded-pill bg-ui-2"
+            class="group/bar relative block h-x-height min-w-0 flex-1 overflow-hidden fold-flat rounded-pill bg-ui-2"
             data-box
             data-slot="track"
             data-state={reading.state}

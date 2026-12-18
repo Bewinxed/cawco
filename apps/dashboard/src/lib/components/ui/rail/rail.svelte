@@ -319,7 +319,7 @@
     <span
       data-slot="tip"
       aria-hidden="true"
-      class="pointer-events-none absolute top-0 left-0 z-5 flex items-center overflow-hidden rounded-sm tip transition-[opacity] duration-(--duration-fast) ease-out motion-safe:transition-rail-tip group-axis-x/rail:top-full group-axis-x/rail:mt-items group-axis-y/rail:left-full group-axis-y/rail:ml-items"
+      class="pointer-events-none absolute top-0 left-0 z-5 flex items-center overflow-hidden fold-flat rounded-sm tip transition-[opacity] duration-(--duration-fast) ease-out motion-safe:transition-rail-tip group-axis-x/rail:top-full group-axis-x/rail:mt-items group-axis-y/rail:left-full group-axis-y/rail:ml-items"
       style:height={tipBox ? `${tipBox.h}px` : undefined}
       style:opacity={tip >= 0 ? 1 : 0}
       style:transform={translate(tipBox, axis)}

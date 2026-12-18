@@ -161,7 +161,7 @@
         <div
           class={wellVariants({
             flush: true,
-            class: "flex h-1.5 w-full overflow-hidden rounded-pill",
+            class: "flex h-1.5 w-full overflow-hidden fold-flat rounded-pill",
           })}
         >
           {#each usage.categories as category, index (category.name)}

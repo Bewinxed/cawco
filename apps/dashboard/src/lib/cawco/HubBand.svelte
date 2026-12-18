@@ -345,7 +345,7 @@
          it, held up under the bar. -->
     <div
       data-slot="hub-band-row"
-      class="absolute inset-x-0 top-0 overflow-y-clip"
+      class="absolute inset-x-0 top-0 overflow-y-clip fold-flat"
     >
       <!-- The sentence and its button on one row, the row at least the
            button's height whether a state has one or not, and two lines tall

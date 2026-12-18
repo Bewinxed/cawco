@@ -91,7 +91,7 @@
 
 <div
   data-slot="failed-parts"
-  class="relative flex h-(--frame-h) w-(--frame-w) min-w-0 flex-col overflow-hidden text-tx"
+  class="relative flex h-(--frame-h) w-(--frame-w) min-w-0 flex-col overflow-hidden fold-flat text-tx"
   style:--frame-h="{height}px"
   style:--frame-w="{width}px"
 >

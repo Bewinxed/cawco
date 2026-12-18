@@ -220,7 +220,7 @@
         again={againChannel}
         reason={refusedChannel?.reason}
       />
-      <div class="overflow-hidden" {@attach morph()}>
+      <div class="overflow-hidden fold-bleed" {@attach morph()}>
         {#key pendingText}
           {#if pendingText}
             <p

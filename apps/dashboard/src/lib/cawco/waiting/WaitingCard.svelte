@@ -82,7 +82,7 @@
   aria-labelledby={titleId}
   class={floatingSurface({
     class:
-      "absolute start-0 end-0 bottom-full mb-items z-1 flex flex-col max-h-waiting-room p-0 overflow-clip origin-bottom-right rtl:origin-bottom-left pointer-events-auto",
+      "absolute start-0 end-0 bottom-full mb-items z-1 flex flex-col max-h-waiting-room p-0 overflow-clip fold-flat origin-bottom-right rtl:origin-bottom-left pointer-events-auto",
   })}
   data-side="top"
   data-state="open"

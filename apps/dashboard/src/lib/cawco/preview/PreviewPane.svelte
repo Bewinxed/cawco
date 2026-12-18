@@ -1416,7 +1416,7 @@
         <div
           class={[
             floatingSurface({ motion: "pop" }),
-            "absolute z-2 flex min-h-0 flex-col overflow-hidden p-inset mb-safe-bottom",
+            "absolute z-2 flex min-h-0 flex-col overflow-hidden px-inset pt-inset fold-room-inset mb-safe-bottom",
             paneLayout.railSheet
               ? "inset-x-inset bottom-inset max-h-1/2"
               : "end-inset top-face-top bottom-inset w-72 preview-face-top",

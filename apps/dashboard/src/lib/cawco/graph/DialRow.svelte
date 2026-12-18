@@ -234,7 +234,8 @@
             data-box
             class={edgeVariants({
               rise: "flat",
-              class: "checker block size-3 flex-none overflow-clip rounded-xs",
+              class:
+                "checker block size-3 flex-none overflow-clip fold-flat rounded-xs",
             })}
             ><span
               class="block size-full bg-(--was)"

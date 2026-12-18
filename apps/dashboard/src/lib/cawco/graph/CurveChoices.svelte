@@ -132,7 +132,9 @@
         type="single"
         value={held ?? Math.min(spring.most, spring.bounce)}
       >
-        <span class="relative h-1 w-full overflow-clip rounded-pill bg-ui">
+        <span
+          class="relative h-1 w-full overflow-clip fold-flat rounded-pill bg-ui"
+        >
           <Slider.Range class="absolute h-full rounded-pill bg-tx-2" />
         </span>
         <Slider.Thumb

@@ -2381,7 +2381,7 @@
       <div
         aria-hidden="true"
         class={[
-          "grid auto-cols-(--skeleton-col) grid-flow-col gap-items overflow-hidden max-phone:auto-cols-(--skeleton-col-phone)",
+          "grid auto-cols-(--skeleton-col) grid-flow-col gap-items overflow-hidden fold-flat max-phone:auto-cols-(--skeleton-col-phone)",
           ON_BOARD_INSET,
         ]}
         style:--skeleton-col={"minmax(var(--spacing-board-column), var(--spacing-board-column-max))"}

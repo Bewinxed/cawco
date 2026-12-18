@@ -723,7 +723,7 @@
 <Portal
   ><div
     data-slot="preview-sheet-host"
-    class="fixed top-host-top pb-host-foot inset-x-0 z-(--layer-sheet) overflow-clip pointer-events-none"
+    class="fixed top-host-top pb-host-foot inset-x-0 z-(--layer-sheet) overflow-clip fold-flat pointer-events-none"
     data-stop={stop}
     style:height="{hostHeight}px"
     bind:this={host}

@@ -352,7 +352,6 @@ function optionsFor(rule, file) {
     case "house/no-hand-control-layer":
     case "house/no-recipe-outside-kit":
     case "house/one-chip":
-    case "house/fold-room":
       return { file };
     case "house/no-svg-image":
       // The product's own drawings: a fixture's picture stands for one a

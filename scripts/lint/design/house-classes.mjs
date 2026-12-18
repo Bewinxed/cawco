@@ -89,14 +89,14 @@
 //   and the controls' recipes named by hand (`lift`, `recess`, `surface*`,
 //   `edge-*`, `steps-*`, `control*`, …) are refused: it mounts the kit part
 //   that draws them.
-// - house/fold-room: every block scroller's room under what it holds is
-//   at least the reach of the lift of what stands in it (tokens.css
-//   `--lift-reach`), or a lifted piece at its foot has its shadow cut at
-//   the fold. Its foot is `kit-edge-fade-block`'s or `fold-room-<step>`
-//   (design.css), which keep that floor; a padding that sets the foot
-//   (`pb-*`, `pbe-*`, `py-*`, `p-*`) and a scroller with no foot said are
-//   refused, but for one that can never hold a lifted piece
-//   (FOLD_ROOM_ALLOWED, with why).
+// - house/fold-room: every box that clips down the page keeps room under
+//   what it holds for a lift there (tokens.css `--fold-reach`), or a
+//   lifted piece at its foot has its shadow cut at the fold. Its foot is
+//   `kit-edge-fade-block`'s or `fold-room-<step>` (design.css), which keep
+//   that floor; a padding that sets the foot (`pb-*`, `pbe-*`, `py-*`,
+//   `p-*`) and a clip with no foot said are refused, but for one whose
+//   content is flat (`fold-flat`, cut words, text or media), and so is
+//   `overflow-clip-margin`.
 import fs from "node:fs";
 import path from "node:path";
 import { sitesOf } from "./classes.mjs";
@@ -121,66 +121,42 @@ const classesWhere = (refuse) => (model) => {
 
 /** A padding that sets a box's block end, whatever else it sets. */
 const FOOT_PADDING = /^(?:p|py|pb|pbe)-/u;
-/** An overflow that scrolls down the page, so its foot is a fold. */
-export const BLOCK_SCROLL = /^overflow(?:-y)?-(?:auto|scroll)$/u;
-/** What keeps a scroller's foot clear of its lift: the house's block scroller, or its foot said as `fold-room-*`. */
-const KEEPS_FOOT = /^(?:kit-edge-fade-block|fold-room-.+)$/u;
-/** Elements that hold text alone, never a lifted piece. */
-const TEXT_ONLY = new Set(["pre", "code", "textarea"]);
 /**
- * The scrollers that can never hold a lifted piece, by file, or by file and
- * the overflow class that makes the scroller where the file has others.
+ * An overflow that clips down the page, so its foot is a fold: one that
+ * scrolls or clips both ways or down (`overflow-hidden`, `overflow-y-auto`,
+ * `overflow-clip`), and one said across alone that scrolls or hides
+ * (`overflow-x-auto`, `-scroll`, `-hidden`), whose down axis computes to
+ * auto. `overflow-x-clip` leaves the down axis visible.
  */
-const FOLD_ROOM_ALLOWED = new Map([
-  [
-    "src/lib/components/ui/dropdown-menu/dropdown-menu-content.svelte",
-    "a menu's rows are flat: nothing in a menu is lifted",
-  ],
-  [
-    "src/lib/components/ui/dropdown-menu/dropdown-menu-sub-content.svelte",
-    "a menu's rows are flat: nothing in a menu is lifted",
-  ],
-  [
-    "src/lib/components/ui/context-menu/context-menu-content.svelte",
-    "a menu's rows are flat: nothing in a menu is lifted",
-  ],
-  [
-    "src/lib/components/ui/context-menu/context-menu-sub-content.svelte",
-    "a menu's rows are flat: nothing in a menu is lifted",
-  ],
-  [
-    "src/lib/components/ui/select/select-content.svelte",
-    "a list box's options are flat rows",
-  ],
-  [
-    "src/lib/components/ui/command/command-list.svelte",
-    "a command list's items are flat rows",
-  ],
-  [
-    "src/lib/cawco/transcript/Composer.svelte [&_[data-slot=command-list]]:overflow-y-auto",
-    "the composer's command list: its items are flat rows",
-  ],
-  [
-    "src/lib/cawco/transcript/Composer.svelte overflow-y-auto",
-    "the composer's field: the words being written, at the field's own height",
-  ],
-  [
-    "src/lib/cawco/find/MentionField.svelte",
-    "a mention field: the words being written, at the field's own height",
-  ],
-  [
-    "src/lib/components/ui/drawer/drawer-rows.svelte",
-    "a sheet's rows are flat rows",
-  ],
-  [
-    "src/lib/components/features/DiffModal.svelte",
-    "a diff's lines in a code well: text alone",
-  ],
-  [
-    "src/lib/components/features/tool-cards/MemoryWell.svelte",
-    "a memory file's prose in a well: text alone",
-  ],
+export const FOLDS =
+  /^overflow(?:-y)?-(?:auto|scroll|hidden|clip)$|^overflow-x-(?:auto|scroll|hidden)$/u;
+/** What keeps a clip's foot clear of its lift: the house's block scroller, its foot said as `fold-room-*`, or the fold's room past it (`fold-bleed`). */
+const KEEPS_FOOT = /^(?:kit-edge-fade-block|fold-room-.+|fold-bleed)$/u;
+/** A clip that cuts its words at its edge: what it holds is text. */
+const CUTS_WORDS = /^(?:truncate|text-ellipsis|line-clamp-.+)$/u;
+/** Elements that hold text or media alone, never a lifted piece. */
+const FLAT_TAGS = new Set([
+  "p",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "label",
+  "pre",
+  "code",
+  "textarea",
+  "img",
+  "video",
+  "audio",
+  "canvas",
+  "svg",
+  "picture",
+  "iframe",
 ]);
+/** A margin past a clip by `overflow-clip-margin`, which no browser the house ships to draws as written. */
+const CLIP_MARGIN = /^(?:clip-margin-.+|\[overflow-clip-margin:.*\])$/u;
 
 /**
  * The classes that style one element: a tag's whole class list, or one
@@ -195,45 +171,57 @@ export function elementGroups(model) {
   );
 }
 
-/** Why a scroller of `file` may keep no lift room, or null where it must. */
-export const foldRoomAllowed = (file, group, scrolls) => {
-  if (group.tag && TEXT_ONLY.has(group.tag)) {
-    return `a <${group.tag}> holds text alone`;
-  }
-  return (
-    FOLD_ROOM_ALLOWED.get(file) ??
-    scrolls
-      .map((entry) => FOLD_ROOM_ALLOWED.get(`${file} ${entry.name}`))
-      .find(Boolean) ??
-    null
-  );
-};
+/** Whether a clip's content can never hold a lifted piece: it says so (`fold-flat`), cuts its words, or is text or media. */
+export const holdsFlat = (group, bases) =>
+  bases.some((base) => base === "fold-flat" || CUTS_WORDS.test(base)) ||
+  (group.tag !== null && FLAT_TAGS.has(group.tag));
+
+/** Each class that sets a margin past its clip (`overflow-clip-margin`), refused. */
+const clipMargins = (bases) =>
+  bases
+    .filter(({ base }) => CLIP_MARGIN.test(base))
+    .map(({ entry }) => ({
+      start: entry.start,
+      end: entry.end,
+      message: `"${entry.name}" sets overflow-clip-margin: Chrome computes one written with calc() to 0px and Safari has none, so nothing passes the clip. Give the clip padding and pull it back by a negative margin as far, or \`fold-room-*\` at its foot.`,
+    }));
 
 /**
- * house/fold-room: a block scroller keeps room under what it holds for
- * the lift of what stands in it (tokens.css `--lift-reach`), so a lifted
- * piece at its foot keeps its shadow at the fold. Its foot is the house's
- * block scroller's (`kit-edge-fade-block`) or `fold-room-<step>`, which
- * keep that floor; a padding that sets the foot (`pb-*`, `pbe-*`, `py-*`,
- * `p-*`) stands over it and is refused, as is a scroller that says no foot
- * at all. A scroller that can never hold a lifted piece (text alone, a
- * menu's flat rows) is named in FOLD_ROOM_ALLOWED with why.
+ * house/fold-room: every box that clips down the page (a scroller, an
+ * `overflow-hidden` or `-clip` box, a sideways scroller, whose down axis
+ * computes to auto) keeps room under what it holds for the lift of what
+ * stands in it (tokens.css `--fold-reach`), so a lifted piece at its foot
+ * keeps its shadow at the fold. Its foot is the house's block scroller's
+ * (`kit-edge-fade-block`) or `fold-room-<step>`, which keep that floor; a
+ * padding that sets the foot (`pb-*`, `pbe-*`, `py-*`, `p-*`) stands over
+ * it and is refused, as is a clip that says no foot at all. A clip whose
+ * content is flat says `fold-flat` (design.css) and keeps its own step; one
+ * that cuts its words (`truncate`, `text-ellipsis`, `line-clamp-*`) or is
+ * text or media (FLAT_TAGS) passes as it is. A margin past the clip by
+ * `overflow-clip-margin` is refused: Chrome computes it to 0px written
+ * with calc() and Safari has none.
  */
-export function foldRooms(model, { file = "" } = {}) {
+export function foldRooms(model) {
   const findings = [];
   for (const group of elementGroups(model)) {
     const bases = group.entries.map((entry) => ({
       entry,
       base: splitVariants(entry.name).base,
     }));
-    const scrolls = bases
-      .filter(({ base }) => BLOCK_SCROLL.test(base))
+    findings.push(...clipMargins(bases));
+    const folds = bases
+      .filter(({ base }) => FOLDS.test(base))
       .map(({ entry }) => entry);
     const kit = bases.some(({ base }) => base === "kit-edge-fade-block");
-    if (!(scrolls.length > 0 || kit)) {
+    if (!(folds.length > 0 || kit)) {
       continue;
     }
-    if (foldRoomAllowed(file, group, scrolls)) {
+    if (
+      holdsFlat(
+        group,
+        bases.map(({ base }) => base)
+      )
+    ) {
       continue;
     }
     for (const { entry, base } of bases) {
@@ -241,16 +229,16 @@ export function foldRooms(model, { file = "" } = {}) {
         findings.push({
           start: entry.start,
           end: entry.end,
-          message: `"${entry.name}" pads a block scroller's foot over the room the lift of what stands in it needs (tokens.css \`--lift-reach\`), so a lifted piece at its foot has its shadow cut at the fold. Say the foot as \`fold-room-<step>\`, which keeps that room (\`fold-room-0\` for none past it), and the other sides on their own (\`px-*\`, \`pt-*\`).`,
+          message: `"${entry.name}" pads a clip's foot over the room a lift needs there (tokens.css \`--fold-reach\`), so a lifted piece at its foot has its shadow cut at the fold. Say the foot as \`fold-room-<step>\`, which keeps that room (\`fold-room-0\` for none past it), and the other sides on their own (\`px-*\`, \`pt-*\`); a clip whose content is flat says \`fold-flat\` and keeps its padding.`,
         });
       }
     }
     if (!bases.some(({ base }) => KEEPS_FOOT.test(base))) {
-      for (const entry of scrolls) {
+      for (const entry of folds) {
         findings.push({
           start: entry.start,
           end: entry.end,
-          message: `"${entry.name}" scrolls with no room at its foot for the lift of what stands in it (tokens.css \`--lift-reach\`), so a lifted piece at its foot has its shadow cut at the fold. Say its foot as \`fold-room-<step>\` (\`fold-room-0\` for the lift's room alone); a scroller that can never hold a lifted piece is named in FOLD_ROOM_ALLOWED (house-classes.mjs) with why.`,
+          message: `"${entry.name}" clips with no room at its foot for a lift there (tokens.css \`--fold-reach\`), so a lifted piece at its foot has its shadow cut at the fold. Say its foot as \`fold-room-<step>\` (\`fold-room-0\` for the fold's room alone; \`fold-bleed\` for a box that sizes to what it holds), or \`fold-flat\` where no lift stands at its foot (rows, words, a picture, a pane a scroller fills).`,
         });
       }
     }

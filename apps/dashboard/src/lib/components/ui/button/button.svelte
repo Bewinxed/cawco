@@ -154,7 +154,7 @@
           "control-outline control-dashed h-auto min-h-control-lg flex-col gap-items whitespace-normal rounded-lg p-inset text-center",
         /* A document's tile in a message: the message's well, a step down,
            its glyph and name from the start. */
-        doc: "control-sunk h-12 w-full max-w-64 justify-start gap-items overflow-clip ps-items pe-inset text-start",
+        doc: "control-sunk h-12 w-full max-w-64 justify-start gap-items overflow-clip fold-flat ps-items pe-inset text-start",
         /* A file's head over its diff (a session's Changes), the whole of it
            the press that folds the diff: as tall and as wide as the head,
            square where it meets the list's edges, its words from the start. */

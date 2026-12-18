@@ -73,7 +73,7 @@
   <span
     aria-hidden="true"
     class={[
-      "checker grid size-6 grid-flow-col overflow-clip rounded-xs",
+      "checker grid size-6 grid-flow-col overflow-clip fold-flat rounded-xs",
       edgeVariants({ rise: "flow" }),
     ]}
   >

@@ -712,7 +712,7 @@
     placement === "sheet"
       ? "side-room-sheet steps-in-page"
       : [floatingSurface({ stands: "pane" }), "side-room-bar"],
-    "rounded-pane group/card @container relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden p-0 head-fade-scope data-side-surface-expanded:rounded-none data-side-surface-expanded:border-0 data-side-surface-expanded:shadow-none in-data-cawco-headed:rounded-none in-data-cawco-headed:border-0 in-data-cawco-headed:shadow-none in-data-split-flush:rounded-none! in-data-split-flush:border-0! in-data-split-flush:shadow-none! in-data-preview-sheet:h-auto in-data-preview-sheet:max-h-(--card-max) in-data-preview-sheet:flex-1 in-data-preview-sheet:rounded-t-pane in-data-preview-sheet:rounded-b-none motion-safe:in-data-split-sliding:transition-[border-radius,box-shadow] motion-safe:in-data-split-sliding:duration-(--duration-slow) motion-safe:in-data-split-sliding:ease-drawer"
+    "rounded-pane group/card @container relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden fold-flat p-0 head-fade-scope data-side-surface-expanded:rounded-none data-side-surface-expanded:border-0 data-side-surface-expanded:shadow-none in-data-cawco-headed:rounded-none in-data-cawco-headed:border-0 in-data-cawco-headed:shadow-none in-data-split-flush:rounded-none! in-data-split-flush:border-0! in-data-split-flush:shadow-none! in-data-preview-sheet:h-auto in-data-preview-sheet:max-h-(--card-max) in-data-preview-sheet:flex-1 in-data-preview-sheet:rounded-t-pane in-data-preview-sheet:rounded-b-none motion-safe:in-data-split-sliding:transition-[border-radius,box-shadow] motion-safe:in-data-split-sliding:duration-(--duration-slow) motion-safe:in-data-split-sliding:ease-drawer"
   )}
   style:--card-max="calc(100% - var(--sheet-hidden, 0px))"
   bind:this={section}
@@ -778,7 +778,7 @@
       data-controlled={titleControl ? "" : undefined}
       data-switched={switcher && switcherAt === "start" ? "" : undefined}
       class={[
-        "flex min-w-(--name-keeps) flex-1 items-center overflow-hidden [&>*]:max-w-full data-led:me-0 data-led:flex-initial",
+        "flex min-w-(--name-keeps) flex-1 items-center overflow-hidden fold-flat [&>*]:max-w-full data-led:me-0 data-led:flex-initial",
         hasName &&
           "-m-inside p-inside ps-inset data-switched:ps-items data-controlled:not-data-switched:ps-inside not-data-controlled:first:-ms-items",
       ]}
@@ -889,7 +889,7 @@
         data-side-well
         data-mode={mode && mode !== "interact" ? mode : undefined}
         data-ringed={mode ? "" : undefined}
-        class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden data-ringed:outline-1 data-ringed:outline-solid data-ringed:not-data-mode:outline-transparent data-ringed:-outline-offset-1 data-ringed:not-in-data-split-sliding:transition-[outline-color] data-ringed:not-in-data-split-sliding:duration-(--duration-fast) data-ringed:not-in-data-split-sliding:ease-in-out data-mode:cursor-crosshair data-mode:outline-accent-halo"
+        class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden fold-flat data-ringed:outline-1 data-ringed:outline-solid data-ringed:not-data-mode:outline-transparent data-ringed:-outline-offset-1 data-ringed:not-in-data-split-sliding:transition-[outline-color] data-ringed:not-in-data-split-sliding:duration-(--duration-fast) data-ringed:not-in-data-split-sliding:ease-in-out data-mode:cursor-crosshair data-mode:outline-accent-halo"
         bind:this={well}
       >
         {@render children()}

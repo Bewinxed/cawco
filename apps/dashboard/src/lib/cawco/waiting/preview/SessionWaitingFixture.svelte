@@ -242,7 +242,7 @@
   >
     <div
       class={[
-        "min-h-0 flex-auto overflow-hidden px-inset",
+        "min-h-0 flex-auto overflow-hidden fold-flat px-inset",
         caw && "pbs-bar-float",
       ]}
     >
@@ -308,7 +308,7 @@
 {#if caw}
   <!-- A project's page with Caw's panel docked beside it, a conversation's width. -->
   <div
-    class="flex h-(--fixture-h) overflow-clip text-tx"
+    class="flex h-(--fixture-h) overflow-clip fold-flat text-tx"
     data-slot="caw-fixture"
     style:--fixture-h="{height}px"
   >
@@ -364,7 +364,7 @@
   </div>
 {:else}
   <div
-    class="relative isolate flex h-(--fixture-h) flex-col overflow-clip text-tx"
+    class="relative isolate flex h-(--fixture-h) flex-col overflow-clip fold-flat text-tx"
     data-slot="session-fixture"
     style:--fixture-h="{height}px"
   >

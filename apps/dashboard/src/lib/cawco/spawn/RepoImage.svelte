@@ -9,7 +9,7 @@
   class={wellVariants({
     flush: true,
     class:
-      "relative block aspect-2/1 w-full max-w-64 overflow-clip rounded-xs outline-1 -outline-offset-1 outline-image-edge",
+      "relative block aspect-2/1 w-full max-w-64 overflow-clip fold-flat rounded-xs outline-1 -outline-offset-1 outline-image-edge",
   })}
 >
   <img

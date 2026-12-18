@@ -7,7 +7,7 @@
 </script>
 
 <div
-  class={wellVariants({ class: "max-h-105 overflow-auto" })}
+  class={wellVariants({ class: "max-h-105 overflow-auto fold-flat" })}
   data-slot="well"
 >
   <ToolProse {source} />

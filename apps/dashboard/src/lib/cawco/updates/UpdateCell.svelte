@@ -33,7 +33,7 @@
   const refused = $derived(updates.refusalOf(machine));
 </script>
 
-<div class="overflow-hidden" {@attach morph()}>
+<div class="overflow-hidden fold-bleed" {@attach morph()}>
   {#key cell.row}
     <div
       data-slot="swap"

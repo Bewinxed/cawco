@@ -39,11 +39,11 @@
 
 <PartFrame>
   <div
-    class="@container/leaf level-pane relative flex h-200 max-h-dvh min-w-0 flex-col overflow-hidden ground-here contain-layout"
+    class="@container/leaf level-pane relative flex h-200 max-h-dvh min-w-0 flex-col overflow-hidden fold-flat ground-here contain-layout"
     data-slot="leaf"
   >
     <div
-      class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
+      class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden fold-flat"
       data-slot="stack"
     >
       <div class="absolute inset-0 flex" data-slot="pane">

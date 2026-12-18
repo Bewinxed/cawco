@@ -241,7 +241,7 @@
                     >{readings.get(name)}</span
                   >
                 </span>
-                <span class="min-w-0 flex-1 overflow-clip">
+                <span class="min-w-0 flex-1 overflow-clip fold-flat">
                   <span
                     class={[
                       "block h-2 rounded-xs bg-accent",
@@ -264,7 +264,7 @@
                     >{readings.get(name)}</span
                   >
                 </span>
-                <span class="min-w-0 flex-1 overflow-clip">
+                <span class="min-w-0 flex-1 overflow-clip fold-flat">
                   <span
                     class="block h-2 origin-left scale-x-25 rounded-xs bg-accent"
                     {@attach probe(shelf.kind, name)}
@@ -285,7 +285,7 @@
                   {short(name)}
                   <span class="text-tx-2 tabular-nums">{z}</span>
                 </span>
-                <span class="min-w-0 flex-1 overflow-clip">
+                <span class="min-w-0 flex-1 overflow-clip fold-flat">
                   <span
                     class="block h-2 w-(--bar) max-w-full rounded-xs bg-tx-2"
                     style:--bar={`${Math.min(100, (z / 160) * 100)}%`}

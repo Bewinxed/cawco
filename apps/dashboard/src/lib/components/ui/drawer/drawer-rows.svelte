@@ -24,7 +24,7 @@
 
 <div
   data-slot="drawer-rows"
-  class={["flex min-h-0 flex-col overflow-y-auto", sheetScroller]}
+  class={["flex min-h-0 flex-col overflow-y-auto fold-flat", sheetScroller]}
 >
   {#each rows as row (row.label)}
     <button

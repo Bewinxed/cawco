@@ -34,7 +34,7 @@
       pad: {
         line: "py-inside ps-inset pe-inside",
       },
-      flush: { true: "overflow-clip p-0" },
+      flush: { true: "overflow-clip fold-flat p-0" },
     },
     defaultVariants: { look: "well" },
   });

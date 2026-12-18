@@ -56,7 +56,7 @@
   {preventOverflowTextSelection}
   class={cn(
     floatingSurface({ inset: "rows" }),
-    "relative isolate min-w-48 origin-(--kit-origin) overflow-y-auto overflow-x-hidden outline-none",
+    "relative isolate min-w-48 origin-(--kit-origin) overflow-y-auto fold-flat overflow-x-hidden outline-none",
     className
   )}
   data-slot="context-menu-content"

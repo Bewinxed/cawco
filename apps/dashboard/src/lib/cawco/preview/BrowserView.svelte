@@ -1573,7 +1573,7 @@
        clips what it holds). -->
   <div
     bind:this={well}
-    class="relative grid flex-1 min-h-0 place-items-center overflow-hidden data-framed:content-start data-framed:justify-items-start data-framed:gap-items data-framed:p-inset data-framed:pb-safe-foot not-data-framed:not-data-fill:data-[form=phone]:p-inset"
+    class="relative grid flex-1 min-h-0 place-items-center overflow-hidden fold-flat data-framed:content-start data-framed:justify-items-start data-framed:gap-items data-framed:p-inset data-framed:pb-safe-foot not-data-framed:not-data-fill:data-[form=phone]:p-inset"
     data-form={mine ? form : undefined}
     data-fill={handheld || undefined}
     data-framed={addressAtFoot || undefined}
@@ -1609,7 +1609,7 @@
     <div
       bind:this={screenBox}
       class={[
-        "relative h-(--screen-h) w-(--screen-w) translate-y-(--keyboard-shift) overflow-hidden",
+        "relative h-(--screen-h) w-(--screen-w) translate-y-(--keyboard-shift) overflow-hidden fold-flat",
         addressAtFoot
           ? screenFrameVariants({ look: "framed" })
           : !handheld &&
@@ -1721,7 +1721,7 @@
           class={elevatedVariants({
             look: "panel",
             class:
-              "absolute end-inset top-inset z-1 aspect-(--page-ratio) w-22 overflow-hidden rounded-xs edge-ink-tx-2 p-0",
+              "absolute end-inset top-inset z-1 aspect-(--page-ratio) w-22 overflow-hidden fold-flat rounded-xs edge-ink-tx-2 p-0",
           })}
           data-slot="browser-overview"
           onkeydown={overviewKey}

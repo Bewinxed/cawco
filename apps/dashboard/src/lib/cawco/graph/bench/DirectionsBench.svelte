@@ -354,7 +354,7 @@
       <div
         bind:this={hidden}
         aria-hidden="true"
-        class="invisible absolute w-(--drawing) overflow-clip"
+        class="invisible absolute w-(--drawing) overflow-clip fold-flat"
         inert
         style:--drawing="{Math.min(width, 640)}px"
       >

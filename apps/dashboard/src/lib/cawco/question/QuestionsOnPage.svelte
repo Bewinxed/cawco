@@ -94,7 +94,7 @@
      room a question may stand in, the frame less the preview's own chrome
      over its foot (`footRoom`): the float's containing block, so the
      platform's fallbacks turn or slide it before it meets that chrome. -->
-<div class="pointer-events-none absolute inset-0 overflow-clip">
+<div class="pointer-events-none absolute inset-0 overflow-clip fold-flat">
   <div
     class="ask-room contain-layout"
     data-ask-page

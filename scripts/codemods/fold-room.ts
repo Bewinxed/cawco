@@ -1,22 +1,24 @@
 /**
- * `bun scripts/codemods/fold-room.ts [--dry]`: every block scroller keeps
- * room at its foot for the lift of what stands in it (house/fold-room,
- * design.css `fold-room-*`, tokens.css `--lift-reach`). On each element
- * that scrolls down the page (`overflow-auto`, `overflow-y-auto`,
- * `overflow-scroll`, `overflow-y-scroll`, under any variant) a padding
- * that sets its foot becomes `fold-room-<step>` beside the sides it set
- * besides (`p-X` → `px-X pt-X fold-room-X`, `py-X` → `pt-X
- * fold-room-X`, `pb-X` and `pbe-X` → `fold-room-X`), variants kept;
- * where two feet stand under one variant, the more particular one's step
- * is kept, as Tailwind's order kept it. A scroller with no foot said takes
- * `fold-room-0` under its overflow's variants: the lift's room alone. A
- * scroller that can never hold a lifted piece (house-classes.mjs
- * FOLD_ROOM_ALLOWED, a `<pre>`) is left. Safe to run twice.
+ * `bun scripts/codemods/fold-room.ts [--dry]`: every box that clips down
+ * the page keeps room at its foot for a lift there (house/fold-room,
+ * design.css `fold-room-*`, tokens.css `--fold-reach`). On each element
+ * that clips (house-classes.mjs `FOLDS`: a scroller, an `overflow-hidden`
+ * or `-clip` box, a sideways scroller, under any variant) a padding that
+ * sets its foot becomes `fold-room-<step>` beside the sides it set besides
+ * (`p-X` → `px-X pt-X fold-room-X`, `py-X` → `pt-X fold-room-X`, `pb-X`
+ * and `pbe-X` → `fold-room-X`), variants kept; where two feet stand under
+ * one variant, the more particular one's step is kept, as Tailwind's order
+ * kept it. A clip with no foot said takes `fold-room-0` under its
+ * overflow's variants. A clip where no lift stands at its foot
+ * (`fold-flat`, cut words, text or media: `holdsFlat`) is left, and so is
+ * one given the fold's room past it (`fold-bleed`). Which clips are flat is
+ * read where they stand, never guessed here: mark them first. Safe to run
+ * twice.
  */
 import {
-  BLOCK_SCROLL,
   elementGroups,
-  foldRoomAllowed,
+  FOLDS,
+  holdsFlat,
 } from "../lint/design/house-classes.mjs";
 import {
   dashboardFiles,
@@ -69,9 +71,7 @@ const edits = new Edits();
 for (const file of dashboardFiles()) {
   const text = read(file);
   for (const group of elementGroups(modelOf(file))) {
-    const scrolls = group.entries.filter((e) =>
-      BLOCK_SCROLL.test(split(e.name).base)
-    );
+    const scrolls = group.entries.filter((e) => FOLDS.test(split(e.name).base));
     const kit = group.entries.some(
       (e) => split(e.name).base === "kit-edge-fade-block"
     );
@@ -79,9 +79,16 @@ for (const file of dashboardFiles()) {
       continue;
     }
     const place = `${file}:${lineAt(text, (scrolls[0] ?? group.entries[0])?.start ?? 0)}`;
-    const allowed = foldRoomAllowed(file, group, scrolls);
-    if (allowed) {
-      tally.leave(place, allowed);
+    if (
+      holdsFlat(
+        group,
+        group.entries.map((e) => split(e.name).base)
+      )
+    ) {
+      tally.leave(
+        place,
+        "no lift stands at its foot (fold-flat, cut words, text or media)"
+      );
       continue;
     }
     /** The foot each variant says, the most particular padding's. */
@@ -125,7 +132,10 @@ for (const file of dashboardFiles()) {
       }
       edits.add(file, { start: e.start, end: e.end, text: out.join(" ") });
     }
-    if (feet.size === 0 && !kit) {
+    const bleeds = group.entries.some(
+      (e) => split(e.name).base === "fold-bleed"
+    );
+    if (feet.size === 0 && !kit && !bleeds) {
       for (const e of scrolls) {
         const { variants } = split(e.name);
         const add = [...variants, "fold-room-0"].join(":");

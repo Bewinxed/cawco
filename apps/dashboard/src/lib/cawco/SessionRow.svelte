@@ -577,7 +577,7 @@
            at the row's end. -->
       <span
         aria-hidden="true"
-        class="pointer-events-none absolute inset-x-0 -inset-y-px overflow-clip rounded-se-sm rounded-ee-sm"
+        class="pointer-events-none absolute inset-x-0 -inset-y-px overflow-clip fold-flat rounded-se-sm rounded-ee-sm"
       >
         <span
           data-swipe="well"

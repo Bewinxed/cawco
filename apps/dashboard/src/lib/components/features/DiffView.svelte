@@ -154,7 +154,7 @@
     flush: true,
     // Never shorter than its acts' glass with its inset round it: a change of
     // one line cut the glass at the well's foot.
-    class: "group/diff relative min-h-bar-band overflow-hidden",
+    class: "group/diff relative min-h-bar-band overflow-hidden fold-flat",
   })}
 >
   <!-- Its acts, the layout's switch and Expand, in one capsule of glass

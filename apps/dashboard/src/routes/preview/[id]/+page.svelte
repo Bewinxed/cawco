@@ -96,7 +96,7 @@
        conversation. -->
   <div
     data-slot="preview-tab"
-    class="flex h-dvh flex-col overflow-hidden p-items"
+    class="flex h-dvh flex-col overflow-hidden fold-flat p-items"
   >
     {#if session.refused}
       <div class="flex min-h-0 flex-1 flex-col" in:reveal>

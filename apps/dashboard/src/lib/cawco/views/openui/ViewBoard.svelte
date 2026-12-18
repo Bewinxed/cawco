@@ -17,7 +17,7 @@
     </h3>
   {/if}
   <div
-    class="grid auto-cols-(--board-cols) grid-flow-col gap-items overflow-x-auto overscroll-x-contain px-inside pt-inside pb-items max-phone:auto-cols-(--board-cols-narrow) max-phone:snap-x max-phone:snap-mandatory"
+    class="grid auto-cols-(--board-cols) grid-flow-col gap-items overflow-x-auto overscroll-x-contain px-inside pt-inside fold-room-items max-phone:auto-cols-(--board-cols-narrow) max-phone:snap-x max-phone:snap-mandatory"
     style:--board-cols={"minmax(var(--spacing-board-column), var(--spacing-board-column-max))"}
     style:--board-cols-narrow="var(--board-column-phone)"
   >

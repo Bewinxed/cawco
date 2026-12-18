@@ -290,7 +290,7 @@
     >
       <div
         data-slot="stack"
-        class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
+        class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden fold-flat"
       >
         <div data-slot="pane" class="absolute inset-0 flex">
           <SessionPane

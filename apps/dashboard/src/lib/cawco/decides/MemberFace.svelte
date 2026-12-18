@@ -31,7 +31,7 @@
   <span
     aria-hidden="true"
     class={[
-      "grid flex-none place-items-center overflow-hidden rounded-(--corner) size-(--side)",
+      "grid flex-none place-items-center overflow-hidden fold-flat rounded-(--corner) size-(--side)",
       member.hue === null
         ? "bg-label-neutral text-tx-2"
         : "bg-(--face) text-ground-here",

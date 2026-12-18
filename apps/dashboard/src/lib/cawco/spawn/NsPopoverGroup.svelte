@@ -297,8 +297,10 @@
                        ellipsises it, never widening the set past it. One
                        not shown stands out of the flow at its own width,
                        unseen and unrendered, its layout kept. -->
-                <!-- The one shown clips at the surface's inset (`clip-margin`,
-                       the surface's own padding): its rows enter rising from
+                <!-- The one shown clips at the surface's inset (padded by
+                       the surface's own padding and pulled back as far, so
+                       its rows stand where they did and their rings and
+                       lifts draw in the room): its rows enter rising from
                        below (`ns-in`, --spacing-items), and the last row's lift
                        reached past the inset into the surface's scrollable
                        overflow, a scrollbar standing for the entry and going
@@ -307,7 +309,7 @@
                   data-active={on || undefined}
                   data-ns-member
                   class={on
-                    ? "grid grid-cols-1 content-start gap-ns-pop-gap overflow-clip clip-margin-2"
+                    ? "-m-items grid grid-cols-1 content-start gap-ns-pop-gap overflow-clip px-items pt-items fold-room-items"
                     : "clipped-away absolute start-0 top-0 grid w-(--kept-w) grid-cols-1 content-start gap-ns-pop-gap content-visibility-hidden"}
                   inert={!on}
                   style={`--ns-pop-gap:${member.gap}px;--kept-w:${popoverWidth(member.width)}`}

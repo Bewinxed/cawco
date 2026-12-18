@@ -53,10 +53,6 @@
   syntax: "*";
   inherits: false;
 }
-@property --from-lift-reach {
-  syntax: "*";
-  inherits: false;
-}
 @property --from-float-shadow {
   syntax: "*";
   inherits: false;
@@ -227,7 +223,6 @@
     --color-ui-3: var(--next-up-color-ui-3);
     --float-ring: var(--next-up-float-ring);
     --lift-shadow: var(--next-up-lift-shadow);
-    --lift-reach: var(--next-up-lift-reach);
     --float-shadow: var(--next-up-float-shadow);
     --lift-drop: var(--next-up-lift-drop);
     --float-drop: var(--next-up-float-drop);
@@ -264,7 +259,6 @@
     --color-ui-3: var(--next-down-color-ui-3);
     --float-ring: var(--next-down-float-ring);
     --lift-shadow: var(--next-down-lift-shadow);
-    --lift-reach: var(--next-down-lift-reach);
     --float-shadow: var(--next-down-float-shadow);
     --lift-drop: var(--next-down-lift-drop);
     --float-drop: var(--next-down-float-drop);
@@ -301,7 +295,6 @@
     --color-ui-3: var(--next-float-color-ui-3);
     --float-ring: var(--next-float-float-ring);
     --lift-shadow: var(--next-float-lift-shadow);
-    --lift-reach: var(--next-float-lift-reach);
     --float-shadow: var(--next-float-float-shadow);
     --lift-drop: var(--next-float-lift-drop);
     --float-drop: var(--next-float-float-drop);
@@ -327,6 +320,7 @@
     --day-ui-3: oklch(84.6304% 0 102.053);
   }
   :root {
+    --fold-reach: 9px;
     --glow-accent: light-dark(
       oklab(51% 0.142574 0.092589 / 0.35),
       oklab(70% 0.121353 0.088168 / 0.35)
@@ -381,7 +375,6 @@
     );
     --lift-shadow: 0 1px 1px -0.5px
       light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-    --lift-reach: 1.5px;
     --float-shadow:
       0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
       0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
@@ -482,7 +475,6 @@
     --lift-shadow:
       0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
       0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-    --lift-reach: 4.5px;
     --float-shadow:
       0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
       0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -589,7 +581,6 @@
       );
       --from-lift-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 1.5px;
       --from-float-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
       --from-lift-drop: drop-shadow(
@@ -655,7 +646,6 @@
       );
       --next-up-lift-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 1.5px;
       --next-up-float-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
       --next-up-lift-drop: drop-shadow(
@@ -725,7 +715,6 @@
       );
       --next-down-lift-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 1.5px;
       --next-down-float-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
       --next-down-lift-drop: drop-shadow(
@@ -798,7 +787,6 @@
       );
       --next-float-lift-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 1.5px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
@@ -878,7 +866,6 @@
       );
       --from-lift-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 1.5px;
       --from-float-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
       --from-lift-drop: drop-shadow(
@@ -944,7 +931,6 @@
       );
       --next-up-lift-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 1.5px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
@@ -1018,7 +1004,6 @@
       );
       --next-down-lift-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 1.5px;
       --next-down-float-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
       --next-down-lift-drop: drop-shadow(
@@ -1092,7 +1077,6 @@
       --next-float-lift-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 4.5px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -1179,7 +1163,6 @@
       );
       --from-lift-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 1.5px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
@@ -1250,7 +1233,6 @@
       --next-up-lift-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 4.5px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -1331,7 +1313,6 @@
       );
       --next-down-lift-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 1.5px;
       --next-down-float-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
       --next-down-lift-drop: drop-shadow(
@@ -1406,7 +1387,6 @@
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 9px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -1507,7 +1487,6 @@
       --from-lift-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 4.5px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -1586,7 +1565,6 @@
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 9px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -1680,7 +1658,6 @@
       );
       --next-down-lift-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 1.5px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
@@ -1760,7 +1737,6 @@
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 18px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -1869,7 +1845,6 @@
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 9px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -1968,7 +1943,6 @@
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 18px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -2070,7 +2044,6 @@
       --next-down-lift-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 4.5px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -2158,7 +2131,6 @@
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 36px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -2275,7 +2247,6 @@
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 18px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -2382,7 +2353,6 @@
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 36px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -2492,7 +2462,6 @@
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 9px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -2594,7 +2563,6 @@
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 72px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -2719,7 +2687,6 @@
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 36px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -2834,7 +2801,6 @@
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 72px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -2952,7 +2918,6 @@
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 18px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -3062,7 +3027,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -3191,7 +3155,6 @@
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 72px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -3311,7 +3274,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 144px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -3433,7 +3395,6 @@
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 36px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -3550,7 +3511,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -3680,7 +3640,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 144px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -3800,7 +3759,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 144px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -3926,7 +3884,6 @@
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 72px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -4050,7 +4007,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -4180,7 +4136,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 144px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -4300,7 +4255,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 144px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -4424,7 +4378,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 144px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -4551,7 +4504,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -4681,7 +4633,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 144px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -4801,7 +4752,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 144px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -4928,7 +4878,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 144px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -5055,7 +5004,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -5176,7 +5124,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 144px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -5296,7 +5243,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 144px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -5411,7 +5357,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 144px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -5538,7 +5483,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -5659,7 +5603,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 144px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -5767,7 +5710,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 144px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -5882,7 +5824,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 144px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -6009,7 +5950,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -6130,7 +6070,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 144px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -6238,7 +6177,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 144px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -6353,7 +6291,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 144px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -6471,7 +6408,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -6592,7 +6528,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 144px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -6700,7 +6635,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 144px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -6815,7 +6749,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 144px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -6933,7 +6866,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -7049,7 +6981,6 @@
       --from-lift-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 4.5px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -7128,7 +7059,6 @@
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 9px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -7222,7 +7152,6 @@
       );
       --next-down-lift-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 1.5px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
@@ -7302,7 +7231,6 @@
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 18px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -7411,7 +7339,6 @@
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 9px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -7510,7 +7437,6 @@
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 18px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -7612,7 +7538,6 @@
       --next-down-lift-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 4.5px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -7700,7 +7625,6 @@
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 36px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -7817,7 +7741,6 @@
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 18px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -7924,7 +7847,6 @@
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 36px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -8034,7 +7956,6 @@
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 9px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -8136,7 +8057,6 @@
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 72px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -8261,7 +8181,6 @@
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 36px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -8376,7 +8295,6 @@
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 72px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -8494,7 +8412,6 @@
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 18px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -8604,7 +8521,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -8733,7 +8649,6 @@
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 72px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -8853,7 +8768,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 144px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -8975,7 +8889,6 @@
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 36px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -9092,7 +9005,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -9222,7 +9134,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 144px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -9342,7 +9253,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 144px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -9468,7 +9378,6 @@
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 72px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -9592,7 +9501,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -9722,7 +9630,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 144px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -9842,7 +9749,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 144px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -9966,7 +9872,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 144px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -10093,7 +9998,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -10223,7 +10127,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 144px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -10343,7 +10246,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 144px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -10470,7 +10372,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 144px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -10597,7 +10498,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -10718,7 +10618,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 144px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -10838,7 +10737,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 144px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -10953,7 +10851,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 144px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -11080,7 +10977,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -11201,7 +11097,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 144px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -11309,7 +11204,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 144px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -11424,7 +11318,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 144px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -11551,7 +11444,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -11672,7 +11564,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 144px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -11780,7 +11671,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 144px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -11895,7 +11785,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 144px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -12013,7 +11902,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -12134,7 +12022,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --from-lift-reach: 144px;
       --from-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -12242,7 +12129,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-up-lift-reach: 144px;
       --next-up-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -12357,7 +12243,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-down-lift-reach: 144px;
       --next-down-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -12475,7 +12360,6 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
-      --next-float-lift-reach: 144px;
       --next-float-float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
@@ -12738,7 +12622,6 @@
     --from-color-ui-3: inherit;
     --from-float-ring: inherit;
     --from-lift-shadow: inherit;
-    --from-lift-reach: inherit;
     --from-float-shadow: inherit;
     --from-lift-drop: inherit;
     --from-float-drop: inherit;

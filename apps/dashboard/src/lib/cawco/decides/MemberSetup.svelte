@@ -658,7 +658,7 @@
 
   <div
     bind:this={body}
-    class="min-h-0 flex-auto overflow-y-auto fold-room-0 overscroll-contain px-inset"
+    class="min-h-0 flex-auto overflow-y-auto pt-ring-room fold-room-0 overscroll-contain px-inset"
   >
     {#if setup.picking}
       <div class="pb-items" transition:unfold>

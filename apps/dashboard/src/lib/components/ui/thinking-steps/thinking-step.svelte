@@ -129,7 +129,7 @@
 {#snippet light(text: string)}
   <span
     aria-hidden="true"
-    class="pointer-events-none absolute inset-0 overflow-hidden"
+    class="pointer-events-none absolute inset-0 overflow-hidden fold-flat"
     ><span
       class="absolute inset-y-0 start-0 animate-thinking-sheen sheen-band text-tx loops"
       data-slot="sheen"

@@ -354,7 +354,7 @@
           <div
             data-slot="clip"
             class={deck === true
-              ? "flex min-h-0 min-w-0 flex-auto overflow-hidden rounded-inherit"
+              ? "flex min-h-0 min-w-0 flex-auto overflow-hidden fold-flat rounded-inherit"
               : "contents"}
           >
             {@render drawGroup(leaf, {
@@ -423,7 +423,7 @@
   <div
     data-slot="pane-grid"
     class={deck === true
-      ? "relative flex min-h-0 min-w-0 flex-auto touch-pan-x touch-pan-y overflow-hidden"
+      ? "relative flex min-h-0 min-w-0 flex-auto touch-pan-x touch-pan-y overflow-hidden fold-flat"
       : "contents"}
     style:--park-up="translate3d(0, calc(-100% - var(--spacing-items)), 0)"
     style:--park-here="translate3d(0, 0, 0)"

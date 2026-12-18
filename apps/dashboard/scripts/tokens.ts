@@ -40,8 +40,9 @@
  * - the shadow of a piece lifted at a level and of a float opened there
  *   (`--lift-shadow`, `--float-shadow`), one per level (`shadowOf`), and
  *   the same as a filter (`--lift-drop`, `--float-drop`, `dropOf`), and
- *   how far a lifted piece's shadow reaches past its foot (`--lift-reach`,
- *   `reachOf`);
+ *   the room a clip keeps at its foot for the lift of what stands in it
+ *   (`--fold-reach`, `reachOf`): one value, a lift's on the pane and one
+ *   step in flow above it;
  * - a lifted ink (`lift-ink`) at k = its level less one, from 0: by night
  *   0.05 lighter and 12% less chroma for each k;
  * - a tinted ring (`lift-tint`): the ink at 0.28 by day and 0.34 by night;
@@ -191,15 +192,14 @@ const shadowOf = (level: number) => {
     .join(", ");
 };
 /**
- * How far a piece's shadow at `level` reaches past its box's foot
- * (`--lift-reach`): its deepest drop's offset, blur and spread, which fall
- * straight down, so its foot is the only side it reaches past by more than
- * it is drawn in. What clips a lifted piece (a scroller) keeps this much
- * room under what it holds, or the shadow is cut at its fold.
+ * How far a piece's shadow at `level` reaches past its box's foot. A drop
+ * at offset Y (blur Y, spread drawn in by Y/2) reaches Y/2 past the box's
+ * left and right, nothing past its top, and Y/2 + Y past its foot; the
+ * deepest drop reaches furthest.
  */
 const reachOf = (level: number) => {
   const deepest = dropsAt(level).at(-1) ?? 0;
-  return `${deepest + deepest - deepest / 2}px`;
+  return `${deepest / 2 + deepest}px`;
 };
 /**
  * The same shadow as a `filter` (`--lift-drop`, `--float-drop`), for what
@@ -306,7 +306,6 @@ const rungDecls = (level: number, names: Names): Decl[] => {
     // A float opened here stands two up, a piece lifted here one.
     ["float-ring", floatRingOf(level + 2)],
     ["lift-shadow", shadowOf(level + 1)],
-    ["lift-reach", reachOf(level + 1)],
     ["float-shadow", shadowOf(level + 2)],
     ["lift-drop", dropOf(level + 1)],
     ["float-drop", dropOf(level + 2)],
@@ -641,8 +640,16 @@ const HEAD_TINT = [
   1, 0.996, 0.968, 0.892, 0.744, 0.5, 0.256, 0.108, 0.032, 0.004, 0,
 ];
 
-/** A control's focus glows, a list's bullet (app.css `prose`) and a head's tint mask, each worked out once. */
+/**
+ * A control's focus glows, a list's bullet (app.css `prose`), a head's tint
+ * mask, each worked out once; and the room a clip keeps at its foot
+ * (`--fold-reach`, design.css `fold-room-*`, edge-fade.css
+ * `kit-edge-fade-block`): a lift's on the pane and one step in flow above
+ * it (a lifted piece inside a lifted piece there), at every level alike. A
+ * deeper shadow than that is cut at a fold.
+ */
 const root = [
+  `--fold-reach: ${reachOf(PANE + 2)};`,
   `--glow-accent: ${pair("color-mix(in oklab, {color.accent} 35%, transparent)")};`,
   `--glow-danger: ${pair("color-mix(in oklab, {color.danger} 35%, transparent)")};`,
   `--prose-bullet: ${pair("oklch(from {color.tx-2} l c h / 0.55)")};`,

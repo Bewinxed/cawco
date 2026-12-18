@@ -133,14 +133,14 @@
             <IconHandoff class="size-icon-16" />
           {/if}
         </span>
-        <!-- `clip` rather than `hidden`, with a margin, so the ellipsis still
-           cuts a long name while the link's padded hit area is not clipped
-           with it. The sender's link stands above the line's stretched
+        <!-- Its clip padded over and under by the link's padding and pulled
+           back as far, so the ellipsis still cuts a long name while the
+           link's padded hit area is not clipped with it. The sender's link stands above the line's stretched
            trigger, so it stays a link; vertical padding on an inline box
            grows its hit area to the 24px floor without moving the line. -->
         <span
           data-slot="text"
-          class="min-w-0 overflow-clip clip-margin-1 text-ellipsis whitespace-nowrap"
+          class="-my-inside min-w-0 overflow-clip py-inside text-ellipsis whitespace-nowrap"
         >
           {row.lead}
           {#if senderId}

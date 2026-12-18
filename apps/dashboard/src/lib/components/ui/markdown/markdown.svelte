@@ -93,7 +93,7 @@
     a: (html: string) =>
       html.replace(ELSEWHERE, '<a target="_blank" rel="noopener noreferrer" '),
     table: (html: string) =>
-      `<div class="max-w-full overflow-x-auto">${html}</div>`,
+      `<div class="max-w-full overflow-x-auto fold-flat">${html}</div>`,
     p: broken,
     li: broken,
     td: broken,

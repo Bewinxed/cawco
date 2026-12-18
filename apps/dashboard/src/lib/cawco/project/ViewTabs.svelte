@@ -393,7 +393,7 @@
   <div
     bind:this={ruler}
     aria-hidden="true"
-    class="pointer-events-none invisible absolute start-0 top-0 size-0 overflow-hidden"
+    class="pointer-events-none invisible absolute start-0 top-0 size-0 overflow-hidden fold-flat"
     data-views-ruler
     inert
   >

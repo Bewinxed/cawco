@@ -21,7 +21,7 @@
         /** In a view's bar: it shrinks, takes the bar's control corner, and
             clips the name it morphs while its width follows. */
         "in-bar":
-          "group-data-bar:min-w-0 group-data-bar:overflow-clip group-data-bar:sc-concentric-xs",
+          "group-data-bar:min-w-0 group-data-bar:overflow-clip fold-flat group-data-bar:sc-concentric-xs",
         /** A plain field: the small corner, the control's edge, field pads. */
         field: "rounded-sm px-inset py-items",
       },

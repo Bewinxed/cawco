@@ -105,7 +105,7 @@
   <span
     data-slot="labels"
     aria-hidden="true"
-    class="inline-grid overflow-hidden text-base leading-base font-medium data-compact:text-sm data-compact:font-normal"
+    class="inline-grid overflow-hidden fold-flat text-base leading-base font-medium data-compact:text-sm data-compact:font-normal"
     data-compact={compact || undefined}
   >
     <!-- Every beat here is the breath (--duration-breath): each word stands for two

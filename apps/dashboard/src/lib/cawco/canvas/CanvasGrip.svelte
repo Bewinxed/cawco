@@ -77,7 +77,7 @@
     class={[
       "group-focus-visible/grab:outline-2 group-focus-visible/grab:outline-offset-2 group-focus-visible/grab:outline-accent group-focus-visible/grab:outline-solid",
       handle === "top" && "h-1.5 w-25 rounded-pill bg-ui-2",
-      handle !== "top" && "relative m-items size-3 overflow-clip",
+      handle !== "top" && "relative m-items size-3 overflow-clip fold-flat",
       handle === "top-left" && "rounded-ss-(--grip-r)",
       handle === "top-right" && "rounded-se-(--grip-r)",
     ]}

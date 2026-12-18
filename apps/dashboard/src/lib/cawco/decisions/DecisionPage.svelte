@@ -449,7 +449,7 @@
         variant="neutral"
       />
       {#if primary}
-        <span class="flex flex-none overflow-hidden">
+        <span class="flex flex-none overflow-hidden fold-flat">
           <Button
             primary={claim}
             data-primary

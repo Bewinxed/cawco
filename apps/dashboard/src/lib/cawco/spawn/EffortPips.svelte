@@ -354,7 +354,7 @@
     >
       <div
         data-slot="clip"
-        class="pointer-events-none absolute inset-0 overflow-hidden rounded-sm"
+        class="pointer-events-none absolute inset-0 overflow-hidden fold-flat rounded-sm"
       >
         {#each pips as pip, i (i)}
           <span

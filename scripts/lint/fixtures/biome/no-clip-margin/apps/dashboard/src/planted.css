@@ -1,0 +1,12 @@
+/* Planted: a clip margin, by length and by calc(); then what the rule
+   allows. */
+.planted {
+  overflow-clip-margin: 8px;
+  overflow-clip-margin: calc(var(--spacing) * 2);
+}
+
+.allowed {
+  overflow: clip;
+  padding: var(--spacing-items);
+  margin: calc(var(--spacing-items) * -1);
+}

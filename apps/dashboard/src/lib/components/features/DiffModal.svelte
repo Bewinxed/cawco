@@ -111,7 +111,7 @@
       class={wellVariants({
         look: "code",
         flush: true,
-        class: "relative flex-auto min-h-0 overflow-auto",
+        class: "relative flex-auto min-h-0 overflow-auto fold-flat",
       })}
     >
       {#key diffLayout.style}

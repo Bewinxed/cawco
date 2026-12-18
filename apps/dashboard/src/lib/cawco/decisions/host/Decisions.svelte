@@ -314,7 +314,7 @@
   <!-- Its words and Send on one row at a desk; under a finger the count's bar gives way first, then Send wraps under the count. -->
   <footer
     {@attach morph()}
-    class="min-w-0 overflow-hidden pt-items pb-safe-inset scrollbar-gutter-stable max-phone:no-scrollbar in-data-cawco-bare-scroll:no-scrollbar"
+    class="min-w-0 overflow-hidden pt-items fold-room-safe-inset scrollbar-gutter-stable max-phone:no-scrollbar in-data-cawco-bare-scroll:no-scrollbar"
     data-safe-bottom
     data-slot="page-foot"
   >

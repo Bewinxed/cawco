@@ -160,7 +160,9 @@
 
   <section class="flex flex-col gap-items">
     <h3 class="type-meta text-tx-2">Toast</h3>
-    <div class="relative h-32 w-sm max-w-full overflow-clip contain-layout">
+    <div
+      class="relative h-32 w-sm max-w-full overflow-clip fold-flat contain-layout"
+    >
       <Toaster expand {id} position="bottom-right" />
     </div>
   </section>

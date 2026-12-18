@@ -156,7 +156,8 @@ export function fieldBox(
 function copyAt(words: Node, box: WordsBox): HTMLElement {
   const copy = document.createElement("div");
   // Fixed over the page, cut to each end's box (Tailwind scans this file).
-  copy.className = "fixed overflow-hidden pointer-events-none text-tx";
+  copy.className =
+    "fixed overflow-hidden fold-flat pointer-events-none text-tx";
   copy.style.zIndex = "var(--layer-flight)";
   copy.setAttribute("aria-hidden", "true");
   copy.style.left = `${box.left}px`;

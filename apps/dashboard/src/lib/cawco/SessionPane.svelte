@@ -2452,7 +2452,7 @@
     <div
       data-slot="transcript-slide"
       class={[
-        "relative isolate flex min-h-0 flex-auto flex-col overflow-hidden",
+        "relative isolate flex min-h-0 flex-auto flex-col overflow-hidden fold-flat",
         !docked && "head-fade-scope",
       ]}
       {@attach wave.attach}

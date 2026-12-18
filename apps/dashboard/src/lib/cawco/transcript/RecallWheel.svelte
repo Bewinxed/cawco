@@ -984,7 +984,7 @@
 <div
   data-slot="ghosts"
   aria-label={transcriptWords.recallList}
-  class="absolute z-3 start-0 overflow-hidden perspective-origin-bottom touch-none select-none cursor-ns-resize"
+  class="absolute z-3 start-0 overflow-hidden fold-flat perspective-origin-bottom touch-none select-none cursor-ns-resize"
   {id}
   onpointerdown={grab}
   {onwheel}

@@ -44,7 +44,7 @@
   <div
     data-layer-frame
     class={[
-      "relative w-full overflow-clip contain-strict",
+      "relative w-full overflow-clip fold-flat contain-strict",
       // A phone's whole screen, whose foot its bottom sheet stands on.
       drawer.current ? "h-211" : "h-190",
     ]}

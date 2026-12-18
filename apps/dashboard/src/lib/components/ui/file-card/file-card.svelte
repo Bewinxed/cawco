@@ -105,7 +105,7 @@
       "group/card relative isolate w-full min-w-0 text-start text-tx no-underline select-none focus-inset",
       "before:pointer-events-none before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:bg-transparent",
       view === "card"
-        ? "surface-flow block aspect-page overflow-clip rounded-lg aria-selected:outline-2 aria-selected:outline-accent"
+        ? "surface-flow block aspect-page overflow-clip fold-flat rounded-lg aria-selected:outline-2 aria-selected:outline-accent"
         : "flex min-h-control-lg items-center gap-inside rounded-sm px-items ground-here aria-selected:bg-ui",
       view === "row" && corner && "coarse:pe-row-corner",
       as === "span"
@@ -177,7 +177,7 @@
            is left and a taller one starts at the top and runs on under the
            caption. -->
       <span
-        class="absolute inset-0 -z-3 flex flex-col overflow-clip rounded-inherit pb-sections"
+        class="absolute inset-0 -z-3 flex flex-col overflow-clip fold-flat rounded-inherit pb-sections"
         data-slot="file-card-preview"
         data-turn="mark"
       >

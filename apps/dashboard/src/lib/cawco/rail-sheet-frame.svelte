@@ -33,7 +33,7 @@
 
 <div
   data-layer-frame
-  class="relative h-(--frame-h) w-phone max-w-full overflow-clip contain-layout"
+  class="relative h-(--frame-h) w-phone max-w-full overflow-clip fold-flat contain-layout"
   style:--frame-h={`${height}px`}
 >
   <Sheet.Root open>

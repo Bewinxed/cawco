@@ -72,7 +72,7 @@
           "after:absolute after:inset-x-inset after:-inset-bs-px after:h-px after:bg-ui after:opacity-0 motion-safe:after:transition-[opacity] motion-safe:after:duration-(--duration-slow) motion-safe:after:ease-out theme-flip:after:transition-none not-data-lifted:data-grouped:after:opacity-100 data-lifted:after:opacity-0",
         ],
       },
-      flush: { true: "overflow-clip p-0" },
+      flush: { true: "overflow-clip fold-flat p-0" },
       press: {
         true: "press-tint select-none transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui",
       },

@@ -275,7 +275,10 @@
           </figure>
           <div class="w-96 max-w-full">
             <Elevated look="panel">
-              <div class="max-h-40 min-w-0 overflow-hidden opacity-50" inert>
+              <div
+                class="max-h-40 min-w-0 overflow-hidden fold-flat opacity-50"
+                inert
+              >
                 <p class="m-0 type-title text-tx">Spend by day</p>
                 <p class="mt-items mb-sections type-body text-tx-2">
                   $38.90 today across 5 sessions.

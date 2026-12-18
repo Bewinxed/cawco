@@ -1025,7 +1025,7 @@
           type="single"
         >
           <div
-            class="flex h-repo-picker-item min-w-0 flex-1 flex-wrap gap-x-inside overflow-clip"
+            class="flex h-repo-picker-item min-w-0 flex-1 flex-wrap gap-x-inside overflow-clip fold-flat"
             {@attach frameSize(lineOf, (read) => {
               line = read;
             })}
@@ -1238,7 +1238,7 @@
          rows are drawn. -->
     <span
       aria-hidden="true"
-      class="invisible col-start-4 row-start-1 grid h-0 overflow-hidden ps-items pe-repo-end whitespace-nowrap type-meta num"
+      class="invisible col-start-4 row-start-1 grid h-0 overflow-hidden fold-flat ps-items pe-repo-end whitespace-nowrap type-meta num"
       >{#each AGE_WIDEST as words (words)}<span class="col-start-1 row-start-1"
           >{words}</span
         >{/each}</span

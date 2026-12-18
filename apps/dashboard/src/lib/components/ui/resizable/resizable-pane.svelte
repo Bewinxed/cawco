@@ -18,7 +18,7 @@
       look: {
         split:
           "anchors-page flex min-h-0 min-w-0 motion-safe:data-sliding:data-opening:ease-drawer motion-safe:data-sliding:transition-[flex-grow] motion-safe:data-sliding:duration-(--duration-slow) motion-safe:data-sliding:ease-in-out",
-        grid: "flex min-h-0 min-w-0 overflow-hidden motion-safe:pane-keyed:transition-[flex-grow] motion-safe:pane-keyed:duration-(--duration-fast) motion-safe:pane-keyed:ease-out",
+        grid: "flex min-h-0 min-w-0 overflow-hidden fold-flat motion-safe:pane-keyed:transition-[flex-grow] motion-safe:pane-keyed:duration-(--duration-fast) motion-safe:pane-keyed:ease-out",
       },
       /** Put away on the narrow side of the app's line (`narrow:`): a grid's group the deck does not show while the server's paint stands (PaneGrid `sides`). */
       narrowAway: { true: "narrow:hidden" },

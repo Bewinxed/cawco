@@ -142,7 +142,7 @@
             />
           {:else if lines}
             <span
-              class="absolute inset-0 overflow-clip p-inset type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
+              class="absolute inset-0 overflow-clip fold-flat p-inset type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
               data-files-lines>{lines}</span
             >
           {:else}

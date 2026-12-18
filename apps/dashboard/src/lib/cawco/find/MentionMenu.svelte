@@ -75,7 +75,7 @@
 <!-- biome-ignore lint/a11y/noStaticElementInteractions: the mousedown handler only keeps the focus in the field; the rows are its controls -->
 <div
   data-slot="menu"
-  class="group/menu absolute inset-x-0 bottom-full z-3 overflow-hidden p-0"
+  class="group/menu absolute inset-x-0 bottom-full z-3 overflow-hidden fold-flat p-0"
   data-phone={phone || undefined}
   data-side="top"
   data-state="open"
