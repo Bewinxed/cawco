@@ -3734,9 +3734,7 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** The steps resolved where the element resolves them, with what each source makes of a step that isn't the step itself, in one box: the measures made as a step of their own, the slice's clock running over them too. */
-  const offeredMeasures = function* (
-    one: Chosen
-  ): Steps<Map<string, string>> {
+  const offeredMeasures = function* (one: Chosen): Steps<Map<string, string>> {
     const measures = [...stepMeasures(one.scales), ...givenMeasures(one)];
     yield;
     return yield* measured(one, measures);
