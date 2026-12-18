@@ -2160,6 +2160,21 @@
    (`--ask-read-share`, 2 to 3 by default, AskDivider). Narrower, the card
    stands in one column, what is read over the question in the body's one
    scroller. */
+/* cawco/transcript/Composer.svelte: on a desk, while a card with something
+   to read stands whole on the composer's stack (`data-reads-wide`,
+   ComposerStack `reads`), the composer, pill and card as one shape, stands
+   as wide as the conversation's column, up to its reading most. On a phone
+   the composer is already the column's width. */
+@utility dock-reads-wide {
+  @variant desk {
+    &[data-reads-wide] {
+      --composer-w: min(
+        var(--composer-most-reading),
+        calc(100% - var(--spacing) * 13)
+      );
+    }
+  }
+}
 @utility ask-columns {
   @container ask (width >= --theme(--container-phone)) {
     &[data-reads] {
@@ -2168,10 +2183,28 @@
          @property: lengths, so the grips read them in px). */
       --ask-read-min: calc(var(--spacing) * 50);
       --ask-answer-min: calc(var(--spacing) * 80);
+      /* The person's split (`--ask-read-share`), else the answer keeps
+         its default share (3 of 5) of the composer's own width at most,
+         and what is read takes the rest: on a card the composer grew for
+         it (`dock-reads-wide`), the width it gained goes to what is read.
+         With no split, `--ask-read-held` is invalid and its fallback
+         stands. */
+      --ask-read-held: calc(
+        (100% - var(--spacing-groups)) * var(--ask-read-share)
+      );
       grid-template-columns:
         clamp(
           var(--ask-read-min),
-          calc((100% - var(--spacing-groups)) * var(--ask-read-share, 0.4)),
+          var(
+            --ask-read-held,
+            calc(
+              100% - var(--spacing-groups) -
+                min(
+                  0.6 * (100% - var(--spacing-groups)),
+                  0.6 * (var(--composer-most) - var(--spacing-groups))
+                )
+            )
+          ),
           calc(100% - var(--spacing-groups) - var(--ask-answer-min))
         )
         minmax(0, 1fr);
@@ -3559,6 +3592,10 @@
 /* cawco/spawn/ModelSection.svelte: the gap between its rail's steps */
 @utility model-rail-gap {
   --rail-gap: calc(var(--rail-step) - var(--spacing-control-md));
+}
+/* cawco/transcript/question-card-pane-live.svelte: the conversation's pane, as wide as a split leaves it (`--pane-w`) */
+@utility fixture-pane-w {
+  inline-size: var(--pane-w);
 }
 /* components/ui/chip/variants.ts: an inline chip's pad, so it keeps its line's height, and the room round its mark */
 @utility chip-inline-room {

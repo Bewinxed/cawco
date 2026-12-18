@@ -142,3 +142,44 @@ export const ROUTE_NAME: UserQuestion[] = [
     ],
   },
 ];
+
+/** A question whose context is a table of four columns: what Find found for last week's top searches in each of its three ways. */
+export const SEARCH_MODES: UserQuestion[] = [
+  {
+    context: `Find can match three ways. Here is what each found for the five searches people ran most last week, across 2,140 sessions:
+
+| Search | All | Keyword | Meaning only |
+| --- | --- | --- | --- |
+| \`refund window\` | 41 sessions, the 3 that say it first | 3 sessions, exact words | 38, the exact 3 buried at 12th |
+| tray chip overflow | 17, the fix first | 9, two of them old logs | 14, misses the commit title |
+| why did the deploy fail | 26, last night's first | 0 | 26, same order as All |
+| \`PinCard.svelte\` | 12, the file's edits first | 12, by date | 4, file names don't match by meaning |
+| the phone pairing thing | 8, pairing work first | 1, a log line | 8, same as All |
+
+Keyword alone misses anything said in other words. Meaning only loses exact names: file names, commands, quoted phrases.`,
+    question: "Which way should Find search when I type?",
+    header: "Find",
+    multiSelect: false,
+    options: [
+      {
+        label: "All (Recommended)",
+        description:
+          "Exact words first, then what means the same. Finds a file by its name and a question by its meaning.",
+      },
+      {
+        label: "Keyword",
+        description:
+          "Only the words as typed. Fast and predictable, and blind to anything said another way.",
+      },
+      {
+        label: "Meaning only",
+        description:
+          "What the words mean, whatever they say. Good for questions, poor for names and commands.",
+      },
+      {
+        label: "Ask each time",
+        description: "A switch beside the field, kept on the last one used.",
+      },
+    ],
+  },
+];

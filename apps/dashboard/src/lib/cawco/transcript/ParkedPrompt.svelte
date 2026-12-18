@@ -328,11 +328,14 @@
   $effect(() => {
     size.load();
   });
-  /** Its card on the composer's stack: the height the person gave it, and its least, told back. */
+  /** A card gives its reason to read first: on a desk it stands beside the answer. */
+  const reads = $derived(item.kind === "card" && !!item.card.why);
+  /** Its card on the composer's stack: the height the person gave it, its least and whether it reads, told back. */
   const hold = stackHold();
   $effect(() => {
     if (hold) {
       hold.floor = needs.floor;
+      hold.reads = reads;
     }
   });
 
@@ -400,7 +403,7 @@
   aria-label={title}
   class="group/hitl @container/parked ask-columns relative flex stack-held-ask-room flex-col"
   data-prompt-shown={shown || undefined}
-  data-reads={(item.kind === "card" && !!item.card.why) || undefined}
+  data-reads={reads || undefined}
   data-slot="hitl"
   data-parked={item.kind}
   data-state={shown ? "open" : "closed"}

@@ -105,6 +105,12 @@
     get height() {
       return held === null ? undefined : `${held}px`;
     },
+    get reads() {
+      return entry.reads;
+    },
+    set reads(reads: boolean) {
+      entry.reads = reads;
+    },
   });
 
   /** A card behind stands a side step (`space-3`) in from the one in front, each side. */
