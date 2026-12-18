@@ -1142,6 +1142,8 @@ export interface TuneKeptMessage {
 }
 export interface TuneChecked {
   ask: number;
+  /** The element the check was asked of is not on the page (a reload drew the page anew since it was chosen): nothing was read. */
+  gone?: boolean;
   held: TuneHeld[];
   id: string;
   /** The written files had not reached the page within its wait: nothing was read. */
@@ -1442,6 +1444,7 @@ export const tuneCheckedOf = readAs<TuneChecked>(
   object({
     ask: number(),
     id: string(),
+    gone: optional(boolean()),
     unseen: boolean(),
     held: array(
       object({
