@@ -137,6 +137,7 @@ import {
   pickRung,
   placesOf,
   placesRead,
+  placeWords,
   runtimePlaces,
   STAMP_ATTRIBUTE,
   stampOf,
@@ -802,8 +803,11 @@ function atStamps(
   at: Element,
   keys: string[]
 ): boolean | null {
-  const { added, except, stamps, token } = reach;
-  const carries = at.classList.contains(token);
+  const { added, except, signature, stamps, token } = reach;
+  // A literal in a branch or a variant moves only the elements drawn while its condition holds: those that carry its other classes too.
+  const carries =
+    at.classList.contains(token) &&
+    signature.every((name) => at.classList.contains(name));
   if (!(
     (carries || added) &&
     stamps.some((each) => holdsPlace(keys, one, each))
@@ -1396,12 +1400,23 @@ function runnerUpOf(el: Element, next: Link | undefined): TuneRunnerUp | null {
     : { kind: "default", value: "" };
 }
 
-/** The line style that hides a border's width on every one of `sides` of `el`; null where one of them draws its line. */
-function lineHiddenOn(el: Element, sides: readonly TuneSide[]): string | null {
+/** The widths a line style can hide. */
+const LINE_WIDTHS: ReadonlySet<TuneProperty> = new Set([
+  "border-width",
+  "outline-width",
+]);
+
+/** The line style that hides a border's or an outline's width on every one of `sides` of `el`; null where one of them draws its line. */
+function lineHiddenOn(
+  el: Element,
+  property: TuneProperty,
+  sides: readonly TuneSide[]
+): string | null {
   const style = styleOf(el);
-  const [first, ...others] = sides.map((side) =>
-    style.getPropertyValue(`border-${side}-style`)
-  );
+  const [first, ...others] =
+    property === "outline-width"
+      ? [style.getPropertyValue("outline-style")]
+      : sides.map((side) => style.getPropertyValue(`border-${side}-style`));
   return (first === "none" || first === "hidden") &&
     others.every((one) => one === "none" || one === "hidden")
     ? first
@@ -1446,45 +1461,60 @@ function walkedOf(el: Element, part: ChosenPart): Element[] {
   return out;
 }
 
-/** The read's answers grouped into parts: each field's sides by the declaration that sets them. */
+/** The displays whose boxes lay their children out with a gap between them: flex and grid, block or inline. */
+const GAP_DISPLAYS = /\b(?:flex|grid)\b/u;
+
+/** Whether `el` lays its children out with a gap between them: a flex or grid container, or a multi-column box; a gap anywhere else moves nothing. */
+function laysOutGap(el: Element): boolean {
+  const style = styleOf(el);
+  return (
+    GAP_DISPLAYS.test(style.getPropertyValue("display")) ||
+    style.getPropertyValue("column-count") !== "auto" ||
+    style.getPropertyValue("column-width") !== "auto"
+  );
+}
+
+/** The read's answers grouped into parts: each field's sides by the declaration that sets them; a gap only where the element lays its children out with one ({@link laysOutGap}). */
 function partsOf(el: Element, said: Read): ChosenPart[] {
   const animated = animatedOn(el);
+  const gap = laysOutGap(el);
   return TUNE_PROPERTIES.flatMap((property) =>
-    TUNE_FIELDS[property].flatMap(({ field, sides }) =>
-      sidesBySetter(said, property, sides as readonly TuneSide[]).map(
-        ({ answer, sides: partSides }): ChosenPart => {
-          const longhand = longhandOf(property, partSides[0] ?? "all");
-          const value = said.values.get(longhand) ?? "";
-          const blind = blindOf(animated, answer, property, longhand);
-          return {
-            answer,
-            blind,
-            each: sideValuesOf(said, property, partSides),
-            field,
-            longhand,
-            property,
-            sides: partSides,
-            traced: null,
-            value,
-            winner: blind
-              ? null
-              : {
-                  property,
-                  sides: partSides,
-                  value,
-                  chain: answer.links.map((link, at) =>
-                    tuneLinkOf(el, link, at)
-                  ),
-                  widths: false,
-                  runnerUp: runnerUpOf(el, said.runnersUp.get(longhand)),
-                  classGone: runnerUpOf(el, said.classGone.get(longhand)),
-                  ...(property === "border-width"
-                    ? { hidden: lineHiddenOn(el, partSides) }
-                    : {}),
-                },
-          };
-        }
-      )
+    (property === "gap" && !gap ? [] : TUNE_FIELDS[property]).flatMap(
+      ({ field, sides }) =>
+        sidesBySetter(said, property, sides as readonly TuneSide[]).map(
+          ({ answer, sides: partSides }): ChosenPart => {
+            const longhand = longhandOf(property, partSides[0] ?? "all");
+            const value = said.values.get(longhand) ?? "";
+            const blind = blindOf(animated, answer, property, longhand);
+            return {
+              answer,
+              blind,
+              each: sideValuesOf(said, property, partSides),
+              field,
+              longhand,
+              property,
+              sides: partSides,
+              traced: null,
+              value,
+              winner: blind
+                ? null
+                : {
+                    property,
+                    sides: partSides,
+                    value,
+                    chain: answer.links.map((link, at) =>
+                      tuneLinkOf(el, link, at)
+                    ),
+                    widths: false,
+                    runnerUp: runnerUpOf(el, said.runnersUp.get(longhand)),
+                    classGone: runnerUpOf(el, said.classGone.get(longhand)),
+                    ...(LINE_WIDTHS.has(property)
+                      ? { hidden: lineHiddenOn(el, property, partSides) }
+                      : {}),
+                  },
+            };
+          }
+        )
     )
   );
 }
@@ -1581,7 +1611,7 @@ function pageBrief(
   }
   return words.brief({
     action,
-    at: `${anchor ? placeSaid(anchor) : "an element with no source line"} (<${one.el.localName}>)`,
+    at: `${anchor && one.anchor ? placeWords(anchor, callsOf(one.anchor)) : "an element with no source line"} (<${one.el.localName}>)`,
     uses: one.anchor
       ? callsOf(one.anchor)
           .filter((call) => !call.file.includes("/node_modules/"))
@@ -1635,7 +1665,14 @@ const pageSource = (one: Chosen, part: ChosenPart): TuneSource => {
       ),
       css: {},
       band: null,
-      typed: drawnBeside(part.property),
+      typed: drawnBeside(
+        part.property,
+        part.sides,
+        LINE_WIDTHS.has(part.property)
+          ? (part.winner?.hidden ??
+              lineHiddenOn(one.el, part.property, part.sides))
+          : null
+      ),
     },
     plan: "",
   };
@@ -3030,12 +3067,21 @@ export function startTune(deps: TuneDeps) {
    * needs); else what draws it, and the place it stands in (`around`); else
    * that it has no line.
    */
-  const unplacedOf = (el: Element, around: TuneStamp | null): string => {
+  const unplacedOf = (
+    el: Element,
+    around: TuneStamp | null,
+    anchor: Element | null
+  ): string => {
     const library = drawnByOf(el);
     if (deps.unstamped && !library && !reactDrew(el)) {
       return words.unstamped(deps.unstamped);
     }
-    return around ? words.drawnBy(library, placeSaid(around)) : words.noLine;
+    return around
+      ? words.drawnBy(
+          library,
+          placeWords(around, anchor ? callsOf(anchor) : [])
+        )
+      : words.noLine;
   };
 
   /**
@@ -3057,7 +3103,7 @@ export function startTune(deps: TuneDeps) {
     const { anchor, places, stamp } = await placedAt(el);
     if (anchor !== el || !stamp) {
       // No place names the element itself: its ancestor's is another element's, so the host is not asked at it.
-      return { anchor, said: unplacedOf(el, stamp), tuneAsk: null };
+      return { anchor, said: unplacedOf(el, stamp, anchor), tuneAsk: null };
     }
     const handers = handersOf(el, said);
     const built = cascade.fresh(el.ownerDocument)?.built;
@@ -3236,7 +3282,11 @@ export function startTune(deps: TuneDeps) {
         return `${attribute === undefined ? "*" : `[${STAMP_ATTRIBUTE}="${CSS.escape(attribute)}"]`}${classes.map((name) => `.${CSS.escape(name)}`).join("")}`;
       }
       case "stamps":
-        return reach.added ? "*" : `.${CSS.escape(reach.token)}`;
+        return reach.added
+          ? "*"
+          : [...new Set([reach.token, ...reach.signature])]
+              .map((name) => `.${CSS.escape(name)}`)
+              .join("");
       case "rule": {
         const { all } = bodiesIn(one, part, reach, link);
         return all.length > 0
@@ -3846,11 +3896,11 @@ export function startTune(deps: TuneDeps) {
   const placeOf = (one: Chosen): string => {
     const own = stampOf(one.el);
     if (own) {
-      return placeSaid(own);
+      return placeWords(own, callsOf(one.el));
     }
     const anchor = one.anchor ? stampOf(one.anchor) : null;
     return anchor
-      ? `${placeSaid(anchor)} ${one.el.localName}`
+      ? `${placeWords(anchor, one.anchor ? callsOf(one.anchor) : [])} ${one.el.localName}`
       : one.el.localName;
   };
 
@@ -3988,6 +4038,7 @@ export function startTune(deps: TuneDeps) {
           steps,
           still: stillOf(one, part, source, steps),
           gives: givesOf(one, part, source, steps),
+          rebuild: offered.kind === "agent" ? null : (source.rebuild ?? null),
           at: source.at,
           set: source.set,
           files: source.files,
@@ -4481,8 +4532,7 @@ export function startTune(deps: TuneDeps) {
 
   /**
    * The bodies a change is written in: its source's reach's; or, for a
-   * deletion, every place's it deletes, but a copy whose block has the
-   * value from another class besides, which shows that one's, untold.
+   * deletion, every place's it deletes, each copy too.
    */
   const bodiesMoved = (
     one: Chosen,
@@ -4493,13 +4543,10 @@ export function startTune(deps: TuneDeps) {
     const found = [reach ?? []]
       .flat()
       .map((rule) => bodiesIn(one, part, rule, link));
-    const all = [...new Set(found.flatMap((each) => each.all))];
-    const bodies = Array.isArray(reach)
-      ? all.filter(({ beneath }) => beneath !== null)
-      : all;
+    // A deletion turns every copy of the body off and reads what each element falls to: what its own block declares beside the body where the source tells it, else what the page's cascade gives once they are gone.
     return {
-      bodies,
-      unsure: bodies.length < all.length || found.some(({ unsure }) => unsure),
+      bodies: [...new Set(found.flatMap((each) => each.all))],
+      unsure: found.some(({ unsure }) => unsure),
     };
   };
 
@@ -5001,14 +5048,14 @@ export function startTune(deps: TuneDeps) {
     const frame = frameOf(one.el);
     const asked = new Map<Element, Map<string, string>>();
     const own = setLonghands(change);
-    for (const el of keptOn(one, change)) {
-      if (frame.contains(el)) {
-        const rest = gate.rest.get(el);
-        asked.set(
-          el,
-          new Map(own.map((longhand) => [longhand, rest?.get(longhand) ?? ""]))
-        );
-      }
+    const kept = keptOn(one, change).filter((el) => frame.contains(el));
+    restOf(gate, kept, own);
+    for (const el of kept) {
+      const rest = gate.rest.get(el);
+      asked.set(
+        el,
+        new Map(own.map((longhand) => [longhand, rest?.get(longhand) ?? ""]))
+      );
     }
     for (const [el, rest] of gate.around) {
       if (!asked.has(el)) {
@@ -5026,6 +5073,37 @@ export function startTune(deps: TuneDeps) {
     return pairs.flatMap(({ el, longhand, was }, at) =>
       sameOn(el, longhand, now[at] ?? "", was) ? [] : [el]
     );
+  };
+
+  /**
+   * What `els` compute for `longhands` with nothing drawn, kept on the gate
+   * for each one it has no reading of: an element the page drew anew since
+   * the gate read its reach (the chosen one, once its line renders again)
+   * is compared with its own value at rest, never with nothing, so one that
+   * already shows the step is no element the change moves.
+   */
+  const restOf = (gate: Gate, els: Element[], longhands: string[]) => {
+    const unread = els.filter((el) => {
+      const rest = gate.rest.get(el);
+      return !(rest && longhands.every((longhand) => rest.has(longhand)));
+    });
+    if (unread.length === 0) {
+      return;
+    }
+    drawings.atRest(unread, () => {
+      const values = settledMany(
+        unread.flatMap((el) =>
+          longhands.map((longhand) => [el, longhand] as const)
+        )
+      );
+      for (const [at, el] of unread.entries()) {
+        const rest = new Map(gate.rest.get(el) ?? []);
+        for (const [l, longhand] of longhands.entries()) {
+          rest.set(longhand, values[at * longhands.length + l] ?? "");
+        }
+        gate.rest.set(el, rest);
+      }
+    });
   };
 
   /** One task (3.5a.2): every change's declarations set on the elements it moves, the previous step's taken off, the first step of each source proven on the element. */
@@ -5084,7 +5162,7 @@ export function startTune(deps: TuneDeps) {
     );
   };
 
-  /** Each of `changes`, by its place, that gives the chosen element what it shows now ({@link showsAlike}): `1rem` typed on a margin of 16px, a colour in another notation, a corner past half a box that has shrunk since. No change, so the panel lets it go. */
+  /** Each of `changes`, by its place, that gives the chosen element what it shows now on every side of its part ({@link showsAlike}): `1rem` typed on a margin of 16px, a colour in another notation, a corner past half a box that has shrunk since. No change, so the panel lets it go. A part whose sides show values of their own (a side another rule overrides) moves wherever one differs. */
   const stillNow = (one: Chosen, changes: TuneChange[]): number[] =>
     changes.flatMap((change, at) => {
       const p = partAtOf(one, change);
@@ -5095,7 +5173,9 @@ export function startTune(deps: TuneDeps) {
       const target = targetOf(one, p, change);
       const half = part.property === "radius" ? halfOf(one) : null;
       return target !== undefined &&
-        showsAlike(one.el, part, half, target, part.value)
+        part.each.every((side) =>
+          showsAlike(one.el, part, half, target, side.value)
+        )
         ? [at]
         : [];
     });
