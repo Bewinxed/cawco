@@ -110,6 +110,8 @@ export interface ScrollPinHost {
     /** The view stands still while the rows a leaving card uncovers are built. */
     readonly holding: boolean;
     readonly readFoot: () => FootRead | null;
+    /** Rows wait to ride a change of the room under the list (SendSlides `footWas`). */
+    readonly riding: boolean;
     readonly slideFoot: (read: FootRead | null, scrolled: number) => void;
   };
   readonly visible: boolean;
@@ -401,7 +403,6 @@ export class ScrollPin {
       return;
     }
     this.lastTop = offset;
-    this.seenTop = offset;
     // A far landing's scroll: what it left and the screen above follow.
     if (this.#host.mounted.narrow) {
       this.#host.mounted.catchUpRest();
@@ -621,20 +622,7 @@ export class ScrollPin {
   set lastWrite(offset: number | null) {
     this.#lastWrite = offset;
     this.writes += 1;
-    if (offset !== null) {
-      this.seenTop = offset;
-    }
   }
-
-  /**
-   * Where the view last stood without reading it: this component's last
-   * write (`lastWrite`) or the last scroll heard (`readScroll`), whichever
-   * came last. A room that shrinks under a view at the tail takes the view
-   * up with it as the page is laid out, and its scroll event comes a frame
-   * later: until then this is where the view stood before (SendSlides
-   * `readFoot`). Null until either.
-   */
-  seenTop: number | null = null;
 
   /** How many times `lastWrite` has been tagged: a write of this component's since the reader's place was seen (ListWhole `seen`). */
   writes = 0;
@@ -754,6 +742,58 @@ export class ScrollPin {
   /** The parked height the held room was last decided at (the effect in the constructor). */
   #parkedWas = 0;
 
+  /**
+   * THE PIN MOVES THE VIEW THE ROWS RIDE. A room that shrinks under a view
+   * at the tail, while its rows wait to ride the change (SendSlides
+   * `footWas`), is held at the height it was drawn at (`heldRoom`) until the
+   * pin's next read: let go at once, the browser clamped the view up the
+   * shorter list as the page was laid out, ahead of any read of that frame,
+   * and the rows were read either where the clamp left them, a layout
+   * forced to know where (53ms at 4x CPU, the away note closing at 1440), or
+   * in the next frame, after one painted at their new place over the card
+   * still folding. The pin reads them on its frame's layout, puts the view
+   * at the tail itself (`pinBottom`), as it does for a room that grows, and
+   * gives the room back once that frame is drawn (`#giveRideBack`). The
+   * room held, px; null with none.
+   */
+  #rideHeld: number | null = null;
+
+  /** The frame the held room is given back in, once the pin has put the view at the tail. */
+  #rideBack = 0;
+
+  /**
+   * The room held for a ride (`held` px) is given back in the next frame's
+   * callbacks, unless something has held it since: the view stands at the
+   * tail of the room as it will be, so nothing clamps. Given back inside
+   * the pin's delivery instead, the room resized at a depth the delivery
+   * had passed, held back as a loop.
+   */
+  #giveRideBack(held: number): void {
+    cancelAnimationFrame(this.#rideBack);
+    this.#rideBack = requestAnimationFrame(() => {
+      this.#rideBack = 0;
+      if (this.#rideHeld === null && this.heldRoom === held) {
+        this.heldRoom = 0;
+      }
+    });
+  }
+
+  /**
+   * The room under a view at the tail changes from `was` to `next` px: held
+   * nothing, told so without a read, or held as drawn while rows wait to
+   * ride it shrinking (`#rideHeld`).
+   */
+  #roomAtTail(was: number, next: number): void {
+    // As drawn: the card's height it was last decided at, or the room held
+    // past it.
+    const drawn = Math.max(was, this.heldRoom);
+    this.#rideHeld = next < drawn && this.#host.slides.riding ? drawn : null;
+    this.heldRoom = this.#rideHeld ?? 0;
+    if (this.#rideHeld !== null) {
+      this.pinNext();
+    }
+  }
+
   readonly roomHeight = $derived.by(() =>
     Math.max(this.#host.parkedHeight, this.heldRoom)
   );
@@ -811,10 +851,18 @@ export class ScrollPin {
     }
     const { bottom, was, view } = tail;
     const foot = this.#host.slides.readFoot();
-    // At the tail already, or past it in a held room: where the view
-    // stands is the pin's, and its scroll (the browser clamping a list that
-    // got shorter under it) is told from the reader's by it (`lastWrite`).
-    if (bottom - was <= 0.5) {
+    // A room held for its rows' ride is the pin's to give back: the view
+    // goes to the tail of the room as it will be (`#rideHeld`).
+    const ride = this.#rideHeld;
+    this.#rideHeld = null;
+    if (ride !== null) {
+      this.#giveRideBack(ride);
+    }
+    // At the tail already, or past it in a room held for a reader: where
+    // the view stands is the pin's, and its scroll (the browser clamping a
+    // list that got shorter under it) is told from the reader's by it
+    // (`lastWrite`).
+    if (bottom - was <= 0.5 && ride === null) {
       this.lastWrite = was;
       this.#host.slides.slideFoot(foot, 0);
       return;
@@ -1130,8 +1178,9 @@ export class ScrollPin {
     // takes its bar's row off the foot first (a phone's answered question),
     // and the view clamped to that end stood short of the card's height,
     // read as scrolled up. The room held then left every later tail that
-    // much short, the newest rows under whatever parked next. Held nothing,
-    // a reader at the tail is told so without a read: this runs in the
+    // much short, the newest rows under whatever parked next. A reader at
+    // the tail is held nothing, or the room as drawn while their rows wait
+    // to ride it (`#roomAtTail`), told so without a read: this runs in the
     // flush that has written the stack's new cards, and a read here laid
     // all of it out ahead of the frame (41ms at 4x CPU, the away note
     // closing over a question).
@@ -1144,9 +1193,10 @@ export class ScrollPin {
           return;
         }
         if (this.pinned()) {
-          this.heldRoom = 0;
+          this.#roomAtTail(was, next);
           return;
         }
+        this.#rideHeld = null;
         if (next >= this.parkedRoom.getBoundingClientRect().height) {
           return;
         }
@@ -1172,6 +1222,9 @@ export class ScrollPin {
       };
     });
 
-    onDestroy(() => this.pinSizes?.disconnect());
+    onDestroy(() => {
+      this.pinSizes?.disconnect();
+      cancelAnimationFrame(this.#rideBack);
+    });
   }
 }

@@ -9,7 +9,7 @@
    */
   import { askWords } from "@cawco/core/words/asks";
   import { Grip } from "#lib/components/ui/resizable/index.js";
-  import { frameObserver } from "#lib/platform/frame-observer.js";
+  import { frameSize } from "#lib/platform/frame-observer.js";
   import { askSize as size } from "./ask-size.svelte";
 
   let {
@@ -31,22 +31,29 @@
   const px = (style: CSSStyleDeclaration, name: string): number =>
     Number.parseFloat(style.getPropertyValue(name)) || 0;
 
+  // Read on the layout the frame has just done, inside the size observer's
+  // delivery, as the card mounts and as it resizes (frameSize). Read in the
+  // effect that mounted it, and in the next frame's callbacks, a question
+  // arriving on the stack laid the page out ahead of the frame.
   $effect(() => {
     const node = card;
     if (!node) {
       return;
     }
-    const measure = () => {
-      const style = getComputedStyle(node);
-      across = node.clientWidth - Number.parseFloat(style.columnGap || "0");
-      readWidth = read?.offsetWidth ?? 0;
-      readMin = px(style, "--ask-read-min");
-      answerMin = px(style, "--ask-answer-min");
-    };
-    measure();
-    const sizes = frameObserver(measure);
-    sizes.observe(node);
-    return () => sizes.disconnect();
+    return frameSize(
+      (box: HTMLElement) => {
+        const style = getComputedStyle(box);
+        return {
+          across: box.clientWidth - Number.parseFloat(style.columnGap || "0"),
+          readWidth: read?.offsetWidth ?? 0,
+          readMin: px(style, "--ask-read-min"),
+          answerMin: px(style, "--ask-answer-min"),
+        };
+      },
+      (value) => {
+        ({ across, readWidth, readMin, answerMin } = value);
+      }
+    )(node);
   });
 </script>
 

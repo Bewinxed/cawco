@@ -80,7 +80,7 @@
     IconShield,
     IconTick,
   } from "#lib/icons.js";
-  import { frameObserver } from "#lib/platform/frame-observer.js";
+  import { frameSize } from "#lib/platform/frame-observer.js";
   import {
     appearOnMount,
     dur,
@@ -291,16 +291,18 @@
       commandClipped = false;
       return;
     }
-    const measure = () => {
-      commandClipped =
-        whole.trim().includes("\n") || node.scrollWidth > node.clientWidth;
-    };
-    // Read now, and a change in the next frame (frameObserver): the line's
-    // disclosure comes and goes on it.
-    measure();
-    const sizes = frameObserver(measure);
-    sizes.observe(node);
-    return () => sizes.disconnect();
+    // Read on the layout the frame has just done, inside the size
+    // observer's delivery, as the line mounts and as it resizes (frameSize):
+    // the line's disclosure comes and goes on it. Read in the effect that
+    // mounted it, and in the next frame's callbacks, a question arriving on
+    // the stack laid the page out ahead of the frame.
+    return frameSize(
+      (line: HTMLElement) =>
+        whole.trim().includes("\n") || line.scrollWidth > line.clientWidth,
+      (clipped) => {
+        commandClipped = clipped;
+      }
+    )(node);
   });
   /** The ask shows what it runs or changes, not its line alone. */
   const detailed = $derived(

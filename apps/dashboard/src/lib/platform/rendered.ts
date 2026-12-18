@@ -32,6 +32,19 @@ import { frameObserver } from "#lib/platform/frame-observer.js";
  * says it is rendered at a size, or not at all (none: `display: none`). Only a later edge, not intersecting,
  * asks `checkVisibility()`: rendered and scrolled out of view, or skipped
  * since, which no ResizeObserver tells apart.
+ * `checkVisibility()` is read on a frame's own layout, inside the size
+ * observer's delivery, and never in a task: a resize is read with its
+ * report and turned in the next frame, and an edge out of view asks the next
+ * frame's delivery (`readNext`). Asked in the observer's task, after the
+ * frame had painted, it laid out whatever a task before it had written: the
+ * click's own `pointerout` restyling the button it left, as a question
+ * card's highlight frame crossed its scroller's clip (7ms of style and 2.6ms
+ * of layout at 4x CPU). Until that read, an edge out of view after the
+ * first is not rendered: a box an ancestor has just skipped is measured by
+ * no one meanwhile (WebKit reports one under `content-visibility: hidden`
+ * at its old size, so its entry cannot say so), and one merely out of view
+ * is rendered again there, unseen either way. An entry with no box (none
+ * of its size: skipped, or `display: none`) needs no read.
  *
  * `change` hears each edge: the first only when it is not rendered.
  *
@@ -77,24 +90,50 @@ export function watchRendered(
   let sizedNow = false;
   /** Whether its last intersection entry had it in view. */
   let inView = false;
+  /** A resize's reading, out of view: still laid out and seen there (`checkVisibility`), read with the report; null with no resize to answer. */
+  let shownThere: boolean | null = null;
+  /** An edge out of view, waiting on the next frame's delivery to be told apart: its first entry, or a later one; null with none. */
+  let leaving: "first" | "later" | null = null;
   // A box laid out again at a size is rendered, unless it is out of view and
   // unseen there (a resting sheet's rows, resized as they change).
   const sized = frameObserver(
-    () => turn(sizedNow && (inView || node.checkVisibility(SKIPPED))),
+    () => {
+      if (shownThere !== null) {
+        const there = shownThere;
+        shownThere = null;
+        turn(sizedNow && (inView || there));
+      }
+    },
     {
       read: (entries) => {
+        if (entries.length === 0) {
+          return;
+        }
         for (const entry of entries) {
           const [box] = entry.borderBoxSize;
           sizedNow = !!box && (box.inlineSize > 0 || box.blockSize > 0);
         }
+        shownThere = inView || !sizedNow || node.checkVisibility(SKIPPED);
       },
       first: () => {
         laidOut = sizedNow;
+        shownThere = null;
         return () => {
           if (laidOut) {
             turn(true);
           }
         };
+      },
+      inside: () => {
+        const edge = leaving;
+        if (edge === null) {
+          return;
+        }
+        leaving = null;
+        const there = node.checkVisibility(SKIPPED);
+        // A later edge was turned not rendered at its entry: rendered again
+        // here if it is laid out and seen out of view.
+        return () => turn(edge === "first" ? laidOut && there : there);
       },
     }
   );
@@ -103,15 +142,24 @@ export function watchRendered(
     inView = entry.isIntersecting;
     if (entry.isIntersecting) {
       first = false;
+      leaving = null;
       turn(true);
       return;
     }
-    if (first) {
-      first = false;
-      turn(laidOut && node.checkVisibility(SKIPPED));
+    const { height, width } = entry.boundingClientRect;
+    const edge = first || leaving === "first" ? "first" : "later";
+    first = false;
+    // No box: nothing of it is rendered, and nothing to read.
+    if (width === 0 && height === 0) {
+      leaving = null;
+      turn(false);
       return;
     }
-    turn(node.checkVisibility(SKIPPED));
+    if (edge === "later") {
+      turn(false);
+    }
+    leaving = edge;
+    sized.readNext();
   });
   shown.observe(node);
   // An ancestor `content-visibility: auto` starts or stops skipping: an edge
