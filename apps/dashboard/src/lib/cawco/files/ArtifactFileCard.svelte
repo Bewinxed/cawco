@@ -29,7 +29,10 @@
    * from its top, or its kind's glyph in the well where it has none or its
    * picture didn't load. Its name and age; what waits on the person a mark,
    * said to a reader and in its tooltip with its promoted commit, and under
-   * a row's name in short; under the name the words a search matched. Its
+   * a row's name in short; under the name the words a search matched. One
+   * a session of the conversation's tree made names that session by its
+   * chip (the reference chip, a span inside the card's control), and its
+   * tooltip and a reader say it. Its
    * own component so its skeleton's bones are captured from one card alone
    * (/dev/bones, `files-artifact-card`).
    */
@@ -39,6 +42,9 @@
   import { theme } from "#lib/theme.svelte.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import { thumbnailUrl } from "../artifact-api";
+  import ReferenceFace from "../ReferenceFace.svelte";
+  import { sessionLabel } from "../session-name";
+  import { sessionAgentMark } from "../session-status";
   import type { ArtifactCard } from "./files.svelte";
 
   let {
@@ -64,9 +70,16 @@
   const age = $derived(formatAgeShort(Date.parse(artifact.createdAt)));
   /** Its picture didn't load: the card is its glyph in the well. */
   let broken = $state(false);
-  /** What the card leaves off, for its tooltip and a reader: what waits on the person, and its promoted commit. */
+  /** The session that made it, when another of the conversation's tree did: its name as it stands now. */
+  const maker = $derived(
+    card.maker === null
+      ? null
+      : { id: card.maker, name: sessionLabel(card.maker) }
+  );
+  /** What the card leaves off, for its tooltip and a reader: who made it, what waits on the person, and its promoted commit. */
   const facts = $derived(
     [
+      maker ? artifactWords.madeBy(maker.name) : null,
       artifact.pending
         ? `${artifactWords.waitingOnYou}: ${reasonLine(artifact.pending.pending)}`
         : null,
@@ -96,9 +109,23 @@
       >{:else}{part.text}{/if}{/each}”
 {/snippet}
 
+{#snippet by()}
+  {#if maker}
+    <ReferenceFace
+      agent={sessionAgentMark(maker.id)}
+      aria-hidden="true"
+      as="span"
+      class="type-meta"
+      data-maker={maker.id}
+      words={maker.name}
+    />
+  {/if}
+{/snippet}
+
 <FileCard
   {age}
   below={card.within ? within : undefined}
+  by={maker ? by : undefined}
   facts={short}
   glyph={Glyph}
   label={[artifact.title, ...facts].join(", ")}

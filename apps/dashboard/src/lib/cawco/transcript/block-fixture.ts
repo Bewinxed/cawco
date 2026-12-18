@@ -70,6 +70,7 @@ export const fixtureArtifact = (
   id: `artifact-${name}`,
   kind,
   ...(stage ? { stage } : {}),
+  madeBy: null,
   name,
   pending: null,
   promoted: null,

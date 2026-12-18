@@ -30,7 +30,9 @@
    * stays off a card, said in its tooltip and to a reader (`title`,
    * `label`); a state that calls for the person is a mark (`needs`), never a
    * sentence (motivated-ui). One more line over a card's name only where it
-   * is the point (`below`: the words a search matched).
+   * is the point (`below`: the words a search matched); under it, who made
+   * a file the list holds for another (`by`, their chip), leading a row's
+   * second line.
    *
    * `as`: a button that opens it, a link that downloads it, or a plain card
    * where neither can be done; `corner` stands over a card's top-end corner
@@ -54,6 +56,7 @@
     preview,
     corner,
     below,
+    by,
     facts = [],
     nameHead,
     onclick,
@@ -85,6 +88,8 @@
     corner?: Snippet;
     /** One line under the name, only where it is the point. */
     below?: Snippet;
+    /** Who made it, where that is not the list's own: their chip, drawn as a span (the card is the control). */
+    by?: Snippet;
     /** A row's second line, under the name: what a card leaves to its tooltip. */
     facts?: string[];
     /** Where the name gives way: its end (none), or its middle, `nameHead` the part that gives way and the rest kept. */
@@ -203,6 +208,11 @@
           {@render naming()}
           {@render when()}
         </span>
+        {#if by}
+          <span class="type-meta flex min-w-0" data-slot="file-card-by"
+            >{@render by()}</span
+          >
+        {/if}
       </span>
       {#if needs}{@render mark("top-inset end-inset")}{/if}
     </span>
@@ -225,10 +235,12 @@
           <span class="type-label flex min-w-0" data-slot="file-card-name"
             >{@render naming()}</span
           >
-          {#if facts.length > 0}
+          {#if by || facts.length > 0}
             <span
-              class="type-meta flex min-w-0 gap-items whitespace-nowrap text-tx-2"
-              >{#each facts as fact (fact)}<span class="min-w-0 truncate"
+              class="type-meta flex min-w-0 items-baseline gap-items whitespace-nowrap text-tx-2"
+              >{#if by}<span class="flex min-w-0" data-slot="file-card-by"
+                  >{@render by()}</span
+                >{/if}{#each facts as fact (fact)}<span class="min-w-0 truncate"
                   >{fact}</span
                 >{/each}</span
             >

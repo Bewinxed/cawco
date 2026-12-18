@@ -2571,6 +2571,11 @@ public enum Words {
 
         public static let promotedTitle = "Promoted into the project's folder"
 
+        /// Who made a file Library lists for another conversation, said to a reader and in its tooltip (its chip shows it).
+        public static func madeBy(session: String) -> String {
+            "Made by \(session)"
+        }
+
         public static func notRemoved(title: String, why: String) -> String {
             "\(title) wasn't removed: \(why)"
         }

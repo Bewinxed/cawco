@@ -156,9 +156,18 @@ export const readAttachments = (instanceId: string): Promise<void> =>
 /** An artifact as Files' cards draw it. */
 export interface ArtifactCard {
   artifact: ArtifactSummary;
+  /** The session that made it, when that is not the conversation whose Library lists it: a delegate of its tree. */
+  maker: string | null;
   /** The words on its page round the first hit, when they are what matched. */
   within: Excerpt["parts"] | null;
 }
+
+/** Who made `artifact`, for the Library of `instanceId`: its maker when that is another session, else null. */
+export const makerOf = (
+  artifact: ArtifactSummary,
+  instanceId: string
+): string | null =>
+  artifact.madeBy && artifact.madeBy !== instanceId ? artifact.madeBy : null;
 
 /* ── Attachments ──────────────────────────────────────────────────── */
 

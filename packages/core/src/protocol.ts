@@ -1718,6 +1718,13 @@ export interface ArtifactSummary {
   does: ArtifactDoes;
   id: string;
   kind: ArtifactKind;
+  /**
+   * The session that made it: its maker (a delegate that handed it up, or
+   * the session itself), else, on one made before makers were kept, the
+   * session whose panel holds it; null for a project's page whose session
+   * is gone. Library names it on a card listed in another session's.
+   */
+  madeBy: string | null;
   /** Its slug, what the agent's tools and its URLs name it by; never shown to the person. */
   name: string;
   /**

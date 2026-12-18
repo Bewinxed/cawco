@@ -88,6 +88,7 @@
     type FilesRegion,
     filesLook,
     filesShown,
+    makerOf,
     readArtifacts,
     readAttachments,
     searchAttachments,
@@ -298,14 +299,24 @@
       return [];
     }
     if (!shownHits) {
-      return artifacts.map((artifact) => ({ artifact, within: null }));
+      return artifacts.map((artifact) => ({
+        artifact,
+        maker: makerOf(artifact, instanceId),
+        within: null,
+      }));
     }
     const byId = new Map(artifacts.map((artifact) => [artifact.id, artifact]));
     return shownHits.ids.flatMap((id) => {
       const artifact = byId.get(id);
       const excerpt = shownHits.within.get(id);
       return artifact
-        ? [{ artifact, within: excerpt ? excerptParts(excerpt) : null }]
+        ? [
+            {
+              artifact,
+              maker: makerOf(artifact, instanceId),
+              within: excerpt ? excerptParts(excerpt) : null,
+            },
+          ]
         : [];
     });
   });
