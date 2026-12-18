@@ -5868,8 +5868,15 @@ export function startTune(deps: TuneDeps) {
     clearGlide();
     const one = chosen.get(id);
     if (!one) {
+      // Chosen on a page a reload has since drawn anew: nothing of it is here to read, which says nothing of whether the files landed.
       undraw(id);
-      deps.post(TUNE_CHECKED, { ask, id, held: [], unseen: true });
+      deps.post(TUNE_CHECKED, {
+        ask,
+        id,
+        gone: true,
+        held: [],
+        unseen: false,
+      } satisfies TuneChecked);
       return;
     }
     // The longhands beside each step, at rest before a file the keep writes can land: on the elements its drawing found.
