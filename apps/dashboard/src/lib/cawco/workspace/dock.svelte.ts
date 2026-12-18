@@ -67,6 +67,14 @@ export const paneFronts = new SvelteMap<string, PaneFront>();
  */
 export const settling = new SvelteSet<string>();
 
+/**
+ * The conversations whose pane has drawn what it holds: its rows, or a
+ * state in their place. Written by the pane (SessionPane). Until then a
+ * slot drawn for it stands the transcript's bones over it (PaneLeaf), so
+ * neither a finger nor the settle after it uncovers a blank pane.
+ */
+export const drawnPanes = new SvelteSet<string>();
+
 /** Holds `id` in `settling` for as long as `veiled()` says its pane is still drawing. */
 export function settleWhile(id: () => string, veiled: () => boolean): void {
   $effect(() => {
@@ -195,7 +203,6 @@ export function dock(node: HTMLElement, id: string) {
       focused.focus({ preventScroll: true });
     }
   });
-
   return {
     destroy() {
       reader.disconnect();

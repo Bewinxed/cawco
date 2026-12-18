@@ -232,31 +232,46 @@
   });
   const sheetWanted = $derived(tabs.length > 0 && sheetAsked);
   /**
-   * The sheet stays mounted while its conversation's tab is off screen,
-   * closed (SideSheet), so its preview keeps its page as a desk's split
-   * does; only the sheet of the tab in front is open. Put away while it
-   * stands in front, it slides down and goes once it has (`standing` until
-   * SideSheet's `onclosed`); put away off screen, it goes at once.
+   * The sheet is built as it first opens, its conversation's tab in front:
+   * a preview an agent shows to a conversation off screen builds nothing
+   * until the person comes to it. Then it stays mounted while that tab is
+   * off screen, closed (SideSheet), so its preview keeps its page as a
+   * desk's split does; only the sheet of the tab in front is open. Put away
+   * while it stands in front, it slides down and goes once it has
+   * (`standing` until SideSheet's `onclosed`); put away off screen, it goes
+   * at once. Gone, what it held goes with it (`stood`).
    */
   const sheetOpen = $derived(sheetWanted && visible && active);
   let standing = $state(untrack(() => sheetOpen));
+  /** The sheet has opened since it was last asked for. */
+  let sheetBuilt = $state(untrack(() => sheetOpen));
   $effect(() => {
     if (sheetOpen) {
       standing = true;
+      sheetBuilt = true;
     } else if (!(visible && active)) {
       standing = false;
     }
+    if (!sheetWanted) {
+      sheetBuilt = false;
+    }
   });
-  const sheetMounted = $derived(sheetWanted || (standing && visible && active));
+  const sheetMounted = $derived(
+    (sheetWanted && sheetBuilt) || (standing && visible && active)
+  );
 
   /** A place stands to hold the pane: the split's side on a desk's wide pane, the sheet as it stands on a narrow one. */
   const placed = $derived(phone === true ? sheetMounted : phone === false);
-  /** The pane stood in a place while it held something: kept built as the conversation crosses the line. */
+  /**
+   * The pane stood in a place while it held something: kept built as the
+   * conversation crosses the line. A phone's sheet put away lets it go, a
+   * preview's page with it.
+   */
   let stood = $state(false);
   $effect(() => {
     if (placed && tabs.length > 0) {
       stood = true;
-    } else if (tabs.length === 0) {
+    } else if (tabs.length === 0 || phone === true) {
       stood = false;
     }
   });
@@ -332,9 +347,14 @@
   // --- the switch -------------------------------------------------------------
 
   const home = new SwitchHome();
-  /** Where the switch stands now: the tab on show's head while the pane is open, the corner while it is away on a desk. */
+  /**
+   * Where the switch stands now: the tab on show's head while the pane is
+   * open, the corner while it is away on a desk. A phone's sheet keeps it
+   * in its head while its tab is off screen, unseen with the sheet: a
+   * switch between tabs moves nothing of a sheet.
+   */
   const holder = $derived.by((): SideTab | "corner" | null => {
-    if (phone === true ? sheetOpen : desktopOpen) {
+    if (phone === true ? sheetMounted : desktopOpen) {
       return shown;
     }
     return phone === false && tabs.length > 0 ? "corner" : null;

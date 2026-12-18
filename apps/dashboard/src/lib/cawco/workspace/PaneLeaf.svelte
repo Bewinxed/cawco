@@ -41,6 +41,7 @@
   import RailFloat from "../RailFloat.svelte";
   import RegionBoundary from "../RegionBoundary.svelte";
   import type { StackRow } from "../transcript/composer-stack.svelte";
+  import TranscriptWaiting from "../transcript/TranscriptWaiting.svelte";
   import {
     type ComposerBinding,
     composerBindings,
@@ -49,7 +50,7 @@
   import DockComposer from "./DockComposer.svelte";
   import DropPreview from "./DropPreview.svelte";
   import { paneDropTarget } from "./dnd.svelte";
-  import { settling, slot } from "./dock.svelte";
+  import { drawnPanes, settling, slot } from "./dock.svelte";
   import { fullSize } from "./full-size.svelte";
   import { createSwipe } from "./gesture.svelte";
   import { gridView } from "./grid-view.svelte";
@@ -182,25 +183,26 @@
   );
 
   /* ── Slots ─────────────────────────────────────────────────────────
-     A tab's slot, and the conversation PaneHost builds in it, is made the
-     first time the tab is chosen, or a swipe's release lands on it
-     (gesture.svelte.ts `parked`). Then it is kept, put away while another
-     tab is in front, so a return, or a swipe that uncovers it, finds it as
-     it was left and builds nothing. A tab never chosen is never built:
-     nothing is built in the background for a visit or a swipe that may not
-     come, nor under a finger, where building a transcript held the drag
-     still (iOS 27.3: one 361ms frame mid-swipe). One a release lands on is
-     built once the release's frame has painted (PaneHost), while its
-     settle runs on the compositor. */
+     A tab's slot is made the first time the tab is drawn: chosen, or
+     uncovered by a swipe's finger (gesture.svelte.ts `drawn`). Then it is
+     kept, put away while another tab is in front, so a return, or a swipe
+     that uncovers it, finds it as it was left and builds nothing. A tab
+     never drawn is never built: nothing is built in the background for a
+     visit or a swipe that may not come. Under a finger a slot whose
+     conversation was never built shows the transcript's bones, cheap to
+     draw in the drag's frame, and the conversation is built once the
+     finger lets go (PaneHost), while the settle runs on the compositor. */
 
   // Seeded with the showing tab so the server and the first client render
-  // agree; the effect below adds each tab as it is first chosen.
+  // agree; the effect below adds each tab as it is first drawn.
   let mounted = $state<string[]>(
     untrack(() => (leaf.active ? [leaf.active] : []))
   );
+  /** The tab the server drew its pane for: its slot holds the server's pane, never bones. */
+  const servedTab = untrack(() => leaf.active);
 
   $effect.pre(() => {
-    const ids = [viewId, swipe.parked];
+    const ids = [viewId, ...swipe.drawn];
     untrack(() => {
       for (const id of ids) {
         if (id && !mounted.includes(id)) {
@@ -209,6 +211,16 @@
       }
     });
   });
+  /**
+   * The slots in the stack: those kept, and a tab a motion draws for the
+   * first time, in the same flush as the motion asks for it (the gesture
+   * gathers the panes it moves straight after its `flushSync`), ahead of
+   * the effect above keeping it.
+   */
+  const slotted = $derived([
+    ...mounted,
+    ...swipe.drawn.filter((id) => !mounted.includes(id)),
+  ]);
 
   /* ── The switch ────────────────────────────────────────────────────
      Where the group can be swiped, a tab chosen any other way — a tap on
@@ -523,7 +535,7 @@
       use:swipe.action={swipeable}
       use:paneDropTarget={leaf.id}
     >
-      {#each mounted as paneId (paneId)}
+      {#each slotted as paneId (paneId)}
         {@const isActive = paneId === viewId}
         {@const delta = deltaOf(paneId)}
         {@const shown = isActive || (parks && swipe.drawn.includes(paneId))}
@@ -596,6 +608,17 @@
               </div>
             {/if}
           {:else}
+            <!-- Drawn before its conversation has drawn (a neighbour a
+                 finger uncovers, a tab chosen for the first time): its
+                 transcript's bones, until the pane has drawn what it holds. -->
+            {#if paneId !== servedTab && shown && !drawnPanes.has(paneId)}
+              <div
+                class="pointer-events-none absolute inset-0 z-2 flex flex-col under-bar-float"
+                data-slot="pane-bones"
+              >
+                <TranscriptWaiting grace={false} />
+              </div>
+            {/if}
             <!-- A conversation: the server draws its pane here as a root of
                  its own (ServedRoot), which PaneHost hydrates on these nodes
                  and docks; a pane opened later PaneHost mounts. -->

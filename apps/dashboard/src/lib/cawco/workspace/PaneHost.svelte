@@ -33,6 +33,7 @@
   import { dock, paneFronts, slots } from "./dock.svelte";
   import PaneRoot from "./PaneRoot.svelte";
   import { PANE_BOX, paneKey, paneProps, regionFailed } from "./pane-root";
+  import { swipeHeld } from "./swiping.svelte";
   import { workspace } from "./workspace.svelte";
 
   let {
@@ -56,6 +57,13 @@
   });
 
   /**
+   * A pane is built only once its slot is shown: the tab in front, or one a
+   * motion draws (PaneLeaf `shown`), and never while a finger holds a
+   * swipe: building a transcript under it held the drag still (iOS 27.3: a
+   * 361ms frame), so a neighbour drawn for the first time stands as its
+   * bones under the finger (PaneLeaf) and is built once the finger lets go,
+   * as its settle runs on the compositor. A slot nobody shows builds nothing.
+   *
    * A pane asked for after the page is up is built once the frame that
    * answered the ask has painted. Building one is a whole transcript — rows,
    * virtualiser, a first layout, ~100ms on a long one — and done in the
@@ -66,7 +74,10 @@
    * are taken with it, so a reload's conversation is live at once.
    */
   $effect.pre(() => {
-    const asked = [...slots.keys()];
+    const held = swipeHeld();
+    const asked = [...slots.keys()].filter(
+      (id) => !held && (paneFronts.get(id)?.shown ?? false)
+    );
     const open = new Set(workspace.openIds);
     const arriving = untrack(() => {
       const keep = hosted.filter((id) => open.has(id));

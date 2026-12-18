@@ -1,12 +1,13 @@
 /**
  * The rebuild scheduler: how several transcripts share one screen.
  *
- * A transcript that nobody is looking at reads its session only when its
- * turn comes round here, at the slow tier (the freeze in `Transcript.svelte`
- * holds between turns). A transcript the reader IS looking at rebuilds its
- * rows on every streamed frame, which is what makes a live turn feel live.
- * The grid introduces a third case: a pane that is genuinely on screen but is
- * not the one being worked in.
+ * A transcript that nobody is looking at does not read its session at all
+ * (the freeze in `Transcript.svelte`): what its session said meanwhile is
+ * folded in as it is shown again, behind the switch's paint (row-build
+ * `hold`). A transcript the reader IS looking at rebuilds its rows on every
+ * streamed frame, which is what makes a live turn feel live. The grid
+ * introduces a third case: a pane that is genuinely on screen but is not the
+ * one being worked in.
  *
  * Rebuilding those the same way the focused pane is rebuilt does not scale.
  * The measured cost of one large transcript's rebuild is ~3.6ms — 1.09s of
@@ -50,19 +51,6 @@ import { untrack } from "svelte";
  */
 const CADENCE = 250;
 
-/**
- * How many rounds a hidden pane sits out between turns. Our choice: every
- * fourth, so a pane nobody can see keeps up at 1Hz — enough that the switch
- * to it usually finds nothing left to fold, and a quarter of the cost of a
- * pane that is on screen. A hidden pane rebuilds warm rather than freezing
- * because the switch is what used to pay for everything it missed, in the
- * one flush that had to paint at once.
- */
-const HIDDEN_EVERY = 4;
-
-/** How a registrant's turn comes round: on screen but unfocused, or off screen entirely. */
-export type Tier = "visible" | "hidden";
-
 interface Registrant {
   /** Invalidate this pane's rows, once. */
   bump: () => void;
@@ -71,7 +59,6 @@ interface Registrant {
   /** Cheap state summary; a rebuild is skipped unless this changed. */
   fingerprint: () => string;
   last: string;
-  tier: Tier;
   /** Stops watching its fingerprint. */
   unwatch: () => void;
 }
@@ -82,8 +69,6 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let lastTurn = Number.NEGATIVE_INFINITY;
 /** Where the round-robin got to, so one busy pane cannot starve the rest. */
 let cursor = 0;
-/** Which round this is, so the hidden tier can be considered every Nth. */
-let round = 0;
 
 /** A turn, the cadence after the last one, while any pane wants one; none while none does. */
 function schedule(): void {
@@ -123,13 +108,11 @@ function tick(): void {
   if (ids.length === 0) {
     return;
   }
-  round += 1;
-  const hiddenToo = round % HIDDEN_EVERY === 0;
-  turn(ids, hiddenToo);
+  turn(ids);
   schedule();
 }
 
-function turn(ids: string[], hiddenToo: boolean): void {
+function turn(ids: string[]): void {
   // One pass, one rebuild: walk from where we left off and stop at the first
   // pane with something new to show. Walking the whole ring would hand every
   // dirty pane a rebuild in the same tick, which is the spike this exists to
@@ -140,7 +123,7 @@ function turn(ids: string[], hiddenToo: boolean): void {
     if (!entry) {
       continue;
     }
-    if (!entry.dirty || (entry.tier === "hidden" && !hiddenToo)) {
+    if (!entry.dirty) {
       continue;
     }
     entry.dirty = false;
@@ -171,9 +154,9 @@ function leave(id: string, entry: Registrant): void {
 
 export const rebuildScheduler = {
   /**
-   * Take a turn in the rotation. Called by a transcript that is not focused —
-   * on screen beside the one being read, or hidden behind it; the returned
-   * function gives the turn back.
+   * Take a turn in the rotation. Called by a transcript that is on screen
+   * beside the one being read, not focused; the returned function gives the
+   * turn back.
    *
    * The first fingerprint is recorded rather than acted on: the pane has just
    * built its rows, or is about to catch up on its own account, so a rebuild
@@ -190,48 +173,17 @@ export const rebuildScheduler = {
    * the same id (a new pane mounted as the last one goes) keeps
    * its own.
    */
-  join(
-    id: string,
-    fingerprint: () => string,
-    bump: () => void,
-    tier: Tier = "visible"
-  ): () => void {
+  join(id: string, fingerprint: () => string, bump: () => void): () => void {
     const entry: Registrant = {
       fingerprint,
       bump,
       last: untrack(fingerprint),
-      tier,
       dirty: false,
       unwatch: () => undefined,
     };
     registry.get(id)?.unwatch();
     registry.set(id, entry);
     entry.unwatch = watch(entry);
-    return () => leave(id, entry);
-  },
-
-  /**
-   * One turn, once: `run` is called the next time a turn at `tier` comes
-   * round, in place of a rebuild, and the registrant leaves the rotation.
-   * For work that has to happen once and must not land in whatever task
-   * made it possible — a hidden pane's transcript built when its history
-   * read comes in. The returned function withdraws it before its turn.
-   */
-  once(id: string, run: () => void, tier: Tier = "hidden"): () => void {
-    const entry: Registrant = {
-      fingerprint: () => "due",
-      last: "",
-      tier,
-      dirty: true,
-      unwatch: () => undefined,
-      bump: () => {
-        leave(id, entry);
-        run();
-      },
-    };
-    registry.get(id)?.unwatch();
-    registry.set(id, entry);
-    schedule();
     return () => leave(id, entry);
   },
 
