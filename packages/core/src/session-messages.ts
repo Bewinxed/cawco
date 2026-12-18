@@ -126,8 +126,20 @@ export interface UserQuestion {
   context?: string;
   header: string;
   multiSelect: boolean;
-  options: { label: string; description: string }[];
+  options: UserQuestionOption[];
   question: string;
+}
+
+/** One option of a {@link UserQuestion}. */
+interface UserQuestionOption {
+  description: string;
+  label: string;
+  /**
+   * The option its asker recommends: at most one per question, set on
+   * CawCo's `ask` (hub ask-fields.ts). A card draws the Recommended badge
+   * from it alone; the label is the asker's words as written.
+   */
+  recommended?: boolean;
 }
 
 /** The reader's choices, back the way the tool reads them. */

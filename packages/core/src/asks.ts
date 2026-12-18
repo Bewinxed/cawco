@@ -101,7 +101,13 @@ const callKey = ({
 export const UserQuestionShape = z.object({
   header: z.string(),
   multiSelect: z.boolean(),
-  options: z.array(z.object({ label: z.string(), description: z.string() })),
+  options: z.array(
+    z.object({
+      label: z.string(),
+      description: z.string(),
+      recommended: z.boolean().optional(),
+    })
+  ),
   question: z.string(),
   context: z.string().optional(),
 });

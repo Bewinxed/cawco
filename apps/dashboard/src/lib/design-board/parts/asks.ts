@@ -93,7 +93,8 @@ const WHERE: UserQuestion = {
   multiSelect: false,
   options: [
     {
-      label: "/tmp on build-box (Recommended)",
+      label: "/tmp on build-box",
+      recommended: true,
       description: "Gone at the next reboot. Nothing else reads it.",
     },
     {
@@ -297,7 +298,7 @@ export const ANSWERED_QUESTION: Message = {
     toolUseResult: {
       outcome: "answered",
       questions: [WHERE],
-      answers: { [WHERE.question]: "/tmp on build-box (Recommended)" },
+      answers: { [WHERE.question]: "/tmp on build-box" },
     },
   },
 };

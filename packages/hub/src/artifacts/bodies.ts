@@ -296,7 +296,11 @@ const QUESTION_BODY = t.Object({
       header: t.String(),
       multiSelect: t.Boolean(),
       options: t.Array(
-        t.Object({ label: t.String(), description: t.String() })
+        t.Object({
+          label: t.String(),
+          description: t.String(),
+          recommended: t.Optional(t.Boolean()),
+        })
       ),
       question: t.String(),
       context: t.Optional(t.String({ minLength: 1 })),

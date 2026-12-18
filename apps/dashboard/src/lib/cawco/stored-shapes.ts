@@ -817,12 +817,20 @@ const UserAnswersShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type UserAnswersOutput = z.output<typeof UserAnswersShape>;
 
+const UserQuestionOptionShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    description: z.string(),
+    label: z.string(),
+    recommended: z.boolean().optional(),
+  })
+);
+
 const UserQuestionShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
     context: z.string().optional(),
     header: z.string(),
     multiSelect: z.boolean(),
-    options: z.array(z.object({ label: z.string(), description: z.string() })),
+    options: z.array(UserQuestionOptionShape.unwrap()),
     question: z.string(),
   })
 );

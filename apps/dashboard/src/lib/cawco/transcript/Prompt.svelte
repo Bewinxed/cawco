@@ -35,11 +35,7 @@
 
 <script lang="ts">
   import { askedOn } from "@cawco/core/element-asks";
-  import {
-    optionName,
-    questionsOf,
-    RECOMMENDED_MARK,
-  } from "@cawco/core/question";
+  import { questionsOf } from "@cawco/core/question";
   import type {
     PermissionResult,
     UserAnswers,
@@ -1051,13 +1047,15 @@
              option's label shrinks with its chip and wraps inside it. Under
              a finger there is no key to press, so no keycap: the words take
              the row. -->
-          {#snippet face(digit: number, label: string, description?: string)}
-            <!-- An option the agent marks "(Recommended)" (Claude Code's
-               convention, in the label it answers with) shows the kit's
-               Recommended badge after its name instead; its answer is the
-               label as it came. -->
-            {@const recommended = RECOMMENDED_MARK.test(label)}
-            {@const name = optionName(label)}
+          {#snippet face(
+            digit: number,
+            name: string,
+            description?: string,
+            recommended = false
+          )}
+            <!-- The option the agent recommends (its `recommended` flag, set
+               on `ask`) shows the kit's Recommended badge after its name, as
+               a decision card's does; its label stays as the agent wrote it. -->
             {#if list}
               <span class="block min-w-0"
                 ><span
@@ -1133,7 +1131,12 @@
                   digit={i < 9 ? i + 1 : undefined}
                   value={opt.label}
                 >
-                  {@render face(i + 1, opt.label, opt.description?.trim())}
+                  {@render face(
+                    i + 1,
+                    opt.label,
+                    opt.description?.trim(),
+                    opt.recommended === true
+                  )}
                 </OptionGroupItem>
               {/each}
               <!-- The reader's own answer, written in the field it opens. -->

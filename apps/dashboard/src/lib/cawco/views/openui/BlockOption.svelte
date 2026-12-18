@@ -13,7 +13,6 @@
   the pick, marked when he chose it (the group's `readonly`).
 -->
 <script lang="ts">
-  import { pickAskLabel } from "@cawco/core/inline-blocks";
   import { commonWords } from "@cawco/core/words/common";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -38,7 +37,7 @@
   const label = $derived(String(props.label ?? ""));
   const recommended = $derived(props.recommended === true);
   const line = $derived(props.line ? String(props.line) : "");
-  const value = $derived(pickAskLabel({ label, recommended }));
+  const value = $derived(label);
   const place = $derived(pick?.placeOf(value) ?? -1);
   const digit = $derived(
     pick?.live && place >= 0 && place < 9 ? place + 1 : undefined

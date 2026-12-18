@@ -44,8 +44,8 @@ const openRequest = {
 };
 
 /**
- * A session's two questions in one ask, as Claude Code asks them: one pick
- * from options with a line each, then several picks.
+ * A session's two questions in one ask: one pick from options with a line
+ * each, the first recommended (its `recommended` flag), then several picks.
  */
 const choiceInput = {
   questions: [
@@ -55,7 +55,8 @@ const choiceInput = {
       header: "Place",
       options: [
         {
-          label: "Separate page (Recommended)",
+          label: "Separate page",
+          recommended: true,
           description:
             "Its own page next to the board. The board stays fast, and you judge the checklist on its own.",
         },
@@ -116,7 +117,8 @@ const contextInput = {
       header: "Old logs",
       options: [
         {
-          label: "Archive them (Recommended)",
+          label: "Archive them",
+          recommended: true,
           description:
             "Frees about 95 GB; each one opens again in a few seconds.",
         },
@@ -136,6 +138,46 @@ const contextRequest = {
   instanceId: "probe-instance",
   presentation: presentPermission("AskUserQuestion", contextInput, ASKED_FROM),
   requestId: "probe-context-question",
+  toolName: "AskUserQuestion",
+};
+
+/**
+ * An ask stored before the flag, whose label says "(Recommended)" in its
+ * words and carries no `recommended`: its words stand as written, and no
+ * badge is drawn from them.
+ */
+const labelOnlyInput = {
+  blocks: true,
+  waiting: "Moving the nightly backup",
+  questions: [
+    {
+      question: "Where should the nightly backup of the hub's database go?",
+      header: "Backup",
+      options: [
+        {
+          label: "The NAS in the office (Recommended)",
+          description: "On the tailnet, 4 TB free, snapshots kept 30 days.",
+        },
+        {
+          label: "An S3 bucket",
+          description: "Off-site; about $3 a month at today's size.",
+        },
+      ],
+      multiSelect: false,
+    },
+  ],
+};
+
+const labelOnlyRequest = {
+  heard: 0,
+  input: labelOnlyInput,
+  instanceId: "probe-instance",
+  presentation: presentPermission(
+    "AskUserQuestion",
+    labelOnlyInput,
+    ASKED_FROM
+  ),
+  requestId: "probe-label-only-question",
   toolName: "AskUserQuestion",
 };
 
@@ -187,4 +229,10 @@ export const OneAndSeveral = {
 export const WithItsContext = {
   name: "With its context",
   args: { request: contextRequest },
+};
+
+/** An ask stored before the flag: its label's "(Recommended)" stays its words, and no badge is drawn from them. */
+export const LabelSaysRecommended = {
+  name: "Label says recommended, no flag",
+  args: { request: labelOnlyRequest },
 };

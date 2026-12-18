@@ -1,0 +1,25 @@
+language js
+
+// An option a question recommends is marked by its `recommended: true` flag
+// (core session-messages.ts `UserQuestionOption`), set on CawCo's `ask`,
+// and a card draws the Recommended badge from that flag alone. Its words
+// are never read for the mark: no pattern or string search for
+// "(Recommended)" in a label, the label convention Claude Code's own
+// question tool used. An old ask's label keeps its words as written.
+or {
+  JsRegexLiteralExpression() as $hit where {
+    $hit <: r"(?is).*\\\(\s*recommended.*"
+  },
+  `new RegExp($arg)` as $hit where { $arg <: r"(?is).*\(\s*recommended.*" },
+  `new RegExp($arg, $_)` as $hit where { $arg <: r"(?is).*\(\s*recommended.*" },
+  `$_.$method($arg)` as $hit where {
+    $method <: r"^(?:endsWith|includes|startsWith|indexOf|lastIndexOf|replace|replaceAll|split|match|search)$",
+    $arg <: r"(?is).*\(\s*recommended\s*\).*"
+  },
+  `$_.$method($arg, $_)` as $hit where {
+    $method <: r"^(?:endsWith|includes|startsWith|indexOf|lastIndexOf|replace|replaceAll)$",
+    $arg <: r"(?is).*\(\s*recommended\s*\).*"
+  }
+} where {
+  register_diagnostic(span=$hit, message="An option's recommendation is its `recommended: true` flag, never read from its words: draw the badge from `option.recommended`.")
+}

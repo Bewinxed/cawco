@@ -55,7 +55,9 @@ const OBJECT = recordOf();
 const QUESTION = object({
   header: TEXT,
   multiSelect: FLAG,
-  options: listOf(object({ label: TEXT, description: TEXT })),
+  options: listOf(
+    object({ label: TEXT, description: TEXT }, { recommended: FLAG })
+  ),
   question: TEXT,
 });
 

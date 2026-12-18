@@ -27,6 +27,14 @@ export const cawcoToolPrefix = (harness: HarnessKind): string | undefined => {
   return `${naming.mcpPrefix}${CAWCO_SERVER}${naming.mcpSeparator}`;
 };
 
+/**
+ * CawCo's `ask` as `harness` names it: the one tool a session puts a
+ * question to the person with, which a harness's own question tool's
+ * refusal points at (core words/denied-tools.ts `questionInstead`).
+ */
+export const askToolOn = (harness: HarnessKind): string =>
+  `${cawcoToolPrefix(harness) ?? ""}ask`;
+
 /** Every harness's prefix, longest first, so `mcp__cawco__` is tried before a shorter one it holds. */
 const PREFIXES: readonly string[] = [
   ...new Set(HARNESSES.flatMap((harness) => cawcoToolPrefix(harness) ?? [])),

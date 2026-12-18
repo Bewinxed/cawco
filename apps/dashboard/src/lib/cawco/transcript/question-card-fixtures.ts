@@ -37,7 +37,8 @@ export const CHECKOUT_PLAN: UserQuestion[] = [
     multiSelect: false,
     options: [
       {
-        label: "Card first (Recommended)",
+        label: "Card first",
+        recommended: true,
         description:
           "The card form stands open and Apple Pay is a button above it. People who pay by card finish on one screen, and a saved card is offered on their return.",
       },
@@ -110,7 +111,8 @@ export const REFUND_WINDOW: UserQuestion[] = [
     multiSelect: false,
     options: [
       {
-        label: "7 days (Recommended)",
+        label: "7 days",
+        recommended: true,
         description: "Covers the bank's 5 days and a weekend.",
       },
       {

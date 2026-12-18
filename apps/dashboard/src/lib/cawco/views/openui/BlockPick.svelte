@@ -24,7 +24,6 @@
 -->
 <script lang="ts">
   import type { AskAnswer } from "@cawco/core/asks";
-  import { pickAskLabel } from "@cawco/core/inline-blocks";
   import { unhandled } from "@cawco/core/unhandled";
   import { parkedWords } from "@cawco/core/words/parked";
   import { transcriptWords } from "@cawco/core/words/transcript";
@@ -74,14 +73,7 @@
     Array.isArray(props.options) ? props.options.filter(isOption) : []
   );
   /** Each option's asked label, as its answer names it. */
-  const values = $derived(
-    options.map((one) =>
-      pickAskLabel({
-        label: String(one.props.label ?? ""),
-        recommended: one.props.recommended === true,
-      })
-    )
-  );
+  const values = $derived(options.map((one) => String(one.props.label ?? "")));
   const shows = $derived(
     options.some(
       (one) => one.props.shows !== undefined && one.props.shows !== null

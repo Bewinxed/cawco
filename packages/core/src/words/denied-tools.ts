@@ -5,6 +5,13 @@ export const deniedToolWords = {
   /** What a session reads when it calls a tool denied to it whose denial names `instead`. */
   refusedInstead: (tool: string, instead: string) =>
     `cawco: ${tool} is denied to this session. Use ${instead} instead.`,
+  /**
+   * What a session reads when it calls its harness's own question tool, off
+   * in every CawCo session: `ask` is CawCo's ask as its harness names it
+   * (core cawco-tools.ts `askToolOn`).
+   */
+  questionInstead: (tool: string, ask: string) =>
+    `cawco: ${tool} is off in CawCo, and nothing was asked. Ask the person with ${ask} instead, with \`recommended: true\` on the option you recommend.`,
   blankTool: "a denied tool needs a name",
   blankInstead: (tool: string) => `the replacement for “${tool}” is blank`,
   notDenied: (tool: string) => `the fleet does not deny “${tool}”`,

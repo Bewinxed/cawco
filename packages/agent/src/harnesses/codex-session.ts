@@ -17,7 +17,7 @@
  */
 
 import type { RestartHold } from "@cawco/core/binary-updates";
-import { cawcoToolOf } from "@cawco/core/cawco-tools";
+import { askToolOn, cawcoToolOf } from "@cawco/core/cawco-tools";
 import { deniedToolsOn } from "@cawco/core/delegate-types";
 import type { SessionCredentialInstall } from "@cawco/core/harness";
 import { CODEX } from "@cawco/core/harness/codex";
@@ -49,6 +49,7 @@ import {
 import { withSkillMarkers } from "@cawco/core/skill-words";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import { pricedRequest } from "@cawco/core/usage/pricing";
+import { deniedToolWords } from "@cawco/core/words/denied-tools";
 import { Deferred, Exit } from "effect";
 import { runPromise } from "../daemon-runtime";
 import { delegationMcp, MCP_SERVER_NAME } from "../delegation";
@@ -130,8 +131,10 @@ const CODEX_MODES: Readonly<
 };
 
 /** The words a question tool's call is refused with: CawCo's `ask` is the one route. */
-const ASK_INSTEAD =
-  "Ask the person through CawCo's `ask` tool instead: this tool is off in CawCo.";
+const ASK_INSTEAD = deniedToolWords.questionInstead(
+  "request_user_input",
+  askToolOn(CODEX.kind)
+);
 
 /** What Codex is answered for an ask of `kind` the person settled with `result`. */
 const answerOf = (kind: ParkedAsk["kind"], result: PermissionResult) => {

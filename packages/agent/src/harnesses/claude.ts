@@ -59,7 +59,6 @@ import {
   CONTROL_PROBE_ACCOUNT,
   CONTROL_READ_HOME_LOGIN,
 } from "@cawco/core/accounts/controls";
-import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
 import { FULL_SEND_ANSWER } from "@cawco/core/asks";
 import {
   CLAUDE_IMAGE_MEDIA_TYPES,
@@ -77,6 +76,7 @@ import {
   readWithin,
 } from "@cawco/core/bounded";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
+import { askToolOn } from "@cawco/core/cawco-tools";
 import { PROJECT_SKILLS } from "@cawco/core/claude-dirs";
 import {
   type CommandLifecycle,
@@ -208,6 +208,7 @@ import { withPastedText } from "@cawco/core/transcript-rules";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { unhandled } from "@cawco/core/unhandled";
 import { configurePage } from "@cawco/core/words/configure";
+import { deniedToolWords } from "@cawco/core/words/denied-tools";
 import { harnessWords } from "@cawco/core/words/harness";
 import { pictureWords } from "@cawco/core/words/pictures";
 import {
@@ -1674,17 +1675,17 @@ class SessionMode {
    * Whether an ask is answered here rather than put to the owner: Full Send,
    * with the CLI in bypass, approves every one (the owner, 2026-10-22: "FULL
    * SEND LITERALLY MEANS FULL SEND"): the CLI's safety checks, a plan
-   * approval, an ask his own `permissions.ask` rule forced. Never a question
-   * to him, which needs his answer.
+   * approval, an ask his own `permissions.ask` rule forced. Its own
+   * question tool never reaches here: it is refused before
+   * (`canUseTool`), as CawCo's `ask` is the one question tool.
    */
-  answersHostSide(toolName: string): boolean {
-    return (
-      this.#fullSend &&
-      this.#cli === "bypassPermissions" &&
-      toolName !== ASK_USER_QUESTION
-    );
+  answersHostSide(): boolean {
+    return this.#fullSend && this.#cli === "bypassPermissions";
   }
 }
+
+/** Claude Code's own question tool, off in every CawCo session. */
+const QUESTION_TOOLS: readonly string[] = CLAUDE.nativeTools.questions;
 
 /**
  * Why the CLI asked, as the log says it: a session in bypass is never meant
@@ -2968,8 +2969,27 @@ class ClaudeSession implements HarnessSession {
           // withdrawn (its answer then never comes, as the CLI let it go).
           runPromise(
             Effect.callback<PermissionResult>((resolve) => {
+              // Its own question tool is off in CawCo (denied at launch,
+              // `sessionFleetDenials`): a process launched before that
+              // denial, or a call that reaches here anyway, is refused with
+              // the pointer at CawCo's `ask`, and nobody is asked.
+              if (QUESTION_TOOLS.includes(toolName)) {
+                console.log(
+                  `[claude] refused ${toolName}: CawCo's ask is the one question tool`
+                );
+                resolve(
+                  Effect.succeed({
+                    behavior: "deny",
+                    message: deniedToolWords.questionInstead(
+                      toolName,
+                      askToolOn(CLAUDE.kind)
+                    ),
+                  })
+                );
+                return;
+              }
               // Full Send answers here what the CLI still asks in bypass ({@link SessionMode}); plain bypass does not.
-              const answered = this.#mode.answersHostSide(toolName);
+              const answered = this.#mode.answersHostSide();
               console.log(
                 askLine(
                   toolName,
@@ -4131,16 +4151,16 @@ class ClaudeSession implements HarnessSession {
   /**
    * The asks still open that the session's mode answers here now: once it
    * is in Full Send, each one Full Send answers ({@link
-   * SessionMode.answersHostSide}: every one but a question) is approved and
+   * SessionMode.answersHostSide}) is approved and
    * the hub hears Full Send approved it, so nothing of a session in Full
    * Send waits on the person, however recently the mode was set. Asked of
    * every mode it enters; in any other, none is answered.
    */
   #answerOpen(): void {
+    if (!this.#mode.answersHostSide()) {
+      return;
+    }
     for (const [requestId, held] of this.#permissions) {
-      if (!this.#mode.answersHostSide(held.toolName)) {
-        continue;
-      }
       this.#permissions.delete(requestId);
       console.log(
         `[claude] ${this.instanceId}: its open ${held.toolName} ask (${requestId}) approved by Full Send as the session entered it`
