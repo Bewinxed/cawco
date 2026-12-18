@@ -2562,8 +2562,12 @@
 }
 
 /* Component animations composed from the seven durations and four curves. */
+/* Undrawn through its delay, drawn once over: `backwards`, so the finished
+   tick holds no animation (its own offset, 0, is the drawn stroke). Filled
+   `both`, each of a plan's ticks kept a finished animation on Blink's
+   animation path for good, which every restyle reaching it paid for. */
 @utility animate-check-draw {
-  animation: check-draw var(--duration-base) var(--ease-out) both;
+  animation: check-draw var(--duration-base) var(--ease-out) backwards;
 }
 @utility animate-rail-label-in {
   animation: rail-label-in var(--duration-base) var(--ease-out) both;
