@@ -2900,13 +2900,14 @@ class Walk {
           continue;
         }
         const scope = scopeAt(host, site.path, uses);
+        // A snippet rendered at one site is no choice: what reaches the element through it always does.
+        const choices =
+          sites.length > 1
+            ? [...at.choices, { id, branch: String(index) }]
+            : at.choices;
         const values = yield* this.valuesOf(
           arg,
-          {
-            ...at,
-            scope,
-            choices: [...at.choices, { id, branch: String(index) }],
-          },
+          { ...at, scope, choices },
           quiet
         );
         out.push(...(yield* this.keyed(values, binding.keys, at, node, quiet)));
