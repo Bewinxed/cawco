@@ -1222,7 +1222,19 @@ export function seedParts(): void {
     readings: [],
     rebalances: [],
     routing: [],
-    signins: [],
+    // Each account signed in on the build machine, as the hub would say it:
+    // signed in nowhere, no session could start on it and the usage meter
+    // would draw it spent.
+    signins: ACCOUNTS.map((one) => ({
+      accountId: one.account.id,
+      checkedAt: Date.now(),
+      machineId: BUILD,
+      movedAt: null,
+      movedFrom: null,
+      reason: null,
+      refusalReach: null,
+      state: "signed-in" as const,
+    })),
   };
 
   const asking = session(SESSIONS.asking);

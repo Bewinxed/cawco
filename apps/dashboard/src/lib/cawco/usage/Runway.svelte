@@ -106,11 +106,10 @@
     return {
       back,
       charges,
-      now,
       phrase,
     };
   });
-  const { back, charges, now, phrase } = $derived(held());
+  const { back, charges, phrase } = $derived(held());
 
   let open = $state(false);
 
@@ -164,7 +163,7 @@
       <div
         class="kit-edge-fade-block -mx-inset min-h-0 overflow-y-auto overscroll-contain px-inset fold-room-groups"
       >
-        <RunwayLimits {back} charges={charges ?? []} {now} {phrase} />
+        <RunwayLimits {back} charges={charges ?? []} {phrase} />
       </div>
       <Button
         class={sheet ? "w-full" : "self-start"}

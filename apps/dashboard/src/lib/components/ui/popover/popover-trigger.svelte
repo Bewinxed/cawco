@@ -15,10 +15,7 @@
    *   ui/chip's `state` recipe.
    * - `count`: a count drawn on the kit's Badge (`badge`), a numeral at
    *   meta size (The Earned Count Rule) that opens what it counts.
-   * - `strip-home`: the phone home's usage strip, one control one height
-   *   whatever it says, painting its own ground under the pointer or open
-   *   (`ring-ground-*`, the dials' reserve notch).
-   * - `runway`: the sidebar's usage row, as tall as its lanes with a notch
+   * - `runway`: the usage meter's row (the sidebar's, and the phone home's), as tall as its bars with a notch
    *   over and under them (`--spacing-runway-row`), a row of the rail's that
    *   runs to its edges on its inset (`row-inset`).
    * - `meter`: the composer's context meter, a glyph and its figure;
@@ -47,8 +44,6 @@
           "pressable type-code num h-icon-16 min-w-icon-16 overflow-visible px-inside text-tx leading-none",
         runway:
           "press-tint row-inset flex min-h-runway-row items-center rounded-sm text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui hover:ring-ground-ui aria-expanded:bg-ui aria-expanded:ring-ground-ui",
-        "strip-home":
-          "press-tint flex h-14 items-center rounded-sm px-inset text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui hover:ring-ground-ui aria-expanded:bg-ui aria-expanded:ring-ground-ui",
         mark: "pressable inline-flex rounded-xs",
         swatch:
           "hitbox pointer-fine:hitbox:pointer-area grid place-items-center rounded-xs border border-transparent focus-halo",

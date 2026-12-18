@@ -28,7 +28,7 @@
   import MachinesList from "../MachinesList.svelte";
   import { ScreenRows, setScreenRows } from "../rail-build.svelte";
   import { newSession } from "../spawn/new-session.svelte";
-  import UsageMeter from "../UsageMeter.svelte";
+  import Runway from "../usage/Runway.svelte";
   import { workspace } from "../workspace/workspace.svelte";
   import Caw from "./Caw.svelte";
   import FirstRunHere from "./FirstRunHere.svelte";
@@ -198,13 +198,16 @@
          read, it says nothing and takes no room. -->
     <StatusLine />
     {#if variant === "page" && home.limitsShown}
-      <!-- The phone has no rail: the rail's usage strip stands here (owner
-           pick i), on the home's own ground, while a machine is online
-           (home `limitsShown`). Fleet on a desk shows the limits too: the
-           hub and the machines are what it is for. -->
-      <!-- The strip's card lines up with the status line's text. -->
-      <div class="-mx-items">
-        <UsageMeter />
+      <!-- The phone has no rail: the rail's usage meter stands here, the same
+           bars (the owner, 19 Dec: "Bars there too"), on the home's own
+           ground, while a machine is online (home `limitsShown`). Fleet on a
+           desk shows the limits too: the hub and the machines are what it is
+           for. -->
+      <!-- The meter's row runs to the page's edges and takes the inset itself,
+           as a rail row does (`row-inset`), so its bars stand on the status
+           line's and Recent's text edge. -->
+      <div class="-mx-inset">
+        <Runway />
       </div>
     {/if}
   </div>

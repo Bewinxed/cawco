@@ -4,25 +4,27 @@
    * when new sessions stop and come back, then each Claude account with its
    * two limits, what is left of each and when it starts again. Only an
    * account no new session starts on says so, naming the limit; then the
-   * other plans (RunwayOthers).
+   * sign-in Claude needs where it has no limits to show, and each
+   * provider whose reading failed. Each other plan is an account here, as
+   * its bar is in the row.
    */
   import { usageMeterWords } from "@cawco/core/words/usage-meter";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { DotLane } from "#lib/components/ui/dot-chart/index.js";
-  import RunwayOthers from "./RunwayOthers.svelte";
+  import { IconKey } from "#lib/icons.js";
+  import { limits } from "./limits.svelte";
   import type { Charge } from "./runway";
 
   let {
     charges,
     phrase,
     back,
-    now,
   }: {
     charges: Charge[];
     /** The row's own words, leading what is under them. */
     phrase: string;
     /** Which account is back after a stop, and when. */
     back: string | null;
-    now: number;
   } = $props();
 </script>
 
@@ -81,5 +83,21 @@
       {/each}
     </ul>
   </section>
-  <RunwayOthers {now} />
+  {#if limits.gap}
+    <div class="flex flex-col items-start gap-items">
+      <p class="type-body">{limits.gap.reason}</p>
+      {#if limits.gap.signIn}
+        <Button
+          href="/config/accounts"
+          icon={IconKey}
+          label={usageMeterWords.signIn}
+          size="sm"
+          variant="neutral"
+        />
+      {/if}
+    </div>
+  {/if}
+  {#each limits.notes.filter((note) => note.failed) as note (note.id)}
+    <p class="type-meta text-tx-2">{note.text}</p>
+  {/each}
 </div>

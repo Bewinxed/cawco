@@ -376,7 +376,6 @@
 @custom-variant tone-live (&[data-tone="live"]);
 @custom-variant tone-ok (&[data-tone="ok"]);
 @custom-variant variant-flat (&[data-variant="flat"]);
-@custom-variant variant-home (&[data-variant="home"]);
 @custom-variant variant-list (&[data-variant="list"]);
 @custom-variant variant-static (&[data-variant="static"]);
 @custom-variant view-board (&[data-view="board"]);
