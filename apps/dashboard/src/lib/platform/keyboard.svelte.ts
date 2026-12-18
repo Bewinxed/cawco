@@ -25,15 +25,29 @@
  * typed in, and on the boxes beside them that stand clear of what stands on
  * that foot (`data-keyboard-clear`: the transcript), as `--keyboard-overlap`,
  * with `data-on-keyboard` on the boxes that hold the field: design.css pads
- * such a box by that figure (its `--safe-bottom`), eased on the keyboard's
- * own curve (`--ease-keyboard`) from the keyboard's first frame, so it rides
- * the keyboard's rise and its fall. A box is held from the focus until the
- * keyboard says it has gone, so it falls with the keyboard rather than a
- * frame ahead of it, behind the keys. Until a keyboard is read the figure is
- * the screen's own inset, so a box keeps its place in the frames between the
- * focus and the keyboard's first (it fell by the home indicator's room
- * there, then rose); where the platform made the room it is 0, the keyboard
- * standing over the home indicator.
+ * such a box by that figure (its `--safe-bottom`).
+ *
+ * How it gets there. Up at once, down on the keyboard's own curve
+ * (`--ease-keyboard`). The keyboard is drawn in another process, on its own
+ * clock, and the page learns of it only as it handles the visual viewport's
+ * resize: in the keyboard's first frame on a bare page, a few frames into
+ * the rise on a page whose main thread is busy, and a keyboard drawn late is
+ * not drawn slower but further on. Eased on the keyboard's curve from that
+ * event, the composer trailed the keys it was to stand on and was hidden
+ * behind their accessory bar for about 120ms (27.2 Simulator, Home Screen
+ * app, a 119-turn conversation: the event handled 217ms after the focus, the
+ * box at rest 320ms after it, the keys mostly up within 40ms of their first
+ * frame). Taken in one step, a box stands over the keys from the frame that
+ * hears of them, and a bare page showed no frame with the field behind the
+ * bar. So while the figure last grew (`rising`) the boxes carry
+ * `data-keyboard-rise` and take it whole. A figure that shrinks eases, and
+ * the box stays over the falling keys all the way. A box is held from the
+ * focus until the keyboard says it has gone, so it falls with the keyboard
+ * rather than a frame ahead of it, behind the keys. Until a keyboard is read
+ * the figure is the screen's own inset, so a box keeps its place in the
+ * frames between the focus and the keyboard's first (it fell by the home
+ * indicator's room there, then rose); where the platform made the room it is
+ * 0, the keyboard standing over the home indicator.
  *
  * Safari's pan. On an iPhone Safari scrolls the page to the field taking the
  * focus, even one in full view (WKWebViewIOS `_zoomToFocusRect`, forced
@@ -72,6 +86,8 @@ import { raisesKeyboard } from "./raises-keyboard";
 
 const VAR = "--keyboard-overlap";
 const ON = "data-on-keyboard";
+/** On the boxes that carry the figure while it last grew: they take it at once (design.css). */
+const RISE = "data-keyboard-rise";
 /** Until a keyboard is read: the screen's inset, where the box stood. */
 const UNREAD = "env(safe-area-inset-bottom)";
 
@@ -122,6 +138,8 @@ class SoftKeyboard {
   holder = $state.raw<Element | null>(null);
   /** The visual viewport's foot, in the coordinates fixed boxes stand in, px: where a keyboard's top stands. */
   foot = $state(0);
+  /** The figure last given to the boxes grew: what stands on the keyboard takes it at once, where a fall eases. */
+  rising = $state(false);
 
   /** A keyboard stands over the window's foot, or took its room. */
   get up(): boolean {
@@ -161,6 +179,8 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
   let holding: HTMLElement[] = [];
   /** The shell's height as the keys were taken, a keyboard not yet up. */
   let rest = shell.offsetHeight;
+  /** The figure the boxes were last given, px: 0 with no keyboard up. */
+  let given = 0;
 
   const write = () => {
     const field = document.activeElement;
@@ -186,12 +206,19 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
       if (!boxes.includes(box)) {
         box.style.removeProperty(VAR);
         box.removeAttribute(ON);
+        box.removeAttribute(RISE);
       }
+    }
+    const figure = softKeyboard.up ? softKeyboard.inset : 0;
+    if (figure !== given) {
+      softKeyboard.rising = figure > given;
+      given = figure;
     }
     const value = softKeyboard.overlap;
     for (const box of boxes) {
       box.style.setProperty(VAR, value);
       box.toggleAttribute(ON, on.includes(box));
+      box.toggleAttribute(RISE, softKeyboard.rising);
     }
     holding = boxes;
   };
@@ -305,8 +332,10 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     for (const box of holding) {
       box.style.removeProperty(VAR);
       box.removeAttribute(ON);
+      box.removeAttribute(RISE);
     }
     untrack(() => {
+      softKeyboard.rising = false;
       softKeyboard.holder = null;
       softKeyboard.height = 0;
       softKeyboard.inset = 0;
