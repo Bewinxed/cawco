@@ -45,12 +45,12 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import { IconClose } from "#lib/icons.js";
-  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
   import { planAsked, takePlan } from "../reference-things.svelte";
   import { plansStore } from "../stores/plans.svelte";
   import {
+    keepFloor,
     scrollerFloor,
     stackHold,
   } from "../transcript/composer-stack.svelte";
@@ -97,27 +97,32 @@
   const ROWS = 3;
   /** Its card on the composer's stack: the height the person gave it, and its least, told back. */
   const hold = stackHold();
-  // Its least: its title and its first rows, measured as it or the plan changes.
+  // Its least: its title and its first rows, kept as it or the plan changes.
   $effect(() => {
     const [held, node, parts] = [hold, section, body];
     if (!(held && node && parts)) {
       return;
     }
-    const measure = () => {
-      const rows = [...parts.querySelectorAll<HTMLElement>("[data-plan-row]")];
-      const last = rows[Math.min(ROWS, rows.length) - 1];
-      const keep = last
-        ? last.getBoundingClientRect().bottom -
-          parts.getBoundingClientRect().top +
-          parts.scrollTop
-        : parts.scrollHeight;
-      held.floor = scrollerFloor(node, parts, keep);
-    };
-    measure();
-    const sizes = frameObserver(measure);
-    sizes.observe(node);
-    sizes.observe(parts);
-    return () => sizes.disconnect();
+    return keepFloor(
+      held,
+      (sizes) => {
+        sizes.observe(node);
+        sizes.observe(parts);
+        sizes.observeChildren(parts);
+      },
+      () => {
+        const rows = [
+          ...parts.querySelectorAll<HTMLElement>("[data-plan-row]"),
+        ];
+        const last = rows[Math.min(ROWS, rows.length) - 1];
+        const keep = last
+          ? last.getBoundingClientRect().bottom -
+            parts.getBoundingClientRect().top +
+            parts.scrollTop
+          : parts.scrollHeight;
+        return scrollerFloor(node, parts, keep);
+      }
+    );
   });
   /*
    * A plan's or a step's chip asked for this plan (reference-things.svelte.ts

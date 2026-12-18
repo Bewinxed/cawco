@@ -32,6 +32,7 @@
     grows = "forward",
     look = "line",
     placed = false,
+    away = false,
     class: className,
     onresize,
     onreset,
@@ -51,6 +52,8 @@
     look?: "line" | "edge";
     /** Shown only where the layout it stands in places it (a card's columns, theme.css `ask-columns`); put away elsewhere. */
     placed?: boolean;
+    /** Put away while what it sizes is not there to size (a card on the composer's stack not standing whole): no press, no focus, nothing read out. Kept mounted, so its listeners stay. */
+    away?: boolean;
     class?: string;
     onresize: (px: number, done: boolean) => void;
     onreset: () => void;
@@ -147,7 +150,7 @@
       : "h-px cursor-ns-resize after:inset-x-0 after:top-1/2 after:h-3 coarse:after:h-5 after:-translate-y-1/2",
     LINE,
     look === "edge" && "bg-transparent",
-    placed && "hidden",
+    (placed || away) && "hidden",
     className
   )}
   data-active={active ?? undefined}

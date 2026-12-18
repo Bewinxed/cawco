@@ -21,9 +21,9 @@
    */
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { IconClose } from "#lib/icons.js";
-  import { frameObserver } from "#lib/platform/frame-observer.js";
   import RowFault from "../RowFault.svelte";
   import {
+    keepFloor,
     scrollerFloor,
     stackHold,
   } from "../transcript/composer-stack.svelte";
@@ -67,26 +67,29 @@
 
   /** Its card on the composer's stack: the height the person gave it, and its least, told back. */
   const hold = stackHold();
-  // Its least: its title and its first row, measured as it or the list changes.
+  // Its least: its title and its first row, kept as it or the list changes.
   $effect(() => {
     const [held, node, parts] = [hold, section, scroller];
     if (!(held && node && parts)) {
       return;
     }
-    const measure = () => {
-      const first = parts.querySelector<HTMLElement>("[data-waiting-row]");
-      const keep = first
-        ? first.getBoundingClientRect().bottom -
-          parts.getBoundingClientRect().top +
-          parts.scrollTop
-        : parts.scrollHeight;
-      held.floor = scrollerFloor(node, parts, keep);
-    };
-    measure();
-    const sizes = frameObserver(measure);
-    sizes.observe(node);
-    sizes.observe(parts);
-    return () => sizes.disconnect();
+    return keepFloor(
+      held,
+      (sizes) => {
+        sizes.observe(node);
+        sizes.observe(parts);
+        sizes.observeChildren(parts);
+      },
+      () => {
+        const first = parts.querySelector<HTMLElement>("[data-waiting-row]");
+        const keep = first
+          ? first.getBoundingClientRect().bottom -
+            parts.getBoundingClientRect().top +
+            parts.scrollTop
+          : parts.scrollHeight;
+        return scrollerFloor(node, parts, keep);
+      }
+    );
   });
 </script>
 

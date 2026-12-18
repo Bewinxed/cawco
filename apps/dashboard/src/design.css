@@ -105,6 +105,21 @@
   inherits: false;
 }
 
+/* A card's place in its pile's order (`--stack-z`) and how far a card
+   behind is narrowed (`--stack-narrowed`), said on the card's own box and
+   its ground and read there (StackCard): never inherited. Inherited, a
+   press that reordered the pile restyled every element every card holds
+   (104-144 at 390 wide, 15-28ms at 4x CPU in Chromium), not the boxes that
+   moved. */
+@property --stack-z {
+  syntax: "*";
+  inherits: false;
+}
+@property --stack-narrowed {
+  syntax: "*";
+  inherits: false;
+}
+
 /* The least width each column of a question card in two columns keeps
    (theme.css `ask-columns`): lengths, so its divider reads them in px
    (transcript/AskDivider). Declared on the card alone. */

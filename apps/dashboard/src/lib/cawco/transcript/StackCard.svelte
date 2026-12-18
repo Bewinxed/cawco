@@ -152,6 +152,9 @@
     },
   });
 
+  /** It stands whole and stays: its top edge sizes it. */
+  const gripped = $derived(at.form === "whole" && !entry.leaving);
+
   /** A card behind stands a side step (`space-3`) in from the one in front, each side. */
   const STEP = 12;
   const narrowed = $derived(
@@ -249,11 +252,14 @@
       ></div>
     </div>
   </div>
-  <!-- Its body, as tall as it lays out: the height the card stands. -->
+  <!-- Its body, as tall as it lays out: the height the card stands. Its
+       own layers stay inside it (`isolate`), under the grip on its top
+       edge: the plan's header (`z-2`) stood over the grip, and its top edge
+       sized nothing. -->
   <div
     class={stepVariants({
       step: "up",
-      class: "absolute inset-x-0 top-0",
+      class: "absolute inset-x-0 top-0 isolate",
     })}
     {@attach reach}
     {@attach (node: HTMLElement) => {
@@ -274,24 +280,26 @@
   >
     {@render children(up, kept.room, kept.column)}
   </div>
-  {#if at.form === "whole" && !entry.leaving && entry.height !== null}
-    <!-- Its top edge, which sizes it: a finger or a pointer that lands on
-         it holds the edge, never the card's swipe nor the transcript's
-         scroll (`touch-none`, `data-own-drag`). -->
-    <Grip
-      axis="y"
-      class="absolute inset-x-0 top-0 z-1"
-      data-own-drag
-      grows="back"
-      label={RESIZE[entry.kind]}
-      look="edge"
-      max={most}
-      min={entry.floor}
-      onreset={() => stack.size(entry, null)}
-      onresize={(px, done) => stack.size(entry, px, done)}
-      value={entry.height}
-    />
-  {/if}
+  <!-- Its top edge, which sizes it: a finger or a pointer that lands on it
+       holds the edge, never the card's swipe nor the transcript's scroll
+       (`touch-none`, `data-own-drag`). Built with the card and kept for its
+       life, put away (`away`: no press, no focus, nothing read out) while
+       it is not whole: mounted at each open, every open added the grip's
+       own listeners and every close took them away. -->
+  <Grip
+    axis="y"
+    away={!(gripped && entry.height !== null)}
+    class="absolute inset-x-0 top-0 z-1"
+    data-own-drag
+    grows="back"
+    label={RESIZE[entry.kind]}
+    look="edge"
+    max={most}
+    min={entry.floor}
+    onreset={() => stack.size(entry, null)}
+    onresize={(px, done) => stack.size(entry, px, done)}
+    value={entry.height ?? 0}
+  />
   {#if at.form === "small"}
     <!-- Its small form: as wide as the card it names, in by the step its
          depth takes, one kit row tall. -->
