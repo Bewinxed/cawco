@@ -55,6 +55,7 @@ import {
 } from "./tune-cascade-names";
 import { safeMatch, selectorHasClass } from "./tune-cascade-selectors";
 import { atTheirEnd, transitionsOf } from "./tune-settled";
+import type { Steps } from "./tune-slices";
 
 const BORDER_WIDTH = /^border-(top|right|bottom|left)-width$/u;
 /** A scope's root named in a selector: `&` at its top, or `:scope`. */
@@ -650,6 +651,19 @@ class Reader {
   }
 }
 
+/** Each element of `chains` with its flow, read clean: before it is marked. */
+function flowsOf(chains: Iterable<readonly Element[]>): Map<Element, Flow> {
+  const flows = new Map<Element, Flow>();
+  for (const chain of chains) {
+    for (const at of chain) {
+      if (!flows.has(at)) {
+        flows.set(at, flowTokenOf(at));
+      }
+    }
+  }
+  return flows;
+}
+
 /** Marks `els`' chains, each element with its own root's keys, after the clean reads of their flow; what unmarks them. */
 function mark(
   env: ReadEnv,
@@ -660,14 +674,12 @@ function mark(
   unmark: () => void;
 } {
   const chains = new Map(els.map((el) => [el, chainOf(el)] as const));
-  const flows = new Map<Element, Flow>();
-  for (const chain of chains.values()) {
-    for (const at of chain) {
-      if (!flows.has(at)) {
-        flows.set(at, flowTokenOf(at));
-      }
-    }
-  }
+  const flows = flowsOf(chains.values());
+  return { chains, flows, unmark: markAt(env, flows) };
+}
+
+/** Marks each element of `flows` with its own root's keys, at its flow; what unmarks them. */
+function markAt(env: ReadEnv, flows: ReadonlyMap<Element, Flow>): () => void {
   const marked: [Element, string][] = [];
   for (const [at, flow] of flows) {
     const installed = env.installedOf(rootOf(at));
@@ -681,32 +693,35 @@ function mark(
       marked.push([at, name]);
     }
   }
-  return {
-    chains,
-    flows,
-    unmark: () => {
-      for (const [at, name] of marked) {
-        at.removeAttribute(name);
-      }
-    },
+  return () => {
+    for (const [at, name] of marked) {
+      at.removeAttribute(name);
+    }
   };
 }
 
 /**
- * Every longhand's answer for `el`, in one task (steps 1 to 7, 9). What sets
+ * Every longhand's answer for `el` (steps 1 to 7, 9), as three steps a
+ * slicer may cut apart: the clean reads, where the page's own pending style
+ * is paid; each chain element's flow; then the marking and the answers,
+ * unmarked before that step ends, so no mark stands past a task. What sets
  * each on each element of its chain itself ({@link readOwns}) and the
  * proofs' reads (step 8, {@link readProofs}) are tasks of their own.
  */
-export function read(env: ReadEnv, el: Element): Read {
+export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
   const answers = new Map<string, Answer>();
-  // 1. Clean reads: the element's values as it settles at them (each chain element's flow is read as it is marked): a transition of one on it, or of an inherited one up its chain, at its end.
+  // 1. Clean reads: the element's values as it settles at them: a transition of one on it, or of an inherited one up its chain, at its end.
   const clean = getComputedStyle(el);
   const before = atTheirEnd(
     easingIn(el),
     () => new Map(LONGHANDS.map((one) => [one, clean.getPropertyValue(one)]))
   );
+  yield;
+  // Each chain element's flow, read clean.
+  const flows = flowsOf([chainOf(el)]);
+  yield;
   // 2. Mark.
-  const { flows, unmark } = mark(env, [el]);
+  const unmark = markAt(env, flows);
   const reader = new Reader(env, flows);
   try {
     for (const longhand of LONGHANDS) {
