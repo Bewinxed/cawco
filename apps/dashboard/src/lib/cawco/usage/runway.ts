@@ -1,6 +1,6 @@
 import { usageMeterWords } from "@cawco/core/words/usage-meter";
 import { HARNESS_INK } from "../mark";
-import { fmt, type RingAccount, type StopFigure } from "./rings";
+import { fmt, GUESS, type RingAccount, type StopFigure } from "./rings";
 
 /** An account on the runway. */
 export interface RunwayAccount {
@@ -30,6 +30,8 @@ export interface Charge {
   /** New sessions go to it now. */
   carrying: boolean;
   color: string;
+  /** Its reading is out of date: how old it is, said; null while it is current. */
+  estimate: string | null;
   id: string;
   /** Percent left on whichever of its limits is nearer. */
   left: number;
@@ -76,6 +78,7 @@ export function chargeOf(
   return {
     blocked: blockedBy(one, from),
     carrying: carrier === ring.id,
+    estimate: estimateOf(ring, now),
     running: ring.sessions.length > 0,
     color: HARNESS_INK.claude,
     id: ring.id,
@@ -94,6 +97,7 @@ export function planCharge(
   const out = ring.state === "limit";
   return {
     carrying: false,
+    estimate: estimateOf(ring, now),
     running: ring.sessions.length > 0,
     blocked: out
       ? usageMeterWords.reached(
@@ -108,6 +112,14 @@ export function planCharge(
     name,
   };
 }
+
+/** A ring's reading, said, where it is out of date: a stale value never passes as current. */
+const estimateOf = (ring: RingAccount, now: number): string | null =>
+  ring.stale
+    ? usageMeterWords.estimate(
+        ring.seenAt === null ? null : fmt(now - ring.seenAt)
+      )
+    : null;
 
 /** A ring's limits, each what is left and when it starts again. */
 function limitsOf(ring: RingAccount, now: number): ChargeLimit[] {
@@ -128,9 +140,9 @@ function limitsOf(ring: RingAccount, now: number): ChargeLimit[] {
   );
 }
 
-/** An account's tip: why it takes no new session, whether it is in use now, then its limits, a line each, then `more`. */
+/** An account's tip: why it takes no new session, whether it is in use now, then its limits, a line each, how old a reading out of date is, then `more`. */
 export const chargeSaid = (
-  { blocked, limits, running }: Charge,
+  { blocked, estimate, limits, running }: Charge,
   more: string | null = null
 ): string =>
   [
@@ -139,6 +151,7 @@ export const chargeSaid = (
     ...limits.map(({ left, name, resets }) =>
       usageMeterWords.limit(name, `${Math.round(left)}%`, resets)
     ),
+    ...(estimate ? [estimate] : []),
     ...(more ? [more] : []),
   ].join("\n");
 
@@ -156,14 +169,20 @@ export function chargePhrase(
   lastsMs: number | null
 ): string {
   const [only, second] = all;
-  const time = stop?.figure.replace(WHOLE_HOURS, "") ?? "";
+  const figure = stop?.figure ?? "";
+  // A figure worked from a reading out of date leads with a tilde
+  // (rings.ts `guess`); said in words, "about" already says it is a guess.
+  const guessed = figure.startsWith(GUESS);
+  const time = figure
+    .slice(guessed ? GUESS.length : 0)
+    .replace(WHOLE_HOURS, "");
   if (stop?.back) {
     return second
       ? usageMeterWords.firstBack(time)
       : usageMeterWords.back(time);
   }
   if (lastsMs !== null) {
-    return usageMeterWords.runsOut(time, all.length > 7);
+    return usageMeterWords.runsOut(time, all.length > 7 && !guessed);
   }
   if (!second) {
     return usageMeterWords.left(`${Math.round(only?.left ?? 0)}%`);

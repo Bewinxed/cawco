@@ -677,8 +677,10 @@ export const plain = (parts: Part[]): string =>
  * strip, the popover and the rows show takes it from here, so none says
  * "seen 1h 40m ago" instead.
  */
+/** What leads a figure worked from a reading out of date. */
+export const GUESS = "~";
 const guess = (stale: boolean, time: string): string =>
-  stale ? `~${time}` : time;
+  stale ? `${GUESS}${time}` : time;
 
 /** The strip's, the popover head's and the page's figure, and its words. */
 export interface StopFigure {
