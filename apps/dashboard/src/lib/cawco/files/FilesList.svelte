@@ -403,51 +403,83 @@
       more[region] = past;
     }
   };
-  /** A region's scroll, measured as it scrolls and resizes: how many of its items stand past its foot (the "N more" sign). */
+  /**
+   * Where the items in a scroller rest: each one's bottom edge, in px from
+   * the top of the scroller's content, its offset parents read once for
+   * every item they hold. Layout offsets, which neither a scroll nor a
+   * transform moves, so a card mid-slide (reflow's `transform` or
+   * `translate`) counts where it lands, with no style read.
+   */
+  const restingBottoms = (scroller: HTMLElement) => {
+    const outer = scroller.offsetParent;
+    const tops = new Map<Element, number>();
+    const topOf = (parent: Element | null): number => {
+      if (parent === scroller) {
+        return 0;
+      }
+      if (!(parent instanceof HTMLElement) || parent === outer) {
+        return -scroller.offsetTop - scroller.clientTop;
+      }
+      let top = tops.get(parent);
+      if (top === undefined) {
+        top = topOf(parent.offsetParent) + parent.offsetTop + parent.clientTop;
+        tops.set(parent, top);
+      }
+      return top;
+    };
+    return (item: HTMLElement): number =>
+      topOf(item.offsetParent) + item.offsetTop + item.offsetHeight;
+  };
+  /**
+   * A region's scroll, read as it scrolls, resizes and changes: how many of
+   * its items stand past its foot (the "N more" sign). Read inside the size
+   * observer's delivery (frameObserver `read`), on the layout the frame has
+   * just done, and written in the next frame. Read in a frame's callbacks
+   * and on every scroll event instead, each reading laid the whole page out
+   * under what the frame had changed and restyled every card for its
+   * `translate`: 630ms of the owner's trace of a minute in the side pane
+   * (nightly 9611), 25 of its whole-page layouts.
+   */
   const measured =
     (region: FilesRegion): Attachment<HTMLElement> =>
     (scroller) => {
-      const measure = () => {
-        const foot = scroller.getBoundingClientRect().bottom;
-        let past = 0;
-        for (const item of scroller.querySelectorAll(
-          '[data-slot="file-card"]'
-        )) {
-          // Where it stands once a slide in flight lands (reflow's
-          // `translate`): the sign counts the list as it will rest.
-          const [, y = "0"] = getComputedStyle(item).translate.split(" ");
-          const sliding = Number.parseFloat(y) || 0;
-          if (item.getBoundingClientRect().bottom - sliding > foot + 1) {
-            past += 1;
+      let past = 0;
+      const seen = frameObserver(() => writeMore(region, past), {
+        // The first report is written in its own frame, so the first frame
+        // painted has its sign.
+        first: () => () => writeMore(region, past),
+        read: () => {
+          const foot = scroller.scrollTop + scroller.clientHeight + 1;
+          const bottomOf = restingBottoms(scroller);
+          past = 0;
+          for (const item of scroller.querySelectorAll<HTMLElement>(
+            '[data-slot="file-card"]'
+          )) {
+            if (bottomOf(item) > foot) {
+              past += 1;
+            }
           }
-        }
-        writeMore(region, past);
-      };
-      // Measured now, so the first frame painted has its sign; a resize or
-      // a list that changed in the next frame's callbacks (frameObserver):
-      // the sign coming or going resizes the region and Files' card above
-      // it, which a delivery, and the mutations a write inside one makes,
-      // had already passed.
-      measure();
-      const seen = frameObserver(measure);
-      seen.observe(scroller);
-      seen.observeChildren(scroller);
-      let frame = 0;
-      const added = new MutationObserver(() => {
-        if (frame === 0) {
-          frame = requestAnimationFrame(() => {
-            frame = 0;
-            measure();
-          });
-        }
+        },
       });
+      // A resize, or a card coming or going that resizes the list's box.
+      seen.observe(scroller);
+      const stopChildren = seen.observeChildren(scroller);
+      // Not while its tab is put away (SessionSide): read there, it would
+      // lay out what the page skips. Its first report as the tab comes
+      // back reads it.
+      const again = () => {
+        if (!(scroller.closest("[data-offscreen]") || seen.readInFrame())) {
+          seen.readNext();
+        }
+      };
+      const added = new MutationObserver(again);
       added.observe(scroller, { childList: true, subtree: true });
-      scroller.addEventListener("scroll", measure, { passive: true });
+      scroller.addEventListener("scroll", again, { passive: true });
       return () => {
-        cancelAnimationFrame(frame);
-        seen.disconnect();
         added.disconnect();
-        scroller.removeEventListener("scroll", measure);
+        scroller.removeEventListener("scroll", again);
+        stopChildren();
+        seen.disconnect();
         writeMore(region, 0);
       };
     };

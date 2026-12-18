@@ -1,6 +1,6 @@
 /**
- * A part hidden and shown again keeps where its scrollers stood, in a box
- * that comes back at another size first (a pane's tab: Library shown again
+ * A part put away and shown again (`data-away`) keeps where its scrollers
+ * stood, in a box that comes back at another size first (a pane's tab: Library shown again
  * while the pane is still as wide as Preview wants it, its grid half as
  * tall). The browser brings a hidden scroller back where it was, cut to what
  * it can scroll that moment, and the pane then narrows to the width it was
@@ -8,7 +8,7 @@
  * it shows again, each scroller is taken to its place as its box comes to
  * hold it, until all stand there or the reader scrolls themself.
  *
- *   {@attach scrollPlaces}   on the part that is hidden and shown
+ *   {@attach scrollPlaces}   on the part that is put away and shown
  */
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
@@ -20,7 +20,8 @@ const HANDS = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 export const scrollPlaces: Attachment<HTMLElement> = (part) => {
   /** Where the reader last left each scroller in it. */
   const places = new Map<Element, number>();
-  let { hidden } = part;
+  const awayNow = () => part.hasAttribute("data-away");
+  let away = awayNow();
   /** Shown again, its scrollers not yet all back. */
   let returning = false;
 
@@ -43,13 +44,13 @@ export const scrollPlaces: Attachment<HTMLElement> = (part) => {
   sizes.observe(part);
 
   const shows = new MutationObserver(() => {
-    if (part.hidden === hidden) {
+    if (awayNow() === away) {
       return;
     }
-    ({ hidden } = part);
-    returning = !hidden && places.size > 0;
+    away = awayNow();
+    returning = !away && places.size > 0;
   });
-  shows.observe(part, { attributeFilter: ["hidden"] });
+  shows.observe(part, { attributeFilter: ["data-away"] });
 
   const offs = [
     on(
@@ -57,7 +58,7 @@ export const scrollPlaces: Attachment<HTMLElement> = (part) => {
       "scroll",
       ({ target }) => {
         // What the browser cut a place to on the way back is not the reader's.
-        if (target instanceof Element && !(hidden || returning)) {
+        if (target instanceof Element && !(away || returning)) {
           places.set(target, target.scrollTop);
         }
       },

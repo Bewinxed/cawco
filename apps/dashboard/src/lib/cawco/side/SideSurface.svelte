@@ -55,7 +55,10 @@
     IconMinimize,
     IconMore,
   } from "#lib/icons.js";
-  import { frameObserver } from "#lib/platform/frame-observer.js";
+  import {
+    type FrameObserver,
+    frameObserver,
+  } from "#lib/platform/frame-observer.js";
   import { cn } from "#lib/utils.js";
   import { sideExpand } from "./expand";
   import {
@@ -473,9 +476,26 @@
     );
   }
 
-  /** Which controls stand, from the head's room and what each was drawn at. */
+  /** The head's size observer, while it has a head: what measures it again. */
+  let fitting: FrameObserver | null = null;
+
+  /**
+   * Which controls stand, from the head's room and what each was drawn at:
+   * measured again in the observer's delivery, on the layout the frame has
+   * just done, and written in the next frame. Measured on the spot (a new
+   * title, a face landing), it laid the page out under the writes of the
+   * update that changed them.
+   */
   function fit(): void {
-    measureFit()?.();
+    // Not while its tab is put away (SessionSide): its first reports as it
+    // comes back measure it.
+    if (
+      fitting &&
+      !head?.closest("[data-offscreen]") &&
+      !fitting.readInFrame()
+    ) {
+      fitting.readNext();
+    }
   }
 
   /**
@@ -579,16 +599,18 @@
         write = measureFit();
       },
     });
+    fitting = seen;
     seen.observe(el);
     if (identity) {
       seen.observe(identity);
     }
-    // The switch, whose tabs come and go.
-    if (switchPlace) {
-      for (const box of rowBoxes(switchPlace)) {
-        seen.observe(box);
-      }
-    }
+    // The switch, whose tabs come and go: its segments and its folded
+    // button, each reporting as it is drawn or put away. Picked by their
+    // computed display here instead, the effect restyled the page in the
+    // update that turned the pane to another tab (47ms of style at a tab).
+    const stopSwitch = switchPlace
+      ? seen.observeChildren(switchPlace)
+      : undefined;
     // Each of the pane's controls by its key, where it stands now, so a pane's
     // items arriving or a control changing places re-observes them.
     for (const one of [...inLead, ...inCentre, ...inGlass, ...prominent]) {
@@ -604,7 +626,13 @@
     )) {
       seen.observe(child);
     }
-    return () => seen.disconnect();
+    return () => {
+      stopSwitch?.();
+      seen.disconnect();
+      if (fitting === seen) {
+        fitting = null;
+      }
+    };
   });
   // Words change width as a face lands, those in More unheard: measured at
   // each landing, a face asked for only once its words are drawn too.
