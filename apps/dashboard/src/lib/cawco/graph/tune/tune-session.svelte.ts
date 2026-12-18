@@ -60,6 +60,7 @@ import {
   type TunePreviewed,
   type TuneProperty,
   type TuneReached,
+  type TuneRebuild,
   type TuneRefusal,
   type TuneScope,
   type TuneSelection,
@@ -229,6 +230,8 @@ interface Keeping {
   key: FieldKey;
   kind: TuneOffer<unknown>["kind"];
   plan: string;
+  /** Where its write is shown only once a generator runs (core `TuneRebuild`); null for any other. */
+  rebuild: TuneRebuild | null;
   step: string;
   /** The field's step the keep took: a newer one, pressed while it writes, waits on. */
   took: string | undefined;
@@ -437,10 +440,45 @@ const gripStateOf = (view: TuneFieldView | null): TuneGripState => {
 
 const FILE_DIR = /^.*\//u;
 
+/** What shows a write the page reads from a generated file (core `TuneRebuild`), as a person reads it; null for none. */
+const rebuildSaid = (rebuild: TuneRebuild | null | undefined): string | null =>
+  rebuild ? tuneWords.rebuild(rebuild.by, rebuild.built) : null;
+
+/**
+ * What a check says plainly of a change the page read, where nothing is put
+ * back for it: the agent's edit, whether it reached the element; a source
+ * write that waits on its generator (`rebuild`), kept once it shows, else
+ * what shows it. Null for any other.
+ */
+function saidPlainly(
+  check: Check,
+  kept: Check["kept"][number],
+  held: boolean,
+  what: string
+): TuneStatus | null {
+  if (kept.kind === "agent") {
+    return held
+      ? { kind: "reached", words: tuneFaceWords.reached(what) }
+      : { kind: "missed", words: tuneFaceWords.notReached(what) };
+  }
+  if (check.by !== "rebuild" || !kept.wrote) {
+    return null;
+  }
+  const file = kept.wrote.file.split("/").at(-1) ?? kept.wrote.file;
+  return held
+    ? { kind: "kept", words: tuneFaceWords.kept([file]) }
+    : {
+        kind: "missed",
+        words: rebuildSaid(kept.rebuild) ?? tuneFaceWords.notReached(what),
+      };
+}
+
 /** What one of a field's parts does on Keep: its sides, its offer (`still` where the waiting step gives it what it shows now, so nothing is written or asked for it), and where a write goes. */
 interface PartDoes {
   at: string;
   kind: TuneOffer<unknown>["kind"] | "still";
+  /** Where a write the page shows only once a generator runs: what shows it (core words `rebuild`); null for any other. */
+  rebuild: string | null;
   sides: readonly TuneSide[];
   why: string;
 }
@@ -457,11 +495,19 @@ function linesOf(property: TuneProperty, parts: PartDoes[]): string[] {
     const key = part.kind === "write" ? "" : `${part.kind}:${part.why}`;
     groups.set(key, [...(groups.get(key) ?? []), part]);
   }
+  // A write the page shows only once its generator runs says so before Keep: the person sees it waits on that.
+  const rebuilds = [
+    ...new Set(
+      parts.flatMap((part) =>
+        part.kind === "write" && part.rebuild ? [part.rebuild] : []
+      )
+    ),
+  ];
   if (groups.size === 1) {
     const [first] = parts;
     return first && first.kind !== "write" && first.kind !== "still"
       ? [first.why]
-      : [];
+      : rebuilds;
   }
   return [...groups.values()].map((group) => {
     const [first] = group;
@@ -474,7 +520,10 @@ function linesOf(property: TuneProperty, parts: PartDoes[]): string[] {
     ];
     let what = first?.why ?? "";
     if (first?.kind === "write") {
-      what = tuneFaceWords.writtenAt(places.join(", "));
+      what = [
+        tuneFaceWords.writtenAt(places.join(", ")),
+        ...new Set(group.flatMap((part) => part.rebuild ?? [])),
+      ].join(" ");
     } else if (first?.kind === "still") {
       what = tuneFaceWords.unchanged;
     } else if (first?.kind === "agent") {
@@ -493,12 +542,14 @@ const wasOf = (step: TuneStep | null, off: TuneFieldView["off"]): string =>
 /** A keep's changes the page is told to read once their files land. */
 interface Check {
   at: string;
-  /** Who writes the files: Tune's keep, or the agent handed the changes. */
-  by: "tune" | "agent";
+  /** Who writes the files: Tune's keep, or the agent handed the changes; `rebuild` Tune's keep of a source the page shows once the agent has run its generator. */
+  by: "tune" | "agent" | "rebuild";
   kept: {
     change: TuneChange;
     key: FieldKey;
     kind: Keeping["kind"];
+    /** Where the page shows its write only once a generator runs ({@link Keeping.rebuild}). */
+    rebuild: TuneRebuild | null;
     /** What the keep writes or the agent was asked for ({@link Keeping.step}). */
     step: string;
     wrote: TuneWrote | null;
@@ -513,6 +564,7 @@ const keptOf = (group: readonly Keeping[]): Check["kept"] =>
     change: one.change,
     key: one.key,
     kind: one.kind,
+    rebuild: one.rebuild,
     step: one.step,
     wrote: null,
   }));
@@ -568,6 +620,9 @@ const nearestStep = (steps: TuneStep[], value: string): TuneStep | null => {
   return best ?? steps[0] ?? null;
 };
 
+/** How long a keep waits for the page to read an element again before it hands a change over with the brief of its pick. Ours: a trace answers within a second on a large page. */
+const READ_AGAIN_MS = 3000;
+
 export class TuneSession {
   readonly #deps: TuneSessionDeps;
   #ask = 1;
@@ -575,6 +630,11 @@ export class TuneSession {
   readonly #checks = new Map<number, Check>();
   /** The ask of a read again after a keep, by the element's line: its answer keeps the element chosen. */
   readonly #rereads = new Map<number, string>();
+  /** Reads again a keep waits on, by their ask: each answered with the element's selection as the page reads it now, or null. */
+  readonly #awaited = new Map<
+    number,
+    (selection: TuneSelection | null) => void
+  >();
 
   /** The Tune tool is on: a click on the page chooses an element. */
   on = $state(false);
@@ -717,6 +777,10 @@ export class TuneSession {
     this.pointing = null;
     this.#checks.clear();
     this.#rereads.clear();
+    for (const done of this.#awaited.values()) {
+      done(null);
+    }
+    this.#awaited.clear();
     if (this.on) {
       this.#post(TUNE_PICK, { on: true });
     }
@@ -779,6 +843,9 @@ export class TuneSession {
   ) {
     const reread = this.#rereads.get(ask);
     this.#rereads.delete(ask);
+    const waiting = this.#awaited.get(ask);
+    this.#awaited.delete(ask);
+    waiting?.(selection);
     this.reading = null;
     if (!selection) {
       // A read again that found nothing leaves the element as it was.
@@ -1008,6 +1075,7 @@ export class TuneSession {
           mine !== undefined && this.#takesNothing(one, key, part, found, mine)
             ? "still"
             : offer.kind,
+        rebuild: rebuildSaid(source.rebuild),
         sides: part.sides,
         why: offer.why,
       });
@@ -1147,6 +1215,7 @@ export class TuneSession {
             {
               at: offer.sources[0]?.at ?? "",
               kind: offer.kind,
+              rebuild: null,
               sides,
               why: offer.why,
             },
@@ -1457,6 +1526,7 @@ export class TuneSession {
             key,
             kind: found.offer.kind,
             plan: found.source.plan,
+            rebuild: found.offer.kind === "agent" ? null : found.source.rebuild,
             brief: found.offer.brief,
             why: found.offer.why,
             change: {
@@ -1499,6 +1569,7 @@ export class TuneSession {
           key,
           kind: offer.kind,
           plan: removal.plan,
+          rebuild: null,
           brief: offer.brief,
           why: offer.why,
           // This line's Remove of a shared setter writes the runner-up's class as a step (plan 3.6).
@@ -1627,7 +1698,11 @@ export class TuneSession {
    * stands in it as the offer says it, which the face shows before Keep,
    * or as the hub refused the write (`refused`).
    */
-  #briefsOf(handed: Keeping[], refused: Map<Keeping, string>): TuneTold[] {
+  #briefsOf(
+    handed: Keeping[],
+    refused: Map<Keeping, string>,
+    briefs: Map<Keeping, string>
+  ): TuneTold[] {
     const fields = new Map<string, Keeping[]>();
     for (const one of handed) {
       const field = `${one.at}|${one.key}`;
@@ -1637,7 +1712,7 @@ export class TuneSession {
       // Each brief's lines by their label (`- Now:`), in the order a brief writes them: a label's lines said once each.
       const lines = new Map<string, Set<string>>();
       for (const one of parts) {
-        const brief = one.brief
+        const brief = (briefs.get(one) ?? one.brief)
           .replaceAll("{to}", this.#toOf(one))
           .replaceAll("{why}", refused.get(one) ?? one.why);
         for (const line of brief.split("\n")) {
@@ -1669,11 +1744,16 @@ export class TuneSession {
    * per field, and the page told to read the edit when it lands: each
    * field in progress until then. `press` is the keep's.
    */
-  async #handOff(handed: Keeping[], why: Map<Keeping, string>, press: number) {
+  async #handOff(
+    handed: Keeping[],
+    why: Map<Keeping, string>,
+    press: number,
+    briefs: Map<Keeping, string>
+  ) {
     if (handed.length === 0) {
       return;
     }
-    const told = this.#briefsOf(handed, why);
+    const told = this.#briefsOf(handed, why, briefs);
     try {
       await this.#deps.tell(told);
     } catch (error) {
@@ -1723,6 +1803,63 @@ export class TuneSession {
     }
   }
 
+  /** Element `at` read again: its selection as the page reads it now; null where the page found nothing, or didn't answer within {@link READ_AGAIN_MS}. */
+  #readAgain(at: string): Promise<TuneSelection | null> {
+    const element = this.held[at];
+    if (!element) {
+      return Promise.resolve(null);
+    }
+    const ask = this.#next();
+    this.#rereads.set(ask, at);
+    const answer = new Promise<TuneSelection | null>((done) => {
+      this.#awaited.set(ask, done);
+      setTimeout(() => {
+        if (this.#awaited.delete(ask)) {
+          done(null);
+        }
+      }, READ_AGAIN_MS);
+    });
+    this.#post(TUNE_SELECT, { ask, id: element.selection.id });
+    return answer;
+  }
+
+  /**
+   * The brief each change handed to the agent carries as of the keep: its
+   * part's, as the page reads the element now (a hand edit since the pick
+   * changes what it shows and what sets it, which the hub refused the write
+   * for); as offered at the pick where the element can't be read again.
+   */
+  async #briefsNow(handed: Keeping[]): Promise<Map<Keeping, string>> {
+    const out = new Map<Keeping, string>();
+    if (handed.length === 0) {
+      return out;
+    }
+    const ats = [...new Set(handed.map((one) => one.at))];
+    const now = new Map(
+      await Promise.all(
+        ats.map(async (at) => [at, await this.#readAgain(at)] as const)
+      )
+    );
+    for (const one of handed) {
+      const { property, scope, sides } = one.change;
+      const part = now
+        .get(one.at)
+        ?.properties.find((read) => read.property === property)
+        ?.parts.find((each) => each.sides.join() === sides.join());
+      const offers = part?.offers;
+      let offer: TuneOffer<unknown> | null = null;
+      if (offers) {
+        offer = isRemoveStep(one.step)
+          ? offers.remove[scope]
+          : offers.change[scope];
+      }
+      if (offer?.brief) {
+        out.set(one, offer.brief);
+      }
+    }
+    return out;
+  }
+
   /** One Keep: every waiting change on every element written (or handed to the agent where its offer is the agent's), the page told, and each written element read again. */
   async keep() {
     const keeping = this.#keepings();
@@ -1765,14 +1902,19 @@ export class TuneSession {
     }
     const byElement = this.#wroteOn(
       writing.filter((one) => !why.has(one)),
-      written
+      written,
+      [...why].map(([one, said]) => this.#handedSaid(one, said))
     );
     this.#checkWritten(told, written);
     if (written.tuned.length > 0) {
       // The files hold the writes now: a page no server updates for them loads again (core TUNE_WRITTEN).
       this.#post(TUNE_WRITTEN, {});
     }
-    await this.#handOff(handed, why, press);
+    await this.#rebuildAsked(
+      writing.filter((one) => !why.has(one) && one.rebuild),
+      written
+    );
+    await this.#handOff(handed, why, press, await this.#briefsNow(handed));
     this.keeping = false;
     // What wasn't written still waits, drawn again on the element.
     for (const at of Object.keys(this.held)) {
@@ -1783,8 +1925,65 @@ export class TuneSession {
     this.#mark();
   }
 
-  /** The changes a keep wrote taken off their elements, by element; what it wrote said in the foot. */
-  #wroteOn(wrote: Keeping[], written: TuneWritten): Map<string, Keeping[]> {
+  /**
+   * The agent asked to run each generator a keep's source writes wait on
+   * (core `TuneRebuild`), in the keep that wrote them: the page shows them
+   * once the generated file is built again, which no dev server does. The
+   * keep's status says what shows them.
+   */
+  async #rebuildAsked(wrote: Keeping[], written: TuneWritten) {
+    const files = [...new Set(written.tuned.map((one) => one.file))];
+    const rebuilds = new Map<string, TuneRebuild>();
+    for (const one of wrote) {
+      if (one.rebuild) {
+        rebuilds.set(
+          `${one.rebuild.by ?? ""}\0${one.rebuild.built}`,
+          one.rebuild
+        );
+      }
+    }
+    if (rebuilds.size === 0 || files.length === 0) {
+      return;
+    }
+    const asked: TuneTold[] = [...rebuilds.values()].map((one) => ({
+      kind: "ask",
+      pin: tuneWords.rebuildAsk(one.by, one.built, files),
+    }));
+    try {
+      await this.#deps.tell(asked);
+    } catch (error) {
+      this.status = { kind: "failed", words: failureWords(error) };
+      return;
+    }
+    this.status = {
+      kind: "kept",
+      words: tuneFaceWords.keptRebuild(
+        files.map((file) => file.split("/").at(-1) ?? file),
+        [...rebuilds.values()]
+          .map((one) => tuneWords.rebuild(one.by, one.built))
+          .join(" ")
+      ),
+    };
+  }
+
+  /** A change the hub refused to write, as the keep's status says it: its field and sides, and why. */
+  #handedSaid(one: Keeping, why: string): string {
+    const { property, sides } = one.change;
+    const named = sidesInOrder(property, sides)
+      .filter((side) => side !== "all")
+      .map((side) => tuneFaceWords.sideNames[side].toLowerCase());
+    const what = [tuneFaceWords.properties[property] ?? property, ...named]
+      .join(" ")
+      .trim();
+    return tuneFaceWords.handed(what, why);
+  }
+
+  /** The changes a keep wrote taken off their elements, by element; what it wrote said in the foot, with what of it the hub refused (`handed`). */
+  #wroteOn(
+    wrote: Keeping[],
+    written: TuneWritten,
+    handed: readonly string[]
+  ): Map<string, Keeping[]> {
     const byElement = new Map<string, Keeping[]>();
     let held = { ...this.held };
     for (const one of wrote) {
@@ -1804,7 +2003,8 @@ export class TuneSession {
       this.status = {
         kind: "kept",
         words: tuneFaceWords.kept(
-          files.map((file) => file.split("/").at(-1) ?? file)
+          files.map((file) => file.split("/").at(-1) ?? file),
+          handed
         ),
       };
     }
@@ -1823,27 +2023,31 @@ export class TuneSession {
     since: number,
     press: number
   ): Map<number, Keeping[]> {
+    // A source write the page shows once a generator runs is read as the agent's edit is: every update until the page carries it, with no put-back.
     const byElement = new Map<string, Keeping[]>();
     for (const one of writing) {
-      byElement.set(one.at, [...(byElement.get(one.at) ?? []), one]);
+      const key = `${one.rebuild ? "rebuild" : "tune"}\0${one.at}`;
+      byElement.set(key, [...(byElement.get(key) ?? []), one]);
     }
     const asks = new Map<number, Keeping[]>();
-    for (const [at, group] of byElement) {
-      const element = this.held[at];
-      if (!element) {
+    for (const group of byElement.values()) {
+      const [first] = group;
+      const element = first ? this.held[first.at] : undefined;
+      if (!(first && element)) {
         continue;
       }
+      const rebuild = Boolean(first.rebuild);
       const ask = this.#next();
       asks.set(ask, group);
       this.#checks.set(ask, {
-        at,
-        by: "tune",
+        at: first.at,
+        by: rebuild ? "rebuild" : "tune",
         kept: keptOf(group),
         press,
       });
       this.#post(TUNE_KEPT, {
         ask,
-        by: "tune",
+        by: rebuild ? "agent" : "tune",
         since,
         id: element.selection.id,
         changes: group.map((one) => one.change),
@@ -1933,13 +2137,9 @@ export class TuneSession {
       );
       const what =
         tuneFaceWords.properties[one.change.property] ?? one.change.property;
-      if (kept && kept.kind === "agent") {
-        this.#say(
-          check,
-          one.held
-            ? { kind: "reached", words: tuneFaceWords.reached(what) }
-            : { kind: "missed", words: tuneFaceWords.notReached(what) }
-        );
+      const said = kept ? saidPlainly(check, kept, one.held, what) : null;
+      if (said) {
+        this.#say(check, said);
       } else if (kept?.kind === "places" && one.held) {
         // The place he picked shows here: said plainly, as he chose where it goes.
         this.#say(check, {
