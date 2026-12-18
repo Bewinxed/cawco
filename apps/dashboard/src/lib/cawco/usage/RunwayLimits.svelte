@@ -3,7 +3,8 @@
    * The sidebar meter opened, where its row shows what each account has left:
    * when new sessions stop and come back, then each Claude account with its
    * two limits, what is left of each and when it starts again. Only an
-   * account no new session starts on says so, naming the limit; then the
+   * account no new session starts on says so, naming the limit, and one
+   * whose reading is out of date says how old it is; then the
    * sign-in Claude needs where it has no limits to show, and each
    * provider whose reading failed. Each other plan is an account here, as
    * its bar is in the row.
@@ -56,6 +57,11 @@
               >
             {/if}
           </span>
+          {#if charge.estimate}
+            <span class="col-span-full type-meta text-tx-2"
+              >{charge.estimate}</span
+            >
+          {/if}
           {#each charge.limits as limit (limit.name)}
             <span class="type-meta text-tx-2">{limit.name}</span>
             <DotLane

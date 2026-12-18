@@ -48,7 +48,7 @@ export const GEOMETRY = {
 } as const satisfies Record<string, Geometry>;
 
 /** The levels a stepped piece draws a lit dot at. */
-const LEVELS = [0, 0.45, 0.75, 1];
+export const LEVELS = [0, 0.45, 0.75, 1];
 
 /** The dimmest a dot of a shape shows while it is lit. */
 export const LIT_MIN = 0.4;

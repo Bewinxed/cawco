@@ -2658,6 +2658,7 @@
   }
   .dm-meter-bar {
     position: relative;
+    --c: var(--account-ink);
     --dm-cols: 2;
     inline-size: calc(var(--dm-cols) * var(--dm-pitch) - var(--dm-gap));
     block-size: calc(7 * var(--dm-pitch) - var(--dm-gap));
@@ -2778,6 +2779,11 @@
     .dm-meter-use {
       animation: none;
     }
+  }
+  /* Its reading out of date: its lit squares a level down, the language's
+   middle level, as the rings drew an estimate a step lighter. */
+  .dm-meter-bar[data-stale] {
+    --c: color-mix(in oklab, var(--account-ink) 75%, transparent);
   }
   .dm-meter-bar[data-held] {
     opacity: 0.45;
