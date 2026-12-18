@@ -48,7 +48,7 @@ import type { ArtifactRow } from "./db/artifacts";
 import { askWhat } from "./delegate-waits";
 import { goneDownOf } from "./design-revive";
 import type { HubContext } from "./hub-context";
-import { ARTIFACT_HANDED_ORIGIN } from "./hub-words";
+import { ARTIFACT_ERRORS_ORIGIN, ARTIFACT_HANDED_ORIGIN } from "./hub-words";
 import type { HubTimer } from "./lifetime";
 import { awayProblem, silentProblem } from "./machine-answers";
 import { externalizeImages } from "./media";
@@ -189,7 +189,8 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
    * An artifact event's payload to `instance`: its words, its pictures
    * first, the texts and files it carries, the unread event it replaces,
    * and its origin: the person's act on the artifact (core
-   * `ARTIFACT_ORIGIN`), else the hub's word that a delegate handed it up.
+   * `ARTIFACT_ORIGIN`), else the hub's own word: a delegate handed it up,
+   * or its sheet's stage reports compile errors alone.
    */
   const artifactEventPayload = (
     instance: InstanceRow,
@@ -248,14 +249,16 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     text: string,
     images: TurnImage[],
     reason: string,
-    attachments: SendAttachment[] = []
+    attachments: SendAttachment[] = [],
+    origin: string = ARTIFACT_ORIGIN
   ) => {
     const payload = artifactEventPayload(
       instance,
       text,
       images,
       undefined,
-      attachments
+      attachments,
+      origin
     );
     ctx.publishSend(
       ctx.db.recordSend({
@@ -394,6 +397,11 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
       }
       return sent?.uuid;
     });
+  /** The stage's word on a sheet's compile errors alone. */
+  const STAGE_ERRORS = {
+    kind: "system",
+    name: ARTIFACT_ERRORS_ORIGIN,
+  } as const;
   /**
    * The person's marks on an artifact (artifacts/service.ts
    * `deliverMarks`), to the session that made it, which they wake as the
@@ -407,6 +415,12 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
    * or Caw if it has ended"). With neither, they go to the writer, woken,
    * and its send records why when it is not taken.
    *
+   * A sheet's compile errors alone (`by: "stage"`) are the stage's word
+   * (hub-words.ts `ARTIFACT_ERRORS_ORIGIN`), never the person's: they go to
+   * the session while it takes input, and no further. Once it takes none,
+   * nothing is sent and nobody is woken or briefed for them: they stay owed,
+   * riding the person's next marks or saves to whoever takes those.
+   *
    * Answers whether someone took them: a send the session accepted, or Caw
    * woken. When no one did (the send refused, Caw's wake refused), the
    * writer's transcript keeps the event as not sent, with why
@@ -418,6 +432,15 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     artifact,
     delivery
   ) => {
+    if (delivery.by === "stage") {
+      const refused = takesNoInput(
+        instance,
+        (id) => ctx.inputRefusal(id, STAGE_ERRORS)?.reason
+      );
+      return refused === undefined
+        ? marksToSession(instance, artifact, delivery)
+        : Promise.resolve({ ok: false, reason: refused });
+    }
     const taker = takerOf(instance, artifact);
     switch (taker.to) {
       case "writer":
@@ -501,17 +524,27 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     recordUndelivered(instance, text, images, reason, attachments);
     return { ok: false, reason };
   };
-  /** {@link deliverArtifactMarks} to the session itself, an unread earlier delivery folded in: whether it took them. */
+  /**
+   * {@link deliverArtifactMarks} to the session itself: whether it took
+   * them. The person's comments fold in their unread earlier comments on
+   * the artifact, one message in their place; a notice of another kind (the
+   * person's saves, the stage's errors) folds nothing, so none of its words
+   * is lost to a comments notice.
+   */
   const marksToSession = async (
     instance: InstanceRow,
     artifact: ArtifactRow,
-    { text, images, attachments }: MarksDelivery
+    { text, images, attachments, by }: MarksDelivery
   ): Promise<MarksOutcome> => {
-    const { withdrawn, replaces } = await withdrawArtifactEvents(
-      instance,
-      artifact,
-      (said) => parseArtifactComments(said)?.id === artifact.id
-    );
+    const sections = parseArtifactComments(text)?.sections;
+    const { withdrawn, replaces } =
+      sections === undefined
+        ? { withdrawn: [], replaces: undefined }
+        : await withdrawArtifactEvents(
+            instance,
+            artifact,
+            (said) => parseArtifactComments(said)?.id === artifact.id
+          );
     // The earlier event's pictures lead, so this one's are numbered after them.
     const before = withdrawn.reduce((n, one) => n + one.images.length, 0);
     const words =
@@ -522,7 +555,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
               const earlier = parseArtifactComments(one.text);
               return earlier ? [earlier.sections] : [];
             }),
-            (parseArtifactComments(text)?.sections ?? "").replace(
+            (sections ?? "").replace(
               PICTURE_NUMBER,
               (_, n: string) => `(picture ${Number(n) + before} of this message`
             ),
@@ -532,17 +565,19 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
       ...withdrawn.flatMap((one) => one.attachments),
       ...attachments,
     ];
+    const origin = by === "stage" ? ARTIFACT_ERRORS_ORIGIN : ARTIFACT_ORIGIN;
     const record = sendArtifactEvent(
       instance,
       words,
       pictures,
       replaces,
-      carried
+      carried,
+      origin
     );
     if (record instanceof ElysiaStatus) {
       // A problem the send path answers (a conversation gone) keeps no record of its own.
       const reason = record.response.detail;
-      recordUndelivered(instance, words, pictures, reason, carried);
+      recordUndelivered(instance, words, pictures, reason, carried, origin);
       return { ok: false, reason };
     }
     if (record && record.state !== "failed") {

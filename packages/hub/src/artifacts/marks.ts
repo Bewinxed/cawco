@@ -56,7 +56,7 @@ import type { ArtifactServiceDeps } from "./deps";
 import { heldPictures } from "./held-pictures";
 import type { createPageStore } from "./page-store";
 import { servedOf, sheetOf } from "./served";
-import type { MarksOutcome } from "./shapes";
+import type { MarksDelivery, MarksOutcome } from "./shapes";
 import { warned } from "./warned";
 
 /**
@@ -399,6 +399,7 @@ export const createMarks = (ctx: MarksContext) => {
         text: artifactCommentsNotice(row, sections),
         images: [],
         attachments: [],
+        by: "person",
       });
       sayDelivery(row, instance, {
         pins,
@@ -549,6 +550,20 @@ export const createMarks = (ctx: MarksContext) => {
       : undefined;
   };
   /**
+   * Whose word a delivery to `heldBy` is: the person's while it carries any
+   * of their acts (`acts`: their pins and saves owed), with where the sheet
+   * stands when that is not `heldBy`'s own place ({@link placeElsewhere});
+   * else the stage's, its compile errors alone, which its own notice says.
+   */
+  const whoseWord = (
+    row: ArtifactRow,
+    heldBy: InstanceRow,
+    acts: number
+  ): { by: MarksDelivery["by"]; elsewhere: string | undefined } =>
+    acts > 0
+      ? { by: "person", elsewhere: placeElsewhere(row, heldBy) }
+      : { by: "stage", elsewhere: undefined };
+  /**
    * Delivers what artifact `id` owes its session as one message: every pin
    * the session hasn't heard ({@link marksOwed}), with the ink it stands
    * on, each pin as its section or its one resolve line with what it carries,
@@ -591,7 +606,11 @@ export const createMarks = (ctx: MarksContext) => {
     );
     // The person's note with what they held goes with the first delivery that carries any of it.
     const note = only ? undefined : heldNoteOf(doc);
-    const elsewhere = placeElsewhere(row, instance);
+    const { by, elsewhere } = whoseWord(
+      row,
+      instance,
+      owed.length + saves.length
+    );
     const marks = [
       ...(elsewhere ? [elsewhereSection(elsewhere, row.id)] : []),
       ...(note && owed.length > 0 ? [notedLine(note.text)] : []),
@@ -611,6 +630,7 @@ export const createMarks = (ctx: MarksContext) => {
       text,
       images,
       attachments,
+      by,
     });
     sayDelivery(row, instance, {
       pins: owed,
