@@ -112,12 +112,12 @@ import {
   chainOf,
   flatParent,
   type Link,
+  proofSteps,
   type Reached,
   type Read,
   readImportant,
   readMany,
   readOwns,
-  readProofs,
   readSteps,
   rootOf,
   type Setter,
@@ -2905,8 +2905,13 @@ export function startTune(deps: TuneDeps) {
     if (!(await between(live, frames.settled))) {
       return null;
     }
-    asPage([el], () => readProofs(envFor(), el, said));
-    if (!(await between(live, frames.settled))) {
+    // The proofs' reads, in slices: what they mark and take off restyles the element, a step at a time.
+    const proven = await sliced(
+      stepsAsPage([el], proofSteps(envFor(), el, said)),
+      live,
+      frames.settled
+    );
+    if (proven === null || !(await between(live, frames.settled))) {
       return null;
     }
     if (!(await restRead(el, said, live))) {
