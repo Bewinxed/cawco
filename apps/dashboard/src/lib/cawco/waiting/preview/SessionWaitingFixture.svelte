@@ -265,7 +265,7 @@
         onsubmit={nothing}
         planRing={trailing}
         showing={SESSION}
-        trayRows={[{ id: SESSION }]}
+        stacks={[{ id: SESSION }]}
       />
     </div>
   </div>

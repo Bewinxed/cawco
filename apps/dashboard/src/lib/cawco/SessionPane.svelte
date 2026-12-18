@@ -167,6 +167,10 @@
     paneDrafts,
   } from "./transcript/composer-draft.svelte";
   import { composerFleet } from "./transcript/composer-fleet";
+  import type {
+    StackNote,
+    StackOffer,
+  } from "./transcript/composer-stack.svelte";
   import {
     connectReveal,
     connectSignIns,
@@ -180,8 +184,6 @@
     type ParkedAsk,
   } from "./transcript/grown-ask.svelte";
   import { keepDraft } from "./transcript/keep-draft.svelte";
-  import type { TrayNote } from "./transcript/offer-stack.svelte";
-  import ProjectOffer from "./transcript/ProjectOffer.svelte";
   import { parkedAsks } from "./transcript/present";
   import { speakerName } from "./transcript/speaker";
   import Transcript from "./transcript/Transcript.svelte";
@@ -338,8 +340,7 @@
   /**
    * The composer's rows over this conversation's foot as last drawn while it
    * was in front (Composer's `rows`: its panel, a minimized question's bar
-   * and a longer draft included, and the offers over the tray row); 0 until
-   * then.
+   * and a longer draft included); 0 until then.
    */
   let composerRows = $state(0);
   /** The session's plan has something to show: its ring opens it (SideSplit). */
@@ -1822,6 +1823,12 @@
   const projectOffer = $derived(offersStore.projectOfferOf(viewId));
   /** The project the offer joined: the card says so where it stood. */
   const projectJoin = $derived(offersStore.projectJoinOf(viewId));
+  /** The offer, or the project it joined, as its card on the composer's stack. */
+  const stackOffer = $derived<StackOffer | undefined>(
+    projectOffer || projectJoin
+      ? { joined: projectJoin, offer: projectOffer }
+      : undefined
+  );
   /** The note this session left the person while they were away, until they put it away or write (AwayNoteCard). */
   const noteNow = $derived(awayNotesStore.on(viewId, servedWaits?.awayNote));
   /** The transcript drawn in this pane. */
@@ -1843,7 +1850,7 @@
   });
 
   /** Its card on the composer's stack: put away, out of reach until it goes. */
-  const trayNote = $derived<TrayNote | undefined>(
+  const stackNote = $derived<StackNote | undefined>(
     standingNote ? { goes: !noteNow, note: standingNote } : undefined
   );
 
@@ -2047,8 +2054,7 @@
    * The room this pane's transcript keeps clear at its foot for the
    * composer standing over it: the composer's rows as last drawn over this
    * conversation (Composer's `rows`: its panel with a minimized question's
-   * bar, a longer draft and its attachments, and the offers over the tray
-   * row), and the tray row while something stands in it (`trayStands`;
+   * bar, a longer draft and its attachments), and the tray row while something stands in it (`trayStands`;
    * app.css `--tray-row`). Kept from the one-line box alone (`--composer-panel`),
    * the transcript's last rows scrolled under the question's bar and the
    * tray's chips (the owner's phone, 2026-12-04). An empty row's room kept
@@ -2163,9 +2169,11 @@
     onsubmit,
     onmenu: refreshMenu,
     onstop,
-    prompts: offer,
+    get offer() {
+      return stackOffer;
+    },
     get awayNote() {
-      return trayNote;
+      return stackNote;
     },
     get trayStands() {
       return trayStands;
@@ -2274,20 +2282,6 @@
         }}
       />
     {/if}
-  {/if}
-{/snippet}
-
-<!-- The quiet one: an offer, standing on the composer's tray row. A parked
-     ask is not drawn here: the composer grows into it (`ask`). -->
-{#snippet offer()}
-  {#if projectOffer || projectJoin}
-    <div data-flip>
-      <ProjectOffer
-        instanceId={viewId}
-        joined={projectJoin}
-        offer={projectOffer}
-      />
-    </div>
   {/if}
 {/snippet}
 
@@ -2423,11 +2417,11 @@
     sending={sends.sending}
     showing={viewId}
     {suggest}
-    trayRows={[
+    stacks={[
       {
         id: viewId,
-        prompts: offer,
-        awayNote: trayNote,
+        awayNote: stackNote,
+        offer: stackOffer,
         trayStands,
       },
     ]}

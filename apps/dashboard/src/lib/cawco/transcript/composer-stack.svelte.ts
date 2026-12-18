@@ -1,4 +1,8 @@
 import type { AwayNote } from "@cawco/core/away-note";
+import type {
+  ProjectOfferAccepted,
+  ProjectOfferSummary,
+} from "@cawco/core/frames";
 import { flushSync, untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -50,7 +54,45 @@ export interface NoteSurface extends SurfaceCommon {
   note: AwayNote;
 }
 
-export type StackSurface = AskSurface | NoteSurface;
+/** "Make this a project" standing on the conversation, or the project its answer joined (ProjectOffer). */
+export interface StackOffer {
+  /** What answering it joined: the card says so where the offer stood. */
+  joined?: ProjectOfferAccepted;
+  /** The offer standing; gone once it is answered. */
+  offer?: ProjectOfferSummary;
+}
+
+/** The project offer, or its notice, last in the order. */
+export interface OfferSurface extends SurfaceCommon, StackOffer {
+  kind: "offer";
+}
+
+export type StackSurface = AskSurface | NoteSurface | OfferSurface;
+
+/** The away note standing on a conversation's pile (AwayNoteCard). */
+export interface StackNote {
+  /** Put away: it stands, out of reach, until the transcript has drawn what it uncovers (SessionPane `standingNote`), and then goes. */
+  goes: boolean;
+  note: AwayNote;
+}
+
+/**
+ * What each conversation the composer can be handed queues on its pile
+ * (Composer `stacks`), each built whether shown or not: handed the next
+ * conversation, the composer shows that one's pile, built already.
+ */
+export interface StackRow {
+  /** The ask parked on the conversation; none with none. */
+  ask?: ComposerAsk | null;
+  /** The note its session left the person while they were away; none with none. */
+  awayNote?: StackNote;
+  /** The conversation's id: what the composer's `showing` names. */
+  id: string;
+  /** "Make this a project", or the project its answer joined; none with neither. */
+  offer?: StackOffer;
+  /** Something stands in the tray row, which the transcript then keeps clear, and which rides on the pile's top; taken so where it is not said. */
+  trayStands?: boolean;
+}
 
 export interface StackConversation {
   /** The conversation's id: what the composer's `showing` names. */
@@ -725,6 +767,8 @@ export interface ComposerStackParts {
   showing: () => string;
   /** A hand sizes a card (AskGrips): every move lands at once, the card's edge under the pointer. */
   still: () => boolean;
+  /** The tray row's height where it rides on the pile's top (TrayRide), px: the room leaves it; 0 where it does not ride. */
+  tray: () => number;
 }
 
 /**
@@ -988,8 +1032,14 @@ export class ComposerStack {
     }
   }
 
-  /** The room the stack has over the pill, px: the column less a step under its top (plan 4.6). */
-  readonly room = $derived(Math.max(0, this.column - this.#gap));
+  /**
+   * The room the stack has over the pill, px: the column less a step under
+   * its top (plan 4.6), and less the tray row where it rides on the pile's
+   * top (the Deck), so the row stands inside the column with the cards.
+   */
+  readonly room = $derived.by(() =>
+    Math.max(0, this.column - this.#gap - this.#parts.tray())
+  );
 
   /** The pile of the conversation written to. */
   readonly showing = $derived.by(() => this.piles.get(this.#parts.showing()));
@@ -1075,5 +1125,96 @@ export class ComposerStack {
       },
       stands: () => !card.leaving && this.piles.get(conversation) !== undefined,
     };
+  }
+}
+
+/** What the tray row rides on. */
+export interface TrayRideParts {
+  /** How far the tray row's foot stands over the pill's top at rest, px: the lines between them (attachments, a failed send), which the cards stand over. */
+  lead: () => number;
+  /** The tray row. */
+  node: () => HTMLElement | undefined;
+  /** It rides: something stands in it, and no keyboard has taken its room. */
+  rides: () => boolean;
+  stack: ComposerStack;
+}
+
+/**
+ * The tray row (the plan's ring, the waiting chip, the suggestion chips)
+ * riding on the top of the pile shown (the Deck, tsk-721): lifted by
+ * `translate` alone, on the pile's own move, so its foot and the front
+ * card's top go as one edge and nothing is laid out again. It stands
+ * on the card from the lines over the pill up (`lead`), never under it;
+ * handed another conversation, it stands on that one's pile at once.
+ */
+export class TrayRide {
+  readonly #parts: TrayRideParts;
+  /** How high it rides over where it rests, where the pile's move lands, px. */
+  readonly rise = $derived.by(() =>
+    this.#parts.rides()
+      ? Math.max(0, this.#parts.stack.top - this.#parts.lead())
+      : 0
+  );
+  #from = 0;
+  #to = 0;
+  #run: Animation | null = null;
+
+  constructor(parts: TrayRideParts) {
+    this.#parts = parts;
+    $effect(() => {
+      const node = parts.node();
+      const { move } = parts.stack;
+      const lead = parts.rides() ? parts.lead() : null;
+      if (!node) {
+        return;
+      }
+      untrack(() => this.#go(node, move, lead));
+    });
+    $effect(() => () => this.#run?.cancel());
+  }
+
+  /** To where the pile's move lands, on its clock while it runs, from where the row is drawn; at once with no move running. */
+  #go(node: HTMLElement, move: StackMove | null, lead: number | null): void {
+    const to = move && lead !== null ? Math.max(0, move.to - lead) : 0;
+    if (Math.abs(to - this.#to) < 0.5) {
+      return;
+    }
+    const drawn = along(this.#from, this.#to, this.#run);
+    this.#run?.cancel();
+    this.#run = null;
+    this.#from = drawn;
+    this.#to = to;
+    node.style.translate = to > 0 ? `0 ${-to}px` : "";
+    const clock = move?.clock;
+    const runs = !!clock && (clock.pending || clock.playState === "running");
+    if (!(
+      move &&
+      clock &&
+      runs &&
+      move.ms > 0 &&
+      Math.abs(to - drawn) >= 0.5
+    )) {
+      return;
+    }
+    const riding = !clock.pending;
+    const from = riding ? alongFrom(drawn, to, clock) : drawn;
+    this.#from = from;
+    const run = node.animate(
+      [{ translate: `0 ${-from}px` }, { translate: `0 ${-to}px` }],
+      { duration: move.ms, easing: move.easing }
+    );
+    this.#run = run;
+    if (riding) {
+      run.startTime = clock.startTime;
+      return;
+    }
+    clock.ready.then(
+      () => {
+        if (this.#run === run && clock.startTime !== null) {
+          run.startTime = clock.startTime;
+        }
+      },
+      () => undefined
+    );
   }
 }

@@ -5,14 +5,15 @@
   } from "@cawco/core/frames";
   /**
    * "Make this a project" (Projects §2, "Caw suggests, you escalate"): the
-   * one offer a plain session gets when it outgrows itself, standing over the
-   * composer with the parked asks. Quiet by design: no needs-you pill, no
+   * one offer a plain session gets when it outgrows itself, a card grown out
+   * of the composer on its stack (composer-stack.svelte.ts), behind the
+   * parked ask and the away note. Quiet by design: no needs-you pill, no
    * attention hue, one sentence naming why, and two answers. Either answer is
-   * the last word: a session is never offered again.
+   * the last word: a session is never offered again. The stack's card is its
+   * ground; it draws none of its own.
    */
   import { offerWords } from "@cawco/core/words/offers";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
-  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconClose, IconFolder } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { goto } from "$app/navigation";
@@ -29,13 +30,22 @@
     instanceId,
     offer,
     joined,
+    shown = true,
   }: {
     instanceId: string;
     /** The offer standing; gone once it is answered. */
     offer: ProjectOfferSummary | undefined;
     /** What answering it joined: the card says so where the offer stood. */
     joined: ProjectOfferAccepted | undefined;
+    /** Its parts are up: the card stands whole in front. Behind, they fade under the small form that names it. */
+    shown?: boolean;
   } = $props();
+
+  /** The card's row: its words on the pill's text edge, its answers a step in from its end, its parts fading as it stands whole or behind. */
+  const card = $derived([
+    "flex flex-wrap items-center justify-between gap-y-items gap-x-items py-items ps-inset pe-items transition-fade-slide",
+    !shown && "opacity-0 motion-safe:translate-y-2",
+  ]);
 
   let pending = $state<"accept" | "dismiss" | null>(null);
   let refused = $state("");
@@ -66,11 +76,7 @@
   <!-- The answer, where the question stood: what it joined, the way there,
        and a way to put the card away. -->
   <section
-    class={elevatedVariants({
-      look: "panel",
-      class:
-        "flex flex-wrap items-center justify-between gap-y-items gap-x-items motion-safe:animate-rise-in",
-    })}
+    class={card}
     aria-label={offerWords.joinedLabel}
     data-offer={instanceId}
     role="status"
@@ -103,11 +109,7 @@
   </section>
 {:else if offer}
   <section
-    class={elevatedVariants({
-      look: "panel",
-      class:
-        "flex flex-wrap items-center justify-between gap-y-items gap-x-items motion-safe:animate-rise-in",
-    })}
+    class={card}
     aria-label={offerWords.offerLabel}
     data-offer={instanceId}
   >

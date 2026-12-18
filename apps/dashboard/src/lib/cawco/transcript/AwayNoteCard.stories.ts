@@ -3,8 +3,9 @@
  * composer (Component Story Format 3, live): the real card in the real pane
  * and composer, at the end of a conversation that went on without them
  * (away-note-live.svelte), on a hub met at the network's edge. Close and a
- * message put it away; a question parked in the composer stands under it.
- * With no note, no card.
+ * message put it away; a question parked in the composer stands in front of
+ * it, and the offer to make the session a project behind it, "Create
+ * project" joining a project that already was. With no note, no card.
  */
 import { HttpResponse, http } from "msw";
 import { standHub } from "#lib/cawco/hub/hub-fixture.js";
@@ -31,6 +32,16 @@ export default {
     await standHub({
       http: [
         putAway,
+        http.post("*/api/project-offers/:id/dismiss", () =>
+          HttpResponse.json({ ok: true })
+        ),
+        http.post("*/api/project-offers/:id/accept", ({ params }) =>
+          HttpResponse.json({
+            joined: true,
+            project: { id: "proj-arabic-type", name: "Arabic type" },
+            sessions: [String(params.id)],
+          })
+        ),
         http.get("*/api/instances/:id/questions", () =>
           HttpResponse.json({ questions: [] })
         ),
@@ -80,3 +91,14 @@ export const NoNote = { args: { note: null } };
 
 /** The agent's question stands open under the note. */
 export const QuestionOpen = { args: { asked: true, unfolded: true } };
+
+/** The offer to make the session a project, behind the note. */
+export const Offer = { args: { offered: true } };
+
+/** The offer alone: no note, no question. */
+export const OfferAlone = { args: { note: null, offered: true } };
+
+/** The question in front, the note and the offer behind it. */
+export const AllThree = {
+  args: { asked: true, offered: true, unfolded: true },
+};

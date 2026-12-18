@@ -4833,9 +4833,6 @@
 @utility animate-fade-out {
   animation: fade-out var(--duration-base) var(--ease-out) both;
 }
-@utility animate-rise-in {
-  animation: rise-in var(--duration-slow) var(--ease-out) backwards;
-}
 @keyframes fade-out {
   to {
     opacity: 0;
@@ -4855,12 +4852,6 @@
   }
   to {
     transform: translateX(-100%);
-  }
-}
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--spacing-rise));
   }
 }
 

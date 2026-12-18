@@ -1,9 +1,11 @@
 /**
  * A night away from a session, as its stories draw it: the notes its
  * session left the person (core away-note.ts), the tasks and delegates
- * their links name, and the conversation it happened in.
+ * their links name, the conversation it happened in, and the project the
+ * hub offers to make of it.
  */
 import type { AwayNote } from "@cawco/core/away-note";
+import type { ProjectOfferSummary } from "@cawco/core/frames";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type { Stage } from "@cawco/core/task-views";
 import type { Message } from "../types";
@@ -117,6 +119,14 @@ const SAID: [by: "user" | "assistant", words: string][] = [
     "Tanween is in. The mark goes on the letter before the final alif, and the rule now fixes the 212 places in the sample set that had it on the alif itself.",
   ],
 ];
+
+/** "Make this a project", as the hub offers it to a session that outgrew itself. */
+export const offerOf = (id: string): ProjectOfferSummary => ({
+  instanceId: id,
+  line: "Three delegates and a plan have run here for four days. Make it a project?",
+  offeredAt: Date.parse("2026-12-17T08:10:00Z"),
+  reason: "delegates",
+});
 
 /** The question its turn is parked on, in the composer. */
 export const ASKED =
