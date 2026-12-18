@@ -219,6 +219,10 @@ function recordDecl(
   list.push({ node, conditions: groups.map(sameCondition) });
 }
 
+/** A group rule as written: `@layer theme`, `@media (width >= 900px)`. */
+const preludeOf = (node: CssNode): string =>
+  `@${node.name ?? ""}${node.params ? ` ${node.params}` : ""}`;
+
 function collectDecls(
   node: CssNode,
   rules: string[],
@@ -234,8 +238,7 @@ function collectDecls(
         byKey
       );
     } else if (child.type === "atrule") {
-      const prelude = `@${child.name ?? ""}${child.params ? ` ${child.params}` : ""}`;
-      collectDecls(child, rules, [...groups, prelude], byKey);
+      collectDecls(child, rules, [...groups, preludeOf(child)], byKey);
     } else if (child.type === "decl") {
       recordDecl(byKey, rules, groups, child);
     }
@@ -344,6 +347,72 @@ export function declarationIn(
     conditions: pick.conditions,
     ...layoutOf(fileText, { start: ruleStart, end: ruleEnd }, start),
   };
+}
+
+/** The group rules a declaration on the root may stand in: a cascade layer, Tailwind's theme. */
+const ROOT_GROUPS = new Set(["layer", "theme"]);
+
+/** Where a declaration on the root stands: the group rules round it, as written, and its rule's selector (`:root, :host`; empty in `@theme`). */
+interface RootPlace {
+  conditions: string[];
+  selector: string;
+}
+
+const isRootRule = (node: CssNode): boolean =>
+  node.type === "rule" &&
+  (node.selector ?? "").split(",").some((one) => one.trim() === ":root");
+
+/** The last declaration of `property` `child` holds or is that stands on the root ({@link lastOnRoot}). */
+function onRootIn(
+  child: CssNode,
+  property: string,
+  groups: string[],
+  rule: string | null
+): RootPlace | null {
+  if (child.type === "atrule" && ROOT_GROUPS.has(child.name ?? "")) {
+    const inside = child.name === "theme" ? "" : rule;
+    return lastOnRoot(child, property, [...groups, preludeOf(child)], inside);
+  }
+  if (rule === null) {
+    return isRootRule(child)
+      ? lastOnRoot(child, property, groups, child.selector ?? "")
+      : null;
+  }
+  return child.type === "decl" && child.prop === property
+    ? { conditions: groups, selector: rule }
+    : null;
+}
+
+/** The last declaration of `property` under `node` that stands on the root, in no group rule but a layer; `rule` the root rule or `@theme` it is in, null outside one. */
+function lastOnRoot(
+  node: CssNode,
+  property: string,
+  groups: string[],
+  rule: string | null
+): RootPlace | null {
+  let last: RootPlace | null = null;
+  for (const child of node.nodes ?? []) {
+    last = onRootIn(child, property, groups, rule) ?? last;
+  }
+  return last;
+}
+
+/**
+ * The declaration of custom property `property` a stylesheet (`file`, its
+ * text `text`) gives the whole page: on `:root` or in Tailwind's `@theme`,
+ * in no group rule but a layer, the last of them as the cascade has it.
+ * Null where it declares none there.
+ */
+export function rootDeclaration(
+  parse: CssParse,
+  file: string,
+  text: string,
+  property: string
+): Found | null {
+  const at = lastOnRoot(parse(text, { from: file }), property, [], null);
+  return at
+    ? declarationIn(parse, file, text, text, 0, { ...at, nested: [], property })
+    : null;
 }
 
 /**
