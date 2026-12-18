@@ -18,7 +18,7 @@
  */
 
 import { styleOf } from "@cawco/core/realm";
-import { type Built, type Root, readsIn } from "./tune-cascade";
+import { type Built, type Entry, type Root, readsIn } from "./tune-cascade";
 import {
   CURRENTCOLOR_INITIAL,
   inheritsLonghand,
@@ -136,6 +136,9 @@ class RestReader {
   private readonly kept = new Map<Element, Map<string, string | null>>();
   private readonly outside: ShadowRoot;
   private readonly said: { el: Element; read: Read } | null;
+  /** By element, whether each rule of a pick state stands on its chain, and on it alone: every name a read asks meets the same rules, each matched once. */
+  private readonly onChain = new Map<Element, Map<Entry, boolean>>();
+  private readonly onItself = new Map<Element, Map<Entry, boolean>>();
   /** Custom properties the pointer moves that no probe reads yet: the next build tracks them. */
   readonly wanted: { name: string; root: Root }[] = [];
 
@@ -164,15 +167,19 @@ class RestReader {
       ? !built.nonInheriting.has(name)
       : inheritsLonghand(name);
     const els = inherits ? chainOf(at) : [at];
+    const kept = inherits ? this.onChain : this.onItself;
+    const standing = kept.get(at) ?? new Map<Entry, boolean>();
+    kept.set(at, standing);
     return custom
-      ? pointerSets(built.pointed, fedOf(built).get(name) ?? [], els)
+      ? pointerSets(built.pointed, fedOf(built).get(name) ?? [], els, standing)
       : pointerSets(
           built.pointed,
           [
             name,
             ...logicalNamesOf(name, this.said?.read.flows.get(at) ?? "lt"),
           ],
-          els
+          els,
+          standing
         );
   }
 

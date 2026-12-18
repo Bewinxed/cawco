@@ -11,6 +11,8 @@ export type Steps<T> = Generator<void, T>;
 
 /** How long a slice runs before the page gets its turn, ms: about half the 12.5 ms a task of Tune's may take, so one whose last step ran long stays under it. */
 const SLICE_MS = 6;
+/** How long a slice may run with its next step, ms, where that step costs what the one before it did: under the 12.5 ms a task of Tune's may take, with room for the engine's own work in it. */
+const TASK_MS = 10;
 
 /** Gives the page its turn: `scheduler.yield()` where the engine has it, else a new task, by a message: a timer set from a timer's task waits 4 ms each time, and a pick has fifty. */
 export const nextTask = (): Promise<void> => {
@@ -53,11 +55,14 @@ export async function sliced<T>(
 ): Promise<T | null> {
   let start = performance.now();
   for (;;) {
+    const began = performance.now();
     const step = steps.next();
     if (step.done) {
       return step.value;
     }
-    if (performance.now() - start >= SLICE_MS) {
+    const now = performance.now();
+    // A step that cost much (a batch of measures) is likely followed by its like: the slice ends before the two share a task.
+    if (now - start >= SLICE_MS || now - start + (now - began) > TASK_MS) {
       await turn();
       if (!live()) {
         // What the steps put up for themselves comes down with them.
