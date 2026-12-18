@@ -11,20 +11,59 @@
 #   `bun run build` run in apps/dashboard. The hub listens on <port>+1 on
 #   127.0.0.1; the dashboard (vite preview of the build) on <port> at <host>
 #   (default 0.0.0.0, so the tailnet and a Simulator reach it). Ctrl-C, or a
-#   TERM to this script, stops both.
+#   TERM to this script, stops both, and every process any run of <scratch
+#   dir> started; a start first ends what an earlier run left running.
 set -euo pipefail
 repo=$(cd "$1" && pwd) dir=$2 port=$3 host=${4:-0.0.0.0}
 hub_port=$((port + 1))
 mkdir -p "$dir/home"
 dir=$(cd "$dir" && pwd)
+# Each process starts from an empty environment: a session's own (its
+# CAWCO_HUB_URL and credential, XDG_DATA_HOME and XDG_CONFIG_HOME) would point
+# the scratch hub at the machine's real data and config. SCRATCH_STACK_DIR
+# marks every process of this stack, and what each starts inherits it (the
+# machine hands it to its agent), so `end_marked` finds them wherever they went.
+clean=(env -i PATH="$PATH" HOME="$dir/home" TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-en_US.UTF-8}" SCRATCH_STACK_DIR="$dir")
+# Ends every process any run of this scratch dir started that still runs
+# (scratch-machine.ts `end`): run as the stack starts, for what an earlier
+# run killed outright left (a sessiond its machine had detached, reparented
+# to init when a KILL took the machine before its sweep), and as it stops,
+# for anything that left its parent. Run with this script's environment, so
+# the sweep carries no mark of its own.
+end_marked() {
+  (cd "$repo" && bun scripts/scratch-machine.ts end "$dir") || true
+}
+first= hub_pid= preview_server_pid= machine_pid= preview_pid=
+# Stops what this script started, by their pids (never `kill 0`, which
+# signals the whole process group of whoever ran it), then whatever of the
+# stack's is left. The machine ends everything its agent started (its
+# sessiond, a workspace's view, a served preview) before it exits
+# (scratch-machine.ts `sweep`), so the wait holds until they are gone. One
+# already gone (the preview ends when its build is replaced) is no error:
+# under `set -e` it ended this at the first, the hub and the machine running.
+# The preview runs in a process group of its own (`set -m`): bunx starts vite
+# under a node of its own, which a signal to bunx alone left running.
+stop() {
+  [ -z "$preview_pid" ] || kill -TERM -- "-$preview_pid" 2>/dev/null || true
+  [ -z "$machine_pid" ] || kill -TERM "$machine_pid" 2>/dev/null || true
+  for pid in $first $hub_pid $preview_server_pid; do
+    kill "$pid" 2>/dev/null || true
+  done
+  wait 2>/dev/null || true
+  end_marked
+}
+# Set before anything starts: a TERM or Ctrl-C while the stack is still
+# coming up (the first hub's migrations take seconds) ended this script
+# outright, its trap not yet set, and the first hub ran on with no one to
+# stop it. A signal exits, and the exit stops.
+trap stop EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+end_marked
 # A fresh database each start: a write-ahead log left by an earlier run, read
 # against a new copy, is a corrupt database (SQLITE_CORRUPT, orphan index).
 rm -f "$dir/hub.db" "$dir/hub.db-wal" "$dir/hub.db-shm" "$dir/hub.db.lock"
 gunzip -c "$repo/packages/hub/fixtures/realistic-db.sqlite.gz" > "$dir/hub.db"
-# Each process starts from an empty environment: a session's own (its
-# CAWCO_HUB_URL and credential, XDG_DATA_HOME and XDG_CONFIG_HOME) would point
-# the scratch hub at the machine's real data and config.
-clean=(env -i PATH="$PATH" HOME="$dir/home" TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-en_US.UTF-8}")
 # The fixtures' hub key (packages/hub/scripts/hub-in-process.ts writeFixtureKey).
 python3 -c "import hashlib,sys;open(sys.argv[1],'wb').write(hashlib.sha256(b'cawco fixture hub key').digest())" "$dir/secrets.key"
 # The hub refuses a key others can read ("make it 0600"), and answers a
@@ -55,13 +94,13 @@ until curl -s -o /dev/null "http://127.0.0.1:$hub_port/health" &&
 done
 kill "$first"
 wait "$first" 2>/dev/null || true
+first=
 # The fixture's sessions moved to now, six of them written to and asleep, so
 # the board lists them. Milliseconds from python: BSD date has no %N.
 now=$(python3 -c 'import time;print(int(time.time()*1000))')
 shift_ms=$((now - $(sqlite3 "$dir/hub.db" 'select max(updated_at) from instances') - 60000))
 sqlite3 "$dir/hub.db" "update instances set updated_at=updated_at+$shift_ms, created_at=created_at+$shift_ms;
   update instances set wrote_at=updated_at, status='sleeping' where id in (select id from instances where parent_instance_id is null order by updated_at desc limit 6);"
-machine_pid=
 if [ -n "${SCRATCH_MACHINE_TURNS:-}" ]; then
   read -r machine session cwd < <(cd "$repo" && bun scripts/scratch-machine.ts seed "$dir/machine" "$SCRATCH_MACHINE_TURNS")
   sqlite3 "$dir/hub.db" "update instances set machine_id='$machine', session_id='$session', cwd='$cwd', title='the long conversation', status='sleeping'
@@ -71,32 +110,13 @@ hub & hub_pid=$!
 # macOS keeps every CawCo socket in one folder per user whatever HOME says
 # (core paths/roots.ts `darwinSocketRoot`), so beside a running preview server
 # this one would take its socket: then the stack runs without its own.
-preview_server_pid=
 if [ "$(uname)" = Darwin ] && python3 -c "import socket,sys;s=socket.socket(socket.AF_UNIX);s.settimeout(1);s.connect(sys.argv[1])" "/private/tmp/cawco-$(id -u)/preview.sock" 2>/dev/null; then
   echo "scratch-stack.sh: a preview server already answers on this Mac; the stack runs without its own, so its previews won't open" >&2
 else
   preview_server & preview_server_pid=$!
 fi
-# Stops the hub and the preview this script started, by their pids (never
-# `kill 0`, which signals the whole process group of whoever ran it).
-# The preview runs in a process group of its own (`set -m`): bunx starts vite
-# under a node of its own, which a signal to bunx alone left running.
-preview_pid=
-# One already gone (the preview ends when its build is replaced) is no error:
-# under `set -e` it ended this at the first, the hub and the machine running.
-# The machine ends everything its agent started (its sessiond, a workspace's
-# view, a served preview) before it exits (scratch-machine.ts `sweep`), so the
-# wait below holds until they are gone.
-stop() {
-  [ -z "$preview_pid" ] || kill -TERM -- "-$preview_pid" 2>/dev/null || true
-  [ -z "$machine_pid" ] || kill -TERM "$machine_pid" 2>/dev/null || true
-  kill $hub_pid 2>/dev/null || true
-  [ -z "$preview_server_pid" ] || kill $preview_server_pid 2>/dev/null || true
-  wait 2>/dev/null || true
-}
-trap stop EXIT INT TERM
 if [ -n "${SCRATCH_MACHINE_TURNS:-}" ]; then
-  (cd "$repo" && exec bun scripts/scratch-machine.ts run "$dir/machine" "$hub_port" >> "$dir/machine.log" 2>&1) &
+  (cd "$repo" && exec "${clean[@]}" bun scripts/scratch-machine.ts run "$dir/machine" "$hub_port" >> "$dir/machine.log" 2>&1) &
   machine_pid=$!
 fi
 cd "$repo/apps/dashboard"

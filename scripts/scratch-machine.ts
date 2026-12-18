@@ -22,6 +22,11 @@
  *   bun scripts/scratch-machine.ts append <dir> <turns>
  *     Adds turns to the conversation, stamped now: what it says while a page
  *     is away. The agent streams them to the hub as it would a live session.
+ *   bun scripts/scratch-machine.ts end <stack dir>
+ *     Ends every process whose environment names <stack dir> in
+ *     `SCRATCH_STACK_DIR`, which the stack gives each process it starts and
+ *     `run` hands its agent: whatever any run of that stack left, wherever
+ *     it was reparented. The stack runs it as it starts and as it stops.
  */
 import { dlopen, FFIType } from "bun:ffi";
 import { spawn } from "node:child_process";
@@ -39,7 +44,10 @@ import { connect } from "node:net";
 import { join, resolve } from "node:path";
 import { BROWSER_PORTS } from "../packages/core/src/browser";
 import { CLAUDE_DIR_NAME } from "../packages/core/src/claude-dirs";
-import { processTable } from "../packages/core/src/process-identity";
+import {
+  processArgs,
+  processTable,
+} from "../packages/core/src/process-identity";
 import { listedPid, signal } from "../packages/core/src/signal";
 
 /** The machine id the agent registers as (core machine-id.ts reads `CAWCO_MACHINE_ID`). */
@@ -117,6 +125,34 @@ const descendants = async (): Promise<number[]> => {
   return found;
 };
 
+/**
+ * The variable every process a scratch stack starts carries, naming its
+ * scratch dir (scratch-stack.sh `clean`): the machine hands it to its agent,
+ * and what the agent starts inherits it, a sessiond it detaches among them.
+ */
+const MARK = "SCRATCH_STACK_DIR";
+
+/**
+ * Every living process, this one aside, whose environment names `stack` in
+ * {@link MARK}: what any run of that stack started, wherever it went since.
+ * A sessiond the agent detached (`setsid`) is reparented to init once this
+ * machine ends without sweeping (a KILL to it or its process group), and
+ * {@link descendants} never sees it again; its environment still names the
+ * stack.
+ */
+const marked = async (stack: string): Promise<number[]> => {
+  const line = `${MARK}=${stack}`;
+  const rows = (await processTable()).filter(
+    (row) => row.pid !== process.pid && !row.state.startsWith("Z")
+  );
+  const named = await Promise.all(
+    rows.map(async (row) =>
+      (await processArgs(row.pid))?.env.includes(line) ? row.pid : undefined
+    )
+  );
+  return named.filter((pid): pid is number => pid !== undefined);
+};
+
 /** One gone between the listing and the signal is no matter. */
 const signalAll = (pids: readonly number[], name: NodeJS.Signals): void => {
   for (const pid of pids) {
@@ -131,25 +167,21 @@ const SWEEP_KILL_MS = 2000;
 const SWEEP_LOOK_MS = 100;
 
 /**
- * Ends every process under this one: a TERM to each, again to any that
- * appears while they end, then a KILL to what is left after
- * {@link SWEEP_TERM_MS}. Returns what still runs after the KILL, which
- * should be nothing.
+ * Ends every process `find` lists ({@link descendants}, or {@link marked}):
+ * a TERM to each, again to any that appears while they end, then a KILL to
+ * what is left after {@link SWEEP_TERM_MS}. Returns what still runs after
+ * the KILL, which should be nothing.
  */
-const sweep = async (): Promise<number[]> => {
+const sweep = async (find: () => Promise<number[]>): Promise<number[]> => {
   const termUntil = Date.now() + SWEEP_TERM_MS;
   const termed = new Set<number>();
-  for (
-    let left = await descendants();
-    left.length > 0;
-    left = await descendants()
-  ) {
+  for (let left = await find(); left.length > 0; left = await find()) {
     if (Date.now() >= termUntil) {
       signalAll(left, "SIGKILL");
       const killUntil = Date.now() + SWEEP_KILL_MS;
       while (left.length > 0 && Date.now() < killUntil) {
         await Bun.sleep(SWEEP_LOOK_MS);
-        left = await descendants();
+        left = await find();
       }
       return left;
     }
@@ -165,7 +197,9 @@ const sweep = async (): Promise<number[]> => {
 
 const [, , verb, dirArg, numberArg] = process.argv;
 if (!(verb && dirArg)) {
-  console.error("usage: scratch-machine.ts seed|run|append <dir> <number>");
+  console.error(
+    "usage: scratch-machine.ts seed|run|append <dir> <number> | end <stack dir>"
+  );
   process.exit(2);
 }
 const dir = resolve(dirArg);
@@ -368,6 +402,7 @@ switch (verb) {
           CAWCO_KEEP_TOOLS: "1",
           DISABLE_UPDATES: "1",
           BUN_CONFIG_MAX_HTTP_REQUESTS: "65535",
+          ...(process.env[MARK] ? { [MARK]: process.env[MARK] } : {}),
         },
       }
     );
@@ -376,7 +411,7 @@ switch (verb) {
     let stopping: Promise<never> | undefined;
     const stop = (code: number): Promise<never> => {
       stopping ??= (async () => {
-        const left = await sweep();
+        const left = await sweep(descendants);
         if (left.length > 0) {
           console.error(
             `scratch-machine.ts: still running after a KILL: ${left.join(" ")}`
@@ -390,6 +425,16 @@ switch (verb) {
     process.on("SIGTERM", () => stop(0));
     process.on("SIGINT", () => stop(0));
     agent.on("exit", (code) => stop(code ?? 0));
+    break;
+  }
+  case "end": {
+    const left = await sweep(() => marked(dir));
+    if (left.length > 0) {
+      console.error(
+        `scratch-machine.ts: still running after a KILL: ${left.join(" ")}`
+      );
+      process.exit(1);
+    }
     break;
   }
   default:
