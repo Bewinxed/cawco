@@ -16,9 +16,9 @@ import {
   readWithin,
 } from "./bounded";
 import { lastOutput } from "./output-tail";
-import { treeCpuTimes } from "./process-identity";
+import { processLineage, treeCpuTimes } from "./process-identity";
 import { hostEnvironment } from "./session-env";
-import { type Pid, signalGroup, spawnedPid } from "./signal";
+import { groupLives, type Pid, signalGroup, spawnedPid } from "./signal";
 import { spawnTethered, untether } from "./tether";
 import { secondsOf } from "./time";
 import { unhandled } from "./unhandled";
@@ -146,8 +146,13 @@ export const runInC = async (argv: readonly string[]): Promise<Ran> => {
  * its caller lets go (signal.ts `signalGroup`). Ending the leader alone
  * left what it started running, holding its output open: `sh -c "curl … &&
  * bash install.sh"` signalled at its pid leaves `bash` and `curl` to
- * finish. An answer is given only once the whole group has gone, so what
- * runs next (an update's put-back) never runs beside it.
+ * finish. An answer to a group ended early is given only once the whole
+ * group has gone, so what runs next (an update's put-back) never runs
+ * beside it. A leader that ends on its own is answered at once: its end
+ * lets the tether's reader go, which asks the rest of its group to end,
+ * and what has not ended {@link KILL_AFTER_MS} later is killed
+ * ({@link killLeftAfterGrace}), so nothing it left behind outlives it by
+ * more than that.
  */
 
 /**
@@ -165,19 +170,101 @@ const liveGroups = new Map<
   { readonly end: () => void; readonly gone: Fiber.Fiber<unknown> }
 >();
 
-/** Every process in `leader`'s group ended: asked, then killed {@link KILL_AFTER_MS} later if any of it still runs. Never throws. */
-const endWholeGroup = (leader: Pid): void => {
-  const send = (sig: NodeJS.Signals): void => {
-    try {
-      signalGroup(leader, sig);
-    } catch (error) {
-      console.warn(
-        `[run] the process group ${leader} could not be sent ${sig}: ${error instanceof Error ? error.message : String(error)}`
-      );
+/** Sends `sig` to what still runs of `leader`'s group, saying so when it cannot be sent. Never throws. */
+const sendGroup = (leader: Pid, sig: NodeJS.Signals): void => {
+  try {
+    signalGroup(leader, sig);
+  } catch (error) {
+    console.warn(
+      `[run] the process group ${leader} could not be sent ${sig}: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+};
+
+/** Whether anything of `leader`'s group still runs; one the kernel will not answer for is taken as gone. */
+const groupRuns = (leader: Pid): boolean => {
+  try {
+    return groupLives(leader);
+  } catch {
+    return false;
+  }
+};
+
+/** Each group whose leftovers wait out their grace ({@link killLeftAfterGrace}), by its leader, with the timer that kills them. */
+const inGrace = new Map<Pid, ReturnType<typeof setTimeout>>();
+
+/** Whether this process kills, at its exit, what is left of each group still in its grace. */
+let killsAtExit = false;
+
+/**
+ * What still runs of `leader`'s group, asked to end now, killed
+ * {@link KILL_AFTER_MS} later: one timer, off its caller's path, and none
+ * when nothing of the group runs now. At the timer the group is killed only
+ * while a member that started by the ask is still in it. Such a member
+ * holds the group's id, which the kernel hands to no other process while a
+ * member lives (signal.ts `signalOwnGroup`), so the id is still this
+ * group's and not another's that took it after this one ended. Start times
+ * are read to the second, so a group that took the id within the same
+ * second as the ask would pass as this one: that takes every pid the
+ * system has to be handed out in that second. Never throws.
+ */
+const killLeftAfterGrace = (leader: Pid): void => {
+  if (!groupRuns(leader)) {
+    return;
+  }
+  const askedSeconds = Math.floor(Date.now() / 1000);
+  const timer = setTimeout(() => {
+    inGrace.delete(leader);
+    if (!groupRuns(leader)) {
+      return;
     }
-  };
-  send("SIGTERM");
-  setTimeout(() => send("SIGKILL"), KILL_AFTER_MS).unref();
+    processLineage()
+      .then((rows) => {
+        if (
+          rows.some(
+            (row) => row.pgid === leader && row.startSeconds <= askedSeconds
+          )
+        ) {
+          sendGroup(leader, "SIGKILL");
+        }
+      })
+      .catch((error: unknown) => {
+        console.warn(
+          `[run] what was left of the process group ${leader} could not be read: ${error instanceof Error ? error.message : String(error)}`
+        );
+      });
+  }, KILL_AFTER_MS);
+  // The timer holds no process open: one that exits first kills what is
+  // left at its exit ({@link killInGraceAtExit}).
+  timer.unref();
+  clearTimeout(inGrace.get(leader));
+  inGrace.set(leader, timer);
+  if (!killsAtExit) {
+    killsAtExit = true;
+    process.once("exit", killInGraceAtExit);
+  }
+};
+
+/**
+ * At this process's exit, what is left of each group still in its grace is
+ * killed then, since its timer will not run. Synchronous, as an `exit`
+ * handler must be: the group is signalled while a member of it runs, and
+ * within the grace its id is still this group's, as no pid that is a live
+ * group's id is handed out and the group ended no more than one grace ago.
+ */
+const killInGraceAtExit = (): void => {
+  for (const leader of inGrace.keys()) {
+    if (groupRuns(leader)) {
+      sendGroup(leader, "SIGKILL");
+    }
+  }
+  inGrace.clear();
+};
+
+/** Every process in `leader`'s group ended: asked, then killed {@link KILL_AFTER_MS} later if any of it still runs ({@link killLeftAfterGrace}). Never throws. */
+const endWholeGroup = (leader: Pid): void => {
+  sendGroup(leader, "SIGTERM");
+  killLeftAfterGrace(leader);
 };
 
 /**
@@ -342,6 +429,11 @@ export const runLive = async (
       untether(child.stdin);
       if (leader) {
         liveGroups.delete(leader);
+        // Ended early, `end` has set its own; ended on its own, what it
+        // left that took no notice of the tether's SIGTERM.
+        if (!signal.aborted) {
+          killLeftAfterGrace(leader);
+        }
       }
     });
     // The run's settling, waited on and never failing: its outcome is the caller's.

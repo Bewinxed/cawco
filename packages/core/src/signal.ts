@@ -46,5 +46,14 @@ export const identifiedPid = async (record: {
  * spawned as its own group's leader (`detached`, which is `setsid()`). The
  * leader's group is read first ({@link signalOwnGroup}).
  */
-export const signalGroup = (leader: Pid, sig: NodeJS.Signals): Delivery =>
+export const signalGroup = (leader: Pid, sig: NodeJS.Signals | 0): Delivery =>
   signalOwnGroup(leader, processGroup(leader), sig);
+
+/**
+ * Whether any process of the group `leader` leads still runs (signal 0 to
+ * the group, {@link signalGroup}): its leader, a zombie not yet reaped, or
+ * any member left once the leader went. One that is not this user's to
+ * signal runs all the same.
+ */
+export const groupLives = (leader: Pid): boolean =>
+  signalGroup(leader, 0) !== "gone";
