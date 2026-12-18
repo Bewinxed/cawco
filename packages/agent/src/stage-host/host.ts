@@ -6056,6 +6056,7 @@ const plugins = (stamped = true) => [
   cawcoStage(),
   stageHot(),
   linkedRebundle(),
+  ...(framework === "svelte" ? [svelteKept()] : []),
   ...(stamped ? stamps() : []),
   cawcoStandIns(),
   appRoutes(),
