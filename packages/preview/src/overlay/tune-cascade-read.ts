@@ -709,7 +709,7 @@ function markAt(env: ReadEnv, flows: ReadonlyMap<Element, Flow>): () => void {
  * nothing of the page reads, and the steps unmark wherever they end, a
  * newer pick's included. What sets each on each element of its chain
  * itself ({@link readOwns}) and the proofs' reads (step 8,
- * {@link readProofs}) are tasks of their own.
+ * {@link proofSteps}) are tasks of their own.
  */
 export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
   const answers = new Map<string, Answer>();
@@ -778,14 +778,24 @@ export function readOwns(env: ReadEnv, el: Element, said: Read): void {
 }
 
 /**
- * Step 8, a task of its own after the read, before the host is asked:
- * the slot's normal rule tried where a write can stand (the element, and
- * each element its answers name as a holder), and each declaration that
- * wins on the element taken away for its runner-up; into `said`.
+ * Step 8, after the read, before the host is asked, as steps a slicer cuts
+ * apart: each chain element's flow, read clean; then, in a task of their
+ * own, the marking, the slot's normal rule tried where a write can stand
+ * (the element, and each element its answers name as a holder), and each
+ * declaration that wins on the element taken away for its runner-up, a
+ * pass a step; into `said`. What it sets stands only on the probes' custom
+ * properties, and comes off wherever the steps end.
  */
-export function readProofs(env: ReadEnv, el: Element, said: Read): void {
-  const { chains, flows, unmark } = mark(env, [el]);
-  const chain = chains.get(el) ?? [];
+export function* proofSteps(
+  env: ReadEnv,
+  el: Element,
+  said: Read
+): Steps<void> {
+  const chain = chainOf(el);
+  const flows = flowsOf([chain]);
+  // The marking restyles what it marks, and the reads that follow read it: a task of their own.
+  yield CUT;
+  const unmark = markAt(env, flows);
   const reader = new Reader(env, flows);
   try {
     const holders = new Set<Element>([el]);
@@ -804,7 +814,8 @@ export function readProofs(env: ReadEnv, el: Element, said: Read): void {
       said.trials,
       ["n"]
     );
-    runnersUpOf(reader, el, said);
+    yield;
+    yield* runnersUpSteps(reader, el, said);
   } finally {
     unmark();
   }
@@ -1022,7 +1033,7 @@ function trialsOn(
  * another of them wins (it could be that one's runner-up), so a pick pays
  * one recalculation of the element for most of them.
  */
-function runnersUpOf(reader: Reader, el: Element, said: Read): void {
+function* runnersUpSteps(reader: Reader, el: Element, said: Read): Steps<void> {
   const { answers, classGone, runnersUp } = said;
   const byRule = new Map<number, { declares: Set<string>; wins: string[] }>();
   for (const [longhand, answer] of answers) {
@@ -1082,6 +1093,7 @@ function runnersUpOf(reader: Reader, el: Element, said: Read): void {
     for (const number of pass) {
       el.removeAttribute(offOf(number));
     }
+    yield;
   }
   reader.fresh();
 }
