@@ -987,13 +987,19 @@
   />
 {/snippet}
 
-<!-- The menu stays in this block, so it rises as `mention.open` turns
-     and folds back as it goes (`menuStand`): the block's own box is what is
-     stood in the stack's card, so the block takes it away again. Through a
-     mounted portal (bits-ui Portal: `mount` and `unmount` without its outro)
-     it came and went with no motion at all. -->
-{#if mention.open}
-  <div class="contents" out:menuStand.fold {@attach menuStand.hold}>
+<!-- The menu, built with the field and kept in the stack's card
+     (`menuStand`): it rises as `mention.open` turns and folds back as it
+     goes, its rows the last it was given, so a typed "@" only shows it. The
+     box is its block's one node, so the block takes it away from the card
+     when the field goes. Through a mounted portal (bits-ui Portal: `mount`
+     and `unmount` without its outro) it came and went with no motion at
+     all. -->
+{#if menuStack}
+  <div
+    class="data-away:clipped-away data-away:content-visibility-hidden data-away:absolute data-away:inset-x-0 data-away:top-0"
+    data-away
+    {@attach menuStand.keep}
+  >
     {@render menu()}
   </div>
 {/if}

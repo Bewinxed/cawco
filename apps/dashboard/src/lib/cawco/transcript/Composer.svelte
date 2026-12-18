@@ -60,7 +60,9 @@
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
-  import type { GrowTarget } from "#lib/platform/motion/grow-cut.js";
+  import { type GrowTarget, growCut } from "#lib/platform/motion/grow-cut.js";
+  import { holdSkipped } from "#lib/platform/motion/rest.js";
+  import { written } from "#lib/platform/written.js";
   import type { ConversationFind } from "../find/conversation-find.svelte";
   import FindLayer from "../find/FindLayer.svelte";
   import FindLine from "../find/FindLine.svelte";
@@ -353,7 +355,8 @@
     askRise: () => stack.rise,
     layerRise: () => stack.layerRise,
     finding: () => findDock.finding,
-    findHeight: () => findDock.findLineH + stack.cardRise("find"),
+    findHeight: () =>
+      (findDock.finding ? findDock.findLineH : 0) + stack.cardRise("find"),
     onfoot: () => onfoot,
     move: () => stack.move,
     paneVisible: () => paneVisible,
@@ -451,6 +454,7 @@
     field: () => field,
     mentionField: () => mentionField,
     onmenu: () => onmenu?.(),
+    shown: () => slashStand.shown,
   });
 
   /** Another conversation's words take the field's place: flown over it, the field's height held and then glided. */
@@ -682,6 +686,8 @@
       follow: (change) => stack.followPill(change),
     };
   }
+  /** The pill's height changes, drawn on its head: the field's lines (`autosize`) and the find line's unfolding (FindDock). */
+  const pillCut = growCut(grows);
 
   // The pill laid out at a height no cut drew (the window narrowing, less
   // motion, a chip row coming): what stands on its top stands there again,
@@ -785,7 +791,11 @@
   let dockEl = $state<HTMLElement>();
 
   /** Find on the pill's top: its heights, and the caret back in the message when it closes. */
-  const findDock = new FindDock({ field: () => field, find: () => find });
+  const findDock = new FindDock({
+    cut: () => pillCut,
+    field: () => field,
+    find: () => find,
+  });
 
   /** A parked ask is the composer itself while it waits: it stands on the composer's stack, grown out of its pill. */
   const grown = new GrownAsk({
@@ -1251,7 +1261,7 @@
          of reach until it goes, and goes down into the pill whole, its
          words with it, the pill's edge taking them in. -->
     <div
-      inert={surface.goes}
+      {@attach written("inert", () => surface.goes)}
       style:--stack-column="{column}px"
       style:--stack-room="{room}px"
     >
@@ -1378,7 +1388,7 @@
       "row-start-2 not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-composer-w flex-none transition-fade-show data-aside:invisible data-aside:opacity-0 data-aside:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide",
       stacks.length > 0 && "min-h-tray-row",
     ]}
-    inert={stack.queued && !trayRides}
+    {@attach written("inert", () => stack.queued && !trayRides)}
     bind:this={lift}
     {@attach dockFoot.measureLift}
   >
@@ -1540,11 +1550,17 @@
       class="pointer-events-auto relative"
       bind:this={shell}
     >
-      {#if find && findDock.finding && find.listOpen}
+      {#if find}
         <!-- Find's places grow out of the pill's top, at every width, over
-             the transcript's foot: the block's own box is stood in the
-             stack's card (`findStand`), so the block takes it away again. -->
-        <div class="contents" out:findStand.fold {@attach findStand.hold}>
+             the transcript's foot: built with the composer and kept in the
+             stack's card (`findStand`), shown while they stand, so opening
+             them builds nothing. The box is its block's one node, so the
+             block takes it away from the card when find goes. -->
+        <div
+          class="data-away:clipped-away data-away:content-visibility-hidden data-away:absolute data-away:inset-x-0 data-away:top-0"
+          data-away
+          {@attach findStand.keep}
+        >
           <FindLayer {find} {stack} />
         </div>
       {/if}
@@ -1667,6 +1683,7 @@
         data-lead={!!lead ||
           !!also ||
           findDock.finding ||
+          findDock.leaving === "fade" ||
           askedBar ||
           !!saidRow ||
           undefined}
@@ -1690,15 +1707,16 @@
         ontouchend={press.onholdnative}
         bind:this={pill}
       >
-        {#if menu.open}
-          <!-- Above the input, not over it: the sentence being written stays legible
+        <!-- Above the input, not over it: the sentence being written stays legible
            while its next word is being chosen. -->
-          <!-- Focus never leaves the field: the menu swallows the mousedown that
+        <!-- Focus never leaves the field: the menu swallows the mousedown that
            would blur it, so a clicked row lands on the message being written. -->
-          <!-- The `/` menu, standing straight on the pill in the stack's
+        <!-- The `/` menu, standing straight on the pill in the stack's
                card (ComposerStack `straight`), which rises out of the pill
-               with it and folds back into it: its box is stood in the card
-               as it mounts. The list inside carries its own inset. shadcn's
+               with it and folds back into it: built with the composer and
+               kept in the card, every command listed while it is away
+               (`menu.listed`), so a `/` only shows it. The list inside
+               carries its own inset. shadcn's
                Command parts are addressed by slot from here, so the menu
                wears CawCo's tokens rather than the stock ladder: the
                list is the one thing that scrolls, the shell stays put; each
@@ -1706,62 +1724,76 @@
                "Skills" and "Commands" read as two kinds of thing; one row is
                the name, its prose, and where it came from, on a single line,
                the highlighted row standing on the kit's ghost. -->
-          <!-- biome-ignore lint/a11y/noStaticElementInteractions: role="presentation" is deliberate — this wrapper is never meant to be announced; the mousedown handler only preventDefaults so focus stays on the field, it is not a user interaction target. -->
-          <div
-            data-slot="menu"
-            class={[
-              "max-h-menu-room overflow-hidden fold-flat p-0 [&_[data-slot=command]]:bg-transparent [&_[data-slot=command-list]]:max-h-menu-room [&_[data-slot=command-list]]:overflow-y-auto [&_[data-slot=command-list]]:overscroll-contain [&_[data-slot=command-list]]:py-0 [&_[data-slot=command-group]]:py-inside [&_[data-slot=command-group]+[data-slot=command-group]]:border-t [&_[data-slot=command-group]+[data-slot=command-group]]:border-t-ui [&_[data-slot=command-item]]:flex [&_[data-slot=command-item]]:items-baseline [&_[data-slot=command-item]]:gap-items [&_[data-slot=command-item]]:min-h-control-sm [&_[data-slot=command-item]]:py-inside [&_[data-slot=command-item]]:rounded-sm [&_[data-slot=command-item]]:text-tx coarse:[&_[data-slot=command-item]]:min-h-control-lg",
-            ]}
-            data-side="top"
-            data-state="open"
-            id="composer-menu"
-            style:--stack-room="{stack.room}px"
-            onmousedown={(event) => event.preventDefault()}
-            role="presentation"
-            out:slashStand.fold
-            {@attach slashStand.hold}
-          >
-            <Command.Root loop shouldFilter={false} bind:value={menu.highlight}>
-              <Command.List>
-                {#each menu.sections as section (section.key)}
-                  <Command.Group heading={section.heading}>
-                    {#each section.entries as entry (entry.id)}
-                      <Command.Item
-                        id={menu.domIds.get(entry.id)}
-                        onSelect={() => menu.choose(entry)}
-                        value={entry.id}
+        <!-- biome-ignore lint/a11y/noStaticElementInteractions: role="presentation" is deliberate — this wrapper is never meant to be announced; the mousedown handler only preventDefaults so focus stays on the field, it is not a user interaction target. -->
+        <div
+          data-slot="menu"
+          class={[
+            "data-away:clipped-away data-away:content-visibility-hidden data-away:absolute data-away:inset-x-0 data-away:top-0 max-h-menu-room overflow-hidden fold-flat p-0 [&_[data-slot=command]]:bg-transparent [&_[data-slot=command-list]]:max-h-menu-room [&_[data-slot=command-list]]:overflow-y-auto [&_[data-slot=command-list]]:overscroll-contain [&_[data-slot=command-list]]:py-0 [&_[data-slot=command-group]]:py-inside [&_[data-slot=command-group]+[data-slot=command-group]]:border-t [&_[data-slot=command-group]+[data-slot=command-group]]:border-t-ui [&_[data-slot=command-item]]:flex [&_[data-slot=command-item]]:items-baseline [&_[data-slot=command-item]]:gap-items [&_[data-slot=command-item]]:min-h-control-sm [&_[data-slot=command-item]]:py-inside [&_[data-slot=command-item]]:rounded-sm [&_[data-slot=command-item]]:text-tx coarse:[&_[data-slot=command-item]]:min-h-control-lg",
+          ]}
+          data-side="top"
+          data-state="open"
+          id="composer-menu"
+          style:--stack-room="{stack.room}px"
+          onmousedown={(event) => event.preventDefault()}
+          role="presentation"
+          data-away
+          {@attach slashStand.keep}
+        >
+          <Command.Root loop shouldFilter={false} bind:value={menu.highlight}>
+            <Command.List>
+              {#each menu.sections as section (section.key)}
+                <Command.Group heading={section.heading}>
+                  {#each section.entries as entry (entry.id)}
+                    <Command.Item
+                      id={menu.domIds.get(entry.id)}
+                      onSelect={() => menu.choose(entry)}
+                      value={entry.id}
+                    >
+                      <!-- A command, in the code face. -->
+                      <span
+                        data-slot="e-label"
+                        class="flex-none type-code font-medium whitespace-nowrap text-tx"
+                        >{entry.label}</span
                       >
-                        <!-- A command, in the code face. -->
+                      {#if entry.detail}
                         <span
-                          data-slot="e-label"
-                          class="flex-none type-code font-medium whitespace-nowrap text-tx"
-                          >{entry.label}</span
+                          data-slot="e-detail"
+                          class="min-w-0 flex-auto overflow-clip type-meta text-ellipsis whitespace-nowrap text-tx-2"
+                          >{entry.detail}</span
                         >
-                        {#if entry.detail}
-                          <span
-                            data-slot="e-detail"
-                            class="min-w-0 flex-auto overflow-clip type-meta text-ellipsis whitespace-nowrap text-tx-2"
-                            >{entry.detail}</span
-                          >
-                        {/if}
-                      </Command.Item>
-                    {/each}
-                  </Command.Group>
-                {/each}
-              </Command.List>
-            </Command.Root>
-          </div>
-        {/if}
+                      {/if}
+                    </Command.Item>
+                  {/each}
+                </Command.Group>
+              {/each}
+            </Command.List>
+          </Command.Root>
+        </div>
 
-        {#if find && findDock.finding}
+        {#if find}
           <!-- The find field, grown on the pill's top: its own line, a
-               hairline under it, the message's line where it was. It
-               unfolds as the composer's other rows grow (`unfold`): a press
-               plays it, a key lands it (motion/keyed). -->
+               hairline under it, the message's line where it was. Built
+               with the composer and kept in the pill, out of its flow and
+               unseen while find is shut (`data-away`), out of its flow
+               while it folds away (`data-folding`), at the place it takes
+               in it. It unfolds on the pill's cut, as the field's lines do
+               (FindDock): a press plays it, a key lands it (motion/keyed). -->
           <div
             data-slot="find"
-            class="min-w-0 basis-full"
-            transition:unfold
+            data-away={findDock.away || undefined}
+            data-offscreen={findDock.away || undefined}
+            data-folding={(!findDock.finding && findDock.leaving === "cut") ||
+              undefined}
+            class="min-w-0 basis-full data-away:clipped-away data-away:content-visibility-hidden data-away:absolute data-away:inset-x-inset data-away:top-inset data-folding:absolute data-folding:inset-x-inset data-folding:top-inset"
+            {@attach holdSkipped(findDock.away, { kept: true })}
+            {@attach (node: HTMLElement) => {
+              findDock.row = node;
+              return () => {
+                if (findDock.row === node) {
+                  findDock.row = null;
+                }
+              };
+            }}
             {@attach frameSize(
               (node: HTMLElement) => node.offsetHeight,
               (value) => {
@@ -1987,7 +2019,7 @@
             bind:editor={field}
             bind:value={draft.text}
             {@attach autosize(() => draft.text, {
-              cut: grows,
+              cut: pillCut,
               held: () => swap.holding,
               fold: fieldFold.folds,
               measured: (whole) => {
@@ -2079,7 +2111,7 @@
             "group/ctrls flex flex-none items-center gap-items hit-gap-x-items",
             also && "ms-auto",
           ]}
-          inert={!!recalling.recall}
+          {@attach written("inert", () => !!recalling.recall)}
           onmousedown={(event) => {
             // The field keeps the focus through a press here (`focused`):
             // the draft stays as tall as it is, so the press stays on its button.
@@ -2120,10 +2152,14 @@
                 "group/stop select-none hitbox pointer-coarse:hitbox:touch-area",
             })}
             title={action}
-            disabled={!(
-              busy ||
-              sender.pending ||
-              (draft.hasContent && !draft.unready)
+            {@attach written(
+              "disabled",
+              () =>
+                !(
+                  busy ||
+                  sender.pending ||
+                  (draft.hasContent && !draft.unready)
+                )
             )}
             onclick={whileIdle(() => sender.pending, onaction)}
             type="button"

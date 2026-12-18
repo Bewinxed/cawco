@@ -52,10 +52,28 @@ interface Carried {
   /**
    * Cut at its own foot by as far as it is drawn below where it stands, so
    * what it gained there comes into sight as it rises (a field whose new
-   * line wrapped under its last one).
+   * line wrapped under its last one); a number cuts that share of it (a
+   * row unfolding over the gap under it: its foot comes up with the gap as
+   * the gap opens).
    */
-  clip?: boolean;
+  clip?: boolean | number;
   element: HTMLElement;
+}
+
+/**
+ * One change's own clock, and the cut of what it carries that this change
+ * alone gives (a row unfolding, cut at its foot as it rises), asked once
+ * the change is written, so a row the change lays out is read as it is.
+ */
+export interface GrowHow {
+  clip?: () => ReadonlyMap<HTMLElement, number>;
+  clock?: GrowClock;
+}
+
+/** A change's duration and easing. */
+interface GrowClock {
+  easing: string;
+  ms: number;
 }
 
 /** The box a field's height changes are drawn on, what draws its look, and the edge that moves. */
@@ -75,7 +93,7 @@ export interface GrowTarget {
    * composer's: a line, a fold, the recall wheel settling). Without one,
    * `--duration-fast` on `--ease-out`.
    */
-  clock?: () => { easing: string; ms: number };
+  clock?: () => GrowClock;
   /**
    * Its fill lets what stands behind it through (a material's glass): the
    * box is cut where its slice begins (motion/edge-cut `flush`), so no
@@ -101,8 +119,8 @@ interface Place {
 
 /** Where an element is drawn as a change begins, where it is laid out, and whether it has a transform of its own. */
 interface Placed extends Place {
-  /** Carried inside the box, cut at its foot while it is drawn below where it stands. */
-  clip: boolean;
+  /** Carried inside the box, cut at its foot by this share of how far it is drawn below where it stands; 0, uncut. */
+  clip: number;
   laid: Place;
   own: boolean;
 }
@@ -237,13 +255,12 @@ const below = (from: Place, end: Place): boolean => from.y > 0.5 || end.y > 0.5;
 function footCut(
   element: HTMLElement,
   steps: [offset: number, place: Place][],
-  at: number,
-  ms: number
+  { at, ms, share }: { at: number; ms: number; share: number }
 ): Animation {
   const cut = element.animate(
     steps.map(([offset, place]) => ({
       offset,
-      clipPath: `inset(${OPEN} ${OPEN} ${Math.max(0, place.y).toFixed(2)}px ${OPEN})`,
+      clipPath: `inset(${OPEN} ${OPEN} ${(Math.max(0, place.y) * share).toFixed(2)}px ${OPEN})`,
     })),
     { duration: ms, easing: "linear" }
   );
@@ -363,7 +380,7 @@ export function growCut(target: () => GrowTarget | null) {
       const off = offsetNow(element);
       const laid = laidAt(element);
       places.set(element, {
-        clip,
+        clip: Number(clip),
         laid,
         x: laid.x + off.x,
         y: laid.y + off.y,
@@ -388,9 +405,15 @@ export function growCut(target: () => GrowTarget | null) {
   function moveAround(
     places: GrowBefore["places"],
     {
+      clips,
       settled,
       stand,
-    }: { settled: Map<HTMLElement, Place>; stand: Map<HTMLElement, Place> },
+    }: {
+      /** What this change cuts of what it carries, over the target's own cut. */
+      clips: ReadonlyMap<HTMLElement, number> | undefined;
+      settled: Map<HTMLElement, Place>;
+      stand: Map<HTMLElement, Place>;
+    },
     { at, ms, easing }: { at: number; easing: string; ms: number }
   ): void {
     const curve = easingOf(easing);
@@ -421,9 +444,10 @@ export function growCut(target: () => GrowTarget | null) {
       animation.startTime = at;
       // Carried inside the box while drawn below where it stands: what it
       // gained at its foot stays out of sight until it rises to it.
+      const share = clips?.get(element) ?? drawnAt.clip;
       const cut =
-        drawnAt.clip && !own && below(from, end)
-          ? footCut(element, steps, at, ms)
+        share > 0 && !own && below(from, end)
+          ? footCut(element, steps, { at, ms, share })
           : null;
       const move: Moved = {
         animation,
@@ -467,7 +491,7 @@ export function growCut(target: () => GrowTarget | null) {
    * which ends as the change is drawn whole (the one in flight when it
    * carries on), or null when nothing moves.
    */
-  function after(start: GrowBefore): Animation | null {
+  function after(start: GrowBefore, how: GrowHow): Animation | null {
     const { look } = start.target;
     const { cut, slice } = cutFor(start.target);
     const hadHold = run?.hold ?? null;
@@ -488,10 +512,13 @@ export function growCut(target: () => GrowTarget | null) {
     }
     const settled = placesOf(start.places.keys());
     const lookHeight = look.offsetHeight;
-    const { ms, easing } = start.target.clock?.() ?? {
-      ms: dur("--duration-fast"),
-      easing: ease("--ease-out"),
-    };
+    // Read on this layout, with the rest, before anything is written.
+    const clips = how.clip?.();
+    const { ms, easing } = how.clock ??
+      start.target.clock?.() ?? {
+        ms: dur("--duration-fast"),
+        easing: ease("--ease-out"),
+      };
     const hold = Math.max(0, start.shown - to);
     boxHeight = to + hold;
     // The cut reads the box on this layout, before the hold is written.
@@ -524,24 +551,40 @@ export function growCut(target: () => GrowTarget | null) {
       },
       () => undefined
     );
-    moveAround(start.places, { settled, stand }, { at, ms, easing });
+    moveAround(start.places, { settled, stand, clips }, { at, ms, easing });
     start.target.follow?.({ at, easing, from: start.shown, ms, to });
     return clock;
+  }
+
+  /**
+   * `draw` in two steps, for a change something else writes (a Svelte
+   * flush's template, between its pre-effects and its effects): reads where
+   * everything stands now, and hands back what draws the change once it
+   * has been written, which hands back the run's clock as `draw` does.
+   */
+  function begin(how: GrowHow = {}): () => Animation | null {
+    const start = before();
+    return () => (start ? after(start, how) : null);
   }
 
   return {
     /**
      * Writes the field's new height with `write`, the change drawn from
-     * where everything stands now. Hands back the run's clock, which ends as
-     * the change is drawn whole, or null when nothing runs (less motion, no
-     * target, no change).
+     * where everything stands now, on `how`'s clock (else the target's),
+     * what it carries cut as `how` says (else as the target does). Hands
+     * back the run's clock, which ends as the change is drawn whole, or null
+     * when nothing runs (less motion, no target, no change).
      */
-    draw(write: () => void): Animation | null {
-      const start = before();
+    draw(write: () => void, how: GrowHow = {}): Animation | null {
+      const draws = begin(how);
       write();
-      return start ? after(start) : null;
+      return draws();
     },
+    begin,
     land: letGo,
     stop: unmake,
   };
 }
+
+/** The drawing of one box's height changes (`growCut`), shared by everything that changes the box's height. */
+export type GrowCut = ReturnType<typeof growCut>;

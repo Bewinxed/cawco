@@ -3,7 +3,7 @@ import {
   deliverWithRoot,
   frameObserver,
 } from "../frame-observer";
-import { type GrowTarget, growCut } from "./grow-cut";
+import type { GrowCut } from "./grow-cut";
 
 /**
  * A fit that measures in the next frame's callbacks, once however often it
@@ -170,7 +170,8 @@ export function heightRunOf(field: HTMLElement): Animation | null {
  *   (with a cut, its run), so folding and opening can have a clock of
  *   their own (the cut's `clock`, or the stylesheet's transition).
  * - `measured`: told the text's full height at each fit.
- * - `cut`: the box each change of height is drawn on (motion/grow-cut):
+ * - `cut`: the drawing of the box each change of height is drawn on
+ *   (motion/grow-cut), shared with what else changes that box's height:
  *   laid out at once, its edge and what stands around it moving on the
  *   compositor. A fit no one watches lands as laid out: the first, and a
  *   refit for a new width (the field follows the page being laid out
@@ -187,7 +188,7 @@ export function autosize(
     held?: () => boolean;
     fold?: (natural: number) => boolean;
     measured?: (natural: number) => void;
-    cut?: () => GrowTarget | null;
+    cut?: GrowCut;
   } = {}
 ) {
   return (node: HTMLElement) => {
@@ -315,7 +316,7 @@ export function autosize(
       }
       wrote += 1;
     };
-    const grow = cut ? growCut(cut) : null;
+    const grow = cut ?? null;
     /**
      * Writes the field's height: with a cut, drawn by it where someone
      * watches the change, and laid out as it lands where no one does. Hands

@@ -20,6 +20,7 @@
 import type { FrameSays } from "@cawco/core/page-wire";
 import { CANVAS_AWAY } from "@cawco/core/stage";
 import { skipObserved } from "#lib/platform/frame-observer.js";
+import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 
 /** Marks the root while the tab is hidden. Returns the cleanup. */
 export function restWhenHidden(): () => void {
@@ -64,14 +65,33 @@ export function restWhenHidden(): () => void {
  * frame's stories run their own animation-frame loops, which WebKit runs
  * at full rate under the skip (1,245 callbacks in 20 s; Chromium none),
  * and the canvas holds them while away (agent canvas runtime).
+ *
+ * What is kept to be shown again at once (a composer's menu, its find
+ * line: `kept`) holds no frame, so it is told nothing and adds no
+ * listener, and is styled and laid out under the skip while the page is
+ * idle: Chromium styles and lays out a skipped subtree only as it is shown
+ * or something in it is read, and a menu mounted away took its whole
+ * style and layout in the frame of its first open (27ms of layout at 4x,
+ * find's places, 1440). Read once a descendant's box, the skipped subtree
+ * is styled and laid out then and kept so, and its next show draws only
+ * what changed while it was away; read again, idle, after each change in
+ * it meanwhile (rows arriving, a list filtered back to whole).
  */
-export function holdSkipped(away: boolean) {
+export function holdSkipped(away: boolean, { kept = false } = {}) {
   return (node: Element): (() => void) | undefined => {
     if (!away) {
       return;
     }
     const settled = settleAway(node);
     const observed = skipObserved(node);
+    if (kept) {
+      const ahead = drawAhead(node);
+      return () => {
+        ahead();
+        settled();
+        observed();
+      };
+    }
     tellFrames(node, true);
     const loaded = (event: Event) => {
       if (event.target instanceof HTMLIFrameElement) {
@@ -86,6 +106,61 @@ export function holdSkipped(away: boolean) {
       node.removeEventListener("load", loaded, true);
       tellFrames(node, false);
     };
+  };
+}
+
+/** Each kept subtree drawn ahead now (`drawAhead`): what asks it to read again. */
+const aheads = new Set<() => void>();
+let focusHeard = false;
+
+/**
+ * The focus moving anywhere asks each kept subtree to read again: a style
+ * over it that reads the focus (`:focus-within` on the composer round a
+ * find line) changes with no change in it, and left its whole line to be
+ * styled as it was shown (64 elements, 15ms at 4x). Heard once for the
+ * page, by one pair of listeners for every subtree.
+ */
+function hearFocus(): void {
+  if (focusHeard) {
+    return;
+  }
+  focusHeard = true;
+  const again = () => {
+    for (const ask of aheads) {
+      ask();
+    }
+  };
+  document.addEventListener("focusin", again, true);
+  document.addEventListener("focusout", again, true);
+}
+
+/** `node`'s skipped subtree styled and laid out whenever the page is idle after it changed; answers how to stop. */
+function drawAhead(node: Element): () => void {
+  let cancel: (() => void) | null = null;
+  const read = () => {
+    cancel = null;
+    // The deepest last element: its box is read through every skipped
+    // box over it.
+    const all = node.querySelectorAll("*");
+    all.item(all.length - 1)?.getBoundingClientRect();
+  };
+  const ask = () => {
+    cancel ??= whenIdle(read);
+  };
+  const changes = new MutationObserver(ask);
+  changes.observe(node, {
+    attributes: true,
+    characterData: true,
+    childList: true,
+    subtree: true,
+  });
+  aheads.add(ask);
+  hearFocus();
+  ask();
+  return () => {
+    aheads.delete(ask);
+    changes.disconnect();
+    cancel?.();
   };
 }
 
