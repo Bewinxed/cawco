@@ -39,12 +39,16 @@
   /**
    * An inline chip's sections (design.css `chip-lead`, `chip-trail`): its
    * lead and trail raised a step and square round a mark, its name capped
-   * and on the words' baseline. A field's atom (MentionField) takes them as
-   * this part does.
+   * and on the words' baseline. The name stands on the label's line
+   * (`leading-base`) at any size its words are set in, the line its lead's
+   * square is cut to: on a smaller line (a chip in the meta size, a Library
+   * tile's maker) its words stood at the chip's top, the baseline the flex
+   * row aligns to being the one item's, over room left under them. A field's
+   * atom (MentionField) takes them as this part does.
    */
   export const chipSections = {
     lead: "chip-lead",
-    name: "max-w-ch-32 self-baseline",
+    name: "max-w-ch-32 self-baseline leading-base",
     trail: "chip-trail",
   } as const;
 </script>
