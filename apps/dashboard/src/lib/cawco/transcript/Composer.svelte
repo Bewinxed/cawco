@@ -29,7 +29,7 @@
    * each chip in its serialised form (`[@<title>](cawco:<kind>/<id>)`), so a send, a
    * queued edit, recall and the drafts store carry it as text.
    */
-  import { type Snippet, tick } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { MediaQuery } from "svelte/reactivity";
   import type { TransitionConfig } from "svelte/transition";
@@ -55,6 +55,7 @@
   import { autosize } from "#lib/platform/motion/autosize.svelte.js";
   import {
     dur,
+    ease,
     easeOut,
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
@@ -956,6 +957,143 @@
   const trayRides = $derived(trayStands && !stack.whole);
   /** The tray row, which rides on the pile shown (`rideTray`). */
   let lift = $state<HTMLElement>();
+
+  /**
+   * The composer stands as wide as the conversation's column while a card
+   * with something to read stands whole on its stack, on a desk
+   * (`data-reads-wide`, theme.css `dock-reads-wide`), and turns between its
+   * widths with the card's rise and fold, on the stack's clock and curve.
+   * The width changes once, at the wider end of the turn: grown at once to
+   * the wide width (or held there until the turn back has landed). What
+   * draws the shape (the stack's ground behind the pill, each card's ground
+   * with its ring and its lift) is scaled across from the width it stood
+   * at, as the stack already narrows a card behind another
+   * (StackCard `--stack-narrowed`), so its edge and its corners stand drawn
+   * on every frame; what stands in a card is cut to that ground; the pill's
+   * words and its controls ride its edges (a translate). No frame of the
+   * turn lays anything out. A pane resized while it stands follows the
+   * hand at once: only the turn glides.
+   */
+  let wide = $state(false);
+  /**
+   * The turn back is on its way: the stack's ground draws the pill, scaled
+   * with the rest, and the pill's own surface steps aside as it does while
+   * the stack stands, so no edge stands at the wide width as it narrows.
+   */
+  let narrowing = $state(false);
+  /** The turn on its way: its animations, stopped by a turn the other way. */
+  let turning: Animation[] = [];
+  $effect(() => {
+    const to = stack.reads;
+    untrack(() => turn(to));
+  });
+
+  /** The composer's parts a turn moves. */
+  const turnParts = (box: HTMLElement) => {
+    const cards = [
+      ...box.querySelectorAll<HTMLElement>('[data-slot="stack-card"]'),
+    ];
+    const end: HTMLElement[] = [];
+    for (const el of [
+      box.querySelector<HTMLElement>('[data-slot="ctrls"]'),
+      lift?.querySelector<HTMLElement>('[data-slot="progress-slot"]'),
+    ]) {
+      if (el) {
+        end.push(el);
+      }
+    }
+    return {
+      /** What draws the shape: scaled across. */
+      grounds: [
+        box.querySelector<HTMLElement>('[data-slot="stack-ground"]'),
+        ...cards.map((card) => card.firstElementChild),
+      ].filter((el) => el instanceof HTMLElement),
+      /** What stands in a card: cut to its ground. */
+      bodies: cards
+        .map((card) => card.children[1])
+        .filter((el) => el instanceof HTMLElement),
+      start: box.querySelector<HTMLElement>('[data-slot="composer-field"]'),
+      end,
+    };
+  };
+
+  function turn(to: boolean) {
+    for (const one of turning) {
+      one.cancel();
+    }
+    turning = [];
+    narrowing = false;
+    const box = canvas.column;
+    if (!(box && dockEl && motionOk.current) || to === wide) {
+      wide = to;
+      return;
+    }
+    const before = box.offsetWidth;
+    // Its width on the other side of the turn, read once.
+    dockEl.toggleAttribute("data-reads-wide", to);
+    const after = box.offsetWidth;
+    dockEl.toggleAttribute("data-reads-wide", !to);
+    const side = Math.abs(after - before) / 2;
+    if (side < 1 || before <= 0 || after <= 0) {
+      wide = to;
+      return;
+    }
+    if (to) {
+      // Wide at once, for the turn's first frame (the template follows).
+      dockEl.toggleAttribute("data-reads-wide", true);
+      wide = true;
+    }
+    /** The width it stands at, laid out, and the one it is drawn at at the turn's narrow end, as a share of it. */
+    const narrowShare = Math.min(before, after) / Math.max(before, after);
+    const timing: KeyframeAnimationOptions = {
+      duration: dur("--duration-slow"),
+      easing: ease("--ease-drawer"),
+      // The turn back holds its last frame until the width has narrowed.
+      fill: to ? "none" : "forwards",
+    };
+    /** From its narrow end to its wide end, or back. */
+    const play = (el: Element, narrow: Keyframe, full: Keyframe) => {
+      turning.push(el.animate(to ? [narrow, full] : [full, narrow], timing));
+    };
+    const parts = turnParts(box);
+    for (const el of parts.grounds) {
+      play(el, { scale: `${narrowShare} 1` }, { scale: "1 1" });
+    }
+    for (const el of parts.bodies) {
+      // Past its top and foot, so the rings of its rows stand whole.
+      play(
+        el,
+        { clipPath: `inset(-100vh ${side}px -100vh ${side}px)` },
+        { clipPath: "inset(-100vh 0 -100vh 0)" }
+      );
+    }
+    if (parts.start) {
+      play(parts.start, { translate: `${side}px 0` }, { translate: "0 0" });
+    }
+    for (const el of parts.end) {
+      play(el, { translate: `${-side}px 0` }, { translate: "0 0" });
+    }
+    if (!to) {
+      narrowing = true;
+      // Held wide until the turn back has landed, then narrowed in one step
+      // that lands every part where the turn left it.
+      const now = turning;
+      Promise.all(now.map((one) => one.finished)).then(
+        () => {
+          if (turning === now) {
+            dockEl?.toggleAttribute("data-reads-wide", false);
+            wide = false;
+            narrowing = false;
+            for (const one of now) {
+              one.cancel();
+            }
+            turning = [];
+          }
+        },
+        () => undefined
+      );
+    }
+  }
   rideTray({
     lead: () => Math.max(0, dockFoot.track - stack.base),
     node: () => lift,
@@ -1187,7 +1325,7 @@
   data-drawing={canvas.up || undefined}
   data-minimized={grown.minimized || undefined}
   data-flush={flush || undefined}
-  data-reads-wide={stack.reads || undefined}
+  data-reads-wide={wide || undefined}
   class="group/dock dock-reads-wide pointer-events-none z-(--layer-dock) grid dock-tracks grid-cols-1 justify-items-center not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-dock-foot data-flush:relative"
   data-composer-dock
   data-keeps-draft
@@ -1467,6 +1605,7 @@
         <ComposerStack
           body={stackBody}
           {held}
+          {narrowing}
           mark={stackMark}
           {stack}
           swipe={stackSwipe}
@@ -1496,7 +1635,7 @@
       <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: the press handlers read a touch held on the pill for the recall wheel; everything it leads to is also a key (↑, the field's aria-keyshortcuts) -->
       <form
         data-slot="cin"
-        data-grown={stack.grown || undefined}
+        data-grown={stack.grown || narrowing || undefined}
         data-hint-back={!!recalling.hintBack || undefined}
         data-lead={!!lead ||
           !!also ||

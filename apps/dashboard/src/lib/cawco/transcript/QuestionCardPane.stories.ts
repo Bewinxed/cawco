@@ -36,3 +36,67 @@ export const Pane700 = { args: { pane: 700 } };
 
 /** Two lines to read beside one question, in a pane 1000px wide: it grows as any card with something to read does. */
 export const ShortContext = { args: { questions: REFUND_WINDOW } };
+
+/** The card's minimize, at the end of its title row. */
+const MINIMIZE = '[aria-label="Minimize question"]';
+/** Its bar on the pill, which brings the card back. */
+const RESTORE = '[data-slot="asked-chip"]';
+/** The longest a play waits for what it presses to be drawn. */
+const DRAWN_MS = 2000;
+/** A wait between looks for what is not drawn yet. */
+const LOOK_MS = 100;
+/** How long the turn is watched after the press. */
+const TURN_MS = 600;
+
+interface Play {
+  userEvent: {
+    wait: (ms: number) => Promise<void>;
+  };
+}
+
+/** Presses `selector` once it is drawn, then watches the turn. */
+const pressing =
+  (selector: string) =>
+  async ({ userEvent }: Play): Promise<void> => {
+    for (let waited = 0; ; waited += LOOK_MS) {
+      const target = document.querySelector<HTMLElement>(selector);
+      if (target) {
+        target.click();
+        break;
+      }
+      if (waited >= DRAWN_MS) {
+        throw new Error(`${selector} was never drawn`);
+      }
+      await userEvent.wait(LOOK_MS);
+    }
+    await userEvent.wait(TURN_MS);
+  };
+
+/** Minimized in a pane 1000px wide: the card folds to its bar and the composer glides back to 720px with it. */
+export const Minimized = { from: "Pane1000", play: pressing(MINIMIZE) };
+
+/** Minimized and brought back from its bar in a pane 1000px wide: the card rises again and the composer glides out to 948px with it. */
+export const Restored = {
+  from: "Pane1000",
+  play: async (play: Play) => {
+    await pressing(MINIMIZE)(play);
+    await pressing(RESTORE)(play);
+  },
+};
+
+/** Minimized in a pane 1200px wide: the composer glides from 1148px back to 720px. */
+export const MinimizedWide = {
+  args: { pane: 1200 },
+  from: "Pane1200",
+  play: pressing(MINIMIZE),
+};
+
+/** Minimized and brought back in a pane 1200px wide: the composer glides out to 1148px again. */
+export const RestoredWide = {
+  args: { pane: 1200 },
+  from: "Pane1200",
+  play: async (play: Play) => {
+    await pressing(MINIMIZE)(play);
+    await pressing(RESTORE)(play);
+  },
+};

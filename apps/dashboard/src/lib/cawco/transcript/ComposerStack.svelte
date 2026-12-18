@@ -22,6 +22,7 @@
   let {
     stack,
     held,
+    narrowing = false,
     mark: markOf,
     body: bodyOf,
     swipe,
@@ -29,6 +30,8 @@
     stack: ComposerStack;
     /** A swipe is carrying the conversations: the pill stands whole. */
     held: boolean;
+    /** The composer narrows back from a card's width (Composer `turn`): its ground draws the pill until it has. */
+    narrowing?: boolean;
     /** A surface's mark on its small form. */
     mark: Snippet<[surface: StackSurface]>;
     /** A surface's whole form, told whether its parts are up and the room it has. */
@@ -56,7 +59,7 @@
      or going adds and takes no node over the pill. -->
 <div
   data-slot="stack-ground"
-  data-up={stack.up || undefined}
+  data-up={stack.up || narrowing || undefined}
   aria-hidden="true"
   class="pointer-events-none invisible absolute inset-0 data-up:visible"
 >
