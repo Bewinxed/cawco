@@ -3691,11 +3691,7 @@ export function startTune(deps: TuneDeps) {
     // With what each source makes of a step that isn't the step itself, in the same box.
     const values =
       (await between(live, frames.settled)) &&
-      (await sliced(
-        measured(one, [...stepMeasures(one.scales), ...givenMeasures(one)]),
-        live,
-        frames.settled
-      ));
+      (await sliced(offeredMeasures(one), live, frames.settled));
     if (!values) {
       return null;
     }
@@ -3736,6 +3732,15 @@ export function startTune(deps: TuneDeps) {
     one.reachedAt = foundAt;
     await (box.half ?? box.told);
     return sliced(selectionSteps(one), live);
+  };
+
+  /** The steps resolved where the element resolves them, with what each source makes of a step that isn't the step itself, in one box: the measures made as a step of their own, the slice's clock running over them too. */
+  const offeredMeasures = function* (
+    one: Chosen
+  ): Steps<Map<string, string>> {
+    const measures = [...stepMeasures(one.scales), ...givenMeasures(one)];
+    yield;
+    return yield* measured(one, measures);
   };
 
   /** The measures of what each source the host offers gives its part's side (tune-given.ts), each once. */

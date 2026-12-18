@@ -825,16 +825,23 @@ export function pointedLonghands(
   });
 }
 
-/** Whether a rule of a pick state declaring any of `names` stands on any of `els` now. */
+/** Whether a rule of a pick state declaring any of `names` stands on any of `els` now; `standing` keeps each rule's answer for these `els`, for a caller that asks of them again by other names. */
 export const pointerSets = (
   pointed: ReadonlyMap<string, Entry[]>,
   names: readonly string[],
-  els: readonly Element[]
+  els: readonly Element[],
+  standing?: Map<Entry, boolean>
 ): boolean =>
   names.some((name) =>
-    (pointed.get(name) ?? []).some((entry) =>
-      els.some((at) => stands(at, entry))
-    )
+    (pointed.get(name) ?? []).some((entry) => {
+      const had = standing?.get(entry);
+      if (had !== undefined) {
+        return had;
+      }
+      const now = els.some((at) => stands(at, entry));
+      standing?.set(entry, now);
+      return now;
+    })
   );
 
 /** The slot's important rule tried on each element `said` tried its normal rule on (a step whose class is `!important`), in a task of its own; into `said`. */
