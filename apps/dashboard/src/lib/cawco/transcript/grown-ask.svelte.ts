@@ -145,31 +145,30 @@ export interface GrownAskParts {
 }
 
 /**
- * How far the dock's foot is still to fall, px (less than 0), as its inset
- * eases back from a keyboard's (design.css `[data-safe-bottom]`, on the
- * keyboard's curve; a rise is taken at once): the end of its running
- * transition less where it stands. The ask's room is taken where the pill
- * comes to rest, so the card that fits it then fits it all the way.
+ * The dock's foot on its way with a keyboard's fall (design.css
+ * `[data-safe-bottom]`, its inset easing back on the keyboard's curve; a
+ * rise is taken at once and runs none): the transition, while it runs.
  */
-function footStill(dock: HTMLElement): number {
-  const easing = dock
+function footFalling(dock: HTMLElement): CSSTransition | undefined {
+  return dock
     .getAnimations()
     .find(
       (one): one is CSSTransition =>
         one instanceof CSSTransition &&
         one.transitionProperty === "--safe-bottom"
     );
-  const effect = easing?.effect;
+}
+
+/** How far the dock's foot still has to fall on `falling`, in the layout's px: the transition's end less where it stands. */
+function fallLeft(dock: HTMLElement, falling: CSSTransition): number {
+  const { effect } = falling;
   const end =
     effect instanceof KeyframeEffect
       ? effect.getKeyframes().at(-1)?.["--safe-bottom"]
       : undefined;
-  if (end === undefined) {
-    return 0;
-  }
   const now = getComputedStyle(dock).getPropertyValue("--safe-bottom");
-  const still = Number.parseFloat(String(end)) - Number.parseFloat(now);
-  return Number.isFinite(still) ? still : 0;
+  const left = Number.parseFloat(String(end)) - Number.parseFloat(now);
+  return Number.isFinite(left) ? Math.min(0, left) : 0;
 }
 
 export class GrownAsk {
@@ -192,6 +191,15 @@ export class GrownAsk {
     column: number;
     ext: number;
     max: number;
+    /**
+     * A keyboard was up as the room was taken: the card takes the whole room
+     * over the pill (`--pane-share`, Composer), the person answering. At its
+     * share of the column it stood about 200px tall over an iPhone's
+     * keyboard, its question and options scrolled out under its head. Taken
+     * with the room, so it changes as the pill comes to stand on the keys or
+     * once it is down, and not on the focus, frames before the keys come.
+     */
+    whole: boolean;
   } | null>(null);
   askPanel = $state<HTMLElement>();
   readonly #parts: GrownAskParts;
@@ -314,7 +322,8 @@ export class GrownAsk {
       });
       sizes.observe(node);
       const remeasure = () => {
-        if (this.askBox) {
+        const dockEl = this.#parts.dock();
+        if (this.askBox && !(dockEl && footFalling(dockEl))) {
           Object.assign(this.askBox, this.#askRoom(this.askBox.base));
         }
       };
@@ -341,10 +350,14 @@ export class GrownAsk {
     // What stands over the ask comes, goes or changes height, or a keyboard
     // comes, goes or is typed in by another field (the pill rides it,
     // platform/keyboard.svelte.ts): the ask's room is what they leave.
+    let overlap = untrack(() => softKeyboard.overlap);
     $effect(() => {
       parts.over();
-      track(softKeyboard.overlap, softKeyboard.focused);
-      untrack(() => this.#takeRoom());
+      track(softKeyboard.focused);
+      const now = softKeyboard.overlap;
+      const rose = now !== overlap && untrack(() => softKeyboard.rising);
+      overlap = now;
+      untrack(() => this.#takeRoom(rose));
     });
 
     $effect(() => () => {
@@ -462,49 +475,142 @@ export class GrownAsk {
    * can stand in, under the pane's top and what stands over the ask, which
    * takes half of it at most: from the pill's foot (the shell's, the pill standing last in it),
    * so it holds while the pill is drawn at another height than it is laid
-   * out at.
+   * out at. Where the pill stands now, or `left` px (less than 0) from where
+   * it is to fall.
    */
-  #askRoom(base: number): { column: number; max: number } {
+  #askRoom(
+    base: number,
+    left = 0
+  ): { column: number; max: number; whole: boolean } {
     const dockEl = this.#parts.dock();
     const shell = this.#parts.shell();
+    const whole = softKeyboard.up;
     if (!(dockEl && shell)) {
-      return { column: 0, max: 0 };
+      return { column: 0, max: 0, whole };
     }
     const gap = Number.parseFloat(
       getComputedStyle(shell).getPropertyValue("--spacing-sections")
     );
     const { top } = dockEl.getBoundingClientRect();
-    // In the layout's px: the panel may still be rising out of its scale;
-    // where the pill comes to rest, which a keyboard is still moving.
+    // In the layout's px: the panel may still be rising out of its scale.
     const foot =
-      (shell.getBoundingClientRect().bottom - top) / layoutScale(shell) -
-      footStill(dockEl);
+      (shell.getBoundingClientRect().bottom - top) / layoutScale(shell) - left;
     const column = Math.max(0, foot - base);
     const room = Math.max(0, column - gap);
-    return { column, max: room - Math.min(this.#parts.over(), room / 2) };
+    return {
+      column,
+      max: room - Math.min(this.#parts.over(), room / 2),
+      whole,
+    };
   }
 
   /**
-   * What stands over the ask left it another room (the recap put away): the
-   * card is laid out in it and the shape sets out for its height before the
-   * frame is drawn, on the clock what stood over it goes on. Heard from the
-   * card's own resize instead, a frame later, the card stood a frame past
-   * its shape's top, and the rows under it moved twice.
+   * What stands over the ask left it another room (the recap put away, a
+   * keyboard come or gone): the card is laid out in it and the shape sets
+   * out for its height before the frame is drawn, on the clock what stood
+   * over it goes on. Heard from the card's own resize instead, a frame
+   * later, the card stood a frame past its shape's top, and the rows under
+   * it moved twice.
+   *
+   * A keyboard's rise lifts the pill in one step, and the card takes its new
+   * room in that step too: glided from the height it had, its top stood
+   * 242px over its rest, over the top bar, until the glide caught up. A
+   * keyboard's fall eases the pill down, and the card rides it (`#rideFall`).
    */
-  async #takeRoom(): Promise<void> {
+  async #takeRoom(rose: boolean): Promise<void> {
     const box = this.askBox;
-    if (!box) {
+    const dockEl = this.#parts.dock();
+    if (!(box && dockEl)) {
       return;
     }
-    Object.assign(box, this.#askRoom(box.base));
     const turn = this.#askTurn;
+    const ride = Symbol("room");
+    this.#ride = ride;
+    const falling = footFalling(dockEl);
     // Out of the effect that heard it, where nothing may be flushed, and in
     // its frame still: `tick` waits for the next one.
     await Promise.resolve();
+    if (ride !== this.#ride) {
+      return;
+    }
+    if (falling && turn === this.#askTurn && this.askRaised) {
+      this.#rideFall(dockEl, falling, ride);
+      return;
+    }
+    Object.assign(box, this.#askRoom(box.base));
     flushSync();
     if (turn === this.#askTurn && this.askRaised) {
-      this.#glideAsk(dur("--duration-slow"));
+      this.#glideAsk(rose ? 0 : dur("--duration-slow"));
     }
+  }
+
+  /** The newest take of the room: an older one still riding a fall lets go. */
+  #ride: symbol | null = null;
+
+  /**
+   * The pill falls with the keyboard on the keyboard's curve (the dock's
+   * `--safe-bottom` transition), and the card goes from the height it stood
+   * at over the keys to the one it comes to rest at in step with it, frame
+   * by frame on the frames the pill is drawn in: its height the pill's share
+   * of the way between the two, so its top goes straight from where it stood
+   * to where it rests and never past the room the pill leaves it. Laid out
+   * at its resting height as the fall began, it stood with the pill still
+   * over the keys' place, its title at -18px, 62px over the top bar's foot,
+   * for 120ms; ridden down at its height over the keys and grown once the
+   * pill was down, it went 111px past its rest and came back up in one
+   * frame (27.2 Simulator, 2026-12-18). The share of the column goes with
+   * the room it comes to, at the end.
+   */
+  #rideFall(dockEl: HTMLElement, falling: CSSTransition, ride: symbol): void {
+    const box = this.askBox;
+    const panel = this.askPanel;
+    const shape = this.#askShape;
+    const pill = this.#parts.pill();
+    if (!(box && panel && shape && pill) || shape.sunk) {
+      return;
+    }
+    // The pill's own top, which goes down by what the fall has left
+    // whichever way the dock is laid out (a floating dock's top stays at
+    // the shell's top and only its foot moves).
+    const scale = layoutScale(dockEl);
+    const left = fallLeft(dockEl, falling);
+    const from = pill.getBoundingClientRect().top;
+    const to = from - left * scale;
+    const was = box.ext;
+    const rest = this.#askRoom(box.base, left);
+    // Its height at rest, laid out once in the room it comes to; then back
+    // to the height it stands at, before anything is drawn.
+    Object.assign(box, rest);
+    flushSync();
+    const lands = panel.offsetHeight;
+    Object.assign(box, { max: was, whole: true });
+    flushSync();
+    const stand = (ext: number) => {
+      box.ext = ext;
+      shape.glideExt(
+        { easing: ease("--ease-keyboard"), from: shape.ext, ms: 0, to: ext },
+        panel
+      );
+    };
+    const step = () => {
+      if (ride !== this.#ride || !this.askRaised || shape.sunk) {
+        return;
+      }
+      const over = falling.playState !== "running" || Math.abs(to - from) < 0.5;
+      if (over) {
+        Object.assign(box, rest);
+        flushSync();
+        stand(panel.offsetHeight);
+        return;
+      }
+      const at = pill.getBoundingClientRect().top;
+      const k = Math.min(1, Math.max(0, (at - from) / (to - from)));
+      box.max = was + (lands - was) * k;
+      flushSync();
+      stand(panel.offsetHeight);
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 
   /** The shape goes to the height the card was just laid out at, its words with its top edge (GrownShape `glideExt`). */
