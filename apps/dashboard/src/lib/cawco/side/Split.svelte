@@ -762,7 +762,9 @@
     />
     <!-- Before it is measured, the surface's floor is its own width
          (`floored`; the floor `minSize` holds as a share once the split's
-         width is known). -->
+         width is known). The surface is a layout root (`rooted`, its
+         `contain`): every change inside it laid the whole page out, the
+         conversation and the sidebar with it. -->
     <Resizable.Pane
       data-opening={(sliding && open) || undefined}
       data-side-pane
@@ -774,6 +776,7 @@
       floored={!measured && layoutSize > 0}
       look="split"
       maxSize={100}
+      rooted
       minSize={Math.min(SIDE_MAX, sideMin ?? (layoutSize || MAIN_MIN))}
       onResize={(size) => {
         laidShare = size;
@@ -833,7 +836,7 @@
           data-split-shown={open || undefined}
           hidden={squeezed}
           data-split-flush={flush || undefined}
-          class="w-full min-w-xs p-inset data-split-flush:p-0 opacity-0 transform-(--surface-off) transition-[opacity] duration-(--duration-slow) ease-out group-data-split-expanded/split:p-0 motion-safe:transition-[opacity,transform] motion-safe:duration-(--duration-slow) data-split-shown:opacity-100 data-split-shown:transform-(--surface-on) data-split-shown:ease-out motion-safe:in-data-split-sliding:data-split-shown:transition-split-surface"
+          class="h-full w-full min-w-xs contain-strict p-inset data-split-flush:p-0 opacity-0 transform-(--surface-off) transition-[opacity] duration-(--duration-slow) ease-out group-data-split-expanded/split:p-0 motion-safe:transition-[opacity,transform] motion-safe:duration-(--duration-slow) data-split-shown:opacity-100 data-split-shown:transform-(--surface-on) data-split-shown:ease-out motion-safe:in-data-split-sliding:data-split-shown:transition-split-surface"
           style:--surface-off="translateX(calc(var(--spacing) * 6))"
           style:--surface-on="translateX(0)"
           in:surfaceIn

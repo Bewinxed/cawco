@@ -9,11 +9,17 @@
    * (TaskPane, tasks/beside.svelte.ts). A tab is built the first time it is
    * shown and kept, so a page in the preview stays loaded behind another
    * tab, and a tab shown again stands where it was scrolled to; the tab
-   * shown comes in on a cross-fade. SideSplit stands it beside
+   * shown comes in on a cross-fade. One not shown is put away as a pane is
+   * (`content-visibility: hidden`, motion/rest `holdSkipped`): its style and
+   * layout are kept, so showing it again restyles only what changed. Put
+   * away with `hidden` instead, every tab shown again was styled and laid
+   * out whole in the press that chose it (Library's 850 elements, 40–60ms
+   * of style at each switch back). SideSplit stands it beside
    * the conversation, or in the sheet on a phone.
    */
   import type { Snippet } from "svelte";
   import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
+  import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { scrollPlaces } from "#lib/platform/scroll-places.js";
   import RegionBoundary from "../RegionBoundary.svelte";
   import FailedSurface from "../side/FailedSurface.svelte";
@@ -121,12 +127,15 @@
 >
   {#each ["preview", "changes", "files", "task"] as const as tab (tab)}
     {#if isBuilt(tab)}
+      {@const away = tab !== shown}
       <div
-        class="flex min-h-0 min-w-0 flex-auto flex-col"
+        class="absolute inset-0 flex min-h-0 min-w-0 flex-col data-away:clipped-away data-away:content-visibility-hidden"
+        data-away={away || undefined}
+        data-offscreen={away || undefined}
         data-tab={tab}
-        hidden={tab !== shown}
         {@attach fadeIn(tab)}
         {@attach scrollPlaces}
+        {@attach holdSkipped(away)}
       >
         <RegionBoundary part={tab}>
           {@render tabBody(tab)}

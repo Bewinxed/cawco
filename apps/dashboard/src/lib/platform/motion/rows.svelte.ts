@@ -1453,6 +1453,7 @@ class Reflow {
 
   /** Every place is new and none of it is a change to animate (the container resized). */
   reread() {
+    this.#drawn = null;
     if (this.#placed === null) {
       this.firstRead();
     } else if (!this.#skipped) {
@@ -2111,9 +2112,14 @@ const reflowSizes = (): FrameObserver => {
         const { width } = entry.contentRect;
         if (state && widths.get(entry.target) !== width) {
           widths.set(entry.target, width);
-          if (!due.has(state)) {
-            state.reread();
-          }
+          // A change heard in the same frame is no change to animate
+          // either: its places were read at the old width, so every box
+          // would travel from it. The side pane's Library, its count of
+          // what stands past the foot changing as the pane slid to its
+          // width, had its regions' width run from the pane's last width
+          // every frame, the cards flipping columns with it at rest.
+          due.delete(state);
+          state.reread();
         }
       }
       const order = [...due]

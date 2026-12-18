@@ -7,7 +7,11 @@
  * columns (theme.css `ask-columns`, `--spacing-ask-room-wide`) what is read
  * stands beside the answer, and each says its whole height.
  */
-import { frameObserver } from "#lib/platform/frame-observer.js";
+import {
+  deliveringNow,
+  deliverWithRoot,
+  frameObserver,
+} from "#lib/platform/frame-observer.js";
 import { track } from "#lib/platform/track.js";
 
 /** The lines of what is read that always show. */
@@ -102,17 +106,42 @@ export function askNeeds(parts: () => AskParts | null, on: () => unknown) {
       return;
     }
     track(on());
-    const measure = () => {
-      needs = needsOf(standing);
+    // Read inside the size observer's delivery, on the layout the frame
+    // has just done: the first report in the frame the card mounts or
+    // changes in, written there, and a resize written in the next frame.
+    // Read in the effect and in the next frame's callbacks instead, each
+    // reading laid the page out under the writes around it (the owner's
+    // trace of the side pane beside a conversation, nightly 9611: 20ms and
+    // 14ms forced layouts).
+    const inFrame = !deliveringNow();
+    let measured: ReturnType<typeof needsOf> | null = null;
+    const take = () => {
+      if (measured) {
+        needs = measured;
+        measured = null;
+      }
     };
-    // Read now, and a change in the next frame (frameObserver): its width, and so its lines, a drawing that lands in it.
-    measure();
-    const sizes = frameObserver(measure);
+    const sizes = frameObserver(take, {
+      read: () => {
+        measured = needsOf(standing);
+      },
+      first: () => {
+        if (!inFrame) {
+          sizes.request();
+          return;
+        }
+        return take;
+      },
+    });
     sizes.observe(standing.card);
     for (const part of [standing.through, standing.answer, standing.read]) {
       if (part) {
         sizes.observe(part);
       }
+    }
+    // What its first write resizes is delivered again in the same frame.
+    if (inFrame) {
+      deliverWithRoot();
     }
     return () => sizes.disconnect();
   });

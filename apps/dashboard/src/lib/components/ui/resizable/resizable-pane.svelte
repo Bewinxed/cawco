@@ -42,6 +42,14 @@
       floored: { true: "min-w-xs" },
       /** A box of no layout of its own while the grid stands as the deck (PaneGrid `deck`): its group's card stands on the deck itself, over paneforge's inline flex. */
       deck: { true: "contents!" },
+      /**
+       * It holds one box that is a layout root of its own (`contain:
+       * strict`, as tall as the pane: Split's surface), so a change inside
+       * lays out that box alone. A block, not a flex box: Blink takes no
+       * flex or grid item for a layout root (Chromium 159, measured: the
+       * page was laid out whole for each change inside one).
+       */
+      rooted: { true: "block" },
     },
   });
 
@@ -61,6 +69,7 @@
     floored,
     turns,
     deck,
+    rooted,
     ...restProps
   }: PaneProps & ResizablePaneLooks = $props();
 
@@ -78,7 +87,15 @@
 
 <Pane
   class={cn(
-    resizablePaneVariants({ look, narrowAway, drawer, floored, turns, deck }),
+    resizablePaneVariants({
+      look,
+      narrowAway,
+      drawer,
+      floored,
+      turns,
+      deck,
+      rooted,
+    }),
     className
   )}
   data-slot="resizable-pane"
