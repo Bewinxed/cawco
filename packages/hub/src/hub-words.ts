@@ -72,6 +72,14 @@ export const TASKS_CUT_ORIGIN = "tasks-cut";
 export const MOVE_ENDED_ORIGIN = "move-ended";
 /** The hub's word that a delegate handed its artifact up, not opened (artifact-events.ts `handArtifactUp`). */
 export const ARTIFACT_HANDED_ORIGIN = "artifact-handed";
+/**
+ * A sheet's compile errors alone, from its stage (artifacts/marks.ts
+ * `deliverMarks`, core `artifactErrorsNotice`): the stage's word, never the
+ * person's act, so it neither wakes a session the person stopped nor makes
+ * its turn one on the person's word (artifact-events.ts `personsTurn`).
+ * Errors riding the person's own marks or saves go under theirs.
+ */
+export const ARTIFACT_ERRORS_ORIGIN = "artifact-errors";
 /** Fleet watch's word to a stuck session's steward, and its overseer's steer (fleet-watch.ts). */
 export const FLEET_WATCH_ORIGIN = "fleet-watch";
 /** Fleet watch's word to a stuck session about its own loop (fleet-watch.ts rung 1). */
@@ -153,6 +161,10 @@ const HUB_WORDS: Readonly<Record<string, HubWord>> = {
   [UNDELIVERED_ORIGIN]: NOTE,
   // A delegate handed it an artifact, not opened.
   [ARTIFACT_HANDED_ORIGIN]: KNOW,
+  // Its sheet does not compile on its stage: the end of work it made. It
+  // runs while the session is warm or waits on its own work (a live work
+  // item fixing its sheet), else waits as a note for its next turn.
+  [ARTIFACT_ERRORS_ORIGIN]: OWN_WORK,
   // Background work its old process ran ended with a move or a restart: it
   // runs when the session was waiting on that work, and rides in the turn a
   // carry-on or a cut turn's hand-back starts.

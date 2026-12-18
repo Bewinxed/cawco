@@ -755,8 +755,9 @@ export const artifactCommentsNotice = (
 /**
  * A sheet's compile errors from its stage (live components, core
  * `stage.ts`), delivered by themselves once quiet on the person's marks'
- * channel; riding a Send with the person's marks, they are sections of the
- * comments notice.
+ * channel, under the stage's own origin (hub hub-words.ts
+ * `ARTIFACT_ERRORS_ORIGIN`): never the person's act. Riding a Send with the
+ * person's marks, they are sections of the comments notice, under theirs.
  */
 export const artifactErrorsNotice = (
   { id, kind, name, title }: ArtifactComments,
@@ -878,7 +879,8 @@ export interface ArtifactNotice extends ArtifactComments {
 /**
  * THE ARTIFACT NOTICES: every message CawCo sends a session under the system
  * origin {@link import("./harness/kinds").ARTIFACT_ORIGIN} (and a hand-up,
- * {@link ArtifactHanded}, under its own), each with how it is read
+ * {@link ArtifactHanded}, and a sheet's compile errors alone, each under
+ * the hub's own origin for it), each with how it is read
  * back and the words its row leads with. A transcript draws each as the one
  * quiet line ({@link import("./harness").ARTIFACT_RESPONSES}), never as the
  * person's words; a notice on that origin none of these reads is a broken law

@@ -804,8 +804,15 @@ export interface Removed {
 export interface MarksDelivery {
   /** The texts folded in and the files the session's machine keeps (core attachments.ts), as a send carries them. */
   attachments: SendAttachment[];
+  /**
+   * Whose word it is: `person` when it carries what the person did (their
+   * pins, replies, resolves, saves, asks again), sent as their act (core
+   * `ARTIFACT_ORIGIN`); `stage` for a sheet's compile errors alone, the
+   * stage's word (hub-words.ts `ARTIFACT_ERRORS_ORIGIN`), never the person's.
+   */
+  by: "person" | "stage";
   images: TurnImage[];
-  /** The comments notice (core `artifactCommentsNotice`), its sections the marks themselves. */
+  /** The notice: the person's comments (core `artifactCommentsNotice`), their saves, or the stage's errors alone. */
   text: string;
 }
 
