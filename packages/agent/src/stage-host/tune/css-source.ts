@@ -262,6 +262,25 @@ function indexSheet(
   return byKey;
 }
 
+/** Every declaration of `property` in a stylesheet (`file`, its text `text`): its rule's selectors, outermost first, and its group rules, each as compared, with its value as written. */
+export function declarationsOf(
+  parse: CssParse,
+  file: string,
+  text: string,
+  property: string
+): { chain: string[]; conditions: string[]; value: string }[] {
+  const name = `\0${property}`;
+  return [...indexSheet(parse, file, text, 0)].flatMap(([key, list]) =>
+    key.endsWith(name)
+      ? list.map(({ chain, conditions, node }) => ({
+          chain,
+          conditions,
+          value: node.value ?? "",
+        }))
+      : []
+  );
+}
+
 /** Pre-parses and indexes a stylesheet and its relative imports ahead of the first trace. */
 export function warmCssSheet(parse: CssParse, entry: string): void {
   for (const one of sheetOrder(entry)) {
