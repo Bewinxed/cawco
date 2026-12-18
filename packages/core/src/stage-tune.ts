@@ -239,6 +239,27 @@ export type TuneStamp = InferOutput<typeof STAMP>;
 export const stampKey = (stamp: TuneStamp): string =>
   `${stamp.file}:${stamp.line}:${stamp.column}`;
 
+const PACKAGES = "node_modules/";
+
+/**
+ * The package a file stands in: the folder after its last `node_modules/`
+ * (`@base-ui/react` of `…/node_modules/@base-ui/react/internals/x.mjs`,
+ * `torph` of a store's `…/node_modules/.bun/torph@0.2.0/node_modules/torph/…`);
+ * null for a file of the project. A package's file is no element's place:
+ * every element it draws stands there.
+ */
+export function packageOf(file: string): string | null {
+  const at = file.lastIndexOf(PACKAGES);
+  if (at < 0) {
+    return null;
+  }
+  const [first = "", second = ""] = file.slice(at + PACKAGES.length).split("/");
+  if (first.startsWith("@") && second) {
+    return `${first}/${second}`;
+  }
+  return first || null;
+}
+
 /* --- What the page asks the host: the evidence the cascade gave ------- */
 
 /**
@@ -343,7 +364,7 @@ const WINNER = object({
   runnerUp: optional(nullable(RUNNER_UP)),
   /** The runner-up with the winning rule's class gone from the element, every rule it brings with it, where that is another: what deleting the class itself gives. */
   classGone: optional(nullable(RUNNER_UP)),
-  /** A border width's: the line style that hides it (`none`, `hidden`); null where its line is drawn, absent for any other property. */
+  /** A border or outline width's: the line style that hides it on every side of the part (`none`, `hidden`); null where its line is drawn, absent for any other property. */
   hidden: optional(nullable(string())),
 });
 export type TuneWinner = InferOutput<typeof WINNER>;
@@ -481,9 +502,12 @@ const ADDED = optional(
  *   call site `call` (a class passed at a kit component's use);
  * - `stamps`: every element drawn at one of `stamps` (its own line or a
  *   call site up its stack) that carries `token` (a variants function's
- *   uses), but an element drawn at an `except` stamp that carries any class
- *   of its `any` (none: every element there), where a later class in the
- *   use's own list sets the token again and wins;
+ *   uses), and every class of `signature` with it (a literal in a branch
+ *   or a variant: the elements drawn while its condition holds, where
+ *   another branch writes the token too), but an element drawn at an
+ *   `except` stamp that carries any class of its `any` (none: every element
+ *   there), where a later class in the use's own list sets the token again
+ *   and wins;
  * - `rule`: every element the winning rule's declaration wins on, or the
  *   same declaration of a rule that has its body too (`taken`).
  */
@@ -506,6 +530,7 @@ const REACH_RULE = union([
     kind: literal("stamps"),
     stamps: array(STAMP),
     token: string(),
+    signature: array(string()),
     added: ADDED,
     except: array(object({ stamp: STAMP, any: array(string()) })),
   }),
@@ -545,10 +570,20 @@ const PREVIEW_RULE = object({
 });
 export type TunePreviewRule = InferOutput<typeof PREVIEW_RULE>;
 
-/** What a width only drawn declares beside itself (`TunePreviewRule.typed` of an `agent` offer's source): the line that shows it, which the agent's edit gives it too. */
-export const drawnBeside = (property: TuneProperty): [string, string][] => {
+/** What a width only drawn declares beside itself (`TunePreviewRule.typed` of an `agent` offer's source): where the line style of its sides hides a width (`hidden`, {@link TuneWinner.hidden}), the solid line that shows it on those sides alone, which the agent's edit gives them too; nothing where each side draws its line as written, a dashed one dashed. */
+export const drawnBeside = (
+  property: TuneProperty,
+  sides: readonly TuneSide[],
+  hidden: string | null | undefined
+): [string, string][] => {
+  if (!hidden) {
+    return [];
+  }
   if (property === "border-width") {
-    return [["border-style", "solid"]];
+    return sides.map((side): [string, string] => [
+      `border-${side}-style`,
+      "solid",
+    ]);
   }
   return property === "outline-width" ? [["outline-style", "solid"]] : [];
 };
@@ -586,6 +621,16 @@ const BEATEN = object({
 export type TuneBeaten = InferOutput<typeof BEATEN>;
 
 /** One place a change can write, as the host traced it. */
+/**
+ * A source write the page shows only once a generator runs: the generated
+ * file the page reads the value from copies it from the source (the design
+ * manifest's token source), and no dev server runs the generator. `by` is
+ * the generator as the file's head names it (`` `bun run tokens` ``), null
+ * where it names none; `built` the generated file, from the toolchain root.
+ */
+const REBUILD = object({ by: nullable(string()), built: string() });
+export type TuneRebuild = InferOutput<typeof REBUILD>;
+
 const SOURCE = object({
   /** Where it is written, `file:line`, from the toolchain root. */
   at: string(),
@@ -603,6 +648,8 @@ const SOURCE = object({
   preview: PREVIEW_RULE,
   /** The host's own plan of the write, passed back on a keep as it came; empty for a source only drawn (an `agent` offer's). */
   plan: string(),
+  /** Where the page reads the value from a file the project generates from this source ({@link TuneRebuild}): the page shows the write once the generator builds that file again. */
+  rebuild: optional(nullable(REBUILD)),
 });
 export type TuneSource = InferOutput<typeof SOURCE>;
 
@@ -757,6 +804,8 @@ export interface TuneReached {
   note: string | null;
   /** The host's plan of the write: what a keep sends back with the step, untouched; empty for an `agent` offer's. */
   plan: string;
+  /** The generated file the page reads the value from, which shows the write once its generator runs ({@link TuneRebuild}); null for none. */
+  rebuild: TuneRebuild | null;
   /** What stands there now: `px-3`, `.card`, `style`. */
   set: string;
   /** The steps it can write, by token: a step the project's Tailwind makes no class for at this source is none of them. */
@@ -1307,6 +1356,7 @@ const REACHED = object({
   steps: array(string()),
   still: array(string()),
   gives: record(string(), string()),
+  rebuild: nullable(REBUILD),
 });
 const REMOVE_REACHED = object({
   step: optional(nullable(string())),
