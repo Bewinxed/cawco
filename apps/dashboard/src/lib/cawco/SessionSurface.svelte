@@ -713,10 +713,9 @@
    * gesture mean "whichever one you happened to start over".
    *
    * Kept off a cursor rather than left harmless. Touch handlers on a mouse
-   * never fire, so the gesture itself costs nothing there, but arming it also
-   * mounts and builds the neighbouring tabs so a swipe reveals a transcript
-   * instead of a blank frame (PaneLeaf). That work is worth paying for where
-   * the swipe exists, and is pure waste where it cannot happen.
+   * never fire, so the gesture itself costs nothing there, but arming it
+   * also parks the group's tabs either side and moves them on a tap's
+   * settle (PaneLeaf), which is motion for a finger that is not there.
    *
    * The same line decides who draws the composer. Where a finger can swipe
    * a group's conversations, the group draws one composer outside them
@@ -747,7 +746,6 @@
     hosted={gridView.hosts(leaf.id) &&
       (place.sides ? "wide" : screenLine.narrow === false)}
     {leaf}
-    near={place.near}
     swipeable={(place.deck || coarse.current) &&
       workspace.focusedLeafId === leaf.id}
   />

@@ -8,8 +8,8 @@
  * pointer comes onto it or presses it, the keyboard focuses it — warms its
  * pane: laid out and not painted (PaneLeaf `.pane-settling`), so that work
  * lands in a frame of its own after the reach and the switch only paints.
- * Swipe groups need none of this: they keep both neighbours drawn (PaneLeaf
- * `shown`).
+ * A swipe needs none of this: it draws the neighbour its finger uncovers
+ * from the claim on (gesture.svelte.ts `drawn`).
  *
  * The pane warms once the frame the reach came in has painted, never in the
  * reach's own task: that task holds the pointer's events, the rows rebuilt
