@@ -2,15 +2,15 @@
   /**
    * The @ menu (the composer's surface brief, Composer, "Slash and @ menu"):
    * drawn as the composer's `/` menu is (Composer's `data-slot="menu"`):
-   * the composer grown out of the pill to hold it (`grow`, its GrownMenu,
-   * as a parked ask grows it), one shape with the pill, standing on its top
-   * edge and matched to its width, cut to the shape as it comes up and as
-   * it folds back into the pill; its rows inset as a menu's (`p-rows`).
+   * straight on the pill in the composer's stack's card (`stand`,
+   * ComposerStack `straight`), at its width, the card rising out of the
+   * pill with it and folding back into it; its rows inset as a menu's
+   * (`p-rows`).
    * Flat rows in one group. Its rows are the finder's rows, whole: a long
    * title clips on the desk only past the menu's width, and wraps on a phone.
    * On a phone a finger swipes it down into the pill (`swipe`), the words
    * typed after the "@" staying as they are.
-   * It is placed by its host: the composer's own box, `position: relative`.
+   * It is placed by the stack's card, which its box is stood in.
    *
    * States: candidates; a skeleton row once a wait outlasts the grace; "No
    * sessions for …" on its one row; "Can't reach the hub" on its one row.
@@ -20,7 +20,7 @@
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
-  import type { GrownMenu } from "../transcript/grown-menu.svelte";
+  import type { StraightStand } from "../transcript/composer-stack.svelte";
   import FindRow from "./FindRow.svelte";
   import FindRowsBones from "./FindRowsBones.svelte";
   import type { FindResult } from "./find-client";
@@ -29,15 +29,15 @@
   import type { Handled, MentionState } from "./mention.svelte";
 
   let {
-    grow,
+    stand,
     mention,
     id,
     phone = false,
     onpick,
     ondismiss,
   }: {
-    /** The composer it grows out of. */
-    grow: GrownMenu;
+    /** How it stands on the composer's stack: a finger swipes it down there. */
+    stand: StraightStand;
     mention: MentionState;
     /** The listbox's id; each row's is `${id}-${key}`. */
     id: string;
@@ -62,27 +62,23 @@
     return () => clearTimeout(t);
   });
 
-  /** Its composer's grow, fold and swipe, its own for the menu's whole life. */
-  const { hold, fold, swipe } = grow;
+  /** Its card's swipe, its own for the menu's whole life. */
+  const { swipe } = stand;
 </script>
 
-<!-- It folds back into the pill on a global outro: MentionField's `{#if}`
-     opens and shuts it with a snippet render between the two, and a local
-     transition plays only when its own block comes or goes. It comes up
-     with the composer's shape as it mounts (`hold`). -->
+<!-- It comes up with the stack's card and folds back into the pill with
+     it: MentionField's block stands it there and takes it away. -->
 <!-- Focus never leaves the field: the menu swallows the mousedown that would
      blur it, so a picked row lands its chip where the words were typed. -->
 <!-- biome-ignore lint/a11y/noStaticElementInteractions: the mousedown handler only keeps the focus in the field; the rows are its controls -->
 <div
   data-slot="menu"
-  class="group/menu absolute inset-x-0 bottom-full z-3 overflow-hidden fold-flat p-0"
+  class="group/menu overflow-hidden fold-flat p-0"
   data-phone={phone || undefined}
   data-side="top"
   data-state="open"
   onmousedown={(event) => event.preventDefault()}
   role="presentation"
-  out:fold|global
-  {@attach hold}
   {@attach morph({ rows: true })}
 >
   <div

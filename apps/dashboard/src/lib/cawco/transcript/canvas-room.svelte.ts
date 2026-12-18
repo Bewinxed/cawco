@@ -69,7 +69,8 @@ import {
 import type { SendExtras } from "../send-store";
 import { closePreview } from "../stores/previews.svelte";
 import type { ComposerDraft, DraftCanvas } from "./composer-draft.svelte";
-import { boxCut, type ClipBox, GrownShape, measureShape } from "./grown";
+import type { ComposerStack, OpenedSurface } from "./composer-stack.svelte";
+import { boxCut, type ClipBox, type GrownShape, measureShape } from "./grown";
 
 /** Keyframes a growth or fold of the shape is sampled at: its own curve, linear between. */
 const STEPS = 24;
@@ -113,6 +114,8 @@ export interface RoomParts {
   shell: () => HTMLElement | undefined;
   /** The canvas's box over the field, while it stands there. */
   slot: () => HTMLElement | undefined;
+  /** The composer's stack, which makes its outline and holds it in front of every pile while it stands. */
+  stack: () => ComposerStack;
 }
 
 /**
@@ -181,6 +184,18 @@ export class CanvasRoom {
   working = $state(false);
 
   readonly #parts: RoomParts;
+  /**
+   * The canvas as it stands on the composer's stack: in front of every
+   * pile, its outline the stack's; an ask arriving, or a menu or find's
+   * places opening, folds it to its chip at once, and Esc folds it.
+   */
+  readonly #surface: OpenedSurface = {
+    escape: () => {
+      this.fold();
+    },
+    kind: "canvas",
+    putAway: () => this.stepAside(),
+  };
   readonly #holder = Symbol("composer");
   #stage: Stage | null = null;
   #shape: GrownShape | null = null;
@@ -191,6 +206,8 @@ export class CanvasRoom {
   #chosenSpread = 0;
   /** The motion running now, which the next one replaces from where it is drawn. */
   #runs: Animation[] = [];
+  /** Counts each stand and each put-away: a stand that waited a tick goes on only if none came meanwhile. */
+  #turn = 0;
   #settle: { run: Animation; frame: number } | null = null;
   #drag: {
     handle: Handle;
@@ -371,17 +388,13 @@ export class CanvasRoom {
     }
   }
 
+  /** Its outline, made by the stack at `sizes` (any it had taken off). */
   #newShape(sizes: Sizes): GrownShape {
-    this.#shape?.remove();
-    const shape = new GrownShape(
-      sizes.shell,
-      { ...sizes.size },
-      this.#ext(sizes),
-      {
+    const shape = this.#parts
+      .stack()
+      .outline(this.#surface, { ...sizes.size }, this.#ext(sizes), {
         taperRows: 1,
-        fade: false,
-      }
-    );
+      });
     shape.wide = { left: sizes.spread, right: sizes.spread };
     this.#shape = shape;
     return shape;
@@ -458,10 +471,18 @@ export class CanvasRoom {
     this.#stop();
     const stage = this.#hold(canvas, session);
     this.up = true;
+    this.#parts.stack().open(this.#surface);
+    this.#turn += 1;
+    const turn = this.#turn;
     await tick();
+    if (turn !== this.#turn) {
+      return;
+    }
     const sizes = this.#measure();
     const slot = this.#parts.slot();
     if (!(sizes && slot && stage.el && this.draft.canvas === canvas)) {
+      // It cannot stand here: it waits as its chip, off the stack.
+      this.stepAside();
       return;
     }
     this.#sizes = sizes;
@@ -474,7 +495,7 @@ export class CanvasRoom {
     stage.pinned = slotBox;
     stage.standAt("composer");
     this.#tellStage();
-    const { halo } = shape.layers;
+    const { halo } = shape;
     const ms = dur("--duration-slow");
     const rest = shape.cutAt(1, sizes.stage);
     let runs: Animation[];
@@ -575,7 +596,7 @@ export class CanvasRoom {
       const chip = this.#parts.chip();
       to = chip ? atRest(() => boxOf(chip)) : null;
     }
-    const { halo } = shape.layers;
+    const { halo } = shape;
     const ms = dur("--duration-slow");
     let runs: Animation[];
     if (motionOk.current && (to || !intoChip)) {
@@ -658,10 +679,11 @@ export class CanvasRoom {
     }
   }
 
-  /** The shape and its slot go; the stage stays held for the chip. */
+  /** The shape and its slot go, the canvas off the stack; the stage stays held for the chip. */
   #putAway(): void {
     this.#stop();
-    this.#shape?.remove();
+    this.#turn += 1;
+    this.#parts.stack().close(this.#surface);
     this.#shape = null;
     this.#sizes = null;
     this.up = false;
@@ -765,7 +787,7 @@ export class CanvasRoom {
         requestAnimationFrame(() => requestAnimationFrame(done))
       );
       const to = atRest(() => boxOf(slot));
-      const { halo } = shape.layers;
+      const { halo } = shape;
       const room = motionOk.current
         ? shape.openAlong(1, 0, dur("--duration-fast"), CURVE.out)
         : [
@@ -854,14 +876,22 @@ export class CanvasRoom {
       return;
     }
     this.up = true;
+    this.#parts.stack().open(this.#surface);
+    this.#turn += 1;
+    const turn = this.#turn;
     await tick();
     await new Promise((done) =>
       requestAnimationFrame(() => requestAnimationFrame(done))
     );
+    if (turn !== this.#turn) {
+      stage.pinned = null;
+      return;
+    }
     const sizes = this.#measure();
     const slot = this.#parts.slot();
     if (!(sizes && slot && stage.el && this.draft.canvas === canvas)) {
       stage.pinned = null;
+      this.stepAside();
       return;
     }
     this.#sizes = sizes;
@@ -871,7 +901,7 @@ export class CanvasRoom {
     shape.open = 1;
     shape.paint();
     const to = atRest(() => boxOf(slot));
-    const { halo } = shape.layers;
+    const { halo } = shape;
     const room = motionOk.current
       ? shape.openAlong(0, 1, dur("--duration-fast"), CURVE.out)
       : [

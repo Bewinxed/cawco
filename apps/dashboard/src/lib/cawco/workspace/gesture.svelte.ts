@@ -68,9 +68,14 @@ type Phase = "idle" | "tracking" | "decided";
 /** A pane in view: its element and its distance from the active tab. */
 type Pane = Parked;
 
-/** What keeps a touch whichever way it goes: fields, sliders, and a grip that sizes a box (a card's top edge on the composer's stack). */
+/**
+ * What keeps a touch whichever way it goes: fields, sliders, a grip that
+ * sizes a box (a card's top edge on the composer's stack), and what the
+ * person opened over the pill (a menu, find's places, in the stack's own
+ * card), which is the field's and goes with no conversation.
+ */
 const KEEPS =
-  'input, textarea, select, [contenteditable="true"], [role="slider"], [data-slot="resize-grip"]';
+  'input, textarea, select, [contenteditable="true"], [role="slider"], [data-slot="resize-grip"], [data-slot="stack-opened"]';
 
 /**
  * `leafOf` is a getter rather than a value: a group's identity is a prop,

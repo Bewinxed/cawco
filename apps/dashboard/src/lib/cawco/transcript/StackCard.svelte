@@ -40,6 +40,7 @@
     stack,
     width,
     room,
+    column,
     mark,
     children,
   }: {
@@ -50,25 +51,51 @@
     width: number;
     /** The room the front card has, px. */
     room: number;
+    /** The pane's column over the pill, px (ComposerStack `column`). */
+    column: number;
     mark: Snippet;
-    /** Its whole form's body, told whether its parts are up and the room it is laid out in. */
-    children: Snippet<[shown: boolean, room: number]>;
+    /** Its whole form's body, told whether its parts are up and the room and column it is laid out in. */
+    children: Snippet<[shown: boolean, room: number, column: number]>;
   } = $props();
 
   const at = $derived(pile.placeOf(entry));
   /**
-   * The room it is laid out in: the front's while it stands whole, and the
-   * last of those while it folds, leaves or waits folded, so nothing over
-   * the pill changing then (a minimized question's bar growing the pill)
-   * lays a card out again that no one sees.
+   * The room and the column it is laid out in: the front's while it stands
+   * whole over the pill, and the last of those while it folds, leaves, waits
+   * folded or waits in the pill under what the person opened, so nothing
+   * over the pill changing then (a minimized question's bar growing the
+   * pill, find's line unfolding in it) lays a card out again that no one
+   * sees. A question's columns are container queries over its whole card:
+   * its column taken on every frame of find's line unfolding restyled all
+   * 282 of its elements each frame, 80-120 ms at 4x (Chromium, 390).
    */
-  let laidIn = 0;
+  let laidIn = { column: 0, room: 0 };
   const kept = $derived.by(() => {
-    if (laidIn === 0 || (at.form === "whole" && !entry.leaving)) {
-      laidIn = room;
+    if (
+      laidIn.room === 0 ||
+      (at.form === "whole" && !entry.leaving && at.top > 0)
+    ) {
+      laidIn = { column, room };
     }
     return laidIn;
   });
+  /**
+   * Out of reach: not whole with its parts up, or leaving. Its body's
+   * `inert` is written only when this changes: as an attribute of the
+   * template it was written again with every new place (each frame the room
+   * changed, find's line unfolding in the pill), and each write restyled
+   * the card's whole subtree, 282 elements of a question, 80-120 ms a frame
+   * at 4x (Chromium, 390).
+   */
+  const unreached = $derived(
+    !(at.form === "whole" && entry.shown) || entry.leaving
+  );
+  const reach = (node: HTMLElement) => {
+    const inert = unreached;
+    if (node.inert !== inert) {
+      node.inert = inert;
+    }
+  };
   /** Those with no form of their own, counted on the small form. */
   const more = $derived(
     at.form === "small"
@@ -89,11 +116,13 @@
     stackSizes.load();
   });
   /** The most it is sized to: the room it is laid out in, never under its least. */
-  const most = $derived(Math.max(entry.floor, kept));
+  const most = $derived(Math.max(entry.floor, kept.room));
   /** The height the person gave its kind, within its least and its room; none for its own. */
   const held = $derived.by(() => {
     const px = stackSizes.heights[entry.kind];
-    return px === undefined ? null : Math.max(entry.floor, Math.min(px, kept));
+    return px === undefined
+      ? null
+      : Math.max(entry.floor, Math.min(px, kept.room));
   });
   holdStackCard({
     get floor() {
@@ -213,7 +242,7 @@
       step: "up",
       class: "absolute inset-x-0 top-0",
     })}
-    inert={!(at.form === "whole" && entry.shown) || entry.leaving}
+    {@attach reach}
     {@attach (node: HTMLElement) => {
       entry.body = node;
       return () => {
@@ -229,7 +258,11 @@
       }
     )}
   >
-    {@render children(entry.shown && at.form === "whole", kept)}
+    {@render children(
+      entry.shown && at.form === "whole",
+      kept.room,
+      kept.column
+    )}
   </div>
   {#if at.form === "whole" && !entry.leaving && entry.height !== null}
     <!-- Its top edge, which sizes it: a finger or a pointer that lands on

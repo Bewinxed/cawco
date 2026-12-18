@@ -11,8 +11,10 @@
 // - an inline style that does (`style:box-shadow`, `style="box-shadow: …"`,
 //   a custom property named for a shadow), and a script's `boxShadow`,
 //   `textShadow` or `filter` set to one;
-// - an SVG drop written by hand (`feDropShadow`, `feGaussianBlur`): the
-//   ladder's drops as a filter are motion/ladder-cast's alone;
+// - an SVG drop (`feDropShadow`, `feGaussianBlur`): a shadow is a filter
+//   nowhere, since WebKit paints a filter again on every frame anything
+//   moves over or under it; a drawn outline's lift is cast by boxes under
+//   it (grown.ts);
 // - the retired recipe's names (`--edge-contact`, `--edge-step`,
 //   `--edge-tier`, `--edge-flow-shadow`, `--edge-float-shadow`,
 //   `--edge-float-drop`), anywhere.
@@ -30,9 +32,6 @@
 import { sitesOf, unwrap } from "./classes.mjs";
 import { eachNode } from "./model.mjs";
 import { declarationsOf } from "./tailwind.mjs";
-
-/** The one module that writes the ladder's drops as SVG filter primitives. */
-const CAST_AUTHOR = "src/lib/platform/motion/ladder-cast.ts";
 
 /** A custom property named for a shadow: a word of its name. */
 const SHADOW_NAME =
@@ -240,8 +239,8 @@ function stringText(node) {
   return null;
 }
 
-/** Any string naming the retired shadows, or writing an SVG drop outside ladder-cast. */
-function stringFindings(node, parent, castAuthor) {
+/** Any string naming the retired shadows, or writing an SVG drop. */
+function stringFindings(node, parent) {
   // A style's own text is judged as its declarations (styleFindings).
   const inStyle =
     parent?.type === "StyleDirective" ||
@@ -253,8 +252,8 @@ function stringFindings(node, parent, castAuthor) {
   if (RETIRED.test(text)) {
     return [{ node, said: "names the retired edge shadows" }];
   }
-  return !castAuthor && HAND_DROP.test(text)
-    ? [{ node, said: "writes a drop by hand" }]
+  return HAND_DROP.test(text)
+    ? [{ node, said: "writes a drop as an SVG filter" }]
     : [];
 }
 
@@ -333,12 +332,11 @@ export function shadowsInScriptCss(model) {
 /** Each place the file lays a shadow off the ladder. */
 export function shadowsFromLadder(model) {
   const findings = classFindings(model);
-  const castAuthor = model.file.endsWith(CAST_AUTHOR);
   eachNode(model, (node, parent) => {
     for (const { node: at, said } of [
       ...styleFindings(node),
       ...scriptFindings(node),
-      ...stringFindings(node, parent, castAuthor),
+      ...stringFindings(node, parent),
     ]) {
       findings.push({
         start: at.start,

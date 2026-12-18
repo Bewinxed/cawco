@@ -1,8 +1,9 @@
 /**
  * The composer grown upward out of its pill: the shape the recall wheel
- * rolls in, and the one row that says a queued message is being edited,
- * each made, grown and folded by the composer's stack as what the person
- * opened in front of every pile (composer-stack.svelte.ts `grow`). It
+ * rolls in, the one row that says a queued message is being edited, and
+ * the canvas over the field, each made, grown and folded by the composer's
+ * stack as what the person opened in front of every pile
+ * (composer-stack.svelte.ts `outline`, `grow`; the one place one is made). It
  * is drawn behind the pill, absolutely, so the transcript above never moves,
  * and while it stands the pill's own surface steps aside: the grown shape is
  * the composer.
@@ -22,14 +23,17 @@
  * float's deeper drop.
  *
  * The room over its top row is where a wheel row rolling past it goes out of
- * sight (RecallWheel). The wheel's shape is solid to its edge (`fade:
- * false`), so nothing behind it shows through; the queued edit's row fades
- * its top.
+ * sight (RecallWheel). A shape is solid to its edge, so nothing behind it
+ * shows through; the queued edit's row fades its top (`fade`).
  *
- * Its drop comes in once it stands still, and is drawn once: a copy of the
- * outline under it with the shadow fixed. Folding, the copy shrinks with the
- * shape and fades out by a compositor animation (transform and opacity), so
- * no frame of the fold redraws a shadow.
+ * Its drop is the lift of the stack's cards (theme.css `lift-layer`, a
+ * box-shadow, never a filter: WebKit paints a filter again on every frame
+ * anything moves over or under it, 5 to 10 frames a second for a stack
+ * move under one), cast by two boxes under the outline: the pill's, whose
+ * foot is the outline's, and the grown part's, as wide as its top. The
+ * ladder's lift falls down from a piece and barely to its sides, so what
+ * shows is the outline's own. It is hidden while the shape moves and fades
+ * in once it stands still.
  *
  * It is drawn as two layers cut to it (`Outline`): its ground, the
  * outline's inside, and its edge, the 1px band an SVG stroke of 1px draws
@@ -45,17 +49,9 @@
  * Every size is measured once, before it is made (`measureShape`); a frame
  * only writes.
  *
- * The `/` and `@` menus grow the same shape to hold their rows
- * (grown-menu.svelte.ts): its sides rise straight (`taper: false`), since
- * nothing in it leans back, and its top is solid to the edge (`fade:
- * false`). A parked ask stands on the composer's stack instead
- * (composer-stack.svelte.ts), which moves by transform alone.
- *
- * A hand may draw a menu's shape part-folded (`sink`): its top as far
- * below where it stands as the hand has pulled the card, its foot on the
- * pill, cut by transform and clip as a glide is ({@link GrownShape.glideBase}),
- * so a move lays nothing out. Whatever takes the shape next (a fold, a new
- * height) starts from where the hand left it.
+ * What stands straight on the pill (a parked ask, the away note, a `/` or
+ * `@` menu, find's places) stands in the composer's stack's cards instead
+ * (composer-stack.svelte.ts), which move by transform alone.
  *
  * The composer's canvas may stand wider than the pill (`wide`): its top
  * reaches past the pill's edges by `wide.left` and `wide.right`: each side
@@ -72,14 +68,11 @@ import {
 } from "#lib/platform/motion/curves.svelte.js";
 import { FRAME } from "#lib/platform/motion/edge-cut.js";
 import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
-import { castFilter } from "#lib/platform/motion/ladder-cast.js";
 
 /** How far the shoulders curve in for each row of height, as a share of the width. */
 const TAPER = 0.022;
 /** Points sampled along each curve of a side, for `inset`. */
 const SAMPLES = 48;
-/** Keyframes the drop's fold is sampled at, off the outline's own height. */
-const DROP_STEPS = 12;
 
 /** The composer's sizes, read once before anything is written. */
 export interface ShapeSize {
@@ -106,8 +99,6 @@ type Map2 = (x: number, y: number) => string;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 /** How far a glide's cuts leave the outline open on their other sides: past its stroke and its wide top. */
 const OPEN = "-4096px";
-/** What stands in a shape whose top moves by transform is cut where the pill begins, and nowhere else. */
-const PILL_CUT = `inset(${OPEN} ${OPEN} 0px ${OPEN})`;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 /** Half the edge's width: the band an SVG stroke of 1px draws either side of the outline. */
 const HALF_EDGE = 0.5;
@@ -121,15 +112,12 @@ const SPILL = 1;
  * `data-rolling`) the outline's ground takes a press and never pans the
  * page: its cut is its hit area.
  */
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-const LAYER =
-  "absolute z-1 inset-x-0 bottom-0 pointer-events-none [&>svg]:block [&>svg]:size-full [&>svg]:overflow-visible";
+const LAYER = "absolute z-1 inset-x-0 bottom-0 pointer-events-none";
+/** One box of the drop: the ladder's lift, cast where it stands. */
+const CASTER = "absolute lift-layer";
 
 /** One of an outline's two layers: a box past the outline's on every side, cut to its part. */
 const CUT = "absolute pointer-events-none";
-
-let made = 0;
 
 /** Where the shape stands: how far it has grown, how far over the pill it reaches, and the pill's height. */
 interface Pose {
@@ -153,14 +141,12 @@ interface Morph {
   to: Pose;
 }
 
-/**
- * A shape a hand holds lowered: how far below where it stands its top is
- * drawn (above, less than 0), how much taller than it stands it is laid out
- * (the room a pull up draws it in).
- */
-interface Sunk {
-  at: number;
-  slack: number;
+/** How a grown outline is drawn: how many rows of height its shoulders curve in for, and whether its top fades. */
+export interface ShapeOptions {
+  /** Its grown top fades into what is behind it (the queued edit's row); else it is solid to its edge, so nothing behind it shows through (the wheel, the canvas). */
+  fade?: boolean;
+  /** The most rows of height the shoulders curve in for. */
+  taperRows?: number;
 }
 
 /** One picture of a copy of the outline: each layer's cut and ground, and the box's height. */
@@ -286,26 +272,13 @@ export class GrownShape {
    * transform alone and the two are never a frame apart.
    */
   readonly #sill: HTMLDivElement;
-  /** Its drop, a copy of the outline under it, drawn once it stands. */
+  /** Its drop, the lift under it, shown once it stands still: the pill's box and the grown part's. */
   readonly #drop: HTMLDivElement;
-  readonly #dropSvg: SVGSVGElement;
-  readonly #dropPath: SVGPathElement;
-  /** The drop's shadow, and how far past the outline it reaches. */
-  readonly #dropFilter: SVGFilterElement;
-  readonly #dropReach: number;
-  /** The drop's ground's stop where its fade reaches solid. */
-  readonly #dropMid: SVGStopElement | null;
-  /** The drop's fold, while it runs. */
-  #dropFold: Animation | null = null;
+  readonly #dropFoot: HTMLDivElement;
+  readonly #dropTop: HTMLDivElement;
   readonly #clips = new Map<HTMLElement, () => ClipBox>();
-  /**
-   * The rows it clips that stand inside the pill, carried by the pill's own
-   * cut (motion/grow-cut `carry`): a glide moves them no further.
-   */
-  readonly #carried = new Set<HTMLElement>();
   /** The cuts the rows it clips run through while a morph or a glide runs. */
   readonly #clipRuns = new Map<HTMLElement, Animation>();
-  readonly #taper: boolean;
   /** The most rows of height the shoulders curve in for. */
   readonly #taperRows: number;
   readonly #fade: boolean;
@@ -325,8 +298,6 @@ export class GrownShape {
   readonly #foot: Outline;
   /** A glide in flight: its animations. */
   #glide: { runs: Animation[] } | null = null;
-  /** Held lowered by a hand, or springing from where one let it go. */
-  #sunk: Sunk | null = null;
   /** The shell's laid-out width, followed: the shape is always as wide as it. */
   // biome-ignore lint/style/noRestrictedGlobals: the observer exempted where it is made (the constructor), which answers in its delivery
   readonly #follow: ResizeObserver;
@@ -335,58 +306,25 @@ export class GrownShape {
     host: HTMLElement,
     size: ShapeSize,
     ext: number,
-    {
-      taper = true,
-      taperRows = Number.POSITIVE_INFINITY,
-      fade = true,
-    }: { taper?: boolean; taperRows?: number; fade?: boolean } = {}
+    { taperRows = Number.POSITIVE_INFINITY, fade = false }: ShapeOptions = {}
   ) {
     this.#size = size;
     this.#pose = { open: 0, ext, base: size.base };
-    this.#taper = taper;
     this.#taperRows = taperRows;
     this.#fade = fade;
-    made += 1;
-    const fill = `grown-fill-${made}`;
-    // The drop is its own copy of the outline, its shadow drawn into it,
-    // moving by transform and opacity alone: a shadow's filter changing
-    // brought WebKit's compositor down (Playwright WebKit, ten opens and
-    // folds: a filter transition on the shape crashed the page). The shadow
-    // is the SVG's own filter, painted once with the outline, never a CSS
-    // filter on the layer: WebKit applies a layer's filter again every frame
-    // the layer moves (Playwright WebKit at 390, a fold's slow frames 3.75 a
-    // round with it, 0.25 without), and draws no CSS filter on an SVG path.
-    // The ladder's lift where the shape stands (tokens.css `--lift-shadow`),
-    // as the SVG's own drops under the shape: its ground is the step up.
-    const cast = castFilter(host, "--lift-shadow");
-    const lay = `${cast.primitives}<feMerge>${cast.results.map((r) => `<feMergeNode in="${r}"/>`).join("")}<feMergeNode in="SourceGraphic"/></feMerge>`;
-    this.#dropReach = cast.reach;
-    const shade = `grown-drop-${made}`;
+    // The drop: the lift under the pill and under the grown part, each a
+    // box casting the ladder's lift (`lift-layer`), behind the outline so
+    // only what falls past it shows. Shown at once and faded in as the shape
+    // stands still (`data-settled`), hidden at once as it moves.
     this.#drop = document.createElement("div");
-    this.#drop.className = `${LAYER} opacity-0 invisible origin-bottom data-settled:opacity-100 data-settled:visible data-settled:transition-fade-show`;
+    this.#drop.className = `${LAYER} opacity-0 invisible data-settled:opacity-100 data-settled:visible data-settled:transition-fade-show`;
     this.#drop.setAttribute("data-slot", "grown-drop");
     this.#drop.setAttribute("aria-hidden", "true");
-    this.#dropSvg = document.createElementNS(SVG_NS, "svg");
-    this.#dropPath = document.createElementNS(SVG_NS, "path");
-    this.#dropFilter = document.createElementNS(SVG_NS, "filter");
-    this.#dropFilter.id = shade;
-    this.#dropFilter.setAttribute("filterUnits", "userSpaceOnUse");
-    this.#dropFilter.setAttribute("color-interpolation-filters", "sRGB");
-    this.#dropFilter.innerHTML = lay;
-    const dropDefs = document.createElementNS(SVG_NS, "defs");
-    // The drop's own ground, which its shadow is cast from: solid, as the
-    // ground under every row is.
-    dropDefs.innerHTML = `<linearGradient id="${fill}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" style="stop-color: var(--ground-up); ${fade ? "stop-opacity: 0" : ""}"/>
-        <stop offset="0.2" style="stop-color: var(--ground-up)"/>
-        <stop offset="1" style="stop-color: var(--ground-up)"/>
-      </linearGradient>`;
-    dropDefs.append(this.#dropFilter);
-    this.#dropMid = dropDefs.querySelectorAll("stop")[1] ?? null;
-    this.#dropPath.setAttribute("fill", `url(#${fill})`);
-    this.#dropPath.setAttribute("filter", `url(#${shade})`);
-    this.#dropSvg.append(dropDefs, this.#dropPath);
-    this.#drop.append(this.#dropSvg);
+    this.#dropFoot = document.createElement("div");
+    this.#dropFoot.className = `${CASTER} inset-x-0 bottom-0`;
+    this.#dropTop = document.createElement("div");
+    this.#dropTop.className = `${CASTER} top-0`;
+    this.#drop.append(this.#dropFoot, this.#dropTop);
     host.append(this.#drop);
     // Solid, not the composer's glass: the transcript must not read through
     // what stands in it. Only the top of the grown part fades. Its ground is
@@ -452,7 +390,7 @@ export class GrownShape {
 
   /** How far above the pill it reaches, grown. */
   get ext(): number {
-    return this.#now().ext - (this.#sunk?.at ?? 0);
+    return this.#now().ext;
   }
 
   set ext(ext: number) {
@@ -480,7 +418,6 @@ export class GrownShape {
 
   /** A morph let go where it stands: drawn still there, its cue called off. */
   #halt(): void {
-    this.#unsink();
     const morph = this.#morph;
     if (!morph) {
       return;
@@ -515,15 +452,7 @@ export class GrownShape {
       this.#retarget(change.to);
       return Promise.resolve(false);
     }
-    if (this.#sunk) {
-      beforeLand?.();
-      this.base = change.to;
-      return Promise.resolve(false);
-    }
-    const rows = [...this.#clips.keys()].filter(
-      (row) => !this.#carried.has(row)
-    );
-    return this.#glideTop("base", change, rows, beforeLand);
+    return this.#glideTop("base", change, [...this.#clips.keys()], beforeLand);
   }
 
   /** The glide of everything over the foot as `part` goes from one height to another, `movers` with it; as {@link glideBase} says. */
@@ -546,12 +475,15 @@ export class GrownShape {
       return Promise.resolve(false);
     }
     const laid = Math.max(from, to);
+    // Its drop is hidden while it glides, and comes back as it lands.
+    const dropIn = this.#drop.hasAttribute("data-settled");
+    this.#drop.removeAttribute("data-settled");
     // What moves with a change of the pill's height is laid out at the
     // taller of the two until it lands; what changed its own height is laid
     // out at the one it goes to.
     const moverLaid = part === "base" ? laid : to;
     this.#pose = { ...this.#pose, [part]: laid };
-    const height = this.paint();
+    this.paint();
     this.#standFoot(this.#drawn(this.#pose));
     const curve = easingOf(easing);
     /** How far below where it is laid out the shape is drawn, `t` ms in. */
@@ -592,20 +524,6 @@ export class GrownShape {
         )
       ),
     ];
-    // The drop under it stretches to the shape's height at each moment, its
-    // foot on the pill's: a blur's stretch never shows.
-    if (this.#drop.hasAttribute("data-settled") && this.#pose.open === 1) {
-      this.#settle();
-      runs.push(
-        play(
-          this.#drop,
-          times.map((t) => ({
-            offset: t / ms,
-            transform: `scaleY(${((height - shiftAt(t)) / height).toFixed(4)})`,
-          }))
-        )
-      );
-    }
     const glide = { runs };
     this.#glide = glide;
     return Promise.all(runs.map((run) => run.finished)).then(
@@ -616,7 +534,10 @@ export class GrownShape {
         beforeLand?.();
         this.#endGlide();
         this.#pose = { ...this.#pose, [part]: to };
-        this.#stand();
+        this.paint();
+        if (dropIn) {
+          this.#settle();
+        }
         return true;
       },
       () => false
@@ -636,98 +557,6 @@ export class GrownShape {
     this.#liftFoot();
   }
 
-  /** A hand holds it: its top drawn `at` px below where it stands, from wherever it was growing or gliding. For a shape with straight sides. */
-  sink(at: number): void {
-    if (!this.#sunk) {
-      this.#halt();
-      this.#endGlide();
-      // Part-grown, it is held at the height it had reached.
-      const ext = this.#outline(this.#pose).up;
-      this.#pose = { ...this.#pose, open: 1, ext };
-      this.#sunk = { at, slack: ext };
-      this.paint();
-      return;
-    }
-    this.#sunk.at = at;
-    this.#drawSunk();
-  }
-
-  /** The hand is done with it: it stands, still, where the hand left its top. */
-  unsink(): void {
-    this.#unsink();
-    this.#freeDrop();
-  }
-
-  get sunk(): boolean {
-    return this.#sunk !== null;
-  }
-
-  /**
-   * What draws it lowered, by how far: the outline, laid out `slack`
-   * taller, moved down behind its sill; and its drop, stretched to its
-   * height and gone as it reaches the pill.
-   */
-  #sunkMoves({ slack }: Sunk): {
-    el: HTMLElement;
-    frame: (at: number) => Record<string, string>;
-  }[] {
-    const { base, ext } = this.#pose;
-    const tall = base + ext;
-    const moves = [
-      {
-        el: this.#halo.box,
-        frame: (at: number): Record<string, string> => ({
-          transform: `translateY(${(at + slack).toFixed(2)}px)`,
-        }),
-      },
-    ];
-    if (this.#drop.hasAttribute("data-settled")) {
-      moves.push({
-        el: this.#drop,
-        frame: (at) => ({
-          transform: `scaleY(${((tall - at) / tall).toFixed(4)})`,
-          opacity: clamp01(1 - at / ext).toFixed(3),
-        }),
-      });
-    }
-    return moves;
-  }
-
-  /** Draws it where the hand holds it. Writes only. */
-  #drawSunk(): void {
-    const sunk = this.#sunk;
-    if (!sunk) {
-      return;
-    }
-    // Its fade-in would ease each write after the hand.
-    this.#drop.style.transition = "none";
-    for (const { el, frame } of this.#sunkMoves(sunk)) {
-      Object.assign(el.style, frame(sunk.at));
-    }
-  }
-
-  /** Stood where it was drawn lowered, as its own reach; its drop keeps its look for what moves it next. */
-  #unsink(): void {
-    if (!this.#sunk) {
-      return;
-    }
-    const { at } = this.#sunk;
-    this.#sunk = null;
-    this.#halo.box.style.transform = "";
-    this.#liftFoot();
-    this.#pose = { ...this.#pose, ext: this.#pose.ext - at };
-    this.paint();
-  }
-
-  /** The drop is its stylesheet's again, after a hand. */
-  #freeDrop(): void {
-    Object.assign(this.#drop.style, {
-      opacity: "",
-      transform: "",
-      transition: "",
-    });
-  }
-
   /** The outline's foot drawn still, cut from the outline `drawn`, and the sill that cuts what moves over it at the same line. */
   #standFoot(drawn: Drawn): void {
     this.#sill.style.clipPath = `inset(${OPEN} ${OPEN} ${this.#size.r}px ${OPEN})`;
@@ -745,9 +574,6 @@ export class GrownShape {
 
   /** How far the shoulders curve in, grown. */
   taper(ext = this.ext): number {
-    if (!this.#taper) {
-      return 0;
-    }
     const { row, w, headroom } = this.#size;
     const rows = Math.min(this.#taperRows, Math.max(0, (ext - headroom) / row));
     return (TAPER * (rows + 0.5) * w) / 2;
@@ -863,21 +689,9 @@ export class GrownShape {
     return { ext, at, inset };
   }
 
-  /**
-   * Cut `el` to the shape, in the box `box` says it stands in. A row inside
-   * the pill (`carried`) is moved by the pill's cut, not by a glide.
-   */
-  clip(
-    el: HTMLElement,
-    box: () => ClipBox,
-    { carried = false }: { carried?: boolean } = {}
-  ): void {
+  /** Cut `el` to the shape, in the box `box` says it stands in. */
+  clip(el: HTMLElement, box: () => ClipBox): void {
     this.#clips.set(el, box);
-    if (carried) {
-      this.#carried.add(el);
-    } else {
-      this.#carried.delete(el);
-    }
     if (this.#morph) {
       this.#replay();
     } else {
@@ -940,15 +754,13 @@ export class GrownShape {
     return this.#cut({ open: p, ext, base }, box);
   }
 
-  /** The outline and its drop, for a motion that moves them as layers. */
-  get layers(): { halo: HTMLElement; drop: HTMLElement } {
-    return { halo: this.#halo.box, drop: this.#drop };
+  /** The outline, for a motion that moves it as a layer. */
+  get halo(): HTMLElement {
+    return this.#halo.box;
   }
 
   /** The drop goes at once: a motion of the layers is about to run. */
   unsettle(): void {
-    this.#dropFold?.cancel();
-    this.#dropFold = null;
     this.#drop.removeAttribute("data-settled");
   }
 
@@ -1005,40 +817,21 @@ export class GrownShape {
     this.#foot.place(left, right);
   }
 
-  /** Draws the outline `d`, `height` tall, into the drop. */
-  #drawDrop(d: string, height: number): void {
-    this.#drop.style.height = `${height}px`;
-    this.#dropSvg.setAttribute("viewBox", `0 0 ${this.#size.w} ${height}`);
-    this.#dropPath.setAttribute("d", d);
-  }
-
   /** Writes the shape where it stands now, still. Writes only. */
   paint(): number {
-    const sunk = this.#sunk;
-    const now = this.#now();
-    const pose = sunk ? { ...now, ext: now.ext + sunk.slack } : now;
+    const pose = this.#now();
     this.#place();
     const drawn = this.#drawn(pose);
     this.#halo.draw(drawn);
-    if (sunk) {
-      this.#standFoot(drawn);
-      this.#drawSunk();
-    }
     for (const [el, box] of this.#clips) {
       this.#clipRuns.get(el)?.cancel();
       this.#clipRuns.delete(el);
-      // Lowered, what stands in it goes with its top, cut at the pill's.
-      el.style.clipPath = sunk ? PILL_CUT : this.#cut(pose, box());
+      el.style.clipPath = this.#cut(pose, box());
     }
     return drawn.height;
   }
 
-  /**
-   * Painted where it stands now, its drop with it if it is in. The drop is
-   * as solid as the page: left at the height a glide down set out from, it
-   * stood over the conversation above the card, the tabs too (a question's
-   * card on a phone, the keyboard up).
-   */
+  /** Painted where it stands now, its drop placed again if it is in. */
   #stand(): void {
     this.paint();
     if (this.#drop.hasAttribute("data-settled")) {
@@ -1046,98 +839,33 @@ export class GrownShape {
     }
   }
 
-  /** The drop, once it stands grown: drawn here, once, and faded in. */
+  /**
+   * The drop, once it stands grown: its two boxes placed under the outline
+   * where it stands, and shown, fading in. The pill's box is the pill, its
+   * foot the outline's; the grown part's is as wide as the outline's top
+   * (its shoulders' curve in, its wide top's reach out), from that top down
+   * to the pill's.
+   */
   #settle(): void {
     const pose = this.#now();
     if (pose.open !== 1) {
       return;
     }
-    this.#dropFold?.cancel();
-    this.#dropFold = null;
-    if (!this.#sunk) {
-      this.#freeDrop();
-    }
-    const { d, height, up } = this.#outline(pose);
-    this.#drawDrop(d, height);
-    if (this.#fade && height > 0) {
-      this.#dropMid?.setAttribute(
-        "offset",
-        String(Math.min(24, up * 0.25) / height)
-      );
-    }
-    // The shadow's own region: the outline and as far past it as it reaches.
-    const reach = this.#dropReach;
-    const { left, right } = this.wide;
-    for (const [name, value] of [
-      ["x", -reach - Math.max(0, left)],
-      ["y", -reach],
-      [
-        "width",
-        this.#size.w + Math.max(0, left) + Math.max(0, right) + 2 * reach,
-      ],
-      ["height", height + 2 * reach],
-    ] as const) {
-      this.#dropFilter.setAttribute(name, String(value));
-    }
-    this.#drop.setAttribute("data-settled", "");
-  }
-
-  /**
-   * The drop follows the shape from `from` to `to` over `ms`: it stretches
-   * to the shape's height at each moment (its foot on the pill's), and
-   * folding (`fade`) fades out evenly over the whole of it, so no one frame
-   * takes much of it away. Transform and opacity only: the compositor runs
-   * it, and its shadow is never redrawn. Standing grown again, it is drawn
-   * anew.
-   */
-  #followDrop(from: Pose, to: Pose, ms: number, fade: boolean): void {
-    this.#dropFold?.cancel();
-    this.#dropFold = null;
-    if (!motionOk.current || ms <= 0) {
-      if (fade) {
-        this.#drop.removeAttribute("data-settled");
-      }
-      return;
-    }
-    const tall = Number.parseFloat(this.#drop.style.height) || 1;
-    // Still fading in, it fades out from where it is: its fade-in (a CSS
-    // transition, which would outrank this motion) gives way to it.
-    const shown = Number(getComputedStyle(this.#drop).opacity);
-    for (const run of this.#drop.getAnimations()) {
-      if (run instanceof CSSTransition) {
-        run.cancel();
-      }
-    }
-    const frames: Keyframe[] = [];
-    for (let i = 0; i <= DROP_STEPS; i += 1) {
-      const t = i / DROP_STEPS;
-      const up =
-        lerp(from.ext, to.ext, easeDrawer(t)) *
-        easeDrawer(lerp(from.open, to.open, t) * 1.25);
-      const height = lerp(from.base, to.base, easeDrawer(t)) + up;
-      frames.push({
-        transform: `scaleY(${(height / tall).toFixed(4)})`,
-        // Folding it fades out; standing grown, it finishes coming in.
-        opacity: fade ? shown * (1 - t) : shown + (1 - shown) * t,
-      });
-    }
-    const run = this.#drop.animate(frames, {
-      duration: ms,
-      easing: "linear",
-      fill: "forwards",
+    const { height, up } = this.#outline(pose);
+    const { r } = this.#size;
+    const k = this.taper(pose.ext);
+    this.#drop.style.height = `${height}px`;
+    Object.assign(this.#dropFoot.style, {
+      height: `${pose.base}px`,
+      borderRadius: `${r}px`,
     });
-    this.#dropFold = run;
-    run.finished.then(
-      () => {
-        if (fade && this.#dropFold === run) {
-          // Hidden for good in the same task the motion lets go of it.
-          this.#drop.removeAttribute("data-settled");
-          run.cancel();
-          this.#dropFold = null;
-        }
-      },
-      () => undefined
-    );
+    Object.assign(this.#dropTop.style, {
+      height: `${up}px`,
+      left: `${k - this.wide.left}px`,
+      right: `${k - this.wide.right}px`,
+      borderRadius: `${r}px ${r}px 0 0`,
+    });
+    this.#drop.setAttribute("data-settled", "");
   }
 
   /**
@@ -1242,15 +970,8 @@ export class GrownShape {
     this.#done?.();
     const from = this.#pose;
     const to: Pose = { open, ext, base };
-    if (this.#drop.hasAttribute("data-settled") && open <= from.open) {
-      this.#followDrop(from, to, ms, open < from.open);
-    } else {
-      // Growing (or turned back mid-fold): the drop comes in once it lands.
-      this.#dropFold?.cancel();
-      this.#dropFold = null;
-      this.#freeDrop();
-      this.#drop.removeAttribute("data-settled");
-    }
+    // Hidden while it moves; it comes in once it lands grown.
+    this.#drop.removeAttribute("data-settled");
     return new Promise((done) => {
       this.#done = done;
       let cued = !cue;
@@ -1401,7 +1122,6 @@ export class GrownShape {
     }
     this.#clipRuns.clear();
     this.#clips.clear();
-    this.#carried.clear();
   }
 }
 

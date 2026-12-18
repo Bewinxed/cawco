@@ -949,7 +949,7 @@
           })
         );
       },
-      options: { fade: false, taperRows: depthRows },
+      options: { taperRows: depthRows },
     });
     // The newest message rolls down into the field as it grows.
     spinTo(1);

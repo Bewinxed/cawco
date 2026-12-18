@@ -405,6 +405,8 @@ export class QueuedEdit {
           shown: false,
         };
       },
+      // Its top fades into what is behind it, over the oldest line.
+      options: { fade: true },
     });
   }
 

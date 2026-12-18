@@ -3,7 +3,8 @@
  * field. A conversation's composer has a room for it (canvas-room.svelte.ts,
  * handed in by the fleet); this binds the room to the draft the composer is
  * handed, to the panel that can take the canvas, and to the window it
- * stands in, and answers the key that opens and folds it.
+ * stands in, and answers the key that opens and folds it (the composer's
+ * stack hears it from anywhere in the group, ComposerStack `key`).
  */
 import { untrack } from "svelte";
 import { handBack, stages } from "../canvas/stage.svelte";
@@ -25,12 +26,11 @@ export interface CanvasLinkParts {
   draft: () => ComposerDraft;
   field: () => HTMLDivElement | null;
   fleet: () => ComposerFleet | undefined;
-  paneVisible: () => boolean;
   pill: () => HTMLElement | undefined;
   /** The conversation the canvas is made in and sent to. */
   recallOf: () => string | undefined;
   shell: () => HTMLElement | undefined;
-  /** The composer's stack: an ask on it has the keys, and the wheel on it (the canvas key and Escape leave it alone) puts itself away when asked to. */
+  /** The composer's stack: the canvas stands on it, an ask on it has the keys, and the wheel on it puts itself away for the canvas. */
   stack: () => ComposerStack;
   wheelBack: () => void;
 }
@@ -67,6 +67,7 @@ export class CanvasLink {
           session: parts.recallOf,
           shell: parts.shell,
           slot: () => this.canvasSlot,
+          stack: parts.stack,
         })
       : null;
     const { room } = this;
@@ -140,34 +141,4 @@ export class CanvasLink {
     room.toggle();
     return true;
   }
-
-  /**
-   * The key reaches the composer from anywhere in its group: the field,
-   * its chips, the page around it. Escape folds a standing canvas.
-   */
-  windowKey = (event: KeyboardEvent): void => {
-    const dock = this.#parts.dock();
-    if (event.defaultPrevented || !this.#parts.paneVisible() || !dock) {
-      return;
-    }
-    const at = document.activeElement;
-    const ours =
-      !at ||
-      at === document.body ||
-      !!dock.closest('[data-slot="leaf"]')?.contains(at);
-    if (!ours || at === this.#parts.field()) {
-      return;
-    }
-    if (this.key(event)) {
-      return;
-    }
-    if (
-      event.key === "Escape" &&
-      this.up &&
-      !this.#parts.stack().holds("recall")
-    ) {
-      event.preventDefault();
-      this.room?.fold();
-    }
-  };
 }

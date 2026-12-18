@@ -138,8 +138,6 @@ export interface GrownAskParts {
   hold: (key: string) => Omit<Standing, "leaves"> | null;
   /** The composer's stack holds an ask in the conversation written to, from its arrival until its fold has landed. */
   holds: () => boolean;
-  /** The canvas steps aside: the ask has the composer (what the stack holds, the stack puts away itself). */
-  putAway: () => void;
   shell: () => HTMLElement | undefined;
 }
 
@@ -232,7 +230,6 @@ export class GrownAsk {
         }
         this.#handFolded = false;
         if (came) {
-          parts.putAway();
           const field = parts.field();
           if (field && document.activeElement === field) {
             this.#askRefocus = true;

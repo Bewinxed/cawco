@@ -112,7 +112,6 @@
     type ComposerAsk,
     GrownAsk,
   } from "./grown-ask.svelte";
-  import { GrownMenu } from "./grown-menu.svelte";
   import { HarnessStart } from "./harness-start.svelte";
   import { PressHold } from "./press-hold.svelte";
   import { QueuedEdit } from "./queued-edit.svelte";
@@ -353,7 +352,7 @@
     askRise: () => stack.rise,
     layerRise: () => stack.layerRise,
     finding: () => findDock.finding,
-    findHeight: () => findDock.findLineH + findDock.findLayerH,
+    findHeight: () => findDock.findLineH + stack.cardRise("find"),
     onfoot: () => onfoot,
     move: () => stack.move,
     paneVisible: () => paneVisible,
@@ -491,7 +490,7 @@
   });
 
   function noteCaret(event: Event): void {
-    menu.noteCaret();
+    menu.noteCaret(event.type !== "keyup");
     if (event.type === "input") {
       sender.sendBlock = "";
       if (canvas.room) {
@@ -549,10 +548,11 @@
   }
 
   function onkeydown(event: KeyboardEvent): void {
+    // The stack's keys first (the canvas's, Esc for what stands in front).
     // While the wheel is up its keys are its own; what it leaves (a key
     // typed into a draft of your own, any key once it is folding away)
     // reaches the field as usual.
-    if (canvas.key(event)) {
+    if (stack.key(event)) {
       return;
     }
     if ((recalling.recall && recalling.wheel?.key(event)) || recallKey(event)) {
@@ -580,11 +580,6 @@
       return;
     }
     if (menu.open ? menu.key(event) : chipKey(event)) {
-      return;
-    }
-    if (event.key === "Escape" && canvas.up) {
-      event.preventDefault();
-      canvas.room?.fold();
       return;
     }
     // Escape in the message closes find too, the caret staying where it is.
@@ -711,10 +706,7 @@
             element,
             clip: element === recalling.fieldWrap,
           })),
-      follow: (change) => {
-        stack.followPill(change);
-        grownMenu.followPill(change);
-      },
+      follow: (change) => stack.followPill(change),
     };
   }
 
@@ -729,11 +721,9 @@
     let base: number | null = null;
     const sizes = frameObserver(
       () => {
-        if (base === null) {
-          return;
+        if (base !== null) {
+          stack.pillLaid(base);
         }
-        stack.pillLaid(base);
-        grownMenu.pillLaid(base);
       },
       {
         read: ([entry]) => {
@@ -752,7 +742,6 @@
     draft: () => draft,
     field: () => field,
     fleet: () => fleet,
-    paneVisible: () => paneVisible,
     pill: () => pill,
     recallOf: () => recallOf,
     shell: () => shell,
@@ -830,7 +819,6 @@
     ask: () => ask,
     draft: () => draft,
     field: () => field,
-    putAway: () => canvas.room?.stepAside(),
     card: (key) => stack.showing?.cards.get(key),
     hold: (key) => stack.hold(showing, key),
     holds: () => stack.holdsAsk,
@@ -939,35 +927,26 @@
   /**
    * What stands on the composer, grown out of its pill, each conversation's
    * pile built. What the person opens over the pill takes the composer
-   * while it is open: the recall wheel and the queued edit stand on the
-   * stack itself, in front of every pile (`opened`); the plan and the list
-   * of what waits in front of their conversation's pile; a `/` or `@` menu,
-   * find's places and the canvas in shapes of their own. The stack waits in
-   * the pill and comes back as it stood, so no second shape stands over a
-   * question, and one thing the person opened stands at a time.
+   * while it is open, in front of every pile, one at a time (`opened`): the
+   * recall wheel, the queued edit and the canvas in outlines the stack
+   * makes, a `/` or `@` menu and find's places straight in the stack's own
+   * card; the plan and the list of what waits in front of their
+   * conversation's pile. The piles wait in the pill and come back as they
+   * stood, so no second shape stands over a question, and one thing the
+   * person opened stands at a time.
    */
   const stack = new Stack({
-    canvasUp: () => canvas.up,
     conversations: () => stackConversations,
     dock: () => dockEl,
     field: () => field,
-    opened: () =>
-      menu.open ||
-      grownMenu.up ||
-      !!(findDock.finding && find?.listOpen) ||
-      canvas.up,
+    keys: () => paneVisible,
     pill: () => pill,
     reach: () => dockFoot.drawn,
     shell: () => shell,
+    shortcut: (event) => canvas.key(event),
     showing: () => showing,
     still: () => askSize.dragging,
     tray: () => (trayRides ? dockFoot.lift : 0),
-    yields: () => {
-      if (find) {
-        find.listOpen = false;
-      }
-      menu.dismissed = true;
-    },
   });
   /**
    * The tray row rides on the top of the pile shown (the Deck): where
@@ -1031,14 +1010,32 @@
   /** The field's fold: its one-line height, the height its whole text takes, and whether it has the focus. */
   const fieldFold = new FieldFold({ field: () => field });
 
-  /** The `/` and @ menus, grown out of the pill as the composer. */
-  const grownMenu = new GrownMenu({
-    field: () => field,
-    pill: () => pill,
-    shell: () => shell,
+  /**
+   * The `/` menu as it stands on the stack: straight on the pill, in front
+   * of every pile; a rival opening puts it away, an ask arriving leaves it
+   * (the person is typing).
+   */
+  const slashStand = stack.straight({
+    kind: "menu",
+    putAway: () => {
+      menu.dismissed = true;
+    },
+    stands: () => menu.open,
+    stays: true,
+    yields: true,
   });
-  const holdMenu = grownMenu.hold;
-  const foldMenu = grownMenu.fold;
+  /** Find's places as they stand on the stack, as the `/` menu does. */
+  const findStand = stack.straight({
+    kind: "find",
+    putAway: () => {
+      if (find) {
+        find.listOpen = false;
+      }
+    },
+    stands: () => !!(find?.open && find.listOpen),
+    stays: true,
+    yields: true,
+  });
 </script>
 
 <!-- A card's mark on its small form, where it stands behind another: the
@@ -1061,7 +1058,12 @@
      (`--ask-max`, `--ask-column`). Only the conversation written to takes
      the finger's pull, from the card's build, and only the ask grown into
      says its place in the run. -->
-{#snippet stackBody(surface: StackSurface, shown: boolean, room: number)}
+{#snippet stackBody(
+  surface: StackSurface,
+  shown: boolean,
+  room: number,
+  column: number
+)}
   {#if surface.kind === "plan" || surface.kind === "waiting"}
     <!-- The plan or the list of what waits, opened from the tray row: as
          tall as what it holds, up to all the room the stack has over the
@@ -1083,7 +1085,11 @@
          inside (theme.css `--spacing-recap-room`). Put away, it stands out
          of reach until it goes, and goes down into the pill whole, its
          words with it, the pill's edge taking them in. -->
-    <div inert={surface.goes} style:--stack-room="{room}px">
+    <div
+      inert={surface.goes}
+      style:--stack-column="{column}px"
+      style:--stack-room="{room}px"
+    >
       <fleet.AwayNoteCard note={surface.note} shown={shown || surface.goes} />
     </div>
   {:else if fleet && surface.kind === "ask"}
@@ -1092,7 +1098,7 @@
     <div
       data-slot="ask"
       class="@container/ask"
-      style:--ask-column="{stack.column}px"
+      style:--ask-column="{column}px"
       style:--ask-max="{room}px"
       style:--pane-share={stack.whole ? 1 : undefined}
     >
@@ -1140,8 +1146,6 @@
      that room on the composer's stack (ComposerStack), and the tray row
      rides on its top, so a card arriving or leaving never moves the
      composer itself or lays the column out again. -->
-<svelte:window onkeydown={canvas.windowKey} />
-
 <!-- What steps aside while an ask holds the composer comes back at once and
      fades in (transition-fade-show). While the composer is grown into an
      ask, everything in it that does not act on the ask steps aside: the
@@ -1373,13 +1377,11 @@
     >
       {#if find && findDock.finding && find.listOpen}
         <!-- Find's places grow out of the pill's top, at every width, over
-             the transcript's foot. -->
-        <FindLayer
-          {find}
-          onheight={(px) => {
-            findDock.findLayerH = px;
-          }}
-        />
+             the transcript's foot: the block's own box is stood in the
+             stack's card (`findStand`), so the block takes it away again. -->
+        <div class="contents" out:findStand.fold {@attach findStand.hold}>
+          <FindLayer {find} {stack} />
+        </div>
       {/if}
       {#if fleet && recalling.recall && shell && recalling.fieldWrap}
         <fleet.RecallWheel
@@ -1494,11 +1496,7 @@
       <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: the press handlers read a touch held on the pill for the recall wheel; everything it leads to is also a key (↑, the field's aria-keyshortcuts) -->
       <form
         data-slot="cin"
-        data-grown={!!queued.edit ||
-          stack.up ||
-          canvas.up ||
-          grownMenu.up ||
-          undefined}
+        data-grown={stack.grown || undefined}
         data-hint-back={!!recalling.hintBack || undefined}
         data-lead={!!lead ||
           !!also ||
@@ -1506,7 +1504,6 @@
           askedBar ||
           !!saidRow ||
           undefined}
-        data-places={(findDock.finding && find?.listOpen) || undefined}
         data-recalling={!!recalling.recall || undefined}
         data-settling={(!!recalling.recall && !recalling.wheeling) || undefined}
         data-wheeling={recalling.wheeling || undefined}
@@ -1516,7 +1513,7 @@
         aria-label={fieldHint.label}
         class={dockShellVariants({
           class:
-            "group/cin relative z-2 data-places:rounded-t-none p-inset flex items-end gap-items data-lead:flex-wrap data-recalling:bg-transparent data-recalling:border-transparent data-recalling:shadow-none data-recalling:backdrop-filter-none data-grown:bg-transparent data-grown:border-transparent data-grown:shadow-none data-grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
+            "group/cin relative z-2 p-inset flex items-end gap-items data-lead:flex-wrap data-recalling:bg-transparent data-recalling:border-transparent data-recalling:shadow-none data-recalling:backdrop-filter-none data-grown:bg-transparent data-grown:border-transparent data-grown:shadow-none data-grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
         })}
         onclickcapture={press.onholdclick}
         oncontextmenu={press.onholdnative}
@@ -1530,11 +1527,10 @@
            while its next word is being chosen. -->
           <!-- Focus never leaves the field: the menu swallows the mousedown that
            would blur it, so a clicked row lands on the message being written. -->
-          <!-- The `/` menu, the composer grown out of the pill to hold it
-               (grown-menu.svelte.ts): one shape with
-               the pill, standing on its top edge and cut to the shape, so
-               it comes up out of the pill and folds back into it. The list
-               inside carries its own inset. shadcn's
+          <!-- The `/` menu, standing straight on the pill in the stack's
+               card (ComposerStack `straight`), which rises out of the pill
+               with it and folds back into it: its box is stood in the card
+               as it mounts. The list inside carries its own inset. shadcn's
                Command parts are addressed by slot from here, so the menu
                wears CawCo's tokens rather than the stock ladder: the
                list is the one thing that scrolls, the shell stays put; each
@@ -1546,15 +1542,16 @@
           <div
             data-slot="menu"
             class={[
-              "absolute inset-x-0 bottom-full z-3 max-h-80 overflow-hidden fold-flat p-0 [&_[data-slot=command]]:bg-transparent [&_[data-slot=command-list]]:max-h-80 [&_[data-slot=command-list]]:overflow-y-auto [&_[data-slot=command-list]]:overscroll-contain [&_[data-slot=command-list]]:py-0 [&_[data-slot=command-group]]:py-inside [&_[data-slot=command-group]+[data-slot=command-group]]:border-t [&_[data-slot=command-group]+[data-slot=command-group]]:border-t-ui [&_[data-slot=command-item]]:flex [&_[data-slot=command-item]]:items-baseline [&_[data-slot=command-item]]:gap-items [&_[data-slot=command-item]]:min-h-control-sm [&_[data-slot=command-item]]:py-inside [&_[data-slot=command-item]]:rounded-sm [&_[data-slot=command-item]]:text-tx coarse:[&_[data-slot=command-item]]:min-h-control-lg",
+              "max-h-menu-room overflow-hidden fold-flat p-0 [&_[data-slot=command]]:bg-transparent [&_[data-slot=command-list]]:max-h-menu-room [&_[data-slot=command-list]]:overflow-y-auto [&_[data-slot=command-list]]:overscroll-contain [&_[data-slot=command-list]]:py-0 [&_[data-slot=command-group]]:py-inside [&_[data-slot=command-group]+[data-slot=command-group]]:border-t [&_[data-slot=command-group]+[data-slot=command-group]]:border-t-ui [&_[data-slot=command-item]]:flex [&_[data-slot=command-item]]:items-baseline [&_[data-slot=command-item]]:gap-items [&_[data-slot=command-item]]:min-h-control-sm [&_[data-slot=command-item]]:py-inside [&_[data-slot=command-item]]:rounded-sm [&_[data-slot=command-item]]:text-tx coarse:[&_[data-slot=command-item]]:min-h-control-lg",
             ]}
             data-side="top"
             data-state="open"
             id="composer-menu"
+            style:--stack-room="{stack.room}px"
             onmousedown={(event) => event.preventDefault()}
             role="presentation"
-            out:foldMenu
-            {@attach holdMenu}
+            out:slashStand.fold
+            {@attach slashStand.hold}
           >
             <Command.Root loop shouldFilter={false} bind:value={menu.highlight}>
               <Command.List>
@@ -1794,8 +1791,7 @@
             enterkeyhint="send"
             here={mentionsFrom}
             label={fieldHint.label}
-            menuGrow={grownMenu}
-            menuHost={pill}
+            menuStack={stack}
             names={mentionsFrom !== null}
             onblur={() => {
               menu.dismissed = true;
