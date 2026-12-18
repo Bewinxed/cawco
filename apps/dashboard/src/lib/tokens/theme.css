@@ -1215,6 +1215,25 @@
   @apply steps-in;
 }
 
+/* A panel in the page's flow that moves (a card of the composer's stack,
+   StackCard): `surface-flow`'s ground and ring, its lift drawn by a layer
+   of its own in it (`lift-layer`) that the card hides while it moves, so no
+   frame of a move repaints a shadow where the page is painted in software
+   (Linux WebKit: a lone card's rise dropped 27-32 frames past 33ms with it
+   moving, 19-20 without). */
+@utility surface-flow-ring {
+  --surface-ground: var(--ground-up);
+  background-color: var(--surface-ground);
+  @apply edge-flat;
+  @apply steps-up;
+  @apply steps-in;
+}
+/* The lift of the piece it stands in (`surface-flow-ring`), on its outline. */
+@utility lift-layer {
+  border-radius: inherit;
+  box-shadow: var(--lift-shadow);
+}
+
 /* A piece that steps takes its rung itself, a step up, a step down or two
    up (a float) from the one it stands on, and what stands in it inherits
    it (`steps-up`, `steps-down`, `steps-float`; tokens.css holds each one's

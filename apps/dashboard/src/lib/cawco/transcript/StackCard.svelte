@@ -6,12 +6,12 @@
    * front of it whatever its height, and only its `translate` moves, on the
    * stack's clock (`StackEntry.moveTo`): it rises out of the pill and sinks
    * back into it behind what stands in front of it. Every card, in front or
-   * behind, is the same raised card (`Elevated` panel: a step up, its ring
+   * behind, is the same raised card (the panel's look: a step up, its ring
    * and its lift), level with the composer it grows from; the deck reads by
    * overlap, a card behind narrowed a side step for each card in front of it.
    */
   import { type Snippet, untrack } from "svelte";
-  import { Elevated, stepVariants } from "#lib/components/ui/elevated/index.js";
+  import { stepVariants } from "#lib/components/ui/elevated/index.js";
   import { IconChevronUp } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import {
@@ -145,9 +145,16 @@
       };
     }}
   >
-    <Elevated look="panel" class="absolute inset-0">
-      {#snippet children()}{/snippet}
-    </Elevated>
+    <!-- Its lift is a layer of its own, unseen while the card moves and
+         faded in as it lands (the plan's 4.5); its ring stays on the
+         ground, moving with it (theme.css `surface-flow-ring`). -->
+    <div class="absolute inset-0 rounded-lg surface-flow-ring">
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 lift-layer opacity-100 data-moving:opacity-0 data-moving:transition-none motion-safe:transition-opacity motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+        data-moving={entry.moving || undefined}
+      ></div>
+    </div>
   </div>
   <!-- Its body, as tall as it lays out: the height the card stands. -->
   <div
