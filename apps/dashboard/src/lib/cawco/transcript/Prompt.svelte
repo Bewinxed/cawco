@@ -674,11 +674,14 @@
   $effect(() => {
     size.load();
   });
-  /** Its card on the composer's stack: the height the person gave it, and its least, told back. */
+  /** The question shown gives something to read first (its context): on a desk it stands beside the answer. */
+  const reads = $derived(!!questions?.[current]?.context?.trim());
+  /** Its card on the composer's stack: the height the person gave it, its least and whether it reads, told back. */
   const hold = stackHold();
   $effect(() => {
     if (hold) {
       hold.floor = needs.floor;
+      hold.reads = reads;
     }
   });
   /**
@@ -848,7 +851,7 @@
      answer (`ask-columns`). -->
 <section
   data-prompt-shown={shown || undefined}
-  data-reads={(questions && !!questions[current]?.context?.trim()) || undefined}
+  data-reads={reads || undefined}
   data-slot="hitl"
   aria-label={cardLabel}
   class={[

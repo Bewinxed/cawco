@@ -459,10 +459,13 @@
     /* One line of the field and its surface's inset either side (the
        composer's `steps-in`, the ladder's first rung). */
     --composer-panel: calc(var(--spacing-control-md) + var(--spacing) * 3 * 2);
-    --composer-w: min(
-      calc(var(--spacing) * 180),
-      calc(100% - var(--spacing) * 13)
-    );
+    /* The composer's width: the column it stands in, less its margins, up
+       to its most (`--composer-most`); while a card with something to read
+       stands whole on it on a desk, up to the reading most (theme.css
+       `dock-reads-wide`). */
+    --composer-most: calc(var(--spacing) * 180);
+    --composer-most-reading: calc(var(--spacing) * 300);
+    --composer-w: min(var(--composer-most), calc(100% - var(--spacing) * 13));
     --tray-row: calc(var(--spacing-row-compact) + var(--spacing-items));
     /* The most of the composer's column a card over the conversation takes
        (theme.css `--spacing-recap-room`, `--spacing-ask-room`), and the most

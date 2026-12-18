@@ -250,6 +250,8 @@ export interface StackHold {
   floor: number;
   /** As `--stack-h`, a length; none for its own height. */
   readonly height: string | undefined;
+  /** It has something to read beside its answer (a question's context, a card's reason): on a desk the composer grows to the conversation's column while it stands whole in front (`ComposerStack.reads`). */
+  reads?: boolean;
 }
 
 const HOLD = Symbol("stack-hold");
@@ -495,6 +497,8 @@ export class StackEntry {
   height = $state<number | null>(null);
   /** The least it stands whole at, px, as its body measures it (`StackHold`): where its grip stops. */
   floor = $state(0);
+  /** It has something to read beside its answer, as its body tells it (`StackHold`). */
+  reads = $state(false);
   /** It is no longer queued: it goes down into the pill, and is gone once there. */
   leaving = $state(false);
   /** Its parts are up: from its rise's cue until it folds or steps back. */
@@ -827,6 +831,14 @@ export class StackPile {
       (card) =>
         card.kind === "ask" &&
         (!(card.leaving || card.surface.folded) || card.moving)
+    )
+  );
+
+  /** A card with something to read stands whole in front of it, not leaving. */
+  readonly reads = $derived(
+    [...this.cards.values()].some(
+      (card) =>
+        card.reads && !card.leaving && this.placeOf(card).form === "whole"
     )
   );
 
@@ -1610,6 +1622,9 @@ export class ComposerStack {
 
   /** The pile of the conversation written to. */
   readonly showing = $derived.by(() => this.piles.get(this.#parts.showing()));
+
+  /** The pile shown holds a card with something to read whole in front: on a desk the composer stands as wide as the conversation's column (theme.css `dock-reads-wide`). */
+  readonly reads = $derived(this.showing?.reads ?? false);
 
   /** How high the pile shown stands over the pill's top, where its move lands, px. */
   readonly top = $derived(this.showing?.top ?? 0);
