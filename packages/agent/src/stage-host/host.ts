@@ -68,6 +68,7 @@ import {
   linkedFolder as linkedFolderFrom,
   linkedRebundle,
 } from "@cawco/core/linked-rebundle";
+import { reexportHotUpdate } from "@cawco/core/reexport-hot-update";
 import { hostEnvironment } from "@cawco/core/session-env";
 import {
   AS_PAGE,
@@ -5922,6 +5923,7 @@ const plugins = (stamped = true) => [
   readStamps(),
   cawcoStage(),
   stageHot(),
+  reexportHotUpdate(),
   linkedRebundle(),
   ...(framework === "svelte" ? [svelteKept()] : []),
   ...(stamped ? stamps() : []),
