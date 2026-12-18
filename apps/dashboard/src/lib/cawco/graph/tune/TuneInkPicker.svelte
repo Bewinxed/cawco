@@ -186,7 +186,7 @@
            line the strip clips: it gives way, never cut to a letter. The
            picked swatch's ring and each swatch's tip still name it. -->
       <div
-        class="flex h-full min-w-0 flex-1 flex-wrap content-start items-center justify-between gap-x-items overflow-hidden px-items"
+        class="flex h-full min-w-0 flex-1 flex-wrap content-start items-center justify-between gap-x-items overflow-hidden fold-flat px-items"
       >
         <!-- biome-ignore lint/a11y/useSemanticElements: <fieldset> carries browser-default chrome and flex quirks inside a compact strip -->
         <div
