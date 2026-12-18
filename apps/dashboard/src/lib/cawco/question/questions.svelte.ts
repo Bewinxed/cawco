@@ -25,6 +25,8 @@ interface Choice {
   /** What picking it does, where its name can't carry it. */
   line?: string;
   name: string;
+  /** Its asker recommends it (its `recommended` flag): the kit's Recommended badge follows its name. */
+  recommended?: boolean;
   value: string;
 }
 

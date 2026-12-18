@@ -342,6 +342,13 @@ type PushData =
 export interface PushOption {
   readonly id: string;
   readonly label: string;
+  /**
+   * Its asker recommends it (the question option's `recommended`). An action
+   * button on the lock screen is a title alone until the app gives it an
+   * icon (UNNotificationActionIcon, apps/apple on hold), so the push carries
+   * the mark for it and its title stays the label.
+   */
+  readonly recommended?: true;
 }
 
 /**
@@ -777,6 +784,7 @@ const inlineOptions = (
   return options.map((option, index) => ({
     id: String(index),
     label: option.label,
+    ...(option.recommended ? { recommended: true as const } : {}),
   }));
 };
 

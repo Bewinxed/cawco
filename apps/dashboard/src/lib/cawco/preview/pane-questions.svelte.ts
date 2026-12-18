@@ -153,6 +153,7 @@ export class PaneQuestions {
           value: String(at),
           name: option.label,
           ...(option.description ? { line: option.description } : {}),
+          ...(option.recommended ? { recommended: true } : {}),
         })),
         ...(shown ? { picture } : {}),
         ...(lost ? { gone: elementAskWords.gone(one.question.header) } : {}),

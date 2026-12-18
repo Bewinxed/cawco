@@ -130,7 +130,6 @@ const shown = (raw: string): string =>
     .trim();
 
 const MOCKUP_CLASS = /(?:^|\s)mk-([a-z0-9-]+)(?:\s|$)/u;
-const RECOMMENDED = /recommended/iu;
 
 /** A label a page written to the old kit put before an option's part ("Gets:", "Costs:", "Builds:"). */
 const PART_LABEL = /^(?:Gets|Costs|Builds):\s*/u;
@@ -163,8 +162,9 @@ interface OpenOption {
  * (`[data-cawco-choice]` with options): its question and why are its
  * article's, its options labelled by their `<b>`, their first plain
  * `<span>` (what it gets), their `.dp-cost` and `.dp-builds`, each the
- * writer's sentence, and a `.dp-tag` saying Recommended. A choice group outside an
- * article is named by its `aria-label`.
+ * writer's sentence; the recommended one carries `data-recommended`, its
+ * `.dp-tag` the badge the person reads and nothing the hub reads. A choice
+ * group outside an article is named by its `aria-label`.
  */
 const readPage = async (html: string): Promise<ReadPage> => {
   let title = "";
@@ -281,7 +281,7 @@ const readPage = async (html: string): Promise<ReadPage> => {
             label: "",
             line: "",
             cost: "",
-            recommended: false,
+            recommended: element.hasAttribute("data-recommended"),
           },
         };
         element.onEndTag(() => closeOption());
@@ -305,7 +305,7 @@ const readPage = async (html: string): Promise<ReadPage> => {
         element.onEndTag(() => {
           if (option) {
             if (open.kind === "dp-tag") {
-              option.option.recommended ||= RECOMMENDED.test(open.text);
+              // The badge's words: the person's, never read for the mark.
             } else if (open.kind === "dp-cost") {
               option.cost ||= open.text;
             } else if (open.kind === "dp-builds") {

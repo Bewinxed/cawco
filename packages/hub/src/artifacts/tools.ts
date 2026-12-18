@@ -33,7 +33,12 @@ import {
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { reachWords } from "@cawco/core/words/reach";
 import { z } from "zod";
-import { QUESTION_FIELDS, QUESTION_SHAPE, QUESTIONS_MAX } from "../ask-fields";
+import {
+  QUESTION_FIELDS,
+  QUESTION_OPTION_RECOMMENDED,
+  QUESTION_SHAPE,
+  QUESTIONS_MAX,
+} from "../ask-fields";
 import { PAGE_LIMIT } from "../decision-page";
 import { PROGRAM_MAX } from "../decision-program";
 
@@ -584,6 +589,7 @@ const elementQuestion = z.object({
           .min(1)
           .optional()
           .describe("What picking it does, when its name and look don't say."),
+        recommended: QUESTION_OPTION_RECOMMENDED,
         set: OPTION_SET.optional().describe(
           `What the element takes when it is picked: its whole \`text\`, and \`attrs\` (null removes one), like {"attrs":{"class":"badge badge-coral"}}. Give every option a set or none: with sets he compares them on the element itself, as pictures where each fits at the element's size, else switched in place; with none, as words.`
         ),

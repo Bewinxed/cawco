@@ -1,25 +1,27 @@
 language js
 
-// An option a question recommends is marked by its `recommended: true` flag
-// (core session-messages.ts `UserQuestionOption`), set on CawCo's `ask`,
-// and a card draws the Recommended badge from that flag alone. Its words
-// are never read for the mark: no pattern or string search for
-// "(Recommended)" in a label, the label convention Claude Code's own
-// question tool used. An old ask's label keeps its words as written.
+// An option's recommendation is a typed mark: a question's `recommended:
+// true` (core session-messages.ts `UserQuestionOption`, set on CawCo's `ask`
+// and `artifact_ask`), a decision's `recommended`, a built decision page's
+// `data-recommended` attribute (hub decisions.ts). A card draws the
+// Recommended badge from that mark alone. Words are never read for it: no
+// pattern, and no string search, for "recommended" in any form, such as the
+// "(Recommended)" label convention Claude Code's own question tool used or
+// a badge's text. An old ask's label keeps its words as written.
 or {
   JsRegexLiteralExpression() as $hit where {
-    $hit <: r"(?is).*\\\(\s*recommended.*"
+    $hit <: r"(?is).*recommended.*"
   },
-  `new RegExp($arg)` as $hit where { $arg <: r"(?is).*\(\s*recommended.*" },
-  `new RegExp($arg, $_)` as $hit where { $arg <: r"(?is).*\(\s*recommended.*" },
+  `new RegExp($arg)` as $hit where { $arg <: r"(?is).*recommended.*" },
+  `new RegExp($arg, $_)` as $hit where { $arg <: r"(?is).*recommended.*" },
   `$_.$method($arg)` as $hit where {
-    $method <: r"^(?:endsWith|includes|startsWith|indexOf|lastIndexOf|replace|replaceAll|split|match|search)$",
-    $arg <: r"(?is).*\(\s*recommended\s*\).*"
+    $method <: r"^(?:endsWith|includes|startsWith|indexOf|lastIndexOf|replace|replaceAll|split|match|matchAll|search)$",
+    $arg <: r"(?is)[\"'`].*recommended.*"
   },
   `$_.$method($arg, $_)` as $hit where {
     $method <: r"^(?:endsWith|includes|startsWith|indexOf|lastIndexOf|replace|replaceAll)$",
-    $arg <: r"(?is).*\(\s*recommended\s*\).*"
+    $arg <: r"(?is)[\"'`].*recommended.*"
   }
 } where {
-  register_diagnostic(span=$hit, message="An option's recommendation is its `recommended: true` flag, never read from its words: draw the badge from `option.recommended`.")
+  register_diagnostic(span=$hit, message="A recommendation is its typed mark (`recommended: true`, `data-recommended`), never read from words: draw the badge from the mark.")
 }
