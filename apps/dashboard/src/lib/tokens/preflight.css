@@ -387,6 +387,8 @@
 :where(.after\:top-1\/2)::after,
 :where(.after\:w-1)::after,
 :where(.after\:w-3)::after,
+:where(.coarse\:after\:h-5)::after,
+:where(.coarse\:after\:w-5)::after,
 :where(
   .data-\[direction\=vertical\]\:after\:-translate-y-1\/2[data-direction="vertical"]
 )::after,

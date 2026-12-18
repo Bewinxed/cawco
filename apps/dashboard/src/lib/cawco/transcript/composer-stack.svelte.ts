@@ -3,11 +3,13 @@ import type {
   ProjectOfferAccepted,
   ProjectOfferSummary,
 } from "@cawco/core/frames";
-import { flushSync, untrack } from "svelte";
+import { flushSync, getContext, setContext, untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
+import { z } from "zod";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+import { readJson, unstore, writeJson } from "#lib/platform/storage.js";
 import { track } from "#lib/platform/track.js";
 import type { ComposerAsk } from "./grown-ask.svelte";
 
@@ -68,6 +70,118 @@ export interface OfferSurface extends SurfaceCommon, StackOffer {
 }
 
 export type StackSurface = AskSurface | NoteSurface | OfferSurface;
+
+/** A kind of card the person sizes: each kind keeps its own height. */
+export type StackSizeKind = StackSurface["kind"];
+
+const SIZES_KEY = "cawco-stack-card";
+const KEPT_SIZES = z.object({
+  ask: z.number().positive().optional(),
+  note: z.number().positive().optional(),
+  offer: z.number().positive().optional(),
+});
+type KeptSizes = z.output<typeof KEPT_SIZES>;
+
+/**
+ * The height the person gave each kind of card by its top edge (StackCard's
+ * grip), px: none until they drag it, and then the card stands at it, every
+ * card of that kind alike. Kept on this device; the card clamps it to its
+ * least and its room each time it stands, so a window grown again gets it
+ * back.
+ */
+class StackSizes {
+  heights = $state<KeptSizes>({});
+  /** A grip is held: every move of the stack lands at once, the card's edge under the pointer. */
+  dragging = $state(false);
+  /** This device's kept sizes have been read, or a story stood some in their place. */
+  #loaded: boolean;
+
+  constructor() {
+    this.#loaded = false;
+  }
+
+  /** What this device kept, read the first time a card stands (never on the server). */
+  load(): void {
+    if (this.#loaded) {
+      return;
+    }
+    this.#loaded = true;
+    this.heights = readJson(SIZES_KEY, KEPT_SIZES, {});
+  }
+
+  /** Stands at `heights` as though this device had kept them (a states file's story). */
+  hold(heights: KeptSizes): void {
+    this.#loaded = true;
+    this.heights = heights;
+  }
+
+  /** Kind `kind` at `px`; `done` once the drag or the key lets go, when it is kept. */
+  set(kind: StackSizeKind, px: number, done: boolean): void {
+    this.heights = { ...this.heights, [kind]: px };
+    this.dragging = !done;
+    if (done) {
+      this.#keep();
+    }
+  }
+
+  /** Kind `kind` back to its own height. */
+  reset(kind: StackSizeKind): void {
+    const { [kind]: _gone, ...rest } = this.heights;
+    this.heights = rest;
+    this.dragging = false;
+    this.#keep();
+  }
+
+  #keep(): void {
+    if (Object.keys(this.heights).length === 0) {
+      unstore("local", SIZES_KEY);
+      return;
+    }
+    writeJson(SIZES_KEY, this.heights);
+  }
+}
+
+/** Every card's on the stack, by kind, on this device. */
+export const stackSizes = new StackSizes();
+
+/**
+ * What a card on the stack is told of its height, and tells it back
+ * (StackCard's context): the height the person gave its kind, clamped to
+ * its least and its room, none for its own; and its least, the smallest
+ * state it stands whole in, which the card measures (ask-needs, the note's
+ * and the offer's own) and the grip stops at.
+ */
+export interface StackHold {
+  floor: number;
+  /** As `--stack-h`, a length; none for its own height. */
+  readonly height: string | undefined;
+}
+
+const HOLD = Symbol("stack-hold");
+
+/** Hands the cards StackCard draws their hold. */
+export const holdStackCard = (hold: StackHold): StackHold =>
+  setContext(HOLD, hold);
+
+/** The hold of the card on the stack this is drawn in; none outside the stack (a thread, a story of the card alone). */
+export const stackHold = (): StackHold | undefined =>
+  getContext<StackHold | undefined>(HOLD);
+
+/**
+ * The least of a card that scrolls in one part (`scroller`): the card's
+ * height less what that part takes now, and `keep` px of it, or all of it
+ * where it holds less.
+ */
+export const scrollerFloor = (
+  card: HTMLElement,
+  scroller: HTMLElement,
+  keep: number
+): number =>
+  Math.ceil(
+    card.offsetHeight -
+      scroller.offsetHeight +
+      Math.min(scroller.scrollHeight, keep)
+  );
 
 /** The away note standing on a conversation's pile (AwayNoteCard). */
 export interface StackNote {
@@ -256,10 +370,12 @@ function clockOf(ms: number): Animation {
  */
 export class StackEntry {
   readonly key: string;
-  readonly kind: SurfaceKind;
+  readonly kind: StackSizeKind;
   surface = $state.raw() as StackSurface;
   /** Its body's height as laid out; null until measured, when it is not placed yet. */
   height = $state<number | null>(null);
+  /** The least it stands whole at, px, as its body measures it (`StackHold`): where its grip stops. */
+  floor = $state(0);
   /** It is no longer queued: it goes down into the pill, and is gone once there. */
   leaving = $state(false);
   /** Its parts are up: from its rise's cue until it folds or steps back. */
@@ -765,7 +881,7 @@ export interface ComposerStackParts {
   shell: () => HTMLElement | undefined;
   /** The conversation the composer writes to: the pile that shows. */
   showing: () => string;
-  /** A hand sizes a card (AskGrips): every move lands at once, the card's edge under the pointer. */
+  /** A hand moves a card's column divider (AskDivider), which sets its height too: every move lands at once. */
   still: () => boolean;
   /** The tray row's height where it rides on the pile's top (TrayRide), px: the room leaves it; 0 where it does not ride. */
   tray: () => number;
@@ -959,7 +1075,26 @@ export class ComposerStack {
 
   /** Every move lands at once: a hand sizes a card, or a keyboard's rise is being taken. */
   get still(): boolean {
-    return this.#rising || this.#parts.still();
+    return this.#rising || stackSizes.dragging || this.#parts.still();
+  }
+
+  /**
+   * A hand or the keys size card `card` by its top edge (StackCard's grip)
+   * to `px`, or back to its own height with none: its kind takes it, and
+   * the card is laid out in it and its height read before the frame is
+   * drawn, so its top is the grip under the pointer. Heard from the card's
+   * resize, it stood a frame behind.
+   */
+  size(card: StackEntry, px: number | null, done = true): void {
+    if (px === null) {
+      stackSizes.reset(card.kind);
+    } else {
+      stackSizes.set(card.kind, px, done);
+    }
+    flushSync();
+    if (card.body && !card.leaving) {
+      card.height = card.body.offsetHeight;
+    }
   }
 
   /** The keyboard's fall the pill is on, while it runs: what a move rides. */

@@ -55,6 +55,33 @@ const firstAnswerEnd = (answer: HTMLElement): number => {
     : answer.scrollHeight;
 };
 
+/**
+ * The least a card in one column stands whole at: its title and foot
+ * (`around`), and its body down to its first answer and that answer's foot,
+ * or all of it with none to pick (a permission's); what is read over that
+ * answer kept at its first lines, as the card's own cap keeps it.
+ */
+const oneColumnFloor = (
+  around: number,
+  body: HTMLElement,
+  read: HTMLElement | null | undefined
+): number => {
+  const first = body.querySelector<HTMLElement>(ANSWERS);
+  const end = first
+    ? endOf(first, body) +
+      Number.parseFloat(getComputedStyle(body).paddingBottom)
+    : body.scrollHeight;
+  const gives =
+    read && endOf(read, body) <= end
+      ? read.offsetHeight -
+        Math.min(
+          read.scrollHeight,
+          LINES * Number.parseFloat(getComputedStyle(read).lineHeight)
+        )
+      : 0;
+  return Math.ceil(around + end - Math.max(0, gives));
+};
+
 const needsOf = ({ card, body, read, through, answer, foot }: AskParts) => {
   const around = card.offsetHeight - body.offsetHeight;
   // Two columns: the answer's column and its foot under the title, and what
@@ -76,12 +103,12 @@ const needsOf = ({ card, body, read, through, answer, foot }: AskParts) => {
     return {
       answer: around + end + bodyFoot,
       read: Math.min(rest, PEEK * Number.parseFloat(lineHeight)),
-      floor: 0,
+      floor: oneColumnFloor(around, body, read),
     };
   }
   return {
     answer: around + body.scrollHeight - (read?.offsetHeight ?? 0),
-    floor: 0,
+    floor: oneColumnFloor(around, body, read),
     read: read
       ? Math.min(
           read.scrollHeight,
@@ -150,7 +177,7 @@ export function askNeeds(parts: () => AskParts | null, on: () => unknown) {
     get answer(): string | undefined {
       return needs ? `${needs.answer}px` : undefined;
     },
-    /** In two columns, the least the card stands at: its question, one answer and its foot, px. */
+    /** The least the card stands whole at, px: its question, one answer and its foot (`oneColumnFloor` in one column). */
     get floor(): number {
       return needs?.floor ?? 0;
     },

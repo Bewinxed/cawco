@@ -5,8 +5,9 @@
    * columns are a grid): a column's width, a card's height. The house
    * divider (`LINE`, resizable-handle) drawn between two columns (`line`),
    * or nothing at rest on a box's own edge (`edge`), its band under the
-   * pointer and held. A drag tracks the pointer one to one from the length
-   * it started at (`value`), clamped to `min` and `max`; the page under it
+   * pointer and held, wider under a finger. A drag tracks the pointer one
+   * to one from the length it started at (`value`), clamped to `min` and
+   * `max`; the page under it
    * is covered for the drag's length by one box showing the resize cursor,
    * as the pane divider's is (`resizable-cover`). Focused, the arrows along
    * its axis step it by `items` (by `sections` with Shift), Home and End
@@ -142,8 +143,8 @@
     "relative m-0 overflow-visible border-0 touch-none select-none outline-none",
     "after:absolute after:content-['']",
     axis === "x"
-      ? "h-auto w-px cursor-ew-resize after:inset-y-0 after:left-1/2 after:w-3 after:-translate-x-1/2"
-      : "h-px cursor-ns-resize after:inset-x-0 after:top-1/2 after:h-3 after:-translate-y-1/2",
+      ? "h-auto w-px cursor-ew-resize after:inset-y-0 after:left-1/2 after:w-3 coarse:after:w-5 after:-translate-x-1/2"
+      : "h-px cursor-ns-resize after:inset-x-0 after:top-1/2 after:h-3 coarse:after:h-5 after:-translate-y-1/2",
     LINE,
     look === "edge" && "bg-transparent",
     placed && "hidden",

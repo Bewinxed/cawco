@@ -62,9 +62,10 @@
   } from "../decisions/host/page.svelte";
   import DirectionPick from "../graph/DirectionPick.svelte";
   import { sessionAgentMark } from "../session-status";
-  import AskGrips from "./AskGrips.svelte";
+  import AskDivider from "./AskDivider.svelte";
   import { askNeeds } from "./ask-needs.svelte";
   import { askSize as size } from "./ask-size.svelte";
+  import { stackHold } from "./composer-stack.svelte";
 
   const primary = claimPrimary();
 
@@ -323,9 +324,16 @@
     () => [otherOpen, hasFoot, refused, elsewhere]
   );
 
-  // How the person sized the card on a desk, kept on this device (AskGrips).
+  // How the person split the card on a desk, kept on this device (AskDivider).
   $effect(() => {
     size.load();
+  });
+  /** Its card on the composer's stack: the height the person gave it, and its least, told back. */
+  const hold = stackHold();
+  $effect(() => {
+    if (hold) {
+      hold.floor = needs.floor;
+    }
   });
 
   /** The card as the page's program would hand it its Decision. */
@@ -383,13 +391,14 @@
      stands in it, its title on top, its foot on the pill's top edge, and
      what it asks scrolls between the two, as tall as the room over the pill
      allows, and at most 40% of the composer's column or what its options
-     need, up to 60% (`max-h-ask-room`). The card's inset is on each part rather than on
-     the card, and the body pads its own four sides, so the body clips at
-     the card's edge and its chips' rings and the directions' cards draw
-     whole inside that padding. -->
+     need, up to 60%, or as tall as the person sized it by its top edge
+     (`stack-held-ask-room`, StackCard). The card's inset is on each part
+     rather than on the card, and the body pads its own four sides, so the
+     body clips at the card's edge and its chips' rings and the directions'
+     cards draw whole inside that padding. -->
 <section
   aria-label={title}
-  class="group/hitl @container/parked ask-columns relative flex max-h-ask-room flex-col"
+  class="group/hitl @container/parked ask-columns relative flex stack-held-ask-room flex-col"
   data-prompt-shown={shown || undefined}
   data-reads={(item.kind === "card" && !!item.card.why) || undefined}
   data-slot="hitl"
@@ -398,7 +407,7 @@
   style:--ask-answer={needs.answer}
   style:--ask-read={needs.read}
   style:--ask-floor={needs.floor > 0 ? `${needs.floor}px` : undefined}
-  style:--ask-h={size.height === null ? undefined : `${size.height}px`}
+  style:--stack-h={hold?.height}
   style:--ask-read-share={size.read ?? undefined}
   bind:this={card}
   {@attach swipe}
@@ -589,6 +598,6 @@
     </div>
   {/if}
   {#if item.kind === "card" && item.card.why}
-    <AskGrips card={card ?? null} floor={needs.floor} {read} />
+    <AskDivider card={card ?? null} {read} />
   {/if}
 </section>

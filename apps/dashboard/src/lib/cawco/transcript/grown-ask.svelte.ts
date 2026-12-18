@@ -242,12 +242,13 @@ export class GrownAsk {
       });
     });
 
-    // A grip the person holds sets the card's height (AskGrips): the card
-    // takes it in the same frame, as the event's effects flush, so its top
-    // is the grip under the pointer. Heard from the card's resize, it stood
-    // a frame behind. The stack lands every move at once meanwhile (`still`).
+    // The divider the person holds (AskDivider) sets what is read's width,
+    // and so the height a card at its own takes: the card takes it in the
+    // same frame, as the event's effects flush. Heard from the card's
+    // resize, it stood a frame behind. The stack lands every move at once
+    // meanwhile (`still`).
     $effect(() => {
-      track(askSize.height, askSize.read);
+      track(askSize.read);
       untrack(() => {
         const ask = this.grownAsk;
         if (!(ask && askSize.dragging)) {

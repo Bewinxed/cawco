@@ -86,21 +86,13 @@
   initial-value: 0px;
 }
 
-/* The room over the composer's pill a question card in two columns stands
-   in (theme.css `ask-columns`, from `--ask-max`): a length, so its grip
-   reads it in px (transcript/AskGrips). Declared on the card alone. */
-@property --ask-most {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-
-/* A question card's height and its columns' split as the person sized them
-   (transcript/AskGrips), and the least it stands at (`--ask-floor`): said
-   on the card alone and read there (theme.css `ask-columns`), never
-   inherited, so a drag restyles the card's own box and not what it holds.
-   With no initial value, one not said leaves its default to the card. */
-@property --ask-h {
+/* A card's height on the composer's stack as the person sized its kind
+   (StackCard's grip, theme.css `stack-held-*`), a question card's columns'
+   split (transcript/AskDivider), and the least a question card stands at
+   (`--ask-floor`): said on the card alone and read there, never inherited,
+   so a drag restyles the card's own box and not what it holds. With no
+   initial value, one not said leaves its default to the card. */
+@property --stack-h {
   syntax: "*";
   inherits: false;
 }
@@ -115,7 +107,7 @@
 
 /* The least width each column of a question card in two columns keeps
    (theme.css `ask-columns`): lengths, so its divider reads them in px
-   (transcript/AskGrips). Declared on the card alone. */
+   (transcript/AskDivider). Declared on the card alone. */
 @property --ask-read-min {
   syntax: "<length>";
   inherits: false;

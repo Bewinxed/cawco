@@ -108,10 +108,11 @@
     type PendingPermission,
     sessionsStore,
   } from "../stores/sessions.svelte";
-  import AskGrips from "./AskGrips.svelte";
+  import AskDivider from "./AskDivider.svelte";
   import AskSubject from "./AskSubject.svelte";
   import { askNeeds } from "./ask-needs.svelte";
   import { askSize as size } from "./ask-size.svelte";
+  import { stackHold } from "./composer-stack.svelte";
   import { trimLeadingBlank } from "./present";
   import SetChangeTable from "./SetChangeTable.svelte";
 
@@ -673,9 +674,16 @@
     // The question it shows, its own-words field, the line under its buttons, the command opened whole.
     () => [current, otherAt, waiting, commandOpen]
   );
-  // How the person sized the card on a desk, kept on this device (AskGrips).
+  // How the person split the card on a desk, kept on this device (AskDivider).
   $effect(() => {
     size.load();
+  });
+  /** Its card on the composer's stack: the height the person gave it, and its least, told back. */
+  const hold = stackHold();
+  $effect(() => {
+    if (hold) {
+      hold.floor = needs.floor;
+    }
   });
   /**
    * The card's inline inset, on each of its parts (its title, its body and
@@ -838,9 +846,10 @@
      stands in it, its title on top, its foot on the pill's top edge, and a
      long ask scrolls between the two. As tall as the room over the pill
      allows, and at most 40% of the composer's column or what its answer
-     needs, up to 60% (`max-h-ask-room`). A question with context, on a
-     desk, stands in two columns: its context beside the question and its
-     every answer (`ask-columns`). -->
+     needs, up to 60%, or as tall as the person sized it by its top edge
+     (`stack-held-ask-room`, StackCard). A question with context, on a desk,
+     stands in two columns: its context beside the question and its every
+     answer (`ask-columns`). -->
 <section
   data-prompt-shown={shown || undefined}
   data-reads={(questions && !!questions[current]?.context?.trim()) || undefined}
@@ -848,12 +857,12 @@
   aria-label={cardLabel}
   class={[
     "group/hitl relative flex flex-col",
-    seated ? "pt-items" : "max-h-ask-room ask-columns",
+    seated ? "pt-items" : "stack-held-ask-room ask-columns",
   ]}
   style:--ask-answer={needs.answer}
   style:--ask-read={needs.read}
   style:--ask-floor={needs.floor > 0 ? `${needs.floor}px` : undefined}
-  style:--ask-h={size.height === null ? undefined : `${size.height}px`}
+  style:--stack-h={hold?.height}
   style:--ask-read-share={size.read ?? undefined}
   data-state={shown ? "open" : "closed"}
   bind:this={card}
@@ -1226,7 +1235,7 @@
       </div>
     {/if}
     {#if !seated}
-      <AskGrips {card} floor={needs.floor} {read} />
+      <AskDivider {card} {read} />
     {/if}
   {:else}
     {@render title(who)}

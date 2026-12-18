@@ -2129,6 +2129,19 @@
    `position-anchor`), so the previewed page's own components are restyled
    by nothing, and it glides from one element to the next as one thing
    (AskedRing), growing from its top start. */
+/* A card on the composer's stack (composer-stack.svelte.ts) as tall as the
+   person sized its kind by its top edge (`--stack-h`, StackCard: already
+   within the card's least and its room), else as tall as it lays out, up to
+   its own cap where it has one, the spacing token named:
+   `stack-held-ask-room`, `stack-held-recap-room`. */
+@utility stack-held {
+  block-size: var(--stack-h, auto);
+}
+@utility stack-held-* {
+  block-size: var(--stack-h, auto);
+  max-block-size: var(--stack-h, --value(--spacing-*));
+}
+
 /* An ask over the composer that has something to read before its answer
    (`data-reads`; cawco/transcript Prompt: a question's context;
    ParkedPrompt: a card's reason), in an ask panel a desk's width (Composer `@container/ask`, at
@@ -2141,12 +2154,12 @@
    (`data-ask-foot`, the stepper) under it. The body (`data-ask-body`) lends
    both the card's tracks (subgrid), so what is read runs beside the foot
    too. The card is as tall as the answer needs, at least its share where
-   there is that much to read (`--spacing-ask-room-wide`). The person sizes
-   both (AskGrips): its height by the grip on its top edge (`--ask-h`), and
-   what is read's share of the width by the divider between the columns
-   (`--ask-read-share`, 2 to 3 by default). Narrower, the card stands in one
-   column, what is read over the question in the body's one scroller, and
-   nothing resizes it. */
+   there is that much to read (`--spacing-ask-room-wide`), or as tall as the
+   person sized it by its top edge (`--stack-h`, StackCard). What is read's
+   share of the width is theirs too, by the divider between the columns
+   (`--ask-read-share`, 2 to 3 by default, AskDivider). Narrower, the card
+   stands in one column, what is read over the question in the body's one
+   scroller. */
 @utility ask-columns {
   @container ask (width >= --theme(--container-phone)) {
     &[data-reads] {
@@ -2155,7 +2168,6 @@
          @property: lengths, so the grips read them in px). */
       --ask-read-min: calc(var(--spacing) * 50);
       --ask-answer-min: calc(var(--spacing) * 80);
-      --ask-most: var(--ask-max);
       grid-template-columns:
         clamp(
           var(--ask-read-min),
@@ -2165,18 +2177,15 @@
         minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr) auto;
       column-gap: var(--spacing-groups);
-      /* The person's height (`--ask-h`, AskGrips), else the default; never
+      /* The person's height (`--stack-h`, StackCard), else the default; never
          under the question with one answer and its foot (`--ask-floor`),
          nor past the room over the pill. */
       block-size: clamp(
         var(--ask-floor, 0px),
-        var(--ask-h, --theme(--spacing-ask-room-wide)),
+        var(--stack-h, --theme(--spacing-ask-room-wide)),
         var(--ask-max)
       );
       max-block-size: none;
-      & > [data-ask-grip] {
-        display: block;
-      }
       & > [data-ask-divider] {
         display: block;
         grid-column: 2;

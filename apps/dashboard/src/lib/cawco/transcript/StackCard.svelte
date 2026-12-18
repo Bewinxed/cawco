@@ -9,16 +9,27 @@
    * behind, is the same raised card (the panel's look: a step up, its ring
    * and its lift), level with the composer it grows from; the deck reads by
    * overlap, a card behind narrowed a side step for each card in front of it.
+   * The card in front is sized by its top edge (its grip), on a phone as on
+   * a desk: from the least it stands whole at to the room it has, the
+   * height kept on this device for its kind (`stackSizes`), and handed to
+   * what it draws (`holdStackCard`), which lays itself out in it.
    */
+  import { askWords } from "@cawco/core/words/asks";
+  import { awayNoteWords } from "@cawco/core/words/away-note";
+  import { offerWords } from "@cawco/core/words/offers";
   import { type Snippet, untrack } from "svelte";
   import { stepVariants } from "#lib/components/ui/elevated/index.js";
+  import { Grip } from "#lib/components/ui/resizable/index.js";
   import { IconChevronUp } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import {
     type ComposerStack,
     firstControl,
+    holdStackCard,
     type StackEntry,
     type StackPile,
+    type StackSizeKind,
+    stackSizes,
   } from "./composer-stack.svelte";
 
   let {
@@ -62,6 +73,36 @@
       ? Object.values(pile.places).filter((one) => one.form === "hidden").length
       : 0
   );
+  /** What its grip is read out as, by its kind. */
+  const RESIZE: Record<StackSizeKind, string> = {
+    ask: askWords.resizeCard,
+    note: awayNoteWords.resizeCard,
+    offer: offerWords.resizeCard,
+  };
+
+  // How the person sized each kind, kept on this device.
+  $effect(() => {
+    stackSizes.load();
+  });
+  /** The most it is sized to: the room it is laid out in, never under its least. */
+  const most = $derived(Math.max(entry.floor, kept));
+  /** The height the person gave its kind, within its least and its room; none for its own. */
+  const held = $derived.by(() => {
+    const px = stackSizes.heights[entry.kind];
+    return px === undefined ? null : Math.max(entry.floor, Math.min(px, kept));
+  });
+  holdStackCard({
+    get floor() {
+      return entry.floor;
+    },
+    set floor(px: number) {
+      entry.floor = px;
+    },
+    get height() {
+      return held === null ? undefined : `${held}px`;
+    },
+  });
+
   /** A card behind stands a side step (`space-3`) in from the one in front, each side. */
   const STEP = 12;
   const narrowed = $derived(
@@ -180,6 +221,24 @@
   >
     {@render children(entry.shown && at.form === "whole", kept)}
   </div>
+  {#if at.form === "whole" && !entry.leaving && entry.height !== null}
+    <!-- Its top edge, which sizes it: a finger or a pointer that lands on
+         it holds the edge, never the card's swipe nor the transcript's
+         scroll (`touch-none`, `data-own-drag`). -->
+    <Grip
+      axis="y"
+      class="absolute inset-x-0 top-0 z-1"
+      data-own-drag
+      grows="back"
+      label={RESIZE[entry.kind]}
+      look="edge"
+      max={most}
+      min={entry.floor}
+      onreset={() => stack.size(entry, null)}
+      onresize={(px, done) => stack.size(entry, px, done)}
+      value={entry.height}
+    />
+  {/if}
   {#if at.form === "small"}
     <!-- Its small form: as wide as the card it names, in by the step its
          depth takes, one kit row tall. -->
