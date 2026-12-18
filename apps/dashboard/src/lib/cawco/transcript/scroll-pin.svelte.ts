@@ -19,6 +19,7 @@ import type { Ticket } from "./arrivals.svelte";
 import { TURN_HOLD_MS } from "./kept-place.svelte";
 import type { Row } from "./rows";
 import { rowsBox } from "./rows-box";
+import type { FootRead } from "./send-slides.svelte";
 
 /** How many screens from the tail the reader goes before "Jump to latest"
       shows; our own call, no source sets it. */
@@ -108,7 +109,8 @@ export interface ScrollPinHost {
     readonly carrySlides: (scrolled: number) => void;
     /** The view stands still while the rows a leaving card uncovers are built. */
     readonly holding: boolean;
-    readonly slideFoot: () => void;
+    readonly readFoot: () => FootRead | null;
+    readonly slideFoot: (read: FootRead | null, scrolled: number) => void;
   };
   readonly visible: boolean;
   readonly whole: {
@@ -399,6 +401,7 @@ export class ScrollPin {
       return;
     }
     this.lastTop = offset;
+    this.seenTop = offset;
     // A far landing's scroll: what it left and the screen above follow.
     if (this.#host.mounted.narrow) {
       this.#host.mounted.catchUpRest();
@@ -618,7 +621,20 @@ export class ScrollPin {
   set lastWrite(offset: number | null) {
     this.#lastWrite = offset;
     this.writes += 1;
+    if (offset !== null) {
+      this.seenTop = offset;
+    }
   }
+
+  /**
+   * Where the view last stood without reading it: this component's last
+   * write (`lastWrite`) or the last scroll heard (`readScroll`), whichever
+   * came last. A room that shrinks under a view at the tail takes the view
+   * up with it as the page is laid out, and its scroll event comes a frame
+   * later: until then this is where the view stood before (SendSlides
+   * `readFoot`). Null until either.
+   */
+  seenTop: number | null = null;
 
   /** How many times `lastWrite` has been tagged: a write of this component's since the reader's place was seen (ListWhole `seen`). */
   writes = 0;
@@ -783,18 +799,24 @@ export class ScrollPin {
       : null;
   }
 
-  /** Puts the view at the tail, from `tail` as read (now, if none is handed in). */
+  /**
+   * Puts the view at the tail, from `tail` as read (now, if none is handed
+   * in). Everything it reads, it reads before it writes: the rows waiting
+   * to ride a change of the room under the list (SendSlides `readFoot`)
+   * among them, so the layout the frame did is the only one.
+   */
   pinBottom(tail: Tail | null = this.readTail()): void {
     if (!(this.scroller && tail) || this.#host.slides.holding) {
       return;
     }
     const { bottom, was, view } = tail;
+    const foot = this.#host.slides.readFoot();
     // At the tail already, or past it in a held room: where the view
     // stands is the pin's, and its scroll (the browser clamping a list that
     // got shorter under it) is told from the reader's by it (`lastWrite`).
     if (bottom - was <= 0.5) {
       this.lastWrite = was;
-      this.#host.slides.slideFoot();
+      this.#host.slides.slideFoot(foot, 0);
       return;
     }
     // Short of the tail, it is put there. Short by more than a view because
@@ -816,17 +838,20 @@ export class ScrollPin {
       this.#host.mounted.landFar(was);
     }
     this.scroller.scrollTop = bottom;
-    this.lastWrite = this.scroller.scrollTop;
+    // Read once, as written: asked again behind the flights started below,
+    // the scroll offset laid the page out for them.
+    const now = this.scroller.scrollTop;
+    this.lastWrite = now;
     // A send landing at the tail is carried through the pin. The pin runs
     // once the list has measured the row it drew, a frame after that row
     // was first drawn and its flight begun; lifted with the list in that
     // one frame, the flight lost most of its way on a phone, where the tail
     // sits right over the composer (33px of flight, 114px of jump on iOS).
     if (this.listing) {
-      carry(this.listing, was - this.scroller.scrollTop);
-      this.#host.slides.carrySlides(this.scroller.scrollTop - was);
+      carry(this.listing, was - now);
+      this.#host.slides.carrySlides(now - was);
     }
-    this.#host.slides.slideFoot();
+    this.#host.slides.slideFoot(foot, now - was);
   }
 
   /**
@@ -1105,7 +1130,11 @@ export class ScrollPin {
     // takes its bar's row off the foot first (a phone's answered question),
     // and the view clamped to that end stood short of the card's height,
     // read as scrolled up. The room held then left every later tail that
-    // much short, the newest rows under whatever parked next.
+    // much short, the newest rows under whatever parked next. Held nothing,
+    // a reader at the tail is told so without a read: this runs in the
+    // flush that has written the stack's new cards, and a read here laid
+    // all of it out ahead of the frame (41ms at 4x CPU, the away note
+    // closing over a question).
     $effect.pre(() => {
       const next = this.#host.parkedHeight;
       untrack(() => {
@@ -1114,11 +1143,11 @@ export class ScrollPin {
         if (!(this.scroller && this.parkedRoom)) {
           return;
         }
-        if (next >= this.parkedRoom.getBoundingClientRect().height) {
-          return;
-        }
         if (this.pinned()) {
           this.heldRoom = 0;
+          return;
+        }
+        if (next >= this.parkedRoom.getBoundingClientRect().height) {
           return;
         }
         const into = this.scroller.scrollTop - this.#listEnd(this.scroller);
