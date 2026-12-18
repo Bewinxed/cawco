@@ -14,6 +14,8 @@
  *
  * This file is the one place a deadline meets a read (lint/no-raw-deadline.grit).
  */
+
+import { nullBodyStatus } from "./null-body";
 export type Bounded<T> =
   | { kind: "answered"; value: T }
   | { kind: "unanswered"; after: number; reason: "timeout" | "dead" };
@@ -160,9 +162,6 @@ export const joinedBytes = (
   return whole;
 };
 
-/** The statuses whose response carries no body (Fetch: "null body status"). */
-const NULL_BODY = new Set([101, 103, 204, 205, 304]);
-
 /** A fetch's init as {@link fetchHeard} and {@link fetchLive} take it: `take` is handed each chunk of a body too large to hold, and the answer's body is then empty. */
 export type LiveInit = RequestInit & {
   take?: (chunk: Uint8Array) => void | Promise<void>;
@@ -211,7 +210,7 @@ export const heardBody = async (
     }
   }
   return new Response(
-    NULL_BODY.has(response.status) ? null : joinedBytes(chunks),
+    nullBodyStatus(response.status) ? null : joinedBytes(chunks),
     {
       status: response.status,
       statusText: response.statusText,

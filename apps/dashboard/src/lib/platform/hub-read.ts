@@ -1,3 +1,4 @@
+import { nullBodyStatus } from "@cawco/core/null-body";
 import { hubFailureWords } from "@cawco/core/words/hub-failure";
 import { streamResponse } from "@elysia/eden/treaty2";
 import { z } from "zod";
@@ -258,11 +259,22 @@ const JSON_TYPE = /^application\/(?:problem\+)?json(?:;|$)/u;
  * refused write would read as no refusal. Such a body comes on as the text
  * it is, its status kept, so it is read as every body that is no JSON is:
  * the hub not answering, at its own status ({@link bodyOf},
- * {@link hubFailure}).
+ * {@link hubFailure}). A null-body status (a 204) carries no body, so a JSON
+ * type on it comes off: the response is rebuilt with none, as the Response
+ * constructor refuses a body there, even an empty one.
  */
 export async function readable(response: Response): Promise<Response> {
   if (!JSON_TYPE.test(response.headers.get("content-type") ?? "")) {
     return response;
+  }
+  if (nullBodyStatus(response.status)) {
+    const headers = new Headers(response.headers);
+    headers.delete("content-type");
+    return new Response(null, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
   }
   const text = await response.clone().text();
   try {

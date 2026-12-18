@@ -1,6 +1,7 @@
 import { PAGE_ORIGIN_HEADER, PRESENCE_HEADER } from "@cawco/core/browser-gate";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { hubCookiesOf } from "@cawco/core/hub-auth";
+import { nullBodyStatus } from "@cawco/core/null-body";
 import { devServerWords } from "@cawco/core/words/dev-server";
 import { ownOrigin } from "#lib/cawco/own-origin.js";
 import {
@@ -8,9 +9,6 @@ import {
   HUB_UNREACHABLE_HEADER,
 } from "#lib/platform/hub-read.js";
 import type { RequestEvent, RequestHandler } from "./$types";
-
-/** Statuses whose response has no body (Fetch: null body status). */
-const NULL_BODY = new Set([101, 103, 204, 205, 304]);
 
 const WS_SCHEME = /^ws(s?):\/\//u;
 const TRAILING_WS_PATH = /\/ws\/?$/u;
@@ -94,6 +92,76 @@ const hopOf = (
     ? { signal: request.signal }
     : { body: request.body, duplex: "half" };
 
+/** The hub's answer as this server hands it to the browser: its body streamed on, and the headers a reader acts on. */
+function relayed(response: Response): Response {
+  // Forward the response. Node's fetch (undici) cancels a body once the
+  // Response that owns it is garbage-collected (nodejs/undici#3199), and
+  // handing on `response.body` alone left nothing holding that Response: a
+  // collection between this return and the reader's read cancelled the
+  // stream, and the read threw "Body is unusable: Body has already been
+  // read" — a direct load of /project/<id> failing its SSR load with a 500.
+  // The stream handed on holds the hub's Response until it is read through.
+  // A null-body status (101, 103, 204, 205, 304) carries no body, and the
+  // Response constructor throws on one given a stream, while the hub's
+  // fetched 204 can still come with a non-null body: the stream is handed
+  // on only where a body may stand.
+  const body = nullBodyStatus(response.status)
+    ? null
+    : (response.body?.pipeThrough(
+        new TransformStream({
+          flush() {
+            // biome-ignore lint/suspicious/noUnusedExpressions: the reference is the point — it keeps the hub's Response reachable from the stream until the stream is read through
+            response.bodyUsed;
+          },
+        })
+      ) ?? null);
+  const cacheControl = response.headers.get("Cache-Control");
+  const retryAfter = response.headers.get("Retry-After");
+  const setCookie = response.headers.get("Set-Cookie");
+  const location = response.headers.get("Location");
+  const pairing = response.headers.get("X-Cawco-Pairing");
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: {
+      // A null-body status says nothing of a body's type: a JSON type on a
+      // 204 has the reader parse an empty body as JSON.
+      ...(!nullBodyStatus(response.status) && {
+        "Content-Type":
+          response.headers.get("Content-Type") || "application/json",
+      }),
+      // A machine image is read from disk on every look; the hub's no-store
+      // has to survive the hop or the browser keeps a picture that moved.
+      ...(cacheControl !== null && { "Cache-Control": cacheControl }),
+      // A refused read's when-to-ask-again (a machine reconnecting: when
+      // the hub stops reading it so) is the reader's to act on.
+      ...(retryAfter !== null && { "Retry-After": retryAfter }),
+      // A pairing approved, or pairing turned on from this browser: its
+      // device cookie, set by the hub (HttpOnly, SameSite=Lax).
+      ...(setCookie !== null && { "Set-Cookie": setCookie }),
+      // Where a hub redirect sends the browser.
+      ...(location !== null && { Location: location }),
+      // The hub requires paired devices and this browser is none.
+      ...(pairing !== null && { "X-Cawco-Pairing": pairing }),
+      ...Object.fromEntries(
+        (response.status === PARTIAL_CONTENT
+          ? RANGE_HEADERS
+          : ["accept-ranges"]
+        ).flatMap((name) => {
+          const value = response.headers.get(name);
+          return value === null ? [] : [[name, value]];
+        })
+      ),
+      // The hub's word on where a transcript lives — its machine, folder,
+      // key and harness, and which machine a refused read was for — rides
+      // its own headers, and a reader addressed by id alone has no other.
+      ...Object.fromEntries(
+        [...response.headers].filter(([name]) => name.startsWith(CAWCO_HEADER))
+      ),
+    },
+  });
+}
+
 /**
  * Proxy all API requests to the hub server
  */
@@ -173,70 +241,7 @@ async function proxyToHub(
       ...hopOf(request),
     });
 
-    // Forward the response. Node's fetch (undici) cancels a body once the
-    // Response that owns it is garbage-collected (nodejs/undici#3199), and
-    // handing on `response.body` alone left nothing holding that Response: a
-    // collection between this return and the reader's read cancelled the
-    // stream, and the read threw "Body is unusable: Body has already been
-    // read" — a direct load of /project/<id> failing its SSR load with a 500.
-    // The stream handed on holds the hub's Response until it is read through.
-    // A null-body status (101, 103, 204, 205, 304) carries no body, and the
-    // Response constructor throws on one given a stream, while the hub's
-    // fetched 204 can still come with a non-null body: the stream is handed
-    // on only where a body may stand.
-    const body = NULL_BODY.has(response.status)
-      ? null
-      : (response.body?.pipeThrough(
-          new TransformStream({
-            flush() {
-              // biome-ignore lint/suspicious/noUnusedExpressions: the reference is the point — it keeps the hub's Response reachable from the stream until the stream is read through
-              response.bodyUsed;
-            },
-          })
-        ) ?? null);
-    const cacheControl = response.headers.get("Cache-Control");
-    const retryAfter = response.headers.get("Retry-After");
-    const setCookie = response.headers.get("Set-Cookie");
-    const location = response.headers.get("Location");
-    const pairing = response.headers.get("X-Cawco-Pairing");
-    return new Response(body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers: {
-        "Content-Type":
-          response.headers.get("Content-Type") || "application/json",
-        // A machine image is read from disk on every look; the hub's no-store
-        // has to survive the hop or the browser keeps a picture that moved.
-        ...(cacheControl !== null && { "Cache-Control": cacheControl }),
-        // A refused read's when-to-ask-again (a machine reconnecting: when
-        // the hub stops reading it so) is the reader's to act on.
-        ...(retryAfter !== null && { "Retry-After": retryAfter }),
-        // A pairing approved, or pairing turned on from this browser: its
-        // device cookie, set by the hub (HttpOnly, SameSite=Lax).
-        ...(setCookie !== null && { "Set-Cookie": setCookie }),
-        // Where a hub redirect sends the browser.
-        ...(location !== null && { Location: location }),
-        // The hub requires paired devices and this browser is none.
-        ...(pairing !== null && { "X-Cawco-Pairing": pairing }),
-        ...Object.fromEntries(
-          (response.status === PARTIAL_CONTENT
-            ? RANGE_HEADERS
-            : ["accept-ranges"]
-          ).flatMap((name) => {
-            const value = response.headers.get(name);
-            return value === null ? [] : [[name, value]];
-          })
-        ),
-        // The hub's word on where a transcript lives — its machine, folder,
-        // key and harness, and which machine a refused read was for — rides
-        // its own headers, and a reader addressed by id alone has no other.
-        ...Object.fromEntries(
-          [...response.headers].filter(([name]) =>
-            name.startsWith(CAWCO_HEADER)
-          )
-        ),
-      },
-    });
+    return relayed(response);
   } catch (error) {
     // Its asker left and the read was let go: no one reads this answer, and
     // the hub was never at fault.
