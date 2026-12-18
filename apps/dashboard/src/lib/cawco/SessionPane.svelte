@@ -208,9 +208,8 @@
     composerBindings,
     servedBindings,
   } from "./workspace/composer-dock.svelte";
-  import { settleWhile } from "./workspace/dock.svelte";
+  import { drawnPanes, settleWhile } from "./workspace/dock.svelte";
   import { layoutPolicy } from "./workspace/layout-policy.svelte";
-  import { rebuildScheduler } from "./workspace/scheduler.svelte";
   import { workspace } from "./workspace/workspace.svelte";
 
   const primary = claimPrimary();
@@ -928,13 +927,12 @@
   const namedState = $derived(!!(fault || unaddressable || blank || askAlone));
 
   /**
-   * Whether the transcript may be built. On screen, at once. Off screen, a
-   * history read landing used to build the whole transcript in the task
-   * that delivered it — rows, virtualiser, every row's body, one flush of
-   * up to 500ms at whatever moment the read came back. A pane nobody can
-   * see builds it when its turn at the scheduler's slow tier comes round
-   * instead, or the moment it is shown, whichever is first; built once, it
-   * stays built.
+   * Whether the transcript may be built: once it has been shown. Off
+   * screen, a history read landing used to build the whole transcript in
+   * the task that delivered it — rows, virtualiser, every row's body, one
+   * flush of up to 500ms at whatever moment the read came back. A pane
+   * nobody can see builds nothing; it builds the moment it is shown, and
+   * built once, it stays built.
    */
   let turned = $state(untrack(() => visible));
   const buildable = $derived(visible || turned);
@@ -942,14 +940,6 @@
     if (visible) {
       turned = true;
     }
-  });
-  $effect(() => {
-    if (turned || waiting) {
-      return;
-    }
-    return rebuildScheduler.once(`land:${viewId}`, () => {
-      turned = true;
-    });
   });
 
   /** The transcript is mounted in the transcript area. */
@@ -988,6 +978,16 @@
     () => viewId,
     () => veiled && mounted
   );
+  // Drawn: its group lifts the bones it stood over a slot drawn before the
+  // pane was built (PaneLeaf).
+  $effect(() => {
+    if (veiled) {
+      return;
+    }
+    const id = viewId;
+    drawnPanes.add(id);
+    return () => drawnPanes.delete(id);
+  });
 
   /**
    * A named state leaving under the one arriving: out of the flow where it

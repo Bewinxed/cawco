@@ -81,8 +81,7 @@ export interface Built {
  * one. So it reads the session under `untrack` and depends on nothing but a
  * counter the scheduler bumps when this pane's turn comes round. The session
  * can write as often as it likes; only the tick invalidates this. A hidden
- * pane takes the same turns at the scheduler's slow tier, so that by the
- * time it is switched to there is usually nothing left to fold.
+ * pane takes no turns: nothing it holds is drawn until it is shown.
  */
 /** No settled rows: a build whose rows are all read afresh. */
 export const NO_ROWS: Row[] = [];
@@ -593,15 +592,16 @@ export class RowBuild {
     });
 
     /**
-     * Take a turn in the rotation while unfocused — the visible tier beside the
-     * pane being read, the slow tier when hidden behind it — and give it back
-     * on focus. The fingerprint is every cheap O(1) reading that means "there
-     * is something new to draw" — deliberately not a deep comparison, because
-     * the point is to skip the expensive build, not to do an expensive check
-     * first.
+     * Take a turn in the rotation while on screen and unfocused, beside the
+     * pane being read, and give it back on focus. Hidden, it takes none: it
+     * draws nothing until it is shown, and folds in what came meanwhile
+     * behind that switch's paint (`hold`). The fingerprint is every cheap
+     * O(1) reading that means "there is something new to draw" —
+     * deliberately not a deep comparison, because the point is to skip the
+     * expensive build, not to do an expensive check first.
      */
     $effect(() => {
-      if (this.#host.isFocused) {
+      if (this.#host.isFocused || !this.#host.visible) {
         return;
       }
       return rebuildScheduler.join(
@@ -609,8 +609,7 @@ export class RowBuild {
         this.printOf,
         () => {
           this.rebuildTick += 1;
-        },
-        this.#host.visible ? "visible" : "hidden"
+        }
       );
     });
 

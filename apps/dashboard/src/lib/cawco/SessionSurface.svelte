@@ -621,7 +621,6 @@
     get held() {
       return !sides && boardHidden;
     },
-    fresh: 0,
   });
   let pushing: Animation[] = [];
 
