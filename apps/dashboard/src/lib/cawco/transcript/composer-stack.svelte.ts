@@ -521,6 +521,12 @@ function clockOf(ms: number): Animation {
 export class StackEntry {
   readonly key: string;
   readonly kind: StackSizeKind;
+  /**
+   * It was queued as its pile was built: it stood there before anything
+   * was drawn, so it never rises (`StackPile.still`), and the card that
+   * will stand in front has its parts up from its first frame.
+   */
+  readonly stood: boolean;
   surface = $state.raw() as StackSurface;
   /** Its body's height as laid out; null until measured, when it is not placed yet. */
   height = $state<number | null>(null);
@@ -556,10 +562,11 @@ export class StackEntry {
   #whole = false;
   #cue: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(surface: StackSurface) {
+  constructor(surface: StackSurface, stood: boolean) {
     this.key = surface.id;
     this.kind = surface.kind;
     this.surface = surface;
+    this.stood = stood;
     this.keys = false;
   }
 
@@ -748,11 +755,25 @@ export class StackPile {
   /** The turn the move now was made on. */
   #movedOn = 0;
   /** It has taken what queues on its conversation once. */
-  #built = false;
+  #built: boolean;
+  /** The keys of what stood queued on it (not leaving, not folded) at its last take. */
+  #queued = "";
+  /**
+   * It holds still: it was built with cards queued on it, and nothing has
+   * changed it since but what its heights and its room read as the page
+   * settles (the room measured, a question's answer and what is read
+   * measured, a kept size, fonts). Every move of it lands at once, so what
+   * stood there before anything was drawn stands where it lands and never
+   * rises. The first change the pile itself sees ends it for good: a card
+   * coming, going or folding, one brought forward, the pile ducked, a
+   * keyboard's fall, the person's hand on a card (`settle`).
+   */
+  still = $state(false);
 
   constructor(id: string, stack: ComposerStack) {
     this.id = id;
     this.#stack = stack;
+    this.#built = false;
   }
 
   /** What is queued and measured, front first. */
@@ -774,6 +795,25 @@ export class StackPile {
       heights[card.key] = card.height ?? 0;
     }
     return heights;
+  });
+
+  /**
+   * The card that stands in front once the pile is measured: the first
+   * queued by kind (nothing is brought forward before the pile is drawn).
+   * A card built with the pile has its parts up from its first frame when
+   * it is this one.
+   */
+  readonly ahead = $derived.by(() => {
+    let first: StackEntry | undefined;
+    for (const card of this.cards.values()) {
+      if (
+        !(card.leaving || card.surface.folded) &&
+        (first === undefined || ORDER[card.kind] < ORDER[first.kind])
+      ) {
+        first = card;
+      }
+    }
+    return first;
   });
 
   /** The card the person opened from the tray row, from the update that opens it (built, measured or not) until it is put away. */
@@ -915,10 +955,14 @@ export class StackPile {
       held.clock.cancel();
     }
     const { falling } = this.#stack;
+    if (falling || this.#stack.ducked) {
+      this.settle();
+    }
     let move: StackMove;
     if (
       !motionOk.current ||
       this.#stack.still ||
+      untrack(() => this.still) ||
       (!turned && Math.abs(to - from) < 0.5)
     ) {
       move = {
@@ -974,8 +1018,16 @@ export class StackPile {
     );
   }
 
+  /** What stood there as it was built stands as it is: its moves from now on are seen. */
+  settle(): void {
+    if (untrack(() => this.still)) {
+      this.still = false;
+    }
+  }
+
   /** The person brings card `key` forward: the one in front goes down into the pill and comes up behind it. */
   bring(key: string): void {
+    this.settle();
     const [front] = this.order;
     if (front === key) {
       return;
@@ -997,9 +1049,10 @@ export class StackPile {
         card.surface = surface;
         card.leaving = false;
       } else {
-        this.cards.set(surface.id, new StackEntry(surface));
+        this.cards.set(surface.id, new StackEntry(surface, !this.#built));
       }
     }
+    this.#holdStill(surfaces);
     for (const card of this.cards.values()) {
       if (keys.has(card.key) || card.leaving) {
         continue;
@@ -1029,6 +1082,22 @@ export class StackPile {
         this.chosen = null;
       }
     }
+  }
+
+  /** Built with cards queued, it holds still; any change of what is queued after that is one the person sees. */
+  #holdStill(surfaces: readonly StackSurface[]): void {
+    const queued = surfaces
+      .filter((surface) => !surface.folded)
+      .map((surface) => surface.id)
+      .join("\n");
+    if (this.#built) {
+      if (queued !== this.#queued) {
+        this.settle();
+      }
+    } else {
+      this.still = queued !== "";
+    }
+    this.#queued = queued;
   }
 
   /**
@@ -1328,6 +1397,14 @@ export class ComposerStack {
    * stand on the keys or comes down, never on the focus, frames before.
    */
   whole = $state(false);
+  /**
+   * The room has been read once. Until then no card's height is read
+   * (StackCard): a card's body is laid out in the room it is given
+   * (`--ask-max`, `--stack-room`), so one measured in none measures 0 and,
+   * placed so, stands at 0 and comes up a second time once the room is read
+   * (a reload, its cache warm, measured the away note at 0 before the room).
+   */
+  laid = $state(false);
   /** The composer can raise something: it has conversations to queue on. */
   readonly #raises = $derived.by(() => this.#parts.conversations().length > 0);
   /** The step kept clear between the stack and the column's top (`--spacing-sections`), px. */
@@ -1989,6 +2066,7 @@ export class ComposerStack {
   }
 
   #take(room: Room): void {
+    this.laid = true;
     this.base = room.base;
     this.width = room.width;
     this.column = room.column;

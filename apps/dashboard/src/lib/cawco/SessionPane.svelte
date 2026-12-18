@@ -1775,6 +1775,8 @@
       parkedQueue.ownRead &&
       parkedQueue.othersRead
   );
+  /** What waited on the person as the conversation came into view folds to its bar here: a phone's screen, a touch screen with no hover under the phone breakpoint (an iPad's regular width and every desk are not). */
+  const foldsOnArrival = (): boolean => onPhone() && layoutPolicy.compact;
   /** Ask `one` can fold to its bar: a pick, or a question. */
   const folds = (one: ComposerEntry): boolean =>
     !!one.item ||
@@ -1791,9 +1793,7 @@
       return;
     }
     untrack(() => {
-      // A phone's screen: a touch screen with no hover, under the phone
-      // breakpoint (an iPad's regular width and every desk are not).
-      if (onPhone() && layoutPolicy.compact) {
+      if (foldsOnArrival()) {
         const up = broughtUp?.view === viewId ? broughtUp.id : null;
         arrivedOn = composerAskId;
         for (const one of composerAsks) {
@@ -1812,7 +1812,12 @@
     if (arrived || (entry && !folds(entry))) {
       return firstAsk;
     }
-    return opening && firstAsk ? { ...firstAsk, arriving: true } : null;
+    return opening && firstAsk
+      ? {
+          ...firstAsk,
+          arriving: foldsOnArrival() ? ("folds" as const) : ("stands" as const),
+        }
+      : null;
   });
 
   /** The id of the ask a Needs you item stands for on this composer: a question's, or its page's or design's first open pick; none while the composer holds none of it. */
@@ -1867,7 +1872,9 @@
   });
 
   /** "Make this a project", when the hub offered it to this session. */
-  const projectOffer = $derived(offersStore.projectOfferOf(viewId));
+  const projectOffer = $derived(
+    offersStore.projectOfferOf(viewId, servedWaits?.projectOffer)
+  );
   /** The project the offer joined: the card says so where it stood. */
   const projectJoin = $derived(offersStore.projectJoinOf(viewId));
   /** The offer, or the project it joined, as its card on the composer's stack. */

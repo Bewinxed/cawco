@@ -23,6 +23,8 @@ import type { FrameOf } from "../hub/frames";
 import { rereadHub } from "../hub/socket.svelte";
 
 const offersState = $state<{
+  /** The hub's greeting has landed: what is offered is known here. */
+  read: boolean;
   /**
    * "Make this a project" offers standing on plain sessions, by session id:
    * whole in the hub's greeting, then kept by `project_offer` frames.
@@ -35,6 +37,7 @@ const offersState = $state<{
    */
   projectJoins: Record<string, ProjectOfferAccepted>;
 }>({
+  read: false,
   projectOffers: {},
   projectJoins: {},
 });
@@ -51,6 +54,7 @@ export function takeProjectOffer(frame: FrameOf<"project_offer">): void {
 
 /** Every standing offer, whole, in the hub's greeting as the socket opens. */
 export function takeProjectOffers(frame: FrameOf<"project_offers">): void {
+  offersState.read = true;
   offersState.projectOffers = Object.fromEntries(
     frame.offers.map((offer) => [offer.instanceId, offer] as const)
   );
@@ -130,8 +134,17 @@ export const answerOutsider = (
 /** The offers standing on sessions, and the joins answered here. */
 export const offersStore = {
   /** The "make this a project" offer standing on a session, if one does. */
-  projectOfferOf: (instanceId: string): ProjectOfferSummary | undefined =>
-    offersState.projectOffers[instanceId],
+  /**
+   * The offer standing on session `instanceId`, if one does: the page's
+   * server load's (`served`) until the hub's greeting lands, so its card
+   * stands on the composer from the first build.
+   */
+  projectOfferOf: (
+    instanceId: string,
+    served?: ProjectOfferSummary | null
+  ): ProjectOfferSummary | undefined =>
+    offersState.projectOffers[instanceId] ??
+    (offersState.read ? undefined : (served ?? undefined)),
   /** The project an offer on this session joined, while its card stands. */
   projectJoinOf: (instanceId: string): ProjectOfferAccepted | undefined =>
     offersState.projectJoins[instanceId],

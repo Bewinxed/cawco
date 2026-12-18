@@ -1100,9 +1100,15 @@
     rides: () => trayRides,
     stack,
   });
-  /** A question the reader minimized stands as the pill's first row. */
+  /**
+   * A question the reader minimized stands as the pill's first row; so does
+   * one that waited before the page came, while the page is arriving, drawn
+   * alike by the server and the page whatever the screen (`arriving`): only
+   * a phone shows it then (the bar's `phone:hidden`), and the composer
+   * grows into it anywhere else.
+   */
   const askedBar = $derived(
-    !!(fleet && grown.minimized && ask && grown.askParks)
+    !!(fleet && ask && grown.askParks && (grown.minimized || ask.arriving))
   );
   /**
    * A conversation's connection, the pill's own first row while it is lost
