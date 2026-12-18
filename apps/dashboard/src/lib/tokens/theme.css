@@ -3354,6 +3354,8 @@
   );
   /* the benches and their stages: the room the graph's head floats over (`--stage-room`, StagePane), none where none stands */
   --spacing-stage-room: var(--stage-room, 0px);
+  /* a whole screen on the stage: the window's height below that room (design-board side-pane-live) */
+  --spacing-stage-window: calc(100dvh - var(--stage-room, 0px));
   /* cawco/graph: the room the tune face's host keeps over its lists (`--face-top`), none where none is set */
   --spacing-face-room: var(--face-top, 0px);
   /* the New Session popover's groups: the gap its host sets, none by default */

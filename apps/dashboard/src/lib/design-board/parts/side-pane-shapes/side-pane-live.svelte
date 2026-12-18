@@ -306,8 +306,17 @@
   });
 </script>
 
-<!-- The frame is the window: the shell fills it, as it fills the page. -->
-<div class="flex h-dvh w-dvw min-w-0 contain-layout" {@attach relayInFrames}>
+<!-- The frame is the window: the shell fills it, as it fills the page,
+     below the room the stage's floating head takes over the window's top
+     (`--stage-room`, read as a page reads a safe area's; 0px off the
+     stage), so the bar and its tabs stand clear of the head and the scroll
+     edge effect under it. The shell is fixed to the window's top at the
+     window's height: this box holds it (layout containment), and moves it
+     down and shortens it by the room. -->
+<div
+  class="flex h-dvh w-dvw min-w-0 contain-layout [&_[data-slot=app-shell]]:top-stage-room [&_[data-slot=app-shell]]:h-stage-window"
+  {@attach relayInFrames}
+>
   <Shell>
     {#snippet children()}{/snippet}
   </Shell>
