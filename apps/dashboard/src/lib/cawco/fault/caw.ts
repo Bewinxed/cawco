@@ -6,7 +6,7 @@
  * dashboard's Caw cannot load in a decision page's Bun build, whose
  * resolver has no Vite `?url` import (home/Caw.svelte's
  * `@rive-app/canvas/rive.wasm?url`) and no SvelteKit `$app/env`
- * (`#lib/theme.svelte.js`, home/device-ratio.svelte.ts).
+ * (`#lib/theme.svelte.js`, platform/device-ratio.svelte.ts).
  */
 import type { Snippet } from "svelte";
 

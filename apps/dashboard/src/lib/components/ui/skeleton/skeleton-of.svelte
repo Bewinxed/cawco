@@ -103,6 +103,7 @@
    */
   import type { Snippet } from "svelte";
   import { untrack } from "svelte";
+  import { keepDevicePixel } from "#lib/platform/device-ratio.svelte.js";
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { drawsServed } from "#lib/platform/served-root/served-root.js";
   import { cn } from "#lib/utils.js";
@@ -177,6 +178,7 @@
   }
 
   const shape = $derived(typical);
+  keepDevicePixel();
   /** Its rows or items are counted: a list, or a grid's items. */
   const isList = $derived(grid !== undefined || listOf(bones));
   const nothing = $derived(isList && shape.count === 0 ? empty : undefined);

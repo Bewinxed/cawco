@@ -4,10 +4,13 @@
  * the generator draws: the agent marks, the status glyphs (LiveDot,
  * Spinner) and the progress bar.
  *
- * - Geometry. Every dot is a square on whole CSS pixels, lit and unlit the
- *   same size and place, told apart by ink alone: the unlit dot is the ink
- *   at `--dot-off` (theme.css: 16% by day, 20% by night). A row-size piece
- *   steps 4px with 3px squares; a list-size piece 6px with 4px squares.
+ * - Geometry. Every dot is a square on whole device pixels, lit and unlit
+ *   the same size and place, told apart by ink alone: the unlit dot is the
+ *   ink at `--dot-off` (theme.css: 16% by day, 20% by night). A row-size
+ *   piece steps 4px with 3px squares; a list-size piece 6px with 4px
+ *   squares; at a ratio where those are not whole device pixels, the step
+ *   and the gap are each rounded to the screen's pixel (dot-matrix.ts
+ *   `deviceGrid`).
  * - Levels. A lit dot stands at 1, .75 or .45, never under .4 while it is
  *   part of a shape (`LIT_MIN`); a slow ramp (Idle's blink, the wave's
  *   glyphs) steps in twentieths.
@@ -27,7 +30,7 @@ export interface Frame {
   l: Levels;
 }
 
-/** A square's side and the step between squares, in CSS px. */
+/** A square's side and the step between squares, in CSS px at 1x. */
 export interface Geometry {
   dot: number;
   pitch: number;

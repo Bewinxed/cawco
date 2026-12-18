@@ -53,6 +53,7 @@
     chipVariants,
   } from "#lib/components/ui/chip/index.js";
   import { IconChevronDown as Down, IconShield } from "#lib/icons.js";
+  import { keepDevicePixel } from "#lib/platform/device-ratio.svelte.js";
   import {
     crossIn,
     crossOut,
@@ -172,6 +173,7 @@
     "text-label-red",
   ] as const;
   const step = inStep();
+  keepDevicePixel();
   /** How many of the scale's rows a level fills: low one, max all five. */
   const filled = (level: EffortLevel | null) =>
     level ? EFFORT_LEVELS.indexOf(level) + 1 : 0;

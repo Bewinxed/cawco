@@ -9,14 +9,20 @@
  *
  * Each animated piece is a strip of its distinct frames, one under the
  * next, in a window one frame in size: the strip steps by `transform` from
- * frame to frame (`steps(1, end)` at each stop), a frame a whole number of
- * its grid's pitches, so a frame costs the compositor a move and the page
- * no paint or layout. The strip draws two masks over the element's own ink:
+ * frame to frame, a frame a whole number of its grid's pitches, so a frame
+ * costs the compositor a move and the page no paint, layout or style. Each
+ * frame is held between a stop where it starts and one where the next
+ * starts (`heldStops`). The strip draws two masks over the element's own ink:
  * the lit squares at their levels, and under them the unlit squares at the
  * ink's `--dot-off` share (theme.css), each frame drawing its own, read from
  * its grid's atlas (lib/dot-matrix/atlas.ts, a PNG in a data URL, so it
- * reaches a shadow root's or a canvas frame's tree). Every square stands on
- * whole CSS pixels, so on whole device pixels at 1x, 2x and 3x.
+ * reaches a shadow root's or a canvas frame's tree).
+ *
+ * Every grid stands on whole device pixels at any ratio (`deviceGrid`): its
+ * step and its gap are the language's, each rounded to the screen's own
+ * pixel (`--dpx`, design.css), its squares what is left, and every length
+ * the pieces are drawn from (a window, a tile's padding, a frame's step, a
+ * cell's place in the atlas) a whole count of them.
  */
 import { formatText } from "../../../scripts/fmt";
 import {
@@ -26,7 +32,7 @@ import {
   agentFrames,
   READER,
 } from "./lib/dot-matrix/agents";
-import { Atlas, alphaOf, gridTile } from "./lib/dot-matrix/atlas";
+import { Atlas, alphaOf } from "./lib/dot-matrix/atlas";
 import {
   at,
   blink,
@@ -48,20 +54,79 @@ const fixed = (v: number, digits = 3) => Number(v.toFixed(digits));
 const percent = (v: number) => `${fixed(v * 100, 4)}%`;
 
 /**
+ * How long before the next frame a frame is held to, as a share of the
+ * loop: the least step a stop's percentage is written to (`percent`, four
+ * places), so the move between two frames is as short as the sheet says.
+ */
+const HOLD = 0.000_001;
+
+/**
+ * A stepped loop's keyframes, all eased `linear`: each frame held by a stop
+ * where it starts and a stop where the next one starts, less `HOLD` of the
+ * loop, the two between them moving it at once (over a millionth of the
+ * loop: two microseconds of a two-second loop, which no frame of the screen
+ * lands in), and `end` at 100%. Held by a step easing at each stop
+ * (`steps(1, end)`) instead, WebKit ran no mark on its compositor and
+ * styled every one in every frame, at rest too: the phone's board, 15
+ * marks, took 5.3 to 5.5s of CPU in 20s (iOS 27.2 Simulator, 2026-12-13).
+ * A frame the one before it shows is no change, so `changes` lists each
+ * frame where it first differs: written out, the agent marks' held frames
+ * were half of agent-mark.css, which every page's stylesheet carries.
+ */
+function heldStops(
+  property: string,
+  changes: { at: number; value: string }[],
+  end: string
+): string[] {
+  const stops = changes.flatMap(({ at: from, value }, i) => {
+    const until = changes[i + 1]?.at ?? 1;
+    const start = `  ${percent(from)} { ${property}: ${value}; }`;
+    return until === 1 && value === end
+      ? [start]
+      : [start, `  ${percent(until - HOLD)} { ${property}: ${value}; }`];
+  });
+  return [...stops, `  100% { ${property}: ${end}; }`];
+}
+
+/**
+ * A length of the language, in CSS px, as the screen draws it: a whole
+ * count of its own pixels (`--dpx`, one device pixel as a CSS length,
+ * design.css, kept true at any ratio by platform/device-ratio.svelte.ts),
+ * one at the least. Held in CSS px, a 3px step was 3.75 device pixels at
+ * 1.25x and 4.8 at 1.6x, and nearest neighbour drew one mark's squares 2
+ * and 3 device pixels wide, its gaps 1 and 2 (the owner, 2026-12-18: "why
+ * do all the dot matrices look off?").
+ */
+const device = (px: number) => `max(var(--dpx), round(${px}px, var(--dpx)))`;
+
+/** A grid's step and gap on whole device pixels, its squares what is left: every grid's two custom properties. */
+const deviceGrid = (g: Geometry) => [
+  `  --dm-pitch: ${device(g.pitch)};`,
+  `  --dm-gap: ${device(g.pitch - g.dot)};`,
+];
+const PITCH = "var(--dm-pitch)";
+const GAP = "var(--dm-gap)";
+/** The side of an `n`-dot run on the grid in force: `sideOf` on whole device pixels. */
+const across = (n: number) =>
+  n === 1 ? `calc(${PITCH} - ${GAP})` : `calc(${n} * ${PITCH} - ${GAP})`;
+/** `n` steps of the grid in force. */
+const steps = (n: number) => (n === 0 ? "0px" : `calc(${n} * ${PITCH})`);
+
+/**
  * A stylesheet's atlases, one for each grid its strips stand on, and the
  * strips that read each (their classes).
  */
 class SheetAtlas {
   readonly #grids = new Map<
     number,
-    { atlas: Atlas; dot: number; strips: string[] }
+    { atlas: Atlas; geometry: Geometry; strips: string[] }
   >();
 
   /** The atlas of the grid `g`, its strip `id` among its readers. */
   of(g: Geometry, id: string): Atlas {
     let one = this.#grids.get(g.pitch);
     if (!one) {
-      one = { atlas: new Atlas(ATLAS_CELLS), dot: g.dot, strips: [] };
+      one = { atlas: new Atlas(ATLAS_CELLS), geometry: g, strips: [] };
       this.#grids.set(g.pitch, one);
     }
     one.strips.push(id);
@@ -70,22 +135,26 @@ class SheetAtlas {
 
   /**
    * The sheet's rules drawing its strips, one for each grid: the grid's
-   * atlas, and under it the grid's tile, repeated, which cuts each cell's
-   * pitch-square block to its dot square. Each written once its strips are
-   * placed, each picture named once, in the one rule its strips' masks
-   * read it from: carried in a custom property, or beside a `var()` in the
-   * declaration, the whole value is parsed again for each element, and a
-   * session page's first layout doubled.
+   * step and gap on its windows, and its atlas, scaled a step a cell, so a
+   * cell is a block of whole device pixels at its level. Each written once
+   * its strips are placed, each picture named once, in the one rule its
+   * strips' masks read it from and with no `var()` beside it: carried in a
+   * custom property, or beside a `var()` in the declaration, the whole
+   * value is parsed again for each element, and a session page's first
+   * layout doubled.
    */
   css(): string[] {
-    return [...this.#grids].flatMap(([pitch, { atlas, dot, strips }]) => {
+    return [...this.#grids].flatMap(([pitch, { atlas, geometry, strips }]) => {
       const windows = `:is(${strips.map((id) => `.${id}`).join(", ")})`;
       return [
-        `/* The ${pitch}px grid's atlas, a pixel a cell, and its dot tile. */`,
+        `/* The ${pitch}px grid, on whole device pixels, and its atlas, a pixel a cell. */`,
+        `${windows} {`,
+        ...deviceGrid(geometry),
+        "}",
         `${windows} > .dm-strip::before,`,
         `${windows} > .dm-strip::after {`,
-        `  mask-image: ${atlas.url()}, ${gridTile(pitch, dot)};`,
-        `  mask-size: ${atlas.width * pitch}px ${atlas.height * pitch}px, ${pitch}px ${pitch}px;`,
+        `  mask-image: ${atlas.url()};`,
+        `  mask-size: ${steps(atlas.width)} ${steps(atlas.height)};`,
         "}",
       ];
     });
@@ -160,8 +229,6 @@ function strip(spec: StripSpec): Made {
   const count = distinct.length;
   const w = sideOf(cols, g);
   const h = sideOf(rows, g);
-  /** One frame's step down the strip: its rows at the pitch, the last row's gap included. */
-  const step = rows * g.pitch;
   const byLevel = new Map<number, [number, number][]>();
   const unlit: [number, number][] = [];
   distinct.forEach((l, fi) => {
@@ -185,16 +252,29 @@ function strip(spec: StripSpec): Made {
   const lit = [...byLevel].map(([v, cells]) => ({ alpha: alphaOf(v), cells }));
   const atlas = spec.atlas.of(g, spec.id);
   /** A region's place in the atlas, as the mask's position: its cells at the pitch. */
-  const placed = ([x, y]: [number, number]) =>
-    `${-x * g.pitch}px ${-y * g.pitch}px`;
+  const placed = ([x, y]: [number, number]) => `${steps(-x)} ${steps(-y)}`;
   const time = spec.frames.reduce((sum, f) => sum + f.d, 0);
-  const shift = (frame: number) => `translateY(${-frame * step}px)`;
+  /**
+   * A frame's place: its share of the strip's own height, which is a whole
+   * count of frames. Written through `var(--dm-step)`, a loop running on
+   * Chromium's compositor kept the step its keyframes were first resolved
+   * with when `--dpx` changed under it at the same zoom, and drew each
+   * frame off its squares (css_animations.cc takes a transform loop's
+   * lengths again on a change of zoom alone, `transform_zoom_changed`); a
+   * share of the strip's height is worked out again as the strip's size
+   * changes.
+   */
+  const shift = (frame: number) =>
+    frame === 0
+      ? "translateY(0%)"
+      : `translateY(${fixed((-frame / count) * 100, 8)}%)`;
   const props = [
-    `  --dm-w: ${w}px;`,
-    `  --dm-h: ${h}px;`,
+    `  --dm-w: ${across(cols)};`,
+    `  --dm-h: ${across(rows)};`,
     `  --dm-frames: ${count};`,
     `  --dm-rest: ${shift(rest)};`,
-    `  --dm-step: ${step}px;`,
+    // One frame's step down the strip: its rows at the pitch, the last row's gap included.
+    `  --dm-step: ${steps(rows)};`,
     `  --dm-lit-at: ${placed(atlas.place(cols, rows * count, lit))};`,
   ];
   if (spec.unlit !== false) {
@@ -208,23 +288,20 @@ function strip(spec: StripSpec): Made {
     if (spec.phase) {
       props.push(`  --dm-phase: ${spec.phase};`);
     }
-    // A stop that shows the frame the one before it holds says nothing:
-    // that one's `steps(1, end)` already holds its frame through to the
-    // next stop that moves. Written out, the agent marks' held frames were
-    // half of agent-mark.css, which every page's stylesheet carries.
     let t = 0;
-    const stops: string[] = [];
+    const changes: { at: number; value: string }[] = [];
     order.forEach((frame, i) => {
       if (i === 0 || frame !== order[i - 1]) {
-        stops.push(
-          `  ${percent(t / time)} { transform: ${shift(frame)}; animation-timing-function: steps(1, end); }`
-        );
+        changes.push({ at: t / time, value: shift(frame) });
       }
       t += spec.frames[i]?.d ?? 0;
     });
     const end = spec.once ? (order.at(-1) ?? 0) : (order[0] ?? 0);
-    stops.push(`  100% { transform: ${shift(end)}; }`);
-    keyframes.push(`@keyframes ${spec.id} {`, ...stops, "}");
+    keyframes.push(
+      `@keyframes ${spec.id} {`,
+      ...heldStops("transform", changes, shift(end)),
+      "}"
+    );
   }
   return {
     css: [`.${spec.id} {`, ...props, "}", ...keyframes],
@@ -259,18 +336,24 @@ const TILE = {
 /** Idle's blink at its own point in the beat for each agent. */
 const phaseOf = (i: number) => fixed((i * 0.29) % 1, 2);
 
-/** Each size's tile round the mark: the mark at its padding, its corner. */
+/**
+ * Each size's tile round the mark: the mark at its padding, its corner,
+ * each on whole device pixels, so the mark stands the same room in from
+ * every side.
+ */
 const tileCss = (["dot", "row", "list"] as const).flatMap((size) => {
-  const tile = sideOf(5, GEOMETRY[size]) + 2 * TILE[size].pad;
+  const tile = `calc(5 * ${PITCH} - ${GAP} + 2 * var(--dm-pad))`;
   return [
     `.dm-tile-${size} {`,
-    `  inline-size: ${tile}px;`,
-    `  block-size: ${tile}px;`,
+    ...deviceGrid(GEOMETRY[size]),
+    `  --dm-pad: ${device(TILE[size].pad)};`,
+    `  inline-size: ${tile};`,
+    `  block-size: ${tile};`,
     `  border-radius: ${TILE[size].radius}px;`,
     "}",
     `.dm-tile-${size} > .dm-win {`,
-    `  left: ${TILE[size].pad}px;`,
-    `  top: ${TILE[size].pad}px;`,
+    "  left: var(--dm-pad);",
+    "  top: var(--dm-pad);",
     "}",
   ];
 });
@@ -282,15 +365,13 @@ const tileCss = (["dot", "row", "list"] as const).flatMap((size) => {
  * two sides (the owner's pin 50 on the design system board: the 19px grid
  * in a 24px box stood 2px in at its start and 3px in at its foot).
  */
-const fitCss = (["dot", "row"] as const).flatMap((size) => {
-  const side = sideOf(5, GEOMETRY[size]);
-  return [
-    `.dm-fit-${size} {`,
-    `  inline-size: ${side}px;`,
-    `  block-size: ${side}px;`,
-    "}",
-  ];
-});
+const fitCss = (["dot", "row"] as const).flatMap((size) => [
+  `.dm-fit-${size} {`,
+  ...deviceGrid(GEOMETRY[size]),
+  `  inline-size: ${across(5)};`,
+  `  block-size: ${across(5)};`,
+  "}",
+]);
 
 /** The picture a mark holds under reduced motion: Thinking's dimmed first frame, Away's dimmed silhouette, else the mark whole. */
 const restOf = (state: AgentState, frames: Frame[], shape: Levels): Levels =>
@@ -341,14 +422,41 @@ const readerCss = take(
 
 // ───────────────────────────── the status glyphs
 
+/** The ratios a screen may draw at, for the bounds below: 1x to 4x by twentieths. */
+const RATIOS = Array.from({ length: 61 }, (_, i) => 1 + i * 0.05);
+/** The least side, in CSS px, an `n`-dot run at `g` takes on whole device pixels (`device`) at any of them. */
+const leastSide = (n: number, g: Geometry) =>
+  Math.min(
+    ...RATIOS.map((r) => {
+      const pitch = Math.max(1, Math.round(g.pitch * r));
+      const gap = Math.max(1, Math.round((g.pitch - g.dot) * r));
+      return (n * pitch - gap) / r;
+    })
+  );
+/** The box every glyph cell takes beside words (theme.css `--spacing-icon-16`), in CSS px. */
+const ICON_BOX = 16;
 /**
- * Each glyph grid a box can draw, smallest first: the agent marks' 5×5 at a
- * status dot's size (14px) and at a row's (19px), drawn from the least box
- * it fits.
+ * The row grid's least box: past the icon box, which draws the dot grid,
+ * and short of the least the row grid's side rounds to, so a box the row
+ * grid's own size (`dm-fit-row`) draws it at every ratio. At 19px, its side
+ * in CSS px, a 1.6x screen laid that box out 18.99px wide, and neither grid
+ * was drawn.
+ */
+const ROW_FROM = fixed((ICON_BOX + leastSide(N, GEOMETRY.row)) / 2, 2);
+if (!(ICON_BOX < ROW_FROM && ROW_FROM < leastSide(N, GEOMETRY.row))) {
+  throw new Error(
+    `The row grid's least box (${ROW_FROM}px) no longer stands between the icon box (${ICON_BOX}px) and the row grid's least side (${leastSide(N, GEOMETRY.row)}px)`
+  );
+}
+
+/**
+ * Each glyph grid a box can draw, smallest first, and the least box that
+ * draws it: the agent marks' 5×5 at a status dot's size (14px at 1x) and at
+ * a row's (19px).
  */
 const GLYPH_GRIDS = [
-  { name: "5d", n: N, geometry: GEOMETRY.dot },
-  { name: "5", n: N, geometry: GEOMETRY.row },
+  { name: "5d", n: N, geometry: GEOMETRY.dot, from: null },
+  { name: "5", n: N, geometry: GEOMETRY.row, from: ROW_FROM },
 ] as const;
 
 const glyphCss = GLYPH_GRIDS.flatMap(({ name, n, geometry }) =>
@@ -405,71 +513,104 @@ const effortCss = GLYPH_GRIDS.flatMap(({ name, n, geometry }) =>
   })
 );
 
-// ───────────────────────────── the progress bar
+// ───────────────────────────── the bars and the lanes
 
 const BAR = GEOMETRY.row;
-const BAR_H = sideOf(2, BAR);
+/** The fill's leading edge: the language's blink, as one block's opacity. */
+const EDGE = blink([0], [0]);
+const EDGE_MS = EDGE.reduce((sum, f) => sum + f.d, 0);
+const edgeLevel = (f: Frame | undefined) => fine(at(f?.l ?? [0], 0));
+const edgeStops = heldStops(
+  "opacity",
+  EDGE.flatMap((f, i) =>
+    i > 0 && edgeLevel(f) === edgeLevel(EDGE[i - 1])
+      ? []
+      : [
+          {
+            at: EDGE.slice(0, i).reduce((sum, one) => sum + one.d, 0) / EDGE_MS,
+            value: String(edgeLevel(f)),
+          },
+        ]
+  ),
+  String(edgeLevel(EDGE[0]))
+);
+/**
+ * The bars' and the lanes' grid, the row's, on whole device pixels
+ * (`deviceGrid`): held at 4 CSS px, a step was 6.4 device pixels at 1.6x,
+ * and nearest neighbour drew squares of 4 and 5 and gaps of 1 and 2 in one
+ * row (the owner, 2026-12-17: "some gaps are bigger than others"). One mask
+ * is laid over everything a bar draws, and what it draws changes ink only
+ * inside a gap, so no edge of a stretch can cut a square.
+ */
+const stepsCss = [
+  "/* The bars' and the lanes' step and gap, whole device pixels each. */",
+  ".dm-bar,",
+  ".dm-bar-box,",
+  ".dm-bar-steps,",
+  ".dm-columns,",
+  ".dm-lanes {",
+  ...deviceGrid(BAR),
+  "}",
+];
+/** The grid's mask: hard stops on whole device pixels, drawn with no picture to scale. */
+const gridMask = (more = "") => [
+  "  mask-image:",
+  `    repeating-linear-gradient(to right, #000 0 calc(${PITCH} - ${GAP}), #0000 0 ${PITCH}),`,
+  `    repeating-linear-gradient(#000 0 calc(${PITCH} - ${GAP}), #0000 0 ${PITCH})${more};`,
+  "  mask-composite: intersect;",
+];
+/** The whole columns a box holds, as a width that ends on the last one's square. */
+const wholeColumns = `calc(round(down, 100% + ${GAP}, ${PITCH}) - ${GAP})`;
+/** Where the column a share lands on starts, less the gap before it: ink changes in a gap. */
+const columnAt = (share: string) =>
+  `calc(round(down, calc((100% + ${GAP}) * var(${share}, 0) + 0.5px), ${PITCH}) - ${GAP})`;
 const barCss = [
+  ...stepsCss,
+  "/* A bar's own box (ui/progress): as tall as its two rows. */",
+  ".dm-bar-box {",
+  `  block-size: calc(2 * ${PITCH} - ${GAP});`,
+  "}",
   "/* A bar as wide as its steps (ui/progress `steps`): one column each, the",
   "   last ending on a square, its width its content's. */",
   ".dm-bar-steps {",
-  `  inline-size: calc(var(--dm-steps) * ${BAR.pitch}px - ${BAR.pitch - BAR.dot}px);`,
+  `  inline-size: calc(var(--dm-steps) * ${PITCH} - ${GAP});`,
   "}",
   "/* The bar: two rows of squares as wide as its box allows whole columns,",
-  "   the last ending on a square. Its fill lights whole columns, as many as",
-  "   the share done covers (`--dm-share`, 0 to 1). */",
+  "   the last ending on a square, its unlit squares its own ground. Its fill",
+  "   lights whole columns, as many as the share done covers (`--dm-share`,",
+  "   0 to 1). */",
   ".dm-bar {",
   "  position: absolute;",
   "  left: 0;",
   "  top: 0;",
-  `  block-size: ${BAR_H}px;`,
-  `  inline-size: calc(round(down, 100% + ${BAR.pitch - BAR.dot}px, ${BAR.pitch}px) - ${BAR.pitch - BAR.dot}px);`,
-  `  --dm-lit-w: round(down, calc((100% + ${BAR.pitch - BAR.dot}px) * var(--dm-share, 0) + 0.5px), ${BAR.pitch}px);`,
+  `  block-size: calc(2 * ${PITCH} - ${GAP});`,
+  `  inline-size: ${wholeColumns};`,
+  "  background-color: color-mix(in oklab, currentColor var(--dot-off), transparent);",
+  ...gridMask(),
   "}",
-  ".dm-bar-track,",
-  ".dm-bar-lit {",
+  ".dm-bar-lit,",
+  ".dm-bar-edge {",
   "  position: absolute;",
   "  left: 0;",
   "  top: 0;",
   "  block-size: 100%;",
-  "  /* Its grid's tile, a dot a pitch, repeated down its two rows. */",
-  `  mask-image: ${gridTile(BAR.pitch, BAR.dot)};`,
-  `  mask-size: ${BAR.pitch}px ${BAR.pitch}px;`,
-  "  mask-repeat: repeat;",
-  "  image-rendering: pixelated;",
-  "}",
-  ".dm-bar-track {",
-  "  inline-size: 100%;",
-  "  background-color: color-mix(in oklab, currentColor var(--dot-off), transparent);",
-  "}",
-  ".dm-bar-lit {",
-  "  inline-size: var(--dm-lit-w);",
   "  background-color: currentColor;",
   "}",
+  ".dm-bar-lit {",
+  `  inline-size: max(0px, ${columnAt("--dm-share")});`,
+  "}",
   "/* Its leading edge, the column after the fill, blinks like an idle",
-  "   mark's cursor; the track draws its unlit squares. */",
-  ".dm-bar > .dm-win {",
-  "  left: var(--dm-lit-w);",
-  "  top: 0;",
+  "   mark's cursor, over its unlit squares. */",
+  ".dm-bar-edge {",
+  `  left: ${columnAt("--dm-share")};`,
+  `  inline-size: ${PITCH};`,
+  "  opacity: 0;",
+  `  animation: dm-bar-edge ${EDGE_MS}ms linear infinite both;`,
+  "  animation-delay: var(--loop-at, 0s);",
   "}",
-  ".dm-bar .dm-strip::before {",
-  "  content: none;",
+  "@keyframes dm-bar-edge {",
+  ...edgeStops,
   "}",
-  ...take(
-    "Progress bar's leading edge",
-    strip({
-      atlas: SHARED_ATLAS,
-      id: "dm-bar-edge",
-      cols: 1,
-      rows: 2,
-      geometry: BAR,
-      frames: blink([0, 0], [0, 1]),
-      shape: [0, 0],
-      rest: [0, 0],
-      ramp: true,
-      unlit: false,
-    })
-  ),
 ];
 
 /**
@@ -481,16 +622,12 @@ const barCss = [
  * column's gap past it. One shorter than a column still lights the column it
  * starts in: what is there for any time is drawn.
  */
-const columnAt = (share: string) =>
-  `round(down, calc((100% + ${BAR.pitch - BAR.dot}px) * var(${share}, 0) + 0.5px), ${BAR.pitch}px)`;
 const stretchCss = [
   ".dm-bar > .dm-bar-stretch {",
-  `  left: min(${columnAt("--dm-from")}, 100% - ${BAR.dot}px);`,
-  `  inline-size: max(${BAR.dot}px, min(${columnAt("--dm-to")}, 100%) - ${columnAt("--dm-from")});`,
+  `  left: min(${columnAt("--dm-from")}, 100% - ${PITCH});`,
+  `  inline-size: max(${PITCH}, ${columnAt("--dm-to")} - ${columnAt("--dm-from")});`,
   "}",
 ];
-
-// ───────────────────────────── the lanes
 
 /**
  * Lanes of time, one above the next on one grid (ui/dot-chart `DotLanes`),
@@ -501,16 +638,16 @@ const laneCss = [
   "/* A box as wide as the whole columns its room holds, so what stands in it",
   "   with a lane ends where the lane's last square does. */",
   ".dm-columns {",
-  `  inline-size: calc(round(down, 100% + ${BAR.pitch - BAR.dot}px, ${BAR.pitch}px) - ${BAR.pitch - BAR.dot}px);`,
+  `  inline-size: ${wholeColumns};`,
   "}",
   ".dm-lanes {",
   "  display: block;",
-  `  block-size: calc(var(--dm-lanes) * var(--dm-rows) * ${BAR.pitch}px);`,
+  `  block-size: calc(var(--dm-lanes) * var(--dm-rows) * ${PITCH});`,
   "}",
   ".dm-lanes > .dm-bar {",
   "  position: relative;",
   "  display: block;",
-  `  block-size: calc(var(--dm-rows) * ${BAR.pitch}px);`,
+  `  block-size: calc(var(--dm-rows) * ${PITCH});`,
   "}",
   "/* Where a lane answers the pointer: its own squares and the gap under",
   "   them, the first and the last out to the edges of the row the chart is",
@@ -518,8 +655,8 @@ const laneCss = [
   ".dm-lane-hit {",
   "  position: absolute;",
   "  inset-inline: 0;",
-  `  top: calc(var(--dm-at) * var(--dm-rows) * ${BAR.pitch}px);`,
-  `  bottom: calc(100% - (var(--dm-at) + 1) * var(--dm-rows) * ${BAR.pitch}px);`,
+  "  top: calc(var(--dm-at) * 100% / var(--dm-lanes));",
+  "  bottom: calc(100% - (var(--dm-at) + 1) * 100% / var(--dm-lanes));",
   "}",
   ".dm-lane-hit[data-first] {",
   "  top: min(0px, calc(50% - var(--spacing-runway-row) / 2));",
@@ -557,8 +694,8 @@ const SHARED = [
   "  container-type: inline-size;",
   "}",
   ".dm > .dm-win {",
-  "  left: round(down, calc((100% - var(--dm-w)) / 2), 1px);",
-  "  top: round(down, calc((100% - var(--dm-h)) / 2), 1px);",
+  "  left: round(down, calc((100% - var(--dm-w)) / 2), var(--dpx));",
+  "  top: round(down, calc((100% - var(--dm-h)) / 2), var(--dpx));",
   "}",
   "/* An agent's tile: the mark's window at the tile's padding. */",
   ".dm-tile {",
@@ -581,6 +718,7 @@ const SHARED = [
   "  animation-duration: var(--dm-time, 0s);",
   "  animation-iteration-count: infinite;",
   "  animation-fill-mode: both;",
+  "  animation-timing-function: linear;",
   "  animation-delay: calc(var(--loop-at, 0s) - var(--dm-time, 0s) * var(--dm-phase, 0));",
   "}",
   ".dm-strip::before,",
@@ -588,21 +726,24 @@ const SHARED = [
   '  content: "";',
   "  position: absolute;",
   "  inset: 0;",
-  "  /* Its region of its grid's atlas, a cell a pitch-square block at its",
-  "     level, cut to the cell's dot square by the grid's tile; both",
-  "     unsmoothed, so each square stands on whole device pixels. */",
-  "  mask-repeat: no-repeat, repeat;",
-  "  mask-composite: intersect;",
+  "  /* The grid's squares in its ink, one at the top left of each step,",
+  "     drawn with no picture to scale: a quarter of a conic gradient whose",
+  "     edges stand on whole device pixels. */",
+  `  background-image: conic-gradient(from 90deg at ${across(1)} ${across(1)}, #0000 50%, var(--dm-ink) 0 75%, #0000 0);`,
+  `  background-size: ${PITCH} ${PITCH};`,
+  "  /* Its region of its grid's atlas, a cell a step-square block at its",
+  "     level, unsmoothed, so a square takes its cell's level whole. */",
+  "  mask-repeat: no-repeat;",
   "  image-rendering: pixelated;",
   "}",
   "/* The unlit squares, at the ink's off share; the lit ones over them. */",
   ".dm-strip::before {",
-  "  background-color: color-mix(in oklab, currentColor var(--dot-off), transparent);",
-  "  mask-position: var(--dm-unlit-at), 0 0;",
+  "  --dm-ink: color-mix(in oklab, currentColor var(--dot-off), transparent);",
+  "  mask-position: var(--dm-unlit-at);",
   "}",
   ".dm-strip::after {",
-  "  background-color: currentColor;",
-  "  mask-position: var(--dm-lit-at), 0 0;",
+  "  --dm-ink: currentColor;",
+  "  mask-position: var(--dm-lit-at);",
   "}",
   ".dm-once {",
   "  animation-iteration-count: 1;",
@@ -621,14 +762,10 @@ const SHARED = [
   "    opacity: 0.6;",
   "  }",
   "}",
-  "/* Each grid from the least box it fits in. */",
+  "/* Each grid from its least box. */",
   ...GLYPH_GRIDS.flatMap((grid, i) => {
-    const fits = (k: number) => {
-      const one = GLYPH_GRIDS[k];
-      return one ? sideOf(one.n, one.geometry) : null;
-    };
-    const from = i === 0 ? null : fits(i);
-    const to = fits(i + 1);
+    const { from } = grid;
+    const to = GLYPH_GRIDS[i + 1]?.from ?? null;
     const query = [
       from === null ? "" : `${from}px <= width`,
       to === null ? "" : `width < ${to}px`,

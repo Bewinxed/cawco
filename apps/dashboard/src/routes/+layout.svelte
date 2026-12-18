@@ -18,12 +18,18 @@
   import ScreenEdges from "#lib/cawco/ScreenEdges.svelte";
   import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
   import { followLinksWith } from "#lib/components/ui/top-layer.js";
+  import { keepDevicePixel } from "#lib/platform/device-ratio.svelte.js";
   import { watchEdgeFades } from "#lib/platform/motion/fade-runs.svelte.js";
   import { trackKeyed } from "#lib/platform/motion/keyed.svelte.js";
   import { heardClick, heardTouch } from "#lib/platform/pair-touch.js";
   import { goto } from "$app/navigation";
 
   let { children }: { children: Snippet } = $props();
+
+  // One device pixel as a CSS length (design.css `--dpx`), true at any
+  // ratio for as long as the app stands: the tree's lines, the marks' rims
+  // and the dot-matrix grids are drawn in whole ones.
+  keepDevicePixel();
 
   // Effects flush only once the whole tree has hydrated, so every handler is
   // attached before the taps app.html held are replayed: app.html holds them

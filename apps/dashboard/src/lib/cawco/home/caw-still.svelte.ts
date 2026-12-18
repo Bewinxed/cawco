@@ -7,6 +7,8 @@
  * pixels) on the runtime's own renderer (`stageCaw`'s rest, on a canvas
  * nobody shows), kept, and copied by every place that shows it.
  */
+
+import { deviceRatio } from "#lib/platform/device-ratio.svelte.js";
 import { theme } from "#lib/theme.svelte.js";
 import {
   type CawBox,
@@ -15,7 +17,6 @@ import {
   stageCaw,
 } from "./Caw.svelte";
 import { ARTBOARD, BOX } from "./caw-artboard";
-import { deviceRatio } from "./device-ratio.svelte";
 
 /**
  * How far the picture reaches past his still's box on each side, in CSS px:

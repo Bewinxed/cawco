@@ -3,13 +3,11 @@
  * (scripts/dot-matrix.ts), a pixel per cell: each frame of each strip is
  * its grid's cells, their alpha the cell's level, the lit cells and the
  * unlit ones each a region of their own. A strip reads its region scaled by
- * its grid's pitch with no smoothing (`image-rendering: pixelated`), so a
- * cell is a pitch-square block at its level, and a tile of one dot square
- * per pitch, repeated (`gridTile`), cuts each block to its square
- * (`mask-composite: intersect`). Every square stands on whole CSS pixels,
- * so at a whole device pixel ratio each is whole device pixels at its
- * level, as the SVG masks drew them with `shape-rendering: crispEdges` and
- * a `stroke-opacity`. Each SVG mask in a data URL was a document of its
+ * its grid's step, a whole count of device pixels (dot-matrix.ts
+ * `deviceGrid`), with no smoothing (`image-rendering: pixelated`), so a
+ * cell is a block of whole device pixels at its level, and the strip's own
+ * ink, a square at the top left of each step, takes the level of the cell
+ * it stands in. Each SVG mask in a data URL was a document of its
  * own, built as the page was first laid out (23 distinct strips on a
  * session page's first screen, 15ms of its first layout at 1x); the atlas
  * is one small picture, decoded once and read by every strip, in a data URL
@@ -78,19 +76,6 @@ export class Atlas {
 /** A level as the SVG's `stroke-opacity` drew it: its alpha byte. */
 export const alphaOf = (level: number): number =>
   Math.min(255, Math.round(level * 255));
-
-/** A grid's tile, `pitch` px square: its one dot square, `dot` px, opaque at its top left. */
-export function gridTile(pitch: number, dot: number): string {
-  const stride = 1 + pitch * 2;
-  const rows = new Uint8Array(stride * pitch);
-  for (let y = 0; y < pitch; y += 1) {
-    for (let x = 0; x < pitch; x += 1) {
-      rows[y * stride + 1 + x * 2] = 255;
-      rows[y * stride + 1 + x * 2 + 1] = x < dot && y < dot ? 255 : 0;
-    }
-  }
-  return pngUrl(pitch, pitch, rows);
-}
 
 const chunk = (type: string, data: Uint8Array): Uint8Array => {
   const out = new Uint8Array(12 + data.length);

@@ -252,7 +252,6 @@
 :where(.data-runs-on\:before\:rounded-es-none[data-runs-on])::before,
 :where(.data-selected\:before\:bg-transparent[data-selected])::before,
 :where(.data-stuck\:before\:opacity-100[data-stuck])::before,
-:where(.dm-bar .dm-strip)::before,
 :where(.dm-strip)::before,
 :where(.dp-send)::before,
 :where(.edge-bottom\:before\:-start-0\.75[data-edge="bottom"])::before,
