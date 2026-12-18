@@ -196,8 +196,6 @@ export const screenRows = (
 export interface KeptRail {
   /** The build its parts and lists are drawn by: the sheet's; none for the board. */
   readonly build?: IdleBuild;
-  /** Counts the refreshes while unseen (Sidebar): each reads what is held again. */
-  readonly fresh: number;
   /** Nobody sees the lists: the sheet is closed, the board put away. */
   readonly held: boolean;
 }
@@ -211,27 +209,22 @@ export const railKept = (): KeptRail | undefined =>
   hasKeptRail() ? keptRail() : undefined;
 
 /**
- * `read`, derived, held at its last value while the kept sheet is closed,
- * read again at each refresh the rail asks for while closed (`fresh`) and
- * as it opens; elsewhere, derived as it is.
+ * `read`, derived, held at its last value while the kept lists are unseen
+ * (the sheet closed, the board put away), read again as they show;
+ * elsewhere, derived as it is.
  *
  * A closed sheet's rail is still built, so every list in it was derived
  * again at each change of the board, and each row it touched re-rendered,
  * for a rail nobody sees: one live tick, the board re-adopted with one
  * session's times moved, took 37ms through its flush at 4x CPU in Chromium
  * with the rail kept and 20ms without it (sidebar-lab tick, one tab). Held,
- * the derivation reads only `held` and `fresh` while the sheet is closed, so
- * nothing it read before wakes it, and the rows it handed out are the ones
- * the rail holds. Held from one open to the next, the open took in all
- * that changed between, in the tap: a later open after 20s closed came
- * 622-872ms after the tap at 29 tabs in WebKit, against 250ms 2.5s after
- * (sidebar-lab sheet); so the rail reads it again while closed, in idle
- * time once something it is read from has changed, at most a second
- * apart (Sidebar `refreshHeld`), and an open takes in a second's changes
- * at most. The open reads it once, in the tap's flush, while the sheet's
- * content still stands skipped: rows that came or went meanwhile are simply
- * there or gone (motion/rows `skippedAt`), as they were when each change
- * reached a closed rail.
+ * the derivation reads only `held` while the lists are unseen, so nothing it
+ * read before wakes it, and the rows it handed out are the ones the rail
+ * holds. Nothing in them is drawn again until they show (the owner, on a
+ * phone: what he is not looking at does no work): the open, or the board's
+ * return, reads it once, in its own flush, while the sheet's content still
+ * stands skipped, and takes in all that changed meanwhile: rows that came
+ * or went are simply there or gone (motion/rows `skippedAt`).
  */
 export function railHeld<T>(read: () => T): () => T {
   const kept = railKept();
@@ -239,13 +232,35 @@ export function railHeld<T>(read: () => T): () => T {
     const value = $derived.by(read);
     return () => value;
   }
-  let last: { value: T; fresh: number } | null = null;
+  let last: { value: T } | null = null;
   const value = $derived.by(() => {
-    if (last && kept.held && last.fresh === kept.fresh) {
+    if (last && kept.held) {
       return last.value;
     }
-    last = { value: read(), fresh: kept.fresh };
+    last = { value: read() };
     return last.value;
   });
   return () => value;
+}
+
+/**
+ * A time label of the kept lists (a row's age) by its row's key: its words
+ * held while the lists are unseen, with no wake-up taken for them, and read
+ * again, the time now, as they show (`railHeld`). Elsewhere, read as it is.
+ */
+export function railHeldText(): (key: string, read: () => string) => string {
+  const kept = railKept();
+  if (!kept) {
+    return (_key, read) => read();
+  }
+  const said = new Map<string, string>();
+  return (key, read) => {
+    const was = said.get(key);
+    if (kept.held && was !== undefined) {
+      return was;
+    }
+    const now = read();
+    said.set(key, now);
+    return now;
+  };
 }

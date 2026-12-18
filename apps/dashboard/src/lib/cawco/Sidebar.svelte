@@ -23,7 +23,6 @@
   import { shellWords } from "@cawco/core/words/shell";
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { waitWords } from "@cawco/core/words/waits";
-  import { untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import cawcoIcon from "#lib/assets/brand/cawco-icon.png";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
@@ -48,8 +47,7 @@
     IconSun,
   } from "#lib/icons.js";
   import { dueText } from "#lib/platform/due-text.svelte.js";
-  import { type IdleBuild, whenIdle } from "#lib/platform/idle-build.svelte.js";
-  import { track } from "#lib/platform/track.js";
+  import type { IdleBuild } from "#lib/platform/idle-build.svelte.js";
   import { cycleTheme, theme } from "#lib/theme.svelte.js";
   import { formatAgeShort, formatDistanceToNow } from "#lib/utils/time.js";
   import { page } from "$app/state";
@@ -114,6 +112,7 @@
   import {
     RAIL_STAGE,
     railHeld,
+    railHeldText,
     ScreenRows,
     screenRows,
     setKeptRail,
@@ -217,9 +216,6 @@
       get held() {
         return held;
       },
-      get fresh() {
-        return fresh;
-      },
     });
   }
 
@@ -243,60 +239,11 @@
     () => projectRows.length
   );
 
-  /** How many times the closed rail has read what it holds again (rail-build `railHeld`). */
-  let fresh = $state(0);
-  /** When it last did, on the page's clock. */
-  let freshAt = 0;
-  /** The refresh asked for and not yet run: how to call it off. */
-  let refreshing: (() => void) | null = null;
   /** How many machines are online: a phone's machines, in the sidebar, count them in their head. */
   const machinesOnline = $derived(
     boardStore.machines.filter((machine) => machine.status === "online").length
   );
 
-  /** The least time between two refreshes of the closed rail, ms. */
-  const REFRESH_MS = 1000;
-
-  /**
-   * The closed rail reads what it holds again once something it is read
-   * from has changed (the board's rows, the projects, what waits on you),
-   * in idle time and a second apart at most, so the open
-   * takes in what changed since alone (rail-build `railHeld`).
-   */
-  function refreshHeld(): void {
-    if (refreshing) {
-      return;
-    }
-    let idle: (() => void) | null = null;
-    const wait = setTimeout(
-      () => {
-        idle = whenIdle(() => {
-          refreshing = null;
-          freshAt = performance.now();
-          fresh += 1;
-        });
-      },
-      Math.max(0, freshAt + REFRESH_MS - performance.now())
-    );
-    refreshing = () => {
-      clearTimeout(wait);
-      idle?.();
-      refreshing = null;
-    };
-  }
-  $effect(() => {
-    if (!(build && held)) {
-      untrack(() => refreshing?.());
-      return;
-    }
-    track(
-      boardStore.listedInstances,
-      boardStore.olderInstances,
-      projectsStore.projects,
-      asksStore.waitingCount
-    );
-    untrack(refreshHeld);
-  });
   /** Whether the part at `stage` stands: always, but in a sheet still being built. */
   const stands = (stage: number): boolean => !build || build.has(stage);
 
@@ -434,10 +381,13 @@
   }));
   const reading = $derived(heldReading());
   /** A session row's age, as Recent says it. */
-  const ageOf = (row: BoardRow): string => {
-    const at = lastAt(row);
-    return at === 0 ? "" : dueText(at, formatAgeShort);
-  };
+  /** Ages held with the rows while the sheet is closed (rail-build `railHeldText`). */
+  const heldAge = railHeldText();
+  const ageOf = (row: BoardRow): string =>
+    heldAge(row.id, () => {
+      const at = lastAt(row);
+      return at === 0 ? "" : dueText(at, formatAgeShort);
+    });
   const ageHint = (row: BoardRow): string => {
     const at = lastAt(row);
     return at === 0

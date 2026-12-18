@@ -36,6 +36,7 @@
   let {
     loading = true,
     drawn = true,
+    grace = true,
     children,
   }: {
     /** The transcript has not drawn its rows yet. */
@@ -49,12 +50,20 @@
      * in the same update, so its first frame has them.
      */
     drawn?: boolean;
+    /**
+     * The bones wait out the grace first (the Real Wait Rule); false, they
+     * stand from the first frame: a pane drawn under a finger before its
+     * conversation is built (PaneLeaf), where the grace's empty surface was
+     * the blank the drag uncovered.
+     */
+    grace?: boolean;
     /** The transcript, mounted from the start. */
     children?: Snippet;
   } = $props();
 
   /** The wait has outlasted its grace: the bones stand in. */
   const long = graceWhile(() => loading);
+  const bones = $derived(grace ? long.current : loading);
 </script>
 
 <span class="sr-only" role="status">{loading ? "Reading transcript…" : ""}</span
@@ -67,7 +76,7 @@
     column
     fill
     inset="0 0 var(--composer-clearance, calc(var(--spacing-sections) * 3))"
-    loading={long.current}
+    loading={bones}
     mounted
     place="transcript:turns"
     typical={{ lines: TYPICAL_LINES }}
