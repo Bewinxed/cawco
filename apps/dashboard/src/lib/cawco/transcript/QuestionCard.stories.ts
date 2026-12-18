@@ -27,7 +27,8 @@ export default {
   async beforeEach() {
     await standHub({});
     // The card at its own size, whatever this page's storage kept.
-    (await import("./ask-size.svelte")).askSize.hold({});
+    (await import("./ask-size.svelte")).askSize.hold(null);
+    (await import("./composer-stack.svelte")).stackSizes.hold({});
   },
 };
 
@@ -134,14 +135,14 @@ export const DecisionCard = { args: { items: [DECISION_CARD], questions: [] } };
 /** Dragged taller by its top edge: every answer whole, the plan beside them. */
 export const DraggedTall = {
   async beforeEach() {
-    (await import("./ask-size.svelte")).askSize.hold({ height: 760 });
+    (await import("./composer-stack.svelte")).stackSizes.hold({ ask: 760 });
   },
 };
 
 /** The divider dragged left: the plan in its narrowest column, the answers wider. */
 export const NarrowContext = {
   async beforeEach() {
-    (await import("./ask-size.svelte")).askSize.hold({ read: 0.2 });
+    (await import("./ask-size.svelte")).askSize.hold(0.2);
   },
 };
 

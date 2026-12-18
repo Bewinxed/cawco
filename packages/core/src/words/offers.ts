@@ -21,6 +21,8 @@ export const offerWords = {
   notNow: "Not now",
   createProject: "Create project",
   makingProject: "Making project…",
+  /** The grip on the offer's top edge on the composer's stack, read out. */
+  resizeCard: "Resize the offer",
 
   // ── The design-system offer in Needs you (home/NeedsCard.svelte) ──
   designTitle: "No design system",

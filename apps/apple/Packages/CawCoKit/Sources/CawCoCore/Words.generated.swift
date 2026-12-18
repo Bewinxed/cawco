@@ -2445,6 +2445,9 @@ public enum Words {
 
         public static let makingProject = "Making project…"
 
+        /// The grip on the offer's top edge on the composer's stack, read out.
+        public static let resizeCard = "Resize the offer"
+
         public static let designTitle = "No design system"
 
         /// Its line: what it asks, with what a build would read listed ("a, b and c"), or nothing.
