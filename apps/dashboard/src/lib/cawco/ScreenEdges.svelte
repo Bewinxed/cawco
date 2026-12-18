@@ -18,16 +18,14 @@
    * the OS says: both tags carry it.
    *
    * On iOS 27 the Home Screen app's status bar takes its colour from the
-   * top strip and from no tag (WebKit bug 325807). WebKit finds it by
-   * hit-testing the screen's edge and walking up to the first fixed box,
-   * and when that box is as large as the viewport (a sheet over the whole
-   * screen) it keeps the colour it read before (LocalFrameView
-   * `fixedContainerEdges`, `preferExistingColor`). So no box stands in the
-   * top layer as large as the viewport for the page's life: the toasts'
-   * layer did (ui/sonner), and the bar kept the scheme the app launched in
-   * through every switch, the app's own pick included (27.2 Simulator,
-   * 2026-12-18), where a page without it followed each switch with one strip
-   * recoloured.
+   * top strip and from no tag (WebKit bug 325807). While any element is
+   * open in the top layer it follows nothing: it keeps the colour it had as
+   * that element opened, and follows again once the top layer is empty
+   * (27.2 Simulator, 2026-12-18: one empty `showPopover()` on a probe page
+   * froze its bar; hidden, the bar followed again). So nothing stands in
+   * the top layer at rest: the toasts' layer, shown at mount for the page's
+   * life, held the bar in the scheme the app launched in through every
+   * switch, and now stands there only while a toast is in it (ui/sonner).
    *
    * Joe Bell's other half, a 48px fade from the edge colour to transparent
    * over the strip, is left out: each of the dashboard's edges is a solid

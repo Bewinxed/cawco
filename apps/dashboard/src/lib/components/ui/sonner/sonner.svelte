@@ -145,6 +145,21 @@
         enter(toast);
       }
     };
+    /**
+     * The layer stands in the top layer only while a toast is in it, and at
+     * rest (`data-offscreen`, ui/top-layer) is back where it renders: an
+     * element open in the top layer holds an iPhone Home Screen app's status
+     * bar in the scheme it had when the element opened, so a layer shown at
+     * mount for the page's life kept the bar light after a switch to dark
+     * (Simulator, iOS 27.2: a probe page with one empty `showPopover()`
+     * froze its bar the same way, and followed again once it was hidden).
+     */
+    const rest = () => {
+      layer?.toggleAttribute(
+        "data-offscreen",
+        !layer.querySelector("[data-sonner-toast]")
+      );
+    };
     const arrivals = new MutationObserver((changes) => {
       for (const change of changes) {
         if (change.type !== "attributes") {
@@ -158,6 +173,7 @@
           }
         }
       }
+      rest();
     });
     arrivals.observe(layer, {
       childList: true,
@@ -183,15 +199,11 @@
      under it showed through, and its text and buttons read as painted over
      the toast even though the toast was on top and taking the taps. -->
 <!-- The toasts' layer, above the app chrome and every floating surface: in
-     the top layer (ui/top-layer), shown again over every float open as a
-     toast arrives (`raise`), and on --layer-top for what stands on the page.
-     It is a box of no size at the viewport's corner: sonner's list is fixed
-     itself, placed against the viewport, so the layer only lifts it.
-     Spanning the viewport, it stood over the screen's edges for the page's
-     life, and WebKit, finding a fixed box as large as the viewport there,
-     kept the edge colour it read before: an iPhone's Home Screen app held
-     its status bar in the scheme it launched in (LocalFrameView
-     `fixedContainerEdges`, ScreenEdges). It takes no taps itself; the
+     the top layer (ui/top-layer) while a toast is in it, shown again over
+     every float open as a toast arrives (`raise`), and back on --layer-top
+     at rest (`data-offscreen`, set by `rest` above). It is a box of no size
+     at the viewport's corner: sonner's list is fixed itself, placed against
+     the viewport, so the layer only lifts it. It takes no taps itself; the
      toasts take their own (`pointer-events-auto` through sonner's
      `toastOptions.class`).
      Navigation stays above a toast. While the burger's sheet is open (its
@@ -202,6 +214,7 @@
 <div
   class="pointer-events-none fixed top-0 left-0 size-0 z-(--layer-top) data-under-nav:z-(--layer-toast-held)"
   bind:this={layer}
+  data-offscreen
   data-slot="toast-layer"
   {@attach topLayer}
   data-under-nav={navSheet.open || undefined}
