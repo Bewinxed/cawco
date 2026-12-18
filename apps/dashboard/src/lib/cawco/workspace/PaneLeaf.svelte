@@ -67,14 +67,6 @@
     /** Only the phone's single group takes the swipe. */
     swipeable = false,
     /**
-     * A deck's card beside the focused one (or the focused one), as the
-     * deck last stood still: its group draws its tabs' neighbours parked
-     * either side, as the group that takes the swipe does, so a two-finger
-     * move that brings it to the front shows them already drawn rather than
-     * drawing them in the frame it sets down in (PaneGrid `deckRest`).
-     */
-    near = false,
-    /**
      * The top bar is drawing this group's tabs, and the group draws none of
      * its own; `"wide"`, only on the wide side of the narrow line, the group
      * drawing its own on the narrow side (the server's paint, before the
@@ -84,7 +76,6 @@
   }: {
     leaf: LeafNode;
     swipeable?: boolean;
-    near?: boolean;
     hosted?: boolean | "wide";
   } = $props();
 
@@ -97,8 +88,8 @@
   const paneContext = browser ? undefined : new Map(getAllContexts());
 
   const swipe = createSwipe(() => leaf.id);
-  /** The group draws its tabs' neighbours parked either side of the shown one: it takes the swipe, or stands beside the deck's focus. */
-  const parks = $derived(swipeable || near);
+  /** The group parks its tabs either side of the one in front, where a swipe or a tap's settle moves them. */
+  const parks = $derived(swipeable);
   /** Full size, this group's project in front: its strip is put away. */
   const bare = $derived(
     fullSize.on &&
@@ -192,74 +183,32 @@
   );
 
   /* ── Slots ─────────────────────────────────────────────────────────
-     The showing tab first, then every other open tab in the background,
-     and kept, so neither a first visit nor a return waits on a mount. */
+     A tab's slot, and the conversation PaneHost builds in it, is made the
+     first time the tab is chosen, or a swipe's release lands on it
+     (gesture.svelte.ts `parked`). Then it is kept, put away while another
+     tab is in front, so a return, or a swipe that uncovers it, finds it as
+     it was left and builds nothing. A tab never chosen is never built:
+     nothing is built in the background for a visit or a swipe that may not
+     come, nor under a finger, where building a transcript held the drag
+     still (iOS 27.3: one 361ms frame mid-swipe). One a release lands on is
+     built once the release's frame has painted (PaneHost), while its
+     settle runs on the compositor. */
 
   // Seeded with the showing tab so the server and the first client render
-  // agree; later tabs are added by the effects below.
+  // agree; the effect below adds each tab as it is first chosen.
   let mounted = $state<string[]>(
     untrack(() => (leaf.active ? [leaf.active] : []))
   );
 
   $effect.pre(() => {
-    const id = viewId;
-    if (!id) {
-      return;
-    }
+    const ids = [viewId, swipe.parked];
     untrack(() => {
-      if (!mounted.includes(id)) {
-        mounted.push(id);
+      for (const id of ids) {
+        if (id && !mounted.includes(id)) {
+          mounted.push(id);
+        }
       }
     });
-  });
-
-  /**
-   * Mount every other open conversation in the background, nearest first,
-   * one at a time, once the showing one has settled. A tab clicked for the
-   * first time after a reload then finds its pane already built and its
-   * history already fetched, and the switch only reveals it; mounting it on
-   * the click put the whole pane — fetch, rows, virtualiser — between the
-   * click and the paint. Nearest first also parks the swipe neighbours
-   * before anything further away. One pane per slot, so no single task
-   * carries more than one mount.
-   *
-   * Each mount is a whole transcript built in one task, ~100ms on a long
-   * one, and a click that lands during it waits for it. So they start only
-   * once the strip has been left alone for `QUIET` — every open, close or
-   * switch starts the wait again — and stand `GAP` apart, so a hand going
-   * back to the strip mid-queue finds the page free more often than not.
-   * Where the group swipes, the first of them is a neighbour the next swipe
-   * reveals, so the queue starts at once there (`SOON`).
-   */
-  const QUIET = 800;
-  const SOON = 120;
-  const GAP = 300;
-  $effect(() => {
-    const here = leaf.active;
-    if (!here) {
-      return;
-    }
-    const at = leaf.tabs.indexOf(here);
-    const queue = leaf.tabs
-      .filter((id) => id !== here)
-      .sort(
-        (a, b) =>
-          Math.abs(leaf.tabs.indexOf(a) - at) -
-          Math.abs(leaf.tabs.indexOf(b) - at)
-      );
-    let timer: ReturnType<typeof setTimeout>;
-    const next = () => {
-      untrack(() => {
-        const id = queue.find((q) => !mounted.includes(q));
-        if (!id) {
-          return;
-        }
-        mounted.push(id);
-        timer = setTimeout(next, GAP);
-      });
-    };
-    timer = setTimeout(next, parks ? SOON : QUIET);
-    return () => clearTimeout(timer);
   });
 
   /* ── The switch ────────────────────────────────────────────────────
@@ -551,13 +500,10 @@
     {#if railFloats}
       <RailFloat />
     {/if}
-    <!-- Every open conversation has a slot, built in the background. Where
-         the strip can be swiped, the two neighbours are also painted, parked
-         either side, so a swipe reveals a current transcript; a pointer
-         cannot swipe, so elsewhere only the active pane is shown. The ones a
-         committed swipe or a tap brings into reach are painted once its
-         settle runs, and a tap that jumps along the strip keeps the pane it
-         left painted until it lands (gesture.svelte.ts, `veiled`, `leaving`). -->
+    <!-- A slot for each tab chosen so far. Only the tab in front is shown;
+         where the strip can be swiped, a motion also shows what it moves:
+         the neighbour a finger uncovers, and the tab a switch leaves, until
+         it lands (gesture.svelte.ts `drawn`). -->
     <!-- Parked by delta, flush, so the seam between two panes never shows. The
          swipe writes its travel inline over these and clears it after; only a
          pane that can be seen is promised to the compositor. Swipe groups
@@ -581,11 +527,7 @@
       {#each mounted as paneId (paneId)}
         {@const isActive = paneId === viewId}
         {@const delta = deltaOf(paneId)}
-        {@const shown =
-          isActive ||
-          (parks &&
-            ((Math.abs(delta) <= 1 && !swipe.veiled.includes(paneId)) ||
-              paneId === swipe.leaving))}
+        {@const shown = isActive || (parks && swipe.drawn.includes(paneId))}
         {@const laidOut = settling.has(paneId) || warm.holds(leaf.id, paneId)}
         <!-- Inert only where it is drawn and not the one being worked in: a
              swipe's neighbours. A pane put away is out of reach already —
