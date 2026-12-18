@@ -185,6 +185,44 @@
     };
   });
 
+  /**
+   * The list shown puts itself away: a press outside it (a press on the
+   * bar is the bar's own, `holdBar`), Escape, or the page losing the
+   * focus. A held finger's lift is the hold's (`holdBar`), a row's tap its
+   * own (`tapRow`).
+   */
+  function dismiss(list: HTMLElement) {
+    const away = () => {
+      if (shown) {
+        closeSwitcher();
+      }
+    };
+    const down = (event: PointerEvent) => {
+      if (
+        shown &&
+        switcher.mode === "tapped" &&
+        event.target instanceof Node &&
+        !list.contains(event.target) &&
+        !bar.contains(event.target)
+      ) {
+        closeSwitcher();
+      }
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        away();
+      }
+    };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("blur", away);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("blur", away);
+    };
+  }
+
   const ageOf = (row: SwitchRow) =>
     row.at === 0 ? "" : dueText(row.at, formatAgeShort);
 
@@ -195,15 +233,21 @@
   }
 </script>
 
-<!-- Open from the moment it is built: a press outside or Escape puts it
-     out of sight, and only while it is shown. -->
+<!-- Open while it stands built, whatever the popover hears: whether it is
+     seen is `switcher.shown` alone, and every way it is put away (a lift,
+     a row, a press outside, Escape, the page left) goes through
+     `closeSwitcher` (`dismiss`), as would any close the popover asked
+     for, with its own dismissals off: it stays open, and its open state
+     never parts from this one. -->
 <Popover.Root
-  onOpenChange={(open) => {
-    if (!open && shown) {
-      closeSwitcher();
+  bind:open={
+    () => built || switcher.leafId === leafId,
+    (open) => {
+      if (!open) {
+        closeSwitcher();
+      }
     }
-  }}
-  open={built || switcher.leafId === leafId}
+  }
 >
   <!-- Hung from the bar, the room's width under the phone line; as tall as
        its rows, and scrolling past the room under the bar. Out of sight
@@ -217,10 +261,10 @@
     customAnchor={bar}
     data-shown={shown || undefined}
     data-slot="tab-switcher"
-    escapeKeydownBehavior={shown ? "close" : "ignore"}
+    escapeKeydownBehavior="ignore"
     fixedSide
     height="available"
-    interactOutsideBehavior={shown ? "close" : "ignore"}
+    interactOutsideBehavior="ignore"
     onCloseAutoFocus={(event) => event.preventDefault()}
     onOpenAutoFocus={(event) => event.preventDefault()}
     pad="rows"
@@ -228,6 +272,7 @@
     sideOffset={4}
     unseen={!shown}
     bind:ref={scroller}
+    {@attach dismiss}
   >
     <div class="isolate" {@attach highlight(PILL)}>
       <ul
