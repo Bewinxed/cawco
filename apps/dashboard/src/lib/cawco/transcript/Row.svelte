@@ -70,8 +70,11 @@
         const writes: (() => void)[] = [];
         for (const entry of entries) {
           const take = arriving.get(entry.target);
-          const height = entry.borderBoxSize[0]?.blockSize;
-          if (take && height !== undefined) {
+          // Its own height, its content's: the row stands held at the
+          // height it opens from (`holdPlace`), its content laid out whole
+          // inside it.
+          const height = entry.target.scrollHeight;
+          if (take) {
             arriving.delete(entry.target);
             arrivalSizes?.unobserve(entry.target);
             writes.push(() => take(height));
@@ -494,9 +497,16 @@
   // (`onFirstLayout`), never in the update that drew it (a socket message's:
   // a height read there laid the transcript out inside it, once a row) nor
   // in the frame's callbacks (read there, it laid out what the update had
-  // just written). The opening is written before that frame paints, so the
-  // row is never drawn at its own height before its entrance holds it. A row
-  // with nothing to play waits on nothing.
+  // just written). The opening is written before that frame paints.
+  //
+  // Until then the row stands at the height it opens from (`holdPlace`), its
+  // content laid out whole inside it and cut, so no frame lays it out at its
+  // own height before its entrance holds it. Laid out whole for the frames
+  // before its first delivery, a burst of turns arriving at the tail took
+  // its whole height in virtua's sizes and gave it back as each row's
+  // opening started from nothing: the view pinned there went up by the
+  // burst and came down again (485px up, 352px down, at six turns), every
+  // row on screen with it.
   $effect(() => {
     const row = node;
     const given = handoff;
@@ -504,8 +514,10 @@
     if (!(row && (handing || toDraw))) {
       return;
     }
-    return onFirstLayout(row, (own) =>
+    const letGo = holdPlace(row, handing ? handing.from : 0);
+    const unask = onFirstLayout(row, (own) =>
       untrack(() => {
+        letGo();
         if (handing && !handing.taken) {
           handing.taken = true;
           takePlace(row, handing, own);
@@ -514,7 +526,28 @@
         }
       })
     );
+    return () => {
+      unask();
+      letGo();
+    };
   });
+
+  /**
+   * The row held at `from`, its content cut there, until its entrance
+   * takes it over. Returns what lets it go, once.
+   */
+  function holdPlace(row: HTMLElement, from: number): () => void {
+    row.style.blockSize = `${from}px`;
+    row.style.overflow = "hidden";
+    let held = true;
+    return () => {
+      if (held) {
+        held = false;
+        row.style.blockSize = "";
+        row.style.overflow = "";
+      }
+    };
+  }
 
   $effect(() => {
     if (!(node && leaving)) {
