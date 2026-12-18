@@ -17,6 +17,8 @@
   import { askWords } from "@cawco/core/words/asks";
   import { awayNoteWords } from "@cawco/core/words/away-note";
   import { offerWords } from "@cawco/core/words/offers";
+  import { planWords } from "@cawco/core/words/plan";
+  import { waitingWords } from "@cawco/core/words/waiting";
   import { type Snippet, untrack } from "svelte";
   import { stepVariants } from "#lib/components/ui/elevated/index.js";
   import { Grip } from "#lib/components/ui/resizable/index.js";
@@ -78,6 +80,8 @@
     ask: askWords.resizeCard,
     note: awayNoteWords.resizeCard,
     offer: offerWords.resizeCard,
+    plan: planWords.resizeCard,
+    waiting: waitingWords.resizeCard,
   };
 
   // How the person sized each kind, kept on this device.

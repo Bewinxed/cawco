@@ -159,6 +159,7 @@
       ask: binding.ask,
       id,
       awayNote: binding.awayNote,
+      layers: binding.layers,
       offer: binding.offer,
       trayStands: binding.trayStands,
     };

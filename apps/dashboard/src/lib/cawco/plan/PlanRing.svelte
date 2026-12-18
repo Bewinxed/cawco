@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * How far a conversation's plan has got — the progress ring and its figure
-   * — as the control that opens the plan over the composer's row
+   * — as the control that opens the plan on the composer's stack
    * (PlanPane), and shuts it again. A chip on
    * the tray row (ui/chip, `variant: "tray"`), the delegate chips' own
    * recipe, so the row is one height on one line.

@@ -17,6 +17,8 @@ export const planWords = {
   figure: (done: number, total: number) => `${done}/${total}`,
   /** The panel's title when it holds a task's to-dos alone, and their part's heading. */
   todos: "To-dos",
+  /** The card's top edge, which sizes it. */
+  resizeCard: "Resize the plan",
   steps: "Steps",
   openInCanvas: "Open in canvas",
   /** A step whose task or to-do is gone from the board, by the record it named. */

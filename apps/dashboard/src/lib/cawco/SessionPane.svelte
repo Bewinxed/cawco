@@ -14,9 +14,11 @@
   import type { PermissionResult } from "@cawco/core/session-messages";
   import { askWords } from "@cawco/core/words/asks";
   import { commonWords } from "@cawco/core/words/common";
+  import { planWords } from "@cawco/core/words/plan";
   import { CONTINUED_IN } from "@cawco/core/words/relaunch";
   import { toolUpdateWords } from "@cawco/core/words/tool-updates";
   import { transcriptWords } from "@cawco/core/words/transcript";
+  import { waitingWords } from "@cawco/core/words/waiting";
   /**
    * One conversation, whole: the identity header, the transcript (Chat) or its
    * graph (Flow), and the floating composer, grown into any parked permission
@@ -168,6 +170,7 @@
   } from "./transcript/composer-draft.svelte";
   import { composerFleet } from "./transcript/composer-fleet";
   import type {
+    StackLayer,
     StackNote,
     StackOffer,
   } from "./transcript/composer-stack.svelte";
@@ -301,7 +304,7 @@
   const phone = $derived(laidWidth > 0 && laidWidth < 900);
   /** The side surface is the bottom drawer, not the split; null until the pane is measured (layoutPolicy.sideDrawer). */
   const drawer = $derived(layoutPolicy.sideDrawer(laidWidth));
-  /** The plan its ring opens over the composer's row (PlanPane). */
+  /** The plan its ring opens on the composer's stack (PlanPane). */
   let planOpen = $state(false);
   // A plan with nothing left to show takes its open plan with it.
   $effect(() => {
@@ -309,12 +312,19 @@
       planOpen = false;
     }
   });
-  // A plan's or a step's chip asked for this session's plan (reference-things.svelte.ts `askPlan`): it opens over the composer, and PlanPane brings the step into view.
+  // A plan's or a step's chip asked for this session's plan (reference-things.svelte.ts `askPlan`): it opens on the composer's stack, and PlanPane brings the step into view.
   $effect(() => {
     if (planProgressNow && planAsked(viewId)) {
-      planOpen = true;
+      openPlan(true);
     }
   });
+  /** The plan opens or shuts; open, the list of what waits shuts, one standing at a time. */
+  function openPlan(open: boolean): void {
+    planOpen = open;
+    if (open) {
+      waitList.shown = false;
+    }
+  }
   /**
    * The connect asks standing open as cards in this transcript, until the
    * hub has signed in for one: rows of what waits on the person
@@ -1530,6 +1540,43 @@
     // that pick; a question it doesn't park opens where it lives.
     showParked: (row) => bringUp(`parked:${row.key}`),
   });
+  /** The list of what waits opens or shuts; open, the plan shuts, one standing at a time. */
+  function openWaiting(open: boolean): void {
+    waitList.shown = open;
+    if (open) {
+      planOpen = false;
+    }
+  }
+  /**
+   * The list of what waits and the plan, each a card on the composer's
+   * stack while its chip stands on the tray row (composer-stack.svelte.ts
+   * `StackLayer`): one open at a time, grown out of the pill; shut, kept
+   * built in the pill, so opening it builds nothing.
+   */
+  const stackLayers = $derived.by((): StackLayer[] => {
+    const layers: StackLayer[] = [];
+    if (waitList.rows.length > 0) {
+      layers.push({
+        body: waitingBody,
+        chip: "waiting-chip",
+        close: () => openWaiting(false),
+        kind: "waiting",
+        label: waitingWords.title,
+        open: waitList.shown,
+      });
+    }
+    if (planProgressNow) {
+      layers.push({
+        body: planBody,
+        chip: "plan-ring",
+        close: () => openPlan(false),
+        kind: "plan",
+        label: planWords.plan,
+        open: planOpen,
+      });
+    }
+    return layers;
+  });
   /**
    * What the session put to the person outside a tool call (core
    * parked.ts): its design graphs' picks between directions and its
@@ -2178,6 +2225,9 @@
     get trayStands() {
       return trayStands;
     },
+    get layers() {
+      return stackLayers;
+    },
     get ask() {
       return composerAsk;
     },
@@ -2246,43 +2296,36 @@
 
 {#snippet planRing()}
   <WaitingChip
-    onopen={() => {
-      waitList.shown = !waitList.shown;
-    }}
+    onopen={() => openWaiting(!waitList.shown)}
     open={waitList.rows.length}
     shown={waitList.shown}
   />
-  {#if waitList.shown}
-    <WaitingCard
-      again={waitList.again}
-      failure={waitList.failure}
-      faultOf={waitList.faultOf}
-      onclose={() => {
-        waitList.shown = false;
-      }}
-      onopen={waitList.open}
-      paneId={viewId}
-      rows={waitList.rows}
-    />
-  {/if}
   {#if planProgressNow}
     <PlanRing
       done={planProgressNow.done}
-      onopen={() => {
-        planOpen = !planOpen;
-      }}
+      onopen={() => openPlan(!planOpen)}
       open={planOpen}
       total={planProgressNow.total}
     />
-    {#if planOpen}
-      <PlanPane
-        instanceId={viewId}
-        onclose={() => {
-          planOpen = false;
-        }}
-      />
-    {/if}
   {/if}
+{/snippet}
+
+<!-- The list of what waits and the plan, as their cards on the composer's
+     stack draw them (`stackLayers`). -->
+{#snippet waitingBody(shown: boolean)}
+  <WaitingCard
+    again={waitList.again}
+    failure={waitList.failure}
+    faultOf={waitList.faultOf}
+    onclose={() => openWaiting(false)}
+    onopen={waitList.open}
+    rows={waitList.rows}
+    {shown}
+  />
+{/snippet}
+
+{#snippet planBody(shown: boolean)}
+  <PlanPane instanceId={viewId} onclose={() => openPlan(false)} {shown} />
 {/snippet}
 
 <!-- A named state, not an empty pane: what happened, in one line, and the one

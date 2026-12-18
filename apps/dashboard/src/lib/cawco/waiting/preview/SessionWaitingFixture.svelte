@@ -1,14 +1,13 @@
 <script lang="ts">
-  import { conversationWords } from "@cawco/core/words/project-conversation";
-  import { transcriptWords } from "@cawco/core/words/transcript";
   /**
    * A session's screen as the person meets it, for the canvas to draw the
    * list of what waits on him in each state: the session's tab and the
    * bar's glass floating over the conversation, its turns as the transcript
    * draws an answer (Turn, Who, MessageBody), and the real composer
    * (Composer) with its tray row, where the list's chip
-   * (WaitingChip) stands before the plan's ring and its card (WaitingCard)
-   * rises over the row. `caw`: the same conversation as Caw's docked panel
+   * (WaitingChip) stands before the plan's ring, and what each opens (the
+   * list, WaitingCard; the plan, PlanPane) grows out of the pill as a card
+   * on the composer's stack, the row riding on its top. `caw`: the same conversation as Caw's docked panel
    * on a project's page (CawFloat, ProjectConversation), its own bar
    * floating over its turns.
    *
@@ -26,20 +25,28 @@
    * sheet over it on a phone and in Caw's panel) at its card, the list
    * staying open. `opened`/`landed` draw a press already made: `ask`, the
    * question grown; `card`, the first card's page open in the panel.
+   * `planned`: the plan stands open, its steps the side pane's fixture's.
    */
+  import { planWords } from "@cawco/core/words/plan";
+  import { conversationWords } from "@cawco/core/words/project-conversation";
+  import { transcriptWords } from "@cawco/core/words/transcript";
+  import { waitingWords } from "@cawco/core/words/waiting";
   import { untrack } from "svelte";
   import { MediaQuery, SvelteSet } from "svelte/reactivity";
   import CawFace from "#lib/cawco/home/CawFace.svelte";
   import MessageBody from "#lib/cawco/MessageBody.svelte";
   import { minimizedAsks } from "#lib/cawco/minimized-asks.svelte.js";
+  import PlanPane from "#lib/cawco/plan/PlanPane.svelte";
   import PlanRing from "#lib/cawco/plan/PlanRing.svelte";
   import CoverState from "#lib/cawco/preview/CoverState.svelte";
   import pageDesk from "#lib/cawco/preview/fixtures/title-bars-close-desk.webp";
   import pagePhone from "#lib/cawco/preview/fixtures/title-bars-close-phone.webp";
   import SideSurface from "#lib/cawco/side/SideSurface.svelte";
+  import { plansState } from "#lib/cawco/stores/plans.svelte.js";
   import Composer from "#lib/cawco/transcript/Composer.svelte";
   import { ComposerDraft } from "#lib/cawco/transcript/composer-draft.svelte.js";
   import { composerFleet } from "#lib/cawco/transcript/composer-fleet.js";
+  import type { StackLayer } from "#lib/cawco/transcript/composer-stack.svelte.js";
   import {
     askIdOf,
     type ComposerAsk,
@@ -59,6 +66,7 @@
     Tabs,
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
+  import { planOf } from "#lib/design-board/parts/side-pane-shapes/side-fixture.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconClose,
@@ -81,6 +89,7 @@
     asked = null,
     caw = false,
     landed = null,
+    planned = false,
   }: {
     rows: WaitingRow[];
     /** The list stands open. */
@@ -93,16 +102,26 @@
     caw?: boolean;
     /** A row's press already made: the question grown in the composer, or the first card's page open beside. */
     landed?: "ask" | "card" | null;
+    /** The plan stands open. */
+    planned?: boolean;
   } = $props();
 
-  /** Each frame's own session, so each frame's composer layer is its own and every frame can stand open at once. */
+  /** Each frame's own session, so each frame's composer stack is its own and every frame can stand open at once. */
   const frame = $props.id();
   const SESSION = `s-orchestrator-${frame}`;
 
-  // A story's args are the live instance's inputs: the press flips its own copy, and a new arg resets it.
+  // The session's plan, as the hub's snapshot keeps it.
+  plansState.plans[SESSION] = { rev: 1, plan: planOf(false) };
+  $effect(() => () => {
+    delete plansState.plans[SESSION];
+  });
+
+  // A story's args are the live instance's inputs: a press flips its own copy, and a new arg resets it. One stands open at a time.
   let shown = $state(false);
+  let planShown = $state(false);
   $effect.pre(() => {
-    shown = opened;
+    shown = opened && !planned;
+    planShown = planned;
   });
 
   // A project's conversation: its agent is Caw, his face on its turns, as its pane says (SessionPane).
@@ -112,7 +131,7 @@
     },
   });
 
-  /** A press the fixture answers with nothing: the plan's ring and the composer's send are another screen's. */
+  /** A press the fixture answers with nothing: the composer's send and stop are another screen's. */
   const nothing = () => undefined;
   const draft = new ComposerDraft();
   const phone = new MediaQuery(PHONE_QUERY);
@@ -196,6 +215,34 @@
     }
   });
 
+  /** The list and the plan as their cards on the composer's stack, as the pane hands them (SessionPane `stackLayers`). */
+  const layers = $derived.by((): StackLayer[] => [
+    ...(live.length > 0
+      ? [
+          {
+            body: waitingBody,
+            chip: "waiting-chip",
+            close: () => {
+              shown = false;
+            },
+            kind: "waiting" as const,
+            label: waitingWords.title,
+            open: shown,
+          },
+        ]
+      : []),
+    {
+      body: planBody,
+      chip: "plan-ring",
+      close: () => {
+        planShown = false;
+      },
+      kind: "plan" as const,
+      label: planWords.plan,
+      open: planShown,
+    },
+  ]);
+
   const TURNS = $derived(
     caw
       ? [
@@ -217,21 +264,41 @@
   <WaitingChip
     onopen={() => {
       shown = !shown;
+      planShown = false;
     }}
     open={live.length}
     {shown}
   />
-  {#if shown && live.length > 0}
-    <WaitingCard
-      onclose={() => {
-        shown = false;
-      }}
-      {onopen}
-      paneId={SESSION}
-      rows={live}
-    />
-  {/if}
-  <PlanRing done={2} onopen={nothing} open={false} total={12} />
+  <PlanRing
+    done={4}
+    onopen={() => {
+      planShown = !planShown;
+      shown = false;
+    }}
+    open={planShown}
+    total={7}
+  />
+{/snippet}
+
+{#snippet waitingBody(up: boolean)}
+  <WaitingCard
+    onclose={() => {
+      shown = false;
+    }}
+    {onopen}
+    rows={live}
+    shown={up}
+  />
+{/snippet}
+
+{#snippet planBody(up: boolean)}
+  <PlanPane
+    instanceId={SESSION}
+    onclose={() => {
+      planShown = false;
+    }}
+    shown={up}
+  />
 {/snippet}
 
 {#snippet conversation()}
@@ -265,7 +332,7 @@
         onsubmit={nothing}
         planRing={trailing}
         showing={SESSION}
-        stacks={[{ id: SESSION }]}
+        stacks={[{ id: SESSION, layers }]}
       />
     </div>
   </div>
