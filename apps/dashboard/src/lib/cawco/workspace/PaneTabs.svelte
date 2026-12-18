@@ -121,6 +121,7 @@
     holdBar,
     keepTouch,
     openSwitcher,
+    switcher,
   } from "./tab-switcher.svelte";
   import { projectHref, projectOfTab } from "./tabs";
   import { warm } from "./warm.svelte";
@@ -623,6 +624,14 @@
   $effect(() => {
     if (!detailTab) {
       closeDetails();
+    }
+  });
+  // The bar's list standing out puts a session's card away: the list is a
+  // new act on the bar, and the card, a float shown after the list was
+  // built, would stand over it.
+  $effect(() => {
+    if (switcher.shown && switcher.leafId === leaf.id) {
+      untrack(closeDetails);
     }
   });
 
