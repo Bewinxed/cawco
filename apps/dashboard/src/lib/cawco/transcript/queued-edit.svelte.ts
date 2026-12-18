@@ -11,22 +11,18 @@ import { tick, untrack } from "svelte";
 import { felt } from "#lib/platform/feel.svelte.js";
 import { failureWords } from "#lib/platform/hub-read.js";
 import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
-import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
 import type MentionField from "../find/MentionField.svelte";
 import type { Message } from "../types";
 import type { ComposerDraft } from "./composer-draft.svelte";
 import type { ComposerFleet } from "./composer-fleet";
-import { GrownShape, measureShape } from "./grown";
+import type { ComposerStack, OpenedSurface } from "./composer-stack.svelte";
+import { measureShape } from "./grown";
 import { opensTurn } from "./rows";
 
 export interface QueuedEditParts {
   /** The agent answering here, by name. */
   agentName: () => string;
-  /** An ask holds the composer. */
-  askOpen: () => boolean;
   busy: () => boolean;
-  /** The canvas stands over the field. */
-  canvasUp: () => boolean;
   draft: () => ComposerDraft;
   field: () => HTMLDivElement | null;
   fleet: () => ComposerFleet | undefined;
@@ -37,13 +33,13 @@ export interface QueuedEditParts {
   pill: () => HTMLFormElement | undefined;
   /** The session being written to, as the sessions store reads it. */
   recalled: () => { messages: Message[] } | null | undefined;
-  /** The wheel is up. */
-  recalling: () => boolean;
   /** The conversation whose queued message it lifts out of the transcript to edit. */
   recallOf: () => string | undefined;
   /** What stops the send, said over the field. */
   say: (words: string) => void;
   shell: () => HTMLElement | undefined;
+  /** The composer's stack, which the edit's row stands on in front of every pile. */
+  stack: () => ComposerStack;
 }
 
 export class QueuedEdit {
@@ -58,7 +54,28 @@ export class QueuedEdit {
   /** The field's words are flying: it draws them only once they land. */
   wordsLanded = $state(true);
   readonly #parts: QueuedEditParts;
-  #editShape: GrownShape | null = null;
+  /**
+   * The edit as it stands on the composer's stack: in front of every pile,
+   * its row's outline riding the pill's height, put away (its words given
+   * back) by an ask arriving, and giving the composer up as its fold starts.
+   */
+  readonly #surface: OpenedSurface = {
+    kind: "edit",
+    putAway: () => {
+      if (this.#parts.draft().lifted) {
+        this.returnEdit();
+      }
+    },
+    ride: {
+      base: () => this.edit?.base ?? 0,
+      set: (base) => {
+        if (this.edit) {
+          this.edit.base = base;
+        }
+      },
+    },
+    yields: true,
+  };
   /** The sizes a lift read before it wrote anything, for the row it grows. */
   #liftSizes: ReturnType<typeof measureShape> | null = null;
   /** The flight `wordsLanded` waits for; a newer one owns it. */
@@ -115,54 +132,20 @@ export class QueuedEdit {
       if (!(parts.shell() && parts.pill())) {
         return;
       }
-      untrack(() => (lifting ? this.#growEdit() : this.#foldEdit()));
+      untrack(() => (lifting ? this.#grow() : this.#fold()));
     });
 
     $effect(() => {
-      if (this.editRow && this.#editShape && this.edit) {
+      const shape = this.#parts.stack().outlineOf(this.#surface);
+      if (this.editRow && shape && this.edit) {
         // What it says comes up from inside the shape, never above its edge.
-        this.#editShape.clip(this.editRow, () => ({
+        shape.clip(this.editRow, () => ({
           left: this.edit?.inset ?? 0,
           bottom: this.edit?.base ?? 0,
           height: this.edit?.row ?? 0,
         }));
       }
     });
-
-    $effect(() => () => {
-      this.#editShape?.remove();
-      this.#editShape = null;
-    });
-  }
-
-  /**
-   * A change of the pill's height its cut draws (motion/grow-cut, the
-   * composer's `follow`): the grown shape and its row take it on the same
-   * frames (GrownShape `glideBase`). The row is laid out with the shape, at
-   * the taller of the two heights while it glides, then at the pill's.
-   */
-  followPill(change: GrowChange): void {
-    const shape = this.#editShape;
-    if (!(shape && this.edit)) {
-      return;
-    }
-    this.edit.base = Math.max(change.from, change.to);
-    shape.glideBase(change, () => {
-      if (this.edit && this.#editShape === shape) {
-        this.edit.base = change.to;
-      }
-    });
-  }
-
-  /**
-   * The pill laid out at a height no cut drew (the window narrowing, less
-   * motion): the grown shape and its row stand on its top at once.
-   */
-  pillLaid(base: number): void {
-    if (this.#editShape && this.edit && Math.abs(base - this.edit.base) > 0.5) {
-      this.edit.base = base;
-      this.#editShape.base = base;
-    }
   }
 
   /** Your newest message, when it is queued and can still be edited. */
@@ -202,9 +185,7 @@ export class QueuedEdit {
     if (
       !(fleetNow && fieldEl && recallOf()) ||
       draft().lifted ||
-      this.#parts.recalling() ||
-      this.#parts.askOpen() ||
-      this.#parts.canvasUp()
+      this.#parts.stack().refuses
     ) {
       return;
     }
@@ -382,70 +363,62 @@ export class QueuedEdit {
     draft.notice = `${read} Your edit is still in the composer.`;
   }
 
-  /** Grows the editing row out of the pill. */
-  #growEdit(): void {
+  /**
+   * The editing row grows out of the pill on the composer's stack: an
+   * outline one row tall, the row inset past its shoulders' curve, so
+   * nothing sits against the slope. Its parts come up partway, once there
+   * is room for them: --duration-fast into the outline's own clock, which
+   * runs on drawn frames (GrownShape `morphTo`). A lift's focus that brings
+   * up an on-screen keyboard has iOS Safari hold its frames until the
+   * keyboard has risen, and neither the outline nor its parts spend that
+   * wait, so both are seen coming up once frames come.
+   */
+  #grow(): void {
     const shell = this.#parts.shell();
     const pill = this.#parts.pill();
     const field = this.#parts.field();
     if (!(shell && pill && field)) {
       return;
     }
-    if (this.#editShape) {
-      this.#editShape.morphTo(1, this.#editShape.ext, dur("--duration-slow"));
-      if (this.edit) {
-        this.edit.shown = true;
-      }
-      return;
-    }
     // Measured by the lift before it wrote; a draft lifted elsewhere (a
-    // conversation switched to) is measured here.
-    const { size } = this.#liftSizes ?? measureShape(shell, pill, field);
-    this.#liftSizes = null;
-    const { row } = size;
-    const shape = new GrownShape(shell, size, row);
-    this.#editShape = shape;
-    // Inset past the shoulders' curve, so nothing sits against the slope.
-    this.edit = {
-      inset: Math.round(shape.taper() + size.r + size.headroom),
-      base: size.base,
-      row,
-      shown: false,
+    // conversation switched to) is measured here. Risen again as it folds,
+    // it measures nothing.
+    const measure = () => {
+      const { size } = this.#liftSizes ?? measureShape(shell, pill, field);
+      this.#liftSizes = null;
+      return size;
     };
-    this.#growRow(shape, row);
-  }
-
-  /**
-   * The row's entrance: the shape grows `row` up, and its parts come up
-   * partway, once there is room for them: --duration-fast into the shape's
-   * own clock, which runs on drawn frames (GrownShape `morphTo`). A lift's
-   * focus that brings up an on-screen keyboard has iOS Safari hold its
-   * frames until the keyboard has risen, and neither the shape nor its
-   * parts spend that wait, so both are seen coming up once frames come.
-   */
-  #growRow(shape: GrownShape, row: number): void {
-    shape.morphTo(1, row, dur("--duration-slow"), shape.base, {
-      ms: motionOk.current ? dur("--duration-fast") : 0,
-      run: () => {
-        if (this.edit && this.#editShape === shape) {
-          this.edit.shown = true;
-        }
+    this.#parts.stack().grow(this.#surface, measure, (size) => size.row, {
+      cue: {
+        ms: motionOk.current ? dur("--duration-fast") : 0,
+        run: () => {
+          if (this.edit) {
+            this.edit.shown = true;
+          }
+        },
+      },
+      fit: (shape, size) => {
+        this.edit = {
+          inset: Math.round(shape.taper() + size.r + size.headroom),
+          base: size.base,
+          row: size.row,
+          shown: false,
+        };
       },
     });
   }
 
-  async #foldEdit(): Promise<void> {
-    const shape = this.#editShape;
-    if (!shape) {
+  /** The row folds back into the pill, and is gone once there unless lifted again meanwhile. */
+  async #fold(): Promise<void> {
+    const stack = this.#parts.stack();
+    if (!stack.outlineOf(this.#surface)) {
       return;
     }
     if (this.edit) {
       this.edit.shown = false;
     }
-    await shape.morphTo(0, shape.ext, dur("--duration-slow"));
-    // Grown again while it folded: it stays.
-    if (this.#editShape === shape && !this.#parts.draft().lifted) {
-      shape.remove();
-      this.#editShape = null;
+    if (await stack.fold(this.#surface)) {
+      stack.close(this.#surface);
       this.edit = null;
     }
   }

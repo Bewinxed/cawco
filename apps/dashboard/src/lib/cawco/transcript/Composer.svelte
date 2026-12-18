@@ -707,7 +707,7 @@
             clip: element === recalling.fieldWrap,
           })),
       follow: (change) => {
-        queued.followPill(change);
+        stack.followPill(change);
         grownMenu.followPill(change);
       },
     };
@@ -727,7 +727,7 @@
         if (base === null) {
           return;
         }
-        queued.pillLaid(base);
+        stack.pillLaid(base);
         grownMenu.pillLaid(base);
       },
       {
@@ -743,16 +743,15 @@
   /* ---- the canvas: the draft's drawing, standing over the field -------- */
 
   const canvas = new CanvasLink({
-    askOpen: () => grown.askOpen,
     dock: () => dockEl,
     draft: () => draft,
     field: () => field,
     fleet: () => fleet,
     paneVisible: () => paneVisible,
     pill: () => pill,
-    recalling: () => !!recalling.recall,
     recallOf: () => recallOf,
     shell: () => shell,
+    stack: () => stack,
     wheelBack: () => recalling.wheel?.back(),
   });
   const recalled = $derived(
@@ -768,8 +767,6 @@
 
   /** The wheel of what you sent, over the pill. */
   const recalling = new ComposerRecall({
-    askOpen: () => grown.askOpen,
-    canvasUp: () => canvas.up,
     dismissMenu: () => {
       menu.dismissed = true;
     },
@@ -777,33 +774,30 @@
     field: () => field,
     floor: () => fieldFold.floor,
     folds: (whole) => fieldFold.folds(whole),
-    holding: () => !!press.hold?.live,
     mentionField: () => mentionField,
     pill: () => pill,
     recalled: () => recalled,
     recallOf: () => recallOf,
     shell: () => shell,
+    stack: () => stack,
     submit: (cuts) => sender.submit(cuts),
   });
   /** A held press or a swipe up on a touch screen brings the wheel up. */
   const press = new PressHold({
-    askOpen: () => grown.askOpen,
-    canvasUp: () => canvas.up,
     draft: () => draft,
     field: () => field,
     openCanvas: () => canvas.room?.open(),
     openRecall: (keys) => recalling.openRecall(keys),
     recall: () => recalling.recall,
     recallOf: () => recallOf,
+    refuses: () => stack.refuses,
     wheel: () => recalling.wheel,
   });
 
   /** Your queued message, edited in the composer. */
   const queued = new QueuedEdit({
     agentName: () => agentName,
-    askOpen: () => grown.askOpen,
     busy: () => busy,
-    canvasUp: () => canvas.up,
     draft: () => draft,
     field: () => field,
     fleet: () => fleet,
@@ -812,12 +806,12 @@
     onstop: () => onstop(),
     pill: () => pill,
     recalled: () => recalled,
-    recalling: () => !!recalling.recall,
     recallOf: () => recallOf,
     say: (words) => {
       sender.sendBlock = words;
     },
     shell: () => shell,
+    stack: () => stack,
   });
 
   /** The dock: the column the composer, its tray row and its offers stand in. */
@@ -831,15 +825,7 @@
     ask: () => ask,
     draft: () => draft,
     field: () => field,
-    putAway: () => {
-      if (recalling.recall) {
-        recalling.putAway();
-      }
-      if (draft.lifted) {
-        queued.returnEdit();
-      }
-      canvas.room?.stepAside();
-    },
+    putAway: () => canvas.room?.stepAside(),
     card: (key) => stack.showing?.cards.get(key),
     hold: (key) => stack.hold(showing, key),
     holds: () => stack.holdsAsk,
@@ -930,12 +916,15 @@
   });
   /**
    * What stands on the composer, grown out of its pill, each conversation's
-   * pile built. What the person opens over the pill (a `/` or `@` menu,
-   * find's places) takes the composer while it is open: the stack waits in
+   * pile built. What the person opens over the pill takes the composer
+   * while it is open: the recall wheel and the queued edit stand on the
+   * stack itself, in front of every pile (`opened`); a `/` or `@` menu,
+   * find's places and the canvas in shapes of their own. The stack waits in
    * the pill and comes back as it stood, so no second shape stands over a
    * question.
    */
   const stack = new Stack({
+    canvasUp: () => canvas.up,
     conversations: () => stackConversations,
     dock: () => dockEl,
     field: () => field,
@@ -943,8 +932,6 @@
       menu.open ||
       grownMenu.up ||
       !!(findDock.finding && find?.listOpen) ||
-      !!recalling.recall ||
-      !!queued.edit ||
       canvas.up,
     pill: () => pill,
     reach: () => dockFoot.drawn,
@@ -1399,6 +1386,7 @@
           id={recalling.recallId}
           keys={recalling.recall.keys}
           measured={recalling.recall.measured}
+          outline={recalling.outline}
           more={!!recalled?.cursor}
           older={() => {
             if (recallOf) {

@@ -10,6 +10,7 @@ import { handBack, stages } from "../canvas/stage.svelte";
 import type { CanvasRoom } from "./canvas-room.svelte";
 import type { ComposerDraft } from "./composer-draft.svelte";
 import type { ComposerFleet } from "./composer-fleet";
+import type { ComposerStack } from "./composer-stack.svelte";
 
 /** ⌘⇧D (Ctrl+Shift+D): the canvas opens, or folds when it stands. */
 const isCanvasKey = (event: KeyboardEvent) =>
@@ -19,8 +20,6 @@ const isCanvasKey = (event: KeyboardEvent) =>
   event.key.toLowerCase() === "d";
 
 export interface CanvasLinkParts {
-  /** The composer is an ask: its keys are the ask's. */
-  askOpen: () => boolean;
   /** The whole dock: the column the canvas stands in. */
   dock: () => HTMLElement | undefined;
   draft: () => ComposerDraft;
@@ -28,11 +27,11 @@ export interface CanvasLinkParts {
   fleet: () => ComposerFleet | undefined;
   paneVisible: () => boolean;
   pill: () => HTMLElement | undefined;
-  /** The wheel is up (the canvas key and Escape leave it alone), and puts itself away when asked to. */
-  recalling: () => boolean;
   /** The conversation the canvas is made in and sent to. */
   recallOf: () => string | undefined;
   shell: () => HTMLElement | undefined;
+  /** The composer's stack: an ask on it has the keys, and the wheel on it (the canvas key and Escape leave it alone) puts itself away when asked to. */
+  stack: () => ComposerStack;
   wheelBack: () => void;
 }
 
@@ -130,12 +129,12 @@ export class CanvasLink {
     const { room } = this;
     if (
       !(room && this.#parts.recallOf() && isCanvasKey(event)) ||
-      this.#parts.askOpen()
+      this.#parts.stack().holdsAsk
     ) {
       return false;
     }
     event.preventDefault();
-    if (this.#parts.recalling()) {
+    if (this.#parts.stack().holds("recall")) {
       this.#parts.wheelBack();
     }
     room.toggle();
@@ -162,7 +161,11 @@ export class CanvasLink {
     if (this.key(event)) {
       return;
     }
-    if (event.key === "Escape" && this.up && !this.#parts.recalling()) {
+    if (
+      event.key === "Escape" &&
+      this.up &&
+      !this.#parts.stack().holds("recall")
+    ) {
       event.preventDefault();
       this.room?.fold();
     }

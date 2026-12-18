@@ -59,18 +59,15 @@
   } from "#lib/platform/motion/spring.js";
   import { track } from "#lib/platform/track.js";
   import { formatAgeShort } from "#lib/utils/time.js";
-  import {
-    GrownShape,
-    type LineBox,
-    type ShapeSize,
-    type ViewBox,
-  } from "./grown";
+  import type { OpenedOutline } from "./composer-stack.svelte";
+  import type { GrownShape, LineBox, ShapeSize, ViewBox } from "./grown";
   import { marked, oneLine, type Part, type Sent, SentIndex } from "./recall";
 
   let {
     shell,
     field,
     measured,
+    outline,
     deck,
     draft,
     id,
@@ -93,6 +90,8 @@
      * wrote anything for the wheel (grown.ts `measureShape`).
      */
     measured: { size: ShapeSize; line: LineBox; view: ViewBox };
+    /** Its outline, grown out of the pill and folded back into it by the composer's stack. */
+    outline: OpenedOutline;
     /**
      * Where the deck of the pill's buttons starts this frame (from the
      * shell's inline start), and whether it has stopped sliding.
@@ -645,10 +644,7 @@
       });
     }
     if (shape) {
-      await Promise.all([
-        shape.morphTo(0, shape.ext, dur("--duration-slow"), base),
-        home,
-      ]);
+      await Promise.all([outline.fold(base), home]);
     }
     ondone(andSend);
   }
@@ -810,6 +806,18 @@
     land(event, true);
   }
 
+  /**
+   * A press moved or let go anywhere on the page: the composer's stack
+   * hears every one from its mount and hands it on while the wheel stands.
+   */
+  export function pointer(event: PointerEvent): void {
+    if (event.type === "pointermove") {
+      drag(event);
+    } else {
+      letGo(event);
+    }
+  }
+
   /** The press moved: the wheel moves with it, 1:1. Dragging down pulls older messages down into the field. */
   function drag(event: PointerEvent): void {
     if (event.pointerId !== press?.id || closing) {
@@ -900,12 +908,6 @@
     const room = view.bottom - reach - size.base - headroom - sill;
     above = Math.max(depthRows, Math.floor(room / row));
     span = { from: 0, to: above + 3 };
-    // Solid to its edge: nothing behind it shows through. Its shoulders
-    // curve in as far as the depth's top row narrows, however tall it is.
-    shape = new GrownShape(shell, size, extFor(), {
-      fade: false,
-      taperRows: depthRows,
-    });
     haze = Number.parseFloat(
       getComputedStyle(shell).getPropertyValue("--spacing")
     );
@@ -916,31 +918,39 @@
         Number.parseFloat(getComputedStyle(first).paddingTop)
       );
     }
-    // The rows stand from the field's line up to the shape's top, across it.
-    box = {
-      bottom: line.bottom,
-      width: size.w,
-      height: size.base + shape.ext - line.bottom,
-    };
-    if (ghosts) {
-      shape.clip(ghosts, () => ({ left: 0, ...box }));
-    }
-    draw();
-    followDeck();
-    if (keys) {
-      felt("open");
-    }
-    ghosts?.animate([{ opacity: 0 }, { opacity: 1 }], {
-      duration: dur("--duration-base"),
-      easing: ease("--ease-out"),
+    // Solid to its edge: nothing behind it shows through. Its shoulders
+    // curve in as far as the depth's top row narrows, however tall it is.
+    // The rows stand from the field's line up to the shape's top, across
+    // it; its drop and its far edge's blur come in once the rows stand
+    // still too.
+    shape = outline.grow(() => size, extFor, {
+      fit: (grown) => {
+        shape = grown;
+        box = {
+          bottom: line.bottom,
+          width: size.w,
+          height: size.base + grown.ext - line.bottom,
+        };
+        if (ghosts) {
+          grown.clip(ghosts, () => ({ left: 0, ...box }));
+        }
+        draw();
+        followDeck();
+        if (keys) {
+          felt("open");
+        }
+        ghosts?.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: dur("--duration-base"),
+          easing: ease("--ease-out"),
+        });
+        grown.settleAfter(
+          new Promise((done) => {
+            rested = done;
+          })
+        );
+      },
+      options: { fade: false, taperRows: depthRows },
     });
-    // Its drop and its far edge's blur come in once the rows stand still too.
-    shape.settleAfter(
-      new Promise((done) => {
-        rested = done;
-      })
-    );
-    shape.morphTo(1, shape.ext, dur("--duration-slow"));
     // The newest message rolls down into the field as it grows.
     spinTo(1);
     return () => {
@@ -948,7 +958,6 @@
       cancelAnimationFrame(deckFrame);
       field.style.removeProperty("--roll-y");
       field.style.removeProperty("--roll-o");
-      shape?.remove();
     };
   });
 
@@ -967,12 +976,6 @@
     return [state, age].filter(Boolean).join(", ");
   };
 </script>
-
-<svelte:document
-  onpointercancel={letGo}
-  onpointermove={drag}
-  onpointerup={letGo}
-/>
 
 <!-- The field keeps focus and points at the row on the line
      (aria-activedescendant): the list and its rows are never focused. The

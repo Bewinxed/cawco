@@ -1,6 +1,8 @@
 /**
  * The composer grown upward out of its pill: the shape the recall wheel
- * rolls in, and the one row that says a queued message is being edited. It
+ * rolls in, and the one row that says a queued message is being edited,
+ * each made, grown and folded by the composer's stack as what the person
+ * opened in front of every pile (composer-stack.svelte.ts `grow`). It
  * is drawn behind the pill, absolutely, so the transcript above never moves,
  * and while it stands the pill's own surface steps aside: the grown shape is
  * the composer.
