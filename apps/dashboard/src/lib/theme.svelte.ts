@@ -99,14 +99,23 @@ class ThemeState {
     document.startViewTransition(flip).finished.finally(done);
   }
 
-  /** Flips the scheme on screen, so the first press always changes it. */
-  toggle() {
-    this.set(this.resolved === "light" ? "dark" : "light");
+  /**
+   * The switch's press: from following the device to the scheme it isn't
+   * showing, so the first press always changes the page; from that pick to
+   * the device's own scheme; from the device's scheme picked back to
+   * following the device, which the page then keeps doing as it changes.
+   */
+  cycle() {
+    if (this.current === "system") {
+      this.set(this.resolved === "light" ? "dark" : "light");
+      return;
+    }
+    this.set(this.current === resolve("system") ? "system" : resolve("system"));
   }
 }
 
 export const theme = new ThemeState();
 
-export function toggleTheme() {
-  theme.toggle();
+export function cycleTheme() {
+  theme.cycle();
 }

@@ -40,6 +40,7 @@
   import {
     IconArchive,
     IconBox,
+    IconMonitorSmartphone,
     IconMoon,
     IconPlus,
     IconSearch,
@@ -49,7 +50,7 @@
   import { dueText } from "#lib/platform/due-text.svelte.js";
   import { type IdleBuild, whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { track } from "#lib/platform/track.js";
-  import { theme, toggleTheme } from "#lib/theme.svelte.js";
+  import { cycleTheme, theme } from "#lib/theme.svelte.js";
   import { formatAgeShort, formatDistanceToNow } from "#lib/utils/time.js";
   import { page } from "$app/state";
   import { type BranchOptions, branch } from "../platform/motion/branch.svelte";
@@ -721,12 +722,13 @@
   const themeLabels = {
     light: shellWords.lightMode,
     dark: shellWords.darkMode,
-    system: "System",
+    system: shellWords.systemMode,
   };
-  const isDark = $derived(theme.resolved === "dark");
-  const themeLabel = $derived(
-    themeLabels[theme.current] || shellWords.lightMode
-  );
+  const themeGlyphs = {
+    light: IconSun,
+    dark: IconMoon,
+    system: IconMonitorSmartphone,
+  };
 
   /** Where this skeleton stands: its last-seen shape is kept under it. */
   const PICKERS_SIDEBAR_PROJECTS_SLOT = "pickers:sidebar-projects";
@@ -1216,11 +1218,10 @@
             {/snippet}
           </Tip>
           <IconToggle
-            active={isDark}
-            label={themeLabel}
-            off={IconSun}
-            on={IconMoon}
-            onclick={toggleTheme}
+            glyphs={themeGlyphs}
+            label={themeLabels[theme.current]}
+            onclick={cycleTheme}
+            shows={theme.current}
           />
           <FontMenu />
         </div>

@@ -1,24 +1,28 @@
-<script lang="ts">
+<script lang="ts" generics="K extends string">
   /**
-   * Two-state icon switch on a ghost icon button with a tooltip: the icons
-   * cross-swap in place (`.icon-swap`). Replaces the three per-feature
-   * switchers (theme, sound, Caw loop) with one kit control.
+   * A ghost icon button with a tooltip whose glyph names the state it
+   * stands in, one of two or more: `shows` names the state, `glyphs` draws
+   * each, and a press is the caller's to turn to the next. The glyphs give
+   * way to one another on the house's glyph swap (GlyphSwap). The kit's one
+   * per-feature switch: the theme's three states, a sound's two.
    */
   import type { Component } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
 
   let {
-    active,
+    shows,
+    glyphs,
     label,
     ariaLabel,
     pressed,
     onclick,
-    on: OnIcon,
-    off: OffIcon,
   }: {
-    /** Which glyph is shown: `on` when true, `off` when false. */
-    active: boolean;
+    /** The state the control stands in. */
+    shows: K;
+    /** The glyph for each state. */
+    glyphs: Record<K, Component<{ class?: string }>>;
     /** Tooltip copy describing the current state or action. */
     label: string;
     /** Accessible name when it differs from the tooltip. */
@@ -26,10 +30,6 @@
     /** Sets `aria-pressed` when the control is a boolean toggle. */
     pressed?: boolean;
     onclick: () => void;
-    /** Glyph shown when `active` is true. */
-    on: Component<{ class?: string }>;
-    /** Glyph shown when `active` is false. */
-    off: Component<{ class?: string }>;
   } = $props();
 </script>
 
@@ -43,10 +43,12 @@
       size="icon-sm"
       variant="ghost"
     >
-      <span class="icon-swap size-btn-icon">
-        <span data-active={active}><OnIcon class="size-btn-icon" /></span>
-        <span data-active={!active}><OffIcon class="size-btn-icon" /></span>
-      </span>
+      <GlyphSwap class="size-btn-icon" {shows}>
+        {#snippet glyph(state)}
+          {@const Glyph = glyphs[state]}
+          <Glyph class="size-btn-icon" />
+        {/snippet}
+      </GlyphSwap>
     </Button>
   {/snippet}
 </Tip>

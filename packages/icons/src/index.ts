@@ -315,6 +315,7 @@ export {
 } from "~icons/solar/minus-linear";
 export { default as IconMonitor } from "~icons/solar/monitor-bold-duotone";
 export { default as IconMonitorLinear } from "~icons/solar/monitor-linear";
+export { default as IconMonitorSmartphone } from "~icons/solar/monitor-smartphone-bold-duotone";
 export { default as IconMoon } from "~icons/solar/moon-bold-duotone";
 export { default as IconMoonSleep } from "~icons/solar/moon-sleep-bold-duotone";
 export { default as IconAudio } from "~icons/solar/music-note-bold-duotone";
