@@ -1067,6 +1067,18 @@
   syntax: "*";
   inherits: false;
 }
+/* Lengths the composer's stack writes on one box for that box alone, as the
+   room over the pill changes (find's line unfolding in the pill changes it
+   each frame): inherited, each change restyled everything under the box,
+   find's places or a question's 282 elements a frame (Chromium, 390, 4x). */
+@property --stack-column {
+  syntax: "*";
+  inherits: false;
+}
+@property --find-room {
+  syntax: "*";
+  inherits: false;
+}
 @property --edge {
   syntax: "*";
   inherits: false;
@@ -3399,11 +3411,16 @@
   --spacing-dialog-text-edge: var(--dialog-text-edge, 0px);
   /* cawco/find/FindLayer.svelte */
   --spacing-find-room: var(--find-room);
+  /* cawco/transcript/Composer.svelte: the `/` menu in the stack's card, its 20rem and never more than the room the stack has over the pill (`--stack-room`, written on the menu), a phone's keyboard up */
+  --spacing-menu-room: min(
+    calc(var(--spacing) * 80),
+    var(--stack-room, calc(var(--spacing) * 80))
+  );
   /* cawco/transcript/ComposerStack.svelte: the stack's window, the pane's column over the pill where the pill comes to rest (composer-stack.svelte.ts `column`) */
   --spacing-stack-column: var(--stack-column);
   /* cawco/plan/PlanPane.svelte, cawco/waiting/WaitingCard.svelte: all the room the composer's stack gives the card in front (`--stack-room`, Composer `stackBody`) */
   --spacing-stack-room: var(--stack-room);
-  /* cawco/transcript/AwayNoteCard.svelte: at most 40% of the composer's column (`--stack-column`, ComposerStack, less the tray row, as an ask's share is taken), so the conversation stays in view over it and a longer note scrolls inside (the owner's pick, 2026-12-16: "About 40% of the pane"); and never more than the room its stack gives the card in front (`--stack-room`, Composer `stackBody`) */
+  /* cawco/transcript/AwayNoteCard.svelte: at most 40% of the composer's column (`--stack-column`, Composer `stackBody`, less the tray row, as an ask's share is taken), so the conversation stays in view over it and a longer note scrolls inside (the owner's pick, 2026-12-16: "About 40% of the pane"); and never more than the room its stack gives the card in front (`--stack-room`, Composer `stackBody`) */
   --spacing-recap-room: min(
     calc(var(--pane-share) * (var(--stack-column) - var(--tray-row))),
     var(--stack-room)

@@ -3,7 +3,9 @@
    * What stands on the composer, grown out of its pill (composer-stack.svelte.ts):
    * a still window from the pill's top edge up the pane's column, clipped by
    * its own box and never moving, and in it each conversation's pile, built,
-   * the one written to seen. While a pile stands the pill's own ground is
+   * the one written to seen, and in front of them the stack's own card for
+   * a `/` or `@` menu or find's places. While a pile or that card stands
+   * the pill's own ground is
    * drawn here, open at its top, so the pill and the card on it read as one
    * shape (the Deck, tsk-721); whole while a swipe carries the conversations
    * past it, each pile travelling with its own pane (gesture.svelte.ts
@@ -12,7 +14,7 @@
    */
   import type { Snippet } from "svelte";
   import type { Attachment } from "svelte/attachments";
-  import { Elevated } from "#lib/components/ui/elevated/index.js";
+  import { Elevated, stepVariants } from "#lib/components/ui/elevated/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import type { ComposerStack, StackSurface } from "./composer-stack.svelte";
   import StackCard from "./StackCard.svelte";
@@ -30,7 +32,9 @@
     /** A surface's mark on its small form. */
     mark: Snippet<[surface: StackSurface]>;
     /** A surface's whole form, told whether its parts are up and the room it has. */
-    body: Snippet<[surface: StackSurface, shown: boolean, room: number]>;
+    body: Snippet<
+      [surface: StackSurface, shown: boolean, room: number, column: number]
+    >;
     /** The swipe between conversations, which carries each pile with its pane; none where the composer is handed no group's panes. */
     swipe?: Attachment<HTMLElement>;
   } = $props();
@@ -90,6 +94,7 @@
         <StackCard
           {entry}
           {pile}
+          column={stack.column}
           room={pile.frontRoom}
           {stack}
           width={stack.width}
@@ -97,11 +102,71 @@
           {#snippet mark()}
             {@render markOf(entry.surface)}
           {/snippet}
-          {#snippet children(shown, room)}
-            {@render bodyOf(entry.surface, shown, room)}
+          {#snippet children(shown, room, column)}
+            {@render bodyOf(entry.surface, shown, room, column)}
           {/snippet}
         </StackCard>
       {/each}
     </div>
   {/each}
+  <!-- What the person opened that stands straight on the pill (a `/` or
+       `@` menu, find's places): the stack's own card, kept for the
+       composer's life and in front of every pile, which wait in the pill
+       while it stands. The box of what stands in it is stood in its host
+       (ComposerStack `straight`); it is the same raised card as a pile's,
+       its lift a layer of its own, unseen while it moves. -->
+  <div
+    data-slot="stack-opened"
+    data-up={stack.card.up || undefined}
+    class="pointer-events-none invisible absolute inset-x-6 top-full z-9 h-full overflow-x-visible overflow-y-clip fold-flat data-up:pointer-events-auto data-up:visible"
+    {@attach (node: HTMLElement) => {
+      stack.card.el = node;
+      return () => {
+        if (stack.card.el === node) {
+          stack.card.el = null;
+        }
+      };
+    }}
+  >
+    <div
+      aria-hidden="true"
+      class="absolute inset-0"
+      {@attach (node: HTMLElement) => {
+        stack.card.ground = node;
+        return () => {
+          if (stack.card.ground === node) {
+            stack.card.ground = null;
+          }
+        };
+      }}
+    >
+      <div class="absolute inset-0 rounded-lg surface-flow-ring">
+        <div
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-0 lift-layer opacity-100 data-moving:opacity-0 data-moving:transition-none motion-safe:transition-opacity motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+          data-moving={stack.card.moving || undefined}
+        ></div>
+      </div>
+    </div>
+    <div
+      class={stepVariants({
+        step: "up",
+        class: "absolute inset-x-0 top-0 flex flex-col",
+      })}
+      {@attach (node: HTMLElement) => {
+        stack.card.host = node;
+        return () => {
+          if (stack.card.host === node) {
+            stack.card.host = null;
+          }
+        };
+      }}
+      {@attach frameSize(
+        (node: HTMLElement) => node.offsetHeight,
+        (value) => {
+          stack.card.height = value;
+        }
+      )}
+    ></div>
+  </div>
 </div>

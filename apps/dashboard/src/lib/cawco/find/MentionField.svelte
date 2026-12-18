@@ -41,10 +41,10 @@
    * and drop: what it handles (`defaultPrevented`) the field leaves. Any
    * other attribute and attachment given lands on the field itself.
    *
-   * The menu is placed against `menuHost` (the host's composer, `position:
-   * relative`), so it matches the composer's width, and grows out of it as
-   * the composer itself (`menuGrow`, the composer's GrownMenu), as the
-   * composer's `/` menu does.
+   * The menu stands straight on the composer's pill in its stack's card
+   * (`menuStack`, ComposerStack `straight`), at the composer's width, in
+   * front of every pile, as the composer's `/` menu does: a rival opening
+   * (find's places, the canvas, the `/` menu) puts it away.
    *
    * Keys while the menu is open: ↑↓ move, ↵ or Tab inserts, Escape leaves
    * the text plain; a whole word that matches nothing closes it.
@@ -56,7 +56,7 @@
   import { copyChips } from "../chip-copy";
   import type SkillChip from "../SkillChip.svelte";
   import type { Skill } from "../skill-chips";
-  import type { GrownMenu } from "../transcript/grown-menu.svelte";
+  import type { ComposerStack } from "../transcript/composer-stack.svelte";
   import FindGlyph from "./FindGlyph.svelte";
   import { type RowGlyph, referenceGlyph, rowOf } from "./find-rows";
   import MentionMenu from "./MentionMenu.svelte";
@@ -87,8 +87,7 @@
     label = transcriptWords.composerLabel,
     onsubmit,
     editor = $bindable(null),
-    menuGrow,
-    menuHost,
+    menuStack,
     class: className,
     onkeydown: hostKeydown,
     onkeyup: hostKeyup,
@@ -120,10 +119,8 @@
     label?: string;
     onsubmit?: (text: string) => void;
     editor?: HTMLDivElement | null;
-    /** The composer the menu grows out of (transcript/grown-menu.svelte.ts). */
-    menuGrow: GrownMenu;
-    /** The box the menu stands against: the composer's pill. */
-    menuHost?: HTMLElement;
+    /** The composer's stack, whose card the menu stands in. */
+    menuStack: ComposerStack;
     class?: ClassValue;
   } & Handlers &
     Omit<
@@ -961,27 +958,27 @@
     chips.clear();
   });
 
-  /**
-   * Stands the menu's box in `host` (the composer's pill, which places it),
-   * else leaves it where it is. Only the box moves: the block that holds it
-   * is still this field's, so its transitions run as it opens and shuts.
-   */
-  const standIn =
-    (host: HTMLElement | undefined) =>
-    (node: HTMLElement): void => {
-      host?.append(node);
-    };
-
   const dismissMenu = () => {
     dismissed = at;
     at = null;
     mention.close();
   };
+
+  /** The menu as it stands on the composer's stack: an ask arriving leaves it, the person typing. */
+  const menuStand = untrack(() =>
+    menuStack.straight({
+      kind: "menu",
+      putAway: dismissMenu,
+      stands: () => mention.open,
+      stays: true,
+      yields: true,
+    })
+  );
 </script>
 
 {#snippet menu()}
   <MentionMenu
-    grow={menuGrow}
+    stand={menuStand}
     id={menuId}
     {mention}
     ondismiss={dismissMenu}
@@ -990,13 +987,13 @@
   />
 {/snippet}
 
-<!-- The menu stays in this block, so it grows in as `mention.open` turns
-     and folds back as it goes (MentionMenu `grow`); with a host, only its
-     box is stood in the host (`standIn`). Through a mounted portal (bits-ui
-     Portal: `mount` and `unmount` without its outro) it came and went with
-     no motion at all. -->
+<!-- The menu stays in this block, so it rises as `mention.open` turns
+     and folds back as it goes (`menuStand`): the block's own box is what is
+     stood in the stack's card, so the block takes it away again. Through a
+     mounted portal (bits-ui Portal: `mount` and `unmount` without its outro)
+     it came and went with no motion at all. -->
 {#if mention.open}
-  <div class="contents" {@attach standIn(menuHost)}>
+  <div class="contents" out:menuStand.fold {@attach menuStand.hold}>
     {@render menu()}
   </div>
 {/if}

@@ -10,7 +10,9 @@ import {
   setContext,
   untrack,
 } from "svelte";
+import type { Attachment } from "svelte/attachments";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import type { TransitionConfig } from "svelte/transition";
 import { z } from "zod";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
@@ -18,8 +20,9 @@ import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
 import { readJson, unstore, writeJson } from "#lib/platform/storage.js";
 import { track } from "#lib/platform/track.js";
-import { GrownShape, type ShapeSize } from "./grown";
+import { GrownShape, type ShapeOptions, type ShapeSize } from "./grown";
 import type { ComposerAsk } from "./grown-ask.svelte";
+import { swipeAway } from "./grown-swipe";
 
 /** A surface's place in the order, front first: what the person opened from the tray row, then what waits. */
 const ORDER: Record<StackSurface["kind"], number> = {
@@ -116,24 +119,46 @@ export type StackSurface =
 const opens = (kind: StackSurface["kind"]): kind is StackLayer["kind"] =>
   kind === "plan" || kind === "waiting";
 
+/** What the person opens over the pill, by kind. */
+export type OpenedKind = "recall" | "edit" | "canvas" | "menu" | "find";
+
+/**
+ * What one opened surface puts away as it opens, one at a time over the
+ * pill: a menu or find's places, the canvas and one another; the canvas, a
+ * menu or find's places. The wheel and the queued edit refuse one another
+ * themselves (`refuses`), and a menu typed in the queued edit's words stands
+ * over it.
+ */
+const RIVALS: Record<OpenedKind, ReadonlySet<OpenedKind>> = {
+  canvas: new Set(["menu", "find"]),
+  edit: new Set(),
+  find: new Set(["menu", "find", "canvas"]),
+  menu: new Set(["menu", "find", "canvas"]),
+  recall: new Set(),
+};
+
 /**
  * What the person opens over the pill that stands in front of every pile:
- * the recall wheel, the queued edit. It is first in the order (`opened`),
- * one at a time: while it stands every pile waits in the pill, and an ask
- * arriving puts it away. Each grows in an outline of its own the stack
- * makes for it on the composer's shell (`grow`), the pill's own shape with
- * shoulders that curve in (grown.ts), and folds back into the pill
- * (`fold`); the stack takes it off once it has (`close`).
+ * the recall wheel, the queued edit, the canvas, a `/` or `@` menu, find's
+ * places. It is first in the order (`opened`), one at a time: while it
+ * stands every pile waits in the pill. The wheel, the queued edit and the
+ * canvas each grow in an outline the stack makes for it on the composer's
+ * shell (`grow`, `outline`), the pill's own shape with shoulders that curve
+ * in (grown.ts), and fold back into the pill (`fold`); the stack takes it
+ * off once it has (`close`). A menu and find's places stand straight in the
+ * stack's own card (`straight`).
  */
 export interface OpenedSurface {
+  /** Esc puts it away (the canvas folds to its chip); one with none hears its keys itself. */
+  readonly escape?: () => void;
   /** A touch that began on the composer pans no page under it while it stands (the wheel rolls it). */
   readonly holdsTouch?: boolean;
-  readonly kind: "recall" | "edit";
+  readonly kind: OpenedKind;
   /** A press it holds moves or lets go, anywhere on the page. */
   readonly pointer?: (event: PointerEvent) => void;
   /** A press lands while it stands: outside the composer (`outside`), or on its outline. */
   readonly press?: (event: PointerEvent, outside: boolean) => void;
-  /** Put away at once: an ask arrived on the conversation written to. */
+  /** Put away at once: an ask arrived on the conversation written to, or a rival opened (`RIVALS`). */
   readonly putAway: () => void;
   /**
    * It stands on the pill's top at the pill's height: its outline glides
@@ -141,6 +166,10 @@ export interface OpenedSurface {
    * told the height it stands on (`set`) as the glide takes it.
    */
   readonly ride?: { base: () => number; set: (base: number) => void };
+  /** A straight one is still asked for: reopened while its card folds, the card turns back up. */
+  readonly stands?: () => boolean;
+  /** An ask arriving leaves it standing (a menu, find's places: the person is typing under it); the ask comes up once it closes. */
+  readonly stays?: boolean;
   /** It gives the composer up as its fold starts (the queued edit's words are back in the field at once); else it holds it until it is off. */
   readonly yields?: boolean;
 }
@@ -161,7 +190,7 @@ export interface OpenedRise {
   cue?: { ms: number; run: () => void };
   /** Set up in the outline before it moves (what it clips, what its drop waits on), at the sizes it was made at. */
   fit?: (shape: GrownShape, size: ShapeSize) => void;
-  options?: ConstructorParameters<typeof GrownShape>[3];
+  options?: ShapeOptions;
 }
 
 /** A kind of card the person sizes: each kind keeps its own height. */
@@ -1027,27 +1056,200 @@ export class StackPile {
   }
 }
 
+/**
+ * The stack's own card for what the person opened that stands straight on
+ * the pill (a `/` or `@` menu, find's places), kept for the composer's life
+ * (ComposerStack.svelte), the box of what stands in it stood in its `host`.
+ * It hangs from the pill's top as a card of the piles does, the same raised
+ * card, and moves by `translate` alone on a clock of its own: up out of the
+ * pill to its box's height, straight from one height to the next (one menu
+ * handing the card to another), and back down into the pill; its lift is
+ * hidden while it moves and faded in as it lands. What stands in it stands
+ * still while it moves (plan 4.5), its words uncovered as it rises and
+ * covered as it folds: its host goes the other way on the same clock, cut
+ * at the card's top.
+ */
+export class OpenedCard {
+  /** The surface whose box stands in it, while one does. */
+  surface = $state.raw<OpenedSurface | null>(null);
+  /** The box it holds, which its surface's outro takes away. */
+  box: HTMLElement | null = null;
+  /** Its host's height as laid out, px: what it stands at. */
+  height = $state(0);
+  /** Its surface's box is on its way out: it folds into the pill. */
+  folding = $state(false);
+  /** A move of it is under way. */
+  moving = $state(false);
+  /** It stands over the pill, or is on its way up or down: from the update its surface stands in it until it is down and let go. */
+  get up(): boolean {
+    return this.surface !== null || this.moving || this.#to > 0;
+  }
+  /** The element that moves. */
+  el: HTMLElement | null = null;
+  /** Its ground, which a hand pulls down without its box. */
+  ground: HTMLElement | null = null;
+  /** Where the box of what stands in it is stood. */
+  host: HTMLElement | null = null;
+  /** How far down a hand holds its ground, px. */
+  held = 0;
+  /** A finger put it down on the pill: its surface's outro takes it at once. */
+  down: boolean;
+  #from = 0;
+  #to = $state(0);
+  #run: Animation | null = null;
+  /** Its host's run the other way, while the card moves. */
+  #hostRun: Animation | null = null;
+  /** How high its host's top stands over the pill's top, where its words stay while the card moves, px. */
+  #anchor = 0;
+
+  constructor() {
+    this.down = false;
+  }
+
+  /** Where it lands, px over the pill's top. */
+  get to(): number {
+    return this.#to;
+  }
+
+  /** How high its top is drawn now, px over the pill's top. */
+  at(): number {
+    return along(this.#from, this.#to, this.#run) - this.held;
+  }
+
+  /**
+   * To `to` px over the pill's top, from where it is drawn: out of the pill
+   * or down into it on `--duration-slow`, from one height to another on
+   * `--duration-base` (plan 4.4), at once with less motion. Resolves to
+   * whether it landed there, no move after it begun meanwhile.
+   */
+  go(to: number): Promise<boolean> {
+    // In a hand, its new height is taken as the hand lets it go.
+    if (this.held > 0 && to > 0) {
+      return Promise.resolve(false);
+    }
+    const { el } = this;
+    if (!el) {
+      // No card is drawn (a composer with no stack to show): nothing moves.
+      this.#to = to;
+      return Promise.resolve(true);
+    }
+    if (this.held === 0 && Math.abs(to - this.#to) < 0.5) {
+      return this.#run
+        ? this.#run.finished.then(
+            () => this.#to === to,
+            () => false
+          )
+        : Promise.resolve(true);
+    }
+    const drawn = this.at();
+    this.stop();
+    this.#standUp();
+    this.#from = drawn;
+    this.#to = to;
+    // Its words stand where the card lands, or, folding, where they stood.
+    const anchor = to > 0.5 ? to : this.#anchor;
+    this.#anchor = anchor;
+    el.style.translate = to > 0 ? `0 ${-to}px` : "";
+    const { host } = this;
+    if (host) {
+      host.style.translate = to > 0.5 ? "" : `0 ${-anchor}px`;
+    }
+    const ms =
+      drawn < 0.5 || to < 0.5 ? dur("--duration-slow") : dur("--duration-base");
+    if (!motionOk.current || Math.abs(to - drawn) < 0.5) {
+      this.moving = false;
+      return Promise.resolve(true);
+    }
+    const easing = ease("--ease-drawer");
+    const run = el.animate(...travel(drawn, to, ms, easing, false));
+    this.#hostRun =
+      host?.animate(
+        [
+          { translate: `0 ${drawn - anchor}px` },
+          { translate: `0 ${to - anchor}px` },
+        ],
+        { duration: ms, easing }
+      ) ?? null;
+    this.#run = run;
+    this.moving = true;
+    return run.finished.then(
+      () => {
+        if (this.#run !== run) {
+          return false;
+        }
+        this.#run = null;
+        this.moving = false;
+        return true;
+      },
+      () => false
+    );
+  }
+
+  /** A hand held its ground down: it stands back up with the card. */
+  #standUp(): void {
+    if (this.held === 0) {
+      return;
+    }
+    this.held = 0;
+    if (this.ground) {
+      this.ground.style.translate = "";
+    }
+  }
+
+  /** It moves no more: let go as it is taken off the page. */
+  stop(): void {
+    this.#run?.cancel();
+    this.#run = null;
+    this.#hostRun?.cancel();
+    this.#hostRun = null;
+    this.moving = false;
+  }
+
+  /** Down on the pill at once: a finger put it there. */
+  settle(): void {
+    this.stop();
+    this.#standUp();
+    this.#from = 0;
+    this.#to = 0;
+    this.#anchor = 0;
+    if (this.el) {
+      this.el.style.translate = "";
+    }
+    if (this.host) {
+      this.host.style.translate = "";
+    }
+  }
+}
+
+/** How a straight surface stands in the stack's card (ComposerStack `straight`): its box's attachment, its outro, and a finger's swipe down. */
+export interface StraightStand {
+  /** The box's outro: the card folds back into the pill as it goes. */
+  readonly fold: (box: Element) => TransitionConfig;
+  /** The box stood in the stack's card as it mounts: the card rises to hold it and follows its height. */
+  readonly hold: Attachment<HTMLElement>;
+  /** A swipe down on what the box holds puts it away (grown-swipe.ts); `dismiss` closes it once it is down. */
+  readonly swipe: (dismiss: () => void) => Attachment<HTMLElement>;
+}
+
 export interface ComposerStackParts {
-  /** The canvas stands over the field, in its own grown shape: nothing else the person opens comes up meanwhile. */
-  canvasUp: () => boolean;
   /** Each conversation the composer can be handed, with what queues on it. */
   conversations: () => readonly StackConversation[];
   dock: () => HTMLElement | undefined;
   field: () => HTMLElement | null;
-  /** Something the person opened has the composer in a shape of its own (a `/` or `@` menu, find's places, the canvas): every pile waits in the pill, as it does under an opened surface of the stack's. */
-  opened: () => boolean;
+  /** The composer hears keys pressed anywhere in its group: its pane shows. */
+  keys: () => boolean;
   pill: () => HTMLElement | undefined;
   /** How high the highest thing the composer draws stands over the dock's foot, px (DockFoot `drawn`). */
   reach: () => number;
   shell: () => HTMLElement | undefined;
+  /** The keys that open what stands on the composer from anywhere in its group (the canvas's ⌘⇧D): whether `event` was one. */
+  shortcut: (event: KeyboardEvent) => boolean;
   /** The conversation the composer writes to: the pile that shows. */
   showing: () => string;
   /** A hand moves a card's column divider (AskDivider), which sets its height too: every move lands at once. */
   still: () => boolean;
   /** The tray row's height where it rides on the pile's top (`rideTray`), px: the room leaves it; 0 where it does not ride. */
   tray: () => number;
-  /** The plan or the list of what waits opens from the tray row: what `opened` reads steps aside for it (find's places, the `/` menu). */
-  yields: () => void;
 }
 
 /**
@@ -1143,10 +1345,33 @@ export class ComposerStack {
   readonly #folding = new SvelteSet<OpenedSurface>();
   /** Each opened surface's outline, made on the composer's shell as it rises and taken off as it closes. */
   readonly #outlines = new Map<OpenedSurface, GrownShape>();
+  /** The card a menu or find's places stands straight in. */
+  readonly card = new OpenedCard();
 
   constructor(parts: ComposerStackParts) {
     this.#parts = parts;
     this.#rising = false;
+
+    // The straight card stands at its box's height while its surface does,
+    // and goes down into the pill as its box goes (`straight`'s outro).
+    $effect(() => {
+      const { card } = this;
+      const to = card.surface && !card.folding ? card.height : 0;
+      untrack(() => card.go(to));
+    });
+    // Asked for again while its card folds (a menu typed open again), the
+    // card turns back up from where it is drawn: the box's outro was let go.
+    $effect(() => {
+      const { card } = this;
+      const { surface } = card;
+      if (surface && card.folding && surface.stands?.()) {
+        untrack(() => {
+          card.folding = false;
+          this.open(surface);
+        });
+      }
+    });
+    $effect(() => () => this.card.stop());
 
     // An ask arriving on the conversation written to takes the front: what
     // the person opened over the pill puts itself away (plan 4.3).
@@ -1160,7 +1385,10 @@ export class ComposerStack {
       }
       untrack(() => {
         for (const surface of this.opened) {
-          if (!(this.#folding.has(surface) && surface.yields)) {
+          if (!(
+            surface.stays ||
+            (this.#folding.has(surface) && surface.yields)
+          )) {
             surface.putAway();
           }
         }
@@ -1192,7 +1420,6 @@ export class ComposerStack {
         for (const surface of this.opened) {
           surface.putAway();
         }
-        parts.yields();
       });
     });
 
@@ -1364,6 +1591,30 @@ export class ComposerStack {
     });
     $effect(() => () => sizes.disconnect());
 
+    // The keys the composer answers from anywhere in its group (the
+    // field's own reach it through the field, `key`), held from its mount.
+    $effect(() => {
+      if (!this.#raises) {
+        return;
+      }
+      const heard = (event: KeyboardEvent) => {
+        const dock = parts.dock();
+        if (event.defaultPrevented || !(dock && parts.keys())) {
+          return;
+        }
+        const at = document.activeElement;
+        const ours =
+          !at ||
+          at === document.body ||
+          !!dock.closest('[data-slot="leaf"]')?.contains(at);
+        if (ours && at !== parts.field()) {
+          this.key(event);
+        }
+      };
+      window.addEventListener("keydown", heard);
+      return () => window.removeEventListener("keydown", heard);
+    });
+
     // Published by its dock, for what stands on the composer from outside.
     $effect(() => {
       const dock = parts.dock();
@@ -1381,7 +1632,31 @@ export class ComposerStack {
 
   /** Every pile waits in the pill: something the person opened has the composer. */
   get ducked(): boolean {
-    return this.#parts.opened() || this.opened.length > 0;
+    return this.opened.length > 0;
+  }
+
+  /** The pill draws no surface of its own: a pile stands on it, or something the person opened grows out of it. */
+  get grown(): boolean {
+    return this.up || this.opened.length > 0;
+  }
+
+  /**
+   * The composer's one key handler, for its field and its group: a key that
+   * opens what stands on it (`shortcut`), and Esc, which puts away the
+   * opened surface in front where it says Esc does (`escape`). Whether the
+   * key was the stack's.
+   */
+  key(event: KeyboardEvent): boolean {
+    if (this.#parts.shortcut(event)) {
+      return true;
+    }
+    const shut = event.key === "Escape" ? this.front?.escape : undefined;
+    if (!shut || event.defaultPrevented) {
+      return false;
+    }
+    event.preventDefault();
+    shut();
+    return true;
   }
 
   /** The plan or the list of what waits on the pile shown is put away. */
@@ -1404,17 +1679,135 @@ export class ComposerStack {
     return this.opened.some((one) => one.kind === kind);
   }
 
-  /** Nothing else the person opens may come up: an ask holds the composer, the canvas stands, or an opened surface does. */
+  /** Nothing else the person opens may come up: an ask holds the composer, or an opened surface stands. */
   get refuses(): boolean {
-    return this.holdsAsk || this.#parts.canvasUp() || this.front !== undefined;
+    return this.holdsAsk || this.front !== undefined;
   }
 
-  /** `surface` is on the stack in front of every pile, from the update that opens it, before its outline is made: every pile waits in the pill. */
+  /**
+   * `surface` is on the stack in front of every pile, from the update that
+   * opens it, before its outline is made: every pile waits in the pill, and
+   * each rival standing (`RIVALS`) is put away.
+   */
   open(surface: OpenedSurface): void {
     this.#folding.delete(surface);
-    if (!this.opened.includes(surface)) {
-      this.opened = [...this.opened, surface];
+    if (this.opened.includes(surface)) {
+      return;
     }
+    const rivals = RIVALS[surface.kind];
+    for (const other of this.opened) {
+      if (rivals.has(other.kind)) {
+        other.putAway();
+      }
+    }
+    this.opened = [...this.opened, surface];
+  }
+
+  /**
+   * `surface` (a menu, find's places) stands straight on the pill in the
+   * stack's card while its box is on the page: the box is stood in the
+   * card's host as it mounts, the card rising to its height and following
+   * it, and the card folds back into the pill as the box's outro runs. A
+   * box mounting while another folds takes the card from where it is drawn,
+   * straight to its own height.
+   */
+  straight(surface: OpenedSurface): StraightStand {
+    const { card } = this;
+    return {
+      // An attachment re-runs on what it reads: it reads nothing.
+      hold: (box) =>
+        untrack(() => {
+          const was = card.surface;
+          card.host?.append(box);
+          for (const child of card.host?.children ?? []) {
+            if (child !== box && child instanceof HTMLElement) {
+              child.hidden = true;
+            }
+          }
+          card.box = box;
+          card.surface = surface;
+          card.folding = false;
+          card.down = false;
+          if (was && was !== surface) {
+            this.close(was);
+          }
+          this.open(surface);
+          return () =>
+            untrack(() => {
+              if (card.box === box && !card.folding) {
+                // Gone with no outro (the composer itself went).
+                card.box = null;
+                card.surface = null;
+                this.close(surface);
+              }
+            });
+        }),
+      fold: (box: Element) => {
+        if (card.box !== box || card.surface !== surface) {
+          return { duration: 0 };
+        }
+        card.folding = true;
+        // It gives the composer up as its fold starts (`front`).
+        this.#folding.add(surface);
+        if (card.down) {
+          // A finger put it down on the pill already: it goes at once.
+          card.settle();
+          this.#letGo(surface, box);
+          return { duration: 0 };
+        }
+        card.go(0).then((landed) => {
+          if (landed && card.folding && card.box === box) {
+            this.#letGo(surface, box);
+          }
+        });
+        return { duration: motionOk.current ? dur("--duration-slow") : 0 };
+      },
+      swipe: (dismiss) =>
+        swipeAway({
+          dismiss: () => {
+            card.down = true;
+            dismiss();
+          },
+          standing: () =>
+            card.surface === surface && !card.folding && card.ground
+              ? {
+                  height: () => card.height,
+                  leaves: 0,
+                  sink: (at: number) => {
+                    card.held = at;
+                    if (card.ground) {
+                      card.ground.style.translate = `0 ${at}px`;
+                    }
+                  },
+                  rest: () => {
+                    card.held = 0;
+                    if (card.ground) {
+                      card.ground.style.translate = "";
+                    }
+                    card.go(card.height);
+                  },
+                  stands: () => card.surface === surface && !card.folding,
+                }
+              : null,
+        }),
+    };
+  }
+
+  /** The straight card has folded with `box`: its surface is off the stack. */
+  #letGo(surface: OpenedSurface, box: Element): void {
+    const { card } = this;
+    if (card.box === box) {
+      card.box = null;
+      card.surface = null;
+      card.folding = false;
+    }
+    this.close(surface);
+  }
+
+  /** How high the straight card of `kind` stands over the pill, where its move lands; 0 where none does. */
+  cardRise(kind: OpenedKind): number {
+    const { card } = this;
+    return card.surface?.kind === kind ? card.to : 0;
   }
 
   /**
@@ -1437,15 +1830,34 @@ export class ComposerStack {
       how.cue?.run();
       return standing;
     }
+    const size = measure();
+    const shape = this.outline(surface, size, ext(size), how.options);
+    how.fit?.(shape, size);
+    shape.morphTo(1, shape.ext, dur("--duration-slow"), shape.base, how.cue);
+    return shape;
+  }
+
+  /**
+   * `surface`'s outline made on the composer's shell at `size`, reaching
+   * `ext` px over the pill, closed: the one place a grown outline is made.
+   * One it had is taken off first (the canvas made again at a new size).
+   * `grow` rises it; a surface that moves its outline itself (the canvas,
+   * along its stage's own cut) takes it here.
+   */
+  outline(
+    surface: OpenedSurface,
+    size: ShapeSize,
+    ext: number,
+    options?: ShapeOptions
+  ): GrownShape {
     const host = this.#parts.shell();
     if (!host) {
       throw new Error("An opened surface rose before its composer stood.");
     }
-    const size = measure();
-    const shape = new GrownShape(host, size, ext(size), how.options);
+    this.open(surface);
+    this.#outlines.get(surface)?.remove();
+    const shape = new GrownShape(host, size, ext, options);
     this.#outlines.set(surface, shape);
-    how.fit?.(shape, size);
-    shape.morphTo(1, shape.ext, dur("--duration-slow"), shape.base, how.cue);
     return shape;
   }
 
@@ -1658,8 +2070,8 @@ export class ComposerStack {
   /** Something is queued on the pile shown, from its build until the last fold has landed: what stands on the pill steps aside. */
   readonly queued = $derived(this.showing?.queued ?? false);
 
-  /** The pile shown stands over the pill, or is still folding into it: the pill's ground is the stack's. */
-  readonly up = $derived(this.showing?.up ?? false);
+  /** The pile shown, or the straight card, stands over the pill or is still folding into it: the pill's ground is the stack's. */
+  readonly up = $derived((this.showing?.up ?? false) || this.card.up);
 
   /** The pile shown holds an ask, queued or leaving. */
   readonly holdsAsk = $derived(this.showing?.holdsAsk ?? false);

@@ -268,10 +268,17 @@ export class SlashMenu {
     });
   }
 
-  /** The caret moved (a click, a key, an input): where it is now, and the menu asked for again. */
-  noteCaret(): void {
-    this.caret = this.#parts.mentionField()?.selection()[0] ?? 0;
-    this.dismissed = false;
+  /**
+   * The caret may have moved (a click, a key, an input): where it is now. A
+   * click or an input asks for the menu again, and so does a key that moved
+   * the caret; one that did not (Esc's own release) leaves it dismissed.
+   */
+  noteCaret(asked: boolean): void {
+    const caret = this.#parts.mentionField()?.selection()[0] ?? 0;
+    if (asked || caret !== this.caret) {
+      this.dismissed = false;
+    }
+    this.caret = caret;
   }
 
   /** Puts the chosen row where the token was, with a space after it. */

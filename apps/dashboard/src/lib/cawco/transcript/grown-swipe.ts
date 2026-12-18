@@ -1,7 +1,8 @@
 /**
  * The swipe down that puts away a card the composer has grown into: a
  * parked ask's on the composer's stack (grown-ask.svelte.ts, ComposerStack
- * `hold`) and the @ menu's (grown-menu.svelte.ts, GrownShape `sink`). The
+ * `hold`) and the @ menu's in the stack's straight card (ComposerStack
+ * `straight`). The
  * card and what draws it go with the finger as one (motion/drag `rides`),
  * its words fading as it sinks into the pill; let go, it folds away or
  * stands back up, and it is dismissed once it has landed, so a finger

@@ -16,9 +16,8 @@ export class FindDock {
   readonly #parts: FindDockParts;
   /** Find stands open on this composer's conversation: its field is on the pill's top. */
   readonly finding = $derived.by(() => !!this.#parts.find()?.open);
-  /** The find line's drawn height on the pill, and the places' over it: what the transcript's foot grows by while find stands. */
+  /** The find line's drawn height on the pill: with the places' over it (the stack's card), what the transcript's foot grows by while find stands. */
   findLineH = $state(0);
-  findLayerH = $state(0);
 
   constructor(parts: FindDockParts) {
     this.#parts = parts;
