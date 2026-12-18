@@ -247,8 +247,8 @@ const PRESS_AGAIN_MS = 500;
 const SETTLE_MS = 120;
 /** Reach elements read per task when a control is first used (3.5a.1): each batch one recalculation of its chains. Ours: the rail's 51 rows in two. */
 const GATE_BATCH = 32;
-/** Values read on measure nodes between two places to cut a task: each batch one recalculation. Ours: an unstamped page of this dashboard names 400 steps. */
-const MEASURE_BATCH = 16;
+/** Values read on measure nodes between two places to cut a task: each batch one recalculation. Ours: an unstamped page of this dashboard names 400 steps, and a batch of 16 after the box's own step made a 12.7 ms task in WebKit with 400 rows more. */
+const MEASURE_BATCH = 8;
 
 const KEBAB = /-([a-z])/gu;
 const IMPORTANT = /!\s*important/u;
@@ -2842,15 +2842,9 @@ export function startTune(deps: TuneDeps) {
       reach: [],
     });
     deps.post(TUNE_READING, { ask, name });
-    frames.watch(el.ownerDocument);
     askBox(el);
-    readAndOffer(ladder, rung, el, ask, () => mine === reads)
-      .finally(() => {
-        if (mine === reads) {
-          frames.rest();
-        }
-      })
-      .catch((error: unknown) => {
+    readAndOffer(ladder, rung, el, ask, () => mine === reads).catch(
+      (error: unknown) => {
         // A defect in a later task: said, the marks left standing.
         deps.post(TUNE_SELECTED, {
           ask,
@@ -2862,7 +2856,8 @@ export function startTune(deps: TuneDeps) {
             )
           ),
         });
-      });
+      }
+    );
   };
 
   /** The values the pointer moves read at rest, into `said`, in a task of their own (tune-rest.ts); once more where one is made of a custom property no probe read yet. False once a newer pick began. */
@@ -2880,7 +2875,11 @@ export function startTune(deps: TuneDeps) {
       for (const one of wanted) {
         cascade.want(one.root, one.name);
       }
-      if (!((await between(live)) && (await ready(el, live)))) {
+      if (!(
+        (await between(live)) &&
+        (await ready(el, live)) &&
+        (await between(live, frames.settled))
+      )) {
         return false;
       }
       readNow();
@@ -2897,8 +2896,8 @@ export function startTune(deps: TuneDeps) {
     const said = await readIn(el, live);
     if (!(
       said &&
-      (await between(live, frames.settled)) &&
-      (await ready(el, live))
+      (await ready(el, live)) &&
+      (await between(live, frames.settled))
     )) {
       return null;
     }
@@ -2908,7 +2907,7 @@ export function startTune(deps: TuneDeps) {
       return null;
     }
     asPage([el], () => readProofs(envFor(), el, said));
-    if (!(await between(live))) {
+    if (!(await between(live, frames.settled))) {
       return null;
     }
     if (!(await restRead(el, said, live))) {
@@ -3022,7 +3021,9 @@ export function startTune(deps: TuneDeps) {
     for (const one of said.wanted) {
       cascade.want(one.root, one.name);
     }
-    return (await ready(el, live)) ? await readSliced(el, live) : null;
+    return (await ready(el, live)) && (await between(live, frames.settled))
+      ? await readSliced(el, live)
+      : null;
   };
 
   /** The read's steps ({@link readSteps}) in slices, each step as the page has it (Tune's drawing off); null once a newer pick began. */
@@ -4154,7 +4155,11 @@ export function startTune(deps: TuneDeps) {
         out.set(ask, had);
         continue;
       }
-      if (!((await between(live)) && (await ready(el, live)))) {
+      if (!(
+        (await between(live)) &&
+        (await ready(el, live)) &&
+        (await between(live, frames.settled))
+      )) {
         return null;
       }
       const reading = readMany(envFor(), [el], takes, {
