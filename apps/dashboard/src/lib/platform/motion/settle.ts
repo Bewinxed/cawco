@@ -13,6 +13,14 @@
  * 200ms exit was first seen six sevenths of the way out (27.2 Simulator,
  * 2026-12-17).
  *
+ * Where it lands is drawn in a frame of its own before `landed` is told: in
+ * the task after the frame that draws its last step. What a landing sets
+ * going (a sheet off the screen taken off the page, the page's edges and
+ * scrim restyled) ran inside that frame, so the frame was shown only once it
+ * was done, and the one before it stayed on screen meanwhile: a closing
+ * sheet's last sliver, about 9pt of it, held 70ms where every other step
+ * held 16 (27.2 Simulator, 2026-12-18).
+ *
  * A hand that lands on it stops it where it is drawn (`hold`) and, when it
  * lifts without moving it, lets it go on at the speed it had (`resume`).
  * With reduced motion it stands at rest at once.
@@ -28,6 +36,8 @@ const SETS_OUT = 2;
 export class Settle {
   readonly #draw: (x: number) => void;
   #frame: number | null = null;
+  /** The task that tells `landed`, after the frame that drew its last step. */
+  #telling: ReturnType<typeof setTimeout> | null = null;
   /** Where it was stopped, and its speed there; null while it runs or rests. */
   #held: Sample | null = null;
   #landed: (() => void) | undefined;
@@ -102,6 +112,10 @@ export class Settle {
       cancelAnimationFrame(this.#frame);
       this.#frame = null;
     }
+    if (this.#telling !== null) {
+      clearTimeout(this.#telling);
+      this.#telling = null;
+    }
     this.#held = null;
   }
 
@@ -125,8 +139,14 @@ export class Settle {
     const done = this.#played >= this.#path[this.#path.length - 1].t * 1000;
     this.#frame = done ? null : requestAnimationFrame(this.#step);
     this.#draw(x);
-    if (done) {
-      this.#landed?.();
+    const landed = this.#landed;
+    if (done && landed) {
+      // A task queued in a frame's callbacks runs once that frame has been
+      // drawn and sent: the landing's own work is in the frames after it.
+      this.#telling = setTimeout(() => {
+        this.#telling = null;
+        landed();
+      }, 0);
     }
   };
 }
