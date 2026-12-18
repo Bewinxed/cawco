@@ -2761,6 +2761,10 @@
   .dm-meter-bar[data-held] {
     opacity: 0.45;
   }
+  /* A bar of another harness than the one before it stands a column further on. */
+  .dm-meter-cell[data-apart] {
+    margin-inline-start: var(--dm-pitch);
+  }
   /* A bar's cell: its bar, and a column's room after it. */
   .dm-meter-cell {
     inline-size: calc(3 * var(--dm-pitch));
