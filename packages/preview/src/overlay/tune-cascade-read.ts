@@ -708,7 +708,7 @@ function markAt(env: ReadEnv, flows: ReadonlyMap<Element, Flow>): () => void {
  * on in the next task: it sets only the probes' custom properties, which
  * nothing of the page reads, and the steps unmark wherever they end, a
  * newer pick's included. What sets each on each element of its chain
- * itself ({@link readOwns}) and the proofs' reads (step 8,
+ * itself ({@link ownSteps}) and the proofs' reads (step 8,
  * {@link proofSteps}) are tasks of their own.
  */
 export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
@@ -762,14 +762,19 @@ function easingIn(el: Element): Animation[] {
   return out;
 }
 
-/** What sets each longhand on each element of `el`'s chain itself, a task of its own after the read; into `said`. */
-export function readOwns(env: ReadEnv, el: Element, said: Read): void {
-  const { chains, flows, unmark } = mark(env, [el]);
+/** What sets each longhand on each element of `el`'s chain itself, after the read, as steps a slicer cuts apart: each chain element's flow read clean, then, in a task of their own, the marking and one element's owns a step; into `said`. The marks come off wherever the steps end. */
+export function* ownSteps(env: ReadEnv, el: Element, said: Read): Steps<void> {
+  const chain = chainOf(el);
+  const flows = flowsOf([chain]);
+  // The marking restyles what it marks, and the reads that follow read it: a task of their own.
+  yield CUT;
+  const unmark = markAt(env, flows);
   const reader = new Reader(env, flows);
   try {
-    for (const at of chains.get(el) ?? []) {
+    for (const at of chain) {
       if (env.installedOf(rootOf(at))) {
         said.owns.set(at, reader.own(at));
+        yield;
       }
     }
   } finally {
