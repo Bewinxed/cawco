@@ -72,6 +72,7 @@
 
 import type { Tree } from "@cawco/core/anchor-names";
 import { styleOf } from "@cawco/core/realm";
+import { OWN_REM } from "./own-rem";
 import { allIn, focusedIn, hitAt, holds, onCards } from "./trees";
 
 /** The box's tag: the overlay's own (own-nodes.ts `OVERLAY_OWN`). */
@@ -86,10 +87,8 @@ const TOP_SHEET = `:host::backdrop { all: initial !important; }
  * the one the person chose in their browser (16px unless they did). A
  * registered length, so `1em` is read once, on the box, whose font size is
  * the initial `medium`, and every layer inherits the px it came to; a plain
- * custom property would be `1em` of whatever reads it.
+ * custom property would be `1em` of whatever reads it ({@link OWN_REM}).
  */
-const OWN_REM = "--cawco-rem";
-
 const TOP_STYLE = `all:initial!important;direction:ltr!important;unicode-bidi:normal!important;${OWN_REM}:1em!important;display:block!important;position:absolute!important;inset:0 auto auto 0!important;width:0!important;height:0!important;overflow:visible!important;color-scheme:light dark!important`;
 
 /** One tree's box: the root its layers stand in, and its sheet in the tree's own scope. */
