@@ -7,6 +7,7 @@
 
 import { isA } from "@cawco/core/realm";
 import {
+  packageOf,
   stampKey,
   TUNE_PLACES_ATTRIBUTE,
   type TuneCall,
@@ -17,12 +18,33 @@ import {
   svelteLoc,
   svelteParent,
 } from "@cawco/core/svelte-meta";
+import { tuneWords } from "@cawco/core/words/tune";
 import { reactPlaceReader } from "./react-place";
 
 /** The stage's stamp of an element's place, `<file>:<line>:<column>:<tag>`: every element one line draws carries it alike. */
 export const STAMP_ATTRIBUTE = "data-insp-path";
 /** A stamped element's place ({@link STAMP_ATTRIBUTE}). */
 const STAMPED = /^(.*):(\d+):(\d+):([\w.$-]+)$/u;
+
+/**
+ * A place as a person reads it, `file:line` (the file alone where no line
+ * is known), but never a package's file on disk: an element a package
+ * draws stands where its nearest use in the project is (`calls`, innermost
+ * first), named by the component used there and its package (core words
+ * `library`), or by those alone where no use is known.
+ */
+export function placeWords(
+  place: TuneStamp,
+  calls: readonly TuneCall[]
+): string {
+  const pkg = packageOf(place.file);
+  if (pkg === null) {
+    return place.line > 0 ? `${place.file}:${place.line}` : place.file;
+  }
+  const use = calls.find((one) => packageOf(one.file) === null);
+  const library = tuneWords.library(use?.component ?? null, pkg);
+  return use ? `${placeWords(use, [])} ${library}` : library;
+}
 
 /** React elements' places read off their fibers (./react-place.ts), kept for the page's life. */
 const react = reactPlaceReader();
