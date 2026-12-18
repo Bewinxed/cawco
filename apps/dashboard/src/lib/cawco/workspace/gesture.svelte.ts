@@ -4,8 +4,15 @@
  * The gesture is continuous: the finger drags the current pane off and the
  * neighbouring one on, both moving in lockstep, so the next conversation
  * reads as having been there all along rather than as something that
- * arrives. That only works because the panes are all mounted and the
- * workspace answers synchronously — a gesture cannot wait for a router.
+ * arrives. The workspace answers synchronously — a gesture cannot wait for
+ * a router.
+ *
+ * At rest only the tab in front is drawn. A neighbour is drawn from the
+ * moment a finger claims a swipe toward it (`drawn`): a switch made any
+ * other way draws nothing beside the one it lands on. Nothing is built for
+ * a swipe: a conversation chosen before is kept built and only revealed,
+ * one never chosen stands empty under the finger and is built once a
+ * release lands on it (PaneLeaf `mounted`).
  *
  * Who owns a touch is decided once the finger has travelled past the slop,
  * by the way it went, because only then is there a way to go by:
@@ -26,11 +33,12 @@
  * group draws its composer outside the panes it moves.)
  *
  * CSS owns rest, this file owns motion — the same division as the deck's.
- * The stylesheet parks the active pane and its two neighbours by their
- * distance in the strip; while the finger holds them the handler writes a
- * translate straight onto the three, and at release the settle is
- * integrated once and handed to the compositor as keyframes. When it lands
- * the inline transforms are cleared and the parking places take over.
+ * The stylesheet parks every pane by its distance in the strip; while the
+ * finger holds them the handler writes a translate straight onto the active
+ * pane and its two neighbours, and at release the settle is integrated once
+ * and handed to the compositor as keyframes. When it lands the inline
+ * transforms are cleared, the parking places take over, and the panes drawn
+ * for the motion are put away again.
  */
 
 import { flushSync } from "svelte";
@@ -47,6 +55,7 @@ import {
 } from "#lib/platform/motion/spring.js";
 import { catchSettle, gatherParked, type Parked, settleAt } from "./parked";
 import { holdingBy, swipingBy } from "./swiping.svelte";
+import { isSessionTab } from "./tabs";
 import { afterPaint } from "./warm.svelte";
 import { workspace } from "./workspace.svelte";
 
@@ -98,22 +107,19 @@ export function createSwipe(
   };
   const owner = {};
   /**
-   * The conversation a committed release brings into reach on the far side
-   * of the new tab. It stays unpainted until the settle is running on the
-   * compositor: revealing a transcript styles and lays out the whole of it,
-   * and in the release task that work held the pane still under the lifted
-   * finger (WebKit: 28ms of a 35ms release). It sits a width or more off
-   * screen for the whole settle, so a frame or two later nobody sees it
-   * arrive, and the work lands while the compositor moves the panes. A tab
-   * chosen by a tap veils the same way, and also the tab it jumped past.
+   * The tabs the motion draws beside the one in front, until it lands: the
+   * neighbour a finger uncovers, from the claim on (both, once the drag has
+   * gone either way), and the tab a switch is leaving, for its settle. Its
+   * group reveals those it has built (PaneLeaf `shown`) and builds none; at
+   * rest it is empty, so nothing beside the tab in front is drawn.
    */
-  let veiled = $state<string[]>([]);
-  /**
-   * The conversation a tap is leaving when it jumps further than the next
-   * tab: painted beside the one arriving for the length of the settle, as if
-   * the two were neighbours, and hidden again when it lands.
-   */
-  let leaving = $state<string | null>(null);
+  let drawn = $state<string[]>([]);
+  /** Draws `id` for the motion in hand. */
+  const draw = (id: string | null) => {
+    if (id && !drawn.includes(id)) {
+      drawn = [...drawn, id];
+    }
+  };
 
   // Not reactive: the finger writes the transforms itself, straight onto the
   // panes in view, and writing state per touchmove would schedule a render
@@ -183,11 +189,11 @@ export function createSwipe(
     };
   };
 
-  /** A pane and its conversation's pile on the composer's stack, if it holds a card and the pane is painted: they move as one. */
+  /** A pane and its conversation's pile on the composer's stack, if it holds a card and the pane is drawn: they move as one. */
   const withPile = (pane: Pane): Pane[] => {
     const id = pane.el.dataset.pane;
     const pile =
-      stack && id && !veiled.includes(id)
+      stack && id && !pane.el.hasAttribute("data-offscreen")
         ? stack.querySelector<HTMLElement>(
             `[data-stack-of="${CSS.escape(id)}"]:not(:empty)`
           )
@@ -275,23 +281,8 @@ export function createSwipe(
     offset = 0;
     toward = null;
     fraction = 0;
-    leaving = null;
+    drawn = [];
     flip = null;
-  };
-
-  /** Two frames on — one to hand the settle to the compositor, one to paint — show what was veiled. */
-  const unveil = () => {
-    const mine = veiled;
-    if (mine.length === 0) {
-      return;
-    }
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        if (veiled === mine) {
-          veiled = [];
-        }
-      })
-    );
   };
 
   const travelled = () =>
@@ -393,12 +384,10 @@ export function createSwipe(
       // where the finger left it. The flush puts the new deltas on the panes
       // before they are gathered again; the old set is cleared first so the
       // pane that left the view drops its inline transform with it. The tab
-      // beyond the target is veiled before the flush, so the flush never
-      // paints it. The switch itself is made once the frame the settle
-      // starts in has painted (`parkedOn`).
-      const tabs = tabsOf();
-      const beyond = tabs.indexOf(target) + (left ? 1 : -1);
-      veiled = tabs.slice(Math.max(beyond, 0), beyond + 1);
+      // being left stays drawn for the settle; the tab beyond the target is
+      // not drawn at all. The switch itself is made once the frame the
+      // settle starts in has painted (`parkedOn`).
+      draw(here);
       // The strip keeps the old tab chosen until the switch is made, the
       // indicator drawn from it toward the new one by how far the finger
       // took it, and turns over with the switch (`switchNow`).
@@ -422,17 +411,15 @@ export function createSwipe(
     } else {
       spring(velocity * 1000);
     }
-    unveil();
   }
 
   /**
    * A tab chosen without the finger — a tap on the strip, a key, a jump —
    * lands the way a committed swipe does: the panes start where they were,
    * a width apart, and settle on the same spring, from rest. Called before
-   * the switch renders, to decide what it paints: the tab beyond the new
-   * one, and the tab a far jump passes over, stay veiled until the settle
-   * runs, and a far jump keeps the pane it is leaving painted beside the
-   * new one.
+   * the switch renders, to decide what it draws: the tab it lands on and
+   * the one it leaves, side by side whatever lies between them in the
+   * strip, and nothing else.
    */
   function prepare(from: string, to: string) {
     if (flip === to || reduced()) {
@@ -445,15 +432,7 @@ export function createSwipe(
       pending = null;
       parkedOn = null;
     }
-    const tabs = tabsOf();
-    const was = tabs.indexOf(from);
-    const at = tabs.indexOf(to);
-    const dir = Math.sign(at - was);
-    const far = Math.abs(at - was) > 1;
-    leaving = far ? from : null;
-    veiled = [tabs[at + dir], far ? tabs[at - dir] : undefined].filter(
-      (id): id is string => id !== undefined
-    );
+    drawn = [from];
   }
 
   /** After the switch rendered: play the settle `prepare` readied. */
@@ -489,7 +468,6 @@ export function createSwipe(
     move(true);
     paint(offset);
     spring(now?.v ?? 0, true);
-    unveil();
   }
 
   /**
@@ -568,7 +546,7 @@ export function createSwipe(
       const at = drawnAt(dx);
       hand.push(at, event.timeStamp);
 
-      const { prev, next } = neighbours();
+      const { here, prev, next } = neighbours();
       if (phase === "tracking") {
         if (Math.abs(dx) < SLOP && Math.abs(dy) < SLOP) {
           return;
@@ -589,13 +567,13 @@ export function createSwipe(
           return;
         }
         // Taking hold mid-settle picks the pane up where the finger
-        // stopped it; the settle is dropped, not rewound. A far tap's
-        // leaving pane is out of reach of a drag, so it goes now.
+        // stopped it; the settle is dropped, not rewound. A pane the settle
+        // drew out of reach of a drag (a far tap's leaving one) goes now.
         caught.drop();
-        if (leaving) {
-          clear();
-          leaving = null;
-        }
+        const tabs = tabsOf();
+        const front = here ? tabs.indexOf(here) : -1;
+        drawn = drawn.filter((id) => Math.abs(tabs.indexOf(id) - front) === 1);
+        clear();
         panes = gather();
         phase = "decided";
         holdingBy(owner, true);
@@ -606,12 +584,22 @@ export function createSwipe(
       // also scroll with it.
       event.preventDefault();
       offset = at;
-      paint(offset);
       if (offset < 0) {
         targetId = next;
       } else {
         targetId = offset > 0 ? prev : null;
       }
+      // The neighbour the finger uncovers is drawn now: the flush reveals
+      // its kept pane before the panes are gathered. A conversation only: a
+      // page of another kind is built once it is in front, never under a
+      // finger that may not keep it.
+      if (targetId && isSessionTab(targetId) && !drawn.includes(targetId)) {
+        draw(targetId);
+        flushSync();
+        clear();
+        panes = gather();
+      }
+      paint(offset);
       past = goesOn(travelled(), 0);
       // With less motion the strip does not scrub under the finger: the
       // choice moves when the swipe lets go.
@@ -675,17 +663,13 @@ export function createSwipe(
       }
       return Math.max(0, (path.at(-1)?.t ?? 0) * 1000 - at);
     },
-    /** Panes in reach that are not painted yet (see `veiled` above). */
-    get veiled() {
-      return veiled;
+    /** The tabs the motion in hand draws beside the one in front (see `drawn` above); none at rest. */
+    get drawn() {
+      return drawn;
     },
     /** The tab the panes park around while a release's switch waits for its frame; null otherwise (the active tab is). */
     get parked() {
       return parkedOn;
-    },
-    /** A pane out of reach painted for a tap's settle (see `leaving` above). */
-    get leaving() {
-      return leaving;
     },
     prepare,
     arrive,

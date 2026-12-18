@@ -25,8 +25,6 @@
   export interface GroupPlace {
     /** The grid stands as the deck, and this group is one of its cards. */
     deck: boolean;
-    /** Its card is the deck's focused one, or one beside it. */
-    near: boolean;
     /** The server's paint stands: the grid drawn on its wide side, the deck on its narrow one (`sides`). */
     sides: boolean;
   }
@@ -316,7 +314,6 @@
   {#if drawn.t === "l"}
     {#if leaf}
       {@const delta = deltaOf(leaf.id)}
-      {@const restDelta = deltaOf(leaf.id, restFocus)}
       <!-- The deck's card (the deck's own markup, under "The deck is this
            tree" above): two boxes carry its two transforms, the outer the
            translate the deck writes and the stylesheet parks, the inner the
@@ -359,8 +356,6 @@
           >
             {@render drawGroup(leaf, {
               deck: deck === true,
-              near:
-                deck === true && restDelta !== null && Math.abs(restDelta) <= 1,
               sides,
             })}
           </div>
