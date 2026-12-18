@@ -292,6 +292,12 @@
        */
       label?: string;
       /**
+       * This change of `label` lands without a morph (MorphText `still`): a
+       * figure the person moves by their own hand, as a count of what
+       * stands past a list's foot while they scroll it.
+       */
+      labelStill?: boolean;
+      /**
        * The icon in the slot at rest. Given without `label`, it is an
        * icon-only button: the slot alone, named by its `aria-label`.
        */
@@ -384,6 +390,7 @@
     type = "button",
     disabled,
     label,
+    labelStill = false,
     icon,
     pending = false,
     pendingLabel,
@@ -507,6 +514,7 @@
       {iconFrom}
       {icon}
       {label}
+      {labelStill}
       {pending}
       {pendingGlyph}
       {pendingLabel}
