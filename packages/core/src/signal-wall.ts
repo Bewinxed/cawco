@@ -149,7 +149,7 @@ export const isAlive = (pid: Pid): boolean =>
 export const signalOwnGroup = (
   leader: Pid,
   group: number | undefined,
-  sig: NodeJS.Signals
+  sig: NodeJS.Signals | 0
 ): Delivery => {
   const pid = wall(leader, "the group's leader");
   if (group !== undefined && group !== pid) {
