@@ -78,6 +78,7 @@ import {
   linkedFolder as linkedFolderFrom,
   linkedRebundle,
 } from "@cawco/core/linked-rebundle";
+import { reexportHotUpdate } from "@cawco/core/reexport-hot-update";
 import type { SectionPlan } from "@cawco/core/section-plan";
 import { hostEnvironment } from "@cawco/core/session-env";
 import {
@@ -6673,6 +6674,7 @@ const plugins = () => [
   uiMocks(root),
   cawcoStage(),
   stageHot(),
+  reexportHotUpdate(),
   linkedRebundle(),
   svelteKept(),
   stamp(),
