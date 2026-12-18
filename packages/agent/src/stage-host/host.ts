@@ -84,6 +84,7 @@ import {
   packageFiles,
 } from "@cawco/core/linked-rebundle";
 import { madeKept } from "@cawco/core/made-once";
+import { reexportHotUpdate } from "@cawco/core/reexport-hot-update";
 import type { SectionPlan } from "@cawco/core/section-plan";
 import { hostEnvironment } from "@cawco/core/session-env";
 import {
@@ -7854,6 +7855,7 @@ const plugins = () => [
   cawcoStage(),
   stageFound(),
   stageHot(),
+  reexportHotUpdate(),
   linkedRebundle(),
   tailwindRenewed(projectPackage),
   svelteKept(),
