@@ -3,6 +3,7 @@
  * page paints round it (the room under the panel's head, the gutter, the
  * scroll edge effect's fade), so no band of another colour frames it.
  */
+import { childElements } from "@cawco/core/realm";
 
 /** A legacy comma colour's alpha: `rgba(0, 0, 0, 0)`. */
 const LEGACY_ALPHA = /^(?:rgba|hsla)\((?:[^,]+,){3}\s*([\d.]+)\s*\)$/u;
@@ -52,7 +53,7 @@ export function groundOfPage(doc: Document): string | null {
   }
   // Within a px: clientWidth is rounded, a box's width is not.
   const across = body.clientWidth;
-  let level = Array.from(body.children);
+  let level = [...childElements(body)];
   // Breadth first, so the outermost wrapper speaks before what it holds.
   while (level.length > 0) {
     const next: Element[] = [];
@@ -66,7 +67,7 @@ export function groundOfPage(doc: Document): string | null {
         return painted;
       }
       if (spans) {
-        next.push(...Array.from(el.children));
+        next.push(...childElements(el));
       }
     }
     level = next;

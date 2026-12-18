@@ -76,6 +76,23 @@ export function isA<Name extends ClassName>(
   return false;
 }
 
+/**
+ * `parent`'s child elements in order, read off `firstElementChild` and
+ * `nextElementSibling`. Reading `.children` makes a live HTMLCollection
+ * for each element it is read on, which holds that element (WebKit
+ * `HTMLCollection::m_ownerNode`) until its wrapper is collected: a walk
+ * over a drawing made one per element it passed, about 1,100 a story flip
+ * on a Changes pane graph. Reading siblings makes none.
+ */
+export function* childElements(parent: ParentNode): Generator<Element> {
+  for (let child = parent.firstElementChild; child;) {
+    // Read ahead, so a walk that moves the child it is handed still reaches the rest.
+    const next: Element | null = child.nextElementSibling;
+    yield child;
+    child = next;
+  }
+}
+
 /** `el`'s computed style, read by its own window. */
 export const styleOf = (el: Element, pseudo?: string): CSSStyleDeclaration =>
   viewOf(el).getComputedStyle(el, pseudo);

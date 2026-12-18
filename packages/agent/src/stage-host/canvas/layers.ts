@@ -19,7 +19,13 @@
  * frames.ts `rectOf`), and written in the frame's own px.
  */
 
-import { isA, SizeWatch, styleOf, viewOf } from "@cawco/core/realm";
+import {
+  childElements,
+  isA,
+  SizeWatch,
+  styleOf,
+  viewOf,
+} from "@cawco/core/realm";
 import { inTop, rectOf } from "@cawco/preview/overlay/frames";
 
 /** What a drawing mounts into: the stage's, a column's and the rig's bodies alike. */
@@ -51,7 +57,7 @@ const shellOwn = new WeakSet<Element>();
 
 /** Every child document `doc`'s body holds now kept as its own page's ({@link shellOwn}): called as a width's document opens, before any story mounts (frame-doc.ts). */
 export function keepShell(doc: Document): void {
-  for (const one of doc.body.children) {
+  for (const one of childElements(doc.body)) {
     shellOwn.add(one);
   }
 }
@@ -63,7 +69,7 @@ export function keepShell(doc: Document): void {
  * (stage.ts, rig.ts).
  */
 export const layersOnPage = (doc: Document): HTMLElement[] =>
-  [...doc.body.children].filter(
+  [...childElements(doc.body)].filter(
     (one): one is HTMLElement =>
       isA(one, "HTMLElement") &&
       !shellOwn.has(one) &&
@@ -112,7 +118,7 @@ export const inTopLayer = (el: Element): boolean => el.matches(TOP_LAYER);
 function floatsUnder(root: Element, nested: boolean): HTMLElement[] {
   const found: HTMLElement[] = [];
   const walk = (el: Element) => {
-    for (const child of el.children) {
+    for (const child of childElements(el)) {
       const float = floats(child);
       if (float) {
         found.push(child);
@@ -244,7 +250,7 @@ export function paintedBox(layer: HTMLElement, view: Edges): Edges | null {
   const walk = (el: Element, clip: Edges) => {
     const style = styleOf(el);
     if (style.display === "contents") {
-      for (const child of el.children) {
+      for (const child of childElements(el)) {
         walk(child, clip);
       }
       return;
@@ -265,7 +271,7 @@ export function paintedBox(layer: HTMLElement, view: Edges): Edges | null {
     }
     const clips =
       style.overflowX !== "visible" || style.overflowY !== "visible";
-    for (const child of el.children) {
+    for (const child of childElements(el)) {
       walk(child, clips ? cut(rect, within) : within);
     }
   };
