@@ -114,11 +114,11 @@ import {
   type Link,
   type Reached,
   type Read,
-  read,
   readImportant,
   readMany,
   readOwns,
   readProofs,
+  readSteps,
   rootOf,
   type Setter,
   stands,
@@ -3015,16 +3015,37 @@ export function startTune(deps: TuneDeps) {
     )) {
       return null;
     }
-    const said = asPage([el], () => read(envFor(), el));
-    if (said.wanted.length === 0) {
+    const said = await readSliced(el, live);
+    if (!said || said.wanted.length === 0) {
       return said;
     }
     for (const one of said.wanted) {
       cascade.want(one.root, one.name);
     }
-    return (await ready(el, live))
-      ? asPage([el], () => read(envFor(), el))
-      : null;
+    return (await ready(el, live)) ? await readSliced(el, live) : null;
+  };
+
+  /** The read's steps ({@link readSteps}) in slices, each step as the page has it (Tune's drawing off); null once a newer pick began. */
+  const readSliced = (el: Element, live: () => boolean): Promise<Read | null> =>
+    sliced(stepsAsPage([el], readSteps(envFor(), el)), live, frames.settled);
+
+  /** `steps` each run as the page has `els` (Tune's drawing off for that step alone, {@link asPage}). */
+  const stepsAsPage = function* <T>(
+    els: readonly Element[],
+    steps: Steps<T>
+  ): Steps<T> {
+    try {
+      for (;;) {
+        const step = asPage(els, () => steps.next());
+        if (step.done) {
+          return step.value;
+        }
+        // A cut stays a cut (tune-slices.ts `CUT`).
+        yield step.value;
+      }
+    } finally {
+      steps.return(undefined as never);
+    }
   };
 
   /** `el` or its nearest ancestor that carries a place, each one's React places read to their end first; null where none does. */
@@ -3597,6 +3618,7 @@ export function startTune(deps: TuneDeps) {
       })
     );
     try {
+      // Each batch's probes made inside the slice that reads them, so its clock counts their restyle: all of them made at once would restyle hundreds of nodes in the first batch's task.
       for (let at = 0; at < measures.length; at += MEASURE_BATCH) {
         yield;
         const nodes = measures
