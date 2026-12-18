@@ -34,7 +34,7 @@ export interface ComposerFoot {
 }
 
 export interface DockFootParts {
-  /** How high the grown ask stands over the composer's foot; 0 with none up. */
+  /** How high the composer's stack stands over the composer's foot, where it lands; 0 with none up. */
   askRise: () => number;
   /** The find line's drawn height on the pill and the places' over it. */
   findHeight: () => number;
@@ -53,11 +53,28 @@ export interface DockFootParts {
 
 export class DockFoot {
   panel = $state(0);
+  /**
+   * The panel's track: from the tray row's foot to the dock's, at least the
+   * panel at rest (design.css `dock-tracks`, `--composer-panel`), which a
+   * panel drawn shorter (an ask taking the pill's top padding) stands at
+   * the foot of. What stands over the tray row is placed from it.
+   */
+  track = $state(0);
   lift = $state(0);
   readonly measurePanel = frameSize(
-    (node: HTMLElement) => node.clientHeight,
+    (node: HTMLElement) => {
+      const row = node.previousElementSibling;
+      const track =
+        row instanceof HTMLElement
+          ? node.offsetTop +
+            node.offsetHeight -
+            (row.offsetTop + row.offsetHeight)
+          : node.clientHeight;
+      return { panel: node.clientHeight, track };
+    },
     (value) => {
-      this.panel = value;
+      this.panel = value.panel;
+      this.track = Math.max(value.panel, value.track);
     }
   );
   readonly measureLift = frameSize(
@@ -76,7 +93,7 @@ export class DockFoot {
     const ask = this.#parts.askRise();
     const stack = this.#parts.stack();
     if (ask > 0) {
-      return Math.max(0, ask - this.panel - this.lift);
+      return Math.max(0, ask - this.track - this.lift);
     }
     return stack > 0 || this.#parts.trayStands() ? stack : -this.lift;
   });
@@ -95,7 +112,7 @@ export class DockFoot {
     stack > 0 || trayStands ? `${stack}px` : `${-this.lift}px`;
   /** How high each thing standing over the panel reaches: the offer, the grown ask, the away note; 0 with none. */
   readonly #top = $derived.by(() => {
-    const row = this.panel + this.lift;
+    const row = this.track + this.lift;
     const stack = this.#parts.stack();
     const recap = this.#parts.recap();
     return Math.max(
@@ -104,6 +121,15 @@ export class DockFoot {
       recap > 0 ? row + this.recapRise + recap : 0
     );
   });
+  /**
+   * How high the highest thing the composer draws stands over its foot,
+   * where it lands: the panel, the tray row while something stands in it,
+   * and what stands over them (the offer, the stack, the recap). What a
+   * preview sheet stands on (ComposerStack `reach`).
+   */
+  readonly drawn = $derived.by(() =>
+    Math.max(this.track + (this.#parts.trayStands() ? this.lift : 0), this.#top)
+  );
   /** What the composer stands over the transcript's foot, all told. */
   readonly standing = $derived.by(() =>
     Math.max(this.panel + this.lift, this.#top)

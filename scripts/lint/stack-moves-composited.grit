@@ -1,0 +1,21 @@
+language js
+
+// What moves on the composer's stack moves on the compositor alone
+// (composer-stack-plan, speed rule 2: transform, translate and opacity): an
+// `animate()` in the stack's own files names no other property, so no frame
+// of a card's move lays the page out, repaints a path or blurs. A path clip
+// on a card that moves cost Linux WebKit's worst frame 196ms against 94ms
+// without it (tsk-719); a blur on its parts kept every frame over budget.
+`$el.animate($frames, $...)` as $hit where {
+  $filename <: or {
+    includes "apps/dashboard/src/lib/cawco/transcript/composer-stack",
+    includes "apps/dashboard/src/lib/cawco/transcript/ComposerStack",
+    includes "apps/dashboard/src/lib/cawco/transcript/StackCard"
+  },
+  $frames <: contains or {
+    `clipPath`, `filter`, `backdropFilter`, `mask`, `maskImage`,
+    `height`, `width`, `top`, `bottom`, `left`, `right`, `inset`,
+    `margin`, `padding`, `boxShadow`, `scale`, `rotate`
+  },
+  register_diagnostic(span=$hit, message="The composer's stack moves by transform, translate and opacity alone: animate only those, so no frame of a move lays out, repaints a path or blurs.")
+}

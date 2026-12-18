@@ -60,7 +60,7 @@
    * is never one of these: it is a card in the transcript (ConnectCard).
    *
    * The composer draws the surface: this is what stands in it. Its title,
-   * its body and its foot come up out of a slight blur one after the other
+   * its body and its foot come up one after the other
    * as the shape grows (`shown`), and sink back as it folds.
    */
   import { tick, untrack } from "svelte";
@@ -765,20 +765,18 @@
 <!-- The title: what asks, and who, with where it stands among the asks
      waiting when there are several ("2 of 3"): they come one at a time.
      The title, the body and the foot come up with the shape one after the
-     other, out of a 4px blur as they fade and rise, and sink back
+     other as they fade and rise, and sink back
      together as it folds, each a stagger after the one before (`--part`);
-     the delay outranks the shorthand, which resets it. Tested in iOS 27.2
-     Safari on 2026-10-23 with a ~1,000-character Bash command's card
-     (probe-kit ios-safari-motion, long-ask): the page answered a script
-     within 18ms throughout, and each part's filter read 4px, then part way
-     (2.01px, 0.39px), then none. -->
+     the delay outranks the shorthand, which resets it. Only opacity and
+     translate move, so nothing in a rising card blurs or repaints a frame
+     (composer-stack.svelte.ts). -->
 {#snippet title(text: string)}
   <h2
     data-ask-title
     class={[
       partInset,
       seated ? "mb-items" : "pt-inset",
-      "mark-line flex items-center gap-inside type-label text-tx opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+      "mark-line flex items-center gap-inside type-label text-tx opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:delay-(--part-delay)",
     ]}
     style:--part-delay={staggered(0)}
   >
@@ -872,7 +870,7 @@
         partInset,
         bodyScroll,
         bodyFoot,
-        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       bind:this={body}
       style:--part-delay={staggered(1)}
@@ -915,7 +913,7 @@
       data-slot="foot"
       class={[
         footRow,
-        "opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       style:--part-delay={staggered(2)}
     >
@@ -979,7 +977,7 @@
         bodyScroll,
         bodyFoot,
         seated && "coarse:fold-room-hit-reach",
-        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       bind:this={body}
       style:--part-delay={staggered(1)}
@@ -1194,7 +1192,7 @@
         data-ask-foot
         class={[
           footRow,
-          "opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+          "opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:delay-(--part-delay)",
         ]}
         bind:this={foot}
         style:--part-delay={staggered(2)}
@@ -1244,7 +1242,7 @@
         partInset,
         bodyScroll,
         bodyFoot,
-        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       bind:this={body}
       style:--part-delay={staggered(1)}
@@ -1400,7 +1398,7 @@
       data-slot="foot"
       class={[
         footRow,
-        "opacity-0 blur-(length:--spacing) transition-fade-blur motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       style:--part-delay={staggered(2)}
     >

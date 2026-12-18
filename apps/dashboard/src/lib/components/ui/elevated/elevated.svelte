@@ -35,6 +35,9 @@
    * a list of rows, a picture), so it takes no padding of its own.
    * `press`: the whole card is one control (a link, a button): it tints
    * under the pointer and the press, and holds still (DESIGN.md, Motion).
+   * `joins: "above"`: another surface stands on its top edge and the two
+   * are one shape (the composer's pill under the card grown out of it,
+   * transcript/ComposerStack), so it is open and square there.
    * `bare` (the component's): it stands in a surface of its own that draws
    * its ground, edge and room (a decision in the composer's shell, a fault
    * filling its pane), so it draws none and takes no step.
@@ -73,6 +76,7 @@
         ],
       },
       flush: { true: "overflow-clip fold-flat p-0" },
+      joins: { above: "edge-open-top rounded-t-none" },
       press: {
         true: "press-tint select-none transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui",
       },
@@ -118,6 +122,7 @@
     look = "float",
     flush = false,
     press = false,
+    joins,
     bare = false,
     class: className,
     children,
@@ -142,7 +147,7 @@
   data-slot="elevated"
   class={bare
     ? cn("relative", className)
-    : cn(elevatedVariants({ look, flush, press }), className)}
+    : cn(elevatedVariants({ look, flush, press, joins }), className)}
   {...rest}
 >
   {@render children()}

@@ -100,8 +100,16 @@ export class GrownMenu {
           ? {
               height: () => box.offsetHeight,
               leaves: 0,
-              refit: () => this.#fit(box),
-              shape,
+              sink: (at: number) => shape.sink(at),
+              rest: () => {
+                if (!shape.sunk) {
+                  return;
+                }
+                shape.unsink();
+                if (Math.abs(box.offsetHeight - shape.ext) >= 0.5) {
+                  this.#fit(box);
+                }
+              },
               stands: () => this.#shape === shape && !this.#going,
             }
           : null;

@@ -26,10 +26,12 @@
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { land, waiting } from "#lib/platform/motion/share.svelte.js";
   import { hold } from "#lib/platform/page-marks.js";
+  import { track } from "#lib/platform/track.js";
   import { closePeeks } from "../HoverPanel.svelte";
   import { lightbox } from "../lightbox/lightbox-state.svelte";
   import { previewsStore } from "../stores/previews.svelte";
   import { besideAsked } from "../tasks/beside.svelte";
+  import { composerStackOf } from "../transcript/composer-stack.svelte";
 
   let {
     instanceId,
@@ -77,24 +79,11 @@
    * address followed to one), it rises from the bottom edge.
    */
   /**
-   * The composer's top as drawn: the highest of what it shows. The pill,
-   * an ask's card grown out of it, the chips in the tray row, the
-   * suggestions while the row holds any, the plan's ring, Caw perched on
-   * the pill. Its rows are kept laid out whether they show anything or not
-   * (the tray row, the suggestion row: app.css `--tray-row`,
-   * `--suggest-room`), and a part steps aside for an ask by `visibility`;
-   * counted by their boxes, an empty suggestion row stood the sheet 59px
-   * over the delegate chips on a phone. Drawn is what has a box and paints:
-   * neither `visibility: hidden` nor faded to nothing.
+   * The composer's column: the pill and what stands in it over the pill
+   * (attachments, a line about a send). Its top is the pill's room's; its
+   * foot is what the composer's stack measures what it draws from.
    */
   const PILL = ':scope > [data-slot="composer"]';
-  const COMPOSER_PARTS = [
-    PILL,
-    '[data-slot="ask"]',
-    '[data-slot="suggest"]:has([data-slot="track"])',
-    '[data-slot="progress-slot"] > *',
-    '[data-slot="perch"]',
-  ].join(", ");
   /**
    * The sheet folded to its tab: as tall as its grabber's touch area
    * (Drawer.Grab, below), the one part of it a finger
@@ -106,15 +95,21 @@
    */
   const TAB = 44;
   const DRAWN = { opacityProperty: true, visibilityProperty: true };
-  function drawnTop(composer: HTMLElement, parts = COMPOSER_PARTS): number {
-    let top = Number.POSITIVE_INFINITY;
-    for (const part of composer.querySelectorAll<HTMLElement>(parts)) {
-      const box = part.getBoundingClientRect();
-      if (box.height > 0 && part.checkVisibility(DRAWN)) {
-        top = Math.min(top, box.top);
-      }
+  /**
+   * The composer's top as drawn, where it lands: the highest thing it
+   * draws, as its stack publishes it (ComposerStack `reach`: the pill, the
+   * tray row while something stands in it, the stack's cards, the recap and
+   * the offer), off the column's foot; with `pill`, the column's own top.
+   * Neither while the column is not drawn (faded to nothing, as it rises in).
+   */
+  function drawnTop(composer: HTMLElement, pill = false): number {
+    const column = composer.querySelector<HTMLElement>(PILL);
+    if (!column?.checkVisibility(DRAWN)) {
+      return Number.POSITIVE_INFINITY;
     }
-    return top;
+    const box = column.getBoundingClientRect();
+    const reach = composerStackOf(composer)?.reach;
+    return pill || reach === undefined ? box.top : box.bottom - reach;
   }
   const share = untrack(() => `preview:${instanceId}`);
   let fromButton = untrack(() => waiting(share));
@@ -208,7 +203,7 @@
       return;
     }
     const pillTop = composer
-      ? Math.round(drawnTop(composer, PILL) + lifted)
+      ? Math.round(drawnTop(composer, true) + lifted)
       : composerTop;
     abovePill = Math.min(pillTop, floor) - safeTop;
     pillRoom = floor - Math.min(pillTop, floor);
@@ -255,7 +250,7 @@
   });
   /** The stop the sheet rests at: over the composer on a phone, else on it. */
   const restStop = (): Stop => (covers.current && !asking ? "open" : "lower");
-  /** An ask stands on the composer (its `.dock.asking`): the sheet is folded to its tab. */
+  /** A card stands on the composer's stack (ComposerStack `asking`): the sheet is folded to its tab on it. */
   let asking = $state(false);
   /** The stops the sheet has now, lowest first. `open` is the whole host where the room allows no more. */
   const names = $derived.by((): Stop[] => {
@@ -437,12 +432,7 @@
           each instanceof CSSTransition &&
           each.transitionProperty === "--safe-bottom"
       );
-    const clock =
-      keys ??
-      composerNode
-        ?.querySelector('[data-slot="grown-halo"]')
-        ?.getAnimations({ subtree: true })
-        .find((each) => each.playState === "running");
+    const clock = keys ?? stackClock();
     endRide();
     restand(sheet, { cut: true });
     clipTo(clipped);
@@ -488,6 +478,13 @@
       () => undefined
     );
   }
+  /** The clock of the move the composer's stack is on, while it runs (ComposerStack `move`). */
+  function stackClock(): Animation | undefined {
+    const clock = composerStackOf(composerNode)?.move?.clock;
+    return clock && (clock.pending || clock.playState === "running")
+      ? clock
+      : undefined;
+  }
   function endRide(): void {
     ride?.cancel();
     clipRide?.cancel();
@@ -495,7 +492,12 @@
     clipRide = null;
   }
   /** What the sheet was last placed under. */
-  let stoodAt: { stop: Stop; host: number; room: number } | null = null;
+  let stoodAt: {
+    stop: Stop;
+    host: number;
+    room: number;
+    asking: boolean;
+  } | null = null;
   /**
    * The sheet goes to its stop: sliding where the stop is another (a tap on
    * the grabber, an ask come or gone, a preview shown again), at once where
@@ -503,7 +505,7 @@
    * or a window has taken it, and with the ask's card where that moved it.
    */
   $effect(() => {
-    const now = { stop, host: hostHeight, room: composerRoom };
+    const now = { stop, host: hostHeight, room: composerRoom, asking };
     const height = shown[stop];
     const sheet = drawer;
     const floor = clipped;
@@ -513,6 +515,30 @@
     untrack(() => {
       const was = stoodAt;
       stoodAt = now;
+      // A card coming onto the composer's stack or leaving it moves the
+      // sheet to its tab or back on the stack's own clock, from where it
+      // stands, its page drawn until the ride has landed.
+      if (
+        was &&
+        open &&
+        was.stop !== now.stop &&
+        was.asking !== now.asking &&
+        motionOk.current &&
+        stackClock()
+      ) {
+        placeOnAsk(sheet);
+        folded = false;
+        const run = ride;
+        run?.finished.then(
+          () => {
+            if (ride === run) {
+              folded = atTab;
+            }
+          },
+          () => undefined
+        );
+        return;
+      }
       if (was && open && was.stop !== now.stop) {
         endRide();
         floorMove = {
@@ -609,7 +635,7 @@
       const safeFoot = Number.parseFloat(insets.paddingBottom);
       const paneFoot = covers.current ? safeFoot : offset;
       const drawn = composer ? drawnTop(composer) : box.bottom - paneFoot;
-      asking = composer?.hasAttribute("data-asking") ?? false;
+      asking = composerStackOf(composer)?.asking ?? false;
       // The window is the layout viewport, which a keyboard resizes where
       // the viewport says `interactive-widget=resizes-content` (app.html).
       // Resized, it reports its new height a frame before the page is laid
@@ -662,6 +688,16 @@
     // moves the composer asks for the same frame (`remeasure`).
     const observer = frameObserver(measure);
     const remeasure = () => observer.request();
+    // What the composer's stack publishes (a card come or gone, the height
+    // the stack lands at, whether a card stands) is read in the update that
+    // changes it: the sheet sets out on the stack's own clock in the frame
+    // its cards do. Heard off the page instead (an attribute, a box), it set
+    // out two to five frames late, on a clock of its own.
+    $effect(() => {
+      const stack = composerStackOf(composer);
+      track(stack?.asking, stack?.reach);
+      untrack(measure);
+    });
     observer.observe(node);
     // The composer's top moves with its parts (a draft growing the pill)
     // and with what it shows on rows it keeps laid out whether or not they

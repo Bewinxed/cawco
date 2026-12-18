@@ -10,8 +10,11 @@
 import { type Snippet, untrack } from "svelte";
 import { frameSize } from "#lib/platform/frame-observer.js";
 import { handOver } from "#lib/platform/motion/rows.svelte.js";
+import type { ComposerAsk } from "./grown-ask.svelte";
 
 export interface TrayRow {
+  /** The ask parked on the conversation, built on its pile of the composer's stack (composer-stack.svelte.ts); none with none. */
+  ask?: ComposerAsk | null;
   /** The conversation's id: what `showing` names. */
   id: string;
   /** What stands on the tray row: an offer, never an ask. */

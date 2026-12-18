@@ -155,6 +155,7 @@
   );
   function trayRowOf(id: string, binding: ComposerBinding): TrayRow {
     return {
+      ask: binding.ask,
       id,
       prompts: binding.prompts,
       recap: binding.recap,

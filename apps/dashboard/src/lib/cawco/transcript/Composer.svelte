@@ -7,8 +7,9 @@
   import { transcriptWords } from "@cawco/core/words/transcript";
   /**
    * The floating composer — a lifted shell holding the text input, the attach
-   * and send controls. A parked permission or question is the composer
-   * itself while it waits: it grows up into the ask. Home, this input and Stop are the surface's fixed anchors; the
+   * and send controls. What waits on the conversation (a parked permission,
+   * question or pick) grows up out of its pill as its stack
+   * (composer-stack.svelte.ts), the pill still the composer under it. Home, this input and Stop are the surface's fixed anchors; the
    * action button is a single box that sends when idle and interrupts while a
    * turn is in flight. Ported from the mock's `.composer` / `.cin`.
    *
@@ -34,7 +35,6 @@
   import { whileIdle } from "#lib/components/ui/button/pending-content.svelte";
   import * as Command from "#lib/components/ui/command/index.js";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
-  import { stepVariants } from "#lib/components/ui/elevated/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -74,11 +74,19 @@
   } from "../suggest.svelte";
   import AttachButton from "./AttachButton.svelte";
   import AttachmentChips from "./AttachmentChips.svelte";
+  import { askSize } from "./ask-size.svelte";
+  import ComposerStack from "./ComposerStack.svelte";
   import { CanvasLink } from "./canvas-link.svelte";
   import type { ComposerDraft } from "./composer-draft.svelte";
   import type { ComposerFleet } from "./composer-fleet";
   import { ComposerRecall } from "./composer-recall.svelte";
   import { ComposerSend } from "./composer-send.svelte";
+  import {
+    type AskSurface,
+    ComposerStack as Stack,
+    type StackConversation,
+    type StackSurface,
+  } from "./composer-stack.svelte";
   import { type ComposerFoot, DockFoot } from "./dock-foot.svelte";
   import { FieldFlight, fieldClock } from "./field-flight.svelte";
   import { landFocusRequests } from "./field-focus.svelte";
@@ -86,7 +94,10 @@
   import { FieldHint } from "./field-hint.svelte";
   import { FindDock } from "./find-dock.svelte";
   import {
+    askFoldedOf,
     askIdOf,
+    askKeyOf,
+    askParksOf,
     askSummaryOf,
     type ComposerAsk,
     GrownAsk,
@@ -202,7 +213,7 @@
     trayRows?: TrayRow[];
     /** Which of `trayRows` is drawn: the conversation being written to. */
     showing?: string;
-    /** The ask parked on this conversation, which the composer grows into; none with none. */
+    /** The ask parked on the conversation written to, which grows out of the composer onto its stack; none with none. */
     ask?: ComposerAsk | null;
     /**
      * How far the conversation's plan has got, as the control that opens it
@@ -327,7 +338,7 @@
 
   /** What the composer stands over the transcript's foot, told to the pane it is lent to. */
   const dockFoot = new DockFoot({
-    askRise: () => grown.askRise,
+    askRise: () => stack.rise,
     finding: () => findDock.finding,
     findHeight: () => findDock.findLineH + findDock.findLayerH,
     onfoot: () => onfoot,
@@ -419,9 +430,9 @@
    * A minimized question's bar comes into the pill once the card's fold
    * (--duration-slow; GrownAsk `foldLeft`) has landed, so the two never stand in one place at
    * once: the fold speeds up as it goes and only reaches the pill in its
-   * last frames (measured at 390: 210 of its 220ms). It comes up 8px
-   * out of a 4px blur over --duration-fast, as the card's own parts come up
-   * (Prompt `.part`). Reduced motion keeps the fade, with no wait.
+   * last frames (measured at 390: 210 of its 220ms). It comes up 8px as it
+   * fades in over --duration-fast, as the card's own parts come up (Prompt
+   * `.part`). Reduced motion keeps the fade, with no wait.
    */
   function askedIn(_node: Element): TransitionConfig {
     const still = !motionOk.current;
@@ -432,7 +443,7 @@
       css: (t, u) =>
         still
           ? `opacity: ${t}`
-          : `opacity: ${t}; translate: 0 calc(var(--spacing-rise) * ${u}); filter: blur(calc(var(--spacing) * ${u}))`,
+          : `opacity: ${t}; translate: 0 calc(var(--spacing-rise) * ${u})`,
     };
   }
   /** The bar gives way to the card growing over it: a fade over --duration-base. */
@@ -661,8 +672,9 @@
    * `data-recalling`) and the grown shape that does is an outline drawn
    * behind it (grown.ts), which a slice cannot wear: the pill stays the
    * look, its slice clear, and each grown shape standing on its top (the
-   * queued edit's, an ask's, a menu's) takes each change on the cut's own
-   * frames (`followPill`).
+   * queued edit's, a menu's) takes each change on the cut's own frames
+   * (`followPill`). The stack stands on the pill's top by layout, so it
+   * moves with the pill as the pill is laid out.
    */
   function grows(): GrowTarget | null {
     const node = field;
@@ -685,7 +697,6 @@
           })),
       follow: (change) => {
         queued.followPill(change);
-        grown.followPill(change);
         grownMenu.followPill(change);
       },
     };
@@ -706,7 +717,6 @@
           return;
         }
         queued.pillLaid(base);
-        grown.pillLaid(base);
         grownMenu.pillLaid(base);
       },
       {
@@ -805,14 +815,11 @@
   /** Find on the pill's top: its heights, and the caret back in the message when it closes. */
   const findDock = new FindDock({ field: () => field, find: () => find });
 
-  /** A parked ask is the composer itself while it waits: it grows up out of its pill into the ask's card. */
+  /** A parked ask is the composer itself while it waits: it stands on the composer's stack, grown out of its pill. */
   const grown = new GrownAsk({
     ask: () => ask,
-    dock: () => dockEl,
     draft: () => draft,
     field: () => field,
-    over: () => recapStack.stack,
-    pill: () => pill,
     putAway: () => {
       if (recalling.recall) {
         recalling.putAway();
@@ -822,7 +829,79 @@
       }
       canvas.room?.stepAside();
     },
+    card: (key) => stack.showing?.cards.get(key),
+    hold: (key) => stack.hold(showing, key),
+    holds: () => stack.holdsAsk,
     shell: () => shell,
+  });
+
+  /** An ask as its card on the stack: its words in one line where it stands behind; folded, kept built in the pill. */
+  function askSurface(
+    conversation: string,
+    drawn: ComposerAsk,
+    folded: boolean
+  ): AskSurface {
+    const summary = askSummaryOf(drawn);
+    return {
+      ask: drawn,
+      conversation,
+      folded,
+      id: askKeyOf(drawn),
+      kind: "ask",
+      label:
+        drawn.kind === "parked"
+          ? parkedWords.minimizedLabel(drawn.asker, summary)
+          : `Show the question from ${drawn.asker}: ${summary}`,
+      says: summary,
+      waits: true,
+    };
+  }
+  /**
+   * What queues on each conversation the composer can be handed, built in
+   * its own pile: the one written to grows into its ask unless the reader
+   * folded it to its bar, when it is kept built in the pill; each other
+   * conversation's ask is built hidden, so handing the composer that
+   * conversation, or bringing a question back from its bar, builds nothing.
+   */
+  const stackConversations = $derived.by((): StackConversation[] => {
+    if (!fleet) {
+      return [];
+    }
+    const rows = trayRows.some((row) => row.id === showing)
+      ? trayRows
+      : [...trayRows, { id: showing }];
+    return rows.map((row) => {
+      const drawn = row.id === showing ? ask : (row.ask ?? null);
+      return {
+        id: row.id,
+        surfaces: drawn ? [askSurface(row.id, drawn, askFoldedOf(drawn))] : [],
+      };
+    });
+  });
+  /**
+   * What stands on the composer, grown out of its pill, each conversation's
+   * pile built. What the person opens over the pill (a `/` or `@` menu,
+   * find's places) takes the composer while it is open: the stack waits in
+   * the pill and comes back as it stood, so no second shape stands over a
+   * question.
+   */
+  const stack = new Stack({
+    conversations: () => stackConversations,
+    dock: () => dockEl,
+    field: () => field,
+    opened: () =>
+      menu.open ||
+      grownMenu.up ||
+      !!(findDock.finding && find?.listOpen) ||
+      !!recalling.recall ||
+      !!queued.edit ||
+      canvas.up,
+    over: () => recapStack.stack,
+    pill: () => pill,
+    reach: () => dockFoot.drawn,
+    shell: () => shell,
+    showing: () => showing,
+    still: () => askSize.dragging,
   });
   /** A question the reader minimized stands as the pill's first row. */
   const askedBar = $derived(
@@ -911,6 +990,68 @@
   const holdMenu = grownMenu.hold;
   const foldMenu = grownMenu.fold;
 </script>
+
+<!-- A card's mark on its small form, where it stands behind another. -->
+{#snippet stackMark(_surface: StackSurface)}
+  {#if fleet}
+    <fleet.CawFace size={16} status="needs-you" />
+  {/if}
+{/snippet}
+
+<!-- An ask's card on the stack: the conversation's question, permission or
+     pick. Its width is the container an ask lays its columns out by
+     (theme.css `ask-columns`), its room the stack's over the pill
+     (`--ask-max`, `--ask-column`). Only the conversation written to takes
+     the finger's pull, from the card's build, and only the ask grown into
+     says its place in the run. -->
+{#snippet stackBody(surface: StackSurface, shown: boolean, room: number)}
+  {#if fleet}
+    {@const drawn = surface.ask}
+    {@const here = askIdOf(drawn) === grown.askId}
+    <div
+      data-slot="ask"
+      class="@container/ask"
+      style:--ask-column="{stack.column}px"
+      style:--ask-max="{room}px"
+      style:--pane-share={stack.whole ? 1 : undefined}
+    >
+      {#if drawn.kind === "parked"}
+        <fleet.ParkedPrompt
+          asker={drawn.asker}
+          choices={drawn.choices}
+          drawing={drawn.drawing}
+          elsewhere={drawn.elsewhere}
+          item={drawn.item}
+          onanswered={drawn.onanswered}
+          onchoose={drawn.onchoose}
+          onminimize={() => grown.minimizeAsk(drawn)}
+          onopen={drawn.onopen}
+          onpick={drawn.onpick}
+          onwords={drawn.onwords}
+          place={here ? grown.askPlace : null}
+          {shown}
+          swipe={surface.conversation === showing ? grown.swipe : undefined}
+        />
+      {:else}
+        <fleet.Prompt
+          asker={drawn.asker}
+          onanswer={drawn.onanswer}
+          onminimize={askParksOf(drawn)
+            ? () => grown.minimizeAsk(drawn)
+            : undefined}
+          ontaken={drawn.ontaken}
+          pane={surface.conversation}
+          place={here ? grown.askPlace : null}
+          request={drawn.request}
+          {shown}
+          swipe={surface.conversation === showing && askParksOf(drawn)
+            ? grown.swipe
+            : undefined}
+        />
+      {/if}
+    </div>
+  {/if}
+{/snippet}
 
 <!-- Each conversation's card of one stack (its offer, its away note), built,
      standing on the stack's foot; the one written to is seen, and the stack
@@ -1010,7 +1151,7 @@
 <div
   data-slot="dock"
   data-find-view={find?.viewId}
-  data-asking={grown.askRaised || undefined}
+  data-asking={stack.queued || undefined}
   data-drawing={canvas.up || undefined}
   data-minimized={grown.minimized || undefined}
   data-flush={flush || undefined}
@@ -1059,7 +1200,7 @@
     <div
       data-slot="prompts"
       class="col-start-1 row-start-1 not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none flex min-h-0 w-composer-w shrink grow basis-0 flex-col justify-end transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide max-desk:mb-items"
-      inert={grown.askRaised}
+      inert={stack.queued}
       bind:this={offerStack.offers}
       {@attach reflow({ on: ["data-open", "data-railed"] })}
     >
@@ -1068,10 +1209,10 @@
   {/if}
   {#if recapStack.offered.length > 0}
     <!-- The away note over the composer, over the offer where one stands.
-         It does not step aside for an ask: it rides up on the grown shape,
-         on its clock and curve, and back down as it folds, so the two stand
-         one over the other and the ask's room is what it leaves
-         (GrownAsk `over`). It is shown whole, up to the room over the
+         It does not step aside for an ask: it rides up on the composer's
+         stack, on its curve, and back down as it folds, so the two stand
+         one over the other and the stack's room is what it leaves
+         (ComposerStack `over`). It is shown whole, up to the room over the
          composer (`--recap-room`, the box's own height less what it stands
          on, never under half of it, less a step under it, a step clear of
          the top, and what the transcript stands over it), and past that
@@ -1099,7 +1240,7 @@
       "row-start-2 not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-composer-w flex-none transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide",
       trayRows.length > 0 && "min-h-tray-row",
     ]}
-    inert={grown.askRaised}
+    inert={stack.queued}
     {@attach dockFoot.measureLift}
   >
     {#if fleet && suggest && suggestions.enabled}
@@ -1342,65 +1483,13 @@
           </Button>
         </div>
       {/if}
-      {#if fleet && grown.drawnAsk && grown.askBox}
-        <!-- The ask the composer has grown into, standing on the pill: the
-             grown shape rises from the pill's top round it, cut to the
-             shape as it grows and folds, across the composer's width. The
-             pill under it stays the composer, its words and its Send in
-             reach while the ask waits (the owner, 2026-12-06: "the whole
-             composer disappears"). It stands at the pill's level, so what
-             is lifted in it (its buttons, its chips) stands a step above
-             the grown shape's ground. Its width is the container an ask
-             lays its columns out by (theme.css `ask-columns`). -->
-        <div
-          data-slot="ask"
-          class={stepVariants({
-            step: "up",
-            class: "@container/ask absolute inset-x-0 bottom-(--ask-base) z-3",
-          })}
-          inert={!grown.askShown}
-          bind:this={grown.askPanel}
-          style:--ask-base="{grown.askBox.base}px"
-          style:--ask-column="{grown.askBox.column}px"
-          style:--ask-max="{grown.askBox.max}px"
-          style:--pane-share={grown.askBox.whole ? 1 : undefined}
-        >
-          {#key askIdOf(grown.drawnAsk)}
-            {@const drawn = grown.drawnAsk}
-            {#if drawn.kind === "parked"}
-              <fleet.ParkedPrompt
-                asker={drawn.asker}
-                choices={drawn.choices}
-                drawing={drawn.drawing}
-                elsewhere={drawn.elsewhere}
-                item={drawn.item}
-                onanswered={drawn.onanswered}
-                onchoose={drawn.onchoose}
-                onopen={drawn.onopen}
-                onwords={drawn.onwords}
-                onminimize={() => grown.minimizeAsk()}
-                onpick={drawn.onpick}
-                place={grown.askPlace}
-                shown={grown.askShown}
-                swipe={grown.swipe}
-              />
-            {:else}
-              <fleet.Prompt
-                asker={drawn.asker}
-                pane={showing}
-                onanswer={drawn.onanswer}
-                onminimize={grown.askParks
-                  ? () => grown.minimizeAsk()
-                  : undefined}
-                ontaken={drawn.ontaken}
-                place={grown.askPlace}
-                request={drawn.request}
-                shown={grown.askShown}
-                swipe={grown.askParks ? grown.swipe : undefined}
-              />
-            {/if}
-          {/key}
-        </div>
+      {#if fleet}
+        <!-- What waits on the conversation, grown out of the pill's top as
+             one stack (composer-stack.svelte.ts): the ask, its words and its
+             answers. The pill under it stays the composer, its words and its
+             Send in reach while the ask waits (the owner, 2026-12-06: "the
+             whole composer disappears"). -->
+        <ComposerStack body={stackBody} {held} mark={stackMark} {stack} />
       {/if}
       <!-- With the keyboard down a touch screen's pill is a control to hold
          (the wheel comes up under it); the field being typed in keeps its
@@ -1426,9 +1515,8 @@
       <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: the press handlers read a touch held on the pill for the recall wheel; everything it leads to is also a key (↑, the field's aria-keyshortcuts) -->
       <form
         data-slot="cin"
-        data-asking={grown.askOpen || undefined}
         data-grown={!!queued.edit ||
-          grown.askOpen ||
+          stack.up ||
           canvas.up ||
           grownMenu.up ||
           undefined}
@@ -1449,7 +1537,7 @@
         aria-label={fieldHint.label}
         class={dockShellVariants({
           class:
-            "group/cin relative z-2 data-places:rounded-t-none p-inset data-asking:pt-0 flex items-end gap-items data-lead:flex-wrap data-recalling:bg-transparent data-recalling:border-transparent data-recalling:shadow-none data-recalling:backdrop-filter-none data-grown:bg-transparent data-grown:border-transparent data-grown:shadow-none data-grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
+            "group/cin relative z-2 data-places:rounded-t-none p-inset flex items-end gap-items data-lead:flex-wrap data-recalling:bg-transparent data-recalling:border-transparent data-recalling:shadow-none data-recalling:backdrop-filter-none data-grown:bg-transparent data-grown:border-transparent data-grown:shadow-none data-grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
         })}
         onclickcapture={press.onholdclick}
         oncontextmenu={press.onholdnative}
@@ -1464,7 +1552,7 @@
           <!-- Focus never leaves the field: the menu swallows the mousedown that
            would blur it, so a clicked row lands on the message being written. -->
           <!-- The `/` menu, the composer grown out of the pill to hold it
-               (grown-menu.svelte.ts, as an ask grows it): one shape with
+               (grown-menu.svelte.ts): one shape with
                the pill, standing on its top edge and cut to the shape, so
                it comes up out of the pill and folds back into it. The list
                inside carries its own inset. shadcn's

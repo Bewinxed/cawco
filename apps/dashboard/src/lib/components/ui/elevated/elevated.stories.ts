@@ -25,6 +25,9 @@ export const Pressed = { args: { look: "press" } };
 /** A reply's Preview frame round what it shows. */
 export const Preview = { args: { look: "preview" } };
 
+/** A card standing on a panel's top edge, one shape with it: the composer's pill under a card grown out of it. */
+export const Joined = { args: { look: "joined" } };
+
 /** A float over the page: a menu's card. */
 export const Float = { args: { look: "float" } };
 
