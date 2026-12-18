@@ -9,7 +9,7 @@ import { MINUTE_MS } from "@cawco/core/time";
 import { usageMeterWords } from "@cawco/core/words/usage-meter";
 import { usageStripWords } from "@cawco/core/words/usage-strip";
 import { HARNESS_INK } from "../mark";
-import { fmt, HORIZON_MS, type RingAccount } from "./rings";
+import { fmt, HORIZON_MS, type RingAccount, type StopFigure } from "./rings";
 
 /**
  * How the meter's row draws what is left: a bar an account, or one tank
@@ -124,12 +124,16 @@ interface ChargeLimit {
 export interface Charge {
   /** Why no new session starts on it, naming the limit; null while one can. */
   blocked: string | null;
+  /** New sessions go to it now. */
+  carrying: boolean;
   color: string;
   id: string;
   /** Percent left on whichever of its limits is nearer. */
   left: number;
   limits: ChargeLimit[];
   name: string;
+  /** Sessions run on it now, spending it. */
+  running: boolean;
 }
 
 /**
@@ -162,11 +166,14 @@ function blockedBy(
 export function chargeOf(
   one: RunwayAccount,
   from: number,
-  now: number
+  now: number,
+  carrier: string | null
 ): Charge {
   const { name, ring, signedIn } = one;
   return {
     blocked: blockedBy(one, from),
+    carrying: carrier === ring.id,
+    running: ring.sessions.length > 0,
     color: HARNESS_INK.claude,
     id: ring.id,
     left: !signedIn || ring.state === "limit" ? 0 : (ring.binds?.left ?? 100),
@@ -183,6 +190,8 @@ export function planCharge(
 ): Charge {
   const out = ring.state === "limit";
   return {
+    carrying: false,
+    running: ring.sessions.length > 0,
     blocked: out
       ? usageMeterWords.reached(
           ring.limitOn === "5h" ? "5-hour" : "week",
@@ -216,13 +225,14 @@ function limitsOf(ring: RingAccount, now: number): ChargeLimit[] {
   );
 }
 
-/** An account's tip: why it takes no new session, then its limits, a line each, then `more`. */
+/** An account's tip: why it takes no new session, whether it is in use now, then its limits, a line each, then `more`. */
 export const chargeSaid = (
-  { blocked, limits }: Charge,
+  { blocked, limits, running }: Charge,
   more: string | null = null
 ): string =>
   [
     ...(blocked ? [blocked] : []),
+    ...(running ? [usageMeterWords.runningNow] : []),
     ...limits.map(({ left, name, resets }) =>
       usageMeterWords.limit(name, `${Math.round(left)}%`, resets)
     ),
@@ -296,4 +306,60 @@ export function plansLeft(plans: RingAccount[]): number {
   );
   // Anything left is never said as nothing left.
   return sum > 0 ? Math.max(1, Math.round(sum / plans.length)) : 0;
+}
+
+/** Whole hours with no minutes over: "2h 00m" is "2h". */
+export const WHOLE_HOURS = / 00m$/u;
+
+/**
+ * What the meter's bars say on pointing, after each one's own limits: when
+ * new sessions stop (`stop`, `lastsMs`), or come back, or with one account
+ * what it has left.
+ */
+export function chargePhrase(
+  all: Charge[],
+  stop: StopFigure | null,
+  lastsMs: number | null
+): string {
+  const [only, second] = all;
+  const time = stop?.figure.replace(WHOLE_HOURS, "") ?? "";
+  if (stop?.back) {
+    return second
+      ? usageMeterWords.firstBack(time)
+      : usageMeterWords.back(time);
+  }
+  if (lastsMs !== null) {
+    return usageMeterWords.runsOut(time, all.length > 7);
+  }
+  if (!second) {
+    return usageMeterWords.left(`${Math.round(only?.left ?? 0)}%`);
+  }
+  return usageMeterWords.lasts5h;
+}
+
+/** A run of white space. */
+const SPACES = /\s+/gu;
+
+/**
+ * Each name's tag of one or two letters, none alike: a name of several
+ * words by their first letters ("opencode Go" OG), one word by its first
+ * letter and its next ("Personal" Pe); where that is another's, its first
+ * letter and the next of its own that tells them apart.
+ */
+export function shortNames(names: string[]): string[] {
+  const taken = new Set<string>();
+  return names.map((name) => {
+    const words = name.split(SPACES).filter(Boolean);
+    const first = (words[0] ?? "?").charAt(0).toUpperCase();
+    const tries =
+      words.length > 1
+        ? [first + (words[1]?.charAt(0).toUpperCase() ?? "")]
+        : [];
+    for (const letter of name.slice(1).replaceAll(SPACES, "")) {
+      tries.push(first + letter.toLowerCase());
+    }
+    const tag = tries.find((one) => !taken.has(one)) ?? first;
+    taken.add(tag);
+    return tag;
+  });
 }

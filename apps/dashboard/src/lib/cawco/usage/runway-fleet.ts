@@ -36,6 +36,8 @@ interface Fleet {
   claude: Seed[];
   /** opencode Go's 5-hour window, where the fleet has the plan. */
   go?: Limit;
+  /** The accounts sessions run on now, one live session each, the first two if the board has them. */
+  running?: string[];
   /** The account signed in on no machine. */
   signedOut?: string;
   /** Who carries new sessions, each until that many ms from now. */
@@ -115,6 +117,7 @@ const FLEETS: Record<FleetKind, Fleet> = {
       },
     ],
     go: [36, at(1, 25)],
+    running: ["Personal", "Research"],
     spans: [
       ["Personal", at(2, 6)],
       ["Work", at(4, 30)],
@@ -169,6 +172,7 @@ const FLEETS: Record<FleetKind, Fleet> = {
       },
     ],
     go: [82, at(1, 25)],
+    running: ["Research", "Work"],
     spans: [
       ["Personal", at(0, 53)],
       ["Research", at(1, 20)],
@@ -302,6 +306,7 @@ const FLEETS: Record<FleetKind, Fleet> = {
         week: [45, 4 * DAY_MS],
       },
     ],
+    running: ["Personal", "Client"],
     spans: [
       ["Personal", at(4, 8)],
       ["Work", at(4, 30)],
@@ -324,6 +329,7 @@ const FLEETS: Record<FleetKind, Fleet> = {
         week: [38, 3 * DAY_MS, 1],
       },
     ],
+    running: ["Personal"],
     spans: [["Personal", at(5)]],
     stops: [],
   },
@@ -682,6 +688,7 @@ export function runwayFleet(
 /** The stores the meter reads. */
 export interface FleetStores {
   accounts: typeof import("../stores/accounts.svelte");
+  board: typeof import("../stores/board.svelte");
   forecast: typeof import("./forecast.svelte");
   limits: typeof import("../stores/usage.svelte");
 }
@@ -689,11 +696,25 @@ export interface FleetStores {
 /** Stands the meter on a fleet, as the hub's reads would bring it. */
 export function standFleet(
   kind: FleetKind,
-  { accounts, forecast, limits }: FleetStores
+  { accounts, board, forecast, limits }: FleetStores
 ): void {
   const now = Date.now();
   const fleet = runwayFleet(kind, now);
   accounts.accountsState.accounts = fleet.view;
+  // The board's live sessions, each on one of the accounts sessions run on
+  // now, and on none past them.
+  const running = FLEETS[kind].running ?? [];
+  let next = 0;
+  board.adoptRows(
+    board.boardStore.instances.map((row) => {
+      if (row.status !== "running" && row.status !== "starting") {
+        return row;
+      }
+      const name = running[next];
+      next += 1;
+      return { ...row, accountId: name ? idOf(name) : null };
+    })
+  );
   limits.adoptUsageLimits(fleet.limits);
   forecast.holdForecast(fleet.forecast, now);
 }

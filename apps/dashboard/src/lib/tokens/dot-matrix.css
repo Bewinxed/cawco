@@ -2718,6 +2718,17 @@
     left: calc(var(--dm-column) * var(--dm-pitch));
     inline-size: calc(var(--dm-pitch) - var(--dm-gap));
   }
+  /* A stretch's last column while it is spent now: lit and dim on the
+   thinking sparks' steps, at its own phase (`dm-meter-use`). */
+  .dm-lane-use {
+    position: absolute;
+    inset-block: 0;
+    left: calc(var(--dm-end) + var(--dm-gap) - var(--dm-pitch));
+    inline-size: var(--dm-pitch);
+    background-color: var(--c);
+    animation: dm-meter-use 1490ms linear infinite both;
+    animation-delay: calc(var(--loop-at, 0s) - 1490ms * var(--dm-phase, 0));
+  }
   .dm-lane-column > .dm-lane-reach {
     position: absolute;
     inset-block: min(0px, calc(50% - var(--spacing-runway-row) / 2));
@@ -2735,7 +2746,9 @@
     --dm-gap: max(var(--dpx), round(1px, var(--dpx)));
   }
   .dm-meter-bar {
-    inline-size: calc(2 * var(--dm-pitch) - var(--dm-gap));
+    position: relative;
+    --dm-cols: 2;
+    inline-size: calc(var(--dm-cols) * var(--dm-pitch) - var(--dm-gap));
     block-size: calc(7 * var(--dm-pitch) - var(--dm-gap));
     background-color: color-mix(
       in oklab,
@@ -2758,6 +2771,104 @@
       );
     mask-composite: intersect;
   }
+  /* The one new sessions go to stands a column wider. */
+  .dm-meter-bar[data-carrying] {
+    --dm-cols: 3;
+  }
+  /* Its top lit row while sessions spend it: lit and dim on the thinking
+   sparks' steps, at its own phase. */
+  .dm-meter-use {
+    position: absolute;
+    inset-inline: 0;
+    top: calc((7 - var(--dm-top)) * var(--dm-pitch));
+    block-size: var(--dm-pitch);
+    background-color: var(--c);
+    animation: dm-meter-use 1490ms linear infinite both;
+    animation-delay: calc(var(--loop-at, 0s) - 1490ms * var(--dm-phase, 0));
+  }
+  @keyframes dm-meter-use {
+    0% {
+      opacity: 1;
+    }
+    8.7247% {
+      opacity: 1;
+    }
+    8.7248% {
+      opacity: 0.45;
+    }
+    15.1006% {
+      opacity: 0.45;
+    }
+    15.1007% {
+      opacity: 1;
+    }
+    25.8388% {
+      opacity: 1;
+    }
+    25.8389% {
+      opacity: 0.45;
+    }
+    32.8858% {
+      opacity: 0.45;
+    }
+    32.8859% {
+      opacity: 1;
+    }
+    38.5905% {
+      opacity: 1;
+    }
+    38.5906% {
+      opacity: 0.45;
+    }
+    50.671% {
+      opacity: 0.45;
+    }
+    50.6711% {
+      opacity: 1;
+    }
+    58.3892% {
+      opacity: 1;
+    }
+    58.3893% {
+      opacity: 0.45;
+    }
+    65.1006% {
+      opacity: 0.45;
+    }
+    65.1007% {
+      opacity: 1;
+    }
+    75.1677% {
+      opacity: 1;
+    }
+    75.1678% {
+      opacity: 0.45;
+    }
+    81.208% {
+      opacity: 0.45;
+    }
+    81.2081% {
+      opacity: 1;
+    }
+    92.6173% {
+      opacity: 1;
+    }
+    92.6174% {
+      opacity: 0.45;
+    }
+    99.9999% {
+      opacity: 0.45;
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dm-meter-use,
+    .dm-lane-use {
+      animation: none;
+    }
+  }
   .dm-meter-bar[data-held] {
     opacity: 0.45;
   }
@@ -2768,5 +2879,8 @@
   /* A bar's cell: its bar, and a column's room after it. */
   .dm-meter-cell {
     inline-size: calc(3 * var(--dm-pitch));
+  }
+  .dm-meter-cell:has([data-carrying]) {
+    inline-size: calc(4 * var(--dm-pitch));
   }
 }

@@ -6,6 +6,8 @@
     /** It stands at the language's dim level. */
     dim?: boolean;
     from: number;
+    /** It is being spent now: its last column flickers. */
+    live?: boolean;
     to: number;
   }
 
@@ -14,6 +16,8 @@
   const GAP = 1;
   /** What `edge` adds before it rounds down, in px and as a share of a step: a share a hair under a column's start is that column's. */
   const SLACK = 0.5;
+  /** How far apart two stretches' flickers start, as a share of its loop (the agent marks' idle phase step). */
+  const PHASE_STEP = 0.29;
   /** The column a share of the lane starts at, of `columns`. */
   const columnOf = (share: number, columns: number): number =>
     Math.floor(share * columns + SLACK / PITCH);
@@ -40,6 +44,7 @@
     keepDevicePixel,
     wholePixels,
   } from "#lib/platform/device-ratio.svelte.js";
+  import { inStep } from "#lib/platform/motion/in-step.svelte.js";
 
   let {
     runs,
@@ -63,10 +68,23 @@
   /** The gap's end a share's column starts at, as the lane's width has it. */
   const edge = (share: number) =>
     `calc(round(down, var(--dm-across) * ${share} + ${SLACK}px, var(--dm-pitch)) - var(--dm-gap))`;
+  /** Where a stretch's ink ends: its last column, where it is spent now, the flicker's (`dm-lane-use`). */
+  const inkEnd = (run: LaneRun) =>
+    run.live ? `calc(${edge(run.to)} - var(--dm-pitch))` : edge(run.to);
+  /** The spent stretches' last columns, each flickering at its own phase. */
+  const spent = $derived(
+    runs.flatMap((run, i) =>
+      run.live && run.color
+        ? [{ at: edge(run.to), color: run.color, phase: (i * PHASE_STEP) % 1 }]
+        : []
+    )
+  );
+  const step = inStep();
+
   /** Its stretches as hard stops, each `of` its own; past the last, `rest`: a gradient's last stop would run on to its end. */
   const stops = (of: (run: LaneRun) => string, rest: string) =>
     `linear-gradient(to right, ${[
-      ...runs.map((run) => `${of(run)} ${edge(run.from)} ${edge(run.to)}`),
+      ...runs.map((run) => `${of(run)} ${edge(run.from)} ${inkEnd(run)}`),
       `${rest} ${edge(runs.at(-1)?.to ?? 0)} 100%`,
     ].join(", ")})`;
   const ink = $derived(
@@ -120,7 +138,18 @@
     class="dm-lane-ink"
     style:--dm-ink={ink}
     style:--dm-levels={levels}
-  ></span>
+  >
+    {#each spent as one (one.at)}
+      <span
+        class="dm-lane-use loops"
+        style:--c={one.color}
+        style:--dm-end={one.at}
+        style:--dm-phase={one.phase}
+        style:--loop-at={step.delay}
+        {@attach step.keep}
+      ></span>
+    {/each}
+  </span>
   {#if say}
     <Tip
       disabled={quiet}

@@ -43,6 +43,7 @@ import {
   type Levels,
   quantise,
   sideOf,
+  TEMPO,
 } from "./lib/dot-matrix/language";
 import { N, PATTERNS, STATUSES } from "./lib/dot-matrix/statuses";
 import { writeOrCheck } from "./lib/generated";
@@ -670,6 +671,17 @@ const laneCss = [
   "}",
 ];
 
+/** A spent bar's flicker: the thinking sparks' steps, lit and at the language's dim level by turns. */
+const USE_MS = TEMPO.think.reduce((sum, d) => sum + d, 0);
+const useStops = heldStops(
+  "opacity",
+  TEMPO.think.map((_, i) => ({
+    at: TEMPO.think.slice(0, i).reduce((sum, d) => sum + d, 0) / USE_MS,
+    value: i % 2 === 0 ? "1" : "0.45",
+  })),
+  "1"
+);
+
 /**
  * One lane drawn whole in one element (ui/dot-chart `DotLane`),
  * `--dm-rows` squares tall: its ink is one gradient, given by the
@@ -707,6 +719,17 @@ const oneLaneCss = [
   `  left: calc(var(--dm-column) * ${PITCH});`,
   `  inline-size: calc(${PITCH} - ${GAP});`,
   "}",
+  "/* A stretch's last column while it is spent now: lit and dim on the",
+  "   thinking sparks' steps, at its own phase (`dm-meter-use`). */",
+  ".dm-lane-use {",
+  "  position: absolute;",
+  "  inset-block: 0;",
+  `  left: calc(var(--dm-end) + ${GAP} - ${PITCH});`,
+  `  inline-size: ${PITCH};`,
+  "  background-color: var(--c);",
+  `  animation: dm-meter-use ${USE_MS}ms linear infinite both;`,
+  `  animation-delay: calc(var(--loop-at, 0s) - ${USE_MS}ms * var(--dm-phase, 0));`,
+  "}",
   ".dm-lane-column > .dm-lane-reach {",
   "  position: absolute;",
   "  inset-block: min(0px, calc(50% - var(--spacing-runway-row) / 2));",
@@ -734,11 +757,37 @@ const meterBarCss = [
   ...deviceGrid(SMALL),
   "}",
   ".dm-meter-bar {",
-  `  inline-size: calc(${METER_BAR.cols} * ${PITCH} - ${GAP});`,
+  "  position: relative;",
+  `  --dm-cols: ${METER_BAR.cols};`,
+  `  inline-size: calc(var(--dm-cols) * ${PITCH} - ${GAP});`,
   `  block-size: calc(${METER_BAR.rows} * ${PITCH} - ${GAP});`,
   "  background-color: color-mix(in oklab, currentColor var(--dot-off), transparent);",
   `  background-image: linear-gradient(transparent calc((${METER_BAR.rows} - var(--dm-lit, 0)) * ${PITCH}), var(--c) 0);`,
   ...gridMask(),
+  "}",
+  "/* The one new sessions go to stands a column wider. */",
+  ".dm-meter-bar[data-carrying] {",
+  `  --dm-cols: ${METER_BAR.cols + 1};`,
+  "}",
+  "/* Its top lit row while sessions spend it: lit and dim on the thinking",
+  "   sparks' steps, at its own phase. */",
+  ".dm-meter-use {",
+  "  position: absolute;",
+  "  inset-inline: 0;",
+  `  top: calc((${METER_BAR.rows} - var(--dm-top)) * ${PITCH});`,
+  `  block-size: ${PITCH};`,
+  "  background-color: var(--c);",
+  `  animation: dm-meter-use ${USE_MS}ms linear infinite both;`,
+  `  animation-delay: calc(var(--loop-at, 0s) - ${USE_MS}ms * var(--dm-phase, 0));`,
+  "}",
+  "@keyframes dm-meter-use {",
+  ...useStops,
+  "}",
+  "@media (prefers-reduced-motion: reduce) {",
+  "  .dm-meter-use,",
+  "  .dm-lane-use {",
+  "    animation: none;",
+  "  }",
   "}",
   ".dm-meter-bar[data-held] {",
   "  opacity: 0.45;",
@@ -750,6 +799,9 @@ const meterBarCss = [
   "/* A bar's cell: its bar, and a column's room after it. */",
   ".dm-meter-cell {",
   `  inline-size: calc(${METER_BAR.cols + 1} * ${PITCH});`,
+  "}",
+  ".dm-meter-cell:has([data-carrying]) {",
+  `  inline-size: calc(${METER_BAR.cols + 2} * ${PITCH});`,
   "}",
 ];
 

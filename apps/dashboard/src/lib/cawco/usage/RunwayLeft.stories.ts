@@ -38,6 +38,7 @@ export const Plenty = {
   async beforeEach() {
     standFleet("plenty", {
       accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
@@ -50,6 +51,7 @@ export const Crunch = {
   async beforeEach() {
     standFleet("crunch", {
       accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
@@ -62,6 +64,7 @@ export const AccountPointed = {
   async beforeEach() {
     standFleet("crunch", {
       accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
@@ -76,6 +79,7 @@ export const CrunchOpened = {
   async beforeEach() {
     standFleet("crunch", {
       accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
@@ -88,6 +92,7 @@ export const NothingLeft = {
   async beforeEach() {
     standFleet("out", {
       accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
@@ -100,6 +105,7 @@ export const OneAccount = {
   async beforeEach() {
     standFleet("alone", {
       accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
@@ -112,6 +118,7 @@ export const TenAccounts = {
   async beforeEach() {
     standFleet("ten", {
       accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),
       limits: await import("../stores/usage.svelte"),
     });
