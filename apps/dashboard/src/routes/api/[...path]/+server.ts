@@ -9,6 +9,9 @@ import {
 } from "#lib/platform/hub-read.js";
 import type { RequestEvent, RequestHandler } from "./$types";
 
+/** Statuses whose response has no body (Fetch: null body status). */
+const NULL_BODY = new Set([101, 103, 204, 205, 304]);
+
 const WS_SCHEME = /^ws(s?):\/\//u;
 const TRAILING_WS_PATH = /\/ws\/?$/u;
 const TRAILING_SLASHES = /\/+$/u;
@@ -177,15 +180,20 @@ async function proxyToHub(
     // stream, and the read threw "Body is unusable: Body has already been
     // read" — a direct load of /project/<id> failing its SSR load with a 500.
     // The stream handed on holds the hub's Response until it is read through.
-    const body =
-      response.body?.pipeThrough(
-        new TransformStream({
-          flush() {
-            // biome-ignore lint/suspicious/noUnusedExpressions: the reference is the point — it keeps the hub's Response reachable from the stream until the stream is read through
-            response.bodyUsed;
-          },
-        })
-      ) ?? null;
+    // A null-body status (101, 103, 204, 205, 304) carries no body, and the
+    // Response constructor throws on one given a stream, while the hub's
+    // fetched 204 can still come with a non-null body: the stream is handed
+    // on only where a body may stand.
+    const body = NULL_BODY.has(response.status)
+      ? null
+      : (response.body?.pipeThrough(
+          new TransformStream({
+            flush() {
+              // biome-ignore lint/suspicious/noUnusedExpressions: the reference is the point — it keeps the hub's Response reachable from the stream until the stream is read through
+              response.bodyUsed;
+            },
+          })
+        ) ?? null);
     const cacheControl = response.headers.get("Cache-Control");
     const retryAfter = response.headers.get("Retry-After");
     const setCookie = response.headers.get("Set-Cookie");
