@@ -61,7 +61,6 @@
   } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import type { GrowTarget } from "#lib/platform/motion/grow-cut.js";
-  import { track } from "#lib/platform/track.js";
   import type { ConversationFind } from "../find/conversation-find.svelte";
   import FindLayer from "../find/FindLayer.svelte";
   import FindLine from "../find/FindLine.svelte";
@@ -794,6 +793,12 @@
     draft: () => draft,
     field: () => field,
     card: (key) => stack.showing?.cards.get(key),
+    handBack: (key, to) => {
+      const card = stack.showing?.cards.get(key);
+      if (card) {
+        stack.handBack(card, to);
+      }
+    },
     hold: (key) => stack.hold(showing, key),
     holds: () => stack.holdsAsk,
     shell: () => shell,
@@ -916,6 +921,7 @@
     keys: () => paneVisible,
     pill: () => pill,
     reach: () => dockFoot.drawn,
+    row: () => askedRow,
     shell: () => shell,
     shortcut: (event) => canvas.key(event),
     showing: () => showing,
@@ -1123,61 +1129,8 @@
   const askedBar = $derived(
     !!(fleet && ask && grown.askParks && (grown.minimized || ask.arriving))
   );
-  /**
-   * The bar comes into the pill at the press, and leaves it at once at the
-   * press that brings the card back (a bar fading out stood on the field's
-   * own line, the pill's rows given back under it): the pill grows or gives back a row in that
-   * frame, and the cards, which hang from its top, would move with it by
-   * the row (36px) in one frame. They are carried back to where they stood
-   * and glide off it over the card's own fold or rise (the stack's clock and
-   * curve), on the cards' window alone, by a translate.
-   */
-  let shellTopBefore: number | null = null;
-  /** The most frames the cards are held for their card's move to start. */
-  const MOVE_WAIT_FRAMES = 6;
-  $effect.pre(() => {
-    track(askedBar);
-    untrack(() => {
-      shellTopBefore = shell?.getBoundingClientRect().top ?? null;
-    });
-  });
-  $effect(() => {
-    track(askedBar);
-    untrack(() => {
-      const before = shellTopBefore;
-      shellTopBefore = null;
-      const cards = shell?.querySelector<HTMLElement>(
-        '[data-slot="stack-window"]'
-      );
-      if (before === null || !(shell && cards) || !motionOk.current) {
-        return;
-      }
-      const moved = shell.getBoundingClientRect().top - before;
-      if (Math.abs(moved) < 1) {
-        return;
-      }
-      const glide = cards.animate(
-        [{ translate: `0 ${-moved}px` }, { translate: "0 0" }],
-        { duration: dur("--duration-slow"), easing: ease("--ease-drawer") }
-      );
-      // Held where they stood until the card's own move starts, so the two
-      // run on one clock and the card never sinks before it rises.
-      glide.pause();
-      let frames = 0;
-      const awaitMove = () => {
-        const moving = [...(stack.showing?.cards.values() ?? [])].some(
-          (card) => card.moving
-        );
-        if (moving || frames >= MOVE_WAIT_FRAMES) {
-          glide.startTime = document.timeline.currentTime;
-          return;
-        }
-        frames += 1;
-        requestAnimationFrame(awaitMove);
-      };
-      requestAnimationFrame(awaitMove);
-    });
-  });
+  /** The minimized question's row on the pill, built with the parked question (design.css `asked-row`): the stack carries the cards over it as it comes or goes (ComposerStack `#carry`). */
+  let askedRow = $state<HTMLElement>();
   /**
    * A conversation's connection, the pill's own first row while it is lost
    * and for the beat it is back. A composer with no conversation's tray row
@@ -1868,6 +1821,7 @@
                at once with motion reduced or a fold a hand made. -->
           <div
             data-slot="asked"
+            bind:this={askedRow}
             data-shown={askedBar || undefined}
             data-under={stack.layer === "waiting" || undefined}
             data-arriving={ask.arriving || undefined}
