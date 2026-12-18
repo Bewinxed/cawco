@@ -234,10 +234,10 @@ const STAGE_GUTTER_VAR = "--stage-gutter";
 const STAGE_GROUND_VAR = "--stage-ground";
 /**
  * The room the stage's floating head takes over the page's top (page-style.ts), px as the panel said it, set on the page's
- * root. A drawing reads it, inherited, as its top inset, the way a page reads a safe area's: a whole screen at the page's
- * own window (Adapt, {@link SCREEN_CLASS}) stands from the window's top under the head, so its scrollers pad their top by
- * it and its bars stand below it, while its content scrolls beneath the head. Any other drawing stands clear of the head
- * under the column's padding, and reads 0px (page-style.ts sets it on the frame).
+ * root. A drawing reads it, inherited from its width's document's root ({@link roomInDrawing}), as its top inset, the way a
+ * page reads a safe area's: a whole screen at the page's own window (Adapt, {@link SCREEN_CLASS}) stands from the window's
+ * top under the head, so its scrollers pad their top by it and its bars stand below it, while its content scrolls beneath
+ * the head. Any other drawing stands clear of the head under the column's padding, and reads 0px.
  */
 const STAGE_ROOM_VAR = "--stage-room";
 /** The view transition name the drawing's frame takes while another states file cross-fades into it (page-style.ts). */
@@ -684,6 +684,7 @@ export function bootStage(
   page.ready.then(
     (opened) => {
       opened.holder.append(opened.doc.adoptNode(drawing));
+      roomInDrawing();
       // Watched from its own document's window now (core realm.ts `SizeWatch`).
       layoutSoon();
     },
@@ -1854,6 +1855,25 @@ export function bootStage(
     }
     screenKey = screen ? key : null;
     document.documentElement.classList.toggle(SCREEN_CLASS, screen);
+    roomInDrawing();
+  }
+
+  /**
+   * The head's room ({@link STAGE_ROOM_VAR}) on the root of the drawing's
+   * width's document, where the drawing reads it: the page's root is
+   * another document, whose custom properties the drawing never inherits.
+   * A whole screen reads the room; any other drawing, already clear of the
+   * head, reads 0px. Nothing before the drawing stands in that document.
+   */
+  function roomInDrawing(): void {
+    const doc = drawing.ownerDocument;
+    if (doc === document) {
+      return;
+    }
+    doc.documentElement.style.setProperty(
+      STAGE_ROOM_VAR,
+      `${screenKey === null ? 0 : headRoom}px`
+    );
   }
 
   /**
@@ -2248,6 +2268,7 @@ export function bootStage(
       );
       headRoom = said.px;
       relaidUnderHead();
+      roomInDrawing();
     }
   });
 
