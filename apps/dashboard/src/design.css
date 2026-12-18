@@ -1684,25 +1684,23 @@
 }
 @utility chip-lead {
   @apply chip-section grid place-items-center rounded-s-xs;
-  /* Its glyph (`data-lead-glyph`) a piece standing on the slot's step, in
-     the opposite scheme (the owner's pick of the raised lead, 2026-12-07):
-     the ground of the level it stands at (two steps up from the chip's
-     surface: the chip and the slot each lift) as the other scheme draws it, its own `color-scheme` flipped so the token's light-dark()
-     takes the other side (the kit's `dark` variant, which reads a frame's
-     `data-scheme` as well as the root's class), with the ladder's lift
-     under it as a filter on its shape (`--lift-drop`). The scheme flips on
-     the glyph's parts alone, so its shadow keeps the page's scheme: a
-     light-dark() ink resolves in the scheme of the element it is drawn on,
-     and on the svg itself it would cast the night's ink by day. */
+  /* Its glyph (`data-lead-glyph`) is the slot's ink in the opposite scheme
+     (the owner's pick of the raised lead, 2026-12-07): the ground of the
+     level it stands at (two steps up from the chip's surface: the chip and
+     the slot each lift) as the other scheme draws it, its own
+     `color-scheme` flipped so the token's light-dark() takes the other side
+     (the kit's `dark` variant, which reads a frame's `data-scheme` as well
+     as the root's class). The lift is the slot's (`chip-section`'s `lift`:
+     its ring and the ladder's shadow); the glyph casts none of its own: a
+     shape's shadow is a filter, and a filter here was painted again on
+     every frame a card of the composer's stack moved near it (Linux WebKit,
+     8 to 13 frames a second of the stack's move over the away note). */
   & > svg[data-lead-glyph] {
-    filter: var(--lift-drop);
-    & * {
-      color-scheme: dark;
-      @variant dark {
-        color-scheme: light;
-      }
-      color: var(--ground);
+    color-scheme: dark;
+    @variant dark {
+      color-scheme: light;
     }
+    color: var(--ground);
   }
 }
 @utility chip-trail {

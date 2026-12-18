@@ -15,7 +15,7 @@
   }: {
     glyph: RowGlyph;
     class?: string;
-    /** It is the glyph of a chip's raised lead (design.css `chip-lead`), which draws it a level up in the other scheme. */
+    /** It is the glyph of a chip's raised lead (design.css `chip-lead`), which draws it in the other scheme. */
     lead?: boolean;
   } = $props();
 </script>
