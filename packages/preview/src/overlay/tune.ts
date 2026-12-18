@@ -123,7 +123,11 @@ import {
   type Setter,
   stands,
 } from "./tune-cascade-read";
-import { ancestorClassesOf, selectorHasClass } from "./tune-cascade-selectors";
+import {
+  ancestorClassesOf,
+  safeMatch,
+  selectorHasClass,
+} from "./tune-cascade-selectors";
 import {
   callsOf,
   drawnByOf,
@@ -228,6 +232,10 @@ const KEPT_KEY = "cawco-tune-kept";
 const CODE_ELEMENTS: ReadonlySet<string> = new Set(["script", "style"]);
 /** A declared margin or padding the browser resolves from the layout: `auto`, or a percentage of its box. */
 const LAYOUT_RESOLVED = /\bauto\b|%/u;
+/** The fallbacks an anchored layer tries for its place, each a `@position-try` that may give it other margins ({@link Gate.around}). */
+const TRIES = "position-try-fallbacks";
+/** A layer with no fallbacks to try. */
+const NO_TRIES = /^\s*(?:none)?\s*$/u;
 /** A value that is its parent's. */
 const INHERITS = /^\s*inherit\b/u;
 /** How far a pointer may move between going down and up and still press, px. Ours: a finger's wobble on a tap, under a drag's start. */
@@ -1071,9 +1079,35 @@ interface KeptOn {
   /** For a step written in or beside a declaration: what the element computed before the keep for every longhand of that declaration the change wasn't offered for, none of which a keep moves. */
   besides?: [longhand: string, value: string][];
   key: string;
+  /**
+   * For a write in a rule's own declaration: that rule's selector, and how
+   * far up from the element the one matching it stood when the check was
+   * made (0 the element itself, more an ancestor it takes the value from).
+   * One that matches it no more after the keep left the rule by a state of
+   * its own (a band's tone), so the element is none the write moves.
+   */
+  stands?: { rule: string; up: number };
   tag: string;
   values: [longhand: string, value: string][];
 }
+
+/** The element `up` steps out from `el`, across shadow roots; null past the document's root. */
+const outFrom = (el: Element, up: number): Element | null => {
+  let at: Element | null = el;
+  for (let step = 0; step < up && at; step += 1) {
+    at = at.parentElement ?? ((at.getRootNode() as ShadowRoot).host || null);
+  }
+  return at;
+};
+
+/** Whether the element a check was made on still stands where the write reaches it: in the rule it wrote, on itself or the ancestor it takes the value from ({@link KeptOn.stands}). */
+const standsStill = (el: Element, one: KeptOn): boolean => {
+  if (!one.stands) {
+    return true;
+  }
+  const holder = outFrom(el, one.stands.up);
+  return holder !== null && safeMatch(holder, one.stands.rule);
+};
 
 /** A keep's check, as it waits out the files' arrival (across a reload too). */
 interface KeptCheck {
@@ -1184,6 +1218,14 @@ const fieldsOf = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
+/** A saved check's {@link KeptOn.stands}, read back; null for none. */
+const standsOf = (value: unknown): { stands: KeptOn["stands"] } | null => {
+  const said = fieldsOf(value);
+  return typeof said.rule === "string" && typeof said.up === "number"
+    ? { stands: { rule: said.rule, up: said.up } }
+    : null;
+};
+
 /** An element's kept values, read back; null for any other shape. */
 const valuesOf = (value: unknown): KeptOn["values"] | null => {
   const pairs = Array.isArray(value) ? value : [];
@@ -1217,6 +1259,7 @@ const eachOf = (value: unknown): KeptOn[] =>
                 at: one.at,
                 values,
                 ...(besides ? { besides } : {}),
+                ...(standsOf(one.stands) ?? {}),
               },
             ]
           : [];
@@ -4592,6 +4635,9 @@ export function startTune(deps: TuneDeps) {
    * follows a box the change moves (an `ms-auto` sibling's margin); any
    * property but those that inherit by nature follows its parent's where
    * the page writes `inherit` (Tailwind's `table { border-color: inherit }`).
+   * A layer under anchor positioning takes the margins of the
+   * `@position-try` the browser picks for its size (the kit's popovers): a
+   * box the change grows may change which, so its margins follow too.
    */
   const aroundAtRest = (one: Chosen, part: ChosenPart, gate: Gate): void => {
     const doc = one.el.ownerDocument;
@@ -4605,9 +4651,12 @@ export function startTune(deps: TuneDeps) {
     const laidOut = part.property === "margin" || part.property === "padding";
     const resolved = (value: string) =>
       INHERITS.test(value) || (laidOut && LAYOUT_RESOLVED.test(value));
+    const tries = (value: string) =>
+      part.property === "margin" && !NO_TRIES.test(value);
     const selectors = new Set(
       (built?.declarations ?? []).flatMap(({ entry, name, value }) =>
-        ours.has(physicalOf(name, flow) ?? name) && resolved(value)
+        (ours.has(physicalOf(name, flow) ?? name) && resolved(value)) ||
+        (name === TRIES && tries(value))
           ? [entry.whole]
           : []
       )
@@ -4627,7 +4676,8 @@ export function startTune(deps: TuneDeps) {
       if (
         longhands.some((longhand) =>
           resolved(style?.getPropertyValue(longhand) ?? "")
-        )
+        ) ||
+        tries(style?.getPropertyValue(TRIES) ?? "")
       ) {
         found.add(el);
       }
@@ -5381,7 +5431,9 @@ export function startTune(deps: TuneDeps) {
       const reach = each.flatMap((one, at) => {
         const el =
           standing?.[at] ?? stamped(one.key, root, CSS.escape(one.tag))[one.at];
-        return el && reachedAt(el, covers, beaten) ? [{ el, one }] : [];
+        return el && reachedAt(el, covers, beaten) && standsStill(el, one)
+          ? [{ el, one }]
+          : [];
       });
       // With Tune's drawing off: a step pressed since the keep is not what the files gave.
       const { missed, moved } = asPage(
@@ -5572,6 +5624,47 @@ export function startTune(deps: TuneDeps) {
     );
   };
 
+  /** The page rule a change writes in its own declaration (an in-place step: a rule written in a file, a token's declaration); null for any other write, a Remove, and a rule under `@scope`, whose root `matches()` can't tell. */
+  const writtenRule = (
+    one: Chosen,
+    p: number,
+    change: TuneChange
+  ): Entry | null => {
+    const part = one.parts[p];
+    const source = changeOfferOf(one, p, change.scope)?.sources[change.source];
+    if (
+      !part ||
+      isRemoveStep(change.step) ||
+      source?.preview.kind !== "in-place"
+    ) {
+      return null;
+    }
+    const setter = part.answer.links[part.traced?.link ?? 0]?.setter;
+    return setter?.kind === "rule" &&
+      setter.declaration.entry.scopes.length === 0
+      ? setter.declaration.entry
+      : null;
+  };
+
+  /** Where `el` stands in rule `entry`: on itself, or, for a value that inherits (`inherits`), the nearest ancestor it takes it from ({@link KeptOn.stands}); none where neither matches it (a variable's rule on the root, read below). */
+  const holderIn = (
+    el: Element,
+    entry: Entry,
+    inherits: boolean
+  ): { stands: NonNullable<KeptOn["stands"]> } | null => {
+    let up = 0;
+    for (let at: Element | null = el; at; at = outFrom(at, 1)) {
+      if (stands(at, entry)) {
+        return { stands: { rule: entry.whole, up } };
+      }
+      if (!inherits) {
+        return null;
+      }
+      up += 1;
+    }
+    return null;
+  };
+
   /** A keep's check: each change with the elements it moves, and what each computes with every change of the keep on it as it will be written; the longhands beside each step as `rest` read them before its file could land, else read now. */
   const checkOf = (
     one: Chosen,
@@ -5615,6 +5708,8 @@ export function startTune(deps: TuneDeps) {
       changes: moved.map(({ change, els }, at) => {
         const p = partAtOf(one, change);
         const { beaten, covers, kind } = keptOffer(one, p, change);
+        const rule = writtenRule(one, p, change);
+        const inherits = setLonghands(change).every(inheritsLonghand);
         const write =
           kind === "agent"
             ? null
@@ -5640,6 +5735,7 @@ export function startTune(deps: TuneDeps) {
                 ...(besides[at]?.has(el)
                   ? { besides: besides[at]?.get(el) ?? [] }
                   : {}),
+                ...(rule ? holderIn(el, rule, inherits) : {}),
               };
             }),
             ...(write ? { write } : {}),
