@@ -65,12 +65,22 @@
  * FocusController `setFocusedElement`): a `preventScroll` said in the focus's
  * own event was undone by the press it came from, and Safari panned every
  * time. So it is said where nothing places a caret after it and the focus is
- * still to be sent: at the window, as the event that brought the focus ends
- * (WebKit sends it as the click ends, `completeSyntheticClick`), and, with a
- * keyboard up already (its ↑ ↓, a script's move to the next field), in the
- * delivery of the frame that sends it (`updateRendering`). With none up, it
- * is never said in a frame of its own: the focus would no longer count as
- * the person's, and no keyboard would come.
+ * still to be sent: at the window, in the event the press ends with (its
+ * click, pointerup or touchend: the caret was placed in its mousedown, and
+ * WebKit sends the focus in the next frame, WebPage `updateRendering`),
+ * and, with a keyboard up already (its ↑ ↓, a script's move to the next
+ * field), in the delivery of the frame that sends it. With none up, it is
+ * never said in a frame of its own: the focus would no longer count as the
+ * person's, and no keyboard would come.
+ *
+ * At the window's capture, the first to hear the event, so nothing on its
+ * way stops it short. Heard as it bubbled back, a click the page stopped
+ * on its way never came: on the preview's comment sheet the tap's click
+ * never reached the window, no `preventScroll` was said at it, and Safari
+ * panned the page 396px with the keyboard's rise, the pane's head and Close
+ * off the top, whenever the field already held the focus (27.2 Simulator,
+ * 2026-12-18: on that tap no focus event and no focus call, the pan in the
+ * same event as the visual viewport's resize).
  *
  * Elsewhere a field keeps the platform's scroll, which makes the keyboard's
  * room itself, and the figure is what that scroll leaves.
@@ -328,7 +338,7 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
   document.addEventListener("focusin", moved);
   document.addEventListener("focusout", moved);
   for (const type of ENDS) {
-    window.addEventListener(type, ended);
+    window.addEventListener(type, ended, { capture: true });
   }
   // Read and written outside the attachment's own run, which would run
   // again on what it writes.
@@ -345,7 +355,7 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     document.removeEventListener("focusin", moved);
     document.removeEventListener("focusout", moved);
     for (const type of ENDS) {
-      window.removeEventListener(type, ended);
+      window.removeEventListener(type, ended, { capture: true });
     }
     sending.disconnect();
     for (const box of holding) {
