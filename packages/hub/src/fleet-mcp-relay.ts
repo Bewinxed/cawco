@@ -6,6 +6,7 @@ import {
   type JsonRpcMessage,
   JsonRpcMessageSchema,
 } from "@cawco/core/json-rpc";
+import { nullBodyStatus } from "@cawco/core/null-body";
 import { HOP_BY_HOP_HEADERS } from "@cawco/core/preview/hop-headers";
 import { DAY_MS, HOUR_MS, secondsOf } from "@cawco/core/time";
 import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/sdk/types.js";
@@ -241,13 +242,10 @@ const forgetLists = (state: ServerState): void => {
 
 const encoder = new TextEncoder();
 
-/** Statuses whose Response carries no body (Fetch: "null body status"). */
-const NULL_BODY = new Set([101, 103, 204, 205, 304]);
-
 /** A response with its body read whole, so it can be read again later. */
 export const wholeResponse = async (response: Response): Promise<Response> =>
   new Response(
-    NULL_BODY.has(response.status) ? null : await response.arrayBuffer(),
+    nullBodyStatus(response.status) ? null : await response.arrayBuffer(),
     {
       status: response.status,
       statusText: response.statusText,

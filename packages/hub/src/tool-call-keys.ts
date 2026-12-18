@@ -30,6 +30,7 @@ import {
 } from "@cawco/core/binary-updates";
 import { joinedBytes } from "@cawco/core/bounded";
 import { isRecord } from "@cawco/core/is-record";
+import { nullBodyStatus } from "@cawco/core/null-body";
 import {
   type CallToolResult,
   CallToolResultSchema,
@@ -91,9 +92,6 @@ interface Running {
   moved: Deferred.Deferred<void>;
 }
 
-/** Statuses whose response carries no body (Fetch: "null body status"). */
-const NULL_BODY = new Set([101, 103, 204, 205, 304]);
-
 const moved = (running: Running): void => {
   const was = running.moved;
   running.moved = Deferred.makeUnsafe();
@@ -107,7 +105,7 @@ const follow = async (
 ): Promise<Response> => {
   // The promise edges of the waits for its head and each next chunk: a Response's stream pulls with promises.
   const { status, headers } = await lifetime.run(Deferred.await(running.head));
-  if (NULL_BODY.has(status)) {
+  if (nullBodyStatus(status)) {
     return new Response(null, { status, headers });
   }
   let next = 0;
@@ -204,7 +202,7 @@ const make = ({
       `[tool-call-keys] ${path} sent again once answered: its first answer, not run again`
     );
     return new Response(
-      NULL_BODY.has(row.status) || !row.body ? null : new Uint8Array(row.body),
+      nullBodyStatus(row.status) || !row.body ? null : new Uint8Array(row.body),
       { status: row.status, headers: row.headers ?? [] }
     );
   };
