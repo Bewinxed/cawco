@@ -569,6 +569,22 @@ function travel(
       ];
 }
 
+/** `run` started on `clock`'s start, so the two stand at one point of one curve: at once on a clock already running, else once it is ready. */
+function onClock(run: Animation, clock: Animation): void {
+  if (clock.playState === "running" && !clock.pending) {
+    run.startTime = clock.startTime;
+    return;
+  }
+  clock.ready.then(
+    () => {
+      if (run.playState !== "finished" && clock.startTime !== null) {
+        run.startTime = clock.startTime;
+      }
+    },
+    () => undefined
+  );
+}
+
 /** The clock of a move `ms` long on the drawer's curve. */
 function clockOf(ms: number): Animation {
   const clock = new Animation(
@@ -1448,6 +1464,8 @@ export interface ComposerStackParts {
   pill: () => HTMLElement | undefined;
   /** How high the highest thing the composer draws stands over the dock's foot, px (DockFoot `drawn`). */
   reach: () => number;
+  /** The pill's own first row a press puts in or takes out (a minimized question's bar); none with none. */
+  row: () => HTMLElement | undefined;
   shell: () => HTMLElement | undefined;
   /** The keys that open what stands on the composer from anywhere in its group (the canvas's ⌘⇧D): whether `event` was one. */
   shortcut: (event: KeyboardEvent) => boolean;
@@ -1496,6 +1514,8 @@ interface Room {
   base: number;
   column: number;
   falling: CSSTransition | null;
+  /** The pill's own first row's height (`row`), 0 while it stands out of the pill's rows. */
+  row: number;
   whole: boolean;
   width: number;
 }
@@ -1767,6 +1787,7 @@ export class ComposerStack {
         read: () => {
           measured = this.#measure();
         },
+        inside: () => this.#carry(measured),
       }
     );
     // A composer that raises nothing (a task's, a comment's) measures
@@ -2193,6 +2214,7 @@ export class ComposerStack {
     const falling = footFalling(dock) ?? null;
     const left = falling ? fallLeft(dock, falling) : 0;
     const base = pill.offsetHeight;
+    const row = this.#parts.row()?.offsetHeight ?? 0;
     const foot =
       shell.getBoundingClientRect().bottom -
       dock.getBoundingClientRect().top -
@@ -2201,14 +2223,60 @@ export class ComposerStack {
       base,
       column: Math.max(0, foot - base),
       falling,
+      row,
       whole: softKeyboard.up,
       width: pill.offsetWidth,
+    };
+  }
+
+  /** The cards' window (ComposerStack's `stack-window`): what a row of the pill coming or going carries back. */
+  cardsWindow: HTMLElement | null = null;
+
+  /** The pill's own first row's height as last taken (`#take`). */
+  #row = 0;
+
+  /**
+   * THE CARDS STAND AS A ROW OF THE PILL COMES OR GOES. A press puts a row
+   * in the pill or takes one out (a minimized question's bar, Composer `row`):
+   * the pill grows or gives back the row in the frame that draws the press,
+   * and the cards, which hang from its top, would move with it by the row in
+   * one frame. Read in that frame's delivery with the pill's own resize, the
+   * row's height against the one taken says so: the cards' window is carried
+   * back to where they stood and glides off over the pile's own move, on its
+   * clock, so the card's rise or fold and the window go as one. The pill
+   * growing as words wrap moves the row by nothing and carries nothing. Read
+   * in the press's flush instead, the shell laid the page out twice ahead of
+   * the frame, and the window waited for a card's move frame by frame (as
+   * many as six, the card standing still at the pill's top) before it set
+   * out.
+   */
+  #carry(room: Room | null): (() => void) | undefined {
+    if (!room || room.row === this.#row) {
+      return;
+    }
+    // Taken here: a later round of this frame's delivery carries it no more.
+    this.#row = room.row;
+    const moved = room.base - this.base;
+    const win = this.cardsWindow;
+    const move = this.showing?.move();
+    if (!(win && move && move.ms > 0 && Math.abs(moved) >= 1)) {
+      return;
+    }
+    return () => {
+      onClock(
+        win.animate([{ translate: `0 ${moved}px` }, { translate: "0 0" }], {
+          duration: move.ms,
+          easing: move.easing,
+        }),
+        move.clock
+      );
     };
   }
 
   #take(room: Room): void {
     this.laid = true;
     this.base = room.base;
+    this.#row = room.row;
     this.width = room.width;
     this.column = room.column;
     this.whole = room.whole;
@@ -2318,26 +2386,31 @@ export class ComposerStack {
   handBack(card: StackEntry, opener: HTMLElement | null): void {
     this.#handing = { card, to: opener };
     this.#hands ??= frameObserver(null, {
+      // In the delivery's own reading, on the layout the frame has just
+      // done, before any site's writes: found focusable there for nothing.
+      // Handed back among the writes, after the cards' window set out, each
+      // focus brought the page's style up to date first (5ms at 4x CPU).
       inside: () => {
         const handing = this.#handing;
         this.#handing = null;
         if (!handing) {
           return;
         }
-        return () => {
-          const { card: gone, to } = handing;
-          const now = document.activeElement;
-          if (!(now && gone.el?.contains(now))) {
-            return;
-          }
-          const keys = !!gone.el.querySelector(":focus-visible");
-          if (to?.isConnected && !gone.el.contains(to)) {
-            to.focus();
-          }
-          if (keys && document.activeElement === now) {
-            this.#parts.field()?.focus();
-          }
-        };
+        const { card: gone, to } = handing;
+        const now = document.activeElement;
+        if (!(now && gone.el?.contains(now))) {
+          return;
+        }
+        // Never scrolled to: the chip, the bar and the field stand on the
+        // composer, in view. Scrolled to, the focus laid the page out again
+        // under the `:focus-within` its own move had just changed.
+        const keys = !!gone.el.querySelector(":focus-visible");
+        if (to?.isConnected && !gone.el.contains(to)) {
+          to.focus({ preventScroll: true });
+        }
+        if (keys && document.activeElement === now) {
+          this.#parts.field()?.focus({ preventScroll: true });
+        }
       },
     });
     if (!this.#hands.readInFrame()) {

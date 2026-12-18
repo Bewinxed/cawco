@@ -145,6 +145,8 @@ export interface GrownAskParts {
   card: (key: string) => AskCard | undefined;
   draft: () => ComposerDraft;
   field: () => HTMLDivElement | null;
+  /** The keys that were in a card going down go to `to`, on the layout of the frame that draws it (ComposerStack `handBack`). */
+  handBack: (key: string, to: HTMLElement | null) => void;
   /** The card a hand pulls down, by its key: its ground goes with the hand (ComposerStack `hold`). */
   hold: (key: string) => Omit<Standing, "leaves"> | null;
   /** The composer's stack holds an ask in the conversation written to, from its arrival until its fold has landed. */
@@ -313,20 +315,22 @@ export class GrownAsk {
     draft.askTaken = up;
   }
 
-  /** Folds ask `ask` (by default the one grown into) to its bar; keys that were in its card follow it there. */
+  /**
+   * Folds ask `ask` (by default the one grown into) to its bar; keys that
+   * were in its card follow it there, on the layout of the frame that draws
+   * the fold (ComposerStack `handBack`): focused in the fold's own flush, the
+   * bar shown in it was styled ahead of the frame to be found focusable (8ms
+   * at 4x CPU, 390). Asked once the fold's flush has run, over what the card
+   * itself hands back. A finger's swipe leaves focus where it was, so no
+   * ring is drawn under a touch.
+   */
   async minimizeAsk(ask = this.#parts.ask()): Promise<void> {
     if (!ask) {
       return;
     }
-    const card = this.#parts.card(askKeyOf(ask))?.el;
-    // A finger's swipe leaves focus where it was, so no ring is drawn
-    // under a touch.
-    const keys = !!card?.contains(document.activeElement);
     minimizedAsks.set(askIdOf(ask), true);
     await tick();
-    if (keys) {
-      this.askedChip?.focus();
-    }
+    this.#parts.handBack(askKeyOf(ask), this.askedChip ?? null);
   }
 
   /** The card under the hand: its ground goes with it until its fold takes it on. */

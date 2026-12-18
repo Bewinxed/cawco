@@ -82,6 +82,14 @@
   class="pointer-events-none absolute -inset-x-6 bottom-full z-3 h-stack-column overflow-x-visible overflow-y-clip fold-flat"
   style:--stack-column="{stack.column}px"
   {@attach swipe}
+  {@attach (node: HTMLElement) => {
+    stack.cardsWindow = node;
+    return () => {
+      if (stack.cardsWindow === node) {
+        stack.cardsWindow = null;
+      }
+    };
+  }}
 >
   {#each [...stack.piles.values()] as pile (pile.id)}
     <!-- A conversation not written to: built and laid out where it would
