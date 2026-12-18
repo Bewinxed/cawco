@@ -258,8 +258,27 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
 
   /** The riding field the focus last came to, until the frame that sends it on. */
   let fresh: HTMLElement | null = null;
-  /** The field that has the focus takes it again with the scroll left out (see above). */
-  const hold = (field: HTMLElement) => field.focus({ preventScroll: true });
+  /** The field being focused again, while its own `focus()` runs. */
+  let refocusing: HTMLElement | null = null;
+  /**
+   * The field that has the focus takes it again with the scroll left out (see
+   * above), once: WebKit on iOS 27.3 sends a focused field's `focus()` its
+   * focus events again (WebPage `elementDidRefocus`), so the `focusin` the
+   * call raises lands back here, and saying it again from inside it ran until
+   * the stack overflowed and the page stopped (the owner's iPhone, 18 Dec:
+   * "Maximum call stack size exceeded" through `focus` and this handler).
+   */
+  const hold = (field: HTMLElement) => {
+    if (refocusing === field) {
+      return;
+    }
+    refocusing = field;
+    try {
+      field.focus({ preventScroll: true });
+    } finally {
+      refocusing = null;
+    }
+  };
   const sending = frameObserver(() => undefined, {
     read: () => {
       const field = fresh;
