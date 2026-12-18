@@ -50,21 +50,21 @@
 
   /** What is left on each account and plan, in the person's own order, which no hand-over shuffles; none where no `look` asks for it. */
   function chargesOf(
-    accounts: RunwayAccount[],
+    claudes: RunwayAccount[],
     from: number,
-    now: number
+    at: number
   ): Charge[] | null {
-    if (!(look && accounts.length + limits.plans.length > 0)) {
+    if (!(look && claudes.length + limits.plans.length > 0)) {
       return null;
     }
     const place = new Map(
       accountsStore.accounts?.accounts.map((one) => [one.id, one.order])
     );
-    return accounts
+    return claudes
       .toSorted(
         (a, b) => (place.get(a.ring.id) ?? 0) - (place.get(b.ring.id) ?? 0)
       )
-      .map((one) => chargeOf(one, from, now))
+      .map((one) => chargeOf(one, from, at))
       .concat(
         limits.plans.map((plan) =>
           planCharge(
@@ -72,7 +72,7 @@
             plan.ring.id === usage.openCode?.id
               ? HARNESS_INK.opencode
               : HARNESS_INK.antigravity,
-            now
+            at
           )
         )
       );
