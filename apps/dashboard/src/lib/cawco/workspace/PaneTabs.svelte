@@ -116,7 +116,7 @@
     swallowClick,
   } from "./tab-drag.svelte";
   import {
-    ARM_MS,
+    arming,
     hold,
     holdBar,
     keepTouch,
@@ -1148,7 +1148,7 @@
     }
   }}
   onValueChange={(id) => workspace.activate(id, leaf.id)}
-  style="--arm-ms: {ARM_MS}ms"
+  style="--arm-ms: {arming.ms}ms"
   {@attach keepTouch}
   {@attach (node) => {
     bar = node;
