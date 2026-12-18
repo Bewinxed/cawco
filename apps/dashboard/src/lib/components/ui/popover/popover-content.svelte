@@ -162,6 +162,7 @@
     stands = "float",
     glides = false,
     ownWidth = false,
+    unseen = false,
     width,
     height,
     overflow,
@@ -213,6 +214,18 @@
        * 24px").
        */
       ownWidth?: boolean;
+      /**
+       * Open and laid out, and not yet seen: a float its site builds ahead
+       * of the act that shows it (the phone tab switcher's list, built while
+       * the page is idle and shown at a slide), so the showing mounts,
+       * places and lays out nothing. `visibility: hidden`, as the phone's
+       * sidebar rests in its closed sheet: no press reaches it, no screen
+       * reader reads it, and what it holds counts as not rendered
+       * (platform/rendered.ts), so its rows' loops rest. Turned by an
+       * attribute of its own: a class turning on it is a change its morph
+       * measures the page for.
+       */
+      unseen?: boolean;
     } = $props();
 
   // Under the phone line it spans the room it stands in less its gutter
@@ -335,9 +348,11 @@
     /* Under the phone line its layer spans its room (`spans`), and it
          fills its layer, whatever width its site gives. */
     phoneWide && "max-phone:w-full max-phone:max-w-none",
+    "data-unseen:invisible",
     className
   )}
   data-slot="popover-content"
+  data-unseen={unseen || undefined}
   forceMount
   onCloseAutoFocus={away.onCloseAutoFocus}
   onInteractOutside={away.onInteractOutside}
