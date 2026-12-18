@@ -15,14 +15,17 @@ export const QUESTIONS_MAX = 4;
 /** A task's handle, as a project numbers its tasks. */
 const TASK_HANDLE = /^tsk-\d+$/u;
 
+/** An option's `recommended` as every tool that asks takes it, described for the agent. */
+export const QUESTION_OPTION_RECOMMENDED = z
+  .boolean()
+  .optional()
+  .describe(
+    "true on the one option you recommend, and its label and description never say so."
+  );
+
 /** One option as a tool takes it: its `recommended` described for the agent. */
 const OPTION = UserQuestionShape.shape.options.element.extend({
-  recommended: z
-    .boolean()
-    .optional()
-    .describe(
-      "true on the one option you recommend, and its label and description never say so."
-    ),
+  recommended: QUESTION_OPTION_RECOMMENDED,
 });
 
 /**

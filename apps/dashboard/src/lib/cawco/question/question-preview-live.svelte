@@ -90,7 +90,7 @@
     shape: "pictures",
     question: "Which colour should the Studio plan's badge be?",
     choices: [
-      { value: BADGE_LOOKS[0], name: "Coral" },
+      { value: BADGE_LOOKS[0], name: "Coral", recommended: true },
       { value: BADGE_LOOKS[1], name: "Green" },
       { value: BADGE_LOOKS[2], name: "Plain" },
     ],
@@ -116,7 +116,7 @@
     line: "Solo and Agency keep Start free trial.",
     choices: [
       { value: TODAY.studioCta, name: "Start free trial" },
-      { value: "Try Studio free", name: "Try Studio free" },
+      { value: "Try Studio free", name: "Try Studio free", recommended: true },
       { value: "Start 14 days free", name: "Start 14 days free" },
     ],
   };
@@ -129,6 +129,7 @@
       {
         value: "ask",
         name: "Ask why, then cancel",
+        recommended: true,
         line: "One question with five reasons. The plan ends with the period.",
       },
       {

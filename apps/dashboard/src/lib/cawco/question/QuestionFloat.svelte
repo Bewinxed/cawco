@@ -24,8 +24,10 @@
    * gone stands at the place it stood, or at the page's top, and says what
    * it was about.
    */
+  import { decisionsWords } from "@cawco/core/words/decisions";
   import { elementAskWords } from "@cawco/core/words/element-asks";
   import { untrack } from "svelte";
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
@@ -287,6 +289,10 @@
   </div>
 {/snippet}
 
+{#snippet recommendedBadge()}
+  <Badge variant="brand"><span>{decisionsWords.recommended}</span></Badge>
+{/snippet}
+
 {#snippet options(question: Question)}
   {#if layout === "pictures"}
     <OptionGroup
@@ -309,7 +315,8 @@
             </div>
           {/snippet}
           <span class="flex min-w-0 items-baseline gap-x-items type-label">
-            {@render keycap(at + 1)}<span class="min-w-0">{one.name}</span>
+            {@render keycap(at + 1)}<span class="min-w-0">{one.name}</span
+            >{#if one.recommended}{@render recommendedBadge()}{/if}
           </span>
         </OptionShown>
       {/each}
@@ -325,7 +332,8 @@
     >
       {#each question.choices as one, at (one.value)}
         <OptionGroupItem digit={at + 1} value={one.value}>
-          <span class="min-w-0">{one.name}</span><span
+          <span class="min-w-0">{one.name}</span
+          >{#if one.recommended}{@render recommendedBadge()}{/if}<span
             class="mark-icon coarse:hidden"
             data-box>{@render keycap(at + 1)}</span
           >
@@ -346,9 +354,13 @@
           digit={at + 1}
           value={one.value}
         >
-          <OptionWords id="{uid}-{at}" label={one.name} line={one.line} /><span
-            class="mark-cell coarse:hidden"
-            data-slot="option-end">{@render keycap(at + 1)}</span
+          <OptionWords
+            id="{uid}-{at}"
+            label={one.name}
+            line={one.line}
+            recommended={one.recommended}
+          /><span class="mark-cell coarse:hidden" data-slot="option-end"
+            >{@render keycap(at + 1)}</span
           >
         </OptionGroupItem>
       {/each}

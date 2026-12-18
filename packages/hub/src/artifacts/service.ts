@@ -7524,6 +7524,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           options: one.options.map((option) => ({
             label: option.label,
             description: option.description ?? "",
+            ...(option.recommended ? { recommended: true } : {}),
           })),
         })),
         blocks,
