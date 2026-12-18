@@ -703,15 +703,6 @@
   [data-keyboard-rise] {
     transition: none;
   }
-  /* An ask grown out of a pill that stands on a keyboard takes the whole
-     room over the pill (`--ask-max`): its share of the column keeps the
-     conversation in view, and with the keys up the person is answering.
-     At its share it stood about 200px tall over an iPhone's keyboard, its
-     question and options scrolled out under its head and its context
-     (27.2 Simulator, 2026-12-18). */
-  [data-on-keyboard] [data-slot="ask"] {
-    --pane-share: 1;
-  }
 
   /* A float mounted and not yet shown (ui/top-layer `data-to-show`), for
      the rest of the task that mounts it: no style of its subtree is worked
