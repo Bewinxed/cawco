@@ -17,6 +17,8 @@ import {
 import { builtFiles } from "../packages/core/src/file-viewer";
 import { OVERLAY_PATH } from "../packages/core/src/preview/routes";
 import { buildCanvasHost } from "../packages/hub/src/canvas-host";
+import { OWN_REM } from "../packages/preview/src/overlay/own-rem";
+import { hostTokens } from "../packages/preview/src/overlay/tokens";
 import { loadScript, PREVIEW_SCRIPTS } from "../packages/preview/src/proxy";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
@@ -40,10 +42,36 @@ async function overlayOwnRem(): Promise<void> {
   }
 }
 
+const DECLARED = /(--[\w-]+)\s*:/gu;
+const READ = /var\(\s*(--[\w-]+)/gu;
+/**
+ * The overlay's host tokens, refused where they read a custom property
+ * they don't declare: a custom property inherits through the box's
+ * `all: initial`, so the page's own value of it (`--body-size` on its
+ * root) would size or colour the overlay. Its own rem is the box's.
+ */
+function overlayTokensClosed(): Promise<void> {
+  const tokens = hostTokens();
+  const declared = new Set(
+    [...tokens.matchAll(DECLARED)].map((one) => one[1] as string)
+  );
+  declared.add(OWN_REM);
+  const open = [
+    ...new Set([...tokens.matchAll(READ)].map((one) => one[1] as string)),
+  ].filter((name) => !declared.has(name));
+  if (open.length > 0) {
+    throw new Error(
+      `The preview overlay's tokens read ${open.join(", ")}, which they don't declare, so a page's own value reaches the overlay. Declare each where the tokens are made (core theme-css.ts).`
+    );
+  }
+  return Promise.resolve();
+}
+
 const started = performance.now();
 const bundles = {
   "canvas host": buildCanvasHost,
   "file viewer": builtFiles,
+  "preview overlay tokens": overlayTokensClosed,
   "preview scripts": async () => {
     await Promise.all(PREVIEW_SCRIPTS.map(loadScript));
     await overlayOwnRem();

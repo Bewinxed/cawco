@@ -8,6 +8,7 @@
  * carries the tokens at a third of the file's size.
  */
 import { themeVariablesCss } from "@cawco/core/theme-css";
+import { OWN_REM } from "./own-rem";
 
 const COMMENTS = /\/\*[\s\S]*?\*\//gu;
 const SPACES = /\s+/gu;
@@ -26,6 +27,6 @@ export function hostTokens(): string {
     .replace(AROUND, "$1")
     .replace(ROOT_DARK, ":host(.dark)")
     .replace(ROOT, ":host")
-    .replace(REM, "calc(var(--cawco-rem)*$1)")
+    .replace(REM, `calc(var(${OWN_REM})*$1)`)
     .trim();
 }
