@@ -2415,12 +2415,6 @@
   mask-position: top, bottom;
   mask-repeat: no-repeat;
 }
-/* A drawn shape lifted a step (an svg pill's), its shadow cast from its
-   shape: the ladder's lift as a filter (tokens.css `--lift-drop`). */
-@utility drop-lift {
-  filter: var(--lift-drop);
-}
-
 /* Component transitions composed from the seven durations and four curves. */
 /* A part that comes up out of a blur (an ask card's parts, a fold's body):
    with less motion only its fade runs, and its blur and its slide turn at

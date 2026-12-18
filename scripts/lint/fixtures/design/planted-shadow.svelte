@@ -23,7 +23,7 @@
 <div style:--card-drop="drop-shadow(0 1px 1px var(--color-shadow-drop))"></div>
 <p>{look.boxShadow}{cast}{old}</p>
 
-<div class="edge-flow shadow-none drop-lift ring-1"></div>
+<div class="edge-flow shadow-none lift-layer ring-1"></div>
 <div style:--seam-line="-1px 0 0 var(--color-ui)"></div>
 <div
   style:--swatch-on="0 0 0 2px var(--ground), 0 0 0 var(--spacing-inside)

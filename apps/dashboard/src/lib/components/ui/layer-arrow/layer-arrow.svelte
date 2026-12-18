@@ -20,9 +20,9 @@
   /**
    * A float's arrow (theme.css `layer-arrow`): the float's ground and, on
    * its two outer edges only, the float's ring, its base a pixel over the
-   * float's edge, so float and arrow are one shape with one edge and, from
-   * the float's filter (`edge-float-arrowed`), one shadow (Floating UI's
-   * FloatingArrow). It stands on the side of the float its layer took
+   * float's edge, so float and arrow are one shape with one edge (Floating
+   * UI's FloatingArrow), and under it the float's shadow cast by a turned
+   * box of its own (`data-cast`). It stands on the side of the float its layer took
    * (`data-side`, anchored.svelte.ts), pointing at its anchor's centre
    * (`--kit-arrow-at`), so it is a direct child of the float's surface.
    * Drawn at its own size in px, so its ring is the float's ring's width.
@@ -41,21 +41,27 @@
   const { wide, deep } = $derived(ARROWS[size]);
 </script>
 
-<svg
+<span
   aria-hidden="true"
   class="layer-arrow"
   data-slot={slot}
-  height={deep + 1}
-  viewBox="0 0 {wide} {deep + 1}"
-  width={wide}
+  style:--arrow-reach="{deep - 1}px"
 >
-  <clipPath id="{uid}-cut">
-    <rect data-cut height={deep + 1} width={wide + 4} x="-2" y="2" />
-  </clipPath>
-  <path d="M0 0H{wide}L{wide / 2} {deep}Z" />
-  <path
-    clip-path="url(#{uid}-cut)"
-    d="M0 0L{wide / 2} {deep}L{wide} 0"
-    data-edge
-  />
-</svg>
+  <span data-cast><span></span></span>
+  <svg
+    aria-hidden="true"
+    height={deep + 1}
+    viewBox="0 0 {wide} {deep + 1}"
+    width={wide}
+  >
+    <clipPath id="{uid}-cut">
+      <rect data-cut height={deep + 1} width={wide + 4} x="-2" y="2" />
+    </clipPath>
+    <path d="M0 0H{wide}L{wide / 2} {deep}Z" />
+    <path
+      clip-path="url(#{uid}-cut)"
+      d="M0 0L{wide / 2} {deep}L{wide} 0"
+      data-edge
+    />
+  </svg>
+</span>
