@@ -670,6 +670,85 @@ const laneCss = [
   "}",
 ];
 
+/**
+ * One lane drawn whole in one element (ui/dot-chart `DotLane`),
+ * `--dm-rows` squares tall: its ink is one gradient, given by the
+ * component, under the grid's one mask, so it costs the same few
+ * elements whatever it shows and however wide it is. `--dm-across` is its
+ * columns and their gaps as a length, which a gradient's stops are worked
+ * from; `--dm-levels`, its stretches' levels, one more mask: whole, or the
+ * language's dim.
+ */
+const oneLaneCss = [
+  ".dm-lane {",
+  "  position: relative;",
+  "  display: block;",
+  "  container-type: inline-size;",
+  `  block-size: calc(var(--dm-rows) * ${PITCH} - ${GAP});`,
+  "}",
+  ".dm-lane-ink {",
+  "  position: absolute;",
+  "  inset-block: 0;",
+  "  left: 0;",
+  `  --dm-across: round(down, calc(100cqi + ${GAP}), ${PITCH});`,
+  `  inline-size: calc(var(--dm-across) - ${GAP});`,
+  "  background-color: color-mix(in oklab, currentColor var(--dot-off), transparent);",
+  "  background-image: var(--dm-ink);",
+  "  --dm-full: #000;",
+  "  --dm-dim: rgb(0 0 0 / 0.45);",
+  ...gridMask(", var(--dm-levels)"),
+  "}",
+  "/* The column pointed at (`--dm-column`), where the lane's tip stands, and",
+  "   the one area that answers a pointer: the whole lane, as tall as the row",
+  "   it is centred in (theme.css `--spacing-runway-row`). */",
+  ".dm-lane-column {",
+  "  position: absolute;",
+  "  inset-block: 0;",
+  `  left: calc(var(--dm-column) * ${PITCH});`,
+  `  inline-size: calc(${PITCH} - ${GAP});`,
+  "}",
+  ".dm-lane-column > .dm-lane-reach {",
+  "  position: absolute;",
+  "  inset-block: min(0px, calc(50% - var(--spacing-runway-row) / 2));",
+  `  left: calc(-1 * var(--dm-column) * ${PITCH});`,
+  "  inline-size: 100cqi;",
+  "}",
+];
+
+/** A meter bar's grid: its columns and rows. */
+const METER_BAR = { cols: 2, rows: 7 } as const;
+const SMALL = GEOMETRY.dot;
+/**
+ * A meter bar (cawco/usage RunwayBars): `METER_BAR` squares, lit from its
+ * foot in its ink (`--c`) as many rows as `--dm-lit` says, its unlit squares
+ * the ink's off share. Among many it stands on the smaller grid. It is faint
+ * while it takes no new sessions.
+ */
+const meterBarCss = [
+  ".dm-lane,",
+  ".dm-meter-bar,",
+  ".dm-meter-cell {",
+  ...deviceGrid(BAR),
+  "}",
+  "[data-many] :is(.dm-meter-bar, .dm-meter-cell) {",
+  ...deviceGrid(SMALL),
+  "}",
+  ".dm-meter-bar {",
+  `  inline-size: calc(${METER_BAR.cols} * ${PITCH} - ${GAP});`,
+  `  block-size: calc(${METER_BAR.rows} * ${PITCH} - ${GAP});`,
+  "  background-color: color-mix(in oklab, currentColor var(--dot-off), transparent);",
+  `  background-image: linear-gradient(transparent calc((${METER_BAR.rows} - var(--dm-lit, 0)) * ${PITCH}), var(--c) 0);`,
+  ...gridMask(),
+  "}",
+  ".dm-meter-bar[data-held] {",
+  "  opacity: 0.45;",
+  "}",
+  "/* A bar's cell: its bar, and a column's room after it. */",
+  ".dm-meter-cell {",
+  `  inline-size: calc(${METER_BAR.cols + 1} * ${PITCH});`,
+  "}",
+];
+
 // ───────────────────────────── shared rules
 
 const SHARED = [
@@ -819,6 +898,8 @@ const shared = await formatText(
     ...barCss,
     ...stretchCss,
     ...laneCss,
+    ...oneLaneCss,
+    ...meterBarCss,
     "}",
     "",
   ].join("\n")

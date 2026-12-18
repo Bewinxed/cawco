@@ -9,14 +9,11 @@
    */
   import type { CarrySpan } from "@cawco/core/accounts";
   import { usageMeterWords } from "@cawco/core/words/usage-meter";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { DotLanes } from "#lib/components/ui/dot-chart/index.js";
-  import { IconKey } from "#lib/icons.js";
-  import { limits } from "./limits.svelte";
+  import RunwayOthers from "./RunwayOthers.svelte";
   import {
     type AccountFact,
     laneOf,
-    leftFact,
     type RunwayAccount,
     turnFact,
   } from "./runway";
@@ -73,33 +70,5 @@
       </p>
     </section>
   {/if}
-  {#if limits.gap}
-    <div class="flex flex-col items-start gap-items">
-      <p class="type-body">{limits.gap.reason}</p>
-      {#if limits.gap.signIn}
-        <Button
-          href="/config/accounts"
-          icon={IconKey}
-          label={usageMeterWords.signIn}
-          size="sm"
-          variant="neutral"
-        />
-      {/if}
-    </div>
-  {/if}
-  {#if limits.plans.length > 0}
-    <ul
-      class="rows-grid gap-x-items gap-y-items"
-      style:--row-cols="minmax(0, 1fr) auto"
-    >
-      {#each limits.plans as plan (plan.ring.id)}
-        <li class="row-cells" data-account={plan.ring.id}>
-          {@render line(plan.name, leftFact(plan.ring, now))}
-        </li>
-      {/each}
-    </ul>
-  {/if}
-  {#each limits.notes.filter((note) => note.failed) as note (note.id)}
-    <p class="type-meta text-tx-2">{note.text}</p>
-  {/each}
+  <RunwayOthers {now} />
 </div>

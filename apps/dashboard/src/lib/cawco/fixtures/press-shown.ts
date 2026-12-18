@@ -10,13 +10,20 @@ import type { Attachment } from "svelte/attachments";
  * (`aria-expanded`), as a store the story's frames share leaves it, is
  * left as it stands: pressed again, a toggle would shut it. `pointer`:
  * the press begins as a mouse's does, so the part it opens takes no
- * keyboard focus.
+ * keyboard focus. `release`: what it pressed open is pressed shut again once
+ * the story no longer asks for it, as the person steps to the next.
  */
 export function pressShown(
   selector: string,
-  { pointer = false } = {}
+  { pointer = false, release = false } = {}
 ): Attachment<HTMLElement> {
   return (frame) => {
+    let pressed: HTMLElement | null = null;
+    const letGo = () => {
+      if (release && pressed?.getAttribute("aria-expanded") === "true") {
+        pressed.click();
+      }
+    };
     const press = () => {
       const shown = [...frame.querySelectorAll<HTMLElement>(selector)].find(
         (one) => one.checkVisibility()
@@ -28,6 +35,7 @@ export function pressShown(
           );
         }
         shown.click();
+        pressed = shown;
         if (pointer) {
           shown.blur();
         }
@@ -35,7 +43,7 @@ export function pressShown(
       return shown !== undefined;
     };
     if (press()) {
-      return;
+      return letGo;
     }
     // What it presses may mount after the frame does (the Shell draws its
     // phone glass once the first paint lets go).
@@ -45,6 +53,9 @@ export function pressShown(
       }
     });
     mounts.observe(frame, { childList: true, subtree: true });
-    return () => mounts.disconnect();
+    return () => {
+      mounts.disconnect();
+      letGo();
+    };
   };
 }

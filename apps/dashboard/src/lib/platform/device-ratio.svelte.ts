@@ -107,3 +107,7 @@ export function keepDevicePixel(): void {
     };
   });
 }
+
+/** A length as the screen draws it on whole device pixels, one at the least: CSS's `round(<px>, var(--dpx))`. */
+export const wholePixels = (px: number): number =>
+  Math.max(1, Math.round(px * deviceRatio.current)) / deviceRatio.current;

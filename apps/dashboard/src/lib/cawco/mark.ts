@@ -87,3 +87,14 @@ export function markHue(seed: string | null | undefined): MarkHue {
   }
   return markOfNumber((Math.abs(h) % 8) + 1);
 }
+
+/**
+ * The hue each harness is drawn in, as its live mark is (ui/agent-mark's
+ * `ink`: Claude orange, Codex cyan, pi purple, Gemini and Antigravity blue);
+ * OpenCode's is the text's own ink.
+ */
+export const HARNESS_INK = {
+  antigravity: markColour("blue"),
+  claude: markColour("orange"),
+  opencode: "var(--color-tx)",
+} as const;
