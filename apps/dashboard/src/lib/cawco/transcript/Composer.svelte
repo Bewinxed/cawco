@@ -1745,8 +1745,10 @@
           : undefined}
         aria-label={fieldHint.label}
         class={dockShellVariants({
+          // Its border goes clear by `border-color` alone (design.css
+          // `border-clear`), never by a `border-*` colour's corner variable.
           class:
-            "group/cin relative z-2 p-inset flex items-end gap-items data-lead:flex-wrap data-recalling:bg-transparent data-recalling:border-transparent data-recalling:shadow-none data-recalling:backdrop-filter-none data-grown:bg-transparent data-grown:border-transparent data-grown:shadow-none data-grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
+            "group/cin relative z-2 p-inset flex items-end gap-items data-lead:flex-wrap data-recalling:bg-transparent data-recalling:border-clear data-recalling:shadow-none data-recalling:backdrop-filter-none data-grown:bg-transparent data-grown:border-clear data-grown:shadow-none data-grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
         })}
         onclickcapture={press.onholdclick}
         oncontextmenu={press.onholdnative}

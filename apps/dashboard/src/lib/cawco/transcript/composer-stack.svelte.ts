@@ -120,6 +120,23 @@ export interface LayerSurface extends SurfaceCommon {
 export type StackSurface =
   AskSurface | LayerSurface | NoteSurface | OfferSurface;
 
+/**
+ * The same card's words and what it draws, field for field: handed one
+ * equal to the one it holds, a card keeps it, and what it draws from it
+ * stands. Each conversation's surfaces are made afresh on any change to any
+ * of them (Composer `stackConversations`); taken as new, a press on one
+ * card drew every card in every pile again.
+ */
+function sameSurface(held: StackSurface, next: StackSurface): boolean {
+  const a = Object.entries(held);
+  return (
+    a.length === Object.keys(next).length &&
+    a.every(([key, value]) =>
+      Object.is(value, (next as unknown as Record<string, unknown>)[key])
+    )
+  );
+}
+
 /** A kind the person opens from the tray row: it takes the pile's front, the rest waiting in the pill. */
 const opens = (kind: StackSurface["kind"]): kind is StackLayer["kind"] =>
   kind === "plan" || kind === "waiting";
@@ -596,6 +613,15 @@ export class StackEntry {
   shown = $state(false);
   /** A move of it is under way. */
   moving = $state(false);
+  /**
+   * Its last move landed it whole (a question grown out of the pill stands
+   * whole at no height over it): it stays so until a move out of whole
+   * lands (`moveTo`). While it goes down out of whole it is out
+   * of reach (StackCard's shield, `aria-hidden`), and inert only once it has
+   * landed: inert at the press, the card's whole subtree was styled again in
+   * the press's frame (88-103 elements at 390, 15-25ms at 4x CPU).
+   */
+  restsWhole = $state(false);
   /** The element that moves. */
   el: HTMLElement | null = null;
   /** Its body, as tall as it lays out. */
@@ -697,6 +723,7 @@ export class StackEntry {
       if (rises) {
         this.shown = true;
       }
+      this.#landWith(clock, ms, whole);
       return null;
     }
     const run = el.animate(...travel(from, to, ms, easing, dips));
@@ -707,6 +734,7 @@ export class StackEntry {
       this.#startOn(run, clock);
     }
     this.#run = run;
+    this.#landing += 1;
     this.moving = true;
     if (rises && !this.shown) {
       this.#cueParts(run, to, ms);
@@ -716,6 +744,7 @@ export class StackEntry {
         if (this.#run === run) {
           this.#run = null;
           this.moving = false;
+          this.restsWhole = whole;
           if (rises) {
             this.shown = true;
           }
@@ -724,6 +753,30 @@ export class StackEntry {
       () => undefined
     );
     return run;
+  }
+
+  /** Counts the moves asked of it: a landing of one asked over by another lands nothing. */
+  #landing = 0;
+
+  /**
+   * Put where it goes without a run of its own: it is there already, or
+   * goes at once (a key's action lands at once, motion/keyed). It has landed
+   * `whole` or not once its pile's move (`clock`, `ms` long) has, or at once
+   * with none.
+   */
+  #landWith(clock: Animation, ms: number, whole: boolean): void {
+    this.#landing += 1;
+    const landing = this.#landing;
+    const land = () => {
+      if (this.#landing === landing) {
+        this.restsWhole = whole;
+      }
+    };
+    if (ms > 0 && clock.playState !== "finished") {
+      clock.finished.then(land, land);
+      return;
+    }
+    land();
   }
 
   /** `run` starts when its pile's `clock` does, on the same frame's time, whatever task made each. */
@@ -1115,21 +1168,28 @@ export class StackPile {
     this.chosen = key;
   }
 
+  /** Each card queued is handed its surface (kept where it is the same), and one new is built. */
+  #hand(surfaces: readonly StackSurface[]): void {
+    for (const surface of surfaces) {
+      const card = this.cards.get(surface.id);
+      if (!card) {
+        this.cards.set(surface.id, new StackEntry(surface, !this.#built));
+        continue;
+      }
+      if (!sameSurface(card.surface, surface)) {
+        card.surface = surface;
+      }
+      card.leaving = false;
+    }
+  }
+
   /** Each card's surface as now queued: new ones built hidden, those gone leaving. */
   take(surfaces: readonly StackSurface[]): void {
     const keys = new Set(surfaces.map((surface) => surface.id));
     const arrives = surfaces.some(
       (surface) => surface.kind === "ask" && !this.cards.has(surface.id)
     );
-    for (const surface of surfaces) {
-      const card = this.cards.get(surface.id);
-      if (card) {
-        card.surface = surface;
-        card.leaving = false;
-      } else {
-        this.cards.set(surface.id, new StackEntry(surface, !this.#built));
-      }
-    }
+    this.#hand(surfaces);
     this.#holdStill(surfaces);
     for (const card of this.cards.values()) {
       if (keys.has(card.key) || card.leaving) {
@@ -1744,7 +1804,10 @@ export class ComposerStack {
       // in its frame still.
       queueMicrotask(() => this.#rise());
     });
-    $effect(() => () => sizes.disconnect());
+    $effect(() => () => {
+      sizes.disconnect();
+      this.#hands?.disconnect();
+    });
 
     // The keys the composer answers from anywhere in its group (the
     // field's own reach it through the field, `key`), held from its mount.
@@ -2235,6 +2298,51 @@ export class ComposerStack {
   /** The move of the pile shown now, its clock and where it goes; none with no pile. Asked in an effect: the first to ask for a change makes its clock. */
   get move(): StackMove | null {
     return this.showing?.move() ?? null;
+  }
+
+  /** A card going down out of whole, and what the keys go back to (`handBack`), until the frame's delivery does it. */
+  #handing: { card: StackEntry; to: HTMLElement | null } | null = null;
+
+  #hands: FrameObserver | null = null;
+
+  /**
+   * Card `card` goes down out of whole: where the focus was in it, it goes
+   * back at the press to what held it as the card came up (`opener`: its
+   * chip, the question's bar), as a dialog's goes back to what opened it;
+   * with none to take it, the field, where the keyboard had it
+   * (`:focus-visible`), so a finger's press brings up no phone's keyboard.
+   * Done on the layout of the frame that draws the press (`inside`), where
+   * finding the opener focusable costs nothing: asked in the press's flush,
+   * the focus laid out the whole change ahead of the frame.
+   */
+  handBack(card: StackEntry, opener: HTMLElement | null): void {
+    this.#handing = { card, to: opener };
+    this.#hands ??= frameObserver(null, {
+      inside: () => {
+        const handing = this.#handing;
+        this.#handing = null;
+        if (!handing) {
+          return;
+        }
+        return () => {
+          const { card: gone, to } = handing;
+          const now = document.activeElement;
+          if (!(now && gone.el?.contains(now))) {
+            return;
+          }
+          const keys = !!gone.el.querySelector(":focus-visible");
+          if (to?.isConnected && !gone.el.contains(to)) {
+            to.focus();
+          }
+          if (keys && document.activeElement === now) {
+            this.#parts.field()?.focus();
+          }
+        };
+      },
+    });
+    if (!this.#hands.readInFrame()) {
+      this.#hands.readNext();
+    }
   }
 
   /**

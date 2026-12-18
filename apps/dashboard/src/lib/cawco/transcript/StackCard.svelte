@@ -89,23 +89,6 @@
     }
     return laidIn;
   });
-  /**
-   * Out of reach: not whole with its parts up, or leaving. Its body's
-   * `inert` is written only when this changes: as an attribute of the
-   * template it was written again with every new place (each frame the room
-   * changed, find's line unfolding in the pill), and each write restyled
-   * the card's whole subtree, 282 elements of a question, 80-120 ms a frame
-   * at 4x (Chromium, 390).
-   */
-  const unreached = $derived(
-    !(at.form === "whole" && entry.shown) || entry.leaving
-  );
-  const reach = (node: HTMLElement) => {
-    const inert = unreached;
-    if (node.inert !== inert) {
-      node.inert = inert;
-    }
-  };
   /** Those with no form of their own, counted on the small form. */
   const more = $derived(
     at.form === "small"
@@ -154,6 +137,62 @@
 
   /** It stands whole and stays: its top edge sizes it. */
   const gripped = $derived(at.form === "whole" && !entry.leaving);
+  /** It stands whole with its parts up: its controls are the person's. */
+  const standing = $derived(gripped && entry.shown);
+  /**
+   * It goes down out of whole and has not landed (`restsWhole`): out of
+   * reach, by its shield and `aria-hidden`, which style nothing, and inert
+   * once it has landed.
+   */
+  const sinking = $derived(!standing && entry.restsWhole);
+  /**
+   * Out of reach: not whole with its parts up, and landed so (`restsWhole`);
+   * while it goes down it is out of reach by its shield and `aria-hidden`,
+   * which style nothing. Its body's `inert` is written only when this
+   * changes: as an attribute of the template it was written again with every
+   * new place (each frame the room changed, find's line unfolding in the
+   * pill), and each write restyled the card's whole subtree, 282 elements of
+   * a question, 80-120 ms a frame at 4x (Chromium, 390); written at the
+   * press, a closing card's whole subtree was styled again in the press's
+   * frame.
+   */
+  const unreached = $derived(!(standing || entry.restsWhole));
+  const reach = (node: HTMLElement) => {
+    const inert = unreached;
+    if (node.inert !== inert) {
+      node.inert = inert;
+    }
+  };
+
+  // What held the focus as it came up (its chip, the question's bar), which
+  // it goes back to as the card goes down (ComposerStack `handBack`). Read
+  // before the update that draws the change, where the press still has it.
+  let opener: HTMLElement | null = null;
+  /** What the focus went back to as it went down: a Tab into it while it sinks goes back there. */
+  let backTo: HTMLElement | null = null;
+  let wasWhole = untrack(() => gripped);
+  $effect.pre(() => {
+    const whole = gripped;
+    untrack(() => {
+      if (whole === wasWhole) {
+        return;
+      }
+      wasWhole = whole;
+      if (whole) {
+        const now = document.activeElement;
+        opener =
+          now instanceof HTMLElement &&
+          now !== document.body &&
+          !entry.el?.contains(now)
+            ? now
+            : null;
+        return;
+      }
+      backTo = opener;
+      opener = null;
+      stack.handBack(entry, backTo);
+    });
+  });
 
   /** A card behind stands a side step (`space-3`) in from the one in front, each side. */
   const STEP = 12;
@@ -262,6 +301,12 @@
       class: "absolute inset-x-0 top-0 isolate",
     })}
     {@attach reach}
+    aria-hidden={sinking || undefined}
+    onfocusin={() => {
+      if (sinking) {
+        stack.handBack(entry, backTo);
+      }
+    }}
     {@attach (node: HTMLElement) => {
       entry.body = node;
       return () => {
@@ -280,6 +325,10 @@
   >
     {@render children(up, kept.room, kept.column)}
   </div>
+  <!-- What takes the pointer while it goes down (`sinking`): one box over
+       it, so nothing in it is pressed on its way into the pill and nothing
+       in it is styled again for it. -->
+  <div class="absolute inset-0 z-2" hidden={!sinking}></div>
   <!-- Its top edge, which sizes it: a finger or a pointer that lands on it
        holds the edge, never the card's swipe nor the transcript's scroll
        (`touch-none`, `data-own-drag`). Built with the card and kept for its

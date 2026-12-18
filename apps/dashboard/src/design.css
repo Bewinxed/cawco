@@ -1150,6 +1150,15 @@
   border-radius: var(--radius-lg);
 }
 
+/* A border gone clear by `border-color` alone. The house `border-*`
+   colours also set tailwind-super-corners' inherited `--sc-out-border-color`
+   (read by no corner the app draws), and the composer's pill clearing its
+   border as a card rose out of it restyled every box the pill holds on the
+   press's frame (about 30 at 390 wide). */
+@utility border-clear {
+  border-color: transparent;
+}
+
 /* A page's pane goes by the name `--page` holds (Split `pageAnchor`), and a box
    outside it is as wide as that page is drawn (DockBox, side/page-anchor.ts):
    the size, never an edge, which a pane's glide in on a switch would move.

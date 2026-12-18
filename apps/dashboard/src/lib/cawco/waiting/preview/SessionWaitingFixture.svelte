@@ -216,32 +216,35 @@
   });
 
   /** The list and the plan as their cards on the composer's stack, as the pane hands them (SessionPane `stackLayers`). */
-  const layers = $derived.by((): StackLayer[] => [
-    ...(live.length > 0
-      ? [
-          {
-            body: waitingBody,
-            chip: "waiting-chip",
-            close: () => {
-              shown = false;
-            },
-            kind: "waiting" as const,
-            label: waitingWords.title,
-            open: shown,
-          },
-        ]
-      : []),
-    {
-      body: planBody,
-      chip: "plan-ring",
-      close: () => {
-        planShown = false;
-      },
-      kind: "plan" as const,
-      label: planWords.plan,
-      open: planShown,
-    },
-  ]);
+  const closeWaiting = () => {
+    shown = false;
+  };
+  const closePlan = () => {
+    planShown = false;
+  };
+  const waitingLayer = $derived<StackLayer | null>(
+    live.length > 0
+      ? {
+          body: waitingBody,
+          chip: "waiting-chip",
+          close: closeWaiting,
+          kind: "waiting",
+          label: waitingWords.title,
+          open: shown,
+        }
+      : null
+  );
+  const planLayer = $derived<StackLayer>({
+    body: planBody,
+    chip: "plan-ring",
+    close: closePlan,
+    kind: "plan",
+    label: planWords.plan,
+    open: planShown,
+  });
+  const layers = $derived(
+    [waitingLayer, planLayer].filter((layer) => layer !== null)
+  );
 
   const TURNS = $derived(
     caw
