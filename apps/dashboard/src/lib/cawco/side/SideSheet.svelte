@@ -388,6 +388,11 @@
       folded = false;
     }
   });
+  /** Whether the sheet has taken its open stop (set below, once measured).
+      Declared ahead of every effect that reads it: a sheet mounted inside a
+      flush runs its pre-effects as it is created, and a read of a `let`
+      declared further down would land before its declaration. */
+  let placed = false;
   /** Where the sheet stood as the ask came up. */
   let beforeAsk: Stop | null = null;
   // By its stop, not its pixels: the ask's card has already moved the
@@ -546,7 +551,6 @@
   // The sheet mounts at its open stop, which is known once the composer and
   // the screen's foot have been measured: over the composer on a phone, on
   // it in a desk's narrow pane.
-  let placed = false;
   $effect.pre(() => {
     if (!placed && hostHeight) {
       placed = true;
