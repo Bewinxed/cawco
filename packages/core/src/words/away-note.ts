@@ -8,6 +8,8 @@ import { AWAY_NOTE_TOOL } from "../away-note";
 export const awayNoteWords = {
   /** The card's title. */
   title: "While you were away",
+  /** Its small form's name, where it stands behind a question on the composer's stack. */
+  show: "Show the note from while you were away",
   /** A Close on a note the session no longer keeps. */
   gone: "This note is no longer kept.",
   /** The tool, what it is and when to use it (hub delegation-tools.ts). */

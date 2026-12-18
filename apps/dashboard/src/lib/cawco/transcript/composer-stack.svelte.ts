@@ -1,3 +1,4 @@
+import type { AwayNote } from "@cawco/core/away-note";
 import { flushSync, untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -7,11 +8,11 @@ import { track } from "#lib/platform/track.js";
 import type { ComposerAsk } from "./grown-ask.svelte";
 
 /** A surface's place in the order, front first. */
-export type SurfaceKind = "opened" | "ask" | "recap" | "offer";
+export type SurfaceKind = "opened" | "ask" | "note" | "offer";
 const ORDER: Record<SurfaceKind, number> = {
   opened: 0,
   ask: 1,
-  recap: 2,
+  note: 2,
   offer: 3,
 };
 
@@ -25,7 +26,7 @@ interface SurfaceCommon {
    * only starts its move and builds nothing.
    */
   folded?: boolean;
-  /** One per surface in its pile: `ask:<askIdOf>`, `recap`, `offer`. */
+  /** One per surface in its pile: `ask:<askIdOf>`, `note`, `offer`. */
   id: string;
   /** Its small form's accessible name. */
   label: string;
@@ -41,7 +42,15 @@ export interface AskSurface extends SurfaceCommon {
   kind: "ask";
 }
 
-export type StackSurface = AskSurface;
+/** The note the conversation's session left the person while they were away (AwayNoteCard). */
+export interface NoteSurface extends SurfaceCommon {
+  /** Put away: it stands, out of reach, until the transcript has drawn what it uncovers, and then goes. */
+  goes: boolean;
+  kind: "note";
+  note: AwayNote;
+}
+
+export type StackSurface = AskSurface | NoteSurface;
 
 export interface StackConversation {
   /** The conversation's id: what the composer's `showing` names. */
@@ -159,6 +168,33 @@ function alongFrom(now: number, to: number, clock: Animation): number {
   return k >= 0.99 ? to : (now - to * k) / (1 - k);
 }
 
+/**
+ * A card's run from `from` to `to` px over the pill's top, `ms` long on
+ * `easing`; with `dips`, down into the pill for the first half and up to
+ * `to` for the second, each half on the curve.
+ */
+function travel(
+  from: number,
+  to: number,
+  ms: number,
+  easing: string,
+  dips: boolean
+): [Keyframe[], KeyframeAnimationOptions] {
+  return dips
+    ? [
+        [
+          { translate: `0 ${-from}px`, easing },
+          { translate: "0 0", easing, offset: 0.5 },
+          { translate: `0 ${-to}px` },
+        ],
+        { duration: ms, easing: "linear" },
+      ]
+    : [
+        [{ translate: `0 ${-from}px` }, { translate: `0 ${-to}px` }],
+        { duration: ms, easing },
+      ];
+}
+
 /** The clock of a move `ms` long on the drawer's curve. */
 function clockOf(ms: number): Animation {
   const clock = new Animation(
@@ -203,6 +239,8 @@ export class StackEntry {
   /** The keys were in it, by the keyboard, as it began to leave. */
   keys: boolean;
   #run: Animation | null = null;
+  /** Its run that goes down into the pill and back up (`moveTo`'s `dip`): no straight line from `#from` to `#to`. */
+  #dip: Animation | null = null;
   #from = 0;
   #to = $state(0);
   #whole = false;
@@ -215,9 +253,18 @@ export class StackEntry {
     this.keys = false;
   }
 
-  /** How high its top is drawn now, px over the pill's top. */
+  /**
+   * How high its top is drawn now, px over the pill's top. A run that dips
+   * into the pill is no line to read it off, so it is read as drawn: only
+   * when that run is turned midway, at a press.
+   */
   at(): number {
-    return along(this.#from, this.#to, this.#run) - this.held;
+    const run = this.#run;
+    if (run && run === this.#dip && run.playState !== "finished" && this.el) {
+      const [, drawn = "0"] = getComputedStyle(this.el).translate.split(" ");
+      return -Number.parseFloat(drawn) - this.held || 0;
+    }
+    return along(this.#from, this.#to, run) - this.held;
   }
 
   /** Where it lands. */
@@ -228,17 +275,16 @@ export class StackEntry {
   /**
    * To `to` px over the pill's top on its pile's clock (`ms` long on
    * `easing`), from where it is drawn; with `whole`, its parts come up a
-   * `--duration-fast` into the move, as there is room for them.
+   * `--duration-fast` into the move, as there is room for them. With `dip`
+   * (the front card as the person brings another forward), down into the
+   * pill for the first half of the move and up behind for the second, each
+   * half on the move's curve.
    */
   moveTo(
     to: number,
-    {
-      clock,
-      easing,
-      ms,
-      own,
-    }: Pick<StackMove, "clock" | "easing" | "ms" | "own">,
-    whole: boolean
+    { clock, easing, ms }: Pick<StackMove, "clock" | "easing" | "ms">,
+    whole: boolean,
+    dip = false
   ): Animation | null {
     const { el } = this;
     if (!el) {
@@ -246,6 +292,7 @@ export class StackEntry {
     }
     // Asked again for where it already goes: it goes on as it is.
     if (
+      !dip &&
       this.placed &&
       this.held === 0 &&
       whole === this.#whole &&
@@ -255,22 +302,15 @@ export class StackEntry {
     }
     this.#whole = whole;
     const drawn = this.placed ? this.at() : this.start;
-    // On a clock already running (a keyboard's fall), from where it is
+    // On a clock already running (a keyboard's fall, or the pile's own move
+    // begun a frame or more before this card was asked), from where it is
     // drawn, in step with the clock: started on its start, from the place
-    // that stands it here now.
-    const riding = !own && clock.playState === "running";
+    // that stands it here now. On one starting this frame, on its start.
+    const riding = clock.playState === "running" && !clock.pending;
     const from = riding ? alongFrom(drawn, to, clock) : drawn;
     this.placed = true;
-    this.#run?.cancel();
-    this.#run = null;
-    this.moving = false;
-    clearTimeout(this.#cue);
-    if (this.held !== 0) {
-      this.held = 0;
-      if (this.ground) {
-        this.ground.style.translate = "";
-      }
-    }
+    this.stop();
+    this.#standUp();
     this.#from = from;
     this.#to = to;
     // Where it rests once the move is over: the style under the animation.
@@ -279,39 +319,24 @@ export class StackEntry {
     if (!rises) {
       this.shown = false;
     }
-    if (ms <= 0 || Math.abs(to - drawn) < 0.5) {
+    const dips = dip && !riding && from > 0.5;
+    if (ms <= 0 || (!dips && Math.abs(to - drawn) < 0.5)) {
       if (rises) {
         this.shown = true;
       }
       return null;
     }
-    const run = el.animate(
-      { translate: [`0 ${-from}px`, `0 ${-to}px`] },
-      { duration: ms, easing }
-    );
+    const run = el.animate(...travel(from, to, ms, easing, dips));
+    this.#dip = dips ? run : null;
     if (riding) {
       run.startTime = clock.startTime;
+    } else if (clock.pending) {
+      this.#startOn(run, clock);
     }
     this.#run = run;
     this.moving = true;
     if (rises && !this.shown) {
-      // From the frame the move starts on, its first: what comes up inside
-      // it comes up on frames a person sees.
-      run.ready.then(
-        () => {
-          if (this.#run === run) {
-            this.#cue = setTimeout(
-              () => {
-                if (this.#run === run || this.#to === to) {
-                  this.shown = true;
-                }
-              },
-              Math.min(dur("--duration-fast"), ms)
-            );
-          }
-        },
-        () => undefined
-      );
+      this.#cueParts(run, to, ms);
     }
     run.finished.then(
       () => {
@@ -328,10 +353,57 @@ export class StackEntry {
     return run;
   }
 
+  /** `run` starts when its pile's `clock` does, on the same frame's time, whatever task made each. */
+  #startOn(run: Animation, clock: Animation): void {
+    clock.ready.then(
+      () => {
+        if (this.#run === run && clock.startTime !== null) {
+          run.startTime = clock.startTime;
+        }
+      },
+      () => undefined
+    );
+  }
+
+  /** A hand held its ground down: it stands back up with the card. */
+  #standUp(): void {
+    if (this.held === 0) {
+      return;
+    }
+    this.held = 0;
+    if (this.ground) {
+      this.ground.style.translate = "";
+    }
+  }
+
+  /**
+   * Its parts come up a `--duration-fast` into `run`, from the frame it
+   * starts on, its first: what comes up inside it comes up on frames a
+   * person sees.
+   */
+  #cueParts(run: Animation, to: number, ms: number): void {
+    run.ready.then(
+      () => {
+        if (this.#run === run) {
+          this.#cue = setTimeout(
+            () => {
+              if (this.#run === run || this.#to === to) {
+                this.shown = true;
+              }
+            },
+            Math.min(dur("--duration-fast"), ms)
+          );
+        }
+      },
+      () => undefined
+    );
+  }
+
   /** It moves no more: let go as it is taken off the page. */
   stop(): void {
     this.#run?.cancel();
     this.#run = null;
+    this.#dip = null;
     this.moving = false;
     clearTimeout(this.#cue);
   }
@@ -353,8 +425,18 @@ export class StackPile {
   chosen = $state<string | null>(null);
   /** The pile stands over the pill, or is still folding into it. */
   up = $state(false);
+  /**
+   * The card that stood whole in front as the person brought another
+   * forward: its next move dips into the pill and comes up behind (the
+   * Deck), and takes this off once made (StackCard).
+   */
+  dips: string | null = null;
   readonly #stack: ComposerStack;
   #move: StackMove | null = null;
+  /** How many times the person has brought a card forward: each is a move of its own, its top changed or not. */
+  #turn = $state(0);
+  /** The turn the move now was made on. */
+  #movedOn = 0;
 
   constructor(id: string, stack: ComposerStack) {
     this.id = id;
@@ -478,17 +560,26 @@ export class StackPile {
    */
   move(): StackMove {
     const to = this.top;
+    const turn = this.#turn;
     const held = this.#move;
-    if (held && held.to === to) {
+    if (held && held.to === to && this.#movedOn === turn) {
       return held;
     }
+    // Brought forward: the front card goes down into the pill and up
+    // behind, a fold and a rise in one, so on a fold's length.
+    const turned = held !== null && this.#movedOn !== turn;
+    this.#movedOn = turn;
     const from = held ? along(held.from, held.to, held.clock) : 0;
     if (held?.own) {
       held.clock.cancel();
     }
     const { falling } = this.#stack;
     let move: StackMove;
-    if (!motionOk.current || this.#stack.still || Math.abs(to - from) < 0.5) {
+    if (
+      !motionOk.current ||
+      this.#stack.still ||
+      (!turned && Math.abs(to - from) < 0.5)
+    ) {
       move = {
         clock: clockOf(0),
         easing: "linear",
@@ -509,7 +600,7 @@ export class StackPile {
       };
     } else {
       const ms =
-        from < 0.5 || to < 0.5
+        turned || from < 0.5 || to < 0.5
           ? dur("--duration-slow")
           : dur("--duration-base");
       move = {
@@ -542,8 +633,14 @@ export class StackPile {
     );
   }
 
-  /** The person brings card `key` forward. */
+  /** The person brings card `key` forward: the one in front goes down into the pill and comes up behind it. */
   bring(key: string): void {
+    const [front] = this.order;
+    if (front === key) {
+      return;
+    }
+    this.dips = front ?? null;
+    this.#turn += 1;
     this.chosen = key;
   }
 
@@ -620,8 +717,6 @@ export interface ComposerStackParts {
   field: () => HTMLElement | null;
   /** Something the person opened has the composer (a `/` or `@` menu, find's places): every pile waits in the pill. */
   opened: () => boolean;
-  /** What floats over the stack until it is a surface of its own (the away note, tsk-723): room it leaves, half of it at most. */
-  over: () => number;
   pill: () => HTMLElement | undefined;
   /** How high the highest thing the composer draws stands over the dock's foot, px (DockFoot `drawn`). */
   reach: () => number;
@@ -672,6 +767,12 @@ interface Room {
   whole: boolean;
   width: number;
 }
+
+/** The first control in `node` the keys can go to; none with none. */
+export const firstControl = (node: HTMLElement): HTMLElement | null =>
+  node.querySelector<HTMLElement>(
+    "button:not([disabled]), [href], input, textarea, [tabindex]:not([tabindex='-1'])"
+  );
 
 /** Each composer's stack, by its dock: what stands on a composer from outside it reads it here. */
 const stacks = new SvelteMap<HTMLElement, ComposerStack>();
@@ -887,15 +988,8 @@ export class ComposerStack {
     }
   }
 
-  /**
-   * The room the stack has over the pill, px: the column less a step under
-   * its top, less what floats over it, which takes half of it at most
-   * (plan 4.6).
-   */
-  readonly room = $derived.by(() => {
-    const room = Math.max(0, this.column - this.#gap);
-    return Math.max(0, room - Math.min(this.#parts.over(), room / 2));
-  });
+  /** The room the stack has over the pill, px: the column less a step under its top (plan 4.6). */
+  readonly room = $derived(Math.max(0, this.column - this.#gap));
 
   /** The pile of the conversation written to. */
   readonly showing = $derived.by(() => this.piles.get(this.#parts.showing()));
@@ -930,7 +1024,8 @@ export class ComposerStack {
 
   /**
    * Card `gone` takes no more part: off the page, and, where the keys were in
-   * it, onto the card taking its place, or the field.
+   * it, onto the card taking its place (the next in front, as one leaves
+   * from there), or the field.
    */
   leave(pile: StackPile, gone: StackEntry, next?: StackEntry): void {
     const now = document.activeElement;
@@ -944,10 +1039,12 @@ export class ComposerStack {
     if (!keys) {
       return;
     }
-    const into = next?.el?.querySelector<HTMLElement>(
-      "button:not([disabled]), [href], input, textarea, [tabindex]:not([tabindex='-1'])"
-    );
-    (into ?? this.#parts.field())?.focus();
+    const into = next?.el ? firstControl(next.el) : null;
+    into?.focus();
+    // One still out of reach (its parts not up yet) takes no focus: the field does.
+    if (!into || document.activeElement !== into) {
+      this.#parts.field()?.focus();
+    }
   }
 
   /**

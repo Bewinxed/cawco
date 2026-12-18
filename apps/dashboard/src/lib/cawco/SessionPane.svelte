@@ -160,7 +160,6 @@
   } from "./tasks/beside.svelte";
   import { provideBeside } from "./tasks/beside-here";
   import TaskPane from "./tasks/TaskPane.svelte";
-  import AwayNoteCard from "./transcript/AwayNoteCard.svelte";
   import Composer from "./transcript/Composer.svelte";
   import ConnectCard from "./transcript/ConnectCard.svelte";
   import {
@@ -172,6 +171,7 @@
     connectReveal,
     connectSignIns,
   } from "./transcript/connect-sign-ins.svelte";
+  import type { ComposerFoot } from "./transcript/dock-foot.svelte";
   import FootFade from "./transcript/FootFade.svelte";
   import { followSends } from "./transcript/follow-sends.svelte";
   import {
@@ -180,9 +180,9 @@
     type ParkedAsk,
   } from "./transcript/grown-ask.svelte";
   import { keepDraft } from "./transcript/keep-draft.svelte";
+  import type { TrayNote } from "./transcript/offer-stack.svelte";
   import ProjectOffer from "./transcript/ProjectOffer.svelte";
   import { parkedAsks } from "./transcript/present";
-  import { recapIn, recapOut } from "./transcript/recap-motion";
   import { speakerName } from "./transcript/speaker";
   import Transcript from "./transcript/Transcript.svelte";
   import TranscriptWaiting from "./transcript/TranscriptWaiting.svelte";
@@ -333,8 +333,8 @@
   );
   /** How far what stands on the composer rises past its rows (the grown ask, find's places): the transcript keeps that much room past its end. */
   let parkedRoom = $state(0);
-  /** The height of what the transcript stands over the composer's cards (Transcript `onover`): the away note's card leaves it that room. */
-  let recapOver = $state<string | undefined>();
+  /** The composer's stack's move now, whose clock the rows ride coming down into the room a card leaves (Transcript `footMove`). */
+  let footMove = $state.raw<ComposerFoot["move"]>();
   /**
    * The composer's rows over this conversation's foot as last drawn while it
    * was in front (Composer's `rows`: its panel, a minimized question's bar
@@ -1842,8 +1842,10 @@
     return transcript && noteWas !== uncovered ? noteWas : undefined;
   });
 
-  /** Its card stands over the composer. */
-  const recapStands = $derived(!!standingNote);
+  /** Its card on the composer's stack: put away, out of reach until it goes. */
+  const trayNote = $derived<TrayNote | undefined>(
+    standingNote ? { goes: !noteNow, note: standingNote } : undefined
+  );
 
   /** What this conversation has half-written, whichever composer draws it; docked, the panel's. */
   const draft = untrack(() => docked?.draft) ?? new ComposerDraft();
@@ -2162,12 +2164,8 @@
     onmenu: refreshMenu,
     onstop,
     prompts: offer,
-    recap,
-    get recapStands() {
-      return recapStands;
-    },
-    get recapOver() {
-      return recapOver;
+    get awayNote() {
+      return trayNote;
     },
     get trayStands() {
       return trayStands;
@@ -2178,6 +2176,7 @@
     onfoot: (next) => {
       parkedRoom = next.rises;
       composerRows = next.rows;
+      footMove = next.move;
     },
     get planRing() {
       return planProgressNow || waitList.rows.length > 0 ? planRing : undefined;
@@ -2288,15 +2287,6 @@
         joined={projectJoin}
         offer={projectOffer}
       />
-    </div>
-  {/if}
-{/snippet}
-
-<!-- The note this session left the person while they were away, over the composer. -->
-{#snippet recap()}
-  {#if standingNote}
-    <div in:recapIn inert={!noteNow} out:recapOut>
-      <AwayNoteCard note={standingNote} />
     </div>
   {/if}
 {/snippet}
@@ -2421,6 +2411,7 @@
     onfoot={(foot) => {
       parkedRoom = foot.rises;
       composerRows = foot.rows;
+      footMove = foot.move;
     }}
     onmenu={refreshMenu}
     {onstop}
@@ -2436,9 +2427,7 @@
       {
         id: viewId,
         prompts: offer,
-        recap,
-        recapStands,
-        recapOver,
+        awayNote: trayNote,
         trayStands,
       },
     ]}
@@ -2531,9 +2520,7 @@
                   onshown={(drawn) => {
                     shown = drawn;
                   }}
-                  onover={(height) => {
-                    recapOver = height;
-                  }}
+                  {footMove}
                   parkedHeight={writable ? parkedRoom : 0}
                   session={held}
                   afterRows={afterRows || connectsUnder.length > 0

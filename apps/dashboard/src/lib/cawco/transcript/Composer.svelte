@@ -1,6 +1,7 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
   import type { AvailableCommand } from "@cawco/core/fleet";
+  import { awayNoteWords } from "@cawco/core/words/away-note";
   import { commonWords } from "@cawco/core/words/common";
   import { paneSaidWords } from "@cawco/core/words/pane-said";
   import { parkedWords } from "@cawco/core/words/parked";
@@ -83,6 +84,7 @@
   import { ComposerSend } from "./composer-send.svelte";
   import {
     type AskSurface,
+    type NoteSurface,
     ComposerStack as Stack,
     type StackConversation,
     type StackSurface,
@@ -104,7 +106,11 @@
   } from "./grown-ask.svelte";
   import { GrownMenu } from "./grown-menu.svelte";
   import { HarnessStart } from "./harness-start.svelte";
-  import { OfferStack, type TrayRow } from "./offer-stack.svelte";
+  import {
+    OfferStack,
+    type TrayNote,
+    type TrayRow,
+  } from "./offer-stack.svelte";
   import { PressHold } from "./press-hold.svelte";
   import { QueuedEdit } from "./queued-edit.svelte";
   import { SlashMenu } from "./slash-menu.svelte";
@@ -143,7 +149,7 @@
     onalso,
     action,
     flush = false,
-    recapSwipe,
+    stackSwipe,
     fleet,
     find,
     waits = false,
@@ -303,8 +309,8 @@
      * no dock foot under it, so its host is never sized from a measure.
      */
     flush?: boolean;
-    /** The swipe between conversations, on the away notes over the composer: a group that swipes its panes hands it (gesture.svelte.ts `cards`). */
-    recapSwipe?: Attachment<HTMLElement>;
+    /** The swipe between conversations, on the composer's stack, each pile travelling with its pane: a group that swipes its panes hands it (gesture.svelte.ts `stack`). */
+    stackSwipe?: Attachment<HTMLElement>;
     /**
      * What it reads of the fleet, and the parts a conversation's composer
      * shows (composer-fleet.ts): handed in by every composer in the app,
@@ -342,8 +348,8 @@
     finding: () => findDock.finding,
     findHeight: () => findDock.findLineH + findDock.findLayerH,
     onfoot: () => onfoot,
+    move: () => stack.move,
     paneVisible: () => paneVisible,
-    recap: () => recapStack.stack,
     stack: () => offerStack.stack,
     trayStands: () =>
       trayRows.find((row) => row.id === showing)?.trayStands ?? true,
@@ -835,6 +841,18 @@
     shell: () => shell,
   });
 
+  /** The away note as its card on the stack, behind the ask in the order: named by its title where it stands behind. */
+  function noteSurface(conversation: string, standing: TrayNote): NoteSurface {
+    return {
+      conversation,
+      goes: standing.goes,
+      id: "note",
+      kind: "note",
+      label: awayNoteWords.show,
+      note: standing.note,
+      says: awayNoteWords.title,
+    };
+  }
   /** An ask as its card on the stack: its words in one line where it stands behind; folded, kept built in the pill. */
   function askSurface(
     conversation: string,
@@ -862,20 +880,25 @@
    * folded it to its bar, when it is kept built in the pill; each other
    * conversation's ask is built hidden, so handing the composer that
    * conversation, or bringing a question back from its bar, builds nothing.
+   * The away note stands in the same pile, behind the ask.
    */
   const stackConversations = $derived.by((): StackConversation[] => {
     if (!fleet) {
       return [];
     }
-    const rows = trayRows.some((row) => row.id === showing)
+    const rows: TrayRow[] = trayRows.some((row) => row.id === showing)
       ? trayRows
       : [...trayRows, { id: showing }];
     return rows.map((row) => {
       const drawn = row.id === showing ? ask : (row.ask ?? null);
-      return {
-        id: row.id,
-        surfaces: drawn ? [askSurface(row.id, drawn, askFoldedOf(drawn))] : [],
-      };
+      const surfaces: StackSurface[] = [];
+      if (drawn) {
+        surfaces.push(askSurface(row.id, drawn, askFoldedOf(drawn)));
+      }
+      if (row.awayNote) {
+        surfaces.push(noteSurface(row.id, row.awayNote));
+      }
+      return { id: row.id, surfaces };
     });
   });
   /**
@@ -896,7 +919,6 @@
       !!recalling.recall ||
       !!queued.edit ||
       canvas.up,
-    over: () => recapStack.stack,
     pill: () => pill,
     reach: () => dockFoot.drawn,
     shell: () => shell,
@@ -964,23 +986,6 @@
     showing: () => showing,
     trayRows: () => trayRows,
   });
-  /** The away notes, standing over the offer or the grown ask, as the offers are kept. */
-  const recapStack = new OfferStack({
-    card: (row) => row.recap,
-    showing: () => showing,
-    stands: (row) => row.recapStands ?? true,
-    trayRows: () => trayRows,
-  });
-
-  /** How high conversation `id`'s away note stands over the tray row. */
-  const recapRise = (id: string): string =>
-    id === showing
-      ? dockFoot.recapRiseStyle
-      : dockFoot.restRise(
-          offerStack.offerHeights[id] ?? 0,
-          trayRows.find((row) => row.id === id)?.trayStands ?? true
-        );
-
   /** The `/` and @ menus, grown out of the pill as the composer. */
   const grownMenu = new GrownMenu({
     field: () => field,
@@ -991,10 +996,14 @@
   const foldMenu = grownMenu.fold;
 </script>
 
-<!-- A card's mark on its small form, where it stands behind another. -->
-{#snippet stackMark(_surface: StackSurface)}
+<!-- A card's mark on its small form, where it stands behind another: the
+     agent's face, asking where the card waits on the person. -->
+{#snippet stackMark(surface: StackSurface)}
   {#if fleet}
-    <fleet.CawFace size={16} status="needs-you" />
+    <fleet.CawFace
+      size={16}
+      status={surface.kind === "ask" ? "needs-you" : "ready"}
+    />
   {/if}
 {/snippet}
 
@@ -1005,7 +1014,15 @@
      the finger's pull, from the card's build, and only the ask grown into
      says its place in the run. -->
 {#snippet stackBody(surface: StackSurface, shown: boolean, room: number)}
-  {#if fleet}
+  {#if fleet && surface.kind === "note"}
+    <!-- The away note: at most its share of the column, its body scrolling
+         inside (theme.css `--spacing-recap-room`). Put away, it stands out
+         of reach until it goes, and goes down into the pill whole, its
+         words with it, the pill's edge taking them in. -->
+    <div inert={surface.goes} style:--stack-room="{room}px">
+      <fleet.AwayNoteCard note={surface.note} shown={shown || surface.goes} />
+    </div>
+  {:else if fleet && surface.kind === "ask"}
     {@const drawn = surface.ask}
     {@const here = askIdOf(drawn) === grown.askId}
     <div
@@ -1053,13 +1070,12 @@
   {/if}
 {/snippet}
 
-<!-- Each conversation's card of one stack (its offer, its away note), built,
-     standing on the stack's foot; the one written to is seen, and the stack
-     is as tall as it. What the column measures into the composer's height:
-     the card shown, and its step. Every card stands on its foot out of
-     flow, so a switch changes which is seen and the stack's height, never
-     what is laid out. -->
-{#snippet cards(stack: OfferStack, riseOf?: (id: string) => string)}
+<!-- Each conversation's offer, built, standing on the stack's foot; the one
+     written to is seen, and the stack is as tall as it. What the column
+     measures into the composer's height: the card shown, and its step.
+     Every card stands on its foot out of flow, so a switch changes which is
+     seen and the stack's height, never what is laid out. -->
+{#snippet cards(stack: OfferStack)}
   <div
     data-slot="stack"
     class="relative flex-none"
@@ -1080,15 +1096,7 @@
         data-card-of={row.id}
         data-composer-away={row.id !== showing || undefined}
         data-offscreen={row.id !== showing || undefined}
-        class={[
-          "pointer-events-auto absolute inset-x-0 bottom-0 has-[>*]:pb-items data-composer-away:invisible",
-          riseOf &&
-            "-translate-y-(--recap-rise) motion-safe:transition-[translate] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer",
-        ]}
-        style:--recap-rise={riseOf?.(row.id)}
-        style:--recap-over={riseOf
-          ? trayRows.find((one) => one.id === row.id)?.recapOver
-          : undefined}
+        class="pointer-events-auto absolute inset-x-0 bottom-0 has-[>*]:pb-items data-composer-away:invisible"
         {@attach stack.measureOffer(row.id)}
       >
         {@render row.card()}
@@ -1207,32 +1215,12 @@
       {@render cards(offerStack)}
     </div>
   {/if}
-  {#if recapStack.offered.length > 0}
-    <!-- The away note over the composer, over the offer where one stands.
-         It does not step aside for an ask: it rides up on the composer's
-         stack, on its curve, and back down as it folds, so the two stand
-         one over the other and the stack's room is what it leaves
-         (ComposerStack `over`). It is shown whole, up to the room over the
-         composer (`--recap-room`, the box's own height less what it stands
-         on, never under half of it, less a step under it, a step clear of
-         the top, and what the transcript stands over it), and past that
-         scrolls. A swipe
-         between conversations starts on it as on the pane under it, and
-         carries each card with its own pane (`recapSwipe`). -->
-    <div
-      data-slot="recaps"
-      class="col-start-1 row-start-1 not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none @container-size flex min-h-0 w-composer-w shrink grow basis-0 flex-col justify-end transition-fade-show group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide"
-      {@attach recapSwipe}
-    >
-      {@render cards(recapStack, recapRise)}
-    </div>
-  {/if}
   <!-- The row standing on a conversation's composer, outside its box, on the
        composer's width and leading edge: one fixed row (design.css
        `--tray-row`) from the first render, whatever stands in it, so a chip
        arriving late fills room already laid out. A transcript keeps it clear
        at its foot while something stands in it (SessionPane `trayStands`),
-       an offer and the away note stand on top of it, and it is the positioned
+       an offer stands on top of it, and it is the positioned
        box the suggestion chips stand on. -->
   <div
     data-slot="lift"
@@ -1486,10 +1474,19 @@
       {#if fleet}
         <!-- What waits on the conversation, grown out of the pill's top as
              one stack (composer-stack.svelte.ts): the ask, its words and its
-             answers. The pill under it stays the composer, its words and its
-             Send in reach while the ask waits (the owner, 2026-12-06: "the
-             whole composer disappears"). -->
-        <ComposerStack body={stackBody} {held} mark={stackMark} {stack} />
+             answers, and the away note behind it. The pill under it stays
+             the composer, its words and its Send in reach while the ask
+             waits (the owner, 2026-12-06: "the whole composer disappears").
+             A swipe between conversations starts on a card as on the pane
+             under it, and carries each pile with its own pane
+             (`stackSwipe`). -->
+        <ComposerStack
+          body={stackBody}
+          {held}
+          mark={stackMark}
+          {stack}
+          swipe={stackSwipe}
+        />
       {/if}
       <!-- With the keyboard down a touch screen's pill is a control to hold
          (the wheel comes up under it); the field being typed in keeps its

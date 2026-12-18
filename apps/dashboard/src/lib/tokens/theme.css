@@ -3287,13 +3287,10 @@
   --spacing-plan-room: var(--plan-room);
   /* cawco/waiting/WaitingCard.svelte */
   --spacing-waiting-room: var(--waiting-room);
-  /* cawco/transcript/AwayNoteCard.svelte: at most 40% of the composer's column, so the conversation stays in view over it and a longer note scrolls inside (the owner's pick, 2026-12-16: "About 40% of the pane"); and never more than the room over what it stands on (`--recap-rise`, Composer), less the step its row keeps under it (Composer `cards`) and the same step clear of the column's top, so its ring and shadow stand inside the pane, and less what the transcript stands over the card (`--recap-over`: the way back to the latest row, the lines over it) */
+  /* cawco/transcript/AwayNoteCard.svelte: at most 40% of the composer's column (`--stack-column`, ComposerStack, less the tray row, as an ask's share is taken), so the conversation stays in view over it and a longer note scrolls inside (the owner's pick, 2026-12-16: "About 40% of the pane"); and never more than the room its stack gives the card in front (`--stack-room`, Composer `stackBody`) */
   --spacing-recap-room: min(
-    calc(var(--pane-share) * 100cqh),
-    calc(
-      100cqh - var(--recap-rise) - 2 * var(--spacing-items) -
-        var(--recap-over, 0px)
-    )
+    calc(var(--pane-share) * (var(--stack-column) - var(--tray-row))),
+    var(--stack-room)
   );
   /* cawco/transcript/InlineTranscript.svelte */
   --spacing-well-start: var(--well-at, 0);

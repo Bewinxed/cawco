@@ -18,6 +18,7 @@ import type { SuggestCandidate } from "../suggest.svelte";
 import type { ComposerDraft } from "../transcript/composer-draft.svelte";
 import type { ComposerFoot } from "../transcript/dock-foot.svelte";
 import type { ComposerAsk } from "../transcript/grown-ask.svelte";
+import type { TrayNote } from "../transcript/offer-stack.svelte";
 
 /** Everything the composer takes from the conversation it is writing to. */
 export interface ComposerBinding {
@@ -25,6 +26,8 @@ export interface ComposerBinding {
   readonly agentName: string;
   /** The first ask parked here, which the composer grows into; null with none. */
   readonly ask: ComposerAsk | null;
+  /** The note its session left the person while they were away, a card on the composer's stack until they put it away (AwayNoteCard). */
+  readonly awayNote?: TrayNote;
   readonly busy: boolean;
   readonly commands: AvailableCommand[];
   readonly draft: ComposerDraft;
@@ -56,12 +59,6 @@ export interface ComposerBinding {
   prompts?: Snippet;
   /** The conversation whose sent messages the composer recalls. */
   readonly recallOf: string;
-  /** The note its session left the person while they were away, standing over the composer until they put it away (AwayNoteCard). */
-  recap?: Snippet;
-  /** The height of what the transcript stands over that card (the way back to the latest row, the lines over it), as CSS says it: room the card leaves. */
-  readonly recapOver?: string;
-  /** That card stands: its room over the transcript's foot is kept until this says it goes. */
-  readonly recapStands?: boolean;
   /** The failed send never reached the hub and its words are back in the field: Send again stands on its line. */
   readonly sendAgain?: boolean;
   /** Why the last send failed, or the last command; empty when nothing did. */
@@ -69,7 +66,7 @@ export interface ComposerBinding {
   readonly sending: boolean;
   /**
    * The conversation lending it, whose pane holds it: what stands in the
-   * composer (a question card grown out of it, the away note over it) stands in
+   * composer (a card grown out of it: a question, the away note) stands in
    * that conversation, as its transcript does (DockComposer).
    */
   readonly session: string;

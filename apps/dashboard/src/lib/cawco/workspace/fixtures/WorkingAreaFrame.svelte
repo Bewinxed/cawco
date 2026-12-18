@@ -317,7 +317,7 @@
               {
                 id: ID,
                 prompts: lent.prompts,
-                recap: lent.recap,
+                awayNote: lent.awayNote,
                 trayStands: lent.trayStands,
               },
             ]}

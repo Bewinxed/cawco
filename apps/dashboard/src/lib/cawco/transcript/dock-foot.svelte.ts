@@ -8,17 +8,20 @@
  */
 import { frameSize } from "#lib/platform/frame-observer.js";
 import { stand } from "./composer-presence.svelte";
+import type { StackMove } from "./composer-stack.svelte";
 
 /**
  * What a composer stands over the transcript's foot, in px: `stack`, the
- * panel with the tray row and what stands on it, or the grown ask when it
- * reaches higher, and the away note over either; `parked`,
+ * panel with the tray row and what stands on it, or the composer's stack
+ * (the ask, the away note) when it reaches higher; `parked`,
  * what stands higher than the panel and its tray row (0 with nothing);
  * `rows`, the panel as drawn (a minimized question's bar, a longer draft,
  * its attachments) with the offers standing over the tray row, the rows a
  * transcript's last line rests above; `rises`, what reaches past those rows
- * and the tray row (the grown ask, the away note, find's places), which stands
- * over the transcript's foot and moves no row. The transcript keeps the tray
+ * and the tray row (the composer's stack, find's places), which stands
+ * over the transcript's foot and moves no row; `move`, the stack's move
+ * now, whose clock the rows coming down into a card's room ride
+ * (SendSlides `slideFoot`). The transcript keeps the tray
  * row clear only while something stands in it (SessionPane `trayStands`), so
  * it is among those rows only then.
  * What floats out of the composer (the tray's shelf and panel, the `/`
@@ -27,6 +30,7 @@ import { stand } from "./composer-presence.svelte";
  * size the transcript is told.
  */
 export interface ComposerFoot {
+  move: () => StackMove | null;
   parked: number;
   rises: number;
   rows: number;
@@ -40,11 +44,11 @@ export interface DockFootParts {
   findHeight: () => number;
   /** Find stands open on the pill. */
   finding: () => boolean;
+  /** The composer's stack's move now (ComposerStack `move`). */
+  move: () => StackMove | null;
   /** What it stands over the transcript's foot, told to the pane it is lent to. */
   onfoot: () => ((foot: ComposerFoot) => void) | undefined;
   paneVisible: () => boolean;
-  /** The away note's height, standing over the prompt stack or the grown ask; 0 with none. */
-  recap: () => number;
   /** The prompt stack's height, standing on the tray row. */
   stack: () => number;
   /** Something stands in the tray row, so the transcript keeps it clear. */
@@ -84,47 +88,18 @@ export class DockFoot {
     }
   );
   readonly #parts: DockFootParts;
-  /**
-   * How far over the tray row the away note stands: on the offer, clear of the
-   * grown ask, which covers the row, or down on the panel while the row is
-   * empty (less than none).
-   */
-  readonly recapRise = $derived.by(() => {
-    const ask = this.#parts.askRise();
-    const stack = this.#parts.stack();
-    if (ask > 0) {
-      return Math.max(0, ask - this.track - this.lift);
-    }
-    return stack > 0 || this.#parts.trayStands() ? stack : -this.lift;
-  });
-  /**
-   * That rise as its style says it: before the row is measured (the server's
-   * paint), the row's own token, so the card stands in the first paint where
-   * it stands once the page is live.
-   */
-  readonly recapRiseStyle = $derived.by(() =>
-    this.lift === 0 && this.recapRise === 0 && !this.#parts.trayStands()
-      ? "calc(-1 * var(--tray-row))"
-      : `${this.recapRise}px`
-  );
-  /** {@link recapRiseStyle} for a conversation not written to now: on its own offer (`stack` tall), or down on the panel while nothing stands in its tray row. Where its card stands as a swipe brings it in. */
-  readonly restRise = (stack: number, trayStands: boolean): string =>
-    stack > 0 || trayStands ? `${stack}px` : `${-this.lift}px`;
-  /** How high each thing standing over the panel reaches: the offer, the grown ask, the away note; 0 with none. */
+  /** How high each thing standing over the panel reaches: the offer, the composer's stack; 0 with none. */
   readonly #top = $derived.by(() => {
-    const row = this.track + this.lift;
     const stack = this.#parts.stack();
-    const recap = this.#parts.recap();
     return Math.max(
-      stack > 0 ? row + stack : 0,
-      this.#parts.askRise(),
-      recap > 0 ? row + this.recapRise + recap : 0
+      stack > 0 ? this.track + this.lift + stack : 0,
+      this.#parts.askRise()
     );
   });
   /**
    * How high the highest thing the composer draws stands over its foot,
    * where it lands: the panel, the tray row while something stands in it,
-   * and what stands over them (the offer, the stack, the recap). What a
+   * and what stands over them (the offer, the stack). What a
    * preview sheet stands on (ComposerStack `reach`).
    */
   readonly drawn = $derived.by(() =>
@@ -155,6 +130,7 @@ export class DockFoot {
       const rows = this.panel + parts.stack();
       const kept = rows + (parts.trayStands() ? this.lift : 0);
       parts.onfoot()?.({
+        move: parts.move,
         stack: this.standing,
         parked: this.standing - this.panel - this.lift + find,
         rows,

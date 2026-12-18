@@ -1,23 +1,30 @@
 <script lang="ts">
   /**
    * The note this session left the person while they were away (core
-   * away-note.ts, hub away-notes.ts), standing over the composer from their
-   * return until they put it away or write to the session. The session's
-   * own words, whole: its `cawco:` links drawn as their chips. Its title,
-   * and its Close at the end.
+   * away-note.ts, hub away-notes.ts), a card grown out of the composer on
+   * its stack (composer-stack.svelte.ts) from their return until they put
+   * it away or write to the session. The session's own words, whole: its
+   * `cawco:` links drawn as their chips. Its title, and its Close at the
+   * end. The stack's card is its ground; it draws none of its own.
    */
   import type { AwayNote } from "@cawco/core/away-note";
   import { awayNoteWords } from "@cawco/core/words/away-note";
   import { commonWords } from "@cawco/core/words/common";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconClose } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { putAwayNoteAway } from "../away-note-api";
   import Markdown from "../Markdown.svelte";
   import RowFault from "../RowFault.svelte";
 
-  let { note }: { note: AwayNote } = $props();
+  let {
+    note,
+    shown = true,
+  }: {
+    note: AwayNote;
+    /** Its parts are up: the card stands whole in front. Behind, they fade under the small form that names it. */
+    shown?: boolean;
+  } = $props();
 
   const titleId = $props.id();
   let closing = $state(false);
@@ -37,10 +44,10 @@
 </script>
 
 <section
-  class={elevatedVariants({
-    look: "panel",
-    class: "flex max-h-recap-room flex-col p-0",
-  })}
+  class={[
+    "flex max-h-recap-room flex-col transition-fade-slide",
+    !shown && "opacity-0 motion-safe:translate-y-2",
+  ]}
   aria-labelledby={titleId}
   data-away-note={note.instanceId}
 >
