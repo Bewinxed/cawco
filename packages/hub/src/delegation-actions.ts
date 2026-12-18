@@ -715,6 +715,8 @@ const deliveryWords = (delivery: SendDelivery): string => {
 type Reads = Pick<HubLifetimeShape, "run">;
 
 export interface HandoffDeps {
+  /** `set_away_note`: writes the note the person reads over this session's composer on their return (away-notes.ts `write`), its result's words; throws while they are not away. */
+  readonly awayNote: (note: string) => string;
   /**
    * The harness's id for this call (Claude Code's tool_use id, pi's
    * toolCallId, OpenCode's call id), when it names one: a machine_pause of
@@ -1045,6 +1047,8 @@ export interface HandoffActions {
   ) => string;
   /** Shows the person a note in the transcript and pushes it to their devices — no peer, no ask. */
   sendToUser: (message: string, attachments?: string[]) => Promise<string>;
+  /** `set_away_note`: the note the person reads on their return, replaced whole. */
+  readonly setAwayNote: (note: string) => Promise<string>;
   /** Names this session; refused, in the hub's words, once the owner has named it. */
   readonly setTitle: (
     title: string
@@ -1516,6 +1520,7 @@ export const handoffActions = ({
   forkOrigins = () => [],
   delegateList,
   sendToUser,
+  awayNote,
   shownRefusal,
   fleet,
   instancesByShortId,
@@ -2160,5 +2165,10 @@ export const handoffActions = ({
     },
 
     setTitle: (title) => Promise.resolve(calls.setTitle(instanceId, title)),
+
+    // biome-ignore lint/suspicious/useAwait: the declared Promise return type is what the tool awaits; a refusal throws, which the async body turns into a rejection
+    async setAwayNote(note) {
+      return awayNote(note);
+    },
   };
 };

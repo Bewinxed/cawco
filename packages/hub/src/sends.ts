@@ -431,6 +431,7 @@ export type SendsContext = Pick<
   | "accountWords"
   | "advanceCompaction"
   | "atLimit"
+  | "awayNotes"
   | "board"
   | "credentialTurns"
   | "db"
@@ -458,7 +459,6 @@ export type SendsContext = Pick<
   | "planChanges"
   | "pulses"
   | "push"
-  | "recapWroteTo"
   | "reconnectingFor"
   | "registry"
   | "sayCompaction"
@@ -2663,12 +2663,12 @@ export const createSends = (ctx: SendsContext) => {
     if (accepted && byPerson(message.origin)) {
       ctx.db.noteWrote(instanceId, record.acceptedAt);
     }
-    // Their own words to it put its recap of their return away, refused ones
-    // too: the refusal is said on the message's row, at the end of the
-    // conversation, which the card stood over. Another act of theirs (a
-    // pick, an answer) leaves it standing.
+    // Their own words to it put its away note away, refused ones too: the
+    // refusal is said on the message's row, at the end of the conversation,
+    // which the card stood over. Another act of theirs (a pick, an answer)
+    // leaves it standing.
     if (message.origin.kind === "human") {
-      ctx.recapWroteTo(instanceId);
+      ctx.awayNotes.wrote(instanceId);
     }
     // The send it retries goes first, so a screen folds that row away as
     // this one arrives.

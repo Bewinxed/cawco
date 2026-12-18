@@ -95,7 +95,6 @@ export const frameStagesOf = (ctx: FrameStagesContext): FrameStage[] => {
     stages5.relaunchAsked,
     stages5.effortRead,
     stages5.spentRead,
-    stages5.commitsRead,
     stages6.accountRead,
     stages7.turnFrames,
     stages7.permissionAsked,

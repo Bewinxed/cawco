@@ -1,0 +1,80 @@
+<script lang="ts">
+  /**
+   * The note this session left the person while they were away (core
+   * away-note.ts, hub away-notes.ts), standing over the composer from their
+   * return until they put it away or write to the session. The session's
+   * own words, whole: its `cawco:` links drawn as their chips. Its title,
+   * and its Close at the end.
+   */
+  import type { AwayNote } from "@cawco/core/away-note";
+  import { awayNoteWords } from "@cawco/core/words/away-note";
+  import { commonWords } from "@cawco/core/words/common";
+  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
+  import { IconClose } from "#lib/icons.js";
+  import { failureWords } from "#lib/platform/hub-read.js";
+  import { putAwayNoteAway } from "../away-note-api";
+  import Markdown from "../Markdown.svelte";
+  import RowFault from "../RowFault.svelte";
+
+  let { note }: { note: AwayNote } = $props();
+
+  const titleId = $props.id();
+  let closing = $state(false);
+  let refused = $state("");
+
+  async function putAway(): Promise<void> {
+    closing = true;
+    refused = "";
+    try {
+      await putAwayNoteAway(note);
+    } catch (error) {
+      refused = failureWords(error);
+    } finally {
+      closing = false;
+    }
+  }
+</script>
+
+<section
+  class={elevatedVariants({
+    look: "panel",
+    class: "flex max-h-recap-room flex-col p-0",
+  })}
+  aria-labelledby={titleId}
+  data-away-note={note.instanceId}
+>
+  <!-- Close stands one step in from the card's top and trailing edges alike,
+       the title on its centre line, matching the other composer cards. -->
+  <header
+    class="flex flex-none items-center gap-items pt-items pb-inside ps-inset pe-items"
+  >
+    <h2 class="m-0 min-w-0 flex-auto truncate type-title text-tx" id={titleId}>
+      {awayNoteWords.title}
+    </h2>
+    <BarGlass form="group">
+      <BarItem
+        icon={IconClose}
+        label={commonWords.close}
+        onclick={putAway}
+        props={{ disabled: closing }}
+      />
+    </BarGlass>
+  </header>
+  {#if refused}
+    <div class="px-inset pb-items">
+      <RowFault reason={refused} />
+    </div>
+  {/if}
+  <!-- The scroller runs edge-to-edge inside the panel, padded on the card's
+       text edge, and a step under the header's, so chips and focus rings
+       stand inside it cleanly.
+       `no-scrollbar` keeps it from stacking an OS scrollbar inside the
+       transcript's own scroller; `kit-edge-fade-block` signals overflow, a
+       step long (`fade-len-2`). -->
+  <div
+    class="kit-edge-fade-block fade-len-2 no-scrollbar min-h-0 flex-auto overflow-y-auto overscroll-contain touch-pan-y px-inset pt-inside fold-room-inset"
+  >
+    <Markdown source={note.note} />
+  </div>
+</section>

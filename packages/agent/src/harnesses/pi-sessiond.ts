@@ -40,7 +40,6 @@ import {
 import { KeeperPool } from "../keepers";
 import { enterSpawn } from "../layer";
 import { procIdFor } from "../proc-id";
-import { sessionTraceEnv } from "../session-trace";
 import type { SessiondClient } from "../sessiond-client";
 import { hostSnapshot } from "./host-line";
 import { HostedSession } from "./hosted-session";
@@ -335,10 +334,8 @@ export async function spawnPi(
         [CAWCO_ENV.mcpPort]: String(mcpGatewayPort()),
         ...(hubUrl ? { [CAWCO_ENV.hubUrl]: hubUrl } : {}),
         // Its shells' git reaches the hub's remote as this session
-        // (git-credential.ts), and writes what it runs where the agent reads
-        // its commits (session-commits.ts).
+        // (git-credential.ts).
         ...sessionGitEnv(),
-        ...sessionTraceEnv(ctx),
         // Its container runtimes through its own doors (session-containers.ts).
         ...ctx.containerEnv,
         // In a workspace, the outputs its bash saves land in the session's own

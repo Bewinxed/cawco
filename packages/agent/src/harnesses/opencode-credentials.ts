@@ -30,12 +30,6 @@ export interface HeldCredential {
    */
   containerEnv: Readonly<Record<string, string>>;
   credential: string;
-  /**
-   * The trace2 environment the session's git runs with (agent
-   * session-trace.ts `sessionTraceEnv`), which the plugin sets in each of
-   * its shells, so the agent reads the commits they make.
-   */
-  gitTrace: Readonly<Record<string, string>>;
   instanceId: string;
   /**
    * A host-scope delegate's scratch dir (agent `HarnessContext.hostTmp`),

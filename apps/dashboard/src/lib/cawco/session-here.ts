@@ -1,7 +1,7 @@
 /**
  * The session whose conversation a component stands in: a session's pane
  * provides it (SessionPane.svelte) for all it holds, its transcript, its
- * panel, the recap over it; a group's composer, a root of its own, for the
+ * panel, the away note over it; a group's composer, a root of its own, for the
  * cards grown out of it (workspace/DockComposer.svelte); and a transcript
  * drawn anywhere else (Transcript.svelte).
  * A chip pressed there opens its artifact in that session's panel, the one

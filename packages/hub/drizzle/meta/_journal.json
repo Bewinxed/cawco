@@ -3683,6 +3683,13 @@
       "when": 1797540760300,
       "tag": "0533_session_viewed",
       "breakpoints": true
+    },
+    {
+      "idx": 534,
+      "version": "6",
+      "when": 1797607124645,
+      "tag": "0534_away_notes",
+      "breakpoints": true
     }
   ]
 }

@@ -1,34 +1,31 @@
 <script lang="ts" module>
   /** Each drawing's session is its own, so what one answers is never another's. */
   let drawn = 0;
-  const nextId = (asks: boolean) => {
+  const nextId = () => {
     drawn += 1;
-    // The story's hub answers a session's questions by its id (RecapCard.stories.ts).
-    return `0f1e2d3c-${asks ? ASKS : "0000"}-4000-9000-${String(drawn).padStart(12, "0")}`;
+    return `0f1e2d3c-0000-4000-9000-${String(drawn).padStart(12, "0")}`;
   };
-  /** The part of a session's id that says its tree put questions to the person. */
-  export const ASKS = "a5c5";
-  /** The page's word that the hub took an act of the card's: its route's last part, for session `id`. */
-  export const RECAP_ACT = "recap-fixture:act";
+  /** The page's word that the hub put a session's note away, for session `id`. */
+  export const NOTE_PUT_AWAY = "away-note-fixture:put-away";
 </script>
 
 <script lang="ts">
   /**
-   * A session as the person comes back to it, the recap of their return
-   * standing over its composer (RecapCard.stories.ts): the real pane (its
-   * transcript, whose foot keeps the card's room) and the real composer over
-   * it, as PaneLeaf docks them, under the real tab row, which a phone's bar
-   * floats over. The mock stands at the client's stores and
-   * the hub's routes: Close and a message put the recap away as the hub
-   * does. The recap's last reply is the night's own, as the hub keeps it.
+   * A session as the person comes back to it, the note it left them
+   * standing over its composer (AwayNoteCard.stories.ts): the real pane
+   * (its transcript, whose foot keeps the card's room) and the real
+   * composer over it, as PaneLeaf docks them, under the real tab row, which
+   * a phone's bar floats over. The mock stands at the client's stores and
+   * the hub's routes: Close and a message put the note away as the hub
+   * does. With no note, no card.
    */
-  import type { ReturnRecap } from "@cawco/core/return-recap";
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { onDestroy, untrack } from "svelte";
   import { BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
   import { IconSidebar } from "#lib/icons.js";
   import { track } from "#lib/platform/track.js";
+  import { noteArtifact } from "../artifact-names.svelte";
   import { adoptInstances } from "../client.svelte";
   import { startPageWorkspace } from "../fixtures/page-workspace";
   import { provideMarkdownFleet } from "../markdown-fleet";
@@ -39,10 +36,9 @@
   import { setPaneFleet } from "../preview/pane-fleet";
   import RailFloat from "../RailFloat.svelte";
   import SessionPane from "../SessionPane.svelte";
+  import { takeAwayNote } from "../stores/away-notes.svelte";
   import { boardState } from "../stores/board.svelte";
-  import { takeReturnRecap } from "../stores/recaps.svelte";
   import { blankSession, sessionsState } from "../stores/sessions.svelte";
-  import type { Message } from "../types";
   import {
     composerBindings,
     composerOf,
@@ -50,34 +46,24 @@
   import DockBox from "../workspace/DockBox.svelte";
   import PaneTabs from "../workspace/PaneTabs.svelte";
   import type { LeafNode } from "../workspace/workspace.svelte";
+  import { ASKED, nightOf, noteOf, PAGES, rowsFor } from "./away-note-fixtures";
   import Composer from "./Composer.svelte";
   import { composerFleet } from "./composer-fleet";
-  import {
-    ASKED,
-    lineOf,
-    nightOf,
-    PUSH,
-    rowsFor,
-    withReply,
-  } from "./recap-fixtures";
 
   let {
-    recap,
+    note,
     asked = false,
-    pushAsked = false,
     unfolded = false,
     again = 0,
     height = 780,
   }: {
-    /** What the night left. */
-    recap: ReturnRecap;
+    /** What the session left the person, as markdown; none, no card. */
+    note: string | null;
     /** The agent's question is parked in the composer too. */
     asked?: boolean;
-    /** Its turn waits on a push's permission too, which the composer holds: the question is the recap's to list. */
-    pushAsked?: boolean;
     /** Its bar was pressed: on a phone it is folded as the session opens. */
     unfolded?: boolean;
-    /** Play again's presses: the night as it was left. */
+    /** Play again's presses: the note as it was left. */
     again?: number;
     /** The frame's height, px. */
     height?: number;
@@ -87,56 +73,46 @@
   setPaneFleet(fleetPane);
   provideMarkdownFleet(() => liveMarkdown);
 
-  const ID = untrack(() => nextId(recap.waiting.length > 0));
+  const ID = nextId();
   const leaf = $state<LeafNode>({
-    id: `recap-${ID}`,
+    id: `note-${ID}`,
     t: "l",
     tabs: [ID],
     active: ID,
   });
 
   adoptInstances(rowsFor(ID));
+  for (const page of PAGES) {
+    noteArtifact(page.id, {
+      instanceId: ID,
+      kind: "page",
+      name: page.name,
+      title: page.title,
+    });
+  }
   // The board and what is parked are read: the composer grows into an ask.
   boardState.liveRead = true;
   boardState.asksRead = true;
   const seeded = blankSession(ID);
   seeded.machineId = "build-box";
   seeded.cwd = "/home/you/cockpit";
-  seeded.blocks = nightOf(
-    ID,
-    untrack(() => recap)
-  );
+  seeded.blocks = nightOf(ID);
   seeded.messages = [...seeded.blocks];
   seeded.initialized = true;
   sessionsState.sessions[ID] = seeded;
   const session = $derived(sessionsState.sessions[ID]);
 
-  const stand = (one: ReturnRecap | null) =>
-    takeReturnRecap({
-      instanceId: ID,
-      recap: one
-        ? { instanceId: ID, line: `recap-${one.back}`, recap: one }
-        : null,
-    });
-  /** The conversation says `rows`. */
-  const tell = (rows: Message[]): void => {
-    if (session) {
-      session.blocks = rows;
-      session.messages = [...rows];
-    }
-  };
+  const stand = (words: string | null) =>
+    takeAwayNote({ instanceId: ID, note: words ? noteOf(ID, words) : null });
+
   $effect.pre(() => {
     track(again);
-    const night = recap;
-    untrack(() => {
-      tell(nightOf(ID, withReply(ID, night)));
-      stand(withReply(ID, night));
-    });
+    const words = note;
+    untrack(() => stand(words));
   });
 
   $effect.pre(() => {
     const parked = asked;
-    const push = pushAsked;
     untrack(() => {
       if (session) {
         session.pending = parked
@@ -171,24 +147,6 @@
               },
             ]
           : [];
-        if (push) {
-          session.pending = [
-            ...session.pending,
-            {
-              heard: 0,
-              instanceId: ID,
-              requestId: `${ID}-push`,
-              toolName: "Bash",
-              input: { command: "git push origin cawco/arabic-lint" },
-              presentation: {
-                asker: "Claude Code",
-                changes: [],
-                fields: [],
-                summary: PUSH,
-              },
-            },
-          ];
-        }
       }
     });
   });
@@ -204,25 +162,14 @@
     }
   });
 
-  /** Put away: the card goes and its line is drawn where it happened. */
-  function putAway(): void {
-    stand(null);
-    tell(
-      (session?.blocks ?? []).map((row) =>
-        row.metadata?.recap?.stands ? lineOf(withReply(ID, recap), ID) : row
-      )
-    );
-  }
-
   $effect(() => {
     const heard = (event: Event) => {
-      if (!(event instanceof CustomEvent && event.detail.id === ID)) {
-        return;
+      if (event instanceof CustomEvent && event.detail.id === ID) {
+        stand(null);
       }
-      putAway();
     };
-    addEventListener(RECAP_ACT, heard);
-    return () => removeEventListener(RECAP_ACT, heard);
+    addEventListener(NOTE_PUT_AWAY, heard);
+    return () => removeEventListener(NOTE_PUT_AWAY, heard);
   });
 
   onDestroy(() => {
@@ -287,7 +234,7 @@
           <Composer
             fleet={composerFleet}
             {...composerOf(lent)}
-            onsubmit={putAway}
+            onsubmit={() => stand(null)}
             showing={ID}
             trayRows={[
               {
@@ -295,6 +242,7 @@
                 prompts: lent.prompts,
                 recap: lent.recap,
                 recapStands: lent.recapStands,
+                recapOver: lent.recapOver,
                 trayStands: lent.trayStands,
               },
             ]}

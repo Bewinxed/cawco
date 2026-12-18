@@ -25,7 +25,7 @@ export const presenceLogWords = {
   awaySince: (since: string) => `away since ${since}`,
   /** Appear away. */
   appearingAway: (since: string) => `away (Appear away, since ${since})`,
-  /** The person's input after an away stretch: a return, whose recap the hub draws next (hub return-recap.ts), waking no session. */
+  /** The person's input after an away stretch: a return, waking no session. */
   back: (since: string) =>
     `[presence] the person is back, after away since ${since}`,
   /** The restart read each device's last word back. */

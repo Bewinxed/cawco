@@ -691,7 +691,7 @@ export class ScrollPin {
    * grows past its rows (an ask, a pick, find's places: `parkedHeight`)
    * stands over the transcript's foot, and the room kept past the list for
    * it (`parkedRoom`) is the tail's: at the tail the last row stands above
-   * the card, so a row arriving there (the return's recap, a new message)
+   * the card, so a row arriving there (the away note, a new message)
    * is read, never hidden under it (owner, 2026-12-15: "why doesn't the
    * safe area of the transcript adjust to make these visible?"). A view at
    * the tail goes with it as a card parks or leaves (ListWhole's foot

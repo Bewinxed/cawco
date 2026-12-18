@@ -76,6 +76,11 @@ interface Rewrite {
 
 const REWRITES: readonly Rewrite[] = [
   {
+    column: "session_lines.kind",
+    migration: "0534_away_notes",
+    why: "the recaps the hub built from its own records, kept as transcript lines of kind `recap`, are deleted: the card on the person's return is the note its session wrote (away_notes)",
+  },
+  {
     column: "agents.binary_update",
     migration: "0524_step_waits",
     why: "a restart hold of the reasons `wake-up` or `wake-ups-unknown` (Claude's and agy's own wake-ups, which no session sets any more) is taken out of its update's `waitingOn` and `cut`, the rest of each kept; no row is deleted",

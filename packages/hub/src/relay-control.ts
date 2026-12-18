@@ -215,8 +215,8 @@ export const createRelayControl = (ctx: RelayControlContext) => {
     // it: the send reads against what that tab said it had in front.
     const { provenance } = message.payload;
     // The person's own words are their input, on the device they came
-    // from, before the send is handed on: its presence line, and the recap
-    // of a return, read them.
+    // from, before the send is handed on: its presence line, and the end of
+    // an away stretch, read them.
     if (message.payload.message.origin.kind === "human") {
       ctx.notifications.spoke(
         provenance?.presenceId,

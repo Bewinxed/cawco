@@ -3285,7 +3285,7 @@
   --spacing-plan-room: var(--plan-room);
   /* cawco/waiting/WaitingCard.svelte */
   --spacing-waiting-room: var(--waiting-room);
-  /* cawco/transcript/RecapCard.svelte: at most 40% of the composer's column, so the conversation stays in view over it and a longer recap scrolls inside, folded under the last whole row that fits (recap-fold.ts; the owner's pick, 2026-12-16: "About 40% of the pane"); and never more than the room over what it stands on (`--recap-rise`, Composer), less the step its row keeps under it (Composer `cards`) and the same step clear of the column's top, so its ring and shadow stand inside the pane, and less what the transcript stands over the card (`--recap-over`: the way back to the latest row, the lines over it) */
+  /* cawco/transcript/AwayNoteCard.svelte: at most 40% of the composer's column, so the conversation stays in view over it and a longer note scrolls inside (the owner's pick, 2026-12-16: "About 40% of the pane"); and never more than the room over what it stands on (`--recap-rise`, Composer), less the step its row keeps under it (Composer `cards`) and the same step clear of the column's top, so its ring and shadow stand inside the pane, and less what the transcript stands over the card (`--recap-over`: the way back to the latest row, the lines over it) */
   --spacing-recap-room: min(
     calc(var(--pane-share) * 100cqh),
     calc(
@@ -3293,8 +3293,6 @@
         var(--recap-over, 0px)
     )
   );
-  /* cawco/transcript/RecapRecords.svelte: the height of the lines a row keeps back while the card rests, so nothing under it moves as they are drawn (`--cut-rest`, recap-fold.ts) */
-  --spacing-recap-cut: var(--cut-rest, 0px);
   /* cawco/transcript/InlineTranscript.svelte */
   --spacing-well-start: var(--well-at, 0);
   /* design-board/Layout.svelte: the front plane, its box less how far the planes behind it reach */

@@ -1149,7 +1149,6 @@ const SessionLineKindShape = /* @__PURE__ */ builtOnUse(() =>
       "room",
       "context",
       "unsent",
-      "recap",
       "concluded",
     ]),
     "SessionLineKind",

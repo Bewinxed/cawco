@@ -1,0 +1,82 @@
+/**
+ * The note a session left the person while they were away, over its
+ * composer (Component Story Format 3, live): the real card in the real pane
+ * and composer, at the end of a conversation that went on without them
+ * (away-note-live.svelte), on a hub met at the network's edge. Close and a
+ * message put it away; a question parked in the composer stands under it.
+ * With no note, no card.
+ */
+import { HttpResponse, http } from "msw";
+import { standHub } from "#lib/cawco/hub/hub-fixture.js";
+import { LONG, NIGHT, STAGES, TASKS } from "./away-note-fixtures";
+import AwayNoteLive, { NOTE_PUT_AWAY } from "./away-note-live.svelte";
+
+/** The card put away, as the hub takes it: the page hears that it is gone. */
+const putAway = http.post(
+  "*/api/instances/:id/away-note/put-away",
+  ({ params }) => {
+    dispatchEvent(
+      new CustomEvent(NOTE_PUT_AWAY, { detail: { id: params.id } })
+    );
+    return HttpResponse.json({ putAway: true });
+  }
+);
+
+export default {
+  title: "Composer/While you were away",
+  component: AwayNoteLive,
+  parameters: { viewport: "desk" },
+  args: { height: 800, note: NIGHT },
+  async beforeEach() {
+    await standHub({
+      http: [
+        putAway,
+        http.get("*/api/instances/:id/questions", () =>
+          HttpResponse.json({ questions: [] })
+        ),
+        http.get("*/api/instances/:id/parked", () =>
+          HttpResponse.json({ items: [] })
+        ),
+        http.get("*/api/projects/:project/stages", () =>
+          HttpResponse.json({
+            source: "file",
+            suggestions: [],
+            template: null,
+            stages: STAGES,
+            moves: [],
+            views: [],
+            problems: [],
+          })
+        ),
+        http.get("*/api/projects/:project/tasks/:task", ({ params }) => {
+          const task = Object.entries(TASKS).find(
+            ([id]) => id === params.task
+          )?.[1];
+          return task
+            ? HttpResponse.json({
+                ...task,
+                id: params.task,
+                description: "",
+                todos: [],
+                comments: [],
+              })
+            : new HttpResponse(null, { status: 404 });
+        }),
+        // Any other read stays in flight: what the pane shows is seeded.
+        http.all("*/api/*", () => new Promise<never>(() => undefined)),
+      ],
+    });
+  },
+};
+
+/** What landed and what waits on you, in the session's words. */
+export const Note = {};
+
+/** A longer note than the card's room: it scrolls inside. */
+export const Long = { args: { note: LONG } };
+
+/** The session wrote no note: no card. */
+export const NoNote = { args: { note: null } };
+
+/** The agent's question stands open under the note. */
+export const QuestionOpen = { args: { asked: true, unfolded: true } };

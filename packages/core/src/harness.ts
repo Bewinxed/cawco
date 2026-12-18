@@ -146,15 +146,6 @@ export const EFFORT_READ = "effort";
 export const SPENT_READ = "spent";
 
 /**
- * The `system` subtype an agent says what a session's git did in its
- * project's repository in (`commits`, session-commits.ts `CommitsRead`), as
- * it read it from git (agent session-commits.ts): every commit once, by its
- * full name, a frame said again changing nothing. The hub records it for
- * the person's return (hub session-commits.ts); it never reaches a screen.
- */
-export const COMMITS_READ = "commits";
-
-/**
  * The `system` subtype an agent says, for a Claude session it attached to,
  * that the session's CLI runs a boundary hook that fails open (the form
  * before the workspace's hook script, naming cawco's versioned binary): said
@@ -439,16 +430,6 @@ export const ITEM_CONCLUDED = "item_concluded";
  * the session.
  */
 export const NOTICES_ENDED = "notices_ended";
-
-/**
- * The hub's line in a session's transcript as the person comes back from
- * being away (hub return-recap.ts): `content` is the recap as JSON (core
- * return-recap.ts `ReturnRecap`), drawn as a note titled by its counts, each
- * record by its link under it, where it happened; until the person puts it
- * away it also stands as a card over the composer. Built from the hub's
- * records; never sent to the session.
- */
-export const RETURN_RECAP = "return_recap";
 
 /**
  * The hub's line in a project conversation's transcript for one of its

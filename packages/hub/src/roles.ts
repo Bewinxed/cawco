@@ -43,11 +43,15 @@
  * A session that talks with the person can end a turn with no reply
  * (`no_reply_needed`, {@link talksWithPerson}): the one way Claude Code takes
  * a turn with no text. A work item ends on finish_item instead, and triage
- * on its decision.
+ * on its decision. Only such a session writes the person the note they read
+ * on their return (`set_away_note`, away-notes.ts): a work item's news is its
+ * report, which its parent says.
  *
  * Memory (§5.4): the worker and the delegate change one of the project's
  * rules at the person's word (`memory_rule`: remove, reword, add).
  */
+
+import { AWAY_NOTE_TOOL } from "@cawco/core/away-note";
 import {
   type SessionRole,
   SPAWNING_TOOLS,
@@ -281,7 +285,7 @@ const closed = (role: SessionRole): boolean => role !== "worker";
  * closed role has only its list.
  */
 export const allows = (row: InstanceRow, name: string): boolean => {
-  if (name === NO_REPLY_TOOL) {
+  if (name === NO_REPLY_TOOL || name === AWAY_NOTE_TOOL) {
     return talksWithPerson(row);
   }
   const role = roleOf(row);
@@ -341,6 +345,9 @@ export const connectionToolsFor = (
 export const refusal = (row: InstanceRow, name: string): string => {
   if (name === NO_REPLY_TOOL && row.workItemId) {
     return `${name} isn't available on a work item, which ends on finish_item.`;
+  }
+  if (name === AWAY_NOTE_TOOL && row.workItemId) {
+    return `${name} isn't available on a work item: its report, which its parent reads, says what it did.`;
   }
   const role = roleOf(row);
   if (PROJECT_TOOLS.has(name) && !closed(role)) {

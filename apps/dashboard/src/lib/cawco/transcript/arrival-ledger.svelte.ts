@@ -112,11 +112,6 @@ export class ArrivalLedger {
       if (row.kind === "tools" && this.wasGlanced(row, id, glanced)) {
         continue;
       }
-      // A return's recap was its card over the composer until now: it is
-      // uncovered as the card goes (SendSlides `slideFoot`).
-      if (row.kind === "single" && row.message.metadata?.recap) {
-        continue;
-      }
       const ticket = this.ticketFor(row, fold.ended, slot);
       this.tickets.set(id, ticket);
       slot += ticket.kind === "arrive" ? 1 : 0;

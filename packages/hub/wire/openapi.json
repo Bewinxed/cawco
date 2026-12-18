@@ -17705,6 +17705,108 @@
         }
       }
     },
+    "/api/instances/{id}/away-note": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiInstancesByIdAwayNote",
+        "responses": {
+          "200": {
+            "description": "getApiInstancesByIdAwayNote 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiInstancesByIdAwayNote200"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiInstancesByIdAwayNote 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiInstancesByIdAwayNote422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instances/{id}/away-note/put-away": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "at"
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "postApiInstancesByIdAwayNotePutAway",
+        "responses": {
+          "200": {
+            "description": "postApiInstancesByIdAwayNotePutAway 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdAwayNotePutAway200"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "postApiInstancesByIdAwayNotePutAway 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdAwayNotePutAway404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiInstancesByIdAwayNotePutAway 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdAwayNotePutAway422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/instances/{id}/changes": {
       "get": {
         "parameters": [
@@ -18772,98 +18874,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/postApiInstancesByIdPreviewAddress503"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/instances/{id}/recap": {
-      "get": {
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "operationId": "getApiInstancesByIdRecap",
-        "responses": {
-          "200": {
-            "description": "getApiInstancesByIdRecap 200",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/getApiInstancesByIdRecap200"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "getApiInstancesByIdRecap 422",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/getApiInstancesByIdRecap422"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/instances/{id}/recaps/{line}/put-away": {
-      "post": {
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "line",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "operationId": "postApiInstancesByIdRecapsByLinePutAway",
-        "responses": {
-          "200": {
-            "description": "postApiInstancesByIdRecapsByLinePutAway 200",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiInstancesByIdRecapsByLinePutAway200"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "postApiInstancesByIdRecapsByLinePutAway 404",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiInstancesByIdRecapsByLinePutAway404"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "postApiInstancesByIdRecapsByLinePutAway 422",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiInstancesByIdRecapsByLinePutAway422"
                 }
               }
             }
@@ -38934,6 +38944,77 @@
           "unreadable-credentials"
         ]
       },
+      "AwayNote": {
+        "description": "A session's note, as the hub serves it to the dashboard.",
+        "type": "object",
+        "properties": {
+          "at": {
+            "description": "When it was last written, ms epoch on the hub's clock: what the card's Close names it by.",
+            "type": "number"
+          },
+          "instanceId": {
+            "type": "string"
+          },
+          "note": {
+            "description": "Markdown, its `cawco:` links drawn as chips.",
+            "type": "string"
+          },
+          "since": {
+            "description": "When the person went away, the stretch it was written in, ms epoch on the hub's clock.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "at",
+          "instanceId",
+          "note",
+          "since"
+        ]
+      },
+      "AwayNoteFrame": {
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "Hub-originated: the note standing over the session's composer as its session last wrote it (core away-note.ts), or null once none does.",
+            "type": "string",
+            "enum": [
+              "away_note"
+            ]
+          },
+          "note": {
+            "$ref": "#/components/schemas/AwayNote"
+          }
+        },
+        "required": [
+          "instanceId",
+          "kind"
+        ]
+      },
+      "AwayNotesFrame": {
+        "description": "Hub-originated: every note standing over a session's composer, whole,\nsent once as a dashboard's socket opens (dashboard-greeting.ts\n`shellNow`); each `away_note` frame after moves one.",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "away_notes"
+            ]
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AwayNote"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "notes"
+        ]
+      },
       "BinaryDownload": {
         "description": "How far a download of a build is, in bytes of its signed size.",
         "type": "object",
@@ -39968,10 +40049,6 @@
           },
           "preTokens": {
             "type": "number"
-          },
-          "recap": {
-            "$ref": "#/components/schemas/ReturnRecap",
-            "description": "A return's recap, whole ({@link import (\"./harness\").RETURN_RECAP}): its line shows its records with nothing to open."
           },
           "reportHeadline": {
             "description": "A delegate report's one-or-two-sentence outcome, from `finish_item`'s `headline`; the body is the full report.",
@@ -42047,35 +42124,6 @@
         "required": [
           "artifacts",
           "at"
-        ]
-      },
-      "CommitsRead": {
-        "description": "What one read of a session's git found: the commits it made, the commits\nan amend or a rebase of its replaced (none of them stands as the\nsession's any more), and the branches its pushes updated.",
-        "type": "object",
-        "properties": {
-          "made": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MadeCommit"
-            }
-          },
-          "pushed": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PushedBranch"
-            }
-          },
-          "replaced": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "made",
-          "pushed",
-          "replaced"
         ]
       },
       "CompactMethod": {
@@ -48960,6 +49008,12 @@
             "$ref": "#/components/schemas/AsleepFrame"
           },
           {
+            "$ref": "#/components/schemas/AwayNoteFrame"
+          },
+          {
+            "$ref": "#/components/schemas/AwayNotesFrame"
+          },
+          {
             "$ref": "#/components/schemas/BlocksChangedFrame"
           },
           {
@@ -49101,12 +49155,6 @@
             "$ref": "#/components/schemas/RelayJourneyFrame"
           },
           {
-            "$ref": "#/components/schemas/ReturnRecapFrame"
-          },
-          {
-            "$ref": "#/components/schemas/ReturnRecapsFrame"
-          },
-          {
             "$ref": "#/components/schemas/ScratchWorktreeFrame"
           },
           {
@@ -49153,6 +49201,8 @@
             "actions": "#/components/schemas/ActionsFrame",
             "artifact.needs": "#/components/schemas/ArtifactNeedsFrame",
             "asleep": "#/components/schemas/AsleepFrame",
+            "away_note": "#/components/schemas/AwayNoteFrame",
+            "away_notes": "#/components/schemas/AwayNotesFrame",
             "blocks.changed": "#/components/schemas/BlocksChangedFrame",
             "board": "#/components/schemas/BoardFrame",
             "browser_handback": "#/components/schemas/BrowserHandedBackFrame",
@@ -49198,8 +49248,6 @@
             "questions.moved": "#/components/schemas/QuestionsMovedFrame",
             "recovery_unavailable": "#/components/schemas/RecoveryUnavailableFrame",
             "rejected": "#/components/schemas/RejectedFrame",
-            "return_recap": "#/components/schemas/ReturnRecapFrame",
-            "return_recaps": "#/components/schemas/ReturnRecapsFrame",
             "scratch_worktree": "#/components/schemas/ScratchWorktreeFrame",
             "send": "#/components/schemas/SendFrame",
             "session_address": "#/components/schemas/SessionAddressFrame",
@@ -53489,26 +53537,6 @@
           "status"
         ]
       },
-      "MadeCommit": {
-        "description": "A commit the session's git made, as it now stands: its full name and subject.",
-        "type": "object",
-        "properties": {
-          "at": {
-            "type": "number"
-          },
-          "sha": {
-            "type": "string"
-          },
-          "subject": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "at",
-          "sha",
-          "subject"
-        ]
-      },
       "MarketplaceLink": {
         "description": "A link of the marketplace at `source`, asked for: under way (`fetching`),\nlinked (`marketplace`, the row), or refused (`error`).",
         "type": "object",
@@ -55829,9 +55857,6 @@
             "items": {
               "$ref": "#/components/schemas/SlashCommand"
             }
-          },
-          "commits": {
-            "$ref": "#/components/schemas/CommitsRead"
           },
           "compact_error": {
             "description": "A failed compaction's words; {@link compact_failure} is what a reader decides on.",
@@ -61349,25 +61374,6 @@
           "status"
         ]
       },
-      "PushedBranch": {
-        "description": "A branch a push of the session's updated, by its name on the remote, and the commits it sent there.",
-        "type": "object",
-        "properties": {
-          "branch": {
-            "type": "string"
-          },
-          "commits": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "branch",
-          "commits"
-        ]
-      },
       "QuestionClosed": {
         "description": "What `question_close` answers: the question, by its link, as it stands now.",
         "type": "object",
@@ -63108,200 +63114,6 @@
         "required": [
           "sessions",
           "version"
-        ]
-      },
-      "ReturnRecap": {
-        "description": "A return's recap for one session, as its transcript line keeps it (JSON).",
-        "type": "object",
-        "properties": {
-          "back": {
-            "description": "When they came back, ms epoch on the hub's clock.",
-            "type": "number"
-          },
-          "commits": {
-            "description": "The commits its own git made meanwhile in its project's repository, as\nthey now stand, oldest first: the subject, and when, ms. Absent when it\nmade none (and on a recap kept before the hub read subjects).",
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "at": {
-                  "type": "number"
-                },
-                "pushedTo": {
-                  "description": "Where a push of the session's sent it, by the branch's name on the remote (`main`); absent while the hub has seen none.",
-                  "type": "string"
-                },
-                "sha": {
-                  "description": "Its name; absent on a recap kept while the hub read commits off the shell's text and one was made quietly.",
-                  "type": "string"
-                },
-                "subject": {
-                  "type": "string"
-                },
-                "url": {
-                  "description": "Its page on the project's forge; absent where the hub knows none.",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "at",
-                "subject"
-              ]
-            }
-          },
-          "landed": {
-            "description": "Work the session started that landed meanwhile: the work's link, its commit, its headline, and when it landed, ms (absent on a recap kept before it was).",
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "at": {
-                  "type": "number"
-                },
-                "commit": {
-                  "type": "string"
-                },
-                "headline": {
-                  "type": "string"
-                },
-                "work": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "work"
-              ]
-            }
-          },
-          "moved": {
-            "description": "Tasks it plans or started work on whose stage moved meanwhile: the task's link, the stage it left first, the one it stands in, and when it moved there, ms (absent on a recap kept before it was).",
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "at": {
-                  "type": "number"
-                },
-                "from": {
-                  "type": "string"
-                },
-                "task": {
-                  "type": "string"
-                },
-                "to": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "from",
-                "task",
-                "to"
-              ]
-            }
-          },
-          "reply": {
-            "description": "The last reply the session wrote meanwhile, where it left off: its first line, its record in the transcript, and when, ms. Absent when it wrote none (and on a recap kept before the hub kept it).",
-            "type": "object",
-            "properties": {
-              "at": {
-                "type": "number"
-              },
-              "line": {
-                "type": "string"
-              },
-              "record": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "at",
-              "line",
-              "record"
-            ]
-          },
-          "since": {
-            "description": "When they went away, ms epoch on the hub's clock.",
-            "type": "number"
-          },
-          "stands": {
-            "description": "Set on the line while the recap stands over the composer: the card says\nit there, so the transcript draws the line once the person put the card\naway. The row's `seen_at` keeps it, never its JSON.",
-            "const": true,
-            "type": "boolean"
-          },
-          "waiting": {
-            "description": "What of the session's waits on them now, Needs you's items and its open asks, each by its link.",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "worked": {
-            "description": "What the session did itself meanwhile: the turns it ended and the commits it made. Absent when it did neither.",
-            "type": "object",
-            "properties": {
-              "commits": {
-                "type": "number"
-              },
-              "turns": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "commits",
-              "turns"
-            ]
-          }
-        },
-        "required": [
-          "back",
-          "landed",
-          "moved",
-          "since",
-          "waiting"
-        ]
-      },
-      "ReturnRecapFrame": {
-        "type": "object",
-        "properties": {
-          "instanceId": {
-            "type": "string"
-          },
-          "kind": {
-            "description": "Hub-originated: the recap standing over the session's composer, or null once the person put it away.",
-            "type": "string",
-            "enum": [
-              "return_recap"
-            ]
-          },
-          "recap": {
-            "$ref": "#/components/schemas/StandingRecap"
-          }
-        },
-        "required": [
-          "instanceId",
-          "kind"
-        ]
-      },
-      "ReturnRecapsFrame": {
-        "description": "Hub-originated: every recap standing over a session's composer, whole,\nsent once as a dashboard's socket opens (dashboard-greeting.ts\n`shellNow`); each `return_recap` frame after moves one.",
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "return_recaps"
-            ]
-          },
-          "recaps": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StandingRecap"
-            }
-          }
-        },
-        "required": [
-          "kind",
-          "recaps"
         ]
       },
       "ReviewSetting": {
@@ -66653,27 +66465,6 @@
             ]
           }
         }
-      },
-      "StandingRecap": {
-        "description": "A session's recaps the person has not put away, as its card over the composer says them.",
-        "type": "object",
-        "properties": {
-          "instanceId": {
-            "type": "string"
-          },
-          "line": {
-            "description": "The newest one's line on the session's row: what the card's Close names it by.",
-            "type": "string"
-          },
-          "recap": {
-            "$ref": "#/components/schemas/ReturnRecap"
-          }
-        },
-        "required": [
-          "instanceId",
-          "line",
-          "recap"
-        ]
       },
       "StartCheck": {
         "type": "object",
@@ -101642,6 +101433,50 @@
           "type"
         ]
       },
+      "getApiInstancesByIdAwayNote200": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "$ref": "#/components/schemas/AwayNote"
+          }
+        }
+      },
+      "getApiInstancesByIdAwayNote422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
       "getApiInstancesByIdChanges200": {
         "type": "object",
         "properties": {
@@ -103211,50 +103046,6 @@
             "type": "number",
             "enum": [
               504
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
-        ]
-      },
-      "getApiInstancesByIdRecap200": {
-        "type": "object",
-        "properties": {
-          "recap": {
-            "$ref": "#/components/schemas/StandingRecap"
-          }
-        }
-      },
-      "getApiInstancesByIdRecap422": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "unknown-fields"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              422
             ]
           },
           "title": {
@@ -168352,6 +168143,153 @@
           }
         ]
       },
+      "postApiInstancesByIdAwayNotePutAway200": {
+        "type": "object",
+        "properties": {
+          "putAway": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "putAway"
+        ]
+      },
+      "postApiInstancesByIdAwayNotePutAway404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "away-note-gone"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiInstancesByIdAwayNotePutAway422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
       "postApiInstancesByIdContinue200": {
         "type": "object",
         "properties": {
@@ -171486,89 +171424,6 @@
               "type"
             ]
           }
-        ]
-      },
-      "postApiInstancesByIdRecapsByLinePutAway200": {
-        "type": "object",
-        "properties": {
-          "seen": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "seen"
-        ]
-      },
-      "postApiInstancesByIdRecapsByLinePutAway404": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "recap-gone"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              404
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
-        ]
-      },
-      "postApiInstancesByIdRecapsByLinePutAway422": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "unknown-fields"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              422
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
         ]
       },
       "postApiInstancesNamed200": {

@@ -28,7 +28,6 @@ import {
   MOVED_HERE,
   NOTICES_ENDED,
   PROJECT_NOTE,
-  RETURN_RECAP,
   ROOM_HELD,
   SESSION_STOPPED,
 } from "./harness";
@@ -54,7 +53,6 @@ import { isRecord } from "./is-record";
 import { CAW_EVENT_NOTE, type ProjectNote } from "./project-conversation";
 import { answerShare } from "./prompt-budget";
 import { parseReference } from "./references";
-import type { ReturnRecap } from "./return-recap";
 import { parseRuleMarker } from "./rules";
 import type {
   CompactionFailure,
@@ -79,11 +77,7 @@ import {
 } from "./session-messages";
 import { shortId } from "./short-id";
 import { withoutSkillMarkers } from "./skill-words";
-import {
-  ContextLineSchema,
-  ProjectNoteSchema,
-  ReturnRecapSchema,
-} from "./stored-shapes";
+import { ContextLineSchema, ProjectNoteSchema } from "./stored-shapes";
 import type {
   BlockMetadata,
   BlockType,
@@ -96,7 +90,6 @@ import { contextWords } from "./words/context";
 import { delegateWaitWords } from "./words/delegates";
 import { FRESH_START_LINE } from "./words/harness-lines";
 import { noticeLine, noticeWords } from "./words/notices";
-import { returnRecapWords } from "./words/return-recap";
 import { triggerWords } from "./words/triggers";
 import { unsentWords } from "./words/unsent";
 import { workflowWords } from "./words/workflows";
@@ -658,18 +651,6 @@ function projectNoteOf(content: string): ProjectNote | null {
   return note.success ? note.data : null;
 }
 
-/** A return's recap as its hub line carries it (JSON); null for text that is none. */
-function returnRecapOf(content: string): ReturnRecap | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    return null;
-  }
-  const recap = ReturnRecapSchema.safeParse(parsed);
-  return recap.success ? recap.data : null;
-}
-
 /** A context line as its hub line carries it (JSON); null for text that is none. */
 export function contextLineOf(content: string): ContextLine | null {
   let parsed: unknown;
@@ -1163,27 +1144,6 @@ export function mapFrame(
               noteTitle: line,
             })
           );
-          break;
-        }
-        // The hub's recap of what moved of the session's records while the
-        // person was away: titled by its counts, each record by its link.
-        case RETURN_RECAP: {
-          const recap = returnRecapOf(sdk.content ?? "");
-          if (recap) {
-            mapping.blocks.push(
-              systemLine(
-                base,
-                "ui.system_note",
-                returnRecapWords.detail(recap),
-                {
-                  subtype: RETURN_RECAP,
-                  noteKind: returnRecapWords.noteKind,
-                  noteTitle: returnRecapWords.title(recap),
-                  recap,
-                }
-              )
-            );
-          }
           break;
         }
         // The hub's line for the notices owed to the session that ended
@@ -2404,7 +2364,7 @@ export const clockOf = (
  * by id or by the frame the row came from (one assistant frame is several
  * rows), and after what came under that row before the send was accepted
  * ({@link clockOf}): an anchor is the last thing the harness said, and one
- * of the hub's own lines (a return's recap) or a send read there since is
+ * of the hub's own lines (a fleet-watch line) or a send read there since is
  * no word of the harness's, so a message refused later stood above it. One
  * whose anchor is not among `rows` is put nowhere.
  */
