@@ -144,24 +144,20 @@
 
   let {
     open = TABS.length,
+    listed = true,
     again = 0,
   }: {
     /** How many of the twelve the bar holds, the one in front always among them. */
     open?: number;
+    /** It starts on the list, as All open shows it, when all twelve are open. */
+    listed?: boolean;
     /** Presses of Start again. */
     again?: number;
   } = $props();
 
-  /** The first look: the list out from the bar, once the bar is laid out. */
+  /** The first look: the list out from the bar, as All open shows it. */
   function showList() {
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        const bar = document.querySelector<HTMLElement>("[data-session-tabs]");
-        if (bar) {
-          openSwitcher(workspace.focusedLeafId, bar, "tapped");
-        }
-      })
-    );
+    openSwitcher(workspace.focusedLeafId, "tapped");
   }
 
   /**
@@ -187,7 +183,7 @@
       for (const id of held) {
         workspace.reveal(id);
       }
-      if (count === TABS.length) {
+      if (count === TABS.length && listed) {
         showList();
       }
     });

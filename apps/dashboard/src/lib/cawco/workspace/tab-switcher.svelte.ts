@@ -30,6 +30,7 @@ import { instanceTitle, lastAt } from "../home/home-state.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { projectsStore } from "../stores/projects.svelte";
 import { projectOfTab } from "./tabs";
+import { warm } from "./warm.svelte";
 import { workspace } from "./workspace.svelte";
 
 /** How long a still finger holds the bar before the hold is armed, ms: iOS's own long press is 500 (research §1.2). */
@@ -72,18 +73,30 @@ export const hold = $state({
   tab: null as string | null,
 });
 
-/** The open list. */
+/**
+ * The list on screen, or none. Each bar's list stands built out of sight
+ * from the bar's first idle moment (TabSwitcher), so showing it mounts and
+ * lays out nothing: the hold reorders its rows as it arms, while the finger
+ * is still, and the slide only paints it.
+ */
 export const switcher = $state({
-  open: false,
+  /** The bar whose list stands on screen. */
+  leafId: null as string | null,
+  shown: false,
   /** `held`: a finger is on it, and its lift chooses; `tapped`: a tap chooses. */
   mode: "held" as "held" | "tapped",
-  leafId: null as string | null,
-  /** The bar it hangs from. */
-  anchor: null as HTMLElement | null,
-  groups: [] as SwitchGroup[],
   /** The row the lift would open. */
   lit: null as string | null,
 });
+
+/**
+ * The rows the list on screen shows, as the last hold or tap read them:
+ * held by reference, so a read that changed nothing changes nothing.
+ */
+class ReadRows {
+  groups = $state.raw<SwitchGroup[]>([]);
+}
+export const switchRows = new ReadRows();
 
 /**
  * Where a finger on the list stands, as the list reads it (TabSwitcher):
@@ -94,6 +107,50 @@ export const aim = {
 };
 
 /**
+ * Each bar's last read, by group: a read that finds the same tabs, in the
+ * same order, with the same titles and times, hands back the same groups,
+ * and a row that did not change is the same row, so the list built out of
+ * sight redraws only what moved.
+ */
+const lastRead = new Map<string, { key: string; groups: SwitchGroup[] }>();
+const lastRows = new Map<string, SwitchRow>();
+
+/** `row`, or the last read's same row where nothing of it changed. */
+function sameRow(row: SwitchRow): SwitchRow {
+  const last = lastRows.get(row.id);
+  if (
+    last &&
+    last.at === row.at &&
+    last.front === row.front &&
+    last.title === row.title
+  ) {
+    return last;
+  }
+  lastRows.set(row.id, row);
+  return row;
+}
+
+export function groupsOf(leafId: string): SwitchGroup[] {
+  const read = readGroups(leafId);
+  const key = read
+    .map(
+      (group) =>
+        `${group.id}:${group.name}:${group.rows.map((row) => `${row.id}/${row.at}/${row.front}/${row.title}`).join(",")}`
+    )
+    .join("|");
+  const last = lastRead.get(leafId);
+  if (last?.key === key) {
+    return last.groups;
+  }
+  const groups = read.map((group) => ({
+    ...group,
+    rows: group.rows.map(sameRow),
+  }));
+  lastRead.set(leafId, { key, groups });
+  return groups;
+}
+
+/**
  * The conversations open as tabs in the bar, never every session (the
  * owner, 18 Dec: "it should only show the open tabs, not all sessions"),
  * grouped by project: each group's newest first, the groups by their
@@ -101,7 +158,9 @@ export const aim = {
  * and held while it stands (research §8). A project's own tab is its page,
  * not a conversation: it stays in the bar.
  */
-function groupsOf(leafId: string, frontId: string | null): SwitchGroup[] {
+function readGroups(leafId: string): SwitchGroup[] {
+  const frontId =
+    workspace.leaves.find((leaf) => leaf.id === leafId)?.active ?? null;
   const ids = (
     workspace.leaves.find((leaf) => leaf.id === leafId)?.tabs ?? []
   ).filter((id) => !projectOfTab(id));
@@ -131,24 +190,25 @@ function groupsOf(leafId: string, frontId: string | null): SwitchGroup[] {
   });
 }
 
-/** Opens the list of `leafId`'s tabs from its bar. */
-export function openSwitcher(
-  leafId: string,
-  bar: HTMLElement,
-  mode: "held" | "tapped"
-): void {
-  const frontId =
-    workspace.leaves.find((leaf) => leaf.id === leafId)?.active ?? null;
-  switcher.groups = groupsOf(leafId, frontId);
+/** Reads `leafId`'s tabs into its list, out of sight: the order it will show. */
+function readSwitcher(leafId: string): void {
+  switchRows.groups = groupsOf(leafId);
   switcher.leafId = leafId;
-  switcher.anchor = bar;
-  switcher.mode = mode;
   switcher.lit = null;
-  switcher.open = true;
 }
 
+/** Shows `leafId`'s list, as a hold or a tap has it. */
+export function openSwitcher(leafId: string, mode: "held" | "tapped"): void {
+  if (switcher.leafId !== leafId || !switcher.shown) {
+    readSwitcher(leafId);
+  }
+  switcher.mode = mode;
+  switcher.shown = true;
+}
+
+/** Puts the list out of sight; it stays built. */
 export function closeSwitcher(): void {
-  switcher.open = false;
+  switcher.shown = false;
   switcher.lit = null;
 }
 
@@ -200,10 +260,9 @@ export function holdBar(
     return;
   }
   // A press on the bar puts away a list a tap opened: the hold may bring it back.
-  if (switcher.open) {
+  if (switcher.shown) {
     closeSwitcher();
   }
-  const bar = event.currentTarget;
   const tab =
     event.target instanceof Element
       ? event.target.closest<HTMLElement>('[data-slot="tab"]')
@@ -230,6 +289,14 @@ export function holdBar(
 
   function arm() {
     hold.phase = "armed";
+    // A hold is no reach for its tab: its pane, warmed by the press for a
+    // tap (warm.svelte), goes cold, and lays out nothing while the finger
+    // moves.
+    if (hold.tab) {
+      warm.leave(options.leafId, hold.tab);
+    }
+    // The list read now, out of sight, while the finger is still.
+    readSwitcher(options.leafId);
     timer = setTimeout(rest, REST_MS);
   }
   /** Still after arming: the tab's menu, or on the bar's room the list for taps. */
@@ -240,7 +307,7 @@ export function holdBar(
     } else {
       rested = true;
       hold.phase = "switching";
-      openSwitcher(options.leafId, bar, "held");
+      openSwitcher(options.leafId, "held");
     }
   }
   function slide(x: number, y: number) {
@@ -249,7 +316,7 @@ export function holdBar(
       options.closeMenu();
     }
     hold.phase = "switching";
-    openSwitcher(options.leafId, bar, "held");
+    openSwitcher(options.leafId, "held");
     aim.at?.(x, y);
   }
   function move(e: PointerEvent) {
@@ -292,7 +359,7 @@ export function holdBar(
       if (tab) {
         options.openMenu(tab);
       } else {
-        openSwitcher(options.leafId, bar, "tapped");
+        openSwitcher(options.leafId, "tapped");
       }
     } else if (phase === "switching") {
       const { lit } = switcher;

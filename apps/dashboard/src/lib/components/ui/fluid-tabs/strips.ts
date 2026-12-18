@@ -31,9 +31,14 @@
 import { PANE_LEVEL } from "#lib/components/ui/ladder-root/pane-level.js";
 import type { TabsStrip } from "./context.svelte";
 
-/** Both strips' track: the size ladder, and the steps' fills. */
+/**
+ * Both strips' track: the size ladder, and the steps' fills. A finger's
+ * sideways drag on it is its scroll; an up or down one is the bar's own (a
+ * tab's pull, the tab switcher's hold and slide, PaneTabs), on its room
+ * between and after the tabs as on a tab.
+ */
 const FLAT_LIST =
-  "group/strip peer/strip [--item:var(--strip-item)] [--px:var(--strip-px)] coarse:[--item:var(--strip-item)] gap-0 [&>[data-slot=segment]]:ground-here [&_[data-slot=ff-tab]]:before:ground-below";
+  "touch-pan-x group/strip peer/strip [--item:var(--strip-item)] [--px:var(--strip-px)] coarse:[--item:var(--strip-item)] gap-0 [&>[data-slot=segment]]:ground-here [&_[data-slot=ff-tab]]:before:ground-below";
 
 /**
  * A pane's session tabs (PaneTabs) on their own shelf; only its own shelf

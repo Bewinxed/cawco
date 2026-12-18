@@ -8,16 +8,23 @@
    * row to row; a finger held near the list's top or foot scrolls it,
    * faster the nearer the edge.
    *
+   * It is built once, out of sight, at the bar's first idle moment, and
+   * stands built while the bar does: a hold that arms reorders its rows
+   * (keyed, so a row that stays moves), a slide only shows it, and putting
+   * it away only hides it. Nothing mounts, positions or lays out in the
+   * gesture's frames.
+   *
    * A finger's place is read against the rows' boxes, measured at the
-   * first move over the list and again once its arrival's motion has
-   * settled, and the scroll's own offset: a move reads no layout and
-   * writes nothing but the lit row, and only when it changes.
+   * first move over the shown list, and the scroll's own offset: a move
+   * reads no layout and writes nothing but the lit row, and only when it
+   * changes.
    */
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { untrack } from "svelte";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { dueText } from "#lib/platform/due-text.svelte.js";
+  import { whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import { rowHref } from "../links";
   import SessionRow from "../SessionRow.svelte";
@@ -27,9 +34,37 @@
     aim,
     choose,
     closeSwitcher,
+    groupsOf,
     type SwitchRow,
     switcher,
+    switchRows,
   } from "./tab-switcher.svelte";
+
+  let {
+    leafId,
+    bar,
+  }: {
+    /** The group whose bar it hangs from. */
+    leafId: string;
+    /** The bar. */
+    bar: HTMLElement;
+  } = $props();
+
+  /** Built, out of sight, once the page is idle after the bar stands. */
+  let built = $state(false);
+  $effect(() =>
+    whenIdle(() => {
+      built = true;
+    })
+  );
+  /** It stands on screen. */
+  const shown = $derived(switcher.shown && switcher.leafId === leafId);
+  /** Its rows: the last hold's read of this bar, else the bar's tabs as it was built. */
+  /** The bar's tabs as the list was built: read once, untracked, never on a pulse. */
+  const builtRows = $derived(built ? untrack(() => groupsOf(leafId)) : []);
+  const groups = $derived(
+    switcher.leafId === leafId ? switchRows.groups : builtRows
+  );
 
   /** The lit row's pill, under the rail's own row (its fill a step in from the edge). */
   const PILL = {
@@ -101,7 +136,7 @@
   let frame = 0;
   function edgeScroll() {
     frame = 0;
-    if (!(scroller && view && switcher.open && switcher.mode === "held")) {
+    if (!(scroller && view && shown && switcher.mode === "held")) {
       return;
     }
     const { x, y } = finger;
@@ -123,20 +158,11 @@
 
   $effect(() => {
     const list = scroller;
-    if (!(switcher.open && list)) {
+    if (!(shown && list)) {
       return;
     }
     untrack(() => {
       view = null;
-      // Its boxes are read again once its arrival has settled: read while
-      // it rises, they stood where it was on its way.
-      const settled = (event: Event) => {
-        if (event.target === list) {
-          view = null;
-        }
-      };
-      list.addEventListener("transitionend", settled);
-      list.addEventListener("animationend", settled);
       aim.at = (x, y) => {
         finger = { x, y };
         light(rowAt(x, y));
@@ -149,8 +175,6 @@
       };
       list.addEventListener("scroll", onScroll, { passive: true });
       return () => {
-        list.removeEventListener("transitionend", settled);
-        list.removeEventListener("animationend", settled);
         list.removeEventListener("scroll", onScroll);
       };
     });
@@ -171,37 +195,45 @@
   }
 </script>
 
+<!-- Open from the moment it is built: a press outside or Escape puts it
+     out of sight, and only while it is shown. -->
 <Popover.Root
   onOpenChange={(open) => {
-    if (!open) {
+    if (!open && shown) {
       closeSwitcher();
     }
   }}
-  open={switcher.open}
+  open={built || switcher.leafId === leafId}
 >
   <!-- Hung from the bar, the room's width under the phone line; as tall as
-       its rows, and scrolling past the room under the bar. It leaves the
-       focus where it was: a finger opened it, on a phone. -->
+       its rows, and scrolling past the room under the bar. Out of sight
+       (`unseen`, which lays nothing out again as it flips), it takes no
+       press and no key. It leaves the focus where it was: a finger opened
+       it, on a phone. -->
   <Popover.Content
     align="start"
     aria-label={transcriptWords.openConversations}
     collisionPadding={12}
-    customAnchor={switcher.anchor}
+    customAnchor={bar}
+    data-shown={shown || undefined}
     data-slot="tab-switcher"
+    escapeKeydownBehavior={shown ? "close" : "ignore"}
     fixedSide
     height="available"
+    interactOutsideBehavior={shown ? "close" : "ignore"}
     onCloseAutoFocus={(event) => event.preventDefault()}
     onOpenAutoFocus={(event) => event.preventDefault()}
     pad="rows"
     side="bottom"
     sideOffset={4}
+    unseen={!shown}
     bind:ref={scroller}
   >
     <div class="isolate" {@attach highlight(PILL)}>
       <ul
         class="kit-tree kit-tree-rail flex flex-col select-none touch-callout-none"
       >
-        {#each switcher.groups as one (one.id)}
+        {#each groups as one (one.id)}
           <li class="not-first:mt-items">
             <SidebarHead label={one.name || transcriptWords.noProject} />
           </li>
