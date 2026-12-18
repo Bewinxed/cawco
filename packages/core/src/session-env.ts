@@ -26,6 +26,24 @@
  * way on build-box, 2026-10-19 09:28:30. No process CawCo hands its
  * environment to is its unit's: none gets the id.
  *
+ * `LISTEN_FDS`, `LISTEN_PID`, `LISTEN_PIDFDID` and `LISTEN_FDNAMES` are the
+ * sockets systemd handed CawCo's own unit (the agent's gateway, the
+ * dashboard's; socket-activation.ts), and they describe that process's
+ * descriptors alone (sd_listen_fds(3): "If the unset_environment parameter is
+ * non-zero, sd_listen_fds() will unset the $LISTEN_FDS, $LISTEN_PID,
+ * $LISTEN_PIDFDID, and $LISTEN_FDNAMES environment variables … the variables
+ * are no longer inherited by child processes"). Podman reads `LISTEN_FDS`
+ * without its pid: `podman run` with it set wraps descriptors 3 onward as the
+ * container's and closes them once conmon started (libpod/oci_conmon_common.go
+ * `createOCIContainer`: "if val := os.Getenv("LISTEN_FDS"); val != "" { …
+ * preserveFDs = uint(fds)", then `getPreserveFdExtraFiles`'s
+ * `os.NewFile(uintptr(fd), …)` and "for _, f := range filesToClose"). In a
+ * podman that was not handed them, descriptor 3 is one of its own files, and
+ * its libpod database's next transaction failed "disk I/O error: bad file
+ * descriptor": a session's shell under an agent started by its gateway socket
+ * could boot no container, the binary tests' among them, 2026-12-18. None is
+ * handed on.
+ *
  * `BUN_CONFIG_MAX_HTTP_REQUESTS` is CawCo's own processes' fetch cap
  * (fetch-cap.ts `FETCH_CAP`); in a session's `bun install` it would be the
  * install's concurrency.
@@ -44,6 +62,14 @@ const EMBEDDED_PI_DIR = "PI_PACKAGE_DIR";
 
 /** The id of the systemd unit CawCo runs in: CawCo's own unit's, never another process's. */
 const UNIT_INVOCATION = "INVOCATION_ID";
+
+/** The sockets systemd handed CawCo's own process (sd_listen_fds(3)): that process's, never another's. */
+const HANDED_SOCKETS: readonly string[] = [
+  "LISTEN_FDS",
+  "LISTEN_PID",
+  "LISTEN_PIDFDID",
+  "LISTEN_FDNAMES",
+];
 
 /**
  * The `CAWCO_*` a session's own tools read, each by its reader:
@@ -70,6 +96,7 @@ const defined = (
         entry[1] !== undefined &&
         entry[0] !== EMBEDDED_PI_DIR &&
         entry[0] !== UNIT_INVOCATION &&
+        !HANDED_SOCKETS.includes(entry[0]) &&
         entry[0] !== FETCH_CAP.name &&
         keep(entry[0])
     )

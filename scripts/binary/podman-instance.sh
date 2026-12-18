@@ -25,7 +25,14 @@
 # the remote client has no --tmpdir (`podman --tmpdir /tmp info` answers "Error: unknown flag: --tmpdir" with either
 # set), no `unshare`, and no instance of its own. A CawCo session's shell points CONTAINER_HOST at its own container
 # socket, so every script that sources this, and every podman it starts (proof-sweep.sh too), drops both.
-unset CONTAINER_HOST CONTAINER_CONNECTION
+#
+# NO SOCKETS HANDED DOWN. podman reads LISTEN_FDS without LISTEN_PID (podman libpod/oci_conmon_common.go,
+# createOCIContainer: "if val := os.Getenv("LISTEN_FDS"); val != "" { … preserveFDs = uint(fds)"), wraps descriptors
+# 3 onward with os.NewFile and closes them once conmon started (`filesToClose`). Run from a shell that inherited them
+# from a socket-activated service (sd_listen_fds(3)), every `run` closed one of podman's own files, and the next save
+# of the container's state failed "beginning container … save transaction: disk I/O error: bad file descriptor". No
+# podman of these tests is handed a socket.
+unset CONTAINER_HOST CONTAINER_CONNECTION LISTEN_FDS LISTEN_PID LISTEN_PIDFDID LISTEN_FDNAMES
 TEST_CACHE=${CAWCO_TEST_CACHE:-$HOME/.cache/cawco-test}
 TEST_STORE=$TEST_CACHE/images
 
