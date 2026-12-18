@@ -261,13 +261,25 @@ type SocketClient = Parameters<
  * `WebSocketClientManager.runtimeClients`, in 3.0.11 too), a closed one
  * with the socket and its listeners: each story's drawing stayed whole on
  * the sockets it had opened.
+ *
+ * Its listeners go with a fresh, empty emitter in their place, never a
+ * null one: MSW finishes adding a connection after an IndexedDB write
+ * (`addConnection` awaits `addClient`, then calls `client.addEventListener`),
+ * so a socket that closes first (a story whose hub is `closed`, a story
+ * left at once) was emptied before MSW's own listener went on, and that
+ * call threw "Cannot read properties of null (reading 'addEventListener')".
  */
 export function letGoOnClose(client: SocketClient): void {
   client.addEventListener("close", () => {
     setTimeout(() => {
       for (const held of Reflect.ownKeys(client)) {
         if (held !== "id" && held !== "url") {
-          Reflect.set(client, held, null);
+          const value: unknown = Reflect.get(client, held);
+          Reflect.set(
+            client,
+            held,
+            value instanceof EventTarget ? new EventTarget() : null
+          );
         }
       }
     });
