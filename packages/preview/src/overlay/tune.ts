@@ -112,12 +112,12 @@ import {
   chainOf,
   flatParent,
   type Link,
+  ownSteps,
   proofSteps,
   type Reached,
   type Read,
   readImportant,
   readMany,
-  readOwns,
   readSteps,
   rootOf,
   type Setter,
@@ -2900,12 +2900,15 @@ export function startTune(deps: TuneDeps) {
     )) {
       return null;
     }
-    // Task 1b, its own: what sets each value on each element of the chain itself. Then, each its own too, the proofs' reads (the slot, the runner-ups), which need nothing of the host, as the parts' winners carry the runner-ups to it; and the values the pointer changes, read at rest.
-    asPage([el], () => readOwns(envFor(), el, said));
-    if (!(await between(live, frames.settled))) {
+    // Task 1b, in slices of its own: what sets each value on each element of the chain itself. Then, in slices too, the proofs' reads (the slot, the runner-ups), which need nothing of the host, as the parts' winners carry the runner-ups to it; and the values the pointer changes, read at rest. What each marks and takes off restyles the chain, a step at a time.
+    const owned = await sliced(
+      stepsAsPage([el], ownSteps(envFor(), el, said)),
+      live,
+      frames.settled
+    );
+    if (owned === null || !(await between(live, frames.settled))) {
       return null;
     }
-    // The proofs' reads, in slices: what they mark and take off restyles the element, a step at a time.
     const proven = await sliced(
       stepsAsPage([el], proofSteps(envFor(), el, said)),
       live,
