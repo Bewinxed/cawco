@@ -207,6 +207,10 @@ export function sheetOrder(entry: string): string[] {
   return cached;
 }
 
+/** A group rule as written: `@layer theme`, `@media (width >= 900px)`. */
+const preludeOf = (node: CssNode): string =>
+  `@${node.name ?? ""}${node.params ? ` ${node.params}` : ""}`;
+
 function collectDecls(
   node: CssNode,
   chain: string[],
@@ -234,8 +238,7 @@ function collectDecls(
       // An `@apply` stands in its rule as its classes' declarations do: read by its name, its classes in its params.
       record(APPLY, { ...child, prop: APPLY } as CssNode);
     } else if (child.type === "atrule") {
-      const prelude = `@${child.name ?? ""}${child.params ? ` ${child.params}` : ""}`;
-      collectDecls(child, chain, [...groups, prelude], byKey);
+      collectDecls(child, chain, [...groups, preludeOf(child)], byKey);
     } else if (child.type === "decl" && child.prop) {
       record(child.prop, child);
     }
