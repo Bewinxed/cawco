@@ -31,6 +31,7 @@
  */
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { reexportHotUpdate } from "@cawco/core/reexport-hot-update";
 import { projectPackageFrom } from "../stage-host/project-package";
 import { viteStamp } from "../stage-host/stamp-plugin";
 import {
@@ -95,7 +96,7 @@ async function startVite(at: VitePlan & PreviewPlan): Promise<() => unknown> {
     configLoader: at.configLoader,
     logLevel: at.logLevel,
     clearScreen: at.clearScreen,
-    plugins: [stampOf(at.stampRoot)],
+    plugins: [stampOf(at.stampRoot), reexportHotUpdate()],
     server: {
       cors: at.cors,
       host: at.host,
@@ -134,7 +135,7 @@ async function startAstro(at: AstroPlan & PreviewPlan): Promise<() => unknown> {
       ...(at.allowedHosts ? { allowedHosts: at.allowedHosts } : {}),
     },
     vite: {
-      plugins: [stampOf(at.stampRoot)],
+      plugins: [stampOf(at.stampRoot), reexportHotUpdate()],
       server: { strictPort: true },
     },
   });
