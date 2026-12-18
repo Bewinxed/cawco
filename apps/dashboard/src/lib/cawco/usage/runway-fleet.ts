@@ -30,6 +30,8 @@ interface Seed {
   five: Limit;
   hue: AccountHue;
   name: string;
+  /** How long ago its reading came, ms; two minutes when not said. */
+  seen?: number;
   week: Limit;
 }
 
@@ -136,6 +138,7 @@ const FLEETS: Record<FleetKind, Fleet> = {
         hue: "green",
         five: [76, at(4, 25)],
         week: [49, 2 * DAY_MS],
+        seen: at(1, 25),
       },
       {
         name: "Studio",
@@ -376,7 +379,7 @@ const forecastOf = (seed: Seed, now: number): AccountForecast => {
       seed.week[0] > seed.five[0]
         ? { kind: "weekly_all", scopeLabel: null }
         : { kind: "session", scopeLabel: null },
-    lastSeenAt: now - 2 * MINUTE_MS,
+    lastSeenAt: now - (seed.seen ?? 2 * MINUTE_MS),
     windows: [
       window("session", "session", seed.five),
       window("weekly_all", "weekly", seed.week),

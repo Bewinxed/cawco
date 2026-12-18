@@ -33,6 +33,11 @@ export const usageMeterWords = {
     resets === null
       ? `${name}: ${left} left`
       : `${name}: ${left} left, resets in ${resets}`,
+  /** A reading out of date, under its account: how old it is, or that none came. */
+  estimate: (ago: string | null) =>
+    ago === null
+      ? "Estimate: no reading yet"
+      : `Estimate: last reading ${ago} ago`,
   /** In a bar's tip: sessions run on its account now. */
   runningNow: "In use now",
   /** The sheet's title on a phone. */
