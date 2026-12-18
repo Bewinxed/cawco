@@ -64,6 +64,7 @@
       }
       pressed = false;
     }}
+    foot="lifted"
     overflow="clip"
     pad="none"
     side="bottom"

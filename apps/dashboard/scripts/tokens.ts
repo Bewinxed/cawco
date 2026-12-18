@@ -640,16 +640,8 @@ const HEAD_TINT = [
   1, 0.996, 0.968, 0.892, 0.744, 0.5, 0.256, 0.108, 0.032, 0.004, 0,
 ];
 
-/**
- * A control's focus glows, a list's bullet (app.css `prose`), a head's tint
- * mask, each worked out once; and the room a clip keeps at its foot
- * (`--fold-reach`, design.css `fold-room-*`, edge-fade.css
- * `kit-edge-fade-block`): a lift's on the pane and one step in flow above
- * it (a lifted piece inside a lifted piece there), at every level alike. A
- * deeper shadow than that is cut at a fold.
- */
+/** A control's focus glows, a list's bullet (app.css `prose`) and a head's tint mask, each worked out once. */
 const root = [
-  `--fold-reach: ${reachOf(PANE + 2)};`,
   `--glow-accent: ${pair("color-mix(in oklab, {color.accent} 35%, transparent)")};`,
   `--glow-danger: ${pair("color-mix(in oklab, {color.danger} 35%, transparent)")};`,
   `--prose-bullet: ${pair("oklch(from {color.tx-2} l c h / 0.55)")};`,
@@ -667,6 +659,14 @@ const made = [
   "/* A piece's step (theme.css `steps-up`, `steps-down`, `steps-float`): its",
   "   own, never inherited; core ladder-steps.ts finds the rules that step by it. */",
   registered("ladder-next"),
+  "",
+  "/* The room a clip keeps at its foot (design.css `fold-room-*`,",
+  "   edge-fade.css `kit-edge-fade-block`): a lift's on the pane and one step",
+  "   in flow above it (a lifted piece inside a lifted piece there), at every",
+  "   level alike; a deeper shadow is cut at a fold. Its own, never inherited:",
+  "   a clip that says its content is flat (`fold-flat`, 0px) says it of",
+  "   itself, never of a scroller inside it. */",
+  `@property --fold-reach {\n  syntax: "<length>";\n  inherits: false;\n  initial-value: ${reachOf(PANE + 2)};\n}`,
   "",
   "/* The values a piece that steps draws with (`from-`): its own, never",
   "   inherited (tokens.ts, the ladder's rule). */",
