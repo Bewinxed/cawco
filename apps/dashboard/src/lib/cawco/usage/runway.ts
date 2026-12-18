@@ -1,4 +1,3 @@
-import { MINUTE_MS } from "@cawco/core/time";
 import { usageMeterWords } from "@cawco/core/words/usage-meter";
 import { HARNESS_INK } from "../mark";
 import { fmt, type RingAccount, type StopFigure } from "./rings";
@@ -10,13 +9,6 @@ export interface RunwayAccount {
   /** It is signed in on a machine: on none, nothing can start on it. */
   signedIn: boolean;
 }
-
-/**
- * Turns shorter than this, traded between accounts that stand about level,
- * are drawn as one stretch: two columns of the sidebar's dots, the least
- * the eye tells apart there. The figures keep the exact turns.
- */
-export const TRADED_MS = 10 * MINUTE_MS;
 
 /** Days with no hours over: "2d 0h" is "2d". */
 const WHOLE_DAYS = / 0h$/u;
@@ -149,26 +141,6 @@ export const chargeSaid = (
     ),
     ...(more ? [more] : []),
   ].join("\n");
-
-/** What an account says at its line's end, and whether it is out. */
-export interface AccountFact {
-  out: boolean;
-  text: string;
-}
-
-/** What is left on the window that binds an account, or when it is back at its limit. */
-export function leftFact(ring: RingAccount, now: number): AccountFact {
-  if (ring.state === "limit") {
-    return {
-      out: true,
-      text: usageMeterWords.back(
-        ring.backAt === null ? null : timeTo(ring.backAt, now)
-      ),
-    };
-  }
-  const left = `${ring.stale ? "~" : ""}${Math.round(ring.binds?.left ?? 100)}%`;
-  return { out: false, text: usageMeterWords.left(left) };
-}
 
 /** Whole hours with no minutes over: "2h 00m" is "2h". */
 export const WHOLE_HOURS = / 00m$/u;

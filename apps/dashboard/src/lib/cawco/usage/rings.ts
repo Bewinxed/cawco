@@ -742,35 +742,8 @@ export function stopFigure(
   };
 }
 
-/**
- * The strip's caption: who is next, else when you're back, each account by
- * the name its popover cell shows (`nameOf`). An account out of date in the
- * chain is said by the figure's tilde, not here.
- */
-export function caption(
-  c: ClaudeRings,
-  now: number,
-  nameOf: (r: RingAccount) => string
-): Part[] {
-  if (c.next) {
-    return [usageStripWords.nextAccount, named(c.next, nameOf(c.next))];
-  }
-  if (c.stopAt !== null && c.backAt !== null) {
-    return ["back in ", { figure: fmt(c.backAt - now) }];
-  }
-  if (c.carry?.w5) {
-    return [
-      named(c.carry, nameOf(c.carry)),
-      " ",
-      { figure: `${c.carry.w5.left}%` },
-      " left",
-    ];
-  }
-  return [];
-}
-
 /** When an account stops, and the limit it stops on ("5-hour", "week"). */
-export interface Stop {
+interface Stop {
   at: number;
   limit: string;
 }
@@ -813,7 +786,7 @@ const isIdle = (r: RingAccount, c: ClaudeRings | null): boolean =>
   c !== null && r.sessions.length === 0 && r.id !== c.carry?.id;
 
 /** When an account stops (`stopFor`), as a moment. */
-export const stopOf = (
+const stopOf = (
   r: RingAccount,
   c: ClaudeRings | null,
   now: number
@@ -824,7 +797,7 @@ export const stopOf = (
  * at its limit, when it's back (`back`, null when that isn't known). The
  * words it stands for are the cell's label and its tooltips'.
  */
-export type CellTime =
+type CellTime =
   | { kind: "stop"; figure: string; guess: boolean }
   | { kind: "back"; figure: string | null };
 
@@ -835,7 +808,7 @@ export type CellTime =
  * reading out of date makes it a guess ("~1h 20m"), and the dial's tooltip
  * says why. Who takes over when is the relay bar's to say.
  */
-export function cellTime(
+function cellTime(
   r: RingAccount,
   c: ClaudeRings | null,
   now: number
@@ -853,63 +826,6 @@ export function cellTime(
     guess: r.state === "stale",
   };
 }
-
-/**
- * A dial's tooltip under its account's name, a short line per limit: what
- * is left of it and, on the one it stops on, the cell's time: how long it
- * takes new sessions ("5-hour: 58% left, takes new sessions for 32m"), an
- * idle account if it takes over now, or when its own sessions run it out
- * ("runs out in 32m"); "lasts past the next 5 hours" with no stop inside
- * them; a spent one says when it's back. An out-of-date reading adds one
- * line, "Estimate: last reading 14m ago".
- */
-export function dialTip(
-  r: RingAccount,
-  c: ClaudeRings | null,
-  now: number
-): string {
-  const time = cellTime(r, c, now);
-  let pace = "";
-  if (time.kind === "stop") {
-    if (time.figure === usageStripWords.beyondWindow) {
-      pace = ", lasts past the next 5 hours";
-    } else if (runsOut(r, c)) {
-      pace = `, runs out in ${time.figure}`;
-    } else if ((r.takesUntil?.at ?? now) <= now) {
-      pace = `, ${usageStripWords.takesNone}`;
-    } else {
-      pace = `, ${usageStripWords.takesFor(time.figure ?? "")}${isIdle(r, c) ? usageStripWords.ifNow : ""}`;
-    }
-  }
-  /** The line the pace goes on: the limit it stops on, else the one that binds. */
-  const stopsOnWeek = (stopFor(r, c, now)?.limit ?? r.bindName) !== "5-hour";
-  const spent =
-    r.backAt === null ? "used up" : `used up, back in ${until(r.backAt, now)}`;
-  const line = (
-    label: string,
-    limited: boolean,
-    left: number | undefined,
-    binds: boolean
-  ): string | null => {
-    if (limited) {
-      return `${label}: ${spent}`;
-    }
-    return left === undefined
-      ? null
-      : `${label}: ${left}% left${binds ? pace : ""}`;
-  };
-  return [
-    line("5-hour", r.limitOn === "5h", r.w5?.left, !stopsOnWeek),
-    line("Week", r.limitOn === "week", r.week?.left, stopsOnWeek),
-    r.stale ? estimateOf(r, now) : null,
-  ]
-    .filter((one) => one !== null)
-    .join("\n");
-}
-
-/** A cell's week: what is left of it ("62%"), 0 at its limit, none unread. */
-export const weekLeft = (r: RingAccount): number | null =>
-  r.limitOn === "week" ? 0 : (r.week?.left ?? null);
 
 /** An email domain's top level ("gmail.com" → "gmail"). */
 const TOP_DOMAIN = /\.[^.]+$/u;
@@ -975,7 +891,7 @@ export function shownNames(
 }
 
 /** One group of the accounts: an organization's accounts, or (null) the rest. */
-export interface OrgGroup {
+interface OrgGroup {
   accounts: RingAccount[];
   org: string | null;
 }
@@ -986,7 +902,7 @@ export interface OrgGroup {
  * order; the accounts of a smaller organization, or of none, follow
  * ungrouped.
  */
-export function orgGroups(accounts: RingAccount[]): OrgGroup[] {
+function orgGroups(accounts: RingAccount[]): OrgGroup[] {
   const size = new Map<string, number>();
   for (const ring of accounts) {
     if (ring.org) {
@@ -1007,12 +923,6 @@ export function orgGroups(accounts: RingAccount[]): OrgGroup[] {
     ...(rest.length > 0 ? [{ org: null, accounts: rest }] : []),
   ];
 }
-
-/** An out-of-date reading's line in its dial's tooltip: how old it is. */
-const estimateOf = (r: RingAccount, now: number): string =>
-  r.seenAt === null
-    ? "Estimate: no reading yet"
-    : `Estimate: last reading ${fmt(now - r.seenAt)} ago`;
 
 /** The routing's reason as placement applies it (hub placement.ts). */
 const DELEGATE_WHY: Record<string, string> = {
