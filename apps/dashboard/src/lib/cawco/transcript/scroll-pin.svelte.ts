@@ -5,7 +5,7 @@
  * genuine arrivals — and blocked-on-you — through a dedicated live region
  * beside the log, never through the virtualized container itself.
  */
-import { flushSync, onDestroy, untrack } from "svelte";
+import { flushSync, untrack } from "svelte";
 import type { VirtualizerHandle } from "virtua/svelte";
 import {
   type FrameObserver,
@@ -1167,9 +1167,15 @@ export class ScrollPin {
       };
     });
 
+    // An effect's teardown, never `onDestroy`: that one runs on the server
+    // too, at the end of every server render, where there is no frame to
+    // cancel and `cancelAnimationFrame` is not defined (a 500 on every
+    // conversation's page).
     $effect(() => () => {
       cancelAnimationFrame(this.heldFrame);
       clearTimeout(this.heldTask);
+      cancelAnimationFrame(this.#rideBack);
+      this.pinSizes?.disconnect();
     });
 
     // Before the room is drawn at the card's new height, on the layout it
@@ -1220,11 +1226,6 @@ export class ScrollPin {
         this.landingAway = undefined;
         this.stopFollow();
       };
-    });
-
-    onDestroy(() => {
-      this.pinSizes?.disconnect();
-      cancelAnimationFrame(this.#rideBack);
     });
   }
 }

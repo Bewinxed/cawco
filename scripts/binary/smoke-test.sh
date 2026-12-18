@@ -42,18 +42,32 @@ cleanup(){
   $P rm -f -t 0 "$prefix-systemd" >/dev/null 2>&1 || true
   podman_instance_gone "smoke-$$" "$out/storage"
 }
+# The dashboard's service writes its output to the container's journal alone, which goes with the container: kept in
+# dashboard.log beside the other services' logs while the container stands, so a page it answered with an error (a 500
+# from a server render, whose stack the dashboard's server prints) is on file. Set once kept.
+dashboard_log=""
+keep_dashboard_log(){
+  [[ -n $P ]] || return 0
+  $P exec "$prefix-systemd" journalctl -u cawco-binary-dashboard.service --no-pager -o short-precise > "$out/dashboard.log" 2>&1 || return 0
+  dashboard_log="$out/dashboard.log"
+}
+# Usage: print_tail /path/to/its.log: its last 40 lines on stderr, when it has any.
+print_tail(){
+  [[ -n $1 && -s $1 ]] || return 0
+  echo "---- last 40 lines of $1" >&2
+  tail -n 40 "$1" >&2
+  echo "---- end of $1" >&2
+}
 finish(){
   local rc=$?
   # The cleanup runs to its end: a second stop (the release's own, after the group's) does not cut it short.
   trap '' INT TERM
   trap - EXIT
+  keep_dashboard_log
   if (( rc != 0 )); then
     echo "smoke-test: failed at step \"$step\" (exit status $rc)" >&2
-    if [[ -n $step_log && -s $step_log ]]; then
-      echo "---- last 40 lines of $step_log" >&2
-      tail -n 40 "$step_log" >&2
-      echo "---- end of $step_log" >&2
-    fi
+    print_tail "$step_log"
+    print_tail "$dashboard_log"
   fi
   cleanup || { echo "smoke-test: its cleanup failed: something it started may still be running" >&2; (( rc != 0 )) || rc=1; }
   exit "$rc"
