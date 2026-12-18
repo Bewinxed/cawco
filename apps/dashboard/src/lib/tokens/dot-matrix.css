@@ -2500,8 +2500,7 @@
   .dm-bar,
   .dm-bar-box,
   .dm-bar-steps,
-  .dm-columns,
-  .dm-lanes {
+  .dm-columns {
     --dm-pitch: max(var(--dpx), round(4px, var(--dpx)));
     --dm-gap: max(var(--dpx), round(1px, var(--dpx)));
   }
@@ -2609,72 +2608,10 @@
       opacity: 0;
     }
   }
-  .dm-bar > .dm-bar-stretch {
-    left: min(
-      calc(
-        round(
-            down,
-            calc((100% + var(--dm-gap)) * var(--dm-from, 0) + 0.5px),
-            var(--dm-pitch)
-          ) -
-          var(--dm-gap)
-      ),
-      100% - var(--dm-pitch)
-    );
-    inline-size: max(
-      var(--dm-pitch),
-      calc(
-          round(
-              down,
-              calc((100% + var(--dm-gap)) * var(--dm-to, 0) + 0.5px),
-              var(--dm-pitch)
-            ) -
-            var(--dm-gap)
-        ) -
-        calc(
-          round(
-              down,
-              calc((100% + var(--dm-gap)) * var(--dm-from, 0) + 0.5px),
-              var(--dm-pitch)
-            ) -
-            var(--dm-gap)
-        )
-    );
-  }
-  /* A box as wide as the whole columns its room holds, so what stands in it
-   with a lane ends where the lane's last square does. */
   .dm-columns {
     inline-size: calc(
       round(down, 100% + var(--dm-gap), var(--dm-pitch)) - var(--dm-gap)
     );
-  }
-  .dm-lanes {
-    display: block;
-    block-size: calc(var(--dm-lanes) * var(--dm-rows) * var(--dm-pitch));
-  }
-  .dm-lanes > .dm-bar {
-    position: relative;
-    display: block;
-    block-size: calc(var(--dm-rows) * var(--dm-pitch));
-  }
-  /* Where a lane answers the pointer: its own squares and the gap under
-   them, the first and the last out to the edges of the row the chart is
-   centred in (theme.css `--spacing-runway-row`). */
-  .dm-lane-hit {
-    position: absolute;
-    inset-inline: 0;
-    top: calc(var(--dm-at) * 100% / var(--dm-lanes));
-    bottom: calc(100% - (var(--dm-at) + 1) * 100% / var(--dm-lanes));
-  }
-  .dm-lane-hit[data-first] {
-    top: min(0px, calc(50% - var(--spacing-runway-row) / 2));
-  }
-  .dm-lane-hit[data-last] {
-    bottom: min(0px, calc(50% - var(--spacing-runway-row) / 2));
-  }
-  /* Lit, but not the one in use: the language's dim level. */
-  .dm-bar-dim {
-    opacity: 0.45;
   }
   .dm-lane {
     position: relative;
@@ -2708,32 +2645,6 @@
       ),
       var(--dm-levels);
     mask-composite: intersect;
-  }
-  /* The column pointed at (`--dm-column`), where the lane's tip stands, and
-   the one area that answers a pointer: the whole lane, as tall as the row
-   it is centred in (theme.css `--spacing-runway-row`). */
-  .dm-lane-column {
-    position: absolute;
-    inset-block: 0;
-    left: calc(var(--dm-column) * var(--dm-pitch));
-    inline-size: calc(var(--dm-pitch) - var(--dm-gap));
-  }
-  /* A stretch's last column while it is spent now: lit and dim on the
-   thinking sparks' steps, at its own phase (`dm-meter-use`). */
-  .dm-lane-use {
-    position: absolute;
-    inset-block: 0;
-    left: calc(var(--dm-end) + var(--dm-gap) - var(--dm-pitch));
-    inline-size: var(--dm-pitch);
-    background-color: var(--c);
-    animation: dm-meter-use 1490ms linear infinite both;
-    animation-delay: calc(var(--loop-at, 0s) - 1490ms * var(--dm-phase, 0));
-  }
-  .dm-lane-column > .dm-lane-reach {
-    position: absolute;
-    inset-block: min(0px, calc(50% - var(--spacing-runway-row) / 2));
-    left: calc(-1 * var(--dm-column) * var(--dm-pitch));
-    inline-size: 100cqi;
   }
   .dm-lane,
   .dm-meter-bar,
@@ -2864,8 +2775,7 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .dm-meter-use,
-    .dm-lane-use {
+    .dm-meter-use {
       animation: none;
     }
   }

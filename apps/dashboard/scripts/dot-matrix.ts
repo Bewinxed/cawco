@@ -548,8 +548,7 @@ const stepsCss = [
   ".dm-bar,",
   ".dm-bar-box,",
   ".dm-bar-steps,",
-  ".dm-columns,",
-  ".dm-lanes {",
+  ".dm-columns {",
   ...deviceGrid(BAR),
   "}",
 ];
@@ -614,62 +613,8 @@ const barCss = [
   "}",
 ];
 
-/**
- * Stretches of one bar, each its own ink (ui/dot-chart `DotLanes`): a
- * stretch runs from the share `--dm-from` to `--dm-to`, both
- * landing on whole columns as the bar's own fill does, so two that meet
- * share no column and leave none unlit between them. One that runs to the
- * bar's end ends on its last square, as the track does, and never a
- * column's gap past it. One shorter than a column still lights the column it
- * starts in: what is there for any time is drawn.
- */
-const stretchCss = [
-  ".dm-bar > .dm-bar-stretch {",
-  `  left: min(${columnAt("--dm-from")}, 100% - ${PITCH});`,
-  `  inline-size: max(${PITCH}, ${columnAt("--dm-to")} - ${columnAt("--dm-from")});`,
-  "}",
-];
-
-/**
- * Lanes of time, one above the next on one grid (ui/dot-chart `DotLanes`),
- * each `--dm-rows` squares tall: a lane is a bar whose stretches are when it
- * is lit. The last row's gap is transparent, so lanes meet on the step.
- */
-const laneCss = [
-  "/* A box as wide as the whole columns its room holds, so what stands in it",
-  "   with a lane ends where the lane's last square does. */",
-  ".dm-columns {",
-  `  inline-size: ${wholeColumns};`,
-  "}",
-  ".dm-lanes {",
-  "  display: block;",
-  `  block-size: calc(var(--dm-lanes) * var(--dm-rows) * ${PITCH});`,
-  "}",
-  ".dm-lanes > .dm-bar {",
-  "  position: relative;",
-  "  display: block;",
-  `  block-size: calc(var(--dm-rows) * ${PITCH});`,
-  "}",
-  "/* Where a lane answers the pointer: its own squares and the gap under",
-  "   them, the first and the last out to the edges of the row the chart is",
-  "   centred in (theme.css `--spacing-runway-row`). */",
-  ".dm-lane-hit {",
-  "  position: absolute;",
-  "  inset-inline: 0;",
-  "  top: calc(var(--dm-at) * 100% / var(--dm-lanes));",
-  "  bottom: calc(100% - (var(--dm-at) + 1) * 100% / var(--dm-lanes));",
-  "}",
-  ".dm-lane-hit[data-first] {",
-  "  top: min(0px, calc(50% - var(--spacing-runway-row) / 2));",
-  "}",
-  ".dm-lane-hit[data-last] {",
-  "  bottom: min(0px, calc(50% - var(--spacing-runway-row) / 2));",
-  "}",
-  "/* Lit, but not the one in use: the language's dim level. */",
-  ".dm-bar-dim {",
-  "  opacity: 0.45;",
-  "}",
-];
+/** A box as wide as the whole columns its room holds, so what stands in it with a bar ends where the bar's last square does. */
+const columnsCss = [".dm-columns {", `  inline-size: ${wholeColumns};`, "}"];
 
 /** A spent bar's flicker: the thinking sparks' steps, lit and at the language's dim level by turns. */
 const USE_MS = TEMPO.think.reduce((sum, d) => sum + d, 0);
@@ -709,32 +654,6 @@ const oneLaneCss = [
   "  --dm-full: #000;",
   "  --dm-dim: rgb(0 0 0 / 0.45);",
   ...gridMask(", var(--dm-levels)"),
-  "}",
-  "/* The column pointed at (`--dm-column`), where the lane's tip stands, and",
-  "   the one area that answers a pointer: the whole lane, as tall as the row",
-  "   it is centred in (theme.css `--spacing-runway-row`). */",
-  ".dm-lane-column {",
-  "  position: absolute;",
-  "  inset-block: 0;",
-  `  left: calc(var(--dm-column) * ${PITCH});`,
-  `  inline-size: calc(${PITCH} - ${GAP});`,
-  "}",
-  "/* A stretch's last column while it is spent now: lit and dim on the",
-  "   thinking sparks' steps, at its own phase (`dm-meter-use`). */",
-  ".dm-lane-use {",
-  "  position: absolute;",
-  "  inset-block: 0;",
-  `  left: calc(var(--dm-end) + ${GAP} - ${PITCH});`,
-  `  inline-size: ${PITCH};`,
-  "  background-color: var(--c);",
-  `  animation: dm-meter-use ${USE_MS}ms linear infinite both;`,
-  `  animation-delay: calc(var(--loop-at, 0s) - ${USE_MS}ms * var(--dm-phase, 0));`,
-  "}",
-  ".dm-lane-column > .dm-lane-reach {",
-  "  position: absolute;",
-  "  inset-block: min(0px, calc(50% - var(--spacing-runway-row) / 2));",
-  `  left: calc(-1 * var(--dm-column) * ${PITCH});`,
-  "  inline-size: 100cqi;",
   "}",
 ];
 
@@ -784,8 +703,7 @@ const meterBarCss = [
   ...useStops,
   "}",
   "@media (prefers-reduced-motion: reduce) {",
-  "  .dm-meter-use,",
-  "  .dm-lane-use {",
+  "  .dm-meter-use {",
   "    animation: none;",
   "  }",
   "}",
@@ -952,8 +870,7 @@ const shared = await formatText(
     ...glyphCss,
     ...effortCss,
     ...barCss,
-    ...stretchCss,
-    ...laneCss,
+    ...columnsCss,
     ...oneLaneCss,
     ...meterBarCss,
     "}",

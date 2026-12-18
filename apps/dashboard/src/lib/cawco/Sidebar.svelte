@@ -130,7 +130,6 @@
   import TreeLine from "./TreeLine.svelte";
   import { type FlatRow, flatTree, headedTree, lineAttrs } from "./tree-lines";
   import Runway from "./usage/Runway.svelte";
-  import type { MeterLook } from "./usage/runway";
   import { projectTab, tabOfPath } from "./workspace/tabs";
   import { afterPaint } from "./workspace/warm.svelte";
   import { workspace } from "./workspace/workspace.svelte";
@@ -139,7 +138,6 @@
     build,
     held = false,
     machinesAsked = $bindable(false),
-    meterLook = null,
     onsearch,
     narrow,
     sheet = false,
@@ -155,8 +153,6 @@
     held?: boolean;
     /** The sheet was opened for its machines: they come into view, unfolded, and the ask is spent. */
     machinesAsked?: boolean;
-    /** The usage meter as what each account has left (usage/Runway). */
-    meterLook?: MeterLook | null;
     /** Opens Jump, from the phone's Search (Shell owns the palette). */
     onsearch?: () => void;
     /** The Shell's live narrow answer: a phone opens Configure on its list. */
@@ -1132,7 +1128,7 @@
       <!-- Limits are read on machines: with none online the strip would only
          repeat the empty fleet (home `limitsShown`). -->
       {#if home.limitsShown}
-        <Runway look={meterLook} />
+        <Runway />
       {/if}
       <!-- One row at every rail width: the product holds no name for the
          reader (a single operator, called "you"), so the user chip is its
