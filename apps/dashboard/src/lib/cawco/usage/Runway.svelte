@@ -28,12 +28,14 @@
   import {
     type Charge,
     chargeOf,
+    chargePhrase,
     laneOf,
     type MeterLook,
     planCharge,
     plansLeft,
     type RunwayAccount,
     turnFact,
+    WHOLE_HOURS,
   } from "./runway";
 
   let {
@@ -43,16 +45,14 @@
     look?: MeterLook | null;
   } = $props();
 
-  /** Whole hours with no minutes over: "2h 00m" is "2h". */
-  const WHOLE_HOURS = / 00m$/u;
-
   onMount(startForecast);
 
   /** What is left on each account and plan, in the person's own order, which no hand-over shuffles; none where no `look` asks for it. */
   function chargesOf(
     claudes: RunwayAccount[],
     from: number,
-    at: number
+    at: number,
+    carrier: string | null
   ): Charge[] | null {
     if (!(look && claudes.length + limits.plans.length > 0)) {
       return null;
@@ -64,7 +64,7 @@
       .toSorted(
         (a, b) => (place.get(a.ring.id) ?? 0) - (place.get(b.ring.id) ?? 0)
       )
-      .map((one) => chargeOf(one, from, at))
+      .map((one) => chargeOf(one, from, at, carrier))
       .concat(
         limits.plans.map((plan) =>
           planCharge(
@@ -76,28 +76,6 @@
           )
         )
       );
-  }
-
-  /** What the bars' tips close on: when new sessions stop, or come back. */
-  function chargePhrase(
-    all: Charge[],
-    stop: ReturnType<typeof stopFigure> | null,
-    lastsMs: number | null
-  ): string {
-    const [only, second] = all;
-    const time = stop?.figure.replace(WHOLE_HOURS, "") ?? "";
-    if (stop?.back) {
-      return second
-        ? usageMeterWords.firstBack(time)
-        : usageMeterWords.back(time);
-    }
-    if (lastsMs !== null) {
-      return usageMeterWords.runsOut(time, all.length > 7);
-    }
-    if (!second) {
-      return usageMeterWords.left(`${Math.round(only?.left ?? 0)}%`);
-    }
-    return usageMeterWords.lasts5h;
   }
 
   /**
@@ -127,7 +105,12 @@
       claude?.stopAt && claude.stopAt - now < HORIZON_MS
         ? claude.stopAt - now
         : null;
-    const charges = chargesOf(accounts, spans[0]?.from ?? now, now);
+    const charges = chargesOf(
+      accounts,
+      spans[0]?.from ?? now,
+      now,
+      claude?.carry?.id ?? null
+    );
     const back =
       claude?.back && claude.backAt !== null
         ? usageMeterWords.backOn(

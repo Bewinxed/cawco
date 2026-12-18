@@ -19,6 +19,7 @@
     chargeSaid,
     type LaneStretch,
     type MeterLook,
+    shortNames,
   } from "./runway";
 
   /** Less than this left is worth a look: the phrase takes the warning ink. */
@@ -63,10 +64,17 @@
         color: one.color,
         dim: one.blocked !== null,
         from,
+        live: one.running,
         to: at,
       };
     });
     return [...runs, { color: null, from: at, to: 1 }];
+  });
+  /** The tag of the account new sessions go to, where one does. */
+  const carrierTag = $derived.by(() => {
+    const all = charges ?? [];
+    const at = all.findIndex((one) => one.carrying);
+    return at === -1 ? null : shortNames(all.map((one) => one.name))[at];
   });
   const sayTank = (run: LaneRun) => {
     const all = charges ?? [];
@@ -89,6 +97,10 @@
     <span class="min-w-0 flex-1"
       ><DotLane {quiet} runs={tank} say={sayTank} /></span
     >
+    {#if carrierTag}
+      <!-- The account new sessions go to, by its tag. -->
+      <span class="num flex-none type-meta text-tx">{carrierTag}</span>
+    {/if}
   {:else if lanes.length > 0}
     <span class="min-w-0 flex-1"
       ><DotLanes

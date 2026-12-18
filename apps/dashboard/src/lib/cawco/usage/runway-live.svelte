@@ -23,6 +23,7 @@
   import Sidebar from "../Sidebar.svelte";
   import SidebarPart from "../SidebarPart.svelte";
   import * as accounts from "../stores/accounts.svelte";
+  import * as board from "../stores/board.svelte";
   import * as limits from "../stores/usage.svelte";
   import * as forecast from "./forecast.svelte";
   import Runway from "./Runway.svelte";
@@ -51,7 +52,7 @@
   $effect.pre(() => {
     const kind = fleet;
     if (kind) {
-      untrack(() => standFleet(kind, { accounts, forecast, limits }));
+      untrack(() => standFleet(kind, { accounts, board, forecast, limits }));
     }
   });
 

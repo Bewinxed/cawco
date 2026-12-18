@@ -46,6 +46,8 @@ export const usageMeterWords = {
     resets === null
       ? `${name}: ${left} left`
       : `${name}: ${left} left, resets in ${resets}`,
+  /** In a bar's tip: sessions run on its account now. */
+  runningNow: "In use now",
   /** Over what every account has left together. */
   together: "All accounts",
   /** The two ends of the next five hours. */

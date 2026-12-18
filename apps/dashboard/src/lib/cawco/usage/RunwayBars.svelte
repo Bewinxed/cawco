@@ -1,19 +1,22 @@
 <script lang="ts">
-  import { provideGlide } from "#lib/components/ui/tooltip/glide.js";
   /**
    * A bar for each account and plan in the sidebar meter's row (RunwayRow),
    * in the kit's dot-matrix language (tokens/dot-matrix.css `dm-meter-bar`):
    * a column of squares lit from its foot in its harness's ink as far as it
-   * has left, faint while no new session starts on it. The row carries no
+   * has left, the one new sessions go to a column wider and named by its tag after
+   * them, faint while no new session starts on it, flickering while
+   * sessions run on it. The row carries no
    * words: pointing at a bar names it, its limits and when new sessions stop
    * (`phrase`), in one tip that glides from bar to bar (ui/tooltip
    * glide-tip). No bar is a stop for the keyboard: the control the row
    * stands in says the same and opens each in full.
    */
+  import { provideGlide } from "#lib/components/ui/tooltip/glide.js";
   import GlideTip from "#lib/components/ui/tooltip/glide-tip.svelte";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { keepDevicePixel } from "#lib/platform/device-ratio.svelte.js";
-  import { type Charge, chargeSaid } from "./runway";
+  import RunwayBar from "./RunwayBar.svelte";
+  import { type Charge, chargeSaid, shortNames } from "./runway";
 
   /** From this many on they stand on the smaller grid, so many keep to the row. */
   const MANY = 8;
@@ -34,6 +37,12 @@
 
   keepDevicePixel();
   const glide = provideGlide();
+
+  /** How far apart two bars' flickers start, as a share of its loop (the agent marks' idle phase step). */
+  const PHASE_STEP = 0.29;
+  const tags = $derived(shortNames(charges.map((one) => one.name)));
+  /** The account new sessions go to, by its tag. */
+  const carrier = $derived(charges.findIndex((one) => one.carrying));
 
   /** The rows lit: what is left, to the nearest row, and one for anything left at all. */
   const litOf = (left: number): number =>
@@ -64,15 +73,18 @@
             undefined}
           data-meter-bar
         >
-          <span
-            class="dm-meter-bar text-tx"
-            data-held={charge.blocked !== null || undefined}
-            style:--c={charge.color}
-            style:--dm-lit={litOf(charge.left)}
-          ></span>
+          <RunwayBar
+            {charge}
+            lit={litOf(charge.left)}
+            phase={(i * PHASE_STEP) % 1}
+          />
         </span>
       {/snippet}
     </Tip>
   {/each}
 </span>
+{#if carrier !== -1}
+  <!-- The account new sessions go to, by its tag. -->
+  <span class="num flex-none type-meta text-tx">{tags[carrier]}</span>
+{/if}
 <GlideTip tether={glide} />
