@@ -568,7 +568,7 @@
     <div
       data-slot="stack"
       data-swipe={parks || undefined}
-      class="group/stack relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
+      class="group/stack relative flex min-h-0 min-w-0 flex-auto overflow-hidden fold-flat"
       style:--park-left="translate3d(-100%, 0, 0)"
       style:--park-here="translate3d(0, 0, 0)"
       style:--park-right="translate3d(100%, 0, 0)"

@@ -1503,9 +1503,6 @@
 @utility translate-raw-* {
   translate: --value([*]);
 }
-@utility clip-margin-* {
-  overflow-clip-margin: calc(var(--spacing) * --value(number));
-}
 @utility anchor-none {
   overflow-anchor: none;
 }
@@ -1776,17 +1773,37 @@
   --fade-len: --value(--spacing-*, [*]);
   --fade-len: calc(var(--spacing) * --value(number));
 }
-/* A block scroller's room under what it holds (`fold-room-groups`;
-   `fold-room-0` for the lift's room alone): the step it names, or the
-   reach of the lift of what stands in it where that is more (tokens.css
-   `--lift-reach`), so a lifted piece at its foot keeps its whole shadow at
-   the fold (edge-fade.css `kit-edge-fade-block`). */
+/* A clip's room under what it holds (`fold-room-groups`; `fold-room-0`
+   for the fold's room alone): the step it names, or the fold's reach where
+   that is more (tokens.css `--fold-reach`: a lift's on the pane and one
+   step in flow above it), so a lifted piece at its foot keeps its shadow
+   at the fold (edge-fade.css `kit-edge-fade-block`). */
 @utility fold-room-* {
-  padding-block-end: max(--value(--spacing-*, [*]), var(--lift-reach, 0px));
+  padding-block-end: max(--value(--spacing-*, [*]), var(--fold-reach));
   padding-block-end: max(
     calc(var(--spacing) * --value(number)),
-    var(--lift-reach, 0px)
+    var(--fold-reach)
   );
+}
+/* A clip where no lift stands at its foot (house/fold-room): its content
+   is flat (a menu's or a list box's rows, words, a picture, a bar), or what
+   fills it is a scroller that keeps its own room. Its room is its own step
+   alone, with no fold's floor. */
+@utility fold-flat {
+  --fold-reach: 0px;
+}
+/* A clip whose height a script tweens to what it holds (`--fold-h`, the
+   held content's measured height, unset at rest): that height and the
+   fold's room under it, which it pads (`fold-room-0`). */
+@utility h-fold {
+  block-size: calc(var(--fold-h) + var(--fold-reach));
+}
+/* A clip that sizes to what it holds and does not scroll, given the fold's
+   room past its foot without moving what follows it: padded by the fold's
+   reach and pulled back as far (a box that clips a slide or a swap). */
+@utility fold-bleed {
+  padding-block-end: var(--fold-reach);
+  margin-block-end: calc(var(--fold-reach) * -1);
 }
 /* A hit area reaching past a bordered box's edge by its border (theme.css
    `--border-w`), so a neighbour's area starts where the border ends. */
@@ -2350,11 +2367,11 @@
 @utility fold-room-safe-* {
   padding-block-end: max(
     calc(--value(--spacing-*) + var(--safe-bottom)),
-    var(--lift-reach, 0px)
+    var(--fold-reach)
   );
 }
 @utility fold-room-vh-* {
-  padding-block-end: max(calc(--value(integer) * 1vh), var(--lift-reach, 0px));
+  padding-block-end: max(calc(--value(integer) * 1vh), var(--fold-reach));
 }
 @utility h-x-height {
   height: 1ex;

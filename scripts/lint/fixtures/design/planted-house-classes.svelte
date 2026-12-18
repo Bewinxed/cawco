@@ -55,3 +55,6 @@
 <div class="max-h-40 overflow-y-auto"></div>
 <div class="max-h-40 overflow-y-auto fold-room-0"></div>
 <pre class="max-h-40 overflow-auto">x</pre>
+<div class="overflow-hidden rounded-sm"></div>
+<div class="overflow-hidden rounded-sm fold-flat"></div>
+<span class="min-w-0 overflow-clip clip-margin-2 truncate">x</span>

@@ -179,7 +179,7 @@
       data-slot="track"
       style:--hit-gap-x="var(--spacing-items)"
       style:--hit-gap-y="var(--spacing-items)"
-      class="relative min-w-0 m-0 flex flex-nowrap items-center gap-items p-inside overflow-x-auto overscroll-x-contain no-scrollbar"
+      class="relative min-w-0 m-0 flex flex-nowrap items-center gap-items px-inside pt-inside fold-room-inside overflow-x-auto overscroll-x-contain no-scrollbar"
       out:fade={{ duration: dur("--duration-fast"), easing: easeOut }}
     >
       <legend class="sr-only flex-none pointer-events-auto"

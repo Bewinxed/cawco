@@ -922,7 +922,8 @@
         "relative",
         picture === undefined ? "w-full" : "flex-none",
         reserved && (heldHeight === null ? "aspect-16/10" : "min-h-(--held-h)"),
-        (room !== null || !(screen || tall !== null)) && "overflow-clip",
+        (room !== null || !(screen || tall !== null)) &&
+          "overflow-clip fold-flat",
         // A frame wider than its box draws its edge on the box, the part it shows: on the frame, its far side stood cut off.
         room !== null && drawn && shaped && ["rounded-xs", IMAGE_EDGE],
       ]}

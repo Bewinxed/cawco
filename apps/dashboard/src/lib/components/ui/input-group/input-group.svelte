@@ -123,7 +123,7 @@
          nothing itself. -->
     <span
       aria-hidden="true"
-      class="pointer-events-none absolute -inset-px -z-1 overflow-clip rounded-inherit border border-transparent"
+      class="pointer-events-none absolute -inset-px -z-1 overflow-clip fold-flat rounded-inherit border border-transparent"
     >
       <span
         class="absolute inset-y-0 start-0 w-(--share) bg-ui transition-control"

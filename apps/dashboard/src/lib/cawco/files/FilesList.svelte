@@ -773,7 +773,7 @@
         <div
           aria-busy="true"
           aria-label="Reading artifacts"
-          class="min-h-0 flex-auto overflow-hidden px-inset pt-items"
+          class="min-h-0 flex-auto overflow-hidden fold-room-0 px-inset pt-items"
           data-files-wait="artifacts"
           role="status"
           out:revealOut

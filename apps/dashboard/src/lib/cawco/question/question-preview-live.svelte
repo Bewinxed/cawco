@@ -248,7 +248,10 @@
 
 <!-- The frame is the preview: its floats stand in it, over the page,
      which scrolls under them. -->
-<div class="relative h-dvh w-dvw overflow-clip contain-layout" data-layer-frame>
+<div
+  class="relative h-dvh w-dvw overflow-clip fold-flat contain-layout"
+  data-layer-frame
+>
   <div class="h-full overflow-y-auto fold-room-0 ground-here" data-ask-page>
     <PricingPage billingSwitch={asks !== "gone"} {walk} />
   </div>

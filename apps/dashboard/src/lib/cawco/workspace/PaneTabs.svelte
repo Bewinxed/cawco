@@ -1507,8 +1507,8 @@
   >
     <div
       data-slot="details-morph"
-      class="max-h-inherit w-full overflow-hidden motion-safe:details-gliding:transition-[height] motion-safe:details-gliding:duration-(--duration-slow) motion-safe:details-gliding:ease-drawer"
-      style:height={detailsHeight ? `${detailsHeight}px` : undefined}
+      class="max-h-inherit w-full h-fold overflow-hidden fold-room-0 motion-safe:details-gliding:transition-[height] motion-safe:details-gliding:duration-(--duration-slow) motion-safe:details-gliding:ease-drawer"
+      style:--fold-h={detailsHeight ? `${detailsHeight}px` : undefined}
     >
       <div
         data-slot="details-measure"

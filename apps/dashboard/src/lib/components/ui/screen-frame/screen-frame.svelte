@@ -20,7 +20,7 @@
    * the recipe is `screenFrameVariants`.
    */
   export const screenFrameVariants = tv({
-    base: "relative size-full overflow-clip ground-here",
+    base: "relative size-full overflow-clip fold-flat ground-here",
     variants: {
       look: { phone: "rounded-xl", framed: "rounded-sm" },
       float: { true: "edge-float", false: "edge-flat" },

@@ -2999,6 +2999,9 @@
     calc((var(--spacing-control-md) - var(--spacing-control-lg)) / 2),
     calc(var(--hit-gap-y,var(--spacing-control-lg)) / -2)
   );
+  /* A clip's room at a side where a ringed piece sits flush: the focus
+     ring's width and its offset (house/fold-room) */
+  --spacing-ring-room: calc(var(--focus-ring-w) + var(--focus-ring-offset));
   /* cawco/preview/ThreadSheet.svelte */
   --spacing-safe-foot: calc(var(--inset) + env(safe-area-inset-bottom, 0px));
   /* cawco/UsageMeter.svelte, cawco/address/TrayBody.svelte, cawco/spawn/NewSessionForm.svelte */

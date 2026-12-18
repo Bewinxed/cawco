@@ -161,7 +161,7 @@
 
 <div
   bind:this={host}
-  class="pointer-events-none absolute inset-x-0 top-0 z-3 bottom-0 overflow-clip in-data-preview-sheet:top-side-room"
+  class="pointer-events-none absolute inset-x-0 top-0 z-3 bottom-0 overflow-clip fold-flat in-data-preview-sheet:top-side-room"
   data-slot="thread-sheet-host"
   {@attach measured}
 ></div>

@@ -450,7 +450,7 @@
     <div
       data-slot="instruction"
       bind:this={body}
-      class="type-body text-tx data-clamped:max-h-clamp-h data-clamped:overflow-hidden data-clamped:mask-(--fade-mask)"
+      class="type-body text-tx data-clamped:max-h-clamp-h data-clamped:overflow-hidden fold-flat data-clamped:mask-(--fade-mask)"
       data-clamped={whole ? undefined : ""}
       id="instruction-{routine.id}"
       style:--fade-from="var(--spacing-routine-detail-fade-from)"

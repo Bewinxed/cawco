@@ -151,8 +151,8 @@
     class={chipsVariants({
       class:
         look === "row"
-          ? "kit-edge-fade m-0 list-none flex-nowrap items-start overflow-x-auto overscroll-x-contain p-0 no-scrollbar"
-          : "m-0 list-none p-0",
+          ? "kit-edge-fade m-0 list-none flex-nowrap items-start overflow-x-auto overscroll-x-contain px-0 pt-0 fold-room-0 no-scrollbar"
+          : "m-0 list-none px-0 pt-0 fold-room-0",
     })}
   >
     {#each items as { key, suggestion, Glyph } (key)}

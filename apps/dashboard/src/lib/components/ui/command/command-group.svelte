@@ -16,7 +16,7 @@
 </script>
 
 <CommandPrimitive.Group
-  class={cn("overflow-hidden text-tx", className)}
+  class={cn("overflow-hidden fold-flat text-tx", className)}
   data-slot="command-group"
   value={value ?? heading ?? `----${useId()}`}
   bind:ref

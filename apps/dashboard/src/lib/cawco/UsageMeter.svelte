@@ -432,7 +432,7 @@
             <span
               data-slot="mark"
               aria-hidden="true"
-              class="inline-flex size-4 flex-none overflow-hidden rounded-xs"
+              class="inline-flex size-4 flex-none overflow-hidden fold-flat rounded-xs"
               ><ClaudeIcon class="size-full" /></span
             >
             <!-- The marks are the part of line 1 that gives: they ask for a
@@ -517,7 +517,7 @@
               <span
                 data-slot="mark"
                 aria-hidden="true"
-                class="inline-flex size-4 flex-none overflow-hidden rounded-xs"
+                class="inline-flex size-4 flex-none overflow-hidden fold-flat rounded-xs"
                 ><Mark class="size-full" /></span
               >
               <Rings reveal ring={plan.ring} size={16} />
@@ -736,7 +736,7 @@
         <span
           data-slot="mark"
           aria-hidden="true"
-          class="inline-flex size-icon-16 flex-none overflow-hidden rounded-xs"
+          class="inline-flex size-icon-16 flex-none overflow-hidden fold-flat rounded-xs"
           ><Mark class="size-full" /></span
         >
       {/if}
@@ -814,7 +814,7 @@
             <span
               data-slot="mark"
               aria-hidden="true"
-              class="inline-flex size-4 flex-none overflow-hidden rounded-xs"
+              class="inline-flex size-4 flex-none overflow-hidden fold-flat rounded-xs"
               data-box><ClaudeIcon class="size-full" /></span
             >
             <span>Claude</span>
@@ -977,7 +977,7 @@
             <span
               data-slot="mark"
               aria-hidden="true"
-              class="inline-flex size-4 flex-none overflow-hidden rounded-xs"
+              class="inline-flex size-4 flex-none overflow-hidden fold-flat rounded-xs"
               data-box><ClaudeIcon class="size-full" /></span
             >
             <span>{gap.reason}</span>
@@ -1004,7 +1004,7 @@
           <span
             data-slot="mark"
             aria-hidden="true"
-            class="inline-flex size-4 flex-none overflow-hidden rounded-xs"
+            class="inline-flex size-4 flex-none overflow-hidden fold-flat rounded-xs"
             data-box><Mark class="size-full" /></span
           >
           <span>{note.text}</span>

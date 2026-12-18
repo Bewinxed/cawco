@@ -387,7 +387,7 @@
          overhangs. -->
     <div
       aria-hidden="true"
-      class="pointer-events-none absolute inset-x-2 top-2 z-1 h-drawer-fade-band overflow-clip rounded-t-lg group-data-[side=bottom]/drawer-content:inset-x-0"
+      class="pointer-events-none absolute inset-x-2 top-2 z-1 h-drawer-fade-band overflow-clip fold-flat rounded-t-lg group-data-[side=bottom]/drawer-content:inset-x-0"
       data-slot="drawer-head-fade"
     >
       <HeadFade

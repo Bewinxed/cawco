@@ -108,7 +108,7 @@
       <figure class="flex min-w-0 flex-col gap-items">
         <div
           class={[
-            "level-pane relative min-w-0 overflow-clip ground-here px-inset contain-layout",
+            "level-pane relative min-w-0 overflow-clip fold-flat ground-here px-inset contain-layout",
             one.state === "mention" ? "h-110" : "h-44",
           ]}
           {@attach one.state === "mention" ? typeMention : undefined}

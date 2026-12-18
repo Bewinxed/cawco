@@ -41,7 +41,7 @@
   <div
     class={[
       floatingSurface({ motion: "pop" }),
-      "flex max-h-full w-72 min-h-0 max-w-full flex-col overflow-hidden p-inset",
+      "flex max-h-full w-72 min-h-0 max-w-full flex-col overflow-hidden px-inset pt-inset fold-room-inset",
     ]}
     data-slot="graph-rising"
   >

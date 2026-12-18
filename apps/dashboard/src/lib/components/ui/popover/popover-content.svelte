@@ -90,12 +90,12 @@
          its corners: a row's fill would otherwise cover the ring where the
          corner curves in. */
       pad: {
-        none: "overflow-clip p-0",
-        rows: "overflow-y-auto overflow-x-hidden px-0 pt-rows fold-room-inside",
+        none: "overflow-clip fold-flat p-0",
+        rows: "overflow-y-auto overflow-x-hidden p-rows fold-flat",
       },
       overflow: {
         scroll: "overflow-y-auto fold-room-0 overscroll-contain",
-        clip: "overflow-hidden",
+        clip: "overflow-hidden fold-flat",
       },
       gap: {
         none: "gap-0",

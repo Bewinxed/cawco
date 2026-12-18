@@ -30,7 +30,7 @@
     data-slot="markdown"
     data-compact={compact || undefined}
     style:--markdown-fade={"linear-gradient(to bottom, var(--color-tx) calc(100% - var(--spacing) * 6), transparent)"}
-    class="data-compact:max-h-24 data-compact:overflow-hidden data-compact:mask-(--markdown-fade)"
+    class="data-compact:max-h-24 data-compact:overflow-hidden fold-flat data-compact:mask-(--markdown-fade)"
   >
     <MessageBody source={content} />
   </div>

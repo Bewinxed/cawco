@@ -13,13 +13,12 @@ interface ElementGroup {
   tag: string | null;
 }
 
-/** An overflow that scrolls down the page, so its foot is a fold. */
-export declare const BLOCK_SCROLL: RegExp;
+/** An overflow that clips down the page, so its foot is a fold. */
+export declare const FOLDS: RegExp;
 /** Each element's classes in a file's model (model.mjs `modelOf`). */
 export declare function elementGroups(model: unknown): ElementGroup[];
-/** Why a scroller may keep no lift room, or null where it must. */
-export declare function foldRoomAllowed(
-  file: string,
+/** Whether a clip's content can never hold a lifted piece. */
+export declare function holdsFlat(
   group: ElementGroup,
-  scrolls: Entry[]
-): string | null;
+  bases: string[]
+): boolean;

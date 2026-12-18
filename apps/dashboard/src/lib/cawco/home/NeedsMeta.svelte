@@ -12,6 +12,6 @@
 
 <span
   data-slot="meta"
-  class="pointer-events-none relative col-start-2 col-end-4 row-3 flex min-w-0 overflow-hidden"
+  class="pointer-events-none relative col-start-2 col-end-4 row-3 flex min-w-0 overflow-hidden fold-flat"
   ><Facts class="min-w-0" {facts} line="one" /></span
 >

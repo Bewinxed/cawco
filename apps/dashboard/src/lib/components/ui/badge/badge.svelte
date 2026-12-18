@@ -3,7 +3,7 @@
   import { tv } from "#lib/utils.js";
 
   export const badgeVariants = tv({
-    base: "group/badge mark-box mark-h-icon-20 [--mark-size:var(--spacing-icon-16)] inline-flex h-icon-20 w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-xs type-meta font-medium leading-none transition-colors [&_svg]:pointer-events-none",
+    base: "group/badge mark-box mark-h-icon-20 [--mark-size:var(--spacing-icon-16)] inline-flex h-icon-20 w-fit shrink-0 items-center justify-center overflow-hidden fold-flat whitespace-nowrap rounded-xs type-meta font-medium leading-none transition-colors [&_svg]:pointer-events-none",
     variants: {
       variant: {
         /* Every badge but a ghost, a link, a corner count and a meta tag

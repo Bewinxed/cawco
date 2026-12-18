@@ -49,7 +49,7 @@
     {@render children()}
   </span>
   <span
-    class="absolute inset-0 flex items-center mark-inside overflow-hidden opacity-0 transition-opacity duration-(--duration-base) ease-out in-data-said:opacity-100"
+    class="absolute inset-0 flex items-center mark-inside overflow-hidden fold-flat opacity-0 transition-opacity duration-(--duration-base) ease-out in-data-said:opacity-100"
     aria-hidden={said ? undefined : "true"}
     data-slot="pane-said"
     role="status"

@@ -592,7 +592,7 @@
     <!-- The box the drawing stands in is its size after its scale, so a
          scaled drawing leaves no 1:1 box behind to scroll across. -->
     <div
-      class="h-(--box-h) w-(--box-w) overflow-clip"
+      class="h-(--box-h) w-(--box-w) overflow-clip fold-flat"
       style="--box-w: {width * fit}px; --box-h: {tall * fit}px"
     >
       <div

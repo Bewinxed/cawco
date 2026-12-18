@@ -335,7 +335,10 @@
   }
 </script>
 
-<div data-slot="peek" class="flex min-h-0 flex-1 flex-col overflow-hidden">
+<div
+  data-slot="peek"
+  class="flex min-h-0 flex-1 flex-col overflow-hidden fold-flat"
+>
   <ContextMenu.Root>
     <ContextMenu.Trigger box="none">
       <!-- One row (the peek's surface brief; The Title Bars Follow Liquid Glass

@@ -805,7 +805,8 @@
               {#each STOP_WORDS as word (word)}
                 <span
                   aria-hidden="true"
-                  class="invisible block h-0 overflow-clip">{word}</span
+                  class="invisible block h-0 overflow-clip fold-flat"
+                  >{word}</span
                 >
               {/each}
             </span>

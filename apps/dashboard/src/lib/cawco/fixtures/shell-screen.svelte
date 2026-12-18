@@ -44,7 +44,7 @@
 <div
   data-layer-frame
   class={[
-    "relative w-full overflow-clip contain-strict",
+    "relative w-full overflow-clip fold-flat contain-strict",
     band === undefined ? "h-190" : "h-band",
   ]}
   style:--band={band}

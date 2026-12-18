@@ -368,7 +368,7 @@
                   <span class="type-label">{stageLabel(task.stage)}</span>
                 </span>
               {:else if cell.column.id === "labels"}
-                <span class="flex gap-inside overflow-hidden">
+                <span class="flex gap-inside overflow-hidden fold-flat">
                   {#each task.labels as label (label)}
                     <Badge variant="secondary"><span>{label}</span></Badge>
                   {/each}

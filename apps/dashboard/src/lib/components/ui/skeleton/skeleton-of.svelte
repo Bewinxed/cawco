@@ -559,7 +559,7 @@
         </div>
       {/if}
       <div
-        class="loops sketch-light absolute inset-y-0 left-0 w-3/10 overflow-hidden group-busy-false/sk:hidden motion-reduce:hidden motion-safe:group-busy-true/sk:animate-sketch-sweep"
+        class="loops sketch-light absolute inset-y-0 left-0 w-3/10 overflow-hidden fold-flat group-busy-false/sk:hidden motion-reduce:hidden motion-safe:group-busy-true/sk:animate-sketch-sweep"
       >
         <div
           class="loops sketch-lit absolute inset-y-0 left-0 text-accent opacity-80 forced-colors:text-[Highlight] motion-safe:group-busy-true/sk:animate-sketch-sweep-back"

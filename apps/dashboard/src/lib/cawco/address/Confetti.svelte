@@ -70,7 +70,7 @@
 
 <div
   aria-hidden="true"
-  class="pointer-events-none absolute inset-0 overflow-clip rounded-inherit"
+  class="pointer-events-none absolute inset-0 overflow-clip fold-flat rounded-inherit"
   data-slot="confetti"
   {@attach throwBits}
 ></div>

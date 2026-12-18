@@ -1709,7 +1709,7 @@
     data-under-drawer={underSides?.drawer || undefined}
     data-under-upright={underSides?.upright || undefined}
     {@attach keyboardRoom}
-    class="@container/shell fixed inset-x-0 top-0 flex flex-col h-dvh ground-here overflow-hidden under:head-fade-scope"
+    class="@container/shell fixed inset-x-0 top-0 flex flex-col h-dvh ground-here overflow-hidden fold-flat under:head-fade-scope"
   >
     <!-- The bar: the comp's height (`--spacing-top-bar`, so what floats under
          it lands under it); hosted tabs stand on its floor. The
@@ -1878,7 +1878,7 @@
                    The script then writes the same box. -->
               <div
                 data-slot="col"
-                class="group/col absolute inset-y-0 start-0 w-full flex min-w-0 overflow-hidden data-seam:shadow-(--seam-line) data-lone:start-lone-start data-lone:w-(--lone-w)"
+                class="group/col absolute inset-y-0 start-0 w-full flex min-w-0 overflow-hidden fold-flat data-seam:shadow-(--seam-line) data-lone:start-lone-start data-lone:w-(--lone-w)"
                 data-col={leaf.id}
                 data-lone={(barLeaves.length === 1 && !railHidden) || undefined}
                 style:--lone-start={"calc(var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) - var(--spacing-glass-item) - 2 * var(--spacing-items))"}
@@ -2163,7 +2163,7 @@
          (the peek's surface brief, Peek), never cut under it. -->
       <div
         data-slot="shell-main"
-        class="relative flex-auto min-w-0 flex flex-col overflow-hidden data-peek-beside:pe-peek-sheet-w"
+        class="relative flex-auto min-w-0 flex flex-col overflow-hidden fold-flat data-peek-beside:pe-peek-sheet-w"
         data-peek-beside={peekBeside() || undefined}
         data-under={(!underSides && under) || undefined}
         data-under-wide={underSides?.wide || undefined}

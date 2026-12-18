@@ -44,7 +44,7 @@
         true: "flex w-full min-w-0 [&>[data-slot=ff-tab]]:min-w-0 [&>[data-slot=ff-tab]]:flex-1 [&_[data-slot=hit]]:justify-center",
       },
       scrollable: {
-        true: "kit-edge-fade no-scrollbar min-w-0 max-w-full flex-[0_1_auto] overflow-x-auto overflow-y-hidden scroll-ps-fade-len scroll-pe-fade-len [&>[data-slot=ff-tab]]:shrink-0 data-landing:snap-x data-landing:snap-mandatory [&[data-landing]_[data-tab-item-selected]]:snap-end",
+        true: "kit-edge-fade no-scrollbar min-w-0 max-w-full flex-[0_1_auto] overflow-x-auto fold-flat overflow-y-hidden scroll-ps-fade-len scroll-pe-fade-len [&>[data-slot=ff-tab]]:shrink-0 data-landing:snap-x data-landing:snap-mandatory [&[data-landing]_[data-tab-item-selected]]:snap-end",
       },
     },
     compoundVariants: [

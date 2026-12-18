@@ -47,7 +47,7 @@ await deploy(machine, { retries: 3, dry: false });
     <figcaption class="text-tx-2 type-meta">
       Base: grounds, edges, text
     </figcaption>
-    <div class="overflow-clip rounded-lg ring ring-ui ground-here">
+    <div class="overflow-clip fold-flat rounded-lg ring ring-ui ground-here">
       <div class="flex flex-col gap-inside p-inset">
         <p class="text-tx type-label">tx: Deploy the hub to build-box</p>
         <p class="text-tx-2 type-body">tx-2: Started 2 min ago by Caw</p>

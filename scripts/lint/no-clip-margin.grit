@@ -1,0 +1,15 @@
+language css
+
+// No `overflow-clip-margin` in the dashboard: Chrome computes one written
+// with `calc()` to 0px (Chromium 336681982), so the house's
+// `calc(var(--spacing) * n)` margin never let anything past its clip, and
+// Safari has no such property (webkit.org/b/236153). Room past a clip is
+// padding on the clip pulled back by a negative margin as far (the
+// direction pickers' surface, a peer line's name), or, at a clip's foot,
+// `fold-room-*` (design.css). The class half is Golar's house/fold-room
+// (scripts/lint/design/house-classes.mjs).
+CssDeclaration() as $hit where {
+  $filename <: includes "apps/dashboard/src/",
+  $hit <: r"(?is)^overflow-clip-margin\s*:.*",
+  register_diagnostic(span=$hit, message="overflow-clip-margin: Chrome computes one with calc() to 0px and Safari has none. Give the clip padding and pull it back by a negative margin as far, or fold-room-* at its foot.")
+}

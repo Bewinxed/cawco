@@ -2308,7 +2308,10 @@
   <!-- The page: the stage, to the surface's edges, the panel's head
        floating over it and keeping no band (The Title Bars Follow Liquid
        Glass Rule). -->
-  <div data-slot="graph-page" class="flex min-h-0 min-w-0 flex-1 overflow-clip">
+  <div
+    data-slot="graph-page"
+    class="flex min-h-0 min-w-0 flex-1 overflow-clip fold-flat"
+  >
     <div
       class="relative flex min-h-0 min-w-0 flex-1 flex-col"
       {@attach frameSize(
@@ -2355,12 +2358,12 @@
                 // height, the stage keeping its whole width under it (the
                 // owner, 2026-12-11: "why does the tune tool take its own
                 // space in the preview? instead of floating like before").
-                "absolute end-inset top-(--top-room) z-2 flex max-h-(--face-max) w-72 min-h-0 max-w-1/2 flex-col overflow-hidden p-inset"
+                "absolute end-inset top-(--top-room) z-2 flex max-h-(--face-max) w-72 min-h-0 max-w-1/2 flex-col overflow-hidden px-inset pt-inset fold-room-inset"
               : "absolute inset-x-inset bottom-(--rise-foot) z-2 mx-auto flex min-h-0 flex-col overflow-hidden",
             !(tuneUp && rising === "dials") &&
               (rising === "map"
                 ? "h-1/2 max-w-150"
-                : "max-h-1/2 max-w-measure p-inset"),
+                : "max-h-1/2 max-w-measure px-inset pt-inset fold-room-inset"),
           ]}
           style:--top-room="{stageRoom}px"
           style:--face-max="calc(100% - {stageRoom}px - {riseFoot})"

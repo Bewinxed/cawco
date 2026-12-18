@@ -239,7 +239,7 @@
     <!-- Until the version it replaced is read, the diff's body stands as
          its skeleton. -->
     <div
-      class="data-loading:h-20 data-loading:overflow-clip data-loading:rounded-sm"
+      class="data-loading:h-20 data-loading:overflow-clip fold-flat data-loading:rounded-sm"
       data-loading={before.kind === "loading" || undefined}
     >
       <SkeletonOf

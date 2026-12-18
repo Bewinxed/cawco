@@ -93,7 +93,7 @@
        new one in from off the pane's edge, so the pane clips it. -->
   <div
     data-slot="pane"
-    class="grid min-h-0 min-w-0 flex-auto grid-cols-1 grid-rows-1 overflow-hidden"
+    class="grid min-h-0 min-w-0 flex-auto grid-cols-1 grid-rows-1 overflow-hidden fold-flat"
   >
     {#key page.url.pathname}
       <div

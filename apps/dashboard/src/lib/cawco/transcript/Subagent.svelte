@@ -113,7 +113,7 @@
            The status pill stays whole. -->
       <span
         data-slot="names"
-        class="rail-line h-lh flex-1 flex-wrap content-start overflow-clip"
+        class="rail-line h-lh flex-1 flex-wrap content-start overflow-clip fold-flat"
         data-box
       >
         <span

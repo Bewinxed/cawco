@@ -52,7 +52,7 @@
 </script>
 
 <div
-  class="relative h-(--frame-h) w-sm max-w-full overflow-clip contain-layout"
+  class="relative h-(--frame-h) w-sm max-w-full overflow-clip fold-flat contain-layout"
   data-layer-frame
   style:--frame-h={`${height}px`}
 >

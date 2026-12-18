@@ -493,7 +493,7 @@
       look="frame"
     >
       <div
-        class="-m-px min-w-0 overflow-clip rounded-inherit border border-transparent"
+        class="-m-px min-w-0 overflow-clip fold-bleed rounded-inherit border border-transparent"
       >
         <div
           data-slot="row"
@@ -577,7 +577,7 @@
                   {#if crumbs.length > 1}
                     <div
                       data-slot="above"
-                      class="min-w-0 overflow-x-auto overscroll-x-contain dir-rtl"
+                      class="min-w-0 overflow-x-auto fold-flat overscroll-x-contain dir-rtl"
                     >
                       <div
                         class="inline-flex items-center gap-inside align-middle"
@@ -619,7 +619,7 @@
                    phone's short surface, a finger on them moving only them,
                    so the rows under the foot could not be reached. -->
               <div
-                class="grid max-h-49 content-box-start gap-0 overflow-auto overscroll-contain px-0 pt-rows fold-room-inside in-data-ns-dialog:max-h-none in-data-ns-dialog:overflow-visible"
+                class="grid max-h-49 content-box-start gap-0 overflow-auto overscroll-contain p-rows fold-flat in-data-ns-dialog:max-h-none in-data-ns-dialog:overflow-visible"
               >
                 {#if canGoUp}
                   <Button

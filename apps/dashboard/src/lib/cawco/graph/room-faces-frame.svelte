@@ -70,7 +70,7 @@
 {#if drawer}
   <div
     data-layer-frame
-    class="relative h-37 w-(--frame-w) overflow-clip ground-here"
+    class="relative h-37 w-(--frame-w) overflow-clip fold-flat ground-here"
     style:--frame-w={`${width}px`}
     bind:this={layer}
   >

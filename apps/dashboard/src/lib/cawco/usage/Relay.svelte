@@ -230,7 +230,7 @@
 >
   <div
     aria-label="Next 5 hours: {label}"
-    class="flex h-2 gap-inside overflow-hidden rounded-xs bg-ui-2 hover-none:h-3 coarse:h-3 max-phone:h-3"
+    class="flex h-2 gap-inside overflow-hidden fold-flat rounded-xs bg-ui-2 hover-none:h-3 coarse:h-3 max-phone:h-3"
     data-relay-bar
     role="img"
   >
@@ -280,7 +280,7 @@
             <span
               {...props}
               aria-label={tip}
-              class="flex min-w-0 shrink basis-0 overflow-hidden rounded-xs transition-[flex-grow] duration-(--duration-slow) ease-out group-data-instant/relay:transition-off motion-reduce:transition-off"
+              class="flex min-w-0 shrink basis-0 overflow-hidden fold-flat rounded-xs transition-[flex-grow] duration-(--duration-slow) ease-out group-data-instant/relay:transition-off motion-reduce:transition-off"
               data-relay-traded
               role="img"
               style:flex-grow={seg.ms}

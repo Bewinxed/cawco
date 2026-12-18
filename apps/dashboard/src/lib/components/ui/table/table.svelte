@@ -171,7 +171,7 @@
        * The sideways scroller, and the container its columns fold by
        * (`@container/table`: a head's or cell's `fold` reads its width).
        */
-      container: "@container/table relative w-full overflow-x-auto",
+      container: "@container/table relative w-full overflow-x-auto fold-flat",
       table: "w-full caption-bottom type-body",
     },
     variants: {

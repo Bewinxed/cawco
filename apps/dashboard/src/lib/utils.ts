@@ -123,7 +123,6 @@ const twMergeConfig = {
       "font-shorthand": ["font-inherit"],
       "line-clamp-undo": ["line-clamp-undo"],
       "translate-raw": [{ "translate-raw": arbitrary }],
-      "clip-margin": [{ "clip-margin": [validators.isAny] }],
       "overflow-anchor": ["anchor-none"],
       "head-fade-scroller": ["head-fade-scroller"],
       // Recipes: each sets its own custom properties.
@@ -203,7 +202,6 @@ const twMerge = extendTailwindMerge<
   | "font-shorthand"
   | "line-clamp-undo"
   | "translate-raw"
-  | "clip-margin"
   | "overflow-anchor"
   | "head-fade-scroller"
   | "pane-tab-pads"

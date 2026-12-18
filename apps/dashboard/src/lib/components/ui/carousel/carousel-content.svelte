@@ -15,7 +15,7 @@
 </script>
 
 <div
-  class="overflow-hidden"
+  class="overflow-hidden fold-flat"
   data-slot="carousel-content"
   onemblaInit={emblaCtx.onInit}
   use:emblaCarouselSvelte={{

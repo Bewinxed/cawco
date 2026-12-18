@@ -304,7 +304,7 @@
 <div
   data-slot="live"
   data-tweening={tweening || undefined}
-  class="relative data-tweening:overflow-hidden"
+  class="relative data-tweening:overflow-hidden fold-flat"
   bind:this={box}
 >
   {#each faces as face (face.id)}

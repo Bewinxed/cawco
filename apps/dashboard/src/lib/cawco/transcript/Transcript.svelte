@@ -609,7 +609,7 @@
 {#snippet olderRoom(held: number)}
   <div
     data-slot="older-room"
-    class="flex flex-col overflow-clip supports-[-webkit-touch-callout:none]:h-older-room"
+    class="flex flex-col overflow-clip fold-flat supports-[-webkit-touch-callout:none]:h-older-room"
     style:--older-held="{held}px"
   >
     <div class="flex min-h-0 flex-auto flex-col justify-end">
@@ -860,7 +860,7 @@
   <div
     data-slot="reply-measure"
     aria-hidden="true"
-    class={[REPLY_FRAME, "type-body h-0 overflow-hidden"]}
+    class={[REPLY_FRAME, "type-body h-0 overflow-hidden fold-flat"]}
     {@attach measureRoom("measure", () => session.instanceId)}
   ></div>
   <!-- The list's width, which a `full` block takes, read off a box as wide

@@ -43,7 +43,7 @@
     aria-hidden={Boolean(owner) || undefined}
     class="inline-grid grid-cols-(--owner-track) align-top font-normal text-tx-2 opacity-(--owner-ink) motion-safe:transition-[grid-template-columns,opacity] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out"
     data-box
-    ><span class="min-w-0 overflow-hidden"
+    ><span class="min-w-0 overflow-hidden fold-flat"
       ><Marked {query} text={`${login}/`} /></span
     ></span
   ><Marked {query} text={name} /></span

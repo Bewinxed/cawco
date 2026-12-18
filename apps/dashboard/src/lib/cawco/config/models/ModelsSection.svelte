@@ -484,8 +484,8 @@
       One way to reach Jev. A TypeSafe key held in Jev below takes over from it.
     </p>
     <div
-      class="overflow-hidden motion-safe:transition-[block-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
-      style:block-size={openrouterHeight ? `${openrouterHeight}px` : undefined}
+      class="h-fold overflow-hidden fold-room-0 motion-safe:transition-[block-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
+      style:--fold-h={openrouterHeight ? `${openrouterHeight}px` : undefined}
     >
       <!-- A status line that swaps: the lines cross-fade over each other in one grid cell. -->
       <div data-slot="stack" class="grid" {@attach measureOpenrouter}>
@@ -629,8 +629,8 @@
       />
     </Field>
     <div
-      class="overflow-hidden motion-safe:transition-[block-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
-      style:block-size={keyHeight ? `${keyHeight}px` : undefined}
+      class="h-fold overflow-hidden fold-room-0 motion-safe:transition-[block-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
+      style:--fold-h={keyHeight ? `${keyHeight}px` : undefined}
     >
       <div data-slot="stack" class="grid" {@attach measureKey}>
         {#key keyPhase}

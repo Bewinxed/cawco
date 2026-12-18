@@ -753,7 +753,7 @@
   />
 {/snippet}
 
-<div class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden">
+<div class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden fold-flat">
   <!-- The board is a HOME rather than a peer: it is what is there when no
        conversation is, and it holds its scroll position underneath the
        groups rather than being rebuilt on every visit. Put away, it is

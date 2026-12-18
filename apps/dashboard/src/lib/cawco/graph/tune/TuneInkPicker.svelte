@@ -197,7 +197,7 @@
                   aria-label="None"
                   aria-pressed={clearActive}
                   class={[
-                    "focus-inset flex size-icon-16 flex-none cursor-pointer items-center justify-center overflow-hidden rounded-pill border border-ui-2 transition duration-(--duration-slow) ease-out",
+                    "focus-inset flex size-icon-16 flex-none cursor-pointer items-center justify-center overflow-hidden fold-flat rounded-pill border border-ui-2 transition duration-(--duration-slow) ease-out",
                     swatchRing(clearActive),
                   ]}
                   {disabled}

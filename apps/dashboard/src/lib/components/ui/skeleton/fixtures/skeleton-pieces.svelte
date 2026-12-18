@@ -219,7 +219,7 @@
       >
     </div>
     <div
-      class="relative min-h-40 flex-auto overflow-hidden rounded-sm"
+      class="relative min-h-40 flex-auto overflow-hidden fold-flat rounded-sm"
       data-bones-stretch
     >
       <img

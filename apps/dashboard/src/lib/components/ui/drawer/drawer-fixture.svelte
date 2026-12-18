@@ -26,7 +26,7 @@
 
 <div
   data-layer-frame
-  class="relative h-(--frame-h) w-full overflow-clip ground-here"
+  class="relative h-(--frame-h) w-full overflow-clip fold-flat ground-here"
   style:--frame-h={`${height}px`}
   bind:this={layer}
 >

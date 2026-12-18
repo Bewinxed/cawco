@@ -304,7 +304,7 @@
              them for a frame of the glide cuts them evenly; MorphText's
              letters stand centred too. -->
         <span
-          class="flex min-w-0 flex-auto items-center justify-center gap-items overflow-clip [&_[data-slot=letters]]:text-center"
+          class="flex min-w-0 flex-auto items-center justify-center gap-items overflow-clip fold-flat [&_[data-slot=letters]]:text-center"
           >{@render said(payload)}</span
         >
         <!-- The same words laid out unseen at their own size: the size the

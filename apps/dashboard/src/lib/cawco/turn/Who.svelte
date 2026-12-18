@@ -120,7 +120,7 @@
     <span class="sr-only">{name}</span>
     <span
       aria-hidden="true"
-      class="w-0 overflow-clip type-body leading-who-line"
+      class="w-0 overflow-clip fold-flat type-body leading-who-line"
       data-slot="strut">&#8203;</span
     >
   {:else}

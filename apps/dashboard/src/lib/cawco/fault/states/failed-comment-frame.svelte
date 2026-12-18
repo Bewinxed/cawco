@@ -61,7 +61,7 @@
 </script>
 
 <div
-  class="flex h-(--frame-h) w-(--frame-w) min-w-0 justify-end overflow-hidden p-items"
+  class="flex h-(--frame-h) w-(--frame-w) min-w-0 justify-end overflow-hidden fold-flat p-items"
   style:--frame-h="{height}px"
   style:--frame-w="{width}px"
 >

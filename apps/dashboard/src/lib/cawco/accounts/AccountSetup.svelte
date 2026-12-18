@@ -792,7 +792,7 @@
              rings of the controls at its edges stay whole. -->
         <div
           data-slot="step-box"
-          class="relative -m-inside overflow-hidden"
+          class="relative -m-inside overflow-hidden fold-bleed"
           {@attach morph()}
         >
           {#key step}

@@ -161,7 +161,7 @@
       pad="none"
       title={`Caw, ${projectName}`}
     >
-      <div class="flex min-h-0 flex-auto flex-col overflow-hidden">
+      <div class="flex min-h-0 flex-auto flex-col overflow-hidden fold-flat">
         {#key projectId}
           <ProjectConversation
             {asksElsewhere}

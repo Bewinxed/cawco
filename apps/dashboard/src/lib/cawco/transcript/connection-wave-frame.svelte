@@ -226,7 +226,7 @@
 <div class="flex h-dvh w-dvw">
   <LadderRoot bind:ref={root}>
     <div
-      class="relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden contain-layout"
+      class="relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden fold-flat contain-layout"
       data-slot="leaf"
     >
       <PaneTabs {leaf} />
@@ -235,7 +235,7 @@
         class="relative flex min-h-0 min-w-0 flex-auto flex-col"
       >
         <div
-          class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
+          class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden fold-flat"
           data-slot="stack"
         >
           {#key replay}

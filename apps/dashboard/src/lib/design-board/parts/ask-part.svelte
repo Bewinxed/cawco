@@ -245,7 +245,7 @@
 
 <PartFrame>
   <div
-    class="level-pane relative h-120 min-w-0 overflow-clip ground-here contain-layout"
+    class="level-pane relative h-120 min-w-0 overflow-clip fold-flat ground-here contain-layout"
     {@attach fitCard}
     {@attach kind === "other" ? typeOther : undefined}
     {@attach draftLines > 0 ? typeDraft : undefined}

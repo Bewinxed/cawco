@@ -50,7 +50,9 @@
   })}
   data-slot="well"
 >
-  <div class="kit-edge-fade overflow-x-auto overscroll-x-contain no-scrollbar">
+  <div
+    class="kit-edge-fade overflow-x-auto fold-flat overscroll-x-contain no-scrollbar"
+  >
     {#if lines}
       <pre class="m-0 whitespace-pre"><code
           >{#each lines as line}<span data-slot="output-block-ln"

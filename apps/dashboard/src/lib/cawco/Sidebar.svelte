@@ -896,7 +896,7 @@
      server's paint stacks what is inside as the page does once highlight
      holds it. -->
 <div
-  class="steps-in-page isolate flex h-full min-w-0 flex-1 flex-col overflow-hidden text-tx"
+  class="steps-in-page isolate flex h-full min-w-0 flex-1 flex-col overflow-hidden fold-flat text-tx"
   data-chrome
   bind:this={railEl}
   {@attach highlight({ rows: ROWS })}

@@ -208,5 +208,5 @@
 
 <div
   bind:this={pen}
-  class="pointer-events-none invisible absolute inset-0 overflow-hidden"
+  class="pointer-events-none invisible absolute inset-0 overflow-hidden fold-flat"
 ></div>

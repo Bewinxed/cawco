@@ -353,7 +353,7 @@
      While its transcript is on its way, its skeleton sets its height. -->
 <div
   class={[
-    "flex min-h-0 shrink flex-col justify-end overflow-hidden text-tx data-full:mask-(--tail-fade)",
+    "flex min-h-0 shrink flex-col justify-end overflow-hidden fold-flat text-tx data-full:mask-(--tail-fade)",
     !waiting && "h-(--tail-h)",
   ]}
   style:--row="var(--spacing-delegate-tail-row)"

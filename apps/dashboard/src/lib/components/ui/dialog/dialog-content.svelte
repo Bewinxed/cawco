@@ -98,7 +98,7 @@
           grid: "gap-0 p-0 phone:p-0 max-phone:px-safe max-phone:pb-safe-bottom",
         },
       },
-      body: { document: { grid: "flex flex-col overflow-hidden" } },
+      body: { document: { grid: "flex flex-col overflow-hidden fold-flat" } },
       closed: {
         true: {
           // golar-ignore-next-line house/keyed-position -- a headless dialog's first child is the caller's own content, which no class or attribute names; WebKit's restyle of a sibling's subtree is bounded by a dialog body's size
@@ -234,7 +234,10 @@
         <div
           data-headed={headed || undefined}
           data-slot="body"
-          class={cn(body.frame(), headed && "overflow-clip head-fade-scope")}
+          class={cn(
+            body.frame(),
+            headed && "overflow-clip fold-flat head-fade-scope"
+          )}
           style:--dialog-room={headed ? `${room.height}px` : undefined}
         >
           <div
