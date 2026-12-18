@@ -125,11 +125,14 @@
        composer's life and in front of every pile, which wait in the pill
        while it stands. The box of what stands in it is stood in its host
        (ComposerStack `straight`); it is the same raised card as a pile's,
-       its lift a layer of its own, unseen while it moves. -->
+       its lift a layer of its own, unseen while it moves. Down, it is
+       clipped away, which hit-testing honours, so nothing under it is
+       restyled as it comes up (`visibility` and `pointer-events` inherit:
+       flipped here, they restyled every row of the menu it held). -->
   <div
     data-slot="stack-opened"
     data-up={stack.card.up || undefined}
-    class="pointer-events-none invisible absolute inset-x-6 top-full z-9 h-full overflow-x-visible overflow-y-clip fold-flat data-up:pointer-events-auto data-up:visible"
+    class="pointer-events-auto absolute inset-x-6 top-full z-9 h-full overflow-x-visible overflow-y-clip fold-flat not-data-up:clipped-away"
     {@attach (node: HTMLElement) => {
       stack.card.el = node;
       return () => {

@@ -104,6 +104,8 @@ export interface SlashMenuParts {
   mentionField: () => ReturnType<typeof MentionField> | undefined;
   /** Fired when the `/` menu opens, so the session can be re-asked what it has. */
   onmenu: () => void;
+  /** Its kept list is shown on the stack: from the update it opens until it has folded back into the pill (ComposerStack `straight`). */
+  shown: () => boolean;
 }
 
 export class SlashMenu {
@@ -144,13 +146,9 @@ export class SlashMenu {
     }
     return { query, from: start };
   });
-  readonly entries = $derived.by((): Entry[] => {
-    const active = this.token;
-    if (!active) {
-      return [];
-    }
-    const needle = active.query.toLowerCase();
-    const rows: Entry[] = this.#parts.commands().map((command) => ({
+  /** Every command, as a row: what a `/` alone opens on. */
+  readonly #rows: Entry[] = $derived.by(() =>
+    this.#parts.commands().map((command) => ({
       id: `/${command.name}`,
       insert: `/${command.name}`,
       // The source is the section heading now, so the row shows the short
@@ -164,13 +162,37 @@ export class SlashMenu {
       ),
       kind: command.type,
       source: command.source,
-    }));
-    return rows.filter(
+    }))
+  );
+  /** The rows the token typed matches, each the same row `#rows` holds. */
+  readonly entries = $derived.by((): Entry[] => {
+    const active = this.token;
+    if (!active) {
+      return [];
+    }
+    const needle = active.query.toLowerCase();
+    return this.#rows.filter(
       (row) =>
         !needle ||
         row.id.toLowerCase().includes(needle) ||
         row.label.toLowerCase().includes(needle)
     );
+  });
+  /** What the list last drew. */
+  #drawn: Entry[] = [];
+  /**
+   * What the kept list draws (Composer's `data-slot="menu"`): the matches
+   * while it is open; what it last drew while it folds back into the pill,
+   * so its rows hold still; and every command once it is away, so a `/`
+   * alone opens on rows already built.
+   */
+  readonly listed = $derived.by((): Entry[] => {
+    if (this.open) {
+      this.#drawn = this.entries;
+    } else if (!this.#parts.shown()) {
+      this.#drawn = this.#rows;
+    }
+    return this.#drawn;
   });
   /**
    * The entries cut into titled sections, by source — one heading per plugin
@@ -179,14 +201,14 @@ export class SlashMenu {
    * no rows is never emitted.
    */
   readonly sections = $derived.by((): Section[] => {
-    if (this.entries.length === 0) {
+    if (this.listed.length === 0) {
       return [];
     }
     const groups = new Map<
       string,
       { heading: string; rank: number; sub: string; entries: Entry[] }
     >();
-    for (const entry of this.entries) {
+    for (const entry of this.listed) {
       const meta = sectionMeta(entry);
       const bucket = groups.get(meta.key);
       if (bucket) {
@@ -224,7 +246,7 @@ export class SlashMenu {
    */
   readonly domIds = $derived(
     new Map(
-      this.entries.map((entry, index) => [entry.id, `composer-entry-${index}`])
+      this.listed.map((entry, index) => [entry.id, `composer-entry-${index}`])
     )
   );
   readonly activeDescendant = $derived(
@@ -258,11 +280,16 @@ export class SlashMenu {
 
     // The highlight follows the list: a query that filters the selected row away
     // must not leave Enter pointing at something that is no longer on screen.
+    // Opened, it starts on the first row, as a list built for this open
+    // would: the kept list still holds the row the last open ended on.
+    let shown = false;
     $effect(() => {
+      const opens = this.open && !shown;
+      shown = this.open;
       if (!this.open) {
         return;
       }
-      if (!this.entries.some((entry) => entry.id === this.highlight)) {
+      if (opens || !this.entries.some((entry) => entry.id === this.highlight)) {
         this.highlight = this.entries[0].id;
       }
     });

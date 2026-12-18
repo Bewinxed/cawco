@@ -52,7 +52,7 @@
   import type { ClassValue, HTMLTextareaAttributes } from "svelte/elements";
   import FieldArea from "#lib/components/ui/field-area.svelte";
   import { autosize } from "#lib/platform/motion/autosize.svelte.js";
-  import type { GrowTarget } from "#lib/platform/motion/grow-cut.js";
+  import { type GrowTarget, growCut } from "#lib/platform/motion/grow-cut.js";
   import { cn, type WithElementRef, type WithoutChildren } from "#lib/utils.js";
 
   let {
@@ -109,6 +109,7 @@
     const box = area ? ref.parentElement : null;
     return box ? { box, look: ref, side: "foot" } : null;
   }
+  const cut = growCut(grows);
 </script>
 
 {#snippet control(placement?: ClassValue | null)}
@@ -136,7 +137,7 @@
     bind:this={ref}
     bind:value
     {...restProps}
-    {@attach autosize(() => value, { cut: grows })}></textarea>
+    {@attach autosize(() => value, { cut })}></textarea>
 {/snippet}
 
 {#if area}

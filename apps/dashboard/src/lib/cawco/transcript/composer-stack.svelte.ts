@@ -12,7 +12,6 @@ import {
 } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
-import type { TransitionConfig } from "svelte/transition";
 import { z } from "zod";
 import {
   deliveringNow,
@@ -20,9 +19,11 @@ import {
   type FrameObserver,
   frameObserver,
 } from "#lib/platform/frame-observer.js";
+import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
+import { holdSkipped } from "#lib/platform/motion/rest.js";
 import { readJson, unstore, writeJson } from "#lib/platform/storage.js";
 import { track } from "#lib/platform/track.js";
 import { GrownShape, type ShapeOptions, type ShapeSize } from "./grown";
@@ -188,7 +189,7 @@ export interface OpenedSurface {
    * told the height it stands on (`set`) as the glide takes it.
    */
   readonly ride?: { base: () => number; set: (base: number) => void };
-  /** A straight one is still asked for: reopened while its card folds, the card turns back up. */
+  /** A straight one (`straight`) is asked for: it stands in the stack's card while this says so, and folds back into the pill once it stops. */
   readonly stands?: () => boolean;
   /** An ask arriving leaves it standing (a menu, find's places: the person is typing under it); the ask comes up once it closes. */
   readonly stays?: boolean;
@@ -1295,8 +1296,10 @@ export class StackPile {
 export class OpenedCard {
   /** The surface whose box stands in it, while one does. */
   surface = $state.raw<OpenedSurface | null>(null);
-  /** The box it holds, which its surface's outro takes away. */
+  /** The box it holds, which goes away once the card has folded with it. */
   box: HTMLElement | null = null;
+  /** Puts the box it holds away, as another takes the card. */
+  release: (() => void) | null = null;
   /** Its host's height as laid out, px: what it stands at. */
   height = $state(0);
   /** Its surface's box is on its way out: it folds into the pill. */
@@ -1311,11 +1314,11 @@ export class OpenedCard {
   el: HTMLElement | null = null;
   /** Its ground, which a hand pulls down without its box. */
   ground: HTMLElement | null = null;
-  /** Where the box of what stands in it is stood. */
-  host: HTMLElement | null = null;
+  /** Where each straight surface's box is kept (`straight`): a box mounting before it is drawn is placed as it comes. */
+  host = $state.raw<HTMLElement | null>(null);
   /** How far down a hand holds its ground, px. */
   held = 0;
-  /** A finger put it down on the pill: its surface's outro takes it at once. */
+  /** A finger put it down on the pill: its box goes away at once as its surface stops standing. */
   down: boolean;
   #from = 0;
   #to = $state(0);
@@ -1444,12 +1447,24 @@ export class OpenedCard {
   }
 }
 
-/** How a straight surface stands in the stack's card (ComposerStack `straight`): its box's attachment, its outro, and a finger's swipe down. */
+/** A surface that stands straight in the stack's card: it says when it is asked for. */
+export type StraightSurface = OpenedSurface & {
+  readonly stands: () => boolean;
+};
+
+/** How a straight surface stands in the stack's card (ComposerStack `straight`): its kept box, and a finger's swipe down. */
 export interface StraightStand {
-  /** The box's outro: the card folds back into the pill as it goes. */
-  readonly fold: (box: Element) => TransitionConfig;
-  /** The box stood in the stack's card as it mounts: the card rises to hold it and follows its height. */
-  readonly hold: Attachment<HTMLElement>;
+  /**
+   * The box, built once and kept in the stack's card for the composer's
+   * life: away (`data-away`: out of the card's flow, unseen and skipped,
+   * motion/rest `holdSkipped`) while its
+   * surface does not stand, shown in the card as it does, the card rising
+   * to hold it and following its height, and away again once the card has
+   * folded back into the pill with it. Opening it builds nothing.
+   */
+  readonly keep: Attachment<HTMLElement>;
+  /** Its box is shown: from the update its surface stands until the card has folded with it. What it draws holds still while it folds. */
+  readonly shown: boolean;
   /** A swipe down on what the box holds puts it away (grown-swipe.ts); `dismiss` closes it once it is down. */
   readonly swipe: (dismiss: () => void) => Attachment<HTMLElement>;
 }
@@ -1588,23 +1603,11 @@ export class ComposerStack {
     this.#rising = false;
 
     // The straight card stands at its box's height while its surface does,
-    // and goes down into the pill as its box goes (`straight`'s outro).
+    // and goes down into the pill as it stops standing (`straight`).
     $effect(() => {
       const { card } = this;
       const to = card.surface && !card.folding ? card.height : 0;
       untrack(() => card.go(to));
-    });
-    // Asked for again while its card folds (a menu typed open again), the
-    // card turns back up from where it is drawn: the box's outro was let go.
-    $effect(() => {
-      const { card } = this;
-      const { surface } = card;
-      if (surface && card.folding && surface.stands?.()) {
-        untrack(() => {
-          card.folding = false;
-          this.open(surface);
-        });
-      }
     });
     $effect(() => () => this.card.stop());
 
@@ -1944,62 +1947,128 @@ export class ComposerStack {
 
   /**
    * `surface` (a menu, find's places) stands straight on the pill in the
-   * stack's card while its box is on the page: the box is stood in the
-   * card's host as it mounts, the card rising to its height and following
-   * it, and the card folds back into the pill as the box's outro runs. A
-   * box mounting while another folds takes the card from where it is drawn,
+   * stack's card while it says it stands (`stands`): its box, kept in the
+   * card's host from the composer's mount, is shown, the card rising to its
+   * height and following it, and the card folds back into the pill as it
+   * stops standing, the box going away once it is down. Standing again
+   * while the card folds, the card turns back up from where it is drawn; a
+   * box shown while another folds takes the card from where it is drawn,
    * straight to its own height.
    */
-  straight(surface: OpenedSurface): StraightStand {
+  straight(surface: StraightSurface): StraightStand {
     const { card } = this;
+    let shown = $state(false);
+    let kept: HTMLElement | null = null;
+    /** Lets go of the box's skip (motion/rest `holdSkipped`) as it is shown. */
+    let skip: (() => void) | undefined;
+    /** Its box away: out of the card's flow, unseen and skipped. */
+    const away = () => {
+      shown = false;
+      if (!kept || skip) {
+        return;
+      }
+      kept.toggleAttribute("data-away", true);
+      kept.toggleAttribute("data-offscreen", true);
+      const box = kept;
+      const held = holdSkipped(true, { kept: true })(box);
+      // It shows next at its top, as a box built for that open would:
+      // scrolled back while the page is idle, which reads its layout.
+      const top = whenIdle(() => {
+        for (const scroller of box.querySelectorAll("*")) {
+          if (scroller.scrollTop !== 0) {
+            scroller.scrollTop = 0;
+          }
+        }
+      });
+      skip = () => {
+        top();
+        held?.();
+      };
+    };
+    /** Its box shown in the card, taken from what stood there. */
+    const show = (box: HTMLElement) => {
+      const was = card.surface;
+      if (card.box !== box) {
+        card.release?.();
+      }
+      skip?.();
+      skip = undefined;
+      box.removeAttribute("data-away");
+      box.removeAttribute("data-offscreen");
+      shown = true;
+      card.box = box;
+      card.release = away;
+      card.surface = surface;
+      card.folding = false;
+      card.down = false;
+      if (was && was !== surface) {
+        this.close(was);
+      }
+      this.open(surface);
+    };
+    /** Folded with the card, or gone with the composer: its surface is off the stack. */
+    const letGo = (box: HTMLElement) => {
+      if (card.box === box) {
+        card.box = null;
+        card.release = null;
+        card.surface = null;
+        card.folding = false;
+      }
+      away();
+      this.close(surface);
+    };
+    /** It stopped standing: the card folds back into the pill with its box. */
+    const fold = (box: HTMLElement) => {
+      if (card.box !== box || card.surface !== surface) {
+        // Another took the card, or it never stood.
+        away();
+        return;
+      }
+      if (card.folding) {
+        return;
+      }
+      card.folding = true;
+      // It gives the composer up as its fold starts (`front`).
+      this.#folding.add(surface);
+      if (card.down) {
+        // A finger put it down on the pill already: it goes at once.
+        card.settle();
+        letGo(box);
+        return;
+      }
+      card.go(0).then((landed) => {
+        if (landed && card.folding && card.box === box) {
+          letGo(box);
+        }
+      });
+    };
     return {
-      // An attachment re-runs on what it reads: it reads nothing.
-      hold: (box) =>
-        untrack(() => {
-          const was = card.surface;
-          card.host?.append(box);
-          for (const child of card.host?.children ?? []) {
-            if (child !== box && child instanceof HTMLElement) {
-              child.hidden = true;
-            }
-          }
-          card.box = box;
-          card.surface = surface;
-          card.folding = false;
-          card.down = false;
-          if (was && was !== surface) {
-            this.close(was);
-          }
-          this.open(surface);
-          return () =>
-            untrack(() => {
-              if (card.box === box && !card.folding) {
-                // Gone with no outro (the composer itself went).
-                card.box = null;
-                card.surface = null;
-                this.close(surface);
-              }
-            });
-        }),
-      fold: (box: Element) => {
-        if (card.box !== box || card.surface !== surface) {
-          return { duration: 0 };
-        }
-        card.folding = true;
-        // It gives the composer up as its fold starts (`front`).
-        this.#folding.add(surface);
-        if (card.down) {
-          // A finger put it down on the pill already: it goes at once.
-          card.settle();
-          this.#letGo(surface, box);
-          return { duration: 0 };
-        }
-        card.go(0).then((landed) => {
-          if (landed && card.folding && card.box === box) {
-            this.#letGo(surface, box);
+      get shown() {
+        return shown;
+      },
+      keep: (box) => {
+        kept = box;
+        away();
+        // Kept in the card's host, wherever the box was mounted.
+        $effect(() => {
+          const { host } = card;
+          if (host && box.parentElement !== host) {
+            host.append(box);
           }
         });
-        return { duration: motionOk.current ? dur("--duration-slow") : 0 };
+        $effect(() => {
+          const stands = surface.stands();
+          untrack(() => (stands ? show(box) : fold(box)));
+        });
+        return () =>
+          untrack(() => {
+            if (card.box === box) {
+              letGo(box);
+            }
+            skip?.();
+            skip = undefined;
+            kept = null;
+          });
       },
       swipe: (dismiss) =>
         swipeAway({
@@ -2030,17 +2099,6 @@ export class ComposerStack {
               : null,
         }),
     };
-  }
-
-  /** The straight card has folded with `box`: its surface is off the stack. */
-  #letGo(surface: OpenedSurface, box: Element): void {
-    const { card } = this;
-    if (card.box === box) {
-      card.box = null;
-      card.surface = null;
-      card.folding = false;
-    }
-    this.close(surface);
   }
 
   /** How high the straight card of `kind` stands over the pill, where its move lands; 0 where none does. */

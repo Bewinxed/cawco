@@ -8,7 +8,8 @@
    * which rise out of the composer as its layer (FindLayer). Every control
    * on it takes the pill's contour, as Attach and Send do (`inset`).
    *
-   * The composer unfolds it (`unfold`) as it grows its other rows: a press
+   * The composer keeps it built in its pill and unfolds it on the pill's
+   * cut, as the field's lines grow (transcript/find-dock.svelte.ts): a press
    * plays it, a key lands it (The Frequency Rule, motion/keyed).
    */
   import { commonWords } from "@cawco/core/words/common";

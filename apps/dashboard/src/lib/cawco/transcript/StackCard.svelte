@@ -24,6 +24,8 @@
   import { Grip } from "#lib/components/ui/resizable/index.js";
   import { IconChevronUp } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
+  import { holdSkipped } from "#lib/platform/motion/rest.js";
+  import { written } from "#lib/platform/written.js";
   import {
     type ComposerStack,
     firstControl,
@@ -156,13 +158,49 @@
    * press, a closing card's whole subtree was styled again in the press's
    * frame.
    */
-  const unreached = $derived(!(standing || entry.restsWhole));
-  const reach = (node: HTMLElement) => {
-    const inert = unreached;
-    if (node.inert !== inert) {
-      node.inert = inert;
-    }
-  };
+  /**
+   * It went down into the pill under what the person opened (`ducked`: a
+   * `/` or `@` menu, find's places) while it stood whole and reachable,
+   * and has not stood with its parts up since: its `inert` holds as it was,
+   * so a menu opened and closed over the pill restyles none of it (a
+   * changed `inert` restyles the body's whole subtree: 183 elements of a
+   * question with context and four answers, 14-30 ms at 4x in Chromium, at
+   * the landing and again as its parts came back up). It is out of reach
+   * by its shield and `aria-hidden` on its way down and back up (`cut`),
+   * and skipped while it rests in the pill (`resting`).
+   */
+  let ducking = $state(false);
+  $effect.pre(() => {
+    const { ducked } = stack;
+    const whole = gripped;
+    const reached = standing;
+    untrack(() => {
+      if (!whole) {
+        ducking = false;
+      } else if (ducked && !ducking && entry.body?.inert === false) {
+        ducking = true;
+      } else if (!ducked && reached) {
+        ducking = false;
+      }
+    });
+  });
+  const unreached = $derived(!(ducking || standing || entry.restsWhole));
+  /**
+   * Out of reach with nothing restyled, on the card: going down out of
+   * whole (`sinking`), ducked or back up from a duck before its parts are
+   * up, or under what the person opened at all, its grip and small form
+   * with it (they stand beside the body). Its shield takes the pointer,
+   * `aria-hidden` takes it from what is read out, and a focus coming in is
+   * handed back (ComposerStack `handBack`).
+   */
+  const cut = $derived(sinking || (ducking && !standing) || stack.ducked);
+  /**
+   * Down in the pill under what the person opened, its pile's fold landed:
+   * skipped (motion/rest `holdSkipped`), which no focus, find or reader
+   * reaches, until the pile rises again. A card built while it waits there
+   * is measured first.
+   */
+  const resting = $derived(stack.ducked && !pile.up && entry.height !== null);
 
   // What held the focus as it came up (its chip, the question's bar), which
   // it goes back to as the card goes down (ComposerStack `handBack`). Read
@@ -253,10 +291,20 @@
   data-slot="stack-card"
   data-form={at.form}
   data-kind={entry.kind}
-  class="pointer-events-auto absolute inset-x-0 top-full z-(--stack-z) h-full"
+  data-resting={resting || undefined}
+  data-offscreen={resting || undefined}
+  aria-hidden={cut || undefined}
+  class="pointer-events-auto absolute inset-x-0 top-full z-(--stack-z) h-full data-resting:content-visibility-hidden"
   style:--stack-z={at.z}
   onpointerdown={() => pile.settle()}
-  onfocusin={() => pile.settle()}
+  onfocusin={() => {
+    if (cut) {
+      stack.handBack(entry, backTo);
+    } else {
+      pile.settle();
+    }
+  }}
+  {@attach holdSkipped(resting, { kept: true })}
   {@attach (node: HTMLElement) => {
     entry.el = node;
     return () => {
@@ -300,13 +348,7 @@
       step: "up",
       class: "absolute inset-x-0 top-0 isolate",
     })}
-    {@attach reach}
-    aria-hidden={sinking || undefined}
-    onfocusin={() => {
-      if (sinking) {
-        stack.handBack(entry, backTo);
-      }
-    }}
+    {@attach written("inert", () => unreached)}
     {@attach (node: HTMLElement) => {
       entry.body = node;
       return () => {
@@ -325,10 +367,11 @@
   >
     {@render children(up, kept.room, kept.column)}
   </div>
-  <!-- What takes the pointer while it goes down (`sinking`): one box over
-       it, so nothing in it is pressed on its way into the pill and nothing
-       in it is styled again for it. -->
-  <div class="absolute inset-0 z-2" hidden={!sinking}></div>
+  <!-- What takes the pointer while it is out of reach that way (`cut`):
+       one box over it, its grip and its small form, so nothing in it is
+       pressed on its way into the pill or back up and nothing in it is
+       styled again for it. -->
+  <div class="absolute inset-0 z-2" hidden={!cut}></div>
   <!-- Its top edge, which sizes it: a finger or a pointer that lands on it
        holds the edge, never the card's swipe nor the transcript's scroll
        (`touch-none`, `data-own-drag`). Built with the card and kept for its

@@ -2181,6 +2181,17 @@ export function highlight(options: HighlightOptions) {
       (on) => {
         skipped = !on;
         onResize();
+        // Rendered again, a ghost the rows drive stands on the row that
+        // carries the mark now, shown as in a list just built: a mark
+        // given while the list was skipped (a kept menu's first row, chosen
+        // as it was built away) was never drawn, and the row stood as the
+        // ghost's, so the next change on it showed nothing.
+        if (on && hovered) {
+          ghostRow?.removeAttribute("data-ghosted");
+          ghostRow = null;
+          ghostBox = null;
+          aimHovered(hovered);
+        }
       },
       { seen: false }
     );
