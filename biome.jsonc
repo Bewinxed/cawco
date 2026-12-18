@@ -49,8 +49,8 @@
     // its own files names only transform, translate and opacity
     // (composer-stack-plan, speed rule 2).
     "./scripts/lint/stack-moves-composited.grit",
-    // Every shadow is the surface ladder's (tokens.css `--lift-shadow`,
-    // `--float-shadow`, and as a filter `--lift-drop`, `--float-drop`), or a
+    // Every shadow is the surface ladder's as a box-shadow, never a filter
+    // (tokens.css `--lift-shadow`, `--float-shadow`), or a
     // ring, a hairline or a recess's inner shade; the markup and script half
     // is Golar's (scripts/lint/design/shadows.mjs).
     "./scripts/lint/shadow-from-ladder.grit",

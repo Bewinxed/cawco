@@ -38,8 +38,9 @@
  *   two up: by night its share 0.064 more at level 2, 0.05 more each level
  *   up;
  * - the shadow of a piece lifted at a level and of a float opened there
- *   (`--lift-shadow`, `--float-shadow`), one per level (`shadowOf`), and
- *   the same as a filter (`--lift-drop`, `--float-drop`, `dropOf`), and
+ *   (`--lift-shadow`, `--float-shadow`), one per level (`shadowOf`), the
+ *   float's cast by its arrow's turned box (`--float-shadow-arrow`,
+ *   `arrowShadowOf`), and
  *   the room a clip keeps at its foot for the lift of what stands in it
  *   (`--fold-reach`, `reachOf`): one value, a lift's on the pane and one
  *   step in flow above it;
@@ -202,17 +203,21 @@ const reachOf = (level: number) => {
   return `${deepest / 2 + deepest}px`;
 };
 /**
- * The same shadow as a `filter` (`--lift-drop`, `--float-drop`), for what
- * casts it from its own shape rather than its box (a glyph, an svg pill, a
- * float with an arrow): each drop a `drop-shadow()` at the same offset, blur
- * and ink. A filter takes no spread, so each drop stands its spread (half
- * its offset) wider than the box-shadow's.
+ * The same shadow cast by a box turned 45° (`--float-shadow-arrow`), for a
+ * float's arrow (theme.css `layer-arrow`): a box-shadow turns with its box,
+ * so each drop's offset is turned back by 45° (down becomes down and to the
+ * right by its share, 1/√2) and lands straight down on the page. No shadow
+ * is a `filter`: WebKit paints a filter again on every frame something
+ * moves over or under it.
  */
-const dropOf = (level: number) => {
+const arrowShadowOf = (level: number) => {
   const ink = pair("{color.shadow-drop}");
   return dropsAt(level)
-    .map((at) => `drop-shadow(0 ${at}px ${at}px ${ink})`)
-    .join(" ");
+    .map((at) => {
+      const along = Number((at / Math.SQRT2).toFixed(3));
+      return `${along}px ${along}px ${at}px ${-at / 2}px ${ink}`;
+    })
+    .join(", ");
 };
 
 /** A lifted ink of `role` on a piece standing at `level`, worked out once. */
@@ -307,8 +312,7 @@ const rungDecls = (level: number, names: Names): Decl[] => {
     ["float-ring", floatRingOf(level + 2)],
     ["lift-shadow", shadowOf(level + 1)],
     ["float-shadow", shadowOf(level + 2)],
-    ["lift-drop", dropOf(level + 1)],
-    ["float-drop", dropOf(level + 2)],
+    ["float-shadow-arrow", arrowShadowOf(level + 2)],
     ["sunk", sunkOf(level)],
     ...INKS.map((role): Decl => [`ink-${role}`, inkAt(role, level)]),
   ];

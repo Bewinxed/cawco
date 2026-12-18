@@ -1,11 +1,12 @@
 /* Planted: an elevation shadow written out, a drop-shadow filter, a
-   shadow variable of its own and a retired token; then what the rule
-   allows. */
+   shadow variable of its own, a retired token and a filter reading a
+   shadow's variable; then what the rule allows. */
 .planted {
   box-shadow: 0 2px 4px var(--color-shadow-ink);
   filter: drop-shadow(0 1px 1px var(--color-shadow-drop));
   --card-shadow: var(--edge), 0 4px 8px -1px var(--color-shadow-ink);
   box-shadow: var(--edge), var(--edge-contact);
+  filter: var(--float-drop);
 }
 
 .allowed {
@@ -20,7 +21,6 @@
   --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(var(--spacing) * 0.375)
     var(--tw-ring-color, currentcolor);
   --edge-ring-ink: light-dark(oklch(0% 0 0 / 0.1), oklch(0% 0 0 / 0.5));
-  filter: var(--float-drop);
   filter: blur(2px);
   box-shadow: none;
   padding: 2px 4px 6px;

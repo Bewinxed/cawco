@@ -181,6 +181,7 @@
   let clipWrap = $state<HTMLElement>();
   let shapePath = $state<SVGPathElement>();
   let hole = $state<SVGPathElement>();
+  let cast = $state<HTMLDivElement>();
   const uid = $props.id();
 
   /** Placed and not closing: the composer's `data-state` goes from `closed` to `open`, and the card pours. */
@@ -435,6 +436,13 @@
       "d",
       `M${-cardW} ${-cardH}H${2 * cardW}V${2 * cardH}H${-cardW}Z${pouring ? outline(roundedBox(p, pinRadii)) : ""}`
     );
+    // The drop stands on the card's box as drawn: while it fades out as a
+    // run starts, it shrinks with the card.
+    if (cast) {
+      const edge = (n: number) => `${n.toFixed(2)}px`;
+      cast.style.inset = `${edge(shape.y)} ${edge(cardW - shape.x - shape.w)} ${edge(cardH - shape.y - shape.h)} ${edge(shape.x)}`;
+      cast.style.borderRadius = radii.map(edge).join(" ");
+    }
     if (clipWrap) {
       if (run || poured < 1) {
         const [tl, tr, br, bl] = radii;
@@ -675,10 +683,18 @@
   out:leave
 >
   {#if card}
+    <!-- Its drop: the ladder's lift on a box of its own under the shape,
+         the card's box as drawn (`draw`), shown once the shape stands
+         still. A box-shadow, never a filter: WebKit paints a filter again
+         on every frame the page under the card moves. -->
+    <div
+      aria-hidden="true"
+      bind:this={cast}
+      class="pointer-events-none absolute -z-1 lift-layer transition-opacity duration-(--duration-base) ease-out group-data-run/pour:opacity-0 group-data-run/pour:duration-(--duration-fast) motion-reduce:transition-none"
+      data-slot="pin-cast"
+    ></div>
     <!-- The card's one silhouette, poured from its pill (`draw`): the pill's
-         box cut out of it so the page's own pill shows, its drop that same
-         path by reference once it stands still. The stroke stands on the
-         path's group, so the drop draws the fill alone. -->
+         box cut out of it so the page's own pill shows. -->
     <svg
       aria-hidden="true"
       class="pointer-events-none absolute start-0 top-0 -z-1 size-full overflow-visible"
@@ -690,16 +706,11 @@
         </clipPath>
       </defs>
       <g clip-path="url(#{uid}-pill)">
-        <use
-          class="drop-lift transition-opacity duration-(--duration-base) ease-out group-data-run/pour:opacity-0 group-data-run/pour:duration-(--duration-fast) motion-reduce:transition-none"
-          href="#{uid}-shape"
-        />
         <g class="stroke-ui-2" stroke-width="1">
           <path
             bind:this={shapePath}
             class="fill-ground-float"
             data-slot="pin-shape"
-            id="{uid}-shape"
           />
         </g>
       </g>

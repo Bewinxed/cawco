@@ -1043,8 +1043,8 @@
    originally was with a ring that blended with the shadow"). No line is
    drawn inside a piece's top. Every shadow that lifts a piece is the
    surface ladder's (the owner's pick, Rebuilt v2, 2026-12-09: Fluid
-   Functionalism's drops, tokens.css `--lift-shadow`, `--float-shadow`, and
-   as a filter `--lift-drop`, `--float-drop`), one more drop a level; a
+   Functionalism's drops, tokens.css `--lift-shadow`, `--float-shadow`),
+   one more drop a level, always a box-shadow, never a filter; a
    piece cut in takes the recess's inner shades (`--sunk`, `--sunk-top`,
    `--sunk-even`). scripts/lint/shadow-from-ladder.grit and
    house/shadow-from-ladder hold every shadow to that set.
@@ -1294,57 +1294,93 @@
    model: the arrow is an SVG of the float's ground laid over the float's
    edge, its own stroke on its two outer edges only, so the edge runs
    unbroken round the tip and the float's ring is hidden under the arrow's
-   base. The edge is the float's ring alone (`--edge`, the edge rule's ink
-   by level); its shadow is the ladder's float as a filter on the whole
-   float (`--float-drop`), which follows the arrow where a box-shadow could
-   only follow the box. */
+   base. The float's edge and shadow are the edge rule's float
+   (`edge-float`), on its box; the arrow casts the same shadow from a box of
+   its own (`layer-arrow`). No shadow here is a `filter`: WebKit paints a
+   filter again on every frame anything moves over or under it. */
 @utility edge-float-arrowed {
   @apply edge-float;
-  box-shadow: var(--edge);
-  filter: var(--float-drop);
-  /* Its ring's ink and its ground, for its arrow: `--ring` does not
-     inherit, and the arrow's own level is not the float's. */
+  /* Its ring's ink, its ground and its shadow, for its arrow: `--ring`
+     does not inherit, and the arrow's own level is not the float's. */
   --arrow-ring: var(--ring);
   --arrow-ground: var(--surface-ground);
+  --arrow-shadow: var(--float-shadow-arrow);
 }
 /* A float's arrow (ui/layer-arrow, on a float `edge-float-arrowed` draws):
-   an SVG (12 wide on a tooltip, 20 on a popover) whose fill (its first
-   path) is a triangle of the float's own ground, deep from its base, and whose edge (its edge path,
-   `data-edge`) is the float's ring along its two outer edges, cut level
-   where the float's ring ends (`data-cut`, a pixel in plus the ring's
-   width), so the two translucent rings meet end to end and never lie over
-   each other. Its base stands a pixel inside the float on the side it
-   opened from (its `data-side`), so the fill covers the float's ring there
-   and the ring turns down the arrow's edges and back with nothing across
-   the base. Drawn pointing down, turned on its base's centre for every
-   other side; that centre stands on the anchor's centre along the side
+   a box (12 wide on a tooltip, 20 on a popover) holding an SVG whose fill
+   (its first path) is a triangle of the float's own ground, deep from its
+   base, and whose edge (its edge path, `data-edge`) is the float's ring
+   along its two outer edges, cut level where the float's ring ends
+   (`data-cut`, a pixel in plus the ring's width), so the two translucent
+   rings meet end to end and never lie over each other. Its base stands a
+   pixel inside the float on the side it opened from (its `data-side`), so
+   the fill covers the float's ring there and the ring turns down the
+   arrow's edges and back with nothing across the base. Drawn pointing
+   down, turned on its base's centre for every other side (`--arrow-turn`);
+   that centre stands on the anchor's centre along the side
    (`--kit-arrow-at`), kept clear of the float's corners by `--arrow-clear`
    (a step past a tooltip's corner; a popover sets its own, past its
-   larger one). */
+   larger one).
+
+   Its shadow is the float's, cast by a box of its own under the SVG
+   (`data-cast`): a square turned 45° on the base's centre, as deep past
+   the float's edge as the arrow (`--arrow-reach`), its box-shadow the
+   float's with each drop turned back (`--arrow-shadow`), so whatever side
+   the arrow stands on its shadow falls straight down the page. What it
+   casts inside the float's edge is cut away (its clip), where the float's
+   own box and shadow stand. */
 @utility layer-arrow {
   position: absolute;
+  display: block;
   overflow: visible;
   pointer-events: none;
   transform-origin: 50% 0;
   translate: -50% 0;
+  --arrow-turn: 0deg;
+  rotate: var(--arrow-turn);
   --arrow-along: clamp(
     var(--arrow-clear, calc(var(--spacing) * 3)),
     var(--kit-arrow-at, 50%),
     calc(100% - var(--arrow-clear, calc(var(--spacing) * 3)))
   );
-  & > path:not([data-edge]) {
+  & > svg {
+    position: relative;
+    display: block;
+    overflow: visible;
+  }
+  & > svg > path:not([data-edge]) {
     fill: var(--arrow-ground);
     stroke: none;
   }
   & [data-cut] {
     y: calc(1px + var(--ring-w));
   }
-  & > [data-edge] {
+  & > svg > [data-edge] {
     fill: none;
     stroke: var(--arrow-ring);
     stroke-width: var(--ring-w);
     stroke-linecap: butt;
     stroke-linejoin: miter;
+  }
+  & > [data-cast] {
+    position: absolute;
+    inset: 0;
+    clip-path: polygon(
+      -4rem 1px,
+      calc(100% + 4rem) 1px,
+      calc(100% + 4rem) calc(100% + 4rem),
+      -4rem calc(100% + 4rem)
+    );
+  }
+  & > [data-cast] > span {
+    position: absolute;
+    top: 1px;
+    left: 50%;
+    width: calc(var(--arrow-reach) * sqrt(2));
+    height: calc(var(--arrow-reach) * sqrt(2));
+    translate: -50% -50%;
+    rotate: calc(45deg - var(--arrow-turn));
+    box-shadow: var(--arrow-shadow);
   }
   [data-side="top"] > & {
     top: calc(100% - 1px);
@@ -1353,17 +1389,17 @@
   [data-side="bottom"] > & {
     top: 1px;
     left: var(--arrow-along);
-    rotate: 180deg;
+    --arrow-turn: 180deg;
   }
   [data-side="left"] > & {
     left: calc(100% - 1px);
     top: var(--arrow-along);
-    rotate: -90deg;
+    --arrow-turn: -90deg;
   }
   [data-side="right"] > & {
     left: 1px;
     top: var(--arrow-along);
-    rotate: 90deg;
+    --arrow-turn: 90deg;
   }
 }
 /* Words in a role's lifted ink: `ink-<role>` beside it names the role, and

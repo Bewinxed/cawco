@@ -1,7 +1,7 @@
 // house/shadow-from-ladder: every shadow the product draws is the surface
 // ladder's (the owner's pick, Rebuilt v2, 2026-12-09: Fluid
 // Functionalism's drops, one more a level; tokens.css `--lift-shadow`,
-// `--float-shadow`, and as a filter `--lift-drop`, `--float-drop`). The CSS
+// `--float-shadow`, `--float-shadow-arrow`, always a box-shadow). The CSS
 // half is Biome's (scripts/lint/shadow-from-ladder.grit, over every
 // stylesheet and `<style>`); this is the markup and script half:
 //
@@ -123,7 +123,7 @@ function offLadder(value) {
 }
 
 const ADVICE =
-  "Every shadow is the surface ladder's: a piece a step up takes `edge-flow` or var(--lift-shadow), a float `edge-float` or var(--float-shadow), a shape `drop-lift` or var(--lift-drop) (tokens.css), a recess var(--sunk), var(--sunk-top) or var(--sunk-even). A ring or a hairline (no blur) stands.";
+  "Every shadow is the surface ladder's, as a box-shadow: a piece a step up takes `edge-flow` or var(--lift-shadow), a float `edge-float` or var(--float-shadow), a shape a box can't follow casts from a box of its own (`lift-layer`; a float's arrow, `layer-arrow`), a recess var(--sunk), var(--sunk-top) or var(--sunk-even). No shadow is a filter. A ring or a hairline (no blur) stands.";
 
 /**
  * Whether a declaration lays a shadow: a shadow's property, or a custom
