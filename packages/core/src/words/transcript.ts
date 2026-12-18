@@ -64,6 +64,10 @@ export const transcriptWords = {
   moveToGroup: (group: number): string => `Move to group ${group}`,
   closeTab: "Close",
   closeOthers: "Close others",
+  /** The phone's switcher over every open conversation: the tab menu's item that opens it with a tap, and its list's name. */
+  openConversations: "All open",
+  /** The switcher's group of conversations in no project. */
+  noProject: "No project",
   /** The transcript's landmark, as a screen reader names it. */
   transcript: "Session transcript",
   /** The recall wheel over what was sent: its name, a send that didn't go, its empty rows, and the draft's row. */
