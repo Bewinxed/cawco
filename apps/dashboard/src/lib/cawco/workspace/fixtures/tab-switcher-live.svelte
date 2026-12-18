@@ -136,6 +136,7 @@
   import { untrack } from "svelte";
   import Shell from "#lib/cawco/Shell.svelte";
   import {
+    arming,
     closeSwitcher,
     openSwitcher,
   } from "#lib/cawco/workspace/tab-switcher.svelte.js";
@@ -145,12 +146,15 @@
   let {
     open = TABS.length,
     listed = true,
+    armMs = 400,
     again = 0,
   }: {
     /** How many of the twelve the bar holds, the one in front always among them. */
     open?: number;
     /** It starts on the list, as All open shows it, when all twelve are open. */
     listed?: boolean;
+    /** How long a still finger holds the bar before the hold is armed, ms: the graph's dial. */
+    armMs?: number;
     /** Presses of Start again. */
     again?: number;
   } = $props();
@@ -189,6 +193,9 @@
     });
   }
   $effect.pre(() => start(again, open));
+  $effect.pre(() => {
+    arming.ms = armMs;
+  });
 </script>
 
 <!-- The frame is the window: the shell fills it, as it fills the page. -->

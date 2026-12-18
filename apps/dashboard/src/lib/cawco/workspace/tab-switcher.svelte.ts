@@ -8,7 +8,7 @@
  * - Pressed, the hold runs (`pressing`) and the bar shows it, a fill on the
  *   tab under the finger or across the bar's own room: iOS web has no
  *   haptics, so the arming is seen (research §3.1).
- * - Held still for {@link ARM_MS}, it is armed (`armed`). From there the
+ * - Held still for {@link arming}'s time, it is armed (`armed`). From there the
  *   bar does not scroll under it, and the lift is no tap.
  * - Armed and moved past the slop, at any time until the lift: the list
  *   (`switching`), even once the tab's menu has opened (that menu gives way
@@ -33,8 +33,12 @@ import { projectOfTab } from "./tabs";
 import { warm } from "./warm.svelte";
 import { workspace } from "./workspace.svelte";
 
-/** How long a still finger holds the bar before the hold is armed, ms: iOS's own long press is 500 (research §1.2). */
-export const ARM_MS = 400;
+/**
+ * How long a still finger holds the bar before the hold is armed, ms: 400
+ * by default, iOS's own long press being 500 (research §1.2). One value
+ * for every bar, tuned on the switcher's design graph (its dial).
+ */
+export const arming = $state({ ms: 400 });
 /** How long an armed finger stays still on a tab before its menu opens, ms: the menu at 700, as bits-ui's long press opened it. */
 const REST_MS = 300;
 /** How far a finger may drift and still be holding still: bits-ui's (iOS's `allowableMovement`), px. */
@@ -283,7 +287,7 @@ export function holdBar(
   hold.tab =
     tab?.querySelector<HTMLElement>("[data-session-tab]")?.dataset.sessionTab ??
     null;
-  let timer = setTimeout(arm, ARM_MS);
+  let timer = setTimeout(arm, arming.ms);
   /** The list stood out from a rest on the bar's room: a lift on nothing leaves it for taps. */
   let rested = false;
 

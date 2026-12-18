@@ -12,7 +12,7 @@ import TabSwitcherLive from "./fixtures/tab-switcher-live.svelte";
 export default {
   title: "Phone tab switcher",
   component: TabSwitcherLive,
-  args: { again: 0 },
+  args: { armMs: 400, again: 0 },
   parameters: { viewport: 390 },
   // The parts' hub (fleet.ts), each story on its own: its bar's tabs and
   // the switcher's list are its own, whatever another frame holds.
