@@ -81,6 +81,7 @@ import {
   sheetOrder,
   valueParts,
 } from "./css-source";
+import { type Built, builtOf, builtWords } from "./generated";
 import { rulesMatching, SKIPPED, stylesheetsIn } from "./rule-search";
 import { manifestTailwind, type Step, stepCss, stepsOf } from "./scale";
 import { TuneProject } from "./setter/project";
@@ -226,6 +227,8 @@ type Setter =
   | {
       /** Where the page's sheet names no file (a bundler's chunk), the other rules of the project's written the same (rule-search.ts): places the person picks among. */
       also?: Found[];
+      /** The generated file the page's rule stands in, where `found` is the source declaration it copies ({@link declaredFrom}): what builds it, and the file, from the root. */
+      built: { by: string | null; file: string } | null;
       found: Found;
       kind: "rule";
       link: TuneLink;
@@ -510,25 +513,122 @@ function placed(
   if (written) {
     return { kind: "class", link, owner, ...written };
   }
-  const setter = file
+  return file
     ? ruleSetter(ctx, { link, owner, file, pin })
     : searchedRule(ctx, { link, owner, pin });
-  // A file Tailwind prints from the project's sources (its CLI's output, rebuilt on every change): a write there is lost, and its tokens read the theme it built. A rule found by search is held to it as one its sheet names.
-  if (setter.kind === "rule" && TAILWIND_BANNER.test(setter.found.text)) {
-    throw new Refused(
-      refusalOf(
-        "built",
-        words.builtByTailwind(fromRoot(ctx.host.root, setter.found.file)),
-        ["pin"],
-        pin
-      )
-    );
-  }
-  return setter;
 }
 
-/** Tailwind's banner, which its build prints at the head of every stylesheet it makes (`/*! tailwindcss v4.3.5 | MIT License | … *\/`). */
-const TAILWIND_BANNER = /^\s*\/\*! tailwindcss v\d/u;
+/** A file's text, as the trace reads it; null where it can't be read. */
+function readText(ctx: Ctx, file: string): string | null {
+  try {
+    return ctx.reader.read(file).text;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether `file` is one the project generates (generated.ts), and how; null for one written by hand or unread. */
+function builtFile(ctx: Ctx, file: string): Built | null {
+  const text = readText(ctx, file);
+  return text === null ? null : builtOf(ctx.host.root, file, text);
+}
+
+/** A write into generated `file` refused: the next build prints it again and the write is lost. */
+const builtRefused = (ctx: Ctx, file: string, built: Built, pin: string) =>
+  new Refused(
+    refusalOf("built", builtWords(ctx.host.root, file, built), ["pin"], pin)
+  );
+
+/** Custom properties' values as two sides compare them: white space gone round punctuation, else one space. */
+const SPACE_AROUND = /\s*([(),/])\s*/gu;
+const sameValue = (value: string): string =>
+  value.replace(SPACE_AROUND, "$1").replace(SPACES_ALL, " ").trim();
+
+/**
+ * The declaration generated `found` copies from the token source its
+ * generated file is built from (`built.source`): the custom property the
+ * source gives the whole page (on `:root` or in `@theme`) with the same
+ * value, which the generator prints again into the file. Null where the
+ * source declares none, or another value (the generator works the value
+ * out, and no write to the source sets it).
+ */
+function declaredFrom(ctx: Ctx, found: Found, built: Built): Found | null {
+  if (built.source === null || !isCustomProperty(found.property)) {
+    return null;
+  }
+  const text = readText(ctx, built.source);
+  const source =
+    text === null
+      ? null
+      : rootDeclaration(ctx.css, built.source, text, found.property);
+  return source && sameValue(source.value.text) === sameValue(found.value.text)
+    ? source
+    : null;
+}
+
+/**
+ * A rule found for a link as a place to write: the project's own as it is;
+ * in a file the project generates, the source declaration it copies
+ * ({@link declaredFrom}), with what builds the file; refused where the
+ * generated file copies it from no source Tune reads.
+ */
+function unbuilt(
+  ctx: Ctx,
+  found: Found,
+  pin: string
+): { built: { by: string | null; file: string } | null; found: Found } {
+  const built = builtFile(ctx, found.file);
+  if (!built) {
+    return { built: null, found };
+  }
+  const source = declaredFrom(ctx, found, built);
+  if (!source) {
+    throw builtRefused(ctx, found.file, built, pin);
+  }
+  return {
+    built: { by: built.by, file: fromRoot(ctx.host.root, found.file) },
+    found: source,
+  };
+}
+
+/** Rules found for a link as places to write ({@link unbuilt}): each the project's own or a source a generated one copies; refused where none is. */
+function unbuiltAll(
+  ctx: Ctx,
+  rules: Found[],
+  pin: string
+): {
+  also: Found[];
+  built: { by: string | null; file: string } | null;
+  found: Found;
+} | null {
+  const placed: {
+    built: { by: string | null; file: string } | null;
+    found: Found;
+  }[] = [];
+  let refusal: unknown = null;
+  for (const one of rules) {
+    try {
+      placed.push(unbuilt(ctx, one, pin));
+    } catch (error) {
+      if (!(error instanceof Refused)) {
+        throw error;
+      }
+      refusal ??= error;
+    }
+  }
+  const [first, ...rest] = placed;
+  if (!first) {
+    if (refusal) {
+      throw refusal;
+    }
+    return null;
+  }
+  return {
+    found: first.found,
+    built: first.built,
+    also: rest.map((one) => one.found),
+  };
+}
 
 /** A rule the page serves from a sheet that names no file of the project, found in its stylesheets and CSS Modules by what it is (rule-search.ts). */
 function searchedRule(
@@ -537,13 +637,17 @@ function searchedRule(
 ): Setter {
   const { link, owner, pin } = at;
   const set = link.set as Extract<TuneLink["set"], { kind: "rule" }>;
-  const [found, ...also] = rulesMatching(ctx.css, ctx.host.root, {
-    selector: set.selector,
-    nested: set.nested,
-    conditions: set.conditions,
-    property: set.property,
-  });
-  if (!found) {
+  const placed = unbuiltAll(
+    ctx,
+    rulesMatching(ctx.css, ctx.host.root, {
+      selector: set.selector,
+      nested: set.nested,
+      conditions: set.conditions,
+      property: set.property,
+    }),
+    pin
+  );
+  if (!placed) {
     throw new Refused(
       refusalOf(
         isReset(declaredAt(set)) ? "reset" : "no-rule",
@@ -555,8 +659,10 @@ function searchedRule(
       )
     );
   }
+  const { also, built, found } = placed;
   return {
     kind: "rule",
+    built,
     found,
     ...(also.length > 0 ? { also } : {}),
     link,
@@ -673,19 +779,34 @@ function ruleSetter(
       refusalOf("unsupported", words.unsupported(where), ["pin"], pin)
     );
   }
-  const [found, ...also] = block
-    ? styleBlockRules(ctx, ctx.css, file, Number(block[1] ?? 0), asked)
-    : [sheetRule(ctx, ctx.css, file, asked)].filter((one) => one !== null);
-  if (found) {
+  const sheetBuilt = builtFile(ctx, file);
+  if (sheetBuilt?.source === null) {
+    // A sheet generated whole from no source Tune reads (Tailwind's CLI output): no rule of it is a place.
+    throw builtRefused(ctx, file, sheetBuilt, pin);
+  }
+  // The sheet's own rule, or one of a file it imports; in a file the project generates, the source declaration it copies.
+  const placed = unbuiltAll(
+    ctx,
+    block
+      ? styleBlockRules(ctx, ctx.css, file, Number(block[1] ?? 0), asked)
+      : [sheetRule(ctx, ctx.css, file, asked)].filter((one) => one !== null),
+    pin
+  );
+  if (placed) {
+    const { also, built, found } = placed;
     // Several rules of one style block alike (its selector written twice): each a place he picks among.
     return {
       kind: "rule",
+      built,
       found,
       ...(also.length > 0 ? { also } : {}),
       link,
       owner,
-      scoped: inBlock,
+      scoped: inBlock && built === null,
     };
+  }
+  if (sheetBuilt) {
+    throw builtRefused(ctx, file, sheetBuilt, pin);
   }
   if (set.classes.length > 0 && !ctx.tw) {
     throw new Refused(refusalOf("no-tailwind", words.noTailwind, ["pin"], pin));
@@ -2079,6 +2200,7 @@ const utilityRule = (
   found: Found
 ): Extract<Setter, { kind: "rule" }> => ({
   kind: "rule",
+  built: null,
   found,
   link: setter.link,
   owner: setter.owner,
