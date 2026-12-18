@@ -182,18 +182,25 @@
      set, and an unresolved `var()` left every toast transparent — the page
      under it showed through, and its text and buttons read as painted over
      the toast even though the toast was on top and taking the taps. -->
-<!-- A sheet over the viewport, above the app chrome and every floating
-     surface: in the top layer (ui/top-layer), shown again over every float
-     open as a toast arrives (`raise`), and on --layer-top for what stands
-     on the page. It takes no taps itself; the toasts take
-     their own (`pointer-events-auto` through sonner's `toastOptions.class`).
+<!-- The toasts' layer, above the app chrome and every floating surface: in
+     the top layer (ui/top-layer), shown again over every float open as a
+     toast arrives (`raise`), and on --layer-top for what stands on the page.
+     It is a box of no size at the viewport's corner: sonner's list is fixed
+     itself, placed against the viewport, so the layer only lifts it.
+     Spanning the viewport, it stood over the screen's edges for the page's
+     life, and WebKit, finding a fixed box as large as the viewport there,
+     kept the edge colour it read before: an iPhone's Home Screen app held
+     its status bar in the scheme it launched in (LocalFrameView
+     `fixedContainerEdges`, ScreenEdges). It takes no taps itself; the
+     toasts take their own (`pointer-events-auto` through sonner's
+     `toastOptions.class`).
      Navigation stays above a toast. While the burger's sheet is open (its
      scrim and panel on --layer-float), the layer goes under the scrim
      (--layer-toast-held): a toast arriving then waits dimmed in the content
      area, and the sheet that covers it on a phone or a narrow tablet is
      never painted over. -->
 <div
-  class="pointer-events-none fixed inset-0 z-(--layer-top) data-under-nav:z-(--layer-toast-held)"
+  class="pointer-events-none fixed top-0 left-0 size-0 z-(--layer-top) data-under-nav:z-(--layer-toast-held)"
   bind:this={layer}
   data-slot="toast-layer"
   {@attach topLayer}

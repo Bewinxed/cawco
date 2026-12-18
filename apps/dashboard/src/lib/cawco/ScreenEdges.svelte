@@ -17,14 +17,17 @@
    * edge's colour in that scheme. A scheme the person picked holds whatever
    * the OS says: both tags carry it.
    *
-   * Each scheme has its own pair of strips, the other pair not laid out. On
-   * iOS 27 the Home Screen app's status bar takes its colour from the strip
-   * and from no tag (WebKit bug 325807), and one pair recoloured as the
-   * scheme switched left it in the old one until a reload (white over the
-   * dark app; Simulator, iOS 27.2). WebKit reads an edge afresh when a fixed
-   * box comes or goes (LocalFrameView `addViewportConstrainedObject`), as it
-   * does on a load, so a switch changes which box stands there, in the frame
-   * it switches, in CSS alone.
+   * On iOS 27 the Home Screen app's status bar takes its colour from the
+   * top strip and from no tag (WebKit bug 325807). WebKit finds it by
+   * hit-testing the screen's edge and walking up to the first fixed box,
+   * and when that box is as large as the viewport (a sheet over the whole
+   * screen) it keeps the colour it read before (LocalFrameView
+   * `fixedContainerEdges`, `preferExistingColor`). So no box stands in the
+   * top layer as large as the viewport for the page's life: the toasts'
+   * layer did (ui/sonner), and the bar kept the scheme the app launched in
+   * through every switch, the app's own pick included (27.2 Simulator,
+   * 2026-12-18), where a page without it followed each switch with one strip
+   * recoloured.
    *
    * Joe Bell's other half, a 48px fade from the edge colour to transparent
    * over the strip, is left out: each of the dashboard's edges is a solid
@@ -83,12 +86,6 @@
   } from "#lib/platform/frame-observer.js";
   import { raisesKeyboard } from "#lib/platform/raises-keyboard.js";
   import { theme } from "#lib/theme.svelte.js";
-
-  /** Each scheme's pair of strips, laid out in that scheme alone. */
-  const SCHEMES = [
-    { scheme: "light", stands: "dark:hidden" },
-    { scheme: "dark", stands: "hidden dark:block" },
-  ] as const;
 
   /**
    * A field that raises a software keyboard has the focus. Under a finger
@@ -205,36 +202,29 @@
      host, so a static host led the walk to <body> and <html>, found no fixed
      box, and Safari fell back to the page's background (the body's, the
      bottom edge): the status bar took the page's ground on the home and the
-     drawer's surface while it was open. Over every layer, toasts' (sonner,
-     --layer-top) included (--layer-screen-edge): the strip is the colour of whatever stands on its edge,
-     so it is never seen as itself. Each strip runs two clocks in one
+     drawer's surface while it was open. Over every layer of the page
+     (--layer-edge-fade): the strip is the colour of whatever stands on its
+     edge, so it is never seen as itself. Only the top layer stands over it,
+     and a float there covers the edge only while it is open (above). Each strip runs two clocks in one
      transition, its colour's and its showing's. `data-screen-edge` is
      where app.css sets the strips' own --edge-* (they inherit from no one,
      so a sheet or scrim opening restyles these boxes, not the document). -->
-{#each SCHEMES as { scheme, stands } (scheme)}
-  <div
-    data-slot="edge-top"
-    data-screen-edge
-    aria-hidden="true"
-    class={[
-      "fixed inset-x-0 -top-2 z-(--layer-edge-fade) h-edge-top pointer-events-none edge-mask-top opacity-(--edge-shown) bg-(--edge-top-background) transition-[background-color,opacity] duration-(--edge-top-durs) ease-out",
-      stands,
-    ]}
-    ontransitionend={() => site?.readNext()}
-    style:--edge-top-durs="var(--edge-top-fade), var(--edge-show-fade)"
-  ></div>
-  <div
-    data-slot="edge-bottom"
-    data-screen-edge
-    data-keyboard={typing || undefined}
-    aria-hidden="true"
-    class={[
-      "fixed inset-x-0 -bottom-2 z-(--layer-edge-fade) h-edge-bottom pointer-events-none edge-mask-bottom opacity-(--edge-shown) coarse:data-keyboard:opacity-0 bg-(--edge-bottom-background) transition-[background-color,opacity] duration-(--edge-bottom-durs) ease-out",
-      stands,
-    ]}
-    style:--edge-bottom-durs="var(--edge-bottom-fade), var(--edge-show-fade)"
-  ></div>
-{/each}
+<div
+  data-slot="edge-top"
+  data-screen-edge
+  aria-hidden="true"
+  class="fixed inset-x-0 -top-2 z-(--layer-edge-fade) h-edge-top pointer-events-none edge-mask-top opacity-(--edge-shown) bg-(--edge-top-background) transition-[background-color,opacity] duration-(--edge-top-durs) ease-out"
+  ontransitionend={() => site?.readNext()}
+  style:--edge-top-durs="var(--edge-top-fade), var(--edge-show-fade)"
+></div>
+<div
+  data-slot="edge-bottom"
+  data-screen-edge
+  data-keyboard={typing || undefined}
+  aria-hidden="true"
+  class="fixed inset-x-0 -bottom-2 z-(--layer-edge-fade) h-edge-bottom pointer-events-none edge-mask-bottom opacity-(--edge-shown) coarse:data-keyboard:opacity-0 bg-(--edge-bottom-background) transition-[background-color,opacity] duration-(--edge-bottom-durs) ease-out"
+  style:--edge-bottom-durs="var(--edge-bottom-fade), var(--edge-show-fade)"
+></div>
 <!-- The top strip's colour in each scheme (`theme-color`): its twins, under
      the same states (`data-screen-edge`), never drawn, each in one scheme. -->
 <div
