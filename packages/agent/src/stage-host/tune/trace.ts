@@ -61,9 +61,11 @@ import {
   type CssParse,
   declarationIn,
   type Found,
+  rootDeclaration,
   sheetOrder,
   valueParts,
 } from "./css-source";
+import { type Built, builtOf, builtWords } from "./generated";
 import { type Step, stepsOf } from "./scale";
 import {
   componentOf,
@@ -172,6 +174,8 @@ type Setter =
       written: { property: string; value: string };
     }
   | {
+      /** The generated file the page's rule stands in, where `found` is the source declaration it copies (`declaredFrom`): what builds it, and the file. */
+      built: { by: string | null; file: string } | null;
       found: Found;
       kind: "rule";
       link: TuneLink;
@@ -430,30 +434,55 @@ function placed(ctx: Ctx, link: TuneLink, property: TuneProperty): Setter {
       written: written.written,
     };
   }
-  if (builtByTailwind(ctx, file)) {
-    // A file Tailwind prints from the project's sources (its CLI's output, rebuilt on every change): a write there is lost, and its tokens read the theme it built.
-    throw new Refused(
-      refusalOf(
-        "built",
-        words.builtByTailwind(fromRoot(ctx.host.root, file)),
-        ["pin"],
-        pin
-      )
-    );
-  }
   return ruleSetter(ctx, { link, owner, file, pin });
 }
 
-/** Tailwind's banner, which its build prints at the head of every stylesheet it makes (`/*! tailwindcss v4.3.5 | MIT License | … *\/`). */
-const TAILWIND_BANNER = /^\s*\/\*! tailwindcss v\d/u;
-
-/** Whether `file` is a stylesheet Tailwind built: its banner heads it. */
-function builtByTailwind(ctx: Ctx, file: string): boolean {
+/** A file's text, as the trace reads it; null where it can't be read. */
+function readText(ctx: Ctx, file: string): string | null {
   try {
-    return TAILWIND_BANNER.test(ctx.reader.read(file).text);
+    return ctx.reader.read(file).text;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Whether `file` is one the project generates (generated.ts), and how; null for one written by hand or unread. */
+function builtFile(ctx: Ctx, file: string): Built | null {
+  const text = readText(ctx, file);
+  return text === null ? null : builtOf(ctx.host.root, file, text);
+}
+
+/** A write into generated `file` refused: the next build prints it again and the write is lost. */
+const builtRefused = (ctx: Ctx, file: string, built: Built, pin: string) =>
+  new Refused(
+    refusalOf("built", builtWords(ctx.host.root, file, built), ["pin"], pin)
+  );
+
+/** Custom properties' values as two sides compare them: white space gone round punctuation, else one space. */
+const SPACE_AROUND = /\s*([(),/])\s*/gu;
+const sameValue = (value: string): string =>
+  value.replace(SPACE_AROUND, "$1").replace(SPACES_ALL, " ").trim();
+
+/**
+ * The declaration generated `found` copies from the token source its
+ * generated file is built from (`built.source`): the custom property the
+ * source gives the whole page (on `:root` or in `@theme`) with the same
+ * value, which the generator prints again into the file. Null where the
+ * source declares none, or another value (the generator works the value
+ * out, and no write to the source sets it).
+ */
+function declaredFrom(ctx: Ctx, found: Found, built: Built): Found | null {
+  if (built.source === null || !isCustomProperty(found.property)) {
+    return null;
+  }
+  const text = readText(ctx, built.source);
+  const source =
+    text === null
+      ? null
+      : rootDeclaration(ctx.css, built.source, text, found.property);
+  return source && sameValue(source.value.text) === sameValue(found.value.text)
+    ? source
+    : null;
 }
 
 /** The class among `classes` whose Tailwind CSS writes declaration `property` (or a shorthand reaching it): its token and that declaration; null where none does. */
@@ -494,11 +523,35 @@ function ruleSetter(
       refusalOf("unsupported", words.unsupported(where), ["pin"], pin)
     );
   }
+  const sheetBuilt = builtFile(ctx, file);
+  if (sheetBuilt?.source === null) {
+    // A sheet generated whole from no source Tune reads (Tailwind's CLI output): no rule of it is a place.
+    throw builtRefused(ctx, file, sheetBuilt, pin);
+  }
   const found = inBlock
     ? styleBlockRule(ctx, ctx.css, file, asked)
     : sheetRule(ctx, ctx.css, file, asked);
   if (found) {
-    return { kind: "rule", found, link, owner, scoped: inBlock };
+    // The sheet's own rule, or one of a file it imports.
+    const built = found.file === file ? sheetBuilt : builtFile(ctx, found.file);
+    if (!built) {
+      return { kind: "rule", built: null, found, link, owner, scoped: inBlock };
+    }
+    const source = declaredFrom(ctx, found, built);
+    if (!source) {
+      throw builtRefused(ctx, found.file, built, pin);
+    }
+    return {
+      kind: "rule",
+      built: { by: built.by, file: fromRoot(ctx.host.root, found.file) },
+      found: source,
+      link,
+      owner,
+      scoped: false,
+    };
+  }
+  if (sheetBuilt) {
+    throw builtRefused(ctx, file, sheetBuilt, pin);
   }
   if (set.classes.length > 0 && !ctx.tw) {
     throw new Refused(refusalOf("no-tailwind", words.noTailwind, ["pin"], pin));
@@ -1879,8 +1932,10 @@ function ruleSource(
   setter: Extract<Setter, { kind: "rule" }>,
   scope: TuneScope
 ): TuneSource {
-  const { ctx, winner, steps, band } = part;
+  const { ctx, winner, steps } = part;
   const { found } = setter;
+  // The source a generated file copies holds its one value at every width, which the generator prints again; a rule of its own under a width it never reads.
+  const band = setter.built ? NO_BAND : part.band;
   const at = placeOf(
     ctx.host.root,
     found.file,
@@ -1999,8 +2054,11 @@ function ruleSource(
     at,
     reach: { kind: "rule" },
     files: [fromRoot(ctx.host.root, found.file)],
-    note: null,
-    covers: part.covers,
+    // The page reads the generated file, which takes the write when its generator prints it again.
+    note: setter.built
+      ? words.rebuild(setter.built.by, setter.built.file)
+      : null,
+    covers: setter.built ? NO_BAND.covers : part.covers,
     beaten: null,
     preview: {
       kind: "in-place",

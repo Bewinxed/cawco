@@ -49,6 +49,7 @@ import {
   validManualValue,
 } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
+import { builtOf, builtWords } from "./generated";
 import { stepsOf } from "./scale";
 import {
   declaredIn,
@@ -259,14 +260,23 @@ function movesUnoffered(
     : null;
 }
 
-/** A file of the project a plan names, absolute; null for one outside it or missing. */
-function fileIn(root: string, file: string): string | null {
+/** A file a plan names: absolute, or why it is no place to write. */
+type Place = { abs: string } | { abs?: undefined; code: string; said: string };
+
+/** A file of the project a plan names: or why it is no place to write, outside the project (or missing), or generated (generated.ts), whose next build undoes the write. */
+function fileIn(root: string, file: string): Place {
   const abs = isAbsolute(file) ? file : resolve(root, file);
-  return relative(root, abs).startsWith("..") ||
+  if (
+    relative(root, abs).startsWith("..") ||
     abs.includes(NODE_MODULES) ||
     !existsSync(abs)
-    ? null
-    : abs;
+  ) {
+    return { code: "outside", said: words.outside(file) };
+  }
+  const built = builtOf(root, abs, readFileSync(abs, "utf8"));
+  return built
+    ? { code: "built", said: builtWords(root, abs, built) }
+    : { abs };
 }
 
 /** One kept step read and checked against the host's own reading: its file and what it writes, or why it can't be written. */
@@ -285,13 +295,11 @@ async function checkedStep(
       ),
     };
   }
-  const abs = fileIn(root, plan.file);
-  if (!abs) {
-    return {
-      change: index,
-      refusal: refused("outside", words.outside(plan.file)),
-    };
+  const place = fileIn(root, plan.file);
+  if (place.abs === undefined) {
+    return { change: index, refusal: refused(place.code, place.said) };
   }
+  const { abs } = place;
   const tw = plan.tailwind
     ? await tailwindAt(root, resolve(root, plan.tailwind)).catch(() => null)
     : null;
@@ -369,16 +377,15 @@ function removings(
       });
       continue;
     }
-    const outside = plan.spans.find((span) => fileIn(root, span.file) === null);
-    if (outside || plan.spans.length === 0) {
-      refusals.push({
-        change: index,
-        refusal: refused("outside", words.outside(outside?.file ?? "")),
-      });
+    const places = plan.spans.map((span) => fileIn(root, span.file));
+    const unplaced = places.find((place) => place.abs === undefined);
+    if (unplaced || plan.spans.length === 0) {
+      const why = unplaced ?? { code: "outside", said: words.outside("") };
+      refusals.push({ change: index, refusal: refused(why.code, why.said) });
       continue;
     }
-    for (const span of plan.spans) {
-      const abs = fileIn(root, span.file) as string;
+    for (const [at, span] of plan.spans.entries()) {
+      const { abs } = places[at] as { abs: string };
       const key = `${abs}\0${span.start}\0${span.end}\0${span.text}`;
       const place = byPlace.get(key) ?? { abs, plan, span, takes: [] };
       place.takes.push({
