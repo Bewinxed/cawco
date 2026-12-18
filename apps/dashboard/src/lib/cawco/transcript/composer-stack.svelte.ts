@@ -14,7 +14,12 @@ import type { Attachment } from "svelte/attachments";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { TransitionConfig } from "svelte/transition";
 import { z } from "zod";
-import { frameObserver } from "#lib/platform/frame-observer.js";
+import {
+  deliveringNow,
+  deliverWithRoot,
+  type FrameObserver,
+  frameObserver,
+} from "#lib/platform/frame-observer.js";
 import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
@@ -292,6 +297,52 @@ export const holdStackCard = (hold: StackHold): StackHold =>
 /** The hold of the card on the stack this is drawn in; none outside the stack (a thread, a story of the card alone). */
 export const stackHold = (): StackHold | undefined =>
   getContext<StackHold | undefined>(HOLD);
+
+/**
+ * A card's least, kept in its `hold` as the boxes `watch` observes resize:
+ * `least` reads it on the layout the frame has just done, inside the size
+ * observer's delivery. The first reading comes in the frame the card mounts
+ * in and is written there, so that frame is drawn with it; a resize after
+ * (a new text, a face loading, a refusal under its lines) is written in the
+ * next frame. Read in the effect that mounted the card, and again in the
+ * next frame's callbacks, each card arriving on the stack laid the page out
+ * ahead of the frame (the away note: 1.8ms of layout and 5.5ms of style at
+ * 4x CPU, 390 wide). For an effect: hands back its cleanup.
+ */
+export function keepFloor(
+  hold: StackHold,
+  watch: (sizes: FrameObserver) => void,
+  least: () => number
+): () => void {
+  // Mounted by what a delivery wrote, the frame can deliver it no more: its
+  // first least is written in the next frame's answer.
+  const inFrame = !deliveringNow();
+  let read: number | null = null;
+  const take = () => {
+    if (read !== null) {
+      hold.floor = read;
+      read = null;
+    }
+  };
+  const sizes = frameObserver(take, {
+    read: () => {
+      read = least();
+    },
+    first: () => {
+      if (!inFrame) {
+        sizes.request();
+        return;
+      }
+      return take;
+    },
+  });
+  watch(sizes);
+  // What its first write resizes is delivered again in the same frame.
+  if (inFrame) {
+    deliverWithRoot();
+  }
+  return () => sizes.disconnect();
+}
 
 /**
  * The least of a card that scrolls in one part (`scroller`): the card's

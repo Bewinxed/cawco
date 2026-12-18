@@ -14,12 +14,11 @@
   import { commonWords } from "@cawco/core/words/common";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { IconClose } from "#lib/icons.js";
-  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { putAwayNoteAway } from "../away-note-api";
   import Markdown from "../Markdown.svelte";
   import RowFault from "../RowFault.svelte";
-  import { scrollerFloor, stackHold } from "./composer-stack.svelte";
+  import { keepFloor, scrollerFloor, stackHold } from "./composer-stack.svelte";
 
   let {
     note,
@@ -38,35 +37,36 @@
   const hold = stackHold();
   let card = $state<HTMLElement | null>(null);
   let scroller = $state<HTMLElement | null>(null);
-  // Its least: its title, a fault, and its first lines, measured as it or
-  // the note changes.
+  // Its least: its title, a fault, and its first lines, kept as the card,
+  // its scroller or any block of the note resizes (a new text, a face
+  // loading).
   $effect(() => {
     const [held, node, words] = [hold, card, scroller];
     if (!(held && node && words)) {
       return;
     }
-    const measure = () => {
-      const style = getComputedStyle(words);
-      const line =
-        Number.parseFloat(
-          getComputedStyle(words.querySelector("p") ?? words).lineHeight
-        ) || 0;
-      held.floor = scrollerFloor(
-        node,
-        words,
-        Number.parseFloat(style.paddingTop) +
-          Number.parseFloat(style.paddingBottom) +
-          LINES * line
-      );
-    };
-    measure();
-    const sizes = frameObserver(measure);
-    sizes.observe(node);
-    sizes.observe(words);
-    if (words.firstElementChild) {
-      sizes.observe(words.firstElementChild);
-    }
-    return () => sizes.disconnect();
+    return keepFloor(
+      held,
+      (sizes) => {
+        sizes.observe(node);
+        sizes.observe(words);
+        sizes.observeChildren(words);
+      },
+      () => {
+        const style = getComputedStyle(words);
+        const line =
+          Number.parseFloat(
+            getComputedStyle(words.querySelector("p") ?? words).lineHeight
+          ) || 0;
+        return scrollerFloor(
+          node,
+          words,
+          Number.parseFloat(style.paddingTop) +
+            Number.parseFloat(style.paddingBottom) +
+            LINES * line
+        );
+      }
+    );
   });
   let closing = $state(false);
   let refused = $state("");

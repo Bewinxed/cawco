@@ -7,7 +7,10 @@
  */
 import { untrack } from "svelte";
 import type { VirtualizerHandle } from "virtua/svelte";
-import { deliveringNow } from "#lib/platform/frame-observer.js";
+import {
+  type FrameObserver,
+  frameObserver,
+} from "#lib/platform/frame-observer.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { BLEED } from "#lib/platform/motion/rows.svelte.js";
 import type { Handoff, Ticket } from "./arrivals.svelte";
@@ -102,8 +105,6 @@ export interface SendSlidesHost {
     /** The room under the list as it is drawn, px (ScrollPin `roomHeight`). */
     readonly roomHeight: number;
     readonly scroller: HTMLElement | undefined;
-    /** Where the view last stood without reading it (ScrollPin `seenTop`). */
-    readonly seenTop: number | null;
     readonly viewHeight: number;
   };
   readonly rowBuild: {
@@ -336,8 +337,8 @@ export class SendSlides {
    * pin's next read sets them going (`readFoot`); null with nothing moving.
    * Read as the card over the foot was put away (`#uncover`): where each row
    * was drawn, by its foot on the screen, and where the list ended. Noted as
-   * the composer's stack moved (`#noteRoom`): the room as it was drawn and
-   * where the view stood, with nothing read.
+   * the composer's stack moved (`#noteRoom`): the room as it was drawn,
+   * with nothing read.
    */
   footWas:
     | {
@@ -346,7 +347,7 @@ export class SendSlides {
         feet: Map<HTMLElement, number>;
         kind: "drawn";
       }
-    | { at: number; kind: "room"; room: number; top: number | null }
+    | { at: number; kind: "room"; room: number }
     | null = null;
 
   /** The room under the list as the last update drew it (`roomHeight`), px: what a stack's move changes it from. */
@@ -417,11 +418,16 @@ export class SendSlides {
   #noted: { height: number; rows: Set<HTMLElement> } | null = null;
 
   /** The screen held while the rows the card uncovers are built. */
-  #held: { frame: number; rows: Set<HTMLElement>; since: number } | null = null;
+  #held: { rows: Set<HTMLElement>; since: number } | null = null;
 
   /** The view stands still under a card about to go: nothing pins it. */
   get holding(): boolean {
     return this.#held !== null;
+  }
+
+  /** Rows wait to ride a change of the room under the list (`footWas`). */
+  get riding(): boolean {
+    return this.footWas !== null;
   }
 
   /**
@@ -439,36 +445,97 @@ export class SendSlides {
     }
     listing.style.height = `${noted.height}px`;
     listing.style.overflowY = "clip";
-    const wait = (): number =>
-      requestAnimationFrame(() => {
-        const held = this.#held;
-        if (!held) {
-          return;
-        }
-        if (
-          this.#host.pin.pinned() &&
-          performance.now() - held.since < FOOT_NOTED_MS &&
-          (this.#landUnseen() || !this.#tailDrawn())
-        ) {
-          held.frame = wait();
-          return;
-        }
-        this.#uncover(held.rows);
-      });
-    this.#held = {
-      frame: wait(),
-      rows: noted.rows,
-      since: performance.now(),
+    this.#held = { rows: noted.rows, since: performance.now() };
+    this.#lookNext();
+  }
+
+  /**
+   * THE HOLD LOOKS ON THE FRAME'S OWN LAYOUT. Each frame it is held, the
+   * hold reads what the frame has drawn in the frame's delivery, where the
+   * layout is done and a read costs nothing (`#look`), and acts on it in the
+   * next frame's callbacks, before that frame is laid out (`#act`): the rows
+   * the card uncovers come down in the frame they set out in, and the pin
+   * follows them on its layout. Read in those callbacks instead, ahead of
+   * the frame's own style pass, the look brought up to date whatever the
+   * tasks before them had written (2.4-2.8ms of style at 4x CPU, the away
+   * note put away at 1440). Read in the delivery and acted on there, what it
+   * let go of (the card, the room under the list) was laid out after the
+   * delivery, where no read of the frame is left: the rows would have set
+   * out from a layout read again ahead of the paint.
+   */
+  #holdFrames: FrameObserver | null = null;
+
+  /** What the hold's last look found (`#look`), until it is acted on (`#act`). */
+  #looked: {
+    /** Arrivals behind the card, to land unseen. */
+    arriving: Animation[];
+    /** What the card uncovers, read as it was drawn; null with its reader away from the tail, who is held nothing. */
+    drawn: { end: number; feet: Map<HTMLElement, number> } | null;
+    /** How many rows from the end a view needs drawn, when some are not yet. */
+    need: number;
+    /** The hold waits on: arrivals to land, or rows to draw. */
+    waits: boolean;
+  } | null = null;
+
+  /** The hold's look, asked for in the delivery of the frame about to be drawn, or of the next once this one's has passed. */
+  #lookNext(): void {
+    this.#holdFrames ??= frameObserver(() => this.#act(), {
+      read: () => this.#look(),
+    });
+    if (!this.#holdFrames.readInFrame()) {
+      this.#holdFrames.readNext();
+    }
+  }
+
+  /** The hold's look at the frame, reading only: whether it waits on, and if it does not, what the card uncovers as drawn. */
+  #look(): void {
+    const held = this.#held;
+    if (!held) {
+      return;
+    }
+    const pinned = this.#host.pin.pinned();
+    const clear = this.#clear();
+    const waits = pinned && performance.now() - held.since < FOOT_NOTED_MS;
+    const arriving = waits && clear !== null ? this.#arrivingUnseen(clear) : [];
+    const need = waits && arriving.length === 0 ? this.#tailShort() : 0;
+    const goes = !waits || (arriving.length === 0 && need === 0);
+    this.#looked = {
+      arriving,
+      drawn:
+        goes && clear !== null && pinned
+          ? { end: clear, feet: this.#feetOf(held.rows, clear) }
+          : null,
+      need,
+      waits: !goes,
     };
+    this.#holdFrames?.request();
+  }
+
+  /** The hold acts on its look, in the frame's callbacks: the card goes, or the arrivals land unseen and the rows still to draw are asked for, and it looks again. */
+  #act(): void {
+    const looked = this.#looked;
+    this.#looked = null;
+    if (!(looked && this.#held)) {
+      return;
+    }
+    if (!looked.waits) {
+      this.#uncover(looked.drawn);
+      return;
+    }
+    for (const run of looked.arriving) {
+      run.finish();
+    }
+    if (this.#host.mounted.staged < looked.need) {
+      this.#host.mounted.staged = looked.need;
+    }
+    this.#lookNext();
   }
 
   /** The hold let go, its card gone or standing again: the list is as tall as its rows. */
   #release(): void {
     const { listing } = this.#host.pin;
-    if (this.#held) {
-      cancelAnimationFrame(this.#held.frame);
-      this.#held = null;
-    }
+    this.#held = null;
+    this.#looked = null;
     if (listing) {
       listing.style.height = "";
       listing.style.overflowY = "";
@@ -492,15 +559,12 @@ export class SendSlides {
   /**
    * A row arriving behind the card lands there: nobody sees its entrance,
    * and played on as the card went, its place stood bare under the rows
-   * coming down until it had opened and faded in. Answers whether one did:
-   * it is measured in the frame about to be drawn.
+   * coming down until it had opened and faded in. The entrances still
+   * running on rows drawn past the list's end (`clear`), as the frame drew
+   * them.
    */
-  #landUnseen(): boolean {
-    const clear = this.#clear();
-    if (clear === null) {
-      return false;
-    }
-    const arriving = this.#rowNodes()
+  #arrivingUnseen(clear: number): Animation[] {
+    return this.#rowNodes()
       .filter((node) => node.getBoundingClientRect().bottom > clear + 1)
       .flatMap((node) => node.getAnimations({ subtree: true }))
       .filter(
@@ -508,22 +572,19 @@ export class SendSlides {
           run.playState === "running" &&
           Number.isFinite(Number(run.effect?.getComputedTiming().endTime))
       );
-    for (const run of arriving) {
-      run.finish();
-    }
-    return arriving.length > 0;
   }
 
   /**
    * The rows that fill a view from the list's end are drawn, each at its
-   * measured size (virtua hides one it has not measured); those not mounted
-   * yet are asked for (MountedRows `staged`).
+   * measured size (virtua hides one it has not measured): 0, or how many
+   * rows from the end the view needs, for those not mounted yet to be asked
+   * for (MountedRows `staged`).
    */
-  #tailDrawn(): boolean {
+  #tailShort(): number {
     const { list, listing, viewHeight } = this.#host.pin;
     const rows = this.#host.rowDraw.renderedRows;
     if (!(list && listing)) {
-      return true;
+      return 0;
     }
     let need = 0;
     for (let height = 0; need < rows.length && height < viewHeight; need += 1) {
@@ -535,10 +596,21 @@ export class SendSlides {
       )?.parentElement;
       return !!item && item.style.visibility !== "hidden";
     });
-    if (!drawn && this.#host.mounted.staged < need) {
-      this.#host.mounted.staged = need;
+    return drawn ? 0 : need;
+  }
+
+  /** Where each of `rows`, and each box under the list, is drawn by its foot, of those standing clear of the card (above `end`). */
+  #feetOf(rows: Set<HTMLElement>, end: number): Map<HTMLElement, number> {
+    const feet = new Map<HTMLElement, number>();
+    for (const node of [...rows, ...this.#under()]) {
+      const foot = node.isConnected
+        ? node.getBoundingClientRect().bottom
+        : Number.POSITIVE_INFINITY;
+      if (foot <= end + 1) {
+        feet.set(node, foot);
+      }
     }
-    return drawn;
+    return feet;
   }
 
   /**
@@ -554,9 +626,9 @@ export class SendSlides {
    *
    * Nothing is read here: this runs in the flush that has written the
    * stack's new cards, and a read laid the whole of it out ahead of the
-   * frame (18ms at 4x CPU, a card arriving). The room as it was drawn and
-   * where the view stood are noted, and the rows are read once, on the
-   * frame's own layout, by the pin that follows the room (`readFoot`).
+   * frame (18ms at 4x CPU, a card arriving). The room as it was drawn is
+   * noted, and the rows are read once, on the frame's own layout, by the pin
+   * that follows the room (`readFoot`).
    */
   #noteRoom(): void {
     if (this.footWas || this.#held || this.#noted) {
@@ -585,31 +657,23 @@ export class SendSlides {
       at: performance.now(),
       kind: "room",
       room: this.#roomDrawn,
-      top: this.#host.pin.seenTop,
     };
   }
 
   /**
-   * The card goes and the rows set out: each is read where it is drawn, and
-   * the update that takes the card and its room puts the view at the tail
-   * before the frame is painted (`slideFoot`, from the pin). A row drawn
-   * past the place the tail kept clear of the card stood behind it, and is
-   * not seen to move from there.
+   * The card goes and the rows set out from where the hold's last look saw
+   * each drawn (`drawn`; null when it read nothing, its reader not at the
+   * tail), and the update that takes the card and its room puts the view at
+   * the tail before the frame is painted (`slideFoot`, from the pin). A row
+   * drawn past the place the tail kept clear of the card stood behind it,
+   * and is not seen to move from there.
    */
-  #uncover(rows: Set<HTMLElement>): void {
+  #uncover(
+    drawn: { end: number; feet: Map<HTMLElement, number> } | null
+  ): void {
     const { mounted } = this.#host;
-    const end = this.#clear();
-    if (end !== null && this.#host.pin.pinned()) {
-      const feet = new Map<HTMLElement, number>();
-      for (const node of [...rows, ...this.#under()]) {
-        const foot = node.isConnected
-          ? node.getBoundingClientRect().bottom
-          : Number.POSITIVE_INFINITY;
-        if (foot <= end + 1) {
-          feet.set(node, foot);
-        }
-      }
-      this.footWas = { at: performance.now(), end, feet, kind: "drawn" };
+    if (drawn) {
+      this.footWas = { at: performance.now(), ...drawn, kind: "drawn" };
       // The rows it lands among are built: the pin lands at once, however
       // far (ScrollPin `pinBottom`).
       mounted.stagedReady = true;
@@ -703,10 +767,9 @@ export class SendSlides {
    * A room the composer's stack changed was read nowhere before it changed
    * (`#noteRoom`): where things stood then is worked out from now. A room
    * that grew moved nothing on the screen; the list's end was its top less
-   * the scroll's range lost to the growth. A room that shrank took the
-   * view up the shorter list with it as the page was laid out (the browser
-   * clamps the scroll): everything stood as far higher as the view stood
-   * lower then, where this component last saw it (ScrollPin `seenTop`).
+   * the scroll's range the growth added. A room that shrinks is held as it
+   * was drawn until this read (ScrollPin `#rideHeld`), so nothing has moved
+   * under it either, and the pin moves the view itself.
    */
   readFoot(): FootRead | null {
     const was = this.footWas;
@@ -741,21 +804,17 @@ export class SendSlides {
     if (was.kind === "drawn") {
       return { boxes, end: was.end, feet: was.feet, room: room.top, view };
     }
-    const top = scroller.scrollTop;
     const grown = room.height - was.room;
-    const lift = grown < 0 && was.top !== null ? Math.max(0, was.top - top) : 0;
-    const stood = room.top - lift;
     const end = Math.min(
-      stood,
-      stood +
-        top +
-        lift -
+      room.top,
+      room.top +
+        scroller.scrollTop -
         (scroller.scrollHeight - scroller.clientHeight - grown)
     );
     const feet = new Map<HTMLElement, number>();
     for (const box of boxes) {
-      if (box.drawn - lift <= end + 1) {
-        feet.set(box.node, box.drawn - lift);
+      if (box.drawn <= end + 1) {
+        feet.set(box.node, box.drawn);
       }
     }
     return { boxes, end, feet, room: room.top, view };
@@ -998,25 +1057,14 @@ export class SendSlides {
     });
     // Once it is drawn, the pin is asked for on the layout of the frame that
     // lays it out, which reads the rows before it writes (`readFoot`). A
-    // room that shrank takes the view up the shorter list with it as that
-    // layout is done (the browser clamps the scroll): written after the
-    // frame's delivery (a card's first height is taken inside one), no read
-    // of that frame is left to set the rows going before it is painted, and
-    // they stood a frame at their new place over the card still folding,
-    // then came back up to ride it. Those are read here, on the layout the
-    // frame has to do before its paint anyway.
+    // room that shrinks is held as it was drawn, and asked for, by the pin
+    // (ScrollPin `#rideHeld`).
     $effect(() => {
-      const now = host.pin.roomHeight;
-      const shrank = now < this.#roomDrawn;
-      this.#roomDrawn = now;
+      this.#roomDrawn = host.pin.roomHeight;
       untrack(() => {
-        if (!this.footWas) {
-          return;
+        if (this.footWas) {
+          host.pin.pinNext();
         }
-        if (shrank && deliveringNow()) {
-          this.slideFoot(this.readFoot(), 0);
-        }
-        host.pin.pinNext();
       });
     });
 
@@ -1032,6 +1080,9 @@ export class SendSlides {
         }
       });
     });
-    $effect(() => () => this.#release());
+    $effect(() => () => {
+      this.#release();
+      this.#holdFrames?.disconnect();
+    });
   }
 }

@@ -16,7 +16,6 @@
   import { offerWords } from "@cawco/core/words/offers";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { IconClose, IconFolder } from "#lib/icons.js";
-  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { goto } from "$app/navigation";
   import { rowHref } from "../links";
@@ -25,7 +24,7 @@
     answerProjectOffer,
     dismissProjectJoin,
   } from "../stores/offers.svelte";
-  import { stackHold } from "./composer-stack.svelte";
+  import { keepFloor, stackHold } from "./composer-stack.svelte";
 
   const primary = claimPrimary();
 
@@ -53,30 +52,30 @@
   /** Its card on the composer's stack: the height the person gave it, and its least, told back. */
   const hold = stackHold();
   let row = $state<HTMLElement | null>(null);
-  // Its least: its lines, measured as they change (an answer's pending
-  // words, a refusal under them).
+  // Its least: its lines, kept as they change (an answer's pending words, a
+  // refusal under them).
   $effect(() => {
     const [held, node] = [hold, row];
     if (!(held && node)) {
       return;
     }
-    const measure = () => {
-      const { top } = node.getBoundingClientRect();
-      let end = 0;
-      for (const part of node.children) {
-        end = Math.max(end, part.getBoundingClientRect().bottom - top);
+    return keepFloor(
+      held,
+      (sizes) => {
+        sizes.observe(node);
+        sizes.observeChildren(node);
+      },
+      () => {
+        const { top } = node.getBoundingClientRect();
+        let end = 0;
+        for (const part of node.children) {
+          end = Math.max(end, part.getBoundingClientRect().bottom - top);
+        }
+        return Math.ceil(
+          end + Number.parseFloat(getComputedStyle(node).paddingBottom)
+        );
       }
-      held.floor = Math.ceil(
-        end + Number.parseFloat(getComputedStyle(node).paddingBottom)
-      );
-    };
-    measure();
-    const sizes = frameObserver(measure);
-    sizes.observe(node);
-    for (const part of node.children) {
-      sizes.observe(part);
-    }
-    return () => sizes.disconnect();
+    );
   });
 
   let pending = $state<"accept" | "dismiss" | null>(null);
