@@ -68,6 +68,7 @@
  */
 
 import { styleOf } from "@cawco/core/realm";
+import { OWN_REM } from "./own-rem";
 
 /** The box's tag: the overlay's own (ink.ts `OVERLAY_OWN`). */
 export const TOP_TAG = "cawco-top";
@@ -81,10 +82,8 @@ const TOP_SHEET = `:host::backdrop { all: initial !important; }
  * the one the person chose in their browser (16px unless they did). A
  * registered length, so `1em` is read once, on the box, whose font size is
  * the initial `medium`, and every layer inherits the px it came to; a plain
- * custom property would be `1em` of whatever reads it.
+ * custom property would be `1em` of whatever reads it ({@link OWN_REM}).
  */
-const OWN_REM = "--cawco-rem";
-
 const TOP_STYLE = `all:initial!important;direction:ltr!important;unicode-bidi:normal!important;${OWN_REM}:1em!important;display:block!important;position:absolute!important;inset:0 auto auto 0!important;width:0!important;height:0!important;overflow:visible!important;color-scheme:light dark!important`;
 
 /** Each document's box, by its root and its sheet in the document's scope, made the first time a layer of the overlay stands there. */

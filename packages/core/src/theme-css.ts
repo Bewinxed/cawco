@@ -56,7 +56,110 @@ export function themeVariablesCss(): string {
     throw new Error("tokens.css: no page rung in its theme layer");
   }
   const rung = bodyAt(ladder, root + ":root ".length);
-  return `@layer theme {\n${steps}\n  :root {${variables}  }\n  :root {${rung}  }\n${after}}\n`;
+  const own = `${steps}\n  :root {${variables}  }\n  :root {${rung}  }\n${after}`;
+  return `@layer theme {\n${own}${carried(own, rootDeclarations(css))}}\n`;
+}
+
+/** A custom property's declaration on the root in theme.css's theme layers, under the media conditions it stands in (outermost first; none for a plain one). */
+interface RootDeclaration {
+  media: string[];
+  text: string;
+}
+
+const COMMENT = /\/\*[\s\S]*?\*\//gu;
+const LAYER_THEME = /^@layer\s+theme$/u;
+const MEDIA = /^@media\s/u;
+const DECLARED = /(--[\w-]+)\s*:/gu;
+const READ = /var\(\s*(--[\w-]+)/gu;
+
+/**
+ * Each custom property theme.css declares on `:root` in a theme layer,
+ * outside `@theme` (`--body-size`, `--ring-w` and its resolution steps): by
+ * name, each declaration with the media conditions round it.
+ */
+function rootDeclarations(css: string): Map<string, RootDeclaration[]> {
+  const text = css.replace(COMMENT, "");
+  const found = new Map<string, RootDeclaration[]>();
+  const preludes: string[] = [];
+  let from = 0;
+  const onRoot = (): boolean => {
+    const [layer = "", ...rest] = preludes;
+    const rule = rest.at(-1) ?? "";
+    return (
+      LAYER_THEME.test(layer) &&
+      rule
+        .split(",")
+        .map((one) => one.trim())
+        .includes(":root") &&
+      rest.slice(0, -1).every((one) => MEDIA.test(one))
+    );
+  };
+  for (let at = 0; at < text.length; at += 1) {
+    const c = text[at];
+    if (c === "{") {
+      preludes.push(text.slice(from, at).trim());
+      from = at + 1;
+    } else if (c === "}" || c === ";") {
+      const declaration = text.slice(from, at).trim();
+      const colon = declaration.indexOf(":");
+      if (declaration.startsWith("--") && colon > 0 && onRoot()) {
+        const name = declaration.slice(0, colon).trim();
+        found.set(name, [
+          ...(found.get(name) ?? []),
+          { media: preludes.slice(1, -1), text: declaration },
+        ]);
+      }
+      if (c === "}") {
+        preludes.pop();
+      }
+      from = at + 1;
+    }
+  }
+  return found;
+}
+
+/**
+ * The root declarations `css` reads and doesn't declare, carried in from
+ * theme.css (`--body-size`, which `--text-base` reads): what it reads of
+ * them too, until every property it reads it declares. A page that takes
+ * the tokens has its own values for none of them, so nothing it sets on
+ * its root reaches what the tokens work out.
+ */
+function carried(
+  css: string,
+  declarations: Map<string, RootDeclaration[]>
+): string {
+  const taken: RootDeclaration[] = [];
+  let all = css;
+  for (;;) {
+    const declared = new Set(
+      [...all.matchAll(DECLARED)].map((one) => one[1] as string)
+    );
+    const missing = [
+      ...new Set([...all.matchAll(READ)].map((one) => one[1] as string)),
+    ].filter((name) => !declared.has(name) && declarations.has(name));
+    if (missing.length === 0) {
+      break;
+    }
+    const more = missing.flatMap((name) => declarations.get(name) ?? []);
+    taken.push(...more);
+    all += more.map((one) => `${one.text};`).join("");
+  }
+  const block = (list: RootDeclaration[]): string =>
+    `  :root {${list.map((one) => ` ${one.text};`).join("")} }\n`;
+  const plain = taken.filter((one) => one.media.length === 0);
+  const conditioned = new Map<string, RootDeclaration[]>();
+  for (const one of taken.filter((each) => each.media.length > 0)) {
+    const key = one.media.join("\0");
+    conditioned.set(key, [...(conditioned.get(key) ?? []), one]);
+  }
+  return [
+    plain.length > 0 ? block(plain) : "",
+    ...[...conditioned.values()].map((list) => {
+      const [{ media }] = list as [RootDeclaration, ...RootDeclaration[]];
+      return `${media.map((one) => `  ${one} {\n`).join("")}${block(list)}${media.map(() => "  }\n").join("")}`;
+    }),
+  ].join("");
 }
 
 /**
