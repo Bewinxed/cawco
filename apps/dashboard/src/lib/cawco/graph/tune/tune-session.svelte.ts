@@ -820,7 +820,7 @@ export class TuneSession {
       case TUNE_CHECKED: {
         const said = tuneCheckedOf(message);
         if (said) {
-          this.#checked(said.ask, said.unseen, said.held);
+          this.#checked(said.ask, said.unseen, said.held, said.gone === true);
         }
         return true;
       }
@@ -2078,11 +2078,13 @@ export class TuneSession {
    * offered for, is put back, or said and told to the agent; a place that
    * shows, and the agent's edit, say plainly whether this element reached
    * the value, the agent's reverting nothing. The element is read again.
+   * One the page no longer has (`gone`: a reload drew it anew) reads
+   * nothing: what the keep said stands, and the agent was told already.
    */
-  #checked(ask: number, unseen: boolean, held: TuneHeld[]) {
+  #checked(ask: number, unseen: boolean, held: TuneHeld[], gone: boolean) {
     const check = this.#checks.get(ask);
     this.#checks.delete(ask);
-    if (!check) {
+    if (!check || gone) {
       return;
     }
     const element = this.held[check.at];
