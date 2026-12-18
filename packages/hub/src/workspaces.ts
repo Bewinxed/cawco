@@ -1354,6 +1354,24 @@ export const createWorkspaces = ({
     }
   };
   /**
+   * Whether the session that started a workspace's work already heard of
+   * the commits its retirement just carried off ({@link carryNotice}):
+   * `before`, its row as it was cut again, kept the head of a retirement
+   * that went to a carry (`headCarry`, which a cut again leaves standing),
+   * and `after`, its row as it retired now, stands at that same commit. A
+   * design opened or read after its workspace went cuts it again for its
+   * stage alone ({@link revive}), and it retires again once that stage
+   * sleeps: on 2026-12-18 workspace 19bc80c7 told its parent the same
+   * carry three times (14:55, 15:14, 15:26 UTC), and each notice drew the
+   * parent's read of the design, which cut the clone again. What the
+   * person saved there since is in the new carry all the same, and a cut
+   * again restores it.
+   */
+  const toldCarried = (before: WorkspaceRow, after: WorkspaceRow): boolean =>
+    before.headCarry !== null &&
+    before.headCommit !== null &&
+    before.headCommit === after.headCommit;
+  /**
    * A settled workspace closed on its machine ({@link closeWorkspace}): a
    * `keep`, or a `carry` when its items land none ({@link carriesOff}),
    * whose parent is told where the carry is ({@link carryNotice}), or when
@@ -1379,8 +1397,10 @@ export const createWorkspaces = ({
       const held: Settled = { kind: "held", held: closed.held };
       return held;
     }
-    // A starter that never decides is told nothing: it reads nothing.
-    if (closed.carry && !noOne) {
+    // A starter that never decides is told nothing: it reads nothing. One
+    // already told is told only of commits it hasn't heard of ({@link
+    // toldCarried}).
+    if (closed.carry && !noOne && !toldCarried(workspace, closed.workspace)) {
       carryNotice(closed.workspace, closed.carry);
     }
     const copy = folderCopyOf(workspace);
