@@ -48,12 +48,15 @@
   let view: DOMRect | null = null;
   let spans: { id: string; top: number; bottom: number }[] = [];
   let scrolled = 0;
+  /** How far the list scrolls, read with its spans. */
+  let room = 0;
   /** Where the finger is, for the edge's scroll. */
   let finger = { x: 0, y: 0 };
 
   function measure(list: HTMLElement) {
     view = list.getBoundingClientRect();
     scrolled = list.scrollTop;
+    room = list.scrollHeight - list.clientHeight;
     const top = view.top - scrolled;
     spans = [...list.querySelectorAll<HTMLElement>("[data-switch-row]")].map(
       (row) => {
@@ -108,7 +111,6 @@
     } else if (y < view.top + EDGE) {
       step = -Math.min(1, (view.top + EDGE - y) / EDGE) * SCROLL_MAX;
     }
-    const room = scroller.scrollHeight - scroller.clientHeight;
     const next = Math.min(Math.max(scrolled + step, 0), room);
     if (next === scrolled) {
       return;
@@ -178,8 +180,8 @@
   open={switcher.open}
 >
   <!-- Hung from the bar, the room's width under the phone line; as tall as
-       its rows, and scrolling past the room under the bar. It takes the
-       focus only when a tap opened it. -->
+       its rows, and scrolling past the room under the bar. It leaves the
+       focus where it was: a finger opened it, on a phone. -->
   <Popover.Content
     align="start"
     aria-label={transcriptWords.openConversations}
@@ -189,15 +191,10 @@
     fixedSide
     height="available"
     onCloseAutoFocus={(event) => event.preventDefault()}
-    onOpenAutoFocus={(event) => {
-      if (switcher.mode === "held") {
-        event.preventDefault();
-      }
-    }}
+    onOpenAutoFocus={(event) => event.preventDefault()}
     pad="rows"
     side="bottom"
     sideOffset={4}
-    trapFocus={switcher.mode === "tapped"}
     bind:ref={scroller}
   >
     <div class="isolate" {@attach highlight(PILL)}>
