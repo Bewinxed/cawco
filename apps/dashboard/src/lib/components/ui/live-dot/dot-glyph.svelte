@@ -17,6 +17,7 @@
    * and paused out of view as every loop is.
    */
   import type { HTMLAttributes } from "svelte/elements";
+  import { keepDevicePixel } from "#lib/platform/device-ratio.svelte.js";
   import { inStep } from "#lib/platform/motion/in-step.svelte.js";
   import { restOffscreen } from "#lib/platform/motion/rest.js";
   import { cn } from "#lib/utils.js";
@@ -32,6 +33,7 @@
   const GRIDS = ["5d", "5"] as const;
 
   const step = inStep();
+  keepDevicePixel();
   const once = $derived(ONCE.has(status));
 </script>
 

@@ -293,6 +293,7 @@
    * `reducedMotion` is written for that Caw alone, as `stageCaw`'s rest does.
    */
   import { untrack } from "svelte";
+  import { deviceRatio } from "#lib/platform/device-ratio.svelte.js";
   import { loadFailed } from "#lib/platform/error-report.js";
   import {
     dur,
@@ -302,7 +303,6 @@
   } from "#lib/platform/motion/curves.svelte.js";
   import { watchShown } from "#lib/platform/rendered.js";
   import { theme } from "#lib/theme.svelte.js";
-  import { deviceRatio } from "./device-ratio.svelte";
 
   let {
     status,

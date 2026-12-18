@@ -109,6 +109,7 @@
    * who the agent is and what it is doing are said in words beside it.
    */
   import type { HTMLAttributes } from "svelte/elements";
+  import { keepDevicePixel } from "#lib/platform/device-ratio.svelte.js";
   import { inStep } from "#lib/platform/motion/in-step.svelte.js";
   import { restOffscreen } from "#lib/platform/motion/rest.js";
   import { cn } from "#lib/utils.js";
@@ -143,6 +144,7 @@
     label ? { role: "img", "aria-label": label } : { "aria-hidden": true }
   );
   const step = inStep();
+  keepDevicePixel();
 </script>
 
 <span

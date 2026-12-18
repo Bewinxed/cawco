@@ -9,6 +9,7 @@
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { keepDevicePixel } from "#lib/platform/device-ratio.svelte.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import { speakerAgent } from "../transcript/speaker";
   import { TURN_CLOCK } from "./clock";
@@ -76,6 +77,9 @@
      */
     shown?: boolean;
   } = $props();
+
+  // The reader's mark is a dot matrix of its own (tokens/dot-matrix.css).
+  keepDevicePixel();
 
   /** Who answers here, when a pane says (a project's Caw): its face is the mark. */
   const voice = useVoice();

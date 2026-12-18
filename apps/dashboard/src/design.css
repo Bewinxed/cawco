@@ -2698,15 +2698,19 @@
    36, 2026-12-03: "instead of the random patterns in the image
    placeholders, can we have an animation similar to the dots patterns
    elsewhere"). Only opacity moves; it rests with every loop off screen
-   (`loops`) and holds still with less motion. */
+   (`loops`) and holds still with less motion. Its step, its squares, its
+   inset and the second lattice's offset are each a whole count of device
+   pixels at any ratio (`--dpx`), as the dot-matrix grids' are
+   (scripts/dot-matrix.ts `device`): held in CSS px, a 2px square was 3.2
+   device pixels at 1.6x, and its lattice drew squares 2, 3 and 4 wide. */
 @utility sketch-well {
-  --sketch-pitch: calc(var(--spacing) * 2);
-  --sketch-dot: 2px;
+  --sketch-pitch: round(calc(var(--spacing) * 2), var(--dpx));
+  --sketch-dot: max(var(--dpx), round(2px, var(--dpx)));
   &::before,
   &::after {
     content: "";
     position: absolute;
-    inset: 2px;
+    inset: round(2px, var(--dpx));
     border-radius: inherit;
     background-color: currentColor;
     opacity: calc(0.3 / 0.7);
@@ -2720,7 +2724,8 @@
     mask-composite: intersect;
   }
   &::after {
-    --sketch-at: calc(var(--sketch-pitch) / 2) calc(var(--sketch-pitch) / 2);
+    --sketch-at: round(down, calc(var(--sketch-pitch) / 2), var(--dpx))
+      round(down, calc(var(--sketch-pitch) / 2), var(--dpx));
   }
   @media (prefers-reduced-motion: no-preference) {
     &::before,

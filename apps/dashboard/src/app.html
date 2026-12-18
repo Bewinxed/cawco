@@ -60,6 +60,17 @@
       } catch {
         /* No storage: the OS decides through theme.svelte.ts on hydration. */
       }
+      /* One device pixel as a CSS length (design.css `--dpx`) at a ratio
+         its resolution queries don't name (a desk at 1.6x, a zoom), from
+         the first paint: the dot-matrix grids stand on whole ones. The
+         queries' ratios and the rule are platform/device-ratio.svelte.ts's
+         `keepDevicePixel`, which follows the ratio from then on. */
+      if (![1, 1.25, 1.5, 2, 3].includes(devicePixelRatio)) {
+        document.documentElement.style.setProperty(
+          "--dpx",
+          `calc(1px / ${devicePixelRatio})`
+        );
+      }
       /* A Mac's scrollbars overlay the page and have no arrows: they stay
          the platform's own (design.css, "Every scrollbar, said once"). */
       if (/Mac/u.test(navigator.platform)) {

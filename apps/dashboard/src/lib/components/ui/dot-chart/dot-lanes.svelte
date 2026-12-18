@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Lanes of time in the kit's dot-matrix language (tokens/dot-matrix.css
-   * `dm-lanes`): one above the next on one 4px grid, each lit while what it
+   * `dm-lanes`): one above the next on one grid of whole device pixels, each lit while what it
    * stands for is there, at full ink while it is the one in use and dim
    * while it waits, in its own ink.
    *
@@ -17,6 +17,7 @@
   import { provideGlide } from "#lib/components/ui/tooltip/glide.js";
   import GlideTip from "#lib/components/ui/tooltip/glide-tip.svelte";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
+  import { keepDevicePixel } from "#lib/platform/device-ratio.svelte.js";
 
   let {
     lanes,
@@ -40,6 +41,7 @@
   } = $props();
 
   const glide = provideGlide();
+  keepDevicePixel();
   const tipped = $derived(lanes.some((lane) => lane.tip));
 </script>
 
@@ -47,12 +49,12 @@
   aria-hidden="true"
   class="relative block w-full"
   data-slot="dot-lanes"
+  style:--dm-lanes={lanes.length}
   style:--dm-rows={rows}
 >
-  <span class="dm-lanes" style:--dm-lanes={lanes.length}>
+  <span class="dm-lanes">
     {#each lanes as lane (lane.id)}
       <span class="dm-bar">
-        <span class="dm-bar-track"></span>
         {#each lane.stretches as stretch (stretch.from)}
           <span
             class={[

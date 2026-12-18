@@ -15,6 +15,7 @@
    * row's (`dm-bar-steps`, tokens/dot-matrix.css).
    */
   import { Progress as ProgressPrimitive } from "bits-ui";
+  import { keepDevicePixel } from "#lib/platform/device-ratio.svelte.js";
   import { inStep } from "#lib/platform/motion/in-step.svelte.js";
   import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
 
@@ -34,11 +35,12 @@
   const share = $derived(Math.min(1, Math.max(0, (value ?? 0) / (max || 1))));
   const running = $derived(share > 0 && share < 1);
   const step = inStep();
+  keepDevicePixel();
 </script>
 
 <ProgressPrimitive.Root
   class={cn(
-    "relative block h-1.75 text-accent",
+    "dm-bar-box relative block text-accent",
     steps ? "dm-bar-steps" : "w-full",
     className
   )}
@@ -50,16 +52,14 @@
   {...restProps}
 >
   <span aria-hidden="true" class="dm-bar" style:--dm-share={share}>
-    <span class="dm-bar-track"></span>
     <span class="dm-bar-lit" data-slot="progress-indicator"></span>
     {#if running}
       <span
-        class="dm-win dm-bar-edge"
+        class="dm-bar-edge loops"
         data-slot="progress-frontier"
         style:--loop-at={step.delay}
-      >
-        <span class="dm-strip loops" {@attach step.keep}></span>
-      </span>
+        {@attach step.keep}
+      ></span>
     {/if}
   </span>
 </ProgressPrimitive.Root>
