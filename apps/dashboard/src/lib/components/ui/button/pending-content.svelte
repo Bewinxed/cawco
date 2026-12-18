@@ -62,6 +62,7 @@
 
   let {
     label,
+    labelStill = false,
     icon: Icon,
     pending = false,
     pendingLabel,
@@ -80,6 +81,8 @@
     align = "center",
   }: {
     label?: string;
+    /** This change of `label` lands without a morph (Button `labelStill`). */
+    labelStill?: boolean;
     /** The icon in the slot at rest. */
     icon?: Component<SVGAttributes<SVGSVGElement>>;
     pending?: boolean;
@@ -414,14 +417,14 @@
             ]}
             data-slot-empty={(beside && shows === null) || undefined}
             >{#if beside}{@render slot(true)}{/if}<span
-              ><MorphText {clock} text={drawnText} /></span
+              ><MorphText {clock} still={labelStill} text={drawnText} /></span
             ></span
           ></span
         >
       {:else}
         <span class="inline-flex items-baseline"
           >{#if beside}{@render slot(true)}{/if}<span
-            ><MorphText text={label} /></span
+            ><MorphText still={labelStill} text={label} /></span
           ></span
         >
       {/if}{#if swapsLabel && !beside}

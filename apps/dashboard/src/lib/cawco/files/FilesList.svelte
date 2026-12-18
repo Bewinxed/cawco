@@ -393,14 +393,19 @@
   );
 
   /* ── Each region's own scroll ───────────────────────────────────── */
-  /** How many of a region's items stand past its foot, by region. */
-  const more = $state<Record<string, number>>({});
-  /** The same, as last written: read by the measure, which tracks nothing. */
+  /**
+   * How many of a region's items stand past its foot, by region, and
+   * whether the last change was the person's own scroll (`scrolled`): that
+   * count lands without a morph, as a figure the reader moves by hand. A
+   * file added or taken away, or the region resized, morphs it.
+   */
+  const more = $state<Record<string, { past: number; scrolled: boolean }>>({});
+  /** The count as last written: read by the measure, which tracks nothing. */
   const written = new Map<string, number>();
-  const writeMore = (region: string, past: number) => {
+  const writeMore = (region: string, past: number, scrolled = false) => {
     if (written.get(region) !== past) {
       written.set(region, past);
-      more[region] = past;
+      more[region] = { past, scrolled };
     }
   };
   /**
@@ -444,11 +449,17 @@
     (region: FilesRegion): Attachment<HTMLElement> =>
     (scroller) => {
       let past = 0;
-      const seen = frameObserver(() => writeMore(region, past), {
+      /** It scrolled since the last reading; and whether that reading came of a scroll. */
+      let scrolling = false;
+      let scrolled = false;
+      const write = () => writeMore(region, past, scrolled);
+      const seen = frameObserver(write, {
         // The first report is written in its own frame, so the first frame
         // painted has its sign.
-        first: () => () => writeMore(region, past),
+        first: () => write,
         read: () => {
+          scrolled = scrolling;
+          scrolling = false;
           const foot = scroller.scrollTop + scroller.clientHeight + 1;
           const bottomOf = restingBottoms(scroller);
           past = 0;
@@ -474,10 +485,14 @@
       };
       const added = new MutationObserver(again);
       added.observe(scroller, { childList: true, subtree: true });
-      scroller.addEventListener("scroll", again, { passive: true });
+      const scroll = () => {
+        scrolling = true;
+        again();
+      };
+      scroller.addEventListener("scroll", scroll, { passive: true });
       return () => {
         added.disconnect();
-        scroller.removeEventListener("scroll", again);
+        scroller.removeEventListener("scroll", scroll);
         stopChildren();
         seen.disconnect();
         writeMore(region, 0);
@@ -744,13 +759,15 @@
 <!-- What stands past a region's foot, on its head, so nothing the region
      holds ever stands under it (the owner's pin, 2026-12-13). -->
 {#snippet moreSign(region: string)}
-  {#if (more[region] ?? 0) > 0}
+  {@const sign = more[region]}
+  {#if sign && sign.past > 0}
     <Button
       aria-controls="{uid}-{region}-scroll"
       class="flex-none"
-      data-files-more={more[region]}
+      data-files-more={sign.past}
       icon={IconChevronDown}
-      label="{more[region]} more"
+      label="{sign.past} more"
+      labelStill={sign.scrolled}
       onclick={() => scrollOn(region)}
       size="xs"
       variant="neutral"
