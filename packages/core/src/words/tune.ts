@@ -49,11 +49,20 @@ export const tuneWords = {
   /** The element's class isn't written in any file the trace reached. */
   notFound: (name: string, at: string) =>
     `${quoted(name)} isn't in ${at} or anything it reads.`,
+  /** An element a package draws, named by the component the project uses and the package (`TabsList (@base-ui/react)`), never by the package's file on disk. */
+  library: (component: string | null, pkg: string) =>
+    component && component !== pkg ? `${component} (${pkg})` : pkg,
   /** No place of the project's names the element (a library component draws it, or a script does), only the nearest element around it that one does: what draws it, and that place. */
-  drawnBy: (library: string | null, at: string) =>
-    library
+  drawnBy: (library: string | null, at: string | null) => {
+    if (at === null) {
+      return library
+        ? `${quoted(library)} draws this element.`
+        : "Code outside the project's files draws this element.";
+    }
+    return library
       ? `${quoted(library)} draws this element, inside ${at}.`
-      : `Code outside the project's files draws this element, inside ${at}.`,
+      : `Code outside the project's files draws this element, inside ${at}.`;
+  },
   /** This element carries no source line (drawn by a script, or a library root that lost its stamp): only a rule in a stylesheet can be written for it. */
   noLine: "This element has no source line.",
   /** The preview's server runs with no stamp (agent preview-stamp.ts), so no element it draws names its line: `why`, one of {@link tuneUnstampedWords}. */
@@ -155,6 +164,9 @@ export const tuneWords = {
     by === null
       ? `Shows once ${file} is built again.`
       : `Shows once ${by} builds ${file} again.`,
+  /** The agent asked, in the keep that wrote the source, to run the generator that builds the file the page reads the value from. */
+  rebuildAsk: (by: string | null, built: string, files: readonly string[]) =>
+    `${by ? `Run ${by}` : `Build ${built} again`}: Tune wrote ${files.join(", ")}, which ${built} is built from, and the page reads the value from ${built}.`,
   /** A file kind Tune doesn't read. */
   unsupported: (file: string) => `Can't read files like ${file} yet.`,
   /** The rule the page named isn't in the file its sheet names. */
@@ -557,8 +569,14 @@ export const tuneFaceWords = {
   keep: "Keep",
   keepCount: (count: number) => `Keep ${count}`,
   keeping: "Keeping",
-  /** What a keep wrote, once the page drew it. */
-  kept: (files: string[]) => `Kept in ${files.join(", ")}. Agent notified.`,
+  /** What a keep wrote, once the page drew it; and what of it the hub refused to write (a line a hand edit changed since the pick), each by its field and sides with why, handed to the agent instead. */
+  kept: (files: string[], handed: readonly string[] = []) =>
+    `Kept in ${files.join(", ")}.${handed.map((one) => ` ${one}`).join("")} Agent notified.`,
+  /** A keep whose write the page shows once a generator runs: what it wrote, and what shows it (core words `rebuild`). */
+  keptRebuild: (files: string[], shows: string) =>
+    `Kept in ${files.join(", ")}. ${shows} Agent asked to run it.`,
+  /** A change the hub refused to write in a keep that wrote others: its field and sides, and why. */
+  handed: (what: string, why: string) => `${what} went to the agent: ${why}`,
   /** A kept change that didn't show on every element it should move. */
   missed: (what: string, missed: number) =>
     `${what} didn't show on ${missed} ${missed === 1 ? "element" : "elements"}. Agent notified.`,
