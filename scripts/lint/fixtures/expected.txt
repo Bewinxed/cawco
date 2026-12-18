@@ -58,6 +58,10 @@ scripts/lint/fixtures/design/planted-one-primary.svelte:68:23 house/one-primary
 scripts/lint/fixtures/design/planted-render-dom.svelte:12:18 house/no-render-dom-read
 scripts/lint/fixtures/design/planted-render-dom.svelte:13:25 house/no-render-dom-read
 scripts/lint/fixtures/design/planted-render-dom.svelte:21:24 house/no-render-dom-read
+scripts/lint/fixtures/design/planted-render-teardown.svelte:17:9 house/no-render-dom-read
+scripts/lint/fixtures/design/planted-render-teardown.svelte:23:17 house/no-render-dom-read
+scripts/lint/fixtures/design/planted-render-teardown.svelte:25:19 house/no-render-dom-read
+scripts/lint/fixtures/design/planted-class-reach.svelte:14:15 house/no-render-dom-read
 scripts/lint/fixtures/hub-path.ts:8:13 house/hub-path-by-hand
 scripts/lint/fixtures/hub-path.ts:9:20 house/hub-path-by-hand
 scripts/lint/fixtures/hub-path.ts:10:16 house/hub-path-by-hand
