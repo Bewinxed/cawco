@@ -182,9 +182,12 @@ export interface ArtifactServiceDeps {
     routedOff: (artifactId: string) => ReadonlySet<string>;
   };
   /**
-   * Delivers the person's marks on `artifact` to the session that made it,
-   * waking it as their own words do; a trigger on the artifact (triggers.ts)
-   * when that session takes no input any more (server.ts `deliverMarks`).
+   * Delivers the person's marks on `artifact` to `instance`, the session
+   * that holds it, waking it as their own words do; a trigger on the
+   * artifact (triggers.ts) when that session takes no input any more
+   * (server.ts `deliverMarks`). A sheet's compile errors alone go to the
+   * session that made it, else to `instance` told whose sheet it is
+   * (artifact-events.ts `stageErrors`).
    */
   deliverMarks: (
     instance: InstanceRow,

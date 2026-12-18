@@ -13,6 +13,7 @@ import { byPerson } from "@cawco/core/harness";
 import { ARTIFACT_ORIGIN } from "@cawco/core/harness/kinds";
 import {
   artifactCommentsNotice,
+  artifactErrorsNotice,
   artifactHandedNotice,
   artifactResponsesNotice,
   parseArtifactComments,
@@ -416,10 +417,8 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
    * and its send records why when it is not taken.
    *
    * A sheet's compile errors alone (`by: "stage"`) are the stage's word
-   * (hub-words.ts `ARTIFACT_ERRORS_ORIGIN`), never the person's: they go to
-   * the session while it takes input, and no further. Once it takes none,
-   * nothing is sent and nobody is woken or briefed for them: they stay owed,
-   * riding the person's next marks or saves to whoever takes those.
+   * (hub-words.ts `ARTIFACT_ERRORS_ORIGIN`), never the person's
+   * ({@link stageErrors}).
    *
    * Answers whether someone took them: a send the session accepted, or Caw
    * woken. When no one did (the send refused, Caw's wake refused), the
@@ -433,19 +432,13 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     delivery
   ) => {
     if (delivery.by === "stage") {
-      const refused = takesNoInput(
-        instance,
-        (id) => ctx.inputRefusal(id, STAGE_ERRORS)?.reason
-      );
-      return refused === undefined
-        ? marksToSession(instance, artifact, delivery)
-        : Promise.resolve({ ok: false, reason: refused });
+      return stageErrors(instance, artifact, delivery);
     }
     const taker = takerOf(instance, artifact);
     switch (taker.to) {
       case "writer":
       case "none":
-        return marksToSession(instance, artifact, delivery);
+        return marksToSession(instance, artifact, delivery, ARTIFACT_ORIGIN);
       case "route":
         return marksRouted(
           instance,
@@ -457,6 +450,54 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
       default:
         return unhandled("artifact taker", taker);
     }
+  };
+  /** Why `session` takes no word from a stage now, or nothing when it does (artifacts/taker.ts `takesNoInput`, on the stage's origin). */
+  const stageRefusal = (session: InstanceRow): string | undefined =>
+    takesNoInput(session, (id) => ctx.inputRefusal(id, STAGE_ERRORS)?.reason);
+  /**
+   * A sheet's compile errors alone, `holder`'s artifact: to the session
+   * that made the sheet, whose workspace serves its stage and so can fix
+   * them, while it takes input; once it takes none (ended, its finished
+   * work refusing a word that is not the person's or its parent's), to
+   * `holder`, told whose sheet it is and why its maker can't take them.
+   * When neither takes input, nothing is sent and nobody is woken or
+   * briefed for them: they stay owed, riding the person's next marks or
+   * saves to whoever takes those.
+   */
+  const stageErrors = (
+    holder: InstanceRow,
+    artifact: ArtifactRow,
+    { errors, images, attachments }: Extract<MarksDelivery, { by: "stage" }>
+  ): Promise<MarksOutcome> => {
+    const [maker] =
+      artifact.madeBy && artifact.madeBy !== holder.id
+        ? ctx.db.getInstancesByIds([artifact.madeBy])
+        : [];
+    const makerRefused = maker ? stageRefusal(maker) : undefined;
+    const told = (session: InstanceRow, text: string) =>
+      marksToSession(
+        session,
+        artifact,
+        { text, images, attachments },
+        ARTIFACT_ERRORS_ORIGIN
+      );
+    if (maker && makerRefused === undefined) {
+      return told(maker, artifactErrorsNotice(artifact, errors));
+    }
+    const refused = stageRefusal(holder);
+    if (refused !== undefined) {
+      return Promise.resolve({ ok: false, reason: refused });
+    }
+    return told(
+      holder,
+      artifactErrorsNotice(
+        artifact,
+        errors,
+        maker && makerRefused
+          ? { maker: ctx.sessionName(maker), why: makerRefused }
+          : undefined
+      )
+    );
   };
   /** Who takes what the person did on an artifact `writer` made (artifacts/taker.ts). */
   const takerOf = (writer: InstanceRow | undefined, artifact: ArtifactRow) =>
@@ -475,7 +516,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     artifact: ArtifactRow,
     projectId: string,
     why: string,
-    delivery: MarksDelivery
+    delivery: Extract<MarksDelivery, { by: "person" }>
   ): Promise<MarksOutcome> => {
     const { text, images, attachments } = delivery;
     const reply =
@@ -502,10 +543,12 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
             : {}),
           deliver: async (owner) =>
             (
-              await marksToSession(owner, artifact, {
-                ...delivery,
-                text: `${text}\n\n${reply}`,
-              })
+              await marksToSession(
+                owner,
+                artifact,
+                { ...delivery, text: `${text}\n\n${reply}` },
+                ARTIFACT_ORIGIN
+              )
             ).ok,
         })
       : { to: "lost" as const, why: "the hub is still starting" };
@@ -525,16 +568,22 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     return { ok: false, reason };
   };
   /**
-   * {@link deliverArtifactMarks} to the session itself: whether it took
-   * them. The person's comments fold in their unread earlier comments on
-   * the artifact, one message in their place; a notice of another kind (the
-   * person's saves, the stage's errors) folds nothing, so none of its words
-   * is lost to a comments notice.
+   * {@link deliverArtifactMarks} to the session itself, under `origin` (the
+   * person's act, or the stage's word): whether it took them. The person's
+   * comments fold in their unread earlier comments on the artifact, one
+   * message in their place; a notice of another kind (the person's saves,
+   * the stage's errors) folds nothing, so none of its words is lost to a
+   * comments notice.
    */
   const marksToSession = async (
     instance: InstanceRow,
     artifact: ArtifactRow,
-    { text, images, attachments, by }: MarksDelivery
+    {
+      text,
+      images,
+      attachments,
+    }: Pick<MarksDelivery, "images" | "attachments"> & { text: string },
+    origin: typeof ARTIFACT_ORIGIN | typeof ARTIFACT_ERRORS_ORIGIN
   ): Promise<MarksOutcome> => {
     const sections = parseArtifactComments(text)?.sections;
     const { withdrawn, replaces } =
@@ -565,7 +614,6 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
       ...withdrawn.flatMap((one) => one.attachments),
       ...attachments,
     ];
-    const origin = by === "stage" ? ARTIFACT_ERRORS_ORIGIN : ARTIFACT_ORIGIN;
     const record = sendArtifactEvent(
       instance,
       words,

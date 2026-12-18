@@ -25,7 +25,6 @@ import {
 import { docMeta, getMeta, setMeta } from "@cawco/core/doc-meta";
 import {
   artifactCommentsNotice,
-  artifactErrorsNotice,
   artifactSavesNotice,
 } from "@cawco/core/injected";
 import type { InkGroup } from "@cawco/core/ink";
@@ -624,13 +623,12 @@ export const createMarks = (ctx: MarksContext) => {
         elsewhere !== undefined
       ),
     ];
-    // A sheet's saves and compile errors go on the person's marks' own channel.
-    const text = marksText(row, marks, errors, saves);
+    // A sheet's saves and compile errors go on the person's marks' own
+    // channel; its errors alone are the stage's, to the sheet's maker.
     const outcome = await deps.deliverMarks(instance, row, {
-      text,
+      ...worded(row, by, { marks, errors, saves }),
       images,
       attachments,
-      by,
     });
     sayDelivery(row, instance, {
       pins: owed,
@@ -722,27 +720,37 @@ export const createMarks = (ctx: MarksContext) => {
     });
   };
   /**
-   * A delivery's words: the person's marks under the comments notice, a
-   * sheet's saves and compile errors with them; with no mark, the saves
-   * under their own notice, errors with them; else the errors alone.
+   * A delivery's words by whose they are ({@link whoseWord}): the person's
+   * acts as their notice ({@link marksText}), or the stage's errors alone,
+   * a section each, whose notice its session's own (artifact-events.ts
+   * `stageErrors`).
+   */
+  const worded = (
+    row: ArtifactRow,
+    by: MarksDelivery["by"],
+    said: { errors: StageError[]; marks: string[]; saves: string[] }
+  ): { by: "person"; text: string } | { by: "stage"; errors: string[] } =>
+    by === "person"
+      ? { by, text: marksText(row, said.marks, said.errors, said.saves) }
+      : { by, errors: said.errors.map(errorSection) };
+  /**
+   * A delivery of the person's acts in words: their marks under the
+   * comments notice, a sheet's saves and compile errors with them; with no
+   * mark, the saves under their own notice, errors with them.
    */
   const marksText = (
     row: ArtifactRow,
     marks: string[],
     errors: StageError[],
     saves: string[]
-  ): string => {
-    if (marks.length > 0) {
-      return artifactCommentsNotice(row, [
-        ...marks,
-        ...saves,
-        ...errors.map(errorSection),
-      ]);
-    }
-    return saves.length > 0
-      ? artifactSavesNotice(row, [...saves, ...errors.map(errorSection)])
-      : artifactErrorsNotice(row, errors.map(errorSection));
-  };
+  ): string =>
+    marks.length > 0
+      ? artifactCommentsNotice(row, [
+          ...marks,
+          ...saves,
+          ...errors.map(errorSection),
+        ])
+      : artifactSavesNotice(row, [...saves, ...errors.map(errorSection)]);
 
   return {
     askAgain,
