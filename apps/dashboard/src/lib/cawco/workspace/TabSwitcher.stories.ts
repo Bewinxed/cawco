@@ -24,6 +24,9 @@ export default {
 /** The open tabs, as All open shows them: hold the bar and slide to bring them back. */
 export const Drop = {};
 
+/** The twelve tabs in the bar and the list put away: hold anywhere on the bar and slide. */
+export const Bar = { args: { listed: false } };
+
 /** One tab open, the bar's own room beside it: hold the room and slide, or rest for the list. */
 export const OneTab = { args: { open: 1 } };
 
@@ -48,6 +51,16 @@ async function press({ userEvent }: Play, how: Press): Promise<void> {
   if (!bar) {
     return;
   }
+  // The story's own mount settled first, the bar's list built at its idle
+  // moment: its frames are the page's, not the hold's.
+  for (
+    let waited = 0;
+    waited < 1500 && !document.querySelector('[data-slot="tab-switcher"]');
+    waited += 100
+  ) {
+    await userEvent.wait(100);
+  }
+  await userEvent.wait(300);
   const { x, y } = how.at(bar.getBoundingClientRect());
   const target = document.elementFromPoint(x, y) ?? bar;
   const send = (type: string, py: number) =>
@@ -65,10 +78,6 @@ async function press({ userEvent }: Play, how: Press): Promise<void> {
         buttons: type === "pointerup" ? 0 : 1,
       })
     );
-  // The first look's list put away by a press on the bar.
-  send("pointerdown", y);
-  send("pointerup", y);
-  await userEvent.wait(300);
   send("pointerdown", y);
   await userEvent.wait(how.still);
   for (let py = y; py <= how.to; py += 20) {
@@ -89,20 +98,23 @@ const onSecondTab = (bar: DOMRect) => ({
 
 /** I hold the second tab and slide down the list onto a conversation lower down. */
 export const SlideFromTab = {
-  from: "Drop",
+  from: "Bar",
+  args: { listed: false },
   play: (play: Play) => press(play, { at: onSecondTab, still: 450, to: 560 }),
 };
 
 /** I hold the second tab, slide into the list, and slide back onto the bar before I let go. */
 export const SlideAndBack = {
-  from: "Drop",
+  from: "Bar",
+  args: { listed: false },
   play: (play: Play) =>
-    press(play, { at: onSecondTab, still: 450, to: 300, back: true }),
+    press(play, { at: onSecondTab, still: 450, to: 240, back: true }),
 };
 
 /** I start sliding a moment late, after the tab's menu has opened: the list takes its place. */
 export const SlideAfterMenu = {
-  from: "Drop",
+  from: "Bar",
+  args: { listed: false },
   play: (play: Play) => press(play, { at: onSecondTab, still: 900, to: 400 }),
 };
 

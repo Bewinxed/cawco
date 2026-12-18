@@ -121,7 +121,6 @@
     holdBar,
     keepTouch,
     openSwitcher,
-    switcher,
   } from "./tab-switcher.svelte";
   import { projectHref, projectOfTab } from "./tabs";
   import { warm } from "./warm.svelte";
@@ -1275,13 +1274,7 @@
           <!-- Every open conversation, with a tap: the switcher a hold
                and a slide open, for a hand that does not slide (WCAG 2.5.7). -->
           {#if touch.current}
-            <ContextMenu.Item
-              onSelect={() => {
-                if (bar) {
-                  openSwitcher(leaf.id, bar, "tapped");
-                }
-              }}
-            >
+            <ContextMenu.Item onSelect={() => openSwitcher(leaf.id, "tapped")}>
               <IconListRows />
               <span>{transcriptWords.openConversations}</span>
             </ContextMenu.Item>
@@ -1538,8 +1531,9 @@
   </div>
 </Tabs>
 
-{#if switcher.leafId === leaf.id}
-  <TabSwitcher />
+<!-- The bar's list, built out of sight once the page is idle, on a phone. -->
+{#if touch.current && bar}
+  <TabSwitcher {bar} leafId={leaf.id} />
 {/if}
 
 <Popover.Root
