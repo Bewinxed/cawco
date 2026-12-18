@@ -75,9 +75,8 @@ export const ROW_KEYS = [
   "concluded",
   "mayStart",
   "startingSet",
-  // The requests it owns: chips in its tray and, after a return, rows of its
-  // recap's card (transcript/RecapRecords). Brought by the snapshot, they
-  // grew the card and stood the tray's row up a second into the page.
+  // The requests it owns: chips in its tray. Brought by the snapshot, they
+  // stood the tray's row up a second into the page.
   "pulls",
 ] as const satisfies readonly (keyof InstanceRow)[];
 

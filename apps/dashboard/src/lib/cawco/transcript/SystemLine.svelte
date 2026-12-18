@@ -5,7 +5,6 @@
     ITEM_CONCLUDED,
     MOVED_HERE,
   } from "@cawco/core/harness";
-  import { returnRecapWords } from "@cawco/core/words/return-recap";
   import { transcriptWords } from "@cawco/core/words/transcript";
   import type { Component } from "svelte";
   import { showArtifact } from "#lib/cawco/artifact-api.js";
@@ -34,7 +33,6 @@
    * nor a tool call lands here.
    */
   import type { Message } from "../types";
-  import RecapRecords from "./RecapRecords.svelte";
   import type { HarnessNote } from "./rows";
 
   let {
@@ -162,8 +160,6 @@
       opening = false;
     }
   }
-  /** The return's recap where it happened (core `RETURN_RECAP`), shown whole, nothing to open, once its card over the composer is put away (rows.ts `withoutStandingRecaps`). */
-  const recap = $derived(message?.metadata?.recap);
   const eventAt = $derived(
     wokeCaw && message?.timestamp ? new Date(message.timestamp) : null
   );
@@ -310,15 +306,6 @@
         >Interrupted</span
       >
     </span>
-  </div>
-{:else if recap}
-  <div data-tx-rail data-slot="note" class="type-label text-tx-2 rail-row">
-    <span class="inline-flex max-w-full rail-line">
-      {@render noteHead(returnRecapWords.noteKind)}
-    </span>
-    <div class="mt-inside rail-hang">
-      <RecapRecords instanceId={message?.instanceId ?? ""} {recap} />
-    </div>
   </div>
 {:else if responses}
   <!-- An artifact's responses: the line names it, and the name is the way to

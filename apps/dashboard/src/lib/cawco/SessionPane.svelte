@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { AwayNote } from "@cawco/core/away-note";
   import { detach } from "@cawco/core/detach";
   import type { HarnessKind } from "@cawco/core/harness/kinds";
   import { descriptorOf } from "@cawco/core/harness/kinds";
@@ -10,7 +11,6 @@
     parkedId,
   } from "@cawco/core/parked";
   import { questionsOf } from "@cawco/core/question";
-  import type { StandingRecap } from "@cawco/core/return-recap";
   import type { PermissionResult } from "@cawco/core/session-messages";
   import { askWords } from "@cawco/core/words/asks";
   import { commonWords } from "@cawco/core/words/common";
@@ -108,6 +108,7 @@
   import SideSplit from "./side/SideSplit.svelte";
   import { setSkills, skillsOf } from "./skill-chips";
   import { asksStore } from "./stores/asks.svelte";
+  import { awayNotesStore } from "./stores/away-notes.svelte";
   import {
     boardStore,
     machineConnected,
@@ -117,7 +118,6 @@
   import { sendFailureNotice } from "./stores/ledger.svelte";
   import { offersStore } from "./stores/offers.svelte";
   import { plansStore } from "./stores/plans.svelte";
-  import { recapsStore } from "./stores/recaps.svelte";
   import {
     loadMcpServers,
     refreshCommands,
@@ -159,6 +159,7 @@
   } from "./tasks/beside.svelte";
   import { provideBeside } from "./tasks/beside-here";
   import TaskPane from "./tasks/TaskPane.svelte";
+  import AwayNoteCard from "./transcript/AwayNoteCard.svelte";
   import Composer from "./transcript/Composer.svelte";
   import ConnectCard from "./transcript/ConnectCard.svelte";
   import {
@@ -180,13 +181,12 @@
   import { keepDraft } from "./transcript/keep-draft.svelte";
   import ProjectOffer from "./transcript/ProjectOffer.svelte";
   import { parkedAsks } from "./transcript/present";
-  import RecapCard, { recapSays } from "./transcript/RecapCard.svelte";
   import { recapIn, recapOut } from "./transcript/recap-motion";
   import { speakerName } from "./transcript/speaker";
   import Transcript from "./transcript/Transcript.svelte";
   import TranscriptWaiting from "./transcript/TranscriptWaiting.svelte";
   import { setVoice } from "./turn/voice";
-  import { isAsk, type WaitingAsk } from "./waiting/rows";
+  import type { WaitingAsk } from "./waiting/rows";
   import { servedWaitsOf } from "./waiting/served-waits";
   import { SessionWaiting } from "./waiting/session-waiting.svelte";
   import WaitingCard from "./waiting/WaitingCard.svelte";
@@ -332,7 +332,7 @@
   );
   /** How far what stands on the composer rises past its rows (the grown ask, find's places): the transcript keeps that much room past its end. */
   let parkedRoom = $state(0);
-  /** The height of what the transcript stands over the composer's cards (Transcript `onover`): the recap's card leaves it that room. */
+  /** The height of what the transcript stands over the composer's cards (Transcript `onover`): the away note's card leaves it that room. */
   let recapOver = $state<string | undefined>();
   /**
    * The composer's rows over this conversation's foot as last drawn while it
@@ -361,7 +361,7 @@
    * Every chip in the pane stands in this conversation, outside its
    * transcript as much as in it: in the composer it draws itself (docked,
    * or the server's first paint) and the question card grown out of it, the
-   * recap over it, a page in its panel. Pressed there, it opens its artifact
+   * away note over it, a page in its panel. Pressed there, it opens its artifact
    * on the panel on screen (reference-open.svelte.ts `openReference`). The
    * group's composer is a root of its own, and stands in the conversation
    * it is lent by (DockComposer, the binding's `session`).
@@ -1456,9 +1456,6 @@
       return {
         kind: first ? "question" : "permission",
         requestId: row.request.requestId,
-        // A CawCo `ask` says whether its work waits on it; a harness's
-        // permission or question holds its turn.
-        blocks: row.request.input.blocks !== false,
         summary: first
           ? first.question || first.header
           : row.request.presentation.summary,
@@ -1807,39 +1804,28 @@
   const projectOffer = $derived(offersStore.projectOfferOf(viewId));
   /** The project the offer joined: the card says so where it stood. */
   const projectJoin = $derived(offersStore.projectJoinOf(viewId));
-  /** What happened here while the person was away, until they put it away or write (RecapCard). */
-  const recapNow = $derived(recapsStore.standingOn(viewId, servedWaits?.recap));
+  /** The note this session left the person while they were away, until they put it away or write (AwayNoteCard). */
+  const noteNow = $derived(awayNotesStore.on(viewId, servedWaits?.awayNote));
   /** The transcript drawn in this pane. */
   let transcript = $state<ReturnType<typeof Transcript>>();
-  /** The recap last drawn, and the one whose rows the transcript has drawn since. */
-  let recapWas: StandingRecap | undefined;
-  let uncovered = $state.raw<StandingRecap>();
+  /** The note last drawn, and the one whose leaving the transcript has answered for since. */
+  let noteWas: AwayNote | undefined;
+  let uncovered = $state.raw<AwayNote>();
   /**
-   * The one its card draws: put away, it stands until the rows it uncovers
-   * are drawn under it, and goes with them (Transcript `cardLeaves`).
+   * The one its card draws: put away, it stands until the transcript has
+   * drawn what it uncovers under it, and goes with its rows (Transcript
+   * `cardLeaves`).
    */
-  const standingRecap = $derived.by(() => {
-    if (recapNow) {
-      recapWas = recapNow;
-      return recapNow;
+  const standingNote = $derived.by(() => {
+    if (noteNow) {
+      noteWas = noteNow;
+      return noteNow;
     }
-    return transcript && recapWas !== uncovered ? recapWas : undefined;
+    return transcript && noteWas !== uncovered ? noteWas : undefined;
   });
-  /**
-   * What waits on the person as the recap lists it: all but the ask the
-   * composer holds right under it. With nothing else to say it draws no card.
-   */
-  const recapWaits = $derived(
-    waitList.rows.filter(
-      (row) =>
-        (isAsk(row) ? row.requestId : `parked:${row.key}`) !== composerAskId
-    )
-  );
 
-  /** Its card stands over the composer: it has something to say. */
-  const recapStands = $derived(
-    !!standingRecap && recapSays(standingRecap.recap, recapWaits)
-  );
+  /** Its card stands over the composer. */
+  const recapStands = $derived(!!standingNote);
 
   /** What this conversation has half-written, whichever composer draws it; docked, the panel's. */
   const draft = untrack(() => docked?.draft) ?? new ComposerDraft();
@@ -2288,16 +2274,11 @@
   {/if}
 {/snippet}
 
-<!-- The recap of the person's return, over the composer. -->
+<!-- The note this session left the person while they were away, over the composer. -->
 {#snippet recap()}
-  {#if recapStands && standingRecap}
-    <div in:recapIn inert={!recapNow} out:recapOut>
-      <RecapCard
-        faultOf={waitList.faultOf}
-        onopen={waitList.open}
-        standing={standingRecap}
-        waits={recapWaits}
-      />
+  {#if standingNote}
+    <div in:recapIn inert={!noteNow} out:recapOut>
+      <AwayNoteCard note={standingNote} />
     </div>
   {/if}
 {/snippet}
@@ -2521,13 +2502,13 @@
                 <Transcript
                   bind:this={transcript}
                   {agentName}
-                  cardLeaves={!recapNow && !!standingRecap}
+                  cardLeaves={!noteNow && !!standingNote}
                   {firstScreen}
                   {focused}
                   headRoom={docked?.headRoom}
                   latestInset={reserved ? "var(--spacing-items)" : undefined}
                   onuncovered={() => {
-                    uncovered = recapWas;
+                    uncovered = noteWas;
                   }}
                   onshown={(drawn) => {
                     shown = drawn;

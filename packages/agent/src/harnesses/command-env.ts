@@ -6,11 +6,9 @@
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { sessionGitEnv } from "../git-credential";
 import type { HarnessContext } from "../harness";
-import { sessionTraceEnv } from "../session-trace";
 
 /**
- * git reaching the hub's remote as this session (git-credential.ts) and
- * writing what it runs where the agent reads its commits (session-commits.ts), its
+ * git reaching the hub's remote as this session (git-credential.ts), its
  * container runtimes through its own doors (session-containers.ts; none in a
  * workspace, whose boundary reaches no runtime), a host-scope delegate's
  * scratch dir as their `TMPDIR` (host-scratch.ts), and the session's own
@@ -21,7 +19,6 @@ import { sessionTraceEnv } from "../session-trace";
  */
 export const commandEnv = (ctx: HarnessContext): Record<string, string> => ({
   ...sessionGitEnv(),
-  ...sessionTraceEnv(ctx),
   ...ctx.containerEnv,
   ...(ctx.hostTmp ? { TMPDIR: ctx.hostTmp } : {}),
   [CAWCO_ENV.instanceId]: ctx.instanceId,

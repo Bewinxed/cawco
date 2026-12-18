@@ -1,6 +1,6 @@
 /**
  * The cards standing on the tray row, one conversation's at a time: its
- * offer, or the recap of the person's return (a stack each, Composer). A
+ * offer, or the away note (a stack each, Composer). A
  * composer keeps the row of every conversation it can be handed (`trayRows`)
  * and draws the one it writes to (`showing`): handed the next, it shows that
  * one's, already built and laid out, where building it in the switch put its
@@ -16,7 +16,7 @@ export interface TrayRow {
   id: string;
   /** What stands on the tray row: an offer, never an ask. */
   prompts?: Snippet;
-  /** The recap of the person's return, over the offer, or over the ask the composer has grown into. */
+  /** The away note, over the offer, or over the ask the composer has grown into. */
   recap?: Snippet;
   /** The height of what the transcript stands over that card, as CSS says it: room the card leaves; none where it is not said. */
   recapOver?: string;

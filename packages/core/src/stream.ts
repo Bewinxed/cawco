@@ -651,12 +651,18 @@ import type { TailnetServing } from "./tailnet-https";
  *    place-question.ts); an attempt and a routine's run carry the folder
  *    picked for them and why (`place`, core work-place.ts). A page built
  *    for 131 reads the offers' kinds closed, so it reloads first.
+ * 133: the card over a session's composer on the person's return is the
+ *    note its session wrote (core away-note.ts), told by frames
+ *    `away_note` and `away_notes`, in place of the hub's recap (frames
+ *    `return_recap` and `return_recaps`), and a transcript carries no recap
+ *    line. A page built for 132 reads the recap frames, so it reloads
+ *    first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 132;
+export const WIRE_PROTOCOL = 133;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

@@ -5,10 +5,10 @@
  * genuine arrivals — and blocked-on-you — through a dedicated live region
  * beside the log, never through the virtualized container itself.
  */
-import type { StandingRecap } from "@cawco/core/return-recap";
+import type { AwayNote } from "@cawco/core/away-note";
 import { onDestroy, untrack } from "svelte";
 import { track } from "#lib/platform/track.js";
-import { recapsStore } from "../stores/recaps.svelte";
+import { awayNotesStore } from "../stores/away-notes.svelte";
 import type { SessionState } from "../stores/sessions.svelte";
 import { rebuildScheduler } from "../workspace/scheduler.svelte";
 import {
@@ -280,16 +280,16 @@ export class RowBuild {
       `${this.arrayOf(this.#host.session.messages)}:${this.#host.session.messages.length}:${settled}:${last?.id ?? ""}:${this.#host.session.streaming.length}:` +
       `${this.#host.session.thinkingStream.length}:${this.#host.session.busy ? 1 : 0}:${this.#host.session.pending.map((ask) => `${ask.requestId}${ask.routedTo ?? ""}`).join(",")}:` +
       `${this.#host.session.openBlock}:${this.#host.session.thinkingClosing}:${this.#host.session.currentTool?.toolId ?? ""}:${this.#host.session.sdkStatus}:${this.#host.session.lastCompaction?.at ?? ""}:${this.#host.session.cursor === null ? 0 : 1}:` +
-      `${last?.metadata?.sendFailed ?? ""}:${this.#host.session.rev}:${this.recapOver()?.line ?? ""}`
+      `${last?.metadata?.sendFailed ?? ""}:${this.#host.session.rev}:${this.noteOver()?.at ?? ""}`
     );
   };
 
-  /** The recap standing over the composer: its lines are drawn once it goes (rows.ts `withoutStandingRecaps`). */
-  readonly recapOver = (): StandingRecap | undefined =>
-    recapsStore.standingOn(this.#host.session.instanceId);
+  /** The away note standing over the composer: the rows come down into its room as it goes (SendSlides `noteFoot`). */
+  readonly noteOver = (): AwayNote | undefined =>
+    awayNotesStore.on(this.#host.session.instanceId);
 
-  /** That recap as the last build saw it. */
-  builtRecap: StandingRecap | undefined;
+  /** That note as the last build saw it. */
+  builtNote: AwayNote | undefined;
 
   readonly built = $derived.by<Built>(() => {
     track(this.secondStep);
@@ -494,13 +494,13 @@ export class RowBuild {
 
   build(): Built {
     // The card over the foot went: the rows come down after it, each from
-    // where it is drawn now, the card's own among them.
-    const recap = this.recapOver();
-    if (this.builtRecap !== undefined && recap === undefined) {
+    // where it is drawn now.
+    const note = this.noteOver();
+    if (this.builtNote !== undefined && note === undefined) {
       this.#host.slides.noteFoot();
     }
-    this.builtRecap = recap;
-    const folded = buildRowsFrom(this.#host.session, this.memo, recap);
+    this.builtNote = note;
+    const folded = buildRowsFrom(this.#host.session, this.memo);
     const { rows: next } = folded;
     ({ memo: this.memo } = folded);
     const settled = folded.memo.drawn.rows;

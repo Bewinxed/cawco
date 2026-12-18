@@ -5921,52 +5921,6 @@ export type ReportedUsageBucketOutput = z.output<
   typeof ReportedUsageBucketShape
 >;
 
-const ReturnRecapShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({
-      back: z.number(),
-      commits: z
-        .array(
-          z.object({
-            at: z.number(),
-            pushedTo: z.string().optional(),
-            sha: z.string().optional(),
-            subject: z.string(),
-            url: z.string().optional(),
-          })
-        )
-        .optional(),
-      landed: z.array(
-        z.object({
-          at: z.number().optional(),
-          commit: z.string().nullable(),
-          headline: z.string().nullable(),
-          work: z.string(),
-        })
-      ),
-      moved: z.array(
-        z.object({
-          at: z.number().optional(),
-          from: z.string(),
-          task: z.string(),
-          to: z.string(),
-        })
-      ),
-      reply: z
-        .object({ at: z.number(), line: z.string(), record: z.string() })
-        .optional(),
-      since: z.number(),
-      stands: z.literal(true).optional(),
-      waiting: z.array(z.string()),
-      worked: z.object({ commits: z.number(), turns: z.number() }).optional(),
-    }),
-    "ReturnRecap",
-    "packages/core/src/return-recap.ts"
-  )
-);
-export const ReturnRecapSchema = ReturnRecapShape;
-export type ReturnRecapOutput = z.output<typeof ReturnRecapShape>;
-
 const RoutineMadeByShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.enum(["delegate", "session"]),

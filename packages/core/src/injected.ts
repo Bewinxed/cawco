@@ -24,6 +24,7 @@ import {
   type ArtifactDoes,
   type ArtifactKind,
 } from "./artifact-kinds";
+import { AWAY_NOTE_TOOL } from "./away-note";
 import { NO_REPLY_TOOL } from "./no-reply";
 import type { DeviceForm } from "./notifications";
 import { isOneOf } from "./one-of";
@@ -553,9 +554,10 @@ export const withWrittenLine = (
  *   `turnEnded`); every other turn is silent, reaching them only with a
  *   question or a choice;
  * - `away`: away since `since` (HH:MM on the hub's clock; null when no
- *   device has ever said): the same. What happened while they were away
- *   reaches them on their return from the hub's own records (hub
- *   return-recap.ts), never from a session's words.
+ *   device has ever said): the same. What they must read on their return
+ *   reaches them in the note the session keeps over its composer ({@link
+ *   AWAY_NOTE_TOOL}, hub away-notes.ts), its own words and nothing the hub
+ *   adds.
  *
  * On a chat or here, `room` is where they read, from the device they were
  * last active on ({@link RoomSaid}); none when that device measures none.
@@ -597,8 +599,8 @@ const roomLine = (room: RoomSaid): string =>
 const withRoom = (line: string, room: RoomSaid | undefined): string =>
   room ? `${line} ${roomLine(room)}` : line;
 
-/** The away rule: how a turn ends, and the one thing that reaches the person. */
-const WORK_SILENT = `Work silent: end each turn on ${NO_REPLY_TOOL} as its last call. Only a question or a choice reaches them, by ask or a decision card.`;
+/** The away rule: how a turn ends, and what reaches the person: a question or a choice now, and the note on their return. */
+const WORK_SILENT = `Work silent: end each turn on ${NO_REPLY_TOOL} as its last call. A question or a choice reaches them now, by ask or a decision card. What they must read when they come back (what landed, what waits on them, what changed for them) goes in the one note ${AWAY_NOTE_TOOL} keeps over this chat's composer, rewritten whole as it changes; a turn that changed none of that leaves the note as it is.`;
 
 /**
  * How a session acts while the person is on its chat. Fixing what is broken

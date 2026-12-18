@@ -1501,6 +1501,12 @@ const DELETES: readonly Deletion[] = [
     rows: "1=1",
     why: "a graph's kept draw was whichever read drew last, at any width or scheme it named; none can be told apart from a true one, and each graph's reader draws it again on its next read from the same files",
   },
+  {
+    migration: "0534_away_notes",
+    table: "session_lines",
+    rows: "kind = 'recap'",
+    why: "the card on the person's return is the note its session wrote; the recaps the hub built from its own records, kept as transcript lines, go with them",
+  },
 ];
 
 /** How many rows each deletion that runs on the database at `path` takes, by table. */

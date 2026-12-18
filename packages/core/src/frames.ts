@@ -5,6 +5,7 @@ import type { ActionsFrame } from "./actions";
 import type { ArtifactKind } from "./artifact-kinds";
 import type { ArtifactNeedsFrame } from "./artifact-needs";
 import type { AskAnswer, SourceFacts } from "./asks";
+import type { AwayNote } from "./away-note";
 import type {
   BrowserFrame,
   BrowserHandedBackFrame,
@@ -56,7 +57,6 @@ import type {
   WorkItemSummary,
 } from "./protocol";
 import type { LastErrorKind } from "./relaunch";
-import type { StandingRecap } from "./return-recap";
 import type {
   ModeAsk,
   NeutralMessage,
@@ -789,22 +789,22 @@ interface ProjectOffersFrame {
   offers: ProjectOfferSummary[];
 }
 
-interface ReturnRecapFrame {
+interface AwayNoteFrame {
   instanceId: string;
-  /** Hub-originated: the recap standing over the session's composer, or null once the person put it away. */
-  kind: "return_recap";
-  recap: StandingRecap | null;
+  /** Hub-originated: the note standing over the session's composer as its session last wrote it (core away-note.ts), or null once none does. */
+  kind: "away_note";
+  note: AwayNote | null;
 }
 
 /**
- * Hub-originated: every recap standing over a session's composer, whole,
+ * Hub-originated: every note standing over a session's composer, whole,
  * sent once as a dashboard's socket opens (dashboard-greeting.ts
- * `shellNow`); each `return_recap` frame after moves one.
+ * `shellNow`); each `away_note` frame after moves one.
  */
-interface ReturnRecapsFrame {
+interface AwayNotesFrame {
   instanceId?: undefined;
-  kind: "return_recaps";
-  recaps: StandingRecap[];
+  kind: "away_notes";
+  notes: AwayNote[];
 }
 
 export interface ProjectCapFrame {
@@ -1032,8 +1032,8 @@ export type FramePayload =
   | ProjectsChangedFrame
   | ProjectsFrame
   | ProjectOffersFrame
-  | ReturnRecapFrame
-  | ReturnRecapsFrame
+  | AwayNoteFrame
+  | AwayNotesFrame
   /** Hub-originated: the hub restarts for an update now, and is back within a deadline. */
   | HubRestartFrame
   | TailnetHttpsFrame

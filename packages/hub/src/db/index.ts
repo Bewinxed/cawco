@@ -27,6 +27,7 @@ import type { ArtifactListenersDb } from "./artifacts";
 import { type ArtifactsDb, artifactsDb } from "./artifacts";
 import { type AskPartsDb, type AsksDb, askPartsDb, asksDb } from "./asks";
 import { type AtLimitDb, atLimitDb } from "./at-limit";
+import { type AwayNotesDb, awayNotesDb } from "./away-notes";
 import { type BlocksDb, blocksDb } from "./blocks";
 import { boardChangeLog, hearWrites } from "./board-log";
 import { type BrowsersDb, browsersDb } from "./browsers";
@@ -81,7 +82,6 @@ import {
 import { type ProjectsDb, projectsDb } from "./projects";
 import { type ReachGrantsDb, reachGrantsDb } from "./reach-grants";
 import { type RelaysDb, relaysDb } from "./relays";
-import { type ReturnRecapDb, returnRecapDb } from "./return-recap";
 import { type RulesDb, rulesDb } from "./rules";
 import { type SendsDb, sendsDb } from "./sends";
 import type { Revocations } from "./session-identity";
@@ -134,6 +134,8 @@ interface HubStore {
    * throws, none does. What it answers.
    */
   readonly atomically: <T>(run: () => T) => T;
+  /** The notes sessions wrote the person while they were away (away-notes.ts). */
+  readonly awayNotes: AwayNotesDb;
   /** Each project page's arrangement of blocks (blocks.ts). */
   readonly blocks: BlocksDb;
   /** The fleet's browsers, per machine (browsers.ts). */
@@ -201,8 +203,6 @@ interface HubStore {
   readonly restoreProject: ForgetDb["restore"];
   /** Rows a project's restore held back, put back (forget.ts `retry`). */
   readonly retryHeldRows: ForgetDb["retry"];
-  /** What the person's return reads: tasks' moves, landed work, the plans naming a task (return-recap.ts). */
-  readonly returnRecap: ReturnRecapDb;
   /** Routines' triggers and runs (routines.ts). */
   readonly routines: TaskTriggersDb;
   /** The pull and merge requests each session opened and owns (session-pulls.ts). */
@@ -420,7 +420,7 @@ const make = async (path: string): Promise<DbShape> => {
     acceptanceChecks: acceptanceChecksDb(db),
     designChecks: designChecksDb(db),
     designOffers: designOffersDb(db),
-    returnRecap: returnRecapDb(db),
+    awayNotes: awayNotesDb(db),
     trim: trimDb(db),
     triggers: triggersDb(db),
     lfsRefusals: lfsRefusalsDb(db),

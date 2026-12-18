@@ -1519,8 +1519,7 @@ export class TranscriptBuilder {
     // A row already there — a frame replayed behind a history read — is not
     // said twice. One of the hub's own lines said again under its id is what
     // that line says now (a continuation's "Summarising…" turned into what
-    // came of it, a return's recap put away from over the composer): it is
-    // redrawn in its place.
+    // came of it): it is redrawn in its place.
     if (this.rowIds.has(block.id)) {
       if (hubLine) {
         this.restate(block);

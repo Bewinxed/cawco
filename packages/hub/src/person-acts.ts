@@ -10,8 +10,8 @@
  *   the dashboard's socket (relay-control.ts `relayPermissionAnswer`, which
  *   answers only on a person's dashboard) and an approved action's approval;
  * - a delegate's reach ask answered from its card (reach-calls.ts `answer`);
- * - the recap of their return put away (return-recap.ts `putAway`): nothing
- *   takes the card down but their press or their words to the session;
+ * - a session's away note put away (away-notes.ts `putAway`): nothing takes
+ *   the card down but their press or their words to the session;
  * - picks on decision cards and pages: their Send, and a write of a page's
  *   picks into its doc (artifacts/gate.ts, `agent` writers);
  * - pairing and the person's devices;
@@ -44,8 +44,7 @@ const PERMISSION =
 const REACH =
   "Answering a delegate's reach ask from its card is the person's alone.";
 export const PICK_WORDS = "A pick on a decision card is the person's alone.";
-const PUT_AWAY =
-  "Putting away the recap of the person's return is the person's alone.";
+const PUT_AWAY = "Putting away a session's away note is the person's alone.";
 const PAIRING = "Pairing and the person's devices are the person's alone.";
 const SIGN_IN = "A sign-in, and the keys it keeps, is the person's alone.";
 const PASSKEY = "Passkeys are the person's alone.";
@@ -82,7 +81,7 @@ const PERSON_ACTS: readonly PersonAct[] = [
   },
   {
     method: "POST",
-    path: /^\/api\/instances\/[^/]+\/recaps\/[^/]+\/put-away$/u,
+    path: /^\/api\/instances\/[^/]+\/away-note\/put-away$/u,
     words: PUT_AWAY,
   },
   {

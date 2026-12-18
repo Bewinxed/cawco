@@ -534,7 +534,7 @@
 
   <!-- What stands under the strip: the conversations, and the composer over
        them. The composer's column runs from this box's top, so nothing it
-       stands up (the return's recap, a grown ask, a layer) reaches the strip
+       stands up (the away note, a grown ask, a layer) reaches the strip
        or the phone's bar floating over it. On a phone the sidebar's toggle
        and the pane's float at its two top corners (RailFloat, SideSplit),
        and what it holds clears their row at rest (`--head-room`), whether

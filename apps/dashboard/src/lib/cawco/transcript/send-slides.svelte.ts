@@ -55,7 +55,7 @@ export interface SendSlidesHost {
     readonly tickets: Map<string, Ticket>;
     readonly watched: boolean;
   };
-  /** The recap over the foot was put away, and its card stands until `onuncovered`. */
+  /** The card over the foot was put away, and stands until `onuncovered`. */
   readonly cardLeaves: boolean;
   readonly landed: boolean;
   readonly mounted: {
@@ -327,19 +327,19 @@ export class SendSlides {
   }
 
   /**
-   * THE CARD GOES ONCE WHAT IT UNCOVERS IS DRAWN. Put away (the return's
-   * recap), the card's own rows come into the list, and virtua draws them
-   * once it has measured them: in the same frame, or frames later (WebKit,
-   * a slow phone). Let go at once, the card went down over a list still
-   * finding its end: the rows jumped under it, the screen stood empty, and
-   * they came down 75ms after the card had gone. So the screen is held as
-   * it stands, card and all, while those rows are built under it, unseen
-   * (`#hold`), and the card, the rows and the question under them set out in
-   * one frame (`#uncover`).
+   * THE CARD GOES ONCE WHAT IT UNCOVERS IS DRAWN. Put away (the away note
+   * over the composer), the card's room goes, and a row that arrived as it
+   * went is drawn once virtua has measured it: in the same frame, or frames
+   * later (WebKit, a slow phone). Let go at once, the card went down over a
+   * list still finding its end: the rows jumped under it, the screen stood
+   * empty, and they came down 75ms after the card had gone. So the screen is
+   * held as it stands, card and all, while the tail is built under it,
+   * unseen (`#hold`), and the card, the rows and the question under them set
+   * out in one frame (`#uncover`).
    *
-   * What is drawn as the recap goes, by its rows and the list's height, read
-   * before the update that brings the new rows. A reader at the tail alone:
-   * the rows of any other stand where they are (ScrollPin `heldRoom`).
+   * What is drawn as the card goes, by its rows and the list's height, read
+   * before the update that takes it. A reader at the tail alone: the rows
+   * of any other stand where they are (ScrollPin `heldRoom`).
    */
   noteFoot(): void {
     const { listing, parkedRoom, pinned } = this.#host.pin;
@@ -363,7 +363,7 @@ export class SendSlides {
     };
   }
 
-  /** What was drawn as the recap went (`noteFoot`), until its card is answered for. */
+  /** What was drawn as the card went (`noteFoot`), until it is answered for. */
   #noted: { height: number; rows: Set<HTMLElement> } | null = null;
 
   /** The screen held while the rows the card uncovers are built. */
@@ -534,10 +534,10 @@ export class SendSlides {
    * THE ROWS COME DOWN INTO THE ROOM A CARD LEAVES. The pin has put the tail
    * at the foot the card stood on: each row starts where it was drawn and
    * travels to where it stands now, the card going down ahead of the last of
-   * them on the same clock (recap-motion.ts). A row the card said until now
-   * (its own recap's) was drawn nowhere: it comes out from under the row
-   * above it as that one moves, cut at that row's foot, travelling with the
-   * row under it, or with the list's end. One flight per row, on the
+   * them on the same clock (recap-motion.ts). A row drawn nowhere before (one
+   * that arrived behind the card) comes out from under the row above it as
+   * that one moves, cut at that row's foot, travelling with the row under
+   * it, or with the list's end. One flight per row, on the
    * compositor, and what moves them again before they land is carried into
    * it (`carrySlides`).
    */

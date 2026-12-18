@@ -38,8 +38,6 @@ export type WaitingRow =
       stop: ArtifactStop;
     })
   | (RowBase & {
-      /** Work waits on it: its turn is parked on it, or its asker said its work waits (an `ask`'s `blocks`). */
-      blocks: boolean;
       kind: WaitingAskKind;
       /** The ask's request id: pressing the row brings the ask into view, in the composer or the transcript. */
       requestId: string;
@@ -47,21 +45,11 @@ export type WaitingRow =
 
 /** A parked ask as the row reads it. */
 export interface WaitingAsk {
-  /** Work waits on it; absent, it does: a parked turn waits on its ask. */
-  blocks?: boolean;
   from: RowBase["from"];
   kind: WaitingAskKind;
   requestId: string;
   summary: string;
 }
-
-/**
- * Whether work waits on `row`: an ask that holds its turn or says its work
- * waits. A question on a page waits on no turn, and the hub records nothing
- * saying work waits on it, so it does not.
- */
-export const blocksWork = (row: WaitingRow): boolean =>
-  "requestId" in row && row.blocks;
 
 /** Whether `row` is a parked ask, answered where it stands rather than in an artifact's panel. */
 export const isAsk = (
@@ -88,7 +76,6 @@ export const waitingRows = (
       words: ask.summary,
       from: ask.from,
       requestId: ask.requestId,
-      blocks: ask.blocks ?? true,
     })),
     ...questions.filter((one) => one.state === "open").map(asked),
   ];

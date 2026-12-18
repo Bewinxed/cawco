@@ -9,7 +9,7 @@
    *
    * A root of its own holds none of the pane's context, so it stands in the
    * lending conversation itself, as the pane does (SessionPane): a chip in a
-   * question card grown out of it, or in the recap over it, opens its
+   * question card grown out of it, or in the away note over it, opens its
    * artifact on that conversation's panel (session-here.ts) and stands its
    * task beside it (tasks/beside-here.ts). Without it a chip in the card
    * opened its artifact in the panel of the session that made it, which no
@@ -45,7 +45,7 @@
     showing: string;
     /** Which way the last switch went along the strip. */
     switchDir: number;
-    /** The group's swipe, on the recaps standing over its panes (gesture.svelte.ts `cards`). */
+    /** The group's swipe, on the away notes standing over its panes (gesture.svelte.ts `cards`). */
     recapSwipe: Attachment<HTMLElement>;
   } = $props();
 

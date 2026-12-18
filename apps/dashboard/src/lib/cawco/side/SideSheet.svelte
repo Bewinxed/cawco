@@ -415,7 +415,7 @@
   });
   /**
    * The ask's card took another height under the sheet (the next question,
-   * Other's field opened, the recap over it put away): its outline eases
+   * Other's field opened, the away note over it put away): its outline eases
    * there on --ease-drawer (grown.ts), and the sheet standing on it goes with
    * it, on the outline's own clock: its length and its start, read from it,
    * since the sheet hears of it a frame or two in. A keyboard the ask's field

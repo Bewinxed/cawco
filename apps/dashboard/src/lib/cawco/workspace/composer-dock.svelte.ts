@@ -56,7 +56,7 @@ export interface ComposerBinding {
   prompts?: Snippet;
   /** The conversation whose sent messages the composer recalls. */
   readonly recallOf: string;
-  /** The recap of the person's return, standing over the composer until they put it away (RecapCard). */
+  /** The note its session left the person while they were away, standing over the composer until they put it away (AwayNoteCard). */
   recap?: Snippet;
   /** The height of what the transcript stands over that card (the way back to the latest row, the lines over it), as CSS says it: room the card leaves. */
   readonly recapOver?: string;
@@ -69,7 +69,7 @@ export interface ComposerBinding {
   readonly sending: boolean;
   /**
    * The conversation lending it, whose pane holds it: what stands in the
-   * composer (a question card grown out of it, the recap over it) stands in
+   * composer (a question card grown out of it, the away note over it) stands in
    * that conversation, as its transcript does (DockComposer).
    */
   readonly session: string;

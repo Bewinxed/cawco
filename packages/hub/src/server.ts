@@ -367,6 +367,7 @@ import { AskCard, createAskPresenter } from "./ask-presentation";
 import { createAskRouting } from "./ask-routing";
 import { type ApprovedRunProblem, createAsks } from "./asks";
 import { createAtLimit } from "./at-limit";
+import { createAwayNotes } from "./away-notes";
 import { mergeBeats } from "./beat-merge";
 import { createBinaryUpdates } from "./binary-updates";
 import { createBlockPicks } from "./block-picks";
@@ -712,13 +713,13 @@ import {
   relayJourneyRoutes,
 } from "./relay-journey";
 import { createRepoPublish } from "./repo-publish";
-import { createReturnRecap, type ReturnRecaps } from "./return-recap";
 import { accountHomeLoginRoutes } from "./routes/account-home-logins";
 import { accountPlacementRoutes } from "./routes/account-placement";
 import { accountSigninRoutes } from "./routes/account-signins";
 import { accountRoutes } from "./routes/accounts";
 import { agentControlRoutes, agentUpdate } from "./routes/agent-control";
 import { agentListRoutes, agentMediaRoutes } from "./routes/agents";
+import { awayNoteRoutes } from "./routes/away-notes";
 import { continuationRoutes } from "./routes/continuations";
 import { delegateEventRoutes } from "./routes/delegate-events";
 import { delegationRoutes } from "./routes/delegation";
@@ -757,7 +758,6 @@ import { pendingRoutes } from "./routes/pending";
 import { projectFileRoutes } from "./routes/project-files";
 import { projectRoutes } from "./routes/projects";
 import { pulseRoutes } from "./routes/pulses";
-import { returnRecapRoutes } from "./routes/return-recap";
 import { ruleActivityRoutes, ruleRoutes } from "./routes/rules";
 import { sessionChangesRoutes } from "./routes/session-changes";
 import { sessionIdentityRoutes } from "./routes/session-identities";
@@ -779,14 +779,12 @@ import {
   attachmentsOfPages,
 } from "./session-attachments";
 import { sessionCalls } from "./session-calls";
-import { createSessionCommits } from "./session-commits";
 import { SessionIdentities } from "./session-identity";
 import { createSessionLifecycle } from "./session-lifecycle";
 import { sessionLimitRoutes } from "./session-limits";
 import { sessionReads } from "./session-list";
 import { createSessionNotes } from "./session-notes";
 import { createSessionPulls } from "./session-pulls";
-import { createSessionReplies } from "./session-replies";
 import { SessionRuntime } from "./session-runtime";
 import { sessionWord } from "./session-word";
 import type { SettingPick } from "./setting-pick-shapes";
@@ -1827,9 +1825,7 @@ export const createServer = (
     settlePending: () => settlePending,
     touched: () => touched,
     usageCounter: () => usageCounter,
-    sessionCommits: () => sessionCommits,
-    sessionReplies: () => sessionReplies,
-    recapWroteTo: () => (instanceId) => returnRecaps().wrote(instanceId),
+    awayNotes: () => awayNotes,
     sessionPulls: () => sessionPulls,
     pullOwnersBackfill: () => pullOwnersBackfill,
     summarisers: () => summarisers,
@@ -3530,8 +3526,6 @@ export const createServer = (
   /** Counts skill, tool and MCP server uses for suggestion ranking. */
   const usageCounter = new UsageCounter(db);
   const sessionPulls = createSessionPulls({ db });
-  const sessionCommits = createSessionCommits({ db });
-  const sessionReplies = createSessionReplies({ db });
   /**
    * The fleet's real spend ({@link UsageSpend}): opencode's recorded cost
    * since local midnight, since this Monday and in all, its days reckoned in
@@ -4193,34 +4187,25 @@ export const createServer = (
     "planChanges",
     undefined
   );
-  // The person came back: each session's recap of what happened in it
-  // meanwhile is drawn in its transcript and stands over its composer, from
-  // what the hub holds, waking no one, until they put it away or write to
-  // the session (return-recap.ts). Made as the first return
-  // or press reads it: the transcripts and Needs you are up by then.
-  let returnRecap: ReturnRecaps | undefined;
-  const returnRecaps = (): ReturnRecaps => {
-    returnRecap ??= createReturnRecap({
-      db,
-      needs: () => artifactLane.now().needs,
-      line: (row, message) => transcripts.line(row.id, message, row.harness),
-      stands: (row, recap) =>
-        registry.broadcast({
-          verb: "frames",
-          machineId: row.machineId,
-          instanceId: row.id,
-          payload: {
-            kind: "return_recap",
-            instanceId: row.id,
-            recap,
-          } satisfies FramePayload,
-        }),
-    });
-    return returnRecap;
-  };
+  // The note each session that talks with the person wrote them while they
+  // were away, the card over its composer (away-notes.ts): what a stretch
+  // before kept goes as they go away again.
+  const awayNotes = createAwayNotes({
+    db,
+    stretch: () => notifications.lastStretch(),
+    tell: (instanceId, note) => {
+      const [row] = db.getInstancesByIds([instanceId]);
+      registry.broadcast({
+        verb: "frames",
+        machineId: row?.machineId ?? "",
+        instanceId,
+        payload: { kind: "away_note", instanceId, note } satisfies FramePayload,
+      });
+    },
+  });
   notifications.onPerson((now, before) => {
-    if (now.state === "here" && before.state === "away") {
-      returnRecaps().returned(notifications.lastStretch());
+    if (now.state === "away" && before.state === "here") {
+      awayNotes.wentAway();
     }
   });
   // A hub that just started has heard no machine yet: each gets the window a
@@ -10602,19 +10587,6 @@ export const createServer = (
     tell: (instanceId, words) => workItems.tellSession(instanceId, words),
   });
   tasks.listen(dispatcher.taskChanged);
-  // Each stage move as it happens: what the person's return reads of the
-  // tasks that moved while they were away (return-recap.ts).
-  tasks.listen((event) => {
-    if (event.kind === "moved") {
-      db.returnRecap.noteMove({
-        projectId: event.projectId,
-        taskId: event.id,
-        from: event.from,
-        to: event.to,
-        at: new Date(),
-      });
-    }
-  });
   tasks.listen(push.taskChanged);
   // What the person writes on a task, a trigger on it (task-input.ts,
   // triggers.ts), gathered over a quiet spell and read as one.
@@ -11711,7 +11683,7 @@ export const createServer = (
       { kind: "fleet_watch.notices", notices: db.watchNotices() },
       { kind: "offers.waiting", offers: offersWaiting.list() },
       { kind: "project_offers", offers: projectOffers.open() },
-      { kind: "return_recaps", recaps: returnRecaps().standing() },
+      { kind: "away_notes", notes: awayNotes.standing() },
       { kind: "usage", ...usageLimits(db), spend: spendNow() },
       { kind: "tailnet.https", tailnet: tailnetHttps.state() },
       {
@@ -12484,6 +12456,7 @@ export const createServer = (
       db.noteAnswered(actor.id, new Date());
       push.userMessage(actor.id, message);
     },
+    awayNote: (actor, note) => awayNotes.write(actor, note),
     shownRefusal: (actor, tool, paths) =>
       shownRefusal(shownDeps, {
         instanceId: actor.id,
@@ -14013,15 +13986,11 @@ export const createServer = (
     projectRoutes(ctx),
     projectFileRoutes(fileHistory),
   ]);
-  // A session's name and its recap's Close, a statement of their own for
-  // its depth allowance.
+  // A session's name and its away note's Close, a statement of their own
+  // for its depth allowance.
   const sessionLineRoutes = new Elysia().use([
     instanceTitleRenameRoutes(ctx),
-    returnRecapRoutes({
-      putAway: (instanceId, lineId) =>
-        returnRecaps().putAway(instanceId, lineId),
-      standingOn: (instanceId) => returnRecaps().standingOn(instanceId),
-    }),
+    awayNoteRoutes(awayNotes),
   ]);
   // A session's row and its folder's changes, a statement of their own for
   // its depth allowance.

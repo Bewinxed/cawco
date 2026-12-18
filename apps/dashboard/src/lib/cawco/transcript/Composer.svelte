@@ -292,7 +292,7 @@
      * no dock foot under it, so its host is never sized from a measure.
      */
     flush?: boolean;
-    /** The swipe between conversations, on the recaps over the composer: a group that swipes its panes hands it (gesture.svelte.ts `cards`). */
+    /** The swipe between conversations, on the away notes over the composer: a group that swipes its panes hands it (gesture.svelte.ts `cards`). */
     recapSwipe?: Attachment<HTMLElement>;
     /**
      * What it reads of the fleet, and the parts a conversation's composer
@@ -885,7 +885,7 @@
     showing: () => showing,
     trayRows: () => trayRows,
   });
-  /** The recaps of the person's return, standing over the offer or the grown ask, as the offers are kept. */
+  /** The away notes, standing over the offer or the grown ask, as the offers are kept. */
   const recapStack = new OfferStack({
     card: (row) => row.recap,
     showing: () => showing,
@@ -893,7 +893,7 @@
     trayRows: () => trayRows,
   });
 
-  /** How high conversation `id`'s recap stands over the tray row. */
+  /** How high conversation `id`'s away note stands over the tray row. */
   const recapRise = (id: string): string =>
     id === showing
       ? dockFoot.recapRiseStyle
@@ -912,7 +912,7 @@
   const foldMenu = grownMenu.fold;
 </script>
 
-<!-- Each conversation's card of one stack (its offer, its recap), built,
+<!-- Each conversation's card of one stack (its offer, its away note), built,
      standing on the stack's foot; the one written to is seen, and the stack
      is as tall as it. What the column measures into the composer's height:
      the card shown, and its step. Every card stands on its foot out of
@@ -1067,7 +1067,7 @@
     </div>
   {/if}
   {#if recapStack.offered.length > 0}
-    <!-- The recap of the person's return, over the offer where one stands.
+    <!-- The away note over the composer, over the offer where one stands.
          It does not step aside for an ask: it rides up on the grown shape,
          on its clock and curve, and back down as it folds, so the two stand
          one over the other and the ask's room is what it leaves
@@ -1075,7 +1075,7 @@
          composer (`--recap-room`, the box's own height less what it stands
          on, never under half of it, less a step under it, a step clear of
          the top, and what the transcript stands over it), and past that
-         folds under its last whole row and scrolls (recap-fold.ts). A swipe
+         scrolls. A swipe
          between conversations starts on it as on the pane under it, and
          carries each card with its own pane (`recapSwipe`). -->
     <div
@@ -1091,7 +1091,7 @@
        `--tray-row`) from the first render, whatever stands in it, so a chip
        arriving late fills room already laid out. A transcript keeps it clear
        at its foot while something stands in it (SessionPane `trayStands`),
-       an offer and the recap stand on top of it, and it is the positioned
+       an offer and the away note stand on top of it, and it is the positioned
        box the suggestion chips stand on. -->
   <div
     data-slot="lift"

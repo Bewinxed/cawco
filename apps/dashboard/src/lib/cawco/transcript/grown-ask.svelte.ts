@@ -136,7 +136,7 @@ export interface GrownAskParts {
   dock: () => HTMLElement | undefined;
   draft: () => ComposerDraft;
   field: () => HTMLDivElement | null;
-  /** The height of what stands over the ask (the recap of the person's return): room it leaves free. */
+  /** The height of what stands over the ask (the away note): room it leaves free. */
   over: () => number;
   pill: () => HTMLFormElement | undefined;
   /** What else grows out of the pill puts itself away: the ask has it. */
@@ -505,7 +505,7 @@ export class GrownAsk {
   }
 
   /**
-   * What stands over the ask left it another room (the recap put away, a
+   * What stands over the ask left it another room (the away note put away, a
    * keyboard come or gone): the card is laid out in it and the shape sets
    * out for its height before the frame is drawn, on the clock what stood
    * over it goes on. Heard from the card's own resize instead, a frame

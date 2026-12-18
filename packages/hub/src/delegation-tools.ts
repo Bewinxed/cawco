@@ -1,4 +1,5 @@
 import type { ArtifactPick } from "@cawco/core/artifact-kinds";
+import { AWAY_NOTE_TOOL } from "@cawco/core/away-note";
 import { DECIDES_RULE, type Kind } from "@cawco/core/decides";
 import {
   DEFAULT_DELEGATE_TYPE,
@@ -26,6 +27,7 @@ import { LANDS_MODES } from "@cawco/core/injected";
 import { NO_REPLY_OWED, NO_REPLY_TOOL } from "@cawco/core/no-reply";
 import { REACH_RIGHTS } from "@cawco/core/reach-rights";
 import { REFERENCE_GUIDANCE } from "@cawco/core/references";
+import { awayNoteWords } from "@cawco/core/words/away-note";
 import { kindsLine } from "@cawco/core/words/decides-lines";
 import { reachWords } from "@cawco/core/words/reach";
 import { type TypeChoice, workWords } from "@cawco/core/words/work";
@@ -1187,6 +1189,23 @@ export function handoffTools(view: ToolView) {
       ({ message, attachments }, _format, bound) =>
         bound.actions.sendToUser(message, attachments),
       sentence
+    ),
+    handoffTool(
+      AWAY_NOTE_TOOL,
+      awayNoteWords.tool.description,
+      {
+        note: z.string().describe(awayNoteWords.tool.note),
+      },
+      ({ note }, _format, bound) => bound.actions.setAwayNote(note),
+      sentence,
+      {
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      }
     ),
     handoffTool(
       "open_items",

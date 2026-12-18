@@ -39,9 +39,9 @@
  * so a restart reads the person back as they were; never a history. Each
  * change goes to every dashboard (`person`), to the push outlet (push.ts
  * holds a phone push while the person is at a desk) and to the hand of
- * each send (server.ts, the presence line), and to the recap of what moved
- * while they were away, drawn on a real return (return-recap.ts): a start
- * with an away stretch still open reads that return on its first roll.
+ * each send (server.ts, the presence line), and to the away notes, which a
+ * new away stretch lets go (away-notes.ts): a start with an away stretch
+ * still open reads the return on its first roll.
  *
  * **Clears.** A notification is over when its ask settles, its session is
  * looked at (`/api/seen` `look`), or a device acted on, opened or dismissed
@@ -831,8 +831,8 @@ export const createNotifications = ({
    * roll that would have ended the stretch). So it starts with them away
    * since the stretch opened, and the first roll after the start (a beat,
    * the sweep) reads their return through `turned` and the person's
-   * listeners: the one path every return takes (return-recap.ts), the
-   * listeners being on by then.
+   * listeners: the one path every return takes, the listeners being on by
+   * then.
    */
   const asLastTold = (person: Rolled): Rolled =>
     person.state === "here" &&

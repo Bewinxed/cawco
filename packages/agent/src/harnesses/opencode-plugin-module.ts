@@ -592,9 +592,8 @@ const cutInto = async (
 
 // Each session's CawCo identity, by OpenCode session id, as the agent records
 // it when the session opens, with its doors to the container runtimes
-// (DOCKER_HOST, CONTAINER_HOST: agent session-containers.ts), its git's
-// trace2 target (agent session-commits.ts) and a host-scope delegate's
-// scratch dir, its TMPDIR (agent host-scratch.ts).
+// (DOCKER_HOST, CONTAINER_HOST: agent session-containers.ts) and a
+// host-scope delegate's scratch dir, its TMPDIR (agent host-scratch.ts).
 const sessionHeld = (
   sessionID: string
 ): Partial<HeldCredential> | undefined => {
@@ -612,7 +611,6 @@ const sessionEnv = (sessionID: string): Record<string, string> => {
   return held
     ? {
         ...held.containerEnv,
-        ...held.gitTrace,
         ...(held.tmp ? { TMPDIR: held.tmp } : {}),
         ...(held.instanceId ? { [CAWCO_ENV.instanceId]: held.instanceId } : {}),
         ...(held.credential

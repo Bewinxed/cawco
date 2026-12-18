@@ -115,6 +115,7 @@ import type { createArtifactLane } from "./artifacts/lane";
 import type { Artifacts } from "./artifacts/service";
 import type { createAsks } from "./asks";
 import type { createAtLimit } from "./at-limit";
+import type { AwayNotes } from "./away-notes";
 import type { BlockPicks } from "./block-picks";
 import type { BlockStills } from "./block-stills";
 import type { BoardShape } from "./board-shape";
@@ -221,11 +222,9 @@ import type { createRoutines, Routines } from "./routines";
 import type { createRuleRows } from "./rule-rows";
 import type { RuleEngine } from "./rules";
 import type { SessionCallsDeps } from "./session-calls";
-import type { SessionCommits } from "./session-commits";
 import type { SessionIdentities } from "./session-identity";
 import type { createSessionLifecycle } from "./session-lifecycle";
 import type { SessionPulls } from "./session-pulls";
-import type { SessionReplies } from "./session-replies";
 import type { SettingPick } from "./setting-pick-shapes";
 import type { SshTunnels } from "./ssh-tunnels";
 import type { createStartModelMoves } from "./start-model-moves";
@@ -393,6 +392,8 @@ export interface ClosureContext {
   awaitingFirstTurn: Set<string>;
   /** Sends a hub frame to every dashboard. */
   awayError: (machineId: string) => MachineAway;
+  /** The note each session that talks with the person wrote them while they were away (away-notes.ts). */
+  awayNotes: AwayNotes;
   awayWords: (machineId: string, answer: Unanswered) => string;
   binaryUpdateStates: Map<string, BinaryUpdateState>;
   /** The Picks in a session's blocks, asked as its questions (block-picks.ts). */
@@ -1072,8 +1073,6 @@ export interface ClosureContext {
   >;
   readMarketplaceSource: (source: string) => Promise<MarketplaceRead>;
   rebalanceNotices: RebalanceNotice[];
-  /** The person wrote to the session: the recap of their return standing on it is put away (return-recap.ts `wrote`). */
-  recapWroteTo: (instanceId: string) => void;
   reconnectingFor: (machineId: string) => number;
   recordDelegateAnswer: (
     machineId: string,
@@ -1232,14 +1231,10 @@ export interface ClosureContext {
   sendToClient: SendToClient;
   sentFrame: (arg0: SendPayload) => SentMessage;
   sessionAsleep: (instanceId: string) => void;
-  /** The commits a session's shell made, recorded as its stream says them (session-commits.ts). */
-  sessionCommits: SessionCommits;
   sessionIdle: (row: { id: string; machineId: string }) => Promise<boolean>;
   sessionName: WorkItemCallsDeps["sessionName"];
   /** Who owns a pull or merge request: the session that opened it (session-pulls.ts). */
   sessionPulls: SessionPulls;
-  /** The first line of each reply a session wrote (session-replies.ts). */
-  sessionReplies: SessionReplies;
   sessionStartOf: (
     where: SessionLocation,
     signal: AbortSignal

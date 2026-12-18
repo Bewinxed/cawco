@@ -780,7 +780,7 @@ export function createSwipe(
     },
     /**
      * The box of cards standing over the panes in the composer's root, each
-     * named for its conversation (`data-card-of`): the return's recap
+     * named for its conversation (`data-card-of`): the away note
      * (Composer `recapSwipe`). A finger starts the swipe on one as it does
      * on the pane under it, and each card travels with its own pane.
      */

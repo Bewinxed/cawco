@@ -934,79 +934,6 @@ export const projectTasks = sqliteTable(
 );
 
 /**
- * Each move of a task from one stage to another (tasks.ts's `moved`
- * event), as it happened: what the person's return reads of the tasks that
- * moved while they were away (return-recap.ts). Kept {@link TASK_MOVES_KEPT_DAYS}
- * days; the files' git history keeps the rest.
- */
-export const taskMoves = sqliteTable(
-  "task_moves",
-  {
-    projectId: projectKey(),
-    /** `tsk-12`. */
-    taskId: text("task_id").notNull(),
-    from: text("from").notNull(),
-    to: text("to").notNull(),
-    at: timestamp("at").notNull(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.projectId, table.taskId, table.at] }),
-    index("task_moves_at").on(table.at),
-  ]
-);
-
-/** How long a task's move is kept ({@link taskMoves}), and a session's commit ({@link sessionCommits}). */
-export const TASK_MOVES_KEPT_DAYS = 30;
-
-/**
- * The first line of each reply a session wrote, its turn's last words, as
- * they reached the hub (session-replies.ts): what the person's return tells
- * of what the session did while they were away (return-recap.ts), with the
- * record that opens it. Kept {@link TASK_MOVES_KEPT_DAYS} days; the
- * transcript keeps the reply.
- */
-export const sessionReplies = sqliteTable(
-  "session_replies",
-  {
-    instanceId: sessionColumn("instance_id").notNull(),
-    /** The reply's record in the session's transcript (its frame's uuid), which `?at=` opens. */
-    record: text("record").notNull(),
-    /** Its first line, as core `replyHeadline` reads it. */
-    line: text("line").notNull(),
-    at: timestamp("at").notNull(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.instanceId, table.record] }),
-    index("session_replies_at").on(table.at),
-  ]
-);
-
-/**
- * Each commit a session's git made in its project's repository, as it now
- * stands, read from git by its machine (agent session-commits.ts, hub
- * session-commits.ts): what the person's return counts of what the session
- * did while they were away (return-recap.ts). Kept {@link
- * TASK_MOVES_KEPT_DAYS} days; git keeps the commits.
- */
-export const sessionCommits = sqliteTable(
-  "session_commits",
-  {
-    instanceId: sessionColumn("instance_id").notNull(),
-    /** Its full name. */
-    commit: text("commit").notNull(),
-    /** Its subject; empty for a commit made with an empty message. */
-    subject: text("subject").notNull(),
-    /** The branch a push of the session's, after it, sent it to, as git's reflog of it says; null while none has. */
-    pushedTo: text("pushed_to"),
-    at: timestamp("at").notNull(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.instanceId, table.commit] }),
-    index("session_commits_at").on(table.at),
-  ]
-);
-
-/**
  * What a task waits on (`waits_on:`), one row each, in the order its file
  * lists them (rowid): `other_id` the target as the file keeps it (a task as
  * `tsk-12`; a card, a pin, a pull request, a run or a session as
@@ -1822,11 +1749,7 @@ export const completedTurns = sqliteTable(
       mode: "boolean",
     }).notNull(),
   },
-  (table) => [
-    primaryKey({ columns: [table.instanceId, table.resultId] }),
-    // The turns that ended in a stretch of time (db/return-recap.ts).
-    index("completed_turns_completed_at").on(table.completedAt),
-  ]
+  (table) => [primaryKey({ columns: [table.instanceId, table.resultId] })]
 );
 
 /** Unfiled creates owned by the hub until filed, or acknowledged discarded by their machine. */
@@ -5053,19 +4976,27 @@ export const sessionLines = sqliteTable(
     content: text("content").notNull(),
     /** A move's: what stayed. */
     stayed: text("stayed"),
-    /**
-     * A recap's: when the person put it away, by its card's Close or by
-     * writing to the session; null while it stands over the composer
-     * (return-recap.ts). Null on every other kind.
-     */
-    seenAt: timestamp("seen_at"),
   },
-  (table) => [
-    primaryKey({ columns: [table.instanceId, table.kind, table.id] }),
-    // The recaps standing, of every session at once (the dashboard's greeting).
-    index("session_lines_kind_seen").on(table.kind, table.seenAt),
-  ]
+  (table) => [primaryKey({ columns: [table.instanceId, table.kind, table.id] })]
 );
+
+/**
+ * The note a session that talks with the person wrote them while they were
+ * away (core away-note.ts, away-notes.ts), one a session, standing over its
+ * composer until they put it away or go away again: in its own words, the
+ * card's whole content.
+ */
+export const awayNotes = sqliteTable("away_notes", {
+  instanceId: sessionColumn("instance_id")
+    .primaryKey()
+    .references(() => instances.id, { onDelete: "cascade" }),
+  /** Markdown, as the session wrote it. */
+  note: text("note").notNull(),
+  /** When the person went away: the stretch it was written in (db presence.ts `AwayStretch`). */
+  since: timestamp("since").notNull(),
+  /** When the session last wrote it. */
+  at: timestamp("at").notNull(),
+});
 
 /**
  * Where each of the hub's own lines stands in a session's transcript (an

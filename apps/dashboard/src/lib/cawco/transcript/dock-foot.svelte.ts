@@ -12,12 +12,12 @@ import { stand } from "./composer-presence.svelte";
 /**
  * What a composer stands over the transcript's foot, in px: `stack`, the
  * panel with the tray row and what stands on it, or the grown ask when it
- * reaches higher, and the recap of the person's return over either; `parked`,
+ * reaches higher, and the away note over either; `parked`,
  * what stands higher than the panel and its tray row (0 with nothing);
  * `rows`, the panel as drawn (a minimized question's bar, a longer draft,
  * its attachments) with the offers standing over the tray row, the rows a
  * transcript's last line rests above; `rises`, what reaches past those rows
- * and the tray row (the grown ask, the recap, find's places), which stands
+ * and the tray row (the grown ask, the away note, find's places), which stands
  * over the transcript's foot and moves no row. The transcript keeps the tray
  * row clear only while something stands in it (SessionPane `trayStands`), so
  * it is among those rows only then.
@@ -43,7 +43,7 @@ export interface DockFootParts {
   /** What it stands over the transcript's foot, told to the pane it is lent to. */
   onfoot: () => ((foot: ComposerFoot) => void) | undefined;
   paneVisible: () => boolean;
-  /** The recap's height, standing over the prompt stack or the grown ask; 0 with none. */
+  /** The away note's height, standing over the prompt stack or the grown ask; 0 with none. */
   recap: () => number;
   /** The prompt stack's height, standing on the tray row. */
   stack: () => number;
@@ -68,7 +68,7 @@ export class DockFoot {
   );
   readonly #parts: DockFootParts;
   /**
-   * How far over the tray row the recap stands: on the offer, clear of the
+   * How far over the tray row the away note stands: on the offer, clear of the
    * grown ask, which covers the row, or down on the panel while the row is
    * empty (less than none).
    */
@@ -93,7 +93,7 @@ export class DockFoot {
   /** {@link recapRiseStyle} for a conversation not written to now: on its own offer (`stack` tall), or down on the panel while nothing stands in its tray row. Where its card stands as a swipe brings it in. */
   readonly restRise = (stack: number, trayStands: boolean): string =>
     stack > 0 || trayStands ? `${stack}px` : `${-this.lift}px`;
-  /** How high each thing standing over the panel reaches: the offer, the grown ask, the recap; 0 with none. */
+  /** How high each thing standing over the panel reaches: the offer, the grown ask, the away note; 0 with none. */
   readonly #top = $derived.by(() => {
     const row = this.panel + this.lift;
     const stack = this.#parts.stack();

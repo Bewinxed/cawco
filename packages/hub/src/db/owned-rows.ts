@@ -20,6 +20,7 @@ import {
   agents,
   artifacts,
   asks,
+  awayNotes,
   browsers,
   capabilityCalls,
   cardSettlings,
@@ -71,12 +72,10 @@ import {
   ruleState,
   rules,
   sentMessages,
-  sessionCommits,
   sessionIdentities,
   sessionLines,
   sessionPlans,
   sessionPulls,
-  sessionReplies,
   skills,
   sshMachines,
   stagePlaces,
@@ -169,6 +168,9 @@ export const OWNED_ROWS = [
   { column: designProposals.instanceId, fold: "move", drop: "delete" },
   { column: asks.instanceId, fold: "move", drop: "delete" },
   { column: sessionLines.instanceId, fold: "move" },
+  // The note it wrote the person while they were away: the survivor's own
+  // stands, else the one a former wrote.
+  { column: awayNotes.instanceId, fold: "once" },
   { column: lineAnchors.instanceId, fold: "move" },
   { column: completedTurns.instanceId, fold: "once", drop: "delete" },
   { column: sessionPlans.instanceId, fold: "once", drop: "delete" },
@@ -178,8 +180,6 @@ export const OWNED_ROWS = [
   // The requests it opened: the session going on owns them; a session that
   // goes takes its ownership with it.
   { column: sessionPulls.instanceId, fold: "move", drop: "delete" },
-  { column: sessionCommits.instanceId, fold: "move", drop: "delete" },
-  { column: sessionReplies.instanceId, fold: "move", drop: "delete" },
   { column: projectOffers.instanceId, fold: "once", drop: "delete" },
   {
     column: fleetWatchNotices.instanceId,

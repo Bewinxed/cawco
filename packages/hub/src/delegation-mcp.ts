@@ -660,6 +660,8 @@ export function createDelegationMcp(options: {
   personOwed: (actor: InstanceRow) => boolean;
   /** `send_to_user`'s push to the person's paired devices (push.ts `userMessage`); its transcript row is the call itself. */
   sendToUser: (actor: InstanceRow, message: string) => void;
+  /** `set_away_note`: `actor`'s note to the person on their return (away-notes.ts `write`); throws while they are not away. */
+  awayNote: (actor: InstanceRow, note: string) => string;
   /**
    * Usability feedback (usability-feedback.ts): while it is on, its tool is
    * listed, every refusal of a CawCo tool ends with the line naming it and
@@ -1392,6 +1394,7 @@ export function createDelegationMcp(options: {
       delegateList: tree ? (query) => tree(actor, query) : undefined,
       personOwed: () => options.personOwed(actor),
       sendToUser: (message) => options.sendToUser(actor, message),
+      awayNote: (note) => options.awayNote(actor, note),
       shownRefusal: (tool, paths) => options.shownRefusal?.(actor, tool, paths),
       instancesByShortId: options.instancesByShortId,
       placeSession: (target) => options.placeSession(actor, target),
