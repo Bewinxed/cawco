@@ -11,21 +11,21 @@ import GlidePopoverFrame from "./glide-popover-frame.svelte";
 export default {
   title: "Spawn/Glide popover",
   component: GlidePopoverFrame,
-  args: { which: "lifetime", height: 320 },
+  args: { which: "project", height: 320 },
 };
-
-/** The session lifetime chip's popover: two rows, the first chosen. */
-export const Lifetime = { parameters: { viewport: 390 } };
 
 /** The project chip's popover: the projects, the chosen one tinted, then New project. */
-export const Project = {
-  args: { which: "project" },
-  parameters: { viewport: 390 },
-};
+export const Project = { parameters: { viewport: 390 } };
 
 /** The machines chip's popover: two chosen machines joined as one block, one more, then Connect a machine. */
 export const Machines = {
   args: { which: "machines" },
+  parameters: { viewport: 390 },
+};
+
+/** Every machine offline: the machines figure and Connect a machine. */
+export const MachinesOffline = {
+  args: { which: "offline", height: 420 },
   parameters: { viewport: 390 },
 };
 

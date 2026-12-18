@@ -54,9 +54,7 @@
   import AttachmentChips from "../transcript/AttachmentChips.svelte";
   import { keepDraft } from "../transcript/keep-draft.svelte";
   import { speakerName } from "../transcript/speaker";
-  import ContextChip from "./ContextChip.svelte";
   import ContinueSection from "./ContinueSection.svelte";
-  import LifetimeChip from "./LifetimeChip.svelte";
   import LocationChip from "./LocationChip.svelte";
   import MachinesChip from "./MachinesChip.svelte";
   import ModelSection from "./ModelSection.svelte";
@@ -75,6 +73,7 @@
     parkKey,
   } from "./parked.svelte";
   import SessionFooter from "./SessionFooter.svelte";
+  import StartSettings from "./StartSettings.svelte";
   import { startSession } from "./start-session.svelte";
 
   interface Notice {
@@ -360,6 +359,36 @@
   const head = sheetHeadVariants().head({
     class: "gap-items pb-items",
   });
+  /** The location's fields, which the location chip and the where chip's Location tab take alike. */
+  const location = $derived({
+    asked: draft.pressed && draft.refusal?.about === "where",
+    dir: move.to ? move.destination : draft.cwd,
+    informational,
+    locked: move.to ? !move.unlocked : draft.locked,
+    machineId: draft.machineIds[0] ?? "",
+    machineName: draft.machine?.hostname ?? "",
+    mode: draft.repo === undefined ? ("dir" as const) : ("repo" as const),
+    oncommit: () => {
+      promptNext = true;
+      draft.popover = null;
+    },
+    onclosefocus: () => {
+      const toPrompt = promptNext;
+      promptNext = false;
+      if (toPrompt) {
+        focusPrompt();
+      }
+      return toPrompt;
+    },
+    ondir: (value: string) => draft.setFolder(value),
+    onmode: (value: "dir" | "repo") => draft.setSource(value),
+    onoverride: () => draft.unlock(),
+    onrepo: (value: string) => {
+      draft.repo = value;
+    },
+    reading,
+    repo: draft.repo ?? "",
+  });
   const readingMorph = morph({ on: ["data-why", "data-two"] });
   const pair = $derived(draft.continuation?.carry === "summary");
 </script>
@@ -404,8 +433,11 @@
       // control's shadow falls inside its clip.
       "-mx-inset px-inset no-scrollbar kit-edge-fade-block group min-h-0 flex-initial overflow-auto",
       sheet
-        ? "touch-pan-y overscroll-contain rounded-none bg-transparent fold-room-groups"
-        : "rounded-lg pt-groups fold-room-groups",
+        ? "touch-pan-y overscroll-contain bg-transparent fold-room-groups"
+        : // On a desk the prompt stands an item's room under the head, and
+          // the stack ends an item's room over the footer, as the owner
+          // tuned it.
+          "pt-groups desk:pt-items fold-room-groups desk:fold-room-items",
       sheet && !move.step
         ? "pt-ns-body-top scroll-pt-ns-body-top head-fade-scroller"
         : sheet && "pt-items",
@@ -422,14 +454,18 @@
         data-slot="prompt-sec"
         class="relative z-1 grid grid-cols-1 gap-items motion-safe:animate-ns-sec"
       >
-        <div class="group-data-stepped:hidden">
-          <SectionHeader
-            hue="var(--color-label-cyan)"
-            label={continueFrom ? spawnWords.nextStep : spawnWords.prompt}
-          />
-        </div>
+        <!-- The prompt needs no heading of its own; a continuation's says
+             it is the next step, not a first prompt. -->
+        {#if continueFrom}
+          <div class="group-data-stepped:hidden">
+            <SectionHeader
+              hue="var(--color-label-cyan)"
+              label={spawnWords.nextStep}
+            />
+          </div>
+        {/if}
         <InputGroup.Root data-slot="composer" look="frame-lg">
-          <div class="relative grid grid-cols-1 rounded-inherit">
+          <div class="relative grid grid-cols-1">
             <div class="contents group-data-stepped:hidden">
               <PromptEditor
                 lead={continueFrom && {
@@ -482,8 +518,8 @@
                 </div>
                 {@render fixed(I.IconFire, spawnWords.lifetime.ephemeral)}
               {:else}
-                <!-- Where it runs, on a line of its own on a desk: a chip whose words
-                     change (the location's, between a folder and a repository)
+                <!-- Where it runs, beside Attach: a chip whose words change
+                     (the location's, between a folder and a repository)
                      gives way within it, cut short, and never moves another
                      chip to the next line. That chip says so itself
                      (`data-gives-way`): a rule asking for the row's last
@@ -492,7 +528,7 @@
                      restyled the whole list. -->
                 <div
                   data-slot="where"
-                  class="flex min-w-0 basis-full items-center gap-items *:shrink-0 *:data-gives-way:min-w-0 *:data-gives-way:shrink max-phone:flex-wrap"
+                  class="flex min-w-0 flex-1 items-center gap-items *:shrink-0 *:data-gives-way:min-w-0 *:data-gives-way:shrink max-phone:flex-wrap"
                 >
                   <MachinesChip
                     {...pop("machines")}
@@ -519,54 +555,8 @@
                       projects={draft.projectItems}
                     />
                   {/if}
-                  <LocationChip
-                    {...pop("location")}
-                    asked={draft.pressed && draft.refusal?.about === "where"}
-                    dir={move.to ? move.destination : draft.cwd}
-                    {informational}
-                    locked={move.to ? !move.unlocked : draft.locked}
-                    machineId={draft.machineIds[0] ?? ""}
-                    machineName={draft.machine?.hostname ?? ""}
-                    mode={draft.repo === undefined ? "dir" : "repo"}
-                    oncommit={() => {
-                      promptNext = true;
-                      draft.popover = null;
-                    }}
-                    onclosefocus={() => {
-                      const back = promptNext;
-                      promptNext = false;
-                      if (back) {
-                        focusPrompt();
-                      }
-                      return back;
-                    }}
-                    ondir={(value) => draft.setFolder(value)}
-                    onmode={(value) => draft.setSource(value)}
-                    onoverride={() => draft.unlock()}
-                    onrepo={(value) => {
-                      draft.repo = value;
-                    }}
-                    {reading}
-                    repo={draft.repo ?? ""}
-                  />
+                  <LocationChip {...pop("location")} {...location} />
                 </div>
-                <LifetimeChip
-                  {...pop("lifetime")}
-                  ephemeral={draft.spinOff}
-                  onlifetime={(value) => {
-                    draft.spinOff = value;
-                  }}
-                />
-              {/if}
-              <!-- A fork or a continuation carries its context: not offered. -->
-              {#if !(draft.fork || continueFrom)}
-                <ContextChip
-                  {...pop("context")}
-                  clean={draft.clean}
-                  onclean={(value) => {
-                    draft.clean = value;
-                  }}
-                />
               {/if}
               <span class="ms-auto inline-flex"
                 ><AttachButton draft={message} /></span
@@ -595,12 +585,11 @@
         </p>
         <MoveStep {move} />
       </section>
-      <hr
-        class="mt-groups mb-0 mx-0 h-px border-0 bg-ui group-data-stepped:hidden"
-      />
+      <!-- The rule between the prompt and the model is the stack's own top
+           edge, a token's room either side. -->
       <div
         data-slot="stack"
-        class="mt-groups grid gap-groups group-data-stepped:hidden"
+        class="mt-groups grid gap-groups border-t border-ui pt-groups group-data-stepped:hidden"
       >
         {#if move.choice.length > 0 && move.from}
           <div in:unfold|global out:unfold>
@@ -704,19 +693,34 @@
       </A.Alert>
     </div>
   {/each}
-  <div class="contents" data-own-drag>
-    <SessionFooter
-      {busy}
-      busyLabel={showing?.stage || continuationStageWords.starting}
-      cancellable={busy && Boolean(showing?.job)}
-      disabled={draft.holds.length > 0}
-      failed={failure !== ""}
-      held={busy ? "" : (holdAt("foot")?.words ?? "")}
-      oncancel={busy && showing?.job ? cancelContinue : cancel}
-      onstart={start}
-      startLabel={draft.startLabel}
-    />
-  </div>
+  <SessionFooter
+    {busy}
+    busyLabel={showing?.stage || continuationStageWords.starting}
+    cancellable={busy && Boolean(showing?.job)}
+    disabled={draft.holds.length > 0}
+    failed={failure !== ""}
+    held={busy ? "" : (holdAt("foot")?.words ?? "")}
+    oncancel={busy && showing?.job ? cancelContinue : cancel}
+    onstart={start}
+    startLabel={draft.startLabel}
+  >
+    {#snippet settings()}
+      <!-- A fork carries its lifetime, a fork or a continuation its
+           context: neither is offered there. -->
+      <StartSettings
+        clean={draft.clean}
+        context={!(draft.fork || continueFrom)}
+        ephemeral={draft.spinOff}
+        lifetime={!draft.fork}
+        onclean={(value) => {
+          draft.clean = value;
+        }}
+        onlifetime={(value) => {
+          draft.spinOff = value;
+        }}
+      />
+    {/snippet}
+  </SessionFooter>
 </div>
 
 {#snippet glass(

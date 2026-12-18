@@ -13,6 +13,7 @@
     right,
     wrap = false,
     level,
+    baseline = false,
   }: {
     /** Its glyph; none draws the label alone. */
     icon?: Component;
@@ -21,12 +22,15 @@
     right?: Snippet;
     wrap?: boolean;
     level?: 2 | 3 | 4;
+    /** `right` always holds words (a chip): the label stands on their baseline, not centred beside them. */
+    baseline?: boolean;
   } = $props();
 </script>
 
 <div
   data-slot="head"
-  class="flex items-center justify-between gap-items data-wrap:flex-wrap"
+  class="flex items-center justify-between gap-items data-baseline:items-baseline data-wrap:flex-wrap"
+  data-baseline={(baseline && right !== undefined) || undefined}
   data-wrap={wrap || undefined}
 >
   <div class="mark-line flex items-center gap-items">

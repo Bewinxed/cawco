@@ -48,12 +48,17 @@
 </script>
 
 <script lang="ts">
+  import { cn } from "#lib/utils.js";
+
   /** A harness's mark, or a catalog CLI's (Configure › Command-line tools' heads). */
   let {
     harness,
+    class: className,
     ...rest
   }: {
     harness: MarkedCli;
+    /** Its size where it stands larger than a glyph (an empty state's figure); 16px by default. */
+    class?: string;
     /** Its root's hooks: `data-box` on a mark line. */
     [attribute: `data-${string}`]: unknown;
   } = $props();
@@ -62,7 +67,10 @@
 
 <span
   data-slot="harness-logo"
-  class="inline-flex size-icon-16 flex-none text-inherit data-ink:text-tx data-ink:[&_path]:fill-current"
+  class={cn(
+    "inline-flex size-icon-16 flex-none text-inherit data-ink:text-tx data-ink:[&_path]:fill-current",
+    className
+  )}
   data-harness-logo={harness}
   data-ink={INK.has(harness) || undefined}
   {...rest}

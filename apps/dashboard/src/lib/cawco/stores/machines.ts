@@ -77,7 +77,7 @@ export async function machineFs<O extends FsOp>(
     machineId,
     requestId,
     () => send({ verb: "fs", machineId, requestId, payload }),
-    (result) => readReply(FS_REPLIES[op], `fs ${op}`, result)
+    (result) => readReply(FS_REPLIES[op], `fs ${op}`, result, machineId)
   );
 }
 

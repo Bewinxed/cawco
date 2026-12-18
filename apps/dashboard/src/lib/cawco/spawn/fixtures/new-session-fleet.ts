@@ -41,6 +41,10 @@ import {
   type Machine,
 } from "../../stores/board.svelte";
 import { projectsState } from "../../stores/projects.svelte";
+import { lookupOf, reposOf } from "./location-mock";
+
+/** How long a machine's gh takes to say what a pasted URL's repository is. */
+const LOOKUP_MS = 600;
 
 const STUDIO = "m-studio-mac";
 export const BUILD = "m-build-box";
@@ -84,13 +88,14 @@ const report = (
   harness: HarnessKind,
   modes: PermissionMode[],
   effort: boolean,
-  models?: ModelInfo[]
+  models?: ModelInfo[],
+  installed = true
 ): HarnessReport =>
   ({
     auth: "authenticated",
     capabilities: capabilities(modes, effort),
     harness,
-    installed: true,
+    installed,
     ...(models ? { models } : {}),
   }) as HarnessReport;
 
@@ -103,15 +108,27 @@ const CLAUDE_MODES: PermissionMode[] = [
   "fullSend",
 ];
 
+/**
+ * Each model's own effort scale, as its harness reports it: Opus and Fable
+ * reach Max through Extra high, Sonnet stops short of Extra high, Haiku
+ * takes none, GPT-5 on pi stops at High.
+ */
+const EVERY_LEVEL = ["low", "medium", "high", "xhigh", "max"];
+const SONNET_LEVELS = ["low", "medium", "high", "max"];
+const PI_LEVELS = ["low", "medium", "high"];
+
 const model = (
   value: string,
   displayName: string,
-  contextWindow: number
+  contextWindow: number,
+  efforts: string[]
 ): ModelInfo => ({
   value,
   displayName,
   description: "",
-  supportedEffortLevels: ["low", "medium", "high"],
+  ...(efforts.length
+    ? { supportsEffort: true, supportedEffortLevels: efforts }
+    : { supportsEffort: false }),
   contextWindow,
 });
 
@@ -120,31 +137,45 @@ const alias = (
   value: string,
   name: string,
   runs: string,
-  contextWindow: number
+  contextWindow: number,
+  efforts: string[]
 ): ModelInfo => ({
-  ...model(value, name, contextWindow),
+  ...model(value, name, contextWindow, efforts),
   resolvedModel: runs,
 });
 
 const CATALOG: ModelInfo[] = [
-  alias("default", "Default (recommended)", "claude-opus-5-5", 200_000),
-  alias("fable", "Fable 5.2", "claude-fable-5-2", 200_000),
-  alias("opus", "Opus 5.5", "claude-opus-5-5", 200_000),
-  alias("opus[1m]", "Opus 5.5", "claude-opus-5-5", 1_000_000),
-  alias("sonnet", "Sonnet 5.5", "claude-sonnet-5-5", 200_000),
-  alias("sonnet[1m]", "Sonnet 5.5", "claude-sonnet-5-5", 1_000_000),
-  alias("haiku", "Haiku 5.5", "claude-haiku-5-5", 200_000),
+  alias(
+    "default",
+    "Default (recommended)",
+    "claude-opus-5-5",
+    200_000,
+    EVERY_LEVEL
+  ),
+  alias("fable", "Fable 5.2", "claude-fable-5-2", 200_000, EVERY_LEVEL),
+  alias("opus", "Opus 5.5", "claude-opus-5-5", 200_000, EVERY_LEVEL),
+  alias("opus[1m]", "Opus 5.5", "claude-opus-5-5", 1_000_000, EVERY_LEVEL),
+  alias("sonnet", "Sonnet 5.5", "claude-sonnet-5-5", 200_000, SONNET_LEVELS),
+  alias(
+    "sonnet[1m]",
+    "Sonnet 5.5",
+    "claude-sonnet-5-5",
+    1_000_000,
+    SONNET_LEVELS
+  ),
+  alias("haiku", "Haiku 5.5", "claude-haiku-5-5", 200_000, []),
 ];
 
 const account = (
   id: string,
   label: string,
+  email: string,
   hue: Account["hue"],
   order: number
 ): Account => ({
   atPlanLimit: "move",
   createdAt: Date.now() - 40 * DAY_MS,
-  email: `${id}@example.dev`,
+  email,
   hue,
   id,
   identity: null,
@@ -206,7 +237,10 @@ export function seedNewSession(): void {
       chosenModes: { claude: "acceptEdits" },
       harnesses: [
         report("claude", CLAUDE_MODES, true),
-        report("pi", [], false, [model("gpt-5", "GPT-5", 400_000)]),
+        report("pi", [], true, [model("gpt-5", "GPT-5", 400_000, PI_LEVELS)]),
+        // Known to the daemon and not on the machine, as it reports one:
+        // the list's place offers its Install.
+        report("opencode", [], false, undefined, false),
       ],
     }),
     machine(NIMBUS, "nimbus-build-02", "offline"),
@@ -215,8 +249,14 @@ export function seedNewSession(): void {
   projectsState.projectsRead = true;
   boardState.fleetRead = true;
   const accounts = [
-    account("acct-personal", "Personal", "violet", 0),
-    account("acct-work", "Work", "cyan", 1),
+    account(
+      "acct-personal",
+      "Personal",
+      "robin.vale@fastmail.com",
+      "violet",
+      0
+    ),
+    account("acct-work", "Work", "robin@heronworks.ai", "cyan", 1),
   ];
   accountsState.accounts = {
     access: [],
@@ -227,12 +267,11 @@ export function seedNewSession(): void {
       accountId: one.id,
       models: CATALOG,
       defaultEfforts: {
-        "claude-opus-5-5": "high",
-        "claude-opus-5-5[1m]": "high",
-        "claude-fable-5-2": "high",
+        "claude-opus-5-5": "xhigh",
+        "claude-opus-5-5[1m]": "xhigh",
+        "claude-fable-5-2": "xhigh",
         "claude-sonnet-5-5": "medium",
         "claude-sonnet-5-5[1m]": "medium",
-        "claude-haiku-5-5": "low",
       },
     })),
     codexLeaving: [],
@@ -369,6 +408,19 @@ const checkOf = (ask: StartAsk): StartCheck => ({
 
 /** The hub the form stands on: every read answered, every start taken. */
 export const newSessionHub: StoryHub = {
+  // Each machine's gh, as the location popover's repository picker reads
+  // it: the scratch repositories across two owners, private and public, a
+  // long name among them (location-mock.ts).
+  control: (machineId, method, args) => {
+    switch (method) {
+      case "ghRepos":
+        return reposOf(machineId);
+      case "ghRepo":
+        return lookupOf(String(args[0]), LOOKUP_MS);
+      default:
+        return null;
+    }
+  },
   fs: (machineId, op, path) => {
     if (op === "list" && FOLDERS[machineId]?.includes(path)) {
       return [{ name: "src", kind: "dir", size: 0 }];
