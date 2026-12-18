@@ -443,26 +443,6 @@
       css: (t) => `opacity: ${t}`,
     };
   }
-  /**
-   * A minimized question's bar comes into the pill once the card's fold
-   * (--duration-slow; GrownAsk `foldLeft`) has landed, so the two never stand in one place at
-   * once: the fold speeds up as it goes and only reaches the pill in its
-   * last frames (measured at 390: 210 of its 220ms). It comes up 8px as it
-   * fades in over --duration-fast, as the card's own parts come up (Prompt
-   * `.part`). Reduced motion keeps the fade, with no wait.
-   */
-  function askedIn(_node: Element): TransitionConfig {
-    const still = !motionOk.current;
-    return {
-      delay: still ? 0 : grown.foldLeft,
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t, u) =>
-        still
-          ? `opacity: ${t}`
-          : `opacity: ${t}; translate: 0 calc(var(--spacing-rise) * ${u})`,
-    };
-  }
 
   /* ---- the `/` and `@` menu ------------------------------------------- */
 
@@ -1864,7 +1844,7 @@
             </p>
           </div>
         {/if}
-        {#if askedBar && ask && fleet}
+        {#if ask && fleet && grown.askParks}
           <!-- The minimized question, the pill's own first row over the
                field: Caw's needs-you face, what it asks, and the chevron it
                comes back up by. It is the composer's shape grown by one
@@ -1880,16 +1860,19 @@
                question, and a row that came first stood the cards over it
                up and down again. -->
           {@const summary = askSummaryOf(ask)}
+          <!-- Built with the parked question and kept, out of the pill's
+               rows while the question stands (design.css `asked-row`), so a
+               fold builds nothing: mounted at each fold, Caw's face and the
+               row were built in the press's frame and taken down at the
+               next. It rises once the card's fold is over (`--asked-wait`),
+               at once with motion reduced or a fold a hand made. -->
           <div
             data-slot="asked"
-            class={[
-              "flex min-w-0 basis-full",
-              stack.layer === "waiting"
-                ? "invisible opacity-0 transition-fade-hide"
-                : "transition-fade-show",
-              ask.arriving && "pointer-fine:hidden phone:hidden",
-            ]}
-            in:askedIn
+            data-shown={askedBar || undefined}
+            data-under={stack.layer === "waiting" || undefined}
+            data-arriving={ask.arriving || undefined}
+            class="asked-row min-w-0 basis-full"
+            style:--asked-wait="{motionOk.current ? grown.foldLeft : 0}ms"
           >
             <button
               data-slot="asked-chip"

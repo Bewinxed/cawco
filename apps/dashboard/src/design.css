@@ -1150,6 +1150,57 @@
   border-radius: var(--radius-lg);
 }
 
+/* A minimized question's row on the composer's pill (Composer's `asked`),
+   built with the parked question and kept: out of the pill's rows while the
+   question stands, so a fold builds nothing. Shown (`data-shown`) from the
+   press that folds the card, it comes in once the card's fold has landed
+   (`--asked-wait`, GrownAsk `foldLeft`: the fold speeds up as it goes and
+   reaches the pill only in its last frames, 210 of its 220ms at 390), so
+   the two never stand in one place at once, coming up 8px as it fades in
+   over --duration-fast, as the card's own parts come up (Prompt `.part`);
+   with motion reduced, the fade alone, with no wait. It leaves the pill's
+   rows at once at the press that brings the card back: fading out, it stood
+   on the field's own line. Under the list of what waits (`data-under`) it
+   fades out where it stands. While the page is arriving (`data-arriving`)
+   it stands on a phone alone. */
+@utility asked-row {
+  display: none;
+  opacity: 0;
+  &[data-shown] {
+    display: flex;
+    opacity: 1;
+    translate: 0 0;
+    transition:
+      opacity var(--duration-fast) var(--ease-out) var(--asked-wait, 0ms),
+      translate var(--duration-fast) var(--ease-out) var(--asked-wait, 0ms),
+      visibility 0s linear;
+    @starting-style {
+      opacity: 0;
+      translate: 0 var(--spacing-rise);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      @starting-style {
+        translate: 0 0;
+      }
+    }
+  }
+  &[data-shown][data-under] {
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      visibility 0s linear var(--duration-base);
+  }
+  &[data-shown][data-arriving] {
+    @variant pointer-fine {
+      display: none;
+    }
+    @variant phone {
+      display: none;
+    }
+  }
+}
+
 /* A border gone clear by `border-color` alone. The house `border-*`
    colours also set tailwind-super-corners' inherited `--sc-out-border-color`
    (read by no corner the app draws), and the composer's pill clearing its
