@@ -46,7 +46,7 @@
   data-many={charges.length >= MANY || undefined}
   data-slot="meter-bars"
 >
-  {#each charges as charge (charge.id)}
+  {#each charges as charge, i (charge.id)}
     <Tip
       disabled={quiet}
       {glide}
@@ -60,6 +60,8 @@
         <span
           {...{ ...props, tabindex: undefined }}
           class="dm-meter-cell flex h-runway-row items-center"
+          data-apart={(i > 0 && charges[i - 1]?.color !== charge.color) ||
+            undefined}
           data-meter-bar
         >
           <span
