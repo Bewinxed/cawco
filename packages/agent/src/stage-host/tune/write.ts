@@ -44,6 +44,7 @@ import {
 } from "@cawco/core/stage-tune";
 import { baseOf } from "@cawco/core/tailwind-class";
 import { tuneWords as words } from "@cawco/core/words/tune";
+import { builtOf, builtWords } from "./generated";
 import { z } from "zod";
 import { brokenBy } from "./intact";
 import {
@@ -248,8 +249,11 @@ function movesUnoffered(
     ? { code: "moves", said: words.movesBeside(made.trim(), moved) }
     : null;
 }
-/** A file of the project a plan names, absolute; null for one outside it or missing. */
-function fileIn(root: string, file: string): string | null {
+/** A file a plan names: absolute, or why it is no place to write. */
+type Place = { abs: string } | { abs?: undefined; code: string; said: string };
+
+/** A file of the project a plan names: or why it is no place to write, outside the project (or missing), or generated (generated.ts), whose next build undoes the write. */
+function fileIn(root: string, file: string): Place {
   const abs = isAbsolute(file) ? file : resolve(root, file);
   if (
     relative(root, abs).startsWith("..") ||
@@ -704,7 +708,7 @@ function undone(root: string, undo: string[]): TuneWritten["undone"] {
   // Two changes one write made (a removal's sides) carry the same write to put back: it goes back once.
   for (const text of new Set(undo)) {
     const one = undoOf(text);
-    const abs = one ? fileIn(root, one.file) : null;
+    const abs = one ? (fileIn(root, one.file).abs ?? null) : null;
     if (!(one && abs)) {
       out.push({ file: one?.file ?? "", done: false, why: words.undoUnread });
       continue;
