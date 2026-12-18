@@ -1,6 +1,6 @@
 /**
  * The kit's IconToggle (Component Story Format 3, live components): a
- * two-state ghost icon switch with a tooltip and swapping glyph.
+ * ghost icon switch with a tooltip whose glyph names its state.
  */
 import { IconSound, IconSoundOff } from "#lib/icons.js";
 import IconToggle from "./icon-toggle.svelte";
@@ -9,12 +9,11 @@ export default {
   title: "Kit/Icon toggle",
   component: IconToggle,
   args: {
-    active: false,
+    shows: "off",
     label: "Turn sound on",
     ariaLabel: "Sound",
     pressed: false,
-    on: IconSound,
-    off: IconSoundOff,
+    glyphs: { on: IconSound, off: IconSoundOff },
     onclick: () => undefined,
   },
 };
@@ -24,5 +23,5 @@ export const Off = {};
 
 /** Active state. */
 export const On = {
-  args: { active: true, pressed: true, label: "Turn sound off" },
+  args: { shows: "on", pressed: true, label: "Turn sound off" },
 };
