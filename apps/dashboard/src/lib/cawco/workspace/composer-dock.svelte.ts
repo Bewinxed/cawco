@@ -16,9 +16,12 @@ import type { ConversationFind } from "../find/conversation-find.svelte";
 import type { SendExtras } from "../send-store";
 import type { SuggestCandidate } from "../suggest.svelte";
 import type { ComposerDraft } from "../transcript/composer-draft.svelte";
+import type {
+  StackNote,
+  StackOffer,
+} from "../transcript/composer-stack.svelte";
 import type { ComposerFoot } from "../transcript/dock-foot.svelte";
 import type { ComposerAsk } from "../transcript/grown-ask.svelte";
-import type { TrayNote } from "../transcript/offer-stack.svelte";
 
 /** Everything the composer takes from the conversation it is writing to. */
 export interface ComposerBinding {
@@ -27,7 +30,7 @@ export interface ComposerBinding {
   /** The first ask parked here, which the composer grows into; null with none. */
   readonly ask: ComposerAsk | null;
   /** The note its session left the person while they were away, a card on the composer's stack until they put it away (AwayNoteCard). */
-  readonly awayNote?: TrayNote;
+  readonly awayNote?: StackNote;
   readonly busy: boolean;
   readonly commands: AvailableCommand[];
   readonly draft: ComposerDraft;
@@ -40,6 +43,8 @@ export interface ComposerBinding {
   /** The field's hint, where the agent takes no `/` or `@`. */
   /** A line over the field: what a message does here, before one is sent (Composer `note`). */
   readonly note?: string;
+  /** "Make this a project", or the project its answer joined, a card on the composer's stack (ProjectOffer). */
+  readonly offer?: StackOffer;
   /** What the composer stands over the transcript's foot (Composer `ComposerFoot`). */
   readonly onfoot?: (foot: ComposerFoot) => void;
   onmenu: () => void;
@@ -55,8 +60,6 @@ export interface ComposerBinding {
   readonly placeholder?: string;
   /** The plan's ring, which opens it over the composer's row; none without a plan. */
   readonly planRing?: Snippet;
-  /** What stands on the tray row above the composer: an offer to the reader. */
-  prompts?: Snippet;
   /** The conversation whose sent messages the composer recalls. */
   readonly recallOf: string;
   /** The failed send never reached the hub and its words are back in the field: Send again stands on its line. */

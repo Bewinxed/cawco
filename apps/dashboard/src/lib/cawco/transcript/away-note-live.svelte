@@ -12,11 +12,13 @@
 <script lang="ts">
   /**
    * A session as the person comes back to it, the note it left them
-   * standing over its composer (AwayNoteCard.stories.ts): the real pane
+   * standing over its composer, and the hub's offer to make it a project
+   * behind it (AwayNoteCard.stories.ts): the real pane
    * (its transcript, whose foot keeps the card's room) and the real
    * composer over it, as PaneLeaf docks them, under the real tab row, which
    * a phone's bar floats over. The mock stands at the client's stores and
    * the hub's routes: Close and a message put the note away as the hub
+   * does, and "Not now" and "Create project" answer the offer as the hub
    * does. With no note, no card.
    */
   import { sidebarWords } from "@cawco/core/words/sidebar";
@@ -38,6 +40,7 @@
   import SessionPane from "../SessionPane.svelte";
   import { takeAwayNote } from "../stores/away-notes.svelte";
   import { boardState } from "../stores/board.svelte";
+  import { takeProjectOffer } from "../stores/offers.svelte";
   import { blankSession, sessionsState } from "../stores/sessions.svelte";
   import {
     composerBindings,
@@ -46,13 +49,21 @@
   import DockBox from "../workspace/DockBox.svelte";
   import PaneTabs from "../workspace/PaneTabs.svelte";
   import type { LeafNode } from "../workspace/workspace.svelte";
-  import { ASKED, nightOf, noteOf, PAGES, rowsFor } from "./away-note-fixtures";
+  import {
+    ASKED,
+    nightOf,
+    noteOf,
+    offerOf,
+    PAGES,
+    rowsFor,
+  } from "./away-note-fixtures";
   import Composer from "./Composer.svelte";
   import { composerFleet } from "./composer-fleet";
 
   let {
     note,
     asked = false,
+    offered = false,
     unfolded = false,
     again = 0,
     height = 780,
@@ -61,6 +72,8 @@
     note: string | null;
     /** The agent's question is parked in the composer too. */
     asked?: boolean;
+    /** The hub offers to make the session a project. */
+    offered?: boolean;
     /** Its bar was pressed: on a phone it is folded as the session opens. */
     unfolded?: boolean;
     /** Play again's presses: the note as it was left. */
@@ -104,11 +117,21 @@
 
   const stand = (words: string | null) =>
     takeAwayNote({ instanceId: ID, note: words ? noteOf(ID, words) : null });
+  const offer = (standing: boolean) =>
+    takeProjectOffer({
+      instanceId: ID,
+      kind: "project_offer",
+      offer: standing ? offerOf(ID) : null,
+    });
 
   $effect.pre(() => {
     track(again);
     const words = note;
-    untrack(() => stand(words));
+    const standing = offered;
+    untrack(() => {
+      stand(words);
+      offer(standing);
+    });
   });
 
   $effect.pre(() => {
@@ -174,6 +197,7 @@
 
   onDestroy(() => {
     stand(null);
+    offer(false);
     delete sessionsState.sessions[ID];
   });
 
@@ -236,11 +260,11 @@
             {...composerOf(lent)}
             onsubmit={() => stand(null)}
             showing={ID}
-            trayRows={[
+            stacks={[
               {
                 id: ID,
-                prompts: lent.prompts,
                 awayNote: lent.awayNote,
+                offer: lent.offer,
                 trayStands: lent.trayStands,
               },
             ]}

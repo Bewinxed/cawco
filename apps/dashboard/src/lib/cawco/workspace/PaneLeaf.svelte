@@ -40,7 +40,7 @@
   import { page } from "$app/state";
   import RailFloat from "../RailFloat.svelte";
   import RegionBoundary from "../RegionBoundary.svelte";
-  import type { TrayRow } from "../transcript/offer-stack.svelte";
+  import type { StackRow } from "../transcript/composer-stack.svelte";
   import {
     type ComposerBinding,
     composerBindings,
@@ -144,21 +144,22 @@
     }
   });
   /**
-   * The row above the composer of every tab here that can be written to,
-   * each kept built (Composer `TrayRow`): a switch shows the next one's.
+   * What queues on every tab here that can be written to, each pile kept
+   * built on the composer's stack (Composer `StackRow`): a switch shows the
+   * next one's.
    */
-  const trayRows = $derived(
-    leaf.tabs.flatMap((id): TrayRow[] => {
+  const stacks = $derived(
+    leaf.tabs.flatMap((id): StackRow[] => {
       const binding = composerBindings.get(id);
-      return binding ? [trayRowOf(id, binding)] : [];
+      return binding ? [stackRowOf(id, binding)] : [];
     })
   );
-  function trayRowOf(id: string, binding: ComposerBinding): TrayRow {
+  function stackRowOf(id: string, binding: ComposerBinding): StackRow {
     return {
       ask: binding.ask,
       id,
-      prompts: binding.prompts,
       awayNote: binding.awayNote,
+      offer: binding.offer,
       trayStands: binding.trayStands,
     };
   }
@@ -329,8 +330,8 @@
     get landing() {
       return landing;
     },
-    get trayRows() {
-      return browser ? trayRows : [trayRowOf(viewId, binding())];
+    get stacks() {
+      return browser ? stacks : [stackRowOf(viewId, binding())];
     },
     get showing() {
       return viewId;

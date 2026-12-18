@@ -3,6 +3,7 @@
   import type { AvailableCommand } from "@cawco/core/fleet";
   import { awayNoteWords } from "@cawco/core/words/away-note";
   import { commonWords } from "@cawco/core/words/common";
+  import { offerWords } from "@cawco/core/words/offers";
   import { paneSaidWords } from "@cawco/core/words/pane-said";
   import { parkedWords } from "@cawco/core/words/parked";
   import { transcriptWords } from "@cawco/core/words/transcript";
@@ -44,6 +45,7 @@
   import { NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconChevronUp,
+    IconFolder,
     IconRefresh,
     IconSend,
     IconStop,
@@ -58,7 +60,6 @@
   } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import type { GrowTarget } from "#lib/platform/motion/grow-cut.js";
-  import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import type { ConversationFind } from "../find/conversation-find.svelte";
   import FindLayer from "../find/FindLayer.svelte";
   import FindLine from "../find/FindLine.svelte";
@@ -85,9 +86,14 @@
   import {
     type AskSurface,
     type NoteSurface,
+    type OfferSurface,
     ComposerStack as Stack,
     type StackConversation,
+    type StackNote,
+    type StackOffer,
+    type StackRow,
     type StackSurface,
+    TrayRide,
   } from "./composer-stack.svelte";
   import { type ComposerFoot, DockFoot } from "./dock-foot.svelte";
   import { FieldFlight, fieldClock } from "./field-flight.svelte";
@@ -106,11 +112,6 @@
   } from "./grown-ask.svelte";
   import { GrownMenu } from "./grown-menu.svelte";
   import { HarnessStart } from "./harness-start.svelte";
-  import {
-    OfferStack,
-    type TrayNote,
-    type TrayRow,
-  } from "./offer-stack.svelte";
   import { PressHold } from "./press-hold.svelte";
   import { QueuedEdit } from "./queued-edit.svelte";
   import { SlashMenu } from "./slash-menu.svelte";
@@ -131,7 +132,7 @@
     onsubmit,
     onmenu,
     onstop,
-    trayRows = [],
+    stacks = [],
     showing = "",
     ask = null,
     planRing,
@@ -213,11 +214,12 @@
     onmenu?: () => void;
     onstop: () => void;
     /**
-     * The row above the composer of each conversation it can be handed
-     * (`TrayRow`); none on surfaces with no session behind them.
+     * What queues on each conversation it can be handed, each built in its
+     * own pile on the composer's stack (`StackRow`); none on surfaces with
+     * no session behind them.
      */
-    trayRows?: TrayRow[];
-    /** Which of `trayRows` is drawn: the conversation being written to. */
+    stacks?: StackRow[];
+    /** Which of `stacks` is drawn: the conversation being written to. */
     showing?: string;
     /** The ask parked on the conversation written to, which grows out of the composer onto its stack; none with none. */
     ask?: ComposerAsk | null;
@@ -314,7 +316,7 @@
     /**
      * What it reads of the fleet, and the parts a conversation's composer
      * shows (composer-fleet.ts): handed in by every composer in the app,
-     * which `trayRows`, `ask`, `recallOf`, `suggest`, `commands` and
+     * which `stacks`, `ask`, `recallOf`, `suggest`, `commands` and
      * `/mcp auth` need. None on a comment's reply, which loads none of it.
      */
     fleet?: ComposerFleet;
@@ -350,10 +352,13 @@
     onfoot: () => onfoot,
     move: () => stack.move,
     paneVisible: () => paneVisible,
-    stack: () => offerStack.stack,
-    trayStands: () =>
-      trayRows.find((row) => row.id === showing)?.trayStands ?? true,
+    trayRides: () => trayRides,
+    trayStands: () => trayStands,
   });
+  /** Something stands in the tray row of the conversation written to. */
+  const trayStands = $derived(
+    stacks.find((row) => row.id === showing)?.trayStands ?? true
+  );
 
   /** The field (MentionField's editable box), and the MentionField, whose caret is in the draft's offsets. */
   let field = $state<HTMLDivElement | null>(null);
@@ -842,7 +847,7 @@
   });
 
   /** The away note as its card on the stack, behind the ask in the order: named by its title where it stands behind. */
-  function noteSurface(conversation: string, standing: TrayNote): NoteSurface {
+  function noteSurface(conversation: string, standing: StackNote): NoteSurface {
     return {
       conversation,
       goes: standing.goes,
@@ -874,21 +879,40 @@
       waits: true,
     };
   }
+  /** "Make this a project", or the project its answer joined, as its card on the stack: last in the order, named where it stands behind. */
+  function offerSurface(
+    conversation: string,
+    standing: StackOffer
+  ): OfferSurface {
+    const named = standing.offer
+      ? offerWords.offerLabel
+      : offerWords.joinedLabel;
+    return {
+      conversation,
+      id: "offer",
+      joined: standing.joined,
+      kind: "offer",
+      label: named,
+      offer: standing.offer,
+      says: named,
+    };
+  }
   /**
    * What queues on each conversation the composer can be handed, built in
    * its own pile: the one written to grows into its ask unless the reader
    * folded it to its bar, when it is kept built in the pill; each other
    * conversation's ask is built hidden, so handing the composer that
    * conversation, or bringing a question back from its bar, builds nothing.
-   * The away note stands in the same pile, behind the ask.
+   * The away note stands in the same pile, behind the ask, and the project
+   * offer behind them both.
    */
   const stackConversations = $derived.by((): StackConversation[] => {
     if (!fleet) {
       return [];
     }
-    const rows: TrayRow[] = trayRows.some((row) => row.id === showing)
-      ? trayRows
-      : [...trayRows, { id: showing }];
+    const rows: StackRow[] = stacks.some((row) => row.id === showing)
+      ? stacks
+      : [...stacks, { id: showing }];
     return rows.map((row) => {
       const drawn = row.id === showing ? ask : (row.ask ?? null);
       const surfaces: StackSurface[] = [];
@@ -897,6 +921,9 @@
       }
       if (row.awayNote) {
         surfaces.push(noteSurface(row.id, row.awayNote));
+      }
+      if (row.offer) {
+        surfaces.push(offerSurface(row.id, row.offer));
       }
       return { id: row.id, surfaces };
     });
@@ -924,6 +951,21 @@
     shell: () => shell,
     showing: () => showing,
     still: () => askSize.dragging,
+    tray: () => (trayRides ? dockFoot.lift : 0),
+  });
+  /**
+   * The tray row rides on the top of the pile shown (the Deck): where
+   * something stands in it, and a keyboard has not taken the room, which it
+   * then gives up first (the Deck's keyboard frames).
+   */
+  const trayRides = $derived(trayStands && !stack.whole);
+  /** The tray row, which rides on the pile shown (TrayRide). */
+  let lift = $state<HTMLElement>();
+  const trayRide = new TrayRide({
+    lead: () => Math.max(0, dockFoot.track - stack.base),
+    node: () => lift,
+    rides: () => trayRides,
+    stack,
   });
   /** A question the reader minimized stands as the pill's first row. */
   const askedBar = $derived(
@@ -934,7 +976,7 @@
    * and for the beat it is back. A composer with no conversation's tray row
    * (a task's, a project's) leaves it to the connection band (HubBand).
    */
-  const saidRow = $derived(fleet && trayRows.length > 0 ? said : null);
+  const saidRow = $derived(fleet && stacks.length > 0 ? said : null);
   /** The row's last state, held while it folds away. */
   let saidHeld = $state<PaneSaid | null>(null);
   $effect.pre(() => {
@@ -980,12 +1022,6 @@
    */
   const LAYER_GROUND =
     "linear-gradient(to top, var(--ground) calc(var(--dock-foot, 0px) + var(--layer-foot)), var(--ground-clear))";
-  /** The offers standing on the tray row: each conversation's, built, the one written to seen. */
-  const offerStack = new OfferStack({
-    card: (row) => row.prompts,
-    showing: () => showing,
-    trayRows: () => trayRows,
-  });
   /** The `/` and @ menus, grown out of the pill as the composer. */
   const grownMenu = new GrownMenu({
     field: () => field,
@@ -997,9 +1033,12 @@
 </script>
 
 <!-- A card's mark on its small form, where it stands behind another: the
-     agent's face, asking where the card waits on the person. -->
+     agent's face, asking where the card waits on the person; the project
+     offer's folder, the glyph its card leads with. -->
 {#snippet stackMark(surface: StackSurface)}
-  {#if fleet}
+  {#if surface.kind === "offer"}
+    <IconFolder class="size-icon-16" />
+  {:else if fleet}
     <fleet.CawFace
       size={16}
       status={surface.kind === "ask" ? "needs-you" : "ready"}
@@ -1014,7 +1053,16 @@
      the finger's pull, from the card's build, and only the ask grown into
      says its place in the run. -->
 {#snippet stackBody(surface: StackSurface, shown: boolean, room: number)}
-  {#if fleet && surface.kind === "note"}
+  {#if fleet && surface.kind === "offer"}
+    <!-- The project offer, or the project its answer joined: put away or
+         answered, it goes down into the pill whole. -->
+    <fleet.ProjectOffer
+      instanceId={surface.conversation}
+      joined={surface.joined}
+      offer={surface.offer}
+      {shown}
+    />
+  {:else if fleet && surface.kind === "note"}
     <!-- The away note: at most its share of the column, its body scrolling
          inside (theme.css `--spacing-recap-room`). Put away, it stands out
          of reach until it goes, and goes down into the pill whole, its
@@ -1070,56 +1118,12 @@
   {/if}
 {/snippet}
 
-<!-- Each conversation's offer, built, standing on the stack's foot; the one
-     written to is seen, and the stack is as tall as it. What the column
-     measures into the composer's height: the card shown, and its step.
-     Every card stands on its foot out of flow, so a switch changes which is
-     seen and the stack's height, never what is laid out. -->
-{#snippet cards(stack: OfferStack)}
-  <div
-    data-slot="stack"
-    class="relative flex-none"
-    style:block-size="{stack.stack}px"
-  >
-    {#each stack.offered as row (row.id)}
-      <!-- The step under a card parked, on the card's own row; nothing
-           under a row with no card. Asked of the row, not of the stack
-           past the away cards: a class in a `:has()` before a universal
-           makes each of its changes restyle the whole row. The card of
-           a conversation not being written to: built and laid out where
-           it would stand, unseen and out of reach (`visibility` takes it
-           out of the tab order and the accessibility tree), and
-           offscreen: measured from the next frame's delivery, never as
-           it mounts (frameSize), when a conversation built in the
-           background brings its card. -->
-      <div
-        data-card-of={row.id}
-        data-composer-away={row.id !== showing || undefined}
-        data-offscreen={row.id !== showing || undefined}
-        class="pointer-events-auto absolute inset-x-0 bottom-0 has-[>*]:pb-items data-composer-away:invisible"
-        {@attach stack.measureOffer(row.id)}
-      >
-        {@render row.card()}
-      </div>
-    {/each}
-  </div>
-{/snippet}
-
 <!-- The dock is one column from the top of the pane down to the composer's
-     resting place: what stands on the tray row (an offer) fills it and the
-     panel stands at its foot, so a card arriving or leaving never moves the
-     composer itself. The column stands its cards on its bottom edge: it
-     stays where it is while cards come and go, so the list moves the way
-     every list does (motion/rows.svelte.ts) — a card arriving is uncovered
-     as the cards above it slide up to make its room, a card leaving closes
-     as they slide back down. A parked ask is not one of them: the composer
-     grows into it, and the column and the tray row step aside meanwhile.
-     The column's foot is the panel's top by layout, not by a measured
-     height: placed from `panel`, the column resized inside the very
-     ResizeObserver pass that measured the panel, a box the pass could no
-     longer deliver ("ResizeObserver loop completed with undelivered
-     notifications", every frame the field grew), and it stood a frame
-     behind the panel. -->
+     resting place: the room over the tray row, the tray row, and the panel
+     at its foot. What waits on the conversation grows out of the pill into
+     that room on the composer's stack (ComposerStack), and the tray row
+     rides on its top, so a card arriving or leaving never moves the
+     composer itself or lays the column out again. -->
 <svelte:window onkeydown={canvas.windowKey} />
 
 <!-- What steps aside while an ask holds the composer comes back at once and
@@ -1171,8 +1175,8 @@
   bind:this={dockEl}
   style:--dock-foot={flush ? undefined : "var(--float-foot)"}
   style:--composer-w={flush ? "100%" : undefined}
-  style:--layer-foot="calc({dockFoot.panel}px + var(--tray-row) +
-  var(--spacing-items))"
+  style:--layer-foot="calc({dockFoot.panel + trayRide.rise}px + var(--tray-row)
+  + var(--spacing-items))"
 >
   <!-- The ground under an open layer (the plan, the tray's shelf, the list
        of what waits on the person). Each
@@ -1198,37 +1202,24 @@
     class="pointer-events-none absolute inset-x-0 -z-1 bottom-dock-ground-under h-dock-ground-h bg-(image:--layer-ground-image) opacity-(--layer-shown,0)"
     style:--layer-ground-image={LAYER_GROUND}
   ></div>
-  {#if offerStack.offered.length > 0}
-    <!-- The rest of the dock above the panel, cards stood on its bottom
-         edge; the gap to the panel is the stack's own bottom padding, so its
-         measured height carries it. A parked card keeps the composer's whole
-         row (Prompt: the answer row needs its width) and stands above what
-         peeks over the pill, never over it. On a narrow screen the cards keep
-         the desktop's step off the panel. -->
-    <div
-      data-slot="prompts"
-      class="col-start-1 row-start-1 not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none flex min-h-0 w-composer-w shrink grow basis-0 flex-col justify-end transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide max-desk:mb-items"
-      inert={stack.queued}
-      bind:this={offerStack.offers}
-      {@attach reflow({ on: ["data-open", "data-railed"] })}
-    >
-      {@render cards(offerStack)}
-    </div>
-  {/if}
   <!-- The row standing on a conversation's composer, outside its box, on the
        composer's width and leading edge: one fixed row (design.css
        `--tray-row`) from the first render, whatever stands in it, so a chip
        arriving late fills room already laid out. A transcript keeps it clear
        at its foot while something stands in it (SessionPane `trayStands`),
-       an offer stands on top of it, and it is the positioned
-       box the suggestion chips stand on. -->
+       and it is the positioned box the suggestion chips stand on. While a
+       card stands on the composer's stack, the row rides on the top of the
+       pile (TrayRide); where it cannot (nothing stands in it, or a keyboard
+       has taken its room) it steps aside until the last card has folded. -->
   <div
     data-slot="lift"
+    data-aside={(stack.queued && !trayRides) || undefined}
     class={[
-      "row-start-2 not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-composer-w flex-none transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide",
-      trayRows.length > 0 && "min-h-tray-row",
+      "row-start-2 not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-composer-w flex-none transition-fade-show data-aside:invisible data-aside:opacity-0 data-aside:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide",
+      stacks.length > 0 && "min-h-tray-row",
     ]}
-    inert={stack.queued}
+    inert={stack.queued && !trayRides}
+    bind:this={lift}
     {@attach dockFoot.measureLift}
   >
     {#if fleet && suggest && suggestions.enabled}

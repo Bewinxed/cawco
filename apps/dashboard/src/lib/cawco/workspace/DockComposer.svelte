@@ -21,7 +21,7 @@
   import { provideBeside } from "../tasks/beside-here";
   import Composer from "../transcript/Composer.svelte";
   import { composerFleet } from "../transcript/composer-fleet";
-  import type { TrayRow } from "../transcript/offer-stack.svelte";
+  import type { StackRow } from "../transcript/composer-stack.svelte";
   import { type ComposerBinding, composerOf } from "./composer-dock.svelte";
   import DockBox from "./DockBox.svelte";
 
@@ -29,7 +29,7 @@
     lent,
     held,
     landing,
-    trayRows,
+    stacks,
     showing,
     switchDir,
     stackSwipe,
@@ -40,7 +40,8 @@
     held: boolean;
     /** The last switch's transcript motion (PaneLeaf `landing`). */
     landing: { done: Promise<void>; ms: () => number };
-    trayRows: TrayRow[];
+    /** What queues on each tab here, a pile each on the composer's stack. */
+    stacks: StackRow[];
     /** The active tab. */
     showing: string;
     /** Which way the last switch went along the strip. */
@@ -63,7 +64,7 @@
       {stackSwipe}
       {showing}
       {switchDir}
-      {trayRows}
+      {stacks}
     />
   </RegionBoundary>
 </DockBox>

@@ -262,11 +262,11 @@
               fleet={composerFleet}
               {...composerOf(lent)}
               showing={ID}
-              trayRows={[
+              stacks={[
                 {
                   id: ID,
-                  prompts: lent.prompts,
                   awayNote: lent.awayNote,
+                  offer: lent.offer,
                   trayStands: lent.trayStands,
                 },
               ]}
