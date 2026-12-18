@@ -10,15 +10,15 @@
    * `onfoot`), so the words stepped to land above it, at the conversation's
    * end too.
    *
-   * It holds its pane's composer layer while it stands: the plan or the
-   * tray's shelf opening takes it, and it folds.
+   * One thing the person opens stands over the pill at a time: its standing
+   * puts away the plan or the list of what waits (composer-stack.svelte.ts
+   * `ducked`), and either opening folds it (Composer's `yields`).
    */
   import { findInWords } from "@cawco/core/words/find-in";
   import type { Attachment } from "svelte/attachments";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
-  import { holdComposerLayer } from "../transcript/composer-layer.svelte";
   import type { ConversationFind } from "./conversation-find.svelte";
   import FindPlaces from "./FindPlaces.svelte";
 
@@ -62,14 +62,6 @@
       onheight?.(0);
     };
   };
-
-  holdComposerLayer(
-    () => find.viewId,
-    "find",
-    () => {
-      find.listOpen = false;
-    }
-  );
 </script>
 
 <!-- It unfolds up out of the pill's top and folds back into it (`unfold`):

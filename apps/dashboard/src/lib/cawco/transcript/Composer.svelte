@@ -85,15 +85,17 @@
   import { ComposerSend } from "./composer-send.svelte";
   import {
     type AskSurface,
+    type LayerSurface,
     type NoteSurface,
     type OfferSurface,
+    rideTray,
     ComposerStack as Stack,
     type StackConversation,
+    type StackLayer,
     type StackNote,
     type StackOffer,
     type StackRow,
     type StackSurface,
-    TrayRide,
   } from "./composer-stack.svelte";
   import { type ComposerFoot, DockFoot } from "./dock-foot.svelte";
   import { FieldFlight, fieldClock } from "./field-flight.svelte";
@@ -224,8 +226,10 @@
     /** The ask parked on the conversation written to, which grows out of the composer onto its stack; none with none. */
     ask?: ComposerAsk | null;
     /**
-     * How far the conversation's plan has got, as the control that opens it
-     * (PlanRing), at the tray row's trailing end; none while it has no plan.
+     * The tray row's chips at its trailing end: how far the conversation's
+     * plan has got, as the control that opens it (PlanRing), and what waits
+     * on the person (WaitingChip); what each opens stands on the stack
+     * (`StackRow.layers`). None with neither.
      */
     planRing?: Snippet;
     /** What it stands over the transcript's foot, told to the pane it is lent to. */
@@ -347,6 +351,7 @@
   /** What the composer stands over the transcript's foot, told to the pane it is lent to. */
   const dockFoot = new DockFoot({
     askRise: () => stack.rise,
+    layerRise: () => stack.layerRise,
     finding: () => findDock.finding,
     findHeight: () => findDock.findLineH + findDock.findLayerH,
     onfoot: () => onfoot,
@@ -865,6 +870,18 @@
       waits: true,
     };
   }
+  /** The plan or the list of what waits, opened from the tray row, as its card on the stack: first in the order; shut, kept built in the pill. */
+  function layerSurface(conversation: string, layer: StackLayer): LayerSurface {
+    return {
+      conversation,
+      folded: !layer.open,
+      id: layer.kind,
+      kind: layer.kind,
+      label: layer.label,
+      layer,
+      says: layer.label,
+    };
+  }
   /** "Make this a project", or the project its answer joined, as its card on the stack: last in the order, named where it stands behind. */
   function offerSurface(
     conversation: string,
@@ -890,7 +907,9 @@
    * conversation's ask is built hidden, so handing the composer that
    * conversation, or bringing a question back from its bar, builds nothing.
    * The away note stands in the same pile, behind the ask, and the project
-   * offer behind them both.
+   * offer behind them both. The plan or the list of what waits, opened from
+   * the tray row, stands in front of them all while it is open, and is kept
+   * built in the pill while it is shut.
    */
   const stackConversations = $derived.by((): StackConversation[] => {
     if (!fleet) {
@@ -902,6 +921,9 @@
     return rows.map((row) => {
       const drawn = row.id === showing ? ask : (row.ask ?? null);
       const surfaces: StackSurface[] = [];
+      for (const layer of row.layers ?? []) {
+        surfaces.push(layerSurface(row.id, layer));
+      }
       if (drawn) {
         surfaces.push(askSurface(row.id, drawn, askFoldedOf(drawn)));
       }
@@ -918,10 +940,11 @@
    * What stands on the composer, grown out of its pill, each conversation's
    * pile built. What the person opens over the pill takes the composer
    * while it is open: the recall wheel and the queued edit stand on the
-   * stack itself, in front of every pile (`opened`); a `/` or `@` menu,
+   * stack itself, in front of every pile (`opened`); the plan and the list
+   * of what waits in front of their conversation's pile; a `/` or `@` menu,
    * find's places and the canvas in shapes of their own. The stack waits in
    * the pill and comes back as it stood, so no second shape stands over a
-   * question.
+   * question, and one thing the person opened stands at a time.
    */
   const stack = new Stack({
     canvasUp: () => canvas.up,
@@ -939,6 +962,12 @@
     showing: () => showing,
     still: () => askSize.dragging,
     tray: () => (trayRides ? dockFoot.lift : 0),
+    yields: () => {
+      if (find) {
+        find.listOpen = false;
+      }
+      menu.dismissed = true;
+    },
   });
   /**
    * The tray row rides on the top of the pile shown (the Deck): where
@@ -946,9 +975,9 @@
    * then gives up first (the Deck's keyboard frames).
    */
   const trayRides = $derived(trayStands && !stack.whole);
-  /** The tray row, which rides on the pile shown (TrayRide). */
+  /** The tray row, which rides on the pile shown (`rideTray`). */
   let lift = $state<HTMLElement>();
-  const trayRide = new TrayRide({
+  rideTray({
     lead: () => Math.max(0, dockFoot.track - stack.base),
     node: () => lift,
     rides: () => trayRides,
@@ -1002,13 +1031,6 @@
   /** The field's fold: its one-line height, the height its whole text takes, and whether it has the focus. */
   const fieldFold = new FieldFold({ field: () => field });
 
-  /**
-   * The ground under an open layer (the dock's `layer-ground`): the
-   * ground the transcript stands on (`--ground`, the pane's), solid up to the layer's foot, then dissolving over
-   * the rest of its height (`sections`) under the layer.
-   */
-  const LAYER_GROUND =
-    "linear-gradient(to top, var(--ground) calc(var(--dock-foot, 0px) + var(--layer-foot)), var(--ground-clear))";
   /** The `/` and @ menus, grown out of the pill as the composer. */
   const grownMenu = new GrownMenu({
     field: () => field,
@@ -1040,7 +1062,14 @@
      the finger's pull, from the card's build, and only the ask grown into
      says its place in the run. -->
 {#snippet stackBody(surface: StackSurface, shown: boolean, room: number)}
-  {#if fleet && surface.kind === "offer"}
+  {#if surface.kind === "plan" || surface.kind === "waiting"}
+    <!-- The plan or the list of what waits, opened from the tray row: as
+         tall as what it holds, up to all the room the stack has over the
+         pill, its body scrolling inside. -->
+    <div style:--stack-room="{room}px">
+      {@render surface.layer.body(shown)}
+    </div>
+  {:else if fleet && surface.kind === "offer"}
     <!-- The project offer, or the project its answer joined: put away or
          answered, it goes down into the pill whole. -->
     <fleet.ProjectOffer
@@ -1162,33 +1191,7 @@
   bind:this={dockEl}
   style:--dock-foot={flush ? undefined : "var(--float-foot)"}
   style:--composer-w={flush ? "100%" : undefined}
-  style:--layer-foot="calc({dockFoot.panel + trayRide.rise}px + var(--tray-row)
-  + var(--spacing-items))"
 >
-  <!-- The ground under an open layer (the plan, the tray's shelf, the list
-       of what waits on the person). Each
-       floats a `items` step over the tray row, and the row has no surface
-       of its own, so the transcript scrolling behind showed between the two
-       as a sliver of a line, cut by the layer's foot mid-glyph. While one is
-       open, the transcript's foot stands solid up to that foot across the
-       pane's width, the transcript's own recess as its foot fade (FootFade)
-       draws it, then dissolves over `sections` under the layer: rows pass
-       behind the layer and the tray row as they pass behind the pill, whole
-       or not at all. It fades with the layer and moves nothing. Under
-       everything else in the dock. Whether a layer is open the dock says
-       from its own `:has()` (`--layer-shown`, `--layer-seen`, `--layer-fade`;
-       design.css, `[data-composer-dock]`), as it says the list of what waits
-       stands open for the minimized question's bar (`--waiting-*`): asked from here past the
-       dock (`group-has-*`), the `:has()` stood outside the rule's subject,
-       where Blink's one shared invalidation set restyles a whole subtree
-       under every anchor on the page, find's places with it
-       (apps/dashboard/scripts/has-subject-check.ts). -->
-  <div
-    data-slot="layer-ground"
-    aria-hidden="true"
-    class="pointer-events-none absolute inset-x-0 -z-1 bottom-dock-ground-under h-dock-ground-h bg-(image:--layer-ground-image) opacity-(--layer-shown,0)"
-    style:--layer-ground-image={LAYER_GROUND}
-  ></div>
   <!-- The row standing on a conversation's composer, outside its box, on the
        composer's width and leading edge: one fixed row (design.css
        `--tray-row`) from the first render, whatever stands in it, so a chip
@@ -1196,7 +1199,7 @@
        at its foot while something stands in it (SessionPane `trayStands`),
        and it is the positioned box the suggestion chips stand on. While a
        card stands on the composer's stack, the row rides on the top of the
-       pile (TrayRide); where it cannot (nothing stands in it, or a keyboard
+       pile (`rideTray`); where it cannot (nothing stands in it, or a keyboard
        has taken its room) it steps aside until the last card has folded. -->
   <div
     data-slot="lift"
@@ -1225,11 +1228,10 @@
       <!-- The plan's chip (and before it, while anything waits on the
            person, the chip of what waits: waiting/WaitingChip), at the tray
            row's trailing end, standing on the tray's line: the step off the
-           panel. The slot spans the row, so the
-           plan the chip opens (PlanPane) and the list of what waits stand
-           over the row across the composer's width; only the chips take the
-           pointer. The slot is the `tray`
-           container its chips fold their words by. -->
+           panel. What they open (PlanPane, WaitingCard) grows out of the
+           pill as a card on the stack, the row riding on its top; only the
+           chips take the pointer. The slot is the `tray` container its
+           chips fold their words by. -->
       <div
         data-slot="progress-slot"
         class="@container/tray pointer-events-none absolute inset-x-0 bottom-0 z-1 flex h-tray-row items-end justify-end pb-items"
@@ -1636,10 +1638,10 @@
                row, one fill, one edge and the pill's corners, never a chip
                of its own standing on the pill (the owner's pin: a bar that
                did not merge with the composer). While the list of what
-               waits on the person stands open (`[data-slot="waiting"]`,
-               waiting/WaitingCard) it gives way under it: the list's first
-               row is this same question, one press from growing it. The
-               card grows over it as it fades. While the page is arriving
+               waits on the person stands on the stack (waiting/WaitingCard)
+               it gives way under it: the list's first row is this same
+               question, one press from growing it. The card grows over it
+               as it fades. While the page is arriving
                it stands on a phone alone, where the question folds to it;
                anywhere else the composer is about to grow into the
                question, and a row that came first stood the cards over it
@@ -1648,10 +1650,12 @@
           <div
             data-slot="asked"
             class={[
-              "flex min-w-0 basis-full opacity-(--waiting-shown,1)",
+              "flex min-w-0 basis-full",
+              stack.layer === "waiting"
+                ? "invisible opacity-0 transition-fade-hide"
+                : "transition-fade-show",
               ask.arriving && "pointer-fine:hidden phone:hidden",
             ]}
-            data-minimized-bar
             in:askedIn
             out:askedOut
           >

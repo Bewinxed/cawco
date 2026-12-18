@@ -2511,6 +2511,9 @@ public enum Words {
         /// The panel's title when it holds a task's to-dos alone, and their part's heading.
         public static let todos = "To-dos"
 
+        /// The card's top edge, which sizes it.
+        public static let resizeCard = "Resize the plan"
+
         public static let steps = "Steps"
 
         public static let openInCanvas = "Open in canvas"

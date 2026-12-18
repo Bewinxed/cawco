@@ -3,7 +3,13 @@ import type {
   ProjectOfferAccepted,
   ProjectOfferSummary,
 } from "@cawco/core/frames";
-import { flushSync, getContext, setContext, untrack } from "svelte";
+import {
+  flushSync,
+  getContext,
+  type Snippet,
+  setContext,
+  untrack,
+} from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { z } from "zod";
 import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -15,10 +21,10 @@ import { track } from "#lib/platform/track.js";
 import { GrownShape, type ShapeSize } from "./grown";
 import type { ComposerAsk } from "./grown-ask.svelte";
 
-/** A surface's place in the order, front first. */
-export type SurfaceKind = "opened" | "ask" | "note" | "offer";
-const ORDER: Record<SurfaceKind, number> = {
-  opened: 0,
+/** A surface's place in the order, front first: what the person opened from the tray row, then what waits. */
+const ORDER: Record<StackSurface["kind"], number> = {
+  plan: 0,
+  waiting: 0,
   ask: 1,
   note: 2,
   offer: 3,
@@ -71,7 +77,44 @@ export interface OfferSurface extends SurfaceCommon, StackOffer {
   kind: "offer";
 }
 
-export type StackSurface = AskSurface | NoteSurface | OfferSurface;
+/**
+ * What the person opens from the tray row over the pill, one at a time: the
+ * session's plan (PlanPane) from its ring, the list of what waits on them
+ * (WaitingCard) from its chip. It grows out of the pill in front of the
+ * conversation's pile, which waits in the pill while it stands and comes
+ * back as it stood; it stands over the transcript's foot without moving it
+ * (the Composer Layer Rule). It goes by its Close, its chip, or Esc (the
+ * stack's), and is put away by an ask arriving or anything else the person
+ * opens over the pill (`ducked`). Kept built, folded in the pill, while its
+ * chip stands and it is shut, as a minimized question is: opening it only
+ * starts its move, and builds nothing (plan 5.1, rules 4 and 6).
+ */
+export interface StackLayer {
+  /** Its whole form, told whether its parts are up. */
+  body: Snippet<[shown: boolean]>;
+  /** Its chip on the tray row (its `data-slot`): the keys go back to it as it shuts from inside. */
+  chip: string;
+  /** Shuts it. */
+  close: () => void;
+  kind: "plan" | "waiting";
+  /** Its name. */
+  label: string;
+  /** It stands open; else it waits folded in the pill. */
+  open: boolean;
+}
+
+/** The plan or the list of what waits, first in its pile's order. */
+export interface LayerSurface extends SurfaceCommon {
+  kind: StackLayer["kind"];
+  layer: StackLayer;
+}
+
+export type StackSurface =
+  AskSurface | LayerSurface | NoteSurface | OfferSurface;
+
+/** A kind the person opens from the tray row: it takes the pile's front, the rest waiting in the pill. */
+const opens = (kind: StackSurface["kind"]): kind is StackLayer["kind"] =>
+  kind === "plan" || kind === "waiting";
 
 /**
  * What the person opens over the pill that stands in front of every pile:
@@ -129,6 +172,8 @@ const KEPT_SIZES = z.object({
   ask: z.number().positive().optional(),
   note: z.number().positive().optional(),
   offer: z.number().positive().optional(),
+  plan: z.number().positive().optional(),
+  waiting: z.number().positive().optional(),
 });
 type KeptSizes = z.output<typeof KEPT_SIZES>;
 
@@ -252,6 +297,8 @@ export interface StackRow {
   awayNote?: StackNote;
   /** The conversation's id: what the composer's `showing` names. */
   id: string;
+  /** The plan and the list of what waits, each while its chip stands on the tray row, open or not. */
+  layers?: readonly StackLayer[];
   /** "Make this a project", or the project its answer joined; none with neither. */
   offer?: StackOffer;
   /** Something stands in the tray row, which the transcript then keeps clear, and which rides on the pile's top; taken so where it is not said. */
@@ -286,11 +333,14 @@ const DEPTHS = [0, 1, 2] as const;
  * it; one more an edge over that; the rest hidden at the top of the last one
  * shown, so one ahead leaving uncovers them. Where the front and the rows
  * behind it do not fit the room (a phone's keyboard up), the edge goes
- * first and the small form counts it. Ducked, every card waits in the pill.
+ * first and the small form counts it. Ducked, every card waits in the pill;
+ * with what the person opened from the tray row in front (`opened`), every
+ * card behind it does, hidden, and comes back as it stood once it goes.
  */
 function place(at: {
   ducked: boolean;
   heights: Readonly<Record<string, number>>;
+  opened: boolean;
   order: readonly string[];
   room: number;
   strip: number;
@@ -305,6 +355,9 @@ function place(at: {
     if (n === 0) {
       form = "whole";
       top += at.heights[id] ?? 0;
+    } else if (at.opened) {
+      places[id] = { depth: 0, form, top: 0, z: at.order.length - n };
+      return;
     } else if (n === 1) {
       form = "small";
       top += at.strip;
@@ -328,6 +381,22 @@ function behindRoom(behind: number, strip: number, room: number) {
     return 0;
   }
   return behind > 1 && room > strip + EDGE ? strip + EDGE : strip;
+}
+
+/**
+ * An ask arriving puts away what the person opened from the tray row (plan
+ * 4.3), once the pass that heard it is over: its owner's state is not that
+ * effect's to write.
+ */
+function putLayersAway(surfaces: readonly StackSurface[]): void {
+  for (const surface of surfaces) {
+    if (
+      (surface.kind === "plan" || surface.kind === "waiting") &&
+      !surface.folded
+    ) {
+      queueMicrotask(surface.layer.close);
+    }
+  }
 }
 
 /** A move of a pile: where its top sets out from and lands, and the clock it runs on. */
@@ -645,6 +714,8 @@ export class StackPile {
   #turn = $state(0);
   /** The turn the move now was made on. */
   #movedOn = 0;
+  /** It has taken what queues on its conversation once. */
+  #built = false;
 
   constructor(id: string, stack: ComposerStack) {
     this.id = id;
@@ -672,10 +743,25 @@ export class StackPile {
     return heights;
   });
 
+  /** The card the person opened from the tray row, from the update that opens it (built, measured or not) until it is put away. */
+  readonly opening = $derived(
+    [...this.cards.values()].find(
+      (card) => opens(card.kind) && !(card.leaving || card.surface.folded)
+    )
+  );
+
+  /** The card the person opened from the tray row, standing in front; none while none is. */
+  readonly layer = $derived.by(() => {
+    const [front] = this.order;
+    const card = front === undefined ? undefined : this.cards.get(front);
+    return card && opens(card.kind) ? card : undefined;
+  });
+
   readonly places = $derived.by(() =>
     place({
       ducked: this.#stack.ducked,
       heights: this.heights,
+      opened: this.layer !== undefined,
       order: this.order,
       room: this.#stack.room,
       strip: this.#stack.strip,
@@ -713,7 +799,13 @@ export class StackPile {
     Math.max(
       0,
       this.#stack.room -
-        behindRoom(this.order.length - 1, this.#stack.strip, this.#stack.room)
+        (this.layer
+          ? 0
+          : behindRoom(
+              this.order.length - 1,
+              this.#stack.strip,
+              this.#stack.room
+            ))
     )
   );
 
@@ -883,6 +975,11 @@ export class StackPile {
     if (this.chosen && !keys.has(this.chosen)) {
       this.chosen = null;
     }
+    // Built with the pile, an ask is no arrival: it stood there first.
+    if (arrives && this.#built) {
+      putLayersAway(surfaces);
+    }
+    this.#built = true;
     // An ask arriving takes the front, unless the person is in the one
     // brought forward: no half-typed answer is pushed away.
     if (arrives && this.chosen) {
@@ -935,8 +1032,10 @@ export interface ComposerStackParts {
   showing: () => string;
   /** A hand moves a card's column divider (AskDivider), which sets its height too: every move lands at once. */
   still: () => boolean;
-  /** The tray row's height where it rides on the pile's top (TrayRide), px: the room leaves it; 0 where it does not ride. */
+  /** The tray row's height where it rides on the pile's top (`rideTray`), px: the room leaves it; 0 where it does not ride. */
   tray: () => number;
+  /** The plan or the list of what waits opens from the tray row: what `opened` reads steps aside for it (find's places, the `/` menu). */
+  yields: () => void;
 }
 
 /**
@@ -1054,6 +1153,75 @@ export class ComposerStack {
           }
         }
       });
+    });
+
+    // One thing the person opens stands at a time (plan 4.2). Anything
+    // opened over the pill puts away the plan or the list of what waits;
+    // either opening puts away what stood open before it. Read first in the
+    // effects, once the composer that hands the parts is made.
+    let ducked = false;
+    $effect(() => {
+      const now = this.ducked;
+      const came = now && !ducked;
+      ducked = now;
+      if (came) {
+        untrack(() => this.#putLayerAway());
+      }
+    });
+    let layer: StackEntry | undefined;
+    $effect(() => {
+      const now = this.showing?.opening;
+      const came = now !== undefined && now !== layer;
+      layer = now;
+      if (!came) {
+        return;
+      }
+      untrack(() => {
+        for (const surface of this.opened) {
+          surface.putAway();
+        }
+        parts.yields();
+      });
+    });
+
+    // Esc shuts the plan or the list of what waits, one way for each: from
+    // inside it, it shuts and the keys go back to its chip; from wherever
+    // the person works under it (the tray row, the composer it rises from,
+    // the page with the focus nowhere in particular, as a pointer opened
+    // it), it shuts and the focus stays, so a draft goes on. What took Esc
+    // first (a menu, the composer's own) keeps it. Held from the
+    // composer's mount, never added as one opens.
+    $effect(() => {
+      const dock = parts.dock();
+      if (!(dock && this.#raises)) {
+        return;
+      }
+      const key = (event: KeyboardEvent) => {
+        const card = this.showing?.layer;
+        if (event.key !== "Escape" || event.defaultPrevented || !card) {
+          return;
+        }
+        const { surface } = card;
+        if (!(surface.kind === "plan" || surface.kind === "waiting")) {
+          return;
+        }
+        const at = document.activeElement;
+        const inside = !!(at && card.el?.contains(at));
+        if (!(inside || !at || at === document.body || dock.contains(at))) {
+          return;
+        }
+        event.preventDefault();
+        surface.layer.close();
+        if (inside) {
+          dock
+            .querySelector<HTMLElement>(
+              `[data-slot="${CSS.escape(surface.layer.chip)}"]`
+            )
+            ?.focus();
+        }
+      };
+      window.addEventListener("keydown", key);
+      return () => window.removeEventListener("keydown", key);
     });
 
     // What an opened surface hears of the pointer and the touch, held from
@@ -1202,6 +1370,14 @@ export class ComposerStack {
   /** Every pile waits in the pill: something the person opened has the composer. */
   get ducked(): boolean {
     return this.#parts.opened() || this.opened.length > 0;
+  }
+
+  /** The plan or the list of what waits on the pile shown is put away. */
+  #putLayerAway(): void {
+    const surface = this.showing?.opening?.surface;
+    if (surface && (surface.kind === "plan" || surface.kind === "waiting")) {
+      surface.layer.close();
+    }
   }
 
   /** The opened surface that holds the composer now: the newest whose fold has not given it up. */
@@ -1438,8 +1614,23 @@ export class ComposerStack {
   /** How high the pile shown stands over the pill's top, where its move lands, px. */
   readonly top = $derived(this.showing?.top ?? 0);
 
-  /** How high it stands over the composer's foot, where its move lands; 0 with none. */
-  readonly rise = $derived(this.top > 0 ? this.base + this.top : 0);
+  /**
+   * How high what waits stands over the composer's foot, where its move
+   * lands; 0 with none. The plan and the list of what waits count in it
+   * nothing: they stand over the transcript's foot without moving it (the
+   * Composer Layer Rule; plan 4.7).
+   */
+  readonly rise = $derived(
+    this.top > 0 && !this.showing?.layer ? this.base + this.top : 0
+  );
+
+  /** How high the plan or the list of what waits stands over the composer's foot, where its move lands; 0 with neither. */
+  readonly layerRise = $derived(
+    this.top > 0 && this.showing?.layer ? this.base + this.top : 0
+  );
+
+  /** The kind the person opened from the tray row on the pile shown; none with none standing. */
+  readonly layer = $derived(this.showing?.layer?.kind);
 
   /** How high the highest thing the composer draws stands over its dock's foot, where it lands, px. */
   get reach(): number {
@@ -1536,46 +1727,30 @@ export interface TrayRideParts {
  * `translate` alone, on the pile's own move, so its foot and the front
  * card's top go as one edge and nothing is laid out again. It stands
  * on the card from the lines over the pill up (`lead`), never under it;
- * handed another conversation, it stands on that one's pile at once.
+ * handed another conversation, it stands on that one's pile at once. Its
+ * effects run while the component that calls this stands.
  */
-export class TrayRide {
-  readonly #parts: TrayRideParts;
-  /** How high it rides over where it rests, where the pile's move lands, px. */
-  readonly rise = $derived.by(() =>
-    this.#parts.rides()
-      ? Math.max(0, this.#parts.stack.top - this.#parts.lead())
-      : 0
-  );
-  #from = 0;
-  #to = 0;
-  #run: Animation | null = null;
-
-  constructor(parts: TrayRideParts) {
-    this.#parts = parts;
-    $effect(() => {
-      const node = parts.node();
-      const { move } = parts.stack;
-      const lead = parts.rides() ? parts.lead() : null;
-      if (!node) {
-        return;
-      }
-      untrack(() => this.#go(node, move, lead));
-    });
-    $effect(() => () => this.#run?.cancel());
-  }
+export function rideTray(parts: TrayRideParts): void {
+  let from = 0;
+  let to = 0;
+  let run: Animation | null = null;
 
   /** To where the pile's move lands, on its clock while it runs, from where the row is drawn; at once with no move running. */
-  #go(node: HTMLElement, move: StackMove | null, lead: number | null): void {
-    const to = move && lead !== null ? Math.max(0, move.to - lead) : 0;
-    if (Math.abs(to - this.#to) < 0.5) {
+  const go = (
+    node: HTMLElement,
+    move: StackMove | null,
+    lead: number | null
+  ): void => {
+    const next = move && lead !== null ? Math.max(0, move.to - lead) : 0;
+    if (Math.abs(next - to) < 0.5) {
       return;
     }
-    const drawn = along(this.#from, this.#to, this.#run);
-    this.#run?.cancel();
-    this.#run = null;
-    this.#from = drawn;
-    this.#to = to;
-    node.style.translate = to > 0 ? `0 ${-to}px` : "";
+    const drawn = along(from, to, run);
+    run?.cancel();
+    run = null;
+    from = drawn;
+    to = next;
+    node.style.translate = next > 0 ? `0 ${-next}px` : "";
     const clock = move?.clock;
     const runs = !!clock && (clock.pending || clock.playState === "running");
     if (!(
@@ -1583,29 +1758,39 @@ export class TrayRide {
       clock &&
       runs &&
       move.ms > 0 &&
-      Math.abs(to - drawn) >= 0.5
+      Math.abs(next - drawn) >= 0.5
     )) {
       return;
     }
     const riding = !clock.pending;
-    const from = riding ? alongFrom(drawn, to, clock) : drawn;
-    this.#from = from;
-    const run = node.animate(
-      [{ translate: `0 ${-from}px` }, { translate: `0 ${-to}px` }],
+    from = riding ? alongFrom(drawn, next, clock) : drawn;
+    const ride = node.animate(
+      [{ translate: `0 ${-from}px` }, { translate: `0 ${-next}px` }],
       { duration: move.ms, easing: move.easing }
     );
-    this.#run = run;
+    run = ride;
     if (riding) {
-      run.startTime = clock.startTime;
+      ride.startTime = clock.startTime;
       return;
     }
     clock.ready.then(
       () => {
-        if (this.#run === run && clock.startTime !== null) {
-          run.startTime = clock.startTime;
+        if (run === ride && clock.startTime !== null) {
+          ride.startTime = clock.startTime;
         }
       },
       () => undefined
     );
-  }
+  };
+
+  $effect(() => {
+    const node = parts.node();
+    const { move } = parts.stack;
+    const lead = parts.rides() ? parts.lead() : null;
+    if (!node) {
+      return;
+    }
+    untrack(() => go(node, move, lead));
+  });
+  $effect(() => () => run?.cancel());
 }

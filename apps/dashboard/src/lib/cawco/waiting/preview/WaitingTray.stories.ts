@@ -1,7 +1,8 @@
 /**
  * What a session waits on the person for, on its tray row (Component Story
  * Format 3, live): the chip before the plan's ring says how many, and
- * pressed, its list rises over the row. The chip, the card, the list, the
+ * pressed, its list grows out of the composer's pill as a card on its
+ * stack, the row riding on its top; the ring opens the plan the same way. The chip, the card, the list, the
  * ring and the composer are the product's; the screen round them is
  * SessionWaitingFixture. Rows as the hub answers them (fixtures.ts).
  */
@@ -47,6 +48,12 @@ export const NonePhone = {
 export const OneShutDesk = {
   args: { rows: STATES.one, opened: false },
   parameters: { viewport: 1440 },
+};
+
+/** One decision page's card waiting, the list shut (phone). */
+export const OneShutPhone = {
+  args: { rows: STATES.one, opened: false, height: 780 },
+  parameters: { viewport: 390 },
 };
 
 /** One decision page's card waiting, the list open (desk). */
@@ -122,6 +129,30 @@ export const AskGrownPhone = {
     asked: ASKED,
     landed: "ask",
     opened: false,
+    height: 780,
+  },
+  parameters: { viewport: 390 },
+};
+
+/** The plan open on the composer's stack (desk): its ring and the chip ride on its top. */
+export const PlanDesk = {
+  args: { rows: STATES.one, planned: true },
+  parameters: { viewport: 1440 },
+};
+
+/** The plan open on the composer's stack (phone). */
+export const PlanPhone = {
+  args: { rows: STATES.one, planned: true, height: 780 },
+  parameters: { viewport: 390 },
+};
+
+/** The plan opened over the agent's question (phone): the question waits in the pill until the plan shuts. */
+export const PlanOverAskPhone = {
+  args: {
+    rows: STATES.several,
+    asked: ASKED,
+    landed: "ask",
+    planned: true,
     height: 780,
   },
   parameters: { viewport: 390 },

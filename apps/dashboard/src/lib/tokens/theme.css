@@ -3326,12 +3326,6 @@
   --spacing-task-pick-col: calc(
     var(--spacing-icon-16) + 2 * var(--spacing-items)
   );
-  /* cawco/transcript/Composer.svelte: the ground under an open layer reaches down to the pane's foot, under the dock's own */
-  --spacing-dock-ground-under: calc(-1 * var(--dock-foot, 0px));
-  /* cawco/transcript/Composer.svelte: as tall as the foot, the composer and the step to the layer, and its dissolve */
-  --spacing-dock-ground-h: calc(
-    var(--dock-foot, 0px) + var(--layer-foot) + var(--spacing-sections)
-  );
   /* cawco/transcript/QuestionCard.svelte, ParkedRecord.svelte: the card's content on the glyph column, inside its edge */
   --spacing-hitl-start: calc(var(--x-glyph) - var(--x-rail) - var(--border-w));
   /* cawco/transcript/Transcript.svelte: the room iOS WebKit keeps above the transcript for older turns, twenty screens of a phone held upright. One length on every screen: it stands above the rows being read, and measured off the viewport it gave up 9,440px as a phone was turned, and the reader's place with it */
@@ -3374,10 +3368,8 @@
   --spacing-find-room: var(--find-room);
   /* cawco/transcript/ComposerStack.svelte: the stack's window, the pane's column over the pill where the pill comes to rest (composer-stack.svelte.ts `column`) */
   --spacing-stack-column: var(--stack-column);
-  /* cawco/plan/PlanPane.svelte */
-  --spacing-plan-room: var(--plan-room);
-  /* cawco/waiting/WaitingCard.svelte */
-  --spacing-waiting-room: var(--waiting-room);
+  /* cawco/plan/PlanPane.svelte, cawco/waiting/WaitingCard.svelte: all the room the composer's stack gives the card in front (`--stack-room`, Composer `stackBody`) */
+  --spacing-stack-room: var(--stack-room);
   /* cawco/transcript/AwayNoteCard.svelte: at most 40% of the composer's column (`--stack-column`, ComposerStack, less the tray row, as an ask's share is taken), so the conversation stays in view over it and a longer note scrolls inside (the owner's pick, 2026-12-16: "About 40% of the pane"); and never more than the room its stack gives the card in front (`--stack-room`, Composer `stackBody`) */
   --spacing-recap-room: min(
     calc(var(--pane-share) * (var(--stack-column) - var(--tray-row))),

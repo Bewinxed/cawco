@@ -4525,56 +4525,16 @@
 }
 /* What an anchor's parts take from what happens inside it, said by the
    anchor's own `:has()` and handed down as custom properties its parts read
-   (apps/dashboard/scripts/has-subject-check.ts):
-   - a tree mark (TreeMark): its hit held down gives its tile the press
-     scale (`--mark-press`), and at rest no scale at all: a tile with any
-     scale over a running mark is a layer of its own in WebKit, one more
-     layer for each mark that runs;
-   - the composer's dock (Composer): an open layer (the plan, the tray's
-     shelf, the list of what waits on the person) shows the layer's ground
-     (`--layer-*`), and the list of what waits hides the minimized
-     question's bar (`--waiting-*`). */
+   (apps/dashboard/scripts/has-subject-check.ts): a tree mark (TreeMark): its
+   hit held down gives its tile the press scale (`--mark-press`), and at rest
+   no scale at all: a tile with any scale over a running mark is a layer of
+   its own in WebKit, one more layer for each mark that runs. */
 @layer components {
   [data-tree-mark] {
     --mark-press: none;
   }
   [data-tree-mark]:has([data-slot="hit"]:active) {
     --mark-press: var(--press-scale);
-  }
-  [data-composer-dock]:has(
-    [data-slot="plan"],
-    [data-slot="shelf"],
-    [data-slot="waiting"]
-  ) {
-    --layer-shown: 1;
-    --layer-seen: visible;
-    --layer-fade:
-      opacity var(--duration-base) var(--ease-out), visibility 0s linear;
-  }
-  [data-composer-dock]:has([data-slot="waiting"]) {
-    --waiting-shown: 0;
-    --waiting-seen: hidden;
-    --waiting-fade:
-      opacity var(--duration-base) var(--ease-out),
-      visibility 0s linear var(--duration-base);
-  }
-  /* The parts that read them, where a utility cannot take a property's
-     value from a variable. Unsaid, the bar's visibility is its parent's. */
-  [data-composer-dock] [data-slot="layer-ground"] {
-    visibility: var(--layer-seen, hidden);
-    transition: var(
-      --layer-fade,
-      opacity var(--duration-base) var(--ease-out),
-      visibility 0s linear var(--duration-base)
-    );
-  }
-  [data-composer-dock] [data-minimized-bar] {
-    visibility: var(--waiting-seen);
-    transition: var(
-      --waiting-fade,
-      opacity var(--duration-base) var(--ease-out),
-      visibility 0s linear
-    );
   }
 }
 

@@ -17,6 +17,7 @@ import type { SendExtras } from "../send-store";
 import type { SuggestCandidate } from "../suggest.svelte";
 import type { ComposerDraft } from "../transcript/composer-draft.svelte";
 import type {
+  StackLayer,
   StackNote,
   StackOffer,
 } from "../transcript/composer-stack.svelte";
@@ -38,6 +39,8 @@ export interface ComposerBinding {
   readonly faultAgain?: () => unknown;
   /** The conversation's find: its field grows on the composer while it is open (Composer `find`). */
   readonly find?: ConversationFind;
+  /** The plan and the list of what waits, each a card on the composer's stack while its chip stands on the tray row, open or not. */
+  readonly layers?: readonly StackLayer[];
   /** The conversation `@` names others from (Composer `mentionsFrom`); null names nothing. */
   readonly mentionsFrom: string | null;
   /** The field's hint, where the agent takes no `/` or `@`. */
@@ -58,7 +61,7 @@ export interface ComposerBinding {
   readonly pageHold: number;
   readonly paneVisible: boolean;
   readonly placeholder?: string;
-  /** The plan's ring, which opens it over the composer's row; none without a plan. */
+  /** The tray row's chips: the plan's ring and the chip of what waits, which open their cards on the composer's stack; none with neither. */
   readonly planRing?: Snippet;
   /** The conversation whose sent messages the composer recalls. */
   readonly recallOf: string;

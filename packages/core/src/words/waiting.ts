@@ -27,6 +27,8 @@ export const waitingWords = {
   },
   /** Where a delegate's question comes from. */
   fromSession: (title: string) => `From ${title}`,
+  /** The card's top edge, which sizes it. */
+  resizeCard: "Resize the list",
   /** The list could not be read. */
   readFailed: (why: string) => `The list couldn't be read: ${why}.`,
 };

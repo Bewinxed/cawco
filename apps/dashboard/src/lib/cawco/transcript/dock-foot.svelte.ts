@@ -24,10 +24,10 @@ import type { StackMove } from "./composer-stack.svelte";
  * (SendSlides `slideFoot`). The transcript keeps the tray
  * row clear only while something stands in it (SessionPane `trayStands`), so
  * it is among those rows only then.
- * What floats out of the composer (the tray's shelf and panel, the `/`
- * and `@` menu, the recall wheel, the suggestion chips while a word is
- * typed) is in none of them: a layer over the transcript's foot, never a
- * size the transcript is told.
+ * What the person opens over the composer (the plan, the list of what
+ * waits, the `/` and `@` menu, the recall wheel, the suggestion chips while
+ * a word is typed) is in none of them: it stands over the transcript's
+ * foot, never a size the transcript is told.
  */
 export interface ComposerFoot {
   move: () => StackMove | null;
@@ -44,12 +44,14 @@ export interface DockFootParts {
   findHeight: () => number;
   /** Find stands open on the pill. */
   finding: () => boolean;
+  /** How high the plan or the list of what waits stands over the composer's foot, where it lands; 0 with neither. It stands over the transcript's foot without moving it, so only what stands on the composer reads it. */
+  layerRise: () => number;
   /** The composer's stack's move now (ComposerStack `move`). */
   move: () => StackMove | null;
   /** What it stands over the transcript's foot, told to the pane it is lent to. */
   onfoot: () => ((foot: ComposerFoot) => void) | undefined;
   paneVisible: () => boolean;
-  /** The tray row rides on the composer's stack's top while a card stands (TrayRide). */
+  /** The tray row rides on the composer's stack's top while a card stands (`rideTray`). */
   trayRides: () => boolean;
   /** Something stands in the tray row, so the transcript keeps it clear. */
   trayStands: () => boolean;
@@ -96,12 +98,18 @@ export class DockFoot {
   /**
    * How high the highest thing the composer draws stands over its foot,
    * where it lands: the panel, the tray row while something stands in it,
-   * and the stack with the tray row riding on it. What a preview sheet
+   * and the stack with the tray row riding on it, the plan or the list of
+   * what waits counted. What a preview sheet
    * stands on (ComposerStack `reach`).
    */
-  readonly drawn = $derived.by(() =>
-    Math.max(this.track + (this.#parts.trayStands() ? this.lift : 0), this.#top)
-  );
+  readonly drawn = $derived.by(() => {
+    const layer = this.#parts.layerRise();
+    return Math.max(
+      this.track + (this.#parts.trayStands() ? this.lift : 0),
+      this.#top,
+      layer > 0 && this.#parts.trayRides() ? layer + this.lift : layer
+    );
+  });
   /** What the composer stands over the transcript's foot, all told. */
   readonly standing = $derived.by(() =>
     Math.max(this.panel + this.lift, this.#top)

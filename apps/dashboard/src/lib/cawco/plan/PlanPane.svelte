@@ -26,45 +26,46 @@
    * way to the project's canvas. Live: the client's copy follows the hub's
    * snapshots and deltas (plan.ts).
    *
-   * It comes out of the composer, so it is a layer of the composer: the
-   * kit's floating surface (`floatingSurface`, the `/` menu's and the
-   * delegate tray's shelf's family) rising out of the tray row its ring
-   * stands on, across the composer's width, over the transcript's foot, at
-   * every width. Nothing it does moves the transcript, the composer or the
-   * row (owner: "WHY WOULD ANYTHING THAT COMES OUT OF THE COMPOSER EVEN
-   * MOVE THE TRANSCRIPT"). It stands in the ring's slot (Composer
-   * `progress-slot`), whose box spans the tray row, so `start-0 end-0` is
-   * the composer's width. It holds nothing (DESIGN.md, The Open Page Rule):
-   * the conversation under it stays live, and it goes by its Close, Esc or
-   * its ring.
+   * It grows out of the composer's pill as a card on its stack
+   * (composer-stack.svelte.ts `StackLayer`), in front of what waits on the
+   * conversation, which waits in the pill meanwhile; the tray row with its
+   * ring rides on its top. The stack's card is its ground; it draws none of
+   * its own. Nothing it does moves the transcript (owner: "WHY WOULD
+   * ANYTHING THAT COMES OUT OF THE COMPOSER EVEN MOVE THE TRANSCRIPT"). It
+   * holds nothing (DESIGN.md, The Open Page Rule): the conversation under it
+   * stays live, and it goes by its Close, Esc (the stack's) or its ring.
+   * Shut, it is kept built in the pill, so opening it builds nothing.
    *
    * One column under its title that scrolls, as tall as what it holds up
-   * to the room over the row (to the top of the composer's dock).
+   * to all the room the stack has over the pill, or as tall as the person
+   * sized it by its top edge (StackCard), never under its title and three
+   * rows.
    */
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { floatingSurface } from "#lib/components/ui/popover/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import { IconClose } from "#lib/icons.js";
+  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
-  import { popOut } from "#lib/platform/motion/pop.svelte.js";
   import { planAsked, takePlan } from "../reference-things.svelte";
   import { plansStore } from "../stores/plans.svelte";
   import {
-    holdComposerLayer,
-    roomOver,
-    shutOnEscape,
-  } from "../transcript/composer-layer.svelte";
+    scrollerFloor,
+    stackHold,
+  } from "../transcript/composer-stack.svelte";
   import PlanTree from "./PlanTree.svelte";
 
   let {
     instanceId,
     onclose,
+    shown = true,
   }: {
     /** The session whose plan this is. */
     instanceId: string;
     onclose: () => void;
+    /** Its parts are up: the card stands whole in front. */
+    shown?: boolean;
   } = $props();
 
   const plan = $derived(plansStore.planOf(instanceId));
@@ -80,36 +81,55 @@
   const stepsHeaded = $derived(showsTodos);
   const titleId = $props.id();
 
-  /** The room it may rise into: from the ring's row up to the top of the composer's dock. */
-  const room = roomOver("--plan-room");
-
-  /** Shuts it, and the focus goes back to its ring. */
+  /** Shuts it, and the focus goes back to its ring on the tray row. */
   function shut(): void {
-    const ring = section?.parentElement?.querySelector<HTMLElement>(
-      '[data-slot="plan-ring"]'
-    );
+    const ring = section
+      ?.closest('[data-slot="dock"]')
+      ?.querySelector<HTMLElement>('[data-slot="plan-ring"]');
     onclose();
     ring?.focus();
   }
 
-  // It holds the composer's layer while it is open: the tray's shelf opening over the same row takes it, and the plan shuts.
-  holdComposerLayer(
-    () => instanceId,
-    "plan",
-    () => onclose()
-  );
-
   let section = $state<HTMLElement>();
   let body = $state<HTMLElement>();
+
+  /** The rows of the plan that always show. */
+  const ROWS = 3;
+  /** Its card on the composer's stack: the height the person gave it, and its least, told back. */
+  const hold = stackHold();
+  // Its least: its title and its first rows, measured as it or the plan changes.
+  $effect(() => {
+    const [held, node, parts] = [hold, section, body];
+    if (!(held && node && parts)) {
+      return;
+    }
+    const measure = () => {
+      const rows = [...parts.querySelectorAll<HTMLElement>("[data-plan-row]")];
+      const last = rows[Math.min(ROWS, rows.length) - 1];
+      const keep = last
+        ? last.getBoundingClientRect().bottom -
+          parts.getBoundingClientRect().top +
+          parts.scrollTop
+        : parts.scrollHeight;
+      held.floor = scrollerFloor(node, parts, keep);
+    };
+    measure();
+    const sizes = frameObserver(measure);
+    sizes.observe(node);
+    sizes.observe(parts);
+    return () => sizes.disconnect();
+  });
   /*
    * A plan's or a step's chip asked for this plan (reference-things.svelte.ts
-   * `askPlan`; the pane opened it): the step is brought into view in its
-   * column and marked for a moment, once it is drawn; then the ask is taken.
+   * `askPlan`; the pane opened it): once it stands open with its parts up,
+   * the step is brought into view in its column and marked for a moment;
+   * then the ask is taken. Kept built while shut, it leaves the ask to the
+   * pane until then, which opens it on that ask.
    */
   $effect(() => {
     const asked = planAsked(instanceId);
     const drawn = steps.length;
-    if (!(asked && body)) {
+    if (!(asked && body && shown)) {
       return;
     }
     const { step } = asked;
@@ -133,27 +153,19 @@
       dur("--duration-base") * 4
     );
   });
-  // Esc shuts it: from inside, the focus back on its ring; from the tray row or the composer under it, the focus staying where it was.
-  shutOnEscape(() => section, { inside: shut, under: () => onclose() });
 </script>
 
-<!-- It comes in by the kit's `@starting-style` (opacity, rise and scale on
-     one transition, --duration-slow on the drawer curve, from the ring's corner)
-     and leaves by `popOut` back down into the row (--duration-base), global: the
-     pane's `{#if}` that shuts it is outside this component, a snippet
-     render between. -->
+<!-- Its parts come up as the stack's card rises (`shown`) and fade as it
+     folds, as every card's on the stack do. -->
 <section
   data-slot="plan"
   aria-labelledby={titleId}
-  class={floatingSurface({
-    class:
-      "absolute start-0 end-0 bottom-full mb-items z-1 flex flex-col max-h-plan-room p-0 overflow-clip fold-flat origin-bottom-right rtl:origin-bottom-left pointer-events-auto head-fade-scope",
-  })}
-  data-side="top"
-  data-state="open"
+  class={[
+    "relative flex stack-held-stack-room flex-col overflow-clip fold-flat head-fade-scope transition-fade-slide",
+    !shown && "opacity-0 motion-safe:translate-y-2",
+  ]}
+  style:--stack-h={hold?.height}
   bind:this={section}
-  {@attach room}
-  out:popOut|global={{ side: "top" }}
 >
   <!-- One row with no ground (DESIGN.md, The Title Bars Follow Liquid Glass
        Rule): the card's name, then Close, a bare symbol in its glass group.
