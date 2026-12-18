@@ -112,7 +112,7 @@
     /**
      * While it slides, the width the page's content keeps, in px: the one the
      * slide lands it at, or the one it had where it lands at nothing
-     * (`holdPage`). It is laid out there once, as the slide starts, and only
+     * (`holdPanes`). It is laid out there once, as the slide starts, and only
      * the panes' boxes move under it (app.css `[data-page-held]`). Laid out at
      * the page pane's width on every frame instead, a long conversation's
      * lines rewrapped through the whole slide (SplitSlide.stories.ts at 4x: a
@@ -375,14 +375,33 @@
   const drawnShare = (box: HTMLElement): number =>
     Number(getComputedStyle(box).flexGrow);
   /**
-   * The page's words keep one width while its box moves over them, on every
-   * slide and glide: the one they land at, or, landing at nothing, the one
-   * they are drawn at now. `landing` is the page's share there, in percent.
+   * The width the surface keeps while its pane moves over it, px; 0 at
+   * rest (`holdPanes`).
    */
-  function holdPage(landing: number): void {
+  let surfaceHold = $state(0);
+  /**
+   * The page's words and the surface each keep one width while their boxes
+   * move over them, on every slide and glide: the one they land at, or,
+   * landing at nothing, the one they are drawn at now. `landing` is the
+   * page's share there, in percent. The surface stands on its pane's far
+   * end (design.css `w-surface-held`), so the pane's edge moves over it.
+   * Laid out at the pane's width as it moved, every frame of a tab's slide
+   * laid out the whole surface: Library's cards changed columns, and its
+   * "N more" counted again, at each of them.
+   */
+  function holdPanes(landing: number): void {
+    const room = laidWidth - DIVIDER;
     pageHold =
-      ((laidWidth - DIVIDER) * landing) / 100 ||
+      (room * landing) / 100 ||
       (mainBox?.firstElementChild?.getBoundingClientRect().width ?? 0);
+    surfaceHold =
+      (room * (100 - landing)) / 100 ||
+      (sideBox?.firstElementChild?.getBoundingClientRect().width ?? 0);
+  }
+  /** Both panes take their boxes' widths again. */
+  function letPanesGo(): void {
+    pageHold = 0;
+    surfaceHold = 0;
   }
   function endGlide(): void {
     if (!gliding) {
@@ -394,7 +413,7 @@
       run.cancel();
     }
     gliding = false;
-    pageHold = 0;
+    letPanesGo();
   }
   /**
    * The panes go from where they are drawn to where they are laid out, on the
@@ -412,7 +431,7 @@
       drawn: drawnShare(box),
     }));
     const [pageShare, surfaceShare] = laid;
-    holdPage(pageShare);
+    holdPanes(pageShare);
     for (const run of glides) {
       run.cancel();
     }
@@ -450,6 +469,9 @@
       glide();
     } else if (gliding && sizes[0] > 0) {
       pageHold = ((laidWidth - DIVIDER) * sizes[0]) / 100;
+      if (sizes[1] > 0) {
+        surfaceHold = ((laidWidth - DIVIDER) * sizes[1]) / 100;
+      }
     }
   }
   /**
@@ -589,9 +611,9 @@
     sliding = seen;
     if (seen) {
       // `sideSize` is the surface's share it slides to: 0 shut, 100 expanded.
-      untrack(() => holdPage(100 - sideSize));
+      untrack(() => holdPanes(100 - sideSize));
     } else {
-      pageHold = 0;
+      letPanesGo();
     }
     let settle = 0;
     let gone = false;
@@ -638,7 +660,7 @@
           Promise.allSettled(runs.map((run) => run.finished)).then(() => {
             if (!(gone || gliding)) {
               sliding = false;
-              pageHold = 0;
+              letPanesGo();
               shutting = null;
             }
           });
@@ -659,7 +681,7 @@
       // glide under way holds it for itself. Read off its runs: a teardown
       // reads a state as it was before the change it runs for.
       if (glides.length === 0) {
-        pageHold = 0;
+        letPanesGo();
       }
       cancelAnimationFrame(frame);
       cancelAnimationFrame(settle);
@@ -836,7 +858,11 @@
           data-split-shown={open || undefined}
           hidden={squeezed}
           data-split-flush={flush || undefined}
-          class="h-full w-full min-w-xs contain-strict p-inset data-split-flush:p-0 opacity-0 transform-(--surface-off) transition-[opacity] duration-(--duration-slow) ease-out group-data-split-expanded/split:p-0 motion-safe:transition-[opacity,transform] motion-safe:duration-(--duration-slow) data-split-shown:opacity-100 data-split-shown:transform-(--surface-on) data-split-shown:ease-out motion-safe:in-data-split-sliding:data-split-shown:transition-split-surface"
+          data-held={surfaceHold > 0 || undefined}
+          style:--surface-hold={surfaceHold > 0
+            ? `${surfaceHold}px`
+            : undefined}
+          class="h-full w-full min-w-xs contain-strict data-held:w-surface-held p-inset data-split-flush:p-0 opacity-0 transform-(--surface-off) transition-[opacity] duration-(--duration-slow) ease-out group-data-split-expanded/split:p-0 motion-safe:transition-[opacity,transform] motion-safe:duration-(--duration-slow) data-split-shown:opacity-100 data-split-shown:transform-(--surface-on) data-split-shown:ease-out motion-safe:in-data-split-sliding:data-split-shown:transition-split-surface"
           style:--surface-off="translateX(calc(var(--spacing) * 6))"
           style:--surface-on="translateX(0)"
           in:surfaceIn
