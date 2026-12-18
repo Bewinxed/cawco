@@ -1255,6 +1255,12 @@ public enum Words {
 
         public static let closeOthers = "Close others"
 
+        /// The phone's switcher over every open conversation: the tab menu's item that opens it with a tap, and its list's name.
+        public static let openConversations = "All open"
+
+        /// The switcher's group of conversations in no project.
+        public static let noProject = "No project"
+
         /// The transcript's landmark, as a screen reader names it.
         public static let transcript = "Session transcript"
 

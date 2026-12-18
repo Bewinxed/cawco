@@ -71,6 +71,7 @@
     IconCloseTab,
     IconFolder,
     IconInfo,
+    IconListRows,
     IconMoveTab,
     IconSplitDown,
     IconSplitRight,
@@ -107,12 +108,21 @@
   import SessionStatus from "./SessionStatus.svelte";
   import { rebuildScheduler } from "./scheduler.svelte";
   import { RIM_INK, type StatusTone, sessionStatusOf } from "./session-status";
+  import TabSwitcher from "./TabSwitcher.svelte";
   import {
     inHand,
     noNativeDrag,
     pressTab,
     swallowClick,
   } from "./tab-drag.svelte";
+  import {
+    hold,
+    holdTab,
+    keepTouch,
+    openSwitcher,
+    switcher,
+    switcherTune,
+  } from "./tab-switcher.svelte";
   import { projectHref, projectOfTab } from "./tabs";
   import { warm } from "./warm.svelte";
   import { contextOf, type LeafNode, workspace } from "./workspace.svelte";
@@ -1049,6 +1059,11 @@
     const move = (e: PointerEvent) => {
       const dy = e.clientY - y0;
       hand.push(e.clientY, e.timeStamp);
+      // A hold that armed is the switcher's or the menu's, never a pull.
+      if (!pulling && hold.phase !== "idle" && hold.phase !== "pressing") {
+        stop();
+        return;
+      }
       if (!pulling) {
         const verdict = pullVerdict(e.clientX - x0, dy);
         if (verdict === "wait") {
@@ -1143,8 +1158,9 @@
         data-drop-after={(dropHint.tabIndexIn(leaf.id) === i + 1 &&
           i === tabs.length - 1) ||
           undefined}
-        class="group/tab pane-tab-pads pane-tab-needs relative flex max-w-60 max-desk:max-w-1/2 min-w-0 flex-none touch-pan-x data-drop-after:z-5 data-drop-before:z-5 motion-safe:reordering:not-data-following:transition-[translate] motion-safe:reordering:not-data-following:duration-(--duration-slow) motion-safe:reordering:not-data-following:ease-drawer data-drop-before:before:absolute data-drop-before:before:inset-y-1 data-drop-before:before:-start-1 data-drop-before:before:z-4 data-drop-before:before:w-1 data-drop-before:before:rounded-pill data-drop-before:before:bg-tx data-drop-after:after:absolute data-drop-after:after:inset-y-1 data-drop-after:after:-end-1 data-drop-after:after:z-4 data-drop-after:after:w-1 data-drop-after:after:rounded-pill data-drop-after:after:bg-tx"
+        class="group/tab pane-tab-pads pane-tab-needs relative flex max-w-60 max-desk:max-w-1/2 min-w-0 flex-none touch-pan-x select-none touch-callout-none data-drop-after:z-5 data-drop-before:z-5 motion-safe:reordering:not-data-following:transition-[translate] motion-safe:reordering:not-data-following:duration-(--duration-slow) motion-safe:reordering:not-data-following:ease-drawer data-drop-before:before:absolute data-drop-before:before:inset-y-1 data-drop-before:before:-start-1 data-drop-before:before:z-4 data-drop-before:before:w-1 data-drop-before:before:rounded-pill data-drop-before:before:bg-tx data-drop-after:after:absolute data-drop-after:after:inset-y-1 data-drop-after:after:-end-1 data-drop-after:after:z-4 data-drop-after:after:w-1 data-drop-after:after:rounded-pill data-drop-after:after:bg-tx"
         data-chosen={chosen ? "" : undefined}
+        data-holding={hold.tab === tab.id ? hold.phase : undefined}
         data-tone={tab.tone}
         onpointerdown={(event) => {
           pressedTab(chosen);
@@ -1152,6 +1168,15 @@
             warm.reach(leaf.id, tab.id);
           }
           pullMenu(event);
+          if (touch.current) {
+            holdTab(event, {
+              frontId: leaf.active,
+              leafId: leaf.id,
+              openMenu,
+              sessionId: tab.id,
+            });
+            return;
+          }
           pressTab(event, {
             leafId: leaf.id,
             sessionId: tab.id,
@@ -1181,12 +1206,17 @@
           leaveDetails();
         }}
         style:--tone={RIM_INK[tab.tone]}
+        style:--arm-ms="{switcherTune.armMs}ms"
         use:tabDropTarget={{ leafId: leaf.id, index: i, sessionId: tab.id }}
         out:leavingTab={tab.id}
         {@attach attachmentsOf(tab.id).enter}
         {@attach attachmentsOf(tab.id).land}
         {@attach noNativeDrag}
+        {@attach keepTouch}
       >
+        <!-- The hold's fill: it runs across the tab as the hold arms, and
+             stands whole once it has (tab-switcher, the arming seen). -->
+        <span aria-hidden="true" data-slot="hold-fill"></span>
         {#if i > 0}
           {@render divider(
             "absolute inset-y-0 start-0 group-hover/strip:scale-y-100"
@@ -1194,6 +1224,22 @@
         {/if}
         <!-- The tab's options: a finger's hanging menu and a mouse's both. -->
         {#snippet options()}
+          <!-- Every open conversation, with a tap: the switcher a hold
+               and a slide open, for a hand that does not slide (WCAG 2.5.7). -->
+          {#if touch.current}
+            <ContextMenu.Item
+              onSelect={() => {
+                const anchor = anchorOf(tab.id);
+                if (anchor) {
+                  openSwitcher(leaf.id, anchor, leaf.active, "tapped");
+                }
+              }}
+            >
+              <IconListRows />
+              <span>{transcriptWords.openConversations}</span>
+            </ContextMenu.Item>
+            <ContextMenu.Separator />
+          {/if}
           <!-- A conversation's own; a project's tab moves, splits and
                closes as one does. -->
           {#if !tab.projectId}
@@ -1444,6 +1490,10 @@
     />
   </div>
 </Tabs>
+
+{#if switcher.leafId === leaf.id}
+  <TabSwitcher />
+{/if}
 
 <Popover.Root
   onOpenChange={(open) => {
