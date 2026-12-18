@@ -55,7 +55,7 @@ import {
 } from "./tune-cascade-names";
 import { safeMatch, selectorHasClass } from "./tune-cascade-selectors";
 import { atTheirEnd, transitionsOf } from "./tune-settled";
-import type { Steps } from "./tune-slices";
+import { CUT, type Steps } from "./tune-slices";
 
 const BORDER_WIDTH = /^border-(top|right|bottom|left)-width$/u;
 /** A scope's root named in a selector: `&` at its top, or `:scope`. */
@@ -701,12 +701,15 @@ function markAt(env: ReadEnv, flows: ReadonlyMap<Element, Flow>): () => void {
 }
 
 /**
- * Every longhand's answer for `el` (steps 1 to 7, 9), as three steps a
- * slicer may cut apart: the clean reads, where the page's own pending style
- * is paid; each chain element's flow; then the marking and the answers,
- * unmarked before that step ends, so no mark stands past a task. What sets
- * each on each element of its chain itself ({@link readOwns}) and the
- * proofs' reads (step 8, {@link readProofs}) are tasks of their own.
+ * Every longhand's answer for `el` (steps 1 to 7, 9), as steps a slicer
+ * cuts apart: the clean reads, where the page's own pending style is paid;
+ * each chain element's flow; then, in a task of their own, the marking and
+ * the answers, one longhand a step. A mark may stand while the answers go
+ * on in the next task: it sets only the probes' custom properties, which
+ * nothing of the page reads, and the steps unmark wherever they end, a
+ * newer pick's included. What sets each on each element of its chain
+ * itself ({@link readOwns}) and the proofs' reads (step 8,
+ * {@link readProofs}) are tasks of their own.
  */
 export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
   const answers = new Map<string, Answer>();
@@ -719,13 +722,15 @@ export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
   yield;
   // Each chain element's flow, read clean.
   const flows = flowsOf([chainOf(el)]);
-  yield;
+  // The marking restyles what it marks, and the answers read it: a task of their own.
+  yield CUT;
   // 2. Mark.
   const unmark = markAt(env, flows);
   const reader = new Reader(env, flows);
   try {
     for (const longhand of LONGHANDS) {
       answers.set(longhand, reader.answer(el, longhand, before.get(longhand)));
+      yield;
     }
   } finally {
     // 9. Unmark.

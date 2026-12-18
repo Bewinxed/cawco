@@ -6,8 +6,11 @@
  * so both give the same answer.
  */
 
-/** Work as steps: each `yield` is a place to cut a task, and what it returns is its answer. */
-export type Steps<T> = Generator<void, T>;
+/** A place where a task is always cut: the step after it costs too much to share a task with what came before it, however little that took. */
+export const CUT = Symbol("cut");
+
+/** Work as steps: each `yield` is a place to cut a task ({@link CUT} one where it is always cut), and what it returns is its answer. */
+export type Steps<T> = Generator<undefined | typeof CUT, T>;
 
 /** How long a slice runs before the page gets its turn, ms: about half the 12.5 ms a task of Tune's may take, so one whose last step ran long stays under it. */
 const SLICE_MS = 6;
@@ -62,7 +65,11 @@ export async function sliced<T>(
     }
     const now = performance.now();
     // A step that cost much (a batch of measures) is likely followed by its like: the slice ends before the two share a task.
-    if (now - start >= SLICE_MS || now - start + (now - began) > TASK_MS) {
+    if (
+      step.value === CUT ||
+      now - start >= SLICE_MS ||
+      now - start + (now - began) > TASK_MS
+    ) {
       await turn();
       if (!live()) {
         // What the steps put up for themselves comes down with them.
