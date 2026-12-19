@@ -42,7 +42,7 @@ export interface CssPipeline {
   transform: (code: string, id: string) => Promise<{ code: string } | null>;
 }
 
-/** A class as the page serves it: its rules with the property registrations they read, and the declarations the rules write ({@link writtenIn}). */
+/** A class as the page serves it: its rules with the property registrations they read, and what the rules write on the element ({@link writtenIn}). */
 export interface ServedClass {
   css: string;
   written: Written[];
@@ -304,7 +304,7 @@ export const compileServed = (
             kept.set(
               one,
               served
-                ? { css: served.css, written: writtenIn(served.rules) }
+                ? { css: served.css, written: writtenIn(served.rules, one) }
                 : null
             );
           }
