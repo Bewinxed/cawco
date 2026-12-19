@@ -26,7 +26,13 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Effect, Semaphore } from "effect";
 import type { CssParse } from "./css-source";
-import { type Tailwind, type Written, writtenIn } from "./tailwind";
+import {
+  CLASS_NAME,
+  type Tailwind,
+  unescaped,
+  type Written,
+  writtenIn,
+} from "./tailwind";
 
 /** What the trace uses of the dev server's client environment: its plugin container and the folder Vite keeps its cache in. */
 export interface CssPipeline {
@@ -122,17 +128,8 @@ interface Node {
   value?: string;
 }
 
-/** A class name in a selector, as CSS escapes it: a code point by its hex digits (`\32 xl`), else the character after the backslash. */
-const CLASS_NAME =
-  /\.((?:\\[\da-f]{1,6}[ \t\n]?|\\[^\n\da-f]|[\w-]|[\u0080-\u{10ffff}])+)/giu;
-const ESCAPED = /\\(?:([\da-f]{1,6})[ \t\n]?|([^\n]))/giu;
 const READ = /var\(\s*(--[\w-]+)/gu;
 const UTILITIES = "utilities";
-
-const unescaped = (name: string): string =>
-  name.replace(ESCAPED, (_, hex: string | undefined, char: string) =>
-    hex ? String.fromCodePoint(Number.parseInt(hex, 16)) : char
-  );
 
 /** A node as CSS text: a rule or a group rule with all it holds, a declaration with its `!important`. */
 function textOf(node: Node): string {
