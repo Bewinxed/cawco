@@ -44,6 +44,7 @@ import {
   type TuneBeaten,
   type TuneCall,
   type TuneCovers,
+  type TuneGives,
   type TuneHolder,
   type TuneLink,
   type TunePlan,
@@ -62,6 +63,7 @@ import {
   type TuneStepName,
   type TuneTraced,
   type TuneTracedWinner,
+  type TuneWhen,
   type TuneWinner,
   typedIn,
   utilityRoot,
@@ -146,6 +148,7 @@ import {
   readsStep,
   rootOfClass,
   rootSwapped,
+  scopedSelector,
   servedAt,
   servedToken,
   stateVariantsOf,
@@ -260,7 +263,10 @@ function pipelineValue(
       : null;
   const served = candidate ? pipelineServed(ctx, candidate) : null;
   const one = served?.written.findLast(
-    (each) => each.property === property && each.conditions.length === 0
+    (each) =>
+      each.property === property &&
+      candidate !== null &&
+      countsWhere(each, candidate) === null
   );
   return [property, one?.value ?? value];
 }
@@ -1336,7 +1342,7 @@ const SHADOW_SAMPLE = "0 1px 2px var(--tw-shadow-color, #123456)";
  * ring; `space-y`'s, which gives a child's top none of it; a corner's, whose
  * variable the corners inside it are worked out from.
  */
-function typedBeside(part: Part, plan: TunePlan): [string, string][] {
+function typedBeside(part: Part, plan: TunePlan): TuneGives[] {
   const { winner } = part;
   const longhands = winner.sides.map((side) =>
     longhandOf(winner.property, side)
@@ -1346,7 +1352,7 @@ function typedBeside(part: Part, plan: TunePlan): [string, string][] {
   const standing = (
     written ? standingOf(part, written.made, written.beside) : []
   ).map((one) => ({
-    property: one.property,
+    ...one,
     value: one.value
       .replace(IMPORTANT_TAIL, "")
       .replaceAll(SHADOW_SAMPLE, TYPED_VALUE)
@@ -1362,14 +1368,17 @@ function typedBeside(part: Part, plan: TunePlan): [string, string][] {
   return [
     ...standing
       .filter((one) => within || !ofValue(one))
-      .map((one): [string, string] => [
-        one.property,
-        withThemeValues(
-          part.ctx.tw as Tailwind,
-          one.value,
-          written?.made ?? null
-        ),
-      ]),
+      .map((one) =>
+        givesOf(
+          one.property,
+          withThemeValues(
+            part.ctx.tw as Tailwind,
+            one.value,
+            written?.made ?? null
+          ),
+          one.when
+        )
+      ),
     ...lineStyleOf(part),
   ];
 }
@@ -1438,45 +1447,100 @@ function writtenWith(
  * variables put in place ({@link ownVariablesIn}), so a value drawn
  * anywhere in the sheet reads as the write will: `bg-brand-500` beside a
  * later `bg-opacity-50` reads the element's opacity, `desk:bg-brand-500`
- * (written after it) its own.
+ * (written after it) its own. Each says where it counts on the element
+ * ({@link countsWhere}): a rule of the class that doesn't always hold (a
+ * group's state, a width, its `::before`, a child) stands apart from the
+ * class's own, for the page to judge on the element.
  */
-function standingOf(part: Part, made: string, beside: string[]): Written[] {
+function standingOf(part: Part, made: string, beside: string[]): Standing[] {
   const { ctx, setter } = part;
   const tw = ctx.tw as Tailwind;
   const served = pipelineServed(ctx, made);
   const at = setter.kind === "class" && !served ? setter.at : null;
-  const written = served?.written ?? writtenBy(tw, made) ?? [];
+  const written = (served?.written ?? writtenBy(tw, made) ?? []).flatMap(
+    (one) => {
+      const when = countsWhere(one, made);
+      return when === false ? [] : [{ ...one, when }];
+    }
+  );
   const over = overridden(tw, made, beside, ctx.ask.width);
+  const alike = (a: Standing, b: Standing) =>
+    a.property === b.property && sameWhen(a.when, b.when);
   const standing = written.filter(
     (one) =>
       !over.has(one.property) &&
       servedAt(
-        written.filter((each) => each.property === one.property),
+        written.filter((each) => alike(each, one)),
         at
       ) === one
   );
-  const own = new Map(standing.map((one) => [one.property, one.value]));
-  return standing.map((one) => ({
-    ...one,
-    value: ownVariablesIn(one.value, own),
-  }));
+  return standing.map((one) => {
+    // The class's own variables where this one counts: those it always declares, and those of its rule's own.
+    const own = new Map(
+      standing
+        .filter((each) => each.when === null || sameWhen(each.when, one.when))
+        .map((each) => [each.property, each.value])
+    );
+    return {
+      property: one.property,
+      value: ownVariablesIn(one.value, own),
+      when: one.when,
+    };
+  });
 }
 
+/** A declaration class `made` stands with once written ({@link standingOf}), and where it counts on the element ({@link countsWhere}). */
+interface Standing {
+  property: string;
+  value: string;
+  when: TuneWhen | null;
+}
+
+/**
+ * Where declaration `one` of class `made`'s CSS counts on the element the
+ * class stands on (core `TuneWhen`): null where always (the class's own
+ * rule, under no group rule); false where never (one in no style rule, an
+ * `@property`'s descriptors, or in a rule that doesn't name the class).
+ * The page judges the rest on the element at rest.
+ */
+function countsWhere(one: Written, made: string): TuneWhen | null | false {
+  const selector =
+    one.selector === null ? null : scopedSelector(one.selector, made);
+  if (selector === null) {
+    return false;
+  }
+  return selector === ":scope" && one.conditions.length === 0
+    ? null
+    : { selector, conditions: one.conditions };
+}
+
+const sameWhen = (a: TuneWhen | null, b: TuneWhen | null): boolean =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.selector === b.selector &&
+    a.conditions.join("\0") === b.conditions.join("\0"));
+
+/** A declaration as the page is sent it: where it counts with it where it doesn't always. */
+const givesOf = (
+  property: string,
+  value: string,
+  when: TuneWhen | null
+): TuneGives => (when ? [property, value, when] : [property, value]);
+
 /** Each step's declarations as its class stands once the plan writes it ({@link standingOf}), for the page's preview: a drawing is the write as it will stand (plan 3.5a). */
-function previewSteps(
-  part: Part,
-  plan: TunePlan
-): Record<string, [string, string][]> {
-  const out: Record<string, [string, string][]> = {};
+function previewSteps(part: Part, plan: TunePlan): Record<string, TuneGives[]> {
+  const out: Record<string, TuneGives[]> = {};
   for (const token of Object.keys(plan.keys)) {
     const written = writtenWith(part, plan, token);
     if (written && writtenBy(part.ctx.tw as Tailwind, written.made)) {
       out[token] = [
-        ...standingOf(part, written.made, written.beside).map(
-          (one): [string, string] => [
+        ...standingOf(part, written.made, written.beside).map((one) =>
+          givesOf(
             one.property,
             withThemeValues(part.ctx.tw as Tailwind, one.value, written.made),
-          ]
+            one.when
+          )
         ),
         ...lineStyleOf(part),
       ];
@@ -1545,9 +1609,10 @@ function standingSteps(part: Part, scopes: Scoped[]): Step[] {
       return step;
     }
     const written = plan ? writtenWith(part, plan, step.token) : null;
+    // The page judges where a rule of the class holds; a step's value here is the class's own rule's alone.
     const standing = written
       ? standingOf(part, written.made, written.beside)
-          .filter((one) => reaches(one.property, longhand))
+          .filter((one) => one.when === null && reaches(one.property, longhand))
           .at(-1)?.value
       : undefined;
     const value =
@@ -2060,11 +2125,14 @@ function drawable(ctx: Ctx, preview: TunePreviewRule): TunePreviewRule {
   if (!tw) {
     return preview;
   }
-  const given = (declarations: [string, string][]): [string, string][] =>
-    declarations.map(([name, value]) => [
-      name,
-      withThemeValues(tw, value.replace(IMPORTANT_TAIL, "")),
-    ]);
+  const given = (declarations: TuneGives[]): TuneGives[] =>
+    declarations.map(([name, value, when]) =>
+      givesOf(
+        name,
+        withThemeValues(tw, value.replace(IMPORTANT_TAIL, "")),
+        when ?? null
+      )
+    );
   return {
     ...preview,
     steps: Object.fromEntries(

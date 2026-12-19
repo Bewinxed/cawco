@@ -19,6 +19,7 @@ import {
   longhandOf,
   manualValueOf,
   type TuneChange,
+  type TuneGives,
   type TuneProperty,
   type TuneSide,
   type TuneSource,
@@ -33,6 +34,7 @@ import {
   varOf,
 } from "./tune-cascade-names";
 import { type Answer, flatParent } from "./tune-cascade-read";
+import type { Holds } from "./tune-holds";
 import { declareOn, measureNodeIn } from "./tune-outside";
 
 type Declared = [string, string];
@@ -151,27 +153,27 @@ const NO_SHADOW = "0 0 #0000";
 
 /** A value typed by hand as its source writes it: the change's sides, and what its class declares beside them (`typed`), or what that says each side takes of it; null for a value the property can't take. */
 function manualDeclarations(
-  source: TuneSource,
+  typed: readonly TuneGives[],
   change: Pick<TuneChange, "property" | "sides">,
   manual: string
-): Declared[] | null {
+): TuneGives[] | null {
   const valid = validManualValue(change.property, manual);
   if (valid === null) {
     return null;
   }
-  const { typed } = source.preview;
   // Among other layers (an element's ring beside its shadow), no shadow is a clear one.
   const put =
     change.property === "box-shadow" && valid === "none" ? NO_SHADOW : valid;
-  const given = typed.map(([name, value]): Declared => [
+  const given = typed.map(([name, value, ...when]): TuneGives => [
     name,
     value.replaceAll(TYPED_VALUE, put),
+    ...when,
   ]);
   return typed.some(([, value]) => value.includes(TYPED_VALUE))
     ? given
     : [
         ...given,
-        ...change.sides.map((side): Declared => [
+        ...change.sides.map((side): TuneGives => [
           longhandOf(change.property, side),
           valid,
         ]),
@@ -217,17 +219,26 @@ export class Given {
     { steps: Map<string, GivenJob>; typed: GivenJob[] }
   >();
   private values: ReadonlyMap<string, string> = new Map();
+  private readonly holds: Holds;
+
+  /** `holds`: the pick's judge of where a declaration counts (tune-holds.ts). */
+  constructor(holds: Holds) {
+    this.holds = holds;
+  }
 
   /**
    * The measures `source` takes for `part`, whose sides stand in `flow`:
    * one for each step it makes another value of, and, where each side
    * takes its own share of a typed value, one for each of two typed ones.
+   * Each of the declarations that count on `on`, where the source's class
+   * stands.
    */
   ask(
     part: GivenPart,
     source: TuneSource,
     scale: readonly TuneStepName[],
-    flow: Flow
+    flow: Flow,
+    on: Element
   ): GivenJob[] {
     const link = part.traced?.link ?? 0;
     const at = link > 0 ? part.answer.links[link]?.name : part.longhand;
@@ -235,20 +246,21 @@ export class Given {
       link > 0 ? new Set([at ?? ""]) : namesOfSide(part.longhand, flow);
     const named = new Map(scale.map((step) => [step.token, step]));
     const steps = new Map<string, GivenJob>();
-    for (const [token, declared] of Object.entries(source.preview.steps)) {
+    for (const [token, gives] of Object.entries(source.preview.steps)) {
+      const declared = this.holds.on(on, gives);
       const text = declared.findLast(([name]) => names.has(name))?.[1];
       const step = named.get(token) ?? { name: token, token };
       if (text !== undefined && !isStep(text, step)) {
         steps.set(token, jobOf(part, declared));
       }
     }
-    const shared = source.preview.typed.some(([, value]) =>
-      value.includes(TYPED_VALUE)
-    );
+    const shared = this.holds
+      .on(on, source.preview.typed)
+      .some(([, value]) => value.includes(TYPED_VALUE));
     const typed = (shared ? TYPED_SAMPLES[part.property] : []).flatMap(
       (sample) => {
-        const declared = manualDeclarations(source, part, sample);
-        return declared ? [jobOf(part, declared)] : [];
+        const gives = manualDeclarations(source.preview.typed, part, sample);
+        return gives ? [jobOf(part, this.holds.on(on, gives))] : [];
       }
     );
     this.bySource.set(source, { steps, typed });
@@ -276,17 +288,19 @@ export class Given {
   }
 }
 
-/** What a change declares where `source` writes it: the step's declarations as the host sent them, or a typed value's as its source writes it; null for a step it has none for, and for a Remove. */
-export const stepDeclarations = (
+/** What a change gives where `source` writes it: the step's declarations as the host sent them, or a typed value's as its source writes it, each with where it counts (tune-holds.ts judges them on an element); null for a step it has none for, and for a Remove. */
+export const stepGives = (
   source: TuneSource,
   change: Pick<TuneChange, "property" | "sides" | "step">
-): Declared[] | null => {
+): TuneGives[] | null => {
   const manual = manualValueOf(change.step);
   const sent = source.preview.steps[change.step];
   if (sent) {
-    return sent.map(([name, value]) => [name, value]);
+    return sent;
   }
-  return manual === null ? null : manualDeclarations(source, change, manual);
+  return manual === null
+    ? null
+    : manualDeclarations(source.preview.typed, change, manual);
 };
 
 /** What `part`'s side is given by a change `source` writes, as one measure. */
