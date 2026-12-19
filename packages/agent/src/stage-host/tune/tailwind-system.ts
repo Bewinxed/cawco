@@ -47,9 +47,11 @@ export interface DesignSystem {
   tokensOf: (candidate: string, written: Written) => Tokens;
 }
 
-/** One declaration a class writes, with the group rules round it (outermost first). */
+/** One declaration a class writes, with the group rules round it (outermost first) and its rule's selector. */
 export interface Written {
   conditions: string[];
   property: string;
+  /** The selector of the style rule it stands in, as it matches (nesting resolved); null for none (an `@property`'s descriptors). */
+  selector: string | null;
   value: string;
 }
