@@ -19,8 +19,8 @@
  * element was chosen.
  */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { relative, resolve } from "node:path";
 import {
   isColorProperty,
   isRemoveStep,
@@ -45,7 +45,7 @@ import {
 import { baseOf } from "@cawco/core/tailwind-class";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { z } from "zod";
-import { builtOf, builtWords } from "./generated";
+import { type Place, placeIn, readOnDisk } from "./generated";
 import { brokenBy } from "./intact";
 import {
   declaredIn,
@@ -93,7 +93,6 @@ function undoOf(text: string): TuneUndo | null {
 
 /** How many times the writes are made again on a file's newer text before they are refused. */
 const WRITE_TRIES = 3;
-const NODE_MODULES = "/node_modules/";
 const SPACES = /\s+/u;
 const WHITESPACE = /\s/u;
 const IMPORTANT_TAIL = /\s*!\s*important\s*$/iu;
@@ -249,24 +248,9 @@ function movesUnoffered(
     ? { code: "moves", said: words.movesBeside(made.trim(), moved) }
     : null;
 }
-/** A file a plan names: absolute, or why it is no place to write. */
-type Place = { abs: string } | { abs?: undefined; code: string; said: string };
-
-/** A file of the project a plan names: or why it is no place to write, outside the project (or missing), or generated (generated.ts), whose next build undoes the write. */
-function fileIn(root: string, file: string): Place {
-  const abs = isAbsolute(file) ? file : resolve(root, file);
-  if (
-    relative(root, abs).startsWith("..") ||
-    abs.includes(NODE_MODULES) ||
-    !existsSync(abs)
-  ) {
-    return { code: "outside", said: words.outside(file) };
-  }
-  const built = builtOf(root, abs, readFileSync(abs, "utf8"));
-  return built
-    ? { code: "built", said: builtWords(root, abs, built) }
-    : { abs };
-}
+/** A file of the project a plan names, read on disk: or why it is no place to write, by the rule the trace offered it by (generated.ts `placeIn`). */
+const fileIn = (root: string, file: string): Place =>
+  placeIn(root, file, readOnDisk);
 
 /** One kept step read and checked against the host's own reading: its file and what it writes, or why it can't be written. */
 async function checkedStep(
