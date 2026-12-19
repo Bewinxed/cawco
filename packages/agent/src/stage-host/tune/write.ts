@@ -20,8 +20,8 @@
  * element was chosen.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { isAbsolute, relative, resolve } from "node:path";
 import {
   isColorProperty,
   isManualStep,
@@ -49,7 +49,7 @@ import {
   validManualValue,
 } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
-import { placeIn, readOnDisk } from "./generated";
+import { builtOf, builtWords } from "./generated";
 import { stepsOf } from "./scale";
 import {
   declaredIn,
@@ -69,6 +69,7 @@ import {
 const WRITE_TRIES = 3;
 /** A file a written change may span lines in: a stylesheet's rule under a band, a style block's. */
 const MULTILINE = /\.(?:css|svelte)$/u;
+const NODE_MODULES = "/node_modules/";
 const SPACES = /\s+/u;
 const IMPORTANT_TAIL = /\s*!\s*important\s*$/iu;
 
@@ -259,6 +260,25 @@ function movesUnoffered(
     : null;
 }
 
+/** A file a plan names: absolute, or why it is no place to write. */
+type Place = { abs: string } | { abs?: undefined; code: string; said: string };
+
+/** A file of the project a plan names: or why it is no place to write, outside the project (or missing), or generated (generated.ts), whose next build undoes the write. */
+function fileIn(root: string, file: string): Place {
+  const abs = isAbsolute(file) ? file : resolve(root, file);
+  if (
+    relative(root, abs).startsWith("..") ||
+    abs.includes(NODE_MODULES) ||
+    !existsSync(abs)
+  ) {
+    return { code: "outside", said: words.outside(file) };
+  }
+  const built = builtOf(root, abs, readFileSync(abs, "utf8"));
+  return built
+    ? { code: "built", said: builtWords(root, abs, built) }
+    : { abs };
+}
+
 /** One kept step read and checked against the host's own reading: its file and what it writes, or why it can't be written. */
 async function checkedStep(
   root: string,
@@ -275,7 +295,7 @@ async function checkedStep(
       ),
     };
   }
-  const place = placeIn(root, plan.file, readOnDisk);
+  const place = fileIn(root, plan.file);
   if (place.abs === undefined) {
     return { change: index, refusal: refused(place.code, place.said) };
   }
@@ -357,9 +377,7 @@ function removings(
       });
       continue;
     }
-    const places = plan.spans.map((span) =>
-      placeIn(root, span.file, readOnDisk)
-    );
+    const places = plan.spans.map((span) => fileIn(root, span.file));
     const unplaced = places.find((place) => place.abs === undefined);
     if (unplaced || plan.spans.length === 0) {
       const why = unplaced ?? { code: "outside", said: words.outside("") };
