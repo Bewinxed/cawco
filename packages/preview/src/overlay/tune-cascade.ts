@@ -57,7 +57,12 @@ import {
   varOf,
   writtenName,
 } from "./tune-cascade-names";
-import { atRest, subjectsOf, wholeOf } from "./tune-cascade-selectors";
+import {
+  atRest,
+  atRestSteps,
+  subjectsSteps,
+  wholeOf,
+} from "./tune-cascade-selectors";
 import { nextFrame } from "./tune-frames";
 import { nextTask, type Steps, sliced } from "./tune-slices";
 
@@ -130,7 +135,7 @@ interface PageSheet {
   tells: boolean;
 }
 
-/** A root's index and probe sheet's text, built once per version of its stylesheets. */
+/** A root's index, built once per version of its stylesheets with its probe sheet's text ({@link Part}). */
 export interface Built {
   /** Every custom property a page rule declares, tracked or not: a project without Tailwind takes its steps from these. */
   allCustoms: string[];
@@ -145,10 +150,6 @@ export interface Built {
   nonInheriting: ReadonlySet<string>;
   /** Rules not copied, by every tracked name they declare (`all` included). */
   notCopied: Map<string, Entry[]>;
-  /** Rule numbers of the entries each part holds, for the presence check after parse. */
-  partEntries: number[][];
-  /** The probe sheet's text, in parts, each parsed into its own sheet. */
-  parts: string[];
   /** Entries a pick state reaches (`:hover`, `:active`), by every name they declare, a custom property tracked or not: copied at rest, so the page's computed value may be the pointer's while the read is the element's at rest. */
   pointed: Map<string, Entry[]>;
   /** Every probe property the parts declare. */
@@ -167,6 +168,15 @@ export interface Built {
   widths: Map<string, Entry[]>;
 }
 
+/** One part of the probe sheet's text, parsed into a sheet of its own in a task of its own, and let go once parsed. */
+interface Part {
+  /** The rule number of each entry it holds, for the presence check after the parse. */
+  entries: number[];
+  /** How many style rules its text writes: a parse that holds as many dropped none ({@link parsePart}). */
+  styleRules: number;
+  text: string;
+}
+
 /** A probe sheet in place. */
 export interface Installed {
   built: Built;
@@ -180,6 +190,10 @@ export interface Installed {
 
 /** Probe rules per parsed part: a part of 600 rules parses in about 30 ms at 4× in Chromium (K3), one of 500 in 13 to 23 ms in WebKit at 1×. */
 const PART_RULES = 200;
+/** How many rules, or names, a step of the build reads before it yields: each yield is an object the engine collects, and a rule's read costs microseconds. */
+const STEP_ITEMS = 8;
+/** Whether the item at `index` starts a step ({@link STEP_ITEMS}). */
+const steps8 = (index: number): boolean => index % STEP_ITEMS === 0;
 /** How many times a root mark the page strips is put back before Tune gives up on the root (K6: a sanitizer that strips it loops without end otherwise). */
 const MARK_TRIES = 3;
 
@@ -206,6 +220,19 @@ interface Item {
 }
 
 const kindOf = (rule: CSSRule): string => rule.constructor.name;
+
+/** Each frame list's path ({@link Entry.path}), made once: the rules of one group share its frames. */
+const paths = new WeakMap<readonly Frame[], string[]>();
+function pathOf(frames: readonly Frame[]): string[] {
+  let path = paths.get(frames);
+  if (!path) {
+    path = frames.map((one) =>
+      one.kind === "group" ? one.text : one.selector
+    );
+    paths.set(frames, path);
+  }
+  return path;
+}
 
 /** What declarations straight in an `@scope` body match. */
 const SCOPE_ROOT = ":where(:scope)";
@@ -454,38 +481,47 @@ class Walk {
     // One at a time: a list taken whole makes every rule's object at once, 16 ms in WebKit for a built Tailwind sheet.
     const { cssRules } = list;
     for (let index = 0; index < cssRules.length; index += 1) {
-      yield;
+      if (steps8(index)) {
+        yield;
+      }
       const rule = cssRules.item(index);
       if (!rule) {
         // Taken out while the page had its turn: the sheets are another version now, and built again.
         return;
       }
-      const kind = kindOf(rule);
-      switch (kind) {
-        case "CSSStyleRule":
-          yield* this.style(rule as CSSStyleRule, at);
-          break;
-        case "CSSNestedDeclarations":
-          this.declarations(rule as CSSNestedDeclarations, at);
-          break;
-        case "CSSImportRule":
-          yield* this.imported(rule as CSSImportRule, at);
-          break;
-        case "CSSPropertyRule": {
-          const prop = rule as unknown as { inherits: boolean; name: string };
-          if (!prop.inherits) {
-            this.nonInheriting.add(prop.name);
-          }
-          break;
-        }
-        case "CSSStartingStyleRule":
-          // Sets an element's value only as it first appears: left out.
-          break;
-        default:
-          if ("cssRules" in rule) {
-            yield* this.group(rule as CSSGroupingRule, kind, at);
-          }
+      // A rule with no rules inside it is read here, with no generator made for it.
+      const inside = this.read(rule, at);
+      if (inside) {
+        yield* inside;
       }
+    }
+  }
+
+  /** One rule read: what it declares, or the steps that read the rules inside it. */
+  private read(rule: CSSRule, at: Where): Steps<void> | null {
+    const kind = kindOf(rule);
+    switch (kind) {
+      case "CSSStyleRule":
+        return this.style(rule as CSSStyleRule, at);
+      case "CSSNestedDeclarations":
+        this.declarations(rule as CSSNestedDeclarations, at);
+        return null;
+      case "CSSImportRule":
+        return this.imported(rule as CSSImportRule, at);
+      case "CSSPropertyRule": {
+        const prop = rule as unknown as { inherits: boolean; name: string };
+        if (!prop.inherits) {
+          this.nonInheriting.add(prop.name);
+        }
+        return null;
+      }
+      case "CSSStartingStyleRule":
+        // Sets an element's value only as it first appears: left out.
+        return null;
+      default:
+        return "cssRules" in rule
+          ? this.group(rule as CSSGroupingRule, kind, at)
+          : null;
     }
   }
 
@@ -520,9 +556,7 @@ class Walk {
         rule,
         scopes: at.scopes,
         selector,
-        path: at.frames.map((one) =>
-          one.kind === "group" ? one.text : one.selector
-        ),
+        path: pathOf(at.frames),
         sheet: sheetName(at.sheet),
         whole,
         width: at.conditions.some(widthCondition),
@@ -530,20 +564,22 @@ class Walk {
     });
   }
 
-  private *style(rule: CSSStyleRule, at: Where): Steps<void> {
-    const whole = wholeOf(rule.selectorText, at.parent);
-    this.add(rule, "style", rule.selectorText, whole, at);
+  /** A style rule's entry; the steps that read the rules nested in it, where it has some. */
+  private style(rule: CSSStyleRule, at: Where): Steps<void> | null {
+    const selector = rule.selectorText;
+    const whole = wholeOf(selector, at.parent);
+    this.add(rule, "style", selector, whole, at);
     if (makesContainer(rule.style)) {
       this.containers.add(atRest(whole));
     }
-    if (rule.cssRules.length > 0) {
-      yield* this.visit(rule, {
-        ...at,
-        parent: whole,
-        nested: [...at.nested, rule.selectorText],
-        frames: [...at.frames, { kind: "style", selector: rule.selectorText }],
-      });
-    }
+    return rule.cssRules.length > 0
+      ? this.visit(rule, {
+          ...at,
+          parent: whole,
+          nested: [...at.nested, selector],
+          frames: [...at.frames, { kind: "style", selector }],
+        })
+      : null;
   }
 
   private declarations(rule: CSSNestedDeclarations, at: Where): void {
@@ -661,6 +697,22 @@ const listUnder = <T>(map: Map<string, T[]>, key: string, value: T): void => {
   }
 };
 
+/** What a rule's items read by a one-`var()` value: a custom property's read, under its name in `byName`; a longhand's, put in `work`. */
+function readsOf(
+  items: readonly Item[],
+  byName: Map<string, string[]>,
+  work: string[]
+): void {
+  for (const { name, value } of items) {
+    const read = varOf(value);
+    if (read && name.startsWith("--")) {
+      listUnder(byName, name, read);
+    } else if (read) {
+      work.push(read);
+    }
+  }
+}
+
 /** The closure of tracked custom properties: every one a tracked declaration's one-`var()` value reaches, through custom properties' own one-`var()` values. */
 function* closureOf(
   found: Found[],
@@ -668,20 +720,23 @@ function* closureOf(
 ): Steps<Set<string>> {
   const byName = new Map<string, string[]>();
   const work: string[] = [...extra];
-  for (const one of found) {
-    yield;
-    for (const { name, value } of one.kind === "rule" ? one.items : []) {
-      const read = varOf(value);
-      if (read && name.startsWith("--")) {
-        listUnder(byName, name, read);
-      } else if (read) {
-        work.push(read);
-      }
+  // By index: an entries iterator makes a pair of each item.
+  for (let index = 0; index < found.length; index += 1) {
+    if (steps8(index)) {
+      yield;
+    }
+    const one = found[index];
+    if (one?.kind === "rule") {
+      readsOf(one.items, byName, work);
     }
   }
   const out = new Set<string>();
+  let read = 0;
   for (let name = work.pop(); name !== undefined; name = work.pop()) {
-    yield;
+    read += 1;
+    if (steps8(read)) {
+      yield;
+    }
     if (!out.has(name)) {
       out.add(name);
       work.push(...(byName.get(name) ?? []));
@@ -692,117 +747,124 @@ function* closureOf(
 
 const KEYWORDS = new Set(["revert", "revert-layer"]);
 
-/** One probe declaration's text: the declaration's number, or its rollback keyword. */
+/** One probe declaration's value: the declaration's number, or its rollback keyword. */
 const probeValue = (d: Declaration): string =>
   `${KEYWORDS.has(d.value.toLowerCase()) ? d.value.toLowerCase() : String(d.id)}${d.important ? " !important" : ""}`;
 
 const esc = (name: string): string => `--${CSS.escape(name.slice(2))}`;
 
-/** A rule's probe declarations in `flow`. */
-function blockOf(decls: Declaration[], flow: Flow): string {
+/** Each tracked name's probe declaration up to its value (`--cawco-p-padding-top: `), made once for the page's life. */
+const heads = new Map<string, string>();
+function headOf(name: string): string {
+  let head = heads.get(name);
+  if (head === undefined) {
+    head = `${esc(probeOf(name))}: `;
+    heads.set(name, head);
+  }
+  return head;
+}
+
+/** Whether a declaration's probe depends on the flow: a logical name's, or a shorthand's that is one. */
+const flowRelative = (d: Declaration): boolean =>
+  d.name !== "all" && !d.name.startsWith("--") && !isLonghand(d.name);
+
+/** A rule's probe declarations in `flow`, each with its value (`values`, one a declaration). */
+function blockOf(
+  decls: readonly Declaration[],
+  values: readonly string[],
+  flow: Flow
+): string {
   const out: string[] = [];
-  for (const d of decls) {
+  for (let at = 0; at < decls.length; at += 1) {
+    const d = decls[at];
+    const value = values[at] ?? "";
+    if (!d) {
+      continue;
+    }
     if (d.name === "all") {
       for (const longhand of LONGHANDS) {
-        out.push(`${esc(probeOf(longhand))}: ${probeValue(d)}`);
+        out.push(`${headOf(longhand)}${value}`);
       }
-    } else if (d.name.startsWith("--") || isLonghand(d.name)) {
-      out.push(`${esc(probeOf(d.name))}: ${probeValue(d)}`);
-    } else {
+    } else if (flowRelative(d)) {
       const physical = physicalOf(d.name, flow);
       if (physical) {
-        out.push(`${esc(probeOf(physical))}: ${probeValue(d)}`);
+        out.push(`${headOf(physical)}${value}`);
       }
+    } else {
+      out.push(`${headOf(d.name)}${value}`);
     }
   }
   return out.join("; ");
 }
 
-/** The frames opened as the probe sheet copies them: a parent style rule's selector at rest ({@link atRest}). */
-const opened = (frames: Frame[]): string =>
-  frames
-    .map(
-      (one) => `${one.kind === "group" ? one.text : atRest(one.selector)} { `
-    )
-    .join("");
-const closed = (frames: Frame[]): string => " }".repeat(frames.length);
+/** A rule's probe blocks with the flows each is written for: one for every flow where no declaration depends on it. */
+function blocksOf(
+  decls: readonly Declaration[],
+  values: readonly string[]
+): [string, readonly Flow[]][] {
+  if (!decls.some(flowRelative)) {
+    return [[blockOf(decls, values, "lt"), FLOWS]];
+  }
+  const groups = new Map<string, Flow[]>();
+  for (const flow of FLOWS) {
+    const block = blockOf(decls, values, flow);
+    const had = groups.get(block);
+    if (had) {
+      had.push(flow);
+    } else {
+      groups.set(block, [flow]);
+    }
+  }
+  return [...groups];
+}
+
+/** Each frame list as the probe sheet opens it, made once: a parent style rule's selector at rest ({@link atRest}). */
+const openings = new WeakMap<readonly Frame[], string>();
+function opened(frames: readonly Frame[]): string {
+  if (frames.length === 0) {
+    return "";
+  }
+  let text = openings.get(frames);
+  if (text === undefined) {
+    text = frames
+      .map(
+        (one) => `${one.kind === "group" ? one.text : atRest(one.selector)} { `
+      )
+      .join("");
+    openings.set(frames, text);
+  }
+  return text;
+}
+const closed = (frames: readonly Frame[]): string => " }".repeat(frames.length);
+const styleFramesIn = (frames: readonly Frame[]): number =>
+  frames.reduce((n, one) => n + (one.kind === "style" ? 1 : 0), 0);
+
+/** The mark test of a probe rule of each key in every flow, made once for the page's life. */
+const anyFlowTests = new Map<string, string>();
 
 /** The mark a probe rule of `key` requires, in `flows` (all six: any flow). */
-const markTest = (key: string, flows: readonly Flow[]): string => {
-  const mark = markOf(key);
+function markTest(key: string, flows: readonly Flow[]): string {
   if (flows.length === FLOWS.length) {
-    return `:is([${mark}],[${ROOT_MARK}])`;
+    let test = anyFlowTests.get(key);
+    if (test === undefined) {
+      test = `:is([${markOf(key)}],[${ROOT_MARK}])`;
+      anyFlowTests.set(key, test);
+    }
+    return test;
   }
+  const mark = markOf(key);
   const tests = flows.flatMap((flow) => [
     `[${mark}~="${flow}"]`,
     `[${ROOT_MARK}~="${flow}"]`,
   ]);
   return `:is(${tests.join(",")})`;
-};
-
-/**
- * The probe rule text for one entry, with the keys it is filed under; null
- * when its selector never styles an element itself; `uncopyable` when it
- * can't be copied.
- */
-function probeRuleOf(
-  entry: Entry,
-  frames: Frame[],
-  decls: Declaration[],
-  quirks: boolean,
-  shadow: boolean
-): { keys: string[]; text: string } | null | { uncopyable: string } {
-  const subjects = subjectsOf(entry.selector, quirks, shadow);
-  if (subjects.kind === "uncopyable") {
-    return { uncopyable: subjects.reason };
-  }
-  if (subjects.kind === "none") {
-    return null;
-  }
-  const off = `:not([${offOf(entry.number)}])`;
-  const groups = new Map<string, Flow[]>();
-  for (const flow of FLOWS) {
-    const block = blockOf(decls, flow);
-    groups.set(block, [...(groups.get(block) ?? []), flow]);
-  }
-  // A nested declarations block: its owner style rule is marked, and the frames after it are its own groups.
-  const owner =
-    entry.kind === "nested"
-      ? frames.findLastIndex((one) => one.kind === "style")
-      : -1;
-  const outer = owner >= 0 ? frames.slice(0, owner) : frames;
-  const inner = owner >= 0 ? frames.slice(owner + 1) : [];
-  const rules: string[] = [];
-  for (const [block, flows] of groups) {
-    if (block === "") {
-      continue;
-    }
-    // At rest: the pointer that made the pick is over the element (its hover rules), and the read is of the element as it stands without it.
-    const selector = subjects.list
-      .map((one) => `${atRest(one.text)}${markTest(one.key, flows)}${off}`)
-      .join(", ");
-    rules.push(
-      `${opened(outer)}${selector} { ${opened(inner)}${block}${closed(inner)} }${closed(outer)}`
-    );
-  }
-  return rules.length > 0
-    ? { keys: subjects.list.map((one) => one.key), text: rules.join("\n") }
-    : null;
-}
-
-/** The slot's two rules (3.2 a.10): a trial attribute in a class's place, the same additions as every probe rule, every longhand's probe. */
-function slotRulesOf(
-  frames: Frame[],
-  normal: Declaration,
-  important: Declaration
-): string {
-  const rule = (d: Declaration, token: string) =>
-    `${opened(frames)}[${TRIAL}~="${token}"]${markTest(ANY_KEY, FLOWS)}:not([${offOf(d.entry.number)}]) { ${LONGHANDS.map((one) => `${esc(probeOf(one))}: ${probeValue(d)}`).join("; ")} }${closed(frames)}`;
-  return `${rule(normal, "n")}\n${rule(important, "i")}`;
 }
 
 /** The whole build as steps: the walk of the root's sheets, then the probe rules' text; each `yield` is a place to cut a task. */
-function* steps(root: Root, extra: Iterable<string>): Steps<Built> {
+function* steps(
+  root: Root,
+  extra: Iterable<string>
+): Steps<{ built: Built; parts: Part[] }> {
   // The version is taken first: a sheet that changes while a sliced build runs makes the result stale at once.
   const version = versionOf(root);
   const walk = new Walk();
@@ -847,7 +909,7 @@ const VAR_READ = /var\(\s*(--[\w-]+)/gu;
 export const readsIn = (value: string): string[] =>
   [...value.matchAll(VAR_READ)].map((one) => one[1] ?? "");
 
-/** The probe sheet being written from the walk's rules: its declarations, its rules' text and what it indexes. */
+/** The probe sheet being written from the walk's rules: its declarations, its parts' text and what it indexes. */
 class Writing {
   readonly allCustoms = new Set<string>();
   readonly reads = new Map<string, Set<string>>();
@@ -855,7 +917,7 @@ class Writing {
   readonly keys = new Set<string>([ANY_KEY]);
   readonly notCopied = new Map<string, Entry[]>();
   readonly probes = new Set<string>();
-  readonly rules: { number: number; text: string }[] = [];
+  readonly parts: Part[] = [];
   slot: Built["slot"] = null;
   utilities: string | null = null;
   readonly widths = new Map<string, Entry[]>();
@@ -863,6 +925,10 @@ class Writing {
   private readonly customs: ReadonlySet<string>;
   private readonly quirks: boolean;
   private readonly shadow: boolean;
+  /** The part being written: its text's pieces, joined once as it closes, so no rule's text is a string of its own. */
+  private readonly pieces: string[] = [];
+  private entries: number[] = [];
+  private styleRules = 0;
 
   constructor(customs: ReadonlySet<string>, quirks: boolean, shadow: boolean) {
     this.customs = customs;
@@ -870,13 +936,76 @@ class Writing {
     this.shadow = shadow;
   }
 
-  private declaration(d: Omit<Declaration, "id">): Declaration {
-    const made = { ...d, id: this.declarations.length + 1 };
+  private declaration(
+    item: Item,
+    entry: Entry,
+    slot: Declaration["slot"]
+  ): Declaration {
+    const made: Declaration = {
+      declared: item.declared,
+      entry,
+      id: this.declarations.length + 1,
+      important: item.important,
+      name: item.name,
+      slot,
+      value: item.value,
+    };
     this.declarations.push(made);
     return made;
   }
 
-  /** The slot's two rules where the walk found the end of the utilities block (3.2 a.10). */
+  /** One item of a page rule indexed (what it reads, a pick state's, a width's) and, where its name is tracked, its declaration. */
+  private indexed(
+    item: Item,
+    entry: Entry,
+    pointed: boolean
+  ): Declaration | null {
+    if (item.value.includes("var(")) {
+      for (const name of readsIn(item.value)) {
+        this.reads.set(
+          name,
+          (this.reads.get(name) ?? new Set()).add(item.name)
+        );
+      }
+    }
+    if (pointed) {
+      listUnder(this.pointed, item.name, entry);
+    }
+    if (item.name.startsWith("--")) {
+      this.allCustoms.add(item.name);
+      if (!this.customs.has(item.name)) {
+        return null;
+      }
+    }
+    if (entry.width) {
+      listUnder(this.widths, item.name, entry);
+    }
+    return this.declaration(item, entry, null);
+  }
+
+  private put(text: string): void {
+    this.pieces.push(text);
+  }
+
+  /** The part being written closed: at its end, or once it holds {@link PART_RULES} entries. */
+  close(atEnd: boolean): void {
+    if (
+      this.entries.length === 0 ||
+      !(atEnd || this.entries.length >= PART_RULES)
+    ) {
+      return;
+    }
+    this.parts.push({
+      entries: this.entries,
+      styleRules: this.styleRules,
+      text: this.pieces.join(""),
+    });
+    this.pieces.length = 0;
+    this.entries = [];
+    this.styleRules = 0;
+  }
+
+  /** The slot's two rules where the walk found the end of the utilities block (3.2 a.10): a trial attribute in a class's place, the same additions as every probe rule, every longhand's probe. */
   addSlot(found: Extract<Found, { kind: "slot" }>, number: number): void {
     const entry: Entry = {
       conditions: [],
@@ -888,60 +1017,53 @@ class Writing {
       rule: null,
       scopes: [],
       selector: `[${TRIAL}]`,
-      path: found.frames.map((one) =>
-        one.kind === "group" ? one.text : one.selector
-      ),
+      path: pathOf(found.frames),
       sheet: found.sheet,
       whole: `[${TRIAL}]`,
       width: false,
     };
     const made = (kind: "normal" | "important") =>
-      this.declaration({
-        declared: "",
+      this.declaration(
+        { declared: "", important: kind === "important", name: "", value: "" },
         entry,
-        important: kind === "important",
-        name: "",
-        slot: kind,
-        value: "",
-      });
+        kind
+      );
     const slot = { normal: made("normal"), important: made("important") };
     this.slot = slot;
     this.utilities = found.sheet;
-    this.rules.push({
-      number,
-      text: slotRulesOf(found.frames, slot.normal, slot.important),
-    });
+    for (const [d, token] of [
+      [slot.normal, "n"],
+      [slot.important, "i"],
+    ] as const) {
+      const value = probeValue(d);
+      this.put(opened(found.frames));
+      this.put(
+        `[${TRIAL}~="${token}"]${markTest(ANY_KEY, FLOWS)}:not([${offOf(number)}]) { `
+      );
+      this.put(LONGHANDS.map((one) => `${headOf(one)}${value}`).join("; "));
+      this.put(` }${closed(found.frames)}\n`);
+      this.styleRules += styleFramesIn(found.frames) + 1;
+    }
+    this.entries.push(number);
+    this.close(false);
   }
 
-  /** One page rule's tracked declarations, and its probe rule or why it can't be copied. */
-  addRule(found: Extract<Found, { kind: "rule" }>): void {
+  /** One page rule's tracked declarations, and its probe rule or why it can't be copied; a long selector list read a complex selector a step. */
+  *addRule(found: Extract<Found, { kind: "rule" }>): Steps<void> {
     const { entry, items, frames } = found;
-    const decls = items.flatMap((item) => {
-      for (const name of readsIn(item.value)) {
-        this.reads.set(
-          name,
-          (this.reads.get(name) ?? new Set()).add(item.name)
-        );
+    const pointed = (yield* atRestSteps(entry.whole)) !== entry.whole;
+    const decls: Declaration[] = [];
+    for (const item of items) {
+      const d = this.indexed(item, entry, pointed);
+      if (d) {
+        decls.push(d);
       }
-      if (atRest(entry.whole) !== entry.whole) {
-        listUnder(this.pointed, item.name, entry);
-      }
-      if (item.name.startsWith("--")) {
-        this.allCustoms.add(item.name);
-        if (!this.customs.has(item.name)) {
-          return [];
-        }
-      }
-      if (entry.width) {
-        listUnder(this.widths, item.name, entry);
-      }
-      return [this.declaration({ ...item, entry, slot: null })];
-    });
+    }
     if (decls.length === 0) {
       return;
     }
     const made = entry.copied
-      ? probeRuleOf(entry, frames, decls, this.quirks, this.shadow)
+      ? yield* this.probeRule(entry, frames, decls)
       : { uncopyable: entry.reason ?? "" };
     if (made === null) {
       return;
@@ -954,23 +1076,80 @@ class Writing {
       }
       return;
     }
-    for (const key of made.keys) {
-      this.keys.add(key);
+    for (const one of made.subjects) {
+      this.keys.add(one.key);
     }
-    for (const probe of decls.flatMap((d) => probesFor(d.name))) {
-      this.probes.add(probe);
+    for (const d of decls) {
+      for (const probe of probesFor(d.name)) {
+        this.probes.add(probe);
+      }
     }
-    this.rules.push({ number: entry.number, text: made.text });
+    this.entries.push(entry.number);
+    this.close(false);
+  }
+
+  /**
+   * One entry's probe rules written into the part: one a group of the flows
+   * whose probes alike, its subjects marked, its frames copied ({@link
+   * opened}); null when its selector never styles an element itself,
+   * `uncopyable` when it can't be copied.
+   */
+  private *probeRule(
+    entry: Entry,
+    frames: readonly Frame[],
+    decls: readonly Declaration[]
+  ): Steps<
+    { subjects: readonly { key: string }[] } | null | { uncopyable: string }
+  > {
+    const subjects = yield* subjectsSteps(
+      entry.selector,
+      this.quirks,
+      this.shadow
+    );
+    if (subjects.kind === "uncopyable") {
+      return { uncopyable: subjects.reason };
+    }
+    if (subjects.kind === "none") {
+      return null;
+    }
+    // A nested declarations block: its owner style rule is marked, and the frames after it are its own groups.
+    const owner =
+      entry.kind === "nested"
+        ? frames.findLastIndex((one) => one.kind === "style")
+        : -1;
+    const outer = owner >= 0 ? frames.slice(0, owner) : frames;
+    const inner = owner >= 0 ? frames.slice(owner + 1) : [];
+    const off = `:not([${offOf(entry.number)}])`;
+    let wrote = false;
+    for (const [block, flows] of blocksOf(decls, decls.map(probeValue))) {
+      if (block === "") {
+        continue;
+      }
+      wrote = true;
+      this.put(opened(outer));
+      // At rest: the pointer that made the pick is over the element (its hover rules), and the read is of the element as it stands without it.
+      for (const [at, one] of subjects.list.entries()) {
+        this.put(at === 0 ? atRest(one.text) : `, ${atRest(one.text)}`);
+        this.put(markTest(one.key, flows));
+        this.put(off);
+      }
+      this.put(" { ");
+      this.put(opened(inner));
+      this.put(block);
+      this.put(`${closed(inner)} }${closed(outer)}\n`);
+      this.styleRules += styleFramesIn(outer) + 1;
+    }
+    return wrote ? { subjects: subjects.list } : null;
   }
 }
 
-/** Every page sheet's names that matter, with the probe sheet's text. */
+/** Every page sheet's names that matter, with the probe sheet's text in parts. */
 function* finish(
   root: Root,
   walk: Walk,
   extra: Iterable<string>,
   version: Version
-): Steps<Built> {
+): Steps<{ built: Built; parts: Part[] }> {
   const doc = isA(root, "Document") ? root : root.ownerDocument;
   const customs = yield* closureOf(walk.found, extra);
   const writing = new Writing(
@@ -978,59 +1157,72 @@ function* finish(
     doc.compatMode === "BackCompat",
     !isA(root, "Document")
   );
-  for (const found of walk.found) {
-    yield;
-    if (found.kind === "slot") {
+  for (let index = 0; index < walk.found.length; index += 1) {
+    if (steps8(index)) {
+      yield;
+    }
+    const found = walk.found[index];
+    if (found?.kind === "slot") {
       writing.addSlot(found, walk.nextNumber());
-    } else {
-      writing.addRule(found);
+    } else if (found) {
+      yield* writing.addRule(found);
     }
   }
+  writing.close(true);
   // Every tracked name has its probe registered, declared or not: a read of an undeclared one is empty, never an error;
   // and every custom property the sheets declare, tracked or not: a shadow root's probe sheet, or a later build that
   // tracks one more, then registers none on a pick (registering a property restyles the whole document).
   for (const one of [...LONGHANDS, ...customs, ...writing.allCustoms]) {
     writing.probes.add(probeOf(one));
   }
-  yield;
-  const { rules } = writing;
-  const parts: string[] = [];
-  const partEntries: number[][] = [];
-  for (let at = 0; at < rules.length; at += PART_RULES) {
-    yield;
-    const slice = rules.slice(at, at + PART_RULES);
-    parts.push(slice.map((one) => one.text).join("\n"));
-    partEntries.push(slice.map((one) => one.number));
-  }
   return {
-    allCustoms: [...writing.allCustoms],
-    containers: [...walk.containers],
-    customs,
-    reads: writing.reads,
-    declarations: writing.declarations,
-    keys: writing.keys,
-    nonInheriting: walk.nonInheriting,
-    notCopied: writing.notCopied,
-    parts,
-    partEntries,
-    probes: writing.probes,
-    root,
-    slot: writing.slot,
-    unread: walk.unread,
-    utilities: writing.utilities,
-    version,
-    widths: writing.widths,
-    pointed: writing.pointed,
+    parts: writing.parts,
+    built: {
+      allCustoms: [...writing.allCustoms],
+      containers: [...walk.containers],
+      customs,
+      reads: writing.reads,
+      declarations: writing.declarations,
+      keys: writing.keys,
+      nonInheriting: walk.nonInheriting,
+      notCopied: writing.notCopied,
+      probes: writing.probes,
+      root,
+      slot: writing.slot,
+      unread: walk.unread,
+      utilities: writing.utilities,
+      version,
+      widths: writing.widths,
+      pointed: writing.pointed,
+    },
   };
 }
 
 const OFF_NUMBER = /data-cawco-o(\d+)\]/u;
 
+/** How many style rules a rule list holds, at any depth: by index, so no iterator is made of each list. */
+function styleRulesIn(list: CSSRuleList): number {
+  let count = 0;
+  for (let at = 0; at < list.length; at += 1) {
+    const rule = list.item(at);
+    if (rule) {
+      if (kindOf(rule) === "CSSStyleRule") {
+        count += 1;
+      }
+      const inner = (rule as CSSGroupingRule).cssRules;
+      if (inner && inner.length > 0) {
+        count += styleRulesIn(inner);
+      }
+    }
+  }
+  return count;
+}
+
 /** Rule numbers whose probe declarations survived the parse: a block with declarations, under the style rule whose leave-out test names the number. */
 function presentIn(sheet: CSSStyleSheet): Set<number> {
   const out = new Set<number>();
   const visit = (list: CSSRuleList, owner: number | null) => {
-    for (const rule of Array.from(list)) {
+    for (const rule of list) {
       let mine = owner;
       const text = (rule as CSSStyleRule).selectorText;
       const found = text ? OFF_NUMBER.exec(text) : null;
@@ -1055,20 +1247,25 @@ const windowOf = (root: Root): (Window & typeof globalThis) | null =>
   (isA(root, "Document") ? root : root.ownerDocument).defaultView as
     (Window & typeof globalThis) | null;
 
-/** Parses one part into a constructed sheet of the root's window, and lists any probe rule the engine dropped as not copied. */
-function parsePart(built: Built, part: number): CSSStyleSheet | null {
+/**
+ * Parses one part into a constructed sheet of the root's window, and lists
+ * any probe rule the engine dropped as not copied (the presence check, 3.2
+ * a.8): a sheet that holds every style rule the text writes dropped none,
+ * and only one that holds fewer is read rule by rule.
+ */
+function parsePart(built: Built, part: Part): CSSStyleSheet | null {
   const win = windowOf(built.root);
   if (!win) {
     return null;
   }
   const sheet = new win.CSSStyleSheet();
-  sheet.replaceSync(built.parts[part] ?? "");
+  sheet.replaceSync(part.text);
   ownSheets.add(sheet);
-  // Presence check (3.2 a.8): a probe rule the engine rejected is listed as not copied.
+  if (styleRulesIn(sheet.cssRules) === part.styleRules) {
+    return sheet;
+  }
   const present = presentIn(sheet);
-  const numbers = new Set(
-    (built.partEntries[part] ?? []).filter((n) => !present.has(n))
-  );
+  const numbers = new Set(part.entries.filter((n) => !present.has(n)));
   if (numbers.size > 0) {
     for (const d of built.declarations) {
       if (numbers.has(d.entry.number) && d.slot === null) {
@@ -1306,9 +1503,11 @@ export class Cascade {
     const { generation } = this;
     for (let round = 0; round < 3; round += 1) {
       await nextTask();
-      const built = await sliced(steps(root, this.wanted.get(root) ?? []));
+      const { built, parts } = await sliced(
+        steps(root, this.wanted.get(root) ?? [])
+      );
       const sheets: CSSStyleSheet[] = [];
-      for (let part = 0; part < built.parts.length; part += 1) {
+      for (const part of parts) {
         await nextTask();
         const sheet = parsePart(built, part);
         if (!sheet) {
