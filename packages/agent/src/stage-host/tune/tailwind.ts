@@ -205,20 +205,30 @@ const BANG = /!$/u;
 /** A width variant's bound before its breakpoint: `max-desk`, `min-[900px]`. */
 const WIDTH_BOUND = /^(?:max|min)-/u;
 
+/** A block standing open in a walk over a print: a group rule's prelude, or a style rule's selector as it matches, its nesting resolved. */
+type Block = { at: string } | { selector: string };
+
 /**
  * Every declaration `css` (one class's rules, as `candidatesToCss` prints
- * them) writes, each with the group rules it stands in. Tailwind prints a
- * class's rule flat (`@media (width >= 900px) { .desk\:p-3 { … } }`), so a
- * walk over braces reads it whole.
+ * them, or as the pipeline serves them) writes, each with the group rules it
+ * stands in and the selector of its rule. Tailwind prints a class's rule
+ * flat (`@media (width >= 900px) { .desk\:p-3 { … } }`), so a walk over
+ * braces reads it whole; a rule nested in another (`&::before`, `& > *`) is
+ * read as the selector it matches.
  */
 function declarationsOf(css: string): Written[] {
   const out: Written[] = [];
-  const stack: (string | null)[] = [];
-  /** The declarations of a run of a block's text, under the group rules standing now. */
+  const stack: Block[] = [];
+  /** The declarations of a run of a block's text, under the blocks standing now. */
   const take = (text: string) => {
     for (const [, property, value] of text.matchAll(DECLARATION)) {
       if (property && value) {
-        out.push({ conditions: conditionsOf(stack), property, value });
+        out.push({
+          conditions: conditionsOf(stack),
+          property,
+          selector: selectorOf(stack),
+          value,
+        });
       }
     }
   };
@@ -240,16 +250,90 @@ function declarationsOf(css: string): Written[] {
     const lastSemi = head.lastIndexOf(";");
     take(head.slice(0, lastSemi + 1));
     const prelude = head.slice(lastSemi + 1).trim();
-    stack.push(AT_RULE.test(`${prelude}{`) ? prelude : null);
+    stack.push(
+      AT_RULE.test(`${prelude}{`)
+        ? { at: prelude }
+        : { selector: nestedIn(prelude, selectorOf(stack)) }
+    );
     at = open + 1;
   }
+}
+
+/** The selector of the innermost style rule standing; null where none does (an `@property`'s descriptors). */
+const selectorOf = (stack: readonly Block[]): string | null => {
+  for (let at = stack.length - 1; at >= 0; at -= 1) {
+    const block = stack[at];
+    if (block && "selector" in block) {
+      return block.selector;
+    }
+  }
+  return null;
+};
+
+/** A rule's selector as it matches where it is nested in a rule matching `parent` (CSS Nesting): each `&` its parent's elements, and a selector with none a descendant of them. */
+function nestedIn(selector: string, parent: string | null): string {
+  if (parent === null) {
+    return selector;
+  }
+  const round = `:is(${parent})`;
+  return selector.includes("&")
+    ? selector.replaceAll("&", round)
+    : topLevelList(selector)
+        .map((one) => `${round} ${one}`)
+        .join(", ");
+}
+
+/** The complex selectors of a selector list, split at its top-level commas. */
+function topLevelList(selector: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let at = 0; at < selector.length; at += 1) {
+    const char = selector[at];
+    if (char === "\\") {
+      at += 1;
+    } else if (char === "(" || char === "[") {
+      depth += 1;
+    } else if (char === ")" || char === "]") {
+      depth -= 1;
+    } else if (char === "," && depth === 0) {
+      out.push(selector.slice(from, at).trim());
+      from = at + 1;
+    }
+  }
+  out.push(selector.slice(from).trim());
+  return out;
+}
+
+/** A class name in a selector, as CSS escapes it: a code point by its hex digits (`\32 xl`), else the character after the backslash. */
+export const CLASS_NAME =
+  /\.((?:\\[\da-f]{1,6}[ \t\n]?|\\[^\n\da-f]|[\w-]|[\u0080-\u{10ffff}])+)/giu;
+const ESCAPED = /\\(?:([\da-f]{1,6})[ \t\n]?|([^\n]))/giu;
+
+/** A class name as written in a selector, its escapes read. */
+export const unescaped = (name: string): string =>
+  name.replace(ESCAPED, (_, hex: string | undefined, char: string) =>
+    hex ? String.fromCodePoint(Number.parseInt(hex, 16)) : char
+  );
+
+/** `selector` with each class token naming `name` put as `:scope`, which `Element.matches` takes for the element itself; null where none names it. */
+export function scopedSelector(selector: string, name: string): string | null {
+  let found = false;
+  const out = selector.replace(CLASS_NAME, (whole, token: string) => {
+    if (unescaped(token) !== name) {
+      return whole;
+    }
+    found = true;
+    return ":scope";
+  });
+  return found ? out : null;
 }
 
 /** Every declaration a class's CSS writes as the page serves it (pipeline.ts), read as {@link declarationsOf} reads Tailwind's print. */
 export const writtenIn = (css: string): Written[] => declarationsOf(css);
 
-const conditionsOf = (stack: (string | null)[]): string[] =>
-  stack.filter((one): one is string => one !== null);
+const conditionsOf = (stack: readonly Block[]): string[] =>
+  stack.flatMap((one) => ("at" in one ? [one.at] : []));
 
 /** The token a value is when it is one variable (`var(--radius-sm)`); null otherwise. */
 export const tokenOf = (value: string): string | null =>
