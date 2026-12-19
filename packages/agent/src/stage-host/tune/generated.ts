@@ -12,28 +12,14 @@
  * value the generated file copies from it is written there instead.
  */
 
-import { readFileSync } from "node:fs";
-import { basename, isAbsolute, relative, resolve } from "node:path";
+import { basename, relative } from "node:path";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { manifestTailwind } from "./scale";
 
-/** Tailwind's banner, the first comment of what its build prints. */
-const TAILWIND_BANNER = /^\/\*! tailwindcss v\d/u;
-/**
- * What a file may open with before its comments, one at a time: white
- * space (a byte-order mark among it), a shebang, a stylesheet's `@charset`
- * (Sass prints it first where its output holds text past ASCII), an XML
- * declaration or a doctype.
- */
-const PREAMBLE =
-  /[\s\uFEFF]+|#![^\n]*|@charset\s*(?:"[^"\n]*"|'[^'\n]*')\s*;|<\?xml\b[\s\S]*?\?>|<!doctype\b[^>]*>/iuy;
-/** A comment of code: a block (CSS, JS), or a line comment (JS, Sass). */
-const CODE_COMMENT = /\/\*[\s\S]*?\*\/|\/\/[^\n]*/uy;
-/** A comment of markup: a component file's or a page's. */
-const MARKUP_COMMENT = /<!--[\s\S]*?-->/uy;
-/** A file whose head is markup: its comments are HTML's. */
-const MARKUP_FILE = /\.(?:vue|svelte|html?)$/iu;
-const NODE_MODULES = "/node_modules/";
+/** Tailwind's banner. */
+const TAILWIND_BANNER = /^\s*\/\*! tailwindcss v\d/u;
+/** The comments a file opens with, one at a time: a block, a line comment, an HTML comment. */
+const LEADING_COMMENT = /^\s*(?:\/\*[\s\S]*?\*\/|\/\/[^\n]*|<!--[\s\S]*?-->)/u;
 const MARKED = /@generated\b/u;
 const GENERATED = /\bgenerated\b/iu;
 const DO_NOT_EDIT = /\bdo\s+not\s+edit\b/iu;
@@ -41,30 +27,15 @@ const DO_NOT_EDIT = /\bdo\s+not\s+edit\b/iu;
 const BY = /generated\s+by\s+(`[^`]+`|[^\s`,;()]+)/iu;
 const TRAILING_STOP = /[.:;]+$/u;
 
-/** The first match of sticky `pattern` at `at` in `text`; null where none starts there. */
-const matchAt = (pattern: RegExp, text: string, at: number): string | null => {
-  pattern.lastIndex = at;
-  return pattern.exec(text)?.[0] ?? null;
-};
-
-/** The comments file `file` (its text `text`) opens with, joined, read past its {@link PREAMBLE}; empty where it opens with code. */
-function headOf(file: string, text: string): string {
-  const comment = MARKUP_FILE.test(file) ? MARKUP_COMMENT : CODE_COMMENT;
+/** The comments `text` opens with, joined; empty where it opens with code. */
+function headOf(text: string): string {
   let head = "";
-  let at = 0;
-  for (;;) {
-    const skipped = matchAt(PREAMBLE, text, at);
-    if (skipped) {
-      at += skipped.length;
-      continue;
-    }
-    const one = matchAt(comment, text, at);
-    if (!one) {
-      return head;
-    }
-    head += one;
-    at += one.length;
+  let one = text.match(LEADING_COMMENT);
+  while (one) {
+    head += one[0];
+    one = text.slice(head.length).match(LEADING_COMMENT);
   }
+  return head;
 }
 
 /** A generated file: who builds it, and from what, as the person reads it; and the token source it is built from, absolute, where its head names the manifest's. */
@@ -80,11 +51,15 @@ export interface Built {
  * for a project whose toolchain root is `root`; null for a file written by
  * hand.
  */
-function builtOf(root: string, file: string, text: string): Built | null {
-  const head = headOf(file, text);
-  if (TAILWIND_BANNER.test(head)) {
+export function builtOf(
+  root: string,
+  file: string,
+  text: string
+): Built | null {
+  if (TAILWIND_BANNER.test(text)) {
     return { by: words.tailwind, from: words.projectSources, source: null };
   }
+  const head = headOf(text);
   if (!(
     MARKED.test(head) ||
     (GENERATED.test(head) && DO_NOT_EDIT.test(head))
@@ -108,48 +83,3 @@ function builtOf(root: string, file: string, text: string): Built | null {
 /** Why a write into a generated file is refused: who builds it from what, so a write there is lost. */
 export const builtWords = (root: string, file: string, built: Built): string =>
   words.built(built.by, relative(root, file), built.from);
-
-/** A file a write goes in: absolute; or why it is no place to write, with the generator where it is generated. */
-export type Place =
-  | { abs: string }
-  | {
-      abs?: undefined;
-      built: Built | null;
-      code: "built" | "outside";
-      said: string;
-    };
-
-/**
- * Where a write into `file` (from the toolchain root `root`, or absolute)
- * would go, read with `read` (null where it can't be): the project's own
- * file, or why it is none: generated ({@link builtOf}), whose next build
- * undoes the write, wherever it stands; outside the project, a package's
- * or missing. The one rule the trace offers a write by and the keep writes
- * by, so a place the keep refuses is never offered.
- */
-export function placeIn(
-  root: string,
-  file: string,
-  read: (abs: string) => string | null
-): Place {
-  const abs = isAbsolute(file) ? file : resolve(root, file);
-  const text = read(abs);
-  const built = text === null ? null : builtOf(root, abs, text);
-  if (built) {
-    return { built, code: "built", said: builtWords(root, abs, built) };
-  }
-  return text === null ||
-    relative(root, abs).startsWith("..") ||
-    abs.includes(NODE_MODULES)
-    ? { built: null, code: "outside", said: words.outside(file) }
-    : { abs };
-}
-
-/** A file's text on disk; null where it is missing or can't be read. */
-export const readOnDisk = (abs: string): string | null => {
-  try {
-    return readFileSync(abs, "utf8");
-  } catch {
-    return null;
-  }
-};
