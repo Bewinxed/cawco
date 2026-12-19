@@ -1108,6 +1108,17 @@ function register(
   }
 }
 
+/** {@link register} one probe property a step. */
+function* registerSteps(
+  win: Window & typeof globalThis,
+  probes: Iterable<string>
+): Steps<void> {
+  for (const name of probes) {
+    register(win, [name]);
+    yield;
+  }
+}
+
 /** The flow token an element carries: its computed writing mode and direction. */
 export const flowTokenOf = (el: Element): Flow => {
   const style = getComputedStyle(el);
@@ -1304,6 +1315,11 @@ export class Cascade {
           return null;
         }
         sheets.push(sheet);
+      }
+      // Each probe property registered in a step of its own ahead of the install, which finds them done: Firefox restyles for each registration, 35 ms for a page's probes in the one task the install was (the dashboard, 400 rows more).
+      const win = windowOf(root);
+      if (win) {
+        await sliced(registerSteps(win, built.probes));
       }
       // The install reads the roots' flow: what the page has pending is its frame's, not the install's.
       await nextFrame();
