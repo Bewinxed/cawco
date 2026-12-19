@@ -50,6 +50,7 @@ import {
   safeParse,
   string,
   tuple,
+  tupleWithRest,
   union,
 } from "valibot";
 
@@ -539,6 +540,31 @@ const REACH_RULE = union([
 export type TuneReachRule = InferOutput<typeof REACH_RULE>;
 
 /**
+ * Where a declaration of a class's CSS counts on the element the class
+ * stands on, where it doesn't always: its rule's selector with the class put
+ * as `:scope` (a group's or a peer's state, a pseudo-element, an element
+ * through a combinator), and the group rules round it, outermost first
+ * (`@media`, `@container`, `@supports`). The page judges both on the
+ * element where it stands, at rest: a declaration of a rule that doesn't
+ * hold there is none of the element's.
+ */
+export interface TuneWhen {
+  conditions: string[];
+  selector: string;
+}
+const WHEN: GenericSchema<TuneWhen> = object({
+  selector: string(),
+  conditions: array(string()),
+});
+
+/** A declaration a write gives: `[name, value]`, and where it counts ({@link TuneWhen}) for one of a rule that doesn't always hold. */
+export type TuneGives = [string, string, ...TuneWhen[]];
+const GIVES: GenericSchema<TuneGives> = tupleWithRest(
+  [string(), string()],
+  WHEN
+);
+
+/**
  * How the page draws a step before it is written:
  * - `after`: a rule the page owns, put directly after the winning rule in
  *   its parent (its layer and conditions), its selector the winner's with
@@ -551,9 +577,10 @@ export type TuneReachRule = InferOutput<typeof REACH_RULE>;
  *   write it: at the end of the page's utilities (`css`).
  *
  * `steps` holds, for each step's token, the declarations the written
- * change gives (`[name, value]`, Tailwind's own CSS for a class); `band`
- * the widths they apply at when the write adds a width condition. A step
- * missing from `steps` (and `css`) can't be written at this source.
+ * change gives (`[name, value]`, Tailwind's own CSS for a class, each of a
+ * rule that counts only where it holds with where: {@link TuneGives});
+ * `band` the widths they apply at when the write adds a width condition. A
+ * step missing from `steps` (and `css`) can't be written at this source.
  * `typed` is what a value typed by hand declares beside itself once written
  * here (a border's class sets its line style too), so it is drawn as it
  * will be written; where one of them reads `{value}`, the value typed, they
@@ -562,11 +589,11 @@ export type TuneReachRule = InferOutput<typeof REACH_RULE>;
 const PREVIEW_RULE = object({
   kind: picklist(["after", "in-place", "inline", "utilities"]),
   replaces: nullable(string()),
-  steps: record(string(), array(tuple([string(), string()]))),
+  steps: record(string(), array(GIVES)),
   /** For `utilities`: each step's class as Tailwind writes it whole (its conditions too), put at the end of the page's utilities, its class given to the reach's marker. */
   css: record(string(), string()),
   band: nullable(object({ from: nullable(number()), to: nullable(number()) })),
-  typed: array(tuple([string(), string()])),
+  typed: array(GIVES),
 });
 export type TunePreviewRule = InferOutput<typeof PREVIEW_RULE>;
 
