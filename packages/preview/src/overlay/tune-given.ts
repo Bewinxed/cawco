@@ -33,7 +33,7 @@ import {
   varOf,
 } from "./tune-cascade-names";
 import { type Answer, flatParent } from "./tune-cascade-read";
-import { measureNodeIn } from "./tune-outside";
+import { declareOn, measureNodeIn } from "./tune-outside";
 
 type Declared = [string, string];
 
@@ -89,9 +89,7 @@ function jobNode(
   } else if (job.property === "outline-width") {
     node.style.setProperty("outline-style", "solid", "important");
   }
-  for (const [name, value] of job.declarations) {
-    node.style.setProperty(name, value);
-  }
+  declareOn(node, job.declarations);
   return node;
 }
 

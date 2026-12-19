@@ -5531,6 +5531,16 @@ export function startTune(deps: TuneDeps) {
       characterData: true,
     });
     view.addEventListener("cawco:after-update", () => sheetsChanged(doc));
+    // A linked sheet's rules come with its load, after its node came in: its probe sheet is built again then, not at the next pick.
+    doc.addEventListener(
+      "load",
+      ({ target }) => {
+        if (isA(target, "HTMLLinkElement") && target.rel === "stylesheet") {
+          sheetsChanged(doc);
+        }
+      },
+      true
+    );
   };
 
   /** Each document's watch for a drawn element taken out of the page (a re-render that replaced it): its drawing found again on what stands now. */
