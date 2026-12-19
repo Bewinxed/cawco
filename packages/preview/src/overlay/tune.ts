@@ -5613,10 +5613,13 @@ export function startTune(deps: TuneDeps) {
   /** Vite's client heard, or being heard: once per page. */
   let viteHeard = false;
   /**
-   * Vite's word that an update landed (`vite:afterUpdate`), heard once its
-   * client is on the page: tried as the page loads and again as Vite puts
-   * its first sheet in (SvelteKit imports the client after the page's
-   * DOMContentLoaded).
+   * Vite's word that an update landed (`vite:afterUpdate`), and that one is
+   * on its way (`vite:beforeUpdate`: the server's message is in, its
+   * modules not yet fetched, which on a loaded machine takes seconds), heard
+   * once its client is on the page: tried as the page loads and again as
+   * Vite puts its first sheet in (SvelteKit imports the client after the
+   * page's DOMContentLoaded). An update that fails (`vite:error`) lands
+   * nothing more.
    */
   const hearVite = async (): Promise<void> => {
     const client = viteHeard ? null : viteClient();
@@ -5630,15 +5633,31 @@ export function startTune(deps: TuneDeps) {
           on: (event: string, listener: () => void) => void;
         };
       };
-      module.createHotContext?.("/@cawco/tune").on("vite:afterUpdate", () => {
+      const hot = module.createHotContext?.("/@cawco/tune");
+      hot?.on("vite:afterUpdate", () => {
+        updating = false;
         for (const doc of documents()) {
           sheetsChanged(doc);
+        }
+      });
+      hot?.on("vite:beforeUpdate", () => {
+        updating = true;
+        lastBegun = Date.now();
+      });
+      hot?.on("vite:error", () => {
+        updating = false;
+        for (const waiter of [...landed]) {
+          waiter();
         }
       });
     } catch {
       // Not Vite's client after all: the sheets' own changes alone.
     }
   };
+  /** Whether an update Vite began hasn't landed yet ({@link hearVite}). */
+  let updating = false;
+  /** When Vite last began an update, epoch ms. */
+  let lastBegun = 0;
   if (document.readyState === "loading") {
     addEventListener("DOMContentLoaded", hearVite, { once: true });
   } else {
@@ -6025,20 +6044,22 @@ export function startTune(deps: TuneDeps) {
     if (!agent) {
       sessionStorage.setItem(KEPT_KEY, JSON.stringify(check));
     }
-    // No update heard by the wait's end (a dev server whose updates the page can't hear, Next's in place): read all the same, and unseen only where nothing carries the change.
-    const unseen = setTimeout(
-      () => {
-        landed.delete(heard);
-        const now = checkKept(check);
-        if (now.length > 0 && now.every((each) => each.held)) {
-          sessionStorage.removeItem(KEPT_KEY);
-          answered(check, now, false);
-        } else {
-          answerKept(check, !agent);
-        }
-      },
-      agent ? AGENT_WAIT_MS : KEPT_WAIT_MS
-    );
+    // No update heard by the wait's end (a dev server whose updates the page can't hear, Next's in place): read all the same, and unseen only where nothing carries the change. An update the server began since the keep ends the wait when it lands, however long its modules take on a loaded machine: the clock only waits for one to begin.
+    const waited = () => {
+      if (!agent && updating && lastBegun >= since) {
+        unseen = setTimeout(waited, KEPT_READ_MS);
+        return;
+      }
+      landed.delete(heard);
+      const now = checkKept(check);
+      if (now.length > 0 && now.every((each) => each.held)) {
+        sessionStorage.removeItem(KEPT_KEY);
+        answered(check, now, false);
+      } else {
+        answerKept(check, !agent);
+      }
+    };
+    let unseen = setTimeout(waited, agent ? AGENT_WAIT_MS : KEPT_WAIT_MS);
     const asked = Date.now();
     let reading: ReturnType<typeof setInterval> | undefined;
     let readFrom = asked;
