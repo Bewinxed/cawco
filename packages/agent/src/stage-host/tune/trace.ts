@@ -65,7 +65,7 @@ import {
   sheetOrder,
   valueParts,
 } from "./css-source";
-import { type Built, builtWords, type Place, placeIn } from "./generated";
+import { type Built, builtOf, builtWords } from "./generated";
 import { type Step, stepsOf } from "./scale";
 import {
   componentOf,
@@ -446,14 +446,10 @@ function readText(ctx: Ctx, file: string): string | null {
   }
 }
 
-/** Where a write into `file` goes, by the keep's own rule (generated.ts `placeIn`): the project's own file, or why it is none (generated, outside it), read as the trace reads files. */
-const writePlace = (ctx: Ctx, file: string): Place =>
-  placeIn(ctx.host.root, file, (abs) => readText(ctx, abs));
-
-/** Whether `file` is one the project generates ({@link writePlace}), and how; null for one written by hand or unread. */
+/** Whether `file` is one the project generates (generated.ts), and how; null for one written by hand or unread. */
 function builtFile(ctx: Ctx, file: string): Built | null {
-  const place = writePlace(ctx, file);
-  return place.abs === undefined ? place.built : null;
+  const text = readText(ctx, file);
+  return text === null ? null : builtOf(ctx.host.root, file, text);
 }
 
 /** A write into generated `file` refused: the next build prints it again and the write is lost. */
@@ -1074,9 +1070,7 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
       token: winner.chain[0]?.token ?? null,
       from: shown,
     };
-    const line = await scoped(fallbackPart, () =>
-      lineScope(fallbackPart, refused)
-    );
+    const line = await scoped(() => lineScope(fallbackPart, refused));
     return {
       steps,
       traced: {
@@ -1108,8 +1102,8 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
     token,
     from: shown,
   };
-  const every = await scoped(part, () => everyScope(part));
-  const line = await scoped(part, () => lineScope(part, every));
+  const every = await scoped(() => everyScope(part));
+  const line = await scoped(() => lineScope(part, every));
   return {
     steps,
     traced: {
@@ -1148,46 +1142,18 @@ const offOf = (setter: Setter, winner: TuneWinner): string | null => {
   return setter.link.set.kind === "inline" ? setter.link.set.text : null;
 };
 
-/**
- * A scope's trace, a refusal thrown inside it answered as refused: its
- * sources those whose plan writes a file the keep writes ({@link
- * writePlace}), refused as the keep would refuse the first where none is.
- */
+/** A scope's trace, a refusal thrown inside it answered as refused. */
 async function scoped(
-  part: Part,
   trace: () => Promise<TuneSource[]>
 ): Promise<TuneScopeTraced> {
-  let found: TuneSource[];
   try {
-    found = await trace();
+    return { writable: true, sources: await trace() };
   } catch (error) {
     if (error instanceof Refused) {
       return { writable: false, refusal: error.refusal };
     }
     throw error;
   }
-  const sources: TuneSource[] = [];
-  let unkept: Extract<Place, { code: string }> | null = null;
-  for (const source of found) {
-    const plan = planOf(source.plan);
-    const place = plan && writePlace(part.ctx, plan.file);
-    if (place && place.abs === undefined) {
-      unkept ??= place;
-    } else {
-      sources.push(source);
-    }
-  }
-  return sources.length === 0 && unkept
-    ? {
-        writable: false,
-        refusal: refusalOf(
-          unkept.code,
-          unkept.said,
-          ["pin"],
-          pinOf(part, unkept.said)
-        ),
-      }
-    : { writable: true, sources };
 }
 
 /** One part as its scopes are traced. */
@@ -3484,21 +3450,12 @@ function rulePlace(
   };
 }
 
-/** Remove at a scope where it deletes `places`: what it moves, which sides can go alone, and its plan; refused where a place is in a file the keep doesn't write ({@link writePlace}). */
+/** Remove at a scope where it deletes `places`: what it moves, which sides can go alone, and its plan. */
 function removeTraced(
   part: Part,
   scope: TuneScope,
   places: RemovePlace[]
 ): TuneRemoveTraced {
-  for (const { span } of places) {
-    const place = writePlace(part.ctx, span.file);
-    if (place.abs === undefined) {
-      return {
-        removable: false,
-        refusal: removeRefusal(part, place.code, place.said, ["pin"]),
-      };
-    }
-  }
   const { winner } = part;
   const { property } = winner;
   const sides = sidesInOrder(property, winner.sides);
