@@ -86,6 +86,13 @@ import {
   valueParts,
 } from "./css-source";
 import { type Built, builtWords, type Place, placeIn } from "./generated";
+import {
+  type CssPipeline,
+  compileServed,
+  type ServedClass,
+  servedClass,
+  valueClass,
+} from "./pipeline";
 import { rulesMatching, SKIPPED, stylesheetsIn } from "./rule-search";
 import { manifestTailwind, type Step, stepCss, stepsOf } from "./scale";
 import { TuneProject } from "./setter/project";
@@ -158,10 +165,12 @@ import {
 import { isTailwind3 } from "./tailwind-v3";
 import { placedVueCalls } from "./vue-uses";
 
-/** What the trace reaches of the stage host: its root, the project's resolver and parsers. */
+/** What the trace reaches of the stage host: its root, the project's resolver and parsers, and its CSS pipeline. */
 export interface TuneHost {
   /** The project's own parsers for its component files. */
   parsers: () => Promise<Parsers>;
+  /** The dev server's CSS pipeline (pipeline.ts); null on a stage that runs none (a tune-only stage's page is the project's own server's). */
+  pipeline: () => CssPipeline | null;
   postcss: () => Promise<CssParse>;
   resolve: (source: string, importer: string) => Promise<string | null>;
   root: string;
@@ -208,7 +217,52 @@ interface Ctx {
   /** Where This line can add a class to the clicked element (setter/setters.ts `lineFacts`); null where its place isn't confirmed. */
   line: LineFacts | null;
   reader: Reader;
+  /** The classes the trace draws that the pipeline hasn't compiled yet ({@link pipelineServed}); null where the stage runs no pipeline. */
+  served: { missed: Set<string> } | null;
   tw: Tailwind | null;
+}
+
+/**
+ * Class `made` as the project's CSS pipeline serves it once written
+ * (pipeline.ts): what the page draws, measures and keeps of it. Null where
+ * the stage runs no pipeline or it serves no rule of the class, and where
+ * the class isn't compiled yet: the trace then compiles it and runs again
+ * ({@link traced}).
+ */
+function pipelineServed(ctx: Ctx, made: string): ServedClass | null {
+  if (!(ctx.served && ctx.tw)) {
+    return null;
+  }
+  const served = servedClass(ctx.tw, made);
+  if (served === undefined) {
+    ctx.served.missed.add(made);
+    return null;
+  }
+  return served;
+}
+
+/**
+ * A declaration written in a rule of file `file`, as the page will serve
+ * it: through the project's CSS pipeline where the file is one of the
+ * Tailwind entry's sheet (the entry, or a file it imports, which its build
+ * inlines), compiled as an arbitrary property's class ({@link valueClass});
+ * else, or where no class can carry the value, as written.
+ */
+function pipelineValue(
+  ctx: Ctx,
+  file: string,
+  [property, value]: [string, string]
+): [string, string] {
+  const entry = ctx.tw?.entry;
+  const candidate =
+    entry && sheetOrder(entry).includes(file)
+      ? valueClass(property, value)
+      : null;
+  const served = candidate ? pipelineServed(ctx, candidate) : null;
+  const one = served?.written.findLast(
+    (each) => each.property === property && each.conditions.length === 0
+  );
+  return [property, one?.value ?? value];
 }
 
 /** The element a value is set on: the clicked one, or the ancestor it inherits from. */
@@ -1374,10 +1428,13 @@ function writtenWith(
 }
 
 /**
- * What class `made` declares that stands once written beside `beside`:
- * its declarations but those a later class sets again (`bg-opacity-50`'s
- * opacity over a colour's own), a property printed more than once as the
- * page serves it ({@link Served}), and in each value the class's own
+ * What class `made` declares that stands once written beside `beside`, as
+ * the project's CSS pipeline serves it ({@link pipelineServed}; Tailwind's
+ * print where the stage runs none): its declarations but those a later
+ * class sets again (`bg-opacity-50`'s opacity over a colour's own), of a
+ * property written more than once the one the page serves (in the
+ * pipeline's sheet its last; in the print the one at the place the page's
+ * served value has, {@link Served}), and in each value the class's own
  * variables put in place ({@link ownVariablesIn}), so a value drawn
  * anywhere in the sheet reads as the write will: `bg-brand-500` beside a
  * later `bg-opacity-50` reads the element's opacity, `desk:bg-brand-500`
@@ -1386,8 +1443,9 @@ function writtenWith(
 function standingOf(part: Part, made: string, beside: string[]): Written[] {
   const { ctx, setter } = part;
   const tw = ctx.tw as Tailwind;
-  const at = setter.kind === "class" ? setter.at : null;
-  const written = writtenBy(tw, made) ?? [];
+  const served = pipelineServed(ctx, made);
+  const at = setter.kind === "class" && !served ? setter.at : null;
+  const written = served?.written ?? writtenBy(tw, made) ?? [];
   const over = overridden(tw, made, beside, ctx.ask.width);
   const standing = written.filter(
     (one) =>
@@ -1427,7 +1485,7 @@ function previewSteps(
   return out;
 }
 
-/** Each step's class whole as Tailwind writes it (`keys`), but the declarations a later class of the element's sets again once the plan writes it, for a preview at the end of the page's utilities. */
+/** Each step's class whole (`keys`) as the project's CSS pipeline serves it ({@link pipelineServed}; as Tailwind writes it where the stage runs none), but the declarations a later class of the element's sets again once the plan writes it, for a preview at the end of the page's utilities. */
 function previewCss(
   part: Part,
   plan: TunePlan,
@@ -1444,7 +1502,7 @@ function previewCss(
   );
   const out: Record<string, string> = {};
   for (const [token, made] of entries) {
-    const css = compiled.get(made);
+    const css = pipelineServed(part.ctx, made)?.css ?? compiled.get(made);
     const beside = writtenWith(part, plan, token)?.beside ?? [];
     if (css) {
       out[token] = withThemeValues(
@@ -1496,8 +1554,23 @@ function standingSteps(part: Part, scopes: Scoped[]): Step[] {
       standing === undefined
         ? (step.value ?? themeValueOf(tw, step.token) ?? undefined)
         : withThemeValues(tw, standing, written?.made ?? null);
-    return value === undefined ? step : { ...step, value };
+    const stood = value === undefined ? step : { ...step, value };
+    return part.setter.kind === "rule" && standing === undefined
+      ? servedStep(part, part.setter.found.file, longhand, stood)
+      : stood;
   });
+}
+
+/** A step of a rule written in `file` as the page will serve the rule with it ({@link pipelineValue}): its value where the project's CSS pipeline serves it otherwise, else as it was. */
+function servedStep(
+  part: Part,
+  file: string,
+  longhand: string,
+  step: Step
+): Step {
+  const written = step.value ?? `var(${step.token})`;
+  const [, value] = pipelineValue(part.ctx, file, [longhand, written]);
+  return value === written ? step : { ...step, value };
 }
 
 /* --- One part traced -------------------------------------------------- */
@@ -3583,7 +3656,9 @@ function ruleSource(
         steps: Object.fromEntries(
           Object.keys(keys).map((token) => [
             token,
-            drawn.map((one): [string, string] => [one, keys[token] ?? ""]),
+            drawn.map((one) =>
+              pipelineValue(ctx, found.file, [one, keys[token] ?? ""])
+            ),
           ])
         ),
         css: {},
@@ -3624,7 +3699,12 @@ function ruleSource(
     preview: {
       kind: "in-place",
       replaces: null,
-      steps: stepsDeclared,
+      steps: Object.fromEntries(
+        Object.entries(stepsDeclared).map(([token, declarations]) => [
+          token,
+          declarations.map((one) => pipelineValue(ctx, found.file, one)),
+        ])
+      ),
       css: {},
       band: null,
       typed: variable ? splice("{value}") : [],
@@ -5572,6 +5652,9 @@ export async function traced(
     resolve: host.resolve,
   };
   const ask = await vuePlaced(host.root, asked, reader);
+  const tw = await tailwindOf(host, ask);
+  // Tailwind v3 meets a class by its config's `content`, which no compile is handed.
+  const pipeline = tw && !isTailwind3(host.root) ? host.pipeline() : null;
   const ctx: Ctx = {
     answers: new Map(),
     line: null,
@@ -5580,13 +5663,29 @@ export async function traced(
     css: await host.postcss(),
     host,
     reader,
-    tw: await tailwindOf(host, ask),
+    served: pipeline ? { missed: new Set() } : null,
+    tw,
   };
   ({ answers: ctx.answers, line: ctx.line } = await answersOf(
     host,
     ask,
-    ctx.tw?.entry ?? null
+    tw?.entry ?? null
   ));
+  // A class it draws that the pipeline hasn't compiled is compiled, and the trace runs again with it as served: a compiled class is kept for the stylesheet's life, so the second run draws every one as served.
+  for (;;) {
+    const answer = await partsTraced(ctx);
+    const missed = [...(ctx.served?.missed ?? [])];
+    if (!(pipeline && tw) || missed.length === 0) {
+      return answer;
+    }
+    ctx.served?.missed.clear();
+    await compileServed(pipeline, tw, ctx.css, missed);
+  }
+}
+
+/** Each of the ask's winners traced, with its property's scale. */
+async function partsTraced(ctx: Ctx): Promise<TuneTraced> {
+  const { ask, host } = ctx;
   const parts = await Promise.all(
     ask.winners.map((winner) => tracePart(ctx, winner))
   );
