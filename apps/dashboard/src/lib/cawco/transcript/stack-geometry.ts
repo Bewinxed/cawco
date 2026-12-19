@@ -131,6 +131,33 @@ export interface RoomRead {
 }
 
 /**
+ * How far what stands between `node` and `top` (`node` itself, not `top`)
+ * is moved down by a translate or a transform at this moment, px: the
+ * composer's entry rise (Composer `rise`, 8px over --duration-fast) moves
+ * the shell while the first room is read, and the room is its layout's,
+ * never a frame of a move. Read as the first paint and every later read
+ * stand it: a column read mid-rise stood the first card 8px taller than
+ * at every later rest.
+ */
+function movedBetween(node: HTMLElement, top: HTMLElement): number {
+  let moved = 0;
+  for (
+    let at: HTMLElement | null = node;
+    at && at !== top;
+    at = at.parentElement
+  ) {
+    const style = getComputedStyle(at);
+    if (style.translate !== "none") {
+      moved += Number.parseFloat(style.translate.split(" ")[1] ?? "0") || 0;
+    }
+    if (style.transform !== "none") {
+      moved += new DOMMatrixReadOnly(style.transform).m42;
+    }
+  }
+  return moved;
+}
+
+/**
  * The room as laid out now: the column from the shell's top, where the
  * cards hang from (ComposerStack.svelte's window), up to the dock's top, to
  * the layout's own fraction, less `left`, how far a falling keyboard still
@@ -146,7 +173,8 @@ export function readRoom(parts: {
   const column =
     parts.shell.getBoundingClientRect().top -
     parts.dock.getBoundingClientRect().top -
-    parts.left;
+    parts.left -
+    movedBetween(parts.shell, parts.dock);
   return {
     base: parts.pill.offsetHeight,
     column: Math.max(0, column),
