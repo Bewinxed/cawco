@@ -4393,9 +4393,14 @@
    layer that may move anywhere along its strip, and every row drawn after
    it that its strip could reach had to be a layer too (six of them in a
    rail of 56 rows, the largest 260x1241). Drawn after them, it lifts
-   nothing. */
+   nothing. Its slot is as wide as the widest age ("now", "59m": 3.83ch in
+   tabular numbers), every row's alike, and its words fill it, read from its
+   end (SessionRow): an age that changes ("9m" to "10m", or the page's clock
+   reading one more minute than the server's as it hydrates) moves nothing
+   in the row, where a slot as wide as its words moved the age and the
+   title's end with it. */
 @utility session-row-num {
-  @apply num mark-line relative z-(--mark-z) flex items-center min-h-4 whitespace-nowrap type-meta text-tx-2 group-data-compact/session-row:justify-end group-data-compact/session-row:min-w-ch-3;
+  @apply num mark-line relative z-(--mark-z) flex items-center justify-end min-w-ch-4 min-h-4 whitespace-nowrap type-meta text-tx-2;
   --mark-z: var(--mark-level, 2);
 }
 
