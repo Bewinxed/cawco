@@ -239,6 +239,7 @@ import {
   tuneTraced,
   tuneWarmCss,
 } from "./tune/host-trace";
+import type { CssPipeline } from "./tune/pipeline";
 import { tracedAtPlaces } from "./tune/text-places";
 import { tuneWritten } from "./tune/write";
 import { statesFileAt, statesNamesOf, uiMocks } from "./ui-mocks";
@@ -271,6 +272,8 @@ interface DevServer {
   /** Its resolved config: what Vite starts again for when it moves (its `handleHMRUpdate`), besides its base. */
   config: {
     base: string;
+    /** Where Vite keeps its cache, absolute: its watcher ignores it. */
+    cacheDir: string;
     configFile?: string;
     configFileDependencies: string[];
     /** The dir its env files are read from; `false` (Vite 7 on) reads none. */
@@ -288,11 +291,16 @@ interface DevServer {
       } | null;
       /** Vite's HMR channel to the pages: the stage's own events ({@link SECTION_HELD}, {@link SECTION_WRITTEN}) are typed by the augmentation of its `CustomEventMap` below. */
       hot: ViteDevServer["environments"]["client"]["hot"];
+      /** Vite's plugins, in the order it runs them: how Tune compiles a class as the page will serve it (tune/pipeline.ts). */
       pluginContainer: {
+        load: (
+          id: string
+        ) => Promise<string | { code: string } | null | undefined>;
         resolveId: (
           id: string,
           importer?: string
         ) => Promise<{ id: string } | null>;
+        transform: (code: string, id: string) => Promise<{ code: string }>;
       };
       /** Vite's own transform of `url` ahead of a page's ask (its `warmupRequest`): kept in its graph, an error logged and passed by. */
       warmupRequest: (url: string) => Promise<void>;
@@ -738,6 +746,19 @@ const LIVE_MODULES: Modules = {
     await server?.environments.client.transformRequest(addressOf(file)),
   resolve: resolved,
 };
+
+/** The dev server's CSS pipeline, as Tune compiles a class through it (tune/pipeline.ts): none before it stands, or on a tune-only stage, whose page the project's own server builds. */
+function tunePipeline(): CssPipeline | null {
+  if (!server) {
+    return null;
+  }
+  const { pluginContainer } = server.environments.client;
+  return {
+    dir: server.config.cacheDir,
+    load: (id) => pluginContainer.load(id),
+    transform: (code, id) => pluginContainer.transform(code, id),
+  };
+}
 
 /**
  * A story file's sheet without its props: its stories (each its export's
@@ -4971,6 +4992,7 @@ const answerTune = (req: IncomingMessage, res: ServerResponse) =>
         tuneTraced(root, confirmedAsk(root, one), {
           resolve: resolved,
           package: projectPackage,
+          pipeline: tunePipeline,
           customElement: stamper.customElement,
         })
       );
@@ -6929,6 +6951,7 @@ if (process.env[BUILD_CHILD] === "1") {
     preloadTune(root, {
       resolve: resolved,
       package: projectPackage,
+      pipeline: tunePipeline,
       customElement: stamper.customElement,
     });
     setInterval(() => say("beat"), BEAT_MS);

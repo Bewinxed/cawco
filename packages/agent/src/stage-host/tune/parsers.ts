@@ -8,14 +8,17 @@ import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { type VueParse, vueRead } from "../vue-sfc";
 import { type AstroParse, astroCode } from "./astro";
+import type { CssPipeline } from "./pipeline";
 import type { Parsers, SvelteParse } from "./source";
 import { vueCode } from "./vue";
 
-/** What the host hands a trace: Vite's resolver, where the project's own packages are, and the custom elements its Vue plugin is told of. */
+/** What the host hands a trace: Vite's resolver and CSS pipeline, where the project's own packages are, and the custom elements its Vue plugin is told of. */
 export interface HostParts {
   /** The project's Vue plugin's `isCustomElement` (../vue-sfc.ts); none where it sets none. */
   customElement?: () => ((tag: string) => boolean) | undefined;
   package: (name: string, subpath?: string) => { href: string };
+  /** The dev server's CSS pipeline (pipeline.ts), once it stands; null on a stage that runs none. */
+  pipeline: () => CssPipeline | null;
   resolve: (source: string, importer: string) => Promise<string | null>;
 }
 
