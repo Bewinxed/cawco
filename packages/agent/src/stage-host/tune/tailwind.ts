@@ -245,6 +245,9 @@ function declarationsOf(css: string): Written[] {
   }
 }
 
+/** Every declaration a class's CSS writes as the page serves it (pipeline.ts), read as {@link declarationsOf} reads Tailwind's print. */
+export const writtenIn = (css: string): Written[] => declarationsOf(css);
+
 const conditionsOf = (stack: (string | null)[]): string[] =>
   stack.filter((one): one is string => one !== null);
 
