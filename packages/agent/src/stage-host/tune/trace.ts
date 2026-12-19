@@ -85,7 +85,7 @@ import {
   sheetOrder,
   valueParts,
 } from "./css-source";
-import { type Built, builtOf, builtWords } from "./generated";
+import { type Built, builtWords, type Place, placeIn } from "./generated";
 import { rulesMatching, SKIPPED, stylesheetsIn } from "./rule-search";
 import { manifestTailwind, type Step, stepCss, stepsOf } from "./scale";
 import { TuneProject } from "./setter/project";
@@ -557,10 +557,20 @@ function readText(ctx: Ctx, file: string): string | null {
   }
 }
 
-/** Whether `file` is one the project generates (generated.ts), and how; null for one written by hand or unread. */
+/** Why a place can't be written, as a keep would refuse it. */
+interface Unkept {
+  code: string;
+  said: string;
+}
+
+/** Where a write into `file` goes, by the keep's own rule (generated.ts `placeIn`): the project's own file, or why it is none (generated, outside it), read as the trace reads files. */
+const writePlace = (ctx: Ctx, file: string): Place =>
+  placeIn(ctx.host.root, file, (abs) => readText(ctx, abs));
+
+/** Whether `file` is one the project generates ({@link writePlace}), and how; null for one written by hand or unread. */
 function builtFile(ctx: Ctx, file: string): Built | null {
-  const text = readText(ctx, file);
-  return text === null ? null : builtOf(ctx.host.root, file, text);
+  const place = writePlace(ctx, file);
+  return place.abs === undefined ? place.built : null;
 }
 
 /** A write into generated `file` refused: the next build prints it again and the write is lost. */
@@ -1831,13 +1841,17 @@ const drawnRemoval = (part: Part): TuneRemoval => ({
 
 /**
  * A source with the steps a keep writes there alone, each asked by the rule
- * the keep asks it by (step-check.ts); or, where it writes none of those it
- * has, why.
+ * the keep asks it by (step-check.ts), in a file the keep writes; or, where
+ * it writes none of those it has, why.
  */
-function keepable(ctx: Ctx, source: TuneSource): TuneSource | string {
+function keepable(ctx: Ctx, source: TuneSource): TuneSource | Unkept {
   const plan = planOf(source.plan);
   if (!plan) {
     return source;
+  }
+  const place = writePlace(ctx, plan.file);
+  if (place.abs === undefined) {
+    return place;
   }
   const checks = Object.keys(plan.keys).map(
     (step) => [step, stepCheck(ctx.host.root, plan, step, ctx.tw)] as const
@@ -1851,8 +1865,8 @@ function keepable(ctx: Ctx, source: TuneSource): TuneSource | string {
   const [, refusal] = checks.find(([, check]) => "code" in check) ?? [];
   if (writes.size === 0) {
     return refusal && "said" in refusal
-      ? refusal.said
-      : words.noScale(plan.property);
+      ? { code: refusal.code, said: refusal.said }
+      : { code: "off-step", said: words.noScale(plan.property) };
   }
   const only = <T>(of: Record<string, T>): Record<string, T> =>
     Object.fromEntries(Object.entries(of).filter(([step]) => writes.has(step)));
@@ -1867,16 +1881,26 @@ function keepable(ctx: Ctx, source: TuneSource): TuneSource | string {
   };
 }
 
-/** A scope's sources as a keep writes them ({@link keepable}); refused where the keep would refuse every one's steps. */
+/** A scope's sources as a keep writes them ({@link keepable}); refused where the keep would refuse every one. */
 function kept(ctx: Ctx, said: Scoped): Scoped {
   if (!said.writable) {
     return said;
   }
-  const checked = said.sources.map((one) => keepable(ctx, one));
-  const sources = checked.filter((one) => typeof one !== "string");
-  const [why] = checked.filter((one) => typeof one === "string");
-  return sources.length === 0 && why !== undefined
-    ? { writable: false, refusal: refusalOf("off-step", why, ["pin"], "") }
+  const sources: TuneSource[] = [];
+  let why: Unkept | null = null;
+  for (const one of said.sources) {
+    const checked = keepable(ctx, one);
+    if ("said" in checked) {
+      why ??= checked;
+    } else {
+      sources.push(checked);
+    }
+  }
+  return sources.length === 0 && why
+    ? {
+        writable: false,
+        refusal: refusalOf(why.code, why.said, ["pin"], ""),
+      }
     : { writable: true, sources };
 }
 
@@ -2630,8 +2654,12 @@ async function classRemovals(
         words.bringsBack(answer.token, back.name, back.at)
       );
     }
+    const deletes = removeTraced(part, scope, [place]);
+    if (!deletes.removable) {
+      return deletes;
+    }
     return {
-      ...removeTraced(part, scope, [place]),
+      ...deletes,
       ...(answer.kind === "literal"
         ? { gone: answer.token, varies: answer.hides.length > 0 }
         : {}),
@@ -2724,6 +2752,13 @@ function runnerUpRemoval(part: Part): RemoveScoped | null {
     throw error;
   }
   const plan = planOf(source.plan);
+  const place = plan && writePlace(part.ctx, plan.file);
+  if (place && place.abs === undefined) {
+    return {
+      removable: false,
+      refusal: removeRefusal(part, place.code, place.said, ["pin"]),
+    };
+  }
   const check = plan
     ? stepCheck(part.ctx.host.root, plan, made.step, part.ctx.tw)
     : null;
@@ -5105,12 +5140,21 @@ function rulePlace(
   };
 }
 
-/** Remove at a scope where it deletes `places`: what it moves, which sides can go alone, and its plan. */
+/** Remove at a scope where it deletes `places`: what it moves, which sides can go alone, and its plan; refused where a place is in a file the keep doesn't write ({@link writePlace}). */
 function removeTraced(
   part: Part,
   scope: TuneScope,
   places: RemovePlace[]
 ): RemoveScoped {
+  for (const { span } of places) {
+    const place = writePlace(part.ctx, span.file);
+    if (place.abs === undefined) {
+      return {
+        removable: false,
+        refusal: removeRefusal(part, place.code, place.said, ["pin"]),
+      };
+    }
+  }
   const { winner } = part;
   const { property } = winner;
   const sides = sidesInOrder(property, winner.sides);
