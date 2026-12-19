@@ -186,7 +186,7 @@ import {
   readAtRest,
   valueAtRest,
 } from "./tune-rest";
-import { atTheirEnd, transitionsOf } from "./tune-settled";
+import { atTheirEnd, transitionsOf, untilAtRest } from "./tune-settled";
 import { finished, nextTask, type Steps, sliced } from "./tune-slices";
 import { type Bodies, type Body, bodiesOf } from "./tune-taken";
 
@@ -2865,7 +2865,9 @@ export function startTune(deps: TuneDeps) {
    * Each probe sheet `el`'s read needs, built and installed where it isn't
    * fresh, in tasks of their own; false once a newer pick began. After an
    * install the read waits for the next frame, so the restyle the install
-   * causes is the browser's own step, never paid inside the read's task.
+   * causes is the browser's own step, never paid inside the read's task,
+   * and goes on with what is still due settled: asked in a task the page
+   * has settled, it answers in one.
    */
   const ready = (el: Element, live: () => boolean): Promise<boolean> =>
     readyIn(rootsFor(el), chainOf(el), live);
@@ -2888,7 +2890,7 @@ export function startTune(deps: TuneDeps) {
         }
       }
       await new Promise((done) => requestAnimationFrame(() => done(null)));
-      await nextTask();
+      await frames.settled();
       if (!live()) {
         return false;
       }
@@ -3016,7 +3018,7 @@ export function startTune(deps: TuneDeps) {
       if (!(
         (await between(live)) &&
         (await ready(el, live)) &&
-        (await between(live, frames.settled))
+        (await rested(el, live))
       )) {
         return false;
       }
@@ -3032,28 +3034,27 @@ export function startTune(deps: TuneDeps) {
   ): Promise<{ parts: ChosenPart[]; said: Read } | null> => {
     // Task 1: the read.
     const said = await readIn(el, live);
-    if (!(
-      said &&
-      (await ready(el, live)) &&
-      (await between(live, frames.settled))
-    )) {
+    // The read's unmarking leaves its restyle due: paid by the settle, before the sheets are looked at again.
+    if (!(said && (await rested(el, live)) && (await ready(el, live)))) {
       return null;
     }
     // Task 1b, in slices of its own: what sets each value on each element of the chain itself. Then, in slices too, the proofs' reads (the slot, the runner-ups), which need nothing of the host, as the parts' winners carry the runner-ups to it; and the values the pointer changes, read at rest. What each marks and takes off restyles the chain, a step at a time.
     const owned = await sliced(
       stepsAsPage([el], ownSteps(envFor(), el, said)),
       live,
-      frames.settled
+      restTurn(el, live),
+      ownSteps
     );
-    if (owned === null || !(await between(live, frames.settled))) {
+    if (owned === null || !(await rested(el, live))) {
       return null;
     }
     const proven = await sliced(
       stepsAsPage([el], proofSteps(envFor(), el, said)),
       live,
-      frames.settled
+      restTurn(el, live),
+      proofSteps
     );
-    if (proven === null || !(await between(live, frames.settled))) {
+    if (proven === null || !(await rested(el, live))) {
       return null;
     }
     if (!(await restRead(el, said, live))) {
@@ -3061,13 +3062,14 @@ export function startTune(deps: TuneDeps) {
     }
     // The places of what hands the element a value, read before the parts name them: a React page's are read off its fibers, and one read later would be in the next pick's ask and not in this one's.
     await placesRead(handersOf(el, said));
-    if (!live()) {
+    if (!(await rested(el, live))) {
       return null;
     }
     const parts = await sliced(
       stepsAsPage([el], partsSteps(el, said)),
       live,
-      frames.settled
+      restTurn(el, live),
+      partsSteps
     );
     // Task 2: the width flag.
     if (parts === null) {
@@ -3153,6 +3155,22 @@ export function startTune(deps: TuneDeps) {
     return live();
   };
 
+  /**
+   * The page's turn with what is due settled and the chain of `el` at rest
+   * ({@link untilAtRest}, a settle before each time it asks): each pass
+   * that marks the chain or reads it at rest begins with no transition or
+   * animation that ends still running on it. The handles are drawn in the
+   * press's task and don't wait.
+   */
+  const rested = (el: Element, live: () => boolean): Promise<boolean> =>
+    untilAtRest(chainOf(el), live, frames.settled);
+
+  /** The turn between the slices of a pass that marks `el`'s chain or reads it: {@link rested}, so a transition the page starts on the chain between two of its tasks (a press let go, a hover left) has ended before the next reads it. */
+  const restTurn =
+    (el: Element, live: () => boolean) => async (): Promise<void> => {
+      await rested(el, live);
+    };
+
   /** Task 1, the read; a hop to a custom property the probe sheet doesn't track yet builds it again and reads once more. Null once a newer pick began. */
   const readIn = async (
     el: Element,
@@ -3162,7 +3180,7 @@ export function startTune(deps: TuneDeps) {
     if (!(
       (await between(live, frames.settled)) &&
       (await ready(el, live)) &&
-      (await between(live, frames.settled)) &&
+      (await rested(el, live)) &&
       (await ready(el, live))
     )) {
       return null;
@@ -3174,16 +3192,21 @@ export function startTune(deps: TuneDeps) {
     for (const one of said.wanted) {
       cascade.want(one.root, one.name);
     }
-    return (await ready(el, live)) && (await between(live, frames.settled))
+    return (await ready(el, live)) && (await rested(el, live))
       ? await readSliced(el, live)
       : null;
   };
 
-  /** The read's steps ({@link readSteps}) in slices, each step as the page has it (Tune's drawing off); null once a newer pick began. */
+  /** The read's steps ({@link readSteps}) in slices, each begun at rest ({@link restTurn}), each step as the page has it (Tune's drawing off); null once a newer pick began. */
   const readSliced = (el: Element, live: () => boolean): Promise<Read | null> =>
-    sliced(stepsAsPage([el], readSteps(envFor(), el)), live, frames.settled);
+    sliced(
+      stepsAsPage([el], readSteps(envFor(), el)),
+      live,
+      restTurn(el, live),
+      readSteps
+    );
 
-  /** `steps` each run as the page has `els` (Tune's drawing off for that step alone, {@link asPage}). */
+  /** `steps` each run as the page has `els` (Tune's drawing off for that step alone, {@link asPage}); a run of it is sliced as the kind of the steps it wraps (tune-slices.ts `sliced`). */
   const stepsAsPage = function* <T>(
     els: readonly Element[],
     steps: Steps<T>
@@ -3930,8 +3953,9 @@ export function startTune(deps: TuneDeps) {
   /**
    * Tasks 4 to 7: the steps; the verdicts, then who each proven source
    * moves; what each removable part falls back to; each source's reach; then
-   * the selection. Each begins a task of its own and is cut where its cost
-   * grows: a batch of steps, a source, a round of fallbacks, an element.
+   * the selection. Each begins a task of its own, what is due on the page
+   * settled first, and is cut where its cost grows: a batch of steps, a
+   * source, a round of fallbacks, an element.
    * Null once a newer pick began.
    */
   const offer = async (
@@ -3966,7 +3990,7 @@ export function startTune(deps: TuneDeps) {
     }
     if (!(
       (await sliced(movedSteps(one, jobs), live, frames.settled)) &&
-      (await between(live))
+      (await between(live, frames.settled))
     )) {
       return null;
     }
@@ -3977,16 +4001,18 @@ export function startTune(deps: TuneDeps) {
     one.fallbacks = fallbacks;
     await fiberPlaces(one);
     const foundAt = mounts.count;
+    // The reaches and the selection read the element's styles (whether a line shows, a gap as it is used): each of their tasks begins with what is due on the page settled, as the read's and the measures' do.
     if (!(
-      live() &&
-      (await sliced(reachesSteps(one), live)) &&
-      (await between(live))
+      (await between(live, frames.settled)) &&
+      (await sliced(reachesSteps(one), live, frames.settled))
     )) {
       return null;
     }
     one.reachedAt = foundAt;
     await (box.half ?? box.told);
-    return sliced(selectionSteps(one), live);
+    return (await between(live, frames.settled))
+      ? sliced(selectionSteps(one), live, frames.settled)
+      : null;
   };
 
   /** The steps resolved where the element resolves them, with what each source makes of a step that isn't the step itself, in one box: the measures made as a step of their own, the slice's clock running over them too. */

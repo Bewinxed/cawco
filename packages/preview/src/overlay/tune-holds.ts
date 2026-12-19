@@ -6,10 +6,10 @@
  * container size the page isn't at. The browser judges each on the element:
  * its selector, the class put as `:scope`, matched with every pick state
  * away; each `@media` and `@supports` round it as the element's window
- * takes it; each `@container` against the size containers round the
- * element as the page lays them out. A declaration of a rule that doesn't
- * hold is none of the element's: it is neither measured, drawn, read at
- * rest nor checked after a keep.
+ * takes it; each `@container` against the containers round the element
+ * as the page has them, a style query's included. A declaration of a rule
+ * that doesn't hold is none of the element's: it is neither measured,
+ * drawn, read at rest nor checked after a keep.
  */
 
 import { viewOf } from "@cawco/core/realm";
