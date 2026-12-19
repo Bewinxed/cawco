@@ -80,6 +80,8 @@
  * starts on, held at its drawn size until then. What sits under the container moves with its edge, and
  * the rows inside are never cut by it.
  */
+
+import { animate } from "./animate";
 import { CURVE, dur, ease, motionOk } from "./curves.svelte";
 import { folding, foldStarts, leaving, unfolding } from "./fold.svelte";
 import { keyed } from "./keyed.svelte";
@@ -296,7 +298,7 @@ export function morph({
     ): Animation => {
       if (rows) {
         return heldToTravel(
-          node.animate(frames, {
+          animate(node, frames, {
             duration: dur("--duration-slow"),
             easing: ease("--ease-in-out"),
           }),
@@ -304,7 +306,8 @@ export function morph({
         );
       }
       // A fold inside sets the pace: the edge lands with the row it opens.
-      return node.animate(
+      return animate(
+        node,
         frames,
         clock
           ? { duration: clock.ms, easing: clock.easing }
@@ -492,7 +495,8 @@ export function morph({
         // kept its old size (New project's field, 96px over a 50px folded
         // composer).
         const held = children.map(({ child, blockSize, inlineSize }) =>
-          child.animate(
+          animate(
+            child,
             [
               {
                 flexShrink: "0",

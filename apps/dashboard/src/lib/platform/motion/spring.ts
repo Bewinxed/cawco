@@ -13,6 +13,7 @@
  * thread is doing. The path is kept, so whoever stops it part-way can read
  * where it had got to off the animation's clock (`sampleAt`).
  */
+import { animate } from "./animate";
 import { dur, easeDrawer } from "./curves.svelte";
 
 const BOUNCE = 0;
@@ -120,7 +121,8 @@ export function spring(
 
   const now = document.timeline.currentTime;
   return targets.map(({ el, frame }) => {
-    const run = el.animate(
+    const run = animate(
+      el,
       kept.map((sample) => ({
         ...frame(sample.x),
         offset: sample.t / duration,

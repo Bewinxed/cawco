@@ -43,6 +43,7 @@
   } from "#lib/components/ui/option-group/index.js";
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
   import { IconChevronDown } from "#lib/icons.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import {
     CURVE,
     crossIn,
@@ -120,7 +121,8 @@
     if (!(field && motionOk.current)) {
       return;
     }
-    field.animate(
+    animate(
+      field,
       [
         { translate: "0 0" },
         { translate: "calc(-1 * var(--spacing)) 0" },

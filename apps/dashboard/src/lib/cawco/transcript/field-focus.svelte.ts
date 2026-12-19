@@ -11,6 +11,7 @@
  * card comes in), it asks again each frame, a few frames at most.
  */
 import { tick } from "svelte";
+import { animate } from "#lib/platform/motion/animate.js";
 import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
 import type MentionField from "../find/MentionField.svelte";
 import type { ComposerDraft } from "./composer-draft.svelte";
@@ -56,7 +57,7 @@ export function landFocusRequests(parts: FieldFocusParts): void {
       tick().then(() =>
         parts.mentionField()?.select(parts.draft().text.length)
       );
-      el.animate([{ opacity: 0 }, { opacity: 1 }], {
+      animate(el, [{ opacity: 0 }, { opacity: 1 }], {
         duration: dur("--duration-fast"),
         easing: ease("--ease-out"),
       });

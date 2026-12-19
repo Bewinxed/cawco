@@ -52,6 +52,7 @@
   } from "#lib/icons.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { autosize } from "#lib/platform/motion/autosize.svelte.js";
   import {
     dur,
@@ -1120,7 +1121,7 @@
             Object.keys(opening).map((key) => [key, from[key]])
           )
         : opening;
-      const run = el.animate([first, to ? full : narrow], timing);
+      const run = animate(el, [first, to ? full : narrow], timing);
       // On this frame's time, as the stack's clock starts (composer-stack
       // `clockOf`), so the width turns with the card from its first frame.
       run.startTime = document.timeline.currentTime;

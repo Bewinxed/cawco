@@ -50,6 +50,7 @@
    * the text plain; a whole word that matches nothing closes it.
    */
   import { tipBubbleVariants } from "#lib/components/ui/tooltip/index.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
   import { cn } from "#lib/utils.js";
@@ -731,7 +732,8 @@
    * motion it only fades.
    */
   function arrive(span: HTMLElement) {
-    span.animate(
+    animate(
+      span,
       motionOk.current
         ? [
             { opacity: 0, transform: "scale(0.92)" },

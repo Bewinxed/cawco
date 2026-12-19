@@ -111,6 +111,7 @@
  */
 
 import type { TransitionConfig } from "svelte/transition";
+import { animate } from "./animate";
 import {
   CURVE,
   dur,
@@ -1387,11 +1388,11 @@ function piecesOf(shape: Shape, plan: Plan): Piece[] {
       return [];
     }
     const frames = rideFrames(plan, ride, times);
-    const built = [icon.animate(...along(frames.glyph))];
+    const built = [animate(icon, ...along(frames.glyph))];
     if (ride.card && ride.skin) {
       ride.skin.style.setProperty("--p", String(ride.card));
       ride.skin.style.setProperty("--pfill", ride.fill);
-      built.push(ride.skin.animate(...along(frames.skin)));
+      built.push(animate(ride.skin, ...along(frames.skin)));
     }
     return built;
   };
@@ -1408,7 +1409,8 @@ function piecesOf(shape: Shape, plan: Plan): Piece[] {
       top: item.top,
       bottom: item.bottom,
       build: () => [
-        item.el.animate(
+        animate(
+          item.el,
           [wiped(item, title.from), wiped(item, title.to)],
           timing(title)
         ),
@@ -1424,7 +1426,7 @@ function piecesOf(shape: Shape, plan: Plan): Piece[] {
     pieces.push({
       top: stretch.top,
       bottom: stretch.top + stretch.height,
-      build: () => [stretch.el.animate(...along(railFrames(plan, stretch)))],
+      build: () => [animate(stretch.el, ...along(railFrames(plan, stretch)))],
     });
   }
   // What the room uncovers, element by element, at its edge: the rails of
@@ -1438,7 +1440,7 @@ function piecesOf(shape: Shape, plan: Plan): Piece[] {
       top: room.top,
       bottom: room.bottom,
       build: () => [
-        room.el.animate(...along(roomFrames(shape, plan, room, times))),
+        animate(room.el, ...along(roomFrames(shape, plan, room, times))),
       ],
     });
   }
@@ -1902,7 +1904,7 @@ function open(group: Group): void {
     }
     flight.animations = items.map((el) =>
       heldToTravel(
-        el.animate([{ opacity: 0 }, { opacity: 1 }], {
+        animate(el, [{ opacity: 0 }, { opacity: 1 }], {
           duration: dur("--duration-slow"),
           easing: CURVE.out,
         })
@@ -2063,7 +2065,7 @@ function fold(group: Group): void {
     mark(group, DRAWN, false);
     markCuts(group, false);
     const fades = items.map((el) =>
-      el.animate([{ opacity: 1 }, { opacity: 0 }], {
+      animate(el, [{ opacity: 1 }, { opacity: 0 }], {
         duration: exit,
         easing: CURVE.out,
         fill: "forwards",
@@ -2161,7 +2163,7 @@ function fold(group: Group): void {
       }
       rooms = shut.map((el, i) => {
         const { frames, delay, duration } = shuts[i];
-        const room = el.animate(frames, {
+        const room = animate(el, frames, {
           delay,
           duration,
           easing: "linear",

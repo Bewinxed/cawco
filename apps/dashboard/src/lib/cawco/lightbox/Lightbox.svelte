@@ -29,6 +29,7 @@
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { topLayer } from "#lib/components/ui/top-layer.js";
   import { IconClose } from "#lib/icons.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { closeInto, land } from "#lib/platform/motion/share.svelte.js";
   import { hold } from "#lib/platform/page-marks.js";
@@ -125,7 +126,7 @@
     if (source) {
       exit = closeInto(sheet, source, dur("--duration-base"));
     } else if (motionOk.current) {
-      exit = sheet.animate([{ opacity: 1 }, { opacity: 0 }], {
+      exit = animate(sheet, [{ opacity: 1 }, { opacity: 0 }], {
         duration: dur("--duration-base"),
         easing: ease("--ease-out"),
         fill: "forwards",

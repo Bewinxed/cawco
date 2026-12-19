@@ -19,7 +19,7 @@
    * the press only turns it visible.
    */
   import { Popover as PopoverPrimitive } from "bits-ui";
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
   import {
     type AnchorSpot,
     layerProps,
@@ -39,6 +39,7 @@
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { cn } from "#lib/utils.js";
   import {
+    keptHostOpen,
     type PopoverMember,
     type PopoverWidth,
     popoverGroup,
@@ -202,6 +203,13 @@
     return whenIdle(() => {
       built = true;
     });
+  });
+  /** The kept surface it stands in shuts it as that shuts (`provideKeptHost`). */
+  const hostOpen = keptHostOpen();
+  $effect(() => {
+    if (open && hostOpen && !hostOpen()) {
+      untrack(() => onchange(false));
+    }
   });
   function toggle() {
     if (!open) {

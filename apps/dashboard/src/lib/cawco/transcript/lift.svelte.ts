@@ -20,6 +20,7 @@
  */
 import { untrack } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import { animate } from "#lib/platform/motion/animate.js";
 import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { departBox } from "#lib/platform/motion/share.svelte.js";
 import { readAs } from "../find/mention.svelte";
@@ -238,7 +239,8 @@ export function startFlight(words: Node, box: WordsBox) {
       copy.style.transformOrigin = "0 0";
       copy.style.willChange = "transform, opacity";
     }
-    from.animate(
+    animate(
+      from,
       [
         { transform: "none", opacity: 1 },
         { opacity: 0, offset: LEFT_BY },
@@ -246,7 +248,8 @@ export function startFlight(words: Node, box: WordsBox) {
       ],
       timing
     );
-    const landed = into.animate(
+    const landed = animate(
+      into,
       [
         {
           transform: `translate(${-dx}px, ${-dy}px) scale(${1 / k})`,

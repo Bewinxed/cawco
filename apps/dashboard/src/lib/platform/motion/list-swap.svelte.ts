@@ -27,6 +27,7 @@
  * style, which a component's scoped <style> cannot rewrite.
  */
 import type { TransitionConfig } from "svelte/transition";
+import { animate } from "./animate";
 import { dur, ease, motionOk } from "./curves.svelte";
 
 /** The leaving rows' beat. */
@@ -196,7 +197,8 @@ export class ListSwap<T> {
       return;
     }
     rows.forEach((row, i) => {
-      row.animate(
+      animate(
+        row,
         [
           { opacity: 0, transform: "translateX(var(--spacing-rise))" },
           { opacity: 1, transform: "none" },

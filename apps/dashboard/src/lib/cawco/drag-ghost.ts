@@ -15,6 +15,7 @@ import { detach } from "@cawco/core/detach";
 import { HOUR_MS } from "@cawco/core/time";
 import { tick } from "svelte";
 import { edgeVariants } from "#lib/components/ui/elevated/index.js";
+import { animate, animateKept } from "#lib/platform/motion/animate.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import {
   integrate,
@@ -160,7 +161,9 @@ export class Ghost {
     // step restyled the ghost and layerized the whole page on the main
     // thread (1.2ms a frame on the work path, dragging), however little
     // moved.
-    this.#carry = node.animate(this.#pose(), {
+    // Kept (motion/animate `animateKept`): retargeted at every step, and
+    // cancelled as it is sent or goes.
+    this.#carry = animateKept(node, this.#pose(), {
       duration: CARRY_MS,
       fill: "forwards",
     });
@@ -259,14 +262,19 @@ export class Ghost {
 
   /** Gone, what it carried drawn under it: it fades off that. */
   leave() {
-    const gone = () => this.#node.remove();
-    this.#node
-      .animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: dur("--duration-fast"),
-        easing: ease("--ease-out"),
-        fill: "forwards",
-      })
-      .finished.then(gone, gone);
+    const gone = () => {
+      this.#node.remove();
+      for (const run of [this.#carry, ...(this.#flight?.runs ?? [])]) {
+        run?.cancel();
+      }
+      this.#carry = null;
+      this.#flight = null;
+    };
+    animate(this.#node, [{ opacity: 1 }, { opacity: 0 }], {
+      duration: dur("--duration-fast"),
+      easing: ease("--ease-out"),
+      fill: "forwards",
+    }).finished.then(gone, gone);
   }
 
   /** Where it is drawn and how fast it goes, px and px/s, each way, as it is sent somewhere. */

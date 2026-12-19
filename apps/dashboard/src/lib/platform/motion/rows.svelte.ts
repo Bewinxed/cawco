@@ -5,6 +5,7 @@ import {
 } from "#lib/platform/frame-observer.js";
 import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { watchRendered } from "#lib/platform/rendered.js";
+import { animate } from "./animate";
 import { dur, ease, glide, motionOk, popScale } from "./curves.svelte";
 import { movesNothing, outOfFlowIn, sizingChanges } from "./sizing";
 
@@ -754,10 +755,13 @@ function arrival(
     return;
   }
   if (still) {
-    heldToTravel(element.animate([{ opacity: 0 }, { opacity: 1 }], entrance()));
+    heldToTravel(
+      animate(element, [{ opacity: 0 }, { opacity: 1 }], entrance())
+    );
   } else if (pops(element)) {
     const pop = heldToTravel(
-      element.animate(
+      animate(
+        element,
         [
           { opacity: 0, transform: `scale(${popScale()})` },
           { opacity: 1, transform: "none" },
@@ -773,14 +777,15 @@ function arrival(
     // Uncovered on the curve the rows after it slide down on, from the frame
     // they start on, so its bottom edge is their top edge all the way.
     const clip = heldToTravel(
-      element.animate(
+      animate(
+        element,
         [{ clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0 0)" }],
         travel()
       ),
       height
     );
     heldWithClip(
-      element.animate([{ opacity: 0 }, { opacity: 1 }], entrance()),
+      animate(element, [{ opacity: 0 }, { opacity: 1 }], entrance()),
       clip,
       height
     );
@@ -963,9 +968,10 @@ function departure(
   let last: Animation;
   let travels: number | undefined;
   if (still) {
-    last = copy.animate([{ opacity: 1 }, { opacity: 0 }], exit());
+    last = animate(copy, [{ opacity: 1 }, { opacity: 0 }], exit());
   } else if (pops(element)) {
-    last = copy.animate(
+    last = animate(
+      copy,
       [
         { opacity: 1, transform: "none" },
         { opacity: 0, transform: `scale(${popScale()})` },
@@ -973,7 +979,8 @@ function departure(
       { ...exit(), fill: "forwards" }
     );
   } else {
-    last = copy.animate(
+    last = animate(
+      copy,
       [{ clipPath: "inset(0 0 0 0)" }, { clipPath: "inset(0 0 100% 0)" }],
       { ...travel(), fill: "forwards" }
     );
@@ -983,7 +990,7 @@ function departure(
   heldToTravel(last, travels).finished.then(done, done);
   if (travels !== undefined) {
     heldWithClip(
-      copy.animate([{ opacity: 1 }, { opacity: 0 }], {
+      animate(copy, [{ opacity: 1 }, { opacity: 0 }], {
         ...exit(),
         fill: "forwards",
       }),
@@ -1148,7 +1155,8 @@ function edgeOf(
   clock: EffectTiming = travel()
 ): Animation {
   if (!shrink?.paints) {
-    return element.animate(
+    return animate(
+      element,
       [
         { clipPath: `inset(${OPEN} ${OPEN} ${to - from}px ${OPEN})` },
         { clipPath: `inset(${OPEN} ${OPEN} 0px ${OPEN})` },
@@ -1158,7 +1166,8 @@ function edgeOf(
   }
   const { margin } = shrink;
   const clipPath = `inset(${OPEN} ${OPEN} 0px ${OPEN})`;
-  return element.animate(
+  return animate(
+    element,
     [
       {
         height: `${from}px`,
@@ -1208,12 +1217,14 @@ function spanOf(
   { placed, margin }: { margin: number; placed: boolean }
 ): Animation {
   if (placed) {
-    return element.animate(
+    return animate(
+      element,
       [{ width: `${from}px` }, { width: `${to}px` }],
       travel()
     );
   }
-  return element.animate(
+  return animate(
+    element,
     [
       { width: `${from}px`, marginRight: `${margin + to - from}px` },
       { width: `${to}px`, marginRight: `${margin}px` },
@@ -1670,7 +1681,7 @@ class Reflow {
       let animation: Animation;
       let clip: boolean;
       if (carry) {
-        animation = edge.element.animate(carry.frames, carry.timing);
+        animation = animate(edge.element, carry.frames, carry.timing);
         animation.startTime = carry.start;
         ({ clip } = carry);
       } else {
@@ -1915,7 +1926,7 @@ class Reflow {
             { translate: "0px 0px" },
             Math.hypot(x, y)
           );
-      const animation = element.animate(slide.frames, {
+      const animation = animate(element, slide.frames, {
         ...slide.timing,
         composite:
           own.translate === "none" || own.translate === "" ? "replace" : "add",

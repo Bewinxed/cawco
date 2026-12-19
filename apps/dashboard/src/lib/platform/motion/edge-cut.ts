@@ -20,6 +20,8 @@
  * the cut and the slice stand where it puts them, each on one animation of
  * its own.
  */
+
+import { animate } from "./animate";
 import { easingOf } from "./curves.svelte";
 
 /** One motion the cut draws: `from` px cut off the box's foot, moving to `to`. */
@@ -380,7 +382,7 @@ export class EdgeCut {
       fill: "forwards",
     };
     const play = (node: HTMLElement, frames: Keyframe[]) => {
-      const animation = node.animate(frames, timing);
+      const animation = animate(node, frames, timing);
       animation.startTime = start;
       this.#drawn.push(animation);
     };

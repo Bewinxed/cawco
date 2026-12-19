@@ -16,6 +16,7 @@
     nameOff,
     nameOn,
   } from "@cawco/core/anchor-names";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { fadeAcross } from "./fade-across";
 
@@ -48,7 +49,8 @@
     box.style.setProperty("position-anchor", name);
     box.style.setProperty("border-radius", borderRadius);
     if (from && to.width > 0 && to.height > 0) {
-      box.animate(
+      animate(
+        box,
         [
           {
             translate: `${from.left - to.left}px ${from.top - to.top}px`,

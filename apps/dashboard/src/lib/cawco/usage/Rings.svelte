@@ -32,6 +32,7 @@
    * motion: every change lands at once.
    */
   import { onMount, untrack } from "svelte";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import type { RingAccount } from "./rings";
 
@@ -89,7 +90,8 @@
     }
     const arcs = svg.querySelectorAll<SVGCircleElement>("[data-arc]");
     arcs.forEach((arc, i) => {
-      arc.animate(
+      animate(
+        arc,
         [
           { strokeDashoffset: "100" },
           { strokeDashoffset: arc.style.strokeDashoffset },

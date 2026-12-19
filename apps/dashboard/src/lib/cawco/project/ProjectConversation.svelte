@@ -845,8 +845,11 @@
     }}
     open={cardOpen}
   >
+    <!-- Kept built while shut (`forceMount`), as the tab strip's card is
+         (PaneTabs): its pickers are built once, not on every open. -->
     <Popover.Content
       data-caw-lead-card
+      forceMount
       align="start"
       aria-label="Caw’s session"
       class="w-lead-w"
@@ -880,6 +883,7 @@
         href={rowHref(shown)}
         {kept}
         onclose={cardClose}
+        open={cardOpen}
         sessionId={shown}
         title="Caw in {projectName}"
       />

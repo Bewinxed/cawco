@@ -52,6 +52,7 @@
   import * as Resizable from "#lib/components/ui/resizable/index.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import {
     dur,
     ease,
@@ -220,7 +221,8 @@
   /** Runs each box from one share to another. */
   function grow(panes: HTMLElement[], from: number[], to: number[]) {
     return panes.map((pane, i) => {
-      const run = pane.animate(
+      const run = animate(
+        pane,
         [{ flexGrow: `${from[i]}` }, { flexGrow: `${to[i]}` }],
         {
           duration: dur("--duration-slow"),

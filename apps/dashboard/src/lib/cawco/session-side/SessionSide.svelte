@@ -18,6 +18,7 @@
    * the conversation, or in the sheet on a phone.
    */
   import type { Snippet } from "svelte";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { scrollPlaces } from "#lib/platform/scroll-places.js";
@@ -82,7 +83,7 @@
   /** The tab on show comes in on a cross-fade; opacity only, so it runs with less motion too. */
   const fadeIn = (tab: SideTab) => (node: HTMLElement) => {
     if (tab === shown) {
-      node.animate([{ opacity: 0 }, { opacity: 1 }], {
+      animate(node, [{ opacity: 0 }, { opacity: 1 }], {
         duration: dur("--duration-fast"),
         easing: ease("--ease-out"),
       });

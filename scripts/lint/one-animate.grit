@@ -1,0 +1,15 @@
+language js
+
+// A Web Animation on the dashboard is made by motion/animate's `animate()`,
+// which lets it go once it is done: WebKit keeps every Animation that
+// `element.animate()` made and nobody cancelled, and its element with it,
+// for the page's life (10,000 finished runs: +86 MB on an iPhone's Safari,
+// every one still held; apps/dashboard/src/lib/platform/motion/animate.ts).
+// A run its caller moves after its end (keyframes retargeted at each step,
+// a finger scrubbing it) is `animateKept()`, said where it is made, and
+// cancelled by its caller.
+or { `$el.animate($...)`, `$el?.animate($...)` } as $hit where {
+  $filename <: includes "apps/dashboard/src/",
+  $filename <: not includes "apps/dashboard/src/lib/platform/motion/animate.ts",
+  register_diagnostic(span=$hit, message="Run it through animate() (lib/platform/motion/animate.ts): WebKit keeps every Animation element.animate() made that nobody cancelled, for the page's life, and animate() lets it go once it is done. A run moved after its end (retargeted, scrubbed) is animateKept(), and its caller cancels it.")
+}
