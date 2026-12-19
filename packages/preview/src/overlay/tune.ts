@@ -156,9 +156,10 @@ import {
   type GivenJob,
   jobMeasures,
   type Measure,
-  stepDeclarations,
+  stepGives,
   throughOf,
 } from "./tune-given";
+import { Holds } from "./tune-holds";
 import { computedWith, roundsOf, type Tried, withInline } from "./tune-inline";
 import { tuneMarks } from "./tune-marks";
 import {
@@ -1062,6 +1063,8 @@ interface Chosen {
   gates: Map<string, Gate>;
   /** What each step of each source gives the element's side (tune-given.ts): measured once a pick, with the steps. */
   given: Given;
+  /** Where each declaration a write gives counts on an element (tune-holds.ts), judged once a pick. */
+  holds: Holds;
   id: string;
   /** The elements from where the click landed out to its frame, innermost first. */
   ladder: Element[];
@@ -2227,13 +2230,18 @@ function roundHalves(gate: Gate): void {
   }
 }
 
-/** The custom properties that come or go with what a gate's change writes: its class's own, or those of the class a deletion takes (a corner class says its radius to the corners inside it). */
-const customsWith = (plan: GatePlan): string[] => {
+/** The custom properties that come or go with what a gate's change writes on `els`: its class's own that count there, or those of the class a deletion takes (a corner class says its radius to the corners inside it). */
+const customsWith = (
+  plan: GatePlan,
+  holds: Holds,
+  els: readonly Element[]
+): string[] => {
   const { bodies, removal, source } = plan;
+  const gives = Object.values(source?.preview.steps ?? {})[0] ?? [];
   const declared = source
-    ? (Object.values(source.preview.steps)[0] ?? []).map(([name]) => name)
+    ? els.flatMap((el) => holds.on(el, gives).map(([name]) => name))
     : [...((removal?.gone && bodies[0]?.declaration.entry.rule?.style) || [])];
-  return declared.filter((name) => name.startsWith("--"));
+  return [...new Set(declared)].filter((name) => name.startsWith("--"));
 };
 
 /** The trees `reach` stands in: each element's document, and each shadow root on its way up. */
@@ -2407,6 +2415,7 @@ function winsBeside(
  */
 function sidesLeft(
   plan: GatePlan,
+  holds: Holds,
   el: Element,
   as: Element,
   reading: Reached,
@@ -2430,7 +2439,7 @@ function sidesLeft(
       }
     }
   }
-  for (const [name, value] of stepDeclared(source)) {
+  for (const [name, value] of stepDeclared(source, holds, el)) {
     for (const longhand of longhandsOfName(name, value, flow)) {
       if (
         !own.has(longhand) &&
@@ -2443,12 +2452,18 @@ function sidesLeft(
   return { left, unsure };
 }
 
-/** What a source's step declares, its typed value's `{value}` as a length: the names and longhands it sets. */
-const stepDeclared = (source: TuneSource): [string, string][] =>
-  [
-    ...(Object.values(source.preview.steps)[0] ?? []),
-    ...source.preview.typed,
-  ].map(([name, value]) => [name, value.replaceAll("{value}", "0px")]);
+/** What a source's step declares on `el`, its typed value's `{value}` as a length: the names and longhands it sets there. */
+const stepDeclared = (
+  source: TuneSource,
+  holds: Holds,
+  el: Element
+): [string, string][] =>
+  holds
+    .on(el, [
+      ...(Object.values(source.preview.steps)[0] ?? []),
+      ...source.preview.typed,
+    ])
+    .map(([name, value]) => [name, value.replaceAll("{value}", "0px")]);
 
 /** The shorthands whose longhands each take a value of one kind, by place (`padding: 1px 2px` is top and bottom 1px): one with a `var()` the browser leaves unsplit is split by those places. */
 const BOX_SHORTHANDS = new Set([
@@ -3323,6 +3338,7 @@ export function startTune(deps: TuneDeps) {
         stampsBy.set(keyOf(stamp, root), attribute);
       }
     }
+    const holds = new Holds((doc) => cascade.outside(doc));
     return {
       demoted: new Map(),
       reachedAt: mounts.count,
@@ -3333,7 +3349,8 @@ export function startTune(deps: TuneDeps) {
       ask: made.tuneAsk,
       el,
       gates: new Map(),
-      given: new Given(),
+      given: new Given(holds),
+      holds,
       id: crypto.randomUUID().slice(0, 8),
       ladder: made.ladder,
       parts,
@@ -3362,6 +3379,19 @@ export function startTune(deps: TuneDeps) {
    * (core `ADDED`): the literal isn't on it, or a merge dropped its class
    * and will keep the added one.
    */
+  /** The element `source`'s write stands on for `part`: a class or a style the first of the chain in its reach, a rule's own place the element. */
+  const standsOn = (
+    one: Chosen,
+    part: ChosenPart,
+    source: TuneSource,
+    link: number
+  ): Element =>
+    source.preview.kind === "utilities" || source.preview.kind === "inline"
+      ? (chainOf(one.el).find((at) =>
+          inReach(one, part, source.reach, link, at)
+        ) ?? one.el)
+      : one.el;
+
   const inReach = (
     one: Chosen,
     part: ChosenPart,
@@ -3799,14 +3829,19 @@ export function startTune(deps: TuneDeps) {
 
   /** What a source's "it moves" measures: what its proof's step declares, on element `on` where it stands on one, through the links before it; null where no step moves it. */
   const moveJob = (
+    holds: Holds,
     { key, link, part: { answer, longhand, property }, source }: OfferedSource,
     step: TuneStep | null,
-    on: Element | null
+    on: Element | null,
+    target: Element
   ): GivenJob | null => {
-    const declared = step ? source.preview.steps[step.token] : undefined;
-    return declared
+    const gives = step ? source.preview.steps[step.token] : undefined;
+    return gives
       ? {
-          declarations: [...throughOf(answer, link, on), ...declared],
+          declarations: [
+            ...throughOf(answer, link, on),
+            ...holds.on(target, gives),
+          ],
           key,
           longhand,
           property,
@@ -3856,7 +3891,7 @@ export function startTune(deps: TuneDeps) {
       return { job: null, refusal: refusalWords(won, traced.set) };
     }
     return {
-      job: moveJob(item, step, onElement ? target : null),
+      job: moveJob(one.holds, item, step, onElement ? target : null, target),
       refusal: null,
     };
   };
@@ -3966,9 +4001,10 @@ export function startTune(deps: TuneDeps) {
   const givenMeasures = (one: Chosen): Measure[] => {
     const flow = one.read.flows.get(one.el) ?? "lt";
     const jobs = new Map<string, GivenJob>();
-    for (const { part, source } of offeredSources(one)) {
+    for (const { link, part, source } of offeredSources(one)) {
       const scale = one.scales[part.property] ?? [];
-      for (const job of one.given.ask(part, source, scale, flow)) {
+      const on = standsOn(one, part, source, link);
+      for (const job of one.given.ask(part, source, scale, flow, on)) {
         jobs.set(job.key, job);
       }
     }
@@ -4628,7 +4664,7 @@ export function startTune(deps: TuneDeps) {
       await nextTask();
       aroundAtRest(one, plan.part, gate);
     }
-    const customs = customsWith(plan);
+    const customs = customsWith(plan, one.holds, gate.drawn);
     if (customs.length > 0 && !gate.unsure) {
       await nextTask();
       gate.unsure = feedsBelow(one, plan.part, customs, gate.drawn);
@@ -4949,14 +4985,25 @@ export function startTune(deps: TuneDeps) {
       }
       if (wins) {
         gate.drawn.push(el);
-        const { left, unsure } = sidesLeft(plan, el, one.el, reading, flow);
+        const { left, unsure } = sidesLeft(
+          plan,
+          one.holds,
+          el,
+          one.el,
+          reading,
+          flow
+        );
         gate.unsure ||= unsure;
         if (left.size > 0) {
           gate.beside.set(el, left);
           // A declaration the browser can't split leaves no side alone: drawn whole, it moves one the write doesn't.
           gate.unsure ||=
             plan.source !== null &&
-            declarationsLeaving(stepDeclared(plan.source), left, flow) === null;
+            declarationsLeaving(
+              stepDeclared(plan.source, one.holds, el),
+              left,
+              flow
+            ) === null;
         }
       }
       gate.unsure ||= wins === null || (!wins && untold(reading));
@@ -5050,7 +5097,7 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
-  /** A step's declarations on each element its gate draws (a token's on the smallest box that reads it, never the root); whether the step has declarations to draw (a gate that draws on none moves nothing, which its proof says). */
+  /** A step's declarations on each element its gate draws (a token's on the smallest box that reads it, never the root), each of those that count there; whether the step has declarations to draw (a gate that draws on none moves nothing, which its proof says). */
   const drawStep = (
     one: Chosen,
     change: TuneChange,
@@ -5059,8 +5106,8 @@ export function startTune(deps: TuneDeps) {
     drawing: Drawing,
     at: number
   ): boolean => {
-    const declarations = stepDeclarations(source, change);
-    if (!declarations) {
+    const gives = stepGives(source, change);
+    if (!gives) {
       drawing.failed.push({
         change: at,
         words: words.offStep(change.step, change.property),
@@ -5068,7 +5115,7 @@ export function startTune(deps: TuneDeps) {
       return false;
     }
     for (const el of gate.drawn) {
-      const own = besideOf(one, gate, el, declarations);
+      const own = besideOf(one, gate, el, one.holds.on(el, gives));
       addDrawn(
         drawing,
         drawnOn(one, el, own),
@@ -5369,11 +5416,12 @@ export function startTune(deps: TuneDeps) {
     if (step) {
       return one.given.step(source, step.token) ?? step.value;
     }
-    const declared = source ? stepDeclarations(source, change) : null;
-    if (!(part && declared)) {
+    const gives = source ? stepGives(source, change) : null;
+    if (!(part && source && gives)) {
       return undefined;
     }
-    const job = changeJob(part, declared);
+    const on = standsOn(one, part, source, part.traced?.link ?? 0);
+    const job = changeJob(part, one.holds.on(on, gives));
     return (
       finished(measured(one, jobMeasures(one.el, [job]))).get(job.key) ||
       undefined
@@ -5838,12 +5886,14 @@ export function startTune(deps: TuneDeps) {
       const p = partAtOf(one, change);
       const gate = one.gates.get(changeKeyOf(p, change));
       const written = writtenOf(one, p, change);
-      const declarations = written
-        ? stepDeclarations(written.source, { ...change, step: written.step })
+      const gives = written
+        ? stepGives(written.source, { ...change, step: written.step })
         : null;
       for (const el of gate?.drawn ?? []) {
         const own =
-          declarations && gate ? besideOf(one, gate, el, declarations) : null;
+          gives && gate
+            ? besideOf(one, gate, el, one.holds.on(el, gives))
+            : null;
         add(
           own ? drawnOn(one, el, own) : el,
           own ?? takenOf(change, gate?.fallbacks.get(el) ?? [])
