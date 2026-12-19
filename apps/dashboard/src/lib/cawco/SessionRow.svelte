@@ -504,15 +504,17 @@
        age stands clear of the title). While the row's controls show (under a desk's pointer
        or the focus), they stand in its place at the row's end and it steps
        out of sight, keeping its room. The age, at the title
-       line's end: only as wide as it is, so the title keeps the rest; its
-       right edge is the row's, the same down the list. In a tree the ages
-       stand in one column, as wide as the longest ("59m"), right aligned. -->
+       line's end, in a slot as wide as the widest age (`session-row-num`),
+       its words filling it and set from its end (right to left, so the
+       words' start is the slot's end and stays put as they change, where
+       `text-end` moved their start with every new width): the ages stand
+       in one column down the list, and one that changes moves nothing. -->
   <span data-slot="end" class="session-row-end" {@attach trailWidth}>
     <span data-slot="num" class="session-row-num" title={pending ?? hint}>
       {#if compact && (pending || renaming !== null)}
         <Spinner aria-hidden="true" />
       {:else}
-        <span>{trail}</span>
+        <span class="flex-auto dir-rtl text-start">{trail}</span>
       {/if}
     </span>
     {#if !compact}
