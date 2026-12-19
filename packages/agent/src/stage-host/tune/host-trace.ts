@@ -16,9 +16,11 @@ import {
   warmCssSheet,
 } from "./css-source";
 import { type HostParts, parsersFrom } from "./parsers";
+import { warmServed } from "./pipeline";
 import { forgetScales, manifestTailwind } from "./scale";
 import { forgetCode, type Parsers } from "./source";
 import { forgetTailwind, preloadTailwindModule, tailwindAt } from "./tailwind";
+import { isTailwind3 } from "./tailwind-v3";
 import { traced } from "./trace";
 
 let parsersKept: Promise<Parsers> | undefined;
@@ -115,15 +117,19 @@ async function preloadNow(root: string, parts: HostParts): Promise<void> {
     const entry = manifestTailwind(root);
     if (entry) {
       warmCssSheet(parse, entry);
-      await tailwindAt(root, entry);
+      const tw = await tailwindAt(root, entry);
       appliedUnder(root);
+      const pipeline = parts.pipeline();
+      if (tw && pipeline && !isTailwind3(root)) {
+        await warmServed(pipeline, tw);
+      }
     }
   } catch {
     // Warmup failure is silent; the live trace reports real errors.
   }
 }
 
-/** Preloads parsers, manifest scales, the declared Tailwind entry and the classes the project's styles apply, in the background when the stage boots. */
+/** Preloads parsers, manifest scales, the declared Tailwind entry, the classes the project's styles apply and the CSS pipeline's compile of the entry, in the background when the stage boots. */
 export function preloadTune(root: string, parts: HostParts): void {
   preloadNow(root, parts).catch(() => undefined);
 }
@@ -139,6 +145,7 @@ export function tuneTraced(
       root,
       resolve: parts.resolve,
       parsers: () => parsersOf(parts),
+      pipeline: parts.pipeline,
       postcss: () => postcssOf(root),
     },
     ask
