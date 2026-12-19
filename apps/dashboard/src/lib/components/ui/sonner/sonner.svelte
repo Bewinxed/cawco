@@ -29,6 +29,7 @@
     type ToasterProps as SonnerProps,
   } from "svelte-sonner";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { navSheet } from "#lib/platform/motion/clock.svelte.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { pageDirection } from "#lib/platform/page-direction.js";
@@ -77,7 +78,7 @@
       fades.get(toast)?.cancel();
       fades.set(
         toast,
-        toast.animate([{ opacity: from }, { opacity: to }], {
+        animate(toast, [{ opacity: from }, { opacity: to }], {
           duration: dur(length),
           easing: ease("--ease-out"),
         })

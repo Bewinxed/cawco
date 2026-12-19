@@ -21,6 +21,7 @@ import {
 } from "#lib/platform/frame-observer.js";
 import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
+import { animate } from "#lib/platform/motion/animate.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
 import { holdSkipped } from "#lib/platform/motion/rest.js";
@@ -726,7 +727,7 @@ export class StackEntry {
       this.#landWith(clock, ms, whole);
       return null;
     }
-    const run = el.animate(...travel(from, to, ms, easing, dips));
+    const run = animate(el, ...travel(from, to, ms, easing, dips));
     this.#dip = dips ? run : null;
     if (clock.pending) {
       this.#startOn(run, clock);
@@ -1488,9 +1489,10 @@ export class OpenedCard {
       return Promise.resolve(true);
     }
     const easing = ease("--ease-drawer");
-    const run = el.animate(...travel(drawn, to, ms, easing, false));
+    const run = animate(el, ...travel(drawn, to, ms, easing, false));
     this.#hostRun =
-      host?.animate(
+      animate(
+        host,
         [
           { translate: `0 ${drawn - anchor}px` },
           { translate: `0 ${to - anchor}px` },
@@ -2449,7 +2451,7 @@ export class ComposerStack {
     }
     return () => {
       onClock(
-        win.animate([{ translate: `0 ${moved}px` }, { translate: "0 0" }], {
+        animate(win, [{ translate: `0 ${moved}px` }, { translate: "0 0" }], {
           duration: move.ms,
           easing: move.easing,
         }),
@@ -2722,7 +2724,8 @@ export function rideTray(parts: TrayRideParts): void {
     }
     const riding = !clock.pending;
     from = riding ? alongFrom(drawn, next, clock) : drawn;
-    const ride = node.animate(
+    const ride = animate(
+      node,
       [{ translate: `0 ${-from}px` }, { translate: `0 ${-next}px` }],
       { duration: move.ms, easing: move.easing }
     );

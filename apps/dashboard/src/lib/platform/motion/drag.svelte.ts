@@ -78,6 +78,7 @@
  * Safari stands it where its anchor is laid out (design.css).
  */
 import { flushSync } from "svelte";
+import { animate } from "./animate";
 import { banded, unbanded } from "./carried";
 import { dur, easeIn, motionOk } from "./curves.svelte";
 import { keyed } from "./keyed.svelte";
@@ -522,7 +523,7 @@ export function dragToDismiss({
       }
       letGo();
       stays = [node, fade?.() ?? null].flatMap((el) => {
-        const stay = el?.animate(null, {
+        const stay = animate(el, null, {
           duration: dur("--duration-base"),
           fill: "both",
         });

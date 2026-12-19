@@ -13,6 +13,7 @@ import {
   nameOff,
   nameOn,
 } from "@cawco/core/anchor-names";
+import { animate } from "#lib/platform/motion/animate.js";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 
 export function fadeAcross(box: HTMLElement, from: Element): () => void {
@@ -34,12 +35,13 @@ export function fadeAcross(box: HTMLElement, from: Element): () => void {
   }
   const over = { duration: dur("--duration-fast"), easing: "linear" };
   return () => {
-    copy
-      .animate([{ opacity: 1 }, { opacity: 0 }], { ...over, fill: "forwards" })
-      .finished.finally(() => {
-        copy.remove();
-        nameOff(from, name);
-      });
-    box.animate([{ opacity: 0 }, { opacity: 1 }], over);
+    animate(copy, [{ opacity: 1 }, { opacity: 0 }], {
+      ...over,
+      fill: "forwards",
+    }).finished.finally(() => {
+      copy.remove();
+      nameOff(from, name);
+    });
+    animate(box, [{ opacity: 0 }, { opacity: 1 }], over);
   };
 }

@@ -80,6 +80,7 @@
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconArchive, IconDeleteForGood, IconMoonSleep } from "#lib/icons.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { cn } from "#lib/utils.js";
   import {
     appear,
@@ -368,13 +369,15 @@
         () => gone(row),
         () => gone(row)
       );
-      node
-        .querySelector(':scope > [data-slot="rin"]')
-        ?.animate([{ opacity: 1 }, { opacity: 0 }], {
+      animate(
+        node.querySelector(':scope > [data-slot="rin"]'),
+        [{ opacity: 1 }, { opacity: 0 }],
+        {
           duration: dur("--duration-base"),
           easing: CURVE.out,
           fill: "forwards",
-        });
+        }
+      );
       after(dur("--duration-slow"), () => {
         arrive(row);
         pressConfirm();
@@ -420,7 +423,8 @@
       return;
     }
     // Its own --press-scale: 1 where the house holds a press still.
-    button.animate(
+    animate(
+      button,
       [
         { scale: "1", easing: CURVE.out },
         { scale: "var(--press-scale)", easing: CURVE.out },

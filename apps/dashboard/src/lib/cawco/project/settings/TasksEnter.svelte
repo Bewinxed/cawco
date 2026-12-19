@@ -46,6 +46,7 @@
     IconShield,
     IconTransfer,
   } from "#lib/icons.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
@@ -121,7 +122,8 @@
       return;
     }
     const rtl = getComputedStyle(node).direction === "rtl" ? -1 : 1;
-    node.animate(
+    animate(
+      node,
       [
         {
           transform: `translateX(calc(calc(var(--spacing) * 10) * ${dir * rtl}))`,

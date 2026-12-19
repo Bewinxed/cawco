@@ -44,7 +44,7 @@
    * hold them. Hosted, the strip is the top bar's content; in a group it
    * brings its own row.
    */
-  import { onMount, untrack } from "svelte";
+  import { flushSync, onMount, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { MediaQuery } from "svelte/reactivity";
   import type { TransitionConfig } from "svelte/transition";
@@ -77,6 +77,7 @@
     IconSplitRight,
   } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import {
     dur,
     ease,
@@ -92,7 +93,6 @@
   import { page } from "$app/state";
   import AccountSubmenu from "../accounts/AccountSubmenu.svelte";
   import { ACTIVITY_LABEL, FAILED_LABEL, UNKNOWN_LABEL } from "../activity";
-
   import { continueInNewSession, continueSourceOf } from "../continue.svelte";
   import { conversationHref } from "../links";
   import { sessionName } from "../session-name";
@@ -372,11 +372,22 @@
     clearTimeout(timer);
     holdMove();
     pinned = pin;
-    if (!(detailsOpen && detailId !== id)) {
+    if (!detailsOpen) {
       detailId = id;
+      detailAnchor = anchor;
+      if (shownId !== id) {
+        // The card is kept built while shut (`forceMount`): it takes its
+        // next session at rest, unseen, so the open shows it as it stands,
+        // nothing in it moving from the last one (SessionDetails `unseenIn`).
+        shownId = id;
+        flushSync();
+      }
+      detailsOpen = true;
+      return;
+    }
+    if (detailId === id) {
       shownId = id;
       detailAnchor = anchor;
-      detailsOpen = true;
       return;
     }
     // An open card moving to another tab re-measures every line it morphs
@@ -909,7 +920,8 @@
     }));
     for (const { el, dx } of moves) {
       if (Math.abs(dx) > 0.5) {
-        el.animate(
+        animate(
+          el,
           [{ transform: `translateX(${dx}px)` }, { transform: "none" }],
           { id: SLIDE, duration, easing }
         );
@@ -946,7 +958,8 @@
         frame = requestAnimationFrame(() => {
           const flying = node.getAnimations().some(owned);
           if (!flying) {
-            node.animate(
+            animate(
+              node,
               [
                 { clipPath: `inset(${REACH} 100% ${REACH} ${REACH})` },
                 { clipPath: `inset(${REACH} ${REACH} ${REACH} ${REACH})` },
@@ -1559,6 +1572,7 @@
        past the screen's foot. -->
   <Popover.Content
     data-session-details-popover
+    forceMount
     align="start"
     aria-label={transcriptWords.sessionDetails}
     collisionPadding={12}
@@ -1620,6 +1634,7 @@
             dir={detailDir}
             href={detailTab.href}
             onclose={closeDetails}
+            open={detailsOpen}
             sessionId={detailTab.id}
             title={detailTab.label}
           />

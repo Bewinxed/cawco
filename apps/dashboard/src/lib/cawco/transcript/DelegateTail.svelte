@@ -22,6 +22,7 @@
   import transcriptDelegateTailEmptyBones from "#lib/components/ui/skeleton/bones/transcript-delegate-tail.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconError, IconHandoff, IconReport, IconRules } from "#lib/icons.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { plainMarkdown, plainStreaming } from "../plain-markdown";
   import { sessionAnswer, sessionFacts } from "../session-names.svelte";
@@ -314,13 +315,14 @@
       // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
       shown = [...shown, key].slice(-SLOTS);
       await tick();
-      await column?.lastElementChild?.animate(
+      await animate(
+        column?.lastElementChild,
         [{ opacity: 0 }, { opacity: 1 }],
         {
           duration: dur("--duration-fast"),
           easing: CURVE.out,
         }
-      ).finished;
+      )?.finished;
       return lift(dur("--duration-fast"));
     }
     shown = [...shown, key];
@@ -331,9 +333,10 @@
     }
     const timing = { duration: ms, easing: CURVE.out };
     const leaving = shown.length > SLOTS ? column.firstElementChild : null;
-    column.lastElementChild?.animate([{ opacity: 0 }, { opacity: 1 }], timing);
-    leaving?.animate([{ opacity: 1 }, { opacity: 0 }], timing);
-    await column.animate(
+    animate(column.lastElementChild, [{ opacity: 0 }, { opacity: 1 }], timing);
+    animate(leaving, [{ opacity: 1 }, { opacity: 0 }], timing);
+    await animate(
+      column,
       [
         { transform: "translateY(calc(var(--spacing) * 6))" },
         { transform: "none" },

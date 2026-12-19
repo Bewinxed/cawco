@@ -32,6 +32,7 @@
  */
 import { tick } from "svelte";
 import { frameObserver } from "../frame-observer";
+import { animate } from "./animate";
 import { CURVE, dur, ease, motionOk } from "./curves.svelte";
 import { reflowsFrom, handOver as restReflow } from "./rows.svelte";
 
@@ -141,7 +142,7 @@ function launch(
   frames: Keyframe[],
   options: KeyframeAnimationOptions
 ): Animation {
-  const run = node.animate(frames, { ...options, id: FLIGHT });
+  const run = animate(node, frames, { ...options, id: FLIGHT });
   flying.add(run);
   const landed = () => flying.delete(run);
   run.finished.then(landed, landed);
@@ -175,7 +176,7 @@ export function carry(within: Element, by: number): void {
       continue;
     }
     carried.add(target);
-    target.animate([{ translate: `0 ${-by}px` }, { translate: "0 0" }], {
+    animate(target, [{ translate: `0 ${-by}px` }, { translate: "0 0" }], {
       duration: total - at,
       easing: CURVE.drawer,
       composite: "add",
@@ -494,7 +495,8 @@ export function closeInto(
     return;
   }
   const height = Math.max(to.height, target.scrollHeight);
-  return surface.animate(
+  return animate(
+    surface,
     [
       { transform: "none", opacity: 1 },
       {
@@ -778,7 +780,7 @@ export function regroup(
       now.add(key);
       // New here: it fades in where it stands, on the flights' clock.
       if (!before.has(key) && motionOk.current) {
-        box.animate([{ opacity: 0 }, { opacity: 1 }], fadeIn);
+        animate(box, [{ opacity: 0 }, { opacity: 1 }], fadeIn);
       }
     }
     for (const { key, copy, rect } of parents) {
@@ -800,9 +802,9 @@ export function regroup(
         pointerEvents: "none",
       });
       root.append(copy);
-      copy
-        .animate([{ opacity: 1 }, { opacity: 0 }], fadeOut)
-        .finished.finally(() => copy.remove());
+      animate(copy, [{ opacity: 1 }, { opacity: 0 }], fadeOut).finished.finally(
+        () => copy.remove()
+      );
     }
     const done = () => {
       settled?.();

@@ -24,6 +24,7 @@
   import { tick, untrack } from "svelte";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
+  import { animate } from "#lib/platform/motion/animate.js";
   import {
     CURVE,
     dur,
@@ -217,17 +218,17 @@
       zIndex: "var(--layer-flight)",
     });
     document.body.append(copy);
-    copy
-      .animate(
-        [
-          { transform: "scale(1)", opacity: 0.45 },
-          {
-            transform: `scale(${numberOf("--echo-scale") || 1.45})`,
-            opacity: 0,
-          },
-        ],
-        { duration: dur("--duration-loop"), easing: CURVE.out }
-      )
+    animate(
+      copy,
+      [
+        { transform: "scale(1)", opacity: 0.45 },
+        {
+          transform: `scale(${numberOf("--echo-scale") || 1.45})`,
+          opacity: 0,
+        },
+      ],
+      { duration: dur("--duration-loop"), easing: CURVE.out }
+    )
       .finished.catch(() => undefined)
       .then(() => copy.remove());
   }
@@ -245,7 +246,8 @@
       const to = node.getBoundingClientRect();
       const from = row.getBoundingClientRect();
       row.style.visibility = "hidden";
-      const flight = node.animate(
+      const flight = animate(
+        node,
         [
           {
             transformOrigin: "0 0",

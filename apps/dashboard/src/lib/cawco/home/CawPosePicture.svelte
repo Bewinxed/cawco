@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { animate } from "#lib/platform/motion/animate.js";
   /**
    * A template pose as a picture: `cawPose`'s shared drawing of the pose's
    * file, copied onto this canvas, and again when the scheme or the display
@@ -43,7 +44,8 @@
       }
       landed = true;
       if (motionOk.current) {
-        canvas.animate(
+        animate(
+          canvas,
           [
             { opacity: 0, transform: `scale(${numberOf("--press-scale")})` },
             { opacity: 1, transform: "none" },

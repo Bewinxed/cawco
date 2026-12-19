@@ -49,6 +49,7 @@
 
 import { untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
+import { animate } from "#lib/platform/motion/animate.js";
 import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
 import { watchRendered } from "#lib/platform/rendered.js";
 
@@ -649,7 +650,8 @@ const draw = (layer: Layer, box: Box, glide: Glide | null = null) => {
     style.borderRadius = "0";
     layer.el.style.clipPath = insetIn(frame, box, out);
     anims = [
-      layer.el.animate(
+      animate(
+        layer.el,
         [
           { clipPath: insetIn(frame, from, out) },
           { clipPath: insetIn(frame, box, out) },
@@ -660,7 +662,7 @@ const draw = (layer: Layer, box: Box, glide: Glide | null = null) => {
     land = () => plain(box);
   } else {
     plain(box);
-    anims = [layer.el.animate([placeStyle(from), placeStyle(box)], timing)];
+    anims = [animate(layer.el, [placeStyle(from), placeStyle(box)], timing)];
   }
   // `finish` fires on landing alone, never on a glide cut short.
   anims[0].onfinish = () => {

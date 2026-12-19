@@ -31,6 +31,7 @@
   import type { TransitionConfig } from "svelte/transition";
   import * as Resizable from "#lib/components/ui/resizable/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import {
     dur,
     ease,
@@ -440,7 +441,7 @@
       easing: ease(surfaceShare === 0 ? "--ease-in-out" : "--ease-drawer"),
     };
     const runs = from.map(({ box, drawn }) =>
-      box.animate([{ flexGrow: `${drawn}`, offset: 0 }], timing)
+      animate(box, [{ flexGrow: `${drawn}`, offset: 0 }], timing)
     );
     glides = runs;
     gliding = true;

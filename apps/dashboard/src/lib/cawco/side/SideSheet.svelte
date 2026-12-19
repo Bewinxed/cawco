@@ -21,6 +21,7 @@
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { restand, type Stops } from "#lib/platform/motion/drag.svelte.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
@@ -453,11 +454,13 @@
         : Number(length),
       easing: ease(keys ? "--ease-keyboard" : "--ease-drawer"),
     };
-    const run = sheet.animate(
+    const run = animate(
+      sheet,
       { transform: [from, sheet.style.transform] },
       timing
     );
-    const floor = host?.animate(
+    const floor = animate(
+      host,
       { clipPath: [clipFrom, insetOf(clipped)] },
       timing
     );

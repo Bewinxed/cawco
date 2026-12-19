@@ -10,6 +10,7 @@
     ThinkingStepsHeader,
   } from "#lib/components/ui/thinking-steps/index.js";
   import { IconCpu } from "#lib/icons.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import {
     CURVE,
     dur,
@@ -145,7 +146,8 @@
       if (Math.abs(now - cellWas) < 0.5) {
         return;
       }
-      cell.animate(
+      animate(
+        cell,
         [
           { width: `${cellWas}px`, overflowX: "clip" },
           { width: `${now}px`, overflowX: "clip" },

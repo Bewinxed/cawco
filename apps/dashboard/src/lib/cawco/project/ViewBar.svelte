@@ -32,6 +32,7 @@
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Select from "#lib/components/ui/select/index.js";
   import { IconPlus } from "#lib/icons.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { cn } from "#lib/utils.js";
   import NeedsYouFilter from "./NeedsYouFilter.svelte";
@@ -124,7 +125,8 @@
     }
     const { from, to } = follow;
     follow = null;
-    const run = pill.animate(
+    const run = animate(
+      pill,
       [{ inlineSize: `${from}px` }, { inlineSize: `${to}px` }],
       { duration: dur("--duration-base"), easing: ease("--ease-out") }
     );

@@ -295,6 +295,7 @@
   import { untrack } from "svelte";
   import { deviceRatio } from "#lib/platform/device-ratio.svelte.js";
   import { loadFailed } from "#lib/platform/error-report.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import {
     dur,
     ease,
@@ -545,7 +546,7 @@
     const end = reducedMotion
       ? { opacity: 0 }
       : { opacity: 0, transform: `scale(${numberOf("--press-scale")})` };
-    layer.fade = layer.canvas?.animate([end], {
+    layer.fade = animate(layer.canvas, [end], {
       duration: dur("--duration-base"),
       easing: ease("--ease-out"),
       fill: "forwards",
@@ -743,11 +744,12 @@
       return;
     }
     layer.fade = reducedMotion
-      ? canvas.animate([{ opacity: 0 }, { opacity: 1 }], {
+      ? animate(canvas, [{ opacity: 0 }, { opacity: 1 }], {
           duration: dur("--duration-base"),
           easing: ease("--ease-out"),
         })
-      : canvas.animate(
+      : animate(
+          canvas,
           [
             { opacity: 0, transform: `scale(${numberOf("--press-scale")})` },
             { opacity: 1, transform: "none" },

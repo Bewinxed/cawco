@@ -78,6 +78,7 @@
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { popMotion } from "#lib/components/ui/popover/index.js";
   import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import {
     curveOf,
     dur,
@@ -517,7 +518,7 @@
     }
     const shown = getComputedStyle(node).opacity;
     fade?.cancel();
-    fade = node.animate([{ opacity: shown }, { opacity: to ? 1 : 0 }], {
+    fade = animate(node, [{ opacity: shown }, { opacity: to ? 1 : 0 }], {
       duration: length,
       easing: ease("--ease-out"),
       fill: to ? "none" : "forwards",

@@ -73,6 +73,7 @@
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
   import { IsCoarsePointer } from "#lib/hooks/is-mobile.svelte.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import {
     crossIn,
     crossOut,
@@ -655,8 +656,8 @@
     };
     const leaving = toBoard ? groups : board;
     pushing = [
-      board.animate([from.board, toBoard ? home : receded], timing),
-      groups.animate([from.groups, toBoard ? away : home], timing),
+      animate(board, [from.board, toBoard ? home : receded], timing),
+      animate(groups, [from.groups, toBoard ? away : home], timing),
     ];
     const mine = pushing;
     pushing[0].finished.then(

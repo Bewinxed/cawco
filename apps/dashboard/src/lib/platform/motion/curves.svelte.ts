@@ -12,6 +12,7 @@
  */
 import { MediaQuery } from "svelte/reactivity";
 import type { TransitionConfig } from "svelte/transition";
+import { animate } from "./animate";
 import { msOf } from "./time";
 
 export const motionOk = new MediaQuery(
@@ -396,7 +397,7 @@ export function appearOnMount({
       from.translate = `${by}px 0`;
       to.translate = "0 0";
     }
-    node.animate([from, to], {
+    animate(node, [from, to], {
       duration: dur(arrival.over),
       easing: arrival.easing ? ease(arrival.easing) : CURVE.out,
     });
@@ -484,7 +485,7 @@ export function revealOn(
   const blur = SKELETON_REVEAL_BLUR;
   const standing = { opacity: 1, filter: "blur(0px)" };
   const away = { opacity: 0, filter: `blur(${blur}px)` };
-  return node.animate(way === "in" ? [away, standing] : [standing, away], {
+  return animate(node, way === "in" ? [away, standing] : [standing, away], {
     duration,
     easing: ease("--ease-in-out"),
     ...options,
@@ -586,9 +587,8 @@ export function crossfades(words: () => unknown) {
       }
       node.after(leaving);
       const timing = { duration: dur("--duration-fast"), easing: CURVE.out };
-      node.animate([{ opacity: 0 }, { opacity: 1 }], timing);
-      leaving
-        .animate([{ opacity: 1 }, { opacity: 0 }], timing)
+      animate(node, [{ opacity: 0 }, { opacity: 1 }], timing);
+      animate(leaving, [{ opacity: 1 }, { opacity: 0 }], timing)
         .finished.finally(() => leaving.remove())
         .catch(() => undefined);
     });
