@@ -36,7 +36,7 @@ export interface CssPipeline {
   transform: (code: string, id: string) => Promise<{ code: string } | null>;
 }
 
-/** A class as the page serves it: its rules, and the declarations they write ({@link writtenIn}). */
+/** A class as the page serves it: its rules with the property registrations they read, and the declarations the rules write ({@link writtenIn}). */
 export interface ServedClass {
   css: string;
   written: Written[];
@@ -206,15 +206,16 @@ function inUtilities(node: Node): boolean {
  * Each of `wanted`'s rules in sheet `css`, as CSS text: the rules whose
  * selector names its class (a rule nested in one with all it holds), in the
  * utilities layer where the sheet has one (a stylesheet's own rule that
- * names a utility's class is no rule of the class), and each property
- * registration (`@property`) they read.
+ * names a utility's class is no rule of the class); and those with each
+ * property registration (`@property`) they read, whose descriptors no
+ * element declares.
  */
 function rulesOf(
   sheet: string,
   from: string,
   parse: CssParse,
   wanted: ReadonlySet<string>
-): Map<string, string> {
+): Map<string, { css: string; rules: string }> {
   const root = parse(sheet, { from }) as Node;
   const rules: Node[] = [];
   const registered = new Map<string, string>();
@@ -255,7 +256,7 @@ function rulesOf(
       }
     }
   }
-  const out = new Map<string, string>();
+  const out = new Map<string, { css: string; rules: string }>();
   for (const [name, places] of found) {
     const css = [...places]
       .map(([at, { bodies, close }]) => `${at} { ${bodies.join(" ")} }${close}`)
@@ -265,7 +266,10 @@ function rulesOf(
       const one = read ? registered.get(read) : undefined;
       return one ? [one] : [];
     });
-    out.set(name, [css, ...registrations].join("\n"));
+    out.set(name, {
+      css: [css, ...registrations].join("\n"),
+      rules: css,
+    });
   }
   return out;
 }
@@ -299,8 +303,13 @@ export const compileServed = (
           const sheet = await sheetWith(pipeline, tw.entry, missing);
           const rules = rulesOf(sheet, tw.entry, parse, new Set(missing));
           for (const one of missing) {
-            const css = rules.get(one);
-            kept.set(one, css ? { css, written: writtenIn(css) } : null);
+            const served = rules.get(one);
+            kept.set(
+              one,
+              served
+                ? { css: served.css, written: writtenIn(served.rules) }
+                : null
+            );
           }
           lastFailure = "";
         } catch (error) {
