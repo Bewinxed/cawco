@@ -696,7 +696,16 @@ export class StackEntry {
     // begun a frame or more before this card was asked), from where it is
     // drawn, in step with the clock: started on its start, from the place
     // that stands it here now. On one starting this frame, on its start.
-    const riding = clock.playState === "running" && !clock.pending;
+    // Riding is a clock that set out before this frame: one made this frame
+    // starts on this frame's time too (`clockOf`), so it is a fresh move,
+    // set out on from where the card is drawn, and a bring-forward dips.
+    const now = document.timeline.currentTime;
+    const riding =
+      clock.playState === "running" &&
+      !clock.pending &&
+      clock.startTime !== null &&
+      now !== null &&
+      Number(clock.startTime) < Number(now);
     const from = riding ? alongFrom(drawn, to, clock) : drawn;
     this.placed = true;
     this.stop();
@@ -719,10 +728,12 @@ export class StackEntry {
     }
     const run = el.animate(...travel(from, to, ms, easing, dips));
     this.#dip = dips ? run : null;
-    if (riding) {
-      run.startTime = clock.startTime;
-    } else if (clock.pending) {
+    if (clock.pending) {
       this.#startOn(run, clock);
+    } else {
+      // On its clock's start: riding, from where it stands along it; fresh,
+      // on this frame with it.
+      run.startTime = clock.startTime;
     }
     this.#run = run;
     this.#landing += 1;
