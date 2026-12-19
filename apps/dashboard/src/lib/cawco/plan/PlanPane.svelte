@@ -49,11 +49,8 @@
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
   import { planAsked, takePlan } from "../reference-things.svelte";
   import { plansStore } from "../stores/plans.svelte";
-  import {
-    keepFloor,
-    scrollerFloor,
-    stackHold,
-  } from "../transcript/composer-stack.svelte";
+  import { keepFloor, stackHold } from "../transcript/composer-stack.svelte";
+  import { FLOORS } from "../transcript/stack-floors";
   import PlanTree from "./PlanTree.svelte";
 
   let {
@@ -93,11 +90,10 @@
   let section = $state<HTMLElement>();
   let body = $state<HTMLElement>();
 
-  /** The rows of the plan that always show. */
-  const ROWS = 3;
   /** Its card on the composer's stack: the height the person gave it, and its least, told back. */
   const hold = stackHold();
-  // Its least: its title and its first rows, kept as it or the plan changes.
+  // Its least: its title and its first rows (stack-floors.ts `FLOORS.plan`),
+  // kept as it or the plan changes.
   $effect(() => {
     const [held, node, parts] = [hold, section, body];
     if (!(held && node && parts)) {
@@ -110,18 +106,7 @@
         sizes.observe(parts);
         sizes.observeChildren(parts);
       },
-      () => {
-        const rows = [
-          ...parts.querySelectorAll<HTMLElement>("[data-plan-row]"),
-        ];
-        const last = rows[Math.min(ROWS, rows.length) - 1];
-        const keep = last
-          ? last.getBoundingClientRect().bottom -
-            parts.getBoundingClientRect().top +
-            parts.scrollTop
-          : parts.scrollHeight;
-        return scrollerFloor(node, parts, keep);
-      }
+      () => FLOORS.plan(node) ?? 0
     );
   });
   /*
@@ -170,6 +155,8 @@
     !shown && "opacity-0 motion-safe:translate-y-2",
   ]}
   style:--stack-h={hold?.height}
+  style:--stack-floor={hold?.floorLength}
+  data-floor-of="plan"
   bind:this={section}
 >
   <!-- One row with no ground (DESIGN.md, The Title Bars Follow Liquid Glass
@@ -194,6 +181,7 @@
   <div
     data-slot="body"
     bind:this={body}
+    data-floor="scroller"
     class="kit-edge-fade-block flex-auto min-h-0 overflow-y-auto overscroll-contain touch-pan-y head-fade-scroller pbs-body-top fold-room-inset px-inset flex flex-col gap-items"
     style:--more-px="0"
   >

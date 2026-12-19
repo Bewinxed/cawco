@@ -94,6 +94,7 @@
   import TranscriptBlock from "./TranscriptBlock.svelte";
   import { TYPICAL_LINES } from "./TranscriptWaiting.svelte";
   import { TranscriptFind } from "./transcript-find.svelte";
+  import { FOOT_ROOM, firstFootHeight } from "./transcript-foot";
 
   let {
     session,
@@ -384,16 +385,6 @@
    * measured a viewport's worth it renders no buffer at all.
    */
   const ROW_ESTIMATE = 21;
-  /**
-   * The foot's height (the markup's `foot`): the clearance its pane names
-   * (`--composer-clearance`), the one length its foot fade runs (FootFade),
-   * so the last row ends where the fade begins. A tab's composer floats over
-   * the transcript and the clearance is its standing box; docked, the
-   * composer has its own place and the clearance is a thin edge. With no
-   * pane naming one, the fixed reserve.
-   */
-  const FOOT_ROOM =
-    "var(--composer-clearance, calc(var(--spacing-sections) * 3))";
   /**
    * THE ROOM BEFORE THE ROWS, while a page before them is unread: the
    * transcript's own skeleton (`OLDER_TURNS` turns of it), in the column,
@@ -1035,6 +1026,7 @@
     class="sticky z-2 bottom-transcript-dock-bottom h-0 flex flex-col justify-box-end items-center pointer-events-none"
     style:--latest-inset={latestInset}
     style:--parked-room="{parkedHeight}px"
+    data-parked-of={session.instanceId}
   >
     <!-- The lines that stand until something lands, measured for the room
          the foot keeps them (`dockRoom`). The pills under them reserve none:
@@ -1134,7 +1126,8 @@
     <div
       aria-hidden="true"
       class="isolate mb-auto h-(--foot-height) shrink-0"
-      style:--foot-height="calc({FOOT_ROOM} + {pin.roomHeight}px)"
+      style:--foot-height={firstFootHeight(pin.roomHeight)}
+      data-first-foot={session.instanceId}
     ></div>
     <!-- No room before these rows: the turns before them are the list's
          to bring, once it is drawn. The server's copy of the room drew a
@@ -1195,7 +1188,8 @@
       <div
         aria-hidden="true"
         class="h-(--foot-height)"
-        style:--foot-height="calc({FOOT_ROOM} + {pin.roomHeight}px)"
+        style:--foot-height={firstFootHeight(pin.roomHeight)}
+        data-first-foot={session.instanceId}
       ></div>
     </div>
   </div>

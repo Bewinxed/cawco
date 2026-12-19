@@ -66,6 +66,8 @@
   import { askNeeds } from "./ask-needs.svelte";
   import { askSize as size } from "./ask-size.svelte";
   import { stackHold } from "./composer-stack.svelte";
+  import { parkedReads } from "./grown-ask.svelte";
+  import { askPartsOf } from "./stack-floors";
 
   const primary = claimPrimary();
 
@@ -91,7 +93,7 @@
     /** Where it stands among the asks waiting ("2 of 3"); none when it is alone. */
     place?: { at: number; of: number } | null;
     /** Whether what stands in the shape is up. */
-    shown?: boolean;
+    shown?: boolean | "desk";
     /** Its artifact's choices as its doc holds them now: a pick or note made where it lives shows here at once. */
     choices: Record<string, ChoiceEntry>;
     /** It was answered where it lives while it stood here: what was picked there, said before the composer folds. */
@@ -307,31 +309,23 @@
     item.kind === "directions" || answers || !!elsewhere || refused !== null
   );
 
-  /** The card's options, with what each shows: what its answer needs in view. */
+  /** The card's options, with what each shows: what its answer needs in view (stack-floors.ts `askPartsOf`, by the card's `data-needs-through`). */
   let through = $state<HTMLElement | null>(null);
   $effect(() => {
     track(item);
-    through =
-      body?.querySelector<HTMLElement>(
-        '[data-slot="option-card"], [data-slot="option-group"]'
-      ) ?? null;
+    through = card ? (askPartsOf(card)?.through ?? null) : null;
   });
-  const needs = askNeeds(
-    () =>
-      card && body && through
-        ? { card, body, through, read, answer: answerPart, foot }
-        : null,
-    () => [otherOpen, hasFoot, refused, elsewhere]
-  );
-
-  // How the person split the card on a desk, kept on this device (AskDivider).
-  $effect(() => {
-    size.load();
-  });
-  /** A card gives its reason to read first: on a desk it stands beside the answer. */
-  const reads = $derived(item.kind === "card" && !!item.card.why);
   /** Its card on the composer's stack: the height the person gave it, its least and whether it reads, told back. */
   const hold = stackHold();
+  const needs = askNeeds(
+    // Its parts by their marks (`data-needs`), as the first paint finds them.
+    () => (card && body && through ? askPartsOf(card) : null),
+    () => [otherOpen, hasFoot, refused, elsewhere, read, answerPart, foot],
+    hold?.first
+  );
+
+  /** A card gives its reason to read first: on a desk it stands beside the answer. */
+  const reads = $derived(parkedReads(item));
   $effect(() => {
     if (hold) {
       hold.floor = needs.floor;
@@ -376,7 +370,7 @@
   );
   /** The part classes every part of the card comes up with (Prompt's). */
   const PART =
-    "opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:delay-(--part-delay)";
+    "opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)";
 </script>
 
 <!-- What the card hands its options to draw: each Option node, as the page's renderer draws it. -->
@@ -402,16 +396,18 @@
 <section
   aria-label={title}
   class="group/hitl @container/parked ask-columns relative flex stack-held-ask-room flex-col"
-  data-prompt-shown={shown || undefined}
+  data-prompt-shown={shown === "desk" ? "desk" : shown || undefined}
   data-reads={reads || undefined}
   data-slot="hitl"
   data-parked={item.kind}
   data-state={shown ? "open" : "closed"}
   style:--ask-answer={needs.answer}
   style:--ask-read={needs.read}
-  style:--ask-floor={needs.floor > 0 ? `${needs.floor}px` : undefined}
+  style:--stack-floor={needs.floor > 0 ? `${needs.floor}px` : undefined}
   style:--stack-h={hold?.height}
   style:--ask-read-share={size.read ?? undefined}
+  data-floor-of="ask"
+  data-needs-through
   bind:this={card}
   {@attach swipe}
 >
@@ -469,6 +465,7 @@
     data-ask-body
     data-slot="body"
     bind:this={body}
+    data-needs="body"
     style:--part-delay={staggered(1)}
   >
     {#if item.kind === "directions"}
@@ -496,6 +493,7 @@
              card says it under its options, as a page's card does. -->
         <p
           bind:this={read}
+          data-needs="read"
           class="hidden @phone/ask:block text-pretty wrap-anywhere text-tx-2 type-body"
           data-ask-read
           data-slot="why"
@@ -503,7 +501,12 @@
           {item.card.why}
         </p>
       {/if}
-      <div bind:this={answerPart} class="min-w-0" data-ask-answer>
+      <div
+        bind:this={answerPart}
+        data-needs="answer"
+        class="min-w-0"
+        data-ask-answer
+      >
         <Decision props={decisionProps} renderNode={option} />
       </div>
     {/if}
@@ -516,6 +519,7 @@
   {#if hasFoot}
     <div
       bind:this={foot}
+      data-needs="foot"
       class={["flex-none px-inset pb-groups", PART]}
       data-ask-foot
       data-slot="foot"

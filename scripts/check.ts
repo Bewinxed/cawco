@@ -598,6 +598,8 @@ const gated: Gated[] = [
   inDashboard("scripts/dot-matrix.ts", "--check"),
   // The empty states' figures, as their drawings make them.
   inDashboard("scripts/empty-figures.ts", "--check"),
+  // The first paint's script, as the composer stack's measures make it.
+  inDashboard("scripts/first-measure.ts", "--check"),
   // The surface ladder's levels and the lifted inks, as theme.css makes them.
   inDashboard("scripts/tokens.ts", "--check"),
   // The web app manifest's colours are the theme's, as the tokens make them.

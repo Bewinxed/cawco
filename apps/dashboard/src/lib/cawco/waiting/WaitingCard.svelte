@@ -22,11 +22,8 @@
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { IconClose } from "#lib/icons.js";
   import RowFault from "../RowFault.svelte";
-  import {
-    keepFloor,
-    scrollerFloor,
-    stackHold,
-  } from "../transcript/composer-stack.svelte";
+  import { keepFloor, stackHold } from "../transcript/composer-stack.svelte";
+  import { FLOORS } from "../transcript/stack-floors";
   import type { WaitingRow } from "./rows";
   import WaitingList from "./WaitingList.svelte";
 
@@ -80,15 +77,7 @@
         sizes.observe(parts);
         sizes.observeChildren(parts);
       },
-      () => {
-        const first = parts.querySelector<HTMLElement>("[data-waiting-row]");
-        const keep = first
-          ? first.getBoundingClientRect().bottom -
-            parts.getBoundingClientRect().top +
-            parts.scrollTop
-          : parts.scrollHeight;
-        return scrollerFloor(node, parts, keep);
-      }
+      () => FLOORS.waiting(node) ?? 0
     );
   });
 </script>
@@ -103,6 +92,8 @@
     !shown && "opacity-0 motion-safe:translate-y-2",
   ]}
   style:--stack-h={hold?.height}
+  style:--stack-floor={hold?.floorLength}
+  data-floor-of="waiting"
   bind:this={section}
 >
   <!-- Close stands one step in from the card's top and trailing edges
@@ -116,6 +107,7 @@
     </BarGlass>
   </header>
   <div
+    data-floor="scroller"
     bind:this={scroller}
     class="kit-edge-fade-block min-h-0 flex-auto overflow-y-auto overscroll-contain touch-pan-y fold-room-items"
   >

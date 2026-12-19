@@ -302,6 +302,8 @@ export default {
         "src/**/*.stories.{ts,js,tsx,jsx}",
         // The states files' preview file, read by the stage host by its name: packages/agent/src/stage-host/host.ts `previewFile`.
         ".storybook/preview.ts",
+        // The first paint's script, a Bun.build entrypoint by its path: apps/dashboard/scripts/first-measure.ts.
+        "scripts/first-measure.entry.ts",
         // The decision host page's Bun.build entrypoints, the host and an HTML page's dials: packages/hub/src/decision-host.ts.
         "src/lib/cawco/decisions/host/host.ts",
         "src/lib/cawco/decisions/host/dials.ts",

@@ -60,6 +60,11 @@ export function placeItems(glass: HTMLElement): () => void {
   /** The items whose last report had no size: not drawn. */
   const away = new WeakSet<Element>();
   const place = () => {
+    // Marked: its own marks stand, where the server's page stood its lone
+    // child by the CSS (design.css `glass-row`).
+    if (glass.dataset.placed === undefined) {
+      glass.dataset.placed = "";
+    }
     const drawn = parts.filter((el) => !away.has(el));
     for (const el of parts) {
       const index = drawn.indexOf(el);
@@ -113,6 +118,7 @@ export function placeItems(glass: HTMLElement): () => void {
   return () => {
     changes.disconnect();
     sizes.disconnect();
+    glass.removeAttribute("data-placed");
     for (const el of parts) {
       el.removeAttribute("data-glass-at");
     }

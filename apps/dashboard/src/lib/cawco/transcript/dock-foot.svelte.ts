@@ -9,6 +9,8 @@
 import { frameSize } from "#lib/platform/frame-observer.js";
 import { stand } from "./composer-presence.svelte";
 import type { StackMove } from "./composer-stack.svelte";
+import type { FirstFoot } from "./first-measured";
+import { footOf, panelOf } from "./stack-geometry";
 
 /**
  * What a composer stands over the transcript's foot, in px: `stack`, the
@@ -44,6 +46,8 @@ export interface DockFootParts {
   findHeight: () => number;
   /** Find stands open on the pill. */
   finding: () => boolean;
+  /** The composer's stack stands where the page's HTML drew it, unmeasured (ComposerStack `flowing`): what it stands over the foot is the page's own until it is measured, and nothing is told. */
+  flowing: () => boolean;
   /** How high the plan or the list of what waits stands over the composer's foot, where it lands; 0 with neither. It stands over the transcript's foot without moving it, so only what stands on the composer reads it. */
   layerRise: () => number;
   /** The composer's stack's move now (ComposerStack `move`). */
@@ -67,22 +71,10 @@ export class DockFoot {
    */
   track = $state(0);
   lift = $state(0);
-  readonly measurePanel = frameSize(
-    (node: HTMLElement) => {
-      const row = node.previousElementSibling;
-      const track =
-        row instanceof HTMLElement
-          ? node.offsetTop +
-            node.offsetHeight -
-            (row.offsetTop + row.offsetHeight)
-          : node.clientHeight;
-      return { panel: node.clientHeight, track };
-    },
-    (value) => {
-      this.panel = value.panel;
-      this.track = Math.max(value.panel, value.track);
-    }
-  );
+  readonly measurePanel = frameSize(panelOf, (value) => {
+    this.panel = value.panel;
+    this.track = value.track;
+  });
   readonly measureLift = frameSize(
     (node: HTMLElement) => node.clientHeight,
     (value) => {
@@ -90,11 +82,19 @@ export class DockFoot {
     }
   );
   readonly #parts: DockFootParts;
-  /** How high the composer's stack reaches, the tray row riding on it; 0 with none up. */
-  readonly #top = $derived.by(() => {
-    const rise = this.#parts.askRise();
-    return rise > 0 && this.#parts.trayRides() ? rise + this.lift : rise;
-  });
+  /** Its sizes, all told (stack-geometry.ts `footOf`). */
+  readonly #foot = $derived.by(() =>
+    footOf({
+      find: this.#parts.finding() ? this.#parts.findHeight() : 0,
+      layerRise: this.#parts.layerRise(),
+      lift: this.lift,
+      panel: this.panel,
+      rise: this.#parts.askRise(),
+      track: this.track,
+      trayRides: this.#parts.trayRides(),
+      trayStands: this.#parts.trayStands(),
+    })
+  );
   /**
    * How high the highest thing the composer draws stands over its foot,
    * where it lands: the panel, the tray row while something stands in it,
@@ -102,21 +102,23 @@ export class DockFoot {
    * what waits counted. What a preview sheet
    * stands on (ComposerStack `reach`).
    */
-  readonly drawn = $derived.by(() => {
-    const layer = this.#parts.layerRise();
-    return Math.max(
-      this.track + (this.#parts.trayStands() ? this.lift : 0),
-      this.#top,
-      layer > 0 && this.#parts.trayRides() ? layer + this.lift : layer
-    );
-  });
+  readonly drawn = $derived(this.#foot.drawn);
   /** What the composer stands over the transcript's foot, all told. */
-  readonly standing = $derived.by(() =>
-    Math.max(this.panel + this.lift, this.#top)
-  );
+  readonly standing = $derived(this.#foot.standing);
 
-  constructor(parts: DockFootParts) {
+  /**
+   * `first`: the panel, its track and the tray row as the first paint
+   * measured them before the page was drawn (first-measure.ts), where the
+   * page hydrates its composer: it starts there, so what it tells the pane
+   * first is what the first paint drew.
+   */
+  constructor(parts: DockFootParts, first?: FirstFoot) {
     this.#parts = parts;
+    if (first) {
+      this.panel = first.panel;
+      this.track = first.track;
+      this.lift = first.lift;
+    }
 
     // On screen, this composer is what the desk's toasts rise above.
     const presence = {};
@@ -128,18 +130,21 @@ export class DockFoot {
     // What stands over the transcript's foot, told to the pane it is lent to
     // (its fade and its "Jump to latest" rest on it).
     $effect(() => {
+      // Told once measured: the transcript keeps the clearance the page's
+      // HTML drew it with until then.
+      if (parts.flowing()) {
+        return;
+      }
       // What find grows out of the composer stands over the foot too: its
       // line on the pill and its places over it, so the transcript's end
-      // reads above them.
-      const find = parts.finding() ? parts.findHeight() : 0;
-      const rows = this.panel;
-      const kept = rows + (parts.trayStands() ? this.lift : 0);
+      // reads above them (`footOf`).
+      const foot = this.#foot;
       parts.onfoot()?.({
         move: parts.move,
-        stack: this.standing,
-        parked: this.standing - this.panel - this.lift + find,
-        rows,
-        rises: Math.max(0, this.#top - kept) + find,
+        stack: foot.standing,
+        parked: foot.parked,
+        rows: foot.rows,
+        rises: foot.rises,
       });
     });
   }

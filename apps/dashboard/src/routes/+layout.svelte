@@ -16,12 +16,14 @@
   import type { Snippet } from "svelte";
   import { onMount } from "svelte";
   import ScreenEdges from "#lib/cawco/ScreenEdges.svelte";
+  import { FIRST_MEASURE_HTML } from "#lib/cawco/transcript/first-measure.generated.js";
   import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
   import { followLinksWith } from "#lib/components/ui/top-layer.js";
   import { keepDevicePixel } from "#lib/platform/device-ratio.svelte.js";
   import { watchEdgeFades } from "#lib/platform/motion/fade-runs.svelte.js";
   import { trackKeyed } from "#lib/platform/motion/keyed.svelte.js";
   import { heardClick, heardTouch } from "#lib/platform/pair-touch.js";
+  import { browser } from "$app/env";
   import { goto } from "$app/navigation";
 
   let { children }: { children: Snippet } = $props();
@@ -70,6 +72,14 @@
 <TooltipProvider>
   {@render children()}
 </TooltipProvider>
+<!-- What only layout knows of the composer's stack, measured on the
+     server's page before it is drawn and handed to the page as it hydrates
+     (composer stack's first-measure.ts): last, so all it measures is parsed,
+     and before the end, so the first frame waits for it. The server's
+     alone: the page has run it by the time it hydrates. -->
+{#if !browser}
+  {@html FIRST_MEASURE_HTML}
+{/if}
 <!-- The end of what the server draws, ahead of the page's data: the first
      frame waits for it (app.html, `rel="expect"`). -->
 <span hidden id="page-drawn"></span>

@@ -16,12 +16,18 @@
   import type { Attachment } from "svelte/attachments";
   import { Elevated, stepVariants } from "#lib/components/ui/elevated/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import type { ComposerStack, StackSurface } from "./composer-stack.svelte";
+  import type {
+    ComposerStack,
+    StackShown,
+    StackSurface,
+  } from "./composer-stack.svelte";
   import StackCard from "./StackCard.svelte";
+  import { heightOf } from "./stack-geometry";
 
   let {
     stack,
     held,
+    trayRides,
     narrowing = false,
     mark: markOf,
     body: bodyOf,
@@ -30,38 +36,41 @@
     stack: ComposerStack;
     /** A swipe is carrying the conversations: the pill stands whole. */
     held: boolean;
+    /** The tray row rides on the pile's top, inside the column with the cards (ComposerStack `room`). */
+    trayRides: boolean;
     /** The composer narrows back from a card's width (Composer `turn`): its ground draws the pill until it has. */
     narrowing?: boolean;
     /** A surface's mark on its small form. */
     mark: Snippet<[surface: StackSurface]>;
-    /** A surface's whole form, told whether its parts are up and the room it has. */
+    /** A surface's whole form, told whether its parts are up and the room and column it has, each a length. */
     body: Snippet<
-      [surface: StackSurface, shown: boolean, room: number, column: number]
+      [surface: StackSurface, shown: StackShown, room: string, column: string]
     >;
     /** The swipe between conversations, which carries each pile with its pane; none where the composer is handed no group's panes. */
     swipe?: Attachment<HTMLElement>;
   } = $props();
+
+  /** What stands is a question that waited, which a phone's screen folds to its bar (ComposerStack `arrivingAlone`): there, the pill draws its own ground. */
+  const arriving = $derived(stack.arrivingAlone ? "arriving" : "");
 </script>
 
 <!-- The small form's row, as laid out (`--spacing-row`, which a coarse
      pointer or a phone's width makes taller). -->
 <div
+  data-slot="stack-strip"
   aria-hidden="true"
   class="pointer-events-none invisible absolute top-0 h-row"
-  {@attach frameSize(
-    (node: HTMLElement) => node.offsetHeight,
-    (value) => {
-      stack.strip = value;
-    }
-  )}
+  {@attach frameSize(heightOf, (value) => {
+    stack.strip = value;
+  })}
 ></div>
 <!-- Kept for the composer's life, shown while a pile stands: a card coming
      or going adds and takes no node over the pill. -->
 <div
   data-slot="stack-ground"
-  data-up={stack.up || narrowing || undefined}
+  data-up={stack.up || narrowing ? arriving : undefined}
   aria-hidden="true"
-  class="pointer-events-none invisible absolute inset-0 data-up:visible"
+  class="pointer-events-none invisible absolute inset-0 stack-up:visible"
 >
   <Elevated
     look="panel"
@@ -77,10 +86,14 @@
      clip nothing: a pile a swipe carries goes out with its pane and comes
      in with the next, never cut at the pill's edges. Its listeners are on
      from the composer's mount, never added as a card comes. -->
+<!-- Its height is the column, the dock's height less the shell's
+     (`stack-window`), until the stack has read it: so the page's HTML draws
+     it, and each card's room and column in it (`100cqb`), as they will
+     stand. -->
 <div
   data-slot="stack-window"
-  class="pointer-events-none absolute -inset-x-6 bottom-full z-3 h-stack-column overflow-x-visible overflow-y-clip fold-flat"
-  style:--stack-column="{stack.column}px"
+  class="pointer-events-none absolute -inset-x-6 bottom-full z-3 stack-window overflow-x-visible overflow-y-clip fold-flat"
+  style:--stack-column={stack.laid ? `${stack.column}px` : undefined}
   {@attach swipe}
   {@attach (node: HTMLElement) => {
     stack.cardsWindow = node;
@@ -95,11 +108,24 @@
     <!-- A conversation not written to: built and laid out where it would
          stand, unseen and out of reach (`visibility` takes it out of the
          tab order and the accessibility tree). -->
+    <!-- Its cards in a column from the window's foot up, front last: each
+         a slot of the page's flow, as tall as it stands while the pile
+         stands where the page's HTML drew it (`flows`, StackCard's slot), 0
+         once placed, when each hangs from the foot and its `translate`
+         stands it. Its room (`--pile-room`) is the layout's until the stack
+         has read it. -->
     <div
       data-stack-of={pile.id}
       data-composer-away={pile !== stack.showing || undefined}
       data-offscreen={pile !== stack.showing || undefined}
-      class="absolute inset-x-6 inset-y-0 data-composer-away:invisible"
+      data-flow={pile.flows || undefined}
+      class="absolute inset-x-6 inset-y-0 flex flex-col justify-end pile-room data-composer-away:invisible"
+      style:--pile-room-desk={pile.flows
+        ? pile.flowRoom(false, trayRides)
+        : undefined}
+      style:--pile-room-folds={pile.flows
+        ? pile.flowRoom(true, trayRides)
+        : undefined}
     >
       {#each [...pile.cards.values()] as entry (entry.key)}
         <StackCard

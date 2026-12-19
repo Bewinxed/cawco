@@ -18,7 +18,13 @@
   import { putAwayNoteAway } from "../away-note-api";
   import Markdown from "../Markdown.svelte";
   import RowFault from "../RowFault.svelte";
-  import { keepFloor, scrollerFloor, stackHold } from "./composer-stack.svelte";
+  import {
+    keepFloor,
+    partsShown,
+    type StackShown,
+    stackHold,
+  } from "./composer-stack.svelte";
+  import { FLOORS } from "./stack-floors";
 
   let {
     note,
@@ -26,20 +32,18 @@
   }: {
     note: AwayNote;
     /** Its parts are up: the card stands whole in front. Behind, they fade under the small form that names it. */
-    shown?: boolean;
+    shown?: StackShown;
   } = $props();
 
   const titleId = $props.id();
 
-  /** The lines of the note that always show. */
-  const LINES = 3;
   /** Its card on the composer's stack: the height the person gave it, and its least, told back. */
   const hold = stackHold();
   let card = $state<HTMLElement | null>(null);
   let scroller = $state<HTMLElement | null>(null);
-  // Its least: its title, a fault, and its first lines, kept as the card,
-  // its scroller or any block of the note resizes (a new text, a face
-  // loading).
+  // Its least: its title, a fault, and its first lines (stack-floors.ts
+  // `FLOORS.note`), kept as the card, its scroller or any block of the note
+  // resizes (a new text, a face loading).
   $effect(() => {
     const [held, node, words] = [hold, card, scroller];
     if (!(held && node && words)) {
@@ -52,20 +56,7 @@
         sizes.observe(words);
         sizes.observeChildren(words);
       },
-      () => {
-        const style = getComputedStyle(words);
-        const line =
-          Number.parseFloat(
-            getComputedStyle(words.querySelector("p") ?? words).lineHeight
-          ) || 0;
-        return scrollerFloor(
-          node,
-          words,
-          Number.parseFloat(style.paddingTop) +
-            Number.parseFloat(style.paddingBottom) +
-            LINES * line
-        );
-      }
+      () => FLOORS.note(node) ?? 0
     );
   });
   let closing = $state(false);
@@ -87,9 +78,11 @@
 <section
   class={[
     "flex stack-held-recap-room flex-col transition-fade-slide",
-    !shown && "opacity-0 motion-safe:translate-y-2",
+    partsShown(shown),
   ]}
   style:--stack-h={hold?.height}
+  style:--stack-floor={hold?.floorLength}
+  data-floor-of="note"
   bind:this={card}
   aria-labelledby={titleId}
   data-away-note={note.instanceId}
@@ -124,6 +117,7 @@
        step long (`fade-len-2`). -->
   <div
     bind:this={scroller}
+    data-floor="scroller"
     class="kit-edge-fade-block fade-len-2 no-scrollbar min-h-0 flex-auto overflow-y-auto overscroll-contain touch-pan-y px-inset pt-inside fold-room-inset"
   >
     <Markdown source={note.note} />
