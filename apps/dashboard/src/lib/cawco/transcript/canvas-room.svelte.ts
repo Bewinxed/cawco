@@ -37,6 +37,7 @@
 import { unhandled } from "@cawco/core/unhandled";
 import { tick } from "svelte";
 import { failureClause as errorOf } from "#lib/platform/hub-read.js";
+import { animate } from "#lib/platform/motion/animate.js";
 import { banded, unbanded } from "#lib/platform/motion/carried.js";
 import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import {
@@ -521,11 +522,11 @@ export class CanvasRoom {
         // Its outline's keyframes, one a frame (GrownShape `openAlong`).
         ...shape.openAlong(0, 1, ms, "linear"),
         chip
-          ? stage.el.animate([{ clipPath: chip }, { clipPath: rest }], {
+          ? animate(stage.el, [{ clipPath: chip }, { clipPath: rest }], {
               duration: ms,
               easing: CURVE.drawer,
             })
-          : stage.el.animate(grown(sizes.stage), {
+          : animate(stage.el, grown(sizes.stage), {
               duration: ms,
               easing: "linear",
             }),
@@ -533,8 +534,8 @@ export class CanvasRoom {
     } else {
       const fade = { duration: dur("--duration-base"), easing: CURVE.out };
       runs = [
-        halo.animate([{ opacity: 0 }, { opacity: 1 }], fade),
-        stage.el.animate([{ opacity: 0 }, { opacity: 1 }], fade),
+        animate(halo, [{ opacity: 0 }, { opacity: 1 }], fade),
+        animate(stage.el, [{ opacity: 0 }, { opacity: 1 }], fade),
       ];
     }
     stage.el.style.clipPath = rest;
@@ -616,11 +617,13 @@ export class CanvasRoom {
       runs = [
         ...shape.openAlong(1, 0, ms, "linear"),
         into
-          ? stage.el.animate(
+          ? animate(
+              stage.el,
               [{ clipPath: shape.cutAt(1, sizes.stage) }, { clipPath: into }],
               { duration: ms, easing: CURVE.drawer, fill: "forwards" }
             )
-          : stage.el.animate(
+          : animate(
+              stage.el,
               Array.from({ length: STEPS + 1 }, (_, i) => ({
                 clipPath: shape.cutAt(1 - i / STEPS, sizes.stage),
               })),
@@ -634,8 +637,8 @@ export class CanvasRoom {
         fill: "forwards",
       } as const;
       runs = [
-        halo.animate([{ opacity: 1 }, { opacity: 0 }], fade),
-        stage.el.animate([{ opacity: 1 }, { opacity: 0 }], fade),
+        animate(halo, [{ opacity: 1 }, { opacity: 0 }], fade),
+        animate(stage.el, [{ opacity: 1 }, { opacity: 0 }], fade),
       ];
     }
     for (const run of runs) {
@@ -791,7 +794,7 @@ export class CanvasRoom {
       const room = motionOk.current
         ? shape.openAlong(1, 0, dur("--duration-fast"), CURVE.out)
         : [
-            halo.animate([{ opacity: 1 }, { opacity: 0 }], {
+            animate(halo, [{ opacity: 1 }, { opacity: 0 }], {
               duration: dur("--duration-base"),
               easing: CURVE.out,
               fill: "forwards",
@@ -905,7 +908,7 @@ export class CanvasRoom {
     const room = motionOk.current
       ? shape.openAlong(0, 1, dur("--duration-fast"), CURVE.out)
       : [
-          halo.animate([{ opacity: 0 }, { opacity: 1 }], {
+          animate(halo, [{ opacity: 0 }, { opacity: 1 }], {
             duration: dur("--duration-base"),
             easing: CURVE.out,
           }),
@@ -1360,7 +1363,8 @@ async function reached(
 /** The same layer from one box to another: a transform off its new box (FLIP). */
 function fly(el: HTMLElement, from: Box, to: Box): Animation {
   const run = motionOk.current
-    ? el.animate(
+    ? animate(
+        el,
         [
           {
             transformOrigin: "0 0",
@@ -1370,7 +1374,7 @@ function fly(el: HTMLElement, from: Box, to: Box): Animation {
         ],
         { duration: dur("--duration-slow"), easing: CURVE.drawer }
       )
-    : el.animate([{ opacity: 0 }, { opacity: 1 }], {
+    : animate(el, [{ opacity: 0 }, { opacity: 1 }], {
         duration: dur("--duration-base"),
         easing: CURVE.out,
       });

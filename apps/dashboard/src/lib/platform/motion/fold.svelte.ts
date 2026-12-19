@@ -6,6 +6,7 @@
  * height, so content that arrives later is never clipped to a measurement.
  */
 import type { TransitionConfig } from "svelte/transition";
+import { animate } from "./animate";
 import { dur, ease, easeOut, motionOk } from "./curves.svelte";
 import { reflowsFrom, reread } from "./rows.svelte";
 
@@ -139,7 +140,7 @@ export function fold(
   for (const heard of foldStarts) {
     heard(node);
   }
-  const animation = node.animate(frames, {
+  const animation = animate(node, frames, {
     duration: ms,
     easing,
     fill: "forwards",

@@ -8,6 +8,7 @@
  */
 import { tick, untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
+import { animate } from "#lib/platform/motion/animate.js";
 import { dur, ease, numberOf } from "#lib/platform/motion/curves.svelte.js";
 import type { PopSide } from "#lib/platform/motion/pop.svelte.js";
 import { browser } from "$app/env";
@@ -338,7 +339,8 @@ export const travelTo = (
 ): Animation => {
   const [dx, dy] = drawnShift(el);
   running?.cancel();
-  return el.animate(
+  return animate(
+    el,
     [
       {
         translate: `${before.left - now.left + dx}px ${before.top - now.top + dy}px`,

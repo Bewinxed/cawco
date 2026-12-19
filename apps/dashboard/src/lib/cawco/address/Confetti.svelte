@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { animate } from "#lib/platform/motion/animate.js";
   /**
    * Once, the first time the address goes live: a handful of paper bits
    * thrown up from where Caw stands and falling inside the tray only
@@ -35,28 +36,28 @@
       const up = -(height * 0.08 + Math.random() * height * 0.18);
       const down = height * (0.55 + Math.random() * 0.4);
       const turn = (Math.random() - 0.5) * 900;
-      bit
-        .animate(
-          [
-            { transform: "translate(0, 0) rotate(0deg)", opacity: 1 },
-            {
-              transform: `translate(${across * 0.6}px, ${up}px) rotate(${turn * 0.4}deg)`,
-              opacity: 1,
-              offset: 0.3,
-            },
-            {
-              transform: `translate(${across}px, ${down}px) rotate(${turn}deg)`,
-              opacity: 0,
-            },
-          ],
+      animate(
+        bit,
+        [
+          { transform: "translate(0, 0) rotate(0deg)", opacity: 1 },
           {
-            duration:
-              dur("--duration-loop") + Math.random() * dur("--duration-slow"),
-            delay: Math.random() * dur("--duration-fast"),
-            easing: CURVE.out,
-            fill: "both",
-          }
-        )
+            transform: `translate(${across * 0.6}px, ${up}px) rotate(${turn * 0.4}deg)`,
+            opacity: 1,
+            offset: 0.3,
+          },
+          {
+            transform: `translate(${across}px, ${down}px) rotate(${turn}deg)`,
+            opacity: 0,
+          },
+        ],
+        {
+          duration:
+            dur("--duration-loop") + Math.random() * dur("--duration-slow"),
+          delay: Math.random() * dur("--duration-fast"),
+          easing: CURVE.out,
+          fill: "both",
+        }
+      )
         .finished.then(() => bit.remove())
         .catch(() => bit.remove());
     }

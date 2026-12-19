@@ -25,6 +25,7 @@
   } from "#lib/components/ui/glide-popover/index.js";
   import PopoverRoot from "#lib/components/ui/popover/popover.svelte";
   import { touchAway } from "#lib/components/ui/touch-away.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { cn } from "#lib/utils.js";
@@ -154,7 +155,7 @@
       };
     }
     if (!reduceMotion.current) {
-      node.animate([{ opacity: 0 }, { opacity: 1 }], {
+      animate(node, [{ opacity: 0 }, { opacity: 1 }], {
         duration: dur("--duration-base"),
         delay: dur("--duration-fast") / 2,
         easing: ease("--ease-out"),

@@ -41,6 +41,7 @@
   } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { IdleBuild, whenIdle } from "#lib/platform/idle-build.svelte.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { navSheet } from "#lib/platform/motion/clock.svelte.js";
   import {
     crossOut,
@@ -532,7 +533,7 @@
     if (!motionOk.current) {
       if (!hide) {
         railMoves = [
-          rail.animate([{ opacity: 0 }, { opacity: 1 }], {
+          animate(rail, [{ opacity: 0 }, { opacity: 1 }], {
             duration: dur("--duration-base"),
             easing: ease("--ease-out"),
           }),
@@ -621,11 +622,13 @@
     const railFrom =
       starts.rail === null ? away : `translateX(${starts.rail}px)`;
     return [
-      rail.animate(
+      animate(
+        rail,
         [{ transform: railFrom }, { transform: hide ? away : "none" }],
         timing
       ),
-      main.animate(
+      animate(
+        main,
         [{ transform: `translateX(${starts.main}px)` }, { transform: "none" }],
         timing
       ),
@@ -633,7 +636,8 @@
       // so they arrive with it.
       ...(tabs && starts.tabs !== null
         ? [
-            tabs.animate(
+            animate(
+              tabs,
               [
                 { transform: `translateX(${starts.tabs}px)` },
                 { transform: "none" },
@@ -883,11 +887,12 @@
       easing: ease("--ease-drawer"),
     };
     if (!motionOk.current) {
-      node.animate([{ opacity: 0.6 }, { opacity: 1 }], timing);
+      animate(node, [{ opacity: 0.6 }, { opacity: 1 }], timing);
       return;
     }
     if (from.left !== to.left || from.top !== to.top) {
-      node.animate(
+      animate(
+        node,
         [
           {
             transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)`,
@@ -940,7 +945,8 @@
           opacity: end.opacity,
         };
         const settled: Keyframe = { transform: "none", opacity: 1 };
-        const animation = node.animate(
+        const animation = animate(
+          node,
           showing ? [away, settled] : [from, away],
           {
             duration: ms,
@@ -1406,7 +1412,8 @@
           if (next) {
             node.removeAttribute("data-shell-lifted");
             node.removeAttribute("data-shell-away");
-            fading = node.animate(
+            fading = animate(
+              node,
               motionOk.current
                 ? [
                     {
@@ -1421,7 +1428,7 @@
             return;
           }
           node.toggleAttribute("data-shell-lifted", true);
-          const out = node.animate([{ opacity: 1 }, { opacity: 0 }], {
+          const out = animate(node, [{ opacity: 1 }, { opacity: 0 }], {
             ...timing,
             fill: "forwards",
           });

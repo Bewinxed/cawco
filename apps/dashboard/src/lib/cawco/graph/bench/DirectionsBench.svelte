@@ -33,6 +33,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { store, stored, unstore } from "#lib/platform/storage.js";
   import TrayView from "../../address/preview/TrayView.svelte";
@@ -149,7 +150,7 @@
     from.parentElement.append(leaving);
     swap();
     flushSync();
-    const fade = leaving.animate([{ opacity: 1 }, { opacity: 0 }], {
+    const fade = animate(leaving, [{ opacity: 1 }, { opacity: 0 }], {
       duration: dur("--duration-base"),
       easing: ease("--ease-in-out"),
       fill: "forwards",

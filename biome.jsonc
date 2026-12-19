@@ -49,6 +49,10 @@
     // its own files names only transform, translate and opacity
     // (composer-stack-plan, speed rule 2).
     "./scripts/lint/stack-moves-composited.grit",
+    // A Web Animation is made by motion/animate's animate(), which lets it
+    // go once done: WebKit keeps every one nobody cancelled for the page's
+    // life (apps/dashboard/src/lib/platform/motion/animate.ts).
+    "./scripts/lint/one-animate.grit",
     // Every shadow is the surface ladder's as a box-shadow, never a filter
     // (tokens.css `--lift-shadow`, `--float-shadow`), or a
     // ring, a hairline or a recess's inner shade; the markup and script half

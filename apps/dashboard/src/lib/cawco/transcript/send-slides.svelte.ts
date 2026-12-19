@@ -11,6 +11,7 @@ import {
   type FrameObserver,
   frameObserver,
 } from "#lib/platform/frame-observer.js";
+import { animate } from "#lib/platform/motion/animate.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { BLEED } from "#lib/platform/motion/rows.svelte.js";
 import type { Handoff, Ticket } from "./arrivals.svelte";
@@ -889,7 +890,7 @@ export class SendSlides {
     options: KeyframeAnimationOptions,
     clock: Animation | null = null
   ): void {
-    const run = node.animate(keyframes, { id: SLIDE, ...options });
+    const run = animate(node, keyframes, { id: SLIDE, ...options });
     const runs = this.#slides.get(node) ?? new Set();
     runs.add(run);
     this.#slides.set(node, runs);

@@ -11,6 +11,7 @@
  * simply stands there.
  */
 import type { Attachment } from "svelte/attachments";
+import { animate } from "#lib/platform/motion/animate.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { moveInto } from "#lib/platform/move-node.js";
 
@@ -99,7 +100,7 @@ export class SwitchHome {
     if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
       return;
     }
-    box.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], {
+    animate(box, [{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], {
       duration: dur("--duration-slow"),
       easing: ease("--ease-drawer"),
     });

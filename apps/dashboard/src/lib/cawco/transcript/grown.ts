@@ -61,6 +61,8 @@
  * shell's box (its layers stand past it), so nothing else moves. The wheel never
  * widens, so `inset` reads the pill's width.
  */
+
+import { animate } from "#lib/platform/motion/animate.js";
 import {
   easeDrawer,
   easingOf,
@@ -230,7 +232,8 @@ class Outline {
       el.style.background = first[part].background;
       el.style.clipPath = first[part].clipPath;
       runs.push(
-        el.animate(
+        animate(
+          el,
           frames.map((f) =>
             still
               ? { offset: f.offset, clipPath: f[part].clipPath }
@@ -500,7 +503,7 @@ export class GrownShape {
       fill: "forwards",
     };
     const play = (el: HTMLElement, frames: Keyframe[]) => {
-      const run = el.animate(frames, timing);
+      const run = animate(el, frames, timing);
       if (at !== undefined) {
         run.startTime = at;
       }
@@ -903,7 +906,8 @@ export class GrownShape {
       const clipBox = boxOf();
       this.#clipRuns.get(el)?.cancel();
       el.style.clipPath = this.#cut(poses[0] ?? this.#pose, clipBox);
-      const run = el.animate(
+      const run = animate(
+        el,
         poses.map((pose, i) => ({
           offset: times[i] ?? 1,
           clipPath: this.#cut(pose, clipBox),

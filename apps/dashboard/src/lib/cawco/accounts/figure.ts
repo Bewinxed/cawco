@@ -17,6 +17,7 @@
 import { DEFAULT_AT_LIMIT } from "@cawco/core/accounts";
 import type { CompactMethod } from "@cawco/core/accounts/kinds";
 import { accountsWords } from "@cawco/core/words/accounts";
+import { animate } from "#lib/platform/motion/animate.js";
 import { ease } from "#lib/platform/motion/curves.svelte.js";
 
 export type Board = "pinned" | "fill" | "spread" | "soonest" | "limit";
@@ -171,7 +172,7 @@ export class Timeline {
     }
     const ms = this.D * 1000;
     this.anims = this.tracks.map((t) =>
-      t.el.animate(t.frames(this.D), {
+      animate(t.el, t.frames(this.D), {
         duration: ms,
         iterations: Number.POSITIVE_INFINITY,
       })

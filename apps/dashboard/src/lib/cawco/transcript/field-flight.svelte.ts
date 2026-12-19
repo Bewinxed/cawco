@@ -15,6 +15,7 @@
  */
 import { untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
+import { animate } from "#lib/platform/motion/animate.js";
 import { heightRunOf } from "#lib/platform/motion/autosize.svelte.js";
 import {
   CURVE,
@@ -406,7 +407,8 @@ export class FieldFlight {
         easing: CURVE.out,
         fill: "forwards",
       } as const;
-      this.flightOut?.animate(
+      animate(
+        this.flightOut,
         [
           start,
           {
@@ -416,7 +418,8 @@ export class FieldFlight {
         ],
         timing
       );
-      this.flightIn?.animate(
+      animate(
+        this.flightIn,
         [
           {
             transform: `translateX(calc(calc(var(--spacing) * 10) * ${dir}))`,

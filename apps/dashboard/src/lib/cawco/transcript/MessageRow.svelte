@@ -27,6 +27,7 @@
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
   import { IconCopy, IconFork, IconPenLine } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import {
     CURVE,
     dur,
@@ -730,12 +731,13 @@
         duration: dur("--duration-slow"),
         easing: CURVE.drawer,
       };
-      node.animate(
+      animate(
+        node,
         [{ clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0)" }],
         { ...timing, pseudoElement: "::before" }
       );
       // The hairline above it comes in with it.
-      node.animate([{ opacity: 0 }, { opacity: 1 }], {
+      animate(node, [{ opacity: 0 }, { opacity: 1 }], {
         ...timing,
         pseudoElement: "::after",
       });

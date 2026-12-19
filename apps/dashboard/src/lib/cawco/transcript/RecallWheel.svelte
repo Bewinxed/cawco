@@ -49,6 +49,7 @@
   import { IconSearch } from "#lib/icons.js";
   import { felt } from "#lib/platform/feel.svelte.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { keyed } from "#lib/platform/motion/keyed.svelte.js";
   import {
@@ -605,7 +606,7 @@
       halt();
       // The ghost on the line becomes the field's own text.
       if (line && motionOk.current) {
-        await line.animate([{ opacity: line.style.opacity }, { opacity: 1 }], {
+        await animate(line, [{ opacity: line.style.opacity }, { opacity: 1 }], {
           duration: dur("--duration-fast"),
           fill: "forwards",
         }).finished;
@@ -619,7 +620,8 @@
       // longer pick's further lines, flattened onto the row) dissolves.
       if (line && motionOk.current) {
         const blur = getComputedStyle(shell).getPropertyValue("--spacing");
-        line.animate(
+        animate(
+          line,
           [
             { opacity: 1, filter: "blur(0)" },
             { opacity: 0, filter: `blur(${blur})` },
@@ -638,7 +640,7 @@
     // It folds back into the pill it came out of, the rows inside it,
     // fading as they go, its foot on the pill as the field fits.
     if (ghosts && motionOk.current) {
-      ghosts.animate([{ opacity: 1 }, { opacity: 0 }], {
+      animate(ghosts, [{ opacity: 1 }, { opacity: 0 }], {
         duration: dur("--duration-base"),
         fill: "forwards",
       });
@@ -939,7 +941,7 @@
         if (keys) {
           felt("open");
         }
-        ghosts?.animate([{ opacity: 0 }, { opacity: 1 }], {
+        animate(ghosts, [{ opacity: 0 }, { opacity: 1 }], {
           duration: dur("--duration-base"),
           easing: ease("--ease-out"),
         });
