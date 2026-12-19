@@ -2930,26 +2930,39 @@ class Walk {
   }
 
   /**
-   * Whether a component tag calls one of the project's own components (a
-   * function or a `.svelte` file in the project). An element a library draws
-   * whose nearest project use site is such a tag was drawn by library code
-   * that component's render calls (Base UI's `useRender`), so no project
-   * tag holds its class (D4).
+   * The project's own component a component tag calls (a function or a
+   * `.svelte` file in the project), where it is written: its function in its
+   * file, or the file. An element a library draws whose nearest project use
+   * site is such a tag was drawn by library code that component's render
+   * calls (Base UI's `useRender`), so no project tag holds its class (D4),
+   * and its class is written in that component; null for any other tag.
    */
-  callsProjectComponent(tag: Node, at: Ctx): Walked<boolean> {
+  projectComponentOf(
+    tag: Node,
+    at: Ctx
+  ): Walked<{ ctx: Ctx; node: Node | null } | null> {
     if (!isComponentTag(tag)) {
-      return Effect.succeed(false);
+      return Effect.succeed(null);
     }
     return this.tagValues(tag, at).pipe(
-      Effect.map((values) =>
-        values.some(
-          (one) =>
-            "svelte" in one ||
-            ("node" in one &&
-              isFunction(one.node) &&
-              !one.ctx.scope.code.file.includes(NODE_MODULES))
-        )
-      )
+      Effect.map((values) => {
+        for (const one of values) {
+          if ("svelte" in one) {
+            return {
+              ctx: { ...one.ctx, scope: scopeAt(one.svelte, [], []) },
+              node: null,
+            };
+          }
+          if (
+            "node" in one &&
+            isFunction(one.node) &&
+            !one.ctx.scope.code.file.includes(NODE_MODULES)
+          ) {
+            return { ctx: one.ctx, node: one.node };
+          }
+        }
+        return null;
+      })
     );
   }
 
@@ -3078,11 +3091,17 @@ export const reachOf = Effect.fnUntraced(function* (
   if (merged) {
     walk.open(tag, ctx, merged);
   }
-  if (start.drawnByLibrary && (yield* walk.callsProjectComponent(tag, ctx))) {
+  const component = start.drawnByLibrary
+    ? yield* walk.projectComponentOf(tag, ctx)
+    : null;
+  if (component) {
+    // Stopped where the class is written: in the component whose render the library's call draws the element in, not at the tag that uses it.
+    const name = tagNameOf(start.code, tag);
     walk.open(
-      tag,
-      ctx,
-      `drawn by a library call inside <${tagNameOf(start.code, tag)}>'s own render, not by a tag in the project's files`
+      component.node,
+      component.ctx,
+      `drawn by a library call inside <${name}>'s own render, not by a tag in the project's files`,
+      words.drawnInRender(name)
     );
   }
   yield* walk.tagClasses(tag, ctx, classKeysOf(start.code, tag, project.jsx));
