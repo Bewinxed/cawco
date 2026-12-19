@@ -15,9 +15,11 @@
  * chain, reads the probes and unmarks it (tune-cascade-read.ts).
  *
  * What binds it:
- * 1. Probe properties are registered once each with `syntax: "*"` and
- *    `inherits: false`: never interpolated, so no transition starts on
- *    them, and a probe never reaches a child.
+ * 1. Probe properties are registered by the document's registry sheet, one
+ *    `@property` rule each with `syntax: "*"` and `inherits: false`: never
+ *    interpolated, so no transition starts on them, and a probe never
+ *    reaches a child. A shadow tree's `@property` registers nothing in any
+ *    engine, so every root's probes go in its document's registry.
  * 2. A probe rule is filed under one key of its subject and tests only that
  *    key's marking attribute (tune-cascade-names.ts): a pick's attribute
  *    changes are tested against the element's own rules alone, in every
@@ -26,8 +28,8 @@
  *    disarm; a pick never touches them (a style change there restyles the
  *    whole document in Chromium wherever the page has `::selection`
  *    rules, K5).
- * 4. The install reads both roots' flow first, then registers, adopts and
- *    marks with no style read between: the page restyles once (K3).
+ * 4. The install reads both roots' flow first, then marks, registers and
+ *    adopts with no style read between: the page restyles once (K3).
  * 5. Building is sliced into tasks of a few ms, the text parsed in parts of
  *    at most {@link PART_RULES} rules, each its own task (K3).
  * 6. Freshness: the version (each sheet's identity, rule count, disabled
@@ -1171,7 +1173,7 @@ function* finish(
   writing.close(true);
   // Every tracked name has its probe registered, declared or not: a read of an undeclared one is empty, never an error;
   // and every custom property the sheets declare, tracked or not: a shadow root's probe sheet, or a later build that
-  // tracks one more, then registers none on a pick (registering a property restyles the whole document).
+  // tracks one more, then adds none to the registry (a registration restyles the whole document).
   for (const one of [...LONGHANDS, ...customs, ...writing.allCustoms]) {
     writing.probes.add(probeOf(one));
   }
@@ -1280,41 +1282,9 @@ function parsePart(built: Built, part: Part): CSSStyleSheet | null {
   return sheet;
 }
 
-const registered = new WeakMap<object, Set<string>>();
-
-/** Registers each probe property once per window: `*` (never interpolated) and not inheriting, so a probe never reaches a child. */
-function register(
-  win: Window & typeof globalThis,
-  probes: Iterable<string>
-): void {
-  let done = registered.get(win);
-  if (!done) {
-    done = new Set();
-    registered.set(win, done);
-  }
-  for (const name of probes) {
-    if (done.has(name)) {
-      continue;
-    }
-    done.add(name);
-    try {
-      win.CSS.registerProperty({ name, syntax: "*", inherits: false });
-    } catch {
-      // Already registered in this window (the overlay loaded again into one page).
-    }
-  }
-}
-
-/** {@link register} one probe property a step. */
-function* registerSteps(
-  win: Window & typeof globalThis,
-  probes: Iterable<string>
-): Steps<void> {
-  for (const name of probes) {
-    register(win, [name]);
-    yield;
-  }
-}
+/** A probe property's registration, as its document's registry sheet holds it. */
+const propertyRule = (name: string): string =>
+  `@property ${name} { syntax: "*"; inherits: false; }`;
 
 /** The flow token an element carries: its computed writing mode and direction. */
 export const flowTokenOf = (el: Element): Flow => {
@@ -1392,6 +1362,34 @@ export const glideRule = (text: string): void => {
 const UNSELECTABLE =
   "*{-webkit-user-select:none!important;user-select:none!important}";
 
+/** The sheets a document adopts ahead of its probe sheet's parts. */
+interface Leads {
+  glide: CSSStyleSheet | null;
+  /** The probe properties the registry holds. */
+  registered: Set<string>;
+  /** One {@link propertyRule} for each probe property of every root in the document. */
+  registry: CSSStyleSheet;
+  unselectable: CSSStyleSheet;
+}
+
+const leadsOf = (leads: Leads): CSSStyleSheet[] =>
+  leads.glide
+    ? [leads.registry, leads.glide, leads.unselectable]
+    : [leads.registry, leads.unselectable];
+
+/** Writes each of `probes` the document's registry lacks into it. */
+function register(leads: Leads, probes: Iterable<string>): void {
+  for (const name of probes) {
+    if (!leads.registered.has(name)) {
+      leads.registered.add(name);
+      leads.registry.insertRule(
+        propertyRule(name),
+        leads.registry.cssRules.length
+      );
+    }
+  }
+}
+
 /** Every root's probe sheet: built, kept fresh, read only when fresh. */
 export class Cascade {
   private readonly installs = new Map<Root, Installed>();
@@ -1399,11 +1397,7 @@ export class Cascade {
   /** Custom properties reads met that a root's closure missed (an inline `var()`): its next build tracks them. */
   private readonly wanted = new Map<Root, Set<string>>();
   private readonly initials = new Map<Document, Element>();
-  /** The sheets each document adopts before its probe sheet's parts: the glide's, and {@link UNSELECTABLE}. */
-  private readonly leads = new Map<
-    Document,
-    { glide: CSSStyleSheet | null; unselectable: CSSStyleSheet }
-  >();
+  private readonly leads = new Map<Document, Leads>();
   /** Whether a click on the page picks: {@link UNSELECTABLE} stands only then. */
   private picking = false;
   private readonly observers = new Map<Document, MutationObserver>();
@@ -1515,11 +1509,6 @@ export class Cascade {
         }
         sheets.push(sheet);
       }
-      // Each probe property registered in a step of its own ahead of the install, which finds them done: Firefox restyles for each registration, 35 ms for a page's probes in the one task the install was (the dashboard, 400 rows more).
-      const win = windowOf(root);
-      if (win) {
-        await sliced(registerSteps(win, built.probes));
-      }
       // The install reads the roots' flow: what the page has pending is its frame's, not the install's.
       await nextFrame();
       // A shadow root's are marked by a pick that crosses them: reading them here would settle the sheet of the one installed before it.
@@ -1539,7 +1528,20 @@ export class Cascade {
     return null;
   }
 
-  /** One task (K3's order): both roots' flow read while style is clean, then the probe properties registered, every part adopted at once, the roots and the size containers marked; no style read between, so the page restyles once for all of it. */
+  /**
+   * One task (K3's order): both roots' flow read while style is clean, the
+   * roots and the size containers marked, the probe properties the
+   * document's registry lacks written into it, then every part adopted at
+   * once; no style read between, so the page restyles once for all of it,
+   * registrations included (each one restyles the whole document in WebKit,
+   * 180 to 240 ms with 400 rows more, so none is made in a task of its own).
+   * The marks go first: a registration or a swap drops WebKit's rule sets,
+   * and a mark after either has it build them again to answer what the
+   * attribute restyles (25 to 34 ms with the dashboard's probe sheet; 0.3 ms
+   * for 17 marks ahead of them). The registry goes ahead of the swap: a
+   * registration after a swap cost 25 to 31 ms, ahead of it 5 ms and the
+   * swap 0.1 ms.
+   */
   private install(
     built: Built,
     sheets: CSSStyleSheet[],
@@ -1554,18 +1556,13 @@ export class Cascade {
     const flows = isA(root, "Document")
       ? rootsOf(doc).map((el) => [el, flowTokenOf(el)] as const)
       : [];
-    register(win, built.probes);
     const previous = this.installs.get(root);
     const old = new Set(previous?.sheets ?? []);
-    const leads = isA(root, "Document") ? this.leadsOf(doc, win) : [];
-    for (const lead of leads) {
+    const leads = this.leadsFor(doc, win);
+    const ahead = isA(root, "Document") ? leadsOf(leads) : [];
+    for (const lead of ahead) {
       old.add(lead);
     }
-    const all = [...leads, ...sheets];
-    root.adoptedStyleSheets = [
-      ...root.adoptedStyleSheets.filter((one) => !old.has(one)),
-      ...all,
-    ];
     for (const [el, flow] of flows) {
       if (el.getAttribute(ROOT_MARK) !== flow) {
         el.setAttribute(ROOT_MARK, flow);
@@ -1577,6 +1574,12 @@ export class Cascade {
         this.pinned.add(el);
       }
     }
+    register(leads, built.probes);
+    const all = [...ahead, ...sheets];
+    root.adoptedStyleSheets = [
+      ...root.adoptedStyleSheets.filter((one) => !old.has(one)),
+      ...all,
+    ];
     if (isA(root, "Document")) {
       this.watchRoots(doc, win);
     }
@@ -1591,10 +1594,7 @@ export class Cascade {
     return installed;
   }
 
-  private leadsOf(
-    doc: Document,
-    win: Window & typeof globalThis
-  ): CSSStyleSheet[] {
+  private leadsFor(doc: Document, win: Window & typeof globalThis): Leads {
     const made = (text: string): CSSStyleSheet => {
       const sheet = new win.CSSStyleSheet();
       sheet.replaceSync(text);
@@ -1604,15 +1604,15 @@ export class Cascade {
     let leads = this.leads.get(doc);
     if (!leads) {
       leads = {
+        registry: made(""),
+        registered: new Set(),
         glide: glideText ? made(glideText) : null,
         unselectable: made(UNSELECTABLE),
       };
       leads.unselectable.disabled = !this.picking;
       this.leads.set(doc, leads);
     }
-    return leads.glide
-      ? [leads.glide, leads.unselectable]
-      : [leads.unselectable];
+    return leads;
   }
 
   /** Whether a click on the page picks from now on: its text is selectable again once it doesn't, where a drawing keeps the probe sheet standing. */
