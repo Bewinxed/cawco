@@ -257,9 +257,13 @@ function queryKey(outside: ShadowRoot, query: string): number | null {
 
 /**
  * Whether container query `query` (an `@container`'s prelude) holds for
- * `el` as the page lays it out: each size container round it stood up in
- * `outside` as a box of its name, type, writing mode and content size, one
- * in another as they stand, and the browser asked of a node inside them.
+ * `el` as the page has it: the query containers it may ask stood up in
+ * `outside`, one in another as they stand, and the browser asked of a node
+ * inside them. Each box takes its element's container name and type, its
+ * custom properties (a style query reads them), and a size container's
+ * writing mode and content size. They are the element's parent, which a
+ * style query with no name asks (every element is a style container), and
+ * each element further out that is a container by its type or its name.
  */
 export function containerHolds(
   el: Element,
@@ -271,9 +275,15 @@ export function containerHolds(
     return false;
   }
   // Innermost first: each box is put round the one before.
+  const parent = flatParent(el);
   const round: Element[] = [];
-  for (let at = flatParent(el); at; at = flatParent(at)) {
-    if (styleOf(at).containerType !== "normal") {
+  for (let at = parent; at; at = flatParent(at)) {
+    const style = styleOf(at);
+    if (
+      at === parent ||
+      style.containerType !== "normal" ||
+      style.containerName !== "none"
+    ) {
       round.push(at);
     }
   }
@@ -282,12 +292,7 @@ export function containerHolds(
   test.dataset.k = String(key);
   let top: Element = test;
   for (const at of round) {
-    const style = styleOf(at);
-    const { block, inline } = contentBox(at);
-    const box = doc.createElement("cawco-tune-measure");
-    box.style.cssText = `${MEASURE_STYLE};position:static!important;width:${inline}px;height:${block}px;padding:0;border:0;container-type:${style.containerType};container-name:${style.containerName};writing-mode:${style.writingMode};direction:${style.direction}`;
-    box.append(top);
-    top = box;
+    top = containerLike(at, top);
   }
   outside.append(top);
   try {
@@ -295,6 +300,27 @@ export function containerHolds(
   } finally {
     top.remove();
   }
+}
+
+/** A box that answers a container query as `at` does, round `inner`: its container name and type, its custom properties, and for a size container its writing mode and content size. */
+function containerLike(at: Element, inner: Element): Element {
+  const style = styleOf(at);
+  const box = at.ownerDocument.createElement("cawco-tune-measure");
+  box.style.cssText = `${MEASURE_STYLE};position:static!important;padding:0;border:0;container-type:${style.containerType};container-name:${style.containerName}`;
+  if (style.containerType !== "normal") {
+    const { block, inline } = contentBox(at);
+    box.style.setProperty("width", `${inline}px`);
+    box.style.setProperty("height", `${block}px`);
+    box.style.setProperty("writing-mode", style.writingMode);
+    box.style.setProperty("direction", style.direction);
+  }
+  for (const name of style) {
+    if (name.startsWith("--")) {
+      box.style.setProperty(name, style.getPropertyValue(name));
+    }
+  }
+  box.append(inner);
+  return box;
 }
 
 /** Tags whose node, made, loads or runs something: a frame's document, a plugin. */
