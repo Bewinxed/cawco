@@ -3,16 +3,57 @@
  * selector on its own, with `postcss-selector-parser` (the house's selector
  * parser, core `ladder-steps.ts`):
  *
- * - `subjectsOf`: a rule's selector list as complex selectors, each with
+ * - `subjectsSteps`: a rule's selector list as complex selectors, each with
  *   the key its subject is filed under (tune-cascade-names.ts) and its text
  *   to append a suffix to; a complex selector whose subject is a
  *   pseudo-element is left out (it never styles the element itself);
+ * - `atRest`: a selector as it matches with the pointer away;
  * - `wholeOf`: a nested rule's selector made whole through its parent's,
  *   per complex selector.
+ *
+ * A list is parsed a complex selector at a time ({@link complexSelectors}),
+ * each kept for the page's life, and the stepped forms yield between them:
+ * a stylesheet's longest list (the dashboard's ladder, 60 selectors) parsed
+ * whole took one task of 18 ms in Firefox.
  */
 
 import parser from "postcss-selector-parser";
 import { ANY_KEY, classKey, idKey, tagKey } from "./tune-cascade-names";
+import { finished, type Steps } from "./tune-slices";
+
+/**
+ * A selector list's complex selectors, each as written, the white space
+ * round it kept: split at each comma outside parentheses, brackets and
+ * strings, an escaped character read as itself. Joined by commas they are
+ * the list again.
+ */
+function complexSelectors(list: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let quote = "";
+  let start = 0;
+  for (let at = 0; at < list.length; at += 1) {
+    const char = list[at];
+    if (char === "\\") {
+      at += 1;
+    } else if (quote) {
+      if (char === quote) {
+        quote = "";
+      }
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === "(" || char === "[") {
+      depth += 1;
+    } else if (char === ")" || char === "]") {
+      depth -= 1;
+    } else if (char === "," && depth === 0) {
+      out.push(list.slice(start, at));
+      start = at + 1;
+    }
+  }
+  out.push(list.slice(start));
+  return out;
+}
 
 type Selector = parser.Selector;
 type Node = parser.Node;
@@ -92,31 +133,6 @@ function keyOf(subject: Node[], quirks: boolean): string {
   return tag === null ? ANY_KEY : tagKey(tag);
 }
 
-/** A parsed selector list's subjects ({@link subjectsOf}). */
-function subjectsIn(
-  root: parser.Root,
-  quirks: boolean,
-  shadow: boolean
-): Subjects {
-  if (hasNamespace(root)) {
-    return { kind: "uncopyable", reason: "namespace" };
-  }
-  const list: Subject[] = [];
-  for (const selector of root.nodes) {
-    const one = subjectIn(selector, quirks, shadow);
-    if (one === "unmarkable") {
-      return {
-        kind: "uncopyable",
-        reason: "a selector the probe sheet can't mark",
-      };
-    }
-    if (one !== "none") {
-      list.push(one);
-    }
-  }
-  return list.length > 0 ? { kind: "subjects", list } : { kind: "none" };
-}
-
 /** One complex selector's subject: its key and text; none where it styles no element of this tree; unmarkable where it can't take a mark. */
 function subjectIn(
   selector: Selector,
@@ -148,33 +164,99 @@ export type Subjects =
   /** The rule can't be copied faithfully: the parser rejects it, or it carries a namespace prefix. */
   | { kind: "uncopyable"; reason: string };
 
-/** Each selector parsed once for the page's life: a rebuild after a stylesheet change meets mostly the same selectors again. */
-const cache = new Map<string, Subjects>();
+/** One complex selector read: its subject; none where it styles no element of this tree; why it can't be copied. */
+type Read = Subject | "none" | "unmarkable" | "namespace" | "unparsed";
 
-/**
- * `selectorText`'s complex selectors, each with its subject's key
- * ({@link Subject}). One that styles another tree's element (`:host`,
- * `::slotted()`) never matches in a document's own sheet and is left out
- * there; in a shadow root's sheet it can't take a mark on its subject, and
- * the rule is not copied.
- */
-export function subjectsOf(
-  selectorText: string,
-  quirks: boolean,
-  shadow: boolean
-): Subjects {
-  const key = `${quirks ? "q" : "s"}${shadow ? "h" : "d"}\u0000${selectorText}`;
-  const hit = cache.get(key);
+/** A complex selector of one class and nothing else, its name with no escape (`.flex`, `.p-4`): its subject is that class, read with no parse. */
+const PLAIN_CLASS = /^\s*\.-?[A-Za-z_][\w-]*\s*$/u;
+
+/** A selector's reading mode: in a document in quirks mode or not, in a shadow root's sheet or a document's. */
+const modeOf = (quirks: boolean, shadow: boolean): number =>
+  (quirks ? 2 : 0) + (shadow ? 1 : 0);
+
+/** Each complex selector read once for the page's life, by mode: a rebuild after a stylesheet change meets mostly the same selectors again. */
+const reads = [0, 1, 2, 3].map(() => new Map<string, Read>());
+/** Each list's subjects, by mode. */
+const cache = [0, 1, 2, 3].map(() => new Map<string, Subjects>());
+
+/** One complex selector's subject ({@link subjectIn}). */
+function readOf(piece: string, quirks: boolean, shadow: boolean): Read {
+  const kept = reads[modeOf(quirks, shadow)];
+  const hit = kept?.get(piece);
   if (hit) {
     return hit;
   }
-  let out: Subjects;
-  try {
-    out = subjectsIn(parser().astSync(selectorText), quirks, shadow);
-  } catch {
-    out = { kind: "uncopyable", reason: "selector" };
+  let out: Read;
+  if (PLAIN_CLASS.test(piece)) {
+    const text = piece.trim();
+    out = { key: quirks ? ANY_KEY : classKey(text.slice(1)), text };
+  } else {
+    try {
+      const root = parser().astSync(piece);
+      const [selector] = root.nodes;
+      if (hasNamespace(root)) {
+        out = "namespace";
+      } else if (selector && root.nodes.length === 1) {
+        out = subjectIn(selector, quirks, shadow);
+      } else {
+        out = "unparsed";
+      }
+    } catch {
+      out = "unparsed";
+    }
   }
-  cache.set(key, out);
+  kept?.set(piece, out);
+  return out;
+}
+
+/** A list's subjects from its complex selectors' reads: not copied where the parser rejects one, one carries a namespace or one can't take a mark, in that order. */
+function subjectsIn(read: readonly Read[]): Subjects {
+  if (read.includes("unparsed")) {
+    return { kind: "uncopyable", reason: "selector" };
+  }
+  if (read.includes("namespace")) {
+    return { kind: "uncopyable", reason: "namespace" };
+  }
+  if (read.includes("unmarkable")) {
+    return {
+      kind: "uncopyable",
+      reason: "a selector the probe sheet can't mark",
+    };
+  }
+  const list = read.filter((one): one is Subject => typeof one !== "string");
+  return list.length > 0 ? { kind: "subjects", list } : { kind: "none" };
+}
+
+/**
+ * `selectorText`'s complex selectors, each with its subject's key
+ * ({@link Subject}), a step each. One that styles another tree's element
+ * (`:host`, `::slotted()`) never matches in a document's own sheet and is
+ * left out there; in a shadow root's sheet it can't take a mark on its
+ * subject, and the rule is not copied.
+ */
+export function* subjectsSteps(
+  selectorText: string,
+  quirks: boolean,
+  shadow: boolean
+): Steps<Subjects> {
+  const kept = cache[modeOf(quirks, shadow)];
+  const hit = kept?.get(selectorText);
+  if (hit) {
+    return hit;
+  }
+  const read: Read[] = [];
+  if (selectorText.includes(",")) {
+    for (const [at, piece] of complexSelectors(selectorText).entries()) {
+      if (at > 0) {
+        yield;
+      }
+      read.push(readOf(piece, quirks, shadow));
+    }
+  } else {
+    read.push(readOf(selectorText, quirks, shadow));
+  }
+  const out = subjectsIn(read);
+  kept?.set(selectorText, out);
   return out;
 }
 
@@ -217,21 +299,16 @@ const PICK_STATES = new Set([":hover", ":active"]);
 const PICK_STATE_TEXT = /:(?:hover|active)\b/iu;
 const restCache = new Map<string, string>();
 
-/**
- * `selectorText` as it matches with the pointer away (the probe sheet's
- * copies, so a pick reads the element at rest): each pick state a selector
- * tests made one no element is in (`:not(*)`), so `.a:hover` never
- * matches and `.a:not(:hover)` always does.
- */
-export function atRest(selectorText: string): string {
-  if (!PICK_STATE_TEXT.test(selectorText)) {
-    return selectorText;
+/** One complex selector at rest ({@link atRest}). */
+function pieceAtRest(piece: string): string {
+  if (!PICK_STATE_TEXT.test(piece)) {
+    return piece;
   }
-  const hit = restCache.get(selectorText);
+  const hit = restCache.get(piece);
   if (hit !== undefined) {
     return hit;
   }
-  let out = selectorText;
+  let out = piece;
   try {
     out = parser((root) => {
       root.walkPseudos((node) => {
@@ -246,13 +323,37 @@ export function atRest(selectorText: string): string {
           );
         }
       });
-    }).processSync(selectorText);
+    }).processSync(piece);
   } catch {
-    // A selector the parser can't read: copied as it stands (subjectsOf lists it as not copied).
+    // A selector the parser can't read: copied as it stands (subjectsSteps lists it as not copied).
   }
-  restCache.set(selectorText, out);
+  restCache.set(piece, out);
   return out;
 }
+
+/**
+ * `selectorText` as it matches with the pointer away (the probe sheet's
+ * copies, so a pick reads the element at rest), a complex selector a step:
+ * each pick state a selector tests made one no element is in (`:not(*)`),
+ * so `.a:hover` never matches and `.a:not(:hover)` always does.
+ */
+export function* atRestSteps(selectorText: string): Steps<string> {
+  if (!PICK_STATE_TEXT.test(selectorText)) {
+    return selectorText;
+  }
+  const out: string[] = [];
+  for (const [at, piece] of complexSelectors(selectorText).entries()) {
+    if (at > 0) {
+      yield;
+    }
+    out.push(pieceAtRest(piece));
+  }
+  return out.join(",");
+}
+
+/** {@link atRestSteps} run to its end. */
+export const atRest = (selectorText: string): string =>
+  finished(atRestSteps(selectorText));
 
 export function safeMatch(el: Element, selector: string): boolean {
   try {
