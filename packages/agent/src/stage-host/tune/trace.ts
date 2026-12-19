@@ -2349,7 +2349,12 @@ function notProven(part: Part): Refused {
     ),
   ];
   const said = open
-    ? openSaid(open, `${fromRoot(root, open.file)}:${open.line}`)
+    ? openSaid(
+        open,
+        open.line > 0
+          ? `${fromRoot(root, open.file)}:${open.line}`
+          : fromRoot(root, open.file)
+      )
     : (libraryUnplaced(ctx, setter.owner, answer.reason) ??
       `${answer.said.charAt(0).toUpperCase()}${answer.said.slice(1)}.`);
   return new Refused({
