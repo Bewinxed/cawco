@@ -1553,48 +1553,62 @@ function laysOutGap(el: Element): boolean {
   );
 }
 
-/** The read's answers grouped into parts: each field's sides by the declaration that sets them; a gap only where the element lays its children out with one ({@link laysOutGap}). */
-function partsOf(el: Element, said: Read): ChosenPart[] {
+/** The read's answers grouped into parts, a property a step: each field's sides by the declaration that sets them; a gap only where the element lays its children out with one ({@link laysOutGap}). The first pick after Tune comes on paid 12 to 13 ms for them in one task in WebKit with 400 rows more. */
+function* partsSteps(el: Element, said: Read): Steps<ChosenPart[]> {
   const animated = animatedOn(el);
   const gap = laysOutGap(el);
-  return TUNE_PROPERTIES.flatMap((property) =>
-    (property === "gap" && !gap ? [] : TUNE_FIELDS[property]).flatMap(
-      ({ field, sides }) =>
-        sidesBySetter(said, property, sides as readonly TuneSide[]).map(
-          ({ answer, sides: partSides }): ChosenPart => {
-            const longhand = longhandOf(property, partSides[0] ?? "all");
-            const value = said.values.get(longhand) ?? "";
-            const blind = blindOf(animated, answer, property, longhand);
-            return {
-              answer,
-              blind,
-              each: sideValuesOf(said, property, partSides),
-              field,
-              longhand,
-              property,
-              sides: partSides,
-              traced: null,
-              value,
-              winner: blind
-                ? null
-                : {
-                    property,
-                    sides: partSides,
-                    value,
-                    chain: answer.links.map((link, at) =>
-                      tuneLinkOf(el, link, at)
-                    ),
-                    widths: false,
-                    runnerUp: runnerUpOf(el, said.runnersUp.get(longhand)),
-                    classGone: runnerUpOf(el, said.classGone.get(longhand)),
-                    ...(LINE_WIDTHS.has(property)
-                      ? { hidden: lineHiddenOn(el, property, partSides) }
-                      : {}),
-                  },
-            };
-          }
-        )
-    )
+  const out: ChosenPart[] = [];
+  for (const property of TUNE_PROPERTIES) {
+    yield;
+    out.push(...propertyParts(el, said, property, animated, gap));
+  }
+  return out;
+}
+
+/** One property's parts ({@link partsSteps}). */
+function propertyParts(
+  el: Element,
+  said: Read,
+  property: TuneProperty,
+  animated: ReturnType<typeof animatedOn>,
+  gap: boolean
+): ChosenPart[] {
+  return (property === "gap" && !gap ? [] : TUNE_FIELDS[property]).flatMap(
+    ({ field, sides }) =>
+      sidesBySetter(said, property, sides as readonly TuneSide[]).map(
+        ({ answer, sides: partSides }): ChosenPart => {
+          const longhand = longhandOf(property, partSides[0] ?? "all");
+          const value = said.values.get(longhand) ?? "";
+          const blind = blindOf(animated, answer, property, longhand);
+          return {
+            answer,
+            blind,
+            each: sideValuesOf(said, property, partSides),
+            field,
+            longhand,
+            property,
+            sides: partSides,
+            traced: null,
+            value,
+            winner: blind
+              ? null
+              : {
+                  property,
+                  sides: partSides,
+                  value,
+                  chain: answer.links.map((link, at) =>
+                    tuneLinkOf(el, link, at)
+                  ),
+                  widths: false,
+                  runnerUp: runnerUpOf(el, said.runnersUp.get(longhand)),
+                  classGone: runnerUpOf(el, said.classGone.get(longhand)),
+                  ...(LINE_WIDTHS.has(property)
+                    ? { hidden: lineHiddenOn(el, property, partSides) }
+                    : {}),
+                },
+          };
+        }
+      )
   );
 }
 
@@ -3035,8 +3049,15 @@ export function startTune(deps: TuneDeps) {
     if (!live()) {
       return null;
     }
-    const parts = asPage([el], () => partsOf(el, said));
+    const parts = await sliced(
+      stepsAsPage([el], partsSteps(el, said)),
+      live,
+      frames.settled
+    );
     // Task 2: the width flag.
+    if (parts === null) {
+      return null;
+    }
     if (!(await between(live))) {
       return null;
     }
