@@ -3171,13 +3171,20 @@ export function startTune(deps: TuneDeps) {
       await rested(el, live);
     };
 
+  /** The paint the press began (the element's outline and handles) settled and drawn by the browser ({@link marks}' `drawn`); false once a newer pick began. */
+  const pressDrawn = async (live: () => boolean): Promise<boolean> => {
+    await marks.drawn();
+    return live();
+  };
+
   /** Task 1, the read; a hop to a custom property the probe sheet doesn't track yet builds it again and reads once more. Null once a newer pick began. */
   const readIn = async (
     el: Element,
     live: () => boolean
   ): Promise<Read | null> => {
-    // Made ready in a task before the read's, which then only looks again: what the first asks of the page's styles is paid apart from the read.
+    // Begun once the browser has drawn what the press painted (tune-marks.ts `drawn`). Made ready in a task before the read's, which then only looks again: what the first asks of the page's styles is paid apart from the read.
     if (!(
+      (await pressDrawn(live)) &&
       (await between(live, frames.settled)) &&
       (await ready(el, live)) &&
       (await rested(el, live)) &&
