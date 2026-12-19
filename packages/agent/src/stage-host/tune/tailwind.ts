@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { baseOf } from "@cawco/core/tailwind-class";
+import { type CssNode, parse } from "css-tree/dist/csstree.esm";
 import type {
   Candidate,
   DesignSystem,
@@ -316,6 +317,82 @@ export const unescaped = (name: string): string =>
     hex ? String.fromCodePoint(Number.parseInt(hex, 16)) : char
   );
 
+/** Pseudo-classes whose argument stands in the compound they sit in: an element matching one of its selectors is that compound's. */
+const SAME_ELEMENT = new Set([
+  "is",
+  "where",
+  "matches",
+  "-webkit-any",
+  "-moz-any",
+]);
+/** Pseudo-elements written with one colon. */
+const OLD_PSEUDO_ELEMENTS = new Set([
+  "before",
+  "after",
+  "first-line",
+  "first-letter",
+]);
+
+const listOf = (node: CssNode): CssNode[] =>
+  "children" in node && node.children ? node.children.toArray() : [];
+
+/** Whether complex selector `selector` (css-tree's) styles an element carrying class `name` itself: the class in its subject, the compound after its last combinator, or in an `:is()`'s or a `:where()`'s there, and no pseudo-element. */
+function subjectHas(selector: CssNode, name: string): boolean {
+  const nodes = listOf(selector);
+  const last = nodes.findLastIndex((one) => one.type === "Combinator");
+  const subject = nodes.slice(last + 1);
+  if (
+    subject.some(
+      (one) =>
+        one.type === "PseudoElementSelector" ||
+        (one.type === "PseudoClassSelector" &&
+          OLD_PSEUDO_ELEMENTS.has(one.name.toLowerCase()))
+    )
+  ) {
+    return false;
+  }
+  return subject.some(
+    (one) =>
+      (one.type === "ClassSelector" && unescaped(one.name) === name) ||
+      (one.type === "PseudoClassSelector" &&
+        SAME_ELEMENT.has(one.name.toLowerCase()) &&
+        listOf(one).some((list) =>
+          listOf(list).some((each) => subjectHas(each, name))
+        ))
+  );
+}
+
+const targets = new Map<string, boolean>();
+
+/**
+ * Whether a rule of `selector` styles the element that carries class `name`
+ * itself (one complex selector of its list does): a rule of the class's
+ * `::before`, of a child (`> .tree-mark`) or of a sibling styles another
+ * element, and none of its declarations is the class writing a property on
+ * the element. A selector the parser can't read is none of it.
+ */
+function targetsElement(selector: string, name: string): boolean {
+  const key = `${name}\u0000${selector}`;
+  let hit = targets.get(key);
+  if (hit === undefined) {
+    try {
+      hit = listOf(parse(selector, { context: "selectorList" })).some(
+        (one) => one.type === "Selector" && subjectHas(one, name)
+      );
+    } catch {
+      hit = false;
+    }
+    targets.set(key, hit);
+  }
+  return hit;
+}
+
+/** Of `written`, class `name`'s CSS, the declarations of a rule that styles the element itself ({@link targetsElement}): what the class writes on it, every reader of a class's declarations reads. */
+const onElement = (written: readonly Written[], name: string): Written[] =>
+  written.filter(
+    (one) => one.selector !== null && targetsElement(one.selector, name)
+  );
+
 /** `selector` with each class token naming `name` put as `:scope`, which `Element.matches` takes for the element itself; null where none names it. */
 export function scopedSelector(selector: string, name: string): string | null {
   let found = false;
@@ -329,8 +406,9 @@ export function scopedSelector(selector: string, name: string): string | null {
   return found ? out : null;
 }
 
-/** Every declaration a class's CSS writes as the page serves it (pipeline.ts), read as {@link declarationsOf} reads Tailwind's print. */
-export const writtenIn = (css: string): Written[] => declarationsOf(css);
+/** What class `name` writes on the element as the page serves its CSS (pipeline.ts), read as {@link writtenBy} reads Tailwind's print. */
+export const writtenIn = (css: string, name: string): Written[] =>
+  onElement(declarationsOf(css), name);
 
 const conditionsOf = (stack: readonly Block[]): string[] =>
   stack.flatMap((one) => ("at" in one ? [one.at] : []));
@@ -597,7 +675,7 @@ const pxOf = (value: string): number | null => {
   return rem === undefined ? null : Number(rem) * ROOT_PX;
 };
 
-/** What a class writes, read off Tailwind's CSS for it; null for a class Tailwind does not make. */
+/** What a class writes on the element, read off Tailwind's CSS for it: the declarations of each of its rules that styles the element itself ({@link targetsElement}); null for a class Tailwind does not make. */
 export const writtenBy = (
   tw: Tailwind,
   candidate: string
@@ -607,7 +685,7 @@ export const writtenBy = (
     return written.get(candidate) ?? null;
   }
   const css = cssOf(tw, candidate);
-  const out = css ? declarationsOf(css) : null;
+  const out = css ? onElement(declarationsOf(css), candidate) : null;
   written.set(candidate, out);
   return out;
 };
