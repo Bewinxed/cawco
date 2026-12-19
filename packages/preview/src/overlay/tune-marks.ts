@@ -37,6 +37,7 @@ import { tuneFaceWords, tuneWords } from "@cawco/core/words/tune";
 import { inTop, rectOf } from "./frames";
 import { coveredByFloat, onFloats } from "./top-layer";
 import { holdClock } from "./tune-frames";
+import { nextTask } from "./tune-slices";
 
 /** Pointer travel in px per design-system step while dragging a handle. */
 const STEP_PX = 12;
@@ -2180,15 +2181,34 @@ export function tuneMarks(
     };
   };
 
-  /** What the last settling writes once its frame begins; null when nothing waits. */
-  let settled: { frame: number; write: () => void } | null = null;
+  /** What the last settling writes once its frame begins, and the paint it settles; null when nothing waits. */
+  let settled: { frame: number; write: () => void; paint: number } | null =
+    null;
   const writeSettled = () => {
     const due = settled;
     settled = null;
     if (due) {
       cancelAnimationFrame(due.frame);
       due.write();
+      wrote(due.paint);
     }
+  };
+
+  /** The paints {@link mark} began, counted, and the last of them whose settle is written. */
+  let painted = 0;
+  let written = 0;
+  /** What waits on a paint ({@link drawn}): each released once that paint's settle is written and the browser has drawn it. */
+  let drawnWaits: { paint: number; done: () => void }[] = [];
+  /** Paint `which` settled and written: what waits on it goes on in a task after the browser's rendering of the frame that wrote it. */
+  const wrote = (which: number) => {
+    written = Math.max(written, which);
+    nextTask().then(() => {
+      const due = drawnWaits.filter((one) => one.paint <= written);
+      drawnWaits = drawnWaits.filter((one) => one.paint > written);
+      for (const one of due) {
+        one.done();
+      }
+    });
   };
 
   /** The notice {@link settleLaidOut} waits for; null while none is due. */
@@ -2203,6 +2223,7 @@ export function tuneMarks(
    */
   const settleLaidOut = () => {
     settling?.disconnect();
+    const begun = painted;
     const observer = new IntersectionObserver(() => {
       observer.disconnect();
       if (settling === observer) {
@@ -2210,6 +2231,7 @@ export function tuneMarks(
         settled = {
           frame: requestAnimationFrame(writeSettled),
           write: readSettled(),
+          paint: begun,
         };
       }
     });
@@ -2595,6 +2617,7 @@ export function tuneMarks(
     if (held) {
       // A handle dragged: its figure stands whole in the window in the frame that moves it.
       readSettled()();
+      wrote(painted);
     } else {
       settleLaidOut();
     }
@@ -3053,6 +3076,7 @@ export function tuneMarks(
       }
       reading = null;
       marking = next;
+      painted += 1;
       if (switched) {
         byFinger = touched;
       }
@@ -3069,7 +3093,30 @@ export function tuneMarks(
       }
       paintLaidOut();
     },
+    /**
+     * The last paint {@link mark} began, settled (its labels written as a
+     * frame began) and drawn by the browser: a pick reads the page only
+     * after it. The browser's first rendering of a selection's marks goes on
+     * until that settle is written, and a style the page's elements compute
+     * meanwhile shares it: a first pick whose read marked its chain in that
+     * window paid 6 to 21 ms more for the marking's restyle in WebKit with
+     * 400 rows more (each of 3 that came to it on their own, 3 of 13 made
+     * to), against 1 of 394 that marked after it. At once where nothing
+     * waits, or the document isn't shown (nothing is drawn).
+     */
+    drawn(): Promise<void> {
+      if (written >= painted || document.hidden) {
+        return Promise.resolve();
+      }
+      return new Promise((done) => {
+        drawnWaits.push({ paint: painted, done });
+      });
+    },
     clear() {
+      written = painted;
+      for (const one of drawnWaits.splice(0)) {
+        one.done();
+      }
       laidOut?.disconnect();
       laidOut = null;
       hovered = null;
