@@ -81,7 +81,12 @@ import {
   type TuneWinner,
   tuneChangeOf,
 } from "@cawco/core/stage-tune";
-import { svelteClasses } from "@cawco/core/svelte-meta";
+import {
+  type SvelteFrame,
+  svelteClasses,
+  svelteLoc,
+  svelteParent,
+} from "@cawco/core/svelte-meta";
 import {
   type TuneStamperEngine,
   tuneFaceWords,
@@ -738,13 +743,21 @@ interface LineKeys {
   places: string[];
   root: string;
 }
-/** What one pass over a chosen element's reaches has found of the page: each element's keys, and each selector's elements. Every source asks both of the same hundreds of elements. */
+/** A selector's elements by the line Svelte says each is written on, and those it says nothing of (a page another framework drew, an element a script made). */
+interface Lined {
+  at: Map<number, Element[]>;
+  unlined: Element[];
+}
+/** What one pass over a chosen element's reaches has found of the page: each element's keys, and each selector's elements, as they are and by line. Every source asks them of the same hundreds of elements. */
 interface ReachPass {
   /** Each document's probe build, as it stood when first asked in the pass: asked again for every element a rule's reach tests, it read the version of every sheet of the page each time (280 ms of a pick in Chromium at 4x with 400 rows more). A sheet changed meanwhile draws every reach again. */
   built: Map<Document, Built | undefined>;
   keys: WeakMap<Element, LineKeys>;
+  lined: Map<string, Lined>;
   matched: Map<string, Element[]>;
 }
+/** How many elements a reach tests a step: each test is a few property reads, and a step for each paid more in the slicer's turns than in the tests (640 ms of a rail pick in Chromium at 4x with 400 rows more, every element of the page tested for each of thirty sources). */
+const REACH_BATCH = 32;
 /** The pass under way; null outside one. */
 let reachPass: ReachPass | null = null;
 const lineKeysAt = (at: Element, root: string): LineKeys => {
@@ -795,22 +808,50 @@ const carriesLiteral = (
   signature.every((name) => at.classList.contains(name)) ||
   (added ? null : false);
 
-/** Whether `at`, whose places are `keys`, has the literal a binding shares among the reach's lines: by its class; or, where the write adds a class of its own, by every other class of a literal that stands on every element there, whose merge dropped the one (null where those can't say). */
+/**
+ * Whether `at` may stand at one of `stamps`, by its line or a use site's:
+ * false only where Svelte writes it, and neither its own line nor any
+ * component's use above it is one of theirs. Told before any key is made
+ * of it, which a reach over every element of the page would make for each.
+ */
+function mayBeAt(at: Element, stamps: readonly TuneStamp[]): boolean {
+  const loc = svelteLoc(at);
+  if (!loc) {
+    return true;
+  }
+  const lined = (line: number) => stamps.some((one) => one.line === line);
+  if (lined(loc.line)) {
+    return true;
+  }
+  for (
+    let frame: SvelteFrame | null | undefined = svelteParent(at);
+    frame;
+    frame = frame.parent
+  ) {
+    if (frame.type === "component" && lined(frame.line)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Whether `at`, whose places `keysOf` makes (only once its classes leave it a candidate), has the literal a binding shares among the reach's lines: by its class; or, where the write adds a class of its own, by every other class of a literal that stands on every element there, whose merge dropped the one (null where those can't say). */
 function atStamps(
   one: { el: Element; root: string },
   reach: Extract<TuneReachRule, { kind: "stamps" }>,
   at: Element,
-  keys: string[]
+  keysOf: () => string[]
 ): boolean | null {
   const { added, except, signature, stamps, token } = reach;
   // A literal in a branch or a variant moves only the elements drawn while its condition holds: those that carry its other classes too.
   const carries =
     at.classList.contains(token) &&
     signature.every((name) => at.classList.contains(name));
-  if (!(
-    (carries || added) &&
-    stamps.some((each) => holdsPlace(keys, one, each))
-  )) {
+  if (!((carries || added) && mayBeAt(at, stamps))) {
+    return false;
+  }
+  const keys = keysOf();
+  if (!stamps.some((each) => holdsPlace(keys, one, each))) {
     return false;
   }
   const excepted = except.some(
@@ -841,6 +882,45 @@ const drawnFrom = (
     holdsPlace(keys.calls, { el: at, root }, reach.call)
   );
 };
+
+/**
+ * `selector`'s elements by the line each is written on ({@link Lined}),
+ * found once a pass: a line's reach where no stamp attribute names its
+ * elements is every element of the page by its selector (`*`), and only
+ * those of its line can stand at it.
+ */
+function* linedSteps(selector: string): Steps<Lined> {
+  const had = reachPass?.lined.get(selector);
+  if (had) {
+    return had;
+  }
+  const lined: Lined = { at: new Map(), unlined: [] };
+  for (const [index, el] of matching(selector).entries()) {
+    const line = svelteLoc(el)?.line;
+    if (line === undefined) {
+      lined.unlined.push(el);
+    } else {
+      const list = lined.at.get(line);
+      if (list) {
+        list.push(el);
+      } else {
+        lined.at.set(line, [el]);
+      }
+    }
+    if (index % REACH_BATCH === REACH_BATCH - 1) {
+      yield;
+    }
+  }
+  reachPass?.lined.set(selector, lined);
+  return lined;
+}
+
+/** The elements of `selector` that may be written at line `line`: those Svelte writes there, and those it says nothing of, whose place only their keys tell. */
+function* atLineSteps(selector: string, line: number): Steps<Element[]> {
+  const lined = yield* linedSteps(selector);
+  const written = lined.at.get(line) ?? [];
+  return lined.unlined.length > 0 ? [...written, ...lined.unlined] : written;
+}
 
 /** Every element drawn at `key`, found by a native selector (its tag, the classes it must carry) and then its stamp. */
 function* stampedSteps(
@@ -3279,10 +3359,11 @@ export function startTune(deps: TuneDeps) {
       }
       case "call":
         return drawnFrom(at, root, reach) && carriesLiteral(at, reach);
-      case "stamps": {
-        const { calls, own } = lineKeysAt(at, root);
-        return atStamps(one, reach, at, own ? [own, ...calls] : calls);
-      }
+      case "stamps":
+        return atStamps(one, reach, at, () => {
+          const { calls, own } = lineKeysAt(at, root);
+          return own ? [own, ...calls] : calls;
+        });
       case "rule": {
         return bodiesIn(one, part, reach, link).all.some(({ declaration }) =>
           stands(at, declaration.entry)
@@ -3370,12 +3451,19 @@ export function startTune(deps: TuneDeps) {
     const found: Element[] = [];
     const others: Element[] = [];
     try {
-      for (const el of matching(selector)) {
+      // A line's elements are those written on it: of every element a selector with no stamp attribute names, the line's alone are tested.
+      const candidates =
+        reach.kind === "stamp" || reach.kind === "call"
+          ? yield* atLineSteps(selector, reach.stamp.line)
+          : matching(selector);
+      for (const [index, el] of candidates.entries()) {
         const moves = inReach(one, part, reach, link, el);
         if (moves !== false) {
           (moves ? found : others).push(el);
         }
-        yield;
+        if (index % REACH_BATCH === REACH_BATCH - 1) {
+          yield;
+        }
       }
     } catch {
       return null;
@@ -3756,6 +3844,7 @@ export function startTune(deps: TuneDeps) {
     const pass: ReachPass = {
       built: new Map(),
       keys: new WeakMap(),
+      lined: new Map(),
       matched: new Map(),
     };
     reachPass = pass;
