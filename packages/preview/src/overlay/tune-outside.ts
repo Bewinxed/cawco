@@ -22,6 +22,54 @@ import { computedTogether, type Tried } from "./tune-inline";
 export const MEASURE_STYLE =
   "display:block!important;transition:none!important;animation:none!important";
 
+/**
+ * What a measure node holds whatever it is given to declare: a plain block
+ * in its flow with no render layer of its own ({@link MEASURE_STYLE}, and
+ * the rest of what gives a box one in WebKit), never moving between values.
+ * A source's declarations may carry any of them (a class's `::before` its
+ * `position: absolute`, an `opacity-50`), and a node with a layer of its
+ * own has WebKit walk every layer of the page: 8 to 10 ms for one node with
+ * the dashboard's 400 rows more. No longhand Tune measures computes
+ * otherwise for them in the box's room.
+ */
+const HELD: readonly (readonly [string, string])[] = [
+  ["display", "block"],
+  ["position", "static"],
+  ["z-index", "auto"],
+  ["opacity", "1"],
+  ["transform", "none"],
+  ["translate", "none"],
+  ["rotate", "none"],
+  ["scale", "none"],
+  ["perspective", "none"],
+  ["backface-visibility", "visible"],
+  ["filter", "none"],
+  ["backdrop-filter", "none"],
+  ["clip-path", "none"],
+  ["mask", "none"],
+  ["mix-blend-mode", "normal"],
+  ["isolation", "auto"],
+  ["will-change", "auto"],
+  ["overflow", "visible"],
+  ["columns", "auto"],
+  ["contain", "none"],
+  ["transition", "none"],
+  ["animation", "none"],
+];
+
+/** Declares each of `declarations` on measure node `node`, what it holds ({@link HELD}) kept: `setProperty` would otherwise put a declaration of one in place of the important one. */
+export function declareOn(
+  node: HTMLElement,
+  declarations: Iterable<readonly [string, string]>
+): void {
+  for (const [name, value] of declarations) {
+    node.style.setProperty(name, value);
+  }
+  for (const [name, value] of HELD) {
+    node.style.setProperty(name, value, "important");
+  }
+}
+
 /** What an element hands a value besides its custom properties: what `em`, `ex`, `ch` and `lh` are of, what `currentcolor` and `light-dark()` give, and which side a logical name is. */
 const HANDED = [
   "color",
