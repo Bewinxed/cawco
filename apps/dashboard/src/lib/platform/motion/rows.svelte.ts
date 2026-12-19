@@ -518,8 +518,156 @@ const holdsMarked = (node: Node): boolean =>
   node instanceof Element &&
   (node.matches(MARKED) || node.querySelector(MARKED) !== null);
 
-/** Every marked element the container lays out, placed against its reference. */
-function placesIn(node: HTMLElement): Map<HTMLElement, Placed> {
+/**
+ * Every fold in flight (motion/fold: `unfold`, `fold`, and what folds on
+ * them), and the declarations that stand it where it set out from: closed
+ * for a row opening, open for one folding shut, the height it was drawn at
+ * for a fold from there. A fold moves its box, and everything after it,
+ * frame by frame with no change to the DOM, so a container reads every
+ * place with each fold inside it stood there (`pastFolds`), from the
+ * fold's first frame to its end (`foldLanded`). Its every reading is then
+ * of where the change it heard put its rows, the fold's own height in none
+ * of them. Read as drawn instead, a change heard mid-fold (the menu that
+ * asked closing over an inline ask as it opened) read the room the fold had
+ * made since the last reading as a change of its own: the row's edge
+ * travelled from the height it had before the fold, its clip shut the
+ * half-open ask and uncovered it again, and the ask opened twice.
+ */
+const flights = new Map<HTMLElement, [string, string][]>();
+
+/**
+ * A fold sets out (motion/fold): `standing`, each property and the value
+ * it set out from. A fold turned back while in flight set out where the
+ * first one did, and keeps those.
+ */
+export function foldSetOut(
+  node: HTMLElement,
+  standing: [string, string][]
+): void {
+  if (!flights.has(node)) {
+    flights.set(node, standing);
+  }
+}
+
+/**
+ * A fold has landed, or stopped where it stands: every `reflow` around it
+ * (`around`, found while it was in the page, or else from where it is) reads
+ * its rows where they now stand, the fold's room included.
+ */
+export function foldLanded(node: HTMLElement, around?: HTMLElement[]): void {
+  flights.delete(node);
+  reread(around ?? reflowsFrom(node.parentElement));
+}
+
+/** The folds in flight inside `node`; a fold no longer in the page has none. */
+function flightsIn(node: HTMLElement): [HTMLElement, [string, string][]][] {
+  const inside: [HTMLElement, [string, string][]][] = [];
+  for (const [fold, standing] of flights) {
+    if (!fold.isConnected) {
+      flights.delete(fold);
+    } else if (fold !== node && node.contains(fold)) {
+      inside.push([fold, standing]);
+    }
+  }
+  return inside;
+}
+
+/** A box with a fold in flight inside it. */
+const holdsFlight = (element: HTMLElement): boolean =>
+  flightsIn(element).length > 0;
+
+/**
+ * Runs `read` with every fold in flight inside `node` stood where it set out
+ * from (`flights`): important inline declarations win over a fold's
+ * keyframes, and are taken back before anything is drawn. A fold stood shut
+ * shortens the page under every scroller around it, and the browser clamps
+ * a scroll the shorter page cannot hold, for good (a rail scrolled to its
+ * foot, an ask opening on its last row): each scroll it clamped is put back.
+ */
+function pastFolds<T>(node: HTMLElement, read: () => T): T {
+  const inside = flightsIn(node);
+  if (inside.length === 0) {
+    return read();
+  }
+  const scrolls = new Map<Element, number>();
+  for (const [fold] of inside) {
+    for (let at = fold.parentElement; at; at = at.parentElement) {
+      if (!scrolls.has(at) && at.scrollTop > 0) {
+        scrolls.set(at, at.scrollTop);
+      }
+    }
+  }
+  const held = inside.map(([fold, standing]) => ({
+    fold,
+    was: standing.map(([prop, value]): [string, string, string] => {
+      const own: [string, string, string] = [
+        prop,
+        fold.style.getPropertyValue(prop),
+        fold.style.getPropertyPriority(prop),
+      ];
+      fold.style.setProperty(prop, value, "important");
+      return own;
+    }),
+  }));
+  const reading = read();
+  const clamped = [...scrolls].filter(([at, top]) => at.scrollTop !== top);
+  for (const { fold, was } of held) {
+    for (const [prop, own, priority] of was) {
+      fold.style.setProperty(prop, own, priority);
+    }
+  }
+  for (const [at, top] of clamped) {
+    at.scrollTop = top;
+  }
+  return reading;
+}
+
+/**
+ * Every marked element the container lays out, placed against its
+ * reference, with each fold in flight inside it where it set out from
+ * (`pastFolds`).
+ */
+const placesIn = (node: HTMLElement): Map<HTMLElement, Placed> =>
+  pastFolds(node, () => drawnPlaces(node));
+
+/**
+ * How far below its place in the reading (`pastFolds`) a row that left was
+ * drawn: as far as the folds in flight above it had moved the row that
+ * stood under it, in its column, or else the foot of the one that stood
+ * over it. Read off a row that is still there, drawn and as read (`drawn`,
+ * `now`); its own place in the reading (`placed`) finds it.
+ */
+function foldShift(
+  was: Placed,
+  placed: Map<HTMLElement, Placed>,
+  now: Map<HTMLElement, Placed>,
+  drawn: Map<HTMLElement, Placed>
+): number {
+  let under: { at: number; shift: number } | null = null;
+  let over: { at: number; shift: number } | null = null;
+  for (const [element, read] of now) {
+    const then = placed.get(element);
+    const seen = drawn.get(element);
+    if (
+      !(then && seen) ||
+      then.cx + then.w <= was.cx ||
+      then.cx >= was.cx + was.w
+    ) {
+      continue;
+    }
+    if (then.cy >= was.cy + was.h - 0.5 && (!under || then.cy < under.at)) {
+      under = { at: then.cy, shift: seen.cy - read.cy };
+    }
+    const foot = then.cy + then.h;
+    if (foot <= was.cy + 0.5 && (!over || foot > over.at)) {
+      over = { at: foot, shift: seen.cy + seen.h - (read.cy + read.h) };
+    }
+  }
+  return under?.shift ?? over?.shift ?? 0;
+}
+
+/** Every marked element the container lays out, placed against its reference, as drawn now. */
+function drawnPlaces(node: HTMLElement): Map<HTMLElement, Placed> {
   const boxes = new Map<HTMLElement, Box>();
   const boxIn = boxesIn(node);
   for (const element of node.querySelectorAll<HTMLElement>(MARKED)) {
@@ -1519,6 +1667,14 @@ class Reflow {
     const still = !motionOk.current;
     const drawn = this.#drawn ?? new Map();
     this.#drawn = null;
+    // A row that left past a fold in flight is copied where it was drawn
+    // (`#departures`): read with the frame's layout, before any fold is stood
+    // where it set out from.
+    const drawnNow =
+      flightsIn(this.#node).length > 0 &&
+      [...placed.keys()].some((element) => !element.isConnected)
+        ? drawnPlaces(this.#node)
+        : null;
     const now = placesIn(this.#node);
     this.#next = now;
     const scrolled = this.#anchor(now);
@@ -1554,7 +1710,13 @@ class Reflow {
         arrivals.push([element, place.h]);
       }
     }
-    const departures = this.#departures(placed, now, scrolled, seenNow);
+    const departures = this.#departures(
+      placed,
+      now,
+      drawnNow,
+      scrolled,
+      seenNow
+    );
     const columns = columnsOf(this.#node, departures);
     // Every style the writes need, in one pass. An element under a slide or
     // its hold has its own transforms as the slide began (`Move.own`,
@@ -1566,8 +1728,11 @@ class Reflow {
         ? { translate: move.own, bare: move.bare }
         : transformsOf(getComputedStyle(slide.element));
     });
+    // A box with a fold in flight inside moves its edge by its clip: its
+    // sizes are read with the fold where it set out from, and held at them
+    // by its height it would cut the fold off where it is drawn.
     const shrinks = plan.edges.map((edge) =>
-      edge.to < edge.from && !edge.carry
+      edge.to < edge.from && !edge.carry && !holdsFlight(edge.element)
         ? shrinkOf(getComputedStyle(edge.element))
         : null
     );
@@ -1595,11 +1760,14 @@ class Reflow {
    * The rows this change took away where they could be seen, each with where
    * it was drawn: a scroll this change made moves the content under the
    * viewport, and the copy with it. One drawn where nobody saw it leaves no
-   * copy.
+   * copy. `drawn`: where a fold in flight was stood for the reading
+   * (`pastFolds`), the places as drawn this frame, so a row that left past
+   * the fold is copied where the fold had moved it (`foldShift`).
    */
   #departures(
     placed: Map<HTMLElement, Placed>,
     now: Map<HTMLElement, Placed>,
+    drawn: Map<HTMLElement, Placed> | null,
     scrolled: number,
     seen: () => Seen
   ): [HTMLElement, Placed, { x: number; y: number }][] {
@@ -1612,7 +1780,8 @@ class Reflow {
       );
       if (gone && (was.ref === this.#node || now.has(was.ref))) {
         const held = heldBy(this.#moves.get(element));
-        const at = { x: held.x, y: held.y + scrolled };
+        const shift = drawn ? foldShift(was, placed, now, drawn) : 0;
+        const at = { x: held.x, y: held.y + scrolled + shift };
         const top = this.#viewTop() + was.cy + at.y;
         const band = seen();
         if (top + was.h > band.top && top < band.bottom) {

@@ -8,7 +8,7 @@
 import type { TransitionConfig } from "svelte/transition";
 import { animate } from "./animate";
 import { dur, ease, easeOut, motionOk } from "./curves.svelte";
-import { reflowsFrom, reread } from "./rows.svelte";
+import { foldLanded, foldSetOut, reflowsFrom } from "./rows.svelte";
 
 export interface FoldOptions {
   easing: string;
@@ -87,14 +87,16 @@ function owns(
         folding.delete(node);
         settle();
         animation.cancel();
+        foldLanded(node);
       }
     },
     () => {
       // Superseded by the next fold, which owns the node now; cancelled by
-      // anything else, nothing moves it any more.
+      // anything else (`landFold`), nothing moves it any more.
       if (running.get(node) === animation || !running.has(node)) {
         running.delete(node);
         folding.delete(node);
+        foldLanded(node);
       }
     }
   );
@@ -131,6 +133,14 @@ export function fold(
   if (still && !fade) {
     settle();
     return;
+  }
+  // The height moves: every `reflow` around reads past it, from where it
+  // set out, until it lands (motion/rows `foldSetOut`).
+  if (!still) {
+    foldSetOut(node, [
+      ["height", `${start}px`],
+      ...(gap ? [["margin-bottom", `${startGap}px`] as [string, string]] : []),
+    ]);
   }
   const frames = heightFrames(still, {
     height: [start, open ? node.offsetHeight : 0],
@@ -260,13 +270,14 @@ export function refolds(key: () => unknown, options: FoldOptions) {
  * `reflow` around it places rows only when the DOM changes: its picture of
  * where each row stands would stay the one from before the fold, and its
  * next change would slide every row after the fold from there, a jump back
- * and a second slide. When the fold ends, every `reflow` around it reads
- * the rows where they now stand.
+ * and a second slide. While the fold runs, every `reflow` around it reads
+ * past it, from where it set out (motion/rows `foldSetOut`); when it ends,
+ * each reads the rows where they now stand (`foldLanded`).
  */
-function rereadOnEnd(node: HTMLElement): void {
+function landsOnEnd(node: HTMLElement): void {
   // Found now, while it is in the page: a fold out may end detached.
   const around = reflowsFrom(node.parentElement);
-  const ended = () => reread(around);
+  const ended = () => foldLanded(node, around);
   node.addEventListener("introend", ended, { once: true });
   node.addEventListener("outroend", ended, { once: true });
 }
@@ -318,7 +329,7 @@ export function unfold(
   { ms }: { ms?: number } = {},
   { direction }: { direction?: "in" | "out" | "both" } = {}
 ): TransitionConfig {
-  rereadOnEnd(node);
+  landsOnEnd(node);
   if (!motionOk.current) {
     return { duration: dur("--duration-fast"), css: (t) => `opacity: ${t}` };
   }
@@ -344,13 +355,26 @@ export function unfold(
       : 0;
   const duration =
     ms ?? dur(direction === "out" ? "--duration-base" : "--duration-slow");
+  const margin = Number.parseFloat(styles.marginBlockEnd) || 0;
   unfolding.set(node, {
     height,
     edges,
-    margin: Number.parseFloat(styles.marginBlockEnd) || 0,
+    margin,
     ms: duration,
     easing: ease("--ease-out"),
   });
+  // Arriving it sets out shut, as its first frame stands it; leaving, open.
+  // A turn back mid-way keeps where the first set out.
+  const shut = !leaving(node);
+  foldSetOut(node, [
+    ["height", `${shut ? 0 : height}px`],
+    ["min-height", "0px"],
+    ...edges.map(([edge, px]): [string, string] => [
+      edge,
+      `${shut ? 0 : px}px`,
+    ]),
+    ["margin-block-end", `${shut ? -column : margin}px`],
+  ]);
   const ended = () => unfolding.delete(node);
   node.addEventListener("introend", ended, { once: true });
   node.addEventListener("outroend", ended, { once: true });
