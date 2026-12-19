@@ -18,6 +18,7 @@
  * key's action lands at once (motion/keyed).
  */
 import { untrack } from "svelte";
+import { animate } from "#lib/platform/motion/animate.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import type { GrowCut } from "#lib/platform/motion/grow-cut.js";
 import type { ConversationFind } from "../find/conversation-find.svelte";
@@ -134,7 +135,8 @@ export class FindDock {
         }
         shown = finding;
         const run = change.drawn?.() ?? null;
-        const fade = row.animate(
+        const fade = animate(
+          row,
           [{ opacity: change.opacity }, { opacity: Number(finding) }],
           { duration: change.ms, easing: change.easing, fill: "forwards" }
         );

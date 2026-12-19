@@ -30,6 +30,7 @@
    */
   import { getAllContexts, untrack } from "svelte";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
@@ -403,20 +404,19 @@
       unstarted = done;
       frame = requestAnimationFrame(() => {
         unstarted = null;
-        const glide = track
-          .querySelector<HTMLElement>(
+        const glide = animate(
+          track.querySelector<HTMLElement>(
             `:scope > [data-slot="pane"][data-pane="${CSS.escape(id)}"]`
-          )
-          ?.animate(
-            [
-              {
-                transform: `translateX(calc(calc(var(--spacing) * 10) * ${dir}))`,
-                opacity: 0.4,
-              },
-              { transform: "none", opacity: 1 },
-            ],
-            { duration: dur("--duration-slow"), easing: ease("--ease-drawer") }
-          );
+          ),
+          [
+            {
+              transform: `translateX(calc(calc(var(--spacing) * 10) * ${dir}))`,
+              opacity: 0.4,
+            },
+            { transform: "none", opacity: 1 },
+          ],
+          { duration: dur("--duration-slow"), easing: ease("--ease-drawer") }
+        );
         if (glide) {
           glide.finished.then(done, done);
         } else {

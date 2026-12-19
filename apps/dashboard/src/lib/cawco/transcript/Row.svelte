@@ -141,6 +141,7 @@
    */
   import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { restOffscreen } from "#lib/platform/motion/rest.js";
   import {
@@ -341,7 +342,8 @@
     }
     growing?.animation.cancel();
     row.style.overflow = clip ? "hidden" : "";
-    const tween = row.animate(
+    const tween = animate(
+      row,
       [{ blockSize: `${from}px` }, { blockSize: `${own}px` }],
       timing
     );
@@ -401,7 +403,7 @@
     // Held back until the place has opened; with nothing to open, at once.
     const after = place ? delay + opening : Math.max(delay, 0);
     for (const element of contentOf(row)) {
-      last = element.animate(frames, {
+      last = animate(element, frames, {
         duration: dur(moving ? "--duration-fast" : "--duration-fast"),
         easing,
         delay: moving ? after : 0,
@@ -431,13 +433,11 @@
       ghost.remove();
       row.style.position = "";
     };
-    ghost
-      .animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: dur("--duration-base"),
-        easing,
-        fill: "forwards",
-      })
-      .finished.then(gone, gone);
+    animate(ghost, [{ opacity: 1 }, { opacity: 0 }], {
+      duration: dur("--duration-base"),
+      easing,
+      fill: "forwards",
+    }).finished.then(gone, gone);
   }
 
   /**
@@ -579,7 +579,8 @@
       growing?.animation.cancel();
       growing = null;
       row.style.overflow = "hidden";
-      fold = row.animate(
+      fold = animate(
+        row,
         [
           { blockSize: `${height}px`, opacity: 1 },
           { blockSize: "0px", opacity: 0 },

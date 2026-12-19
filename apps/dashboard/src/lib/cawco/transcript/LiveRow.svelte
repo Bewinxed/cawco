@@ -23,6 +23,7 @@
   import { untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { frameObserver } from "#lib/platform/frame-observer.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
   import MessageBody from "../MessageBody.svelte";
@@ -201,7 +202,7 @@
     const start = from;
     from = null;
     if (Math.abs(end - start) >= 0.5) {
-      el.animate([{ blockSize: `${start}px` }, { blockSize: `${end}px` }], {
+      animate(el, [{ blockSize: `${start}px` }, { blockSize: `${end}px` }], {
         duration: dur("--duration-slow"),
         easing,
       }).finished.then(

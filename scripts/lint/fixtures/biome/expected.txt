@@ -165,3 +165,6 @@ no-recommended-text/apps/dashboard/src/planted.ts:7:21 no-recommended-text
 no-recommended-text/apps/dashboard/src/planted.ts:8:21 no-recommended-text
 no-recommended-text/apps/dashboard/src/planted.ts:9:20 no-recommended-text
 no-recommended-text/apps/dashboard/src/planted.ts:10:21 no-recommended-text
+one-animate/apps/dashboard/src/planted.svelte:4:5 one-animate
+one-animate/apps/dashboard/src/planted.ts:4:1 one-animate
+one-animate/apps/dashboard/src/planted.ts:5:1 one-animate

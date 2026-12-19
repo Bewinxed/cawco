@@ -55,6 +55,7 @@ import type { Attachment } from "svelte/attachments";
 import { createAttachmentKey } from "svelte/attachments";
 import type { HTMLAttributes } from "svelte/elements";
 import { frameObserver } from "#lib/platform/frame-observer.js";
+import { animate } from "#lib/platform/motion/animate.js";
 import {
   dur,
   ease,
@@ -839,7 +840,8 @@ function glideFrom(layer: HTMLElement, from: DOMRect): void {
   const x = from.left - to.left;
   const y = from.top - to.top;
   if (Math.abs(x) >= 0.5 || Math.abs(y) >= 0.5) {
-    layer.animate(
+    animate(
+      layer,
       [{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }],
       {
         id: GLIDE,

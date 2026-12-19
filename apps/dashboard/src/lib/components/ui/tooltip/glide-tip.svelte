@@ -30,6 +30,7 @@
   import { untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { frameObserver } from "#lib/platform/frame-observer.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { KbdGroup } from "../kbd/index.js";
   import MorphText from "../morph-text/morph-text.svelte";
@@ -178,7 +179,8 @@
     resize?.cancel();
     node.style.width = `${to.w}px`;
     node.style.height = `${to.h}px`;
-    resize = node.animate(
+    resize = animate(
+      node,
       [
         { width: `${sizedFrom.w}px`, height: `${sizedFrom.h}px` },
         { width: `${to.w}px`, height: `${to.h}px` },
@@ -228,7 +230,8 @@
       (across ? from.left + from.width / 2 : from.top + from.height / 2) -
       lands;
     travel?.cancel();
-    travel = node.animate(
+    travel = animate(
+      node,
       [
         { transform: across ? `translateX(${off}px)` : `translateY(${off}px)` },
         { transform: "none" },

@@ -38,6 +38,7 @@
     IconConnection as Link,
   } from "#lib/icons.js";
   import { copyRefused, copyToClipboard } from "#lib/platform/copy.js";
+  import { animate } from "#lib/platform/motion/animate.js";
   import {
     CURVE,
     crossIn,
@@ -46,6 +47,7 @@
     easeOut,
   } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
+  import { skippedAt } from "#lib/platform/motion/rows.svelte.js";
   import AccountSwitch from "../accounts/AccountSwitch.svelte";
   import { forcePast, pickPastLimit } from "../accounts/limit-checks.svelte";
   import { nameOf } from "../accounts/model.svelte";
@@ -68,6 +70,7 @@
   import { refusals } from "../refusals.svelte";
   import ModelSection from "../spawn/ModelSection.svelte";
   import NsPopover from "../spawn/NsPopover.svelte";
+  import { provideKeptHost } from "../spawn/popover-group.svelte";
   import ToolChips, {
     type EffortOff,
     effortNotExposed,
@@ -101,6 +104,7 @@
     onclose,
     dir,
     kept = null,
+    open = true,
   }: {
     sessionId: string;
     title: string;
@@ -125,15 +129,37 @@
       pending: boolean;
       refused: string | null;
     } | null;
+    /**
+     * The card is showing. Its host keeps it built while shut (PaneTabs,
+     * ProjectConversation: the kit's kept float, at rest out of the top
+     * layer), so the model and account pickers it builds ahead are built
+     * once, not on every open; WebKit kept about 2MB of each build it threw
+     * away. Shut, it asks for nothing (its reading, its settings' failures),
+     * the popovers in it shut with it, and the next open shows no news from
+     * before it.
+     */
+    open?: boolean;
   } = $props();
+  provideKeptHost(() => open);
   const reduceMotion = new MediaQuery("(prefers-reduced-motion: reduce)");
   let metaEl = $state<HTMLElement>();
   let contextEl = $state<HTMLElement>();
   let statsEl = $state<HTMLElement>();
+  /**
+   * What the card shows changing where nobody sees it (shut and at rest,
+   * `data-offscreen`, as PaneTabs hands a shut card its next session) lands
+   * at once: it is what the open then shows, and nothing of it moves as the
+   * card comes in (motion/rows `skippedAt`).
+   */
+  const unseenIn = (node: Element): TransitionConfig =>
+    skippedAt(node) ? { duration: 0 } : crossIn(node);
+  const unseenOut = (node: HTMLElement): TransitionConfig =>
+    skippedAt(node) ? { duration: 0 } : crossOut(node);
   /** The harness mark arrives from the side the card moved toward. */
-  function harnessIn(_node: Element): TransitionConfig {
+  function harnessIn(node: Element): TransitionConfig {
     return {
-      duration: reduceMotion.current ? 0 : dur("--duration-base"),
+      duration:
+        reduceMotion.current || skippedAt(node) ? 0 : dur("--duration-base"),
       easing: easeOut,
       css: (t) =>
         `transform: translateX(calc(var(--spacing-rise) * ${1 - t} * var(--dir))); opacity: ${t}`,
@@ -306,6 +332,11 @@
   $effect(() => {
     const id = sessionId;
     const mid = machineId;
+    if (!open) {
+      // Each open asks again, as each open of a card built afresh did.
+      asked = null;
+      return;
+    }
     if (!(live && mid && asked !== id)) {
       return;
     }
@@ -314,7 +345,7 @@
   });
   // The card draws this session's reading while it is mounted: its turns'
   // ends read it again only while one does (stores/session-detail.svelte.ts `showContext`).
-  $effect(() => showContext(sessionId));
+  $effect(() => (open ? showContext(sessionId) : undefined));
   /**
    * A copy the browser refused (the link, the working directory): said
    * under the head where it was pressed, with Try again and the text under
@@ -335,7 +366,7 @@
   }
   // While this card stands, its settings' failures are said on its lines,
   // under the control that asked, and nowhere else (stores/commands.svelte.ts).
-  $effect(() => holdDetails(sessionId));
+  $effect(() => (open ? holdDetails(sessionId) : undefined));
   const reading = $derived(
     !!session?.contextPending && stats.totalTokens === null
   );
@@ -473,7 +504,11 @@
         return;
       }
       for (const el of [metaEl, contextEl, statsEl]) {
-        el?.animate(
+        if (el && skippedAt(el)) {
+          continue;
+        }
+        animate(
+          el,
           [
             {
               transform: `translateX(calc(var(--spacing-rise) * ${dir}))`,
@@ -624,8 +659,11 @@
     const account = row?.accountId ?? null;
     const runs = row?.model ?? null;
     const pick = picked;
+    // Shut, nothing it shows lands: the open that follows starts from what
+    // stands then, as a card built at that open would.
+    const shown = open;
     untrack(() => {
-      const moved = id !== doneFor;
+      const moved = id !== doneFor || !shown;
       for (const slot of SLOTS) {
         const landed =
           !moved &&
@@ -811,8 +849,8 @@
       data-slot="failure"
       class="mt-items flex flex-wrap items-baseline gap-x-items gap-y-inside"
       role="alert"
-      in:crossIn
-      out:crossOut
+      in:unseenIn
+      out:unseenOut
     >
       <p class="m-0 min-w-0 flex-initial type-body wrap-anywhere text-danger">
         {failure(slot)}
@@ -834,8 +872,8 @@
       data-slot="feedback"
       class="mark-line mt-items flex items-start gap-items type-body wrap-anywhere text-tx-2"
       role="status"
-      in:crossIn
-      out:crossOut
+      in:unseenIn
+      out:unseenOut
     >
       <!-- A move says when it takes effect, in its rows' words (switch.svelte.ts). -->
       <span class="mark-cell"><LiveDot /></span><span class="min-w-0"
@@ -848,8 +886,8 @@
       data-slot="done"
       class="mark-line mt-items flex items-center mark-inside type-body wrap-anywhere text-tx-2"
       role="status"
-      in:crossIn
-      out:crossOut
+      in:unseenIn
+      out:unseenOut
     >
       <IconCheck
         aria-hidden="true"
@@ -1161,8 +1199,8 @@
               data-slot="feedback"
               data-resumes
               class="mt-items type-body wrap-anywhere text-tx-2"
-              in:crossIn
-              out:crossOut
+              in:unseenIn
+              out:unseenOut
             >
               {resume.run
                 ? transcriptWords.resumesWith

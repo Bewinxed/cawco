@@ -32,6 +32,8 @@
  * moved element are drawn. Nothing is laid out frame by frame: the change
  * is laid out once (twice when it holds), in the task that made it.
  */
+
+import { animate } from "./animate";
 import { dur, ease, easingOf, motionOk } from "./curves.svelte";
 import { EdgeCut, FRAME } from "./edge-cut";
 
@@ -257,7 +259,8 @@ function footCut(
   steps: [offset: number, place: Place][],
   { at, ms, share }: { at: number; ms: number; share: number }
 ): Animation {
-  const cut = element.animate(
+  const cut = animate(
+    element,
     steps.map(([offset, place]) => ({
       offset,
       clipPath: `inset(${OPEN} ${OPEN} ${(Math.max(0, place.y) * share).toFixed(2)}px ${OPEN})`,
@@ -434,7 +437,8 @@ export function growCut(target: () => GrowTarget | null) {
       }
       const own = drawnAt.own || (prior?.own ?? false);
       const steps = stepsOf(from, end, curve, ms);
-      const animation = element.animate(
+      const animation = animate(
+        element,
         steps.map(([offset, place]) => ({
           offset,
           transform: translate(place),
@@ -531,7 +535,7 @@ export function growCut(target: () => GrowTarget | null) {
     run?.clock.cancel();
     // The run's clock: the slice's opacity, held at 1, which the compositor
     // runs.
-    const clock = slice.animate([{ opacity: 1 }, { opacity: 1 }], ms);
+    const clock = animate(slice, [{ opacity: 1 }, { opacity: 1 }], ms);
     clock.startTime = at;
     const mine: NonNullable<typeof run> = { bound: to, clock, hold: null };
     run = mine;

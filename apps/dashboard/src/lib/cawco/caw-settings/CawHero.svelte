@@ -32,6 +32,7 @@
   } from "#lib/cawco/project/CawLeadSwitch.svelte";
   import { BarGlass } from "#lib/components/ui/bar-glass/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
+  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { stopWork } from "../stop-work.svelte";
 
@@ -104,12 +105,12 @@
     // the old one's light turns toward the new as it goes (dimming into
     // night, brightening into day), so the change reads as the light
     // shifting rather than one picture swapped for another.
-    const fade = incoming.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+    const fade = animate(incoming, [{ opacity: 0 }, { opacity: 1 }], timing);
     turning = [fade];
     if (motionOk.current) {
       const toward = next ? "brightness(0.7) saturate(0.8)" : "brightness(1.3)";
       turning.push(
-        outgoing.animate([{ filter: "none" }, { filter: toward }], timing)
+        animate(outgoing, [{ filter: "none" }, { filter: toward }], timing)
       );
     }
     fade.addEventListener("finish", settle, { once: true });

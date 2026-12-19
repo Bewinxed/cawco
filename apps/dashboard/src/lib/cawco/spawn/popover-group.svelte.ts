@@ -84,6 +84,18 @@ export const providePopoverGroup = () => setContext(KEY, new PopoverGroup());
 
 export const popoverGroup = () => getContext<PopoverGroup | undefined>(KEY);
 
+const HOST = Symbol("ns-popover-kept-host");
+
+/**
+ * A surface kept built while shut (the session details card, PaneTabs) says
+ * whether it is open: every popover built inside it shuts as it does, so the
+ * next open finds none of them left open, as one built afresh would.
+ */
+export const provideKeptHost = (open: () => boolean) => setContext(HOST, open);
+
+/** Whether the kept surface round this popover is open; undefined in none. */
+export const keptHostOpen = () => getContext<(() => boolean) | undefined>(HOST);
+
 /**
  * A popover surface's rows: the kit's menu rows, its end rows marked so they
  * take the surface's curve (ui/menu-item `markMenuEnds`), on the surface's

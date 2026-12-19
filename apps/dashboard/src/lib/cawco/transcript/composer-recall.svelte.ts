@@ -7,6 +7,7 @@
 import { traitsOf } from "@cawco/core/harness/traits";
 import { tick, untrack } from "svelte";
 import { newId } from "#lib/platform/id.js";
+import { animate } from "#lib/platform/motion/animate.js";
 import {
   CURVE,
   dur,
@@ -266,7 +267,8 @@ export class ComposerRecall {
       fill: "forwards",
     } as const;
     const runs = places.map(({ card, x, o }) =>
-      card.animate(
+      animate(
+        card,
         [
           { translate: "0 0", opacity: 1 },
           { translate: `${x.toFixed(2)}px 0`, opacity: o },
@@ -311,7 +313,7 @@ export class ComposerRecall {
       return;
     }
     const runs = was.places.map(({ card }, i) =>
-      card.animate([from[i], { translate: "0 0", opacity: 1 }], {
+      animate(card, [from[i], { translate: "0 0", opacity: 1 }], {
         duration: ms,
         easing: CURVE.drawer,
       })
@@ -380,7 +382,7 @@ export class ComposerRecall {
           : Math.min(whole, cap);
         const drop = was - next;
         if (drop > 0.5 && motionOk.current) {
-          node.animate([{ translate: `0 ${drop}px` }, { translate: "0 0" }], {
+          animate(node, [{ translate: `0 ${drop}px` }, { translate: "0 0" }], {
             duration: fieldClock(node).ms,
             easing: CURVE.drawer,
           });

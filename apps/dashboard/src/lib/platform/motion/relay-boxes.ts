@@ -11,6 +11,8 @@
  * one leaving); lines carry `data-key`, and leaving layers `data-leaving`.
  * Shared by the home's Working/Finished and /usage's Where it goes.
  */
+
+import { animate } from "./animate";
 import { CURVE, dur, easeDrawer } from "./curves.svelte";
 
 /** An arriving line's place in the cascade, and the earliest it may start. */
@@ -119,7 +121,8 @@ export function driveHeights(
     }
     done = Math.max(done, wait + ms);
     runs.push(
-      el.animate(
+      animate(
+        el,
         [
           { height: `${from}px`, overflowY: "clip" },
           { height: `${to}px`, overflowY: "clip" },

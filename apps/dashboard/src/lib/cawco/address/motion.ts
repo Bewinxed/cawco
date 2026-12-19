@@ -16,6 +16,7 @@
  *   becoming the tray and the tray going back into it.
  */
 import type { TransitionConfig } from "svelte/transition";
+import { animate } from "#lib/platform/motion/animate.js";
 import {
   CURVE,
   dur,
@@ -89,7 +90,7 @@ const RISE = "[data-tray-rise]";
 export function openFrom(tray: HTMLElement, source: Source | null): void {
   const content = [...tray.querySelectorAll<HTMLElement>(CONTENT)];
   if (!(source && motionOk.current)) {
-    tray.animate([{ opacity: 0 }, { opacity: 1 }], {
+    animate(tray, [{ opacity: 0 }, { opacity: 1 }], {
       duration: dur("--duration-base"),
       easing: CURVE.out,
     });
@@ -98,7 +99,8 @@ export function openFrom(tray: HTMLElement, source: Source | null): void {
   const flight = { duration: dur("--duration-slow"), easing: CURVE.drawer };
   const box = tray.getBoundingClientRect();
   if (source.kind === "row") {
-    tray.animate(
+    animate(
+      tray,
       [
         { height: `${source.rect.height}px`, overflow: "clip" },
         { height: `${box.height}px`, overflow: "clip" },
@@ -107,7 +109,8 @@ export function openFrom(tray: HTMLElement, source: Source | null): void {
     );
     // Caw's room over the box opens with it, so the box starts where the row stood.
     for (const room of tray.querySelectorAll<HTMLElement>(RISE)) {
-      room.animate(
+      animate(
+        room,
         [{ height: "0px" }, { height: `${room.offsetHeight}px` }],
         flight
       );
@@ -118,7 +121,8 @@ export function openFrom(tray: HTMLElement, source: Source | null): void {
     const left = source.rect.left - box.left;
     const right = box.right - source.rect.right;
     const bottom = box.bottom - source.rect.bottom;
-    tray.animate(
+    animate(
+      tray,
       [
         {
           clipPath: `inset(${top}px ${right}px ${bottom}px ${left}px round ${radius})`,
@@ -129,7 +133,7 @@ export function openFrom(tray: HTMLElement, source: Source | null): void {
     );
   }
   for (const one of content) {
-    one.animate([{ opacity: 0 }, { opacity: 1 }], {
+    animate(one, [{ opacity: 0 }, { opacity: 1 }], {
       duration: dur("--duration-base"),
       delay: dur("--duration-fast") / 2,
       easing: CURVE.out,
@@ -151,14 +155,14 @@ export function closeTo(
   const leave = { duration: dur("--duration-base"), easing: CURVE.drawer };
   const box = tray.getBoundingClientRect();
   for (const one of tray.querySelectorAll<HTMLElement>(CONTENT)) {
-    one.animate([{ opacity: 1 }, { opacity: 0 }], {
+    animate(one, [{ opacity: 1 }, { opacity: 0 }], {
       ...leave,
       fill: "forwards",
     });
   }
   if (source.kind === "row") {
     for (const room of tray.querySelectorAll<HTMLElement>(RISE)) {
-      room.animate([{ height: `${room.offsetHeight}px` }, { height: "0px" }], {
+      animate(room, [{ height: `${room.offsetHeight}px` }, { height: "0px" }], {
         ...leave,
         fill: "forwards",
       });
@@ -166,14 +170,16 @@ export function closeTo(
   }
   const run =
     source.kind === "row"
-      ? tray.animate(
+      ? animate(
+          tray,
           [
             { height: `${box.height}px`, overflow: "clip" },
             { height: `${source.rect.height}px`, overflow: "clip" },
           ],
           { ...leave, fill: "forwards" }
         )
-      : tray.animate(
+      : animate(
+          tray,
           [
             { clipPath: "inset(0 round 0)" },
             {
@@ -188,17 +194,17 @@ export function closeTo(
 /** The phone's sheet rising from the screen's foot, and its scrim. */
 export function sheetIn(sheet: HTMLElement, scrim: HTMLElement | null): void {
   if (!motionOk.current) {
-    sheet.animate([{ opacity: 0 }, { opacity: 1 }], {
+    animate(sheet, [{ opacity: 0 }, { opacity: 1 }], {
       duration: dur("--duration-fast"),
       easing: CURVE.out,
     });
     return;
   }
-  sheet.animate([{ translate: "0 100%" }, { translate: "0 0" }], {
+  animate(sheet, [{ translate: "0 100%" }, { translate: "0 0" }], {
     duration: dur("--duration-slow"),
     easing: CURVE.drawer,
   });
-  scrim?.animate([{ opacity: 0 }, { opacity: 1 }], {
+  animate(scrim, [{ opacity: 0 }, { opacity: 1 }], {
     duration: dur("--duration-slow"),
     easing: CURVE.out,
   });
@@ -211,16 +217,16 @@ export function sheetOut(
   done: () => void
 ): void {
   const leave = { duration: dur("--duration-base"), easing: CURVE.drawer };
-  scrim?.animate([{ opacity: 1 }, { opacity: 0 }], {
+  animate(scrim, [{ opacity: 1 }, { opacity: 0 }], {
     ...leave,
     fill: "forwards",
   });
   const run = motionOk.current
-    ? sheet.animate([{ translate: "0 0" }, { translate: "0 100%" }], {
+    ? animate(sheet, [{ translate: "0 0" }, { translate: "0 100%" }], {
         ...leave,
         fill: "forwards",
       })
-    : sheet.animate([{ opacity: 1 }, { opacity: 0 }], {
+    : animate(sheet, [{ opacity: 1 }, { opacity: 0 }], {
         duration: dur("--duration-fast"),
         fill: "forwards",
       });
