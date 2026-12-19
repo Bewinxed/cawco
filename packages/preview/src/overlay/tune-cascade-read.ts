@@ -54,7 +54,6 @@ import {
   varOf,
 } from "./tune-cascade-names";
 import { safeMatch, selectorHasClass } from "./tune-cascade-selectors";
-import { atTheirEnd, transitionsOf } from "./tune-settled";
 import { CUT, type Steps } from "./tune-slices";
 
 const BORDER_WIDTH = /^border-(top|right|bottom|left)-width$/u;
@@ -701,23 +700,34 @@ function markAt(env: ReadEnv, flows: ReadonlyMap<Element, Flow>): () => void {
 }
 
 /**
+ * The restyle the marks cause, paid by a read of `el`'s style in a step of
+ * its own: the reads of the marked chain go on in the steps after it, which
+ * a slicer may put in the next task (a fresh page's first pick in WebKit
+ * with 400 rows more paid the marking, its restyle and the first answer in
+ * one step of 10 to 12 ms).
+ */
+function* restyled(reader: Reader, el: Element): Steps<void> {
+  reader.styleOf(el).getPropertyValue("display");
+  yield;
+}
+
+/**
  * Every longhand's answer for `el` (steps 1 to 7, 9), as steps a slicer
  * cuts apart: the clean reads, where the page's own pending style is paid;
  * each chain element's flow; then, in a task of their own, the marking and
- * the answers, one longhand a step. A mark may stand while the answers go
- * on in the next task: it sets only the probes' custom properties, which
- * nothing of the page reads, and the steps unmark wherever they end, a
- * newer pick's included. What sets each on each element of its chain
- * itself ({@link ownSteps}) and the proofs' reads (step 8,
- * {@link proofSteps}) are tasks of their own.
+ * its restyle ({@link restyled}), then the answers, one longhand a step. A
+ * mark may stand while the answers go on in the next task: it sets only
+ * the probes' custom properties, which nothing of the page reads, and the
+ * steps unmark wherever they end, a newer pick's included. What sets each
+ * on each element of its chain itself ({@link ownSteps}) and the proofs'
+ * reads (step 8, {@link proofSteps}) are tasks of their own.
  */
 export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
   const answers = new Map<string, Answer>();
-  // 1. Clean reads: the element's values as it settles at them: a transition of one on it, or of an inherited one up its chain, at its end.
+  // 1. Clean reads: the element's values at rest; the read began once no transition or animation that ends ran on its chain (tune-settled.ts `untilAtRest`).
   const clean = getComputedStyle(el);
-  const before = atTheirEnd(
-    easingIn(el),
-    () => new Map(LONGHANDS.map((one) => [one, clean.getPropertyValue(one)]))
+  const before = new Map(
+    LONGHANDS.map((one) => [one, clean.getPropertyValue(one)])
   );
   yield;
   // Each chain element's flow, read clean.
@@ -728,6 +738,7 @@ export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
   const unmark = markAt(env, flows);
   const reader = new Reader(env, flows);
   try {
+    yield* restyled(reader, el);
     for (const longhand of LONGHANDS) {
       answers.set(longhand, reader.answer(el, longhand, before.get(longhand)));
       yield;
@@ -748,21 +759,7 @@ export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
   };
 }
 
-const READ_LONGHANDS = new Set<string>(LONGHANDS);
-const INHERITED_LONGHANDS = new Set<string>(
-  LONGHANDS.filter((one) => inheritsLonghand(one))
-);
-
-/** The running transitions an element's read values follow: of any of them on it, and of an inherited one on an element up its chain. */
-function easingIn(el: Element): Animation[] {
-  const out = transitionsOf(el, READ_LONGHANDS);
-  for (let at = flatParent(el); at; at = flatParent(at)) {
-    out.push(...transitionsOf(at, INHERITED_LONGHANDS));
-  }
-  return out;
-}
-
-/** What sets each longhand on each element of `el`'s chain itself, after the read, as steps a slicer cuts apart: each chain element's flow read clean, then, in a task of their own, the marking and one element's owns a step; into `said`. The marks come off wherever the steps end. */
+/** What sets each longhand on each element of `el`'s chain itself, after the read, as steps a slicer cuts apart: each chain element's flow read clean, then, in a task of their own, the marking and its restyle ({@link restyled}), then one element's owns a step; into `said`. The marks come off wherever the steps end. */
 export function* ownSteps(env: ReadEnv, el: Element, said: Read): Steps<void> {
   const chain = chainOf(el);
   const flows = flowsOf([chain]);
@@ -771,6 +768,7 @@ export function* ownSteps(env: ReadEnv, el: Element, said: Read): Steps<void> {
   const unmark = markAt(env, flows);
   const reader = new Reader(env, flows);
   try {
+    yield* restyled(reader, el);
     for (const at of chain) {
       if (env.installedOf(rootOf(at))) {
         said.owns.set(at, reader.own(at));
@@ -785,11 +783,12 @@ export function* ownSteps(env: ReadEnv, el: Element, said: Read): Steps<void> {
 /**
  * Step 8, after the read, before the host is asked, as steps a slicer cuts
  * apart: each chain element's flow, read clean; then, in a task of their
- * own, the marking, the slot's normal rule tried where a write can stand
- * (the element, and each element its answers name as a holder), and each
- * declaration that wins on the element taken away for its runner-up, a
- * pass a step; into `said`. What it sets stands only on the probes' custom
- * properties, and comes off wherever the steps end.
+ * own, the marking and its restyle ({@link restyled}), the slot's normal
+ * rule tried where a write can stand (the element, and each element its
+ * answers name as a holder), and each declaration that wins on the element
+ * taken away for its runner-up, a pass a step; into `said`. What it sets
+ * stands only on the probes' custom properties, and comes off wherever the
+ * steps end.
  */
 export function* proofSteps(
   env: ReadEnv,
@@ -803,6 +802,7 @@ export function* proofSteps(
   const unmark = markAt(env, flows);
   const reader = new Reader(env, flows);
   try {
+    yield* restyled(reader, el);
     const holders = new Set<Element>([el]);
     for (const answer of said.answers.values()) {
       for (const link of answer.links) {
