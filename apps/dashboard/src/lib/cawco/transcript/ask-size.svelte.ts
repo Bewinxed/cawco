@@ -8,36 +8,27 @@
  */
 import { z } from "zod";
 import { readJson, unstore, writeJson } from "#lib/platform/storage.js";
+import { ASK_SPLIT_KEY } from "./first-measured";
 
-const KEY = "cawco-ask-card";
+/** Where this device keeps it; the first paint reads it too (first-measure.ts). */
+const KEY = ASK_SPLIT_KEY;
 const KEPT = z.object({
   read: z.number().min(0).max(1).nullable(),
 });
 
 class AskSize {
-  /** What is read's share of the width the two columns have; none for the default. */
-  read = $state<number | null>(null);
+  /**
+   * What is read's share of the width the two columns have; none for the
+   * default. What this device kept, read as the page's code loads (the
+   * server keeps none), so a card the page hydrates draws the split the
+   * first paint drew from the same keep (first-measure.ts).
+   */
+  read = $state<number | null>(readJson(KEY, KEPT, { read: null }).read);
   /** The divider is held: the card's shape follows it with no easing. */
   dragging = $state(false);
-  /** This device's kept split has been read, or a story stood one in its place. */
-  #loaded: boolean;
-
-  constructor() {
-    this.#loaded = false;
-  }
-
-  /** What this device kept, read the first time a card stands (never on the server). */
-  load(): void {
-    if (this.#loaded) {
-      return;
-    }
-    this.#loaded = true;
-    this.read = readJson(KEY, KEPT, { read: null }).read;
-  }
 
   /** Stands at `read` as though this device had kept it (a states file's story). */
   hold(read: number | null): void {
-    this.#loaded = true;
     this.read = read;
   }
 

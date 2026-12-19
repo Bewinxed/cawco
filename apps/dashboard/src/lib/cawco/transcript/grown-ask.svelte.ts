@@ -121,6 +121,26 @@ export const askSummaryOf = (ask: ComposerAsk): string => {
   return first?.question || first?.header || ask.request.presentation.summary;
 };
 
+/** A question has something to read before its answer: its context (Prompt `reads`). */
+export const questionReads = (
+  question: { context?: string } | undefined
+): boolean => !!question?.context?.trim();
+
+/** A pick has something to read beside its answer: a card's reason (ParkedPrompt `reads`). */
+export const parkedReads = (item: ParkedItem): boolean =>
+  item.kind === "card" && !!item.card.why;
+
+/**
+ * The ask has something to read beside its answer as it first stands (its
+ * first question's context, a card's reason): known from what it asks, so
+ * the page's HTML draws the composer as wide as the card it reads will
+ * stand it (ComposerStack `reads`, Composer `wide`).
+ */
+export const askReadsOf = (ask: ComposerAsk): boolean =>
+  ask.kind === "parked"
+    ? parkedReads(ask.item)
+    : questionReads(questionsOf(ask.request.toolName, ask.request.input)?.[0]);
+
 /** The ask can fold to its bar: a question, or a pick parked here. */
 export const askParksOf = (ask: ComposerAsk): boolean =>
   ask.kind === "parked" ||

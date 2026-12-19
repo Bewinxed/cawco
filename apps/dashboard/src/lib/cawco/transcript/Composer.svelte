@@ -98,6 +98,7 @@
     type StackNote,
     type StackOffer,
     type StackRow,
+    type StackShown,
     type StackSurface,
   } from "./composer-stack.svelte";
   import { type ComposerFoot, DockFoot } from "./dock-foot.svelte";
@@ -106,11 +107,13 @@
   import { FieldFold } from "./field-fold.svelte";
   import { FieldHint } from "./field-hint.svelte";
   import { FindDock } from "./find-dock.svelte";
+  import { takeFirstStack } from "./first-measured";
   import {
     askFoldedOf,
     askIdOf,
     askKeyOf,
     askParksOf,
+    askReadsOf,
     askSummaryOf,
     type ComposerAsk,
     GrownAsk,
@@ -119,6 +122,7 @@
   import { PressHold } from "./press-hold.svelte";
   import { QueuedEdit } from "./queued-edit.svelte";
   import { SlashMenu } from "./slash-menu.svelte";
+  import { trayLead } from "./stack-geometry";
 
   let {
     draft,
@@ -350,23 +354,44 @@
     mentionField?.select(draft.text.length);
   }
 
+  /**
+   * What the first paint measured of this composer before the page was
+   * drawn, where the page hydrates the server's (first-measured.ts): its
+   * stack and its foot start there, so its first render draws what was drawn.
+   */
+  const firstMeasured = untrack(() => takeFirstStack(showing));
+
   /** What the composer stands over the transcript's foot, told to the pane it is lent to. */
-  const dockFoot = new DockFoot({
-    askRise: () => stack.rise,
-    layerRise: () => stack.layerRise,
-    finding: () => findDock.finding,
-    findHeight: () =>
-      (findDock.finding ? findDock.findLineH : 0) + stack.cardRise("find"),
-    onfoot: () => onfoot,
-    move: () => stack.move,
-    paneVisible: () => paneVisible,
-    trayRides: () => trayRides,
-    trayStands: () => trayStands,
-  });
+  const dockFoot = new DockFoot(
+    {
+      askRise: () => stack.rise,
+      layerRise: () => stack.layerRise,
+      finding: () => findDock.finding,
+      findHeight: () =>
+        (findDock.finding ? findDock.findLineH : 0) + stack.cardRise("find"),
+      flowing: () => stack.flowing,
+      onfoot: () => onfoot,
+      move: () => stack.move,
+      paneVisible: () => paneVisible,
+      trayRides: () => trayRides,
+      trayStands: () => trayStands,
+    },
+    firstMeasured?.foot
+  );
   /** Something stands in the tray row of the conversation written to. */
   const trayStands = $derived(
     stacks.find((row) => row.id === showing)?.trayStands ?? true
   );
+
+  /**
+   * Send is off: nothing to send and nothing to stop. Written as it changes
+   * (`written`); drawn by the server as it stands when the composer is
+   * made, so the page's first write changes nothing: written only once the
+   * page ran, Send stood lifted in the first paint and its lift faded as
+   * the page hydrated.
+   */
+  const sendOff = (): boolean =>
+    !(busy || sender.pending || (draft.hasContent && !draft.unready));
 
   /** The field (MentionField's editable box), and the MentionField, whose caret is in the draft's offsets. */
   let field = $state<HTMLDivElement | null>(null);
@@ -505,6 +530,12 @@
     sendError: () => sendError,
     sending: () => sending,
   });
+  /** Send as the composer is first drawn, kept: what the server draws it at and the page hydrates (`sendOff`). */
+  let sendOffDrawn: boolean | undefined;
+  const sendOffFirst = (): boolean => {
+    sendOffDrawn ??= sendOff();
+    return sendOffDrawn;
+  };
 
   /**
    * Tab adds the most likely suggestion chip, Shift+Tab all of them — only
@@ -839,6 +870,7 @@
       folded,
       id: askKeyOf(drawn),
       kind: "ask",
+      reads: askReadsOf(drawn),
       label:
         drawn.kind === "parked"
           ? parkedWords.minimizedLabel(drawn.asker, summary)
@@ -924,26 +956,36 @@
    * stood, so no second shape stands over a question, and one thing the
    * person opened stands at a time.
    */
-  const stack = new Stack({
-    conversations: () => stackConversations,
-    dock: () => dockEl,
-    field: () => field,
-    keys: () => paneVisible,
-    pill: () => pill,
-    reach: () => dockFoot.drawn,
-    row: () => askedRow,
-    shell: () => shell,
-    shortcut: (event) => canvas.key(event),
-    showing: () => showing,
-    still: () => askSize.dragging,
-    tray: () => (trayRides ? dockFoot.lift : 0),
-  });
+  const stack = new Stack(
+    {
+      conversations: () => stackConversations,
+      dock: () => dockEl,
+      field: () => field,
+      keys: () => paneVisible,
+      pill: () => pill,
+      reach: () => dockFoot.drawn,
+      row: () => askedRow,
+      shell: () => shell,
+      shortcut: (event) => canvas.key(event),
+      showing: () => showing,
+      still: () => askSize.dragging,
+      tray: () => (trayRides ? dockFoot.lift : 0),
+    },
+    firstMeasured
+  );
   /**
    * The tray row rides on the top of the pile shown (the Deck): where
    * something stands in it, and a keyboard has not taken the room, which it
    * then gives up first (the Deck's keyboard frames).
    */
   const trayRides = $derived(trayStands && !stack.whole);
+  /**
+   * What stands on the pill is a question that waited before the page came,
+   * which a phone's screen folds to its bar (ComposerStack `arrivingAlone`):
+   * the attributes that say the stack stands say "arriving", true on every
+   * screen but that one (variants.css `grown`, `aside`).
+   */
+  const arriving = $derived(stack.arrivingAlone ? "arriving" : "");
   /** The tray row, which rides on the pile shown (`rideTray`). */
   let lift = $state<HTMLElement>();
 
@@ -963,7 +1005,7 @@
    * turn lays anything out. A pane resized while it stands follows the
    * hand at once: only the turn glides.
    */
-  let wide = $state(false);
+  let wide = $state(untrack(() => stack.reads));
   /**
    * The turn back is on its way: the stack's ground draws the pill, scaled
    * with the rest, and the pill's own surface steps aside as it does while
@@ -1124,7 +1166,7 @@
     }
   }
   rideTray({
-    lead: () => Math.max(0, dockFoot.track - stack.base),
+    lead: () => trayLead(dockFoot.track, stack.base),
     node: () => lift,
     rides: () => trayRides,
     stack,
@@ -1235,17 +1277,15 @@
      says its place in the run. -->
 {#snippet stackBody(
   surface: StackSurface,
-  shown: boolean,
-  room: number,
-  column: number
+  shown: StackShown,
+  room: string,
+  column: string
 )}
   {#if surface.kind === "plan" || surface.kind === "waiting"}
     <!-- The plan or the list of what waits, opened from the tray row: as
          tall as what it holds, up to all the room the stack has over the
-         pill, its body scrolling inside. -->
-    <div style:--stack-room="{room}px">
-      {@render surface.layer.body(shown)}
-    </div>
+         pill (`--stack-room`, StackCard's body), its body scrolling inside. -->
+    {@render surface.layer.body(shown === true)}
   {:else if fleet && surface.kind === "offer"}
     <!-- The project offer, or the project its answer joined: put away or
          answered, it goes down into the pill whole. -->
@@ -1262,10 +1302,9 @@
          words with it, the pill's edge taking them in. -->
     <div
       {@attach written("inert", () => surface.goes)}
-      style:--stack-column="{column}px"
-      style:--stack-room="{room}px"
+      style:--card-column={column}
     >
-      <fleet.AwayNoteCard note={surface.note} shown={shown || surface.goes} />
+      <fleet.AwayNoteCard note={surface.note} shown={surface.goes || shown} />
     </div>
   {:else if fleet && surface.kind === "ask"}
     {@const drawn = surface.ask}
@@ -1273,8 +1312,8 @@
     <div
       data-slot="ask"
       class="@container/ask"
-      style:--ask-column="{column}px"
-      style:--ask-max="{room}px"
+      style:--ask-column={column}
+      style:--ask-max={room}
       style:--pane-share={stack.whole ? 1 : undefined}
     >
       {#if drawn.kind === "parked"}
@@ -1291,7 +1330,7 @@
           onpick={drawn.onpick}
           onwords={drawn.onwords}
           place={here ? grown.askPlace : null}
-          {shown}
+          shown={shown === "folds" ? false : shown}
           swipe={surface.conversation === showing ? grown.swipe : undefined}
         />
       {:else}
@@ -1305,7 +1344,7 @@
           pane={surface.conversation}
           place={here ? grown.askPlace : null}
           request={drawn.request}
-          {shown}
+          shown={shown === "folds" ? false : shown}
           swipe={surface.conversation === showing && askParksOf(drawn)
             ? grown.swipe
             : undefined}
@@ -1357,13 +1396,14 @@
      preview beside it. -->
 <div
   data-slot="dock"
+  data-showing={showing}
   data-find-view={find?.viewId}
   data-asking={stack.queued || undefined}
   data-drawing={canvas.up || undefined}
   data-minimized={grown.minimized || undefined}
   data-flush={flush || undefined}
   data-reads-wide={wide || undefined}
-  class="group/dock dock-reads-wide pointer-events-none z-(--layer-dock) grid dock-tracks grid-cols-1 justify-items-center not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-dock-foot data-flush:relative"
+  class="group/dock dock-reads-wide pointer-events-none z-(--layer-dock) grid dock-tracks grid-cols-1 justify-items-center not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-dock-foot not-data-flush:@container-size data-flush:relative"
   data-composer-dock
   data-keeps-draft
   data-keyboard-rides
@@ -1383,9 +1423,10 @@
        has taken its room) it steps aside until the last card has folded. -->
   <div
     data-slot="lift"
-    data-aside={(stack.queued && !trayRides) || undefined}
+    data-aside={stack.queued && !trayRides ? arriving : undefined}
+    data-tray-stands={trayStands || undefined}
     class={[
-      "row-start-2 not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-composer-w flex-none transition-fade-show data-aside:invisible data-aside:opacity-0 data-aside:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide",
+      "row-start-2 not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-composer-w flex-none transition-fade-show aside:invisible aside:opacity-0 aside:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide",
       stacks.length > 0 && "min-h-tray-row",
     ]}
     {@attach written("inert", () => stack.queued && !trayRides)}
@@ -1648,6 +1689,7 @@
         <ComposerStack
           body={stackBody}
           {held}
+          {trayRides}
           {narrowing}
           mark={stackMark}
           {stack}
@@ -1678,7 +1720,7 @@
       <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: the press handlers read a touch held on the pill for the recall wheel; everything it leads to is also a key (↑, the field's aria-keyshortcuts) -->
       <form
         data-slot="cin"
-        data-grown={stack.grown || narrowing || undefined}
+        data-grown={stack.grown || narrowing ? arriving : undefined}
         data-hint-back={!!recalling.hintBack || undefined}
         data-lead={!!lead ||
           !!also ||
@@ -1698,7 +1740,7 @@
           // Its border goes clear by `border-color` alone (design.css
           // `border-clear`), never by a `border-*` colour's corner variable.
           class:
-            "group/cin relative z-2 p-inset flex items-end gap-items data-lead:flex-wrap data-recalling:bg-transparent data-recalling:border-clear data-recalling:shadow-none data-recalling:backdrop-filter-none data-grown:bg-transparent data-grown:border-clear data-grown:shadow-none data-grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
+            "group/cin relative z-2 p-inset flex items-end gap-items data-lead:flex-wrap data-recalling:bg-transparent data-recalling:border-clear data-recalling:shadow-none data-recalling:backdrop-filter-none grown:bg-transparent grown:border-clear grown:shadow-none grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
         })}
         onclickcapture={press.onholdclick}
         oncontextmenu={press.onholdnative}
@@ -2152,15 +2194,8 @@
                 "group/stop select-none hitbox pointer-coarse:hitbox:touch-area",
             })}
             title={action}
-            {@attach written(
-              "disabled",
-              () =>
-                !(
-                  busy ||
-                  sender.pending ||
-                  (draft.hasContent && !draft.unready)
-                )
-            )}
+            disabled={sendOffFirst()}
+            {@attach written("disabled", sendOff)}
             onclick={whileIdle(() => sender.pending, onaction)}
             type="button"
           >

@@ -42,6 +42,11 @@ const ALLOWED = [
     why: "Reads held while the page is leaving: the app's own fetch, proxied so a read the unload cuts off is not said as a failure.",
   },
   {
+    file: "apps/dashboard/src/lib/cawco/transcript/first-measure.ts",
+    text: "window.cawcoFirstMeasure",
+    why: "The first paint's measure of each composer's stack, taken before the page's code exists, handed to the page as it hydrates the server's composer (first-measured.ts `takeFirstStack`): the only way from a script the server's page runs to the app that loads after it.",
+  },
+  {
     file: "apps/dashboard/src/lib/platform/frame-observer.ts",
     text: "window.ResizeObserver",
     why: "The window's own ResizeObserver made the shared observer's, so every observer the page or a library makes is batched in one.",

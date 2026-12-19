@@ -2142,16 +2142,28 @@
    by nothing, and it glides from one element to the next as one thing
    (AskedRing), growing from its top start. */
 /* A card on the composer's stack (composer-stack.svelte.ts) as tall as the
-   person sized its kind by its top edge (`--stack-h`, StackCard: already
-   within the card's least and its room), else as tall as it lays out, up to
-   its own cap where it has one, the spacing token named:
-   `stack-held-ask-room`, `stack-held-recap-room`. */
+   person sized its kind by its top edge (`--stack-h`, StackCard), within
+   its least (`--stack-floor`, which it measures) and the room its stack
+   gives it (`--stack-room`, StackCard's body), else as tall as it lays
+   out, up to its own cap where it has one, the spacing token named:
+   `stack-held-ask-room`, `stack-held-recap-room`. Clamped here, so the
+   first paint (first-measure.ts) and the page draw it alike from the same
+   three lengths; with no height of the person's, `--stack-held` is invalid
+   (design.css @property) and the card's own height stands. */
 @utility stack-held {
-  block-size: var(--stack-h, auto);
+  --stack-held: max(
+    var(--stack-floor, 0px),
+    min(var(--stack-h), var(--stack-room))
+  );
+  block-size: var(--stack-held, auto);
 }
 @utility stack-held-* {
-  block-size: var(--stack-h, auto);
-  max-block-size: var(--stack-h, --value(--spacing-*));
+  --stack-held: max(
+    var(--stack-floor, 0px),
+    min(var(--stack-h), var(--stack-room))
+  );
+  block-size: var(--stack-held, auto);
+  max-block-size: var(--stack-held, --value(--spacing-*));
 }
 
 /* An ask over the composer that has something to read before its answer
@@ -2223,10 +2235,10 @@
       grid-template-rows: auto minmax(0, 1fr) auto;
       column-gap: var(--spacing-groups);
       /* The person's height (`--stack-h`, StackCard), else the default; never
-         under the question with one answer and its foot (`--ask-floor`),
+         under the question with one answer and its foot (`--stack-floor`),
          nor past the room over the pill. */
       block-size: clamp(
-        var(--ask-floor, 0px),
+        var(--stack-floor, 0px),
         var(--stack-h, --theme(--spacing-ask-room-wide)),
         var(--ask-max)
       );
@@ -2854,14 +2866,14 @@
   --spacing-ask-end-in: var(--ask-end-in);
   /* cawco/AskHere.svelte */
   --spacing-ask-indent-in: var(--ask-indent-in);
-  /* cawco/transcript/Prompt.svelte, ParkedPrompt.svelte: an ask over the composer (a question, a permission, a pick) stands at the recap card's share of the composer's column (`--pane-share` of `--ask-column` less the tray row, Composer), so the conversation stays in view and what is read before the answer scrolls; past it only by what the answer needs (`--ask-answer`, its options with what each says or shows) and three lines of what is read (`--ask-read`, ask-needs.svelte.ts), up to `--pane-most`, where the rest scrolls, and never past the room over the pill (`--ask-max`). The column is the pane's over the pill where the pill stands, a keyboard's room taken out of it; while a keyboard is up the share is the whole column (grown-ask.svelte.ts). */
+  /* cawco/transcript/Prompt.svelte, ParkedPrompt.svelte: an ask over the composer (a question, a permission, a pick) stands at the recap card's share of the composer's column (`--pane-share` of `--ask-column` less the tray row, Composer), so the conversation stays in view and what is read before the answer scrolls; past it only by what the answer needs (`--ask-answer`, its options with what each says or shows) and three lines of what is read (`--ask-read`, ask-needs.svelte.ts), up to `--pane-most`, where the rest scrolls, and never past the room over the pill (`--ask-max`). Until they are measured, its need is all of it (`100dvh`): the card stands as tall as it lays out, up to the most, which is what they measure wherever what is read is three lines or fewer, so its first height is its last. The column is the pane's over the pill where the pill stands, a keyboard's room taken out of it; while a keyboard is up the share is the whole column (grown-ask.svelte.ts). */
   --spacing-ask-room: min(
     var(--ask-max),
     max(
       calc(var(--pane-share) * (var(--ask-column) - var(--tray-row))),
       min(
         calc(var(--pane-most) * (var(--ask-column) - var(--tray-row))),
-        calc(var(--ask-answer, 0px) + var(--ask-read, 0px))
+        calc(var(--ask-answer, 100dvh) + var(--ask-read, 0px))
       )
     )
   );
@@ -3418,13 +3430,13 @@
     calc(var(--spacing) * 80),
     var(--stack-room, calc(var(--spacing) * 80))
   );
-  /* cawco/transcript/ComposerStack.svelte: the stack's window, the pane's column over the pill where the pill comes to rest (composer-stack.svelte.ts `column`) */
-  --spacing-stack-column: var(--stack-column);
-  /* cawco/plan/PlanPane.svelte, cawco/waiting/WaitingCard.svelte: all the room the composer's stack gives the card in front (`--stack-room`, Composer `stackBody`) */
+  /* cawco/transcript/StackCard.svelte: a card's ground and its shield, from its top down past the pill's, where the stack's window cuts them: the window's height, the column (design.css `stack-window`, a size container) */
+  --spacing-stack-column: 100cqb;
+  /* cawco/plan/PlanPane.svelte, cawco/waiting/WaitingCard.svelte: all the room the composer's stack gives the card in front (`--stack-room`, StackCard's body) */
   --spacing-stack-room: var(--stack-room);
-  /* cawco/transcript/AwayNoteCard.svelte: at most 40% of the composer's column (`--stack-column`, Composer `stackBody`, less the tray row, as an ask's share is taken), so the conversation stays in view over it and a longer note scrolls inside (the owner's pick, 2026-12-16: "About 40% of the pane"); and never more than the room its stack gives the card in front (`--stack-room`, Composer `stackBody`) */
+  /* cawco/transcript/AwayNoteCard.svelte: at most 40% of the composer's column (`--card-column`, Composer `stackBody`, less the tray row, as an ask's share is taken), so the conversation stays in view over it and a longer note scrolls inside (the owner's pick, 2026-12-16: "About 40% of the pane"); and never more than the room its stack gives the card in front (`--stack-room`, StackCard's body) */
   --spacing-recap-room: min(
-    calc(var(--pane-share) * (var(--stack-column) - var(--tray-row))),
+    calc(var(--pane-share) * (var(--card-column) - var(--tray-row))),
     var(--stack-room)
   );
   /* cawco/transcript/InlineTranscript.svelte */

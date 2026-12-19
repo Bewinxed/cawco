@@ -31,6 +31,7 @@
 
 import { Glob } from "bun";
 import { formatText, formattedAlike } from "../../../scripts/fmt";
+import { FOLDS_ARRIVAL_QUERY } from "../src/lib/cawco/folds-arrival";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
 export const checkReads = ["apps/dashboard/src/", "design/"];
@@ -306,6 +307,66 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
   }
 }
 
+/* A screen that folds what waited on the person to its bar as a
+   conversation arrives (SessionPane \`foldsOnArrival\`: a phone's, a touch
+   screen with no hover under the phone breakpoint). The server knows no
+   screen: what it draws of a question that waited stands on one side or
+   the other by this, until the page knows (composer-stack.svelte.ts
+   \`arriving\`, StackPile \`foldsPlaces\`). */
+@custom-variant folds-arrival {
+  @media ${FOLDS_ARRIVAL_QUERY} {
+    @slot;
+  }
+}
+/* What stands on the composer because a question that waited stands on its
+   stack, drawn by the server (\`="arriving"\`, ComposerStack \`arrivingAlone\`):
+   true on every screen but one that folds the question to its bar
+   (\`folds-arrival\`), where nothing stands. Its pill's ground (\`grown\`, the
+   stack's \`stack-up\`), and the tray row stepping aside for it (\`aside\`). */
+@custom-variant grown {
+  &[data-grown]:not([data-grown="arriving"]) {
+    @slot;
+  }
+  @media not (${FOLDS_ARRIVAL_QUERY}) {
+    &[data-grown="arriving"] {
+      @slot;
+    }
+  }
+}
+@custom-variant stack-up {
+  &[data-up]:not([data-up="arriving"]) {
+    @slot;
+  }
+  @media not (${FOLDS_ARRIVAL_QUERY}) {
+    &[data-up="arriving"] {
+      @slot;
+    }
+  }
+}
+/* An ask's card's parts are up (Prompt, ParkedPrompt \`data-prompt-shown\`):
+   \`="desk"\` while the server's page stands, up on every screen but one
+   that folds the question that waited to its bar (\`folds-arrival\`). */
+@custom-variant prompt-shown {
+  &:where([data-prompt-shown]:not([data-prompt-shown="desk"]) *) {
+    @slot;
+  }
+  @media not (${FOLDS_ARRIVAL_QUERY}) {
+    &:where([data-prompt-shown="desk"] *) {
+      @slot;
+    }
+  }
+}
+@custom-variant aside {
+  &[data-aside]:not([data-aside="arriving"]) {
+    @slot;
+  }
+  @media not (${FOLDS_ARRIVAL_QUERY}) {
+    &[data-aside="arriving"] {
+      @slot;
+    }
+  }
+}
+
 /* A conversation's group takes its side surface as the sheet, not the
    split beside it (layout-policy.svelte.ts \`sideDrawer\`): a fine pointer's
    group under 900px; a coarse pointer's under the phone breakpoint, or on a
@@ -391,7 +452,7 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
 
 /** Names Tailwind or the house already give a variant, or begin a functional one. */
 const RESERVED =
-  /^(hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|beside-ghost|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|narrow|wide|side-drawer|under|details-marker|reordering|details-gliding|prose-root|prose-heading|prose-block-heading|prose-item|prose-chip|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
+  /^(hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|beside-ghost|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|narrow|wide|folds-arrival|grown|stack-up|prompt-shown|aside|side-drawer|under|details-marker|reordering|details-gliding|prose-root|prose-heading|prose-block-heading|prose-item|prose-chip|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
 
 interface Pair {
   attr: string;

@@ -44,6 +44,7 @@
    * panel.
    */
   import { type Snippet, untrack } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import { presenceDocked } from "#lib/cawco/presence.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
@@ -66,6 +67,7 @@
   import { cleanDetail } from "./command-detail";
   import { askFirst, firstAskLabel } from "./empty-asks";
   import { findIn } from "./find/conversation-find.svelte";
+  import { FOLDS_ARRIVAL_QUERY } from "./folds-arrival";
   import DirectionDrawing from "./graph/DirectionDrawing.svelte";
   import { followDrawing, tellDrawnShape } from "./graph/design-drawing";
   import { openDirection } from "./graph/direction-open.svelte";
@@ -86,7 +88,6 @@
   import { moveOf } from "./move.svelte";
   import { paneSaid } from "./pane-said.svelte";
   import { ParkedQueue, provideParked } from "./parked/parked-queue.svelte";
-  import { onPhone } from "./person.svelte";
   import { planProgress, planShows } from "./plan";
   import PlanPane from "./plan/PlanPane.svelte";
   import PlanRing from "./plan/PlanRing.svelte";
@@ -180,6 +181,7 @@
   } from "./transcript/connect-sign-ins.svelte";
   import type { ComposerFoot } from "./transcript/dock-foot.svelte";
   import FootFade from "./transcript/FootFade.svelte";
+  import { takeFirstFoot } from "./transcript/first-measured";
   import { followSends } from "./transcript/follow-sends.svelte";
   import {
     askIdOf,
@@ -342,8 +344,16 @@
         : []
     )
   );
+  /**
+   * What the first paint measured the composer standing over this pane's
+   * foot at before the page was drawn, where the page hydrates the server's
+   * (first-measured.ts): the room past the transcript's end and the
+   * composer's rows start there, so the first screen's rows stay where they
+   * were drawn, clear above the cards.
+   */
+  const firstFoot = untrack(() => takeFirstFoot(viewId));
   /** How far what stands on the composer rises past its rows (the grown ask, find's places): the transcript keeps that much room past its end. */
-  let parkedRoom = $state(0);
+  let parkedRoom = $state(firstFoot?.rises ?? 0);
   /** The composer's stack's move now, whose clock the rows ride coming down into the room a card leaves (Transcript `footMove`). */
   let footMove = $state.raw<ComposerFoot["move"]>();
   /**
@@ -351,7 +361,7 @@
    * was in front (Composer's `rows`: its panel, a minimized question's bar
    * and a longer draft included); 0 until then.
    */
-  let composerRows = $state(0);
+  let composerRows = $state(firstFoot?.rows ?? 0);
   /** The session's plan has something to show: its ring opens it (SideSplit). */
   const plan = $derived(plansStore.planOf(viewId));
   const planProgressNow = $derived(
@@ -1783,8 +1793,9 @@
       parkedQueue.ownRead &&
       parkedQueue.othersRead
   );
-  /** What waited on the person as the conversation came into view folds to its bar here: a phone's screen, a touch screen with no hover under the phone breakpoint (an iPad's regular width and every desk are not). */
-  const foldsOnArrival = (): boolean => onPhone() && layoutPolicy.compact;
+  const foldsArrival = new MediaQuery(FOLDS_ARRIVAL_QUERY);
+  /** What waited on the person as the conversation came into view folds to its bar here: a phone's screen, a touch screen with no hover under the phone breakpoint (an iPad's regular width and every desk are not); the query the server's page is drawn by (folds-arrival.ts). */
+  const foldsOnArrival = (): boolean => foldsArrival.current;
   /** Ask `one` can fold to its bar: a pick, or a question. */
   const folds = (one: ComposerEntry): boolean =>
     !!one.item ||
@@ -2489,6 +2500,7 @@
 {#snippet body(held: SessionState)}
   <div
     data-slot="body"
+    data-pane-body={viewId}
     class="relative flex min-h-0 min-w-0 flex-auto flex-col pb-(--reserved)"
     data-keyboard-clear
     data-safe-bottom

@@ -26,9 +26,28 @@ import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
 import { holdSkipped } from "#lib/platform/motion/rest.js";
 import { readJson, unstore, writeJson } from "#lib/platform/storage.js";
 import { track } from "#lib/platform/track.js";
+import {
+  type FirstCard,
+  type FirstStack,
+  STACK_SIZES_KEY,
+} from "./first-measured";
 import { GrownShape, type ShapeOptions, type ShapeSize } from "./grown";
 import type { ComposerAsk } from "./grown-ask.svelte";
 import { swipeAway } from "./grown-swipe";
+import type { AskNeeds } from "./stack-floors";
+import {
+  BEHIND_LENGTHS,
+  behindRoom,
+  behindRows,
+  gapOf,
+  heightOf,
+  place,
+  type RoomRead,
+  readRoom,
+  type StackPlace,
+  stackRoomOf,
+  trayLift,
+} from "./stack-geometry";
 
 /** A surface's place in the order, front first: what the person opened from the tray row, then what waits. */
 const ORDER: Record<StackSurface["kind"], number> = {
@@ -63,6 +82,8 @@ interface SurfaceCommon {
 export interface AskSurface extends SurfaceCommon {
   ask: ComposerAsk;
   kind: "ask";
+  /** It has something to read beside its answer as it first stands (grown-ask `askReadsOf`): its card says so from its build, the server's too. */
+  reads: boolean;
 }
 
 /** The note the conversation's session left the person while they were away (AwayNoteCard). */
@@ -219,7 +240,8 @@ export interface OpenedRise {
 /** A kind of card the person sizes: each kind keeps its own height. */
 export type StackSizeKind = StackSurface["kind"];
 
-const SIZES_KEY = "cawco-stack-card";
+/** Where this device keeps them; the first paint reads them too (first-measure.ts). */
+const SIZES_KEY = STACK_SIZES_KEY;
 const KEPT_SIZES = z.object({
   ask: z.number().positive().optional(),
   note: z.number().positive().optional(),
@@ -237,28 +259,17 @@ type KeptSizes = z.output<typeof KEPT_SIZES>;
  * back.
  */
 class StackSizes {
-  heights = $state<KeptSizes>({});
+  /**
+   * What this device kept, read as the page's code loads (the server keeps
+   * none), so a card the page hydrates stands at the height the first paint
+   * drew it at from the same keep (first-measure.ts).
+   */
+  heights = $state<KeptSizes>(readJson(SIZES_KEY, KEPT_SIZES, {}));
   /** A grip is held: every move of the stack lands at once, the card's edge under the pointer. */
   dragging = $state(false);
-  /** This device's kept sizes have been read, or a story stood some in their place. */
-  #loaded: boolean;
-
-  constructor() {
-    this.#loaded = false;
-  }
-
-  /** What this device kept, read the first time a card stands (never on the server). */
-  load(): void {
-    if (this.#loaded) {
-      return;
-    }
-    this.#loaded = true;
-    this.heights = readJson(SIZES_KEY, KEPT_SIZES, {});
-  }
 
   /** Stands at `heights` as though this device had kept them (a states file's story). */
   hold(heights: KeptSizes): void {
-    this.#loaded = true;
     this.heights = heights;
   }
 
@@ -293,14 +304,18 @@ export const stackSizes = new StackSizes();
 
 /**
  * What a card on the stack is told of its height, and tells it back
- * (StackCard's context): the height the person gave its kind, clamped to
- * its least and its room, none for its own; and its least, the smallest
- * state it stands whole in, which the card measures (ask-needs, the note's
- * and the offer's own) and the grip stops at.
+ * (StackCard's context): the height the person gave its kind, which the
+ * card clamps to its least and its room (theme.css `stack-held`), none for
+ * its own; and its least, the smallest state it stands whole in, which the
+ * card measures (stack-floors.ts) and the grip stops at.
  */
 export interface StackHold {
+  /** What the first paint measured an ask's card at, as the page hydrates it (first-measure.ts); none elsewhere. */
+  readonly first?: AskNeeds;
   floor: number;
-  /** As `--stack-h`, a length; none for its own height. */
+  /** Its least as `--stack-floor`, a length; none until measured. */
+  readonly floorLength?: string;
+  /** As `--stack-h`, a length: the height the person gave its kind; none for its own height. */
   readonly height: string | undefined;
   /** It has something to read beside its answer (a question's context, a card's reason): on a desk the composer grows to the conversation's column while it stands whole in front (`ComposerStack.reads`). */
   reads?: boolean;
@@ -363,20 +378,29 @@ export function keepFloor(
 }
 
 /**
- * The least of a card that scrolls in one part (`scroller`): the card's
- * height less what that part takes now, and `keep` px of it, or all of it
- * where it holds less.
+ * A card's parts are up (`true`), down (`false`), or, while its pile stands
+ * where the page's HTML drew it, up on one kind of screen alone: `"desk"`,
+ * the question that waited, which stands in front everywhere but a phone's
+ * screen, where it folds to its bar; `"folds"`, the card a phone stands in
+ * front in its place, behind it everywhere else (StackPile `foldsPlaces`,
+ * variants.css `folds-arrival`).
  */
-export const scrollerFloor = (
-  card: HTMLElement,
-  scroller: HTMLElement,
-  keep: number
-): number =>
-  Math.ceil(
-    card.offsetHeight -
-      scroller.offsetHeight +
-      Math.min(scroller.scrollHeight, keep)
-  );
+export type StackShown = boolean | "desk" | "folds";
+
+/** A card's parts as `shown` says (AwayNoteCard, ProjectOffer): faded and a step down while down, on the screen they are down on. */
+export const partsShown = (shown: StackShown) => {
+  if (shown === true) {
+    return [];
+  }
+  if (shown === "desk") {
+    return ["folds-arrival:opacity-0 folds-arrival:motion-safe:translate-y-2"];
+  }
+  return [
+    "opacity-0 motion-safe:translate-y-2",
+    shown === "folds" &&
+      "folds-arrival:opacity-100 folds-arrival:translate-none",
+  ];
+};
 
 /** The away note standing on a conversation's pile (AwayNoteCard). */
 export interface StackNote {
@@ -409,78 +433,6 @@ export interface StackConversation {
   /** The conversation's id: what the composer's `showing` names. */
   id: string;
   surfaces: readonly StackSurface[];
-}
-
-type StackForm = "whole" | "small" | "edge" | "hidden";
-
-export interface StackPlace {
-  /** How many cards stand in front of it, as far as its look tells. */
-  depth: 0 | 1 | 2;
-  form: StackForm;
-  /** How high its top edge stands over the pill's top, px. */
-  top: number;
-  z: number;
-}
-
-/** How much of a card's head shows over the small form in front of it, px (`space-2`). */
-const EDGE = 8;
-/** A card's depth by its place in the order, as far as its look tells. */
-const DEPTHS = [0, 1, 2] as const;
-
-/**
- * Where each card of a pile stands, `order` front first: the front whole,
- * standing its height over the pill; the next its small form, a row over
- * it; one more an edge over that; the rest hidden at the top of the last one
- * shown, so one ahead leaving uncovers them. Where the front and the rows
- * behind it do not fit the room (a phone's keyboard up), the edge goes
- * first and the small form counts it. Ducked, every card waits in the pill;
- * with what the person opened from the tray row in front (`opened`), every
- * card behind it does, hidden, and comes back as it stood once it goes.
- */
-function place(at: {
-  ducked: boolean;
-  heights: Readonly<Record<string, number>>;
-  opened: boolean;
-  order: readonly string[];
-  room: number;
-  strip: number;
-}): Record<string, StackPlace> {
-  const places: Record<string, StackPlace> = {};
-  const [front] = at.order;
-  const tight =
-    at.order.length > 2 && (at.heights[front] ?? 0) + at.strip + EDGE > at.room;
-  let top = 0;
-  at.order.forEach((id, n) => {
-    let form: StackForm = "hidden";
-    if (n === 0) {
-      form = "whole";
-      top += at.heights[id] ?? 0;
-    } else if (at.opened) {
-      places[id] = { depth: 0, form, top: 0, z: at.order.length - n };
-      return;
-    } else if (n === 1) {
-      form = "small";
-      top += at.strip;
-    } else if (n === 2 && !tight) {
-      form = "edge";
-      top += EDGE;
-    }
-    places[id] = {
-      depth: DEPTHS[Math.min(n, 2)],
-      form,
-      top: at.ducked ? 0 : top,
-      z: at.order.length - n,
-    };
-  });
-  return places;
-}
-
-/** What the cards behind the front one take of its room, px. */
-function behindRoom(behind: number, strip: number, room: number) {
-  if (behind < 1) {
-    return 0;
-  }
-  return behind > 1 && room > strip + EDGE ? strip + EDGE : strip;
 }
 
 /**
@@ -661,12 +613,22 @@ export class StackEntry {
   #whole = false;
   #cue: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(surface: StackSurface, stood: boolean) {
+  /** What the first paint measured it at, where the page hydrates the card the server drew (first-measured.ts). */
+  readonly first: FirstCard | undefined;
+
+  constructor(surface: StackSurface, stood: boolean, first?: FirstCard) {
     this.key = surface.id;
     this.kind = surface.kind;
     this.surface = surface;
     this.stood = stood;
     this.keys = false;
+    this.first = first;
+    if (first) {
+      this.height = first.height;
+      this.floor = first.floor;
+    }
+    // Told from what it asks before its body says so (StackHold `reads`).
+    this.reads = surface.kind === "ask" && surface.reads;
   }
 
   /**
@@ -686,6 +648,18 @@ export class StackEntry {
   /** Where it lands. */
   get to(): number {
     return this.#to;
+  }
+
+  /**
+   * A question that waited before the page came, drawn standing by the
+   * server, which knows no screen: a phone folds it to its bar as the page
+   * arrives (SessionPane `foldsOnArrival`), so while its pile stands where
+   * the page's HTML drew it, a phone's screen draws the pile without it
+   * (StackPile `foldsPlaces`, design.css `folds-arrival`).
+   */
+  get arriving(): boolean {
+    const { surface } = this;
+    return surface.kind === "ask" && surface.ask.arriving === "stands";
   }
 
   /**
@@ -882,6 +856,8 @@ export class StackPile {
   #movedOn = 0;
   /** It has taken what queues on its conversation once. */
   #built: boolean;
+  /** It was built with cards queued: its first move lands at once, where the page's HTML drew them. */
+  #stood = false;
   /** The keys of what stood queued on it (not leaving, not folded) at its last take. */
   #queued = "";
   /**
@@ -902,11 +878,37 @@ export class StackPile {
     this.#built = false;
   }
 
-  /** What is queued and measured, front first. */
+  /**
+   * THE PILE STANDS WHERE THE PAGE'S HTML DREW IT UNTIL IT IS MEASURED. Built
+   * with cards queued (the constructor's take, on the server as in the
+   * page), each card stands in the first paint at its resting place, laid
+   * out by the page's own flow (StackCard's slot, ComposerStack.svelte's
+   * pile), never moved: until the stack has read its room and every card
+   * that stood from the build has its height, nothing moves the pile, its
+   * top is no one's to read (`ComposerStack.move`, DockFoot), and the cards
+   * are placed by kind alone. Once all are measured, the cards are placed
+   * where the flow stood them, the flow lets go of them in that same update
+   * (their slots go to 0, the `translate` each `moveTo` writes takes over),
+   * and nothing is drawn anywhere else.
+   */
+  readonly flows = $derived.by(() => {
+    const standing = [...this.cards.values()].filter(
+      (card) => card.stood && !(card.leaving || card.surface.folded)
+    );
+    return (
+      standing.length > 0 &&
+      !(this.#stack.laid && standing.every((card) => card.height !== null))
+    );
+  });
+
+  /** What is queued and measured, front first; while the pile flows, what stood from its build too, measured or not. */
   readonly order = $derived.by((): string[] => {
+    const { flows } = this;
     const queued = [...this.cards.values()]
       .filter(
-        (card) => !(card.leaving || card.surface.folded) && card.height !== null
+        (card) =>
+          !(card.leaving || card.surface.folded) &&
+          (card.height !== null || (flows && card.stood))
       )
       .sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
     const chosen = queued.find((card) => card.key === this.chosen);
@@ -962,10 +964,73 @@ export class StackPile {
       heights: this.heights,
       opened: this.layer !== undefined,
       order: this.order,
-      room: this.#stack.room,
+      // Unread, the room gives way to nothing: the edge stands (`tight`).
+      room: this.#stack.laid ? this.#stack.room : Number.POSITIVE_INFINITY,
       strip: this.#stack.strip,
     })
   );
+
+  /**
+   * Where each card stands while the pile flows, on a screen that folds what
+   * waited on arrival (a phone's: the question that waited stands as its
+   * bar, `arriving`): the pile without it. Once the pile is measured, the
+   * page knows its screen, and this is `places`.
+   */
+  readonly #foldsOrder = $derived(
+    this.flows
+      ? this.order.filter((key) => !this.cards.get(key)?.arriving)
+      : this.order
+  );
+
+  /** The order's front opens from the tray row (the plan, the list of what waits). */
+  #opensFirst(order: readonly string[]): boolean {
+    const front = order[0] === undefined ? undefined : this.cards.get(order[0]);
+    return !!front && opens(front.kind);
+  }
+
+  readonly foldsPlaces = $derived.by(() => {
+    if (!this.flows) {
+      return this.places;
+    }
+    return place({
+      ducked: this.#stack.ducked,
+      heights: this.heights,
+      opened: this.#opensFirst(this.#foldsOrder),
+      order: this.#foldsOrder,
+      room: this.#stack.laid ? this.#stack.room : Number.POSITIVE_INFINITY,
+      strip: this.#stack.strip,
+    });
+  });
+
+  /**
+   * The room the front card has while the pile flows, as a length the
+   * layout resolves in the stack's window: its column (`100cqb`) less the
+   * step under its top, the tray row where it rides, and the rows behind
+   * the front, as `room` and `frontRoom` take them once read; `folds`, on a
+   * phone's screen (`foldsPlaces`).
+   */
+  flowRoom(folds: boolean, tray: boolean): string {
+    const order = folds ? this.#foldsOrder : this.order;
+    const behind = this.#opensFirst(order)
+      ? 0
+      : behindRows(order.length - 1, 0, Number.POSITIVE_INFINITY);
+    return `calc(100cqb - var(--spacing-sections) - ${tray ? "var(--tray-row)" : "0px"} - ${BEHIND_LENGTHS[behind]})`;
+  }
+
+  /**
+   * While the pile flows, every card queued on it is a question that waited
+   * before the page came: a phone's screen, which folds each to its bar,
+   * draws none of the pile (design.css `folds-arrival`).
+   */
+  readonly arrivingAlone = $derived.by(() => {
+    if (!this.flows) {
+      return false;
+    }
+    const queued = [...this.cards.values()].filter(
+      (card) => !(card.leaving || card.surface.folded)
+    );
+    return queued.length > 0 && queued.every((card) => card.arriving);
+  });
 
   /**
    * A card that stood whole in front and is leaving while the card taking
@@ -1036,6 +1101,13 @@ export class StackPile {
         card.reads && !card.leaving && this.placeOf(card).form === "whole"
     )
   );
+
+  /** Where card `card` stands on a phone's screen while the pile flows (`foldsPlaces`): the question that waited, folded, in the pill. */
+  foldsPlaceOf(card: StackEntry): StackPlace {
+    return (
+      this.foldsPlaces[card.key] ?? { depth: 0, form: "hidden", top: 0, z: 0 }
+    );
+  }
 
   /** Where card `key` stands: its place, or, leaving, down in the pill. */
   placeOf(card: StackEntry): StackPlace {
@@ -1111,6 +1183,8 @@ export class StackPile {
       !motionOk.current ||
       this.#stack.still ||
       untrack(() => this.still) ||
+      // Its first: the cards stand where the page's HTML drew them (`flows`).
+      (held === null && this.#stood) ||
       (!turned && Math.abs(to - from) < 0.5)
     ) {
       move = {
@@ -1185,12 +1259,19 @@ export class StackPile {
     this.chosen = key;
   }
 
-  /** Each card queued is handed its surface (kept where it is the same), and one new is built. */
+  /** Each card queued is handed its surface (kept where it is the same), and one new is built: as the pile is, at what the first paint measured it at. */
   #hand(surfaces: readonly StackSurface[]): void {
     for (const surface of surfaces) {
       const card = this.cards.get(surface.id);
       if (!card) {
-        this.cards.set(surface.id, new StackEntry(surface, !this.#built));
+        this.cards.set(
+          surface.id,
+          new StackEntry(
+            surface,
+            !this.#built,
+            this.#built ? undefined : this.#stack.firstCard(this.id, surface.id)
+          )
+        );
         continue;
       }
       if (!sameSurface(card.surface, surface)) {
@@ -1250,7 +1331,11 @@ export class StackPile {
         this.settle();
       }
     } else {
-      this.still = queued !== "";
+      // Built with cards queued, it stands over the pill from its first
+      // render, the server's too: the pill's ground is the stack's.
+      this.#stood = queued !== "";
+      this.still = this.#stood;
+      this.up = this.#stood;
     }
     this.#queued = queued;
   }
@@ -1263,6 +1348,11 @@ export class StackPile {
    * out of the pill, or out from behind the card in front of it.
    */
   arrive(card: StackEntry): void {
+    // It stood from the build: it is where the flow drew it.
+    if (card.stood) {
+      card.start = this.placeOf(card).top;
+      return;
+    }
     const front = this.order[0] === card.key;
     const gone = front
       ? [...this.cards.values()].find(
@@ -1524,15 +1614,10 @@ function fallLeft(dock: HTMLElement, falling: CSSTransition): number {
   return Number.isFinite(left) ? Math.min(0, left) : 0;
 }
 
-/** The room over the pill as one read takes it. */
-interface Room {
-  base: number;
-  column: number;
+/** The room over the pill as one read takes it, and what of the keyboard it was taken on. */
+interface Room extends RoomRead {
   falling: CSSTransition | null;
-  /** The pill's own first row's height (`row`), 0 while it stands out of the pill's rows. */
-  row: number;
   whole: boolean;
-  width: number;
 }
 
 /** The first control in `node` the keys can go to; none with none. */
@@ -1598,9 +1683,33 @@ export class ComposerStack {
   /** The card a menu or find's places stands straight in. */
   readonly card = new OpenedCard();
 
-  constructor(parts: ComposerStackParts) {
+  /**
+   * What the first paint measured each card of the pile shown at, by its
+   * key (first-measured.ts), until that pile is built as the page hydrates.
+   */
+  #firstCards: { cards: Record<string, FirstCard>; of: string } | null;
+
+  /**
+   * `first`: what the first paint measured this composer's stack at before
+   * the page was drawn, where the page hydrates the server's: the room and
+   * each card it drew start there, so the pile is placed as it hydrates,
+   * where the page's flow drew it, and its first measure finds the same.
+   */
+  constructor(parts: ComposerStackParts, first?: FirstStack) {
     this.#parts = parts;
     this.#rising = false;
+    this.#firstCards = first
+      ? { cards: first.cards, of: untrack(() => parts.showing()) }
+      : null;
+    if (first) {
+      this.#gap = first.gap;
+      this.strip = first.strip;
+      this.#take({ ...first, falling: null, whole: false });
+    }
+    // What queued before the page came is built with the stack, so it is
+    // drawn in its first render, the server's: before anything here reads
+    // a pile (the server keeps the first reading of each derived).
+    untrack(() => this.#takePiles(parts.conversations()));
 
     // The straight card stands at its box's height while its surface does,
     // and goes down into the pill as it stops standing (`straight`).
@@ -1752,28 +1861,12 @@ export class ComposerStack {
       this.#outlines.clear();
     });
 
-    // Each pile takes what queues on its conversation, before the update
-    // draws it, so a card arriving is built in the same pass that queues it.
+    // Each pile takes what queues on its conversation before each update
+    // draws a change, so a card arriving is built in the same pass that
+    // queues it (and once as the stack is made, first in it, above).
     $effect.pre(() => {
       const conversations = parts.conversations();
-      const ids = new Set(conversations.map((one) => one.id));
-      for (const conversation of conversations) {
-        let pile = this.piles.get(conversation.id);
-        if (!pile) {
-          pile = new StackPile(conversation.id, this);
-          this.piles.set(conversation.id, pile);
-        }
-        const taking = pile;
-        untrack(() => taking.take(conversation.surfaces));
-      }
-      for (const [id, pile] of this.piles) {
-        if (!ids.has(id)) {
-          for (const card of pile.cards.values()) {
-            card.stop();
-          }
-          this.piles.delete(id);
-        }
-      }
+      untrack(() => this.#takePiles(conversations));
     });
 
     // The room: read on the layout the frame has just done, never forced.
@@ -1870,6 +1963,35 @@ export class ComposerStack {
         }
       };
     });
+  }
+
+  /** What the first paint measured card `key` of pile `pile` at, as that pile is built; none once it is, or for any other pile. */
+  firstCard(pile: string, key: string): FirstCard | undefined {
+    const first = this.#firstCards;
+    return first && first.of === pile ? first.cards[key] : undefined;
+  }
+
+  /** Each conversation's pile takes what queues on it; the pile of one no longer handed is let go. */
+  #takePiles(conversations: readonly StackConversation[]): void {
+    const ids = new Set(conversations.map((one) => one.id));
+    for (const conversation of conversations) {
+      let pile = this.piles.get(conversation.id);
+      if (!pile) {
+        pile = new StackPile(conversation.id, this);
+        this.piles.set(conversation.id, pile);
+      }
+      pile.take(conversation.surfaces);
+    }
+    // Built once: a pile built again later measures for itself.
+    this.#firstCards = null;
+    for (const [id, pile] of this.piles) {
+      if (!ids.has(id)) {
+        for (const card of pile.cards.values()) {
+          card.stop();
+        }
+        this.piles.delete(id);
+      }
+    }
   }
 
   /** Every pile waits in the pill: something the person opened has the composer. */
@@ -2246,7 +2368,7 @@ export class ComposerStack {
     }
     flushSync();
     if (card.body && !card.leaving) {
-      card.height = card.body.offsetHeight;
+      card.height = heightOf(card.body);
     }
   }
 
@@ -2265,25 +2387,19 @@ export class ComposerStack {
       return null;
     }
     if (this.#gap === 0) {
-      this.#gap = Number.parseFloat(
-        getComputedStyle(shell).getPropertyValue("--spacing-sections")
-      );
+      this.#gap = gapOf(shell);
     }
     const falling = footFalling(dock) ?? null;
-    const left = falling ? fallLeft(dock, falling) : 0;
-    const base = pill.offsetHeight;
-    const row = this.#parts.row()?.offsetHeight ?? 0;
-    const foot =
-      shell.getBoundingClientRect().bottom -
-      dock.getBoundingClientRect().top -
-      left;
     return {
-      base,
-      column: Math.max(0, foot - base),
+      ...readRoom({
+        dock,
+        left: falling ? fallLeft(dock, falling) : 0,
+        pill,
+        row: this.#parts.row(),
+        shell,
+      }),
       falling,
-      row,
       whole: softKeyboard.up,
-      width: pill.offsetWidth,
     };
   }
 
@@ -2316,7 +2432,7 @@ export class ComposerStack {
     this.#row = room.row;
     const moved = room.base - this.base;
     const win = this.cardsWindow;
-    const move = this.showing?.move();
+    const { move } = this;
     if (!(win && move && move.ms > 0 && Math.abs(moved) >= 1)) {
       return;
     }
@@ -2358,7 +2474,7 @@ export class ComposerStack {
       for (const pile of this.piles.values()) {
         for (const card of pile.cards.values()) {
           if (card.body && !card.leaving && card.height !== null) {
-            card.height = card.body.offsetHeight;
+            card.height = heightOf(card.body);
           }
         }
       }
@@ -2374,7 +2490,7 @@ export class ComposerStack {
    * top (the Deck), so the row stands inside the column with the cards.
    */
   readonly room = $derived.by(() =>
-    Math.max(0, this.column - this.#gap - this.#parts.tray())
+    stackRoomOf(this.column, this.#gap, this.#parts.tray())
   );
 
   /** The pile of the conversation written to. */
@@ -2421,10 +2537,19 @@ export class ComposerStack {
   /** The pile shown holds an ask, queued or leaving. */
   readonly holdsAsk = $derived(this.showing?.holdsAsk ?? false);
 
-  /** The move of the pile shown now, its clock and where it goes; none with no pile. Asked in an effect: the first to ask for a change makes its clock. */
+  /** The move of the pile shown now, its clock and where it goes; none with no pile, or one standing where the page's HTML drew it (`flows`). Asked in an effect: the first to ask for a change makes its clock. */
   get move(): StackMove | null {
-    return this.showing?.move() ?? null;
+    const pile = this.showing;
+    return pile && !pile.flows ? pile.move() : null;
   }
+
+  /** The pile shown stands where the page's HTML drew it, unmeasured (StackPile `flows`): how high it stands is the page's layout's, which DockFoot does not tell. */
+  readonly flowing = $derived(this.showing?.flows ?? false);
+
+  /** Every card on the pile shown is a question that waited before the page came, which a phone's screen folds to its bar (StackPile `arrivingAlone`). */
+  readonly arrivingAlone = $derived(
+    this.opened.length === 0 && (this.showing?.arrivingAlone ?? false)
+  );
 
   /** A card going down out of whole, and what the keys go back to (`handBack`), until the frame's delivery does it. */
   #handing: { card: StackEntry; to: HTMLElement | null } | null = null;
@@ -2563,7 +2688,7 @@ export function rideTray(parts: TrayRideParts): void {
     move: StackMove | null,
     lead: number | null
   ): void => {
-    const next = move && lead !== null ? Math.max(0, move.to - lead) : 0;
+    const next = move && lead !== null ? trayLift(move.to, lead) : 0;
     if (Math.abs(next - to) < 0.5) {
       return;
     }

@@ -13,6 +13,7 @@
     "dev": "vite dev",
     "dot-matrix": "bun scripts/dot-matrix.ts",
     "empty-figures": "bun scripts/empty-figures.ts",
+    "first-measure": "bun scripts/first-measure.ts",
     "fmt": "bun ../../scripts/fmt.ts .",
     "preflight": "bun scripts/preflight.ts",
     "preview": "vite preview",

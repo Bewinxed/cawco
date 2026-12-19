@@ -88,15 +88,22 @@
 
 /* A card's height on the composer's stack as the person sized its kind
    (StackCard's grip, theme.css `stack-held-*`), a question card's columns'
-   split (transcript/AskDivider), and the least a question card stands at
-   (`--ask-floor`): said on the card alone and read there, never inherited,
-   so a drag restyles the card's own box and not what it holds. With no
-   initial value, one not said leaves its default to the card. */
+   split (transcript/AskDivider), and the least each card stands at
+   (`--stack-floor`): said on the card alone and read there, never
+   inherited, so a drag restyles the card's own box and not what it holds.
+   With no initial value, one not said leaves its default to the card. */
 @property --stack-h {
   syntax: "*";
   inherits: false;
 }
-@property --ask-floor {
+@property --stack-floor {
+  syntax: "*";
+  inherits: false;
+}
+/* A card's height on the composer's stack, the person's within its least
+   and its room (theme.css `stack-held`): invalid where the person gave its
+   kind none, so the card's own height stands. */
+@property --stack-held {
   syntax: "*";
   inherits: false;
 }
@@ -111,6 +118,25 @@
    press that reordered the pile restyled every element every card holds
    (104-144 at 390 wide, 15-28ms at 4x CPU in Chromium), not the boxes that
    moved. */
+/* A card's slot in its pile's flow while the pile stands where the page's
+   HTML drew it, and its place in that flow, on a desk's screen and on a
+   phone's (StackCard, design.css `stack-slot`): for that card alone. */
+@property --flow-slot {
+  syntax: "*";
+  inherits: false;
+}
+@property --flow-slot-folds {
+  syntax: "*";
+  inherits: false;
+}
+@property --flow-order {
+  syntax: "*";
+  inherits: false;
+}
+@property --flow-order-folds {
+  syntax: "*";
+  inherits: false;
+}
 @property --stack-z {
   syntax: "*";
   inherits: false;
@@ -1150,6 +1176,45 @@
   border-radius: var(--radius-lg);
 }
 
+/* The composer's stack's window (ComposerStack.svelte): from the shell's
+   top, where the cards hang from, up to the dock's top, the column the
+   stack stands in. Until the stack has read it (`--stack-column`), the
+   dock's height (a size container, Composer's dock) less the shell's, the
+   window's containing block: so the page's HTML draws it as it will stand.
+   A size container itself, so what a card lays out by the column (an ask's
+   share, the away note's) reads it as `100cqb` from the first paint. */
+@utility stack-window {
+  container-type: size;
+  block-size: var(--stack-column, calc(100cqb - 100%));
+}
+
+/* A card on the composer's stack in its pile (StackCard), a column from
+   the window's foot up, front last: while the pile stands where the page's
+   HTML drew it (StackPile `flows`), its slot is as tall as it stands
+   (`--flow-slot`: its body whole, the small form's row, the edge, none),
+   so the page's own layout stands each card at its resting place, on a
+   phone's screen by its own (`--flow-slot-folds`, `folds-arrival`); once
+   placed, none, and its `translate` stands it. */
+@utility stack-slot {
+  flex: none;
+  block-size: var(--flow-slot, 0px);
+  order: var(--flow-order, 0);
+  @variant folds-arrival {
+    block-size: var(--flow-slot-folds, 0px);
+    order: var(--flow-order-folds, 0);
+  }
+}
+
+/* The room the front card of a pile has while the pile stands where the
+   page's HTML drew it (StackPile `flowRoom`): on a desk's screen, and on a
+   phone's, which folds the question that waited (`folds-arrival`). */
+@utility pile-room {
+  --pile-room: var(--pile-room-desk);
+  @variant folds-arrival {
+    --pile-room: var(--pile-room-folds);
+  }
+}
+
 /* A minimized question's row on the composer's pill (Composer's `asked`),
    built with the parked question and kept: out of the pill's rows while the
    question stands, so a fold builds nothing. Shown (`data-shown`) from the
@@ -1162,7 +1227,9 @@
    rows at once at the press that brings the card back: fading out, it stood
    on the field's own line. Under the list of what waits (`data-under`) it
    fades out where it stands. While the page is arriving (`data-arriving`)
-   it stands on a phone alone. */
+   it stands on a screen that folds the question that waited to its bar
+   alone (`folds-arrival`, the page's own rule), and is drawn where it
+   stands with the page: it comes in only once the page is there. */
 @utility asked-row {
   display: none;
   opacity: 0;
@@ -1174,6 +1241,8 @@
       opacity var(--duration-fast) var(--ease-out) var(--asked-wait, 0ms),
       translate var(--duration-fast) var(--ease-out) var(--asked-wait, 0ms),
       visibility 0s linear;
+  }
+  &[data-shown]:not([data-arriving]) {
     @starting-style {
       opacity: 0;
       translate: 0 var(--spacing-rise);
@@ -1192,11 +1261,9 @@
       visibility 0s linear var(--duration-base);
   }
   &[data-shown][data-arriving] {
-    @variant pointer-fine {
-      display: none;
-    }
-    @variant phone {
-      display: none;
+    display: none;
+    @variant folds-arrival {
+      display: flex;
     }
   }
 }
@@ -1326,6 +1393,42 @@
   & > [data-glass-at="only"]:not(.mark-box) {
     min-inline-size: 0;
     aspect-ratio: 1;
+  }
+  /* Until BarGlass has marked its items (`data-placed`, place.ts), as the
+     server's page draws it: an item that is the glass's one child stands as
+     its only one, as the marks say of every glass whose items are its
+     children, so marking them as the page hydrates moves nothing. Marked
+     only once the page was there, a lone Close grew from the item's 28px
+     to the glass's 36 under the reader (a stack card's, on a phone). */
+  &:not([data-placed]):has(
+      > :only-child:is(
+          [data-bar-item],
+          button,
+          a[href],
+          [role="button"],
+          [role="tablist"],
+          [role="radiogroup"],
+          [role="group"]
+        )
+    ) {
+    padding: 0;
+    --sc-gap: 0px;
+  }
+  &:not([data-placed])
+    > :only-child:is(
+      [data-bar-item],
+      button,
+      a[href],
+      [role="button"],
+      [role="tablist"],
+      [role="radiogroup"],
+      [role="group"]
+    ) {
+    block-size: 100%;
+    &:not(.mark-box) {
+      min-inline-size: 0;
+      aspect-ratio: 1;
+    }
   }
 }
 /* An item's corners in a glass row (`glass-row`), by where BarGlass marks

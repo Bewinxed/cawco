@@ -1,0 +1,256 @@
+/**
+ * The least each card on the composer's stack stands whole at, and what an
+ * ask's card needs for its height, as plain functions of its laid-out parts:
+ * the cards measure themselves here (ask-needs.svelte.ts, `keepFloor`), and
+ * so does the first paint's measure before the page is drawn
+ * (first-measure.ts), each card's parts found by the same attributes
+ * (`data-needs`, `data-floor`), so the numbers it draws are those the page
+ * takes up as it hydrates. No runes and no imports: the first paint's script
+ * is built from this file.
+ */
+
+/** The lines of what is read that always show. */
+const LINES = 3;
+/** The lines of what stands under the answer that show, its gap with them, so it reads as more to scroll to. */
+const PEEK = 2;
+
+export interface AskParts {
+  /** The question with its every answer: its own column where it stands beside what is read (theme.css `ask-columns`). */
+  answer?: HTMLElement | null;
+  /** Between the card's title and its foot, which stand whatever it holds. */
+  body: HTMLElement;
+  card: HTMLElement;
+  /** The card's foot under the answer, in two columns. */
+  foot?: HTMLElement | null;
+  /** What is read before the answer, which gives way first and scrolls by itself. */
+  read?: HTMLElement | null;
+  /** The last of the body the answer needs in view; what is under it scrolls. All of it when left out. */
+  through?: HTMLElement | null;
+}
+
+/** How far down `body`'s content `node` ends, in the layout's px (the card may be drawn under a transform). */
+const endOf = (node: HTMLElement, body: HTMLElement): number => {
+  const frame = body.getBoundingClientRect();
+  const scale = frame.height / body.offsetHeight || 1;
+  return (
+    (node.getBoundingClientRect().bottom - frame.top) / scale + body.scrollTop
+  );
+};
+
+/** The answers a card's answer column holds: its options, else its field. */
+const ANSWERS =
+  '[role="radio"], [role="checkbox"], input:not([type="hidden"]), textarea';
+
+/** How far down `answer`'s content its first answer ends, its padding under it: the least of it a card shows. */
+const firstAnswerEnd = (answer: HTMLElement): number => {
+  const first = answer.querySelector<HTMLElement>(ANSWERS);
+  const { paddingBottom } = getComputedStyle(answer);
+  return first
+    ? Math.ceil(endOf(first, answer)) + Number.parseFloat(paddingBottom)
+    : answer.scrollHeight;
+};
+
+/**
+ * The least a card in one column stands whole at: its title and foot
+ * (`around`), and its body down to its first answer and that answer's foot,
+ * or all of it with none to pick (a permission's); what is read over that
+ * answer kept at its first lines, as the card's own cap keeps it.
+ */
+const oneColumnFloor = (
+  around: number,
+  body: HTMLElement,
+  read: HTMLElement | null | undefined
+): number => {
+  const first = body.querySelector<HTMLElement>(ANSWERS);
+  const end = first
+    ? endOf(first, body) +
+      Number.parseFloat(getComputedStyle(body).paddingBottom)
+    : body.scrollHeight;
+  const gives =
+    read && endOf(read, body) <= end
+      ? read.offsetHeight -
+        Math.min(
+          read.scrollHeight,
+          LINES * Number.parseFloat(getComputedStyle(read).lineHeight)
+        )
+      : 0;
+  return Math.ceil(around + end - Math.max(0, gives));
+};
+
+export const needsOf = ({
+  card,
+  body,
+  read,
+  through,
+  answer,
+  foot,
+}: AskParts) => {
+  const around = card.offsetHeight - body.offsetHeight;
+  // Two columns: the answer's column and its foot under the title, and what
+  // is read beside them, each its whole height (the body spans the foot's
+  // row, so `around` is the title's).
+  if (answer && read && getComputedStyle(card).display === "grid") {
+    const footHeight = foot?.offsetHeight ?? 0;
+    return {
+      answer: around + answer.scrollHeight + footHeight,
+      read: around + read.scrollHeight,
+      floor: around + firstAnswerEnd(answer) + footHeight,
+    };
+  }
+  if (through) {
+    const { lineHeight, paddingBottom } = getComputedStyle(body);
+    const end = Math.ceil(endOf(through, body));
+    const bodyFoot = Number.parseFloat(paddingBottom);
+    const rest = Math.max(0, body.scrollHeight - bodyFoot - end);
+    return {
+      answer: around + end + bodyFoot,
+      read: Math.min(rest, PEEK * Number.parseFloat(lineHeight)),
+      floor: oneColumnFloor(around, body, read),
+    };
+  }
+  return {
+    answer: around + body.scrollHeight - (read?.offsetHeight ?? 0),
+    floor: oneColumnFloor(around, body, read),
+    read: read
+      ? Math.min(
+          read.scrollHeight,
+          LINES * Number.parseFloat(getComputedStyle(read).lineHeight)
+        )
+      : 0,
+  };
+};
+
+/** What an ask's card needs for its height, px (`needsOf`). */
+export type AskNeeds = ReturnType<typeof needsOf>;
+
+/** The options a pick's card shows, with what each shows: what its answer needs in view (ParkedPrompt, `data-needs-through`). */
+const THROUGH = '[data-slot="option-card"], [data-slot="option-group"]';
+
+/**
+ * An ask's card's parts by their marks: its body (`data-needs="body"`), what
+ * is read, its answer and its foot, and, on a pick's card
+ * (`data-needs-through`), its options. None while it has no body.
+ */
+export function askPartsOf(card: HTMLElement): AskParts | null {
+  const part = (name: string) =>
+    card.querySelector<HTMLElement>(`[data-needs="${name}"]`);
+  const body = part("body");
+  if (!body) {
+    return null;
+  }
+  return {
+    answer: part("answer"),
+    body,
+    card,
+    foot: part("foot"),
+    read: part("read"),
+    through:
+      card.dataset.needsThrough === undefined
+        ? null
+        : body.querySelector<HTMLElement>(THROUGH),
+  };
+}
+
+/**
+ * The least of a card that scrolls in one part (`scroller`): the card's
+ * height less what that part takes now, and `keep` px of it, or all of it
+ * where it holds less.
+ */
+const scrollerFloor = (
+  card: HTMLElement,
+  scroller: HTMLElement,
+  keep: number
+): number =>
+  Math.ceil(
+    card.offsetHeight -
+      scroller.offsetHeight +
+      Math.min(scroller.scrollHeight, keep)
+  );
+
+/** How far down `scroller`'s content `node` ends, px, scrolled or not. */
+const endIn = (node: Element, scroller: HTMLElement): number =>
+  node.getBoundingClientRect().bottom -
+  scroller.getBoundingClientRect().top +
+  scroller.scrollTop;
+
+/** The note's lines that always show (AwayNoteCard). */
+const NOTE_LINES = 3;
+/** The plan's rows that always show (PlanPane). */
+const PLAN_ROWS = 3;
+
+/** The part of a card that scrolls (`data-floor="scroller"`). */
+const scrollerIn = (card: HTMLElement): HTMLElement | null =>
+  card.querySelector<HTMLElement>('[data-floor="scroller"]');
+
+/**
+ * The least each kind of card stands whole at, px, from its root (the
+ * element marked `data-floor-of` with its kind): where its grip stops, and
+ * what the height the person gave its kind never goes under.
+ */
+export const FLOORS = {
+  /** A question, a permission or a pick: its question, one answer and its foot (`needsOf`). */
+  ask: (card: HTMLElement): number | null => {
+    const parts = askPartsOf(card);
+    return parts ? needsOf(parts).floor : null;
+  },
+  /** The away note: its title, a fault, and its first lines. */
+  note: (card: HTMLElement): number | null => {
+    const words = scrollerIn(card);
+    if (!words) {
+      return null;
+    }
+    const style = getComputedStyle(words);
+    const line =
+      Number.parseFloat(
+        getComputedStyle(words.querySelector("p") ?? words).lineHeight
+      ) || 0;
+    return scrollerFloor(
+      card,
+      words,
+      Number.parseFloat(style.paddingTop) +
+        Number.parseFloat(style.paddingBottom) +
+        NOTE_LINES * line
+    );
+  },
+  /** The project offer: its lines. */
+  offer: (row: HTMLElement): number => {
+    const { top } = row.getBoundingClientRect();
+    let end = 0;
+    for (const part of row.children) {
+      end = Math.max(end, part.getBoundingClientRect().bottom - top);
+    }
+    return Math.ceil(
+      end + Number.parseFloat(getComputedStyle(row).paddingBottom)
+    );
+  },
+  /** The plan: its title and its first rows. */
+  plan: (card: HTMLElement): number | null => {
+    const parts = scrollerIn(card);
+    if (!parts) {
+      return null;
+    }
+    const rows = [...parts.querySelectorAll<HTMLElement>("[data-plan-row]")];
+    const last = rows[Math.min(PLAN_ROWS, rows.length) - 1];
+    return scrollerFloor(
+      card,
+      parts,
+      last ? endIn(last, parts) : parts.scrollHeight
+    );
+  },
+  /** The list of what waits: its title and its first row. */
+  waiting: (card: HTMLElement): number | null => {
+    const parts = scrollerIn(card);
+    if (!parts) {
+      return null;
+    }
+    const first = parts.querySelector<HTMLElement>("[data-waiting-row]");
+    return scrollerFloor(
+      card,
+      parts,
+      first ? endIn(first, parts) : parts.scrollHeight
+    );
+  },
+} as const;
+
+/** A kind of card on the composer's stack. */
+export type FloorKind = keyof typeof FLOORS;

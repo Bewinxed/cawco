@@ -32,9 +32,11 @@
     holdStackCard,
     type StackEntry,
     type StackPile,
+    type StackShown,
     type StackSizeKind,
     stackSizes,
   } from "./composer-stack.svelte";
+  import { heightOf, type StackPlace } from "./stack-geometry";
 
   let {
     entry,
@@ -56,21 +58,39 @@
     /** The pane's column over the pill, px (ComposerStack `column`). */
     column: number;
     mark: Snippet;
-    /** Its whole form's body, told whether its parts are up and the room and column it is laid out in. */
-    children: Snippet<[shown: boolean, room: number, column: number]>;
+    /** Its whole form's body, told whether its parts are up and the room and column it is laid out in, each a length. */
+    children: Snippet<[shown: StackShown, room: string, column: string]>;
   } = $props();
 
   const at = $derived(pile.placeOf(entry));
+  /** Where it stands on a phone's screen while its pile flows: without the question that waited, which a phone folds to its bar (StackPile `foldsPlaces`). */
+  const folds = $derived(pile.flows ? pile.foldsPlaceOf(entry) : at);
   /**
    * Its parts are up: from its rise's cue while it stands whole; and, built
-   * with its pile, from its first frame where it will stand in front, so
-   * nothing in it comes up as the page settles.
+   * with its pile, from its first frame where it stands in front, on a
+   * desk's screen or a phone's, so nothing in it comes up as the page
+   * settles.
    */
-  const up = $derived(
-    entry.stood && !entry.placed
-      ? pile.ahead === entry
-      : entry.shown && at.form === "whole"
-  );
+  const up = $derived.by((): StackShown => {
+    if (!(entry.stood && !entry.placed)) {
+      return entry.shown && at.form === "whole";
+    }
+    if (at.form === "whole") {
+      return folds.form === "whole" ? true : "desk";
+    }
+    return folds.form === "whole" ? "folds" : false;
+  });
+
+  /** How tall its slot in the pile's flow is in `form`: its body's height whole, the small form's row, the edge, or none. */
+  const SLOTS: Record<StackPlace["form"], string> = {
+    whole: "auto",
+    small: "var(--spacing-row)",
+    edge: "calc(var(--spacing) * 2)",
+    hidden: "0px",
+  };
+  /** Its place in the pile's flow, front last: one waiting in the pill stands at the pile's foot, under the front. */
+  const flowOrder = (place: StackPlace) =>
+    place.form === "hidden" && place.top === 0 ? 999 : place.z;
   /**
    * The room and the column it is laid out in: the front's while it stands
    * whole over the pill, and the last of those while it folds, leaves, waits
@@ -81,9 +101,15 @@
    * its column taken on every frame of find's line unfolding restyled all
    * 282 of its elements each frame, 80-120 ms at 4x (Chromium, 390).
    */
-  let laidIn = { column: 0, room: 0 };
+  let laidIn: { column: number; room: number } | null = null;
   const kept = $derived.by(() => {
+    // Until the stack has read its room, the room and the column are the
+    // layout's own (ComposerStack.svelte's pile, `--pile-room`).
+    if (!stack.laid) {
+      return null;
+    }
     if (
+      laidIn === null ||
       laidIn.room === 0 ||
       (at.form === "whole" && !entry.leaving && at.top > 0)
     ) {
@@ -91,11 +117,17 @@
     }
     return laidIn;
   });
-  /** Those with no form of their own, counted on the small form. */
-  const more = $derived(
-    at.form === "small"
-      ? Object.values(pile.places).filter((one) => one.form === "hidden").length
-      : 0
+  /** The room it is laid out in, as a length: the stack's, or, unread, the pile's own (`--pile-room`). */
+  const roomLength = $derived(kept ? `${kept.room}px` : "var(--pile-room)");
+  /** The column it is laid out in, as a length: the stack's, or, unread, the stack's window's height. */
+  const columnLength = $derived(kept ? `${kept.column}px` : "100cqb");
+  /** Those with no form of their own in `places`, counted on the small form. */
+  const hiddenIn = (places: Record<string, StackPlace>) =>
+    Object.values(places).filter((one) => one.form === "hidden").length;
+  const more = $derived(at.form === "small" ? hiddenIn(pile.places) : 0);
+  /** Those counted on its small form on a phone's screen while its pile flows. */
+  const moreFolds = $derived(
+    pile.flows && folds.form === "small" ? hiddenIn(pile.foldsPlaces) : more
   );
   /** What its grip is read out as, by its kind. */
   const RESIZE: Record<StackSizeKind, string> = {
@@ -106,28 +138,24 @@
     waiting: waitingWords.resizeCard,
   };
 
-  // How the person sized each kind, kept on this device.
-  $effect(() => {
-    stackSizes.load();
-  });
   /** The most it is sized to: the room it is laid out in, never under its least. */
-  const most = $derived(Math.max(entry.floor, kept.room));
-  /** The height the person gave its kind, within its least and its room; none for its own. */
-  const held = $derived.by(() => {
-    const px = stackSizes.heights[entry.kind];
-    return px === undefined
-      ? null
-      : Math.max(entry.floor, Math.min(px, kept.room));
-  });
+  const most = $derived(Math.max(entry.floor, kept?.room ?? 0));
   holdStackCard({
+    get first() {
+      return entry.first?.needs;
+    },
     get floor() {
       return entry.floor;
     },
     set floor(px: number) {
       entry.floor = px;
     },
+    get floorLength() {
+      return entry.floor > 0 ? `${entry.floor}px` : undefined;
+    },
     get height() {
-      return held === null ? undefined : `${held}px`;
+      const px = stackSizes.heights[entry.kind];
+      return px === undefined ? undefined : `${px}px`;
     },
     get reads() {
       return entry.reads;
@@ -234,16 +262,27 @@
 
   /** A card behind stands a side step (`space-3`) in from the one in front, each side. */
   const STEP = 12;
+  /** Narrowed by its scale once its pile is placed; while it flows, by its insets (`--flow-inset`), which the server can draw. */
   const narrowed = $derived(
-    width > 0 ? (width - 2 * STEP * at.depth) / width : 1
+    width > 0 && !pile.flows ? (width - 2 * STEP * at.depth) / width : 1
   );
   const INSETS = ["inset-x-0", "inset-x-3", "inset-x-6"] as const;
+  /** The same, on a phone's screen while its pile flows. */
+  const FOLDS_INSETS = [
+    "folds-arrival:inset-x-0",
+    "folds-arrival:inset-x-3",
+    "folds-arrival:inset-x-6",
+  ] as const;
 
   // Where it stands, on the pile's clock: placed once it is measured (in
   // the room the stack has read), from where it is drawn each time after;
   // leaving, down into the pill and off the page once there.
   $effect(() => {
     const now = at;
+    // Standing where the page's HTML drew it, it is the flow's to place.
+    if (pile.flows) {
+      return;
+    }
     const move = pile.move();
     untrack(() => {
       if (entry.height === null) {
@@ -291,11 +330,16 @@
   data-slot="stack-card"
   data-form={at.form}
   data-kind={entry.kind}
+  data-key={entry.key}
   data-resting={resting || undefined}
   data-offscreen={resting || undefined}
   aria-hidden={cut || undefined}
-  class="pointer-events-auto absolute inset-x-0 top-full z-(--stack-z) h-full data-resting:content-visibility-hidden"
+  class="pointer-events-auto relative z-(--stack-z) stack-slot data-resting:content-visibility-hidden"
   style:--stack-z={at.z}
+  style:--flow-slot={pile.flows ? SLOTS[at.form] : undefined}
+  style:--flow-slot-folds={pile.flows ? SLOTS[folds.form] : undefined}
+  style:--flow-order={pile.flows ? flowOrder(at) : undefined}
+  style:--flow-order-folds={pile.flows ? flowOrder(folds) : undefined}
   onpointerdown={() => pile.settle()}
   onfocusin={() => {
     if (cut) {
@@ -314,11 +358,16 @@
     };
   }}
 >
+  <!-- Its ground, from its top down past the pill's, where the window
+       cuts it: as tall as the window (`100cqb`), whatever its slot. -->
   <div
     aria-hidden="true"
-    class="absolute inset-0 origin-top scale-x-(--stack-narrowed) motion-safe:transition-[scale] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer data-still:transition-none"
+    class={[
+      "absolute top-0 h-stack-column origin-top scale-x-(--stack-narrowed) motion-safe:transition-[scale] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer data-still:transition-none",
+      pile.flows ? [INSETS[at.depth], FOLDS_INSETS[folds.depth]] : "inset-x-0",
+    ]}
     style:--stack-narrowed={narrowed}
-    data-still={pile.still || undefined}
+    data-still={pile.still || !entry.placed || undefined}
     {@attach (node: HTMLElement) => {
       entry.ground = node;
       return () => {
@@ -339,15 +388,17 @@
       ></div>
     </div>
   </div>
-  <!-- Its body, as tall as it lays out: the height the card stands. Its
-       own layers stay inside it (`isolate`), under the grip on its top
-       edge: the plan's header (`z-2`) stood over the grip, and its top edge
-       sized nothing. -->
+  <!-- Its body, as tall as it lays out: the height the card stands, and
+       its slot in the pile's flow while it stands whole there. Its own
+       layers stay inside it (`isolate`), under the grip on its top edge:
+       the plan's header (`z-2`) stood over the grip, and its top edge sized
+       nothing. -->
   <div
     class={stepVariants({
       step: "up",
-      class: "absolute inset-x-0 top-0 isolate",
+      class: "relative isolate",
     })}
+    style:--stack-room={roomLength}
     {@attach written("inert", () => unreached)}
     {@attach (node: HTMLElement) => {
       entry.body = node;
@@ -358,20 +409,18 @@
       };
     }}
     {@attach stack.laid &&
-      frameSize(
-        (node: HTMLElement) => node.offsetHeight,
-        (value) => {
-          entry.height = value;
-        }
-      )}
+      frameSize(heightOf, (value) => {
+        entry.height = value;
+      })}
   >
-    {@render children(up, kept.room, kept.column)}
+    {@render children(up, roomLength, columnLength)}
   </div>
   <!-- What takes the pointer while it is out of reach that way (`cut`):
        one box over it, its grip and its small form, so nothing in it is
        pressed on its way into the pill or back up and nothing in it is
-       styled again for it. -->
-  <div class="absolute inset-0 z-2" hidden={!cut}></div>
+       styled again for it: from its top down past the pill's, as its
+       ground. -->
+  <div class="absolute inset-x-0 top-0 z-2 h-stack-column" hidden={!cut}></div>
   <!-- Its top edge, which sizes it: a finger or a pointer that lands on it
        holds the edge, never the card's swipe nor the transcript's scroll
        (`touch-none`, `data-own-drag`). Built with the card and kept for its
@@ -392,13 +441,24 @@
     onresize={(px, done) => stack.size(entry, px, done)}
     value={entry.height ?? 0}
   />
-  {#if at.form === "small"}
+  {#if at.form === "small" || folds.form === "small"}
     <!-- Its small form: as wide as the card it names, in by the step its
-         depth takes, one kit row tall. -->
+         depth takes, one kit row tall; while its pile flows, on the screen
+         it is small on alone. -->
     <div
       class={stepVariants({
         step: "up",
-        class: ["absolute top-0", INSETS[at.depth]],
+        class: [
+          "absolute top-0",
+          INSETS[at.depth],
+          at.form !== "small" && "hidden",
+          folds !== at && [
+            FOLDS_INSETS[folds.depth],
+            folds.form === "small"
+              ? "folds-arrival:block"
+              : "folds-arrival:hidden",
+          ],
+        ],
       })}
     >
       <button
@@ -420,8 +480,19 @@
           >{@render mark()}</span
         >
         <span class="min-w-0 flex-auto truncate">{entry.surface.says}</span>
-        {#if more > 0}
-          <span class="flex-none font-normal num">+{more}</span>
+        {#if more > 0 || moreFolds > 0}
+          <span
+            class={[
+              "flex-none font-normal num",
+              more === 0 && "hidden",
+              moreFolds !== more && "folds-arrival:hidden",
+            ]}>+{more}</span
+          >
+          {#if moreFolds !== more && moreFolds > 0}
+            <span class="hidden flex-none font-normal num folds-arrival:inline"
+              >+{moreFolds}</span
+            >
+          {/if}
         {/if}
         <IconChevronUp aria-hidden="true" class="size-icon-16 flex-none" />
       </button>

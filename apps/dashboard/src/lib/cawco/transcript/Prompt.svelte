@@ -109,8 +109,10 @@
   import { askNeeds } from "./ask-needs.svelte";
   import { askSize as size } from "./ask-size.svelte";
   import { stackHold } from "./composer-stack.svelte";
+  import { questionReads } from "./grown-ask.svelte";
   import { trimLeadingBlank } from "./present";
   import SetChangeTable from "./SetChangeTable.svelte";
+  import { askPartsOf } from "./stack-floors";
 
   const primary = claimPrimary();
 
@@ -146,8 +148,8 @@
     request: PendingPermission;
     /** Where this ask stands among the ones waiting ("2 of 3"); none when it is alone. */
     place?: { at: number; of: number } | null;
-    /** Whether what stands in the shape is up: the shape has grown to hold it. */
-    shown?: boolean;
+    /** Whether what stands in the shape is up: the shape has grown to hold it; `"desk"`, everywhere but a phone's screen, which folds the question that waited to its bar (composer-stack.svelte.ts `StackShown`). */
+    shown?: boolean | "desk";
     /** Who asks, as the conversation names its agent ("Caw" in a project's conversation). */
     asker?: string;
     /**
@@ -664,22 +666,18 @@
   let answerPart = $state<HTMLElement | null>(null);
   /** The card's foot, under the answer. */
   let foot = $state<HTMLElement | null>(null);
-  const needs = askNeeds(
-    () =>
-      card && body && !seated
-        ? { card, body, read, answer: answerPart, foot }
-        : null,
-    // The question it shows, its own-words field, the line under its buttons, the command opened whole.
-    () => [current, otherAt, waiting, commandOpen]
-  );
-  // How the person split the card on a desk, kept on this device (AskDivider).
-  $effect(() => {
-    size.load();
-  });
-  /** The question shown gives something to read first (its context): on a desk it stands beside the answer. */
-  const reads = $derived(!!questions?.[current]?.context?.trim());
   /** Its card on the composer's stack: the height the person gave it, its least and whether it reads, told back. */
   const hold = stackHold();
+  const needs = askNeeds(
+    // Its parts by their marks (`data-needs`), as the first paint finds them.
+    () => (card && body && !seated ? askPartsOf(card) : null),
+    // The question it shows, its own-words field, the line under its
+    // buttons, the command opened whole, and its parts as they mount.
+    () => [current, otherAt, waiting, commandOpen, read, answerPart, foot],
+    hold?.first
+  );
+  /** The question shown gives something to read first (its context): on a desk it stands beside the answer. */
+  const reads = $derived(questionReads(questions?.[current]));
   $effect(() => {
     if (hold) {
       hold.floor = needs.floor;
@@ -785,7 +783,7 @@
     class={[
       partInset,
       seated ? "mb-items" : "pt-inset",
-      "mark-line flex items-center gap-inside type-label text-tx opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:delay-(--part-delay)",
+      "mark-line flex items-center gap-inside type-label text-tx opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)",
     ]}
     style:--part-delay={staggered(0)}
   >
@@ -852,7 +850,7 @@
      stands in two columns: its context beside the question and its every
      answer (`ask-columns`). -->
 <section
-  data-prompt-shown={shown || undefined}
+  data-prompt-shown={shown === "desk" ? "desk" : shown || undefined}
   data-reads={reads || undefined}
   data-slot="hitl"
   aria-label={cardLabel}
@@ -862,10 +860,11 @@
   ]}
   style:--ask-answer={needs.answer}
   style:--ask-read={needs.read}
-  style:--ask-floor={needs.floor > 0 ? `${needs.floor}px` : undefined}
+  style:--stack-floor={needs.floor > 0 ? `${needs.floor}px` : undefined}
   style:--stack-h={hold?.height}
   style:--ask-read-share={size.read ?? undefined}
   data-state={shown ? "open" : "closed"}
+  data-floor-of="ask"
   bind:this={card}
   {@attach swipe}
 >
@@ -880,12 +879,18 @@
         partInset,
         bodyScroll,
         bodyFoot,
-        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)",
       ]}
       bind:this={body}
+      data-needs="body"
       style:--part-delay={staggered(1)}
     >
-      <div bind:this={read} data-slot="read" class={["min-w-0", readScroll]}>
+      <div
+        bind:this={read}
+        data-needs="read"
+        data-slot="read"
+        class={["min-w-0", readScroll]}
+      >
         <p
           data-slot="lede"
           class="type-body text-tx max-w-measure wrap-anywhere text-pretty"
@@ -923,7 +928,7 @@
       data-slot="foot"
       class={[
         footRow,
-        "opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)",
       ]}
       style:--part-delay={staggered(2)}
     >
@@ -987,9 +992,10 @@
         bodyScroll,
         bodyFoot,
         seated && "coarse:fold-room-hit-reach",
-        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)",
       ]}
       bind:this={body}
+      data-needs="body"
       style:--part-delay={staggered(1)}
     >
       <!-- Several questions are answered one at a time, each with its own
@@ -1004,6 +1010,7 @@
                them, over the card's whole height (`ask-columns`). -->
           <div
             bind:this={read}
+            data-needs="read"
             data-ask-read
             data-slot="context"
             class={["min-w-0", readScroll]}
@@ -1015,6 +1022,7 @@
       {/key}
       <div
         bind:this={answerPart}
+        data-needs="answer"
         data-ask-answer
         class={["min-w-0", questions[current]?.context?.trim() && "mt-items"]}
       >
@@ -1209,9 +1217,10 @@
         data-ask-foot
         class={[
           footRow,
-          "opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:delay-(--part-delay)",
+          "opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)",
         ]}
         bind:this={foot}
+        data-needs="foot"
         style:--part-delay={staggered(2)}
       >
         {#if !(pressAnswers || onScreen)}
@@ -1259,9 +1268,10 @@
         partInset,
         bodyScroll,
         bodyFoot,
-        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)",
       ]}
       bind:this={body}
+      data-needs="body"
       style:--part-delay={staggered(1)}
     >
       <!-- What will happen, in the title's weight: the line the grant is
@@ -1293,6 +1303,7 @@
       {#if detailed}
         <div
           bind:this={read}
+          data-needs="read"
           data-slot="read"
           class={[
             "mt-items flex min-w-0 flex-col gap-items *:flex-none",
@@ -1415,7 +1426,7 @@
       data-slot="foot"
       class={[
         footRow,
-        "opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:delay-(--part-delay)",
+        "opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)",
       ]}
       style:--part-delay={staggered(2)}
     >
