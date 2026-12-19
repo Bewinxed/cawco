@@ -16,6 +16,17 @@ export type Steps<T> = Generator<undefined | typeof CUT, T>;
 const SLICE_MS = 6;
 /** How long a slice may run with its next step, ms, where that step costs what the one before it did: under the 12.5 ms a task of Tune's may take, with room for the engine's own work in it. */
 const TASK_MS = 10;
+/**
+ * What a step of a kind of work not yet run to its end on this page is
+ * taken to cost, ms: a first run's has no measure of its own, and its code
+ * runs for the first time. Ours: a pick's selection on a fresh page in
+ * WebKit with 400 rows more, a step of 6.4 to 6.7 ms where the same steps
+ * took half that on the next pick, so a slice that had spent 6 ms before
+ * it made a task of 12.6 ms.
+ */
+const FIRST_RUN_MS = 6;
+/** The kinds of work (a generator function's steps) run to their end on this page: a kind not yet run has no measured step. */
+const measured = new WeakSet<object>();
 
 /** Gives the page its turn: `scheduler.yield()` where the engine has it, else a new task, by a message: a timer set from a timer's task waits 4 ms each time, and a pick has fifty. */
 export const nextTask = (): Promise<void> => {
@@ -44,31 +55,42 @@ export function finished<T>(steps: Steps<T>): T {
   }
 }
 
-/** `steps` run in slices, each its own task of about {@link SLICE_MS} a `turn` after the one before, the first in the caller's; null once `live` says no. */
+/**
+ * `steps` run in slices, each its own task of about {@link SLICE_MS} a
+ * `turn` after the one before, the first in the caller's; null once `live`
+ * says no. Each next step is taken to cost what the one before it did, and
+ * where its `kind` (by default the generator function the steps are of) has
+ * not yet run to its end on this page, at least {@link FIRST_RUN_MS}.
+ */
 export function sliced<T>(steps: Steps<T>): Promise<T>;
 export function sliced<T>(
   steps: Steps<T>,
   live: () => boolean,
-  turn?: () => Promise<void>
+  turn?: () => Promise<void>,
+  kind?: object
 ): Promise<T | null>;
 export async function sliced<T>(
   steps: Steps<T>,
   live: () => boolean = () => true,
-  turn: () => Promise<void> = nextTask
+  turn: () => Promise<void> = nextTask,
+  kind: object = Object.getPrototypeOf(steps)
 ): Promise<T | null> {
+  const first = !measured.has(kind);
   let start = performance.now();
   for (;;) {
     const began = performance.now();
     const step = steps.next();
     if (step.done) {
+      measured.add(kind);
       return step.value;
     }
     const now = performance.now();
+    const next = first ? Math.max(now - began, FIRST_RUN_MS) : now - began;
     // A step that cost much (a batch of measures) is likely followed by its like: the slice ends before the two share a task.
     if (
       step.value === CUT ||
       now - start >= SLICE_MS ||
-      now - start + (now - began) > TASK_MS
+      now - start + next > TASK_MS
     ) {
       await turn();
       if (!live()) {
