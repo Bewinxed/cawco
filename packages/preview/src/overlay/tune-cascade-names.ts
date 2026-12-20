@@ -291,9 +291,84 @@ const VAR_ONLY = /^var\(\s*(--[^\s,()]+)\s*(?:,[\s\S]*)?\)$/u;
 export const varOf = (text: string): string | null =>
   text.trim().match(VAR_ONLY)?.[1] ?? null;
 
-/** A probe property's name: one per physical longhand and one per tracked custom property; never two for one name. */
-export const probeOf = (name: string): string =>
-  name.startsWith("--") ? `--cawco-pv-${name.slice(2)}` : `--cawco-p-${name}`;
+/**
+ * The custom-property probes registered for every document as the overlay
+ * boots ({@link registerProbes}): a slot each tracked custom property is
+ * given for the overlay's life. Twice the dashboard's 240 tracked names.
+ * Firefox's cost grows with each registration: 1,024 took 13 to 15 ms at
+ * load, 512 take 3.5 to 4.1 ms, 284 take 1.9 ms (Nightly 164).
+ */
+export const POOL = 512;
+
+/** Each tracked custom property's slot, in the order builds first tracked them; kept for the overlay's life, so a probe's name never changes under a standing sheet. */
+const slots = new Map<string, number>();
+
+/** How many slots builds have given out: past {@link POOL}, a window registers more at its next install. */
+export const slotsTaken = (): number => slots.size;
+
+const slotName = (slot: number): string => `--cawco-v${slot}`;
+
+/** A longhand's probe property. */
+const longhandProbe = (name: string): string => `--cawco-p-${name}`;
+
+/** A probe property's name: one per physical longhand, and a slot per tracked custom property; never two for one name. */
+export function probeOf(name: string): string {
+  if (!name.startsWith("--")) {
+    return longhandProbe(name);
+  }
+  let slot = slots.get(name);
+  if (slot === undefined) {
+    slot = slots.size;
+    slots.set(name, slot);
+  }
+  return slotName(slot);
+}
+
+/** What a window carries once its probes are registered: how many slots it holds. A symbol of the global registry, so every realm's overlay reads one name. */
+const REGISTERED = Symbol.for("cawco.tune.probes");
+type Registering = Window & typeof globalThis & { [REGISTERED]?: number };
+
+/** How many pool slots `view` has registered; -1 where nothing of Tune's is (a frame the proxy did not serve, a `srcdoc`). */
+export const registeredIn = (view: Window): number =>
+  (view as Registering)[REGISTERED] ?? -1;
+
+/**
+ * Registers in `view` the 28 longhands' probes and the slots up to `upTo`
+ * that it lacks, each `syntax: "*"` and `inherits: false`: never
+ * interpolated, so no transition starts on one, and a probe never reaches a
+ * child, so marking an element restyles that element alone. Every engine
+ * restyles the whole document on a registration (Chromium
+ * `PropertyRegistryChanged`, Gecko `invalidate_fully`, WebKit
+ * `didChangeStyleSheetEnvironment`), so the overlay's entry calls it before
+ * the page is first styled, and nothing else does but where a window holds
+ * fewer than a build needs. Script registrations outlast every sheet
+ * change, a page's own `adoptedStyleSheets` assignment included. How many
+ * it registered.
+ */
+export function registerProbes(view: Window, upTo: number = POOL): number {
+  const win = view as Registering;
+  const had = registeredIn(view);
+  let made = 0;
+  const register = (name: string) => {
+    try {
+      win.CSS.registerProperty({ name, syntax: "*", inherits: false });
+      made += 1;
+    } catch {
+      // Registered already: the overlay loaded again into one window.
+    }
+  };
+  if (had < 0) {
+    for (const one of LONGHANDS) {
+      register(longhandProbe(one));
+    }
+  }
+  const from = Math.max(had, 0);
+  for (let slot = from; slot < upTo; slot += 1) {
+    register(slotName(slot));
+  }
+  win[REGISTERED] = Math.max(from, upTo);
+  return made;
+}
 
 /*
  * The attributes. None is `data-cawco-tune`, the drawings' glide marker's
@@ -302,17 +377,19 @@ export const probeOf = (name: string): string =>
  *
  * A probe rule is filed under one key of its subject, the way the engines
  * file a rule for matching (an id, else a class, else a tag, else none),
- * and tests the marking attribute of that key alone. A pick sets, on each
+ * and tests the marking attribute of that key alone, at its top level: the
+ * page's selector stands inside `:is(S, :not(*))`, which no engine looks
+ * into for a key, so every engine files the rule under the mark (Firefox
+ * from 164 keys an added rule by an attribute too), and an element that
+ * carries no mark meets none of the probe rules. A pick sets, on each
  * element of its chain, the attribute of each key the element carries that
- * some probe rule is filed under. An attribute change makes Gecko test
- * every selector that names the attribute (K2: the cost grew with the 9,736
- * probe selectors that tested one attribute); a key's attribute is named by
- * the rules filed under that key alone, so a pick's marking costs what the
- * element's own rules cost, however large the sheet.
+ * some probe rule is filed under.
+ *
+ * Each build of a root's probe sheet names its marks by its generation: a
+ * rule of an older build, which WebKit keeps adopted until the page changes
+ * a sheet itself, is filed under marks no element carries again.
  */
 
-/** The attribute `<html>` and `<body>` carry while the probe sheet stands, their flow token its value: every probe rule tests it beside its key's. */
-export const ROOT_MARK = "data-cawco-root";
 /** The key of a probe rule whose subject has no id, class or tag of its own. */
 export const ANY_KEY = "";
 const MARK_PREFIX = "data-cawco-p";
@@ -329,9 +406,19 @@ const hashOf = (text: string): string => {
   return hash.toString(36);
 };
 
-/** The marking attribute of a key (`c:row`, `t:a`, `i:main`, or {@link ANY_KEY}). */
-export const markOf = (key: string): string =>
-  key === ANY_KEY ? MARK_PREFIX : `${MARK_PREFIX}-${hashOf(key)}`;
+/** The marking attribute of a key (`c:row`, `t:a`, `i:main`, or {@link ANY_KEY}) in build generation `generation`. */
+export const markOf = (key: string, generation: number): string =>
+  key === ANY_KEY
+    ? `${MARK_PREFIX}${generation}`
+    : `${MARK_PREFIX}${generation}-${hashOf(key)}`;
+
+/** The attribute `<html>`'s and `<body>`'s stand-ins carry in build generation `generation`, their element's flow (and in WebKit its conditions) its value. */
+export const standOf = (generation: number): string =>
+  `data-cawco-s${generation}`;
+
+/** The tags of `<html>`'s and `<body>`'s stand-ins, which Tune appends to `<html>` after `<body>`: their probes are read for those two, which are never marked. */
+export const ROOT_STAND = "cawco-root-probe";
+export const BODY_STAND = "cawco-body-probe";
 
 /** A class's key; a tag's; an id's. */
 export const classKey = (name: string): string => `c:${name}`;
