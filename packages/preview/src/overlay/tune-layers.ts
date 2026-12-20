@@ -38,8 +38,13 @@ const nested = (name: string, inner: string): string =>
     .reduce((text, part) => `@layer ${CSS.escape(part)} { ${text} }`, inner);
 
 /** The layers' names in `outside`'s view of `text`, weakest first: the winner on a node there read and left out, one at a time. */
-function winners(outside: ShadowRoot, text: string, names: readonly string[]): string[] {
-  const view = (outside.ownerDocument.defaultView ?? window) as Window & typeof globalThis;
+function winners(
+  outside: ShadowRoot,
+  text: string,
+  names: readonly string[]
+): string[] {
+  const view = (outside.ownerDocument.defaultView ?? window) as Window &
+    typeof globalThis;
   const sheet = new view.CSSStyleSheet();
   sheet.replaceSync(text);
   const node = outside.ownerDocument.createElement(ASK_TAG);
@@ -147,12 +152,23 @@ export async function declareNone(
         continue;
       }
       const ask = (order: readonly string[]): string[] => {
-        const parts = order.map((name) => CSS.escape(name.slice(parent ? parent.length + 1 : 0)));
+        const parts = order.map((name) =>
+          CSS.escape(name.slice(parent ? parent.length + 1 : 0))
+        );
         const statement = `@layer ${parts.join(", ")};`;
         const tests = order
-          .map((name) => nested(name, `${ASK_TAG}:not(.o${members.indexOf(name)}) { ${ORDER}: ${members.indexOf(name)}; }`))
+          .map((name) =>
+            nested(
+              name,
+              `${ASK_TAG}:not(.o${members.indexOf(name)}) { ${ORDER}: ${members.indexOf(name)}; }`
+            )
+          )
           .join("\n");
-        return winners(outside, `${parent ? nested(parent, statement) : statement}\n${tests}`, members);
+        return winners(
+          outside,
+          `${parent ? nested(parent, statement) : statement}\n${tests}`,
+          members
+        );
       };
       const reversed = [...members].reverse();
       const same = (a: readonly string[], b: readonly string[]) =>
