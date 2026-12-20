@@ -15,7 +15,7 @@
  */
 
 import { isA, styleOf, viewOf } from "@cawco/core/realm";
-import { flatParent } from "./tune-cascade-read";
+import { flatParent } from "./tune-cascade";
 import { computedTogether, type Tried } from "./tune-inline";
 
 /** A box's and a measure node's own style: a plain block, never moving between values. */

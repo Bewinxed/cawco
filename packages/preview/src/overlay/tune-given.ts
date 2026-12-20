@@ -33,7 +33,8 @@ import {
   shorthandsOf,
   varOf,
 } from "./tune-cascade-names";
-import { type Answer, flatParent } from "./tune-cascade-read";
+import { flatParent } from "./tune-cascade";
+import type { Answer } from "./tune-cascade-read";
 import type { Holds } from "./tune-holds";
 import { declareOn, measureNodeIn } from "./tune-outside";
 
