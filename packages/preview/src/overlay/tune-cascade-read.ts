@@ -534,7 +534,10 @@ class Reader {
             offs.push(off);
           }
           const next = this.ruleAt(at, probe);
-          if (next?.kind === "rule" && next.declaration === setter.declaration) {
+          if (
+            next?.kind === "rule" &&
+            next.declaration === setter.declaration
+          ) {
             break;
           }
           setter = next;
@@ -617,7 +620,8 @@ class Reader {
     const rankOf = (entry: Entry) =>
       important ? entry.importantRank : entry.rank;
     const rank = rankOf(winner.entry);
-    const why = "an @scope rule and another at its layer stand: the read can't weigh their proximity";
+    const why =
+      "an @scope rule and another at its layer stand: the read can't weigh their proximity";
     if (winner.entry.scoped) {
       const host = probeHostOf(at);
       const off = offOf(winner.entry.number);
@@ -700,7 +704,10 @@ class Reader {
       return this.settledAt(at, probe);
     }
     return this.standsBySelector(at, names, longhand)
-      ? { unseen: "a rule may set it on an element WebKit's marking rule leaves unmarked" }
+      ? {
+          unseen:
+            "a rule may set it on an element WebKit's marking rule leaves unmarked",
+        }
       : null;
   }
 
@@ -726,7 +733,10 @@ class Reader {
       : [name, ...logicalNamesOf(name, this.flowAt(at))];
     const lost = this.uncopied(at, names, !custom);
     if (lost !== null) {
-      return { kind: "unseen", reason: `a rule not copied (${lost}) may set it` };
+      return {
+        kind: "unseen",
+        reason: `a rule not copied (${lost}) may set it`,
+      };
     }
     const probe = probeOf(name);
     const rule = this.ruleStep(at, probe, names, !custom);
@@ -1001,7 +1011,10 @@ function mark(
  * rule leaves unmarked, and not a pinned container, which keeps its marks
  * and has only their value brought up to date. What unmarks them.
  */
-function markAt(env: ReadEnv, marks: ReadonlyMap<Element, Marking>): () => void {
+function markAt(
+  env: ReadEnv,
+  marks: ReadonlyMap<Element, Marking>
+): () => void {
   const marked: [Element, string][] = [];
   const docs = new Set<Document>();
   for (const [at, marking] of marks) {
