@@ -19,7 +19,7 @@ export default {
 /** Tune on, nothing clicked yet: a pointer over the card edges what a click would choose. */
 export const NothingChosen = { args: { opens: "nothing" } };
 
-/** A click chose the picked tile, which the page reads: its edge and capsule turning on the drawing, its name beside the spinner on the face. */
+/** A click chose the picked tile, which the page reads: its outline and handles on the drawing at once, its name beside the spinner on the face. */
 export const Reading = { args: { opens: "reading" } };
 
 /** The picked tile chosen on This line: its edge, its grips and every tile it moves outlined; its values on the face. */
