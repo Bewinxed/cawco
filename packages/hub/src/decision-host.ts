@@ -39,6 +39,7 @@ import { DIALS_REM, DIALS_ROOT } from "@cawco/core/dials-root";
 import { houseFaceSheet } from "@cawco/core/house-faces";
 import { ladderStepsKeyed } from "@cawco/core/ladder-steps";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
+import { themeNamesModule } from "@cawco/core/theme-names";
 import { SveltePlugin } from "bun-plugin-svelte";
 import type { Argument, CallExpression, ObjectPropertyKind } from "oxc-parser";
 import { agentReact } from "./agent-react";
@@ -63,8 +64,7 @@ const ANY = /.*/u;
 
 /**
  * Vite's import queries the kit writes, each with the loader that gives its
- * default export as Vite does: `?raw`, the file's text (the kit's class
- * merging reads the token theme so, lib/utils.ts); `?url`, the file's
+ * default export as Vite does: `?raw`, the file's text; `?url`, the file's
  * address, Bun's file loader writing it beside the bundle at its hashed
  * name under {@link PUBLIC_PATH}. Bun's bundler resolves no query of its
  * own (bun.com/docs/runtime/module-resolution, "Import suffixes").
@@ -91,6 +91,29 @@ const queryImports: Bun.BunPlugin = {
         loader,
       }));
     }
+  },
+};
+
+/**
+ * A token sheet's names (`theme.css?names`, the kit's class merging, lib/utils.ts):
+ * core theme-names.ts's module of them, as the dashboard's vite/theme-names.ts
+ * gives it.
+ */
+const NAMES = /\?names$/u;
+const themeNamesImports: Bun.BunPlugin = {
+  name: "theme names imports",
+  setup(build) {
+    build.onResolve({ filter: NAMES }, ({ path, importer }) => ({
+      path: Bun.resolveSync(path.replace(NAMES, ""), dirname(importer)),
+      namespace: "theme-names",
+    }));
+    build.onLoad(
+      { filter: ANY, namespace: "theme-names" },
+      async ({ path }) => ({
+        contents: themeNamesModule(await readFile(path, "utf8")),
+        loader: "js",
+      })
+    );
   },
 };
 
@@ -602,6 +625,7 @@ async function buildDecisionHost(): Promise<Map<string, Blob>> {
       appEnv,
       partSheets,
       queryImports,
+      themeNamesImports,
       globImports(oxc),
       await iconsPlugin(),
       svelteForHost(oxc, vendor),
