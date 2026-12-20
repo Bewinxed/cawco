@@ -108,8 +108,17 @@ export function watchDebts(view: Window): void {
       target === doc.body);
 
   /** Whether `node` carries `kind` (its non-passive type, where `active`) by a listener, a handler property or a handler attribute. */
-  const carries = (node: EventTarget, kind: string, active: boolean): boolean => {
-    if (own.get(node)?.get(kind)?.some((one) => !(active && one.passive))) {
+  const carries = (
+    node: EventTarget,
+    kind: string,
+    active: boolean
+  ): boolean => {
+    if (
+      own
+        .get(node)
+        ?.get(kind)
+        ?.some((one) => !(active && one.passive))
+    ) {
       return true;
     }
     const handler =
@@ -180,7 +189,11 @@ export function watchDebts(view: Window): void {
         own.set(this, kinds);
       }
       const list = kinds.get(type) ?? [];
-      if (!list.some((one) => one.callback === callback && one.capture === capture)) {
+      if (
+        !list.some(
+          (one) => one.callback === callback && one.capture === capture
+        )
+      ) {
         gains(this, type, passive);
         list.push({ callback, capture, passive });
         kinds.set(type, list);
@@ -242,7 +255,12 @@ export function watchDebts(view: Window): void {
       Object.defineProperty(holder, name, {
         ...described,
         set(this: EventTarget, value: unknown) {
-          handled(this, kind, typeof value === "function" || (typeof value === "object" && value !== null));
+          handled(
+            this,
+            kind,
+            typeof value === "function" ||
+              (typeof value === "object" && value !== null)
+          );
           set.call(this, value);
         },
       });
@@ -253,7 +271,9 @@ export function watchDebts(view: Window): void {
   const { removeAttribute, setAttribute, toggleAttribute } = element;
   const kindOf = (name: string): string | null => {
     const lower = String(name).toLowerCase();
-    return lower.startsWith("on") && KINDS.has(lower.slice(2)) ? lower.slice(2) : null;
+    return lower.startsWith("on") && KINDS.has(lower.slice(2))
+      ? lower.slice(2)
+      : null;
   };
   element.setAttribute = function (this: Element, name: string, value: string) {
     const kind = kindOf(name);
@@ -262,7 +282,11 @@ export function watchDebts(view: Window): void {
     }
     setAttribute.call(this, name, value);
   };
-  element.toggleAttribute = function (this: Element, name: string, force?: boolean) {
+  element.toggleAttribute = function (
+    this: Element,
+    name: string,
+    force?: boolean
+  ) {
     const kind = kindOf(name);
     const had = this.hasAttribute(name);
     if (kind && !had && force !== false) {
