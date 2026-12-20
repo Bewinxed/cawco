@@ -28,10 +28,8 @@
  * layout clean, finds no layers due either; the read goes on in that task.
  */
 
+import { engine } from "./engine";
 import { nextTask } from "./tune-slices";
-
-/** Whether the engine is WebKit, which settles what is due in whichever task first asks for a style. One taken for another settles nothing, and reads the same. */
-const isWebKit = (): boolean => navigator.vendor.startsWith("Apple");
 /** A settle this quick found nothing due, ms: the read goes on in its task. */
 const SETTLED_MS = 1;
 /** How many tasks a read gives to settling at most: style and layout in the first, the layers once layout is clean in the second, and the page may change again between them. */
@@ -61,7 +59,8 @@ export const nextFrame = (): Promise<void> =>
 export class PageFrames {
   /** A node of Tune's own, not drawn, written and laid out to have what is due settled ({@link settle}). */
   private readonly touched = document.createElement("cawco-tune-touched");
-  private readonly settles = isWebKit();
+  /** WebKit settles what is due in whichever task first asks for a style. One taken for another settles nothing, and reads the same. */
+  private readonly settles = engine === "webkit";
 
   /** `own`: what Tune draws its marks in. */
   constructor(own: Node) {
