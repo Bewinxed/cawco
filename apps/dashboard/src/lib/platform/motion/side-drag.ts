@@ -165,6 +165,9 @@ export function sideDrag(
     drop(lifted, hand.velocity(event.timeStamp));
   };
 
+  // The document hears these four kinds, passive or not as here, from
+  // before the page is styled (app.html), so adding them to `node` adds no
+  // kind WebKit's styles carry and restyles nothing under it.
   const heard = { capture: first };
   node.addEventListener("touchstart", start, { ...heard, passive: true });
   node.addEventListener("touchmove", move, { ...heard, passive: false });
