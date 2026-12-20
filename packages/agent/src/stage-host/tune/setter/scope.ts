@@ -138,7 +138,7 @@ function objectNames(pattern: Node, keys: Keys): Named[] {
 }
 
 /** Each name a binding pattern declares, with the key path to it and its default. */
-function namesIn(pattern: Node | null, keys: Keys = []): Named[] {
+export function namesIn(pattern: Node | null, keys: Keys = []): Named[] {
   switch (pattern?.type) {
     case "Identifier":
       return [
