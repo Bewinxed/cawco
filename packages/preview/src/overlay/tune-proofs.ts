@@ -20,6 +20,7 @@ import { isA } from "@cawco/core/realm";
 import type { TunePreviewRule } from "@cawco/core/stage-tune";
 import type { Entry } from "./tune-cascade";
 import type { Link, Read, Setter } from "./tune-cascade-read";
+import { Containers } from "./tune-container";
 
 /** Why a write is not proven to win: what beats it (`beaten`), a band that misses the element now, a rule of a shape the slot can't stand for, or no utilities to stand in. */
 export type Win =
@@ -248,92 +249,12 @@ export const appliesPlain = (css: string, target: Element): boolean => {
   return bare ? isPlain(bare) : false;
 };
 
-const AND = /\)\s+and\s+\(/u;
-const CONTAINER = /^@container\s+(?:([\w-]+)\s+)?\((.+)\)$/su;
-const WIDTH_TEST =
-  /^\s*(min-width|max-width|width)\s*(?::|(>=|<=|>|<))\s*([\d.]+)(px|rem|em)?\s*$/u;
-
-/** A length of a container query, px: `rem` and `em` against the root's font size (a container query's own `em` is its container's; ours: the root's, as Tailwind's breakpoints are). */
-const pxOf = (
-  doc: Document,
-  amount: number,
-  unit: string | undefined
-): number =>
-  unit === "rem" || unit === "em"
-    ? amount *
-      Number.parseFloat(
-        doc.defaultView?.getComputedStyle(doc.documentElement).fontSize ?? "16"
-      )
-    : amount;
-
-/** The content width of `el`'s nearest container named `name` (any query container where none is named), px; null where none stands above it. */
-function containerWidth(el: Element, name: string | undefined): number | null {
-  const view = el.ownerDocument.defaultView;
-  for (let at = el.parentElement; at && view; at = at.parentElement) {
-    const style = view.getComputedStyle(at);
-    const type = style.getPropertyValue("container-type");
-    const names = style.getPropertyValue("container-name").split(" ");
-    if (type !== "normal" && type !== "" && (!name || names.includes(name))) {
-      const box = at.getBoundingClientRect();
-      const side = (one: string) =>
-        Number.parseFloat(style.getPropertyValue(one)) || 0;
-      return (
-        box.width -
-        side("padding-left") -
-        side("padding-right") -
-        side("border-left-width") -
-        side("border-right-width")
-      );
-    }
-  }
-  return null;
-}
-
-/** Whether a container's width passes one width test. */
-function widthHolds(
-  width: number,
-  feature: string,
-  op: string | undefined,
-  px: number
-): boolean {
-  if (feature === "min-width" || op === ">=") {
-    return width >= px;
-  }
-  if (feature === "max-width" || op === "<=") {
-    return width <= px;
-  }
-  return op === ">" ? width > px : width < px;
-}
-
-/** Whether a container frame (`@container card (width >= 250px)`) holds for `el`, one width test at a time; null for a test of another shape. */
-function containerHolds(frame: string, el: Element): boolean | null {
-  const [, name, tests] = frame.match(CONTAINER) ?? [];
-  if (!tests) {
-    return null;
-  }
-  const width = containerWidth(el, name);
-  if (width === null) {
-    return false;
-  }
-  for (const test of tests.split(AND)) {
-    const [, feature, op, amount, unit] = test.match(WIDTH_TEST) ?? [];
-    if (!(feature && amount)) {
-      return null;
-    }
-    const px = pxOf(el.ownerDocument, Number.parseFloat(amount), unit);
-    const holds = widthHolds(width, feature, op, px);
-    if (!holds) {
-      return false;
-    }
-  }
-  return true;
-}
-
 /**
  * Whether a step's class (`css`) applies on `el` once it carries it: its
  * width and support conditions now, and each container query it stands in
- * against `el`'s own container; null where it stands in a state, under a
- * selector of more than its class, or in a query of another shape.
+ * judged on `el` by the rule the read's own conditions are judged by
+ * (tune-container.ts); null where it stands in a state, under a selector of
+ * more than its class, or in a query that rule leaves undecided.
  */
 export function appliesOn(css: string, el: Element): boolean | null {
   const bare = stepRuleOf(css, el)?.bare;
@@ -343,11 +264,17 @@ export function appliesOn(css: string, el: Element): boolean | null {
   if (bare === null) {
     return false;
   }
+  const judge = new Containers();
   let holds: boolean | null = true;
   for (const frame of bare) {
     if (frame.startsWith("@container")) {
-      const one = containerHolds(frame, el);
-      holds = one === false ? false : holds && one;
+      const verdict = judge.decide(el, frame.slice("@container".length).trim());
+      if ("holds" in verdict && !verdict.holds) {
+        return false;
+      }
+      if ("undecided" in verdict) {
+        holds = null;
+      }
     } else if (!ONE_CLASS.test(frame)) {
       return null;
     }
