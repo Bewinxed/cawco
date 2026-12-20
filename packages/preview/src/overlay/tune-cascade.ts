@@ -2093,14 +2093,16 @@ function debtOf(
  *
  * A debt whose subtree fits in what is `left` of one marking's
  * {@link DEBT_BOUND} is paid by the mark, a few microseconds an element,
- * and taken off `left`; a larger one leaves the element unmarked. `styleOf`
- * reads an element's computed style, read clean, before any mark.
+ * taken off `left`, and the element put in `paid`, which a read marks in a
+ * task of its own ahead of the rest; a larger one leaves the element
+ * unmarked. `styleOf` reads an element's computed style, read clean, before
+ * any mark.
  */
 export function unmarkable(
   el: Element,
   built: Built,
   styleOf: (el: Element) => CSSStyleDeclaration,
-  budget: { left: number }
+  budget: { left: number; paid?: Element[] }
 ): boolean {
   if (engine !== "webkit") {
     return false;
@@ -2117,6 +2119,7 @@ export function unmarkable(
     return true;
   }
   budget.left -= under;
+  budget.paid?.push(el);
   return false;
 }
 
