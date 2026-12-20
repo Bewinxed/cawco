@@ -6,6 +6,8 @@
  * so both give the same answer.
  */
 
+import { engine } from "./engine";
+
 /** A place where a task is always cut: the step after it costs too much to share a task with what came before it, however little that took. */
 export const CUT = Symbol("cut");
 
@@ -29,8 +31,23 @@ const FIRST_RUN_MS = 6;
 const measured = new WeakSet<object>();
 
 /**
+ * How long Tune's turns run back to back in Firefox before one idles for
+ * {@link GECKO_IDLE_MS}, ms. Gecko draws the page's frame only once its main
+ * thread idles: through Tune's arming at 0 rows more, turns taken by a
+ * message left frames 33 to 65 ms apart where none passed 22 ms with the
+ * page left idle 4 ms every 12 (Nightly 164, E6); a timer for every turn
+ * did as well but took arming from 290 to 480 ms, as each waits 4 ms once
+ * five are nested.
+ */
+const GECKO_RUN_MS = 12;
+const GECKO_IDLE_MS = 4;
+/** When Gecko's page last idled for its frame, ms. */
+let idledAt = 0;
+
+/**
  * Gives the page its turn, its frames included: a new task, by a message, in
- * every engine. A `scheduler.yield()` continuation runs ahead of the frame in
+ * every engine, and in Firefox an idle {@link GECKO_IDLE_MS} once every
+ * {@link GECKO_RUN_MS}. A `scheduler.yield()` continuation runs ahead of the frame in
  * Chromium (task_priority.h: `kNormalPriorityContinuation` above
  * `kNormalPriority`), which draws only once 100 ms have gone by without one
  * (main_thread_scheduler_impl.cc, `kDefaultRenderingStarvationThreshold`):
@@ -38,8 +55,17 @@ const measured = new WeakSet<object>();
  * message. `scheduler.postTask` is in no WebKit, and a timer set from a
  * timer's task waits 4 ms each time, where a pick has fifty.
  */
-export const nextTask = (): Promise<void> =>
-  new Promise((resolve) => {
+export const nextTask = (): Promise<void> => {
+  if (engine === "gecko" && !document.hidden) {
+    const now = performance.now();
+    if (now - idledAt > GECKO_RUN_MS) {
+      idledAt = now + GECKO_IDLE_MS;
+      return new Promise((resolve) => {
+        setTimeout(resolve, GECKO_IDLE_MS);
+      });
+    }
+  }
+  return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannel();
     port1.onmessage = () => {
       port1.close();
@@ -47,6 +73,7 @@ export const nextTask = (): Promise<void> =>
     };
     port2.postMessage(null);
   });
+};
 
 /** `steps` run to their end in this task. */
 export function finished<T>(steps: Steps<T>): T {
