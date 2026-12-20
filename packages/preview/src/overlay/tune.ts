@@ -2863,16 +2863,17 @@ export function startTune(deps: TuneDeps) {
 
   /**
    * Each probe sheet `el`'s read needs, built and installed where it isn't
-   * fresh, in tasks of their own; false once a newer pick began. After an
-   * install the read waits for the next frame, so the restyle the install
-   * causes is the browser's own step, never paid inside the read's task,
-   * and goes on with what is still due settled: asked in a task the page
-   * has settled, it answers in one.
+   * fresh, in tasks of their own, and the size and named containers of its
+   * chain pinned; false once a newer pick began. After an install or a pin
+   * the read waits for the next frame, so what they restyle (the sheet's
+   * rule sets, a pinned container) is the browser's own step, never paid
+   * inside the read's task, and goes on with what is still due settled:
+   * asked in a task the page has settled, it answers in one.
    */
   const ready = (el: Element, live: () => boolean): Promise<boolean> =>
     readyIn(rootsFor(el), chainOf(el), live);
 
-  /** {@link ready} for the trees `roots`, with the size containers of `chain` pinned. */
+  /** {@link ready} for the trees `roots`, with the size and named containers of `chain` pinned. */
   const readyIn = async (
     roots: Root[],
     chain: Element[],
@@ -2901,8 +2902,8 @@ export function startTune(deps: TuneDeps) {
   /**
    * When Tune arms, away from any pick: every open shadow root of `doc` but
    * the overlay's own given its probe sheet, so a pick that crosses one
-   * reads at once. Its size containers are marked with its own sheet
-   * (tune-cascade.ts `install`). Settles once every one is installed.
+   * reads at once; a pick pins its containers as it crosses them
+   * (tune-cascade.ts `pin`). Settles once every one is installed.
    */
   const armShadows = async (doc: Document): Promise<void> => {
     const installs: Promise<unknown>[] = [];
@@ -6536,7 +6537,7 @@ export function startTune(deps: TuneDeps) {
 
   return {
     hear,
-    /** A click on the page chooses an element, or presses it again; on, every document's probe sheet is built away from any pick, off, taken down. */
+    /** A click on the page chooses an element, or presses it again; on, every document's probe sheet is built away from any pick, off, put away (tune-cascade.ts `disarm`). */
     pick: (on: boolean) => {
       picking = on;
       if (on) {
