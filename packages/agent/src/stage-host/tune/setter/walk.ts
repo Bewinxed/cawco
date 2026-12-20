@@ -56,6 +56,7 @@ import {
   isRune,
   lookup,
   moduleFrame,
+  namesIn,
   returnsOf,
   type Scope,
   scopeAt,
@@ -630,6 +631,20 @@ class Walk {
     });
   }
 
+  /** A call that puts classes together, whose merging the walk can't prove: the reach opened at `at` (the function, where it is one of the project's), naming `name`. Which class wins there is then not read as a join. */
+  mergeUnproven(at: Node, ctx: Ctx, name: string): void {
+    const why = `whether \`${name}\` merges classes isn't in its code`;
+    const { code } = ctx.scope;
+    const line = lineAt(code.text, at.start);
+    if (
+      !this.opens.some(
+        (one) => one.file === code.file && one.line === line && one.why === why
+      )
+    ) {
+      this.open(at, ctx, why, words.mergeUnproven(name));
+    }
+  }
+
   /** The reach opened at a server template's construct (`{% if a %}`, `{{ tone }}`), said in `say`'s words with the construct quoted. */
   templated(node: Node, ctx: Ctx, say: (construct: string) => string): void {
     const construct = textOf(ctx.scope.code, node);
@@ -1199,6 +1214,7 @@ class Walk {
       merges: boolean | null,
       takes: CallMet["takes"] = "argument"
     ) => this.met(node, callee, ctx, identity, merges, takes);
+    const named = textOf(ctx.scope.code, callee);
     switch (kind.kind) {
       case "join":
       case "merge":
@@ -1208,6 +1224,13 @@ class Walk {
         });
       case "curried-result":
         return this.mergeRule(kind.rule, args[0] ?? null, ctx).pipe(
+          Effect.tap((said) =>
+            Effect.sync(() => {
+              if (said === null) {
+                this.mergeUnproven(node, ctx, named);
+              }
+            })
+          ),
           Effect.flatMap((said) =>
             this.eachClass(listAt(kind.inner, "arguments"), {
               ...kind.innerCtx,
@@ -1219,6 +1242,9 @@ class Walk {
           )
         );
       case "recipe":
+        if (kind.recipe.merges === null) {
+          this.mergeUnproven(node, ctx, named);
+        }
         return this.recipeClasses(
           { recipe: kind.recipe, call: node, ctx },
           "base",
@@ -1233,6 +1259,9 @@ class Walk {
           }
         );
       case "slot":
+        if (kind.instance.recipe.merges === null) {
+          this.mergeUnproven(node, ctx, named);
+        }
         return this.recipeClasses(kind.instance, kind.slot, args[0] ?? null, {
           ...ctx,
           merges: record(
@@ -1242,7 +1271,15 @@ class Walk {
           ),
         });
       case "function":
-        return this.functionCall(node, kind.fn, kind.ctx, args, ctx, record);
+        return this.functionCall(
+          node,
+          kind.fn,
+          kind.ctx,
+          args,
+          ctx,
+          record,
+          named
+        );
       case "list-method":
         return this.eachClass(
           [
@@ -1291,14 +1328,15 @@ class Walk {
     }
   }
 
-  /** A call into a project function: its returns, its parameters bound to the call's arguments. */
+  /** A call into a project function (called `named` there): its returns, its parameters bound to the call's arguments. */
   functionCall(
     node: Node,
     fn: Node,
     defined: Ctx,
     args: Node[],
     ctx: Ctx,
-    met: (identity: string, merges: boolean | null) => string[]
+    met: (identity: string, merges: boolean | null) => string[],
+    named: string
   ): Walked<void> {
     return Effect.gen({ self: this }, function* () {
       const key = `fn:${defined.scope.code.file}:${fn.start}`;
@@ -1308,6 +1346,9 @@ class Walk {
       }
       const { code } = defined.scope;
       const merges = yield* this.functionMerges(fn, defined, 0);
+      if (merges === null) {
+        this.mergeUnproven(fn, defined, named);
+      }
       met(
         `project function ${short(code.file)}:${lineAt(code.text, fn.start)}`,
         merges
@@ -1670,13 +1711,12 @@ class Walk {
   /** What calling one of `values` does; unknown unless they agree on one. */
   calleeOfValue(values: Value[]): Walked<Callee> {
     return Effect.gen({ self: this }, function* () {
+      if (values.length > 1) {
+        return yield* this.agreedCallee(values);
+      }
       const [value] = values;
-      if (values.length !== 1 || !value) {
-        return {
-          kind: "unknown",
-          why:
-            values.length === 0 ? "not resolved" : "one of several functions",
-        } as const;
+      if (!value) {
+        return { kind: "unknown", why: "not resolved" } as const;
       }
       if ("pkg" in value) {
         return this.packageCallee(value.pkg);
@@ -1702,6 +1742,30 @@ class Walk {
         return { kind: "unknown", why: `a ${node.type}` } as const;
       }
       return yield* this.madeBy(node, ctx);
+    });
+  }
+
+  /** What calling a name of several values does (a `let` and each value assigned to it, a conditional's branches): a merge where every one is a merge, a join where every one is a plain join, else unknown. */
+  agreedCallee(values: Value[]): Walked<Callee> {
+    return Effect.gen({ self: this }, function* () {
+      const each: Callee[] = [];
+      for (const one of values) {
+        each.push(yield* this.calleeOfValue([one]));
+      }
+      const [first] = each;
+      if (
+        (first?.kind === "merge" || first?.kind === "join") &&
+        each.every((one) => one.kind === first.kind)
+      ) {
+        const identities = new Set(
+          each.map((one) => ("identity" in one ? one.identity : ""))
+        );
+        return {
+          kind: first.kind,
+          identity: [...identities].join(" or "),
+        } as const;
+      }
+      return { kind: "unknown", why: "one of several functions" } as const;
     });
   }
 
@@ -1736,9 +1800,15 @@ class Walk {
           return { kind: "merge", identity: `${made.identity}(…)` } as const;
         case "makes-joiner": {
           const merges = yield* this.mergeRule(made.rule, first ?? null, ctx);
-          return merges === false
-            ? ({ kind: "join", identity: `${made.identity}(…)` } as const)
-            : ({ kind: "merge", identity: `${made.identity}(…)` } as const);
+          if (merges === null) {
+            return {
+              kind: "unknown",
+              why: `whether ${made.identity}(…) merges, which its config doesn't say`,
+            } as const;
+          }
+          return merges
+            ? ({ kind: "merge", identity: `${made.identity}(…)` } as const)
+            : ({ kind: "join", identity: `${made.identity}(…)` } as const);
         }
         case "curried":
           return {
@@ -1829,16 +1899,16 @@ class Walk {
       const callee = yield* this.calleeOfValue(
         yield* this.valuesOf(option, object.ctx, true)
       );
-      if (callee.kind === "merge") {
-        return "function" as const;
+      // A merging function, followed through one of the project's that forwards to it (`(...lists) => merger(...lists)`); one proven to join is another value; anything else can't be told.
+      const merges = yield* this.mergesOfCallee(callee, 0);
+      if (merges === null) {
+        return "unknown" as const;
       }
-      return callee.kind === "unknown"
-        ? ("unknown" as const)
-        : ("other" as const);
+      return merges ? ("function" as const) : ("other" as const);
     });
   }
 
-  /** Whether a project function's result merges what it is passed: its return is a merging call (`cn`'s `twMerge(clsx(inputs))`). */
+  /** Whether a project function's result merges what it is passed: each of its returns a merging call (`cn`'s `twMerge(clsx(inputs))`), followed through what it forwards to; null where its returns disagree or can't be told. */
   functionMerges(
     fn: Node,
     defined: Ctx,
@@ -1848,23 +1918,99 @@ class Walk {
       if (depth > MERGE_DEPTH) {
         return null;
       }
+      const inside: Ctx = {
+        ...defined,
+        scope: callScope(fn, defined.scope, [], defined.scope),
+      };
       const results: (boolean | null)[] = [];
       for (const value of returnsOf(fn)) {
-        if (value.type !== "CallExpression") {
-          results.push(false);
-          continue;
-        }
-        const kind = yield* this.calleeOf(nodeAt(value, "callee") as Node, {
-          ...defined,
-          scope: callScope(fn, defined.scope, [], defined.scope),
-        });
-        results.push(yield* this.mergesOfCallee(kind, depth));
+        results.push(yield* this.returnMerges(value, fn, inside, depth, 0));
       }
-      if (results.includes(null)) {
+      return agreed(results);
+    });
+  }
+
+  /**
+   * Whether `value`, returned by project function `fn`, merges what `fn` is
+   * passed. A call says by its callee. A conditional's values must agree
+   * (`a && b` hands back `b` or nothing). A string, a template, a sum, an
+   * array or an object joins, where none of its parts merges. A name says as
+   * {@link nameMerges} does. Anything else can't be told.
+   */
+  returnMerges(
+    value: Node,
+    fn: Node,
+    inside: Ctx,
+    depth: number,
+    hops: number
+  ): Walked<boolean | null> {
+    return Effect.gen({ self: this }, function* () {
+      if (hops > DEPTH) {
         return null;
       }
-      return results.length > 0 && results.every(Boolean);
+      const again = (one: Node | null): Walked<boolean | null> =>
+        one
+          ? this.returnMerges(one, fn, inside, depth, hops + 1)
+          : Effect.succeed(false);
+      const inner = innerOf(value);
+      if (inner) {
+        return yield* again(inner);
+      }
+      if (OWN_VALUES.has(value.type)) {
+        return false;
+      }
+      switch (value.type) {
+        case "CallExpression": {
+          const callee = nodeAt(value, "callee") as Node;
+          const kind = yield* this.calleeOf(callee, inside);
+          const merges = yield* this.mergesOfCallee(kind, depth);
+          // Where the way to a merger breaks, said at the call that breaks it: a project function's own says so inside it.
+          if (merges === null && kind.kind !== "function") {
+            this.mergeUnproven(
+              value,
+              inside,
+              textOf(inside.scope.code, callee)
+            );
+          }
+          return merges;
+        }
+        case "ConditionalExpression":
+        case "LogicalExpression":
+          return agreed(yield* Effect.forEach(branchesOf(value), again));
+        case "TemplateLiteral":
+        case "BinaryExpression":
+        case "ArrayExpression": {
+          const said = yield* Effect.forEach(partsOf(value), again);
+          return said.every((one) => one === false) ? false : null;
+        }
+        case "Identifier":
+          return yield* this.nameMerges(value, fn, inside, again);
+        default:
+          return null;
+      }
     });
+  }
+
+  /** Whether a name `fn` hands back merges what `fn` is passed: one of its own parameters, handed back as it came, joins; a name bound once in it says by its value; anything else can't be told. */
+  nameMerges(
+    value: Node,
+    fn: Node,
+    inside: Ctx,
+    again: (one: Node | null) => Walked<boolean | null>
+  ): Walked<boolean | null> {
+    const name = nameOf(value) ?? "";
+    const binding = lookup(inside.scope, name)?.binding;
+    const params = listAt(fn, "params").flatMap((param) =>
+      namesIn(param).map((one) => one.name)
+    );
+    if (binding?.kind === "arg" && params.includes(name)) {
+      return Effect.succeed(false);
+    }
+    return binding?.kind === "value" &&
+      !binding.reassigned &&
+      binding.alternatives.length === 0
+      ? again(binding.node)
+      : Effect.succeed(null);
   }
 
   /** Whether calling `kind` merges what it is passed. */
@@ -3042,6 +3188,53 @@ class Walk {
       })
     );
   }
+}
+
+/** Node kinds a function hands back as classes of their own, joining nothing it is passed. */
+const OWN_VALUES = new Set([
+  "Literal",
+  "StringLiteral",
+  "NumericLiteral",
+  "BooleanLiteral",
+  "NullLiteral",
+  "ObjectExpression",
+]);
+
+/** What a wrapper (`x as T`, `(x)`) or a spread (`...x`) holds; null for any other node. */
+function innerOf(node: Node): Node | null {
+  if (WRAPPERS.has(node.type)) {
+    return nodeAt(node, "expression");
+  }
+  return node.type === "SpreadElement" ? nodeAt(node, "argument") : null;
+}
+
+/** The values a conditional can hand back: both branches; both sides of `a || b` and `a ?? b`; only the right of `a && b`, whose left is handed back only when it is falsy, carrying no class. */
+function branchesOf(node: Node): (Node | null)[] {
+  if (node.type === "ConditionalExpression") {
+    return [nodeAt(node, "consequent"), nodeAt(node, "alternate")];
+  }
+  return node.operator === "&&"
+    ? [nodeAt(node, "right")]
+    : [nodeAt(node, "left"), nodeAt(node, "right")];
+}
+
+/** The parts a template, a sum or an array joins. */
+function partsOf(node: Node): (Node | null)[] {
+  if (node.type === "BinaryExpression") {
+    return [nodeAt(node, "left"), nodeAt(node, "right")];
+  }
+  return listAt(
+    node,
+    node.type === "TemplateLiteral" ? "expressions" : "elements"
+  );
+}
+
+/** What answers say together: true, or false, where every one says it (and false where there are none), else null. */
+function agreed(said: readonly (boolean | null)[]): boolean | null {
+  if (said.length > 0 && said.every((one) => one === true)) {
+    return true;
+  }
+  return said.every((one) => one === false) ? false : null;
 }
 
 /** Whether `rule` merges, by what its config's `twMerge` says. */
