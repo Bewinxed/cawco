@@ -28,22 +28,25 @@ const FIRST_RUN_MS = 6;
 /** The kinds of work (a generator function's steps) run to their end on this page: a kind not yet run has no measured step. */
 const measured = new WeakSet<object>();
 
-/** Gives the page its turn: `scheduler.yield()` where the engine has it, else a new task, by a message: a timer set from a timer's task waits 4 ms each time, and a pick has fifty. */
-export const nextTask = (): Promise<void> => {
-  const { scheduler } = globalThis as {
-    scheduler?: { yield?: () => Promise<void> };
-  };
-  return scheduler?.yield
-    ? scheduler.yield()
-    : new Promise((resolve) => {
-        const { port1, port2 } = new MessageChannel();
-        port1.onmessage = () => {
-          port1.close();
-          resolve();
-        };
-        port2.postMessage(null);
-      });
-};
+/**
+ * Gives the page its turn, its frames included: a new task, by a message, in
+ * every engine. A `scheduler.yield()` continuation runs ahead of the frame in
+ * Chromium (task_priority.h: `kNormalPriorityContinuation` above
+ * `kNormalPriority`), which draws only once 100 ms have gone by without one
+ * (main_thread_scheduler_impl.cc, `kDefaultRenderingStarvationThreshold`):
+ * frames of 118 to 132 ms while Tune armed at 4x CPU, none over 50 ms with a
+ * message. `scheduler.postTask` is in no WebKit, and a timer set from a
+ * timer's task waits 4 ms each time, where a pick has fifty.
+ */
+export const nextTask = (): Promise<void> =>
+  new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      resolve();
+    };
+    port2.postMessage(null);
+  });
 
 /** `steps` run to their end in this task. */
 export function finished<T>(steps: Steps<T>): T {
