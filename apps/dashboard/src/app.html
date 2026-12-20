@@ -302,6 +302,44 @@
         };
       })();
     </script>
+    <!--
+      The touches a side drag reads (lib/platform/motion/side-drag.ts), heard
+      by the document before anything is styled. WebKit with touch event
+      regions (WPE and GTK always, iOS with site isolation on) keeps in each
+      element's style the kinds of touch and pointer listener on it and on
+      its ancestors, and a child takes its parent's (Style::Adjuster
+      computeEventListenerRegionTypes, in the inherited style). So a listener
+      added after the page is styled, of a kind no ancestor had, changes the
+      style of its element and of everything under it: the shell's row took
+      the side drag's non-passive `touchmove` at hydration (Shell.svelte
+      `railReach`, edge-pull.ts), and its whole subtree was styled again,
+      56ms at no extra rows, 0.9s at 400. In a frame (a CawCo preview, Tune)
+      WebKit does not even mark the element (Document::didAddTouchEventHandler
+      returns for a subframe's document before wheelOrTouchEventHandlersChanged),
+      and the subtree waited for the row's next restyle, whatever asked for
+      it. Heard here, every kind a side drag adds stands on the root from the
+      first style, so a drag's own listeners add none. These listeners do
+      nothing; a touch is still its elements' to handle. The document as a
+      whole is a non-passive `touchmove` region now, where the shell's row,
+      the screen under the bar, was one already.
+    -->
+    <script>
+      "use strict";
+      for (const [kind, passive] of [
+        ["touchstart", true],
+        ["touchmove", false],
+        ["touchend", false],
+        ["touchcancel", true],
+      ]) {
+        document.addEventListener(
+          kind,
+          () => {
+            /* Heard for WebKit's styles alone; the touch is its elements'. */
+          },
+          { passive }
+        );
+      }
+    </script>
   </head>
   <body data-cawco data-sveltekit-preload-data="hover">
     <!--
