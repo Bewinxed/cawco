@@ -23,6 +23,7 @@
 
 import { isA, MoveWatch, SizeWatch, sameBox, styleOf } from "@cawco/core/realm";
 import {
+  emptyGripStates,
   GRIP_FIELD,
   manualStep,
   type TuneGrip,
@@ -266,6 +267,13 @@ const STYLE = `
     --tune-type-label:500 var(--text-base, 14px) / var(--leading-base, 20px) var(--font-sans, system-ui, sans-serif);
   }
   .tune [hidden] { display:none !important; }
+  /* A selection drawn once as Tune comes on (warm): drawn, never seen. At 0.001 no pixel of the page moves for it in WebKit, Firefox or Chromium; at 0 a first pick still paid what the warm-up is for. */
+  .tune[data-unseen] { opacity:0.001 !important; }
+  .warm-target {
+    position:fixed; left:32px; top:64px; width:180px; height:56px; box-sizing:border-box;
+    padding:10px 14px; margin:8px 12px; border-radius:8px;
+    opacity:0; pointer-events:none;
+  }
   .tune[data-pressed] * { pointer-events:none !important; }
   .box { position:fixed; top:0; left:0; box-sizing:border-box; pointer-events:none; }
 
@@ -663,6 +671,27 @@ const STYLE = `
 `;
 
 const flush = (node: HTMLElement) => node.getBoundingClientRect();
+
+/** The name the warm-up's tag shows ({@link tuneMarks} `warm`): an element's, as a pick's shows. */
+const WARM_NAME = "div.warm";
+
+/** Once every transition and animation under `node` that has an end has ended. */
+const fadesEnded = (node: Element): Promise<unknown> =>
+  Promise.all(
+    node
+      .getAnimations({ subtree: true })
+      .filter(
+        (one) =>
+          one.playState === "running" &&
+          Number.isFinite(
+            Number(
+              one.effect?.getComputedTiming().endTime ??
+                Number.POSITIVE_INFINITY
+            )
+          )
+      )
+      .map((one) => one.finished.catch(() => undefined))
+  );
 
 const place = (node: HTMLElement, rect: DOMRect, radius = "") => {
   node.style.translate = `${rect.left}px ${rect.top}px`;
@@ -2211,6 +2240,26 @@ export function tuneMarks(
     });
   };
 
+  /** The last paint {@link markNow} began, settled and drawn by the browser (the public `drawn`). */
+  const drawnNow = (): Promise<void> => {
+    if (written >= painted || document.hidden) {
+      return Promise.resolve();
+    }
+    return new Promise((done) => {
+      drawnWaits.push({ paint: painted, done });
+    });
+  };
+
+  /** The warm-up under way ({@link warm}), with the element of Tune's own it draws round; null while none is. */
+  let warming: { target: HTMLElement } | null = null;
+  let warmed = false;
+  /** A pick came while the warm-up stood: the root shows again in the draw that writes the pick's marks. */
+  let unseenTillDraw = false;
+  const unmask = () => {
+    delete root.dataset.unseen;
+    root.inert = false;
+  };
+
   /** The notice {@link settleLaidOut} waits for; null while none is due. */
   let settling: IntersectionObserver | null = null;
   /**
@@ -2613,6 +2662,10 @@ export function tuneMarks(
       paintChosen(marking, chosen);
     } else if (reading && read) {
       paintReading(reading.name, read);
+    }
+    if (unseenTillDraw) {
+      unseenTillDraw = false;
+      unmask();
     }
     if (held) {
       // A handle dragged: its figure stands whole in the window in the frame that moves it.
@@ -3052,6 +3105,33 @@ export function tuneMarks(
   };
   hear(window);
 
+  /** `next` marked, or none: its paint begun ({@link paintLaidOut}). */
+  const markNow = (next: Marking | null) => {
+    const switched = marking?.el !== next?.el;
+    if (switched && selectionShown) {
+      // The old selection let go as the next paint begins: its ghost and snaps read style, which the press's task doesn't.
+      leaving = next ? "ghost" : "hide";
+    }
+    reading = null;
+    marking = next;
+    painted += 1;
+    if (switched) {
+      byFinger = touched;
+    }
+    observeTarget(next?.el ?? null);
+    if (!next || switched) {
+      held = null;
+      pointed = null;
+      lastChosenOne = null;
+      lastChosenRect = null;
+      lastChosenSpots = null;
+      closePop();
+    } else if (openPop && !pop.contains(shadow.activeElement)) {
+      renderPop();
+    }
+    paintLaidOut();
+  };
+
   return {
     hover(el: Element | null) {
       if (hovered === el) {
@@ -3069,29 +3149,15 @@ export function tuneMarks(
       repaint();
     },
     mark(next: Marking | null) {
-      const switched = marking?.el !== next?.el;
-      if (switched && selectionShown) {
-        // The old selection let go as the next paint begins: its ghost and snaps read style, which the press's task doesn't.
-        leaving = next ? "ghost" : "hide";
+      if (warming && next) {
+        // A pick while the warm-up stands: the warm selection is let go unseen, and the root shows again as the pick's marks are written.
+        warming.target.remove();
+        warming = null;
+        selectionShown = false;
+        leaving = null;
+        unseenTillDraw = true;
       }
-      reading = null;
-      marking = next;
-      painted += 1;
-      if (switched) {
-        byFinger = touched;
-      }
-      observeTarget(next?.el ?? null);
-      if (!next || switched) {
-        held = null;
-        pointed = null;
-        lastChosenOne = null;
-        lastChosenRect = null;
-        lastChosenSpots = null;
-        closePop();
-      } else if (openPop && !pop.contains(shadow.activeElement)) {
-        renderPop();
-      }
-      paintLaidOut();
+      markNow(next);
     },
     /**
      * The last paint {@link mark} began, settled (its labels written as a
@@ -3104,13 +3170,49 @@ export function tuneMarks(
      * to), against 1 of 394 that marked after it. At once where nothing
      * waits, or the document isn't shown (nothing is drawn).
      */
-    drawn(): Promise<void> {
-      if (written >= painted || document.hidden) {
-        return Promise.resolve();
+    drawn: drawnNow,
+    /**
+     * Each kind of node a selection draws (its outline, the tag with its
+     * glass and name, the bands with their figures, the handles) drawn once
+     * round an element of Tune's own as Tune first comes on, with the root
+     * invisible and inert, then taken down; the root shows again once its
+     * fade has ended. A first pick's marks are otherwise the first the
+     * browser renders of them. A pick meanwhile takes over (`mark`).
+     */
+    async warm(): Promise<void> {
+      if (warmed || warming || marking || document.hidden) {
+        return;
       }
-      return new Promise((done) => {
-        drawnWaits.push({ paint: painted, done });
+      warmed = true;
+      const target = div("warm-target");
+      target.inert = true;
+      target.setAttribute("aria-hidden", "true");
+      shadow.append(target);
+      const run = { target };
+      warming = run;
+      root.dataset.unseen = "true";
+      root.inert = true;
+      markNow({
+        el: target,
+        name: WARM_NAME,
+        tag: "",
+        scope: "line",
+        grips: emptyGripStates(),
+        reach: [],
       });
+      await drawnNow();
+      if (warming !== run) {
+        return;
+      }
+      markNow(null);
+      await drawnNow();
+      await fadesEnded(root);
+      if (warming !== run) {
+        return;
+      }
+      warming = null;
+      target.remove();
+      unmask();
     },
     clear() {
       written = painted;
@@ -3148,6 +3250,8 @@ export function tuneMarks(
     /** The person heard in another window too ({@link hear}). */
     hear,
     destroy() {
+      warming?.target.remove();
+      warming = null;
       laidOut?.disconnect();
       laidOut = null;
       observeTarget(null);
