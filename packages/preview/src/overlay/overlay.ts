@@ -6,6 +6,9 @@
  * proxy's address patches and sets this window's mark (boot.ts), then
  * decides whether the overlay runs here:
  *
+ * Tune's probe properties are registered here too, before any element is
+ * styled (tune-cascade-names.ts `registerProbes`).
+ *
  * Its witness comes first of all (witness.ts): it takes the page's write key
  * off the tag before anything, and starts the doc's worker with it where
  * the overlay runs; a frame that stands down lets it go.
@@ -39,11 +42,17 @@ import {
 } from "./boot";
 import { faultThrown, watchFaults } from "./faults";
 import { hold, installHold } from "./hold";
+import { watchDebts } from "./listener-debts";
+import { registerProbes } from "./tune-cascade-names";
 import { witness } from "./witness";
 
 setMark();
 // Before any script of the page's asks for a frame or a timer.
 installHold();
+// Tune's probe properties, in every document, frames included, before the page is first styled: a registration restyles the whole document in every engine, and here there is nothing to restyle yet (tune-cascade-names.ts).
+registerProbes(window);
+// Before any script of the page's adds a listener: in a framed WebKit document, which elements hold the listener-region debt Tune never pays (listener-debts.ts).
+watchDebts(window);
 here.tag = document.currentScript as HTMLScriptElement | null;
 // Before the history watch and any script of the page's: the page never reads them as its own.
 takeOwnAddress();
