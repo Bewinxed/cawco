@@ -27,13 +27,13 @@ import {
   type TuneTracedWinner,
   validManualValue,
 } from "@cawco/core/stage-tune";
+import { flatParent } from "./tune-cascade";
 import {
   type Flow,
   logicalNamesOf,
   shorthandsOf,
   varOf,
 } from "./tune-cascade-names";
-import { flatParent } from "./tune-cascade";
 import type { Answer } from "./tune-cascade-read";
 import type { Holds } from "./tune-holds";
 import { declareOn, measureNodeIn } from "./tune-outside";
