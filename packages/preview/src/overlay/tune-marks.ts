@@ -398,8 +398,6 @@ const STYLE = `
   .tag .name { min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--tune-ink); font-weight:500; }
   .tag .said { flex:none; color:var(--tune-muted); font-variant-numeric:tabular-nums; }
   .tag .said[data-active] { color:var(--tune-ink); font-weight:500; }
-  .tag .spin { flex:none; width:var(--spacing-icon-16); height:var(--spacing-icon-16); color:var(--tune-muted); animation:tune-spin var(--duration-loop) linear infinite; }
-  @keyframes tune-spin { to { rotate:1turn; } }
 
   .pill {
     position:fixed; top:0; left:0; box-sizing:border-box; pointer-events:none;
@@ -1715,15 +1713,7 @@ export function tuneMarks(
   tagName.className = "name";
   const tagSaid = document.createElement("span");
   tagSaid.className = "said";
-  const spin = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  spin.setAttribute("class", "spin");
-  spin.setAttribute("viewBox", "0 0 24 24");
-  spin.setAttribute("fill", "none");
-  spin.setAttribute("stroke", "currentColor");
-  spin.setAttribute("aria-hidden", "true");
-  spin.innerHTML =
-    '<circle cx="12" cy="12" r="9" stroke-width="2.5" opacity="0.25"/><circle cx="12" cy="12" r="9" stroke-width="2.5" pathLength="100" stroke-dasharray="25 100" stroke-linecap="round"/>';
-  tag.append(tagName, tagSaid, spin);
+  tag.append(tagName, tagSaid);
 
   const pill = div("pill");
 
@@ -1804,7 +1794,6 @@ export function tuneMarks(
 
   let hovered: Element | null = null;
   let marking: Marking | null = null;
-  let reading: { el: Element; name: string } | null = null;
   let pointed: HandleMeta | null = null;
   let held: HandleMeta | null = null;
   /** The open popover: its handle, and its size as rendered, by which each paint stands it at the handle where the handle is drawn. */
@@ -2535,17 +2524,6 @@ export function tuneMarks(
     return { rect, radius: radiusOf(styleOf(el), scaleOf(el, rect)) };
   };
 
-  const paintReading = (
-    name: string,
-    { radius, rect }: ReturnType<typeof readOutline>
-  ) => {
-    place(edge, rect, radius);
-    placeTag(rect);
-    showEdge();
-    tagName.textContent = name;
-    tagSaid.textContent = "";
-  };
-
   const snapHandleHidden = (button: HTMLButtonElement) => {
     button.dataset.snap = "true";
     button.dataset.reveal = "false";
@@ -2608,20 +2586,19 @@ export function tuneMarks(
     hoverShown = true;
   };
 
-  /** All a paint reads of the page and of the marks' own nodes, what it draws told apart: the chosen element, or the one being read. */
+  /** All a paint reads of the page and of the marks' own nodes, what it draws told apart: the chosen element, and the one under the pointer. */
   const readMarks = () => {
     const over =
-      hovered?.isConnected && hovered !== marking?.el && hovered !== reading?.el
+      hovered?.isConnected && hovered !== marking?.el
         ? readOutline(hovered)
         : null;
-    const target = reading?.el ?? marking?.el ?? null;
+    const target = marking?.el ?? null;
     // Under a float of the page that covers the element (a popover opened after the pick), the marks hide, as pins do.
     const stands = target?.isConnected === true && !coveredOver(target);
     return {
-      of: { marking, reading },
+      of: { marking },
       over,
-      chosen: marking && !reading && stands ? readChosen(marking) : null,
-      read: reading && stands ? readOutline(reading.el) : null,
+      chosen: marking && stands ? readChosen(marking) : null,
       // What the outline let go fades from.
       opacity:
         leaving === "ghost"
@@ -2642,26 +2619,22 @@ export function tuneMarks(
     of,
     opacity,
     over,
-    read,
   }: ReturnType<typeof readMarks>) => {
     writeSettled();
-    if (of.marking !== marking || of.reading !== reading) {
+    if (of.marking !== marking) {
       // Read for what is marked no more: what is marked now has its own paint due.
       return;
     }
-    shownAt = chosen?.rect ?? read?.rect ?? null;
+    shownAt = chosen?.rect ?? null;
     if (leaving) {
       letGoSelection(leaving, opacity);
       leaving = null;
     }
     paintHover(over);
     root.dataset.touch = String(byFinger);
-    spin.style.display = reading ? "" : "none";
     setSelectionVisible(chosen !== null);
     if (marking && chosen) {
       paintChosen(marking, chosen);
-    } else if (reading && read) {
-      paintReading(reading.name, read);
     }
     if (unseenTillDraw) {
       unseenTillDraw = false;
@@ -2701,8 +2674,7 @@ export function tuneMarks(
 
   /** Whether a paint after layout is due, which covers what is asked meanwhile, while its element stands to be noticed. */
   const paintDue = (): boolean =>
-    laidOut !== null &&
-    (marking?.el ?? reading?.el ?? hovered)?.isConnected === true;
+    laidOut !== null && (marking?.el ?? hovered)?.isConnected === true;
   /**
    * The marks drawn anew in the next frame, to stand where the page has their
    * element in it: while it scrolls, changes size with the window, or is
@@ -2752,7 +2724,7 @@ export function tuneMarks(
   const paintLaidOut = () => {
     laidOut?.disconnect();
     laidOut = null;
-    const target = marking?.el ?? reading?.el ?? hovered;
+    const target = marking?.el ?? hovered;
     const View = target?.ownerDocument.defaultView?.IntersectionObserver;
     if (!(target?.isConnected && View)) {
       follow();
@@ -2776,7 +2748,7 @@ export function tuneMarks(
   };
 
   onFloats(() => {
-    if (marking || reading) {
+    if (marking) {
       repaint();
     }
   });
@@ -3006,7 +2978,7 @@ export function tuneMarks(
     }
   };
   const onViewportChange = () => {
-    if (hovered || marking || reading) {
+    if (hovered || marking) {
       follow();
     }
   };
@@ -3112,7 +3084,6 @@ export function tuneMarks(
       // The old selection let go as the next paint begins: its ghost and snaps read style, which the press's task doesn't.
       leaving = next ? "ghost" : "hide";
     }
-    reading = null;
     marking = next;
     painted += 1;
     if (switched) {
@@ -3138,14 +3109,6 @@ export function tuneMarks(
         return;
       }
       hovered = el;
-      repaint();
-    },
-    reading(next: { el: Element; name: string } | null) {
-      reading = next;
-      observeTarget(next?.el ?? marking?.el ?? null);
-      if (next) {
-        closePop();
-      }
       repaint();
     },
     mark(next: Marking | null) {
@@ -3223,7 +3186,6 @@ export function tuneMarks(
       laidOut = null;
       hovered = null;
       marking = null;
-      reading = null;
       pointed = null;
       held = null;
       pointer = null;
