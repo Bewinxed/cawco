@@ -287,6 +287,151 @@ export function wholeOf(selectorText: string, parent: string | null): string {
   }
 }
 
+/**
+ * What a complex selector says of the element it styles and its context,
+ * read once for the page's life: how many of its top-level combinators
+ * step to an ancestor (white space, `>`) and to a sibling (`+`, `~`); its
+ * subject compound's own tag, classes and ids (never one inside `:is()` or
+ * `:not()`) and whether it is `:root`; and where it names an `@scope`'s
+ * root (`:scope`, `&`): nowhere, only as a simple selector of a subject
+ * compound with no combinator before it, or anywhere else.
+ */
+export interface Shape {
+  ancestors: number;
+  classes: string[];
+  ids: string[];
+  root: boolean;
+  scope: "none" | "subject" | "inner";
+  siblings: number;
+  tag: string | null;
+}
+
+/** The combinators past which a compound stands on an ancestor: a child's (`>`) and a descendant's (white space). */
+const ANCESTOR_COMBINATORS = new Set([">", " "]);
+
+const shapes = new Map<string, Shape | null>();
+const SCOPE_TEXT = /&|:scope/iu;
+
+/** A complex selector's {@link Shape}; null where the parser can't read it. */
+export function shapeOf(selector: string): Shape | null {
+  if (shapes.has(selector)) {
+    return shapes.get(selector) ?? null;
+  }
+  let out: Shape | null = null;
+  if (PLAIN_CLASS.test(selector)) {
+    out = {
+      ancestors: 0,
+      siblings: 0,
+      tag: null,
+      classes: [selector.trim().slice(1)],
+      ids: [],
+      root: false,
+      scope: "none",
+    };
+  } else {
+    try {
+      const [complex] = parser().astSync(selector).nodes;
+      if (complex) {
+        out = shapeIn(complex, SCOPE_TEXT.test(selector));
+      }
+    } catch {
+      out = null;
+    }
+  }
+  shapes.set(selector, out);
+  return out;
+}
+
+const isScopeRoot = (node: Node): boolean =>
+  node.type === "nesting" ||
+  (node.type === "pseudo" && node.value.toLowerCase() === ":scope");
+
+/** A subject compound's own simple selectors read into `shape`; how many name a scope's root. */
+function readSubject(subject: readonly Node[], shape: Shape): number {
+  let roots = 0;
+  for (const node of subject) {
+    if (node.type === "tag") {
+      shape.tag = node.value.toLowerCase();
+    } else if (node.type === "universal") {
+      shape.tag = "*";
+    } else if (node.type === "class") {
+      shape.classes.push(node.value);
+    } else if (node.type === "id") {
+      shape.ids.push(node.value);
+    } else if (node.type === "pseudo" && node.value.toLowerCase() === ":root") {
+      shape.root = true;
+    } else if (isScopeRoot(node)) {
+      roots += 1;
+    }
+  }
+  return roots;
+}
+
+/** How many nodes of a complex selector name a scope's root, at any depth. */
+function scopeRootsIn(complex: Selector): number {
+  let all = 0;
+  complex.walk((node) => {
+    if (isScopeRoot(node)) {
+      all += 1;
+    }
+  });
+  return all;
+}
+
+function shapeIn(complex: Selector, mayName: boolean): Shape {
+  const shape: Shape = {
+    ancestors: 0,
+    siblings: 0,
+    tag: null,
+    classes: [],
+    ids: [],
+    root: false,
+    scope: "none",
+  };
+  let subject: Node[] = [];
+  for (const node of complex.nodes) {
+    if (node.type === "combinator") {
+      const ancestor = ANCESTOR_COMBINATORS.has(node.value.trim() || " ");
+      shape.ancestors += ancestor ? 1 : 0;
+      shape.siblings += ancestor ? 0 : 1;
+      subject = [];
+    } else if (node.type !== "comment") {
+      subject.push(node);
+    }
+  }
+  const atTop = readSubject(subject, shape);
+  const all = mayName ? scopeRootsIn(complex) : 0;
+  if (all > 0) {
+    shape.scope =
+      all === atTop && shape.ancestors + shape.siblings === 0
+        ? "subject"
+        : "inner";
+  }
+  return shape;
+}
+
+/** Each complex selector `S` the engine takes inside `:is(S, :not(*))`, by window: `:is()` drops an argument it rejects without a word, so a probe rule copied from one would match nothing. */
+const supported = new WeakMap<Window, Map<string, boolean>>();
+
+/** Whether `view`'s engine takes `selector` as a selector (`CSS.supports("selector(…)")`). */
+export function supportsSelector(view: Window & typeof globalThis, selector: string): boolean {
+  let kept = supported.get(view);
+  if (!kept) {
+    kept = new Map();
+    supported.set(view, kept);
+  }
+  let ok = kept.get(selector);
+  if (ok === undefined) {
+    try {
+      ok = view.CSS.supports(`selector(${selector})`);
+    } catch {
+      ok = false;
+    }
+    kept.set(selector, ok);
+  }
+  return ok;
+}
+
 /** Whether `el` matches `selector`; false where the engine rejects it. */
 /**
  * The pseudo-classes the pick itself puts the element and its ancestors
@@ -382,8 +527,6 @@ export function selectorHasClass(selector: string, name: string): boolean {
   }
 }
 
-/** The combinators past which a compound stands on an ancestor: a child's (`>`) and a descendant's (white space). */
-const ANCESTOR_COMBINATORS = new Set([">", " "]);
 
 /** Each selector's answer of {@link ancestorClassesOf}: a pick asks it of the same few for every part. */
 const ancestorsKept = new Map<string, readonly string[]>();

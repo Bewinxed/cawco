@@ -99,6 +99,7 @@ import {
   type Built,
   Cascade,
   type Entry,
+  flatParent,
   glideRule,
   type Root,
   readsIn,
@@ -115,7 +116,6 @@ import {
 import {
   type Answer,
   chainOf,
-  flatParent,
   type Link,
   ownSteps,
   proofSteps,
@@ -5603,6 +5603,8 @@ export function startTune(deps: TuneDeps) {
   const hearSheets = (view: Window) => {
     const doc = view.document;
     new (viewOf(doc).MutationObserver)((records) => {
+      // In this microtask, where the page took a sheet away: WebKit rebuilds its style for that, and takes Tune's older generations away in the same update.
+      cascade.dropDead(doc, records);
       if (sheetMoved(records)) {
         sheetsChanged(doc);
       }
@@ -6342,6 +6344,12 @@ export function startTune(deps: TuneDeps) {
       );
     }
   };
+  /** A selection the keys or a long press would start, stopped while Tune picks: its presses are taken already ({@link onPress}). */
+  const onSelectStart = (event: Event) => {
+    if (picking) {
+      event.preventDefault();
+    }
+  };
   const onCancel = (event: PointerEvent) => {
     if (pressed?.id === event.pointerId) {
       pressed = null;
@@ -6426,6 +6434,8 @@ export function startTune(deps: TuneDeps) {
     ] as const) {
       view.addEventListener(type, onPress as EventListener, { capture: true });
     }
+    // No text selected while Tune picks: a press is taken above, and keys or a long press start no selection.
+    view.addEventListener("selectstart", onSelectStart, { capture: true });
     view.addEventListener("pointercancel", onCancel as EventListener, {
       capture: true,
       passive: true,
@@ -6529,7 +6539,6 @@ export function startTune(deps: TuneDeps) {
     /** A click on the page chooses an element, or presses it again; on, every document's probe sheet is built away from any pick, off, taken down. */
     pick: (on: boolean) => {
       picking = on;
-      cascade.picks(on);
       if (on) {
         // Every probe sheet, each document's and its shadow roots', then the selection's marks drawn once unseen (tune-marks.ts
         // `warm`), away from any pick: a build's style read after the warm-up's marks would pay their first style itself.
