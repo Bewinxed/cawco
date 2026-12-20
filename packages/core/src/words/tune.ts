@@ -34,6 +34,9 @@ export const tuneWords = {
   /** A template's syntax stands among a tag's attributes (`{% if a %}class="x"{% endif %}`, Blade's `@class`): which class the tag has is the template's to say. */
   templateAttributes: (construct: string) =>
     `the template writes this tag's attributes (${quoted(construct)})`,
+  /** The class passes through a function that puts classes together, whose code doesn't show whether it merges them (a later class of a group drops an earlier one) or only joins them: which class wins there is the page's to say. */
+  mergeUnproven: (fn: string) =>
+    `whether ${quoted(fn)} merges classes isn't in its code`,
   /** The class comes from somewhere the trace can't read, said with why (a Vue root's class passed in at a use site the page can't name). */
   stopped: (at: string, why: string) =>
     `${at}: ${why.charAt(0).toUpperCase()}${oneLine(why.slice(1))}.`,
