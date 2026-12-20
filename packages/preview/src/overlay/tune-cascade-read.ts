@@ -33,6 +33,7 @@ import { isA } from "@cawco/core/realm";
 import {
   type Built,
   type Condition,
+  DEBT_BOUND,
   type Declaration,
   declaredText,
   type Entry,
@@ -271,6 +272,8 @@ function marksOf(
     return style;
   };
   const judge = new Containers();
+  // One marking's room for paying the page's debts (tune-cascade.ts `DEBT_BOUND`), the picked element first.
+  const budget = { left: DEBT_BOUND };
   const read = (
     el: Element,
     built: Built | null,
@@ -295,7 +298,7 @@ function marksOf(
     return {
       flow,
       undecided,
-      unmarked: built ? unmarkable(el, built, styleOf) : false,
+      unmarked: built ? unmarkable(el, built, styleOf, budget) : false,
       value: tokens.join(" "),
     };
   };
