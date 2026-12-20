@@ -1,20 +1,24 @@
 /**
  * The cascade read (Tune plan v3 §3.2 c), one task, no stylesheet change:
  *
- * 1. While style is clean: the element's computed values and each chain
- *    element's flow token.
+ * 1. While style is clean: the element's computed values, and each chain
+ *    element's flow token, with the conditions its probe rules carry
+ *    decided (WebKit's containers, Firefox's and WebKit's scopes) and
+ *    whether WebKit's marking rule leaves it unmarked.
  * 2. Mark the chain: each element from the picked one up its flat tree
  *    (a slotted element's slot, a shadow root's host) to below `<body>`,
- *    with the marking attribute of each key its probe rules are filed under.
+ *    with the marking attribute of each key its probe rules are filed
+ *    under, its flow and its conditions' tokens the value. `<html>` and
+ *    `<body>` are never marked: their stand-ins carry their values.
  * 3. Read probes: the first read pays one recalculation of the marked
- *    elements; every later read on the chain or on `<html>`/`<body>` is
- *    free.
+ *    elements; every later read on the chain or on a stand-in is free.
  * 4. Walk up per longhand: inline `!important`, then a probe naming an
- *    `!important` declaration, then inline, then the probe; what wins is
- *    read by its value (`inherit`, or `unset` on an inheriting name, hands
- *    on to the parent; an inline `revert-layer` takes the probe's answer; an
- *    inline `revert` is as if nothing set it); nothing there goes to the
- *    parent where the name inherits.
+ *    `!important` declaration, then inline, then the probe; a probe naming
+ *    a `revert-layer` has its layer's rules left out one by one; what wins
+ *    is read by its value (`inherit`, or `unset` on an inheriting name,
+ *    hands on to the parent; an inline `revert-layer` takes the probe's
+ *    answer; an inline `revert` is as if nothing set it); nothing there
+ *    goes to the parent where the name inherits.
  * 5. Variable hops, read at the element holding the previous link.
  * 6. The guard: a value settled away from where its walk began must
  *    compute there what it computes where it settled.
@@ -27,20 +31,25 @@
 
 import { isA } from "@cawco/core/realm";
 import {
+  type Built,
+  type Condition,
   type Declaration,
   declaredText,
   type Entry,
-  flowTokenOf,
+  flatParent,
   type Installed,
+  keepStandIns,
+  keysOn,
+  probeHostOf,
   type Root,
+  standValues,
+  unmarkable,
 } from "./tune-cascade";
 import {
-  ANY_KEY,
   CURRENTCOLOR_INITIAL,
-  classKey,
   FLOWS,
   type Flow,
-  idKey,
+  flowOf,
   inheritsLonghand,
   LONGHANDS,
   logicalNamesOf,
@@ -48,12 +57,11 @@ import {
   offOf,
   physicalOf,
   probeOf,
-  ROOT_MARK,
   TRIAL,
-  tagKey,
   varOf,
 } from "./tune-cascade-names";
-import { safeMatch, selectorHasClass } from "./tune-cascade-selectors";
+import { atRest, safeMatch, selectorHasClass } from "./tune-cascade-selectors";
+import { Containers } from "./tune-container";
 import { CUT, type Steps } from "./tune-slices";
 
 const BORDER_WIDTH = /^border-(top|right|bottom|left)-width$/u;
@@ -123,18 +131,6 @@ export interface ReadEnv {
   installedOf: (root: Root) => Installed | null;
 }
 
-/** An element's parent in the flat tree: a slotted element's slot, a shadow root's child's host. */
-export const flatParent = (el: Element): Element | null => {
-  if (el.assignedSlot) {
-    return el.assignedSlot;
-  }
-  if (el.parentElement) {
-    return el.parentElement;
-  }
-  const up = el.parentNode;
-  return up && isA(up, "ShadowRoot") ? up.host : null;
-};
-
 /** The tree an element's own sheets come from. */
 export const rootOf = (el: Element): Root => el.getRootNode() as Root;
 
@@ -185,6 +181,144 @@ export const stands = (el: Element, entry: Entry): boolean =>
   ((entry.scopes.length > 0 && SCOPE_ROOT_NAME.test(entry.whole)) ||
     safeMatch(el, entry.whole));
 
+/** The roots a selector names under `@scope` (`:scope`, `&`) read as any element, so `matches()` tests the rest of it. */
+const SCOPE_ROOTS = /&|:scope\b/giu;
+
+/** Whether a rule may match `el` at rest, said loosely where the read can't tell: by its selector alone, its scopes untested and a scope's root in it taken for any element, so over-matching is the side it errs on. */
+const standsLoosely = (el: Element, entry: Entry): boolean =>
+  safeMatch(
+    el,
+    atRest(
+      entry.scopes.length > 0
+        ? entry.whole.replace(SCOPE_ROOTS, ":where(*)")
+        : entry.whole
+    )
+  );
+
+/**
+ * Whether `el` stands to an `@scope` rule as a condition says, exactly
+ * (Firefox and WebKit, whose probe sheets decide a scope with a token): one
+ * of its roots itself (it matches the start); or in scope below a root (an
+ * ancestor matches the start, and nothing from `el` up to that root matches
+ * the end, a limit being a descendant of its root).
+ */
+function inScopeAs(el: Element, condition: Condition): boolean {
+  const { scope } = condition;
+  const start = scope?.start;
+  if (!start) {
+    return false;
+  }
+  if (condition.kind === "scope-root") {
+    return safeMatch(el, start);
+  }
+  const { end } = scope;
+  for (let at: Element | null = el; at; at = at.parentElement) {
+    if (at !== el && safeMatch(at, start)) {
+      return true;
+    }
+    if (end && safeMatch(at, end)) {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * What a read knows of one element before it marks it: its flow; its
+ * marks' value (the flow, and the token of each condition of its probe
+ * rules that holds there); each condition it couldn't decide, with why;
+ * and whether WebKit's marking rule leaves it unmarked ({@link unmarkable}).
+ */
+interface Marking {
+  flow: Flow;
+  undecided: Map<string, string>;
+  unmarked: boolean;
+  value: string;
+}
+
+/** The conditions the probe rules carry that a pick decides on `el`: those of every key it carries. */
+function conditionsFor(el: Element, built: Built): Condition[] {
+  if (built.conditionsOf.size === 0) {
+    return [];
+  }
+  const out = new Set<Condition>();
+  for (const key of keysOn(el, built.keys)) {
+    for (const one of built.conditionsOf.get(key) ?? []) {
+      out.add(one);
+    }
+  }
+  return [...out];
+}
+
+/**
+ * Each element of `chains`, and `<html>` and `<body>` of each document they
+ * stand in, as a read finds it before marking ({@link Marking}): read clean,
+ * one computed style each, with each container condition judged by
+ * WebKit's rule (tune-container.ts).
+ */
+function marksOf(
+  env: ReadEnv,
+  chains: Iterable<readonly Element[]>
+): Map<Element, Marking> {
+  const out = new Map<Element, Marking>();
+  const styles = new Map<Element, CSSStyleDeclaration>();
+  const styleOf = (el: Element): CSSStyleDeclaration => {
+    let style = styles.get(el);
+    if (!style) {
+      style = getComputedStyle(el);
+      styles.set(el, style);
+    }
+    return style;
+  };
+  const judge = new Containers();
+  const read = (
+    el: Element,
+    built: Built | null,
+    conditions: readonly Condition[]
+  ): Marking => {
+    const style = styleOf(el);
+    const flow = flowOf(style.writingMode, style.direction);
+    const tokens: string[] = [flow];
+    const undecided = new Map<string, string>();
+    for (const condition of conditions) {
+      if (condition.kind === "container") {
+        const verdict = judge.decide(el, condition.text);
+        if ("undecided" in verdict) {
+          undecided.set(condition.token, verdict.undecided);
+        } else if (verdict.holds) {
+          tokens.push(condition.token);
+        }
+      } else if (inScopeAs(el, condition)) {
+        tokens.push(condition.token);
+      }
+    }
+    return {
+      flow,
+      undecided,
+      unmarked: built ? unmarkable(el, built, styleOf) : false,
+      value: tokens.join(" "),
+    };
+  };
+  const docs = new Set<Document>();
+  for (const chain of chains) {
+    for (const el of chain) {
+      if (!out.has(el)) {
+        const built = env.installedOf(rootOf(el))?.built ?? null;
+        out.set(el, read(el, built, built ? conditionsFor(el, built) : []));
+        docs.add(el.ownerDocument);
+      }
+    }
+  }
+  for (const doc of docs) {
+    const built = env.installedOf(doc)?.built ?? null;
+    out.set(doc.documentElement, read(doc.documentElement, null, []));
+    if (doc.body) {
+      out.set(doc.body, read(doc.body, null, built?.bodyConditions ?? []));
+    }
+  }
+  return out;
+}
+
 /** Whether a block still declares a CSSOM item: by its items, as a `var()` shorthand followed by a longhand it covers serializes as nothing (K2 finding 1). */
 function declares(style: CSSStyleDeclaration, name: string): boolean {
   for (let at = 0; at < style.length; at += 1) {
@@ -232,25 +366,6 @@ function inlineIn(
   };
 }
 
-/** The keys an element carries that some probe rule of its root is filed under. */
-function keysOn(el: Element, keys: ReadonlySet<string>): string[] {
-  const out = [ANY_KEY];
-  const tag = tagKey(el.localName);
-  if (keys.has(tag)) {
-    out.push(tag);
-  }
-  if (el.id && keys.has(idKey(el.id))) {
-    out.push(idKey(el.id));
-  }
-  for (const one of el.classList) {
-    const key = classKey(one);
-    if (keys.has(key)) {
-      out.push(key);
-    }
-  }
-  return out;
-}
-
 /**
  * Which of an element's inline declaration and its probe's rule wins there:
  * inline `!important`, a rule's `!important`, inline, the rule. An inline
@@ -279,16 +394,34 @@ function winnerOf(
     : setter;
 }
 
+/** The first entry `map` lists under any of `names` that `test` passes. */
+function firstOf(
+  names: readonly string[],
+  map: ReadonlyMap<string, Entry[]> | undefined,
+  test: (entry: Entry) => boolean
+): Entry | null {
+  for (const name of names) {
+    const found = map?.get(name)?.find(test);
+    if (found) {
+      return found;
+    }
+  }
+  return null;
+}
+
+/** How many layers a read rolls back through `revert-layer` at most. Ours: past any page's nesting of layers. */
+const REVERTS = 32;
+
 class Reader {
   private readonly styles = new Map<Element, CSSStyleDeclaration>();
   readonly wanted: { name: string; root: Root }[] = [];
 
   private readonly env: ReadEnv;
-  private readonly flows: Map<Element, Flow>;
+  private readonly marks: Map<Element, Marking>;
 
-  constructor(env: ReadEnv, flows: Map<Element, Flow>) {
+  constructor(env: ReadEnv, marks: Map<Element, Marking>) {
     this.env = env;
-    this.flows = flows;
+    this.marks = marks;
   }
 
   styleOf(el: Element): CSSStyleDeclaration {
@@ -305,7 +438,12 @@ class Reader {
   }
 
   private flowAt(el: Element): Flow {
-    return this.flows.get(el) ?? "lt";
+    return this.marks.get(el)?.flow ?? "lt";
+  }
+
+  /** The element a leave-out or trial attribute for `el` goes on: its stand-in for `<html>` and `<body>`; null for one Tune leaves unmarked, whose probes are never read. */
+  hostOf(el: Element): Element | null {
+    return this.marks.get(el)?.unmarked ? null : probeHostOf(el);
   }
 
   inherits(name: string, el: Element): boolean {
@@ -314,49 +452,203 @@ class Reader {
       : inheritsLonghand(name);
   }
 
-  /** A rule that could not be copied and that may set `names` on `el`: of its own root, or a `:host` rule of its shadow root, or a `::slotted` rule of its slot's. */
+  /** Why a rule the probe sheet can't answer for may set `names` on `el`: one not copied of its own root, a rule under `@scope` that `<html>`'s and `<body>`'s stand-ins have no twin of, or a `:host` rule of its shadow root, or a `::slotted` rule of its slot's; null for none. */
   private uncopied(
     el: Element,
     names: readonly string[],
     longhand: boolean
-  ): Entry | null {
+  ): string | null {
     const asked = longhand ? [...names, "all"] : names;
-    const own = this.installed(el)?.built.notCopied;
-    for (const name of asked) {
-      for (const entry of own?.get(name) ?? []) {
-        // Its selector alone, scopes not tested: a rule that can't be copied may stand under a scope this
-        // read can't evaluate either, so over-matching is the safe side.
-        if (entry.whole.includes(":scope") || safeMatch(el, entry.whole)) {
-          return entry;
-        }
+    const built = this.installed(el)?.built;
+    // Loosely: a rule that can't be copied may stand under a scope this read can't evaluate either, so over-matching is the safe side.
+    const own = firstOf(asked, built?.notCopied, (entry) =>
+      standsLoosely(el, entry)
+    );
+    if (own) {
+      return own.reason;
+    }
+    const root =
+      el === el.ownerDocument.documentElement || el === el.ownerDocument.body;
+    if (
+      root &&
+      firstOf(asked, built?.standNotCopied, (entry) => stands(el, entry))
+    ) {
+      return "a rule under @scope, which the stand-ins of <html> and <body> copy none of";
+    }
+    for (const one of [el.shadowRoot, el.assignedSlot?.getRootNode()]) {
+      const inner = isA(one, "ShadowRoot")
+        ? firstOf(asked, this.env.installedOf(one)?.built.notCopied, () => true)
+        : null;
+      if (inner) {
+        return inner.reason;
       }
     }
-    const inner = [el.shadowRoot, el.assignedSlot?.getRootNode()]
-      .filter(
-        (one): one is ShadowRoot => Boolean(one) && isA(one, "ShadowRoot")
-      )
-      .map((one) => this.env.installedOf(one)?.built.notCopied);
-    for (const map of inner) {
+    return null;
+  }
+
+  /** The probe's setter of `name` on `at`, read on its stand-in for `<html>` and `<body>`: its declaration, or none. */
+  private ruleAt(at: Element, probe: string): Setter | null {
+    const installed = this.installed(at);
+    if (!installed) {
+      return null;
+    }
+    const raw = this.styleOf(probeHostOf(at)).getPropertyValue(probe).trim();
+    const id = Number.parseInt(raw, 10);
+    const declaration = id > 0 ? installed.built.declarations[id - 1] : null;
+    return declaration ? { kind: "rule", declaration } : null;
+  }
+
+  /**
+   * The probe's setter as the cascade has it: where it names a
+   * `revert-layer`, the rules of that layer left out of `at` one by one
+   * until another layer's wins, as the cascade rolls back (the probe sheet
+   * has no layers to roll back through); an important one can't be read
+   * so, and is `unseen`. Every rule it leaves out is put back.
+   */
+  private settledAt(
+    at: Element,
+    probe: string
+  ): Setter | null | { unseen: string } {
+    let setter = this.ruleAt(at, probe);
+    const host = probeHostOf(at);
+    const offs: string[] = [];
+    try {
+      for (
+        let round = 0;
+        round < REVERTS &&
+        setter?.kind === "rule" &&
+        setter.declaration.value.trim().toLowerCase() === "revert-layer";
+        round += 1
+      ) {
+        if (setter.declaration.important) {
+          return { unseen: "an important revert-layer" };
+        }
+        const { layer } = setter.declaration.entry;
+        while (
+          setter?.kind === "rule" &&
+          setter.declaration.entry.layer === layer
+        ) {
+          const off = offOf(setter.declaration.entry.number);
+          if (!host.hasAttribute(off)) {
+            host.setAttribute(off, "");
+            offs.push(off);
+          }
+          const next = this.ruleAt(at, probe);
+          if (next?.kind === "rule" && next.declaration === setter.declaration) {
+            break;
+          }
+          setter = next;
+        }
+      }
+    } finally {
+      for (const off of offs) {
+        host.removeAttribute(off);
+      }
+    }
+    return setter;
+  }
+
+  /** A condition on `at` the read couldn't decide (WebKit's containers), under which a rule declaring one of `names` stands: why. */
+  private undecidedAt(
+    at: Element,
+    names: readonly string[],
+    longhand: boolean
+  ): string | null {
+    const marking = this.marks.get(at);
+    const built = this.installed(at)?.built;
+    if (!(marking && built) || marking.undecided.size === 0) {
+      return null;
+    }
+    const asked = longhand ? [...names, "all"] : names;
+    for (const [token, why] of marking.undecided) {
+      const condition = built.conditions.find((one) => one.token === token);
       for (const name of asked) {
-        const found = map?.get(name)?.[0];
-        if (found) {
-          return found;
+        for (const entry of condition?.entries.get(name) ?? []) {
+          if (entry.copied && standsLoosely(at, entry)) {
+            return `a container condition Tune can't decide (${why}) may set it`;
+          }
         }
       }
     }
     return null;
   }
 
-  /** The probe's setter of `name` on `at`: its declaration, or none. */
-  private ruleAt(at: Element, probe: string): Setter | null {
-    const installed = this.installed(at);
-    if (!installed) {
+  /** Whether a copied rule declaring one of `names` stands on `at` by its selector alone (WebKit, where `at` is left unmarked): the read can't then name the one that wins. */
+  private standsBySelector(
+    at: Element,
+    names: readonly string[],
+    longhand: boolean
+  ): boolean {
+    const built = this.installed(at)?.built;
+    if (!built) {
+      return false;
+    }
+    const carried = new Set(keysOn(at, built.keys));
+    const asked = longhand ? [...names, "all"] : names;
+    return asked.some((name) =>
+      (built.byName.get(name) ?? []).some(
+        (entry) =>
+          entry.copied &&
+          entry.keys.some((key) => carried.has(key)) &&
+          standsLoosely(at, entry)
+      )
+    );
+  }
+
+  /**
+   * Why a winning rule can't be named where `@scope` proximity may decide
+   * (Firefox and WebKit, whose probe sheets carry a scope as a token): the
+   * cascade weighs proximity below specificity and above order, which a
+   * flat rule can't carry, so the read decides only where a scoped rule is
+   * the one copied rule standing at the winner's layer and importance.
+   */
+  private proximity(
+    at: Element,
+    winner: Declaration,
+    probe: string,
+    names: readonly string[],
+    longhand: boolean
+  ): string | null {
+    const built = this.installed(at)?.built;
+    if (!built || built.scoped.size === 0) {
       return null;
     }
-    const raw = this.styleOf(at).getPropertyValue(probe).trim();
-    const id = Number.parseInt(raw, 10);
-    const declaration = id > 0 ? installed.built.declarations[id - 1] : null;
-    return declaration ? { kind: "rule", declaration } : null;
+    const { important } = winner;
+    const rankOf = (entry: Entry) =>
+      important ? entry.importantRank : entry.rank;
+    const rank = rankOf(winner.entry);
+    const why = "an @scope rule and another at its layer stand: the read can't weigh their proximity";
+    if (winner.entry.scoped) {
+      const host = probeHostOf(at);
+      const off = offOf(winner.entry.number);
+      const had = host.hasAttribute(off);
+      host.setAttribute(off, "");
+      const next = this.ruleAt(at, probe);
+      if (!had) {
+        host.removeAttribute(off);
+      }
+      return next?.kind === "rule" &&
+        next.declaration.important === important &&
+        rankOf(next.declaration.entry) === rank
+        ? why
+        : null;
+    }
+    const value = this.marks.get(at)?.value.split(" ") ?? [];
+    const asked = longhand ? [...names, "all"] : names;
+    for (const name of asked) {
+      for (const entry of built.scoped.get(name) ?? []) {
+        if (
+          entry.copied &&
+          rankOf(entry) === rank &&
+          entry.scoped?.some(
+            (one) => value.includes(one.token) && safeMatch(at, one.selector)
+          )
+        ) {
+          return why;
+        }
+      }
+    }
+    return null;
   }
 
   /** Step 4: the holder and setter of `name`, walking up from `from`; the elements visited, in order. */
@@ -393,6 +685,25 @@ class Reader {
     return none();
   }
 
+  /** The rule that sets a probe's name on `at`, as the walk settles it: none, or why it can't be read (a condition left undecided there, a rule standing on an element Tune leaves unmarked, an important `revert-layer`). */
+  private ruleStep(
+    at: Element,
+    probe: string,
+    names: readonly string[],
+    longhand: boolean
+  ): Setter | null | { unseen: string } {
+    const doubt = this.undecidedAt(at, names, longhand);
+    if (doubt) {
+      return { unseen: doubt };
+    }
+    if (!this.marks.get(at)?.unmarked) {
+      return this.settledAt(at, probe);
+    }
+    return this.standsBySelector(at, names, longhand)
+      ? { unseen: "a rule may set it on an element WebKit's marking rule leaves unmarked" }
+      : null;
+  }
+
   /** What one element of the walk does with `name`: holds it by a setter, hands it to its parent, sets nothing, or can't be read (step 4). */
   private stepAt(
     name: string,
@@ -414,15 +725,24 @@ class Reader {
       ? [name]
       : [name, ...logicalNamesOf(name, this.flowAt(at))];
     const lost = this.uncopied(at, names, !custom);
-    if (lost) {
-      return {
-        kind: "unseen",
-        reason: `a rule not copied (${lost.reason}) may set it`,
-      };
+    if (lost !== null) {
+      return { kind: "unseen", reason: `a rule not copied (${lost}) may set it` };
+    }
+    const probe = probeOf(name);
+    const rule = this.ruleStep(at, probe, names, !custom);
+    if (rule && "unseen" in rule) {
+      return { kind: "unseen", reason: rule.unseen };
     }
     const inline =
       at === bare ? null : inlineIn(this.env.inlineOf(at), names, !custom);
-    const setter = winnerOf(inline, this.ruleAt(at, probeOf(name)));
+    const setter = winnerOf(inline, rule);
+    const near =
+      setter?.kind === "rule"
+        ? this.proximity(at, setter.declaration, probe, names, !custom)
+        : null;
+    if (near) {
+      return { kind: "unseen", reason: near };
+    }
     const inherits = this.inherits(name, at);
     if (setter) {
       const value = textOf(setter);
@@ -611,13 +931,19 @@ class Reader {
       const names = [longhand, ...logicalNamesOf(longhand, this.flowAt(el))];
       out.set(
         longhand,
-        winnerOf(
-          inlineIn(style, names, true),
-          this.ruleAt(el, probeOf(longhand))
-        )
+        winnerOf(inlineIn(style, names, true), this.ruleOn(el, longhand))
       );
     }
     return out;
+  }
+
+  /** The rule that sets `longhand` on `el` itself, as the walk settles it; none on an element Tune leaves unmarked, or where the read can't say. */
+  private ruleOn(el: Element, longhand: string): Setter | null {
+    if (this.marks.get(el)?.unmarked) {
+      return null;
+    }
+    const settled = this.settledAt(el, probeOf(longhand));
+    return settled && "unseen" in settled ? null : settled;
   }
 
   /** The slot's outcome for each longhand on `el`, with `TRIAL` set to `token` there (3.2 g). */
@@ -625,7 +951,7 @@ class Reader {
     const out = new Map<string, Trial>();
     const style = this.env.inlineOf(el);
     for (const longhand of LONGHANDS) {
-      const won = this.ruleAt(el, probeOf(longhand));
+      const won = this.ruleOn(el, longhand);
       const names = [longhand, ...logicalNamesOf(longhand, this.flowAt(el))];
       const inline = inlineIn(style, names, true);
       const slotted =
@@ -650,46 +976,52 @@ class Reader {
   }
 }
 
-/** Each element of `chains` with its flow, read clean: before it is marked. */
-function flowsOf(chains: Iterable<readonly Element[]>): Map<Element, Flow> {
-  const flows = new Map<Element, Flow>();
-  for (const chain of chains) {
-    for (const at of chain) {
-      if (!flows.has(at)) {
-        flows.set(at, flowTokenOf(at));
-      }
-    }
-  }
-  return flows;
-}
+/** Each marked element's flow. */
+const flowsIn = (marks: ReadonlyMap<Element, Marking>): Map<Element, Flow> =>
+  new Map([...marks].map(([el, marking]) => [el, marking.flow]));
 
-/** Marks `els`' chains, each element with its own root's keys, after the clean reads of their flow; what unmarks them. */
+/** Marks `els`' chains, each element with its own root's keys, after the clean reads; what unmarks them. */
 function mark(
   env: ReadEnv,
   els: readonly Element[]
 ): {
   chains: Map<Element, Element[]>;
-  flows: Map<Element, Flow>;
+  marks: Map<Element, Marking>;
   unmark: () => void;
 } {
   const chains = new Map(els.map((el) => [el, chainOf(el)] as const));
-  const flows = flowsOf(chains.values());
-  return { chains, flows, unmark: markAt(env, flows) };
+  const marks = marksOf(env, chains.values());
+  return { chains, marks, unmark: markAt(env, marks) };
 }
 
-/** Marks each element of `flows` with its own root's keys, at its flow; what unmarks them. */
-function markAt(env: ReadEnv, flows: ReadonlyMap<Element, Flow>): () => void {
+/**
+ * Marks each element of `marks` with its own root's keys in its build's
+ * generation, its value the marking's: not `<html>` and `<body>`, whose
+ * values go on their stand-ins (put back in place first), not one WebKit's
+ * rule leaves unmarked, and not a pinned container, which keeps its marks
+ * and has only their value brought up to date. What unmarks them.
+ */
+function markAt(env: ReadEnv, marks: ReadonlyMap<Element, Marking>): () => void {
   const marked: [Element, string][] = [];
-  for (const [at, flow] of flows) {
-    const installed = env.installedOf(rootOf(at));
-    // An element with the root mark (`<html>`, `<body>`, a pinned size container) has every probe on already.
-    if (!installed || at.hasAttribute(ROOT_MARK)) {
-      continue;
+  const docs = new Set<Document>();
+  for (const [at, marking] of marks) {
+    const doc = at.ownerDocument;
+    if (at === doc.documentElement || at === doc.body) {
+      docs.add(doc);
+    } else {
+      markOne(env.installedOf(rootOf(at)), at, marking, marked);
     }
-    for (const key of keysOn(at, installed.built.keys)) {
-      const name = markOf(key);
-      at.setAttribute(name, flow);
-      marked.push([at, name]);
+  }
+  for (const doc of docs) {
+    const installed = env.installedOf(doc);
+    if (installed) {
+      keepStandIns(doc);
+      standValues(
+        doc,
+        installed.built.generation,
+        marks.get(doc.documentElement)?.value ?? "lt",
+        (doc.body && marks.get(doc.body)?.value) ?? "lt"
+      );
     }
   }
   return () => {
@@ -697,6 +1029,34 @@ function markAt(env: ReadEnv, flows: ReadonlyMap<Element, Flow>): () => void {
       at.removeAttribute(name);
     }
   };
+}
+
+/** One element marked with its root's keys, each mark put in `marked`; a pinned container's kept marks brought to the marking's value instead. */
+function markOne(
+  installed: Installed | null,
+  at: Element,
+  marking: Marking,
+  marked: [Element, string][]
+): void {
+  if (!installed || marking.unmarked) {
+    return;
+  }
+  const pinned = installed.pinned.get(at);
+  if (pinned) {
+    if (pinned.value !== marking.value) {
+      for (const name of pinned.names) {
+        at.setAttribute(name, marking.value);
+      }
+      pinned.value = marking.value;
+    }
+    return;
+  }
+  const { generation, keys } = installed.built;
+  for (const key of keysOn(at, keys)) {
+    const name = markOf(key, generation);
+    at.setAttribute(name, marking.value);
+    marked.push([at, name]);
+  }
 }
 
 /**
@@ -730,13 +1090,14 @@ export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
     LONGHANDS.map((one) => [one, clean.getPropertyValue(one)])
   );
   yield;
-  // Each chain element's flow, read clean.
-  const flows = flowsOf([chainOf(el)]);
+  // Each chain element's flow and conditions, read clean.
+  const marks = marksOf(env, [chainOf(el)]);
+  const flows = flowsIn(marks);
   // The marking restyles what it marks, and the answers read it: a task of their own.
   yield CUT;
   // 2. Mark.
-  const unmark = markAt(env, flows);
-  const reader = new Reader(env, flows);
+  const unmark = markAt(env, marks);
+  const reader = new Reader(env, marks);
   try {
     yield* restyled(reader, el);
     for (const longhand of LONGHANDS) {
@@ -762,11 +1123,11 @@ export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
 /** What sets each longhand on each element of `el`'s chain itself, after the read, as steps a slicer cuts apart: each chain element's flow read clean, then, in a task of their own, the marking and its restyle ({@link restyled}), then one element's owns a step; into `said`. The marks come off wherever the steps end. */
 export function* ownSteps(env: ReadEnv, el: Element, said: Read): Steps<void> {
   const chain = chainOf(el);
-  const flows = flowsOf([chain]);
+  const marks = marksOf(env, [chain]);
   // The marking restyles what it marks, and the reads that follow read it: a task of their own.
   yield CUT;
-  const unmark = markAt(env, flows);
-  const reader = new Reader(env, flows);
+  const unmark = markAt(env, marks);
+  const reader = new Reader(env, marks);
   try {
     yield* restyled(reader, el);
     for (const at of chain) {
@@ -796,11 +1157,11 @@ export function* proofSteps(
   said: Read
 ): Steps<void> {
   const chain = chainOf(el);
-  const flows = flowsOf([chain]);
+  const marks = marksOf(env, [chain]);
   // The marking restyles what it marks, and the reads that follow read it: a task of their own.
   yield CUT;
-  const unmark = markAt(env, flows);
-  const reader = new Reader(env, flows);
+  const unmark = markAt(env, marks);
+  const reader = new Reader(env, marks);
   try {
     yield* restyled(reader, el);
     const holders = new Set<Element>([el]);
@@ -919,8 +1280,8 @@ export function readMany(
   }
 ): Map<Element, Reached> {
   const out = new Map<Element, Reached>();
-  const { flows, unmark } = mark(env, els);
-  const reader = new Reader(env, flows);
+  const { marks, unmark } = mark(env, els);
+  const reader = new Reader(env, marks);
   try {
     for (const el of els) {
       const answers = new Map<string, Answer>();
@@ -964,7 +1325,7 @@ function runnersUpOff(
   const offs = entries.map(({ number }) => offOf(number));
   for (const el of out.keys()) {
     for (const off of offs) {
-      el.setAttribute(off, "");
+      reader.hostOf(el)?.setAttribute(off, "");
     }
   }
   const winnerOn = ({ owns }: Reached, longhand: string): Entry | undefined => {
@@ -995,7 +1356,7 @@ function runnersUpOff(
   );
   for (const el of out.keys()) {
     for (const off of offs) {
-      el.removeAttribute(off);
+      reader.hostOf(el)?.removeAttribute(off);
     }
   }
 }
@@ -1016,7 +1377,7 @@ function trialsOn(
   }
   for (const token of tokens) {
     for (const at of slotted) {
-      at.setAttribute(TRIAL, token);
+      reader.hostOf(at)?.setAttribute(TRIAL, token);
     }
     reader.fresh();
     for (const at of slotted) {
@@ -1026,7 +1387,7 @@ function trialsOn(
     }
   }
   for (const at of slotted) {
-    at.removeAttribute(TRIAL);
+    reader.hostOf(at)?.removeAttribute(TRIAL);
   }
   reader.fresh();
 }
@@ -1057,9 +1418,10 @@ function* runnersUpSteps(reader: Reader, el: Element, said: Read): Steps<void> {
       byRule.set(entry.number, had);
     }
   }
+  const host = reader.hostOf(el);
   for (const pass of passesOf(byRule)) {
     for (const number of pass) {
-      el.setAttribute(offOf(number), "");
+      host?.setAttribute(offOf(number), "");
     }
     reader.fresh();
     for (const number of pass) {
@@ -1096,7 +1458,7 @@ function* runnersUpSteps(reader: Reader, el: Element, said: Read): Steps<void> {
       return name !== null && ofClass(name, other);
     });
     for (const number of pass) {
-      el.removeAttribute(offOf(number));
+      host?.removeAttribute(offOf(number));
     }
     yield;
   }
@@ -1113,6 +1475,7 @@ interface OwnAsk {
 
 /** Whether an ask's runner-up goes with its winner (`goes`): that rule left out of the element (once, though several of its longhands meet it), to read again. */
 function leftOut(
+  reader: Reader,
   ask: OwnAsk,
   passed: Map<Element, Set<number>>,
   goes: (winner: Entry, other: Entry) => boolean
@@ -1129,7 +1492,7 @@ function leftOut(
   if (!off.has(number)) {
     off.add(number);
     passed.set(ask.el, off);
-    ask.el.setAttribute(offOf(number), "");
+    reader.hostOf(ask.el)?.setAttribute(offOf(number), "");
   }
   return true;
 }
@@ -1200,7 +1563,7 @@ function pastOwnClass(
   const passed = new Map<Element, Set<number>>();
   let open = [...asks];
   for (let round = 0; round < OWN_RULES && open.length > 0; round += 1) {
-    const next = open.filter((ask) => leftOut(ask, passed, goes));
+    const next = open.filter((ask) => leftOut(reader, ask, passed, goes));
     if (next.length > 0) {
       reader.fresh();
       for (const ask of next) {
@@ -1212,7 +1575,7 @@ function pastOwnClass(
   }
   for (const [el, numbers] of passed) {
     for (const number of numbers) {
-      el.removeAttribute(offOf(number));
+      reader.hostOf(el)?.removeAttribute(offOf(number));
     }
   }
   if (passed.size > 0) {
