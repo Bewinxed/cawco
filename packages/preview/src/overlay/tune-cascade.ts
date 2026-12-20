@@ -1,71 +1,102 @@
 /**
  * Which declaration gives an element a value, asked of the browser's own
  * cascade without changing a stylesheet on a pick (Tune plan v3 §3.2, the
- * probe sheet; proven right or `unseen` on 110 cases in three engines, K1).
+ * probe sheet; the install redesigned so that turning Tune on, a rebuild
+ * and turning it off restyle no more than Tune's own elements).
  *
  * For each version of a document's (or a shadow root's) stylesheets, one
  * walk of its sheets builds the rule index and a probe sheet together: for
- * every page rule that declares a tracked name, one probe rule in its own
- * copy of the rule's wrappers (`@layer` by name, `@media`, `@supports`,
- * `@container`, `@scope`, a sheet's or an import's media, supports and
- * layer, the parent style rules unmarked), in page order, its subject
- * marked, declaring each tracked name's probe property with the
- * declaration's number. The probe sheet is adopted after the page's sheets;
- * the page's own sheets are never edited. A pick then marks the element's
- * chain, reads the probes and unmarks it (tune-cascade-read.ts).
+ * every page rule that declares a tracked name, flat probe rules, one per
+ * complex selector, flow group and importance, in page order, declaring
+ * each tracked name's probe property with the declaration's number:
+ *
+ *   :is(S, :not(*))[mark]:where(flows):not([leave-out]):not(#r#r…) { … }
+ *
+ * - `S` is the page's selector, made whole through the rules it nests in
+ *   and taken at rest. Inside `:is()` with a second argument no engine
+ *   looks into it for a key, so the rule is filed under the mark alone:
+ *   an element that carries no mark meets none of the probe rules, in the
+ *   walk an added sheet costs or while Tune is armed.
+ * - A page rule's cascade layer is a rank: as many ids in `:not()` as its
+ *   layer's place in the order the browser gives (tune-layers.ts) times a
+ *   stride one past the most ids a copied selector holds. Its important
+ *   declarations stand in a twin at the important order's rank.
+ * - `@supports` is decided as the sheet is built, `@media` stays a wrapper,
+ *   `@container` stays one in Chromium and Firefox and `@scope` in
+ *   Chromium, which add them for free; elsewhere each is a token a pick
+ *   writes into a mark's value where it holds (tune-container.ts, and
+ *   tune-cascade-read.ts for a scope). No `@property`, `@layer`,
+ *   `@supports` or nested rule is ever in a probe sheet.
  *
  * What binds it:
- * 1. Probe properties are registered by the document's registry sheet, one
- *    `@property` rule each with `syntax: "*"` and `inherits: false`: never
- *    interpolated, so no transition starts on them, and a probe never
- *    reaches a child. A shadow tree's `@property` registers nothing in any
- *    engine, so every root's probes go in its document's registry.
- * 2. A probe rule is filed under one key of its subject and tests only that
- *    key's marking attribute (tune-cascade-names.ts): a pick's attribute
- *    changes are tested against the element's own rules alone, in every
- *    engine, whatever the size of the sheet.
- * 3. `<html>` and `<body>` carry the root mark from the install until
- *    disarm; a pick never touches them (a style change there restyles the
- *    whole document in Chromium wherever the page has `::selection`
- *    rules, K5).
- * 4. The install reads both roots' flow first, then marks, registers and
- *    adopts with no style read between: the page restyles once (K3).
- * 5. Building is sliced into tasks of a few ms, the text parsed in parts of
+ * 1. Probe properties are registered from script as each document boots
+ *    (tune-cascade-names.ts `registerProbes`): never interpolated, and a
+ *    probe never reaches a child. A build gives each tracked custom
+ *    property a slot of the pool; a page that tracks more than it holds
+ *    registers the rest at install, which restyles that page once and says
+ *    so.
+ * 2. `<html>` and `<body>` are never marked: a probe there would restyle
+ *    the document in Chromium wherever the page has highlight rules (K5).
+ *    Two elements of Tune's own stand in for them under `<html>`, after
+ *    `<body>`, and their twins of the page's rules match through them
+ *    (`:root:is(S, :not(*)) > cawco-root-probe`).
+ * 3. Install is one task: the parts pushed onto the root's
+ *    `adoptedStyleSheets`, which is never assigned, the stand-ins given
+ *    their generation; no page element changes. A rebuild pushes the next
+ *    generation, whose marks are named apart, and the older one is spliced
+ *    out where the engine takes a sheet away narrowly (Chromium, Firefox);
+ *    WebKit, which restyles the whole document for any sheet taken away,
+ *    keeps it adopted until the page itself takes a sheet away.
+ * 4. Building is sliced into tasks of a few ms, the text parsed in parts of
  *    at most {@link PART_RULES} rules, each its own task (K3).
- * 6. Freshness: the version (each sheet's identity, rule count, disabled
- *    flag and media) and the probe sheets still adopted (K6).
- * 7. Marking an element restyles it alone: while Tune picks, the page's text
- *    can't be selected ({@link UNSELECTABLE}), which keeps WebKit from
- *    caching a `::selection` style that would have the next mark restyle
- *    everything under the element.
+ * 5. Freshness: the version (each sheet's identity, rule count, disabled
+ *    flag and media), the probe sheets still adopted, the classes and ids
+ *    on `<html>` and `<body>` that decided which rules their stand-ins
+ *    copy, and the media a layer was first declared under.
  */
 
 import { isA } from "@cawco/core/realm";
+import { engine } from "./engine";
+import { debtsOf } from "./listener-debts";
 import {
   ANY_KEY,
+  BODY_STAND,
+  classKey,
   FLOWS,
   type Flow,
   flowOf,
+  idKey,
   isLogical,
   isLonghand,
   LONGHANDS,
   markOf,
   offOf,
   physicalOf,
+  POOL,
   probeOf,
-  ROOT_MARK,
+  ROOT_STAND,
+  registeredIn,
+  registerProbes,
   shorthandsOf,
+  slotsTaken,
+  standOf,
   TRIAL,
+  tagKey,
   varOf,
   writtenName,
 } from "./tune-cascade-names";
 import {
   atRest,
   atRestSteps,
+  type Shape,
+  shapeOf,
   subjectsSteps,
+  supportsSelector,
   wholeOf,
 } from "./tune-cascade-selectors";
 import { nextFrame } from "./tune-frames";
+import { referTo } from "./tune-container";
+import { askOrder, declareNone, type LayerDeclaration } from "./tune-layers";
 import { nextTask, type Steps, sliced } from "./tune-slices";
 
 /** Where a probe sheet stands: a document, or a shadow root its own sheets style. */
@@ -74,23 +105,42 @@ export type Root = Document | ShadowRoot;
 /** A rule whose block declares: a style rule, or a style rule's nested declarations. */
 type Declaring = CSSStyleRule | CSSNestedDeclarations;
 
+/** Chromium and Firefox add an `@container` rule for free; WebKit decides each condition itself. */
+const WRAPS_CONTAINERS = engine !== "webkit";
+/** Chromium adds an `@scope` rule for free; Firefox (`invalidate_fully`) and WebKit decide each scope themselves. */
+const WRAPS_SCOPES = engine === "blink";
+/** Chromium and Firefox take a sheet of style rules and `@media` away narrowly; WebKit restyles the whole document for any sheet taken away. */
+const DROPS_FREE = engine !== "webkit";
+
 /** One page rule that declares at least one tracked name. */
 export interface Entry {
   /** Its group rules and its sheet's or import's media and supports, outermost first, as written (`@layer utilities`, `@media (width >= 900px)`). */
   conditions: string[];
+  /** The `@container` conditions it stands under, outermost first (each prelude after `@container`). */
+  containers: string[];
   /** Copied into the probe sheet; false for a rule listed as not copied. */
   copied: boolean;
+  /** Its rank among important declarations, in ids ({@link Ranks}); -1 where not copied. */
+  importantRank: number;
+  /** The keys its probe rules are filed under. */
+  keys: string[];
   kind: "style" | "nested";
+  /** Its cascade layer's full name; "" for none. */
+  layer: string;
   /** The selectors of the style rules it nests in, outermost first. */
   nested: string[];
   /** Its rule number, in page order: the attribute {@link offOf} names leaves it out. */
   number: number;
-  /** What it stands in, outermost first: each group rule's prelude and each style rule's selector, as the probe rule copies them. */
+  /** What it stands in, outermost first: each group rule's prelude and each style rule's selector. */
   path: string[];
+  /** Its rank among normal declarations, in ids ({@link Ranks}); -1 where not copied. */
+  rank: number;
   /** Why it was not copied. */
   reason: string | null;
   /** Its rule; null for the slot's, which stands in no page sheet. */
   rule: Declaring | null;
+  /** Where a token decides its `@scope` (Firefox, WebKit): each complex selector's token and its selector at rest, as copied. */
+  scoped: { selector: string; token: string }[] | null;
   /** The `@scope` rules it stands in. */
   scopes: CSSScopeRule[];
   /** Its own selector (a nested declarations block's: its owner's). */
@@ -117,6 +167,23 @@ export interface Declaration {
   value: string;
 }
 
+/**
+ * A condition a pick decides per element and writes into a mark's value as
+ * a token where it holds: a container condition (WebKit), or an `@scope`
+ * rule's relation to the element (Firefox, WebKit): the element in scope
+ * below one of its roots, or one of its roots itself.
+ */
+export interface Condition {
+  /** The entries under it, by every name they declare (`all` included). */
+  entries: Map<string, Entry[]>;
+  kind: "container" | "scope-within" | "scope-root";
+  /** The `@scope` rule a scope's condition is of. */
+  scope: CSSScopeRule | null;
+  /** A container condition's prelude. */
+  text: string;
+  token: string;
+}
+
 /** What one version of a root's stylesheets is (3.2 f). */
 interface Version {
   sheets: PageSheet[];
@@ -137,30 +204,54 @@ interface PageSheet {
   tells: boolean;
 }
 
+/** What the classes and ids on `<html>` and `<body>` were as a build chose its stand-in twins, and which of them decided a choice. */
+interface Stand {
+  body: { classes: string; id: string };
+  /** The classes and ids a twin was written for or left out for, by whether `<html>` or `<body>` carries them. */
+  deciding: { classes: Set<string>; ids: Set<string> };
+  root: { classes: string; id: string };
+}
+
 /** A root's index, built once per version of its stylesheets with its probe sheet's text ({@link Part}). */
 export interface Built {
   /** Every custom property a page rule declares, tracked or not: a project without Tailwind takes its steps from these. */
   allCustoms: string[];
-  /** The selectors of the rules that make an element a size container, at rest. */
-  containers: readonly string[];
+  /** The conditions of `<body>`'s stand-in's twins (WebKit's containers). */
+  bodyConditions: Condition[];
+  /** Copied entries by every tracked name they declare (WebKit): what a read of an element Tune doesn't mark asks by selector alone. */
+  byName: Map<string, Entry[]>;
+  /** Every condition the probe rules carry as a token. */
+  conditions: Condition[];
+  /** By mark key, the conditions of the probe rules filed under it: what a pick decides on an element that carries the key. */
+  conditionsOf: Map<string, Condition[]>;
   /** Every tracked custom property: the closure through one-`var()` values, plus the names reads asked for. */
   customs: ReadonlySet<string>;
   declarations: Declaration[];
+  /** This build's generation: its marks' and stand-ins' attributes are named by it. */
+  generation: number;
+  /** Whether a page rule styles a highlight (`::selection`, `::highlight()` and the like). */
+  highlights: boolean;
   /** The keys some probe rule is filed under: a pick marks an element with these alone. */
   keys: ReadonlySet<string>;
+  /** The media queries a layer was first declared under, as they stood: the layer order changes as one does. */
+  layerMedia: { list: MediaQueryList; matches: boolean }[];
   /** Custom properties a page `@property` rule registers with `inherits: false`. */
   nonInheriting: ReadonlySet<string>;
   /** Rules not copied, by every tracked name they declare (`all` included). */
   notCopied: Map<string, Entry[]>;
   /** Entries a pick state reaches (`:hover`, `:active`), by every name they declare, a custom property tracked or not: copied at rest, so the page's computed value may be the pointer's while the read is the element's at rest. */
   pointed: Map<string, Entry[]>;
-  /** Every probe property the parts declare. */
-  probes: ReadonlySet<string>;
   /** Every custom property some page rule's value reads (`var(--x)`), tracked or not, with the properties of the declarations that read it. */
   reads: ReadonlyMap<string, ReadonlySet<string>>;
   root: Root;
+  /** Entries a token decides an `@scope` for (Firefox, WebKit), by every name they declare: a read weighs their proximity. */
+  scoped: Map<string, Entry[]>;
   /** The slot's two declarations, where the root has a utilities block. */
   slot: { important: Declaration; normal: Declaration } | null;
+  /** What `<html>` and `<body>` carried as the stand-ins' twins were chosen; null for a shadow root. */
+  stand: Stand | null;
+  /** Rules under `@scope` that could stand on `<html>` or `<body>`, by every name they declare: a stand-in has no twin of them. */
+  standNotCopied: Map<string, Entry[]>;
   /** Sheets whose rules can't be read (another origin's). */
   unread: string[];
   /** The file of the sheet that holds the root's utilities (`@layer utilities`); null where none does. */
@@ -181,12 +272,18 @@ interface Part {
 
 /** A probe sheet in place. */
 export interface Installed {
+  /** Whether its sheets are adopted: Chromium and Firefox take them away as Tune turns off, and adopt them again as it turns on where they still stand for the page's sheets. */
+  adopted: boolean;
   built: Built;
+  /** Sheets of older generations WebKit keeps adopted until the page takes a sheet away itself. */
+  dead: CSSStyleSheet[];
   /** An element whose non-inherited values are the initial ones: a span in a closed shadow root of its own, which no page rule reaches. */
   initial: Element;
+  /** Each size or named container a pick crossed, with the marks it keeps until a rebuild or disarm. */
+  pinned: Map<Element, { names: string[]; value: string }>;
   root: Root;
   sheets: CSSStyleSheet[];
-  /** Set by a read whose live check failed (a rule edited in place through the CSSOM), or whose page stripped the root mark past the give-up: stale whatever the version says. */
+  /** Set by a read whose live check failed (a rule edited in place through the CSSOM): stale whatever the version says. */
   stale: boolean;
 }
 
@@ -196,8 +293,14 @@ const PART_RULES = 200;
 const STEP_ITEMS = 8;
 /** Whether the item at `index` starts a step ({@link STEP_ITEMS}). */
 const steps8 = (index: number): boolean => index % STEP_ITEMS === 0;
-/** How many times a root mark the page strips is put back before Tune gives up on the root (K6: a sanitizer that strips it loops without end otherwise). */
-const MARK_TRIES = 3;
+/** The most ids a specificity's first part counts: Chromium clamps each part at 255 (`kIdMask`, css_selector.h). */
+const MOST_IDS = 255;
+/** A group rule's kind and prelude, as a frame writes it (`@media (width >= 900px)`). */
+const GROUP_RULE = /^@([\w-]+)\s*([\s\S]*)$/u;
+/** What stands between two classes of a `class` attribute. */
+const CLASS_GAP = /\s+/u;
+/** The id a layer rank repeats in `:not()`: no element carries it. */
+const RANK_ID = "#cawco-r";
 
 /** A frame a rule stands in: a group rule's prelude, or a style rule it nests in. */
 type Frame =
@@ -206,6 +309,8 @@ type Frame =
 interface Where {
   conditions: string[];
   frames: Frame[];
+  /** The full name of the cascade layer it stands in; "" for none. */
+  layer: string;
   nested: string[];
   parent: string | null;
   reason: string | null;
@@ -238,6 +343,11 @@ function pathOf(frames: readonly Frame[]): string[] {
 
 /** What declarations straight in an `@scope` body match. */
 const SCOPE_ROOT = ":where(:scope)";
+/** A scope's root named in a selector: `&` or `:scope`. */
+const SCOPE_ROOT_NAME = /&|:scope/u;
+/** A selector that styles a highlight: the page then has a highlight rule. */
+const HIGHLIGHT =
+  /::(?:selection|highlight\(|target-text|spelling-error|grammar-error)/iu;
 
 const SIZE_QUERY = /^@(?:media|container)\b/u;
 const WIDTH_WORD = /\bwidth\b/u;
@@ -459,23 +569,33 @@ function itemsOf(style: CSSStyleDeclaration): Item[] {
   return out;
 }
 
+
 /** A rule the first pass found: its entry, its relevant items, and the frames it stands in; or where the slot goes. */
 type Found =
   | { entry: Entry; frames: Frame[]; items: Item[]; kind: "rule" }
-  | { frames: Frame[]; kind: "slot"; sheet: string | null };
+  | { frames: Frame[]; kind: "slot"; layer: string; sheet: string | null };
 
-/** The walk's first pass: every rule with relevant items, in page order. */
-/** Whether a rule's declarations may make what it styles a size container. */
-const makesContainer = (style: CSSStyleDeclaration): boolean =>
-  !["", "normal"].includes(style.getPropertyValue("container-type")) ||
-  style.getPropertyValue("container").includes("var(");
+/** The conditions round a layer's declaration that decide whether it is declared: media and supports. */
+const declaring = (conditions: readonly string[]): string[] =>
+  conditions.filter(
+    (one) => one.startsWith("@media") || one.startsWith("@supports")
+  );
 
+/** A layer's full name under `parent`. */
+const layerIn = (parent: string, name: string): string =>
+  parent ? `${parent}.${name}` : name;
+
+/** The walk's first pass: every rule with relevant items, in page order, and every layer declaration. */
 class Walk {
-  /** The selectors, at rest, of the rules that make an element a size container. */
-  readonly containers = new Set<string>();
   readonly found: Found[] = [];
+  /** Whether a page rule styles a highlight. */
+  highlights = false;
+  /** Every named layer's declarations, in page order. */
+  readonly layers: LayerDeclaration[] = [];
   readonly nonInheriting = new Set<string>();
   readonly unread: string[] = [];
+  /** The `<link>`s of the sheets that can't be read, which may declare layers. */
+  readonly unreadLinks: HTMLLinkElement[] = [];
   private number = 0;
 
   /** Visits a rule list; yields after each rule, so a driver can cut the walk into tasks. */
@@ -510,6 +630,11 @@ class Walk {
         return null;
       case "CSSImportRule":
         return this.imported(rule as CSSImportRule, at);
+      case "CSSLayerStatementRule":
+        for (const name of (rule as CSSLayerStatementRule).nameList) {
+          this.declare(layerIn(at.layer, name), at);
+        }
+        return null;
       case "CSSPropertyRule": {
         const prop = rule as unknown as { inherits: boolean; name: string };
         if (!prop.inherits) {
@@ -524,6 +649,12 @@ class Walk {
         return "cssRules" in rule
           ? this.group(rule as CSSGroupingRule, kind, at)
           : null;
+    }
+  }
+
+  private declare(name: string, at: Where): void {
+    if (at.reason === null) {
+      this.layers.push({ name, conditions: declaring(at.conditions) });
     }
   }
 
@@ -550,12 +681,18 @@ class Walk {
       frames: at.frames,
       entry: {
         conditions: at.conditions,
+        containers: [],
         copied: at.reason === null,
+        importantRank: -1,
+        keys: [],
         kind,
+        layer: at.layer,
         nested: kind === "nested" ? at.nested.slice(0, -1) : at.nested,
         number,
+        rank: -1,
         reason: at.reason,
         rule,
+        scoped: null,
         scopes: at.scopes,
         selector,
         path: pathOf(at.frames),
@@ -569,11 +706,9 @@ class Walk {
   /** A style rule's entry; the steps that read the rules nested in it, where it has some. */
   private style(rule: CSSStyleRule, at: Where): Steps<void> | null {
     const selector = rule.selectorText;
+    this.highlights ||= HIGHLIGHT.test(selector);
     const whole = wholeOf(selector, at.parent);
     this.add(rule, "style", selector, whole, at);
-    if (makesContainer(rule.style)) {
-      this.containers.add(atRest(whole));
-    }
     return rule.cssRules.length > 0
       ? this.visit(rule, {
           ...at,
@@ -593,9 +728,6 @@ class Walk {
       return;
     }
     this.add(rule, "nested", at.nested.at(-1) ?? at.parent, at.parent, at);
-    if (makesContainer(rule.style)) {
-      this.containers.add(atRest(at.parent));
-    }
   }
 
   private *imported(rule: CSSImportRule, at: Where): Steps<void> {
@@ -605,7 +737,7 @@ class Walk {
     }
     const frames = [...at.frames];
     const conditions = [...at.conditions];
-    let { reason } = at;
+    let { layer, reason } = at;
     const supports = (rule as unknown as { supportsText?: string | null })
       .supportsText;
     if (supports) {
@@ -617,15 +749,24 @@ class Walk {
       frames.push({ kind: "group", text: `@media ${rule.media.mediaText}` });
       conditions.push(`@media ${rule.media.mediaText}`);
     }
-    const layer = (rule as unknown as { layerName?: string | null }).layerName;
-    if (layer === "") {
+    const named = (rule as unknown as { layerName?: string | null }).layerName;
+    if (named === "") {
       reason ??= "anonymous layer";
-    } else if (layer) {
-      frames.push({ kind: "group", text: `@layer ${layer}` });
-      conditions.push(`@layer ${layer}`);
+    } else if (named) {
+      layer = layerIn(at.layer, named);
+      this.declare(layer, { ...at, conditions });
+      frames.push({ kind: "group", text: `@layer ${named}` });
+      conditions.push(`@layer ${named}`);
     }
     try {
-      yield* this.visit(sheet, { ...at, sheet, frames, conditions, reason });
+      yield* this.visit(sheet, {
+        ...at,
+        sheet,
+        frames,
+        conditions,
+        layer,
+        reason,
+      });
     } catch {
       this.unread.push(rule.href);
     }
@@ -634,7 +775,7 @@ class Walk {
   private *group(rule: CSSGroupingRule, kind: string, at: Where): Steps<void> {
     const insideStyle = at.frames.some((one) => one.kind === "style");
     let prelude: string;
-    let { reason, scopes } = at;
+    let { layer, reason, scopes } = at;
     let utilities = false;
     switch (kind) {
       case "CSSMediaRule":
@@ -650,6 +791,9 @@ class Walk {
         const { name } = rule as CSSLayerBlockRule;
         if (name === "") {
           reason ??= "anonymous layer";
+        } else {
+          layer = layerIn(at.layer, name);
+          this.declare(layer, at);
         }
         utilities = name === "utilities" && !insideStyle;
         prelude = `@layer ${name}`;
@@ -673,6 +817,7 @@ class Walk {
     const frames: Frame[] = [...at.frames, { kind: "group", text: prelude }];
     yield* this.visit(rule, {
       ...at,
+      layer,
       reason,
       scopes,
       conditions: [...at.conditions, prelude],
@@ -684,7 +829,12 @@ class Walk {
       !this.found.some((one) => one.kind === "slot")
     ) {
       // The slot stands at the end of the first utilities block: Tailwind's own, where it writes a class added on a line. A block the project writes itself (`@layer utilities { .ink-accent { … } }`) stands after it, and its rules beat that class.
-      this.found.push({ kind: "slot", frames, sheet: sheetName(at.sheet) });
+      this.found.push({
+        kind: "slot",
+        frames,
+        layer,
+        sheet: sheetName(at.sheet),
+      });
     }
   }
 }
@@ -747,11 +897,15 @@ function* closureOf(
   return out;
 }
 
-const KEYWORDS = new Set(["revert", "revert-layer"]);
-
-/** One probe declaration's value: the declaration's number, or its rollback keyword. */
+/**
+ * One probe declaration's value: the declaration's number, or `revert`,
+ * which rolls a probe back past every author rule as it does the page's
+ * value. A `revert-layer` is numbered like any other: the probe sheet has
+ * no layers to roll back through, so a read that meets one leaves its
+ * layer's rules out one by one instead (tune-cascade-read.ts).
+ */
 const probeValue = (d: Declaration): string =>
-  `${KEYWORDS.has(d.value.toLowerCase()) ? d.value.toLowerCase() : String(d.id)}${d.important ? " !important" : ""}`;
+  `${d.value.trim().toLowerCase() === "revert" ? "revert" : String(d.id)}${d.important ? " !important" : ""}`;
 
 const esc = (name: string): string => `--${CSS.escape(name.slice(2))}`;
 
@@ -765,7 +919,6 @@ function headOf(name: string): string {
   }
   return head;
 }
-
 /** Whether a declaration's probe depends on the flow: a logical name's, or a shorthand's that is one. */
 const flowRelative = (d: Declaration): boolean =>
   d.name !== "all" && !d.name.startsWith("--") && !isLonghand(d.name);
@@ -820,96 +973,113 @@ function blocksOf(
   return [...groups];
 }
 
-/** Each frame list as the probe sheet opens it, made once: a parent style rule's selector at rest ({@link atRest}). */
-const openings = new WeakMap<readonly Frame[], string>();
-function opened(frames: readonly Frame[]): string {
-  if (frames.length === 0) {
-    return "";
-  }
-  let text = openings.get(frames);
-  if (text === undefined) {
-    text = frames
-      .map(
-        (one) => `${one.kind === "group" ? one.text : atRest(one.selector)} { `
-      )
-      .join("");
-    openings.set(frames, text);
-  }
-  return text;
-}
-const closed = (frames: readonly Frame[]): string => " }".repeat(frames.length);
-const styleFramesIn = (frames: readonly Frame[]): number =>
-  frames.reduce((n, one) => n + (one.kind === "style" ? 1 : 0), 0);
+/** A probe rule's flow test on attribute `name`: none where it stands for every flow, else in `:where()`, which adds no specificity. */
+const flowTest = (name: string, flows: readonly Flow[]): string =>
+  flows.length === FLOWS.length
+    ? ""
+    : `:where(${flows.map((flow) => `[${name}~="${flow}"]`).join(",")})`;
 
-/** The mark test of a probe rule of each key in every flow, made once for the page's life. */
-const anyFlowTests = new Map<string, string>();
+/** A probe rule's condition tokens on attribute `name`, each in a `:where()` of its own. */
+const tokenTest = (name: string, tokens: readonly string[]): string =>
+  tokens.map((token) => `:where([${name}~="${token}"])`).join("");
 
-/** The mark a probe rule of `key` requires, in `flows` (all six: any flow). */
-function markTest(key: string, flows: readonly Flow[]): string {
-  if (flows.length === FLOWS.length) {
-    let test = anyFlowTests.get(key);
-    if (test === undefined) {
-      test = `:is([${markOf(key)}],[${ROOT_MARK}])`;
-      anyFlowTests.set(key, test);
-    }
-    return test;
-  }
-  const mark = markOf(key);
-  const tests = flows.flatMap((flow) => [
-    `[${mark}~="${flow}"]`,
-    `[${ROOT_MARK}~="${flow}"]`,
-  ]);
-  return `:is(${tests.join(",")})`;
+/** A layer rank of `ids` ids: the most significant part of specificity, which sorts as the cascade sorts layers. */
+const rankTest = (ids: number): string =>
+  ids > 0 ? `:not(${RANK_ID.repeat(ids)})` : "";
+
+const ID_SIGN = /#/gu;
+/** At least as many ids as a selector's specificity counts: each id is a `#`. */
+const idsIn = (selector: string): number =>
+  (selector.match(ID_SIGN) ?? []).length;
+
+/**
+ * Each cascade layer's place, from the order the browser gives
+ * (tune-layers.ts), weakest first: normal declarations with unlayered ones
+ * past every layer, important ones with unlayered ones under every layer.
+ * A place times {@link Ranks.stride} is a rank's ids.
+ */
+interface Ranks {
+  important: Map<string, number>;
+  normal: Map<string, number>;
+  /** One past the most ids a copied selector carries. */
+  stride: number;
+  /** Why no layered rule can be copied (a sheet Tune can't read may order the layers); null where they can. */
+  unranked: string | null;
 }
 
-/** The whole build as steps: the walk of the root's sheets, then the probe rules' text; each `yield` is a place to cut a task. */
-function* steps(
-  root: Root,
-  extra: Iterable<string>
-): Steps<{ built: Built; parts: Part[] }> {
-  // The version is taken first: a sheet that changes while a sliced build runs makes the result stale at once.
-  const version = versionOf(root);
-  const walk = new Walk();
-  for (const { sheet } of version.sheets) {
-    if (sheet.disabled) {
-      continue;
-    }
-    // A sheet's own media (`<style media>`, `<link media>`) is a wrapping block.
-    const media = sheet.media.mediaText;
-    try {
-      yield* walk.visit(sheet, {
-        sheet,
-        parent: null,
-        reason: null,
-        scopes: [],
-        nested: [],
-        conditions: media ? [`@media ${media}`] : [],
-        frames: media ? [{ kind: "group", text: `@media ${media}` }] : [],
-      });
-    } catch {
-      walk.unread.push(sheet.href ?? "a sheet");
-    }
+const normalPlace = (ranks: Ranks, layer: string): number | undefined =>
+  layer === "" ? ranks.normal.size : ranks.normal.get(layer);
+const importantPlace = (ranks: Ranks, layer: string): number | undefined =>
+  layer === "" ? 0 : ranks.important.get(layer);
+
+/** Each nesting chain's whole selector: the selectors of the style rules an entry nests in, folded outermost first ({@link wholeOf}); null for none. */
+const outers = new Map<string, string | null>();
+function outerOf(nested: readonly string[]): string | null {
+  if (nested.length === 0) {
+    return null;
   }
-  return yield* finish(root, walk, extra, version);
+  const key = nested.join("\u0000");
+  let outer = outers.get(key);
+  if (outer === undefined) {
+    outer = nested.reduce<string | null>(
+      (parent, selector) => wholeOf(selector, parent),
+      null
+    );
+    outers.set(key, outer);
+  }
+  return outer;
 }
 
-/** The probe properties a declaration of `name` sets: its own, a logical name's in every flow, every longhand's for `all`. */
-function probesFor(name: string): string[] {
-  if (name === "all") {
-    return LONGHANDS.map(probeOf);
-  }
-  if (name.startsWith("--") || isLonghand(name)) {
-    return [probeOf(name)];
-  }
-  return FLOWS.flatMap((flow) => physicalOf(name, flow) ?? []).map(probeOf);
+/**
+ * A nested rule under `@scope` (Chromium, whose probe sheet keeps the
+ * wrapper) made whole with its scope's root named: a top-level selector
+ * there is relative to `:scope`, and once nested in `:is()` that relation
+ * would be lost.
+ */
+function scopedWhole(nested: readonly string[], selector: string): string {
+  const [first = "", ...rest] = nested;
+  const top = SCOPE_ROOT_NAME.test(first) ? first : `:scope ${first}`;
+  return wholeOf(
+    selector,
+    rest.reduce((parent, one) => wholeOf(one, parent), top)
+  );
 }
 
-/** A custom property a value reads. */
-const VAR_READ = /var\(\s*(--[\w-]+)/gu;
+/** A complex selector of an entry's own made whole through the rules it nests in (`outer`, {@link outerOf}), its scope's root named where Chromium keeps the scope's wrapper. */
+function madeWhole(entry: Entry, selector: string, outer: string | null): string {
+  if (entry.scopes.length > 0 && entry.nested.length > 0 && WRAPS_SCOPES) {
+    return scopedWhole(entry.nested, selector);
+  }
+  return outer === null ? selector : wholeOf(selector, outer);
+}
 
-/** The custom properties a declaration's value reads. */
-export const readsIn = (value: string): string[] =>
-  [...value.matchAll(VAR_READ)].map((one) => one[1] ?? "");
+/** A scope root's selector made one Tune writes flat: `:scope` a class no element carries left out (its specificity kept), `&` any element (none). */
+const SCOPE_PSEUDO = /:scope\b/giu;
+const NESTING = /&/gu;
+const rootless = (selector: string): string =>
+  selector
+    .replace(SCOPE_PSEUDO, ":not(.cawco-scope)")
+    .replace(NESTING, ":where(*)");
+
+/** Where a probe rule stands: the wrappers it opens and closes, and the condition tokens it carries in their place. */
+interface Place {
+  close: string;
+  /** Whether a container condition stands round it, as a wrapper or a token. */
+  contained: boolean;
+  open: string;
+  tokens: Condition[];
+}
+
+/** One complex selector of an entry as its probe rules copy it. */
+interface Copy {
+  key: string;
+  /** The selector at rest, made whole. */
+  rest: string;
+  /** Its shape, for the stand-ins' twins; null in a shadow root, or where the parser can't read it. */
+  shape: Shape | null;
+  /** The token that decides its `@scope` (Firefox, WebKit). */
+  token: Condition | null;
+}
 
 /** The probe sheet being written from the walk's rules: its declarations, its parts' text and what it indexes. */
 class Writing {
@@ -918,24 +1088,56 @@ class Writing {
   readonly declarations: Declaration[] = [];
   readonly keys = new Set<string>([ANY_KEY]);
   readonly notCopied = new Map<string, Entry[]>();
-  readonly probes = new Set<string>();
   readonly parts: Part[] = [];
   slot: Built["slot"] = null;
   utilities: string | null = null;
   readonly widths = new Map<string, Entry[]>();
   readonly pointed = new Map<string, Entry[]>();
+  readonly byName = new Map<string, Entry[]>();
+  readonly scoped = new Map<string, Entry[]>();
+  readonly standNotCopied = new Map<string, Entry[]>();
+  readonly conditions: Condition[] = [];
+  readonly conditionsOf = new Map<string, Condition[]>();
+  readonly bodyConditions: Condition[] = [];
   private readonly customs: ReadonlySet<string>;
   private readonly quirks: boolean;
   private readonly shadow: boolean;
+  private readonly generation: number;
+  private readonly ranks: Ranks;
+  private readonly stand: Stand | null;
+  private readonly standClasses: { body: Set<string>; root: Set<string> } | null;
+  private readonly view: Window & typeof globalThis;
+  private readonly containers = new Map<string, Condition>();
+  private readonly scopeTokens = new Map<CSSScopeRule, number>();
+  private readonly scopeConditions = new Map<string, Condition>();
+  private readonly places = new WeakMap<readonly Frame[], Place | null | { uncopyable: string }>();
   /** The part being written: its text's pieces, joined once as it closes, so no rule's text is a string of its own. */
   private readonly pieces: string[] = [];
   private entries: number[] = [];
   private styleRules = 0;
 
-  constructor(customs: ReadonlySet<string>, quirks: boolean, shadow: boolean) {
-    this.customs = customs;
-    this.quirks = quirks;
-    this.shadow = shadow;
+  constructor(options: {
+    customs: ReadonlySet<string>;
+    generation: number;
+    quirks: boolean;
+    ranks: Ranks;
+    shadow: boolean;
+    stand: Stand | null;
+    view: Window & typeof globalThis;
+  }) {
+    this.customs = options.customs;
+    this.quirks = options.quirks;
+    this.shadow = options.shadow;
+    this.generation = options.generation;
+    this.ranks = options.ranks;
+    this.stand = options.stand;
+    this.view = options.view;
+    this.standClasses = options.stand
+      ? {
+          root: new Set(options.stand.root.classes.split(CLASS_GAP)),
+          body: new Set(options.stand.body.classes.split(CLASS_GAP)),
+        }
+      : null;
   }
 
   private declaration(
@@ -1007,16 +1209,212 @@ class Writing {
     this.styleRules = 0;
   }
 
+  /** A container condition's token (WebKit), one per distinct condition. */
+  private container(text: string): Condition {
+    let condition = this.containers.get(text);
+    if (!condition) {
+      condition = {
+        entries: new Map(),
+        kind: "container",
+        scope: null,
+        text,
+        token: `c${this.containers.size}`,
+      };
+      this.containers.set(text, condition);
+      this.conditions.push(condition);
+    }
+    return condition;
+  }
+
+  /** An `@scope` rule's token for elements in scope below a root, or for its roots (Firefox, WebKit). */
+  private scopeOf(scope: CSSScopeRule, kind: Condition["kind"]): Condition {
+    let number = this.scopeTokens.get(scope);
+    if (number === undefined) {
+      number = this.scopeTokens.size;
+      this.scopeTokens.set(scope, number);
+    }
+    const token = `s${number}${kind === "scope-root" ? "r" : "w"}`;
+    let condition = this.scopeConditions.get(token);
+    if (!condition) {
+      condition = { entries: new Map(), kind, scope, text: "", token };
+      this.scopeConditions.set(token, condition);
+      this.conditions.push(condition);
+    }
+    return condition;
+  }
+
+  /**
+   * Where the probe rules of a rule in `frames` stand: `@media` kept as a
+   * wrapper, `@supports` decided now (null where it fails: the rule never
+   * applies), layers ranked, `@container` and `@scope` wrappers kept where
+   * the engine adds them for free and tokens in their place elsewhere
+   * (a scope's are each complex selector's, {@link scopeCopy}).
+   */
+  private placeOf(
+    frames: readonly Frame[]
+  ): Place | null | { uncopyable: string } {
+    const had = this.places.get(frames);
+    if (had !== undefined) {
+      return had;
+    }
+    const place: Place = { open: "", close: "", contained: false, tokens: [] };
+    let out: Place | null | { uncopyable: string } = place;
+    for (const frame of frames) {
+      const met = frame.kind === "group" ? this.framed(frame.text, place) : true;
+      if (met !== true) {
+        out = met;
+        break;
+      }
+    }
+    this.places.set(frames, out);
+    return out;
+  }
+
+  /** One group rule round a probe rule added to `place`: true where it is kept or needs nothing; null where it never holds now; why where it can't be copied. */
+  private framed(text: string, place: Place): true | null | { uncopyable: string } {
+    const [, kind = "", prelude = ""] = text.match(GROUP_RULE) ?? [];
+    switch (kind) {
+      case "layer":
+        return true;
+      case "supports":
+        return supportsHolds(this.view, prelude) ? true : null;
+      case "media":
+        break;
+      case "container":
+        place.contained = true;
+        if (!WRAPS_CONTAINERS) {
+          place.tokens.push(this.container(prelude));
+          return true;
+        }
+        break;
+      case "scope":
+        if (!WRAPS_SCOPES) {
+          return true;
+        }
+        break;
+      default:
+        return { uncopyable: `group rule ${text}` };
+    }
+    place.open += `${text} { `;
+    place.close += " }";
+    return true;
+  }
+
+  /**
+   * A complex selector under `@scope` where the engine doesn't add one for
+   * free (Firefox, WebKit), written flat with the token of its relation to
+   * the scope: one compound and no root named, matched in scope below a
+   * root (a scoped selector is relative to `:scope`); the root named as a
+   * simple selector of the one compound, or declarations straight in the
+   * body, matched on a root. Anything else can't be decided this way.
+   */
+  private scopeCopy(
+    entry: Entry,
+    selector: string
+  ): { selector: string; token: Condition } | { uncopyable: string } {
+    const [scope] = entry.scopes;
+    if (!scope || entry.scopes.length > 1) {
+      return { uncopyable: "an @scope in an @scope" };
+    }
+    if (
+      SCOPE_ROOT_NAME.test(scope.start ?? "") ||
+      SCOPE_ROOT_NAME.test(scope.end ?? "")
+    ) {
+      return { uncopyable: "an @scope whose bounds name a root" };
+    }
+    if (entry.nested.length > 0) {
+      return { uncopyable: "a nested rule under @scope" };
+    }
+    if (entry.kind === "nested" && entry.selector === SCOPE_ROOT) {
+      return { selector: ":where(*)", token: this.scopeOf(scope, "scope-root") };
+    }
+    const shape = shapeOf(selector);
+    if (!shape || shape.scope === "inner") {
+      return { uncopyable: "an @scope rule that names its root inside" };
+    }
+    if (shape.scope === "subject") {
+      return {
+        selector: rootless(selector),
+        token: this.scopeOf(scope, "scope-root"),
+      };
+    }
+    if (shape.ancestors + shape.siblings > 0) {
+      return { uncopyable: "an @scope rule of more than one compound" };
+    }
+    return { selector, token: this.scopeOf(scope, "scope-within") };
+  }
+
+  /** Whether a twin of a rule of `shape` is written for `<html>`'s and `<body>`'s stand-ins: a subject they could be now, by its tag, classes, ids and place. Each class and id that decided it is kept, so a change of one on them makes the build stale. */
+  private twinsOf(shape: Shape | null): { body: boolean; root: boolean } {
+    if (!(this.stand && this.standClasses)) {
+      return { body: false, root: false };
+    }
+    if (!shape) {
+      return { body: true, root: true };
+    }
+    const rootShape =
+      (shape.tag === null || shape.tag === "*" || shape.tag === "html") &&
+      shape.ancestors === 0 &&
+      shape.siblings === 0;
+    const bodyShape =
+      (shape.tag === null || shape.tag === "*" || shape.tag === "body") &&
+      !shape.root &&
+      shape.ancestors <= 1;
+    if (!(rootShape || bodyShape)) {
+      return { body: false, root: false };
+    }
+    if (this.quirks) {
+      // Classes and ids match without case: every twin of the shape.
+      return { body: bodyShape, root: rootShape };
+    }
+    const { deciding } = this.stand;
+    for (const one of shape.classes) {
+      deciding.classes.add(one);
+    }
+    for (const one of shape.ids) {
+      deciding.ids.add(one);
+    }
+    const { body, root } = this.standClasses;
+    return {
+      root:
+        rootShape &&
+        shape.classes.every((one) => root.has(one)) &&
+        shape.ids.every((one) => one === this.stand?.root.id),
+      body:
+        bodyShape &&
+        shape.classes.every((one) => body.has(one)) &&
+        shape.ids.every((one) => one === this.stand?.body.id),
+    };
+  }
+
   /** The slot's two rules where the walk found the end of the utilities block (3.2 a.10): a trial attribute in a class's place, the same additions as every probe rule, every longhand's probe. */
   addSlot(found: Extract<Found, { kind: "slot" }>, number: number): void {
+    const place = this.placeOf(found.frames);
+    const normal = normalPlace(this.ranks, found.layer);
+    const important = importantPlace(this.ranks, found.layer);
+    if (
+      !place ||
+      "uncopyable" in place ||
+      normal === undefined ||
+      important === undefined ||
+      (found.layer && this.ranks.unranked)
+    ) {
+      return;
+    }
     const entry: Entry = {
       conditions: [],
+      containers: [],
       copied: true,
+      importantRank: important * this.ranks.stride,
+      keys: [ANY_KEY],
       kind: "style",
+      layer: found.layer,
       nested: [],
       number,
+      rank: normal * this.ranks.stride,
       reason: null,
       rule: null,
+      scoped: null,
       scopes: [],
       selector: `[${TRIAL}]`,
       path: pathOf(found.frames),
@@ -1033,24 +1431,40 @@ class Writing {
     const slot = { normal: made("normal"), important: made("important") };
     this.slot = slot;
     this.utilities = found.sheet;
-    for (const [d, token] of [
-      [slot.normal, "n"],
-      [slot.important, "i"],
+    const mark = markOf(ANY_KEY, this.generation);
+    const tokens = place.tokens.map((one) => one.token);
+    for (const [d, token, rank] of [
+      [slot.normal, "n", entry.rank],
+      [slot.important, "i", entry.importantRank],
     ] as const) {
       const value = probeValue(d);
-      this.put(opened(found.frames));
       this.put(
-        `[${TRIAL}~="${token}"]${markTest(ANY_KEY, FLOWS)}:not([${offOf(number)}]) { `
+        `${place.open}[${TRIAL}~="${token}"][${mark}]${tokenTest(mark, tokens)}:not([${offOf(number)}])${rankTest(rank)} { `
       );
       this.put(LONGHANDS.map((one) => `${headOf(one)}${value}`).join("; "));
-      this.put(` }${closed(found.frames)}\n`);
-      this.styleRules += styleFramesIn(found.frames) + 1;
+      this.put(` }${place.close}\n`);
+      this.styleRules += 1;
     }
+    this.keyed(ANY_KEY, place.tokens);
     this.entries.push(number);
     this.close(false);
   }
 
-  /** One page rule's tracked declarations, and its probe rule or why it can't be copied; a long selector list read a complex selector a step. */
+  /** The conditions a probe rule filed under `key` carries: a pick decides them on an element that carries the key. */
+  private keyed(key: string, conditions: readonly Condition[]): void {
+    if (conditions.length === 0) {
+      return;
+    }
+    const list = this.conditionsOf.get(key) ?? [];
+    for (const one of conditions) {
+      if (!list.includes(one)) {
+        list.push(one);
+      }
+    }
+    this.conditionsOf.set(key, list);
+  }
+
+  /** One page rule's tracked declarations, and its probe rules or why it can't be copied; a long selector list read a complex selector a step. */
   *addRule(found: Extract<Found, { kind: "rule" }>): Steps<void> {
     const { entry, items, frames } = found;
     const pointed = (yield* atRestSteps(entry.whole)) !== entry.whole;
@@ -1065,7 +1479,7 @@ class Writing {
       return;
     }
     const made = entry.copied
-      ? yield* this.probeRule(entry, frames, decls)
+      ? yield* this.probeRules(entry, frames, decls)
       : { uncopyable: entry.reason ?? "" };
     if (made === null) {
       return;
@@ -1078,12 +1492,18 @@ class Writing {
       }
       return;
     }
-    for (const one of made.subjects) {
-      this.keys.add(one.key);
+    for (const key of entry.keys) {
+      this.keys.add(key);
     }
     for (const d of decls) {
-      for (const probe of probesFor(d.name)) {
-        this.probes.add(probe);
+      for (const condition of made.conditions) {
+        listUnder(condition.entries, d.name, entry);
+      }
+      if (engine === "webkit") {
+        listUnder(this.byName, d.name, entry);
+      }
+      if (entry.scoped) {
+        listUnder(this.scoped, d.name, entry);
       }
     }
     this.entries.push(entry.number);
@@ -1091,18 +1511,18 @@ class Writing {
   }
 
   /**
-   * One entry's probe rules written into the part: one a group of the flows
-   * whose probes alike, its subjects marked, its frames copied ({@link
-   * opened}); null when its selector never styles an element itself,
-   * `uncopyable` when it can't be copied.
+   * One entry's probe rules written into the part: for each importance it
+   * declares, each group of flows whose probes are alike and each complex
+   * selector, a rule at its layer's rank, and its stand-ins' twins; null
+   * where it never styles an element itself or never applies now,
+   * `uncopyable` where it can't be copied. Every complex selector is read
+   * first, so an entry that can't be copied writes nothing.
    */
-  private *probeRule(
+  private *probeRules(
     entry: Entry,
     frames: readonly Frame[],
     decls: readonly Declaration[]
-  ): Steps<
-    { subjects: readonly { key: string }[] } | null | { uncopyable: string }
-  > {
+  ): Steps<{ conditions: Condition[] } | null | { uncopyable: string }> {
     const subjects = yield* subjectsSteps(
       entry.selector,
       this.quirks,
@@ -1114,51 +1534,280 @@ class Writing {
     if (subjects.kind === "none") {
       return null;
     }
-    // A nested declarations block: its owner style rule is marked, and the frames after it are its own groups.
-    const owner =
-      entry.kind === "nested"
-        ? frames.findLastIndex((one) => one.kind === "style")
-        : -1;
-    const outer = owner >= 0 ? frames.slice(0, owner) : frames;
-    const inner = owner >= 0 ? frames.slice(owner + 1) : [];
-    const off = `:not([${offOf(entry.number)}])`;
-    let wrote = false;
-    for (const [block, flows] of blocksOf(decls, decls.map(probeValue))) {
-      if (block === "") {
-        continue;
-      }
-      wrote = true;
-      this.put(opened(outer));
-      // At rest: the pointer that made the pick is over the element (its hover rules), and the read is of the element as it stands without it.
-      for (const [at, one] of subjects.list.entries()) {
-        this.put(at === 0 ? atRest(one.text) : `, ${atRest(one.text)}`);
-        this.put(markTest(one.key, flows));
-        this.put(off);
-      }
-      this.put(" { ");
-      this.put(opened(inner));
-      this.put(block);
-      this.put(`${closed(inner)} }${closed(outer)}\n`);
-      this.styleRules += styleFramesIn(outer) + 1;
+    const place = this.placeOf(frames);
+    if (!place || "uncopyable" in place) {
+      return place;
     }
-    return wrote ? { subjects: subjects.list } : null;
+    if (entry.layer && this.ranks.unranked) {
+      return { uncopyable: this.ranks.unranked };
+    }
+    const normal = normalPlace(this.ranks, entry.layer);
+    const important = importantPlace(this.ranks, entry.layer);
+    if (normal === undefined || important === undefined) {
+      // A layer declared only under a condition that fails now: neither it nor the rule applies.
+      return null;
+    }
+    const { stride } = this.ranks;
+    const most = Math.max(
+      decls.some((d) => !d.important) ? normal : 0,
+      decls.some((d) => d.important) ? important : 0
+    );
+    const copies = this.copiesOf(entry, subjects.list, most * stride);
+    if (!Array.isArray(copies)) {
+      return copies;
+    }
+    entry.rank = normal * stride;
+    entry.importantRank = important * stride;
+    entry.keys = [...new Set(copies.map((one) => one.key))];
+    entry.containers = place.tokens.map((one) => one.text);
+    if (copies.some((one) => one.token)) {
+      entry.scoped = copies.flatMap((one) =>
+        one.token ? [{ selector: one.rest, token: one.token.token }] : []
+      );
+    }
+    const conditions = [...place.tokens];
+    for (const one of copies) {
+      if (one.token && !conditions.includes(one.token)) {
+        conditions.push(one.token);
+      }
+    }
+    this.write(entry, decls, place, copies);
+    return { conditions };
+  }
+
+  /** Each complex selector of an entry as its probe rules copy it; why it can't be copied where one can't. `rankIds` is the most ids its rank adds. */
+  private copiesOf(
+    entry: Entry,
+    subjects: readonly { key: string; text: string }[],
+    rankIds: number
+  ): Copy[] | { uncopyable: string } {
+    const outer = outerOf(entry.nested);
+    const copies: Copy[] = [];
+    for (const one of subjects) {
+      let selector = madeWhole(entry, one.text, outer);
+      let token: Condition | null = null;
+      if (entry.scopes.length > 0 && !WRAPS_SCOPES) {
+        const scoped = this.scopeCopy(entry, selector);
+        if ("uncopyable" in scoped) {
+          return scoped;
+        }
+        ({ selector, token } = scoped);
+      }
+      const rest = atRest(selector);
+      if (!supportsSelector(this.view, rest)) {
+        return { uncopyable: "a selector the engine takes only outside :is()" };
+      }
+      if (rankIds + idsIn(rest) > MOST_IDS) {
+        return { uncopyable: "a layer rank past 255 ids" };
+      }
+      copies.push({
+        key: one.key,
+        rest,
+        token,
+        shape: this.shadow ? null : shapeOf(rest),
+      });
+    }
+    return copies;
+  }
+
+  private write(
+    entry: Entry,
+    decls: readonly Declaration[],
+    place: Place,
+    copies: readonly Copy[]
+  ): void {
+    const twins = copies.map((one) => this.twinsOf(one.shape));
+    const scoped = entry.scopes.length > 0;
+    if (scoped && twins.some((one) => one.root || one.body)) {
+      // No twin of a rule under `@scope`: where one stands on `<html>` or `<body>`, the read can't say.
+      for (const d of decls) {
+        listUnder(this.standNotCopied, d.name, entry);
+      }
+    }
+    for (const important of [false, true]) {
+      const own = decls.filter((d) => d.important === important);
+      const tail = `:not([${offOf(entry.number)}])${rankTest(important ? entry.importantRank : entry.rank)}`;
+      const blocks = own.length > 0 ? blocksOf(own, own.map(probeValue)) : [];
+      for (const [block, flows] of blocks.filter(([one]) => one !== "")) {
+        copies.forEach((copy, at) => {
+          this.writeCopy(copy, place, flows, tail, block);
+          if (!scoped) {
+            this.writeTwins(twins[at], copy, place, flows, tail, block);
+          }
+        });
+      }
+    }
+  }
+
+  /** One complex selector's probe rule for `flows`, its leave-out and rank `tail` and its `block` of probes. */
+  private writeCopy(
+    copy: Copy,
+    place: Place,
+    flows: readonly Flow[],
+    tail: string,
+    block: string
+  ): void {
+    const mark = markOf(copy.key, this.generation);
+    const conditions = copy.token ? [...place.tokens, copy.token] : place.tokens;
+    const tokens = conditions.map((one) => one.token);
+    this.put(
+      `${place.open}:is(${copy.rest}, :not(*))[${mark}]${flowTest(mark, flows)}${tokenTest(mark, tokens)}${tail} { ${block} }${place.close}\n`
+    );
+    this.styleRules += 1;
+    this.keyed(copy.key, conditions);
+  }
+
+  /** A complex selector's twins on `<html>`'s and `<body>`'s stand-ins, where they could be its subject. */
+  private writeTwins(
+    twin: { body: boolean; root: boolean } | undefined,
+    copy: Copy,
+    place: Place,
+    flows: readonly Flow[],
+    tail: string,
+    block: string
+  ): void {
+    const stand = standOf(this.generation);
+    // `<html>` has no ancestor to query: a rule under `@container` never applies to it.
+    if (twin?.root && !place.contained) {
+      this.put(
+        `${place.open}:root:is(${copy.rest}, :not(*)) > ${ROOT_STAND}[${stand}]${flowTest(stand, flows)}${tail} { ${block} }${place.close}\n`
+      );
+      this.styleRules += 1;
+    }
+    if (!twin?.body) {
+      return;
+    }
+    // `<body>`'s stand-in is its sibling, so it queries the containers `<body>` does.
+    const tokens = place.tokens.map((one) => one.token);
+    this.put(
+      `${place.open}body:is(${copy.rest}, :not(*)) ~ ${BODY_STAND}[${stand}]${flowTest(stand, flows)}${tokenTest(stand, tokens)}${tail} { ${block} }${place.close}\n`
+    );
+    this.styleRules += 1;
+    for (const one of place.tokens) {
+      if (!this.bodyConditions.includes(one)) {
+        this.bodyConditions.push(one);
+      }
+    }
   }
 }
 
-/** Every page sheet's names that matter, with the probe sheet's text in parts. */
-function* finish(
-  root: Root,
-  walk: Walk,
-  extra: Iterable<string>,
-  version: Version
-): Steps<{ built: Built; parts: Part[] }> {
+/** What `@supports` conditions say in a window, asked once each for the page's life. */
+const supportsKept = new WeakMap<Window, Map<string, boolean>>();
+function supportsHolds(view: Window & typeof globalThis, condition: string): boolean {
+  let kept = supportsKept.get(view);
+  if (!kept) {
+    kept = new Map();
+    supportsKept.set(view, kept);
+  }
+  let holds = kept.get(condition);
+  if (holds === undefined) {
+    try {
+      holds = view.CSS.supports(condition);
+    } catch {
+      holds = false;
+    }
+    kept.set(condition, holds);
+  }
+  return holds;
+}
+
+/** The classes and ids `<html>` and `<body>` carry now. */
+function standNow(doc: Document): Stand {
+  return {
+    root: {
+      classes: doc.documentElement.className,
+      id: doc.documentElement.id,
+    },
+    body: { classes: doc.body?.className ?? "", id: doc.body?.id ?? "" },
+    deciding: { classes: new Set(), ids: new Set() },
+  };
+}
+
+/** The media queries round the first declaration of each layer name a build orders, with what each says now. */
+function layerMediaOf(
+  view: Window & typeof globalThis,
+  layers: readonly LayerDeclaration[]
+): Built["layerMedia"] {
+  const first = new Set<string>();
+  const queries = new Set<string>();
+  for (const { conditions, name } of layers) {
+    if (first.has(name)) {
+      continue;
+    }
+    first.add(name);
+    for (const one of conditions) {
+      if (one.startsWith("@media")) {
+        queries.add(one.slice("@media".length).trim());
+      }
+    }
+  }
+  return [...queries].map((query) => {
+    const list = view.matchMedia(query);
+    return { list, matches: list.matches };
+  });
+}
+
+/** The walk of a root's sheets as steps: every rule that declares a tracked name, every layer declaration. The version is taken first: a sheet that changes while a sliced build runs makes the result stale at once. */
+function* walkSteps(root: Root): Steps<{ version: Version; walk: Walk }> {
+  const version = versionOf(root);
+  const walk = new Walk();
+  for (const { sheet } of version.sheets) {
+    if (sheet.disabled) {
+      continue;
+    }
+    // A sheet's own media (`<style media>`, `<link media>`) is a wrapping block.
+    const media = sheet.media.mediaText;
+    try {
+      yield* walk.visit(sheet, {
+        sheet,
+        layer: "",
+        parent: null,
+        reason: null,
+        scopes: [],
+        nested: [],
+        conditions: media ? [`@media ${media}`] : [],
+        frames: media ? [{ kind: "group", text: `@media ${media}` }] : [],
+      });
+    } catch {
+      walk.unread.push(sheet.href ?? "a sheet");
+      const node = sheet.ownerNode;
+      if (isA(node, "HTMLLinkElement")) {
+        walk.unreadLinks.push(node);
+      }
+    }
+  }
+  return { version, walk };
+}
+
+/** The probe sheet's text in parts, and every page sheet's names that matter, from a walk and the layers' places. */
+function* finish(options: {
+  extra: Iterable<string>;
+  generation: number;
+  ranks: Omit<Ranks, "stride">;
+  root: Root;
+  version: Version;
+  view: Window & typeof globalThis;
+  walk: Walk;
+}): Steps<{ built: Built; parts: Part[] }> {
+  const { root, walk, view } = options;
   const doc = isA(root, "Document") ? root : root.ownerDocument;
-  const customs = yield* closureOf(walk.found, extra);
-  const writing = new Writing(
+  const customs = yield* closureOf(walk.found, options.extra);
+  let ids = 0;
+  for (const one of walk.found) {
+    if (one.kind === "rule") {
+      ids = Math.max(ids, idsIn(one.entry.whole));
+    }
+  }
+  const stand = isA(root, "Document") ? standNow(doc) : null;
+  const writing = new Writing({
     customs,
-    doc.compatMode === "BackCompat",
-    !isA(root, "Document")
-  );
+    generation: options.generation,
+    quirks: doc.compatMode === "BackCompat",
+    ranks: { ...options.ranks, stride: ids + 1 },
+    shadow: !isA(root, "Document"),
+    stand,
+    view,
+  });
   for (let index = 0; index < walk.found.length; index += 1) {
     if (steps8(index)) {
       yield;
@@ -1171,34 +1820,47 @@ function* finish(
     }
   }
   writing.close(true);
-  // Every tracked name has its probe registered, declared or not: a read of an undeclared one is empty, never an error;
-  // and every custom property the sheets declare, tracked or not: a shadow root's probe sheet, or a later build that
-  // tracks one more, then adds none to the registry (a registration restyles the whole document).
-  for (const one of [...LONGHANDS, ...customs, ...writing.allCustoms]) {
-    writing.probes.add(probeOf(one));
+  // Every tracked custom property has its slot, declared or not: a read of an undeclared one is empty, never an error.
+  for (const one of customs) {
+    probeOf(one);
   }
   return {
     parts: writing.parts,
     built: {
       allCustoms: [...writing.allCustoms],
-      containers: [...walk.containers],
+      bodyConditions: writing.bodyConditions,
+      byName: writing.byName,
+      conditions: writing.conditions,
+      conditionsOf: writing.conditionsOf,
       customs,
-      reads: writing.reads,
       declarations: writing.declarations,
+      generation: options.generation,
+      highlights: walk.highlights,
       keys: writing.keys,
+      layerMedia: layerMediaOf(view, walk.layers),
       nonInheriting: walk.nonInheriting,
       notCopied: writing.notCopied,
-      probes: writing.probes,
+      pointed: writing.pointed,
+      reads: writing.reads,
       root,
+      scoped: writing.scoped,
       slot: writing.slot,
+      stand,
+      standNotCopied: writing.standNotCopied,
       unread: walk.unread,
       utilities: writing.utilities,
-      version,
+      version: options.version,
       widths: writing.widths,
-      pointed: writing.pointed,
     },
   };
 }
+
+/** A custom property a value reads. */
+const VAR_READ = /var\(\s*(--[\w-]+)/gu;
+
+/** The custom properties a declaration's value reads. */
+export const readsIn = (value: string): string[] =>
+  [...value.matchAll(VAR_READ)].map((one) => one[1] ?? "");
 
 const OFF_NUMBER = /data-cawco-o(\d+)\]/u;
 
@@ -1282,9 +1944,8 @@ function parsePart(built: Built, part: Part): CSSStyleSheet | null {
   return sheet;
 }
 
-/** A probe property's registration, as its document's registry sheet holds it. */
-const propertyRule = (name: string): string =>
-  `@property ${name} { syntax: "*"; inherits: false; }`;
+const docOf = (root: Root): Document =>
+  isA(root, "Document") ? root : root.ownerDocument;
 
 /** The flow token an element carries: its computed writing mode and direction. */
 export const flowTokenOf = (el: Element): Flow => {
@@ -1292,102 +1953,197 @@ export const flowTokenOf = (el: Element): Flow => {
   return flowOf(style.writingMode, style.direction);
 };
 
-/** An element's flow where it is a size container in the page now; null where it is none, or has left the page. */
+/** An element's flow where it is a size or named container in the page now; null where it is neither, or has left the page. */
 const containerFlow = (el: Element): Flow | null => {
   const style = getComputedStyle(el);
-  return el.isConnected && style.containerType !== "normal"
+  return el.isConnected &&
+    (style.containerType !== "normal" || style.containerName !== "none")
     ? flowOf(style.writingMode, style.direction)
     : null;
 };
 
-/** The size containers of `root` now, each with its flow: those its rules may make (`selectors`) and those an inline style may. */
-function* containersIn(
-  root: Document,
-  selectors: readonly string[]
-): Steps<[Element, Flow][]> {
-  const seen = new Set<Element>();
-  const out: [Element, Flow][] = [];
-  for (const selector of [...selectors, '[style*="container"]']) {
-    yield;
-    let matched: Element[] = [];
-    try {
-      matched = [...root.querySelectorAll(selector)];
-    } catch {
-      // One this browser won't query: a pick that crosses its elements marks them.
-    }
-    for (const el of matched) {
-      if (!(seen.has(el) || el.hasAttribute(ROOT_MARK))) {
-        seen.add(el);
-        const flow = containerFlow(el);
-        if (flow) {
-          out.push([el, flow]);
-        }
-        yield;
-      }
+/** An element's parent in the flat tree: a slotted element's slot, a shadow root's child's host. */
+export const flatParent = (el: Element): Element | null => {
+  if (el.assignedSlot) {
+    return el.assignedSlot;
+  }
+  if (el.parentElement) {
+    return el.parentElement;
+  }
+  const up = el.parentNode;
+  return up && isA(up, "ShadowRoot") ? up.host : null;
+};
+
+/** The keys an element carries that some probe rule of its root is filed under. */
+export function keysOn(el: Element, keys: ReadonlySet<string>): string[] {
+  const out = [ANY_KEY];
+  const tag = tagKey(el.localName);
+  if (keys.has(tag)) {
+    out.push(tag);
+  }
+  if (el.id && keys.has(idKey(el.id))) {
+    out.push(idKey(el.id));
+  }
+  for (const one of el.classList) {
+    const key = classKey(one);
+    if (keys.has(key)) {
+      out.push(key);
     }
   }
   return out;
 }
 
-/** The document's two roots, which carry the root mark while a probe sheet stands. */
-const rootsOf = (doc: Document): Element[] =>
-  [doc.documentElement, doc.body].filter((one): one is HTMLElement =>
-    Boolean(one)
-  );
+const FLEX_OR_GRID = /\b(?:flex|grid)\b/u;
 
-/** The glide's transition (3.5a.8): installed with the probe sheet, so a drawing never adds a sheet. */
+/**
+ * Whether Tune leaves `el` unmarked, and a read answers for it from the
+ * selectors alone or `unseen`: the one place WebKit's marking rule is
+ * decided. Tune never pays a debt the page's own style holds: a mark there
+ * would restyle the element's whole subtree. In WebKit:
+ * - an element of a framed document that gained a listener region type
+ *   after it was styled (listener-debts.ts); in a framed document whose
+ *   listeners nothing of Tune's heard, any element, since that can't be
+ *   seen;
+ * - a `display: contents` element in a flex or grid box, on a page with an
+ *   author highlight rule: painting an ellipsis caches a `::selection`
+ *   style on every ancestor, made with no parent box
+ *   (StyleResolver `parentHighlightStyleIgnoringPendingUpdate`), and such
+ *   an element's next restyle makes it again with the box and takes the
+ *   difference for one that restyles every descendant
+ *   (StyleTreeResolver `resolveElement`).
+ *
+ * `styleOf` reads an element's computed style, read clean, before any mark.
+ */
+export function unmarkable(
+  el: Element,
+  built: Built,
+  styleOf: (el: Element) => CSSStyleDeclaration
+): boolean {
+  if (engine !== "webkit") {
+    return false;
+  }
+  const view = el.ownerDocument.defaultView;
+  if (view && view !== view.top) {
+    const debts = debtsOf(view);
+    if (!debts || debts.holds(el)) {
+      return true;
+    }
+  }
+  if (!built.highlights || styleOf(el).display !== "contents") {
+    return false;
+  }
+  for (let up = flatParent(el); up; up = flatParent(up)) {
+    const { display } = styleOf(up);
+    if (display !== "contents") {
+      return FLEX_OR_GRID.test(display);
+    }
+  }
+  return false;
+}
+
+/** The glide's transition (3.5a.8): pushed with a document's first install, so a drawing never adds a sheet. */
 let glideText = "";
-/** Sets the glide's rule text, which every document's install adopts with its probe sheet. */
+/** Sets the glide's rule text, which every document's install pushes with its probe sheet. */
 export const glideRule = (text: string): void => {
   glideText = text;
 };
 
-/**
- * No text of the page selectable while Tune picks, in every engine: a press
- * then picks and selects nothing. In WebKit it is also what keeps a pick's
- * marks from restyling the page. Painting an ellipsis there resolves the line's `::selection`, selected or
- * not (LayoutIntegrationInlineContentPainter `paintEllipsis`), and caches
- * one on every ancestor (StyleResolver
- * `parentHighlightStyleIgnoringPendingUpdate`), made with no parent box. On
- * a `display: contents` element in a flex or grid box, its next restyle
- * makes that style again with the box, so it computes `display: block`
- * where the cached one has `inline`, and WebKit takes the difference for
- * one that restyles every descendant (StyleTreeResolver `resolveElement`):
- * 900 ms for a rail of 11,600 elements. A line that can't be selected is
- * painted with no `::selection` resolved. What the page cached before, the
- * install's own restyle makes good. Editable text stays selectable in every
- * engine whatever this says (css-ui-4 `user-select`: the used value there is
- * always `contain`).
- */
-const UNSELECTABLE =
-  "*{-webkit-user-select:none!important;user-select:none!important}";
+/** `<html>`'s and `<body>`'s stand-ins in a document. */
+interface Stands {
+  body: HTMLElement;
+  root: HTMLElement;
+}
+const stands = new WeakMap<Document, Stands>();
 
-/** The sheets a document adopts ahead of its probe sheet's parts. */
-interface Leads {
-  glide: CSSStyleSheet | null;
-  /** The probe properties the registry holds. */
-  registered: Set<string>;
-  /** One {@link propertyRule} for each probe property of every root in the document. */
-  registry: CSSStyleSheet;
-  unselectable: CSSStyleSheet;
+/** The element whose style holds `el`'s probes: `<html>`'s or `<body>`'s stand-in for those two, which are never marked; the element itself for any other. Its leave-out and trial attributes go on it too. */
+export function probeHostOf(el: Element): Element {
+  const doc = el.ownerDocument;
+  if (el !== doc.documentElement && el !== doc.body) {
+    return el;
+  }
+  const pair = stands.get(doc);
+  if (!pair) {
+    return el;
+  }
+  return el === doc.documentElement ? pair.root : pair.body;
 }
 
-const leadsOf = (leads: Leads): CSSStyleSheet[] =>
-  leads.glide
-    ? [leads.registry, leads.glide, leads.unselectable]
-    : [leads.registry, leads.unselectable];
-
-/** Writes each of `probes` the document's registry lacks into it. */
-function register(leads: Leads, probes: Iterable<string>): void {
-  for (const name of probes) {
-    if (!leads.registered.has(name)) {
-      leads.registered.add(name);
-      leads.registry.insertRule(
-        propertyRule(name),
-        leads.registry.cssRules.length
-      );
+/** Both stand-ins under `<html>`, after `<body>`: put back where the page moved or took them out (a script that strips what it doesn't know), before a read. */
+export function keepStandIns(doc: Document): void {
+  const pair = stands.get(doc);
+  if (!pair) {
+    return;
+  }
+  const html = doc.documentElement;
+  for (const stand of [pair.root, pair.body]) {
+    if (stand.parentNode !== html || !afterBody(doc.body, stand)) {
+      html.append(stand);
     }
   }
+}
+
+/** Whether `stand` follows `body` among `<html>`'s children, or no `<body>` of `<html>`'s own stands before it to be followed. */
+function afterBody(body: HTMLElement | null, stand: Element): boolean {
+  if (body?.parentNode !== stand.parentNode) {
+    return true;
+  }
+  for (let at = body?.nextElementSibling; at; at = at.nextElementSibling) {
+    if (at === stand) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** The stand-ins' values in build generation `generation`: `<html>`'s flow, and `<body>`'s flow with the tokens of its conditions that hold (WebKit); set where they changed. */
+export function standValues(
+  doc: Document,
+  generation: number,
+  root: string,
+  body: string
+): void {
+  const pair = stands.get(doc);
+  if (!pair) {
+    return;
+  }
+  const name = standOf(generation);
+  if (pair.root.getAttribute(name) !== root) {
+    pair.root.setAttribute(name, root);
+  }
+  if (pair.body.getAttribute(name) !== body) {
+    pair.body.setAttribute(name, body);
+  }
+}
+
+const STAND_ATTRIBUTE = /^data-cawco-s\d+$/u;
+
+/** `sheets` taken off `root`'s adopted list, each where it stands, the list itself never assigned. */
+function drop(root: Root, sheets: readonly CSSStyleSheet[]): void {
+  if (sheets.length === 0) {
+    return;
+  }
+  const gone = new Set(sheets);
+  const list = root.adoptedStyleSheets;
+  for (let at = list.length - 1; at >= 0; at -= 1) {
+    if (gone.has(list[at] as CSSStyleSheet)) {
+      list.splice(at, 1);
+    }
+  }
+}
+
+/** Whether a record takes a sheet of the page's away: a `<style>` or a stylesheet `<link>` taken out, or a `<style>`'s text changed (a new sheet in its place). */
+function takesSheet(record: MutationRecord): boolean {
+  const isSheet = (node: Node | null): boolean =>
+    isA(node, "HTMLStyleElement") ||
+    (isA(node, "HTMLLinkElement") && node.rel === "stylesheet");
+  const target = isA(record.target, "Element")
+    ? record.target
+    : record.target.parentElement;
+  return (
+    [...record.removedNodes].some(isSheet) ||
+    (isA(target, "HTMLStyleElement") &&
+      (record.type === "characterData" || record.type === "childList"))
+  );
 }
 
 /** Every root's probe sheet: built, kept fresh, read only when fresh. */
@@ -1397,15 +2153,15 @@ export class Cascade {
   /** Custom properties reads met that a root's closure missed (an inline `var()`): its next build tracks them. */
   private readonly wanted = new Map<Root, Set<string>>();
   private readonly initials = new Map<Document, Element>();
-  private readonly leads = new Map<Document, Leads>();
-  /** Whether a click on the page picks: {@link UNSELECTABLE} stands only then. */
-  private picking = false;
-  private readonly observers = new Map<Document, MutationObserver>();
-  /** Root marks put back, by document, and whether one was put back in this task. */
-  private readonly tries = new Map<Document, number>();
-  private lost = new WeakSet<Document>();
+  /** Each document's glide sheet, and whether it is adopted. */
+  private readonly glides = new Map<
+    Document,
+    { adopted: boolean; sheet: CSSStyleSheet }
+  >();
   /** Counted up by each disarm: a build that began before one installs nothing. */
-  private generation = 0;
+  private epoch = 0;
+  /** The last build's generation. */
+  private generations = 0;
 
   private readonly referenceIn: (doc: Document) => ParentNode;
 
@@ -1413,22 +2169,24 @@ export class Cascade {
     this.referenceIn = referenceIn;
   }
 
-  /** The root's probe sheet if it stands for the root's sheets as they are now; null while it is stale, building or missing. */
+  /** The root's probe sheet if it stands for the root's sheets as they are now; null while it is stale, building, missing or put away. */
   fresh(root: Root): Installed | null {
     const installed = this.installs.get(root);
-    if (!installed || installed.stale || this.building.has(root)) {
-      return null;
-    }
-    const doc = isA(root, "Document") ? root : root.ownerDocument;
-    if (this.lost.has(doc)) {
-      return null;
-    }
-    const adopted = root.adoptedStyleSheets;
-    const tail = adopted.slice(adopted.length - installed.sheets.length);
     if (
-      tail.length !== installed.sheets.length ||
-      tail.some((one, i) => one !== installed.sheets[i]) ||
-      !this.standsFor(installed.built, root)
+      !installed ||
+      installed.stale ||
+      !installed.adopted ||
+      this.building.has(root)
+    ) {
+      return null;
+    }
+    const adopted = new Set(root.adoptedStyleSheets);
+    const { built } = installed;
+    if (
+      installed.sheets.some((one) => !adopted.has(one)) ||
+      !standsStill(built, docOf(root)) ||
+      built.layerMedia.some((one) => one.list.matches !== one.matches) ||
+      !this.standsFor(built, root)
     ) {
       installed.stale = true;
       return null;
@@ -1446,13 +2204,9 @@ export class Cascade {
     return same;
   }
 
-  /** Whether the page gave up Tune's root mark on `root`'s document (a script that strips it again each time). */
-  gaveUp(root: Root): boolean {
-    return this.lost.has(isA(root, "Document") ? root : root.ownerDocument);
-  }
-
-  /** The root's probe sheet built and installed where it isn't fresh: in tasks of their own, away from any read. */
+  /** The root's probe sheet built and installed where it isn't fresh: in tasks of their own, away from any read; adopted again as it stood where Tune turned off and its sheets still stand. */
   ensure(root: Root): Promise<Installed | null> {
+    this.again(root);
     const now = this.fresh(root);
     if (now) {
       return Promise.resolve(now);
@@ -1466,6 +2220,34 @@ export class Cascade {
     });
     this.building.set(root, job);
     return job;
+  }
+
+  /** A probe sheet put away as Tune turned off, put back where it still stands for the root's sheets: its sheets pushed again where the engine took them off, its stand-ins and reference element back. */
+  private again(root: Root): void {
+    const installed = this.installs.get(root);
+    if (
+      !installed ||
+      installed.adopted ||
+      installed.stale ||
+      this.building.has(root) ||
+      !this.standsFor(installed.built, root)
+    ) {
+      return;
+    }
+    const doc = docOf(root);
+    if (DROPS_FREE) {
+      if (isA(root, "Document")) {
+        this.adoptGlide(doc);
+      }
+      for (const sheet of installed.sheets) {
+        root.adoptedStyleSheets.push(sheet);
+      }
+    }
+    if (isA(root, "Document")) {
+      this.placeStandIns(doc, installed.built.generation);
+    }
+    installed.initial = this.initialOf(doc);
+    installed.adopted = true;
   }
 
   /** A read met custom property `name` that `root`'s closure missed: the next build tracks it, and one is due. */
@@ -1483,7 +2265,7 @@ export class Cascade {
   changed(doc: Document): void {
     for (const [root, installed] of this.installs) {
       if (
-        (isA(root, "Document") ? root : root.ownerDocument) === doc &&
+        docOf(root) === doc &&
         installed.built.version.sheets.some(
           (one) => one.file === null && one.chars < 0
         )
@@ -1493,12 +2275,53 @@ export class Cascade {
     }
   }
 
+  /**
+   * In WebKit, the older generations a document keeps adopted taken off in
+   * the microtask of an observer that saw the page take one of its own
+   * sheets away (a `<style>` or `<link>` gone, a `<style>`'s text changed:
+   * a Vite update, `@tailwindcss/browser`): the page's change rebuilds all
+   * of WebKit's style already (`Scope::analyzeStyleSheetChange`, fewer
+   * sheets than before), and both land in that one update.
+   */
+  dropDead(doc: Document, records: readonly MutationRecord[]): void {
+    const installed = this.installs.get(doc);
+    if (
+      DROPS_FREE ||
+      !installed ||
+      installed.dead.length === 0 ||
+      !records.some(takesSheet)
+    ) {
+      return;
+    }
+    drop(doc, installed.dead);
+    installed.dead = [];
+  }
+
   private async rebuild(root: Root): Promise<Installed | null> {
-    const { generation } = this;
+    const { epoch } = this;
+    const win = windowOf(root);
+    if (!win) {
+      return null;
+    }
     for (let round = 0; round < 3; round += 1) {
       await nextTask();
+      const { version, walk } = await sliced(walkSteps(root));
+      await nextTask();
+      const ranks = await this.ranksOf(docOf(root), walk);
+      if (epoch !== this.epoch) {
+        return null;
+      }
+      this.generations += 1;
       const { built, parts } = await sliced(
-        steps(root, this.wanted.get(root) ?? [])
+        finish({
+          extra: this.wanted.get(root) ?? [],
+          generation: this.generations,
+          ranks,
+          root,
+          version,
+          view: win,
+          walk,
+        })
       );
       const sheets: CSSStyleSheet[] = [];
       for (const part of parts) {
@@ -1511,119 +2334,151 @@ export class Cascade {
       }
       // The install reads the roots' flow: what the page has pending is its frame's, not the install's.
       await nextFrame();
-      // A shadow root's are marked by a pick that crosses them: reading them here would settle the sheet of the one installed before it.
-      const containers = isA(root, "Document")
-        ? await sliced(containersIn(root, built.containers))
-        : [];
       await nextTask();
-      if (generation !== this.generation) {
+      if (epoch !== this.epoch) {
         return null;
       }
       if (!this.standsFor(built, root)) {
         // A sheet changed while this one was built: once more from the sheets as they stand.
         continue;
       }
-      return this.install(built, sheets, containers);
+      return this.install(built, sheets);
     }
     return null;
   }
 
+  /** The places of a root's layers, asked of the browser in Tune's own root (tune-layers.ts); none where a sheet Tune can't read may order them. */
+  private async ranksOf(
+    doc: Document,
+    walk: Walk
+  ): Promise<Omit<Ranks, "stride">> {
+    const none = { normal: new Map(), important: new Map(), unranked: null };
+    if (walk.layers.length === 0) {
+      return none;
+    }
+    const outside = this.outside(doc);
+    const normal = askOrder(outside, walk.layers, false);
+    const important = askOrder(outside, walk.layers, true);
+    let unranked: string | null = null;
+    if (walk.unread.length > 0) {
+      const names = [...new Set(walk.layers.map((one) => one.name))];
+      // An imported sheet Tune can't read has no element to stand up beside the ask.
+      const imported = walk.unread.length > walk.unreadLinks.length;
+      if (imported || !(await declareNone(outside, walk.unreadLinks, names))) {
+        unranked = "a sheet Tune can't read may order the layers";
+      }
+    }
+    return {
+      normal: new Map(normal.map((name, at) => [name, at])),
+      important: new Map(important.map((name, at) => [name, at + 1])),
+      unranked,
+    };
+  }
+
   /**
-   * One task (K3's order): both roots' flow read while style is clean, the
-   * roots and the size containers marked, the probe properties the
-   * document's registry lacks written into it, then every part adopted at
-   * once; no style read between, so the page restyles once for all of it,
-   * registrations included (each one restyles the whole document in WebKit,
-   * 180 to 240 ms with 400 rows more, so none is made in a task of its own).
-   * The marks go first: a registration or a swap drops WebKit's rule sets,
-   * and a mark after either has it build them again to answer what the
-   * attribute restyles (25 to 34 ms with the dashboard's probe sheet; 0.3 ms
-   * for 17 marks ahead of them). The registry goes ahead of the swap: a
-   * registration after a swap cost 25 to 31 ms, ahead of it 5 ms and the
-   * swap 0.1 ms.
+   * One task: the roots' flow read while style is clean; then the probes a
+   * window lacks registered (only where a page tracks more custom
+   * properties than the pool holds, or a document the preview didn't serve:
+   * the one install that restyles the whole page, and it says so), the
+   * glide pushed with a document's first install, the parts pushed, the
+   * stand-ins given this generation, the containers an older generation
+   * pinned let go, and the older generation's sheets spliced out where the
+   * engine takes them away narrowly or kept, in WebKit, until the page
+   * takes a sheet away itself. No element of the page changes.
    */
-  private install(
-    built: Built,
-    sheets: CSSStyleSheet[],
-    containers: readonly (readonly [Element, Flow])[]
-  ): Installed | null {
+  private install(built: Built, sheets: CSSStyleSheet[]): Installed | null {
     const { root } = built;
     const win = windowOf(root);
     if (!win) {
       return null;
     }
-    const doc = isA(root, "Document") ? root : root.ownerDocument;
+    const doc = docOf(root);
     const flows = isA(root, "Document")
-      ? rootsOf(doc).map((el) => [el, flowTokenOf(el)] as const)
-      : [];
+      ? {
+          root: flowTokenOf(doc.documentElement),
+          body: doc.body ? flowTokenOf(doc.body) : "lt",
+        }
+      : null;
+    registerFor(win, doc);
     const previous = this.installs.get(root);
-    const old = new Set(previous?.sheets ?? []);
-    const leads = this.leadsFor(doc, win);
-    const ahead = isA(root, "Document") ? leadsOf(leads) : [];
-    for (const lead of ahead) {
-      old.add(lead);
-    }
-    for (const [el, flow] of flows) {
-      if (el.getAttribute(ROOT_MARK) !== flow) {
-        el.setAttribute(ROOT_MARK, flow);
-      }
-    }
-    for (const [el, flow] of containers) {
-      if (!el.hasAttribute(ROOT_MARK)) {
-        el.setAttribute(ROOT_MARK, flow);
-        this.pinned.add(el);
-      }
-    }
-    register(leads, built.probes);
-    const all = [...ahead, ...sheets];
-    root.adoptedStyleSheets = [
-      ...root.adoptedStyleSheets.filter((one) => !old.has(one)),
-      ...all,
-    ];
     if (isA(root, "Document")) {
-      this.watchRoots(doc, win);
+      this.adoptGlide(doc);
+    }
+    for (const sheet of sheets) {
+      root.adoptedStyleSheets.push(sheet);
+    }
+    if (flows) {
+      this.placeStandIns(doc, built.generation);
+      standValues(doc, built.generation, flows.root, flows.body);
+    }
+    const dead: CSSStyleSheet[] = [];
+    if (previous) {
+      unpin(previous);
+      if (!DROPS_FREE) {
+        dead.push(...previous.dead, ...previous.sheets);
+      } else if (previous.adopted) {
+        drop(root, previous.sheets);
+      }
     }
     const installed: Installed = {
+      adopted: true,
       built,
+      dead,
       initial: this.initialOf(doc),
+      pinned: new Map(),
       root,
-      sheets: all,
+      sheets,
       stale: false,
     };
     this.installs.set(root, installed);
     return installed;
   }
 
-  private leadsFor(doc: Document, win: Window & typeof globalThis): Leads {
-    const made = (text: string): CSSStyleSheet => {
+  /** The document's glide sheet, made once and pushed where it isn't adopted. */
+  private adoptGlide(doc: Document): void {
+    const win = doc.defaultView as (Window & typeof globalThis) | null;
+    if (!(glideText && win)) {
+      return;
+    }
+    let glide = this.glides.get(doc);
+    if (!glide) {
       const sheet = new win.CSSStyleSheet();
-      sheet.replaceSync(text);
+      sheet.replaceSync(glideText);
       ownSheets.add(sheet);
-      return sheet;
-    };
-    let leads = this.leads.get(doc);
-    if (!leads) {
-      leads = {
-        registry: made(""),
-        registered: new Set(),
-        glide: glideText ? made(glideText) : null,
-        unselectable: made(UNSELECTABLE),
+      glide = { adopted: false, sheet };
+      this.glides.set(doc, glide);
+    }
+    if (!glide.adopted) {
+      doc.adoptedStyleSheets.push(glide.sheet);
+      glide.adopted = true;
+    }
+  }
+
+  /** `<html>`'s and `<body>`'s stand-ins in place, carrying generation `generation`'s attribute alone. */
+  private placeStandIns(doc: Document, generation: number): void {
+    let pair = stands.get(doc);
+    if (!pair) {
+      const made = (tag: string): HTMLElement => {
+        const el = doc.createElement(tag);
+        el.setAttribute("aria-hidden", "true");
+        el.style.cssText = "display:none!important";
+        return el;
       };
-      leads.unselectable.disabled = !this.picking;
-      this.leads.set(doc, leads);
+      pair = { root: made(ROOT_STAND), body: made(BODY_STAND) };
+      stands.set(doc, pair);
     }
-    return leads;
+    const name = standOf(generation);
+    for (const stand of [pair.root, pair.body]) {
+      for (const attribute of [...stand.getAttributeNames()]) {
+        if (attribute !== name && STAND_ATTRIBUTE.test(attribute)) {
+          stand.removeAttribute(attribute);
+        }
+      }
+    }
+    keepStandIns(doc);
   }
 
-  /** Whether a click on the page picks from now on: its text is selectable again once it doesn't, where a drawing keeps the probe sheet standing. */
-  picks(on: boolean): void {
-    this.picking = on;
-    for (const { unselectable } of this.leads.values()) {
-      unselectable.disabled = !on;
-    }
-  }
-
-  /** The closed shadow root of Tune's own in `doc`, which no page rule reaches: where values are measured (tune-outside.ts). */
+  /** The closed shadow root of Tune's own in `doc`, which no page rule reaches: where values are measured (tune-outside.ts) and the layer order is asked (tune-layers.ts). */
   outside(doc: Document): ShadowRoot {
     return this.initialOf(doc).getRootNode() as ShadowRoot;
   }
@@ -1641,118 +2496,133 @@ export class Cascade {
       shadow.append(span);
       this.referenceIn(doc).append(host);
       this.initials.set(doc, span);
+      referTo(span);
     }
     return span;
   }
 
   /**
-   * An observer that puts the root mark back where the page takes it off
-   * `<html>` or `<body>`, or replaces `<body>`: at most once a task, and
-   * {@link MARK_TRIES} times in all before Tune gives up on the document
-   * (its reads then wait), so a page that strips it each time never loops.
-   */
-  private watchRoots(doc: Document, win: Window & typeof globalThis): void {
-    if (this.observers.has(doc)) {
-      return;
-    }
-    let putThisTask = false;
-    const observer = new win.MutationObserver(() => {
-      if (putThisTask || this.lost.has(doc)) {
-        return;
-      }
-      const missing = rootsOf(doc).filter((el) => !el.hasAttribute(ROOT_MARK));
-      if (missing.length === 0) {
-        return;
-      }
-      const tried = (this.tries.get(doc) ?? 0) + 1;
-      this.tries.set(doc, tried);
-      if (tried > MARK_TRIES) {
-        this.lost.add(doc);
-        observer.disconnect();
-        return;
-      }
-      putThisTask = true;
-      setTimeout(() => {
-        putThisTask = false;
-      }, 0);
-      for (const el of missing) {
-        el.setAttribute(ROOT_MARK, flowTokenOf(el));
-      }
-      if (doc.body) {
-        observer.observe(doc.body, {
-          attributes: true,
-          attributeFilter: [ROOT_MARK],
-        });
-      }
-    });
-    observer.observe(doc.documentElement, {
-      attributes: true,
-      attributeFilter: [ROOT_MARK],
-      childList: true,
-    });
-    if (doc.body) {
-      observer.observe(doc.body, {
-        attributes: true,
-        attributeFilter: [ROOT_MARK],
-      });
-    }
-    this.observers.set(doc, observer);
-  }
-
-  /** The size containers that carry the root mark (they and `<html>`/`<body>` alone). */
-  private readonly pinned = new Set<Element>();
-
-  /**
-   * Each size container of `chain` (a `container-type` other than
-   * `normal`) given the root mark, which it keeps until disarm, as `<html>`
-   * and `<body>` do: a style change on a size container re-evaluates every
-   * container-dependent style below it in Gecko (the dashboard's
-   * `@container/shell`: 7 ms at 1× to mark, 7 ms more to unmark, for its
-   * 2,113 descendants), so a read never marks or unmarks one. Their flows
-   * and container types are read first, then every mark set, with no style
-   * read between. True when it marked one: the caller lets a frame pass
-   * before it reads, so the one restyle is the browser's own step.
+   * Each size or named container of `chain` given the marks of every key it
+   * carries, which it keeps until a rebuild or disarm: a style change on a
+   * size container re-evaluates every container-dependent style below it
+   * in Gecko, and a custom-property change on a named one walks its subtree
+   * (the dashboard's `@container/shell`: 46 to 48 ms at 400 rows more in
+   * Firefox 164), so a read never marks or unmarks one. Their flows are
+   * read first, then every mark set, with no style read between. True when
+   * it pinned one: the caller lets a frame pass before it reads, so the one
+   * restyle is the browser's own step.
    */
   pin(chain: readonly Element[]): boolean {
-    const due = chain
-      .filter((el) => !el.hasAttribute(ROOT_MARK))
-      .flatMap((el): [Element, Flow][] => {
-        const flow = containerFlow(el);
-        return flow ? [[el, flow]] : [];
-      });
-    for (const [el, flow] of due) {
-      el.setAttribute(ROOT_MARK, flow);
-      this.pinned.add(el);
+    const due: [Element, Installed, Flow][] = [];
+    for (const el of chain) {
+      const installed = this.installs.get(el.getRootNode() as Root);
+      if (!installed?.adopted || installed.pinned.has(el)) {
+        continue;
+      }
+      const flow = containerFlow(el);
+      if (flow && !unmarkable(el, installed.built, getComputedStyle)) {
+        due.push([el, installed, flow]);
+      }
+    }
+    for (const [el, installed, flow] of due) {
+      const { generation, keys } = installed.built;
+      const names = keysOn(el, keys).map((key) => markOf(key, generation));
+      for (const name of names) {
+        el.setAttribute(name, flow);
+      }
+      installed.pinned.set(el, { names, value: flow });
     }
     return due.length > 0;
   }
 
-  /** Every probe sheet taken off: its sheets, the root marks, the observers, the reference elements. */
+  /** Tune turned off: every container let go, the stand-ins and the reference elements taken out, and the probe sheets taken off where the engine takes a sheet away narrowly; WebKit keeps them, so turning on again with the sheets unchanged costs nothing. A build under way installs nothing. */
   disarm(): void {
-    for (const el of this.pinned) {
-      el.removeAttribute(ROOT_MARK);
-    }
-    this.pinned.clear();
-    this.generation += 1;
+    this.epoch += 1;
     for (const [root, installed] of this.installs) {
-      const mine = new Set(installed.sheets);
-      root.adoptedStyleSheets = root.adoptedStyleSheets.filter(
-        (one) => !mine.has(one)
-      );
-    }
-    for (const [doc, observer] of this.observers) {
-      observer.disconnect();
-      for (const el of rootsOf(doc)) {
-        el.removeAttribute(ROOT_MARK);
+      unpin(installed);
+      if (installed.adopted && DROPS_FREE) {
+        drop(root, installed.sheets);
       }
+      installed.adopted = false;
+    }
+    if (DROPS_FREE) {
+      for (const [doc, glide] of this.glides) {
+        if (glide.adopted) {
+          drop(doc, [glide.sheet]);
+          glide.adopted = false;
+        }
+      }
+    }
+    for (const doc of this.initials.keys()) {
+      const pair = stands.get(doc);
+      pair?.root.remove();
+      pair?.body.remove();
     }
     for (const span of this.initials.values()) {
       (span.getRootNode() as ShadowRoot).host.remove();
     }
-    this.installs.clear();
-    this.observers.clear();
-    this.lost = new WeakSet();
     this.initials.clear();
-    this.tries.clear();
+  }
+}
+
+/** Every container an install pinned let go. */
+function unpin(installed: Installed): void {
+  for (const [el, { names }] of installed.pinned) {
+    for (const name of names) {
+      el.removeAttribute(name);
+    }
+  }
+  installed.pinned.clear();
+}
+
+/** Whether the classes and ids on `<html>` and `<body>` still make the build's choice of stand-in twins; a change that decided none is taken as the build's from then on. */
+function standsStill(built: Built, doc: Document): boolean {
+  const { stand } = built;
+  if (!stand) {
+    return true;
+  }
+  const now = standNow(doc);
+  for (const side of ["root", "body"] as const) {
+    const was = stand[side];
+    const is = now[side];
+    if (was.classes === is.classes && was.id === is.id) {
+      continue;
+    }
+    const before = new Set(was.classes.split(CLASS_GAP));
+    const after = new Set(is.classes.split(CLASS_GAP));
+    const changed = [...before, ...after].filter(
+      (one) => before.has(one) !== after.has(one)
+    );
+    if (
+      changed.some((one) => stand.deciding.classes.has(one)) ||
+      (was.id !== is.id &&
+        (stand.deciding.ids.has(was.id) || stand.deciding.ids.has(is.id)))
+    ) {
+      return false;
+    }
+    stand[side] = is;
+  }
+  return true;
+}
+
+/**
+ * The probes `win` lacks registered: where its document tracks more custom
+ * properties than the pool holds, or the preview didn't serve it (a
+ * `srcdoc` frame). Each registration restyles the whole document, so it is
+ * never silent.
+ */
+function registerFor(win: Window & typeof globalThis, doc: Document): void {
+  const had = registeredIn(win);
+  const taken = slotsTaken();
+  if (had >= taken) {
+    return;
+  }
+  const made = registerProbes(win, Math.max(taken, had < 0 ? POOL : 0));
+  if (made > 0) {
+    console.warn(
+      had < 0
+        ? `[cawco] Tune registered ${made} probe properties in ${doc.URL}, which the preview didn't serve: the page restyled once as Tune turned on`
+        : `[cawco] Tune registered ${made} probe properties past the ${had} registered as ${doc.URL} loaded, for the ${taken} custom properties it tracks: the page restyled once as Tune turned on`
+    );
   }
 }
