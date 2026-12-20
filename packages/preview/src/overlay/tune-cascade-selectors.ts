@@ -414,7 +414,10 @@ function shapeIn(complex: Selector, mayName: boolean): Shape {
 const supported = new WeakMap<Window, Map<string, boolean>>();
 
 /** Whether `view`'s engine takes `selector` as a selector (`CSS.supports("selector(…)")`). */
-export function supportsSelector(view: Window & typeof globalThis, selector: string): boolean {
+export function supportsSelector(
+  view: Window & typeof globalThis,
+  selector: string
+): boolean {
   let kept = supported.get(view);
   if (!kept) {
     kept = new Map();
@@ -526,7 +529,6 @@ export function selectorHasClass(selector: string, name: string): boolean {
     from = at + token.length;
   }
 }
-
 
 /** Each selector's answer of {@link ancestorClassesOf}: a pick asks it of the same few for every part. */
 const ancestorsKept = new Map<string, readonly string[]>();
