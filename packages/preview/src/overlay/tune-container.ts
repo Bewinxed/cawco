@@ -101,7 +101,10 @@ function wordAt(text: string, at: number): [Token, number] {
     // A function, taken whole.
     const close = closing(text, end);
     return [
-      { fn: text.slice(at, end).toLowerCase(), body: text.slice(end + 1, close) },
+      {
+        fn: text.slice(at, end).toLowerCase(),
+        body: text.slice(end + 1, close),
+      },
       close + 1,
     ];
   }
@@ -228,7 +231,11 @@ function parsed(text: string): Parsed | null {
     const tokens = tokenize(text.trim());
     let name: string | null = null;
     const [lead] = tokens;
-    if (typeof lead === "string" && !word(lead, "not", "and", "or") && lead !== "(") {
+    if (
+      typeof lead === "string" &&
+      !word(lead, "not", "and", "or") &&
+      lead !== "("
+    ) {
       name = lead;
       tokens.shift();
     }
@@ -402,7 +409,10 @@ const boxless = (style: CSSStyleDeclaration): boolean =>
   style.display === "contents" || style.display === "none";
 
 /** Whether an element of computed `style` is a container for every size feature of `size` (`isValidContainer`). */
-function validFor(style: CSSStyleDeclaration, size: ReadonlySet<string>): boolean {
+function validFor(
+  style: CSSStyleDeclaration,
+  size: ReadonlySet<string>
+): boolean {
   if (size.size === 0) {
     return true;
   }

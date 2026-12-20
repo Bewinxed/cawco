@@ -116,8 +116,6 @@ const DROPS_FREE = engine !== "webkit";
 export interface Entry {
   /** Its group rules and its sheet's or import's media and supports, outermost first, as written (`@layer utilities`, `@media (width >= 900px)`). */
   conditions: string[];
-  /** The `@container` conditions it stands under, outermost first (each prelude after `@container`). */
-  containers: string[];
   /** Copied into the probe sheet; false for a rule listed as not copied. */
   copied: boolean;
   /** Its rank among important declarations, in ids ({@link Ranks}); -1 where not copied. */
@@ -569,7 +567,6 @@ function itemsOf(style: CSSStyleDeclaration): Item[] {
   return out;
 }
 
-
 /** A rule the first pass found: its entry, its relevant items, and the frames it stands in; or where the slot goes. */
 type Found =
   | { entry: Entry; frames: Frame[]; items: Item[]; kind: "rule" }
@@ -681,7 +678,6 @@ class Walk {
       frames: at.frames,
       entry: {
         conditions: at.conditions,
-        containers: [],
         copied: at.reason === null,
         importantRank: -1,
         keys: [],
@@ -1046,7 +1042,11 @@ function scopedWhole(nested: readonly string[], selector: string): string {
 }
 
 /** A complex selector of an entry's own made whole through the rules it nests in (`outer`, {@link outerOf}), its scope's root named where Chromium keeps the scope's wrapper. */
-function madeWhole(entry: Entry, selector: string, outer: string | null): string {
+function madeWhole(
+  entry: Entry,
+  selector: string,
+  outer: string | null
+): string {
   if (entry.scopes.length > 0 && entry.nested.length > 0 && WRAPS_SCOPES) {
     return scopedWhole(entry.nested, selector);
   }
@@ -1105,12 +1105,18 @@ class Writing {
   private readonly generation: number;
   private readonly ranks: Ranks;
   private readonly stand: Stand | null;
-  private readonly standClasses: { body: Set<string>; root: Set<string> } | null;
+  private readonly standClasses: {
+    body: Set<string>;
+    root: Set<string>;
+  } | null;
   private readonly view: Window & typeof globalThis;
   private readonly containers = new Map<string, Condition>();
   private readonly scopeTokens = new Map<CSSScopeRule, number>();
   private readonly scopeConditions = new Map<string, Condition>();
-  private readonly places = new WeakMap<readonly Frame[], Place | null | { uncopyable: string }>();
+  private readonly places = new WeakMap<
+    readonly Frame[],
+    Place | null | { uncopyable: string }
+  >();
   /** The part being written: its text's pieces, joined once as it closes, so no rule's text is a string of its own. */
   private readonly pieces: string[] = [];
   private entries: number[] = [];
@@ -1260,7 +1266,8 @@ class Writing {
     const place: Place = { open: "", close: "", contained: false, tokens: [] };
     let out: Place | null | { uncopyable: string } = place;
     for (const frame of frames) {
-      const met = frame.kind === "group" ? this.framed(frame.text, place) : true;
+      const met =
+        frame.kind === "group" ? this.framed(frame.text, place) : true;
       if (met !== true) {
         out = met;
         break;
@@ -1271,7 +1278,10 @@ class Writing {
   }
 
   /** One group rule round a probe rule added to `place`: true where it is kept or needs nothing; null where it never holds now; why where it can't be copied. */
-  private framed(text: string, place: Place): true | null | { uncopyable: string } {
+  private framed(
+    text: string,
+    place: Place
+  ): true | null | { uncopyable: string } {
     const [, kind = "", prelude = ""] = text.match(GROUP_RULE) ?? [];
     switch (kind) {
       case "layer":
@@ -1326,7 +1336,10 @@ class Writing {
       return { uncopyable: "a nested rule under @scope" };
     }
     if (entry.kind === "nested" && entry.selector === SCOPE_ROOT) {
-      return { selector: ":where(*)", token: this.scopeOf(scope, "scope-root") };
+      return {
+        selector: ":where(*)",
+        token: this.scopeOf(scope, "scope-root"),
+      };
     }
     const shape = shapeOf(selector);
     if (!shape || shape.scope === "inner") {
@@ -1403,7 +1416,6 @@ class Writing {
     }
     const entry: Entry = {
       conditions: [],
-      containers: [],
       copied: true,
       importantRank: important * this.ranks.stride,
       keys: [ANY_KEY],
@@ -1559,7 +1571,6 @@ class Writing {
     entry.rank = normal * stride;
     entry.importantRank = important * stride;
     entry.keys = [...new Set(copies.map((one) => one.key))];
-    entry.containers = place.tokens.map((one) => one.text);
     if (copies.some((one) => one.token)) {
       entry.scoped = copies.flatMap((one) =>
         one.token ? [{ selector: one.rest, token: one.token.token }] : []
@@ -1648,7 +1659,9 @@ class Writing {
     block: string
   ): void {
     const mark = markOf(copy.key, this.generation);
-    const conditions = copy.token ? [...place.tokens, copy.token] : place.tokens;
+    const conditions = copy.token
+      ? [...place.tokens, copy.token]
+      : place.tokens;
     const tokens = conditions.map((one) => one.token);
     this.put(
       `${place.open}:is(${copy.rest}, :not(*))[${mark}]${flowTest(mark, flows)}${tokenTest(mark, tokens)}${tail} { ${block} }${place.close}\n`
@@ -1693,7 +1706,10 @@ class Writing {
 
 /** What `@supports` conditions say in a window, asked once each for the page's life. */
 const supportsKept = new WeakMap<Window, Map<string, boolean>>();
-function supportsHolds(view: Window & typeof globalThis, condition: string): boolean {
+function supportsHolds(
+  view: Window & typeof globalThis,
+  condition: string
+): boolean {
   let kept = supportsKept.get(view);
   if (!kept) {
     kept = new Map();
