@@ -37,6 +37,7 @@ import {
 import { appCssRewrites } from "./vite/app-css.ts";
 import { leaveOutShiki } from "./vite/leave-out-shiki.ts";
 import { textImports } from "./vite/text-imports.ts";
+import { themeNamesImports } from "./vite/theme-names.ts";
 
 /**
  * The hub a vite server (`vite dev`, `vite preview`) talks to: the one named in
@@ -442,6 +443,7 @@ export default defineConfig(({ command }) => {
       leaveOutShiki(),
       devPagesLeftOut(),
       textImports(),
+      themeNamesImports(),
       workspacePackagesWatched(),
       linkedRebundle(),
       houseFaces(),
