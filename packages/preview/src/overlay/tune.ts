@@ -2922,12 +2922,11 @@ export function startTune(deps: TuneDeps) {
   /** The page's mounts heard ({@link Mounts}). */
   const mounts: Mounts = { count: 0 };
 
-  const armIn = (doc: Document): void => {
+  const armIn = (doc: Document): Promise<void> =>
     cascade
       .ensure(doc)
       .then(() => armShadows(doc))
       .catch(() => undefined);
-  };
 
   /** The width flag (task 2): whether a rule under a width condition could set each part at another width, on any element its walk passed. */
   const widthSteps = function* (
@@ -6531,9 +6530,12 @@ export function startTune(deps: TuneDeps) {
       picking = on;
       cascade.picks(on);
       if (on) {
-        for (const doc of documents()) {
-          armIn(doc);
-        }
+        // Each document's probe sheet, then the selection's marks drawn once unseen (tune-marks.ts `warm`), away from any pick.
+        Promise.all(documents().map(armIn)).then(() => {
+          if (picking) {
+            marks.warm();
+          }
+        });
       } else {
         lastHoverTarget = null;
         deepSelect = false;
