@@ -879,14 +879,26 @@ async function element(el: Element, parent: string[] | null, parentNS: string | 
    each, on the main thread: 115–138 ms for a conversation of 131 elements
    with the thread at a quarter speed, in one task as the wave's run began,
    so its first frames were dropped. It gives the thread back every
-   `SLICE_MS` (`scheduler.yield()` where the browser has it, a task where it
-   does not), so the run's frames are drawn between its slices. */
+   `SLICE_MS`, so the run's frames are drawn between its slices. */
 const SLICE_MS = 8;
 
-const yieldTask = (): Promise<void> => {
-  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
-  return typeof scheduler?.yield === "function" ? scheduler.yield() : new Promise((resolve) => setTimeout(resolve, 0));
-};
+/* The page's turn, its frames included: a new task, by a message, in every
+   engine. A `scheduler.yield()` continuation runs ahead of the frame in
+   Chromium (task_priority.h: `kNormalPriorityContinuation` above
+   `kNormalPriority`), which draws only once 100 ms have gone by without one
+   (main_thread_scheduler_impl.cc, `kDefaultRenderingStarvationThreshold`):
+   frames 100–117 ms apart through a capture of 660 elements at 4x CPU, and
+   none over 34 ms with a message. `scheduler` is in no WebKit, and a timer
+   set from a timer's task waits 4 ms each time. */
+const nextTask = (): Promise<void> =>
+  new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      resolve();
+    };
+    port2.postMessage(null);
+  });
 
 /* The thread given back once this slice has run its time; `spent` counts
    only the time the walk itself ran. */
@@ -894,7 +906,7 @@ async function breathe(w: Walk): Promise<void> {
   const now = performance.now();
   if (now - w.since < SLICE_MS) return;
   w.spent += now - w.since;
-  await yieldTask();
+  await nextTask();
   w.since = performance.now();
 }
 
