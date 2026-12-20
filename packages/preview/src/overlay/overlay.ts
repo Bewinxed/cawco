@@ -43,12 +43,12 @@ import { watchDebts } from "./listener-debts";
 import { registerProbes } from "./tune-cascade-names";
 import { witness } from "./witness";
 
-// First, before any script of the page's asks for a frame or a timer.
+// Before any script of the page's adds a listener, and with the window's own frames, which the hold below would hold: in a framed WebKit document, which elements hold the listener-region debt Tune never pays (listener-debts.ts).
+watchDebts(window);
+// Then, before any script of the page's asks for a frame or a timer.
 installHold();
 // Tune's probe properties, in every document, frames included, before the page is first styled: a registration restyles the whole document in every engine, and here there is nothing to restyle yet (tune-cascade-names.ts).
 registerProbes(window);
-// Before any script of the page's adds a listener: in a framed WebKit document, which elements hold the listener-region debt Tune never pays (listener-debts.ts).
-watchDebts(window);
 here.tag = document.currentScript as HTMLScriptElement | null;
 // Before the history watch and any script of the page's: the page never reads them as its own.
 here.linked = takeOwnAddress();
