@@ -2011,16 +2011,79 @@ export function keysOn(el: Element, keys: ReadonlySet<string>): string[] {
 
 const FLEX_OR_GRID = /\b(?:flex|grid)\b/u;
 
+/** WebKit's cost of a held style debt per element under the element holding it, ms: the dashboard's shell row resolved its 14,474 descendants in 894 to 912 ms on its first restyle (E5, 400 rows more, Playwright's WebKit 27.2): 0.063 ms each. */
+const DEBT_MS_PER_ELEMENT = 0.063;
+/** Our margin over that rate: another page's elements may cost more to resolve. */
+const DEBT_MARGIN = 2;
+/** A task of Tune's at most in WebKit, ms (plan v3 §7: 12.5 ms at 1×). */
+const TASK_BUDGET_MS = 12.5;
+/** The marking step's own cost before any debt, ms: its marks set and the restyle they cause, 4.3 to 6.4 ms in WebKit's first picks of the dashboard with 400 rows more (`read: mark` and `read: restyle`, one task). */
+const MARKING_MS = 6.5;
+/** The most elements one marking may resolve paying the page's debts: what the marking's task has left under {@link TASK_BUDGET_MS} at the measured rate with its margin, (12.5 − 6.5) / (0.063 × 2) = 47. */
+export const DEBT_BOUND = Math.floor(
+  (TASK_BUDGET_MS - MARKING_MS) / (DEBT_MS_PER_ELEMENT * DEBT_MARGIN)
+);
+
+/** How many elements stand under `el`, its shadow trees' included, counted only to `limit + 1`. */
+function countUnder(el: Element, limit: number): number {
+  let count = 0;
+  const work: Element[] = [el];
+  for (let at = work.pop(); at && count <= limit; at = work.pop()) {
+    for (
+      let child = at.firstElementChild;
+      child;
+      child = child.nextElementSibling
+    ) {
+      count += 1;
+      work.push(child);
+    }
+    const inner = at.shadowRoot?.firstElementChild;
+    for (let child = inner; child; child = child.nextElementSibling) {
+      count += 1;
+      work.push(child);
+    }
+  }
+  return count;
+}
+
+/** Which of WebKit's style debts `el` holds: a listener region type it gained after it was styled, the `::selection` a `display: contents` element in a flex or grid box re-makes; `unknown` in a framed document whose listeners nothing of Tune's heard; null for none. */
+function debtOf(
+  el: Element,
+  built: Built,
+  styleOf: (el: Element) => CSSStyleDeclaration
+): "listener" | "contents" | "unknown" | null {
+  const view = el.ownerDocument.defaultView;
+  if (view && view !== view.top) {
+    const debts = debtsOf(view);
+    if (!debts) {
+      return "unknown";
+    }
+    if (debts.holds(el)) {
+      return "listener";
+    }
+  }
+  if (!built.highlights || styleOf(el).display !== "contents") {
+    return null;
+  }
+  for (let up = flatParent(el); up; up = flatParent(up)) {
+    const { display } = styleOf(up);
+    if (display !== "contents") {
+      return FLEX_OR_GRID.test(display) ? "contents" : null;
+    }
+  }
+  return null;
+}
+
 /**
  * Whether Tune leaves `el` unmarked, and a read answers for it from the
  * selectors alone or `unseen`: the one place WebKit's marking rule is
- * decided. Tune never pays a debt the page's own style holds: a mark there
- * would restyle the element's whole subtree. In WebKit:
- * - an element of a framed document that gained a listener region type
- *   after it was styled (listener-debts.ts); in a framed document whose
- *   listeners nothing of Tune's heard, any element, since that can't be
- *   seen;
- * - a `display: contents` element in a flex or grid box, on a page with an
+ * decided. A mark on an element that holds a debt of the page's own style
+ * restyles the element's whole subtree, and a pick never stalls paying it.
+ * In WebKit, an element holds one where:
+ * - it is of a framed document and gained a listener region type after it
+ *   was styled (listener-debts.ts); in a framed document whose listeners
+ *   nothing of Tune's heard, any element may, which can't be seen;
+ * - it is `display: contents` in a flex or grid box, on a page with an
  *   author highlight rule: painting an ellipsis caches a `::selection`
  *   style on every ancestor, made with no parent box
  *   (StyleResolver `parentHighlightStyleIgnoringPendingUpdate`), and such
@@ -2028,32 +2091,32 @@ const FLEX_OR_GRID = /\b(?:flex|grid)\b/u;
  *   difference for one that restyles every descendant
  *   (StyleTreeResolver `resolveElement`).
  *
- * `styleOf` reads an element's computed style, read clean, before any mark.
+ * A debt whose subtree fits in what is `left` of one marking's
+ * {@link DEBT_BOUND} is paid by the mark, a few microseconds an element,
+ * and taken off `left`; a larger one leaves the element unmarked. `styleOf`
+ * reads an element's computed style, read clean, before any mark.
  */
 export function unmarkable(
   el: Element,
   built: Built,
-  styleOf: (el: Element) => CSSStyleDeclaration
+  styleOf: (el: Element) => CSSStyleDeclaration,
+  budget: { left: number }
 ): boolean {
   if (engine !== "webkit") {
     return false;
   }
-  const view = el.ownerDocument.defaultView;
-  if (view && view !== view.top) {
-    const debts = debtsOf(view);
-    if (!debts || debts.holds(el)) {
-      return true;
-    }
-  }
-  if (!built.highlights || styleOf(el).display !== "contents") {
+  const debt = debtOf(el, built, styleOf);
+  if (debt === null) {
     return false;
   }
-  for (let up = flatParent(el); up; up = flatParent(up)) {
-    const { display } = styleOf(up);
-    if (display !== "contents") {
-      return FLEX_OR_GRID.test(display);
-    }
+  if (debt === "unknown") {
+    return true;
   }
+  const under = countUnder(el, budget.left);
+  if (under > budget.left) {
+    return true;
+  }
+  budget.left -= under;
   return false;
 }
 
@@ -2530,13 +2593,14 @@ export class Cascade {
    */
   pin(chain: readonly Element[]): boolean {
     const due: [Element, Installed, Flow][] = [];
+    const budget = { left: DEBT_BOUND };
     for (const el of chain) {
       const installed = this.installs.get(el.getRootNode() as Root);
       if (!installed?.adopted || installed.pinned.has(el)) {
         continue;
       }
       const flow = containerFlow(el);
-      if (flow && !unmarkable(el, installed.built, getComputedStyle)) {
+      if (flow && !unmarkable(el, installed.built, getComputedStyle, budget)) {
         due.push([el, installed, flow]);
       }
     }

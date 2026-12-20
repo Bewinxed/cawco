@@ -1,6 +1,6 @@
 /**
  * Which elements of a framed document hold WebKit's listener-region debt,
- * kept from the overlay's first line so Tune never pays it
+ * kept from the overlay's first line so a pick never stalls paying it
  * (tune-cascade.ts `unmarkable`).
  *
  * WebKit builds with touch event regions (WPE and GTK always, iOS with site
@@ -21,12 +21,20 @@
  * So in WebKit, in a frame, every listener of those kinds is heard as it
  * comes: `addEventListener` and `removeEventListener`, the `on…` handler
  * properties and `setAttribute` and `toggleAttribute` of `on…`. An element
- * holds the debt when, connected, it gains a type that neither it, nor an
- * ancestor of its flat tree, nor the document or the window carries:
- * nothing in its style had it. Whether a connected element was styled yet
- * isn't seen, so one is taken to be. Not seen either, and so not counted
- * as gone: a `once` listener after it fired, one an aborted signal took
- * away, an attribute set through an `Attr`.
+ * holds the debt when it gains a type that neither it, nor an ancestor of
+ * its flat tree, nor the document or the window carries (nothing in its
+ * style had it), once it has been styled: connected since a frame was drawn,
+ * by when the document has an animation frame since the element (or the
+ * ancestor last put in) came into the page, an observer of the page's
+ * insertions counting them. An element put in and given its listeners in one
+ * frame (a framework's mount) is styled with them, and holds nothing.
+ *
+ * Not seen, so a mark there could pay what it holds (a slow mark, never a
+ * wrong read): a style the page asked for between putting an element in and
+ * listening on it in one frame, a `once` listener after it fired, one an
+ * aborted signal took away, an attribute set through an `Attr`. Counted as
+ * a debt though none may be: an element under `display: none`, which WebKit
+ * styles only once shown.
  */
 
 import { engine } from "./engine";
@@ -100,6 +108,44 @@ export function watchDebts(view: Window): void {
   const handlers = new WeakMap<EventTarget, Set<string>>();
   const holding = new WeakSet<Element>();
 
+  // The frames drawn since the overlay began, counted where the page puts something in: what stood before the first is unstyled.
+  const frame = win.requestAnimationFrame.bind(win);
+  let drawn = 0;
+  let asked = false;
+  const insertedAt = new WeakMap<Node, number>();
+  const counted = () => {
+    if (!asked) {
+      asked = true;
+      frame(() => {
+        drawn += 1;
+        asked = false;
+      });
+    }
+  };
+  const inserted = (records: MutationRecord[]) => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        insertedAt.set(node, drawn);
+      }
+    }
+    if (records.length > 0) {
+      counted();
+    }
+  };
+  const insertions = new win.MutationObserver(inserted);
+  insertions.observe(doc, { childList: true, subtree: true });
+  counted();
+
+  /** Whether `el` has been styled: a frame drawn since it, or the ancestor last put in, came into the page. */
+  const styled = (el: Element): boolean => {
+    inserted(insertions.takeRecords());
+    let since = 0;
+    for (let at: Node | null = el; at; at = at.parentNode) {
+      since = Math.max(since, insertedAt.get(at) ?? 0);
+    }
+    return drawn > since;
+  };
+
   const passiveByDefault = (target: EventTarget, kind: string): boolean =>
     PASSIVE_AT_ROOTS.has(kind) &&
     (target === win ||
@@ -127,9 +173,13 @@ export function watchDebts(view: Window): void {
     return Boolean(handler) && !(active && passiveByDefault(node, kind));
   };
 
-  /** `target` gains a listener of `kind`: where it is a connected element and nothing in its style carried the type, it holds the debt. */
+  /** `target` gains a listener of `kind`: where it is a styled element and nothing in its style carried the type, it holds the debt. */
   const gains = (target: EventTarget, kind: string, passive: boolean): void => {
-    if (!(isElement(target) && target.isConnected) || holding.has(target)) {
+    if (
+      !(isElement(target) && target.isConnected) ||
+      holding.has(target) ||
+      !styled(target)
+    ) {
       return;
     }
     const nodes: EventTarget[] = [];
