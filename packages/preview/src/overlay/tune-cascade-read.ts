@@ -232,6 +232,8 @@ function inScopeAs(el: Element, condition: Condition): boolean {
  */
 interface Marking {
   flow: Flow;
+  /** Whether its mark pays a debt of the page's own style (tune-cascade.ts `unmarkable`): it is marked in a task of its own, first. */
+  pays: boolean;
   undecided: Map<string, string>;
   unmarked: boolean;
   value: string;
@@ -273,7 +275,7 @@ function marksOf(
   };
   const judge = new Containers();
   // One marking's room for paying the page's debts (tune-cascade.ts `DEBT_BOUND`), the picked element first.
-  const budget = { left: DEBT_BOUND };
+  const budget = { left: DEBT_BOUND, paid: [] as Element[] };
   const read = (
     el: Element,
     built: Built | null,
@@ -295,10 +297,12 @@ function marksOf(
         tokens.push(condition.token);
       }
     }
+    const unmarked = built ? unmarkable(el, built, styleOf, budget) : false;
     return {
       flow,
+      pays: budget.paid.at(-1) === el,
       undecided,
-      unmarked: built ? unmarkable(el, built, styleOf, budget) : false,
+      unmarked,
       value: tokens.join(" "),
     };
   };
@@ -1016,7 +1020,8 @@ function mark(
  */
 function markAt(
   env: ReadEnv,
-  marks: ReadonlyMap<Element, Marking>
+  marks: ReadonlyMap<Element, Marking>,
+  which: (marking: Marking) => boolean = () => true
 ): () => void {
   const marked: [Element, string][] = [];
   const docs = new Set<Document>();
@@ -1024,7 +1029,7 @@ function markAt(
     const doc = at.ownerDocument;
     if (at === doc.documentElement || at === doc.body) {
       docs.add(doc);
-    } else {
+    } else if (which(marking)) {
       markOne(env.installedOf(rootOf(at)), at, marking, marked);
     }
   }
@@ -1111,10 +1116,21 @@ export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
   const flows = flowsIn(marks);
   // The marking restyles what it marks, and the answers read it: a task of their own.
   yield CUT;
-  // 2. Mark.
-  const unmark = markAt(env, marks);
+  // 2. Mark: first, in a task of its own, the elements whose marks pay a debt of the page's own style (their subtrees resolved,
+  // at most DEBT_BOUND elements), so the marking's own task never holds it; then the rest.
+  const paying = [...marks.values()].some((one) => one.pays);
+  const unpay = paying
+    ? markAt(env, marks, (one) => one.pays)
+    : () => undefined;
+  let unmark = (): void => undefined;
   const reader = new Reader(env, marks);
   try {
+    if (paying) {
+      yield* restyled(reader, el);
+      yield CUT;
+      reader.fresh();
+    }
+    unmark = markAt(env, marks, (one) => !one.pays);
     yield* restyled(reader, el);
     for (const longhand of LONGHANDS) {
       answers.set(longhand, reader.answer(el, longhand, before.get(longhand)));
@@ -1123,6 +1139,7 @@ export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
   } finally {
     // 9. Unmark.
     unmark();
+    unpay();
   }
   return {
     answers,
