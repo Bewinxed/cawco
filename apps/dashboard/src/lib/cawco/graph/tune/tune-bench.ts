@@ -457,7 +457,16 @@ export class TuneBench {
     this.#reads += 1;
     const mine = this.#reads;
     const name = nameOf(el);
-    this.#marks.reading({ el, name });
+    // As the overlay does: the outline and handles drawn at once, the values when read.
+    this.#marked = null;
+    this.#marks.mark({
+      el,
+      name,
+      tag: "",
+      scope: "line",
+      grips: emptyGripStates(),
+      reach: [],
+    });
     this.#deps.hear({ type: TUNE_READING, ask, name });
     const answer = () => {
       if (mine !== this.#reads) {
@@ -500,16 +509,8 @@ export class TuneBench {
       });
       this.#chosen.set(id, one);
       this.#last = one;
-      // The marks stand on the element read at once; the panel's mark, said as it hears the selection, fills in what a change moves.
+      // The marks stand on the element since the click; the panel's mark, said as it hears the selection, fills in what a change moves.
       this.#marked = id;
-      this.#marks.mark({
-        el,
-        name,
-        tag: "",
-        scope: "line",
-        grips: emptyGripStates(),
-        reach: [],
-      });
       this.#deps.hear({ type: TUNE_SELECTED, ask, selection: one.selection });
     };
     if (wait === null) {
