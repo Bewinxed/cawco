@@ -16,11 +16,16 @@
  * style, and counts it as that task's style: the page's pending style, its
  * layout, then, only once layout is clean, its layers (the compositing walk
  * that grows with the rows, 18 to 26 ms with 400 rows more in the rail after
- * the rail's hover card lands). A settle that pays only style leaves the
- * layers to the read after it, and a page's turn taken between a settle and
+ * the rail's hover card lands). A style resolved while layout is due passes
+ * the layers by (Document::resolveStyle, `updateCompositingLayersAfterStyleChange`),
+ * so a settle that lays the page out leaves them to the next style asked
+ * for, however quick its layout: a node taken out of the hover card lays out
+ * in 0.2 ms and leaves 6 to 9 ms of layers, and a pick's fallback round after
+ * such a settle paid 20 to 23 ms. A page's turn taken between a settle and
  * its read lets the page make more due. So a task that reads styles first
  * settles style and layout in a task of its own, then the layers in another,
- * until a settle finds nothing due, and the read goes on in that task.
+ * until a settle finds nothing due and a second, made in its task with
+ * layout clean, finds no layers due either; the read goes on in that task.
  */
 
 import { nextTask } from "./tune-slices";
@@ -77,14 +82,14 @@ export class PageFrames {
     return performance.now() - from + top;
   }
 
-  /** The page's turn, then, in WebKit, what is due settled in tasks of their own until a settle finds nothing: the read that awaits this goes on in the task of the quick one, with nothing left for it to pay. */
+  /** The page's turn, then, in WebKit, what is due settled in tasks of their own until a settle finds nothing and one after it in its task, with layout clean, finds no layers: the read that awaits this goes on in that task, with nothing left for it to pay. */
   readonly settled = async (): Promise<void> => {
     await nextTask();
     if (!this.settles) {
       return;
     }
     for (let pass = 1; pass < SETTLE_PASSES; pass += 1) {
-      if (this.settle() < SETTLED_MS) {
+      if (this.settle() < SETTLED_MS && this.settle() < SETTLED_MS) {
         return;
       }
       await nextTask();
