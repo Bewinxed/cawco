@@ -3,6 +3,68 @@
   <head>
     <meta charset="utf-8" />
     <!--
+      Every kind of pointer, touch and wheel listener the page's window and
+      document will hold, held by the document before anything is styled.
+      WebKit keeps the kinds of those listeners on an element and its
+      ancestors in the element's style, the root's being the window's and
+      the document's (Style::Adjuster computeEventListenerRegionTypes,
+      adjustEventListenerRegionTypesForRootStyle): every pointer, touch and
+      gesture kind with touch event regions (WPE and GTK always, iOS with
+      site isolation on), and `wheel` with wheel event regions (Mac Safari
+      too). A window or document listener that brings the root a kind it
+      lacked, or takes away its last one, rebuilds the style of the whole
+      page (Document::invalidateEventListenerRegions): 220ms each on
+      /session in Playwright's WebKit, eight times as the app started. An
+      element's listener of a kind its ancestors lack restyles everything
+      under it: Svelte's own on the element the app mounts in, 215ms each,
+      and a side drag's on the shell's row, 0.9s at 400 rows
+      (lib/platform/motion/side-drag.ts). Held here, the root has each kind
+      from its first style, and a later listener of it, on the window, the
+      document or any element, changes no style.
+
+      A kind held not passive covers its listeners of either sort; a passive
+      one covers only passive listeners. Each kind is held as the strongest
+      listener of it the page holds on the whole document:
+      - pointerdown, pointermove, pointerup, pointerover, pointerout and
+        touchend: not passive, as Svelte hears each on the document for
+        every component that handles it (svelte/internal `delegate`, passive
+        only for touchstart and touchmove), every route doing so for the
+        five pointer kinds as it starts;
+      - touchmove: not passive, as a side drag hears it on the shell's row,
+        the screen under the bar;
+      - pointerleave: not passive, as bits-ui's Slider hears it on the
+        document while one is drawn. It can't be cancelled, and a touch's
+        `pointerleave` comes with its `pointerup` and `touchend`, which the
+        page holds not passive already;
+      - touchstart, touchcancel and wheel: passive, as every listener of them
+        on the window or the document is.
+      These listeners do nothing: an event is still its elements' to handle.
+    -->
+    <script>
+      "use strict";
+      for (const [kind, passive] of [
+        ["pointerdown", false],
+        ["pointermove", false],
+        ["pointerup", false],
+        ["pointerover", false],
+        ["pointerout", false],
+        ["pointerleave", false],
+        ["touchstart", true],
+        ["touchmove", false],
+        ["touchend", false],
+        ["touchcancel", true],
+        ["wheel", true],
+      ]) {
+        document.addEventListener(
+          kind,
+          () => {
+            /* Heard for WebKit's styles alone; the event is its elements'. */
+          },
+          { passive }
+        );
+      }
+    </script>
+    <!--
       The house's cascade layers, in order, stated by the page itself ahead
       of every sheet it links. A document sorts its layers "by the order in
       which they first are declared"
@@ -301,44 +363,6 @@
           }
         };
       })();
-    </script>
-    <!--
-      The touches a side drag reads (lib/platform/motion/side-drag.ts), heard
-      by the document before anything is styled. WebKit with touch event
-      regions (WPE and GTK always, iOS with site isolation on) keeps in each
-      element's style the kinds of touch and pointer listener on it and on
-      its ancestors, and a child takes its parent's (Style::Adjuster
-      computeEventListenerRegionTypes, in the inherited style). So a listener
-      added after the page is styled, of a kind no ancestor had, changes the
-      style of its element and of everything under it: the shell's row took
-      the side drag's non-passive `touchmove` at hydration (Shell.svelte
-      `railReach`, edge-pull.ts), and its whole subtree was styled again,
-      56ms at no extra rows, 0.9s at 400. In a frame (a CawCo preview, Tune)
-      WebKit does not even mark the element (Document::didAddTouchEventHandler
-      returns for a subframe's document before wheelOrTouchEventHandlersChanged),
-      and the subtree waited for the row's next restyle, whatever asked for
-      it. Heard here, every kind a side drag adds stands on the root from the
-      first style, so a drag's own listeners add none. These listeners do
-      nothing; a touch is still its elements' to handle. The document as a
-      whole is a non-passive `touchmove` region now, where the shell's row,
-      the screen under the bar, was one already.
-    -->
-    <script>
-      "use strict";
-      for (const [kind, passive] of [
-        ["touchstart", true],
-        ["touchmove", false],
-        ["touchend", false],
-        ["touchcancel", true],
-      ]) {
-        document.addEventListener(
-          kind,
-          () => {
-            /* Heard for WebKit's styles alone; the touch is its elements'. */
-          },
-          { passive }
-        );
-      }
     </script>
   </head>
   <body data-cawco data-sveltekit-preload-data="hover">
