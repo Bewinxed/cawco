@@ -71,8 +71,8 @@ import {
   LONGHANDS,
   markOf,
   offOf,
-  physicalOf,
   POOL,
+  physicalOf,
   probeOf,
   ROOT_STAND,
   registeredIn,
@@ -94,8 +94,8 @@ import {
   supportsSelector,
   wholeOf,
 } from "./tune-cascade-selectors";
-import { nextFrame } from "./tune-frames";
 import { referTo } from "./tune-container";
+import { nextFrame } from "./tune-frames";
 import { askOrder, declareNone, type LayerDeclaration } from "./tune-layers";
 import { nextTask, type Steps, sliced } from "./tune-slices";
 
@@ -1964,7 +1964,7 @@ const docOf = (root: Root): Document =>
   isA(root, "Document") ? root : root.ownerDocument;
 
 /** The flow token an element carries: its computed writing mode and direction. */
-export const flowTokenOf = (el: Element): Flow => {
+const flowTokenOf = (el: Element): Flow => {
   const style = getComputedStyle(el);
   return flowOf(style.writingMode, style.direction);
 };
