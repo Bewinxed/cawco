@@ -175,7 +175,7 @@
     label={madeWords.position}
   >
     <media-slider-track
-      class="relative block h-1 w-full overflow-clip fold-flat rounded-pill bg-ui-2 transition-[height] duration-(--duration-fast) ease-out group-data-interactive/scrub:h-1.5"
+      class="relative block h-1 w-full overflow-clip fold-flat rounded-pill bg-ui-2 motion-safe:transition-[height] motion-safe:duration-(--duration-fast) motion-safe:ease-out group-data-interactive/scrub:h-1.5"
     >
       <media-slider-buffer
         class="absolute inset-y-0 start-0 block w-(--media-slider-buffer,0%) bg-tx-2"

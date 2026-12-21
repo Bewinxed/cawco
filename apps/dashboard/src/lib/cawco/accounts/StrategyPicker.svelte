@@ -172,7 +172,7 @@
             class="grid size-icon-16 flex-none place-items-center rounded-pill border-2 border-tx-2 transition-[border-color] duration-(--duration-base) ease-out group-aria-checked:border-accent"
           >
             <span
-              class="size-2 scale-50 rounded-pill bg-accent opacity-0 transition-[scale,opacity] duration-(--duration-base) ease-out group-aria-checked:scale-100 group-aria-checked:opacity-100"
+              class="size-2 rounded-pill bg-accent opacity-0 transition-[opacity] motion-safe:scale-50 motion-safe:transition-[scale,opacity] duration-(--duration-base) ease-out motion-safe:group-aria-checked:scale-100 group-aria-checked:opacity-100"
             ></span>
           </span>
           <span

@@ -96,7 +96,7 @@
             aria-hidden="true"
             data-box
             class={[
-              "pointer-events-none absolute start-2 top-6 -bottom-2 w-px -translate-x-1/2 origin-top bg-ui transition-[scale] duration-(--duration-base) ease-out",
+              "pointer-events-none absolute start-2 top-6 -bottom-2 w-px -translate-x-1/2 origin-top bg-ui motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-out",
               row.state === "done" ? "scale-y-100" : "scale-y-0",
             ]}
           ></span>
