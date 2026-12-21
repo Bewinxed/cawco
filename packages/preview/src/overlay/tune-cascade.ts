@@ -2246,9 +2246,15 @@ export class Cascade {
   private generations = 0;
 
   private readonly referenceIn: (doc: Document) => ParentNode;
+  /** The page's turn before a build reads its sheets, with what the page left due settled (tune-frames.ts `PageFrames.settled`): the walk's first slice pays none of it. */
+  private readonly settled: () => Promise<void>;
 
-  constructor(referenceIn: (doc: Document) => ParentNode) {
+  constructor(
+    referenceIn: (doc: Document) => ParentNode,
+    settled: () => Promise<void> = nextTask
+  ) {
     this.referenceIn = referenceIn;
+    this.settled = settled;
   }
 
   /** The root's probe sheet if it stands for the root's sheets as they are now; null while it is stale, building, missing or put away. */
@@ -2386,7 +2392,8 @@ export class Cascade {
       return null;
     }
     for (let round = 0; round < 3; round += 1) {
-      await nextTask();
+      // What the page left due (a save's new sheets, a menu that opened) paid in a task of its own, in WebKit its frame: a walk that began on it paid 9 to 11 ms of the page's restyle as Tune turned on with 400 rows more.
+      await this.settled();
       const { version, walk } = await sliced(walkSteps(root));
       await nextTask();
       const ranks = await this.ranksOf(docOf(root), walk);
