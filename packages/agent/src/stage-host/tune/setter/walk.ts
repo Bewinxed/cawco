@@ -1328,6 +1328,34 @@ class Walk {
     }
   }
 
+  /**
+   * Whether project function `fn` (called `named` where it is called)
+   * merges the classes it is passed, judged by what its returns can be
+   * ({@link functionMerges}), and the call met with that: where it can't be
+   * told, the reach opens at the function, naming it. One judgment for
+   * every way the walk reaches the call: a call in a class's place
+   * ({@link functionCall}), and a call a class takes its value from through
+   * an attribute, a name or a member ({@link callValues}).
+   */
+  judgeMerge(
+    fn: Node,
+    defined: Ctx,
+    met: (identity: string, merges: boolean | null) => string[],
+    named: string
+  ): Walked<string[]> {
+    return Effect.gen({ self: this }, function* () {
+      const { code } = defined.scope;
+      const merges = yield* this.functionMerges(fn, defined, 0);
+      if (merges === null) {
+        this.mergeUnproven(fn, defined, named);
+      }
+      return met(
+        `project function ${short(code.file)}:${lineAt(code.text, fn.start)}`,
+        merges
+      );
+    });
+  }
+
   /** A call into a project function (called `named` there): its returns, its parameters bound to the call's arguments. */
   functionCall(
     node: Node,
@@ -1345,14 +1373,7 @@ class Walk {
         return;
       }
       const { code } = defined.scope;
-      const merges = yield* this.functionMerges(fn, defined, 0);
-      if (merges === null) {
-        this.mergeUnproven(fn, defined, named);
-      }
-      met(
-        `project function ${short(code.file)}:${lineAt(code.text, fn.start)}`,
-        merges
-      );
+      yield* this.judgeMerge(fn, defined, met, named);
       const instance = `${ctx.instance}>${ctx.scope.code.file}:${node.start}`;
       // Its merge stands between its returns and the class: a class it is passed is merged inside it.
       const inner: Ctx = {
@@ -1660,16 +1681,41 @@ class Walk {
           why: "$derived.by is read through its function",
         } as const;
       }
-      if (method && receiver && LIST_METHODS.has(method)) {
-        const values = yield* this.valuesOf(receiver, ctx, true);
-        const listy =
-          values.length > 0 &&
-          values.every((one) => "node" in one && LISTY.has(one.node.type));
-        if (listy) {
-          return { kind: "list-method", method } as const;
-        }
+      if (
+        method &&
+        receiver &&
+        LIST_METHODS.has(method) &&
+        (yield* this.holdsList(receiver, ctx))
+      ) {
+        return { kind: "list-method", method } as const;
       }
       return yield* this.calleeOfValue(yield* this.valuesOf(callee, ctx, true));
+    });
+  }
+
+  /** Whether every value `node` can be is a list or a string: a literal one, a rest parameter's arguments, or what a list's or a string's method hands back (`parts.filter(Boolean)`). */
+  holdsList(node: Node, ctx: Ctx): Walked<boolean> {
+    return Effect.gen({ self: this }, function* () {
+      const values = yield* this.valuesOf(node, ctx, true);
+      if (values.length === 0) {
+        return false;
+      }
+      for (const one of values) {
+        if ("list" in one || ("node" in one && LISTY.has(one.node.type))) {
+          continue;
+        }
+        if (!("node" in one && one.node.type === "CallExpression")) {
+          return false;
+        }
+        const kind = yield* this.calleeOf(
+          nodeAt(one.node, "callee") as Node,
+          one.ctx
+        );
+        if (kind.kind !== "list-method") {
+          return false;
+        }
+      }
+      return true;
     });
   }
 
@@ -2149,6 +2195,16 @@ class Walk {
       }
       const kind = yield* this.calleeOf(callee, ctx);
       if (kind.kind === "function") {
+        // A class taken from the call passes through the function: its merge judged as at a call in a class's place, before anything inside it is walked.
+        if (!quiet) {
+          yield* this.judgeMerge(
+            kind.fn,
+            kind.ctx,
+            (identity, merges) =>
+              this.met(node, callee, ctx, identity, merges, "argument"),
+            textOf(ctx.scope.code, callee)
+          );
+        }
         return yield* this.returnValues(
           kind.fn,
           kind.ctx,
