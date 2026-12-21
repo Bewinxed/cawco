@@ -6,6 +6,8 @@
  * it instead. A place is `file:line`; a class or value of the project's own
  * is set in backticks.
  */
+
+import type { TuneUnread } from "../stage-tune";
 const SPACES = /\s+/gu;
 const FULL_STOP = /\.$/u;
 
@@ -591,9 +593,17 @@ export const tuneFaceWords = {
     `${what} also changed ${moved.join(", ")}. Agent notified.`,
   /** The written files never reached the page. */
   unseen: "Page didn't update. Agent notified.",
-  /** A kept change whose elements left the page before the check read them (a menu closed as its file updated, a route changed): it stands, unchecked; the agent told where it was a write. */
-  left: (notified: boolean) =>
-    `Unchecked: the element left the page.${notified ? " Agent notified." : ""}`,
+  /** A kept change whose check read none of its elements (core stage-tune `TuneUnread`): it stands, unchecked; the agent told where it was a write. */
+  unchecked: (why: TuneUnread, notified: boolean) =>
+    `${
+      {
+        left: "Unchecked: the element left the page.",
+        width: "Unchecked at this width.",
+        state: "Unchecked in this state.",
+        undecided: "Unchecked: can't tell if its container query applies here.",
+        anew: "Unchecked: the page reloaded.",
+      }[why]
+    }${notified ? " Agent notified." : ""}`,
   /** The stage answered a keep in no shape Tune reads. */
   answerUnread: "Couldn't read the response.",
   /** A keep the hub couldn't make. */
