@@ -2759,20 +2759,23 @@
 }
 /* The hosted tabs' track (fluid-tabs strips `HOSTED_STRIP`): the bar's
    seam (`shelf-line`) runs on over every unchosen tab's fill, rises round
-   the chosen tab's sides and top, and turns out at its foot into the bar's
-   seam again on the tab's flare (`--radius-sm`), so the chosen tab and the
-   pane under it read as one surface (the owner's pins, 2026-12-22: "it
-   should extend, arc to the selected tab and continue on"; "the rounded
-   bottom edges here look unnatural"). Each foot is the browser's own
-   rounded corner: a square of the flare beside the pill's foot, over its
-   border column (an absolute part stands from the padding box), its two
-   inner sides the seam and that corner rounded on the flare, and the
-   ground the pill stands on filled outside the curve by a ring of its own
-   ground clipped to the square, so the curve, its fill and the seam share
-   one antialiased edge. The pill keeps no fade at its top, where its seam
-   runs. The track keeps a flare's room at both ends, as the shelf keeps
-   one at its end (`--spacing-shelf-end`), so a chosen tab first or last
-   still has its feet: the track clips what stands past it. */
+   the chosen tab's sides and top on the chosen tab's own fill, and turns out
+   at its foot into the bar's seam again on the tab's flare
+   (`--radius-sm`), so the chosen tab and the pane under it read as one
+   surface (the owner's pins, 2026-12-22: "it should extend, arc to the
+   selected tab and continue on"; "the rounded bottom edges here look
+   unnatural"). Each foot is the browser's own rounded corner, on the chosen
+   tab's box (PaneTabs `data-chosen`, which carries the tab as it is
+   dragged): a square of the flare beside the tab's foot, over its side's
+   pixel, its two inner sides the seam and that corner rounded on the flare,
+   the tab's ground filled outside the curve by a ring of that ground
+   clipped to the square, so the curve, its fill and the seam share one
+   antialiased edge. Over the unchosen tabs' fills, under every tab's words.
+   A drop's rule takes the box's parts while it stands. The chosen fill keeps
+   no fade at its top, where its seam runs. The track keeps a flare's room
+   at both ends, as the shelf keeps one at its end (`--spacing-shelf-end`),
+   so a chosen tab first or last still has its feet: the track clips what
+   stands past it. */
 @utility tab-line {
   --tab-foot: var(--radius-sm);
   &:is([data-slot="ff-tabs-list"]) {
@@ -2789,16 +2792,27 @@
     background-size: 100% 1px;
     background-repeat: no-repeat;
   }
-  & > [data-slot="segment"] {
+  & [data-slot="ff-tab"][data-tab-item-selected]::before {
+    box-sizing: border-box;
     border: 1px solid var(--color-seam);
     border-bottom-width: 0;
+    background-image: none;
     mask-image: none;
   }
-  & > [data-slot="segment"]::before,
-  & > [data-slot="segment"]::after {
+  &
+    [data-slot="tab"][data-chosen]:not(
+      [data-drop-before],
+      [data-drop-after]
+    )::before,
+  &
+    [data-slot="tab"][data-chosen]:not(
+      [data-drop-before],
+      [data-drop-after]
+    )::after {
     content: "";
     position: absolute;
     bottom: 0;
+    z-index: 1;
     box-sizing: border-box;
     width: var(--tab-foot);
     height: var(--tab-foot);
@@ -2808,13 +2822,21 @@
     clip-path: inset(0);
     pointer-events: none;
   }
-  & > [data-slot="segment"]::before {
-    right: 100%;
+  &
+    [data-slot="tab"][data-chosen]:not(
+      [data-drop-before],
+      [data-drop-after]
+    )::before {
+    right: calc(100% - 1px);
     border-right-width: 1px;
     border-bottom-right-radius: var(--tab-foot);
   }
-  & > [data-slot="segment"]::after {
-    left: 100%;
+  &
+    [data-slot="tab"][data-chosen]:not(
+      [data-drop-before],
+      [data-drop-after]
+    )::after {
+    left: calc(100% - 1px);
     border-left-width: 1px;
     border-bottom-left-radius: var(--tab-foot);
   }

@@ -94,18 +94,17 @@ const SURFACES = {
       "glass-ground",
       "surface",
     ],
-    selector: `[data-slot="top-bar"] ${STRIP} > [data-slot="segment"]`,
-    // The strip stands at the pane's level and paints its pill the pane's
-    // ground (fluid-tabs strips.ts), over the pill's own lift.
+    selector: `[data-slot="top-bar"] ${STRIP} [data-slot="ff-tab"][data-tab-item-selected]`,
+    // The strip stands at the pane's level and the chosen tab paints its
+    // fill the pane's ground on its `::before` (fluid-tabs strips.ts);
+    // another setting paints the tab's own box.
     today: "ground-here",
-    todayClasses: [
-      "lift",
-      "in-variant-flat:bg-ui",
-      "in-variant-flat:shadow-none",
-    ],
+    todayClasses: [],
     holder: {
       selector: STRIP,
-      classes: ["[&>[data-slot=segment]]:ground-here"],
+      classes: [
+        "[&_[data-slot=ff-tab][data-tab-item-selected]]:before:ground-here",
+      ],
     },
   },
   otherTabs: {
