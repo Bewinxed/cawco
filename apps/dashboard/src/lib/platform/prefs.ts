@@ -58,7 +58,7 @@ export const FONT_SET_PREF = "cawco-font-set";
  * The screen the Home Screen app last had in front, its address (path and
  * query), kept as the app goes to the background (workspace.svelte.ts
  * `startWorkspace`): the app's launch from its icon opens it
- * (routes/(app)/+page.server.ts). Only the Home Screen app writes it, and
+ * (routes/+page.server.ts). Only the Home Screen app writes it, and
  * on iOS its cookies are its own, apart from Safari's.
  */
 export const APP_SCREEN_PREF = "cawco-app-screen";

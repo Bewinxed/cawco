@@ -15,12 +15,13 @@ import { detach } from "@cawco/core/detach";
 import { CONTROL_FOLDER_CHANGED } from "@cawco/core/session/controls";
 import type { SessionPull } from "@cawco/core/session-pulls";
 import { SvelteMap } from "svelte/reactivity";
+import { page } from "$app/state";
 import { artifactsOf, attachmentsOf, followFiles } from "../files/files.svelte";
 import { machineConnected, rowById } from "../stores/board.svelte";
 import { machineControl } from "../stores/machines";
 import { previewsStore } from "../stores/previews.svelte";
 import { changesOf } from "./changes.svelte";
-import { servedPaneOf } from "./served-pane";
+import { type ServedPane, servedPaneOf } from "./served-pane";
 
 /** Whether each session's folder holds any change, as its machine last said; none before it did. */
 const changedNow = new SvelteMap<string, boolean>();
@@ -67,7 +68,23 @@ export function followSide(instanceId: string): void {
  * one answer.
  */
 export function sideData(instanceId: () => string) {
-  const served = $derived(servedPaneOf(instanceId()));
+  /** What the server's read said after the page was sent (`latePane`), whichever conversation it is of. */
+  let late = $state.raw<ServedPane | null>(null);
+  $effect(() => {
+    let here = true;
+    page.data.latePane?.then((pane) => {
+      if (here) {
+        late = pane;
+      }
+    });
+    return () => {
+      here = false;
+    };
+  });
+  const served = $derived(
+    servedPaneOf(instanceId()) ??
+      (late?.viewId === instanceId() ? late : undefined)
+  );
   /** A page or artifact stands in its preview. */
   const preview = $derived(
     previewsStore.previews[instanceId()]?.state === "open"

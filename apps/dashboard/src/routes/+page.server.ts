@@ -61,6 +61,9 @@ async function keptScreen(
 // back to the screen they left, a conversation at their place in it
 // (first-screen-fit.ts). One the hub no longer holds lands as a launch
 // with nothing kept does.
+//
+// It stands outside the `(app)` group: inside it, the redirect waited on the
+// app layout's whole read of the hub, which the page it leads to reads again.
 export const load: PageServerLoad = async ({ cookies, fetch, url }) => {
   const screen = url.search
     ? null

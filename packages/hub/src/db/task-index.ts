@@ -149,6 +149,39 @@ const copyTriggers = (tx: Tx, rows: readonly TaskIndexRow[]): void => {
 
 export const taskIndexDb = (core: DbCore): TaskIndexDb => {
   const { db, taskLinksOf } = core;
+  // Every read of a project's tasks reads its index: prepared once, and run
+  // for each project.
+  const ofProject = sql.placeholder("projectId");
+  const edgesOf = db
+    .select()
+    .from(projectTaskEdges)
+    .where(eq(projectTaskEdges.projectId, ofProject))
+    .orderBy(sql`rowid`)
+    .prepare();
+  const labelsOf = db
+    .select()
+    .from(projectTaskLabels)
+    .where(eq(projectTaskLabels.projectId, ofProject))
+    .orderBy(sql`rowid`)
+    .prepare();
+  const outputsOf = db
+    .select()
+    .from(projectTaskOutputs)
+    .where(eq(projectTaskOutputs.projectId, ofProject))
+    .orderBy(sql`rowid`)
+    .prepare();
+  const fieldsOf = db
+    .select()
+    .from(projectTaskFields)
+    .where(eq(projectTaskFields.projectId, ofProject))
+    .orderBy(sql`rowid`)
+    .prepare();
+  const tasksOf = db
+    .select()
+    .from(projectTasks)
+    .where(eq(projectTasks.projectId, ofProject))
+    .orderBy(asc(projectTasks.number), asc(projectTasks.path))
+    .prepare();
 
   return {
     taskIndex: (projectId) => {
@@ -177,51 +210,25 @@ export const taskIndexDb = (core: DbCore): TaskIndexDb => {
         ofTask.set(file, made);
         return made;
       };
-      for (const edge of db
-        .select()
-        .from(projectTaskEdges)
-        .where(eq(projectTaskEdges.projectId, projectId))
-        .orderBy(sql`rowid`)
-        .all()) {
+      for (const edge of edgesOf.all({ projectId })) {
         lists(edge.path).waitsOn.push(edge.otherId);
       }
-      for (const labelled of db
-        .select()
-        .from(projectTaskLabels)
-        .where(eq(projectTaskLabels.projectId, projectId))
-        .orderBy(sql`rowid`)
-        .all()) {
+      for (const labelled of labelsOf.all({ projectId })) {
         lists(labelled.path).labels.push(labelled.label);
       }
-      for (const output of db
-        .select()
-        .from(projectTaskOutputs)
-        .where(eq(projectTaskOutputs.projectId, projectId))
-        .orderBy(sql`rowid`)
-        .all()) {
+      for (const output of outputsOf.all({ projectId })) {
         lists(output.path).outputs.push(output.output);
       }
-      for (const field of db
-        .select()
-        .from(projectTaskFields)
-        .where(eq(projectTaskFields.projectId, projectId))
-        .orderBy(sql`rowid`)
-        .all()) {
+      for (const field of fieldsOf.all({ projectId })) {
         lists(field.path).fields[field.key] = field.value;
       }
-      return db
-        .select()
-        .from(projectTasks)
-        .where(eq(projectTasks.projectId, projectId))
-        .orderBy(asc(projectTasks.number), asc(projectTasks.path))
-        .all()
-        .map((row) => ({
-          ...row,
-          ...lists(row.path),
-          links: (linksOf.get(row.id) ?? []).flatMap(
-            (linked) => linkSummaryOf(linked) ?? []
-          ),
-        }));
+      return tasksOf.all({ projectId }).map((row) => ({
+        ...row,
+        ...lists(row.path),
+        links: (linksOf.get(row.id) ?? []).flatMap(
+          (linked) => linkSummaryOf(linked) ?? []
+        ),
+      }));
     },
     taskWaiters: (projectId, taskId) =>
       db
