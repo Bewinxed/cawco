@@ -177,6 +177,7 @@ import {
   keepFoot,
   OVERLAY_OWN,
   ownNode,
+  pageHit,
   roomUnderFoot,
   startInk,
 } from "./ink";
@@ -2107,8 +2108,7 @@ function selectorOf(element: Element): string {
  */
 function elementsAt(points: [x: number, y: number][]): (Element | null)[] {
   return points.map(([x, y]) => {
-    const element =
-      document.elementsFromPoint(x, y).find((hit) => !ownNode(hit)) ?? null;
+    const element = pageHit(x, y);
     // In the file viewer, the spot holding the hit: a PDF's page, never a word its text layer draws.
     return markable(deepElementAt(element, x, y));
   });
@@ -2568,16 +2568,13 @@ function pageFootNow(): number {
   let top = innerHeight;
   const readOff = new Set<Element>();
   for (const share of [0.25, 0.5, 0.75]) {
-    for (const el of document.elementsFromPoint(innerWidth * share, y)) {
-      if (ownNode(el)) {
-        continue;
-      }
+    const el = pageHit(innerWidth * share, y);
+    if (el) {
       const foot = footBarOver(el);
       top = Math.min(top, foot.top);
       if (foot.by) {
         readOff.add(foot.by);
       }
-      break;
     }
   }
   hearFootBoxes(readOff);

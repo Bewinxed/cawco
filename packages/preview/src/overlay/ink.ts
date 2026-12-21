@@ -86,6 +86,7 @@ import type { InkChrome, Pick } from "./radial";
 import { scrollerRound, scrollsContent } from "./scrollers";
 import { steadyFrame } from "./steady-frame";
 import { overlayTop, TOP_TAG } from "./top-layer";
+import { movesNothing } from "./tune-cascade-names";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -441,6 +442,26 @@ const holding = new Set<SVGSVGElement>();
  * page's.
  */
 export const OVERLAY_OWN = `${TOP_TAG}, [${STAND_INS}]`;
+/**
+ * The page's topmost element at the viewport's `x`, `y`, seen through the
+ * overlay's own (`own`): the browser's one hit there (`elementFromPoint`,
+ * whose hit test stops at the first box it meets), or where that is the
+ * overlay's own, the first of all its hits that is the page's. Every hit
+ * (`elementsFromPoint`) tests every box under the point: 14 to 23 ms a
+ * point on the dashboard with 400 rows more at 4x CPU in Chromium, 2 to 5
+ * ms in WebKit, where the first hit took 0.1 to 0.9 and 0.1.
+ */
+export const pageHit = (
+  x: number,
+  y: number,
+  own: (node: Node) => boolean = ownNode
+): Element | null => {
+  const top = document.elementFromPoint(x, y);
+  return top && own(top)
+    ? (document.elementsFromPoint(x, y).find((hit) => !own(hit)) ?? null)
+    : top;
+};
+
 /** Whether `node` is the overlay's own or stands in it, its box's root included (a node of a frame's document too). */
 export const ownNode = (node: Node | null): boolean => {
   const el =
@@ -471,7 +492,8 @@ const headDraws = (node: Node): boolean =>
  */
 export const changesPage = (record: MutationRecord): boolean => {
   const { target } = record;
-  if (ownNode(target)) {
+  // Tune's own marks on the page's elements set what no page rule reads: as a pick marks its chain, nothing moves.
+  if (ownNode(target) || movesNothing(record.attributeName)) {
     return false;
   }
   const el =

@@ -29,6 +29,8 @@
  */
 
 import { engine } from "./engine";
+import { ownNode } from "./ink";
+import { movesNothing } from "./tune-cascade-names";
 import { nextTask } from "./tune-slices";
 
 /** A settle this quick found nothing due, ms: the read goes on in its task. */
@@ -56,12 +58,30 @@ export const nextFrame = (): Promise<void> =>
         });
       });
 
+/**
+ * The pointer and focus moves that change a state rules test (`:hover`,
+ * `:active`, `:focus`): the page restyles for each, with no change to its
+ * elements a mutation would tell.
+ */
+const STATES = [
+  "pointerover",
+  "pointerout",
+  "pointerdown",
+  "pointerup",
+  "focusin",
+  "focusout",
+] as const;
+
 /** What is due on the page, settled before a task of Tune's reads its styles. */
 export class PageFrames {
   /** A node of Tune's own, not drawn, written and laid out to have what is due settled ({@link settle}). */
   private readonly touched = document.createElement("cawco-tune-touched");
   /** WebKit settles what is due in whichever task first asks for a style. One taken for another settles nothing, and reads the same. */
   private readonly settles = engine === "webkit";
+  /** The page's own changes to its elements (Tune's marks, which move nothing, left out), heard as they come. */
+  private readonly heard: MutationObserver | null = null;
+  /** Whether the page may have changed since the last settle: its elements, or a state its rules test. */
+  private moved = true;
 
   /** `own`: what Tune draws its marks in. */
   constructor(own: Node) {
@@ -69,6 +89,35 @@ export class PageFrames {
       // There from the start: a node added to the marks' own costs a walk by itself.
       this.touched.hidden = true;
       own.appendChild(this.touched);
+      this.heard = new MutationObserver((records) => this.hear(records));
+      this.heard.observe(document, {
+        attributes: true,
+        characterData: true,
+        childList: true,
+        subtree: true,
+      });
+      for (const type of STATES) {
+        addEventListener(type, () => this.stir(), {
+          capture: true,
+          passive: true,
+        });
+      }
+    }
+  }
+
+  /** The page changed, or may have: the next settle lets its frame come first. */
+  private stir(): void {
+    this.moved = true;
+  }
+
+  /** Whether `records` hold a change of the page's own: Tune's marks and the overlay's nodes left out. */
+  private hear(records: MutationRecord[]): void {
+    if (
+      records.some(
+        (one) => !(ownNode(one.target) || movesNothing(one.attributeName))
+      )
+    ) {
+      this.stir();
     }
   }
 
@@ -82,17 +131,48 @@ export class PageFrames {
     return performance.now() - from + top;
   }
 
-  /** The page's turn, then, in WebKit, what is due settled in tasks of their own until a settle finds nothing and one after it in its task, with layout clean, finds no layers: the read that awaits this goes on in that task, with nothing left for it to pay. */
+  /**
+   * The page's turn, then, in WebKit, what is due settled in tasks of their
+   * own until a settle finds nothing and one after it in its task, with
+   * layout clean, finds no layers: the read that awaits this goes on in
+   * that task, with nothing left for it to pay. Where the page has changed
+   * (a press's `:active` let go, a hover card it opened, a drawing), its
+   * turn is its next frame, drawn before Tune settles anything, which pays
+   * what that change left in the browser's own rendering: a settle that
+   * paid it was a task of Tune's of 13 to 30 ms on a first pick in the rail
+   * with 400 rows more.
+   */
   readonly settled = async (): Promise<void> => {
-    await nextTask();
+    await this.turn();
     if (!this.settles) {
       return;
     }
     for (let pass = 1; pass < SETTLE_PASSES; pass += 1) {
-      if (this.settle() < SETTLED_MS && this.settle() < SETTLED_MS) {
+      if (
+        !this.looked() &&
+        this.settle() < SETTLED_MS &&
+        this.settle() < SETTLED_MS
+      ) {
         return;
       }
-      await nextTask();
+      await this.turn();
     }
   };
+
+  /** Whether the page has changed since it was last given a frame: the changes heard so far taken in. */
+  private looked(): boolean {
+    if (this.heard) {
+      this.hear(this.heard.takeRecords());
+    }
+    return this.moved;
+  }
+
+  /** The page's turn: in WebKit, where the page has changed, its next frame drawn; else a task. */
+  private turn(): Promise<void> {
+    if (this.settles && this.looked()) {
+      this.moved = false;
+      return nextFrame();
+    }
+    return nextTask();
+  }
 }
