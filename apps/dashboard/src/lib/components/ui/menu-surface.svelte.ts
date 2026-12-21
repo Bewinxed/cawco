@@ -1,7 +1,6 @@
 /**
  * A menu's surface (the dropdown menu's, the context menu's) and its
- * submenus': one ghost gliding from item to item under the pointer and
- * arrow keys (highlight). A menu takes no lock on the page (`preventScroll`
+ * submenus': its end rows marked (menu-item/ends.ts). A menu takes no lock on the page (`preventScroll`
  * false, floating-presence), so a press outside closes it and lands on what
  * it was pressed on, the focus left there (`pressedAway`). A submenu keeps
  * the pages' gutter from the screen's edge, as the popover does. Each
@@ -13,23 +12,13 @@
 
 import { layerProps, type Placement } from "./anchored.svelte.js";
 import { pressedAway } from "./floating-presence.js";
-import { highlight } from "./highlight/highlight.svelte.js";
 import { markMenuEnds } from "./menu-item/ends.js";
 
-function ghost(content: () => HTMLElement | null): void {
+function ends(content: () => HTMLElement | null): void {
   $effect(() => {
     const el = content();
     if (el) {
       return markMenuEnds(el);
-    }
-  });
-  $effect(() => {
-    const el = content();
-    if (el) {
-      return highlight({
-        rows: "[data-menu-item]",
-        hovered: "[data-highlighted]",
-      })(el);
     }
   });
 }
@@ -39,7 +28,7 @@ export function menuSurface(
   placement: () => Placement
 ) {
   const away = pressedAway(site);
-  ghost(site.content);
+  ends(site.content);
   return {
     ...away,
     layer: layerProps(placement),
@@ -47,7 +36,7 @@ export function menuSurface(
 }
 
 export function submenuSurface(content: () => HTMLElement | null) {
-  ghost(content);
+  ends(content);
   return {
     /**
      * Beside the row that opens it, on whichever side holds it whole, or

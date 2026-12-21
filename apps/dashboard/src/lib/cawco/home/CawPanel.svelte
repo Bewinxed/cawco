@@ -26,7 +26,6 @@
   import { commonWords } from "@cawco/core/words/common";
   import { damagedHubRecordWords } from "@cawco/core/words/damaged";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconNeedsYou, IconNotices } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
@@ -218,13 +217,7 @@
   {@attach measured}
 >
   {#if needsShown && needs.length > 0}
-    <section
-      class="isolate"
-      data-slot="section"
-      aria-labelledby="caw-needs"
-      data-flip="box"
-      {@attach highlight({ rows: '[data-slot="cover"]' })}
-    >
+    <section data-slot="section" aria-labelledby="caw-needs" data-flip="box">
       <div
         data-slot="head"
         class="mark-line flex items-center gap-items px-inset pt-items pb-inside"

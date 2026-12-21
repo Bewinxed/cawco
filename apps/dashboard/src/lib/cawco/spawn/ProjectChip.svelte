@@ -40,8 +40,6 @@
   label={spawnWords.project.chip(project?.name ?? spawnWords.project.none)}
   {onchange}
   {open}
-  rows="[data-fh]"
-  selected={'[aria-pressed="true"]'}
   triggerClass={chipVariants({
     variant: "setting",
     tone: project ? undefined : "muted",

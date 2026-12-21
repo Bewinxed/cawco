@@ -2,7 +2,7 @@
   /**
    * One pick among a few: the house's option tiles (OptionTiles), each led
    * by its glyph with its name and what picking it does under it, the pick
-   * the kit's selection pill gliding to it. Every section's choice is this
+   * raised and ringed. Every section's choice is this
    * one control (Task sync, Git LFS, where code goes, the usage limit, who
    * marks tasks done).
    */

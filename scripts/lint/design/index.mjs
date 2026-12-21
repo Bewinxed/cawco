@@ -10,7 +10,6 @@ import { devHooks } from "./dev-hooks.mjs";
 import { isFeatureCode } from "./feature-code.mjs";
 import { groupNotNeedsAncestor } from "./group-not.mjs";
 import { arbitraryLengths, colorShares, levelsByHand } from "./hand-rolled.mjs";
-import { highlightIsolates } from "./highlight-isolates.mjs";
 import {
   bordersOverLift,
   controlLayers,
@@ -423,7 +422,6 @@ const FIND = {
   "house/mono-in-code-role": monoInCodeRole,
   "house/no-raw-motion": rawMotion,
   "house/tooltip-provider-at-root": tooltipProviderAtRoot,
-  "house/highlight-isolates": highlightIsolates,
   "house/spread-keeps-class": spreadKeepsClass,
   "house/one-primary": onePrimary,
   "house/typed-property-read": typedPropertyReads,

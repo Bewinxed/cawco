@@ -21,7 +21,6 @@
    */
   import type { Component } from "svelte";
   import { Facts } from "#lib/components/ui/facts/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import {
     IconDecisions,
     IconEye,
@@ -59,49 +58,42 @@
     ].filter((one): one is string => !!one);
 </script>
 
-<!-- The highlight draws in a shadow root, which a list element cannot hold. -->
-<div
-  data-slot="waiting-list"
-  class="isolate relative flex flex-col"
-  {@attach highlight({ rows: "[data-waiting-face]" })}
->
-  <ul class="flex flex-col">
-    {#each rows as row (row.key)}
-      {@const Glyph = KIND_GLYPH[row.kind]}
-      {@const said = facts(row)}
-      <li class="relative" data-waiting-row>
-        <!-- The face is the highlight's row: hover, press and focus draw on its one rounded box. -->
-        <button
-          class="focus-inset press-tint row-inset grid grid-cols-(--waiting-cols) items-start gap-x-items rounded-sm py-items text-start"
-          data-kind={row.kind}
-          data-waiting-face
-          onclick={() => onopen(row)}
-          style:--waiting-cols="var(--spacing-row-compact) minmax(0, 1fr)"
-          type="button"
+<ul data-slot="waiting-list" class="flex flex-col">
+  {#each rows as row (row.key)}
+    {@const Glyph = KIND_GLYPH[row.kind]}
+    {@const said = facts(row)}
+    <li class="relative" data-waiting-row>
+      <!-- The face is the row: hover, press and focus draw on its one rounded box. -->
+      <button
+        class="focus-inset row-fill press-tint row-inset grid grid-cols-(--waiting-cols) items-start gap-x-items rounded-sm py-items text-start"
+        data-kind={row.kind}
+        data-waiting-face
+        onclick={() => onopen(row)}
+        style:--waiting-cols="var(--spacing-row-compact) minmax(0, 1fr)"
+        type="button"
+      >
+        <span
+          class="mark-cell type-body w-row-compact text-tx-2"
+          title={waitingWords.kind[row.kind]}
+          data-box
         >
-          <span
-            class="mark-cell type-body w-row-compact text-tx-2"
-            title={waitingWords.kind[row.kind]}
-            data-box
+          <Glyph aria-hidden="true" class="size-icon-16" />
+        </span>
+        <span class="flex min-w-0 flex-col gap-inside">
+          <span class="type-body line-clamp-3 wrap-anywhere text-tx"
+            >{row.words}</span
           >
-            <Glyph aria-hidden="true" class="size-icon-16" />
-          </span>
-          <span class="flex min-w-0 flex-col gap-inside">
-            <span class="type-body line-clamp-3 wrap-anywhere text-tx"
-              >{row.words}</span
-            >
-            {#if said.length > 0}
-              <Facts facts={said} />
-            {/if}
-          </span>
-        </button>
-        <RowFault
-          again={() => onopen(row)}
-          end="var(--inset)"
-          indent="calc(var(--inset) + var(--spacing-row-text))"
-          reason={faultOf(row)}
-        />
-      </li>
-    {/each}
-  </ul>
-</div>
+          {#if said.length > 0}
+            <Facts facts={said} />
+          {/if}
+        </span>
+      </button>
+      <RowFault
+        again={() => onopen(row)}
+        end="var(--inset)"
+        indent="calc(var(--inset) + var(--spacing-row-text))"
+        reason={faultOf(row)}
+      />
+    </li>
+  {/each}
+</ul>

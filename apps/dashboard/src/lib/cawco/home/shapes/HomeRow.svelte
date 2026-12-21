@@ -89,13 +89,13 @@
   {below}
 >
   {#snippet lead()}
-    <span class="pointer-events-none relative in-data-held:opacity-55">
+    <span class="pointer-events-none relative z-1 in-data-held:opacity-55">
       <LiveDot size="lg" status={mark} />
     </span>
   {/snippet}
   <a
     data-slot="cover"
-    class="press-tint focus-inset absolute -inset-x-2 inset-y-0 rounded-sm"
+    class="row-fill press-tint focus-inset absolute -inset-x-2 inset-y-0 rounded-sm"
     {href}
     ><span class="sr-only"
       >{WORD[state]}: {title}. {doing}{brief && where ? ` ${where}` : ""}</span

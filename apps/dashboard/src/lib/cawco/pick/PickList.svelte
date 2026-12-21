@@ -24,9 +24,7 @@
    * arrow keys and type-ahead walk the rows as they walk its other items.
    * The list has one tooltip (glide.ts, as a bar's glass has one), which
    * every row's tip is tethered to, so moving from row to row the open
-   * tooltip slides over and says the next row's words (glide-tip). In a
-   * popover, the hover ghost gliding between the rows is the popover's own
-   * (NsPopover `rows`, components/ui/highlight).
+   * tooltip slides over and says the next row's words (glide-tip).
    */
   import type { Snippet } from "svelte";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.js";

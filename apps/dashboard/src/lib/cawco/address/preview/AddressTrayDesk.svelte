@@ -10,7 +10,6 @@
    * row says where it stands.
    */
   import { untrack } from "svelte";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { closeTo, openFrom, type Source } from "../motion";
   import { rowLine } from "../words";
@@ -143,10 +142,7 @@
         <h2 id="address-needs-head" class="m-0 px-inset type-label text-tx-2">
           Needs you
         </h2>
-        <div
-          class="isolate grid gap-inside"
-          {@attach highlight({ rows: '[data-slot="cover"]' })}
-        >
+        <div class="isolate grid gap-inside">
           {#if !tray.stopped}
             <!-- Open, the tray stands one group step (the list's gap and
                  this margin, 12px in all) off the row under it, the

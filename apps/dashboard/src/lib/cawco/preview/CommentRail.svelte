@@ -69,7 +69,6 @@
   } from "#lib/components/ui/bar-glass/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import commentRowsBones from "#lib/components/ui/skeleton/bones/files-comment-rows.bones.json";
@@ -941,12 +940,8 @@
       >
         <div
           data-slot="pin-list-read"
-          class="isolate py-inside"
+          class="relative isolate py-inside"
           {@attach keepScroll}
-          {@attach highlight({
-            rows: "[data-pin-row]",
-            selected: '[aria-current="true"]',
-          })}
         >
           {#if searchedGroups}
             {#if searchedGroups.length > 0}

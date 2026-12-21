@@ -50,6 +50,7 @@
     className
   )}
   data-menu-item
+  data-row-lit={false}
   data-slot="dropdown-menu-radio-item"
   bind:ref
   {...restProps}

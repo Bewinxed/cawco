@@ -94,7 +94,7 @@
   <button
     data-slot="row"
     {id}
-    class="group/row relative box-border grid min-h-13 row-inset cursor-default grid-cols-(--row-cols) grid-rows-(--row-rows) items-center gap-x-items rounded-sm mark-line py-items text-start outline-off select-none press-tint data-peekable:pe-control-lg data-phone:min-h-14"
+    class="group/row relative box-border grid min-h-13 row-inset cursor-default grid-cols-(--row-cols) grid-rows-(--row-rows) items-center gap-x-items rounded-sm mark-line py-items text-start outline-off select-none row-fill press-tint data-peekable:pe-control-lg data-phone:min-h-14"
     aria-describedby={peeked ? `${id}-peek` : undefined}
     aria-label={row.spoken}
     aria-posinset={posinset}
@@ -102,6 +102,7 @@
     aria-setsize={setsize}
     data-active={active ? "" : undefined}
     data-find-row
+    data-row-lit={active}
     data-has-reason={row.reason === null ? undefined : ""}
     data-peekable={peekable || undefined}
     data-phone={phone || undefined}

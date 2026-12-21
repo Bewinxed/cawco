@@ -102,10 +102,11 @@
         {@const key = keyOf(i)}
         <button
           id={idOf(key)}
-          class="group/moment relative flex select-none items-center gap-items w-moment-w min-w-0 -mx-inside px-inside rounded-xs text-start text-tx cursor-default press-tint group-data-phone/peek:min-h-control-lg"
+          class="group/moment relative flex select-none items-center gap-items w-moment-w min-w-0 -mx-inside px-inside rounded-xs text-start text-tx cursor-default row-fill press-tint group-data-phone/peek:min-h-control-lg"
           aria-selected={activeKey === key}
           data-active={activeKey === key ? "" : undefined}
           data-find-row
+          data-row-lit={activeKey === key}
           onclick={(event) => {
             const secret = hiddenAt(event);
             if (secret) {

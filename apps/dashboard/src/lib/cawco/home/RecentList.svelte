@@ -30,7 +30,6 @@
    */
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { waitWords } from "@cawco/core/words/waits";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import pickersRecentListBones from "#lib/components/ui/skeleton/bones/pickers-recent-list.bones.json";
   import pickersRecentListEmptyBones from "#lib/components/ui/skeleton/bones/pickers-recent-list.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -52,7 +51,7 @@
     railKept,
     screenRows,
   } from "../rail-build.svelte";
-  import SessionRow, { ROW_PILL } from "../SessionRow.svelte";
+  import SessionRow from "../SessionRow.svelte";
   import SidebarHead from "../SidebarHead.svelte";
   import SidebarPart from "../SidebarPart.svelte";
   import { isFailed } from "../stores/board.svelte";
@@ -92,7 +91,7 @@
   }: {
     /** The rail's, or the phone home's: each keeps its own unfolded trees. */
     variant: "rail" | "page";
-    /** The conversation in front: its row takes the selection pill. */
+    /** The conversation in front: its row is the selected one. */
     active: string | null;
   } = $props();
 
@@ -283,6 +282,12 @@
     ((node.kind === "session" && node.entry !== null) ||
       node.kind === "stored");
 
+  /** The conversation in front: the tree's selected row. */
+  const selected = (node: Node): boolean =>
+    active !== null &&
+    ((node.kind === "session" && active === node.row.id) ||
+      (node.kind === "stored" && active === node.entry.info.sessionId));
+
   /** Where this skeleton stands: its last-seen shape is kept under it. */
   const PICKERS_RECENT_LIST_SLOT = "pickers:recent-list";
 </script>
@@ -309,7 +314,7 @@
   {:else}
     <li
       class={[
-        "kit-tree-row group/menu-sub-item",
+        "kit-tree-row row-slot group/menu-sub-item",
         isTall(node) && "kit-tree-tall",
         node.kind === "older" && "kit-tree-compact",
       ]}
@@ -318,6 +323,8 @@
       data-flip="box"
       data-line-open={isOpen(node) || undefined}
       data-recent-group={node.kind === "group" ? node.group.path : undefined}
+      data-row-box={(node.kind === "older" && isOpen(node)) || undefined}
+      data-row-lit={selected(node) || undefined}
       data-session-row={node.kind === "session" ? node.row.id : undefined}
       data-stored-row={node.kind === "stored" ? node.entry.key : undefined}
       data-sidebar="menu-sub-item"
@@ -436,11 +443,9 @@
         {sidebarWords.recentNone}
       </p>
     {:else}
-      <!-- The open conversation's row takes the list's pill (highlight).
-           Isolated in its markup, so the server's paint stacks its rows'
-           marks inside the list as the page does once highlight holds it:
-           until then they stood over the phone home's Start session. -->
-      <div class="isolate" {@attach highlight(ROW_PILL)}>
+      <!-- Isolated, so its rows' marks (`tree-mark`, a level over the rows)
+           stand inside the list, never over the phone home's Start session. -->
+      <div class="isolate">
         <!-- One flat tree, every row keyed (`rows`); a heading keeps a
            section's room above it. -->
         <ul

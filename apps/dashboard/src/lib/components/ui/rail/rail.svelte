@@ -9,11 +9,11 @@
    */
   const railVariants = tv({
     slots: {
-      /* Its own stacking context (the highlight isolates it), raised over
+      /* Its own stacking context (`isolate`), raised over
          its neighbours: its tip hangs past its edge onto what stands beside
          it (a list), which would otherwise paint over it. */
       root: "group/rail relative z-1",
-      item: "press-tint relative grid select-none place-items-center sc-concentric-sm border-none border-current bg-transparent p-0 text-tx-2 hitbox pointer-coarse:hitbox:touch-area disabled:cursor-not-allowed disabled:opacity-50 aria-checked:text-tx",
+      item: "row-fill press-tint relative grid select-none place-items-center sc-concentric-sm border-none border-current p-0 text-tx-2 hitbox pointer-coarse:hitbox:touch-area disabled:cursor-not-allowed disabled:opacity-50 aria-checked:text-tx",
     },
     variants: {
       look: {
@@ -39,7 +39,6 @@
 
 <script generics="Item extends RailItem" lang="ts">
   import type { Snippet } from "svelte";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
   /**
@@ -50,8 +49,8 @@
    * It lies along either axis: down the new-session dialog's harness rail,
    * across the home's Working/Finished switch.
    *
-   * The kit's highlight is its hover: one ghost gliding from item to item,
-   * under the thumb on the chosen one, so it shows on the others alone.
+   * An item under the pointer fills itself (design.css `row-fill`), but the
+   * chosen one, whose thumb is its mark.
    *
    * The thumb and the label are placed from the items' own boxes, so items
    * of any size work; both glide over --duration-base on --ease-in-out (with
@@ -279,7 +278,6 @@
   role="radiogroup"
   tabindex="-1"
   bind:this={root}
-  {@attach highlight({ rows: "[data-rail-item]:enabled" })}
 >
   <span
     data-slot="thumb"
@@ -298,6 +296,7 @@
       aria-label={entry.label}
       class={looks.item()}
       data-rail-item={entry.id}
+      data-row-lit={entry.id === value ? false : undefined}
       disabled={entry.disabled}
       onclick={() => onpick(entry.id)}
       onfocus={(event) => {

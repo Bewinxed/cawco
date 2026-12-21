@@ -9,7 +9,6 @@
     own,
     pressable,
   } from "#lib/components/ui/floating-presence.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { markMenuEnds } from "#lib/components/ui/menu-item/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import { cn, type WithoutChild } from "#lib/utils.js";
@@ -36,16 +35,6 @@
     keyof LayerPlacement
   > &
     LayerPlacement & {} = $props();
-
-  // One ghost glides from item to item under the pointer and arrow keys.
-  $effect(() => {
-    if (ref) {
-      return highlight({
-        rows: "[data-menu-item]",
-        hovered: "[data-highlighted]",
-      })(ref);
-    }
-  });
 
   /** Its layer's box: on its trigger (anchored.svelte.ts). */
   const layer = layerProps(() => ({

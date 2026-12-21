@@ -1596,11 +1596,8 @@
      ground is the ladder's next level unless its look fills it otherwise. */
   --surface-ground: var(--ground-up);
   @apply steps-up;
-  /* Its ground: its look's fill, or that lifted one. It draws it itself
-     unless a pill glides under it (`control-glide`), when the highlight
-     draws it as the row's base, under the pill (highlight `bases`). */
-  --control-ground: var(--control-fill, var(--surface-ground));
-  background-color: var(--control-glide-fill, var(--control-ground));
+  /* Its ground: its look's fill, or that lifted one. */
+  background-color: var(--control-fill, var(--surface-ground));
   /* Positioned and isolated for its layer, at no weight, so a caller's
      own position (`absolute`) stands. */
   :where(&) {
@@ -1882,30 +1879,15 @@
   --control-lift: 0 0 #0000;
 }
 
-/* An option a gliding pill marks: it draws no ground of its own, so the
-   pill shows through it; the highlight draws its ground under the pill
-   instead (highlight `bases`, from `--control-ground`), so every option
-   stands its step up and the pill glides over their grounds (the owner's
-   pin 27 on Home: "why isn't these elevated"). Chosen, it draws neither
-   edge nor layer: the pill under it draws its frame, the same raised
-   ground with the coral ring (highlight `card`), and the option keeps its
-   own lift over it, so a picked option stands as high as the rest (the
-   owner, 2026-12-09: "the frame around it supposed to be level up but
-   it's level down"). Chosen, no hover or press layer washes the pill
-   either: under the pointer that picked it, the hover's grey over the
-   pill's left it darker than the pick. */
-@utility control-glide {
-  --control-glide-fill: transparent;
-  --control-on-edge: transparent;
+/* The one pick of a set (an option, an icon card): chosen, it stands on its
+   ground a step up with its edge in coral, never sunk (the owner,
+   2026-12-09: "the frame around it supposed to be level up but it's level
+   down"), and no hover or press washes it: under the pointer that picked it,
+   the hover's grey left it darker than the pick. */
+@utility control-pick {
   --control-on-layer: transparent;
-  /* The pill is the one mark that moves (DESIGN.md, Motion: what exists on
-     both sides of a change travels between them): an option's own edge and
-     lift change with no fade of their own, so nothing dims in place while
-     the pill glides in (the owner on the preview pick, 2026-12-01: "why
-     does the highlight/borders fade first as the morphing highlight comes
-     in? janky"). */
-  --control-duration: 0s;
   &:is([aria-checked="true"], [aria-pressed="true"], [data-chosen]) {
+    --control-fill: var(--surface-ground);
     --control-hover: transparent;
     --control-press: transparent;
   }
@@ -2371,12 +2353,8 @@
       --ring: var(--color-tx-3);
     }
   }
-  /* Picked: one pick's ring is the group's pill, gliding to it; several
-     picks' each ring their own frame. */
-  &:has(> [role="radio"][aria-checked="true"]) {
-    --ring: transparent;
-  }
-  &:has(> [role="checkbox"][aria-checked="true"]) {
+  /* Picked, the ring turns coral. */
+  &:has(> [data-slot="option"][aria-checked="true"]) {
     --ring: var(--color-accent);
   }
 }

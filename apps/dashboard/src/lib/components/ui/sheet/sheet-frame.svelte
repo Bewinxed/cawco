@@ -25,19 +25,13 @@
    *
    * On its way in, from the open until it stands (`stood`), and on its way
    * out, it is `data-coming-in`: the loops under it carry no animation
-   * yet (design.css), as they carry none while it rests. Resting and on its
-   * way in it holds the highlight's layers off the compositor
-   * (`data-layers-held`, design.css `--layers-held`, said on each highlight
-   * host: a custom property set here and inherited restyled the whole rail,
-   * 944 elements, at the open and again at the entrance's end). So nothing
+   * yet (design.css), as they carry none while it rests. So nothing
    * in it is lifted onto a compositing layer of its own
    * until it stands in view. WebKit paints such a layer only once it lies in
    * view at a commit, and a sheet coming in from off screen lies there at
    * none of the first few: the phone's sidebar slid in with its Recent rows
-   * missing for 6 to 8 frames, its loops' layers and the highlight's (with
-   * the rows over them, which WebKit lifts too) all made in the open's first
-   * frame (iOS 27.2 Simulator, 2026-12-05). Its loops start, and its layers
-   * are lifted, once it stands.
+   * missing for 6 to 8 frames, the layers in it all made in the open's first
+   * frame (iOS 27.2 Simulator, 2026-12-05). Its loops start once it stands.
    */
   import { type Snippet, untrack } from "svelte";
   import { passThrough } from "#lib/components/ui/pass-through.svelte.js";
@@ -177,7 +171,6 @@
   style:pointer-events={presses.value}
   style:--sheet-away={AWAY[side]}
   style:--sheet-room={room === undefined ? undefined : `${room}px`}
-  data-layers-held={rest || comingIn || undefined}
   {@attach hosted ? undefined : topLayer}
   {@attach ownPresses}
 >

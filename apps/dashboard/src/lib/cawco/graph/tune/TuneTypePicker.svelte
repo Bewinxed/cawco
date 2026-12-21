@@ -12,7 +12,6 @@
   } from "@cawco/core/stage-tune";
   import { tuneFaceWords } from "@cawco/core/words/tune";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
@@ -270,22 +269,15 @@
           Set
         </Button>
       </form>
-      <div
-        aria-label={label}
-        class="isolate -mx-inset flex flex-col"
-        role="listbox"
-        {@attach highlight({
-          rows: "button",
-          selected: "[aria-selected='true']",
-        })}
-      >
+      <div aria-label={label} class="-mx-inset flex flex-col" role="listbox">
         {#each view.steps as one (one.token)}
           {@const selected = view.committed?.token === one.token}
           <button
             aria-selected={selected}
             class={[
-              "press-tint row-inset focus-inset flex min-w-0 cursor-pointer items-center justify-between gap-items rounded-sm py-inside text-start transition duration-(--duration-slow) ease-out",
+              "row-slot row-fill press-tint row-inset focus-inset flex min-w-0 cursor-pointer items-center justify-between gap-items rounded-sm py-inside text-start transition duration-(--duration-slow) ease-out",
             ]}
+            data-row-lit={selected || undefined}
             data-token={one.token}
             onclick={() => {
               clearPoint();

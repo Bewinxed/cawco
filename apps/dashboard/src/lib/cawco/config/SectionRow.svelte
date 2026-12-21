@@ -99,7 +99,7 @@
 >
   <div
     data-slot="row"
-    class="group/row relative row-cells lead-axis focus-fill-within min-h-control-lg gap-y-inside rounded-sm lead-room-control-lg transition-control has-link-active:bg-ui light:has-link-active:bg-ui-2 light:has-link-active:inks-strong"
+    class="group/row relative row-cells row-fill lead-axis focus-fill-within min-h-control-lg gap-y-inside rounded-sm lead-room-control-lg transition-control has-link-active:bg-ui light:has-link-active:bg-ui-2 light:has-link-active:inks-strong"
     data-off={enabled === false || undefined}
   >
     <IconTile

@@ -19,7 +19,6 @@
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import { Rail } from "#lib/components/ui/rail/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
@@ -540,10 +539,6 @@
             style:--row-cols={oneMaker ? PICK_ROW_COLS_UNLED : PICK_ROW_COLS}
             tabindex="-1"
             bind:this={list}
-            {@attach highlight({
-              rows: "[data-pick-row]:not([aria-disabled], [data-leaving] *)",
-              selected: "[data-pick-row][data-active]",
-            })}
           >
             {#if swap.leaving.length}
               <div
@@ -634,11 +629,9 @@
             {#each rows as entry, i (`${swap.gen}:${entry.id}`)}
               {@const picked = entry.id === selectedId}
               <!-- One row to the list, its chips (the chosen one's run
-                   settings) in its own trailing tracks: the hover ghost
-                   and the selection pill stand under it whole. While a
-                   harness's rows slide in, the pill waits for them
-                   (`settled`): standing at once, it was a bare block the
-                   rows arrived onto. -->
+                   settings) in its own trailing tracks, under the one
+                   fill. While a harness's rows slide in, the pick's fill
+                   waits for them (`settled`). -->
               {@render row(
                 entry,
                 true,

@@ -37,6 +37,16 @@ import { FOLDS_ARRIVAL_QUERY } from "../src/lib/cawco/folds-arrival";
 export const checkReads = ["apps/dashboard/src/", "design/"];
 
 const OUT = "src/lib/tokens/variants.css";
+
+/** What a list row says of itself while it is lit (the `row-lit` variant). */
+const ROW_LIT =
+  '[data-row-lit="true"], [data-highlighted], [data-command-item][data-selected]';
+/** What a resting pointer alone never lights: a row that says whether it is lit, or takes no press. */
+const ROW_HELD = '[data-row-lit], :disabled, [aria-disabled="true"]';
+/** A row's slot under a resting pointer; one with a box of rows open in it answers by its own row (`ROW_BOX_HOVER`). */
+const ROW_HOVER = `:hover:not(${ROW_HELD}, [data-row-box])`;
+const ROW_BOX_HOVER = ".row-slot[data-row-box] > .row-fill:hover";
+
 /** The components, and the shared sheets beside them (spawn/ns-theme.css): every selector a state is read in. */
 const SOURCES = new Glob("src/lib/**/*.{svelte,css}");
 const ROUTES = new Glob("src/routes/**/*.svelte");
@@ -245,12 +255,54 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
   }
 }
 
-/* A fluid track's segment while another tab stands under the hover ghost
-   (TabsList): the ghost reads as the thing about to take over. The list's
-   highlight says its ghost stands shown (\`data-ghost-shown\`: a tab under
-   it and not the chosen one); as a \`:has()\` over the tabs, each choice
-   scheduled the list's children to restyle. */
-@custom-variant beside-ghost (:where([data-slot="ff-tabs-list"][data-ghost-shown]) > &);
+/* A list row that is lit (design.css \`row-fill\`). By its own word, or
+   that of the slot it takes its corners from (\`row-slot\`,
+   \`row-corners\`; never a menu's row opened from inside the slot): its list's selected row
+   (\`data-row-lit="true"\`), or the row the arrow keys or the pointer last
+   reached, as bits-ui says it (\`data-highlighted\`, a command item's
+   \`data-selected\`). Else by a resting pointer, on the row or anywhere in
+   its slot (the controls over its end). A row that says \`data-row-lit\` is
+   never lit by the pointer alone: a list its keys lead says "false" on every
+   other row, so a pointer left standing on one while the keys walk on
+   lights no second. */
+@custom-variant row-lit {
+  &:is(${ROW_LIT}),
+  .row-slot:is(${ROW_LIT}) &:is(.row-corners) {
+    @slot;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(${ROW_HELD}, .row-slot[data-row-lit="false"] .row-corners),
+    .row-slot${ROW_HOVER} &:is(.row-corners):not(${ROW_HELD}) {
+      @slot;
+    }
+  }
+}
+/* A lit row right over another lit one, and one right under (design.css
+   \`row-slot\`). The upper asks by a \`:has(+ …)\` of its own, the lower by the
+   sibling before it, so no \`:has()\` leaves its subject
+   (has-subject-check.ts). A slot with a box of more rows open in it
+   (\`data-row-box\`) is hovered by its own row alone, and touches no row
+   after it. */
+@custom-variant row-over-lit {
+  &:is(${ROW_LIT}):not([data-row-box]):has(+ .row-slot:is(${ROW_LIT})) {
+    @slot;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:is(${ROW_LIT}, ${ROW_HOVER}):not([data-row-box]):has(+ .row-slot:is(${ROW_LIT}, ${ROW_HOVER}), + ${ROW_BOX_HOVER}) {
+      @slot;
+    }
+  }
+}
+@custom-variant row-under-lit {
+  .row-slot:is(${ROW_LIT}):not([data-row-box]) + &:is(${ROW_LIT}) {
+    @slot;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .row-slot:is(${ROW_LIT}, ${ROW_HOVER}):not([data-row-box]) + &:is(${ROW_LIT}, ${ROW_HOVER}, [data-row-box]:has(> .row-fill:hover)) {
+      @slot;
+    }
+  }
+}
 
 /* Where hover: is not: no pointer on it, or none that can rest (a finger's
    tap leaves \`:hover\` on what it touched). */
@@ -452,7 +504,7 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
 
 /** Names Tailwind or the house already give a variant, or begin a functional one. */
 const RESERVED =
-  /^(hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|beside-ghost|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|narrow|wide|folds-arrival|grown|stack-up|prompt-shown|aside|side-drawer|under|details-marker|reordering|details-gliding|prose-root|prose-heading|prose-block-heading|prose-item|prose-chip|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
+  /^(row-lit|row-over-lit|row-under-lit|hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|narrow|wide|folds-arrival|grown|stack-up|prompt-shown|aside|side-drawer|under|details-marker|reordering|details-gliding|prose-root|prose-heading|prose-block-heading|prose-item|prose-chip|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
 
 interface Pair {
   attr: string;

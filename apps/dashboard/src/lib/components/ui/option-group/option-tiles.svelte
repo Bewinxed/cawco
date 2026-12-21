@@ -11,8 +11,7 @@
    * choice tile's least width (168px), else one a
    * row, so no tile stands alone under a row of others.
    *
-   * The pick is the kit's selection pill (OptionGroup): it slides from the
-   * tile left to the one chosen.
+   * The pick is its tile raised and ringed (theme.css `control-pick`).
    *
    * `glyph`, drawn for each option's id, leads its tile with a mark of what
    * picking it does, on its name's line; the note then hangs under the

@@ -78,8 +78,7 @@
 <!-- A project's group is a link to its page, its mark the switch; any other
      group is a disclosure, so a button. Either is the rail's list row (the
      kit's Sidebar.MenuButton `row="list"`, a project's row in Projects
-     too), which the rail's hover ghost lands on as on any row
-     (`data-rail-row`); under a finger it is the touch floor tall. -->
+     too); under a finger it is the touch floor tall. -->
 {#snippet row()}
   <Sidebar.MenuButton isActive={false} row="list">
     {#snippet child({ props })}

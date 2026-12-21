@@ -46,16 +46,15 @@
 
   const mergedProps = $derived({
     class: cn(
-      "mark-line focus-fill flex min-w-0 items-center overflow-hidden rounded-sm text-tx hover:text-tx active:text-tx disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:type-label data-[size=sm]:type-meta data-active:text-accent [&>span:last-child]:min-w-0 [&>span:last-child]:overflow-clip [&>span:last-child]:text-ellipsis [&>span:last-child]:whitespace-nowrap [&>svg]:size-icon-16 [&>svg]:shrink-0 [&>svg]:text-tx",
+      "mark-line row-fill row-corners focus-fill flex min-w-0 items-center overflow-hidden rounded-sm text-tx hover:text-tx active:text-tx disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:type-label data-[size=sm]:type-meta data-active:text-accent [&>span:last-child]:min-w-0 [&>span:last-child]:overflow-clip [&>span:last-child]:text-ellipsis [&>span:last-child]:whitespace-nowrap [&>svg]:size-icon-16 [&>svg]:shrink-0 [&>svg]:text-tx",
       sidebarMenuSubButtonVariants({ row, tone }),
       className
     ),
     "data-slot": "sidebar-menu-sub-button",
     "data-sidebar": "menu-sub-button",
-    /* One selector for every row the rail's hover ghost lands on. */
-    "data-rail-row": "",
     "data-size": size,
     "data-active": isActive,
+    "data-row-lit": isActive || undefined,
     ...restProps,
   });
 </script>

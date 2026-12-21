@@ -50,10 +50,9 @@
      starts its surface on that same pixel row; another message following
      drops the bottom edge and corners; words lifted into the composer fold
      the surface away with them. Chosen (`data-selected`: its strip holds the
-     keyboard's focus, it is being edited, or its sheet is open), its fill
-     steps aside for the transcript's selection pill (components/ui/
-     highlight), which takes the box's four corners: the part's own shape,
-     square where the run opens it. -->
+     keyboard's focus, it is being edited, or its sheet is open), it
+     takes the selection's fill in its own shape, square where the run opens
+     it. -->
 <div
   data-slot="well"
   data-runs-on={runsOn || undefined}

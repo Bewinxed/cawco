@@ -15,15 +15,14 @@ import { tv } from "#lib/utils.js";
  *   its label line by line. A pick is the element's own state: a toggle
  *   pressed (`aria-pressed`), a radio checked (`aria-checked`), or a record
  *   of what was picked (`data-chosen`). Picked, it takes the coral edge:
- *   on its own raised ground where its group's pill marks it (one pick),
+ *   on its own raised ground where it is the one pick (`control-pick`),
  *   over the chosen wash where it marks itself (several); never a size or
  *   weight change (a pick never reflows
  *   the row) and never the attn hue: selection is not a warning. The chip
  *   is its keycap's `group/option`, so the keycap (ui/kbd `keycap`) inverts
  *   on the pick by its own recipe, the same in every density of option
  *   (ui/option-group). Its states move on the control surface's own clock
- *   (theme.css `control`), so a gliding group's option lets its edge go
- *   over the pill's glide (`control-glide`). Only a chip that can be
+ *   (theme.css `control`). Only a chip that can be
  *   pressed (an enabled button) hovers; a disabled one fades to 50%
  *   (DESIGN.md, Buttons: "Disabled: 50% opacity").
  * - `tray`: a chip on the tray row standing on the composer (the delegate

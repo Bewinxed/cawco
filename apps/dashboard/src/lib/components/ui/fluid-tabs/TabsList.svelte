@@ -7,16 +7,15 @@
    * ladder is custom properties every tab reads (TabItem): the pad and the
    * item add up to the control height, 36px by default and 28px compact, so
    * the control lines up with the buttons, selects and inputs beside it; a
-   * finger takes one step up the ladder, its shape unchanged. The overlays
+   * finger takes one step up the ladder, its shape unchanged. The ring
    * and items share one corner: on the segmented track the one
    * tailwind-super-corners leaves inside its `rounded-pill p-inside`
    * (`sc-concentric`); flat, with no track drawn round them, square.
    *
    * - `flat`: no well and no shelf. The items stand on the bar's own
    *   ground as words in the muted ink, the chosen one in the strong ink on
-   *   a soft filled pill (the segment, flat: the interface grey, no lift),
-   *   which glides to the next one chosen; a resting pointer lights the
-   *   kit's hover ghost.
+   *   a soft fill (the interface grey, no lift, or the strip's own), a
+   *   resting pointer's lit in place.
    * - `fill`: the track spans its row and its segments share it evenly (a
    *   sheet's or a pane's lists under its bar, HIG Segmented controls),
    *   each label giving way inside its own ellipsis.
@@ -61,13 +60,9 @@
 
 <script lang="ts">
   /**
-   * The segmented control's track. Two overlays travel under the items —
-   * the active segment and the focus ring — positioned from measurements,
-   * which is what lets one element slide between tabs rather than each tab
-   * drawing its own. The hover layer is the kit's ghost (components/ui/
-   * highlight), the same one every list in the app has, placed from the
-   * same measurements, so it follows the tabs when they move under a
-   * pointer that stays still.
+   * The segmented control's track. The focus ring travels over the items,
+   * positioned from measurements, so one element slides between tabs; each
+   * tab paints its own chosen and hover fill (TabItem).
    *
    * `scrollable` lets a track that overflows scroll sideways: the chosen
    * item is kept in view and a wheel over the track, which has no vertical
@@ -75,7 +70,6 @@
    */
   import { type Snippet, untrack } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { glide } from "#lib/platform/motion/sideways.js";
   import { cn } from "#lib/utils.js";
@@ -166,27 +160,6 @@
   const focusRect = $derived(rects.at(list.focusedIndex));
 
   const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
-  /**
-   * The segment part-way to another item, when a gesture is driving it: the
-   * chosen box and the target's, mixed by the fraction. Undefined at rest,
-   * or while the target has no box yet.
-   */
-  const travelRect = $derived.by(() => {
-    const { travel } = tabs;
-    const from = selectedRect;
-    const to = travel && rects.at(tabs.order.indexOf(travel.toward));
-    if (!(from && to)) {
-      return;
-    }
-    const f = Math.min(1, Math.max(0, travel.fraction));
-    return {
-      left: lerp(from.left, to.left, f),
-      top: lerp(from.top, to.top, f),
-      width: lerp(from.width, to.width, f),
-      height: lerp(from.height, to.height, f),
-    };
-  });
-  const segmentRect = $derived(travelRect ?? selectedRect);
 
   let node = $state<HTMLElement | undefined>();
 
@@ -562,10 +535,8 @@
      children. A track that scrolls keeps every tab at its own width and
      scrolls past the edge (its fades say there is more), never squeezing a
      tab toward an ellipsis to fit: a tab's own cap is what ends a long
-     title. The track's own layers are not tabs: the highlight's ghost and
-     pills (absolutely placed, components/ui/highlight). In a flat strip
-     the ghost stands down and the tab under the pointer lights itself in
-     place (TabItem, `data-ghosted`). -->
+     title. The focus ring is the track's own layer, no tab; each tab paints
+     its own fill (TabItem). -->
 <div
   data-slot="ff-tabs-list"
   class={cn(
@@ -590,34 +561,11 @@
   bind:this={node}
   use:rects.container
   use:sideways
-  {@attach highlight({
-    rows: '[data-slot="ff-tab"]',
-    axis: "x",
-    // Flat tabs draw their own hover off the row the ghost marks, in place: only the chosen tab's pill travels.
-    ghost: tabs.variant === "segmented" ? true : "unseen",
-    covered: '[data-slot="ff-tab"][data-tab-item-selected]',
-    laidOut: () => rects.rects,
-  })}
   {...rest}
 >
-  <!-- The segment and the ring are placed by `transform`, not `left`/`top`:
-       moving between tabs is then a compositor-only translate. Only the
-       width change lays out, and it lays out one empty absolutely-positioned
-       box. The active segment: lifted (theme.css `lift`), at the moderate tier — critically
-       damped, lands without overshoot. -->
-  {#if selectedRect}
-    {@const at = segmentRect ?? selectedRect}
-    <div
-      data-slot="segment"
-      aria-hidden="true"
-      class="pointer-events-none absolute start-0 top-0 z-1 sc-concentric in-variant-flat:rounded-none in-variant-flat:mask-top-dissolve-2 lift in-variant-flat:bg-ui in-variant-flat:shadow-none hover-hover:beside-ghost:opacity-85 data-travelling:transition-off motion-safe:transition-segment motion-safe:data-travelling:transition-off"
-      style:transform="translate({at.left}px,{at.top}px)"
-      style:width="{at.width}px"
-      style:height="{at.height}px"
-      data-travelling={travelRect !== undefined || undefined}
-    ></div>
-  {/if}
-  <!-- The focus ring, gliding from tab to tab: the app's one ring, drawn
+  <!-- The focus ring, gliding from tab to tab: the app's one ring, placed by
+       `transform`, not `left`/`top`, so a move is a compositor-only
+       translate and its width change lays out one empty box, drawn
        on the tab's own box (a tab sits flush in the strip). Above every tab
        and every outline a host draws on them. -->
   {#if focusRect}

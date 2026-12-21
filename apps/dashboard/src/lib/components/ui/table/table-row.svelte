@@ -47,6 +47,8 @@
       },
       /** A row whose subject is away (an offline machine). */
       inactive: { true: "opacity-50" },
+      /** A row that is pressed as one: it fills under the pointer (design.css `row-fill`). */
+      target: { true: "row-fill" },
     },
   });
 
@@ -63,11 +65,13 @@
     class: className,
     variant,
     inactive,
+    target,
     children,
     ...restProps
   }: WithElementRef<HTMLAttributes<HTMLTableRowElement>> & {
     variant?: TableRowVariant;
     inactive?: boolean;
+    target?: boolean;
   } = $props();
 
   const table = getTableContext();
@@ -77,7 +81,7 @@
 </script>
 
 <tr
-  class={cn(tableRowVariants({ variant, inactive }), card, className)}
+  class={cn(tableRowVariants({ variant, inactive, target }), card, className)}
   data-slot="table-row"
   bind:this={ref}
   {...restProps}

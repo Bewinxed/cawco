@@ -3,8 +3,6 @@ import { getContext, setContext, untrack } from "svelte";
 /** What a group is given by its root: its props, read live. */
 export interface OptionGroupProps {
   disabled: () => boolean;
-  /** The chosen option's mark glides from the last one (one pick, every group): the kit's `highlight` pill, the options' own fill and edge clear. */
-  glide: () => boolean;
   /** How the options stand (option-group.svelte `optionGroupVariants`). */
   layout: () => "chips" | "grid" | "list" | "tiles";
   multiple: () => boolean;
@@ -31,7 +29,6 @@ export class OptionGroupState {
   readonly disabled = $derived.by(() => this.#props.disabled());
   readonly readonly = $derived.by(() => this.#props.readonly());
   readonly layout = $derived.by(() => this.#props.layout());
-  readonly glide = $derived.by(() => this.#props.glide());
   readonly value = $derived.by(() => this.#props.value());
   /** The tab stop: the option focus last stood on, else the first chosen, else the first. */
   readonly stop = $derived.by(() => {

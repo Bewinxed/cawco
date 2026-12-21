@@ -208,22 +208,18 @@
 
 <script lang="ts">
   import type { HTMLTableAttributes } from "svelte/elements";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { cn, type WithElementRef } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),
     class: className,
     children,
-    ghostRows,
     layout,
     stacks,
     stickyBand,
     fadeEdges,
     ...restProps
   }: WithElementRef<HTMLTableAttributes> & {
-    /** The rows that are targets: one hover ghost glides between them. */
-    ghostRows?: string;
     layout?: TableLayout;
     /** Where its rows become cards, by its own width (`tableCards`). */
     stacks?: TableStacks;
@@ -241,11 +237,7 @@
   const slots = $derived(tableVariants({ layout, stickyBand, fadeEdges }));
 </script>
 
-<div
-  class={[slots.container(), ghostRows && "isolate"]}
-  data-slot="table-container"
-  {@attach ghostRows ? highlight({ rows: ghostRows }) : undefined}
->
+<div class={slots.container()} data-slot="table-container">
   <table
     class={cn(slots.table(), cardOf(stacks)?.table, className)}
     data-layout={layout}

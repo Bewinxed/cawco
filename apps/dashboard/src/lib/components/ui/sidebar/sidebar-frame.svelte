@@ -32,7 +32,7 @@
     <Sidebar.Group>
       <Sidebar.Menu aria-label="Places">
         {#each places as place (place.words)}
-          <Sidebar.MenuItem>
+          <Sidebar.MenuItem data-row-lit={current === place.words || undefined}>
             <Sidebar.MenuButton isActive={current === place.words} row="nav">
               <place.icon class="size-icon-16" data-box />
               <span>{place.words}</span>
@@ -51,7 +51,7 @@
       >
       <Sidebar.Menu aria-label="Projects">
         {#each projects as project (project)}
-          <Sidebar.MenuItem>
+          <Sidebar.MenuItem data-row-lit={current === project || undefined}>
             <Sidebar.MenuButton isActive={current === project} row="nav">
               <span>{project}</span>
             </Sidebar.MenuButton>

@@ -14,8 +14,7 @@
  * The pane warms once the frame the reach came in has painted, never in the
  * reach's own task: that task holds the pointer's events, the rows rebuilt
  * for the tab (`rebuildScheduler.prepare`) and the hover handlers, and the
- * first of them to read the page (the strip's hover ghost hit-tests the
- * pointer) laid the whole pane out in it, 11-19ms of a 25-38ms task on a
+ * first of them to read the page laid the whole pane out in it, 11-19ms of a 25-38ms task on a
  * busy session's tab (tab-return, 1a and 1b).
  *
  * One pane a group at most, and only while the reach lasts: a warm pane is

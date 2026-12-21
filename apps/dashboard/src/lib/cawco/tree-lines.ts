@@ -82,11 +82,12 @@ export function flatTree<T>(
   return rows;
 }
 
-/** A row's attributes: its depth and place, for the lines and for a reader. */
+/** A row's attributes: its depth and place, for the lines, for the fills of two lit rows that touch (design.css `row-slot`) and for a reader. */
 export const lineAttrs = (line: Line) => ({
   "data-line-row": "",
   "data-line-depth": line.depth,
   "data-line-first": line.first && line.depth > 0 ? "" : undefined,
+  "data-line-last": line.last && line.depth > 0 ? "" : undefined,
   "aria-level": line.depth + 1,
   "aria-posinset": line.pos,
   "aria-setsize": line.size,

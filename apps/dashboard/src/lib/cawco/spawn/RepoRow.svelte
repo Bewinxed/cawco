@@ -6,7 +6,6 @@
   let {
     live = true,
     selected,
-    active = false,
     id,
     onpick,
     onhover,
@@ -16,8 +15,6 @@
     live?: boolean;
     /** It is the picked repository. */
     selected: boolean;
-    /** The pointer or the arrow keys stand on it. */
-    active?: boolean;
     id?: string;
     onpick?: () => void;
     onhover?: () => void;
@@ -29,7 +26,6 @@
   data-repo-row={live || undefined}
   aria-selected={selected}
   class={ROW}
-  data-active={(live && active) || undefined}
   {id}
   onclick={() => {
     if (live) {

@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
    * The fluid track (Tabs, TabsList, TabItem) in a frame of its own, on a
-   * page's ground: the segmented groove, its chosen segment a lifted sheet
-   * placed from the tabs' measures, its hover the kit ghost, its focus ring
+   * page's ground: the segmented groove, its chosen segment lifted, its hover
+   * the tab's own fill, its focus ring
    * an overlay placed on `focusin`. `size` is the ladder's step; `glyphs`
    * draws each tab's glyph alone, its name its accessible name.
    */

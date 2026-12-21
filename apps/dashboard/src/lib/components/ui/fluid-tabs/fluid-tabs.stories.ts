@@ -2,7 +2,7 @@
  * The fluid track (Component Story Format 3, live components): Tabs,
  * TabsList and TabItem in a frame of their own (fluid-tabs-frame) on a
  * page's ground, the segmented groove at each step of its ladder, so its
- * chosen sheet, its hover ghost and its focus ring are read where they
+ * chosen sheet, its hover and its focus ring are read where they
  * stand. The meta's args are every story's; a story's own args are what it
  * changes.
  */

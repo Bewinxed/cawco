@@ -22,9 +22,14 @@ import { tv } from "#lib/utils.js";
  * with no mark that lines up under those that have one (`data-inset`)
  * starts its words where theirs start (`row-inset-marked`).
  *
- * Every row also carries `data-menu-item`: the surface's one highlight
- * (components/ui/highlight) finds its rows by it, and a menu's quicker tick
- * (app.css `.kit-tick`) its menu.
+ * Every row also carries `data-menu-item`: the list finds its end rows by it
+ * (`markMenuEnds`), and a menu's quicker tick (app.css `.kit-tick`) its
+ * menu. A row fills itself, and squares the corners it shares with a lit
+ * neighbour (design.css `row-fill`, `row-slot`): under the pointer, or,
+ * in a kit menu, whose keys and pointer move one highlight between its
+ * items (bits-ui's `data-highlighted`), by that alone
+ * (`data-row-lit={false}` on the kit's items). A list that marks its pick
+ * says `data-row-lit` on it.
  *
  * Its leading glyph (the row's first child, a Solar duotone svg or the
  * icon-swap a copy row holds its copy and its tick in) is in `ink-muted`,
@@ -38,7 +43,7 @@ import { tv } from "#lib/utils.js";
 export { markMenuEnds } from "./ends.js";
 
 export const menuItemVariants = tv({
-  base: "data-menu-first:sc-t-concentric-xs data-menu-last:sc-b-concentric-xs mark-box min-h-control-sm [border-radius:var(--radius-xs)] mark-h-control-sm transition-control coarse:min-h-control-lg coarse:mark-h-control-lg [&>:where(svg,.icon-swap):first-child]:text-tx-2",
+  base: "data-menu-first:sc-t-concentric-xs data-menu-last:sc-b-concentric-xs mark-box min-h-control-sm [border-radius:var(--radius-xs)] row-slot row-fill mark-h-control-sm transition-control coarse:min-h-control-lg coarse:mark-h-control-lg [&>:where(svg,.icon-swap):first-child]:text-tx-2",
   variants: {
     /** `row`, a row of the surface's list: it runs to the surface's edges,
         its words on the surface's inset and its fill a notch in

@@ -24,9 +24,8 @@
 
 <script lang="ts">
   /**
-   * One segment. The item draws nothing of its own state — the track's
-   * overlays do — it only places its content over them and changes weight
-   * when chosen.
+   * One segment. The item paints its own state, chosen or under the
+   * pointer; only the focus ring is the track's.
    *
    * `href` makes the item a link — the row keeps a real address for
    * middle-click and copy — with a plain click still choosing in place.
@@ -101,6 +100,12 @@
   const index = $derived(node ? list.rects.items.indexOf(node) : -1);
 
   const selected = $derived(tabs.value === value);
+  /** Drawn chosen from the press, before a host that answers later hands the value back (`optimisticIndex`). */
+  const lit = $derived(
+    index === -1 || list.optimisticIndex === null
+      ? selected
+      : list.optimisticIndex === index
+  );
   /**
    * The strip's one tab stop (`tabindex` 0, the rest -1), on the chosen tab
    * a frame after the choice. Chrome reads a focused element's focusability
@@ -146,35 +151,33 @@
   }
 </script>
 
-<!-- The measured box: the hit and whatever trails it. The overlays are aimed
-     at this, so a trailing control sits inside the segment. The tab box
-     makes no stacking context of its own: its contents rise above the
-     overlays (a segmented list's hover ghost is z-index 1, the segment 1),
-     while anything the box paints behind them stays under both. Only a tab
-     with something after its hit carries end padding. Chosen, or under the
-     list's hover ghost (the kit highlight marks the row it stands under),
-     its ink is strong; a tap leaves no ghost behind to ink. Every other
-     child of the box (the trailing control a host renders) rises over the
-     overlays at the hit's level; the hit is not positioned. A control over
+<!-- The measured box: the hit and whatever trails it, so a trailing control
+     sits inside the segment and the focus ring round both. The box paints
+     the tab's fill: chosen, the segment lifted off the groove (flat, the
+     interface grey); under a resting pointer, the hover's grey. Only a tab
+     with something after its hit carries end padding. Every other child of
+     the box (the trailing control a host renders) rises at the hit's level;
+     the hit is not positioned. A control over
      the box's end (`over`) stands before the hit, so the hit stays last
      and keeps its end padding. -->
 <span
-  data-tab-item-selected={selected || undefined}
+  data-tab-item-selected={lit || undefined}
   data-slot="ff-tab"
   data-ff-tab
   class={cn(
     "group/ff-tab relative flex h-tab-item-item min-w-0 flex-initial items-center sc-concentric in-variant-flat:rounded-none text-tx-2",
     "[&>:where(:not([data-slot=hit],[data-slot=over]))]:relative [&>:where(:not([data-slot=hit]))]:z-3",
     "data-trailed:pe-inside",
-    "data-tab-item-selected:text-tx hover-hover:data-ghosted:not-data-tab-item-selected:text-tx",
-    // A flat tab's fill is a layer of its own (`before`), under the chosen
-    // tab's pill: its top edge dissolves (the owner's pin 40, 2026-12-17: "a
-    // slight progressive fade to the very top of the tab"), and a mask on the
-    // box itself would make it a stacking context, its words under the pill.
+    "data-tab-item-selected:text-tx hover:text-tx",
+    "not-in-variant-flat:data-tab-item-selected:lift not-in-variant-flat:hover:not-data-tab-item-selected:bg-ui-2",
+    // A flat tab's fill is a layer of its own (`before`): its top edge
+    // dissolves (the owner's pin 40, 2026-12-17: "a slight progressive fade
+    // to the very top of the tab"), and a mask on the box itself would fade
+    // its words.
     "in-variant-flat:before:absolute in-variant-flat:before:inset-0 in-variant-flat:before:z-0 in-variant-flat:before:mask-top-dissolve-2",
-    "in-variant-flat:hover-hover:data-ghosted:not-data-tab-item-selected:before:bg-ui",
+    "in-variant-flat:data-tab-item-selected:before:bg-ui in-variant-flat:hover:not-data-tab-item-selected:before:bg-ui",
     "motion-safe:transition-[color,background-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:before:transition-[background-color] motion-safe:before:duration-(--duration-fast) motion-safe:before:ease-out",
-    "not-in-variant-flat:hit-pressed:bg-ui-2 in-variant-flat:hit-pressed:before:bg-ui-2 light:hit-pressed:text-tx",
+    "not-in-variant-flat:not-data-tab-item-selected:hit-pressed:bg-ui-3 in-variant-flat:hit-pressed:before:bg-ui-2 light:hit-pressed:text-tx",
     // A glyph alone is narrower than a finger: under one it takes the touch
     // floor across, its glyph centred (The 44 Touch Rule), since its
     // neighbours' edges bound its hit area.
@@ -231,7 +234,7 @@
       <Icon class="size-icon-16 flex-none" />
     {/if}
     <!-- A tab's name is in the label role whatever its state; the colour and
-         the pill say which one is chosen. Clipped for the ellipsis, so the
+         the fill say which one is chosen. Clipped for the ellipsis, so the
          line box is left whole — a trimmed one would lose its descenders to
          the clip. -->
     <span

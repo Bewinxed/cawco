@@ -11,7 +11,7 @@
 </script>
 
 <li
-  class={cn("group/menu-item relative", className)}
+  class={cn("row-slot group/menu-item relative", className)}
   data-sidebar="menu-item"
   data-slot="sidebar-menu-item"
   bind:this={ref}

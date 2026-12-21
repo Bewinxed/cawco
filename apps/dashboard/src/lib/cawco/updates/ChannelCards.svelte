@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
    * The channel choice: two cards side by side at every width, the kit's
-   * one pick (OptionGroup: its tiles the cards, its gliding pill the one
-   * selection frame that moves between them), and Caw as a still picture
+   * one pick (OptionGroup: its tiles the cards, the chosen one raised and
+   * ringed), and Caw as a still picture
    * standing behind the chosen card and looking over its top edge.
    *
    * `chosen` is what the person picked; `current` is the channel the fleet

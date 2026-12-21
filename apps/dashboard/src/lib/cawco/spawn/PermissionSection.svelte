@@ -4,12 +4,11 @@
   import type { PermissionMode } from "@cawco/core/harness/modes";
   import { spawnWords } from "@cawco/core/words/spawn";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { iconTileVariants } from "#lib/components/ui/icon-tile/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   /**
    * Permission-mode rows (§1.8, §2.11): the kit's menu rows (ui/menu-item),
-   * the picked one on the highlight's gliding pill, with a mounted check. Every
+   * the picked one on the selection's fill, with a mounted check. Every
    * pick of Full Send is asked first, under the rows (AskHere, The Open Page
    * Rule), saying what it allows beyond Bypass and what still stops; only
    * its own button applies it. The rows stay live beside it: another pick
@@ -98,12 +97,11 @@
   data-embedded={embedded || undefined}
   role="radiogroup"
   tabindex={-1}
-  {@attach highlight({ rows: "[data-fh]", selected: '[aria-checked="true"]' })}
 >
   {#each rows as row, i (row.value)}
     {@const Icon = row.icon}
     {@const on = row.value === value}
-    <!-- biome-ignore lint/a11y/useSemanticElements: the permission rows are designed tiles on the highlight's gliding pill; a native radio cannot render them -->
+    <!-- biome-ignore lint/a11y/useSemanticElements: the permission rows are designed tiles; a native radio cannot render them -->
     <button
       data-slot="row"
       aria-checked={on}
@@ -114,9 +112,9 @@
         class:
           "ns-in press-tint relative flex select-none min-h-control-lg items-center gap-items py-items text-start text-tx disabled:cursor-not-allowed disabled:opacity-50",
       })}
-      data-fh="1"
       data-menu-item
       data-perm={row.value}
+      data-row-lit={on || undefined}
       disabled={row.disabled}
       onclick={() => pick(row.value)}
       role="radio"

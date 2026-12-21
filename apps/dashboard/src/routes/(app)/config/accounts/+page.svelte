@@ -17,7 +17,6 @@
   import { accountsStore } from "#lib/cawco/stores/accounts.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconChevronRight, IconPlus } from "#lib/icons.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
 
@@ -93,10 +92,7 @@
           </header>
           <!-- Flat rows on the section's own surface, as the live list draws
                them: the rows' hairlines are the only rule. -->
-          <div
-            class="isolate min-w-0"
-            {@attach highlight({ rows: '[data-slot="account-list-row-link"]' })}
-          >
+          <div class="min-w-0">
             <ul
               aria-labelledby="provider-{group.provider}"
               class="m-0 flex min-w-0 list-none flex-col p-0"

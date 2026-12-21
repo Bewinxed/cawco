@@ -820,7 +820,12 @@
         data-routine={routine.id}
         data-zone={routine.timeZone}
       >
-        <Table.Row data-view-routines-row class="relative" variant="unruled">
+        <Table.Row
+          data-view-routines-row
+          class="relative"
+          variant="unruled"
+          target
+        >
           <Table.Cell class="w-row-text" {rule} variant="list-opens">
             <span
               data-slot="lead"
@@ -1195,7 +1200,6 @@
       <Table.Root
         data-routines
         aria-label={words.tab}
-        ghostRows="[data-view-routines-row]"
         layout="ledger"
         stickyBand
       >
@@ -1291,6 +1295,7 @@
               data-view-routines-row
               class="relative"
               variant="unruled"
+              target
             >
               {@render sourceLead(route.service, rule)}
               <Table.Cell {rule} variant="list">
@@ -1325,6 +1330,7 @@
               data-view-routines-row
               class="relative"
               variant="unruled"
+              target
             >
               {@render sourceLead(poll.service.toLowerCase(), rule)}
               <Table.Cell {rule} variant="list">

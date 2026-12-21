@@ -22,12 +22,10 @@ import { tv } from "#lib/utils.js";
  * a bar item. The single ToggleGroup and the kit's Tabs draw it from the
  * slots below; the fluid Tabs' segmented track (fluid-tabs/TabsList) takes
  * {@link SEGMENTED_TRACK} and reads the same properties. A segment's hover
- * is `ui-2` over the recessed ground, painted
- * by the kit's segments and, through the track's `--ghost` that the kit
- * ghost (components/ui/highlight) reads, by the fluid track's ghost.
+ * is `ui-2` over the recessed ground, which each segment paints itself.
  */
 export const SEGMENTED_TRACK =
-  "rounded-pill recess p-inside [--ghost:var(--color-ui-2)] [--item:var(--spacing-control-sm)] [--pad:var(--spacing-inside)] [--radius:var(--radius-pill)]";
+  "rounded-pill recess p-inside [--item:var(--spacing-control-sm)] [--pad:var(--spacing-inside)] [--radius:var(--radius-pill)]";
 
 /**
  * The kit's segmented parts: the track (its recipe above), the lens that

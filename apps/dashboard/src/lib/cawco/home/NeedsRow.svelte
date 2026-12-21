@@ -89,7 +89,7 @@
     <a
       data-slot="cover"
       aria-label="Open {title}"
-      class="press-tint focus-inset absolute inset-0 rounded-inherit"
+      class="row-fill press-tint focus-inset absolute inset-0 rounded-inherit"
       {href}
       onclick={onchoose}
       {onkeydown}><span class="sr-only">Open {title}</span></a
@@ -99,7 +99,7 @@
     <button
       data-slot="cover"
       aria-label="Answer {title}"
-      class="press-tint focus-inset absolute inset-0 rounded-inherit border-none p-0"
+      class="row-fill press-tint focus-inset absolute inset-0 rounded-inherit border-none p-0"
       onclick={onpress}
       {onkeydown}
       type="button"

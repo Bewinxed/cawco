@@ -63,7 +63,6 @@
   label={spawnWords.machines.chip(label)}
   {onchange}
   {open}
-  rows="[data-fh]"
   triggerClass={chipVariants({
     variant: "setting",
     tone: pressed && picked.length === 0 ? "fail" : undefined,

@@ -19,6 +19,7 @@
     className
   )}
   data-menu-item
+  data-row-lit={false}
   data-slot="command-item"
   bind:ref
   {...restProps}

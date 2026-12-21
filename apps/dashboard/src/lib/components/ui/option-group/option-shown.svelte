@@ -18,8 +18,8 @@
    * caller's well (a `recess`) is cut a step down from the frame by the
    * ladder's own rule. The option (OptionGroupItem `tile="shown"`) is the
    * words, and its tap area covers the card, so the whole card is the
-   * press; the picture takes no press of its own. The pick is the group's
-   * pill, its coral ring round the frame. Its picture, its name and its
+   * press; the picture takes no press of its own. The pick is the
+   * coral ring round the frame. Its picture, its name and its
    * line each start on one line across a row (a subgrid of the group's
    * rows, `rows="shown"`), the picture `--spacing-tile-picture-gap` over
    * its name.
@@ -59,7 +59,7 @@
 </script>
 
 <div
-  class="group/shown relative z-2 row-span-3 grid min-w-0 grid-rows-subgrid gap-y-inside steps-in rounded-sm p-inset option-frame"
+  class="group/shown relative isolate row-span-3 grid min-w-0 grid-rows-subgrid gap-y-inside steps-in rounded-sm p-inset option-frame"
   data-slot="option-shown"
 >
   <!-- The option first, so its open act comes after it in the tab order;

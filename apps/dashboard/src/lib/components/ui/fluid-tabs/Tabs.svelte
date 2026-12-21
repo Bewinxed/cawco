@@ -16,10 +16,10 @@
 
 <script lang="ts">
   /**
-   * Fluid Functionalism's Tabs, the root: a segmented control with a sliding
-   * active indicator, the kit hover ghost and a weight that animates. Controlled
+   * Fluid Functionalism's Tabs, the root: a segmented control whose tabs paint
+   * their own fill, chosen and under the pointer. Controlled
    * by `value` or `selectedIndex`, uncontrolled by `defaultValue`; without
-   * either, the first item is chosen so the indicator has somewhere to be
+   * either, the first item is chosen so one is drawn chosen
    * from the first paint.
    */
   import { type Snippet, untrack } from "svelte";
@@ -69,9 +69,9 @@
       /** The host strip the tabs stand in, its own classes (strips.ts). */
       strip?: TabsStrip;
       /**
-       * The indicator part-way from the chosen item toward another — a swipe
-       * between panels, say — so it follows the hand and lands with the value
-       * rather than jumping after it. Null at rest.
+       * A gesture part-way from the chosen item toward another (a swipe
+       * between panels), so a scrolling track rides with the hand and stands
+       * where the value lands. Null at rest.
        */
       travel?: TabsTravel | null;
       children: Snippet;

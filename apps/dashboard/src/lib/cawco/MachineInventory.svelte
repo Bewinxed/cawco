@@ -10,7 +10,6 @@
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { IconChevronDown, IconChevronRight, IconLaptop } from "#lib/icons.js";
@@ -102,10 +101,7 @@
   }
 </script>
 
-<div
-  class="isolate flex flex-col gap-items border-t border-t-ui pt-groups"
-  {@attach highlight({ rows: "li > button" })}
->
+<div class="flex flex-col gap-items border-t border-t-ui pt-groups">
   <SectionHeader
     hue="var(--color-label-orange)"
     icon={IconLaptop}
@@ -130,7 +126,7 @@
           <button
             data-slot="head"
             aria-expanded={open[machine.machineId] === true}
-            class="select-none mark-line focus-inset press-tint flex min-h-control-lg items-center gap-items rounded-sm px-items py-items text-start transition-control"
+            class="select-none mark-line focus-inset row-fill press-tint flex min-h-control-lg items-center gap-items rounded-sm px-items py-items text-start transition-control"
             disabled={machine.status !== "online" && !open[machine.machineId]}
             onclick={() => expand(machine)}
             type="button"

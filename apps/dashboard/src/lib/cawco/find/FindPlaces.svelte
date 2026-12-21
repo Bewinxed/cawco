@@ -3,7 +3,7 @@
    * The places find found in a conversation (conversation-find.svelte.ts):
    * whose words to keep, each with its count, then every place a row,
    * oldest first, the one stepped to chosen. Made of Jump's parts: its
-   * who-said chips, its row (FindRow), its ghost and pill (highlight).
+   * who-said chips, its row (FindRow).
    *
    * The rows are drawn only near the view (virtua's `Virtualizer`, the
    * transcript's own), however many places there are: a row whose window
@@ -35,7 +35,6 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { type EmptyAct, EmptyState } from "#lib/components/ui/empty/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconSearch } from "#lib/icons.js";
   import { frameSize, sizesToContent } from "#lib/platform/frame-observer.js";
   import { track } from "#lib/platform/track.js";
@@ -317,10 +316,6 @@
         role="listbox"
         bind:this={list}
         {@attach sizesToContent}
-        {@attach highlight({
-          rows: "[data-find-row]",
-          hovered: "[data-active]",
-        })}
       >
         <Virtualizer
           bind:this={rows}

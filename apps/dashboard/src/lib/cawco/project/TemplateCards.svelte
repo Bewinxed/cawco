@@ -1,11 +1,8 @@
 <script lang="ts">
   /**
    * New project's template cards (design §5): radio cards on the kit's icon
-   * cards (ui/icon-card; the channel-card recipe: one selection frame for the set, 1px
-   * `brand-solid` over `surface-recess`), as many to a row as fit. The
-   * frame is the house highlight's selection pill (components/ui/highlight,
-   * the new-session dialog's list), drawn in that recipe: it glides to the
-   * picked card with the house timing and the cards share its hover ghost.
+   * cards (ui/icon-card), as many to a row as fit, the picked one raised and
+   * ringed in coral.
    * Caw's ledge peek stands on the card that fits the prompt, the ledge line
    * on its top edge, "Fits your prompt" on it in the house badge.
    *
@@ -25,7 +22,6 @@
   import { RadioGroup } from "bits-ui";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import {
     iconCardsVariants,
     iconCardVariants,
@@ -185,12 +181,6 @@
     }}
     value={selected ?? ""}
     {@attach measure}
-    {@attach highlight({
-      rows: '[data-slot="icon-card"]',
-      selected: '[data-slot="icon-card"][data-state="checked"]',
-      axis: "xy",
-      look: "card",
-    })}
   >
     {#each cards as card (card.template)}
       {@const acted = action?.template === card.template ? action : undefined}

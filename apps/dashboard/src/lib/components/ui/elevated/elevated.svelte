@@ -28,8 +28,8 @@
    * follows (`data-runs-on`) drops its bottom edge and corners; the
    * hairline from the part above is `::after`, across the content's column
    * (`inset`); a part whose content is away (`data-lifted`) folds its
-   * surface away; a chosen part (`data-selected`) lets the selection pill
-   * under it show through.
+   * surface away; a chosen part (`data-selected`) takes the selection's
+   * fill over its ground.
    *
    * `flush`: what it holds runs to its edge and is clipped there (a table,
    * a list of rows, a picture), so it takes no padding of its own.
@@ -70,7 +70,7 @@
         tint: "lift lift-tint",
         run: [
           "isolate min-w-0 rounded-sm steps-up steps-in data-grouped:rounded-ss-none data-grouped:rounded-se-none data-runs-on:rounded-ee-none data-runs-on:rounded-es-none",
-          "data-selected:before:bg-transparent",
+          "data-selected:before:bg-ui",
           "before:absolute before:inset-0 before:-z-1 before:rounded-sm before:lift motion-safe:before:transition-run-surface theme-flip:before:transition-none data-grouped:before:edge-open-top data-grouped:before:rounded-ss-none data-grouped:before:rounded-se-none data-runs-on:before:edge-open-bottom data-runs-on:before:rounded-ee-none data-runs-on:before:rounded-es-none data-lifted:before:opacity-0",
           "after:absolute after:inset-x-inset after:-inset-bs-px after:h-px after:bg-ui after:opacity-0 motion-safe:after:transition-[opacity] motion-safe:after:duration-(--duration-slow) motion-safe:after:ease-out theme-flip:after:transition-none not-data-lifted:data-grouped:after:opacity-100 data-lifted:after:opacity-0",
         ],

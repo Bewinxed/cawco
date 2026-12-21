@@ -32,7 +32,7 @@
         menuItemVariants(),
         // Hung into the drawer's gutter (design.css `mark-hang`), so its
         // glyph stands on the title's edge and its fill overhangs it.
-        "mark-hang type-label text-tx can-hover:hover:bg-ui",
+        "mark-hang type-label text-tx",
       ]}
       data-menu-item
       onclick={() => {

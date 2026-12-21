@@ -6,16 +6,6 @@
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 
   /**
-   * The selection pill for a list of these rows (highlight): it sits under
-   * the open session's row. Hover is the rail's one ghost, not the list's.
-   */
-  export const ROW_PILL = {
-    rows: "[data-rail-row]",
-    selected: '[aria-current="page"]',
-    ghost: false,
-  };
-
-  /**
    * One size observer for every row's trailing column: each writes its
    * width on its row's words as `--trail-w` (`trailWidth`).
    */
@@ -524,8 +514,8 @@
 {/snippet}
 
 {#snippet body(trigger: Record<string, unknown>)}
-  <!-- Hover and selection are the list's (highlight: the rail's one ghost,
-       the list's own pill), so a row never paints a second one under them.
+  <!-- The row's link fills itself (design.css `row-fill`), lit by the `li`
+       it stands in (`row-slot`): the list says there which row is selected.
        Peek and Archive sit at the row's end (--action-size square, the xs
        control, a step inside even the compact row, as a heading's controls
        are: SidebarHead): at a
@@ -603,8 +593,7 @@
       <form
         data-swipe="row"
         data-slot="row"
-        class="session-row-row"
-        data-rail-row
+        class="session-row-row row-fill row-corners"
         onsubmit={(event) => {
           event.preventDefault();
           commitTitle();
@@ -621,11 +610,10 @@
         aria-busy={pending ? true : undefined}
         aria-current={active ? "page" : undefined}
         class={cn(
-          "session-row-row press-tint focus-inset",
+          "session-row-row row-fill row-corners press-tint focus-inset",
           typeof trigger.class === "string" ? trigger.class : undefined
         )}
         data-hover-session={instance?.id}
-        data-rail-row
         data-share="session:{sessionId}"
         {href}
         use:dragSession={{
@@ -644,7 +632,7 @@
       </a>
     {/if}
     {#if onarchive && armed}
-      <!-- They stand on the row's ghost, by day the hover step itself: their
+      <!-- They stand on the row's fill, by day the hover step itself: their
            own hover is the step past it. The row's corner is --radius-sm;
            they stand further in from its edges than that, so they keep the
            small control's own radius. Archive rises beside Peek, a step left

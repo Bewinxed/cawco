@@ -11,7 +11,7 @@ import type { TabRects } from "./rects.svelte";
 export type TabsSize = "default" | "compact";
 /**
  * A segmented control in a well, or flat tabs on a bar: words on the bar's
- * own ground, the chosen one on a soft filled pill.
+ * own ground, the chosen one on a soft fill.
  */
 export type TabsVariant = "segmented" | "flat";
 /**

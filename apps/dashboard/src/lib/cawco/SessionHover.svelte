@@ -13,7 +13,7 @@
    * the card (bridged) keeps it. A fine pointer only; touch has no hover.
    *
    * The card renders where it opens, in the top layer (ui/top-layer): the
-   * rail isolates its stacking (its highlight, components/ui/highlight),
+   * rail isolates its stacking (Sidebar),
    * so a card drawn there out of it would paint under the panes.
    */
   import HoverPanel from "./HoverPanel.svelte";

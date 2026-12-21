@@ -15,7 +15,6 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import transcriptTurnsBones from "#lib/components/ui/skeleton/bones/transcript-turns.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -803,7 +802,7 @@
        row the reader already had. -->
   <div
     data-shown={shown || undefined}
-    class="isolate not-data-shown:invisible pt-(--head-room,0px) has-data-retry:pb-groups"
+    class="relative isolate not-data-shown:invisible pt-(--head-room,0px) has-data-retry:pb-groups"
     style:--head-room={headRoom}
     bind:this={pin.headStrip}
     {@attach older.keepPlace}
@@ -857,10 +856,9 @@
 
   <!-- The list's own box: what the pin reads virtua's container off. The
        reader's chosen message (its strip holding the keyboard's focus, its
-       edit open, its sheet open) wears the selection pill under its well, in
-       the well's four corners (MessageRow, Well; The Concentric Rule), and
-       the pill glides to the next one chosen. No ghost: under the pointer a
-       message shows its strip. -->
+       edit open, its sheet open) takes the selection's fill on its well
+       (MessageRow, Well); under the pointer a message shows its strip
+       alone. -->
   <!-- Its rows take the pointer while the list scrolls: virtua sets
        `pointer-events: none` on its container whenever it reads the
        scroller as scrolling (Virtualizer.svelte `isScrolling`), and this
@@ -872,16 +870,11 @@
     data-transcript-shown={shown || undefined}
     data-slot="listing"
     data-shown={shown || undefined}
-    class="isolate not-data-shown:invisible [&>div]:pointer-events-auto!"
+    class="relative isolate not-data-shown:invisible [&>div]:pointer-events-auto!"
     bind:this={pin.listing}
     style:padding-top={whole.spare ? `${whole.spare}px` : undefined}
     style:padding-bottom={older.past ? `${older.past}px` : undefined}
     {@attach whole.wholeHeight}
-    {@attach highlight({
-      rows: '[data-slot="well"]',
-      selected: '[data-slot="well"][data-selected]',
-      ghost: false,
-    })}
   >
     <!-- Made once the server's rows in view have given their heights
          (`served`): it starts at them, and lands where it stays. -->

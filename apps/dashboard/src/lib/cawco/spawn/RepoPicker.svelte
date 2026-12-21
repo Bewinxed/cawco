@@ -314,7 +314,8 @@
    * thumb travels to the owner picked (the kit's segmented group), and
    * chips coming into the strip or leaving it pop in and out while the
    * rest slide, those its line lets go or takes back sliding off it or on
-   * (`reflow`, `data-flip="pop"`); the rows' hover ghost and picked wash travel between rows (`highlight`); the lock's tooltip is the list's one tooltip, portalled
+   * (`reflow`, `data-flip="pop"`); each row fills itself, active or
+   * picked (design.css `row-fill`); the lock's tooltip is the list's one tooltip, portalled
    * out of the scroller. The URL row fills in where it stands as the
    * machine answers: the avatar takes the host's mark's place (`icon-swap`),
    * the age morphs in (MorphText), and the description, the line saying gh
@@ -328,7 +329,6 @@
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import * as Command from "#lib/components/ui/command/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Popover from "#lib/components/ui/popover/index.js";
@@ -1176,11 +1176,6 @@
     style:--owner-track={owner ? "0fr" : "1fr"}
     style:--owner-ink={owner ? 0 : 1}
     style:--lead-share={leadFolded ? 0 : 1}
-    {@attach highlight({
-      rows: "[data-repo-row]",
-      hovered: "data-active",
-      selected: '[data-repo-row][aria-selected="true"]',
-    })}
     {@attach morph()}
   >
     <!-- A swap's leaving rows, in the rows' own cell (their room held while
@@ -1220,9 +1215,11 @@
         {@const row = rows[item.index]}
         {#if row}
           <div
-            class="col-span-full grid animate-(--enter) grid-cols-subgrid"
+            class="col-span-full row-slot grid animate-(--enter) grid-cols-subgrid"
             data-flip
             data-index={item.index}
+            data-row-lit={active?.key === row.key ||
+              identityOf(row) === pickedId}
             style:--enter={entrance(row)}
             {@attach measured}
           >
@@ -1238,14 +1235,17 @@
     </div>
     <!-- While the list is read, its rows stand as bones in the first row's
          place, over the rows' own cell: they fade as the rows arrive. -->
-    <SkeletonOf
-      label={waitWords.repositories}
-      class="col-span-full row-start-1"
-      loading={reading}
-      bones={pickersRepoRowsBones}
-      place={PICKERS_REPO_ROWS_SLOT}
-      typical={{ count: 5 }}
-    />
+    <!-- Its box stays over the rows once they have arrived: it takes no
+         pointer, so every press and hover reaches the row. -->
+    <div class="pointer-events-none col-span-full row-start-1">
+      <SkeletonOf
+        label={waitWords.repositories}
+        loading={reading}
+        bones={pickersRepoRowsBones}
+        place={PICKERS_REPO_ROWS_SLOT}
+        typical={{ count: 5 }}
+      />
+    </div>
     <!-- The age column's widest words, out of sight, at a row's padding
          either side of them: the column is as wide as they are, whichever
          rows are drawn. -->
@@ -1295,7 +1295,6 @@
 {#snippet face(row: Row, live: boolean, index: number)}
   {@const picked = identityOf(row) === pickedId}
   <RepoRow
-    active={live && active?.key === row.key}
     id={live ? optionId(index) : undefined}
     {live}
     onhover={() => {

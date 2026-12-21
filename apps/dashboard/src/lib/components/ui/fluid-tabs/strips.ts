@@ -13,11 +13,11 @@
  * slides under the toggle and Caw.
  *
  * The tabs are words on the strip's own ground: an unchosen tab's name in
- * the muted ink, the chosen one's in the strong ink on the soft grey pill,
- * a resting pointer's tab lit in place, nothing gliding but the chosen
- * pill, and the tabs standing edge to edge (fluid-tabs `flat`).
+ * the muted ink, the chosen one's in the strong ink on the pane's
+ * ground, a resting pointer's tab lit in place, and the tabs standing edge to edge
+ * (fluid-tabs `flat`).
  * The tabs stand edge to edge as one strip on the bar's floor, square, and
- * the pill, the hover and the focus ring on a tab are square as it is (the
+ * the chosen fill, the hover and the focus ring on a tab are square as it is (the
  * owner's pin 35, 2026-12-17: "remove all roundness from tabs here,
  * including highlights"), a short divider between neighbours growing to the
  * strip's height while a pointer is on it (PaneTabs `divider`).
@@ -38,7 +38,7 @@ import type { TabsStrip } from "./context.svelte";
  * between and after the tabs as on a tab.
  */
 const FLAT_LIST =
-  "touch-pan-x group/strip peer/strip [--item:var(--strip-item)] [--px:var(--strip-px)] coarse:[--item:var(--strip-item)] gap-0 [&>[data-slot=segment]]:ground-here [&_[data-slot=ff-tab]]:before:ground-below";
+  "touch-pan-x group/strip peer/strip [--item:var(--strip-item)] [--px:var(--strip-px)] coarse:[--item:var(--strip-item)] gap-0 [&_[data-slot=ff-tab]]:before:ground-below [&_[data-slot=ff-tab][data-tab-item-selected]]:before:ground-here";
 
 /**
  * A pane's session tabs (PaneTabs) on their own shelf; only its own shelf
