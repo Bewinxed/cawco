@@ -338,7 +338,14 @@ function derivedBindings(code: Code, name: string): Set<string> {
   return names;
 }
 
-/** The offsets of the tags in `code` whose attributes name `name`, or any top-level binding derived from it. */
+/**
+ * The offsets of the tags in `code` whose attributes name `name`, or any
+ * top-level binding derived from it; and of each `{@render}` handing one
+ * of those to a snippet (`{@render child({ props: buttonProps })}`): every
+ * element a use site's snippet draws with what it is handed takes the
+ * class from there, and the page names that render as each one's place
+ * (Svelte's dev frames, preview overlay tune.ts `lineKeysAt`).
+ */
 function tagsCalling(code: Code, name: string): number[] {
   const names = [...derivedBindings(code, name)];
   const roots = code.fragment ? [code.fragment] : code.programs;
@@ -354,6 +361,12 @@ function tagsCalling(code: Code, name: string): number[] {
       attributesOf(node).some((one) =>
         names.some((each) => mentions(code, one, each))
       )
+    ) {
+      offsets.push(node.start);
+    }
+    if (
+      node.type === "RenderTag" &&
+      names.some((each) => mentions(code, node, each))
     ) {
       offsets.push(node.start);
     }
