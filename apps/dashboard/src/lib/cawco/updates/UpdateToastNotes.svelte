@@ -15,7 +15,7 @@
 <section
   data-slot="update-toast-notes"
   aria-label="Release notes"
-  class="-mx-items max-h-56 overflow-y-auto overscroll-contain px-items pt-inside fold-room-0"
+  class="-mx-items max-h-56 overflow-y-auto px-items pt-inside fold-room-0"
   onpointerdown={(event) => event.stopPropagation()}
 >
   <ReleaseNotes {source} />
