@@ -100,6 +100,7 @@ import {
   tuneWords as words,
 } from "@cawco/core/words/tune";
 import { deepElementAt, frameWindows } from "./frames";
+import { pageHit } from "./own-nodes";
 import { TraceRefused, traceTuned } from "./page-hub";
 import { reactClasses, reactDrew, reactStale } from "./react-place";
 import {
@@ -113,6 +114,7 @@ import {
 } from "./tune-cascade";
 import {
   type Flow,
+  GLIDE,
   inheritsLonghand,
   isLonghand,
   logicalNamesOf,
@@ -217,7 +219,6 @@ export interface TuneDeps {
   unstamped: string | null;
 }
 
-const GLIDE_ATTR = "data-cawco-tune-glide";
 const GLIDE_MS = 380;
 const GLIDE_PROPS = [
   "padding",
@@ -235,7 +236,7 @@ const GLIDE_PROPS = [
   "box-shadow",
 ];
 /** The glide's transition: adopted with the probe sheet (tune-cascade.ts), so a drawing adds no sheet. */
-const GLIDE_CSS = `[${GLIDE_ATTR}]{transition:${GLIDE_PROPS.map((prop) => `${prop} var(--duration-slow,320ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1))`).join(",")}!important}@media (prefers-reduced-motion:reduce){[${GLIDE_ATTR}]{transition:none!important}}`;
+const GLIDE_CSS = `[${GLIDE}]{transition:${GLIDE_PROPS.map((prop) => `${prop} var(--duration-slow,320ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1))`).join(",")}!important}@media (prefers-reduced-motion:reduce){[${GLIDE}]{transition:none!important}}`;
 /** How long the page waits for a kept change to show before it answers that it didn't. Ours: a Vite update lands in about a second, a long stylesheet's on a busy machine in several. */
 const KEPT_WAIT_MS = 8000;
 /** How long the page waits for the agent's edit of a change handed to it before it answers that the element didn't reach the value. Ours: an agent's edit of one class takes a minute or two. */
@@ -2997,7 +2998,7 @@ export function startTune(deps: TuneDeps) {
   const cascade = new Cascade((doc) =>
     doc === document ? deps.shadow : doc.documentElement
   );
-  const drawings = new Drawings((el) => el.hasAttribute(GLIDE_ATTR));
+  const drawings = new Drawings((el) => el.hasAttribute(GLIDE));
   /**
    * `take`'s answer with nothing of Tune's on `els` or on what they inherit
    * from: what they compute is the page's own, where a change drawn on them
@@ -3027,7 +3028,7 @@ export function startTune(deps: TuneDeps) {
   /** The deepest element at the viewport's `x`, `y`: inside every same-origin frame it lands on (frames.ts). */
   const elementAt = (x: number, y: number): Element | null =>
     deepElementAt(
-      document.elementsFromPoint(x, y).find((one) => !deps.own(one)) ?? null,
+      pageHit(x, y, deps.own),
       x,
       y
     );
@@ -4821,8 +4822,8 @@ export function startTune(deps: TuneDeps) {
   const glide = (els: Iterable<Element>): Element[] => {
     const fresh: Element[] = [];
     for (const el of els) {
-      if (!el.hasAttribute(GLIDE_ATTR)) {
-        el.setAttribute(GLIDE_ATTR, "");
+      if (!el.hasAttribute(GLIDE)) {
+        el.setAttribute(GLIDE, "");
         fresh.push(el);
       }
       const prev = glideTimers.get(el);
@@ -4833,7 +4834,7 @@ export function startTune(deps: TuneDeps) {
       glideTimers.set(
         el,
         setTimeout(() => {
-          el.removeAttribute(GLIDE_ATTR);
+          el.removeAttribute(GLIDE);
           glideTimers.delete(el);
           glideEnds.delete(el);
         }, GLIDE_MS)
@@ -4866,7 +4867,7 @@ export function startTune(deps: TuneDeps) {
   const clearGlide = () => {
     for (const [el, timer] of glideTimers) {
       clearTimeout(timer);
-      el.removeAttribute(GLIDE_ATTR);
+      el.removeAttribute(GLIDE);
     }
     glideTimers.clear();
     glideEnds.clear();

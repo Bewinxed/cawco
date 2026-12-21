@@ -31,23 +31,22 @@ const FIRST_RUN_MS = 6;
 const measured = new WeakSet<object>();
 
 /**
- * How long Tune's turns run back to back in Firefox before one idles for
- * {@link GECKO_IDLE_MS}, ms. Gecko draws the page's frame only once its main
- * thread idles: through Tune's arming at 0 rows more, turns taken by a
- * message left frames 33 to 65 ms apart where none passed 22 ms with the
- * page left idle 4 ms every 12 (Nightly 164, E6); a timer for every turn
- * did as well but took arming from 290 to 480 ms, as each waits 4 ms once
- * five are nested.
+ * How long Tune's turns run back to back in Firefox before one waits for
+ * the page's next frame, ms. Gecko draws the page's frame in a refresh
+ * tick, which a runnable already queued delays: through Tune's arming at 0
+ * rows more, turns taken by a message left frames 33 to 65 ms apart (Nightly
+ * 164, E6); an idle of 4 ms every 12 drew a frame only where the tick fell
+ * in it, and with 400 rows more left 30.7 and 32.8 ms gaps as Tune turned
+ * on, its turns of 4 to 5 ms back to back past the tick.
  */
 const GECKO_RUN_MS = 12;
-const GECKO_IDLE_MS = 4;
-/** When Gecko's page last idled for its frame, ms. */
-let idledAt = 0;
+/** When Gecko's page last drew a frame between Tune's turns, ms. */
+let drewAt = 0;
 
 /**
  * Gives the page its turn, its frames included: a new task, by a message, in
- * every engine, and in Firefox an idle {@link GECKO_IDLE_MS} once every
- * {@link GECKO_RUN_MS}. A `scheduler.yield()` continuation runs ahead of the frame in
+ * every engine, and in Firefox, once every {@link GECKO_RUN_MS}, the task
+ * after the page's next frame. A `scheduler.yield()` continuation runs ahead of the frame in
  * Chromium (task_priority.h: `kNormalPriorityContinuation` above
  * `kNormalPriority`), which draws only once 100 ms have gone by without one
  * (main_thread_scheduler_impl.cc, `kDefaultRenderingStarvationThreshold`):
@@ -56,23 +55,34 @@ let idledAt = 0;
  * timer's task waits 4 ms each time, where a pick has fifty.
  */
 export const nextTask = (): Promise<void> => {
-  if (engine === "gecko" && !document.hidden) {
-    const now = performance.now();
-    if (now - idledAt > GECKO_RUN_MS) {
-      idledAt = now + GECKO_IDLE_MS;
-      return new Promise((resolve) => {
-        setTimeout(resolve, GECKO_IDLE_MS);
+  if (
+    engine === "gecko" &&
+    !document.hidden &&
+    performance.now() - drewAt > GECKO_RUN_MS
+  ) {
+    // The frame's callbacks run before it is drawn: the turn goes on in a task after them.
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => {
+        posted(() => {
+          drewAt = performance.now();
+          resolve();
+        });
       });
-    }
+    });
   }
   return new Promise((resolve) => {
-    const { port1, port2 } = new MessageChannel();
-    port1.onmessage = () => {
-      port1.close();
-      resolve();
-    };
-    port2.postMessage(null);
+    posted(resolve);
   });
+};
+
+/** `then` in a task of its own, by a message. */
+const posted = (then: () => void): void => {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => {
+    port1.close();
+    then();
+  };
+  port2.postMessage(null);
 };
 
 /** `steps` run to their end in this task. */
