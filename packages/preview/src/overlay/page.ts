@@ -135,7 +135,7 @@ import { heardFromHost, toHost } from "./host-origin";
 import { keepFoot, roomUnderFoot, startInk } from "./ink";
 import { judges, madeAway, showsStory } from "./made-view";
 import { morphPage, watchPointers, whenPointersUp } from "./morph";
-import { changesPage, ownNode } from "./own-nodes";
+import { changesPage, ownNode, pageHit } from "./own-nodes";
 import { postMarkPictures, sendState } from "./page-hub";
 import { startPageState } from "./page-state";
 import { markAt } from "./pick";
@@ -1492,16 +1492,13 @@ function pageFootNow(): number {
   let top = innerHeight;
   const readOff = new Set<Element>();
   for (const share of [0.25, 0.5, 0.75]) {
-    for (const el of document.elementsFromPoint(innerWidth * share, y)) {
-      if (ownNode(el)) {
-        continue;
-      }
+    const el = pageHit(innerWidth * share, y);
+    if (el) {
       const foot = footBarOver(el);
       top = Math.min(top, foot.top);
       if (foot.by) {
         readOff.add(foot.by);
       }
-      break;
     }
   }
   hearFootBoxes(readOff);
