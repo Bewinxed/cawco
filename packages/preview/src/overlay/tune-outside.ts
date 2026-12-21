@@ -14,7 +14,7 @@
  * time one comes, changes or goes (7 ms with 400 rows more in the rail).
  */
 
-import { isA, styleOf, viewOf } from "@cawco/core/realm";
+import { isA, styleOf } from "@cawco/core/realm";
 import { flatParent } from "./tune-cascade";
 import { computedTogether, type Tried } from "./tune-inline";
 
@@ -222,105 +222,6 @@ export function measureNodeIn(box: HTMLElement): HTMLElement {
   }
   box.append(node);
   return node;
-}
-
-/** Each outside root's sheet of the container queries asked of it ({@link containerHolds}), with the key each one's rule tests. */
-const queried = new WeakMap<
-  ShadowRoot,
-  { keys: Map<string, number>; sheet: CSSStyleSheet }
->();
-
-/** The key query `query`'s rule in `outside`'s sheet tests, its rule added the first time it is asked; null for one the browser can't read. */
-function queryKey(outside: ShadowRoot, query: string): number | null {
-  let asked = queried.get(outside);
-  if (!asked) {
-    asked = { keys: new Map(), sheet: new (viewOf(outside).CSSStyleSheet)() };
-    outside.adoptedStyleSheets = [...outside.adoptedStyleSheets, asked.sheet];
-    queried.set(outside, asked);
-  }
-  const had = asked.keys.get(query);
-  if (had !== undefined) {
-    return had;
-  }
-  const key = asked.keys.size;
-  try {
-    asked.sheet.insertRule(
-      `@container ${query} { cawco-tune-holds[data-k="${key}"] { --cawco-holds: 1; } }`,
-      asked.sheet.cssRules.length
-    );
-  } catch {
-    return null;
-  }
-  asked.keys.set(query, key);
-  return key;
-}
-
-/**
- * Whether container query `query` (an `@container`'s prelude) holds for
- * `el` as the page has it: the query containers it may ask stood up in
- * `outside`, one in another as they stand, and the browser asked of a node
- * inside them. Each box takes its element's container name and type, its
- * custom properties (a style query reads them), and a size container's
- * writing mode and content size. They are the element's parent, which a
- * style query with no name asks (every element is a style container), and
- * each element further out that is a container by its type or its name.
- */
-export function containerHolds(
-  el: Element,
-  outside: ShadowRoot,
-  query: string
-): boolean {
-  const key = queryKey(outside, query);
-  if (key === null) {
-    return false;
-  }
-  // Innermost first: each box is put round the one before.
-  const parent = flatParent(el);
-  const round: Element[] = [];
-  for (let at = parent; at; at = flatParent(at)) {
-    const style = styleOf(at);
-    if (
-      at === parent ||
-      style.containerType !== "normal" ||
-      style.containerName !== "none"
-    ) {
-      round.push(at);
-    }
-  }
-  const doc = el.ownerDocument;
-  const test = doc.createElement("cawco-tune-holds");
-  test.dataset.k = String(key);
-  let top: Element = test;
-  for (const at of round) {
-    top = containerLike(at, top);
-  }
-  outside.append(top);
-  try {
-    return styleOf(test).getPropertyValue("--cawco-holds").trim() === "1";
-  } finally {
-    top.remove();
-  }
-}
-
-/** A box that answers a container query as `at` does, round `inner`: its container name and type, its custom properties, and for a size container its writing mode and content size. */
-function containerLike(at: Element, inner: Element): Element {
-  const style = styleOf(at);
-  const box = at.ownerDocument.createElement("cawco-tune-measure");
-  box.style.cssText = `${MEASURE_STYLE};position:static!important;padding:0;border:0;container-type:${style.containerType};container-name:${style.containerName}`;
-  if (style.containerType !== "normal") {
-    const { block, inline } = contentBox(at);
-    box.style.setProperty("width", `${inline}px`);
-    box.style.setProperty("height", `${block}px`);
-    box.style.setProperty("writing-mode", style.writingMode);
-    box.style.setProperty("direction", style.direction);
-  }
-  for (const name of style) {
-    if (name.startsWith("--")) {
-      box.style.setProperty(name, style.getPropertyValue(name));
-    }
-  }
-  box.append(inner);
-  return box;
 }
 
 /** Tags whose node, made, loads or runs something: a frame's document, a plugin. */
