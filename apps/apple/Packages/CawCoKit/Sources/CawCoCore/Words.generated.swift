@@ -4495,7 +4495,7 @@ public enum Words {
 
         public static let skills = "Skills"
 
-        public static let skillsPlaceholder = "svelte-foundations:coding, impeccable"
+        public static let skillsPlaceholder = "svelte-foundations:coding, interface-craft"
 
         public static let denied = "Tools denied"
 
@@ -5135,11 +5135,11 @@ public enum Words {
         /// Backticks mark what is set in the code face (Coded.svelte, `coded`).
         public static let sourceHint = "The install command, an `owner/repo` slug, or a `skills:`, `github:`, `npm:`, `https://` or `file://<machine>/<folder>` source."
 
-        public static let sourcePlaceholder = "bunx skills add pbakaus/impeccable"
+        public static let sourcePlaceholder = "bunx skills add vercel-labs/agent-skills"
 
         public static let name = "Name"
 
-        public static let namePlaceholder = "impeccable"
+        public static let namePlaceholder = "web-design-guidelines"
 
         public static let landsIn = "The directory it lands in:"
 

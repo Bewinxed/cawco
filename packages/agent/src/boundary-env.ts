@@ -189,8 +189,7 @@ export const storeAt = (id: string, name: StoreName): string | undefined =>
  *   read-only cache it reads in place and never writes
  *   (docs.gradle.org/current/userguide/dependency_caching.html#sec:shared-readonly-cache),
  *   and `GRADLE_USER_HOME`, the workspace's own, where it writes the rest.
- * - node-gyp's headers and impeccable's engines and hook state, in the cache
- *   home.
+ * - node-gyp's headers, in the cache home.
  */
 export const workspaceStoreEnv = (id: string): Record<string, string> => {
   const own = workspaceCacheHome(id);
@@ -233,25 +232,6 @@ export const workspaceStoreEnv = (id: string): Record<string, string> => {
     npm_package_config_node_gyp_devdir: join(cache, "node-gyp"),
     XDG_CACHE_HOME: cache,
     XDG_RUNTIME_DIR: workspaceRuntimeDir(id),
-    // The impeccable skill's engines, one folder per version. Its launcher
-    // runs `$IMPECCABLE_HOME/bin/<version>/impeccable` for the version its
-    // skill pins, and else downloads it there, checked against the release's
-    // .sha256 (skills/impeccable/scripts/impeccable: `cache_root=
-    // "${IMPECCABLE_HOME:-${HOME:-/nonexistent}/.impeccable}"`). Its default,
-    // `~/.impeccable`, is read-only inside a boundary ("cannot create cache
-    // directory: …/.impeccable/bin/0.1.17"), so a workspace fetches each
-    // version into its cache home, and the next command runs it from there.
-    IMPECCABLE_HOME: join(cache, "impeccable"),
-    // impeccable's hook state (`hook.cache.json`, `hook.pending.json`), which
-    // its hook otherwise writes into the clone's `.impeccable/`, hidden only
-    // by the clone's own excludes, so every finished item found a file in no
-    // commit. With this root set the hook keeps it in a folder per project
-    // path here instead (crates/hook/src/hook_lib.rs `hook_state_dir`: "When
-    // IMPECCABLE_CACHE_ROOT is set, state relocates to a per-project
-    // subdirectory of that root instead, so project roots stay free of tool
-    // artifacts"). The hook runs through the CLI's shell prefix, so with this
-    // environment.
-    IMPECCABLE_CACHE_ROOT: join(cache, "impeccable", "hook"),
     PLAYWRIGHT_BROWSERS_PATH: hostPlaywrightBrowsers(),
   };
 };

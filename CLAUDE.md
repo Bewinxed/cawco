@@ -11,7 +11,7 @@ incoming screenshots; for a design graph frame's rendered layout,
 `artifact_read` with `layout: true` and its `state` (each group's distinct
 text edges, near-misses with their file:line, every padding and gap against
 the spacing tokens, the guides drawn on its picture); for any other page,
-`impeccable detect`.
+the `ui-observer` skill.
 
 ## Project
 
@@ -34,7 +34,7 @@ permissions and questions from the lock screen.
   places share is a token in `apps/dashboard/src/lib/tokens/theme.css` (Tailwind's `@theme`; add
   it there first); padding, margin and gap use the house steps; a size only one place needs is
   written on Tailwind's number scale. A screen's own decisions live in its surface brief at
-  `apps/dashboard/.impeccable/surfaces/` (`impeccable surface-brief read <file>`).
+  `apps/dashboard/surfaces/`, one file per component path.
 - **Product truth**: PRODUCT.md (users, principles, accessibility). **Copy**: the words the product shows live in `packages/core/src/words/**`, written to `design/DESIGN.md`'s Words section.
 
 ## Backend internals

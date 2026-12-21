@@ -179,9 +179,7 @@ const asMade = async ({ path, empty, found }: Found): Promise<boolean> => {
  * The stand-ins CawCo last listed for workspace `id`, relative to its clone:
  * the record in its state dir, which nothing inside the boundary writes and
  * no other tool knows of. It, never the clone's `info/exclude`, says what is
- * listed: any tool rewrites that file (Impeccable's hook writes it whole,
- * read then written in place, `crates/hook/src/hook_lib.rs`
- * `ensure_hook_git_excludes`).
+ * listed: any tool rewrites that file.
  */
 const listedFileOf = (id: string): string =>
   join(workspaceStateDir(id), "stand-ins.json");

@@ -107,7 +107,7 @@ export const hostCacheDir = (): string =>
  * them, so each host installs what its skills pin. A tool whose launcher
  * fetches its own binary into a folder an env var names fetches it into
  * the workspace's cache home instead (agent boundary-env.ts
- * `workspaceStoreEnv`), as impeccable's engines do. A dir that holds a tool's keys or settings (`~/.heygen`,
+ * `workspaceStoreEnv`). A dir that holds a tool's keys or settings (`~/.heygen`,
  * `~/.media`) is never one of these; a new cache joins by being added here.
  */
 export const hostToolCaches = (): string[] => [

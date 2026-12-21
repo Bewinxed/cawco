@@ -33,7 +33,7 @@ const designSkills = [
   "interfaces:better-layout",
   "interfaces:better-typography",
   "interfaces:better-accessibility",
-  "impeccable:impeccable",
+  "interface-craft",
   "ui-observer",
   "clearshot",
   "make-interfaces-feel-better",

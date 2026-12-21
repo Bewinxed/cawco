@@ -69,9 +69,9 @@ export const skillsWords = {
   /** Backticks mark what is set in the code face (Coded.svelte, `coded`). */
   sourceHint:
     "The install command, an `owner/repo` slug, or a `skills:`, `github:`, `npm:`, `https://` or `file://<machine>/<folder>` source.",
-  sourcePlaceholder: "bunx skills add pbakaus/impeccable",
+  sourcePlaceholder: "bunx skills add vercel-labs/agent-skills",
   name: "Name",
-  namePlaceholder: "impeccable",
+  namePlaceholder: "web-design-guidelines",
   landsIn: "The directory it lands in:",
   inProjectFolders: (project: string) => ` in each of ${project}'s folders`,
   scope: "Scope",

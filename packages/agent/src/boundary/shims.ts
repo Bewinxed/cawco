@@ -19,7 +19,6 @@ import { workspaceCacheHome } from "@cawco/core/paths/workspace";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { systemProgram } from "@cawco/core/workspace-needs";
-import { browserExecutable } from "../capabilities";
 import { githubDoorOf } from "../github-door";
 import { gitHelperDirOf } from "../hub-git";
 import { logRelay } from "../log-relay";
@@ -163,55 +162,6 @@ export const writeGitShim = async (id: string, path: string): Promise<void> => {
     writeWhole(join(bin, "git"), shim.git, 0o755),
     writeWhole(join(bin, GIT_MOVE), shim.move, 0o755),
   ]);
-};
-
-/** The Chromium a workspace's commands launch by name, in its read-only bin ({@link writeChromiumShim}). */
-const CHROMIUM_SHIM = "cawco-chromium";
-
-/** Workspace `id`'s {@link CHROMIUM_SHIM}, which `IMPECCABLE_BROWSER` names (exec.ts `commandEnv`). */
-export const chromiumShimOf = (id: string): string =>
-  join(gitHelperDirOf(id), CHROMIUM_SHIM);
-
-/**
- * The machine's Chromium (capabilities.ts `browserExecutable`: Chrome or
- * Chromium on PATH, else Playwright's newest) with `--no-sandbox`, as
- * {@link CHROMIUM_SHIM}, on both OSes. Chromium's own sandbox cannot start
- * inside the boundary: on Linux the boundary's bwrap runs with
- * `--disable-userns`, so `unshare -Ur` there says "No space left on
- * device" and Chromium's namespace sandbox has none to make, and its setuid
- * helper lies on a nosuid mount (Brave: "The SUID sandbox helper binary was
- * found, but is not configured correctly … Aborted"; Playwright's Chromium:
- * "No usable sandbox!"); macOS's Seatbelt does not nest (core
- * boundary-nesting.ts). That is the rule capabilities.ts
- * `chromiumSandboxed` keeps for the daemon's own browsers, and the probe
- * kit's Chromium launches with `--no-sandbox` for it (kit.ts `browser`).
- * The boundary still holds the browser.
- *
- * A tool that launches a Chromium of its own finds this one by name:
- * impeccable's URL scans (`impeccable detect --viewport WxH <url>`) take
- * `IMPECCABLE_BROWSER` before any browser on the machine ("point
- * IMPECCABLE_BROWSER at a Chromium-based browser executable", its error
- * when it finds none). Playwright's own launches pass `--no-sandbox`
- * already (its `chromiumSandbox` defaults to false), and its WebKit builds
- * carry no sandbox of their own.
- */
-export const writeChromiumShim = async (id: string): Promise<void> => {
-  const bin = gitHelperDirOf(id);
-  await makeFolder(bin);
-  const chromium = browserExecutable();
-  await writeWhole(
-    chromiumShimOf(id),
-    chromium
-      ? `#!${systemProgram("sh")}
-# CawCo workspace ${id}: the machine's Chromium, without its own sandbox inside the boundary's.
-exec ${shellQuote(chromium)} --no-sandbox "$@"
-`
-      : `#!${systemProgram("sh")}
-echo "${CHROMIUM_SHIM}: no Chrome or Chromium on this machine, nor Playwright's (bunx playwright install chromium)" >&2
-exit 1
-`,
-    0o755
-  );
 };
 
 export const writeShims = async (
