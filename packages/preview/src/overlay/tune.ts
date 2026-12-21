@@ -5774,7 +5774,9 @@ export function startTune(deps: TuneDeps) {
   /**
    * How many elements of the chosen one's frame the changes drawn move,
    * each once ({@link TunePreviewed}): of those a keep of them is checked
-   * on, the ones that now settle at another value than at rest. Null where
+   * on, the ones that now settle at another value than at rest, with those
+   * that inherit what it sets ({@link inheritorsMoved}) and those the
+   * classes' names move ({@link namedMoved}). Null where
    * those aren't every element they move: the agent's change, one whose write reaches the chosen element through
    * an ancestor or a variable (all that inherit or read it move too), or a
    * gate that couldn't tell an element, or a rule that has the body written,
@@ -5800,10 +5802,72 @@ export function startTune(deps: TuneDeps) {
         moved.add(el);
       }
     }
-    for (const el of namedMoved(one)) {
+    for (const el of [...namedMoved(one), ...inheritorsMoved(one, changes)]) {
       moved.add(el);
     }
     return changes.length > 0 ? moved.size : null;
+  };
+
+  /**
+   * The elements of the chosen one's frame that take a longhand of
+   * `changes` that inherits (a type size, a colour) from an element the
+   * drawing sets it on ({@link inheritedFrom}), and compute otherwise for it
+   * than at rest: the inheritors a count of who moves counts too, read as
+   * the drawing stands and with it taken off, the same task, transitions
+   * held either way.
+   */
+  const inheritorsMoved = (
+    one: Chosen,
+    changes: readonly TuneChange[]
+  ): Element[] => {
+    const roots = inheritedFrom(one, changes);
+    const under = new Map<Element, Set<string>>();
+    for (const [root, names] of roots) {
+      for (const el of root.querySelectorAll("*")) {
+        if (!(roots.has(el) || CODE_ELEMENTS.has(el.localName))) {
+          under.set(el, new Set([...(under.get(el) ?? []), ...names]));
+        }
+      }
+    }
+    const pairs = [...under]
+      .filter(([el]) => !deps.own(el))
+      .flatMap(([el, names]) => [...names].map((name) => [el, name] as const));
+    if (pairs.length === 0) {
+      return [];
+    }
+    const still = new Map<Element, readonly (readonly [string, string])[]>(
+      [...roots.keys(), ...under.keys()].map((el) => [el, []])
+    );
+    const read = () =>
+      withInline(still, () =>
+        pairs.map(([el, name]) => styleOf(el).getPropertyValue(name))
+      );
+    const now = read();
+    const rest = drawings.atRest([...roots.keys()], read);
+    return [
+      ...new Set(
+        pairs.flatMap(([el, name], at) =>
+          sameOn(el, name, now[at] ?? "", rest[at] ?? "") ? [] : [el]
+        )
+      ),
+    ];
+  };
+
+  /** Each element of the chosen one's frame the drawing sets a longhand of `changes` on that inherits, with those longhands. */
+  const inheritedFrom = (
+    one: Chosen,
+    changes: readonly TuneChange[]
+  ): Map<Element, Set<string>> => {
+    const frame = frameOf(one.el);
+    const roots = new Map<Element, Set<string>>();
+    for (const change of changes) {
+      const inherited = setLonghands(change).filter(inheritsLonghand);
+      const els = inherited.length > 0 ? keptOn(one, change) : [];
+      for (const el of els.filter((each) => frame.contains(each))) {
+        roots.set(el, new Set([...(roots.get(el) ?? []), ...inherited]));
+      }
+    }
+    return roots;
   };
 
   /** The elements of the chosen one's frame its last drawing's classes move by their names ({@link drawnNamed}) from where they rest: each that settles otherwise there for a longhand they move. */
