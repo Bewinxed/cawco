@@ -77,6 +77,19 @@ const oneColumnFloor = (
   return Math.ceil(around + end - Math.max(0, gives));
 };
 
+/**
+ * What always shows of what is read in one column: a question's context
+ * (`data-reads`) whole, the card as tall as the whole ask up to the room
+ * (theme.css `--spacing-ask-room-reads`); anything else's first lines.
+ */
+const oneColumnRead = (card: HTMLElement, read: HTMLElement): number =>
+  card.hasAttribute("data-reads")
+    ? read.scrollHeight
+    : Math.min(
+        read.scrollHeight,
+        LINES * Number.parseFloat(getComputedStyle(read).lineHeight)
+      );
+
 export const needsOf = ({
   card,
   body,
@@ -111,12 +124,7 @@ export const needsOf = ({
   return {
     answer: around + body.scrollHeight - (read?.offsetHeight ?? 0),
     floor: oneColumnFloor(around, body, read),
-    read: read
-      ? Math.min(
-          read.scrollHeight,
-          LINES * Number.parseFloat(getComputedStyle(read).lineHeight)
-        )
-      : 0,
+    read: read ? oneColumnRead(card, read) : 0,
   };
 };
 

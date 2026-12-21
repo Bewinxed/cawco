@@ -715,6 +715,15 @@
       : "-mx-inset px-inset flex-initial! min-h-ask-read overflow-y-auto overscroll-contain kit-edge-fade-block"
   );
   /**
+   * A question's context: in one column it stands whole over the question,
+   * the body's one scroller carrying both, the card as tall as the whole
+   * ask up to the room (theme.css `ask-columns`, `--spacing-ask-room-reads`;
+   * the owner's pick on the question card's context room, 2026-12-22); on a
+   * desk, beside the answer, it scrolls by itself (`ask-columns`). Seated,
+   * nothing is capped.
+   */
+  const contextScroll = $derived(seated ? "" : "kit-edge-fade-block");
+  /**
    * The foot: one row of the card's answers on the card's inset, its two
    * ends the row's (a grant and a refusal apart, JOURNEY §Triage), wrapping
    * a wait line or a standing grant onto a line of its own (`basis-full`)
@@ -1004,16 +1013,16 @@
         {@const q = questions[current]}
         {#if q.context?.trim()}
           <!-- What the person needs to answer, over the question it is for,
-               in the transcript's own words (MessageBody). It gives way
-               first: long, it scrolls in what the question and its options
-               leave of the card (`readScroll`); on a desk it stands beside
-               them, over the card's whole height (`ask-columns`). -->
+               in the transcript's own words (MessageBody). In one column it
+               stands whole, scrolling with the question in the body
+               (`contextScroll`); on a desk it stands beside them, over the
+               card's whole height (`ask-columns`). -->
           <div
             bind:this={read}
             data-needs="read"
             data-ask-read
             data-slot="context"
-            class={["min-w-0", readScroll]}
+            class={["min-w-0", contextScroll]}
             {@attach turned}
           >
             <MessageBody source={q.context} />
