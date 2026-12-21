@@ -39,7 +39,7 @@
     preview,
     task,
     onclose,
-    onpicked,
+    onrefused,
     closeFailed,
   }: {
     viewId: string;
@@ -58,8 +58,8 @@
     task?: Snippet<[Snippet, boolean]>;
     /** Puts the pane away: the sheet's Close. */
     onclose?: () => void;
-    /** An artifact chosen in Files has been shown. */
-    onpicked: () => void;
+    /** The hub would not show an artifact chosen in Files. */
+    onrefused: () => void;
     /** A tab stopped on a render error, its card's Close pressed: what it held goes. */
     closeFailed: (tab: SideTab) => void;
   } = $props();
@@ -112,7 +112,7 @@
     <FilesView
       instanceId={viewId}
       {onclose}
-      {onpicked}
+      {onrefused}
       {sheet}
       switcher={filesSlot}
     />

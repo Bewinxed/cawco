@@ -96,16 +96,19 @@ export class PreviewFrame {
   refusedEntries = 0;
 
   /**
-   * The frame's load: a Reload, Try again, or the frame taken down and back
-   * (the hub's word, the origin unreached). A new revision is no new load:
-   * it reaches the page where it stands ({@link PreviewReach.framePlace}).
+   * The frame's load: another artifact, a Reload, Try again, or the frame
+   * taken down and back (the hub's word, the origin unreached). A new
+   * revision is no new load: it reaches the page where it stands
+   * ({@link PreviewReach.framePlace}).
    */
-  readonly frameKey = $derived.by(() => `${this.reload}`);
+  readonly frameKey = $derived.by(
+    () => `${this.#deps.paneSubject.artifactId ?? ""}:${this.reload}`
+  );
 
   /**
    * The load whose page the frame holds drawn; null while the frame holds
-   * nothing drawn: a Reload or Try again drops it at once, and so does the
-   * stage's cover as it waits (StageCover). One page, one document: a new
+   * nothing drawn: another artifact, a Reload or Try again drops it at once,
+   * and so does the stage's cover as it waits (StageCover). One page, one document: a new
    * revision reaches the page in the frame where it stands, and a second
    * frame kept mounted to bridge a new load held a second whole copy of the
    * page, every element and animation of it, in the person's browser.
@@ -346,6 +349,20 @@ export class PreviewFrame {
   constructor(deps: PreviewFrameDeps) {
     this.#deps = deps;
     this.unloaded = untrack(() => !this.#deps.onScreen());
+    // Another artifact in the panel: nothing the frame held of the last one
+    // counts for it, before anything is drawn from it. Left standing, the
+    // last page's `loaded` kept the cover down over the new one's load.
+    $effect.pre(() => {
+      track(this.#deps.paneSubject.artifactId);
+      untrack(() => {
+        this.standing = null;
+        this.loaded = false;
+        this.connected = false;
+        this.retrying = false;
+        this.refusedEntries = 0;
+        this.#deps.paneNotice.say(null);
+      });
+    });
     // A new load (a revision, a Reload) at the address the frame already
     // holds navigates it again: the address alone changed, the frame's own
     // `src` navigates it.
@@ -660,7 +677,8 @@ export class PreviewFrame {
   /** The artifact and the open frame's revision the hub is owed a word on, while this tab is seen and has not said it; none otherwise. */
   #toTell(): { id: string; revision: string } | undefined {
     const revision =
-      this.#deps.paneSubject.preview?.state === "open"
+      this.#deps.paneSubject.preview?.state === "open" &&
+      !this.#deps.paneSubject.opening
         ? this.#deps.paneSubject.preview.revision
         : undefined;
     const id = this.#deps.paneSubject.artifact?.id;

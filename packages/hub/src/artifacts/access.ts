@@ -246,19 +246,18 @@ export const createAccess = (ctx: AccessContext) => {
   /**
    * Artifact `id` for the person's change from session `panelId`'s panel
    * (its thumbnail, a sheet's Save, Verify), with the session that holds
-   * it, which the change is made as: one the panel {@link sees}, refused as
-   * not there otherwise. The person acts there, as their Send does
+   * it, which the change is made as: one the panel holds ({@link viewed}),
+   * refused as not there otherwise. The person acts there, as their Send does
    * (preview-routes.ts); a session's own tools keep to {@link own}, so no
    * agent changes another session's artifact.
    */
   const panelHeld = (panelId: string, id: string) => {
-    const panel = sessionOf(panelId);
-    if (panel instanceof ElysiaStatus) {
-      return panel;
+    const row = viewed(panelId, id);
+    if (row instanceof ElysiaStatus) {
+      return row;
     }
-    const row = db.get(id);
-    const owner = row ? holder(row) : undefined;
-    if (!(row && owner && sees(panel, row))) {
+    const owner = holder(row);
+    if (!owner) {
       return problem(404, {
         code: "artifact-unknown",
         detail: artifactToolWords.noArtifact(id),
@@ -378,10 +377,9 @@ export const createAccess = (ctx: AccessContext) => {
     return own(instance, id);
   };
   /**
-   * Artifact `id` for a look that changes nothing (a show, a view's word that
-   * it has it): the session's own, one it made, or another
-   * session's it sees ({@link sees}); refused as not there
-   * otherwise. Every change keeps to {@link own}.
+   * Artifact `id` for the session's own look that changes nothing (its
+   * show): its own, one it made, or another session's it sees
+   * ({@link sees}); refused as not there otherwise. Every change keeps to {@link own}.
    */
   const viewable = (instance: InstanceRow, asked: string) => {
     const id = whole(instance, asked);
@@ -419,9 +417,9 @@ export const createAccess = (ctx: AccessContext) => {
    * Where the person's show of `row` (`found`, or the version it is held
    * for) from session `instance`'s view goes instead of that panel: the
    * panel of the session holding it, at `at` (core `artifactStopHref`),
-   * when `instance` does not see it ({@link sees}); null when it opens here,
-   * or is a project's setup page, which lands where its show says
-   * (service.ts `landingOf`).
+   * when `instance`'s panel does not hold it ({@link inPanelOf}); null when
+   * it opens here, or is a project's setup page, which lands where its show
+   * says (service.ts `landingOf`).
    */
   const inItsSession = (
     instance: InstanceRow,
@@ -429,7 +427,7 @@ export const createAccess = (ctx: AccessContext) => {
     row: ArtifactRow,
     at: ArtifactPlace
   ): { opened: false; why: string; href: string } | null =>
-    row.instanceId === null || sees(instance, found) || boardOf(row)
+    row.instanceId === null || inPanelOf(instance, found) || boardOf(row)
       ? null
       : {
           opened: false,
@@ -444,6 +442,33 @@ export const createAccess = (ctx: AccessContext) => {
    */
   const sees = (instance: InstanceRow, row: ArtifactRow): boolean =>
     seenBy(instance, row) !== null;
+  /**
+   * Whether session `instance`'s panel holds `row` for the person: one the
+   * session sees ({@link sees}), or one a session under it holds, whatever
+   * project that session works in. The one rule of what the person opens in
+   * a session's panel (its show, its view's word, its doc, its Send), and so
+   * of every artifact Library lists there (service.ts `filesOf`): what is
+   * listed opens where it is listed. A delegate is not held to its parent's
+   * project once either is placed in another, and an agent's reach stops at
+   * that line (reach.ts); the person's own does not.
+   */
+  const inPanelOf = (instance: InstanceRow, row: ArtifactRow): boolean =>
+    sees(instance, row) ||
+    (row.instanceId !== null && deps.under(instance).has(row.instanceId));
+  /** Artifact `id` as the person's view of session `panelId`'s panel names it: one it holds ({@link inPanelOf}), refused as not there otherwise. */
+  const viewed = (panelId: string, id: string) => {
+    const panel = sessionOf(panelId);
+    if (panel instanceof ElysiaStatus) {
+      return panel;
+    }
+    const row = db.get(id);
+    return row && inPanelOf(panel, row)
+      ? row
+      : problem(404, {
+          code: "artifact-unknown",
+          detail: artifactToolWords.noArtifact(id),
+        });
+  };
   /**
    * Page `id` of the session's own project, whoever wrote it: a later
    * session there, or its Caw, reads its program and revises it (a link is
@@ -545,6 +570,11 @@ export const createAccess = (ctx: AccessContext) => {
       })
     );
   };
+  /** Artifact `id` as the person reads it from session `instance`'s panel: one the session reads ({@link readable}), or one its panel holds ({@link inPanelOf}). */
+  const panelRead = (instance: InstanceRow, id: string) => {
+    const read = readable(instance, id);
+    return read instanceof ElysiaStatus ? viewed(instance.id, id) : read;
+  };
   /** Why {@link readable} reads no artifact: a name that names none, or an id it may not read. */
   type NotReadable =
     | Exclude<ReturnType<typeof whole>, string>
@@ -585,12 +615,14 @@ export const createAccess = (ctx: AccessContext) => {
     embeds,
     holder,
     inItsSession,
+    inPanelOf,
     leftInProject,
     nameable,
     namedFor,
     ofLine,
     own,
     panelHeld,
+    panelRead,
     projectPage,
     readable,
     readsForOwner,
@@ -601,6 +633,7 @@ export const createAccess = (ctx: AccessContext) => {
     showable,
     takes,
     viewable,
+    viewed,
     whole,
   };
 };

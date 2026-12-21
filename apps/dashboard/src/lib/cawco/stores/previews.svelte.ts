@@ -1,7 +1,8 @@
 /**
  * Each session's preview as the hub keeps it (`preview` frames, and the
- * board's list of them), the shows this page brought forward, and the
- * fleet's preview mode the board carries.
+ * board's list of them), the artifact a press here is opening in one, the
+ * shows this page brought forward, and the fleet's preview mode the board
+ * carries.
  */
 import type { FramePayload, PreviewFrame } from "@cawco/core/frames";
 import type { PreviewSettings } from "@cawco/core/preview/routes";
@@ -19,20 +20,21 @@ interface PreviewsState {
    * origin, so a page loaded on its own (decisions PageFrame) loads again.
    */
   previewSettings: PreviewSettings | null;
-  previews: Record<
-    string,
-    Extract<FramePayload, { kind: "preview" }> & {
-      title?: string;
-      path?: string;
-      /** The page's capture in each scheme (PageThumb draws the reader's). */
-      thumbnail?: import("../preview/wire").PageThumbnail;
-      /** The revision the thumbnail was taken of. */
-      thumbnailRevision?: string;
-      /** A transcript card that shows the thumbnail is on screen (ToolGroup): the pane takes one. */
-      thumbnailWanted?: boolean;
-    }
-  >;
+  previews: Record<string, SessionPreview>;
 }
+
+type SessionPreview = Extract<FramePayload, { kind: "preview" }> & {
+  /** What the person pressed, on its way: the panel stands on it, and the hub has not said its frame yet ({@link openingIn}). */
+  opening?: true;
+  title?: string;
+  path?: string;
+  /** The page's capture in each scheme (PageThumb draws the reader's). */
+  thumbnail?: import("../preview/wire").PageThumbnail;
+  /** The revision the thumbnail was taken of. */
+  thumbnailRevision?: string;
+  /** A transcript card that shows the thumbnail is on screen (ToolGroup): the pane takes one. */
+  thumbnailWanted?: boolean;
+};
 
 export const previewsState = $state<PreviewsState>({
   previews: {},
@@ -40,9 +42,95 @@ export const previewsState = $state<PreviewsState>({
   previewSettings: null,
 });
 
+/** An artifact the person pressed, on its way into a session's panel. */
+interface Opening {
+  /** The hub answered the show: the next show it says is the panel's. */
+  answered: boolean;
+  /** The person closed the panel on it: its show opens closed in this tab. */
+  closed: boolean;
+  id: string;
+  project: string | undefined;
+  /** What the hub last said the panel shows: what the panel goes back to if the show is refused. */
+  under: SessionPreview | undefined;
+}
+
+/** Each session's opening, while one stands. */
+const openings = new Map<string, Opening>();
+
+/** Session `instanceId`'s panel back on what the hub last said of it, closed here where the person closed it on the opening. */
+function putBack(instanceId: string, { closed, under }: Opening): void {
+  if (!under) {
+    delete previewsState.previews[instanceId];
+    return;
+  }
+  if (closed && under.state === "open") {
+    closeHere(instanceId, under.show);
+  }
+  previewsState.previews[instanceId] = closed
+    ? { ...under, state: "closed" }
+    : under;
+}
+
+/**
+ * Session `instanceId`'s panel stands on `artifact` from this moment, while
+ * the hub shows it: the hub names it in the panel only once its machine is
+ * reached, seconds later, and the panel would show the artifact before it
+ * meanwhile. Its frame from the hub takes the place; a later press takes the
+ * panel over. `answered` lets the hub's next show in the panel stand,
+ * whatever it is of; `undo` puts back what the hub last said, false when
+ * the opening is no longer the panel's.
+ */
+export function openingIn(
+  instanceId: string,
+  artifact: PreviewFrame["artifact"],
+  project?: string
+): { answered: () => void; undo: () => boolean } {
+  const standing = openings.get(instanceId);
+  const under = standing ? standing.under : previewsStore.previews[instanceId];
+  const opening: Opening = {
+    answered: false,
+    closed: false,
+    id: artifact.id,
+    project,
+    under,
+  };
+  openings.set(instanceId, opening);
+  previewsState.previews[instanceId] = {
+    kind: "preview",
+    instanceId,
+    artifact,
+    ...(under?.artifacts ? { artifacts: under.artifacts } : {}),
+    ...(project ? { project } : {}),
+    opening: true,
+    revision: `opening:${artifact.id}`,
+    show: `opening:${artifact.id}`,
+    state: "open",
+  };
+  return {
+    answered: () => {
+      opening.answered = true;
+    },
+    undo: () => {
+      if (openings.get(instanceId) !== opening) {
+        return false;
+      }
+      openings.delete(instanceId);
+      putBack(instanceId, opening);
+      return true;
+    },
+  };
+}
+
 export function takePreview(frame: FrameOf<"preview">): void {
   heardFrame(`preview:${frame.instanceId}`);
-  const previous = previewsState.previews[frame.instanceId];
+  const opening = openings.get(frame.instanceId);
+  const landed = frame.state === "open" && frame.artifact.id === opening?.id;
+  if (landed && opening.closed) {
+    closeHere(frame.instanceId, frame.show);
+  }
+  const previous = opening
+    ? opening.under
+    : previewsState.previews[frame.instanceId];
   const sameRevision = previous?.revision === frame.revision;
   // A show this tab closed stays closed here (closed-here.ts).
   const drawn = closedHere(frame.instanceId, frame);
@@ -54,8 +142,24 @@ export function takePreview(frame: FrameOf<"preview">): void {
     // `PreviewFrame.unavailable`).
     unavailable: drawn.unavailable,
   };
-  if (!equal(previous, next)) {
+  if (
+    opening &&
+    !landed &&
+    !(opening.answered && frame.show !== opening.under?.show)
+  ) {
+    // What the panel showed moved on under the press: what a refusal goes back to.
+    opening.under = next;
+    return;
+  }
+  openings.delete(frame.instanceId);
+  if (!equal(previewsState.previews[frame.instanceId], next)) {
     previewsState.previews[frame.instanceId] = next;
+  }
+  // The press brought its artifact forward already, and the person may have
+  // moved to another tab since; a project's page the press didn't know for
+  // one is brought forward now, for its project to draw it (ProjectPage).
+  if (landed && opening.project === frame.project) {
+    return;
   }
   // A show: one opened, or moved on, after the page's first read of the
   // fleet. What that read finds open was open before the page came, and is
@@ -77,7 +181,13 @@ export function takeBoardPreviews(frame: BoardFrame): void {
   }
   const current = new Set(frame.previews.map((preview) => preview.instanceId));
   for (const [id, preview] of Object.entries(previewsState.previews)) {
-    if (!current.has(id) && preview.state !== "closed") {
+    if (current.has(id)) {
+      continue;
+    }
+    const opening = openings.get(id);
+    if (opening) {
+      opening.under = opening.under && { ...opening.under, state: "closed" };
+    } else if (preview.state !== "closed") {
       heardFrame(`preview:${id}`);
       previewsState.previews[id] = { ...preview, state: "closed" };
     }
@@ -118,7 +228,12 @@ export function closePreview(instanceId: string): void {
   if (previous?.state !== "open") {
     return;
   }
-  closeHere(instanceId, previous.show);
+  const opening = openings.get(instanceId);
+  if (opening) {
+    opening.closed = true;
+  } else {
+    closeHere(instanceId, previous.show);
+  }
   previewsState.previews[instanceId] = { ...previous, state: "closed" };
 }
 

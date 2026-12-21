@@ -34,8 +34,12 @@ export interface WellFacts {
   /** The pane draws a page frame of its own (no canvas stage, no browser stream). */
   readonly framed: boolean;
   readonly hubHeld: boolean;
+  /** What the cover says while nothing says what the page waits on: the artifact on its way, by its title; null for one with none. */
+  readonly named: CoverWaiting | null;
   readonly neverDrawn: boolean;
   readonly notLoaded: boolean;
+  /** The artifact pressed is on its way, its frame not said by the hub yet; never a canvas's, whose stage is its own. */
+  readonly opening: boolean;
   readonly staged: StageState | null;
   readonly unopened: string | null;
   readonly unreached: boolean;
@@ -44,7 +48,8 @@ export interface WellFacts {
 }
 
 /**
- * The well's state, first match wins:
+ * The well's state, first match wins; an artifact still `opening` is
+ * `loading` whatever else is known:
  * 1. `unrecorded` refines a stopped server (the hub's or the proxy's `server`,
  *    or a frame that loaded nothing): its cover takes the place of the down
  *    page's Try again, which can start nothing.
@@ -57,6 +62,13 @@ export interface WellFacts {
  * 9. `loading` until the page is drawn, with nothing to wait on; else 10. `ready`.
  */
 export const wellState = (facts: WellFacts): WellState => {
+  const loading: WellState = {
+    kind: "loading",
+    waiting: facts.waiting ?? facts.named,
+  };
+  if (facts.opening) {
+    return loading;
+  }
   if (facts.unrecordedDown) {
     return { kind: "unrecorded" };
   }
@@ -82,7 +94,7 @@ export const wellState = (facts: WellFacts): WellState => {
     return { kind: "not-loaded" };
   }
   if (facts.framed && (facts.waiting || !facts.drawn)) {
-    return { kind: "loading", waiting: facts.waiting };
+    return loading;
   }
   return { kind: "ready" };
 };

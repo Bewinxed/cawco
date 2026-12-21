@@ -39,6 +39,7 @@ import type { PageBuilt, PageFolderProblem } from "../page-problems";
 import type { Places } from "../places";
 import type {
   ListenerProblem,
+  OpenPassed,
   OpenStop,
   PreviewUnloaded,
 } from "../preview-stops";
@@ -392,7 +393,7 @@ export interface ArtifactServiceDeps {
     again?: boolean
   ) => Promise<
     | { ok: true; revision: string }
-    | { error: string; ok: false; stop: OpenStop }
+    | { error: string; ok: false; stop: OpenPassed | OpenStop }
   >;
   /** The workspace a session runs in, by id; undefined outside one. */
   ownWorkspace: (instance: InstanceRow) => string | undefined;

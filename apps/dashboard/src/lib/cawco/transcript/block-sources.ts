@@ -31,15 +31,15 @@ import { transcriptWords } from "@cawco/core/words/transcript";
 import { hub } from "#lib/platform/hub.js";
 import { hubFile } from "#lib/platform/hub-file.js";
 import { failureWords } from "#lib/platform/hub-read.js";
-import { blockStillUrl, showArtifact } from "../artifact-api";
+import { blockStillUrl } from "../artifact-api";
 import { artifactsOf, readArtifacts } from "../files/files.svelte";
 import { followDrawing, tellDrawnShape } from "../graph/design-drawing";
 import { lightbox } from "../lightbox/lightbox-state.svelte";
 import { type ArtifactDoc, joinArtifact } from "../preview/artifact-doc";
+import { openInPanel } from "../preview/open-in-panel";
 import { pageSource } from "../preview/page-source";
 import { folderRawFile } from "../project-tasks";
 import { answerFor, submitCommand } from "../stores/commands.svelte";
-import { revealPreview } from "../stores/previews.svelte";
 import type { PendingPermission } from "../stores/sessions.svelte";
 import type { BlockSources } from "../views/openui/block-media";
 import { blockPicksOf } from "./block-picks.svelte";
@@ -153,10 +153,10 @@ export const transcriptSources = (
         queueMicrotask(() => readArtifacts(session().instanceId));
       },
       open: async (artifact) => {
-        const { instanceId } = session();
         try {
-          await showArtifact(instanceId, artifact.id);
-          revealPreview(instanceId);
+          await openInPanel(session().instanceId, artifact.id, {
+            listed: artifact,
+          });
           return null;
         } catch (error) {
           return failureWords(error);

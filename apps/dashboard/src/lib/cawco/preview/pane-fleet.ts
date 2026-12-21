@@ -20,6 +20,8 @@ import type { PageThumbnail } from "./wire";
 
 /** A session's panel as the pane holds it: the hub's frame, and what the page told the pane. */
 export type PanePreview = PreviewFrame & {
+  /** The artifact the person pressed, before the hub has said its frame: it names no source, origin or revision yet (stores/previews.svelte.ts `openingIn`). */
+  opening?: true;
   /** The page's own title, as its overlay said. */
   title?: string;
   /** The page's capture in each scheme (PageThumb draws the reader's). */

@@ -27,7 +27,6 @@ import { tuneFaceWords } from "@cawco/core/words/tune";
 import { hubPath } from "@cawco/hub/client";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, hubDone, hubRefusal } from "#lib/platform/hub-read.js";
-import { goto } from "$app/navigation";
 import { currentClientId } from "./client-id";
 
 /**
@@ -162,21 +161,17 @@ export class ArtifactRefused extends Error {
 }
 
 /**
- * Brings an artifact to the front of a session's panel, at `at`; the panel
- * follows its frame. The hub answers where the person goes instead (hub
- * artifacts/service.ts `show`), and they go there: a project's setup page
- * to where it lands (core `setupLanding`), and an artifact the session's
- * panel does not hold (not its own, made by it, or of its delegation tree)
- * to the session that holds it, opened as a tab beside the one on screen
- * with the artifact in front of its panel at `at` (core
- * `artifactStopHref`, workspace.svelte.ts `followUrl`). Answers where it
- * opened: this panel, or a page.
+ * Asks the hub to bring an artifact to the front of a session's panel, at
+ * `at`; the panel follows its frame. A press goes through
+ * preview/open-in-panel.ts `openInPanel`, which draws the wait. Answers
+ * `shown`; `passed`, when the panel went on to a newer show first; or the
+ * address the person goes to instead (hub artifacts/service.ts `show`).
  */
 export async function showArtifact(
   instanceId: string,
   id: string,
-  at: ArtifactPlace = { top: true }
-): Promise<"panel" | "page"> {
+  at: ArtifactPlace
+): Promise<"passed" | "shown" | { href: string }> {
   const shown = await hubData(
     hub.api
       .instances({ id: instanceId })
@@ -186,10 +181,23 @@ export async function showArtifact(
       new ArtifactRefused(refused.response.status, hubRefusal(refused).message)
   );
   if ("href" in shown && typeof shown.href === "string") {
-    await goto(shown.href);
-    return "page";
+    return { href: shown.href };
   }
-  return "panel";
+  return "passed" in shown && shown.passed ? "passed" : "shown";
+}
+
+/** Whether a show of artifact `id` opens in session `instanceId`'s own panel (hub access.ts `inPanelOf`), rather than where another session or a project holds it. */
+export async function opensHere(
+  instanceId: string,
+  id: string
+): Promise<boolean> {
+  const { here } = await hubData(
+    hub.api
+      .instances({ id: instanceId })
+      .artifacts({ artifact: id })
+      .opens.get()
+  );
+  return here;
 }
 
 /**

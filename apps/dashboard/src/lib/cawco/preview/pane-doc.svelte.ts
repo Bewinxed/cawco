@@ -393,7 +393,8 @@ export class PaneDoc {
     $effect(() => {
       const shown = this.#deps.paneSubject.artifact;
       const session = this.#deps.instanceId();
-      if (shown) {
+      // One on its way is named by the hub's own answer, not by the press.
+      if (shown && !this.#deps.paneSubject.opening) {
         // Untracked: the note reads what it writes, so two panes naming one
         // artifact for two sessions (a states file's drawings) re-ran each
         // other's effect without end.

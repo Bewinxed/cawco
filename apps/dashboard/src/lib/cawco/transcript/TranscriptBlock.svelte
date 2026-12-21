@@ -21,9 +21,10 @@
   import { frameSize } from "../../platform/frame-observer";
   import { failureWords } from "../../platform/hub-read";
   import { motionOk } from "../../platform/motion/curves.svelte";
-  import { keepBlock, showArtifact } from "../artifact-api";
+  import { keepBlock } from "../artifact-api";
   import { readArtifacts } from "../files/files.svelte";
   import type { MarkdownBlockProps } from "../markdown-blocks";
+  import { openInPanel } from "../preview/open-in-panel";
   import { revealPreview } from "../stores/previews.svelte";
   import {
     type BlockPlace,
@@ -154,8 +155,7 @@
     }
     said = "";
     try {
-      await showArtifact(blocks.instanceId, artifact.id);
-      revealPreview(blocks.instanceId);
+      await openInPanel(blocks.instanceId, artifact.id, { listed: artifact });
     } catch (error) {
       said = failureWords(error);
     }

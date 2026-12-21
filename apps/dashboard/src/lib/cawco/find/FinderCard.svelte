@@ -30,12 +30,11 @@
    *   "Start a session here" opens the new-session dialog on it;
    *   "See what runs here" asks the finder for its name, which every session
    *   on it answers to.
-   * - An artifact or a decision: brought to the front of its session's panel,
-   *   then its session; a commit or a file: the session that made it.
+   * - An artifact or a decision: its session, with it in front of the panel; a commit or a file: the session that made it.
    */
+  import { artifactStopHref } from "@cawco/core/artifact-needs";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
-  import { showArtifact } from "../artifact-api";
   import { barGlass } from "../bar-glass.svelte";
 
   import { conversationHref, routineHref } from "../links";
@@ -95,10 +94,10 @@
     `/project/${encodeURIComponent(projectId)}?task=${encodeURIComponent(taskId)}`;
 
   /** Where a result opens; null when it has nowhere to yet. */
-  async function hrefOf(
+  function hrefOf(
     result: FindResult,
     moment: FindMoment | null
-  ): Promise<string | null> {
+  ): string | null {
     switch (result.kind) {
       case "conversation":
         return at(
@@ -121,8 +120,10 @@
         return `/project/${encodeURIComponent(result.id)}`;
       case "artifact":
       case "decision":
-        await showArtifact(result.conversation.id, result.id);
-        return sessionHref(result.conversation.id);
+        // Its session, where the panel stands on it as it opens (workspace.svelte.ts `followUrl`).
+        return artifactStopHref(result.conversation.id, result.id, {
+          top: true,
+        });
       case "commit":
       case "file":
         return sessionHref(result.conversation.id);
@@ -147,7 +148,7 @@
       barGlass.showMachine(result.id, barGlass.openerOf("jump"));
       return;
     }
-    await go(await hrefOf(result, moment));
+    await go(hrefOf(result, moment));
   }
 
   async function openedWaiting(item: WaitingItem) {
@@ -155,8 +156,9 @@
       case "artifact":
       case "decision":
         if (item.conversation) {
-          await showArtifact(item.conversation.id, item.id);
-          await go(sessionHref(item.conversation.id));
+          await go(
+            artifactStopHref(item.conversation.id, item.id, { top: true })
+          );
         }
         return;
       case "report":

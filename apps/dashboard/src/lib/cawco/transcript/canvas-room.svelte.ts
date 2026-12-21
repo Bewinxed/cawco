@@ -52,7 +52,6 @@ import {
   createDraftCanvas,
   exportCanvas,
   exportCanvasWithin,
-  showArtifact,
 } from "../artifact-api";
 import {
   type Box,
@@ -67,6 +66,7 @@ import {
   stages,
   watch,
 } from "../canvas/stage.svelte";
+import { openInPanel } from "../preview/open-in-panel";
 import type { SendExtras } from "../send-store";
 import { closePreview } from "../stores/previews.svelte";
 import type { ComposerDraft, DraftCanvas } from "./composer-draft.svelte";
@@ -784,7 +784,9 @@ export class CanvasRoom {
     // The canvas is the panel's from here: the message no longer carries it.
     draft.canvas = null;
     try {
-      await showArtifact(session, canvas.id);
+      await openInPanel(session, canvas.id, {
+        listed: { kind: "canvas", name: canvas.name, title: "" },
+      });
       const slot = await stage.slotted("panel");
       await new Promise((done) =>
         requestAnimationFrame(() => requestAnimationFrame(done))

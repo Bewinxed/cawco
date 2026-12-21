@@ -282,6 +282,13 @@
     stoodOn = (phone === true ? sheetOpen : desktopOpen) ? shown : null;
   });
 
+  /** An artifact chosen in Library was refused: back to it from the Preview the press opened, while the pane still stands there. */
+  function backToFiles(): void {
+    if (kept?.tab === "preview" && kept.from === "files" && !kept.away) {
+      openOn("files");
+    }
+  }
+
   /** Puts the pane away, or opens it: the bar's toggle, the sheet's Close. */
   function toggle(): void {
     if (phone === true && sheetOpen) {
@@ -450,7 +457,7 @@
         {closeFailed}
         {data}
         onclose={phone === true ? toggle : undefined}
-        onpicked={() => openOn("preview")}
+        onrefused={backToFiles}
         open={visible && (phone === true ? sheetOpen : desktopOpen)}
         preview={previewTab}
         sheet={phone === true}

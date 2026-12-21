@@ -163,10 +163,7 @@
    * unsent comments; Send then stands as the neutral.
    */
   const headAct = $derived(paneSubject.isBrowser ? "control" : "send");
-  const paneNotice = new PaneNotice({
-    instanceId: () => instanceId,
-    paneSubject,
-  });
+  const paneNotice = new PaneNotice();
   const paneLayout = new PaneLayout({
     onScreen: () => onScreen,
     sheet: () => sheet,
@@ -1326,7 +1323,7 @@
       ]}
       bind:this={paneCanvas.canvasSlot}
     ></div>
-  {:else if paneSubject.isBrowser && paneSubject.artifact && paneSubject.fleet.browserView}
+  {:else if paneSubject.isBrowser && !paneSubject.opening && paneSubject.artifact && paneSubject.fleet.browserView}
     {@const BrowserView = (await paneSubject.fleet.browserView()).default}
     <!-- Its stream's view, from the host, loaded where a browser is shown:
          it brings the passkey relay and the app's socket. -->
@@ -1834,9 +1831,8 @@
       {@render composerCard(paneCanvas.canvasBox.w, paneCanvas.canvasBox.h)}
     </div>
   {/if}
-  {#if paneNotice.failure || paneNotice.paneRefused}
-    <!-- The pane's own line: a frame's failure, or an act of the pane's the
-         hub refused, kept through a reload. -->
+  {#if paneNotice.failure}
+    <!-- The pane's own line: a frame's failure. -->
     <div
       data-slot="failure"
       data-pane-failure
@@ -1847,33 +1843,19 @@
       <Alert variant="destructive">
         <AlertTitle
           ><span class="text-pretty wrap-anywhere"
-            >{paneNotice.failure
-              ? paneNotice.failure.message
-              : paneNotice.paneRefused?.reason}</span
+            >{paneNotice.failure.message}</span
           ></AlertTitle
         >
-        {#if paneNotice.failure?.again === "reload" || (!paneNotice.failure && paneNotice.paneRefused)}
+        {#if paneNotice.failure.again === "reload"}
           <AlertAction>
-            {#if paneNotice.failure?.again === "reload"}
-              <Button
-                label={commonWords.tryAgain}
-                onclick={previewFrame.retry}
-                pending={previewFrame.retrying}
-                pendingLabel={previewWords.reloading}
-                size="sm"
-                variant="neutral"
-              />
-            {:else if !paneNotice.failure && paneNotice.paneRefused}
-              <Button
-                data-again
-                label={commonWords.tryAgain}
-                onclick={paneNotice.rerun}
-                pending={paneNotice.rerunning}
-                pendingLabel={commonWords.tryingAgain}
-                size="sm"
-                variant="neutral"
-              />
-            {/if}
+            <Button
+              label={commonWords.tryAgain}
+              onclick={previewFrame.retry}
+              pending={previewFrame.retrying}
+              pendingLabel={previewWords.reloading}
+              size="sm"
+              variant="neutral"
+            />
           </AlertAction>
         {/if}
       </Alert>

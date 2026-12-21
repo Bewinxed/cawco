@@ -6,6 +6,7 @@ import { blockFile } from "@cawco/core/inline-blocks";
 import type { PreviewSource } from "@cawco/core/preview/protocol";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { MEDIA_LIMIT_BYTES } from "@cawco/core/protocol";
+import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { transcriptWords } from "@cawco/core/words/transcript";
 import { ElysiaStatus, problem } from "elysia";
 import { timedShowStep } from "./artifacts/service";
@@ -32,7 +33,7 @@ import type { PageBuilt, PageFolderProblem } from "./page-problems";
 import type { PreviewTarget } from "./preview";
 import { previewFrame, previewTargets, shownArtifact } from "./preview";
 import { servedByMachine } from "./preview-machine";
-import type { OpenStop } from "./preview-stops";
+import type { OpenPassed, OpenStop } from "./preview-stops";
 import {
   changeFolderFiles,
   IMAGE_TYPES,
@@ -313,8 +314,26 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
    */
   const endPreviews = (instanceId: string): void => {
     closePreview(instanceId);
+    newestShow.delete(instanceId);
     ctx.db.previewPasses.revoke({ instanceId });
     ctx.previewListeners.release(instanceId);
+  };
+
+  /** The newest show begun for each session's panel ({@link openPreview}). */
+  const newestShow = new Map<string, symbol>();
+  /**
+   * Begins a show in session `instanceId`'s panel: whether the panel is still
+   * its own once its machine is reached. A show has it until a newer one
+   * begins; a re-show (`again`), while the panel shows what it did.
+   */
+  const beginShow = (instanceId: string, again: boolean): (() => boolean) => {
+    if (again) {
+      const shown = previewTargets.get(instanceId)?.artifact.id;
+      return () => previewTargets.get(instanceId)?.artifact.id === shown;
+    }
+    const turn = Symbol(instanceId);
+    newestShow.set(instanceId, turn);
+    return () => newestShow.get(instanceId) === turn;
   };
 
   /**
@@ -326,7 +345,10 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
    * (`again` false) is a new show, which opens the panel again in a tab
    * that closed it (dashboard preview/closed-here.ts); `again`, an update's
    * re-show of what the panel shows already keeps its show, and a tab that
-   * closed it stays closed.
+   * closed it stays closed. Reaching a machine takes seconds, and the panel
+   * may go on meanwhile: the newest show begun has it, so one a newer show
+   * passed publishes nothing (`passed`), nor does a re-show of what the
+   * panel no longer shows.
    */
   const openPreview = async (
     instanceId: string,
@@ -334,7 +356,7 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     again = false
   ): Promise<
     | { ok: true; frame: ReturnType<typeof previewFrame> }
-    | { ok: false; error: string; stop: OpenStop }
+    | { ok: false; error: string; stop: OpenPassed | OpenStop }
   > => {
     // As its row stands now: an opening of its held version moved its origin
     // (`handOrigin`) after the caller read it.
@@ -367,12 +389,20 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
         stop: { kind: "origin", problem: origin },
       };
     }
+    const stands = beginShow(instanceId, again);
     if (servedByMachine(row)) {
       const reached = await timedShowStep("reach", artifact, instanceId, () =>
         ctx.previewService.reach(row)
       );
       if (!reached.ok) {
         return { ok: false, error: reached.error, stop: reached.stop };
+      }
+      if (!stands()) {
+        return {
+          ok: false,
+          error: artifactToolWords.showPassed(artifact.title || artifact.name),
+          stop: { kind: "passed" },
+        };
       }
     }
     previewTargets.set(instanceId, target);

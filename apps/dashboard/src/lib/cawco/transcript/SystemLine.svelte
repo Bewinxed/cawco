@@ -7,8 +7,7 @@
   } from "@cawco/core/harness";
   import { transcriptWords } from "@cawco/core/words/transcript";
   import type { Component } from "svelte";
-  import { showArtifact } from "#lib/cawco/artifact-api.js";
-  import { revealPreview } from "#lib/cawco/stores/previews.svelte.js";
+  import { openInPanel } from "#lib/cawco/preview/open-in-panel.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
@@ -152,8 +151,7 @@
     opening = true;
     openFailed = null;
     try {
-      await showArtifact(message.instanceId, responses.id);
-      revealPreview(message.instanceId);
+      await openInPanel(message.instanceId, responses.id);
     } catch (error) {
       openFailed = error instanceof Error ? error.message : String(error);
     } finally {

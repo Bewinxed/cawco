@@ -242,6 +242,8 @@
     for (const [instanceId, panel] of Object.entries(previewsStore.previews)) {
       if (
         panel?.state !== "open" ||
+        // Pressed, its show not said by the hub yet: no revision to answer.
+        panel.opening ||
         panel.artifact.id !== artifactId ||
         said.has(panel.revision)
       ) {
