@@ -168,6 +168,7 @@
   <HeadFade band="var(--spacing-control-lg)" tint="ground-here" />
   <header
     data-slot="plan-head"
+    data-sheet-grip
     class="absolute inset-x-0 top-0 z-2 flex h-control-lg items-center gap-items pe-items ps-inset"
   >
     <h2 class="flex-auto min-w-0 m-0 truncate type-label text-tx" id={titleId}>

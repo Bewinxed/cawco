@@ -37,6 +37,25 @@ const endOf = (node: HTMLElement, body: HTMLElement): number => {
   );
 };
 
+/**
+ * How far down what `node` holds ends, its own padding under it: its
+ * content alone, where `scrollHeight` is never less than the box, so a card
+ * sized taller than it says measured its own height as its least and was
+ * never made shorter again.
+ */
+const contentEnd = (node: HTMLElement): number => {
+  let end = 0;
+  for (const child of node.children) {
+    if (child instanceof HTMLElement) {
+      end = Math.max(end, endOf(child, node));
+    }
+  }
+  return Math.min(
+    node.scrollHeight,
+    Math.ceil(end + Number.parseFloat(getComputedStyle(node).paddingBottom))
+  );
+};
+
 /** The answers a card's answer column holds: its options, else its field. */
 const ANSWERS =
   '[role="radio"], [role="checkbox"], input:not([type="hidden"]), textarea';
@@ -47,7 +66,7 @@ const firstAnswerEnd = (answer: HTMLElement): number => {
   const { paddingBottom } = getComputedStyle(answer);
   return first
     ? Math.ceil(endOf(first, answer)) + Number.parseFloat(paddingBottom)
-    : answer.scrollHeight;
+    : contentEnd(answer);
 };
 
 /**
@@ -65,7 +84,7 @@ const oneColumnFloor = (
   const end = first
     ? endOf(first, body) +
       Number.parseFloat(getComputedStyle(body).paddingBottom)
-    : body.scrollHeight;
+    : contentEnd(body);
   const gives =
     read && endOf(read, body) <= end
       ? read.offsetHeight -
@@ -192,7 +211,7 @@ const scrollerIn = (card: HTMLElement): HTMLElement | null =>
 
 /**
  * The least each kind of card stands whole at, px, from its root (the
- * element marked `data-floor-of` with its kind): where its grip stops, and
+ * element marked `data-floor-of` with its kind): where a hand stops making it shorter, and
  * what the height the person gave its kind never goes under.
  */
 export const FLOORS = {
@@ -242,7 +261,7 @@ export const FLOORS = {
     return scrollerFloor(
       card,
       parts,
-      last ? endIn(last, parts) : parts.scrollHeight
+      last ? endIn(last, parts) : contentEnd(parts)
     );
   },
   /** The list of what waits: its title and its first row. */
@@ -255,7 +274,7 @@ export const FLOORS = {
     return scrollerFloor(
       card,
       parts,
-      first ? endIn(first, parts) : parts.scrollHeight
+      first ? endIn(first, parts) : contentEnd(parts)
     );
   },
 } as const;

@@ -5,17 +5,16 @@
  * composer, its words and its Send in reach (the owner, 2026-12-06). What
  * this keeps is what is about asks alone: which one is drawn, whether the
  * reader folded it to its bar, its place in the run ("2 of 3"), the field's
- * keys taken as it comes and given back once it has folded, and the
- * finger's pull that folds it.
+ * keys taken as it comes and given back once it has folded.
  *
  * A question the reader has minimized (minimized-asks.svelte.ts) leaves
  * the stack: it folds back into the pill exactly as for an answer, and the
  * question stands as a one-line bar, the pill's own first row
  * (`askedBar`), until the bar is pressed, when it comes up again. Nothing
  * is answered either way: the ask stays parked on the hub, as it does on
- * iOS. A finger folds it too, pulling the card down (`swipe`): the card's
- * ground goes with it as far as the top of the bar it leaves, where the
- * fold takes it on.
+ * iOS. A hand folds it too, pulling the card down (ComposerStack `drawer`):
+ * the card's ground goes with it as far as the top of the bar it leaves,
+ * where the fold takes it on (`handFold`).
  */
 import type { ChoiceEntry } from "@cawco/core/choices";
 import {
@@ -33,7 +32,6 @@ import { minimizedAsks } from "../minimized-asks.svelte";
 import type { PendingPermission } from "../stores/sessions.svelte";
 import { askSize } from "./ask-size.svelte";
 import type { ComposerDraft } from "./composer-draft.svelte";
-import { type Standing, swipeAway } from "./grown-swipe";
 
 /** What every ask parked on a composer carries. */
 interface AskCommon {
@@ -167,20 +165,14 @@ export interface GrownAskParts {
   field: () => HTMLDivElement | null;
   /** The keys that were in a card going down go to `to`, on the layout of the frame that draws it (ComposerStack `handBack`). */
   handBack: (key: string, to: HTMLElement | null) => void;
-  /** The card a hand pulls down, by its key: its ground goes with the hand (ComposerStack `hold`). */
-  hold: (key: string) => Omit<Standing, "leaves"> | null;
   /** The composer's stack holds an ask in the conversation written to, from its arrival until its fold has landed. */
   holds: () => boolean;
-  shell: () => HTMLElement | undefined;
 }
 
 /** What of its card on the stack an ask reads. */
 interface AskCard {
-  /** Its body, as tall as it lays out. */
-  body: HTMLElement | null;
-  /** The card, which the keys may be in. */
-  el: HTMLElement | null;
-  height: number | null;
+  /** Its height read now, on the layout of what has just set it. */
+  readHeight: () => void;
 }
 
 export class GrownAsk {
@@ -217,19 +209,6 @@ export class GrownAsk {
     return grownAsk
       ? { at: run + 1, of: run + 1 + grownAsk.behind.length }
       : null;
-  });
-  /**
-   * A swipe down on the card minimizes it (grown-swipe.ts): on
-   * the card of an ask that folds to its bar (Prompt, ParkedPrompt). A
-   * scroller in it not at its top keeps the finger.
-   */
-  readonly swipe = swipeAway({
-    dismiss: () => {
-      this.#handFolded = true;
-      this.minimizeAsk();
-    },
-    scrolls: true,
-    standing: () => this.#standing(),
   });
   /** The card last minimized was folded down to its bar's place by a hand. */
   #handFolded: boolean;
@@ -284,10 +263,7 @@ export class GrownAsk {
         if (!(ask && askSize.dragging)) {
           return;
         }
-        const entry = parts.card(askKeyOf(ask));
-        if (entry?.body) {
-          entry.height = entry.body.offsetHeight;
-        }
+        parts.card(askKeyOf(ask))?.readHeight();
       });
     });
 
@@ -353,25 +329,10 @@ export class GrownAsk {
     this.#parts.handBack(askKeyOf(ask), this.askedChip ?? null);
   }
 
-  /** The card under the hand: its ground goes with it until its fold takes it on. */
-  #standing(): Standing | null {
-    const ask = this.grownAsk;
-    const shell = this.#parts.shell();
-    if (!(ask && shell)) {
-      return null;
-    }
-    const held = this.#parts.hold(askKeyOf(ask));
-    if (!held) {
-      return null;
-    }
-    const style = getComputedStyle(shell);
-    return {
-      ...held,
-      // The row the bar adds to the pill, with the step under it.
-      leaves:
-        Number.parseFloat(style.getPropertyValue("--spacing-row-compact")) +
-        Number.parseFloat(style.getPropertyValue("--spacing-items")),
-    };
+  /** A hand has pulled ask `ask`'s card down to its bar's place: it folds from there. */
+  handFold(ask: ComposerAsk): void {
+    this.#handFolded = true;
+    this.minimizeAsk(ask);
   }
 
   /** How long the card minimized now still covers the bar's place, ms: its whole fold, none once a hand has folded it there. */

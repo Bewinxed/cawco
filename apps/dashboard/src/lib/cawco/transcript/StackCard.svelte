@@ -9,10 +9,11 @@
    * behind, is the same raised card (the panel's look: a step up, its ring
    * and its lift), level with the composer it grows from; the deck reads by
    * overlap, a card behind narrowed a side step for each card in front of it.
-   * The card in front is sized by its top edge (its grip), on a phone as on
-   * a desk: from the least it stands whole at to the room it has, the
-   * height kept on this device for its kind (`stackSizes`), and handed to
-   * what it draws (`holdStackCard`), which lays itself out in it.
+   * The card in front is a drawer, on a phone as on a desk: by its handle or
+   * its title row a hand sizes it, from the least it stands whole at to the
+   * room it has, and past its least puts it away (ComposerStack `drawer`).
+   * Its height is kept on this device for its kind (`stackSizes`), and
+   * handed to what it draws (`holdStackCard`), which lays itself out in it.
    */
   import { askWords } from "@cawco/core/words/asks";
   import { awayNoteWords } from "@cawco/core/words/away-note";
@@ -21,7 +22,7 @@
   import { waitingWords } from "@cawco/core/words/waiting";
   import { type Snippet, untrack } from "svelte";
   import { stepVariants } from "#lib/components/ui/elevated/index.js";
-  import { Grip } from "#lib/components/ui/resizable/index.js";
+  import { CardHandle } from "#lib/components/ui/resizable/index.js";
   import { IconChevronUp } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
@@ -30,12 +31,15 @@
     type ComposerStack,
     firstControl,
     holdStackCard,
+    type PutAway,
+    partsShown,
     type StackEntry,
     type StackPile,
     type StackShown,
     type StackSizeKind,
     stackSizes,
   } from "./composer-stack.svelte";
+  import { askParksOf } from "./grown-ask.svelte";
   import { heightOf, type StackPlace } from "./stack-geometry";
 
   let {
@@ -129,7 +133,7 @@
   const moreFolds = $derived(
     pile.flows && folds.form === "small" ? hiddenIn(pile.foldsPlaces) : more
   );
-  /** What its grip is read out as, by its kind. */
+  /** What its handle is read out as, by its kind. */
   const RESIZE: Record<StackSizeKind, string> = {
     ask: askWords.resizeCard,
     note: awayNoteWords.resizeCard,
@@ -140,6 +144,8 @@
 
   /** The most it is sized to: the room it is laid out in, never under its least. */
   const most = $derived(Math.max(entry.floor, kept?.room ?? 0));
+  /** The card's own Close, where it knows how it goes (`StackHold`). */
+  let ownClose = $state.raw<PutAway>();
   holdStackCard({
     get first() {
       return entry.first?.needs;
@@ -157,6 +163,12 @@
       const px = stackSizes.heights[entry.kind];
       return px === undefined ? undefined : `${px}px`;
     },
+    get putAway() {
+      return ownClose;
+    },
+    set putAway(own: PutAway | undefined) {
+      ownClose = own;
+    },
     get reads() {
       return entry.reads;
     },
@@ -165,7 +177,50 @@
     },
   });
 
-  /** It stands whole and stays: its top edge sizes it. */
+  /**
+   * How a hand that pulls it down puts it away, as its own control does: an
+   * ask that folds to its bar, the plan and the list of what waits by their
+   * chips, the note and the project joined by their Close. None for a
+   * permission or an offer: only their answer ends them.
+   */
+  const close = $derived.by((): PutAway | undefined => {
+    const { surface } = entry;
+    if (surface.kind === "ask") {
+      return askParksOf(surface.ask) ? foldAsk : undefined;
+    }
+    return surface.kind === "plan" || surface.kind === "waiting"
+      ? shutLayer
+      : ownClose;
+  });
+  const foldAsk = (): boolean => {
+    const { surface } = entry;
+    if (surface.kind === "ask") {
+      stack.foldAsk(surface.ask);
+    }
+    return true;
+  };
+  const shutLayer = (): boolean => {
+    const { surface } = entry;
+    if (surface.kind === "plan" || surface.kind === "waiting") {
+      surface.layer.close();
+    }
+    return true;
+  };
+  /** What sizes it: its handle and its title row, which scrolls nothing. */
+  const SIZED_BY =
+    '[data-slot="card-handle"], [data-ask-title], [data-sheet-grip]';
+  /** Its one drawer gesture, on its body: made again only where how it is put away changes. */
+  const drawer = $derived(
+    stack.drawer({
+      by: SIZED_BY,
+      card: entry,
+      most: () => most,
+      pile,
+      putAway: close,
+    })
+  );
+
+  /** It stands whole and stays: a hand sizes it. */
   const gripped = $derived(at.form === "whole" && !entry.leaving);
   /** It stands whole with its parts up: its controls are the person's. */
   const standing = $derived(gripped && entry.shown);
@@ -216,8 +271,8 @@
   /**
    * Out of reach with nothing restyled, on the card: going down out of
    * whole (`sinking`), ducked or back up from a duck before its parts are
-   * up, or under what the person opened at all, its grip and small form
-   * with it (they stand beside the body). Its shield takes the pointer,
+   * up, or under what the person opened at all, its small form
+   * with it (it stands beside the body). Its shield takes the pointer,
    * `aria-hidden` takes it from what is read out, and a focus coming in is
    * handed back (ComposerStack `handBack`).
    */
@@ -359,11 +414,13 @@
   }}
 >
   <!-- Its ground, from its top down past the pill's, where the window
-       cuts it: as tall as the window (`100cqb`), whatever its slot. -->
+       cuts it: as tall as the window (`100cqb`), whatever its slot, and by
+       the room over the stack a hand may pull it up into past its most
+       (`sections`, ComposerStack `drawer`). -->
   <div
     aria-hidden="true"
     class={[
-      "absolute top-0 h-stack-column origin-top scale-x-(--stack-narrowed) motion-safe:transition-[scale] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer data-still:transition-none",
+      "absolute top-0 box-content h-stack-column origin-top pb-sections scale-x-(--stack-narrowed) motion-safe:transition-[scale] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer data-still:transition-none",
       pile.flows ? [INSETS[at.depth], FOLDS_INSETS[folds.depth]] : "inset-x-0",
     ]}
     style:--stack-narrowed={narrowed}
@@ -389,11 +446,13 @@
     </div>
   </div>
   <!-- Its body, as tall as it lays out: the height the card stands, and
-       its slot in the pile's flow while it stands whole there. Its own
-       layers stay inside it (`isolate`), under the grip on its top edge:
-       the plan's header (`z-2`) stood over the grip, and its top edge sized
-       nothing. -->
+       its slot in the pile's flow while it stands whole there. It is what
+       the drawer gesture holds, open while the card stands whole
+       (`data-state`), its handle in it, so they go with the hand as one. Its
+       own layers stay inside it (`isolate`), under the handle: the plan's
+       header (`z-2`) runs to the card's top. -->
   <div
+    data-state={gripped ? "open" : "closed"}
     class={stepVariants({
       step: "up",
       class: "relative isolate",
@@ -409,38 +468,43 @@
       };
     }}
     {@attach stack.laid &&
-      frameSize(heightOf, (value) => {
-        entry.height = value;
-      })}
+      frameSize(
+        (node: HTMLElement) => ({
+          height: heightOf(node),
+          on: entry.readings,
+        }),
+        ({ height, on }) => {
+          if (on === entry.readings) {
+            entry.height = height;
+          }
+        }
+      )}
+    {@attach drawer}
   >
     {@render children(up, roomLength, columnLength)}
+    <div
+      class={[
+        "absolute inset-x-0 top-0 z-3 mx-auto w-fit transition-fade-slide",
+        partsShown(up),
+      ]}
+    >
+      <CardHandle
+        held={entry.sized}
+        label={RESIZE[entry.kind]}
+        max={most}
+        min={entry.floor}
+        onreset={() => stack.size(entry, null)}
+        onresize={(px) => stack.size(entry, px)}
+        value={entry.height ?? 0}
+      />
+    </div>
   </div>
   <!-- What takes the pointer while it is out of reach that way (`cut`):
-       one box over it, its grip and its small form, so nothing in it is
+       one box over it and its small form, so nothing in it is
        pressed on its way into the pill or back up and nothing in it is
        styled again for it: from its top down past the pill's, as its
        ground. -->
   <div class="absolute inset-x-0 top-0 z-2 h-stack-column" hidden={!cut}></div>
-  <!-- Its top edge, which sizes it: a finger or a pointer that lands on it
-       holds the edge, never the card's swipe nor the transcript's scroll
-       (`touch-none`, `data-own-drag`). Built with the card and kept for its
-       life, put away (`away`: no press, no focus, nothing read out) while
-       it is not whole: mounted at each open, every open added the grip's
-       own listeners and every close took them away. -->
-  <Grip
-    axis="y"
-    away={!(gripped && entry.height !== null)}
-    class="absolute inset-x-0 top-0 z-1"
-    data-own-drag
-    grows="back"
-    label={RESIZE[entry.kind]}
-    look="edge"
-    max={most}
-    min={entry.floor}
-    onreset={() => stack.size(entry, null)}
-    onresize={(px, done) => stack.size(entry, px, done)}
-    value={entry.height ?? 0}
-  />
   {#if at.form === "small" || folds.form === "small"}
     <!-- Its small form: as wide as the card it names, in by the step its
          depth takes, one kit row tall; while its pile flows, on the screen

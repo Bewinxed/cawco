@@ -2,26 +2,20 @@
   /**
    * A grip that resizes one box by one length, where no pane group holds
    * the boxes (paneforge lays panes out in a flex row of its own; a card's
-   * columns are a grid): a column's width, a card's height. The house
-   * divider (`LINE`, resizable-handle) drawn between two columns (`line`),
-   * or nothing at rest on a box's own edge (`edge`), its band under the
-   * pointer and held, wider under a finger. A drag tracks the pointer one
+   * columns are a grid): the house divider (`LINE`, resizable-handle) drawn
+   * between two columns. A drag tracks the pointer one
    * to one from the length it started at (`value`), clamped to `min` and
    * `max`; the page under it
    * is covered for the drag's length by one box showing the resize cursor,
-   * as the pane divider's is (`resizable-cover`). Focused, the arrows along
-   * its axis step it by `items` (by `sections` with Shift), Home and End
-   * take it to its ends, and a double click puts its default back
-   * (`onreset`). It says each length as it goes (`onresize`), `done` once
+   * as the pane divider's is (`resizable-cover`). Focused, the keys step it
+   * (resize-keys.ts), and a double click puts its default back
+   * (`onreset`). A card's height is its handle's (card-handle). It says each length as it goes (`onresize`), `done` once
    * the drag or the key lets go, for what keeps it.
    */
   import { Portal } from "bits-ui";
   import { cn } from "#lib/utils.js";
   import { LINE } from "./resizable-handle.svelte";
-
-  /** A step of the arrows: `items`, and `sections` with Shift (theme.css). */
-  const STEP = 8;
-  const STEP_BIG = 32;
+  import { held, keyed } from "./resize-keys.js";
 
   let {
     axis,
@@ -29,10 +23,7 @@
     min,
     max,
     label,
-    grows = "forward",
-    look = "line",
     placed = false,
-    away = false,
     class: className,
     onresize,
     onreset,
@@ -44,16 +35,10 @@
     value: number;
     min: number;
     max: number;
-    /** What it resizes, read out: "Resize the question card". */
+    /** What it resizes, read out: "Resize the columns". */
     label: string;
-    /** `back`: the length grows as the pointer goes up or left (a grip on a box's top edge). */
-    grows?: "forward" | "back";
-    /** The house divider between two columns, or a box's own edge with no line at rest. */
-    look?: "line" | "edge";
     /** Shown only where the layout it stands in places it (a card's columns, theme.css `ask-columns`); put away elsewhere. */
     placed?: boolean;
-    /** Put away while what it sizes is not there to size (a card on the composer's stack not standing whole): no press, no focus, nothing read out. Kept mounted, so its listeners stay. */
-    away?: boolean;
     class?: string;
     onresize: (px: number, done: boolean) => void;
     onreset: () => void;
@@ -66,8 +51,7 @@
   let start: { at: number; value: number; id: number } | null = null;
   let last = 0;
 
-  const clamp = (px: number): number =>
-    Math.round(Math.min(max, Math.max(min, px)));
+  const sized = $derived({ axis, max, min, value });
   const along = (event: PointerEvent): number =>
     axis === "x" ? event.clientX : event.clientY;
 
@@ -90,8 +74,7 @@
     if (!start || event.pointerId !== start.id) {
       return;
     }
-    const travel = along(event) - start.at;
-    last = clamp(start.value + (grows === "back" ? -travel : travel));
+    last = held(start.value + along(event) - start.at, sized);
     onresize(last, false);
   }
 
@@ -111,26 +94,14 @@
     }
   }
 
-  /** Where a key takes the length: an arrow along its axis a step, Home and End its ends; none for any other key. */
-  function keyed(event: KeyboardEvent): number | null {
-    const step = event.shiftKey ? STEP_BIG : STEP;
-    const keys: Record<string, number> = {
-      [axis === "x" ? "ArrowRight" : "ArrowUp"]: value + step,
-      [axis === "x" ? "ArrowLeft" : "ArrowDown"]: value - step,
-      Home: min,
-      End: max,
-    };
-    return keys[event.key] ?? null;
-  }
-
   function key(event: KeyboardEvent) {
-    const next = keyed(event);
+    const next = keyed(event, sized);
     if (next === null) {
       return;
     }
     event.preventDefault();
     active = "keyboard";
-    onresize(clamp(next), true);
+    onresize(next, true);
   }
 </script>
 
@@ -149,8 +120,7 @@
       ? "h-auto w-px cursor-ew-resize after:inset-y-0 after:left-1/2 after:w-3 coarse:after:w-5 after:-translate-x-1/2"
       : "h-px cursor-ns-resize after:inset-x-0 after:top-1/2 after:h-3 coarse:after:h-5 after:-translate-y-1/2",
     LINE,
-    look === "edge" && "bg-transparent",
-    (placed || away) && "hidden",
+    placed && "hidden",
     className
   )}
   data-active={active ?? undefined}
