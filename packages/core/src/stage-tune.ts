@@ -983,12 +983,12 @@ export interface TuneHeld {
    * stands.
    */
   held: boolean | null;
-  /** Why the check read none of its elements, where `held` is null. */
-  unread?: TuneUnread;
   /** How many of the reach the page has do not. */
   missed: number;
   /** The longhands of the declarations it wrote that it wasn't offered for and that moved on an element of the reach (`border-top-style` for a border colour): what makes a keep hold none. */
   moved?: string[];
+  /** Why the check read none of its elements, where `held` is null. */
+  unread?: TuneUnread;
 }
 
 /* --- The messages ---------------------------------------------------- */
