@@ -29,12 +29,15 @@
    * back does not drop the stream and fetch it again. Moving to a session
    * whose tail is still being read keeps the panel's size until it lands.
    *
-   * Where it stands is the caller's: `above` a row of chips (`--x` along
+   * Where it stands is the caller's: `beside` the chip that opened it (its
+   * `aria-controls`), on the kit's layer (ui/anchored), which turns it to
+   * the chip's other side, else hangs it below, where its own side has no
+   * room; `above` a row of chips (`--x` along
    * the row, clamped to `--span`, growing from `--origin`), drawn in the
    * row; or to the `right` of a list at `--x`/`--y` in the viewport, where
    * it opens and in the top layer (ui/top-layer), over every clip round it.
    * Either way it climbs the ladder from where it opens (a float, theme.css
-   * `surface`). Either way a 4px
+   * `surface`). On those two a 4px
    * bridge on the side facing the trigger keeps the pointer over the panel
    * as it crosses the gap. A `right` panel placed under or over its trigger
    * instead (a comment's chip) names its `edge` nearest the trigger: it
@@ -51,9 +54,14 @@
   import type { Attachment } from "svelte/attachments";
   import type { HTMLAttributes } from "svelte/elements";
   import type { TransitionConfig } from "svelte/transition";
+  import { layerProps } from "#lib/components/ui/anchored.svelte.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { topLayer } from "#lib/components/ui/top-layer.js";
-  import { dur, lifting } from "#lib/platform/motion/curves.svelte.js";
+  import {
+    dur,
+    lifting,
+    numberOf,
+  } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { onNavigate } from "$app/navigation";
   import { sessionsStore } from "./stores/sessions.svelte";
@@ -91,7 +99,7 @@
     watch?: string | null;
     /** Moving from one trigger to the next: the panel travels. */
     gliding?: boolean;
-    side: "above" | "right";
+    side: "above" | "right" | "beside";
     /**
      * Where a `right` panel stands under (`top`) or over (`bottom`) its
      * trigger, its edge nearest it: it enters from that edge, never sideways.
@@ -227,13 +235,17 @@
   /** Where a `right` panel grows from, down from its trigger's top (--y): its row's centre, or its own bottom edge over its trigger. */
   const growsFrom = $derived(edge === "bottom" ? "100%" : "var(--origin)");
 
-  /** Where it comes in from: up out of a row of chips or a chip under it, down from a chip over it, in from the left beside a list. */
-  const enters = $derived.by(() => {
-    if (side === "above" || edge === "bottom") {
-      return "translateY(var(--spacing))";
-    }
-    return `translate${edge ? "Y" : "X"}(calc(-1 * var(--spacing)))`;
-  });
+  /** `beside`: its box on the kit's layer, on the chip that names it (`aria-controls`). */
+  const layer =
+    untrack(() => side) === "beside"
+      ? layerProps(() => ({
+          side: "right",
+          align: "start",
+          sideOffset: numberOf("--spacing-inside"),
+          collisionPadding: numberOf("--spacing-items"),
+          below: true,
+        }))
+      : null;
   /**
    * What is leaving stays mounted while its fade runs. The fade is the
    * element's own transition, turned by the `inert` Svelte sets on a node on
@@ -263,7 +275,7 @@
      opening and closing change no child of the element it is drawn in.
      Drawn in the rail (SessionHover), that element is the rail itself, which
      keeps the same children while a card opens and closes. The box draws nothing (`contents`): the panel
-     places itself on its trigger or in the top layer as before. -->
+     places itself on its trigger, on the kit's layer or in the top layer. -->
 <div class="contents" data-slot="hover-panel-slot">
   {#if key}
     <!-- Over a row of chips (`above`, the base): at its chip, pulled back inside
@@ -274,63 +286,70 @@
          under the row's top (--y) wherever the panel's own top (--top) ends up;
          standing over its trigger (`edge` bottom), from its own bottom edge.
          The 4px bridge between the panel and its trigger is its `after:`. -->
-    <div
-      {...rest}
-      class={elevatedVariants({
-        look: "float",
-        flush: true,
-        class:
-          "pointer-events-auto absolute start-0 bottom-(--panel-bottom) z-2 w-max origin-(--panel-origin-above) translate-x-(--panel-x) side-right:fixed side-right:start-(--x) side-right:top-0 side-right:bottom-auto side-right:z-(--layer-float) side-right:origin-(--panel-origin-right) side-right:translate-x-0 side-right:translate-y-(--top) transition-hover-panel starting:opacity-0 motion-safe:starting:transform-(--panel-enters) [&[inert]]:opacity-0 side-above:after:absolute side-above:after:inset-x-0 side-above:after:top-full side-above:after:h-1 side-right:after:absolute side-right:after:inset-y-0 side-right:after:end-full side-right:after:w-1",
-      })}
-      data-gliding={gliding || undefined}
-      data-side={side}
-      style:--panel-bottom={"calc(100% + var(--spacing) + var(--rise, 0px))"}
-      style:--panel-origin-above="var(--origin) 100%"
-      style:--panel-origin-right="0 calc(var(--y) + {growsFrom} - var(--top))"
-      style:--panel-x="max(0px, min(var(--x), calc(var(--span) - 100%)))"
-      style:--top={"clamp(var(--spacing-items), var(--y), calc(100dvh - 100% - var(--spacing-items)))"}
-      style:--panel-enters="{enters} scale(0.98)"
-      ontransitionend={(event) => {
-        if (
-          key !== null &&
-          event.target === event.currentTarget &&
-          event.propertyName === "opacity"
-        ) {
-          entered = true;
-        }
-      }}
-      out:fadeAway
-      {@attach side === "right" ? topLayer : undefined}
-      {@attach followed}
-      {@attach entered ? morph({ width: true }) : undefined}
-    >
-      <!-- The content's own width, capped at 440px or the room (less the
+    <div {...layer} class={layer ? undefined : "contents"}>
+      <div
+        {...rest}
+        class={elevatedVariants({
+          look: "float",
+          flush: true,
+          class: [
+            "pointer-events-auto w-max hover-panel-motion starting:opacity-0 motion-safe:starting:transform-(--panel-enters) [&[inert]]:opacity-0",
+            layer
+              ? "relative flex max-w-full flex-col origin-(--kit-origin) in-data-placing:transition-none in-data-placing:opacity-0 motion-safe:in-data-placing:transform-(--panel-enters)"
+              : "absolute start-0 bottom-(--panel-bottom) z-2 origin-(--panel-origin-above) translate-x-(--panel-x) side-right:fixed side-right:start-(--x) side-right:top-0 side-right:bottom-auto side-right:z-(--layer-float) side-right:origin-(--panel-origin-right) side-right:translate-x-0 side-right:translate-y-(--top) side-above:after:absolute side-above:after:inset-x-0 side-above:after:top-full side-above:after:h-1 side-right:after:absolute side-right:after:inset-y-0 side-right:after:end-full side-right:after:w-1",
+          ],
+        })}
+        data-gliding={gliding || undefined}
+        data-edge={edge}
+        data-side={side}
+        data-state={layer ? "open" : undefined}
+        style:--panel-bottom={"calc(100% + var(--spacing) + var(--rise, 0px))"}
+        style:--panel-origin-above="var(--origin) 100%"
+        style:--panel-origin-right="0 calc(var(--y) + {growsFrom} - var(--top))"
+        style:--panel-x="max(0px, min(var(--x), calc(var(--span) - 100%)))"
+        style:--top={"clamp(var(--spacing-items), var(--y), calc(100dvh - 100% - var(--spacing-items)))"}
+        ontransitionend={(event) => {
+          if (
+            key !== null &&
+            event.target === event.currentTarget &&
+            event.propertyName === "opacity"
+          ) {
+            entered = true;
+          }
+        }}
+        out:fadeAway
+        {@attach side === "right" ? topLayer : undefined}
+        {@attach followed}
+        {@attach entered ? morph({ width: true }) : undefined}
+      >
+        <!-- The content's own width, capped at 440px or the room (less the
            border): never the panel's, so the panel's size tween (morph, which
            watches this box) does not resize what it is watching. -->
-      <div
-        class={[
-          "relative grid w-max max-w-(--cell-max) max-h-hover-room pt-items fold-room-items",
-          fit ? "grid-rows-1 overflow-clip" : "overflow-y-auto",
-          !flush && "px-inset",
-        ]}
-        style:--cell-max={"calc(min(calc(var(--spacing) * 110), var(--span, calc(var(--spacing) * 110))) - 2 * var(--border-w))"}
-      >
-        <!-- The next one fades in where one is leaving (Svelte's `inert` on
+        <div
+          class={[
+            "relative grid min-h-0 w-max max-w-(--cell-max) max-h-hover-room pt-items fold-room-items",
+            fit ? "grid-rows-1 overflow-clip" : "overflow-y-auto",
+            !flush && "px-inset",
+          ]}
+          style:--cell-max={"calc(min(calc(var(--spacing) * 110), var(--span, calc(var(--spacing) * 110))) - 2 * var(--border-w))"}
+        >
+          <!-- The next one fades in where one is leaving (Svelte's `inert` on
              it), never as the panel itself comes in. -->
-        {#key key}
-          <div
-            class={[
-              "col-start-1 row-start-1 min-w-0 transition-[opacity] duration-(--duration-fast) ease-out [&[inert]]:opacity-0 [[inert]~&]:starting:opacity-0",
-              fit && "flex min-h-0 flex-col",
-            ]}
-            style:block-size={pending && held ? `${held.h}px` : null}
-            style:inline-size={pending && held ? `${held.w}px` : null}
-            out:swapOut
-            {@attach measure}
-          >
-            {@render children(key)}
-          </div>
-        {/key}
+          {#key key}
+            <div
+              class={[
+                "col-start-1 row-start-1 min-w-0 transition-[opacity] duration-(--duration-fast) ease-out [&[inert]]:opacity-0 [[inert]~&]:starting:opacity-0",
+                fit && "flex min-h-0 flex-col",
+              ]}
+              style:block-size={pending && held ? `${held.h}px` : null}
+              style:inline-size={pending && held ? `${held.w}px` : null}
+              out:swapOut
+              {@attach measure}
+            >
+              {@render children(key)}
+            </div>
+          {/key}
+        </div>
       </div>
     </div>
   {/if}

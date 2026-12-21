@@ -155,18 +155,6 @@
       selected = null;
     }
   }
-
-  /** The peek's first place is taken without travel; after that he moves. */
-  let placed = $state(false);
-  $effect(() => {
-    if (!peek) {
-      placed = false;
-    } else if (peekAt && !placed) {
-      requestAnimationFrame(() => {
-        placed = true;
-      });
-    }
-  });
 </script>
 
 <div class="pt-sections">
@@ -238,12 +226,13 @@
     {/each}
 
     {#if peek && peekAt}
+      <!-- Mounted once his card's place is read, so he takes his first place
+           without travel; after that he moves. -->
       <div
         data-slot="peek"
         aria-hidden="true"
-        class="pointer-events-none absolute top-0 left-0 z-3 motion-safe:data-placed:transition-[translate] motion-safe:data-placed:duration-(--duration-slow) motion-safe:data-placed:ease-drawer"
+        class="pointer-events-none absolute top-0 left-0 z-3 motion-safe:transition-[translate] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer"
         data-share={peekShare}
-        data-placed={placed || undefined}
         style:translate="{peekAt.x}px {peekAt.y}px"
       >
         <Caw

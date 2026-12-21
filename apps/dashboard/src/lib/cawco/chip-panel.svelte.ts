@@ -1,26 +1,20 @@
 /**
  * The house hover panel (HoverPanel) opened from an inline chip in written
  * words (ui/chip `inline`): a session's (SessionReference), a skill's
- * (SkillChip). Pressing the chip opens it to the chip's right, level with
- * it; a press outside the panel and the chip, Escape, or the chip scrolling
- * out of view puts it away; while the text scrolls, the panel keeps to its
- * chip. Opened from the keys, focus goes into it.
+ * (SkillChip). Pressing the chip opens it beside the chip, on the kit's
+ * layer (HoverPanel `beside`), which finds the chip by its `aria-controls`
+ * and keeps to it as the text scrolls; a press outside the panel and the
+ * chip, Escape, or the chip scrolling out of view puts it away. Opened from
+ * the keys, focus goes into it.
  *
  * Made while its component initialises: the listeners live as long as it.
  */
 import { tick } from "svelte";
 import { pressOutside } from "./press-outside";
 
-/** A token's length in px, as the root computes it. */
-const px = (name: string): number =>
-  Number.parseFloat(
-    getComputedStyle(document.documentElement).getPropertyValue(name)
-  );
-
 export class ChipPanel {
   chip = $state<HTMLElement>();
   open = $state(false);
-  place = $state({ x: 0, y: 0, origin: 0 });
 
   readonly #id: string;
   readonly #opening: (() => void) | undefined;
@@ -39,30 +33,11 @@ export class ChipPanel {
     });
   }
 
-  /**
-   * The panel stands to the chip's right, level with it, pulled back inside
-   * the viewport when the room there is narrower than the panel can grow
-   * (a chip at a line's end, a phone), where it covers the chip.
-   */
-  #stand(at: HTMLElement): void {
-    const box = at.getBoundingClientRect();
-    const inset = px("--spacing-items");
-    const widest = Math.min(110 * px("--spacing"), innerWidth - 2 * inset);
-    this.place = {
-      x: Math.round(
-        Math.max(inset, Math.min(box.right + 4, innerWidth - widest - inset))
-      ),
-      y: Math.round(box.top),
-      origin: Math.round(box.height / 2),
-    };
-  }
-
   press = async (event: MouseEvent): Promise<void> => {
     if (this.open || !this.chip) {
       this.open = false;
       return;
     }
-    this.#stand(this.chip);
     this.#opening?.();
     this.open = true;
     // Opened from the keys (a click with no pointer), focus goes in with it.
@@ -96,31 +71,17 @@ export class ChipPanel {
         this.close(true);
       }
     };
-    let frame = 0;
-    const follow = (event: Event) => {
-      if (
-        frame ||
-        (event.target instanceof Node && panel.contains(event.target))
-      ) {
-        return;
+    const sight = new IntersectionObserver((entries) => {
+      if (!entries.at(-1)?.isIntersecting) {
+        this.close(false);
       }
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        const box = at.getBoundingClientRect();
-        if (!at.isConnected || box.bottom <= 0 || box.top >= innerHeight) {
-          this.close(false);
-          return;
-        }
-        this.#stand(at);
-      });
-    };
+    });
+    sight.observe(at);
     window.addEventListener("keydown", key);
-    window.addEventListener("scroll", follow, { capture: true, passive: true });
     return () => {
       stopPress();
+      sight.disconnect();
       window.removeEventListener("keydown", key);
-      window.removeEventListener("scroll", follow, { capture: true });
-      cancelAnimationFrame(frame);
     };
   }
 }
