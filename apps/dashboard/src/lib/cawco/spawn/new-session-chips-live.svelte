@@ -28,18 +28,9 @@
     again?: number;
   } = $props();
   // Every story on the graph's page shares the tab's storage, where each
-  // form keeps its picks as they change (NewSessionForm `FORM_KEY`): one
-  // frame's pressed No memory was read by the next frame to open on the
-  // same project. Each frame opens afresh, so the kept picks read as none.
+  // form keeps its picks as they change (NewSessionForm `FORM_KEY`) and
+  // reads them once, as it mounts: `open` lets go of them first.
   const FORM_KEY = "cawco:new-session-form";
-  const shared = globalThis as { __freshForms?: true };
-  if (!shared.__freshForms) {
-    shared.__freshForms = true;
-    const read = Storage.prototype.getItem;
-    Storage.prototype.getItem = function getItem(key: string) {
-      return key === FORM_KEY ? null : read.call(this, key);
-    };
-  }
   let ready = $state(false);
   let anchor = $state<HTMLElement>();
 
@@ -51,6 +42,7 @@
   };
   function open(): void {
     unstore("local", "cawco-spawn-machine");
+    unstore("session", FORM_KEY);
     spawning.shown = null;
     newSession(prefills[scenario], anchor ?? null);
   }
