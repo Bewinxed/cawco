@@ -30,7 +30,7 @@ import {
   removedSides,
   removePlanOf,
   sidesInOrder,
-  sidesKey,
+  spanAfter,
   type TuneKeep,
   type TunePlan,
   type TuneProperty,
@@ -398,11 +398,9 @@ function removalWrite(
     ...place.takes.flatMap((take) => take.goes),
     ...absorbed.flatMap((one) => one.changes.flatMap((c) => c.told.sides)),
   ]);
-  const all = span.sides.every((side) => goes.has(side));
-  const key = sidesKey(property, [...goes]);
-  const kept = all ? "" : span.keeps[key];
+  const kept = spanAfter(span, property, [...goes]);
   const pin = removePin(plan, span);
-  if (kept === undefined) {
+  if (kept === null) {
     const said = words.removeApart(
       span.text,
       sidesInOrder(property, [...goes]).join(", ")
