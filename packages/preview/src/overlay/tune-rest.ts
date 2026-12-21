@@ -35,6 +35,7 @@ import {
   rootOf,
 } from "./tune-cascade-read";
 import { boxLike, declareOn, measureNodeIn } from "./tune-outside";
+import { finished, type Steps } from "./tune-slices";
 
 const CURRENT_COLOR = /\bcurrentcolor\b/iu;
 /** A length of the element's font. */
@@ -130,7 +131,7 @@ export function measuredAt(
   }
 }
 
-/** One read of values at rest: what it finds of a name on an element stands for the read. */
+/** One read of values at rest: what it finds of a name on an element stands for the read. Its work is steps a slicer cuts apart: each read of the cascade (a marking of a chain and its restyle) and each box measured is one, so a value made of others, read through each of them, spans tasks. */
 class RestReader {
   private readonly env: ReadEnv;
   private readonly kept = new Map<Element, Map<string, string | null>>();
@@ -183,24 +184,27 @@ class RestReader {
         );
   }
 
-  /** What sets `name` on `at` at rest; null where the read can't tell. */
-  private linkOf(at: Element, name: string): Link | null {
+  /** What sets `name` on `at` at rest; null where the read can't tell. A read of the cascade it makes is a step. */
+  private *linkOf(at: Element, name: string): Steps<Link | null> {
     const custom = name.startsWith("--");
     const root = rootOf(at);
     if (custom && !this.builtAt(at)?.customs.has(name)) {
       this.wanted.push({ name, root });
       return null;
     }
-    const answer =
-      (at === this.said?.el ? this.said.read.answers.get(name) : undefined) ??
-      readMany(this.env, [at], [name], { off: null, trial: false })
+    let answer =
+      at === this.said?.el ? this.said.read.answers.get(name) : undefined;
+    if (answer === undefined) {
+      answer = readMany(this.env, [at], [name], { off: null, trial: false })
         .get(at)
         ?.answers.get(name);
+      yield;
+    }
     return answer?.kind === "chain" ? (answer.links[0] ?? null) : null;
   }
 
   /** What `name` computes on `at` at rest; null where the read can't tell. */
-  value(at: Element, name: string): string | null {
+  *value(at: Element, name: string): Steps<string | null> {
     let kept = this.kept.get(at);
     if (!kept) {
       kept = new Map();
@@ -212,19 +216,21 @@ class RestReader {
     }
     // Met again on its own way (a custom property that names itself): nothing it can be told by.
     kept.set(name, null);
-    const link = this.linkOf(at, name);
+    const link = yield* this.linkOf(at, name);
     const ask = link ? declaredAtRest(name, link) : null;
     const holder = link?.holder ?? at;
-    const value = ask ? (this.measured(holder, [ask]).get(name) ?? null) : null;
+    const value = ask
+      ? ((yield* this.measured(holder, [ask])).get(name) ?? null)
+      : null;
     kept.set(name, value);
     return value;
   }
 
   /** Of what `asks` read on `at`, each thing the pointer moves, as it is at rest. */
-  handed(at: Element, asks: readonly RestAsk[]): Map<string, string> {
+  *handed(at: Element, asks: readonly RestAsk[]): Steps<Map<string, string>> {
     const out = new Map<string, string>();
     for (const name of new Set(asks.flatMap(readsOf))) {
-      const value = this.moves(at, name) ? this.value(at, name) : null;
+      const value = this.moves(at, name) ? yield* this.value(at, name) : null;
       if (value !== null) {
         out.set(name, value);
       }
@@ -232,8 +238,15 @@ class RestReader {
     return out;
   }
 
-  measured(at: Element, asks: readonly Declared[]): Map<string, string> {
-    return measuredAt(at, this.outside, asks, this.handed(at, asks));
+  /** `asks` computed in a box like `at`, handed what they read as it is at rest; the box's making and reads a step. */
+  *measured(
+    at: Element,
+    asks: readonly Declared[]
+  ): Steps<Map<string, string>> {
+    const handed = yield* this.handed(at, asks);
+    const values = measuredAt(at, this.outside, asks, handed);
+    yield;
+    return values;
   }
 }
 
@@ -257,15 +270,16 @@ function declaredAtRest(name: string, { setter }: Link): Declared | null {
 /**
  * The element's values at rest, into `said.values`, which the parts and
  * their winners read: each one the pointer moves, computed from its setter
- * at rest where that is held. The custom properties it met that no probe
- * reads yet: tracked by the next build, it is read again.
+ * at rest where that is held, as steps a slicer cuts apart. The custom
+ * properties it met that no probe reads yet: tracked by the next build, it
+ * is read again.
  */
-export function readAtRest(
+export function* readAtRestSteps(
   env: ReadEnv,
   el: Element,
   said: Read,
   outside: ShadowRoot
-): { name: string; root: Root }[] {
+): Steps<{ name: string; root: Root }[]> {
   const reader = new RestReader(env, outside, { el, read: said });
   const pointed = new Set(pointedLonghands(env, el, said));
   const byHolder = new Map<Element, Declared[]>();
@@ -282,7 +296,7 @@ export function readAtRest(
     }
   }
   for (const [holder, asks] of byHolder) {
-    for (const [longhand, value] of reader.measured(holder, asks)) {
+    for (const [longhand, value] of yield* reader.measured(holder, asks)) {
       if (value) {
         said.values.set(longhand, value);
       }
@@ -291,15 +305,20 @@ export function readAtRest(
   return reader.wanted;
 }
 
-/** What `asks` read of `el` that the pointer moves now, each as it is at rest: what a box like the element is handed, so a step, a typed value or a fallback computes as it will at rest. */
-export const handedAtRest = (
+/** What `asks` read of `el` that the pointer moves now, each as it is at rest: what a box like the element is handed, so a step, a typed value or a fallback computes as it will at rest. As steps a slicer cuts apart. */
+export const handedAtRestSteps = (
   env: ReadEnv,
   el: Element,
   outside: ShadowRoot,
   asks: readonly RestAsk[],
   read: Read | null = null
-): Map<string, string> =>
+): Steps<Map<string, string>> =>
   new RestReader(env, outside, read && { el, read }).handed(el, asks);
+
+/** {@link handedAtRestSteps} run to its end in this task. */
+export const handedAtRest = (
+  ...args: Parameters<typeof handedAtRestSteps>
+): Map<string, string> => finished(handedAtRestSteps(...args));
 
 /** What `el` computes for `longhand` at rest: as it does now, where the pointer doesn't move it. */
 export function valueAtRest(
@@ -310,7 +329,8 @@ export function valueAtRest(
 ): string {
   const reader = new RestReader(env, outside, null);
   return (
-    (reader.moves(el, longhand) ? reader.value(el, longhand) : null) ??
-    styleOf(el).getPropertyValue(longhand)
+    (reader.moves(el, longhand)
+      ? finished(reader.value(el, longhand))
+      : null) ?? styleOf(el).getPropertyValue(longhand)
   );
 }
