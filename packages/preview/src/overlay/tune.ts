@@ -125,6 +125,7 @@ import {
   chainOf,
   type Link,
   ownSteps,
+  payDebts,
   proofSteps,
   type Reached,
   type Read,
@@ -134,6 +135,7 @@ import {
   rootOf,
   type Setter,
   stands,
+  unmarkedOf,
 } from "./tune-cascade-read";
 import {
   ancestorClassesOf,
@@ -2066,6 +2068,7 @@ function ownRemoveOffer(
   const why =
     blindOn(one, part) ??
     (failed ? failedWrites.get(failed) : undefined) ??
+    one.demoted.get(removalKey(p, scope)) ??
     (host?.kind === "write" &&
     removal &&
     !(removal.reach.every((rule) => rule.kind === "rule") || stampOf(one.el))
@@ -4892,17 +4895,57 @@ export function startTune(deps: TuneDeps) {
       variables: new Map(),
       unsure: plan.unsure || plan.may.unsure,
     };
+    let unread = 0;
     for (let at = 0; at < asks.length; at += GATE_BATCH) {
       if (at > 0) {
         await nextTask();
       }
-      gateBatch(one, plan, asks.slice(at, at + GATE_BATCH), gate);
+      const batch = asks.slice(at, at + GATE_BATCH);
+      // In WebKit, what marking the batch would pay of the page's own style, paid first in tasks that each fit the bound: the batch's reading then marks every element.
+      if (!(await payDebts(envFor(), batch, live))) {
+        return words.noElement(one.id);
+      }
+      const readings = gateBatch(one, plan, batch, gate);
+      // One WebKit's rule still leaves unmarked whose read couldn't answer from the selectors alone: what the write does there can't be told.
+      unread += unmarkedOf(envFor(), batch).filter((el) => {
+        const reading = readings.get(el);
+        return !reading || untold(reading);
+      }).length;
+    }
+    if (unread > 0 && unreadDemotes(one, change, unread)) {
+      // Not offered as a write whose drawing shows all it moves: the agent's, drawn on the element alone.
+      return gateOf(one, change);
     }
     await gateRead(one, plan, gate);
     one.gates.set(plan.key, gate);
     // Who it moves, now each is read: what its outline marks.
     one.reaches.set(plan.key, gate.drawn);
     return gate;
+  };
+
+  /** A write some of whose elements can't be read (tune-cascade-read.ts `unmarkedOf`) made the agent's, as a proof that fails makes it ({@link proveDrawn}), the panel told its offer anew; whether it was a write. */
+  const unreadDemotes = (
+    one: Chosen,
+    change: TuneChange,
+    unread: number
+  ): boolean => {
+    const p = partAtOf(one, change);
+    const removed = isRemoveStep(change.step);
+    const offered = removed
+      ? removeOfferOf(one, p, change.scope)
+      : changeOfferOf(one, p, change.scope);
+    if (!offered || offered.kind === "agent") {
+      return false;
+    }
+    one.demoted.set(
+      removed ? removalKey(p, change.scope) : `${p}:${change.scope}`,
+      words.unmarkedHere(unread)
+    );
+    deps.post(TUNE_SELECTED, {
+      ask: 0,
+      selection: finished(selectionSteps(one)),
+    });
+    return true;
   };
 
   /** A gate's reads past its batches, each in a task of its own: a radius's halves, the layout's resolved values a box moves, and whether a variable of the change feeds others below. */
@@ -5116,13 +5159,13 @@ export function startTune(deps: TuneDeps) {
       ? removalReachOf(one, p, change.scope)
       : reachOf(one, p, change.scope, change.source);
 
-  /** One batch of a gate's reach read at once (3.5a.1): each element drawn where the written change wins on it too, a removal's with its own fallback. */
+  /** One batch of a gate's reach read at once (3.5a.1): each element drawn where the written change wins on it too, a removal's with its own fallback; the readings it took. */
   const gateBatch = (
     one: Chosen,
     plan: GatePlan,
     batch: Element[],
     gate: Gate
-  ): void => {
+  ): Map<Element, Reached> => {
     const { bodies, longhands, removal, source } = plan;
     const deletes = source === null;
     const { property, sides } = plan.part;
@@ -5170,6 +5213,7 @@ export function startTune(deps: TuneDeps) {
     } else {
       gateChange(one, plan, readings, gate);
     }
+    return readings;
   };
 
   /**
