@@ -24,6 +24,7 @@
   import { startPresence } from "#lib/cawco/presence.js";
   import { fleetPane } from "#lib/cawco/preview/fleet-pane.svelte.js";
   import { setPaneFleet } from "#lib/cawco/preview/pane-fleet.js";
+  import { loadPanesAhead } from "#lib/cawco/preview/preview-pane-module.js";
   import Shell from "#lib/cawco/Shell.svelte";
   import { startApp } from "#lib/cawco/start.js";
   import { tabIcon } from "#lib/cawco/tab-icon/tab-icon.svelte.js";
@@ -113,6 +114,8 @@
   // reload, "running on N machines" leaving by itself. The notice itself is
   // a row of Caw's panel.
   onMount(startUpdateWatch);
+  // An artifact's pane opens with its code here already.
+  onMount(loadPanesAhead);
   // A hidden tab runs no loop on its page; its icon, still seen, keeps Caw's
   // plea while something needs the operator.
   onMount(restWhenHidden);

@@ -56,6 +56,7 @@
   import { theme } from "#lib/theme.svelte.js";
   import AskHere from "../AskHere.svelte";
   import { keepTune, tellTune } from "../artifact-api";
+  import { designGraphModule } from "../graph/design-graph-module";
   import { directionItems } from "../graph/graph-head";
   import { TuneSession } from "../graph/tune/tune-session.svelte";
   import QuestionsOnPage from "../question/QuestionsOnPage.svelte";
@@ -1342,8 +1343,7 @@
          meanwhile. A component artifact's frame stands in its design graph's
          stage (the graph's chrome round it, the panel's DOM). -->
     {#if paneSheet.inGraph && paneSubject.artifact && paneSheet.link && paneSheet.sheetCanvas}
-      {@const DesignGraph = (await import("../graph/DesignGraph.svelte"))
-        .default}
+      {@const DesignGraph = (await designGraphModule()).default}
       <!-- The graph and its libraries load where a component artifact is
            shown: a page or a preview never needs them. -->
       <div
