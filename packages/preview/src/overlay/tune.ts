@@ -27,7 +27,6 @@ import {
   emptyGripStates,
   isRemoveStep,
   longhandOf,
-  manualValueOf,
   pageSteps,
   plannedText,
   planOf,
@@ -1118,7 +1117,7 @@ interface Gate {
   drawn: Element[];
   /** For a deletion: each drawn element's declarations, its own fallback for each side it takes. */
   fallbacks: Map<Element, [string, string][]>;
-  /** Half of each drawn element's smaller side, read once before its first step (3.5a.7). */
+  /** Half of each drawn element's smaller side, read once before its first step: a radius rounder than that shows as it (3.5a.7). */
   halves: Map<Element, number>;
   /** What each element it may move computes for its part's longhands with nothing drawn on it: what a change has to differ from to move it. */
   rest: Map<Element, Map<string, string>>;
@@ -5511,32 +5510,6 @@ export function startTune(deps: TuneDeps) {
     gate.carries.push(...readings.keys());
   };
 
-  /** A radius past half an element's box drawn at that half, from one box read made before the first step, so a step back eases from the corner shown (3.5a.7); any other step as it is. */
-  const clamped = (
-    one: Chosen,
-    change: TuneChange,
-    gate: Gate,
-    el: Element,
-    declarations: [string, string][]
-  ): [string, string][] => {
-    const half = gate.halves.get(el);
-    const px = Number.parseFloat(
-      manualValueOf(change.step) ??
-        one.steps.get("radius")?.find((each) => each.token === change.step)
-          ?.value ??
-        ""
-    );
-    return change.property === "radius" &&
-      half !== undefined &&
-      Number.isFinite(px) &&
-      px > half
-      ? change.sides.map((side) => [
-          longhandOf(change.property, side),
-          `${half}px`,
-        ])
-      : declarations;
-  };
-
   /** One change's declarations on the elements it moves, into `drawing`; why it can't be drawn into its failures. */
   const drawOne = (
     one: Chosen,
@@ -5611,10 +5584,8 @@ export function startTune(deps: TuneDeps) {
     for (const el of gate.drawn) {
       const own = besideOf(one, gate, el, one.holds.on(el, gives));
       const on = drawnOn(one, el, own);
-      out.set(on, [
-        ...(out.get(on) ?? []),
-        ...clamped(one, change, gate, el, own),
-      ]);
+      // As the keep writes it, a radius rounder than half the box too: it shows as half, and computes as written.
+      out.set(on, [...(out.get(on) ?? []), ...own]);
     }
     for (const [el, declarations] of variablesDrawn(one, gate, gives)) {
       out.set(el, [...(out.get(el) ?? []), ...declarations]);
