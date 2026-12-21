@@ -31,7 +31,6 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { IconPalette, IconServer, IconUsage } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { appear } from "#lib/platform/motion/curves.svelte.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { accountMark, markColour } from "../mark";
@@ -183,7 +182,7 @@
       bind:value={fields.nickname}
     />
     {#if refused}
-      <p class="type-meta text-danger" role="alert" in:appear>
+      <p class="type-meta text-danger animate-fade-in" role="alert">
         {refused}
       </p>
     {/if}
@@ -256,7 +255,7 @@
         </span>
       </div>
       {#if !floorsRead}
-        <p class="type-meta text-danger" id="reserve-line" in:appear>
+        <p class="type-meta text-danger animate-fade-in" id="reserve-line">
           {words.editor.reserveInvalid}
         </p>
       {/if}

@@ -29,7 +29,6 @@
   } from "#lib/components/ui/fluid-tabs/index.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import {
-    appear,
     dur,
     easeDrawer,
     easeOut,
@@ -158,7 +157,7 @@
       {title}
     </h1>
     {#if refused}
-      <p class="type-meta text-danger" role="alert" in:appear>
+      <p class="type-meta text-danger animate-fade-in" role="alert">
         {refused}
       </p>
     {/if}

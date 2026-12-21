@@ -25,7 +25,7 @@
    * remedy came to is said under the button, in place.
    */
   import { failureWords as message } from "#lib/platform/hub-read.js";
-  import { appear, CURVE, dur } from "#lib/platform/motion/curves.svelte.js";
+  import { CURVE, dur } from "#lib/platform/motion/curves.svelte.js";
   import { fold } from "#lib/platform/motion/fold.svelte.js";
   import {
     adoptSkill,
@@ -530,11 +530,10 @@
         {#if result}
           <p
             data-slot="result"
-            class="type-meta wrap-anywhere tone-fail:text-danger"
+            class="type-meta wrap-anywhere tone-fail:text-danger animate-fade-in"
             data-flip
             data-tone={result.tone}
             role={result.tone === "fail" ? "alert" : "status"}
-            in:appear
           >
             {result.text}
           </p>

@@ -5,7 +5,6 @@
    * problem under it (or that another row has it); Enabled, saying what on
    * and off mean; and why the hub refused the last Save or Delete.
    */
-  import { appear } from "#lib/platform/motion/curves.svelte.js";
   import type { EditorForm } from "./editor-form.svelte";
   import SwitchField from "./SwitchField.svelte";
   import TitleInput from "./TitleInput.svelte";
@@ -48,9 +47,9 @@
   bind:value={name}
 />
 {#if problem}
-  <p class="type-meta text-danger" in:appear>{problem}</p>
+  <p class="type-meta text-danger animate-fade-in">{problem}</p>
 {:else if duplicate}
-  <p class="type-meta text-danger" in:appear>{duplicate}</p>
+  <p class="type-meta text-danger animate-fade-in">{duplicate}</p>
 {/if}
 <SwitchField
   hint={enabled ? on : off}
@@ -59,7 +58,7 @@
   bind:checked={enabled}
 />
 {#if form.failed}
-  <p class="type-meta text-danger" role="alert" in:appear>
+  <p class="type-meta text-danger animate-fade-in" role="alert">
     {form.failed}
   </p>
 {/if}
