@@ -2806,21 +2806,6 @@
     transition: opacity var(--duration-base) var(--ease-out);
   }
 }
-/* The hover panel (HoverPanel): it comes in and goes on the fast tier, and
-   from one trigger to the next (`data-gliding`) it travels on the drawer
-   curve. One list, so a glide begun while it comes in cuts nothing short. */
-@utility transition-hover-panel {
-  transition:
-    opacity var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out),
-    translate 0s var(--ease-drawer);
-  @media (prefers-reduced-motion: no-preference) {
-    &[data-gliding] {
-      transition-duration:
-        var(--duration-fast), var(--duration-fast), var(--duration-base);
-    }
-  }
-}
 /* An entrance on a node its own block brings in, marked by platform/arrives:
    it fades in from `--arrive-from` (a transform, none with less motion) over
    `--arrive-time`, after `--arrive-delay`. */
@@ -2830,6 +2815,34 @@
       var(--arrive-delay, 0s) backwards;
     @media (prefers-reduced-motion: no-preference) {
       animation-name: arrive;
+    }
+  }
+}
+/* The hover panel (HoverPanel): it comes in and goes on the fast tier, from
+   `--panel-enters`, out of what it stands on: by the side it stands on
+   (`data-side`), or the edge it has nearest a trigger it stands under or
+   over (`data-edge`). From one trigger to the next (`data-gliding`) it
+   travels on the drawer curve. One list, so a glide begun while it comes in
+   cuts nothing short. */
+@utility hover-panel-motion {
+  --panel-enters: translateX(calc(-1 * var(--spacing))) scale(0.98);
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out),
+    translate 0s var(--ease-drawer);
+  &[data-side="left"] {
+    --panel-enters: translateX(var(--spacing)) scale(0.98);
+  }
+  &:is([data-side="above"], [data-side="top"], [data-edge="bottom"]) {
+    --panel-enters: translateY(var(--spacing)) scale(0.98);
+  }
+  &:is([data-side="bottom"], [data-edge="top"]) {
+    --panel-enters: translateY(calc(-1 * var(--spacing))) scale(0.98);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &[data-gliding] {
+      transition-duration:
+        var(--duration-fast), var(--duration-fast), var(--duration-base);
     }
   }
 }

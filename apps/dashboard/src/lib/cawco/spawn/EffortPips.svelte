@@ -48,16 +48,6 @@
       trackWidth = width;
     }
   );
-  /** Transitions wait for the chip's first measurement, so nothing slides in from zero. */
-  let ready = $state(false);
-  $effect(() => {
-    if (knobWidth && !ready) {
-      const frame = requestAnimationFrame(() => {
-        ready = true;
-      });
-      return () => cancelAnimationFrame(frame);
-    }
-  });
   let draft = $state<EffortLevel | null>(null);
   const displayed = $derived(draft ?? value);
   const kw = $derived(knobWidth + 4);
@@ -128,7 +118,7 @@
       }
       const was = stands;
       stands = next;
-      if (ready && lag) {
+      if (knobWidth && lag) {
         settleFrom(was * rail + lag.at().x, next * rail);
       }
     });
@@ -163,12 +153,14 @@
     word.charAt(0).toUpperCase() + word.slice(1);
   /** Gap kept between the chip's edge and the next stop marker. */
   const PIP_CLEARANCE = 10;
-  /** A stop shows only where it lands in the empty track, clear of the chip; every one while the track stands empty. */
+  /** A stop shows only where it lands in the empty track, clear of the chip; every one while the track stands empty. Drawn once the chip and the track are measured, so each stands in its place from its first frame. */
   const pips = $derived(
-    efforts.map((_, i) => {
-      const dist = (i - knobIdx) * (Math.max(1, trackWidth - kw) * frac(1));
-      return { frac: frac(i), on: unset || dist >= kw / 2 + PIP_CLEARANCE };
-    })
+    knobWidth && trackWidth
+      ? efforts.map((_, i) => {
+          const dist = (i - knobIdx) * (rail * frac(1));
+          return { frac: frac(i), on: unset || dist >= kw / 2 + PIP_CLEARANCE };
+        })
+      : []
   );
   const label = $derived(
     unset ? spawnWords.effort.default : efforts[effortIdx]
@@ -337,12 +329,11 @@
     <div
       data-slot="track"
       data-focus={focused || undefined}
-      data-ready={ready || undefined}
       class={[
         wellVariants({
           flush: true,
           class:
-            "group hitbox pointer-coarse:hitbox:touch-area hit-edge-hair relative h-control-sm max-phone:h-9.5 cursor-ew-resize touch-pan-y rounded-sm transition-control-ring select-none not-data-ready:transition-none data-focus:outline-solid data-focus:outline-2 data-focus:outline-accent data-focus:-outline-offset-2",
+            "group hitbox pointer-coarse:hitbox:touch-area hit-edge-hair relative h-control-sm max-phone:h-9.5 cursor-ew-resize touch-pan-y rounded-sm transition-control-ring select-none data-focus:outline-solid data-focus:outline-2 data-focus:outline-accent data-focus:-outline-offset-2",
         }),
       ]}
       onpointercancel={up}
@@ -361,7 +352,7 @@
         {#each pips as pip, i (i)}
           <span
             data-slot="pip"
-            class="pointer-events-none absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-pill bg-tx transition-[opacity] duration-(--duration-fast) ease-out group-not-data-ready:transition-none motion-safe:transition-[left,opacity] motion-safe:duration-(--pip-durs) motion-safe:ease-(--pip-eases)"
+            class="pointer-events-none absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-pill bg-tx transition-[opacity] duration-(--duration-fast) ease-out motion-safe:transition-[left,opacity] motion-safe:duration-(--pip-durs) motion-safe:ease-(--pip-eases)"
             style:--pip-durs="var(--duration-base), var(--duration-fast)"
             style:--pip-eases="var(--ease-in-out), var(--ease-out)"
             style:left={`calc(var(--kw) / 2 + ${pip.frac} * (100% - var(--kw)))`}
@@ -377,7 +368,7 @@
         >
           <div
             data-slot="fill"
-            class="pointer-events-none absolute inset-0 flex items-center justify-end rounded-sm ground-below p-inside slider-fill transition-[opacity] duration-(--duration-fast) ease-out data-unset:opacity-0 group-not-data-ready:transition-none"
+            class="pointer-events-none absolute inset-0 flex items-center justify-end rounded-sm ground-below p-inside slider-fill transition-[opacity] duration-(--duration-fast) ease-out data-unset:opacity-0"
             data-unset={unset || undefined}
             style:--at={p}
             bind:this={fill}
@@ -385,7 +376,7 @@
             <div
               data-slot="knob"
               class={[
-                "grid h-full shrink-0 place-items-center rounded-sm ground-above px-items type-label leading-none text-tx-2 capitalize num transition-[color,opacity] pointer-events-none duration-(--duration-fast) ease-out whitespace-nowrap group-not-data-ready:transition-none data-active:text-tx",
+                "grid h-full shrink-0 place-items-center rounded-sm ground-above px-items type-label leading-none text-tx-2 capitalize num transition-[color,opacity] pointer-events-none duration-(--duration-fast) ease-out whitespace-nowrap data-active:text-tx",
                 edgeVariants({ rise: "flow" }),
               ]}
               data-active={active || undefined}
@@ -432,7 +423,7 @@
                       />
                       <rect
                         data-slot="bar-fill"
-                        class="origin-bottom transform-(--t) transform-fill fill-tx motion-safe:transition-[transform] motion-safe:delay-(--delay) motion-safe:duration-(--duration-base) motion-safe:ease-out group-not-data-ready:transition-none"
+                        class="origin-bottom transform-(--t) transform-fill fill-tx motion-safe:transition-[transform] motion-safe:delay-(--delay) motion-safe:duration-(--duration-base) motion-safe:ease-out"
                         height="10"
                         rx="1"
                         style:--delay={staggered(barStep(i))}

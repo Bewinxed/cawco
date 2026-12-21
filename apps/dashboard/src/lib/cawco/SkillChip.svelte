@@ -84,9 +84,8 @@
     key={panel.open ? skill.name : null}
     onclose={() => panel.close(false)}
     role="dialog"
-    side="right"
-    style="--x: {panel.place.x}px; --y: {panel.place.y}px; --origin: {panel
-      .place.origin}px; --room: var(--container-xs); --span: var(--hover-span)"
+    side="beside"
+    style="--room: var(--container-xs); --span: var(--hover-span)"
   >
     {#snippet children()}
       <div data-slot="skill-card" class="grid min-w-0 gap-items">

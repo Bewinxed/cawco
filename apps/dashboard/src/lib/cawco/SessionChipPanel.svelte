@@ -37,9 +37,8 @@
   key={panel.open ? id : null}
   onclose={() => panel.close(false)}
   role="dialog"
-  side="right"
-  style="--x: {panel.place.x}px; --y: {panel.place.y}px; --origin: {panel.place
-    .origin}px; --room: var(--container-session-card); --span: var(--hover-span)"
+  side="beside"
+  style="--room: var(--container-session-card); --span: var(--hover-span)"
   watch={panel.open ? id : null}
 >
   {#snippet children(shown)}
