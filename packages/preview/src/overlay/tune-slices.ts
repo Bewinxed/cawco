@@ -31,18 +31,21 @@ const FIRST_RUN_MS = 6;
 const measured = new WeakSet<object>();
 
 /**
- * How long Tune's turns run back to back in Firefox before one waits for
- * the page's next frame, ms. Gecko draws the page's frame in a refresh
- * tick, which a runnable already queued delays: through Tune's arming at 0
- * rows more, turns taken by a message left frames 33 to 65 ms apart (Nightly
- * 164, E6); an idle of 4 ms every 12 drew a frame only where the tick fell
- * in it, and with 400 rows more left 30.7 and 32.8 ms gaps as Tune turned
- * on, its turns of 4 to 5 ms back to back past the tick.
+ * How long after the start of the page's last frame Tune's turns may begin
+ * in Firefox before they wait for the next one, ms: with the slice that
+ * begins last ({@link SLICE_MS}), they end before a 60 Hz frame's 16.7 ms
+ * are up. Gecko draws a frame in a refresh tick, which runnables queued
+ * ahead of it delay: Tune's turns back to back left frames 33 to 65 ms
+ * apart as it armed (Nightly 164, E6). Turning Tune on with 400 rows more,
+ * the longest frame gap: an idle of 4 ms every 12 ms of turns, which drew
+ * a frame only where the tick fell in it, 25 to 34 ms; the next frame waited
+ * for after 12 ms counted from the last one's paint, 22 to 30 ms; counted
+ * from its start as here, 23 to 24 ms, the arming 575 to 733 ms long
+ * instead of 376 to 506.
  */
-const GECKO_RUN_MS = 12;
-/** When Gecko's page last drew a frame between Tune's turns, ms. */
-let drewAt = 0;
-
+const GECKO_RUN_MS = 8;
+/** When the page's last frame between Tune's turns began, ms (its animation frame's time). */
+let frameAt = 0;
 /**
  * Gives the page its turn, its frames included: a new task, by a message, in
  * every engine, and in Firefox, once every {@link GECKO_RUN_MS}, the task
@@ -58,15 +61,13 @@ export const nextTask = (): Promise<void> => {
   if (
     engine === "gecko" &&
     !document.hidden &&
-    performance.now() - drewAt > GECKO_RUN_MS
+    performance.now() - frameAt > GECKO_RUN_MS
   ) {
     // The frame's callbacks run before it is drawn: the turn goes on in a task after them.
     return new Promise((resolve) => {
-      requestAnimationFrame(() => {
-        posted(() => {
-          drewAt = performance.now();
-          resolve();
-        });
+      requestAnimationFrame((time) => {
+        frameAt = time;
+        posted(resolve);
       });
     });
   }
