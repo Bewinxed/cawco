@@ -1934,6 +1934,25 @@
     background-color: var(--color-ui);
   }
 }
+/* The house ring (design.css `:focus-visible`) inside the box, over what
+   the box holds: a region whose content runs to its edges (the
+   preview's, a page in a frame) paints over its own outline. The box is
+   positioned and clips to its corner. */
+@utility focus-inset-over {
+  &:focus-visible {
+    outline-color: transparent;
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      border-radius: inherit;
+      outline: var(--focus-ring-w) solid var(--color-accent);
+      outline-offset: calc(-1 * var(--focus-ring-w));
+      pointer-events: none;
+    }
+  }
+}
 /* The same fill on a row a covering link opens (its ::after spans the
    row): the link holds the focus and draws nothing, the row shows it. */
 @utility focus-fill-within {

@@ -96,7 +96,7 @@
     section = $bindable(),
     children,
   }: {
-    /** What the card is, read out. */
+    /** What the card is, read out: the region's name. A preview's takes the focus as an artifact is opened from the keyboard (SideSplit). */
     label: string;
     /** The Plan | Preview switch, while both are there. */
     switcher?: Snippet;
@@ -736,10 +736,13 @@
   data-side-card={of}
   data-side-surface-expanded={expanded || undefined}
   aria-label={label}
+  tabindex={of === "preview" ? -1 : undefined}
   class={cn(
     placement === "sheet"
       ? "side-room-sheet steps-in-page"
       : [floatingSurface({ stands: "pane" }), "side-room-bar"],
+    // A page runs to the card's edges: its ring stands over it.
+    of === "preview" && "focus-inset-over",
     "rounded-pane group/card @container relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden fold-flat p-0 head-fade-scope data-side-surface-expanded:rounded-none data-side-surface-expanded:border-0 data-side-surface-expanded:shadow-none in-data-cawco-headed:rounded-none in-data-cawco-headed:border-0 in-data-cawco-headed:shadow-none in-data-split-flush:rounded-none! in-data-split-flush:border-0! in-data-split-flush:shadow-none! in-data-preview-sheet:h-auto in-data-preview-sheet:max-h-(--card-max) in-data-preview-sheet:flex-1 in-data-preview-sheet:rounded-t-pane in-data-preview-sheet:rounded-b-none motion-safe:in-data-split-sliding:transition-[border-radius,box-shadow] motion-safe:in-data-split-sliding:duration-(--duration-slow) motion-safe:in-data-split-sliding:ease-drawer"
   )}
   style:--card-max="calc(100% - var(--sheet-hidden, 0px))"

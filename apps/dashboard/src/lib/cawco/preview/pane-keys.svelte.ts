@@ -165,6 +165,7 @@ export class PaneKeys {
     if (
       this.#deps.pinComposer.composing ||
       this.#deps.pinThread.openPin ||
+      this.#deps.tune.session.on ||
       this.#deps.paneMode.mode !== "interact"
     ) {
       this.pressKey("Escape");

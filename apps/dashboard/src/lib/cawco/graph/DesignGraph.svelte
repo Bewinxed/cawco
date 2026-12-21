@@ -1403,6 +1403,7 @@
         !field &&
         rising
       ) {
+        event.preventDefault();
         rising = null;
       }
     };
@@ -1498,6 +1499,7 @@
       title: review?.name ?? "",
       line: keptState?.note ?? "",
       more: page ? null : moreItems,
+      risen: rising !== null,
       // A design's directions take the components' place.
       components: files.length > 1 && !directed ? componentsGroup : null,
       directions: directed

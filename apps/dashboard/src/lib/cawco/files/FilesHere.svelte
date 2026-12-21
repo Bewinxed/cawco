@@ -4,8 +4,8 @@
    * FilesView), and what its rows do there.
    * Choosing an artifact turns the pane to the session's own panel at once,
    * which stands on it while its page is on its way
-   * (preview/open-in-panel.ts); chosen from the keyboard, the focus goes on
-   * to the panel's name. One the hub would not show brings the pane back to
+   * (preview/open-in-panel.ts), and says so (`picked`), for the focus to go
+   * there and come back to its card (SideSplit). One the hub would not show brings the pane back to
    * this list (`refused`), the refusal said over it with Try again, kept
    * through a reload (refusals.svelte.ts). The empty state's
    * ask and Attach move the focus into the session's composer and Files goes
@@ -25,19 +25,21 @@
     type AttachmentRow,
     askForAPage,
     attachToSession,
-    focusPanelName,
   } from "./files.svelte";
 
   let {
     instanceId,
     close,
     leave = close,
+    picked,
     refused,
     tabbed = false,
   }: {
     /** The session whose files these are. */
     instanceId: string;
     close: () => void;
+    /** Artifact `id` was chosen, from the keyboard or not: the pane turns to it. */
+    picked: (id: string, byKeyboard: boolean) => void;
     /** The hub would not show the artifact chosen, and the panel is back on what it showed: the refusal is said here. */
     refused: () => void;
     /** Files going as the focus moves into the composer; `close` unless said. */
@@ -88,10 +90,7 @@
     };
     refusals.delete(`files-pick:${session}`);
     const opening = openInPanel(session, id, { listed });
-    // Chosen from the keyboard: the focus goes on to the panel's name.
-    if (!barGlass.byPointer) {
-      focusPanelName(id);
-    }
+    picked(id, !barGlass.byPointer);
     try {
       await opening;
     } catch (error) {

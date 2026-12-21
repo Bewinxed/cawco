@@ -341,6 +341,7 @@
 :where(:is(.ec-disabled))::after,
 :where(:is(.ec-icon).ec-next)::after,
 :where(:is(.ec-icon).ec-prev)::after,
+:where(:is(.focus-inset-over:focus-visible))::after,
 :where(
   :is(.hitbox):is(:disabled, [aria-disabled="true"], [data-disabled])
 )::after,

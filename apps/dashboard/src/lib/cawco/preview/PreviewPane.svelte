@@ -671,6 +671,14 @@
   export function parentEscape(event: KeyboardEvent) {
     paneKeys.parentEscape(event);
   }
+  /** A design graph's card stands risen over the drawing: Escape is the graph's, to put it away. */
+  export function holdsEscape(): boolean {
+    return !!paneSheet.graphHead?.risen;
+  }
+  /** The focus on the pane's own region, which its artifact's title names. */
+  export function focus(): void {
+    paneLayout.section?.focus({ preventScroll: true });
+  }
 </script>
 
 <svelte:window
@@ -1224,7 +1232,7 @@
       ? undefined
       : paneMode.mode}
     items={headItems}
-    label={sideWords.preview}
+    label={paneSubject.artifact?.title || sideWords.preview}
     onclose={cardClose()}
     pageUnder={!!(previewReach.paneOrigin && previewFrame.frame) &&
       !paneSubject.isCanvas}
