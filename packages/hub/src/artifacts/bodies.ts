@@ -14,6 +14,7 @@ import {
 import { SKELETON_TYPES } from "@cawco/core/canvas";
 import { COMMENT_LIMITS } from "@cawco/core/comments/model";
 import { PREVIEW_START_PATH } from "@cawco/core/preview/protocol";
+import { TUNE_UNREAD } from "@cawco/core/stage-tune";
 import {
   DESIGN_MARKS,
   STATES_ENTRY,
@@ -373,7 +374,11 @@ export const tuneToldBody = t.Object({
         wrote: tuneWrote,
       }),
       t.Object({ kind: t.Literal("unseen"), wrote: tuneWrote }),
-      t.Object({ kind: t.Literal("left"), wrote: tuneWrote }),
+      t.Object({
+        kind: t.Literal("unchecked"),
+        why: t.UnionEnum(TUNE_UNREAD),
+        wrote: tuneWrote,
+      }),
       t.Object({
         kind: t.Literal("ask"),
         pin: t.String({ minLength: 1, maxLength: 4000 }),

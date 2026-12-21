@@ -67,6 +67,7 @@ import {
   type TuneSide,
   type TuneStep,
   type TuneTold,
+  type TuneUnread,
   type TuneWritten,
   type TuneWrote,
   tuneCheckedOf,
@@ -476,6 +477,13 @@ function saidPlainly(
         words: rebuildSaid(kept.rebuild) ?? tuneFaceWords.notReached(what),
       };
 }
+
+/** Why a check read none of an agent's change's elements, where the element stands all the same: nothing is said of it ({@link TuneSession}'s `#unchecked`). */
+const QUIET_UNREAD: ReadonlySet<TuneUnread> = new Set([
+  "width",
+  "state",
+  "anew",
+]);
 
 /** What one of a field's parts does on Keep: its sides, its offer (`still` where the waiting step gives it what it shows now, so nothing is written or asked for it), and where a write goes. */
 interface PartDoes {
@@ -2227,7 +2235,9 @@ export class TuneSession {
     for (const one of held) {
       const kept = keptFor(check, one.change);
       if (one.held === null) {
-        told.push(...this.#left(check, kept?.wrote ?? null));
+        told.push(
+          ...this.#unchecked(check, kept ?? null, one.unread ?? "left")
+        );
         continue;
       }
       const what = propertyWords(one.change.property);
@@ -2259,13 +2269,28 @@ export class TuneSession {
     return told;
   }
 
-  /** A kept change the page had none of its elements left to read for (its layer closed as the file updated, the route changed): it stands unchecked, said so, and a write told to the session. */
-  #left(check: Check, wrote: TuneWrote | null): TuneTold[] {
+  /**
+   * A kept change whose check read none of its elements (core stage-tune
+   * `TuneUnread`): it stands unchecked, said so with why, and a write told
+   * to the session. The agent's own change whose element stands, but not
+   * at this width or in this state, or on a page loaded anew for the keep's
+   * write, says nothing here: what the agent was asked stands, and the
+   * keep's line with it.
+   */
+  #unchecked(
+    check: Check,
+    kept: Check["kept"][number] | null,
+    why: TuneUnread
+  ): TuneTold[] {
+    const wrote = kept?.wrote ?? null;
+    if (!wrote && QUIET_UNREAD.has(why)) {
+      return [];
+    }
     this.#say(check, {
       kind: "unseen",
-      words: tuneFaceWords.left(wrote !== null),
+      words: tuneFaceWords.unchecked(why, wrote !== null),
     });
-    return wrote ? [{ kind: "left", wrote }] : [];
+    return wrote ? [{ kind: "unchecked", why, wrote }] : [];
   }
 
   /** The writes a check didn't see put back at once (one file's in one splice, as a keep writes), on Save's path: said in one line, what one moved beside it named, or why one couldn't be. */
