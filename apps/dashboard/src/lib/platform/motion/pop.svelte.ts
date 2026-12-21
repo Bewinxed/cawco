@@ -11,7 +11,7 @@
  * anchor (`right`, `left`: a comment's card beside its pill) back across.
  */
 import type { TransitionConfig } from "svelte/transition";
-import { dur, easeDrawer, motionOk } from "./curves.svelte";
+import { dur, easeOut, motionOk } from "./curves.svelte";
 
 export type PopSide = "bottom" | "top" | "right" | "left";
 
@@ -35,8 +35,8 @@ export function popOut(
   const rise = Number.parseFloat(styles.getPropertyValue("--spacing-items"));
   const [x, y] = TOWARD[side];
   return {
-    duration: dur("--duration-base"),
-    easing: easeDrawer,
+    duration: dur("--duration-fast"),
+    easing: easeOut,
     css: (t) =>
       `opacity: ${t}; scale: ${scale + (1 - scale) * t}; translate: ${(x * (1 - t) * rise).toFixed(2)}px ${(y * (1 - t) * rise).toFixed(2)}px`,
   };

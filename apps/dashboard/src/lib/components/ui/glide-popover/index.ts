@@ -2,6 +2,7 @@ import { MediaQuery } from "svelte/reactivity";
 import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
 import { tv } from "#lib/utils.js";
 import type { AnchorSpot, Placement } from "../anchored.svelte.js";
+import { popMotion } from "../popover/index.js";
 
 const phone = new MediaQuery(PHONE_QUERY);
 
@@ -39,12 +40,9 @@ export function glidePlacement(at: {
  * interruptible. Small screens get a wider, taller popover, not a takeover:
  * picking a machine or a project is a detail of the form behind it, so it
  * stays anchored to its trigger and only its cap changes (DESIGN.md,
- * Breakpoints: "popovers widen to the viewport less 24px"). Exit is shorter
- * than the entrance, fading and settling back to --pop-scale (bits-ui keeps
- * the content mounted until it ends); the entrance rises out of --pop-scale
- * on the glide's curve, a keyframe so it plays on the first frame the content
- * exists, while gliding between siblings keeps the content open and never
- * replays it; a group's surface tweens its width and height there (motion/
+ * Breakpoints: "popovers widen to the viewport less 24px"). It opens and
+ * closes as every kit popover does (`popMotion`), while gliding between
+ * siblings keeps the content open and never replays it; a group's surface tweens its width and height there (motion/
  * morph, NsPopoverGroup). The
  * permission rows never wrap, so their popover takes the rows' width while
  * they are shown (a group's member kept built and unseen is `inert`: held
@@ -64,7 +62,10 @@ export function glidePlacement(at: {
  * ladder (theme.css `surface`), two steps above what it opens from.
  */
 export const glidePopoverVariants = tv({
-  base: "relative z-(--layer-float) grid max-h-110 w-glide-w origin-[var(--kit-origin,top_left)] translate-0 scale-100 grid-cols-1 content-start gap-ns-pop-gap overflow-auto rounded-lg surface p-rows opacity-100 outline-off transition-[opacity] duration-(--duration-slow) ease-drawer fold-flat not-data-fit:has-[[data-slot=perms][data-embedded=true]:not([inert]_*)]:w-max not-data-fit:has-[[data-slot=perms][data-embedded=true]:not([inert]_*)]:max-w-float-room-w data-fit:max-h-none data-fit:w-max data-fit:max-w-float-phone-w data-fit:min-w-glide-min-w-fit data-fit:overflow-visible motion-safe:transition-[opacity,scale,translate] motion-safe:data-[state=closed]:animate-ns-pop-out motion-safe:data-[state=open]:animate-ns-pop-in max-phone:not-data-fit:max-h-glide-max-h-phone max-phone:not-data-fit:not-has-[[data-slot=perms][data-embedded=true]:not([inert]_*)]:w-float-phone-w coarse:[:where(&_button:not([data-slot]))]:min-h-row",
+  base: [
+    popMotion,
+    "relative z-(--layer-float) grid max-h-110 w-glide-w origin-[var(--kit-origin,top_left)] grid-cols-1 content-start gap-ns-pop-gap overflow-auto rounded-lg surface p-rows outline-off fold-flat not-data-fit:has-[[data-slot=perms][data-embedded=true]:not([inert]_*)]:w-max not-data-fit:has-[[data-slot=perms][data-embedded=true]:not([inert]_*)]:max-w-float-room-w data-fit:max-h-none data-fit:w-max data-fit:max-w-float-phone-w data-fit:min-w-glide-min-w-fit data-fit:overflow-visible max-phone:not-data-fit:max-h-glide-max-h-phone max-phone:not-data-fit:not-has-[[data-slot=perms][data-embedded=true]:not([inert]_*)]:w-float-phone-w coarse:[:where(&_button:not([data-slot]))]:min-h-row",
+  ],
   variants: {
     /**
      * Its height's cap: the form's own (`cap`), or the whole room on its

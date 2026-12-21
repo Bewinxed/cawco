@@ -30,7 +30,8 @@
  * meets the anchor's centre as `--kit-arrow-at`), so the pop motion rises
  * from the side it opened on: the surface stands in its closed look while
  * it is placed (`data-placing`, popover-content.svelte's `popMotion`) and
- * opens from there with the side known. In a browser whose anchors stand
+ * opens from there with the side known. One a key opened says so then too
+ * (`data-keyed`), and stands at once. In a browser whose anchors stand
  * where their element is laid out rather than where its transforms draw it
  * (core `needsShifts`: Firefox, Safari 26), the box it stands on is moved
  * by the anchor's transform then too (`makeSeat`), never on a frame of its
@@ -63,6 +64,7 @@ import {
   numberOf,
 } from "#lib/platform/motion/curves.svelte.js";
 import { browser } from "$app/env";
+import { lastInput } from "./fluid-tabs/last-input.js";
 import { held, ownPresses, raise, seatUnder, topLayer } from "./top-layer.js";
 
 type LayerSide = "top" | "right" | "bottom" | "left";
@@ -1349,6 +1351,9 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       const side = sideOf(box, aimOf(place, at), wanted);
       const align = alignOf(box, at, side);
       const meet = meetOf(box, aimOf(place, at), side);
+      // A key opened it, and not the pointer resting on what it stands on
+      // (a card peeked at after typing).
+      const keyed = lastInput.current === "key" && !anchor.matches(":hover");
       return () => {
         took = side;
         surface.dataset.side = side;
@@ -1356,6 +1361,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         meetAt(surface, meet);
         focusInSight(layer);
         if (job.entering) {
+          surface.toggleAttribute("data-keyed", keyed);
           letGoOnceStyled(layer, surface);
         }
       };
