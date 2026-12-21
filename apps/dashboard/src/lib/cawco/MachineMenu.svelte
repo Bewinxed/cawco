@@ -48,7 +48,8 @@
   /**
    * What the machine reports about its update: "Install update now" while a
    * build waits (it queues until the machine is idle). Everything after the
-   * press, a failure included, is said on the machine's row (MachinesList).
+   * press is said on the machine's row (MachinesList), a failure over the
+   * list (MachineProblems).
    */
   const phase = $derived(
     machine.status === "online" ? machine.binaryUpdate?.phase : undefined

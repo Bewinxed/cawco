@@ -327,7 +327,7 @@ export function machineFaults(
 /**
  * The fleet's MCP servers waiting on a sign-in, by name, each once however
  * many machines and harnesses report it: the sign-in is the fleet's (the
- * hub's proxy holds none), so the machines card says it once, never on each
+ * hub's proxy holds none), so the machines list says it once, never on each
  * machine's row (build-box read "sync failed" for ElevenLabs alone,
  * 2026-10-23).
  */

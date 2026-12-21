@@ -125,11 +125,9 @@ class Updates {
   /** A machine's refusal with its way on: what refused runs again. */
   refusalOf(
     machine: UpdateMachine
-  ): { again: () => Promise<void>; reason: string } | null {
+  ): (Refusal & { again: () => Promise<void> }) | null {
     const refusal = this.refused.get(machine.machineId);
-    return refusal
-      ? { reason: refusal.reason, again: () => this.again(machine) }
-      : null;
+    return refusal ? { ...refusal, again: () => this.again(machine) } : null;
   }
 
   /** What the hub refused on `machine`, asked again. */

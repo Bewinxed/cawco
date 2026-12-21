@@ -1,12 +1,12 @@
 /**
  * What a machine lacks for a delegate's workspace, in the person's words:
  * the refusal of a delegate there (agent workspace.ts, place-repo.ts,
- * boundary/; hub work-items.ts passes it on whole) and the fault under the
- * machine's row (dashboard MachinesList.svelte), both read from the
+ * boundary/; hub work-items.ts passes it on whole) and the problem over the
+ * machines (dashboard machine-problems.svelte.ts), both read from the
  * machine's one report of it (core workspace-needs.ts, the `workspace`
  * capability). The install command always stands apart, so it is copied as
- * it is: on its own last line of the refusal, in its own copy well on the
- * row. The app draws none of it, so these are not written into it
+ * it is: on its own last line of the refusal, by the problem's own Copy.
+ * The app draws none of it, so these are not written into it
  * (scripts/words-swift.ts).
  */
 
@@ -27,7 +27,7 @@ export const workspaceNeedsWords = {
   /** The way out on a machine whose package manager CawCo does not know. */
   installAnyway: (packages: string) =>
     `Install ${packages} with this machine's package manager.`,
-  /** The row's copy control for the command. */
+  /** The problem's copy control for the command, to a screen reader. */
   copyCommand: "Copy install command",
   /** A program CawCo runs that this machine lacks: what it is, what needs it, and where it was looked for. */
   programMissing: (program: string, needs: string, dirs: string) =>
@@ -45,7 +45,7 @@ export const workspaceNeedsWords = {
  * which draws `command` in its own well (empty when this machine's package
  * manager is not known, and the line says so).
  */
-export const workspaceNeedsReason = (
+const workspaceNeedsReason = (
   missing: readonly WorkspaceTool[],
   command: string
 ): string => {

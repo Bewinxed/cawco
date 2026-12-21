@@ -4618,11 +4618,6 @@ public enum Words {
         /// The hub refuses to start a sign-in to a server switched off.
         public static let enableBeforeSignIn = "Enable this server before signing in."
 
-        /// The machines card's line for a server waiting on the fleet's sign-in, once however many machines report it.
-        public static func needsSignIn(name: String) -> String {
-            "\(name) needs a sign-in for the fleet. Until then, no session gets its tools."
-        }
-
         /// The hub's sign-in ended without the person (hub fleet-mcp.ts `#end`): Needs you's item and its push. `where` is Configure's page for the servers (`configurePage("mcp")`).
         public static func signInAgain(name: String) -> String {
             "\(name) needs you to sign in again"

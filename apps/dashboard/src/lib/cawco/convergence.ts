@@ -17,6 +17,7 @@ import { isHarnessConfigKind } from "@cawco/core/harness-config";
 import type { AgentRow, BuildInfo } from "@cawco/core/protocol";
 import { unhandled } from "@cawco/core/unhandled";
 import { fleetFaultWords } from "@cawco/core/words/fleet-faults";
+import { machineProblemWords } from "@cawco/core/words/machine-problems";
 
 /** Whether a machine's own reported build is level with the hub's. */
 export type BuildConvergence = "unknown" | "current" | "behind";
@@ -120,8 +121,10 @@ export function machineSyncOver(
 
 /**
  * What a machine's row says of its fleet, in a word or two; `null` when
- * there is nothing to say: every item converged. The age is the last
- * report's, said by `span` (the home's "4m", "2d").
+ * there is nothing to say here: every item converged, or what went wrong is
+ * a problem of the fleet's, said once over the machines
+ * (machine-problems.svelte.ts). The age is the last report's, said by `span`
+ * (the home's "4m", "2d").
  */
 export function syncNotice(
   reading: SyncReading,
@@ -130,8 +133,6 @@ export function syncNotice(
   switch (reading.state) {
     case "never":
       return "never synced";
-    case "refused":
-      return "sync refused";
     case "unacknowledged": {
       if (reading.ageMs === undefined) {
         return "sync unanswered, never synced";
@@ -141,8 +142,8 @@ export function syncNotice(
     }
     case "setting-up":
       return `setting up ${reading.done}/${reading.total}`;
+    case "refused":
     case "failed":
-      return `${reading.failed.length} of ${reading.total} not set up`;
     case "converged":
       return null;
     default:
@@ -161,6 +162,9 @@ function harnessConfigWords(key: string): string {
     : key;
 }
 
+/** What leads a server's name in {@link itemWords}. */
+const SERVER_WORDS = "MCP server ";
+
 /**
  * What a fleet item is, in words: "MCP server chrome-devtools", "skill show",
  * "the memory". Every kind is named below, so a kind added to core's
@@ -175,7 +179,7 @@ function itemWords(id: string): string {
   switch (kind) {
     case "mcp":
     case "projectMcp":
-      return `MCP server ${name}`;
+      return `${SERVER_WORDS}${name}`;
     case "skill":
     case "projectSkill":
       return `skill ${name}`;
@@ -220,11 +224,10 @@ export function fleetFaults(
 }
 
 /**
- * A machine's failed items gathered by the cause each gave, the group with
- * most items first: 141 items that failed for one reason are one failure,
- * said once, with one Retry (the machines panel).
+ * One machine's failed items gathered by the cause each gave, the group with
+ * most items first: what Show details says of that machine.
  */
-export interface FailureGroup {
+interface FailureGroup {
   /** The harnesses it failed on and why, read down from what the machine said; `undefined` when it said nothing. */
   cause: ReadFault | undefined;
   /** The items, in their words' order. */
@@ -232,10 +235,10 @@ export interface FailureGroup {
 }
 
 /** What identifies a cause: items that read the same group together. */
-export const causeKey = (cause: ReadFault | undefined): string =>
+const causeKey = (cause: ReadFault | undefined): string =>
   cause ? JSON.stringify([cause.harnesses, cause.reason]) : "";
 
-export function failureGroups(faults: readonly FleetFault[]): FailureGroup[] {
+function failureGroups(faults: readonly FleetFault[]): FailureGroup[] {
   const byCause = Map.groupBy(faults, (item) => {
     const said = item.error?.trim();
     return said ? causeKey(readFault(said)) : "";
@@ -258,7 +261,7 @@ export function failureGroups(faults: readonly FleetFault[]): FailureGroup[] {
  * the count), the harnesses it failed on and why, with the status or the
  * word for it. The machine's raw reply is never printed.
  */
-export function failureReason(group: FailureGroup): string {
+function failureReason(group: FailureGroup): string {
   const [first] = group.items;
   const what =
     group.items.length === 1 && first
@@ -270,8 +273,97 @@ export function failureReason(group: FailureGroup): string {
 }
 
 /** A group's Show details: each item by name, one to a line; none for a group of one, which its reason names. */
-export function failureDetails(group: FailureGroup): string | undefined {
+function failureDetails(group: FailureGroup): string | undefined {
   return group.items.length > 1
     ? group.items.map((item) => itemWords(item.id)).join("\n")
     : undefined;
 }
+
+/** One failure of the fleet's items, and each machine it is on with its items there. */
+export interface SharedFailure {
+  /** What tells it from every other: its reason and its first item, which no other cause of that reason holds. */
+  cause: string;
+  /** The items, each once, in their words' order. */
+  ids: string[];
+  machines: Map<string, FleetFault[]>;
+}
+
+/** Why an item failed, apart from the harnesses it failed on: "" where the machine gave no reason. */
+const reasonKey = ({ error }: FleetFault): string =>
+  JSON.stringify((error && readFault(error.trim()).reason) || "");
+
+/**
+ * Every machine's failed items gathered by cause: failures that give one
+ * reason are one cause while they share a machine (141 items refused by one
+ * full disk) or an item (a server down for every machine that asked it).
+ * The cause on most machines comes first.
+ */
+export function sharedFailures(
+  fleet: readonly { faults: readonly FleetFault[]; machineId: string }[]
+): SharedFailure[] {
+  const byReason = Map.groupBy(
+    fleet.flatMap(({ faults, machineId }) =>
+      faults.map((fault) => ({ fault, machineId }))
+    ),
+    ({ fault }) => reasonKey(fault)
+  );
+  return [...byReason]
+    .flatMap(([reason, same]) => {
+      let causes: (typeof same)[] = [];
+      for (const one of same) {
+        const joins = (cause: typeof same) =>
+          cause.some(
+            ({ fault, machineId }) =>
+              machineId === one.machineId || fault.id === one.fault.id
+          );
+        const { joined = [], apart = [] } = Object.groupBy(causes, (cause) =>
+          joins(cause) ? "joined" : "apart"
+        );
+        causes = [...apart, [...joined.flat(), one]];
+      }
+      return causes.map((cause) => {
+        const ids = [...new Set(cause.map(({ fault }) => fault.id))].sort(
+          (a, b) => itemWords(a).localeCompare(itemWords(b))
+        );
+        return {
+          cause: `${ids[0]}:${reason}`,
+          ids,
+          machines: new Map(
+            [...Map.groupBy(cause, (one) => one.machineId)].map(
+              ([machineId, on]) => [machineId, on.map(({ fault }) => fault)]
+            )
+          ),
+        };
+      });
+    })
+    .sort((a, b) => b.machines.size - a.machines.size);
+}
+
+const isServer = (id: string): boolean => {
+  const kind = itemKindOf(id);
+  return kind === "mcp" || kind === "projectMcp";
+};
+
+/** What didn't set up, in a few words: the one item by name (a server by its own alone), or how many. */
+export function failureTitle(ids: readonly string[]): string {
+  const [first] = ids;
+  if (ids.length !== 1 || first === undefined) {
+    return machineProblemWords.items(ids.length, ids.every(isServer));
+  }
+  const words = itemWords(first);
+  return machineProblemWords.item(
+    isServer(first)
+      ? words.slice(SERVER_WORDS.length)
+      : words.charAt(0).toUpperCase() + words.slice(1)
+  );
+}
+
+/** What one machine said of its items: each cause's sentence, and the items under it when it names only how many. */
+export const failureSaid = (faults: readonly FleetFault[]): string =>
+  failureGroups(faults)
+    .map((group) =>
+      [failureReason(group), failureDetails(group)]
+        .filter((part) => part !== undefined)
+        .join("\n")
+    )
+    .join("\n");
