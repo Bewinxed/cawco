@@ -18,6 +18,7 @@
 
 <script lang="ts">
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { IconChevronDown, IconError } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -34,10 +35,8 @@
    * the dashboard needs is the update toast's (updates/update-toast).
    *
    * The notes fold in the row with what it says machine by machine and its
-   * closing line: transitions-dev's Accordion expand, a grid row going 0fr
-   * to 1fr while the notes cross-blur in (`--fold-blur`), open over
-   * --duration-slow and shut over --duration-base (exits faster than entrances), on
-   * --ease-out, the chevron flipping from ⌄ to ⌃. They stand open from the
+   * closing line, in the kit's Collapsible, the chevron flipping from ⌄ to
+   * ⌃. They stand open from the
    * start when the notice is all the panel holds (`alone`), until the reader
    * folds them; a fold the reader chose holds for that notice until it is
    * acknowledged. While they are open `Configure update behaviour` takes the
@@ -128,10 +127,6 @@
     showConfigure || notes !== null || Boolean(notice.action)
   );
 
-  function toggle(): void {
-    chosen.set(keyOf(notice), !open);
-  }
-
   /**
    * The fold moved what follows it with no change to the DOM: every `reflow`
    * around it reads its rows where they now stand (motion/fold `rereadOnEnd`).
@@ -139,11 +134,8 @@
   function settled(
     event: TransitionEvent & { currentTarget: HTMLElement }
   ): void {
-    if (
-      event.target === event.currentTarget &&
-      event.propertyName === "grid-template-rows"
-    ) {
-      reread(reflowsFrom(event.currentTarget.parentElement));
+    if (event.propertyName === "grid-template-rows") {
+      reread(reflowsFrom(event.currentTarget));
     }
   }
 
@@ -214,60 +206,50 @@
   {#snippet lead()}
     <CawMark size={28} status={notice.caw.status} />
   {/snippet}
-  <div data-slot="update-card-card" class="flex min-w-0 flex-col gap-inside">
-    <h2
-      data-slot="title"
-      class="mark-line m-0 flex items-center mark-inside pe-x-room type-label wrap-anywhere text-tx"
-    >
-      {#if notice.failed}
-        <IconError
-          aria-hidden="true"
-          class="size-icon-16 shrink-0 text-danger"
-        />
-      {/if}
-      <span>{notice.title}</span>
-    </h2>
-    {#if meta}
-      <p data-slot="meta" class="m-0 type-meta text-tx-2">{meta}</p>
-    {/if}
-    {#if notes}
-      <!-- The notes' fold (transitions-dev Accordion expand): the grid row
-           is the track, 0fr shut and 1fr open, so any height of notes
-           folds with no measuring; the inner box clips, fades and
-           cross-blurs. The shut fold gives the column's 2px gap back, and
-           its air is the inner box's own padding, never the track's, so it
-           closes to nothing. Shutting is quicker than opening. With less
-           motion nothing travels: the notes only fade. -->
-      <div
-        data-slot="fold"
-        class="group/fold -mt-inside grid grid-rows-shut transition-[grid-template-rows,margin-top] duration-(--duration-base) ease-out data-open:mt-0 data-open:grid-rows-open motion-safe:data-open:duration-(--duration-slow) motion-reduce:transition-off"
-        data-open={open || undefined}
-        id="update-notes"
-        inert={!open}
-        ontransitionend={settled}
-      >
-        <!-- Open, no filter at all: a blur(0) is still a filter, and WebKit
-             drew the whole of the notes through one on every paint of the
-             panel. It interpolates with the shut blur as blur(0) would. -->
-        <div
-          data-slot="fold-inner"
-          class="fold-item opacity-0 blur-fold transition-fold-fade group-data-open/fold:opacity-100 group-data-open/fold:filter-none motion-safe:group-data-open/fold:duration-(--duration-slow) motion-reduce:filter-none motion-reduce:transition-[opacity] motion-reduce:duration-(--duration-base) motion-reduce:group-data-open/fold:duration-(--duration-slow)"
-        >
-          <div class="flex flex-col gap-inside pt-inside">
-            <div class="type-body text-tx">
-              <ReleaseNotes source={notes.full} />
-            </div>
-            {#if said}
-              {@render lines(notice)}
+  <Collapsible.Root
+    class="min-w-0"
+    ontransitionend={settled}
+    bind:open={() => open, (next) => chosen.set(keyOf(notice), next)}
+  >
+    <div data-slot="update-card-card" class="flex min-w-0 flex-col gap-inside">
+      <!-- The head and the notes stand as one item, so shut notes take no gap;
+         open, their content's padding is that gap and their own air. -->
+      <div class="flex min-w-0 flex-col">
+        <div class="flex min-w-0 flex-col gap-inside">
+          <h2
+            data-slot="title"
+            class="mark-line m-0 flex items-center mark-inside pe-x-room type-label wrap-anywhere text-tx"
+          >
+            {#if notice.failed}
+              <IconError
+                aria-hidden="true"
+                class="size-icon-16 shrink-0 text-danger"
+              />
             {/if}
-          </div>
+            <span>{notice.title}</span>
+          </h2>
+          {#if meta}
+            <p data-slot="meta" class="m-0 type-meta text-tx-2">{meta}</p>
+          {/if}
         </div>
+        {#if notes}
+          <Collapsible.Content>
+            <div class="flex flex-col gap-inside pt-items">
+              <div class="type-body text-tx">
+                <ReleaseNotes source={notes.full} />
+              </div>
+              {#if said}
+                {@render lines(notice)}
+              {/if}
+            </div>
+          </Collapsible.Content>
+        {/if}
       </div>
-    {:else if said}
-      {@render lines(notice)}
-    {/if}
-    {#if footer}
-      <!-- The footer: one row packed to the row's trailing edge, the way to
+      {#if !notes && said}
+        {@render lines(notice)}
+      {/if}
+      {#if footer}
+        <!-- The footer: one row packed to the row's trailing edge, the way to
            the settings at its leading edge while the notes stand open. It
            holds at the panel's foot while the notes run past it, on the
            panel's own surface, with the house edge fade (`--fade-len`)
@@ -283,61 +265,63 @@
            transparent border and the sm size's 11px padding), its box kept
            whole. On a phone the buttons wrap under it, still at the
            trailing edge. -->
-      <div
-        data-slot="actions"
-        class="sticky bottom-0 z-1 mt-inside flex flex-wrap items-center justify-end gap-items ground-here before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-fade-len before:bg-linear-to-b/srgb before:from-ground-clear before:to-ground-here before:opacity-0 before:transition-[opacity] before:duration-(--duration-fast) before:ease-out data-stuck:before:opacity-100"
-        {@attach held}
-      >
-        {#if showConfigure}
-          <Button
-            data-settings
-            class={["shrink", notes !== null && "me-auto"]}
-            href="/config/updates"
-            label="Configure update behaviour"
-            pad="none"
-            ring={notes === null ? "inset-last" : undefined}
-            size="sm"
-            variant="link"
-            width="shrink"
-          />
-        {/if}
-        {#if notes}
-          <!-- Show changes, when last, stands its chevron on the row's trailing
+        <div
+          data-slot="actions"
+          class="sticky bottom-0 z-1 mt-inside flex flex-wrap items-center justify-end gap-items ground-here before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-fade-len before:bg-linear-to-b/srgb before:from-ground-clear before:to-ground-here before:opacity-0 before:transition-[opacity] before:duration-(--duration-fast) before:ease-out data-stuck:before:opacity-100"
+          {@attach held}
+        >
+          {#if showConfigure}
+            <Button
+              data-settings
+              class={["shrink", notes !== null && "me-auto"]}
+              href="/config/updates"
+              label="Configure update behaviour"
+              pad="none"
+              ring={notes === null ? "inset-last" : undefined}
+              size="sm"
+              variant="link"
+              width="shrink"
+            />
+          {/if}
+          {#if notes}
+            <!-- Show changes, when last, stands its chevron on the row's trailing
                edge, its fill an item's room past it, its ring inside its box
                (`ring="inset-last"`). The chevron flips from ⌄ to ⌃ with the
                fold, turning in place at full size. -->
-          <Button
-            data-toggle
-            aria-controls="update-notes"
-            aria-expanded={open}
-            onclick={toggle}
-            class="last:-me-items"
-            ring="inset-last"
-            expanded="unfilled"
-            size="sm"
-            variant="ghost"
-          >
-            <span>{open ? "Hide changes" : "Show changes"}</span>
-            <IconChevronDown
-              data-chev
-              aria-hidden="true"
-              class="transition-[rotate] duration-(--duration-slow) ease-out group-aria-expanded/button:rotate-180 motion-reduce:transition-off"
-              data-icon="inline-end"
-            />
-          </Button>
-        {/if}
-        {#if notice.action}
-          {@const action = notice.action}
-          <!-- The act: the panel's primary while nothing needs the person,
+            <Collapsible.Trigger>
+              {#snippet child({ props })}
+                <Button
+                  {...props}
+                  class="last:-me-items"
+                  ring="inset-last"
+                  expanded="unfilled"
+                  size="sm"
+                  variant="ghost"
+                >
+                  <span>{open ? "Hide changes" : "Show changes"}</span>
+                  <IconChevronDown
+                    data-chev
+                    aria-hidden="true"
+                    class="transition-[rotate] duration-(--duration-slow) ease-out group-aria-expanded/button:rotate-180 motion-reduce:transition-off"
+                    data-icon="inline-end"
+                  />
+                </Button>
+              {/snippet}
+            </Collapsible.Trigger>
+          {/if}
+          {#if notice.action}
+            {@const action = notice.action}
+            <!-- The act: the panel's primary while nothing needs the person,
                the kit's secondary under an ask (`outranked`). -->
-          <Button
-            label={ACTS[action]}
-            onclick={() => onaction(action)}
-            size="sm"
-            primary={outranked ? undefined : primary}
-          />
-        {/if}
-      </div>
-    {/if}
-  </div>
+            <Button
+              label={ACTS[action]}
+              onclick={() => onaction(action)}
+              size="sm"
+              primary={outranked ? undefined : primary}
+            />
+          {/if}
+        </div>
+      {/if}
+    </div>
+  </Collapsible.Root>
 </NoticeRow>

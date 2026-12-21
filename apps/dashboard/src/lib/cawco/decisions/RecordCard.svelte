@@ -16,6 +16,7 @@
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
+  import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
@@ -38,7 +39,6 @@
     onopentask: (taskId: string) => void;
   } = $props();
 
-  const fid = $props.id();
   let open = $state(false);
 
   const chosen = $derived(
@@ -171,42 +171,32 @@
     {#if others.length > 0 && card.options.length > 1}
       <!-- The toggle and its fold stand as one item of the body, so a shut
            fold (a track of nothing) takes no gap of the body's: it opens
-           into the body's own air, its inner box's padding. -->
-      <div data-slot="fold-wrap" class="flex max-w-full flex-col">
-        <!-- The toggle hangs into the card's leading inset: its words line up
+           into the body's own air, its content's padding. -->
+      <Collapsible.Root class="max-w-full" bind:open>
+        <div class="flex flex-col">
+          <!-- The toggle hangs into the card's leading inset: its words line up
              with the card's text. -->
-        <div data-slot="fold-row" class="-ms-items -my-inside max-w-full">
-          <Button
-            data-toggle
-            aria-controls="{fid}-others"
-            aria-expanded={open}
-            expanded="unfilled"
-            onclick={() => {
-              open = !open;
-            }}
-            size="xs"
-            variant="ghost"
-          >
-            <span>{foldWords}</span>
-            <IconChevronDown
-              data-chev
-              aria-hidden="true"
-              class="transition-[rotate] duration-(--duration-slow) ease-out group-aria-expanded/button:rotate-180 motion-reduce:transition-off"
-              data-icon="inline-end"
-            />
-          </Button>
-        </div>
-        <div
-          data-slot="fold"
-          class="group/fold grid max-w-full grid-rows-shut transition-[grid-template-rows] duration-(--duration-base) ease-out data-open:grid-rows-open data-open:duration-(--duration-slow) motion-reduce:transition-off motion-reduce:data-open:duration-(--duration-slow)"
-          data-open={open || undefined}
-          id="{fid}-others"
-          inert={!open}
-        >
-          <div
-            data-slot="fold-inner"
-            class="fold-item opacity-0 blur-fold transition-fold-fade group-data-open/fold:opacity-100 group-data-open/fold:filter-none motion-safe:group-data-open/fold:duration-(--duration-slow) motion-reduce:filter-none motion-reduce:transition-[opacity] motion-reduce:duration-(--duration-base) motion-reduce:group-data-open/fold:duration-(--duration-slow)"
-          >
+          <div data-slot="fold-row" class="-ms-items -my-inside max-w-full">
+            <Collapsible.Trigger>
+              {#snippet child({ props })}
+                <Button
+                  {...props}
+                  expanded="unfilled"
+                  size="xs"
+                  variant="ghost"
+                >
+                  <span>{foldWords}</span>
+                  <IconChevronDown
+                    data-chev
+                    aria-hidden="true"
+                    class="transition-[rotate] duration-(--duration-slow) ease-out group-aria-expanded/button:rotate-180 motion-reduce:transition-off"
+                    data-icon="inline-end"
+                  />
+                </Button>
+              {/snippet}
+            </Collapsible.Trigger>
+          </div>
+          <Collapsible.Content>
             <div class="flex flex-col gap-items pt-items">
               {#if card.why}
                 <p data-slot="why" class="type-meta text-tx-2">
@@ -235,10 +225,10 @@
                   {/if}
                 </p>
               {/each}
-            </div>
-          </div>
-        </div>
-      </div>
+            </div></Collapsible.Content
+          >
+        </div></Collapsible.Root
+      >
     {/if}
   </div>
 </article>
