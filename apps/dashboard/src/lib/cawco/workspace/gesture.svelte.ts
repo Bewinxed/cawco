@@ -70,12 +70,12 @@ type Pane = Parked;
 
 /**
  * What keeps a touch whichever way it goes: fields, sliders, a grip that
- * sizes a box (a card's top edge on the composer's stack), and what the
+ * sizes a box (a card's handle on the composer's stack), and what the
  * person opened over the pill (a menu, find's places, in the stack's own
  * card), which is the field's and goes with no conversation.
  */
 const KEEPS =
-  'input, textarea, select, [contenteditable="true"], [role="slider"], [data-slot="resize-grip"], [data-slot="stack-opened"]';
+  'input, textarea, select, [contenteditable="true"], [role="slider"], [data-slot="resize-grip"], [data-slot="card-handle"], [data-slot="stack-opened"]';
 
 /**
  * `leafOf` is a getter rather than a value: a group's identity is a prop,

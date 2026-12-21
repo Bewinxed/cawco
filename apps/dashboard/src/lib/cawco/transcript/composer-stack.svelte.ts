@@ -34,7 +34,7 @@ import {
 } from "./first-measured";
 import { GrownShape, type ShapeOptions, type ShapeSize } from "./grown";
 import type { ComposerAsk } from "./grown-ask.svelte";
-import { swipeAway } from "./grown-swipe";
+import { type Standing, swipeAway } from "./grown-swipe";
 import type { AskNeeds } from "./stack-floors";
 import {
   BEHIND_LENGTHS,
@@ -160,6 +160,10 @@ function sameSurface(held: StackSurface, next: StackSurface): boolean {
   );
 }
 
+/** When the note `surface` holds was written, which tells one from the next; none for any other. */
+const noteAt = (surface: StackSurface) =>
+  surface.kind === "note" ? surface.note.at : undefined;
+
 /** A kind the person opens from the tray row: it takes the pile's front, the rest waiting in the pill. */
 const opens = (kind: StackSurface["kind"]): kind is StackLayer["kind"] =>
   kind === "plan" || kind === "waiting";
@@ -253,8 +257,8 @@ const KEPT_SIZES = z.object({
 type KeptSizes = z.output<typeof KEPT_SIZES>;
 
 /**
- * The height the person gave each kind of card by its top edge (StackCard's
- * grip), px: none until they drag it, and then the card stands at it, every
+ * The height the person gave each kind of card by its handle (StackCard's),
+ * px: none until they drag it, and then the card stands at it, every
  * card of that kind alike. Kept on this device; the card clamps it to its
  * least and its room each time it stands, so a window grown again gets it
  * back.
@@ -266,7 +270,7 @@ class StackSizes {
    * drew it at from the same keep (first-measure.ts).
    */
   heights = $state<KeptSizes>(readJson(SIZES_KEY, KEPT_SIZES, {}));
-  /** A grip is held: every move of the stack lands at once, the card's edge under the pointer. */
+  /** A hand is sizing a card: every move of the stack lands at once, the card's top under the hand. */
   dragging = $state(false);
 
   /** Stands at `heights` as though this device had kept them (a states file's story). */
@@ -307,8 +311,9 @@ export const stackSizes = new StackSizes();
  * What a card on the stack is told of its height, and tells it back
  * (StackCard's context): the height the person gave its kind, which the
  * card clamps to its least and its room (theme.css `stack-held`), none for
- * its own; and its least, the smallest state it stands whole in, which the
- * card measures (stack-floors.ts) and the grip stops at.
+ * its own; its least, the smallest state it stands whole in, which the card
+ * measures (stack-floors.ts) and a hand sizes it down to; and how it is put
+ * away, where the card itself knows.
  */
 export interface StackHold {
   /** What the first paint measured an ask's card at, as the page hydrates it (first-measure.ts); none elsewhere. */
@@ -318,9 +323,14 @@ export interface StackHold {
   readonly floorLength?: string;
   /** As `--stack-h`, a length: the height the person gave its kind; none for its own height. */
   readonly height: string | undefined;
+  /** The card's own Close, for the hand that pulls it down (the note, the project joined); whether it went. */
+  putAway?: PutAway;
   /** It has something to read beside its answer (a question's context, a card's reason): on a desk the composer grows to the conversation's column while it stands whole in front (`ComposerStack.reads`). */
   reads?: boolean;
 }
+
+/** Puts a card away, as its own Close or minimize does; whether it went. */
+export type PutAway = () => boolean | Promise<boolean>;
 
 const HOLD = Symbol("stack-hold");
 
@@ -573,7 +583,14 @@ export class StackEntry {
   surface = $state.raw() as StackSurface;
   /** Its body's height as laid out; null until measured, when it is not placed yet. */
   height = $state<number | null>(null);
-  /** The least it stands whole at, px, as its body measures it (`StackHold`): where its grip stops. */
+  /**
+   * How many times its height was read as something set it (`readHeight`).
+   * What its body's size observer read before the last of them it hands
+   * over a frame later: taken then, it drew the card at its height a frame
+   * back, on every frame of a hand's drag.
+   */
+  readings = 0;
+  /** The least it stands whole at, px, as its body measures it (`StackHold`): where a hand stops making it shorter. */
   floor = $state(0);
   /** It has something to read beside its answer, as its body tells it (`StackHold`). */
   reads = $state(false);
@@ -581,6 +598,10 @@ export class StackEntry {
   leaving = $state(false);
   /** Its parts are up: from its rise's cue until it folds or steps back. */
   shown = $state(false);
+  /** A hand is sizing it now. */
+  sized = $state(false);
+  /** The hand's pull put it away, its owner not yet: it waits folded in the pill (`folded`). */
+  down = $state(false);
   /** A move of it is under way. */
   moving = $state(false);
   /**
@@ -651,6 +672,19 @@ export class StackEntry {
     return this.#to;
   }
 
+  /** Its height read now, on the layout of what has just set it (a hand on its handle or its divider, a keyboard's rise). */
+  readHeight(): void {
+    if (this.body && !this.leaving) {
+      this.readings += 1;
+      this.height = heightOf(this.body);
+    }
+  }
+
+  /** It waits folded in the pill, kept built: its surface says so, or a hand put it down there. */
+  get folded(): boolean {
+    return this.down || !!this.surface.folded;
+  }
+
   /**
    * A question that waited before the page came, drawn standing by the
    * server, which knows no screen: a phone folds it to its bar as the page
@@ -681,11 +715,11 @@ export class StackEntry {
     if (!el) {
       return null;
     }
-    // Asked again for where it already goes: it goes on as it is.
+    // Asked again for where it already goes: it goes on as it is, a hand's
+    // hold of it too.
     if (
       !dip &&
       this.placed &&
-      this.held === 0 &&
       whole === this.#whole &&
       Math.abs(to - this.#to) < 0.5
     ) {
@@ -860,6 +894,8 @@ export class StackPile {
    * Deck), and takes this off once made (StackCard).
    */
   dips: string | null = null;
+  /** How far down a hand holds its top, px: its next move sets out from there, and one it has brought down into the pill is over at once. */
+  pulled = 0;
   readonly #stack: ComposerStack;
   #move: StackMove | null = null;
   /** How many times the person has brought a card forward: each is a move of its own, its top changed or not. */
@@ -905,7 +941,7 @@ export class StackPile {
    */
   readonly flows = $derived.by(() => {
     const standing = [...this.cards.values()].filter(
-      (card) => card.stood && !(card.leaving || card.surface.folded)
+      (card) => card.stood && !(card.leaving || card.folded)
     );
     return (
       standing.length > 0 &&
@@ -919,7 +955,7 @@ export class StackPile {
     const queued = [...this.cards.values()]
       .filter(
         (card) =>
-          !(card.leaving || card.surface.folded) &&
+          !(card.leaving || card.folded) &&
           (card.height !== null || (flows && card.stood))
       )
       .sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
@@ -947,7 +983,7 @@ export class StackPile {
     let first: StackEntry | undefined;
     for (const card of this.cards.values()) {
       if (
-        !(card.leaving || card.surface.folded) &&
+        !(card.leaving || card.folded) &&
         (first === undefined || ORDER[card.kind] < ORDER[first.kind])
       ) {
         first = card;
@@ -959,7 +995,7 @@ export class StackPile {
   /** The card the person opened from the tray row, from the update that opens it (built, measured or not) until it is put away. */
   readonly opening = $derived(
     [...this.cards.values()].find(
-      (card) => opens(card.kind) && !(card.leaving || card.surface.folded)
+      (card) => opens(card.kind) && !(card.leaving || card.folded)
     )
   );
 
@@ -1039,7 +1075,7 @@ export class StackPile {
       return false;
     }
     const queued = [...this.cards.values()].filter(
-      (card) => !(card.leaving || card.surface.folded)
+      (card) => !(card.leaving || card.folded)
     );
     return queued.length > 0 && queued.every((card) => card.arriving);
   });
@@ -1052,7 +1088,7 @@ export class StackPile {
   readonly holding = $derived.by(() => {
     const cards = [...this.cards.values()];
     const building = cards.some(
-      (card) => !(card.leaving || card.surface.folded || card.placed)
+      (card) => !(card.leaving || card.folded || card.placed)
     );
     return building
       ? cards.find((card) => card.leaving && card.placed && card.to > 0)
@@ -1093,7 +1129,7 @@ export class StackPile {
    */
   readonly queued = $derived(
     [...this.cards.values()].some(
-      (card) => !(card.leaving || card.surface.folded) || card.moving
+      (card) => !(card.leaving || card.folded) || card.moving
     )
   );
 
@@ -1101,8 +1137,7 @@ export class StackPile {
   readonly holdsAsk = $derived(
     [...this.cards.values()].some(
       (card) =>
-        card.kind === "ask" &&
-        (!(card.leaving || card.surface.folded) || card.moving)
+        card.kind === "ask" && (!(card.leaving || card.folded) || card.moving)
     )
   );
 
@@ -1182,7 +1217,8 @@ export class StackPile {
     // behind, a fold and a rise in one, so on a fold's length.
     const turned = held !== null && this.#movedOn !== turn;
     this.#movedOn = turn;
-    const from = held ? along(held.from, held.to, held.clock) : 0;
+    const from = held ? along(held.from, held.to, held.clock) - this.pulled : 0;
+    this.pulled = 0;
     if (held?.own) {
       held.clock.cancel();
     }
@@ -1287,6 +1323,10 @@ export class StackPile {
         continue;
       }
       if (!sameSurface(card.surface, surface)) {
+        // Another note than the one a hand put down: it comes up.
+        if (noteAt(card.surface) !== noteAt(surface)) {
+          card.down = false;
+        }
         card.surface = surface;
       }
       card.leaving = false;
@@ -1577,6 +1617,8 @@ export interface ComposerStackParts {
   conversations: () => readonly StackConversation[];
   dock: () => HTMLElement | undefined;
   field: () => HTMLElement | null;
+  /** A hand pulled an ask's card down to its bar's place: it folds there (GrownAsk `handFold`). */
+  fold: (ask: ComposerAsk) => void;
   /** The composer hears keys pressed anywhere in its group: its pane shows. */
   keys: () => boolean;
   pill: () => HTMLElement | undefined;
@@ -2367,11 +2409,11 @@ export class ComposerStack {
   }
 
   /**
-   * A hand or the keys size card `card` by its top edge (StackCard's grip)
-   * to `px`, or back to its own height with none: its kind takes it, and
-   * the card is laid out in it and its height read before the frame is
-   * drawn, so its top is the grip under the pointer. Heard from the card's
-   * resize, it stood a frame behind.
+   * A hand or the keys size card `card` by its handle (StackCard) to `px`,
+   * or back to its own height with none: its kind takes it, and the card is
+   * laid out in it, its height read and its top moved there as this
+   * returns, so its top is under the hand in the frame drawn next. Heard
+   * from the card's resize, it stood a frame behind.
    */
   size(card: StackEntry, px: number | null, done = true): void {
     if (px === null) {
@@ -2380,9 +2422,8 @@ export class ComposerStack {
       stackSizes.set(card.kind, px, done);
     }
     flushSync();
-    if (card.body && !card.leaving) {
-      card.height = heightOf(card.body);
-    }
+    card.readHeight();
+    flushSync();
   }
 
   /** The keyboard's fall the pill is on, while it runs: what a move rides. */
@@ -2486,8 +2527,8 @@ export class ComposerStack {
       flushSync();
       for (const pile of this.piles.values()) {
         for (const card of pile.cards.values()) {
-          if (card.body && !card.leaving && card.height !== null) {
-            card.height = heightOf(card.body);
+          if (card.height !== null) {
+            card.readHeight();
           }
         }
       }
@@ -2639,35 +2680,147 @@ export class ComposerStack {
     }
   }
 
+  /** A hand put ask `ask`'s card down on its bar's place: it folds there. */
+  foldAsk(ask: ComposerAsk): void {
+    this.#parts.fold(ask);
+  }
+
+  /** Moves the tray row with the front card under a hand, px down from where it rides (`rideTray`); none where no row rides. */
+  carryTray: ((at: number) => void) | null = null;
+
   /**
-   * The card a hand pulls down (grown-swipe.ts): its ground goes with the
-   * hand as the card's body does by itself; let go, it stands back up.
+   * The one gesture that sizes card `card` of pile `pile` and puts it away,
+   * for its body (StackCard; grown-swipe.ts, motion/drag). By its handle or
+   * its title row (`by`) a finger or a mouse makes it taller, up to `most`,
+   * and shorter, down to its least; past that the same pull sinks it into
+   * the pill, as a finger's pull from any other part does from the height
+   * it has. `putAway` closes it once it is down; with none, only its answer
+   * ends it, and it comes back up. Put away, it keeps the height it had
+   * before the hand took it.
    */
-  hold(conversation: string, key: string) {
-    const card = this.piles.get(conversation)?.cards.get(key);
-    if (!(card && !card.leaving && card.placed)) {
+  drawer({
+    by,
+    card,
+    most,
+    pile,
+    putAway,
+  }: {
+    by: string;
+    card: StackEntry;
+    most: () => number;
+    pile: StackPile;
+    putAway: PutAway | undefined;
+  }): Attachment<HTMLElement> {
+    /** The height its kind was kept at (none: its own) as a hand began to size it, until the hand's is kept. */
+    let was: { px: number | null } | null = null;
+    /** Back to that height, the card put away. */
+    const restore = () => {
+      if (was) {
+        const { px } = was;
+        was = null;
+        this.size(card, px);
+      }
+    };
+    const dismiss =
+      putAway &&
+      (() => {
+        this.#putDown(card, putAway);
+        restore();
+      });
+    return (node) => {
+      const off = swipeAway({
+        dismiss,
+        hold: (on) => {
+          if (!on && card.sized) {
+            card.sized = false;
+            stackSizes.dragging = false;
+          }
+        },
+        scrolls: true,
+        sizes: {
+          by,
+          give: () => this.#gap,
+          height: () => card.height ?? 0,
+          range: () => [card.floor, most()],
+          size: (px, kept) => {
+            was ??= { px: stackSizes.heights[card.kind] ?? null };
+            card.sized = !kept;
+            this.size(card, px, kept);
+            if (kept) {
+              was = null;
+            }
+          },
+        },
+        standing: () => this.#standing(pile, card),
+      })(node);
+      return () => {
+        off();
+        untrack(restore);
+      };
+    };
+  }
+
+  /**
+   * A hand has pulled card `card` down: it is put away. A note is gone once
+   * the hub has taken it, and waits folded in the pill until then; refused,
+   * it comes back up with why.
+   */
+  #putDown(card: StackEntry, putAway: PutAway): void {
+    if (card.kind !== "note") {
+      putAway();
+      return;
+    }
+    const at = noteAt(card.surface);
+    card.down = true;
+    Promise.resolve(putAway()).then((went) => {
+      if (!went && noteAt(card.surface) === at) {
+        card.down = false;
+      }
+    });
+  }
+
+  /** Card `card` under a hand: its ground goes with the hand as its body does by itself, and the tray row with its top where it rides on it; let go, they stand back up. */
+  #standing(pile: StackPile, card: StackEntry): Standing | null {
+    if (card.leaving || !card.placed) {
       return null;
     }
+    const shell = this.#parts.shell();
     return {
       height: () => card.height ?? 0,
-      sink: (at: number) => {
+      // The row an ask's bar adds to the pill, with the step under it.
+      leaves: shell && card.kind === "ask" ? barOf(shell) : 0,
+      sink: (at) => {
         card.held = at;
         if (card.ground) {
           card.ground.style.translate = `0 ${at}px`;
         }
+        // A card behind stands over it: the pile's top, and the row that
+        // rides on it, are that one's.
+        if (pile.top - card.to < 0.5) {
+          pile.pulled = at;
+          this.carryTray?.(at);
+        }
       },
       rest: () => {
-        if (card.leaving) {
-          return;
-        }
         card.held = 0;
         if (card.ground) {
           card.ground.style.translate = "";
         }
+        pile.pulled = 0;
+        this.carryTray?.(0);
       },
-      stands: () => !card.leaving && this.piles.get(conversation) !== undefined,
+      stands: () => !card.leaving && this.piles.get(pile.id) === pile,
     };
   }
+}
+
+/** How tall a minimized question's bar stands on the pill, px, the step under it with it. */
+function barOf(shell: HTMLElement): number {
+  const style = getComputedStyle(shell);
+  return (
+    Number.parseFloat(style.getPropertyValue("--spacing-row-compact")) +
+    Number.parseFloat(style.getPropertyValue("--spacing-items"))
+  );
 }
 
 /** What the tray row rides on. */
@@ -2687,13 +2840,25 @@ export interface TrayRideParts {
  * `translate` alone, on the pile's own move, so its foot and the front
  * card's top go as one edge and nothing is laid out again. It stands
  * on the card from the lines over the pill up (`lead`), never under it;
- * handed another conversation, it stands on that one's pile at once. Its
- * effects run while the component that calls this stands.
+ * handed another conversation, it stands on that one's pile at once. Under
+ * a hand that holds the card (ComposerStack `drawer`) it goes with the
+ * card's top, as far down as its own rest. Its effects run while the
+ * component that calls this stands.
  */
 export function rideTray(parts: TrayRideParts): void {
   let from = 0;
   let to = 0;
   let run: Animation | null = null;
+  /** How far a hand holds it off its ride, px down. */
+  let held = 0;
+
+  const carry = (at: number): void => {
+    const node = parts.node();
+    held = to > 0 ? Math.min(at, to) : 0;
+    if (node) {
+      node.style.transform = held === 0 ? "" : `translate3d(0, ${held}px, 0)`;
+    }
+  };
 
   /** To where the pile's move lands, on its clock while it runs, from where the row is drawn; at once with no move running. */
   const go = (
@@ -2705,9 +2870,10 @@ export function rideTray(parts: TrayRideParts): void {
     if (Math.abs(next - to) < 0.5) {
       return;
     }
-    const drawn = along(from, to, run);
+    const drawn = along(from, to, run) - held;
     run?.cancel();
     run = null;
+    carry(0);
     from = drawn;
     to = next;
     node.style.translate = next > 0 ? `0 ${-next}px` : "";
@@ -2753,5 +2919,12 @@ export function rideTray(parts: TrayRideParts): void {
     }
     untrack(() => go(node, move, lead));
   });
-  $effect(() => () => run?.cancel());
+  $effect(() => {
+    const { stack } = parts;
+    stack.carryTray = carry;
+    return () => {
+      stack.carryTray = null;
+      run?.cancel();
+    };
+  });
 }

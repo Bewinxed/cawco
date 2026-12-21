@@ -5,7 +5,7 @@
    * keeping its least (`--ask-read-min`, `--ask-answer-min`). A double click
    * puts the default back. What it sets is kept on this device for every
    * card (ask-size.svelte.ts). The card's height is its stack's (StackCard's
-   * grip). A finger on it moves the divider, never the card (motion/drag).
+   * handle). A finger on it moves the divider, never the card (motion/drag).
    */
   import { askWords } from "@cawco/core/words/asks";
   import { Grip } from "#lib/components/ui/resizable/index.js";

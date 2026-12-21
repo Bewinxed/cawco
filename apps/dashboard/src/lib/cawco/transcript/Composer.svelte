@@ -841,9 +841,7 @@
         stack.handBack(card, to);
       }
     },
-    hold: (key) => stack.hold(showing, key),
     holds: () => stack.holdsAsk,
-    shell: () => shell,
   });
 
   /** The away note as its card on the stack, behind the ask in the order: named by its title where it stands behind. */
@@ -962,6 +960,7 @@
       conversations: () => stackConversations,
       dock: () => dockEl,
       field: () => field,
+      fold: (folded) => grown.handFold(folded),
       keys: () => paneVisible,
       pill: () => pill,
       reach: () => dockFoot.drawn,
@@ -1273,9 +1272,8 @@
 <!-- An ask's card on the stack: the conversation's question, permission or
      pick. Its width is the container an ask lays its columns out by
      (theme.css `ask-columns`), its room the stack's over the pill
-     (`--ask-max`, `--ask-column`). Only the conversation written to takes
-     the finger's pull, from the card's build, and only the ask grown into
-     says its place in the run. -->
+     (`--ask-max`, `--ask-column`). Only the ask grown into says its place
+     in the run. -->
 {#snippet stackBody(
   surface: StackSurface,
   shown: StackShown,
@@ -1332,7 +1330,6 @@
           onwords={drawn.onwords}
           place={here ? grown.askPlace : null}
           shown={shown === "folds" ? false : shown}
-          swipe={surface.conversation === showing ? grown.swipe : undefined}
         />
       {:else}
         <fleet.Prompt
@@ -1346,9 +1343,6 @@
           place={here ? grown.askPlace : null}
           request={drawn.request}
           shown={shown === "folds" ? false : shown}
-          swipe={surface.conversation === showing && askParksOf(drawn)
-            ? grown.swipe
-            : undefined}
         />
       {/if}
     </div>

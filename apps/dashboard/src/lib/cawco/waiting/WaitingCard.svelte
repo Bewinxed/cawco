@@ -98,7 +98,10 @@
 >
   <!-- Close stands one step in from the card's top and trailing edges
        alike, the title on its centre line. -->
-  <header class="flex flex-none items-center gap-items p-items ps-inset">
+  <header
+    data-sheet-grip
+    class="flex flex-none items-center gap-items p-items ps-inset"
+  >
     <h2 class="m-0 min-w-0 flex-auto truncate type-label text-tx" id={titleId}>
       {waitingWords.title}
     </h2>

@@ -41,7 +41,6 @@
   import { commonWords } from "@cawco/core/words/common";
   import { parkedWords as words } from "@cawco/core/words/parked";
   import { type Snippet, setContext, tick, untrack } from "svelte";
-  import type { Attachment } from "svelte/attachments";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
@@ -85,7 +84,6 @@
     onanswered,
     onopen,
     onminimize,
-    swipe,
   }: {
     /** The item, as the hub listed it. */
     item: ParkedItem;
@@ -115,8 +113,6 @@
     onopen: (key: string | null) => Promise<string | null>;
     /** Folds it down to its bar over the composer, answering nothing. */
     onminimize?: () => void;
-    /** A finger's pull down on the card, which minimizes it (GrownAsk `swipe`). */
-    swipe?: Attachment<HTMLElement>;
   } = $props();
 
   let card = $state<HTMLElement>();
@@ -388,7 +384,7 @@
      stands in it, its title on top, its foot on the pill's top edge, and
      what it asks scrolls between the two, as tall as the room over the pill
      allows, and at most 40% of the composer's column or what its options
-     need, up to 60%, or as tall as the person sized it by its top edge
+     need, up to 60%, or as tall as the person sized it by its handle
      (`stack-held-ask-room`, StackCard). The card's inset is on each part
      rather than on the card, and the body pads its own four sides, so the
      body clips at the card's edge and its chips' rings and the directions'
@@ -409,7 +405,6 @@
   data-floor-of="ask"
   data-needs-through
   bind:this={card}
-  {@attach swipe}
 >
   <h2
     data-ask-title

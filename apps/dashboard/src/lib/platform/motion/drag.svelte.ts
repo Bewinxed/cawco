@@ -45,6 +45,12 @@
  * a rest there, where a sheet runs off the screen, and is dismissed as it
  * lands.
  *
+ * A surface that `sizes` is taller or shorter under a hand on the parts that
+ * size it (a card's handle, its title row), a mouse's too: its height takes
+ * the travel 1:1 between its least and its most. Past its least the same
+ * hand takes it on toward its edge, as from any other part; past its most it
+ * gives a little. Let go between the two, it keeps the height it has.
+ *
  * With a `handle`, a drag starts only on the part of the surface it names
  * (a card's head, a sheet's grabber), and the rest keeps its own touches
  * whole; while the surface is on its way anywhere, a finger catches it by
@@ -64,7 +70,8 @@
  *
  * A mouse is left alone: it has the close button and Escape, and dragging a
  * link is the browser's. A sheet with stops moves by its handle under a
- * mouse too, which has no other way to give it a height.
+ * mouse too, and a surface that `sizes` by the parts that size it: a mouse
+ * has no other way to give it a height.
  *
  * A touch that lands on something with a drag of its own along the same axis
  * (a row a finger swipes away, a dial) is that thing's: it says so
@@ -112,6 +119,20 @@ export interface Stops {
   room: () => number;
 }
 
+/** A surface a hand gives a height, by some of its parts. */
+export interface Sizes {
+  /** The parts that size it, a selector. */
+  by: string;
+  /** How far it gives past its most, px: the room over it. */
+  give: () => number;
+  /** How tall it stands, px. */
+  height: () => number;
+  /** Its least height and its most, px. */
+  range: () => readonly [number, number];
+  /** It stands `px` tall, laid out so as this returns; `kept` as the hand lets it go there. */
+  size: (px: number, kept: boolean) => void;
+}
+
 /** A surface opened and closed by this. */
 interface Slides {
   /** Drawn `at` px toward its edge, in every frame it moves. */
@@ -137,11 +158,14 @@ export interface DragToDismiss {
   rides?: () => Rider | null;
   /** A scroller inside at its end gives the surface the pull toward the edge. */
   scrolls?: boolean;
+  sizes?: Sizes;
   slides?: Slides;
 }
 
 /** Travel before a touch is anything at all. */
 const SLOP = 10;
+/** The same for a mouse on a part that sizes the surface, whose button says it holds it. */
+const MOUSE_SLOP = 2;
 /**
  * Travel before a pull off a scroller is held from the browser. WebKit drops
  * the tap of a touch whose move was held, and a tap moves a pixel or two; it
@@ -162,6 +186,8 @@ const LANDED = 2;
 const OWN_DRAG = "[data-own-drag]";
 /** The same in a sheet, a field with it: a press held in one is the browser's, to select and paste. */
 const OWN_DRAG_IN_SHEET = `${OWN_DRAG}, input, textarea, select, [contenteditable]:not([contenteditable=false])`;
+/** What takes a mouse's press for itself on a part that sizes the surface. */
+const PRESSED = "a, button, input, textarea, select, [contenteditable]";
 /** A part that moves the surface whatever the scroller under it has room for. */
 const GRIP = "[data-sheet-grip]";
 
@@ -271,6 +297,7 @@ export function dragToDismiss({
   hold: holds,
   rides,
   scrolls = false,
+  sizes,
   slides,
 }: DragToDismiss) {
   const { horizontal, sign } = axisOf(edge);
@@ -310,6 +337,12 @@ export function dragToDismiss({
     /** The whole way out, which the thresholds and the fade read: the surface's size, or its rider's reach. */
     let way = 0;
     let rider: Rider | null = null;
+    /** The finger landed on a part that sizes it: its drag is its height's first. */
+    let sizing = false;
+    /** How tall it stood as the hand took it, px. */
+    let tall = 0;
+    /** The height the hand has given it since, px; none until it gives one. */
+    let given: number | null = null;
     const hand = new Release();
     /** Where the run ends. */
     let target = 0;
@@ -620,6 +653,15 @@ export function dragToDismiss({
       letHome(v);
     }
     const letHome = (v: number) => {
+      if (given !== null) {
+        sizes?.size(given, true);
+      }
+      if (sizing && at === 0) {
+        // Let go between its least and its most: it stands there.
+        heading = "home";
+        rest();
+        return;
+      }
       if (motionOk.current) {
         goHome(v);
         return;
@@ -645,10 +687,16 @@ export function dragToDismiss({
     /** Whether a drag may start on what the finger landed on. */
     const startsOn = (on: EventTarget | null): boolean =>
       on instanceof Element &&
-      (dismiss !== undefined || stops !== undefined) &&
+      (dismiss !== undefined || stops !== undefined || sizing) &&
       ((caught && horizontal) ||
         !node.contains(on.closest(slides ? OWN_DRAG_IN_SHEET : OWN_DRAG))) &&
       (handle === undefined || caught || node.contains(on.closest(handle)));
+
+    /** Whether what the finger landed on sizes the surface. */
+    const sizesOn = (on: EventTarget | null): boolean =>
+      sizes !== undefined &&
+      on instanceof Element &&
+      node.contains(on.closest(sizes.by));
 
     /** The finger was not the surface's: what it stopped as it landed goes on. */
     const disarm = () => {
@@ -676,17 +724,35 @@ export function dragToDismiss({
       pullOnly = under.length > 0;
     };
 
+    /** Whether what landed may take the surface: a finger, or a mouse on a part that gives it a height. */
+    const mayTake = ({ button, isPrimary, pointerType }: PointerEvent) =>
+      phase === "idle" &&
+      !off &&
+      isPrimary &&
+      button === 0 &&
+      (pointerType !== "mouse" || sizing || !!(handle && stops));
+
+    /** A mouse sizing it selects none of the words it drags over. */
+    const selectNone = (event: PointerEvent) => {
+      if (
+        sizing &&
+        event.pointerType === "mouse" &&
+        event.target instanceof Element &&
+        !event.target.closest(PRESSED)
+      ) {
+        event.preventDefault();
+      }
+    };
+
     const onDown = (event: PointerEvent) => {
       dragged = false;
-      if (
-        phase !== "idle" ||
-        off ||
-        !event.isPrimary ||
-        event.button !== 0 ||
-        (event.pointerType === "mouse" && !(handle && stops))
-      ) {
+      if (phase === "idle") {
+        sizing = sizesOn(event.target);
+      }
+      if (!mayTake(event)) {
         return;
       }
+      selectNone(event);
       // What was moving stands still under the finger, as it does under one
       // that lands on a scroll.
       paused = entrance().filter(({ playState }) => playState === "running");
@@ -719,8 +785,11 @@ export function dragToDismiss({
         return;
       }
       const d = Math.abs(along(event) - startAlong);
-      const cross = Math.abs(across(event) - startAcross);
-      if (d < SLOP && cross < SLOP) {
+      // A mouse sizing it scrolls nothing across it.
+      const sized = sizing && event.pointerType === "mouse";
+      const cross = sized ? 0 : Math.abs(across(event) - startAcross);
+      const slop = sized ? MOUSE_SLOP : SLOP;
+      if (d < slop && cross < slop) {
         return;
       }
       const back = sign * (along(event) - startAlong) < 0;
@@ -751,16 +820,40 @@ export function dragToDismiss({
       }
       run.drop();
       rider = rides?.() ?? null;
+      given = null;
+      tall = sizing ? (sizes?.height() ?? 0) : 0;
       measure();
       base = horizontal ? at : unbanded(at, reach());
       pulled = base;
       inHandIs(true);
     };
 
+    /** How far the hand has made it shorter than it took it, px. */
+    const shorter = () => (given === null ? 0 : tall - given);
+
+    /**
+     * The hand is `to` px toward the edge from where the surface stood as
+     * it took it: its height takes what it may of that, between its least
+     * and its most, and what is left is answered, for where it is drawn.
+     */
+    const resized = (its: Sizes, to: number): number => {
+      const [least, most] = its.range();
+      const wants = tall - to;
+      const px = Math.min(most, Math.max(least, wants));
+      const next = Math.round(px);
+      if (next !== (given ?? Math.round(tall))) {
+        given = next;
+        its.size(next, false);
+      }
+      way = (rider?.reach ?? size) - shorter();
+      return px - wants;
+    };
+
     /** Drawn where the hand has it: past where it may go, the rubber band; a side sheet gives none. */
     const draw = (to: number) => {
-      pulled = to;
-      stand(horizontal ? to : banded(to, reach(), size));
+      pulled = sizing && sizes ? resized(sizes, to) : to;
+      const drawn = horizontal ? pulled : banded(pulled, reach(), size);
+      stand(sizing && sizes ? Math.max(-sizes.give(), drawn) : drawn);
     };
 
     const onMove = (event: PointerEvent) => {
@@ -774,7 +867,7 @@ export function dragToDismiss({
         return;
       }
       draw(base + sign * (along(event) - startAlong));
-      hand.push(at, event.timeStamp);
+      hand.push(at + shorter(), event.timeStamp);
     };
 
     /**
@@ -850,6 +943,7 @@ export function dragToDismiss({
       }
       if (!closed() && phase === "gone") {
         phase = "idle";
+        off = false;
         clear();
       } else if (
         closed() &&
@@ -915,6 +1009,7 @@ export function dragToDismiss({
         letGo();
         // The finger may have landed on the surface too, on its way out.
         pointer = -1;
+        sizing = false;
         // What takes it away puts it back where it was going.
         heading = "away";
         take();

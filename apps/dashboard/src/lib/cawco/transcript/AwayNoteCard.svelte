@@ -62,17 +62,26 @@
   let closing = $state(false);
   let refused = $state("");
 
-  async function putAway(): Promise<void> {
+  /** Whether the hub took it; refused, the card says why. */
+  async function putAway(): Promise<boolean> {
     closing = true;
     refused = "";
     try {
       await putAwayNoteAway(note);
+      return true;
     } catch (error) {
       refused = failureWords(error);
+      return false;
     } finally {
       closing = false;
     }
   }
+  // A hand that pulls the card down puts it away as Close does.
+  $effect(() => {
+    if (hold) {
+      hold.putAway = putAway;
+    }
+  });
 </script>
 
 <section
@@ -90,6 +99,7 @@
   <!-- Close stands one step in from the card's top and trailing edges alike,
        the title on its centre line, matching the other composer cards. -->
   <header
+    data-sheet-grip
     class="flex flex-none items-center gap-items pt-items pb-inside ps-inset pe-items"
   >
     <h2 class="m-0 min-w-0 flex-auto truncate type-title text-tx" id={titleId}>

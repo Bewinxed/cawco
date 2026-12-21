@@ -49,9 +49,9 @@
     shown?: StackShown;
   } = $props();
 
-  /** The card's row: its words on the pill's text edge, its answers a step in from its end, its parts fading as it stands whole or behind; its lines at its top where the person sized it taller. */
+  /** The card's row: its words on the pill's text edge, its answers a step in from its end, its parts fading as it stands whole or behind; its lines at its top, clear of the card's handle, where the person sized it taller. */
   const card = $derived([
-    "flex flex-wrap content-start items-center justify-between gap-y-items gap-x-items py-items ps-inset pe-items stack-held transition-fade-slide",
+    "flex flex-wrap content-start items-center justify-between gap-y-items gap-x-items pt-groups pb-items ps-inset pe-items stack-held transition-fade-slide",
     partsShown(shown),
   ]);
 
@@ -73,6 +73,20 @@
       },
       () => FLOORS.offer(node)
     );
+  });
+
+  // The project joined is put away by its Close or a hand that pulls the
+  // card down; an offer waits for its answer.
+  $effect(() => {
+    if (hold) {
+      hold.putAway =
+        joined && !offer
+          ? () => {
+              dismissProjectJoin(instanceId);
+              return true;
+            }
+          : undefined;
+    }
   });
 
   let pending = $state<"accept" | "dismiss" | null>(null);
@@ -109,6 +123,7 @@
     style:--stack-h={hold?.height}
     style:--stack-floor={hold?.floorLength}
     data-floor-of="offer"
+    data-sheet-grip
     aria-label={offerWords.joinedLabel}
     data-offer={instanceId}
     role="status"
@@ -146,6 +161,7 @@
     style:--stack-h={hold?.height}
     style:--stack-floor={hold?.floorLength}
     data-floor-of="offer"
+    data-sheet-grip
     aria-label={offerWords.offerLabel}
     data-offer={instanceId}
   >
