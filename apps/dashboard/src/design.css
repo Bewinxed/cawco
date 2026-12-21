@@ -2856,12 +2856,6 @@
   animation: ns-in var(--duration-slow) var(--ease-out) var(--delay, 0s)
     backwards;
 }
-@utility animate-ns-pop-in {
-  animation: ns-pop-in var(--duration-slow) var(--ease-drawer) both;
-}
-@utility animate-ns-pop-out {
-  animation: ns-pop-out var(--duration-base) var(--ease-out) both;
-}
 @utility animate-wave-arrive {
   animation: wave-draw var(--duration-slow) var(--ease-out)
     calc(var(--duration-base) + var(--lead)) backwards;
@@ -3189,19 +3183,6 @@
   to {
     opacity: 1;
     transform: none;
-  }
-}
-@keyframes ns-pop-out {
-  to {
-    opacity: 0;
-    scale: var(--pop-scale);
-  }
-}
-@keyframes ns-pop-in {
-  from {
-    opacity: 0;
-    scale: var(--pop-scale);
-    translate: 0 calc(-1 * var(--spacing-rise));
   }
 }
 @keyframes wave-draw {
