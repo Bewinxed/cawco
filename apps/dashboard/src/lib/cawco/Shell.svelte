@@ -1684,7 +1684,7 @@
       data-under-drawer={underSides?.drawer || undefined}
       data-under-upright={underSides?.upright || undefined}
       class={[
-        "group/top @container/top relative h-top-bar shrink-0 flex data-peek-beside:me-peek-sheet-w data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-items py-0 ps-0 desk:ps-rail-notch pe-top-inset-end desk:not-coarse:data-hosting:pe-shelf-end desk:not-portrait:data-hosting:pe-shelf-end coarse:portrait:desk:ps-inset max-desk:ps-top-inset-start max-desk:pe-top-inset-end max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline",
+        "group/top @container/top relative h-top-bar shrink-0 flex data-peek-beside:me-peek-sheet-w data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-items py-0 ps-0 desk:ps-rail-notch pe-top-inset-end desk:not-coarse:data-hosting:pe-shelf-end desk:not-portrait:data-hosting:pe-shelf-end coarse:portrait:desk:ps-inset max-desk:ps-top-inset-start max-desk:pe-top-inset-end max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-ground desk:not-portrait:data-hosting:shelf-ground desk:not-coarse:data-hosting:shelf-line desk:not-portrait:data-hosting:shelf-line",
         hosting && stepVariants({ step: "down" }),
       ]}
       {...reflow()}
@@ -1818,7 +1818,7 @@
                   workspace.focusedLeafId === leaf.id) ||
                   undefined}
                 data-seam={i > 0 || undefined}
-                style:--seam-line="-1px 0 0 var(--color-ui)"
+                style:--seam-line="-1px 0 0 var(--color-seam)"
               >
                 <!-- The group the keyboard belongs to, as the group says
                      it: a hairline rail down the leading edge, where
@@ -2149,7 +2149,7 @@
             data-under-wide={underSides?.wide || undefined}
             data-under-drawer={underSides?.drawer || undefined}
             data-under-upright={underSides?.upright || undefined}
-            class="flex-auto min-w-0 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto data-fades:animate-page-settle desk:border-s desk:border-line under:pt-top-bar under:head-fade-scroller pe-content-end max-desk:ps-content-start coarse:data-safe:fold-room-safe-bottom max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-ground-here max-desk:data-floating:to-ground-here max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
+            class="flex-auto min-w-0 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto data-fades:animate-page-settle desk:border-s desk:border-seam under:pt-top-bar under:head-fade-scroller pe-content-end max-desk:ps-content-start coarse:data-safe:fold-room-safe-bottom max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-ground-here max-desk:data-floating:to-ground-here max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
             data-safe={!onSession || undefined}
             data-safe-bottom
             data-fades={pageFades || undefined}

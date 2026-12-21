@@ -1112,8 +1112,10 @@
      the tabs (the owner's pins 35 and 41, 2026-12-17: "subtle dividers
      between each tab, not full height, only animates to full hight
      seamlessly when the tabs are hovered"). On a transform alone, over the
-     chosen tab's fill and under the drop's rule. `place`: where it stands,
-     and what says the tabs are hovered from there. -->
+     chosen tab's fill and under the drop's rule; hidden at the chosen tab's
+     own edges (`data-beside-chosen`), where its seam stands (design.css
+     `tab-line`). `place`: where it stands, and what says the tabs are
+     hovered from there. -->
 {#snippet divider(place: string)}
   <span
     aria-hidden="true"
@@ -1202,6 +1204,9 @@
       <!-- svelte-ignore a11y_no_static_element_interactions: a press here drags the tab or pulls its menu; the keyboard reaches the tab by its link -->
       <div
         data-slot="tab"
+        data-beside-chosen={chosen ||
+          (i > 0 && tabs[i - 1]?.id === leaf.active) ||
+          undefined}
         data-needs={tab.activity === "blocked" || undefined}
         data-drop-before={dropHint.tabIndexIn(leaf.id) === i || undefined}
         data-drop-after={(dropHint.tabIndexIn(leaf.id) === i + 1 &&

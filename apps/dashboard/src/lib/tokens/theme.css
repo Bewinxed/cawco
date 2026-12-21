@@ -501,6 +501,14 @@
     oklch(from var(--neutral-69) l c h / 0.4)
   );
   --color-nest: light-dark(var(--neutral-69), var(--neutral-44));
+  /* The seam: the one line between two panes (the sidebar's edge, the side
+     pane's, a column's, the tab bar's foot and round its chosen tab): the
+     page's strongest interface grey (`--color-ui-3` at the page's level),
+     written from the palette so no level redeclares it, one opaque ink over
+     every ground it crosses (the owner's pin, 2026-12-22: "the lines between
+     panes each have different colors"; "it shouldn't clash with the
+     separator lines but should merge with them"). */
+  --color-seam: light-dark(oklch(from var(--base-200) l 0 h), var(--base-800));
   /* The sketch: the ink a skeleton draws its waiting content in (its
      outlines, its words' glyphs, its marks and patterns), text at a share
      the skeleton then lays its own strengths over (the owner's preview,

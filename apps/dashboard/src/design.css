@@ -2739,16 +2739,85 @@
     transparent 0
   );
 }
-/* The shelf hosted session tabs stand on (Shell), its hairline one
-   background layer over it: a step under the page the bar stands on
-   (`--ground-down`; what stands in the hosting bar stands there too, Shell
-   `steps-down`), one step under the unchosen tabs, which stand a step
-   under the chosen tab at the pane's ground (fluid-tabs strips). */
-@utility shelf-hairline {
-  background:
-    linear-gradient(var(--color-ui), var(--color-ui)) bottom / 100% 1px
-      no-repeat,
-    var(--ground-down);
+/* The shelf hosted session tabs stand on (Shell): a step under the page
+   the bar stands on (`--ground-down`; what stands in the hosting bar stands
+   there too, Shell `steps-down`), one step under the unchosen tabs, which
+   stand a step under the chosen tab at the pane's ground (fluid-tabs
+   strips). */
+@utility shelf-ground {
+  background-color: var(--ground-down);
+}
+/* The line along the hosting bar's foot (Shell), whatever ground the bar
+   stands on: the seam every pane's edge draws (`--color-seam`), carried on
+   over the tabs by `tab-line`. A background layer, so it lies under what
+   the bar holds. */
+@utility shelf-line {
+  background-image: linear-gradient(var(--color-seam), var(--color-seam));
+  background-position: bottom;
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+/* The hosted tabs' track (fluid-tabs strips `HOSTED_STRIP`): the bar's
+   seam (`shelf-line`) runs on over every unchosen tab's fill, rises round
+   the chosen tab's sides and top, and turns out at its foot into the bar's
+   seam again on the tab's flare (`--radius-sm`), so the chosen tab and the
+   pane under it read as one surface (the owner's pins, 2026-12-22: "it
+   should extend, arc to the selected tab and continue on"; "the rounded
+   bottom edges here look unnatural"). Each foot is the browser's own
+   rounded corner: a square of the flare beside the pill's foot, over its
+   border column (an absolute part stands from the padding box), its two
+   inner sides the seam and that corner rounded on the flare, and the
+   ground the pill stands on filled outside the curve by a ring of its own
+   ground clipped to the square, so the curve, its fill and the seam share
+   one antialiased edge. The pill keeps no fade at its top, where its seam
+   runs. The track keeps a flare's room at both ends, as the shelf keeps
+   one at its end (`--spacing-shelf-end`), so a chosen tab first or last
+   still has its feet: the track clips what stands past it. */
+@utility tab-line {
+  --tab-foot: var(--radius-sm);
+  &:is([data-slot="ff-tabs-list"]) {
+    padding-inline: var(--tab-foot);
+  }
+  /* The short dividers at the chosen tab's edges (PaneTabs `divider`,
+     `data-beside-chosen`) would stand on its seam and double it. */
+  & [data-beside-chosen] > [data-slot="divider"] {
+    visibility: hidden;
+  }
+  & [data-slot="ff-tab"]::before {
+    background-image: linear-gradient(var(--color-seam), var(--color-seam));
+    background-position: bottom;
+    background-size: 100% 1px;
+    background-repeat: no-repeat;
+  }
+  & > [data-slot="segment"] {
+    border: 1px solid var(--color-seam);
+    border-bottom-width: 0;
+    mask-image: none;
+  }
+  & > [data-slot="segment"]::before,
+  & > [data-slot="segment"]::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    box-sizing: border-box;
+    width: var(--tab-foot);
+    height: var(--tab-foot);
+    border: 0 solid var(--color-seam);
+    border-bottom-width: 1px;
+    box-shadow: 0 0 0 var(--tab-foot) var(--ground);
+    clip-path: inset(0);
+    pointer-events: none;
+  }
+  & > [data-slot="segment"]::before {
+    right: 100%;
+    border-right-width: 1px;
+    border-bottom-right-radius: var(--tab-foot);
+  }
+  & > [data-slot="segment"]::after {
+    left: 100%;
+    border-left-width: 1px;
+    border-bottom-left-radius: var(--tab-foot);
+  }
 }
 /* The bar's glass, a step blurrier than the panel material (Shell). */
 @utility glass-backdrop {

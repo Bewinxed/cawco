@@ -18,7 +18,7 @@ const SETTINGS = {
   "glass-ground": ["glass-ground"],
   surface: ["surface"],
   "level-pane": ["level-pane", "ground-here"],
-  "shelf-hairline": ["shelf-hairline", "steps-down"],
+  "shelf-ground": ["shelf-ground", "steps-down"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type Setting = keyof typeof SETTINGS;
@@ -65,7 +65,7 @@ const SURFACES = {
   },
   tabBar: {
     options: [
-      "shelf-hairline",
+      "shelf-ground",
       "ground-below",
       "recess",
       "ground-here",
@@ -76,11 +76,11 @@ const SURFACES = {
       "level-pane",
     ],
     selector: '[data-slot="top-bar"]',
-    today: "shelf-hairline",
+    today: "shelf-ground",
     todayClasses: [
       "steps-down",
-      "desk:not-coarse:data-hosting:shelf-hairline",
-      "desk:not-portrait:data-hosting:shelf-hairline",
+      "desk:not-coarse:data-hosting:shelf-ground",
+      "desk:not-portrait:data-hosting:shelf-ground",
     ],
   },
   tab: {
@@ -272,7 +272,7 @@ export function elevate(root: HTMLElement, chosen: Elevations): () => void {
 export const SETS = {
   Today: {
     sidebar: "ground-here",
-    tabBar: "shelf-hairline",
+    tabBar: "shelf-ground",
     tab: "ground-here",
     otherTabs: "ground-below",
     conversation: "level-pane",

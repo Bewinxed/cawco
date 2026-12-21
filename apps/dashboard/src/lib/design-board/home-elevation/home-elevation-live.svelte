@@ -28,6 +28,7 @@
     otherTabsLevel = FROM_SET,
     conversationLevel = FROM_SET,
     sidePaneLevel = FROM_SET,
+    seam = "ui-3",
   }: {
     set?: SetName;
     sidebarLevel?: Stop;
@@ -36,6 +37,8 @@
     otherTabsLevel?: Stop;
     conversationLevel?: Stop;
     sidePaneLevel?: Stop;
+    /** The seam's ink, among the page's greys (theme.css `--color-seam`). */
+    seam?: "ui" | "ui-2" | "ui-3" | "line" | "nest";
   } = $props();
 
   /** A surface's dial, or the set's setting while it stands at "From the set". */
@@ -56,6 +59,10 @@
   }
 </script>
 
-<div class="contents" {@attach elevated}>
+<div
+  class="contents"
+  style:--color-seam={`var(--color-${seam})`}
+  {@attach elevated}
+>
   <SidePaneLive />
 </div>
