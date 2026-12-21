@@ -26,7 +26,37 @@ interface Held {
   putThisTask: boolean;
   /** Each declaration Tune set. */
   set: Map<string, Drawn>;
+  /** Declarations that count only in a state of the page ({@link DrawnState}), each group with what it sets while the state holds. */
+  states: { declarations: Map<string, string>; selector: string }[];
 }
+
+/**
+ * Declarations of a drawing that count only in a state (a variant's
+ * `aria-expanded`, a group's open state, as tune-holds.ts `stateOf` reads
+ * it): set while `selector` matches the element, taken off while it
+ * doesn't, as the page's own rule would be.
+ */
+export interface DrawnState {
+  names: readonly string[];
+  selector: string;
+}
+
+/** The pointer and focus moves and the form and layer events that change a state a selector tests with no attribute written (`:checked`, `:open`, `:focus-within`). */
+const STATE_EVENTS = [
+  "change",
+  "input",
+  "toggle",
+  "focusin",
+  "focusout",
+] as const;
+
+const matches = (el: Element, selector: string): boolean => {
+  try {
+    return el.matches(selector);
+  } catch {
+    return false;
+  }
+};
 
 /** One declaration Tune set on an element. */
 interface Drawn {
@@ -66,10 +96,11 @@ export class Drawings {
     return [...this.held.keys()];
   }
 
-  /** Sets `declarations` on `el`, inline and important, over whatever Tune drew there before. */
+  /** Sets `declarations` on `el`, inline and important, over whatever Tune drew there before; those `states` name only while their state holds ({@link DrawnState}). */
   draw(
     el: Element,
-    declarations: readonly (readonly [string, string])[]
+    declarations: readonly (readonly [string, string])[],
+    states: readonly DrawnState[] = []
   ): void {
     const style = (el as HTMLElement).style as CSSStyleDeclaration | undefined;
     if (!style) {
@@ -79,8 +110,28 @@ export class Drawings {
       set: new Map(),
       puts: 0,
       putThisTask: false,
+      states: [],
     };
-    const next = new Map(declarations);
+    const all = new Map(declarations);
+    held.states = states.flatMap(({ names, selector }) => {
+      const declared = new Map(
+        names.flatMap((name): [string, string][] => {
+          const value = all.get(name);
+          return value === undefined ? [] : [[name, value]];
+        })
+      );
+      return declared.size > 0 ? [{ declarations: declared, selector }] : [];
+    });
+    // Out of its state now: none of what it gives is drawn till the element is in it.
+    const next = new Map(
+      [...all].filter(
+        ([name]) =>
+          !held.states.some(
+            (state) =>
+              state.declarations.has(name) && !matches(el, state.selector)
+          )
+      )
+    );
     for (const [name, one] of held.set) {
       if (!next.has(name)) {
         restore(style, name, one.was, one.wasPriority);
@@ -101,16 +152,75 @@ export class Drawings {
     for (const [name, one] of held.set) {
       one.said = style.getPropertyValue(name);
     }
-    if (held.set.size === 0) {
+    if (held.set.size === 0 && held.states.length === 0) {
       this.held.delete(el);
       return;
     }
     this.held.set(el, held);
     this.watch(el);
+    if (held.states.length > 0) {
+      this.followStates(el.ownerDocument);
+    }
+  }
+
+  /** The documents whose states a drawing follows ({@link followStates}). */
+  private readonly following = new Map<Document, () => void>();
+
+  /**
+   * A state a drawing counts in followed in `doc` while one stands: each
+   * attribute the page writes (a trigger's `aria-expanded`), and the events
+   * that change a state no attribute says, put each such drawing on or
+   * off as its selector holds, in the task they come in.
+   */
+  private followStates(doc: Document): void {
+    if (this.following.has(doc)) {
+      return;
+    }
+    const view = doc.defaultView;
+    if (!view) {
+      return;
+    }
+    const again = () => this.restate(doc);
+    const heard = new view.MutationObserver(again);
+    heard.observe(doc, { attributes: true, subtree: true });
+    for (const type of STATE_EVENTS) {
+      doc.addEventListener(type, again, { capture: true, passive: true });
+    }
+    this.following.set(doc, () => {
+      heard.disconnect();
+      for (const type of STATE_EVENTS) {
+        doc.removeEventListener(type, again, { capture: true });
+      }
+    });
+  }
+
+  /** Each drawing of `doc` that counts in a state put on or off as its state holds now; the following let go once none stands. */
+  private restate(doc: Document): void {
+    let any = false;
+    for (const [el, held] of this.held) {
+      if (held.states.length > 0 && el.ownerDocument === doc) {
+        any = true;
+        restated(el, held);
+      }
+    }
+    if (!any) {
+      this.following.get(doc)?.();
+      this.following.delete(doc);
+    }
   }
 
   /** Takes Tune's drawing off `el`, every element's where none is named: what stood inline before put back. */
   undraw(els: Iterable<Element> = [...this.held.keys()]): void {
+    this.undrawEach(els);
+    if (![...this.held.values()].some((held) => held.states.length > 0)) {
+      for (const stop of this.following.values()) {
+        stop();
+      }
+      this.following.clear();
+    }
+  }
+
+  private undrawEach(els: Iterable<Element>): void {
     for (const el of els) {
       const held = this.held.get(el);
       const style = (el as HTMLElement).style as
@@ -229,6 +339,35 @@ export class Drawings {
     }
   }
 }
+
+/** What `el`'s drawing gives in a state put on where the state holds now, and taken off where it doesn't. */
+const restated = (el: Element, held: Held): void => {
+  const style = (el as HTMLElement).style as CSSStyleDeclaration | undefined;
+  if (!style) {
+    return;
+  }
+  for (const { declarations, selector } of held.states) {
+    const on = matches(el, selector);
+    for (const [name, value] of declarations) {
+      const one = held.set.get(name);
+      if (on && !one) {
+        held.set.set(name, {
+          said: "",
+          value,
+          was: style.getPropertyValue(name),
+          wasPriority: style.getPropertyPriority(name),
+        });
+        style.setProperty(name, value, "important");
+      } else if (!on && one) {
+        restore(style, name, one.was, one.wasPriority);
+        held.set.delete(name);
+      }
+    }
+  }
+  for (const [name, one] of held.set) {
+    one.said = style.getPropertyValue(name);
+  }
+};
 
 /** A declaration put back as it stood: its value and priority, or none. */
 const restore = (
