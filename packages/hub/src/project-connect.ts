@@ -14,6 +14,12 @@
  * machine away, nothing can be read: the folder is connected, and its
  * codebase is read at the machine's next register, linked only when no
  * other project has it (machine-commands.ts `learnCheckout`).
+ *
+ * The project's Caw connects one the person tells it to through the same
+ * path (`planAsked`, `connectAsked`; project-settings.ts `add_place`; the
+ * owner's pick, ask_9daa1b1f), refused where the person's own act would go
+ * on without a read or needs their yes: its machine away, and a codebase
+ * another project has.
  */
 
 import { isFleetProject } from "@cawco/core/fleet-project";
@@ -22,6 +28,7 @@ import type { FindPlan } from "@cawco/core/project-folders";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { stepWords } from "@cawco/core/words/project-details";
 import { foldWords } from "@cawco/core/words/project-locate";
+import { projectSettingsWords } from "@cawco/core/words/project-settings";
 import { workPlaceWords } from "@cawco/core/words/work-place";
 import { ElysiaStatus, problem } from "elysia";
 import type { ClosureContext } from "./closure-context";
@@ -120,6 +127,28 @@ export const createProjectConnect = (ctx: ProjectConnectContext) => {
     return read;
   };
 
+  /** What Caw's connecting the folder would do, as {@link plan} reads it; refused while its machine is away, or when another project has its codebase. */
+  const planAsked = async (
+    projectId: string,
+    machineId: string,
+    raw: string
+  ) => {
+    if (!ctx.online(machineId)) {
+      return problem(409, {
+        code: "place-machine-away",
+        detail: workPlaceWords.machineAway(ctx.machineName(machineId)),
+      });
+    }
+    const planned = await plan(projectId, machineId, raw);
+    if (planned instanceof ElysiaStatus || !planned.joins) {
+      return planned;
+    }
+    return problem(409, {
+      code: "place-fold-persons",
+      detail: projectSettingsWords.placeJoins(planned.path, planned.joins.name),
+    });
+  };
+
   /** `POST /api/projects/:id/places/preview`: what connecting the folder would do. */
   const preview = async (projectId: string, machineId: string, raw: string) => {
     const planned = await plan(projectId, machineId, raw);
@@ -134,6 +163,34 @@ export const createProjectConnect = (ctx: ProjectConnectContext) => {
       tell: "",
     };
     return answer;
+  };
+
+  /** A planned folder connected, and its project made one with the plan's `joins` when it names one: the project as it is now. */
+  const file = async (machineId: string, planned: Plan) => {
+    const { joins, path, project, remote } = planned;
+    const { place, added } = ctx.db.addPlace({
+      projectId: project.id,
+      machineId,
+      path,
+      kind: "checkout",
+    });
+    if (added) {
+      placesChanged(machineId, project.id);
+    }
+    // A plain folder stays one: a workspace is a private copy of any folder
+    // (agent layer.ts), a move makes it a repository with the person's yes
+    // (moves.ts `askFor`), and a publish as it reads it (repo-publish.ts).
+    // Its repository, a project's second among them, is linked by its origin.
+    await ctx.learnCheckout(place);
+    if (joins && remote && ctx.db.addProjectLink(project.id, remote)) {
+      // The person said yes, naming both: the two become one.
+      await mergeSameRemote(ctx.merging, remote);
+    }
+    const now =
+      ctx.db.project(project.id) ??
+      (joins ? ctx.db.project(joins.id) : undefined) ??
+      project;
+    return placeAddedOf(ctx.projectOut(now), place, added);
   };
 
   /**
@@ -152,41 +209,30 @@ export const createProjectConnect = (ctx: ProjectConnectContext) => {
     if (planned instanceof ElysiaStatus) {
       return planned;
     }
-    const { project, path, remote } = planned;
     if (planned.joins && joins !== planned.joins.id) {
       return problem(409, {
         code: "place-fold-unasked",
         detail: foldWords.unasked(
           planned.joins.name,
-          olderOf(project, planned.joins).name,
+          olderOf(planned.project, planned.joins).name,
           "connect"
         ),
       });
     }
-    const { place, added } = ctx.db.addPlace({
-      projectId: project.id,
-      machineId,
-      path,
-      kind: "checkout",
-    });
-    if (added) {
-      placesChanged(machineId, project.id);
-    }
-    // A plain folder stays one: a workspace is a private copy of any folder
-    // (agent layer.ts), a move makes it a repository with the person's yes
-    // (moves.ts `askFor`), and a publish as it reads it (repo-publish.ts).
-    // Its repository, a project's second among them, is linked by its origin.
-    await ctx.learnCheckout(place);
-    if (planned.joins && remote && ctx.db.addProjectLink(project.id, remote)) {
-      // The person said yes, naming both: the two become one.
-      await mergeSameRemote(ctx.merging, remote);
-    }
-    const now =
-      ctx.db.project(project.id) ??
-      (planned.joins ? ctx.db.project(planned.joins.id) : undefined) ??
-      project;
-    return placeAddedOf(ctx.projectOut(now), place, added);
+    return await file(machineId, planned);
   };
 
-  return { preview, connect };
+  /** The folder the person told Caw to add, connected as {@link connect} does, or {@link planAsked}'s refusal. */
+  const connectAsked = async (
+    projectId: string,
+    machineId: string,
+    raw: string
+  ) => {
+    const planned = await planAsked(projectId, machineId, raw);
+    return planned instanceof ElysiaStatus
+      ? planned
+      : await file(machineId, planned);
+  };
+
+  return { connect, connectAsked, planAsked, preview };
 };

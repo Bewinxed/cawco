@@ -3,8 +3,9 @@
  * asked of the person while some of that work has no folder that can take it.
  *
  * - **Its answer is a folder**: one they connect, make or copy on a machine
- *   they name (project-connect.ts, project-new-folder.ts), each their act
- *   alone (person-acts.ts). It is no decision card and no session's `ask`,
+ *   they name (project-connect.ts, project-new-folder.ts), or one that
+ *   exists which they tell the project's Caw to add (project-settings.ts
+ *   `add_place`). It is no decision card and no session's `ask`,
  *   so no member of Who decides, no parent and no session settles it.
  * - **Nothing keeps it**: it is read from the work that waits each time Needs
  *   you is ({@link open}), held against the folders as they stand now, so it

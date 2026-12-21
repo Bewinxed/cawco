@@ -20,6 +20,15 @@
  *   `learnRemote`): its GitHub events and pull requests reach the project.
  *   No file in any place of the project changes; a link it has, or one
  *   another project has, is refused.
+ * - `add_place`: a folder that exists on one of the person's machines
+ *   (`folder`, `machine`), connected as one the project's work runs in,
+ *   through the person's own Connect existing folder (project-connect.ts):
+ *   the place question clears and waiting work is placed as it does for
+ *   theirs. The project's own Caw alone, when the person asks it to (the
+ *   owner's pick "Caw adds it", ask_9daa1b1f, 2026-12-20): any other session
+ *   is refused, asked or not. Refused too: a machine that is away, no folder
+ *   there, and a codebase another project has, since making two projects one
+ *   is the person's yes. Making or copying a folder stays theirs.
  * - `set_lands`: where the project's attempts land when their task says
  *   nothing, through the person's own edit (project-edit.ts), which writes
  *   it with the dispatch settings (dispatch.ts `configure`).
@@ -184,6 +193,10 @@ const renamed = (project: ProjectRow, asked: { name?: string }) => {
   return { kind: "rename", name } satisfies ProjectSettingChange;
 };
 
+/** Why a folder was not added, in the connect path's own words (project-connect.ts). */
+const placeRefused = ({ response }: AnyProblem) =>
+  problem(409, { code: "add-place-refused", detail: response.detail });
+
 /** What the tool takes: changes, flat, each read by its `kind`. */
 const ASKED_CHANGE = z.object({
   kind: z.enum(PROJECT_SETTING_KINDS),
@@ -192,7 +205,13 @@ const ASKED_CHANGE = z.object({
   folder: z
     .string()
     .optional()
-    .describe("create_repo: the folder's path, when the project has several"),
+    .describe(
+      "add_place: the absolute path of a folder that exists. create_repo: which of the project's folders, when it has several"
+    ),
+  machine: z
+    .string()
+    .optional()
+    .describe("add_place: the hostname or id of the machine folder is on"),
   lands: z.enum(PROJECT_LANDS).optional(),
   runs_on: z.string().nullable().optional(),
   name: z.string().optional(),
@@ -266,7 +285,7 @@ const definition = z.object({
 });
 
 const DESCRIPTION =
-  "Your project's settings, read or changed. Use it to read them, or to change one, like linking a repository, granting a connection, proposing a starting set, or what Caw's chat and each trigger kind run as, if the person allows it.";
+  "Your project's settings, read or changed. Use it to read them, or to change one, like linking a repository, adding a folder the person named for its work (its Caw alone), granting a connection, proposing a starting set, or what Caw's chat and each trigger kind run as, if the person allows it.";
 
 /** What a malformed call is told, after what it got wrong. */
 const INPUT_HELP = `changes is a list of ${PROJECT_SETTING_KINDS.join(", ")}, and reason one sentence; leave changes out to read the settings.`;
@@ -298,6 +317,12 @@ const ParkedChange: GenericSchema<unknown, ProjectSettingChange> = variant(
       service: optional(string()),
     }),
     object({ github: string(), kind: literal("link_repo") }),
+    object({
+      folder: string(),
+      kind: literal("add_place"),
+      machine: string(),
+      machineId: string(),
+    }),
     object({ kind: literal("set_lands"), lands: picklist(PROJECT_LANDS) }),
     object({ kind: literal("set_runs_on"), runsOn: nullable(string()) }),
     object({ kind: literal("rename"), name: string() }),
@@ -393,6 +418,12 @@ const askedOf = (change: ProjectSettingChange): AskedChange => {
       return { kind: change.kind, connection: change.connection };
     case "link_repo":
       return { kind: change.kind, github: change.github };
+    case "add_place":
+      return {
+        kind: change.kind,
+        folder: change.folder,
+        machine: change.machineId,
+      };
     case "set_lands":
       return { kind: change.kind, lands: change.lands };
     case "set_runs_on":
@@ -631,8 +662,27 @@ export interface ProjectSettingsDeps {
         { readonly "~status": true }
       >
   >;
+  /** Whether the session is its project's Caw (caw.ts `isConversation`): the one session `add_place` answers. */
+  readonly isCaw: (actor: InstanceRow) => boolean;
+  readonly machineName: (machineId: string) => string;
   /** Notes what happened in the project's conversation (caw.ts `noteOwnAct`) when `actor` is that conversation; nothing for another session. */
   readonly note: (actor: InstanceRow, note: ProjectNote) => void;
+  /** A folder that exists, connected as the person's Connect existing folder does (project-connect.ts `planAsked`, `connectAsked`). */
+  readonly places: {
+    readonly connect: (
+      projectId: string,
+      machineId: string,
+      folder: string
+    ) => Promise<object | AnyProblem>;
+    /** The one online machine `named` names, by its id; throws why there is none (delegation-actions.ts `resolveMachine`). */
+    readonly machine: (named: string) => string;
+    /** The folder as its machine reads it, or why it cannot be added. */
+    readonly plan: (
+      projectId: string,
+      machineId: string,
+      folder: string
+    ) => Promise<{ path: string } | AnyProblem>;
+  };
   /** A place published to a new GitHub repository (repo-publish.ts). */
   readonly publish: Pick<RepoPublish, "publish" | "read">;
   /** The project's session review, read and set as Project details does (routines.ts `review`, `setReview`). */
@@ -681,7 +731,10 @@ export const createProjectSettings = ({
   dispatch,
   edit,
   inEffect,
+  isCaw,
+  machineName,
   note,
+  places,
   publish,
   review,
   triggers,
@@ -1155,12 +1208,73 @@ export const createProjectSettings = ({
     return { kind: "link_repo", github } satisfies ProjectSettingChange;
   };
 
+  /**
+   * `add_place` is its project's Caw's alone: refused to any other session.
+   * Held as the call is made, not as each change is checked: an approved ask
+   * is checked again then, and that yes is the person's own.
+   */
+  const placeAllowed = (actor: InstanceRow, asked: AskedChange[]) =>
+    asked.some((one) => one.kind === "add_place") && !isCaw(actor)
+      ? problem(403, {
+          code: "add-place-caw-alone",
+          detail: projectSettingsWords.placeNotYours,
+        })
+      : undefined;
+
+  /** The folder to add, read on its machine as the person's connect reads it; refused with why it cannot be added. */
+  const placeChange = async (project: ProjectRow, asked: AskedChange) => {
+    const folder = asked.folder?.trim();
+    const named = asked.machine?.trim();
+    if (!(folder && named)) {
+      return problem(400, {
+        code: "add-place-names-folder",
+        detail: projectSettingsWords.needs.place,
+      });
+    }
+    let machineId: string;
+    try {
+      machineId = places.machine(named);
+    } catch (error) {
+      return problem(409, {
+        code: "add-place-machine",
+        detail: error instanceof Error ? error.message : String(error),
+      });
+    }
+    const planned = await places.plan(project.id, machineId, folder);
+    if (isProblem(planned)) {
+      return placeRefused(planned);
+    }
+    const { path } = planned;
+    const machine = machineName(machineId);
+    if (
+      project.places.some(
+        (place) =>
+          place.kind === "checkout" &&
+          place.machineId === machineId &&
+          place.path === path
+      )
+    ) {
+      return problem(409, {
+        code: "already",
+        detail: projectSettingsWords.already.place(path, machine),
+      });
+    }
+    return {
+      kind: "add_place",
+      folder: path,
+      machine,
+      machineId,
+    } satisfies ProjectSettingChange;
+  };
+
   const checked = async (project: ProjectRow, asked: AskedChange) => {
     switch (asked.kind) {
       case "grant_connection":
         return grantChange(project, asked);
       case "link_repo":
         return linkChange(project, asked);
+      case "add_place":
+        return await placeChange(project, asked);
       case "create_repo":
         return await publish.read(project, asked);
       case "set_runs_on":
@@ -1214,11 +1328,12 @@ export const createProjectSettings = ({
     return { kind: "set_lands", lands: to } satisfies ProjectSettingChange;
   };
 
-  /** Every change checked, else the first refusal; two changes of one kind are refused. */
+  /** Every change checked, else the first refusal; two changes of one kind to one thing are refused. */
   const checkAll = async (project: ProjectRow, asked: AskedChange[]) => {
     const kinds = new Set(
       asked.map(
-        (one) => `${one.kind}:${one.connection ?? ""}:${one.trigger ?? ""}`
+        (one) =>
+          `${one.kind}:${one.connection ?? ""}:${one.trigger ?? ""}:${one.machine ?? ""}:${one.folder ?? ""}`
       )
     );
     if (kinds.size !== asked.length) {
@@ -1321,6 +1436,17 @@ export const createProjectSettings = ({
       case "link_repo":
         db.addProjectLink(project.id, `github.com/${change.github}`);
         break;
+      case "add_place": {
+        const placed = await places.connect(
+          project.id,
+          change.machineId,
+          change.folder
+        );
+        if (isProblem(placed)) {
+          return placeRefused(placed);
+        }
+        break;
+      }
       case "rename":
         return await editSaid(change, project.id, { name: change.name });
       case "create_repo":
@@ -1572,6 +1698,11 @@ export const createProjectSettings = ({
       startingSet:
         own.set ?? (own.problems ? { problems: own.problems } : null),
       links: project.links,
+      places: project.places.flatMap((place) =>
+        place.kind === "checkout"
+          ? [`${place.path} on ${machineName(place.machineId)}`]
+          : []
+      ),
       connections: connections.list().flatMap((view) => {
         if (view.projects.includes(project.id)) {
           return [`${view.name} (${from("project")})`];
@@ -1600,6 +1731,10 @@ export const createProjectSettings = ({
     }
     if (!input.changes) {
       return await read(project);
+    }
+    const off = placeAllowed(actor, input.changes);
+    if (off) {
+      return off;
     }
     const reason = reasonOf(input.reason);
     if (reason instanceof ElysiaStatus) {

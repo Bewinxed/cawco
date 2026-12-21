@@ -465,6 +465,7 @@ import { createDecisions, decidedTasks, decisionRoutes } from "./decisions";
 import type { DelegateResult } from "./delegate-result";
 import { delegateTypesRoutes } from "./delegate-types";
 import { createDelegateWaits, type NoticeMark } from "./delegate-waits";
+import { resolveMachine } from "./delegation-actions";
 import { createDelegationMcp } from "./delegation-mcp";
 import { createDelegationSends } from "./delegation-sends";
 import {
@@ -11810,6 +11811,13 @@ export const createServer = (
     db,
     dispatch: dispatcher,
     edit: (projectId, change) => projectEdits.edit(projectId, change),
+    isCaw: (actor) => caw.isConversation(actor),
+    machineName,
+    places: {
+      connect: projectConnect.connectAsked,
+      machine: (named) => resolveMachine(board.machines(), named).machineId,
+      plan: projectConnect.planAsked,
+    },
     publish: createRepoPublish({
       bare: (key) => bareRepoPath(GIT_ROOT, key),
       call: callMachine,
