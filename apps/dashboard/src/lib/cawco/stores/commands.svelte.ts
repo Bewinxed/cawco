@@ -30,6 +30,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { z } from "zod";
 import { failureWords as messageOf } from "#lib/platform/hub-read.js";
 import { newId } from "#lib/platform/id.js";
+import { heldFetch } from "#lib/platform/leaving.js";
 import { currentClientId } from "../client-id";
 import type { FrameOf } from "../hub/frames";
 import { presenceClientId } from "../presence";
@@ -1010,7 +1011,7 @@ async function imageBytes(
   if (src.startsWith("data:")) {
     return { mediaType, data: src.slice(src.indexOf(",") + 1) };
   }
-  const bytes = new Uint8Array(await (await fetch(src)).arrayBuffer());
+  const bytes = new Uint8Array(await (await heldFetch(src)).arrayBuffer());
   let binary = "";
   for (const byte of bytes) {
     binary += String.fromCharCode(byte);

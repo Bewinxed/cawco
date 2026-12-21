@@ -5,7 +5,7 @@ import "#lib/platform/frame-observer.js";
 import type { ClientInit, HandleClientError } from "@sveltejs/kit/hooks";
 import { claimRegionDrop } from "#lib/cawco/region-held.js";
 import { reportError, reportErrorsTo } from "#lib/platform/error-report.js";
-import { holdReadsWhileLeaving } from "#lib/platform/leaving.js";
+import { isLeaving, listenForLeaving } from "#lib/platform/leaving.js";
 import { RETIRED_PREFS } from "#lib/platform/prefs.js";
 import { storedKeys, unstore } from "#lib/platform/storage.js";
 import { version } from "$app/env";
@@ -14,7 +14,7 @@ import { version } from "$app/env";
 const SPLIT_KEY_RETIRED = /^cawco\.[\w-]+\.(?:width|expanded)(?:\.|$)/u;
 
 export const init: ClientInit = () => {
-  holdReadsWhileLeaving();
+  listenForLeaving();
   // The page's copies of prefs no longer kept (prefs.ts `RETIRED_PREFS`).
   for (const pref of RETIRED_PREFS) {
     unstore("local", pref);
@@ -39,10 +39,15 @@ export const init: ClientInit = () => {
  * SvelteKit does not in a build, and sent to the hub. A boundary's is
  * answered `region`, so `page.error` never reads as the route failing
  * (region-held.ts), and carries the throw's own words, which the part's
- * face shows under Show details (fault/rebuild `detailsOf`).
+ * face shows under Show details (fault/rebuild `detailsOf`). A read the
+ * page's teardown cut while it is leaving is no fault of the page's: no
+ * console line for it, and the report waits on the page's return
+ * (error-report.ts).
  */
 export const handleError: HandleClientError = ({ error, event }) => {
-  console.error("[cawco]", error);
+  if (!isLeaving()) {
+    console.error("[cawco]", error);
+  }
   reportError(error, { path: event.url.pathname });
   return claimRegionDrop()
     ? { region: true, message: String(error) }

@@ -6,9 +6,13 @@
  * own console line ("… due to access control checks."), and fails every
  * fetch still in flight with "Load failed", which the page's readers would
  * report as their own error. Neither is a failure: nobody is left to read the
- * answer. So once the page is leaving, a new fetch does not start, and an
- * in-flight one that fails, or whose body read fails, is not told: each is
- * held until the page comes back, which a page that goes never does.
+ * answer. So once the page is leaving, a read made through
+ * {@link heldWhileLeaving} (the hub's client, hub.ts, and the page's own
+ * reads through {@link heldFetch}) does not start, and an in-flight one that
+ * fails is not told: each is held until the page comes back, and settles
+ * then. The page's `fetch` itself stays the browser's: a SvelteKit read the
+ * teardown cuts reaches the client's `handleError`, which says nothing of it
+ * while the page is leaving (hooks.client.ts).
  *
  * What closes the gate, each the first word a browser gives that the page is
  * going:
@@ -34,11 +38,12 @@
  *    app.html keeps for it (`window.goingBeforeStart`).
  *
  * A page brought back from the back/forward cache (`pageshow` with
- * `persisted`) opens it again. Nothing in the app cancels a leave (no
- * `beforeNavigate` cancels, no other `navigate` listener) and no same-window
- * navigation ends in a download (the app's downloads are `<a download>`), so
- * a closed gate means the document is going. A `keepalive` send is made to
- * outlive the page (the error reporter's, hooks.client.ts) and always goes.
+ * `persisted`) opens it again, and every read held meanwhile settles.
+ * Nothing in the app cancels a leave (no `beforeNavigate` cancels, no other
+ * `navigate` listener) and no same-window navigation ends in a download (the
+ * app's downloads are `<a download>`), so a closed gate means the document
+ * is going. A `keepalive` send is made to outlive the page (the error
+ * reporter's, error-report.ts) and always goes.
  *
  * SvelteKit's router listens for `beforeunload` already, so this listener
  * costs no back/forward cache entry in Firefox.
@@ -55,18 +60,21 @@
  * must decide at once.
  */
 
-/** The ways the page reads a response's body: each one's failure while leaving is held too. */
-const BODY_READS = ["arrayBuffer", "blob", "json", "text"] as const;
+declare global {
+  interface Window {
+    /** Whether the page heard it is going before this module started (app.html); undefined where nothing said so. */
+    goingBeforeStart?: boolean;
+  }
+}
 
 let leaving = false;
 
 /**
  * What each held read does if the page comes back: a failure held while
- * leaving is told then, and a fetch held before it started starts then.
+ * leaving is told then, and a read held before it started starts then.
  * WebKit restores a page from the back/forward cache at the point its reads
  * failed (WebKit bug 282506), so a held read is deferred, never dropped: the
  * readers that mark a read as made and unmark it only on failure read again.
- * A page that goes for good runs none of them.
  */
 const onReturn: (() => void)[] = [];
 
@@ -131,11 +139,43 @@ export async function toldWhileHere(tell: () => void): Promise<void> {
   tell();
 }
 
-/** Installs the gate on the page's `fetch`; the client's init hook calls it once. */
-export function holdReadsWhileLeaving(): void {
+/**
+ * `read` (a fetch and what reads its answer), held while the page is
+ * leaving: started at once while it is here, else when it comes back; a
+ * failure while it is going is told when it comes back. On the server, and
+ * in a document that never listened ({@link listenForLeaving}), it is
+ * `read` as it is.
+ */
+export function heldWhileLeaving<T>(read: () => Promise<T>): Promise<T> {
+  if (!listening) {
+    return read();
+  }
+  if (leaving) {
+    return heldUntilBack(() => heldWhileLeaving(read));
+  }
+  return read().catch(async (error: unknown) => {
+    if (!leaving && (await loadsRefused())) {
+      leaving = true;
+    }
+    return leaving
+      ? heldUntilBack<T>(() => Promise.reject(error))
+      : Promise.reject(error);
+  });
+}
+
+/** The page's own `fetch` of `input`, held while the page is leaving ({@link heldWhileLeaving}). */
+export const heldFetch = (
+  input: Parameters<typeof fetch>[0],
+  init?: Parameters<typeof fetch>[1]
+): Promise<Response> => heldWhileLeaving(() => fetch(input, init));
+
+let listening = false;
+
+/** Listens for the page's word that it is going; the client's init hook calls it once. */
+export function listenForLeaving(): void {
+  listening = true;
   // What app.html heard before this ran: a page left in its first second.
   leaving ||= window.goingBeforeStart === true;
-  const native = globalThis.fetch.bind(globalThis);
   const leave = () => {
     leaving = true;
   };
@@ -155,45 +195,6 @@ export function holdReadsWhileLeaving(): void {
         told();
       }
     }
-  });
-  const heardWhileHere = <T>(promise: Promise<T>): Promise<T> =>
-    promise.catch(async (error: unknown) => {
-      if (!leaving && (await loadsRefused())) {
-        leave();
-      }
-      return leaving
-        ? heldUntilBack<T>(() => Promise.reject(error))
-        : Promise.reject(error);
-    });
-  const gated = (
-    input: Parameters<typeof fetch>[0],
-    init?: Parameters<typeof fetch>[1]
-  ): Promise<Response> => {
-    const outlivesThePage =
-      init?.keepalive ?? (input instanceof Request && input.keepalive);
-    if (outlivesThePage) {
-      return native(input, init);
-    }
-    if (leaving) {
-      return heldUntilBack(() => gated(input, init));
-    }
-    return heardWhileHere(native(input, init)).then((response) => {
-      // A body larger than its first packet streams after the headers, and
-      // the teardown fails its read ("Load failed") as it fails the fetch.
-      for (const read of BODY_READS) {
-        const original = response[read].bind(response);
-        Object.defineProperty(response, read, {
-          value: () => heardWhileHere(original()),
-        });
-      }
-      return response;
-    });
-  };
-  // A proxy of the native fetch, so what else it carries (Bun types its
-  // `preconnect`) stays as it is.
-  globalThis.fetch = new Proxy(globalThis.fetch, {
-    apply: (_fetch, _this, [input, init]: Parameters<typeof fetch>) =>
-      gated(input, init),
   });
 }
 

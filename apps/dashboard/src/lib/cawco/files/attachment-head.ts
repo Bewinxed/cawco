@@ -1,3 +1,5 @@
+import { heldFetch } from "#lib/platform/leaving.js";
+
 /**
  * The first lines of a text file the hub serves (`/api/files/<sha256>`),
  * for its card in Files (AttachmentCards): its bytes read from the front
@@ -14,7 +16,7 @@ const COLUMNS = 120;
 const heads = new Map<string, Promise<string | null>>();
 
 async function readHead(href: string): Promise<string | null> {
-  const response = await fetch(href);
+  const response = await heldFetch(href);
   if (!(response.ok && response.body)) {
     return null;
   }

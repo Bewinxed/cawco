@@ -16,6 +16,7 @@
  * its Picks take no press, so a transcript of replaced blocks holds no live
  * player or frame; each Pick finds its question by the block's name.
  */
+
 import type { ChoiceEntry } from "@cawco/core/choices";
 import type { BlockPickRecord } from "@cawco/core/inline-blocks";
 import type { ParkedDirection } from "@cawco/core/parked";
@@ -23,6 +24,7 @@ import type { ArtifactSummary } from "@cawco/core/protocol";
 import { type Component, getContext, setContext } from "svelte";
 import type { ServedFile } from "#lib/platform/hub-file.js";
 import { answerOf } from "#lib/platform/hub-read.js";
+import { heldFetch } from "#lib/platform/leaving.js";
 import type { ToldShape } from "../../decisions/host/page.svelte.js";
 import type { DesignDrawn } from "../../graph/design-drawing";
 import type { ViewerShot } from "../../lightbox/photoswipe";
@@ -156,7 +158,7 @@ export const blockMediaHere = (): BlockMedia =>
  */
 export const fileAt = (href: string): ServedFile => ({
   href,
-  ask: async () => await answerOf(await fetch(href)),
+  ask: async () => await answerOf(await heldFetch(href)),
 });
 
 /** A file a block's piece names, as it draws it: its name, its caption, and where it is served (null: none it may show). */

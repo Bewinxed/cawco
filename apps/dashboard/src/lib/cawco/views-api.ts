@@ -13,6 +13,7 @@ import {
   hubData,
   refusedOrUnreached,
 } from "#lib/platform/hub-read.js";
+import { heldFetch } from "#lib/platform/leaving.js";
 
 /** A project's views: kept ones, then Caw's drafts. */
 export const viewsOf = (projectId: string) =>
@@ -46,7 +47,7 @@ export const viewTool = async (
   tool: ViewToolName,
   args: Record<string, unknown>
 ): Promise<unknown> => {
-  const response = await fetch(
+  const response = await heldFetch(
     hubPath(hub.api.projects({ id: projectId })["view-tools"][tool]),
     {
       method: "POST",
