@@ -60,6 +60,7 @@
 )::before,
 :where(:is(.session-row-row))::before,
 :where(:is(.sketch-well))::before,
+:where(:is(.tab-line) > [data-slot="segment"])::before,
 :where(:is(.tree-mark-card))::before,
 :where(:is(.tree-mark-skin))::before,
 :where(:root[data-theme-flip] .theme-flip\:before\:transition-none)::before,
@@ -376,6 +377,7 @@
     :where(pre code):not(:where([class~="not-prose"], [class~="not-prose"] *))
 )::after,
 :where(:is(.sketch-well))::after,
+:where(:is(.tab-line) > [data-slot="segment"])::after,
 :where(:is(.tree-mark-card))::after,
 :where(
   :is(.tree-mark-hit):is(:disabled, [aria-disabled="true"], [data-disabled])

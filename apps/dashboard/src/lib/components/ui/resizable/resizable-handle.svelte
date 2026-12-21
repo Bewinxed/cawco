@@ -3,8 +3,9 @@
   import { tv } from "#lib/utils.js";
 
   /**
-   * The house divider between two panes the person can resize: the `ui`
-   * hairline at rest, the one kind of divider the session's pane and the
+   * The house divider between two panes the person can resize: the line
+   * every pane's edge draws at rest (`--color-seam`, as the sidebar's edge,
+   * a column's seam and the tab bar's line; the owner's pin, 2026-12-22), the one kind of divider the session's pane and the
    * workspace draw (owner, 2026-12-13: "why do we have two kinds of
    * dividers?"). Under the pointer it thickens to a grip's width (its
    * `before`, a band centred on the line, the hover ink) and the line takes
@@ -13,7 +14,7 @@
    * --duration-fast, with motion only.
    */
   export const LINE = [
-    "bg-ui",
+    "bg-seam",
     "before:pointer-events-none before:absolute before:rounded-pill before:top-0 before:bottom-0 before:left-1/2 before:w-1 before:-translate-x-1/2",
     "data-[direction=vertical]:before:top-1/2 data-[direction=vertical]:before:bottom-auto data-[direction=vertical]:before:left-0 data-[direction=vertical]:before:h-1 data-[direction=vertical]:before:w-full data-[direction=vertical]:before:translate-x-0 data-[direction=vertical]:before:-translate-y-1/2",
     "not-active-keyboard:not-active-pointer:hover:bg-ui-2 not-active-keyboard:not-active-pointer:hover:before:bg-ui-2 active-keyboard:bg-tx-2 active-pointer:bg-tx-2",

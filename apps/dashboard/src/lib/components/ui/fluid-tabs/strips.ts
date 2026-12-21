@@ -26,7 +26,8 @@
  * the pane's own ground (the strip stands at the pane's level, ladder-root `PANE_LEVEL`, so `--ground`),
  * every other tab a step below it (`--ground-down`, the shell's ground),
  * and the bar they stand on a step below those (Shell, the bar a step
- * under the page while it hosts them, `shelf-hairline`).
+ * under the page while it hosts them, `shelf-ground`), its line along the
+ * bar's foot and round the chosen tab (`shelf-line`, `tab-line`).
  */
 import { PANE_LEVEL } from "#lib/components/ui/ladder-root/pane-level.js";
 import type { TabsStrip } from "./context.svelte";
@@ -68,9 +69,9 @@ export const SESSION_STRIP: TabsStrip = {
 /**
  * The same tabs in a host's row (PaneTabs, hosted): filling the host's
  * row, standing on its floor at the top bar's one item height, and drawing no ground of their own (the bar's is
- * theirs, Shell `shelf-hairline`).
+ * theirs, Shell `shelf-ground`).
  */
 export const HOSTED_STRIP: TabsStrip = {
   root: `flex min-w-0 flex-[1_1_0] items-end self-stretch ${PANE_LEVEL} bg-transparent p-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] steps-in [--strip-px:var(--inset)] [--strip-uncapped:100vw]`,
-  list: FLAT_LIST,
+  list: `${FLAT_LIST} tab-line`,
 };
