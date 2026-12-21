@@ -1977,12 +1977,11 @@ function apartWhy(one: Chosen, p: number, scope: TuneScope): string | null {
   }
   const goes = new Map<string, TuneSide[]>();
   for (const [q, other] of one.parts.entries()) {
+    if (other.property !== part.property || other.field !== part.field) {
+      continue;
+    }
     const theirs = ownRemoveOffer(one, q, scope);
-    if (
-      other.property !== part.property ||
-      other.field !== part.field ||
-      theirs?.kind !== "write"
-    ) {
+    if (theirs?.kind !== "write") {
       continue;
     }
     for (const span of spansOf(theirs.sources[0])) {
