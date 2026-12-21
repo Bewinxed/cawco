@@ -614,36 +614,36 @@ export const DEFAULT_DELEGATE_TYPES: DelegateType[] = [
   {
     name: "low",
     description:
-      "Opus 5.5 at its cheapest effort, for a brief that settles everything: mechanical edits across many files (renames, copy or config sweeps, a listed set of replacements), inventories and where-is sweeps, log and evidence pulls, quick sketches. Also the first pass of an item whose checks alone decide pass or fail; if the leaf can't make them pass, dispatch it again at `medium`. Not where one missed edge case ships: parsers, migrations, security.",
+      "The cheapest effort, for a brief that settles everything: mechanical edits across many files (renames, copy or config sweeps, a listed set of replacements), inventories and where-is sweeps, log and evidence pulls, quick sketches. Also the first pass of an item whose checks alone decide pass or fail; if the leaf can't make them pass, dispatch it again at `medium`. Not where one missed edge case ships: parsers, migrations, security.",
     harness: "claude",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "low",
     denyTools: ["mcp__claude-in-chrome__*"],
   },
   {
     name: "medium",
     description:
-      "Opus 5.5 at its default effort, and the default for delegated work: carrying out a complete spec (new features, multi-file changes, UI built from a spec, doc rewrites, deploys with known steps), bug fixes, and a review someone asked for. It runs the brief's build, lint, type-check and proof, and stays inside the brief. Go to `high` when a `medium` run came back wrong or shallow, or the work is known to be hard. Web research sweeps go to `research`.",
+      "The default effort, and the default for delegated work: carrying out a complete spec (new features, multi-file changes, UI built from a spec, doc rewrites, deploys with known steps), bug fixes, and a review someone asked for. It runs the brief's build, lint, type-check and proof, and stays inside the brief. Go to `high` when a `medium` run came back wrong or shallow, or the work is known to be hard. Web research sweeps go to `research`.",
     harness: "claude",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "medium",
     denyTools: ["mcp__claude-in-chrome__*"],
   },
   {
     name: "high",
     description:
-      "Opus 5.5 one step above its default: more thinking per turn, slower and costlier than `medium`. For work known to be hard: a bug whose cause a first look didn't find, a security review of a change, performance work, architecture plans and analyses where the method chosen changes the answer, or any item a `medium` run got wrong. Code whose edge cases are the whole job goes to `xhigh`. More effort does not fix a wrong approach: rewrite the brief instead.",
+      "One step above the default effort: more thinking per turn, slower and costlier than `medium`. For work known to be hard: a bug whose cause a first look didn't find, a security review of a change, performance work, architecture plans and analyses where the method chosen changes the answer, or any item a `medium` run got wrong. Code whose edge cases are the whole job goes to `xhigh`. More effort does not fix a wrong approach: rewrite the brief instead.",
     harness: "claude",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "high",
     denyTools: ["mcp__claude-in-chrome__*"],
   },
   {
     name: "xhigh",
     description:
-      "Opus 5.5 for long-horizon work, slower and costlier than `high`: a run over 30 minutes that must stay on one hard problem, or code whose edge cases are the whole job once a `high` run missed some (sanitizers, parsers, storage engines, concurrency, auth, data migrations). Use it where a lower level's result showed the need. Not for spec-complete builds (`medium`) or ordinary reviews.",
+      "For long-horizon work, slower and costlier than `high`: a run over 30 minutes that must stay on one hard problem, or code whose edge cases are the whole job once a `high` run missed some (sanitizers, parsers, storage engines, concurrency, auth, data migrations). Use it where a lower level's result showed the need. Not for spec-complete builds (`medium`) or ordinary reviews.",
     harness: "claude",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "xhigh",
     denyTools: ["mcp__claude-in-chrome__*"],
   },
@@ -652,14 +652,14 @@ export const DEFAULT_DELEGATE_TYPES: DelegateType[] = [
     description:
       "For long, fully autonomous runs on hard problems: building and verifying a whole app or subsystem end to end, a vulnerability hunt in critical code, or a problem an `xhigh` leaf failed on by missing edge cases. The slowest and most expensive level by far (one spec'd build took 79 min at max against 22 at medium), and the one that makes the most assumptions on your behalf, so the brief must settle every product decision. Not for routine features, work you plan to iterate on, or a leaf that took the wrong approach.",
     harness: "claude",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "max",
     denyTools: ["mcp__claude-in-chrome__*"],
   },
   {
     name: "advisor",
     description:
-      "Advisor on Fable 5.2: a second, stronger opinion on one question, returned as guidance you apply yourself. Use it when an approach is hard to reverse and the evidence leaves it open, or when the same error keeps recurring. It sees only the brief, so the brief carries the goal, the constraints, what you tried, the exact error text and the file paths involved. The report gives a recommendation, the reasoning behind it, and what would change it, and names each check the answer still depends on for you to dispatch. Carrying out a spec goes to `medium`; fixing a bug with an unknown cause goes to `high`.",
+      "A second, stronger opinion on one question, returned as guidance you apply yourself. Use it when an approach is hard to reverse and the evidence leaves it open, or when the same error keeps recurring. It sees only the brief, so the brief carries the goal, the constraints, what you tried, the exact error text and the file paths involved. The report gives a recommendation, the reasoning behind it, and what would change it, and names each check the answer still depends on for you to dispatch. Carrying out a spec goes to `medium`; fixing a bug with an unknown cause goes to `high`.",
     harness: "claude",
     model: "claude-fable-5-2",
     effort: "high",
@@ -669,9 +669,9 @@ export const DEFAULT_DELEGATE_TYPES: DelegateType[] = [
   {
     name: "research",
     description:
-      "Web research on Sonnet 5.5: one question answered from many current sources, searched through Monid (`monid_discover` \"web search\", then `monid_run` an endpoint it lists) and read with CRW (`crw_scrape`, `crw_map`, `crw_crawl`), returned as a cited report where every finding carries its claim, URL and a one-line quote. Use it for a wide sweep where the owner pasted no source: comparing libraries or services, current settings for a model, what a platform supports or charges. The orchestrator reads the owner's own links itself. The report is input for the orchestrator's spec; code changes go to the effort types.",
+      "Web research: one question answered from many current sources, searched through Monid (`monid_discover` \"web search\", then `monid_run` an endpoint it lists) and read with CRW (`crw_scrape`, `crw_map`, `crw_crawl`), returned as a cited report where every finding carries its claim, URL and a one-line quote. Use it for a wide sweep where the owner pasted no source: comparing libraries or services, current settings for a model, what a platform supports or charges. The orchestrator reads the owner's own links itself. The report is input for the orchestrator's spec; code changes go to the effort types.",
     harness: "claude",
-    model: "claude-sonnet-5-5",
+    model: "claude-sonnet-5-6",
     effort: "medium",
     freshContext: true,
     denyTools: ["mcp__claude-in-chrome__*"],
@@ -679,9 +679,9 @@ export const DEFAULT_DELEGATE_TYPES: DelegateType[] = [
   {
     name: "reader",
     description:
-      "Reading on Sonnet 5.5 at low effort: a sweep of many files, transcripts or reports; an inventory or where-is list; an extraction into a table; a summary of what a set of documents says. The brief names the sources, the filter and the shape of the answer (the table's columns, or the list's fields); the report is that table or list with counts, and a line per source it could not read. Judgement on what it finds, and any edit, go to an effort type; web research goes to `research`.",
+      "Reading at low effort: a sweep of many files, transcripts or reports; an inventory or where-is list; an extraction into a table; a summary of what a set of documents says. The brief names the sources, the filter and the shape of the answer (the table's columns, or the list's fields); the report is that table or list with counts, and a line per source it could not read. Judgement on what it finds, and any edit, go to an effort type; web research goes to `research`.",
     harness: "claude",
-    model: "claude-sonnet-5-5",
+    model: "claude-sonnet-5-6",
     effort: "low",
     freshContext: true,
     denyTools: ["mcp__claude-in-chrome__*"],

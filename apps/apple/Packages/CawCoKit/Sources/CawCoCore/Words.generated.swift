@@ -1080,7 +1080,7 @@ public enum Words {
                     public enum Summarizer {
                         public static let harness = "claude"
 
-                        public static let model = "claude-sonnet-5-5"
+                        public static let model = "claude-sonnet-5-6"
 
                         /// Each word by the key it stands under, for a lookup by data value.
                         public static let byKey: [String: String] = ["harness": harness, "model": model]

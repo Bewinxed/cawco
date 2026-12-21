@@ -27,7 +27,7 @@ import { type Stages, templateStages } from "./stages";
 const TYPE_FILES: Record<string, string> = {
   brand: `---
 harness: claude
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: medium
 lands: none
 deny: [mcp__claude-in-chrome__*]
@@ -36,7 +36,7 @@ Read the task's brand source (a site, a voice doc, a deck, past posts) whole and
 `,
   seo: `---
 harness: claude
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: medium
 lands: none
 deny: [mcp__claude-in-chrome__*]
@@ -45,7 +45,7 @@ Turn the task's topic into an SEO brief in the task's outputs: the search intent
 `,
   writer: `---
 harness: claude
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: medium
 lands: none
 deny: [mcp__claude-in-chrome__*]
@@ -54,7 +54,7 @@ Draft the task's piece (a post, an article, a launch piece) in the project's voi
 `,
   designer: `---
 harness: claude
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: medium
 lands: none
 deny: [mcp__claude-in-chrome__*]
@@ -63,7 +63,7 @@ Make the task's piece's images and pages (a launch visual, a landing page, a pos
 `,
   explorer: `---
 harness: claude
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: medium
 deny: [mcp__claude-in-chrome__*]
 ---
@@ -71,7 +71,7 @@ Explore the task's design brief: two to four distinct directions as variants of 
 `,
   builder: `---
 harness: claude
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: medium
 deny: [mcp__claude-in-chrome__*]
 ---
