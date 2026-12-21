@@ -954,6 +954,69 @@ function atStamps(
     : null;
 }
 
+/** The Svelte `{@render}` frames `el` stands in, innermost first: each frame is the one object every element its render drew shares. */
+const renderFrames = (el: Element): SvelteFrame[] => {
+  const out: SvelteFrame[] = [];
+  for (
+    let frame: SvelteFrame | null | undefined = svelteParent(el);
+    frame;
+    frame = frame.parent
+  ) {
+    if (frame.type === "render") {
+      out.push(frame);
+    }
+  }
+  return out;
+};
+
+/**
+ * Whether `at` takes a shared binding's class through a snippet: a
+ * component hands what reads the binding to a snippet a use site passes it
+ * (`{@render child({ props: buttonProps })}`, one of the reach's places),
+ * and the snippet's element that carries the class (the reach's class and
+ * signature) takes it there. Of the elements that render drew, the
+ * outermost that carries it: one inside it carrying it too has it of its
+ * own literal.
+ */
+const takesRendered = (
+  one: { el: Element; root: string },
+  reach: Extract<TuneReachRule, { kind: "stamps" }>,
+  at: Element
+): boolean => {
+  if (!(
+    at.classList.contains(reach.token) &&
+    reach.signature.every((name) => at.classList.contains(name))
+  )) {
+    return false;
+  }
+  const frames = renderFrames(at).filter((frame) =>
+    reach.stamps.some((stamp) =>
+      holdsPlace(
+        [
+          callKey(
+            { ...frame, column: frame.column + 1, component: "render" },
+            one.root
+          ),
+        ],
+        one,
+        stamp
+      )
+    )
+  );
+  if (frames.length === 0) {
+    return false;
+  }
+  for (let up = at.parentElement; up; up = up.parentElement) {
+    if (
+      up.classList.contains(reach.token) &&
+      renderFrames(up).some((frame) => frames.includes(frame))
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
 /** Whether `at` is drawn at a call reach's line, from its use site. */
 const drawnFrom = (
   at: Element,
@@ -964,6 +1027,67 @@ const drawnFrom = (
   return (
     keys.own === keyOf(reach.stamp, root) &&
     holdsPlace(keys.calls, { el: at, root }, reach.call)
+  );
+};
+
+/** The classes of a call reach's literal the chosen element carries: what every element the use site's literal lands on carries ({@link takesLiteral}); none where the host gave no literal. */
+const literalCarried = (
+  el: Element,
+  reach: Extract<TuneReachRule, { kind: "call" }>
+): string[] =>
+  (reach.literal ?? []).filter((name) => el.classList.contains(name));
+
+/** The elements a reach's selector names to tell: a line's are those written on it, of every element a selector with no stamp attribute names; a use site's literal, each element that carries it too ({@link takesLiteral}). */
+function* candidatesSteps(
+  el: Element,
+  reach: TuneReachRule,
+  selector: string
+): Steps<Element[]> {
+  if (!(reach.kind === "stamp" || reach.kind === "call")) {
+    return matching(selector);
+  }
+  const lined = yield* atLineSteps(selector, reach.stamp.line);
+  return reach.kind === "call" ? withLiteral(el, reach, lined) : lined;
+}
+
+/** A call reach's candidates: its line's (`lined`), and every element that carries the use site's literal as the chosen one does ({@link takesLiteral}). */
+const withLiteral = (
+  el: Element,
+  reach: Extract<TuneReachRule, { kind: "call" }>,
+  lined: Element[]
+): Element[] => {
+  const carried = literalCarried(el, reach);
+  return carried.length > 0
+    ? [
+        ...new Set([
+          ...lined,
+          ...matching(carried.map((name) => `.${CSS.escape(name)}`).join("")),
+        ]),
+      ]
+    : lined;
+};
+
+/**
+ * Whether `at`, drawn at another line than the chosen element's, takes the
+ * use site's literal all the same: a component the use site may draw any
+ * of (`<Mark class="…">`, each harness's logo its own component) gives the
+ * literal to its own element, which carries every class of it the chosen
+ * one carries, and stands drawn from that use site.
+ */
+const takesLiteral = (
+  at: Element,
+  one: { el: Element; root: string },
+  reach: Extract<TuneReachRule, { kind: "call" }>
+): boolean => {
+  const carried = literalCarried(one.el, reach);
+  return (
+    carried.length > 0 &&
+    carried.every((name) => at.classList.contains(name)) &&
+    holdsPlace(
+      lineKeysAt(at, one.root).calls,
+      { el: at, root: one.root },
+      reach.call
+    )
   );
 };
 
@@ -3647,12 +3771,17 @@ export function startTune(deps: TuneDeps) {
         );
       }
       case "call":
-        return drawnFrom(at, root, reach) && carriesLiteral(at, reach);
+        return (
+          (drawnFrom(at, root, reach) || takesLiteral(at, one, reach)) &&
+          carriesLiteral(at, reach)
+        );
       case "stamps":
-        return atStamps(one, reach, at, () => {
-          const { calls, own } = lineKeysAt(at, root);
-          return own ? [own, ...calls] : calls;
-        });
+        return (
+          atStamps(one, reach, at, () => {
+            const { calls, own } = lineKeysAt(at, root);
+            return own ? [own, ...calls] : calls;
+          }) || takesRendered(one, reach, at)
+        );
       case "rule": {
         return bodiesIn(one, part, reach, link).all.some(({ declaration }) =>
           stands(at, declaration.entry)
@@ -3740,11 +3869,7 @@ export function startTune(deps: TuneDeps) {
     const found: Element[] = [];
     const others: Element[] = [];
     try {
-      // A line's elements are those written on it: of every element a selector with no stamp attribute names, the line's alone are tested.
-      const candidates =
-        reach.kind === "stamp" || reach.kind === "call"
-          ? yield* atLineSteps(selector, reach.stamp.line)
-          : matching(selector);
+      const candidates = yield* candidatesSteps(one.el, reach, selector);
       for (const [index, el] of candidates.entries()) {
         const moves = inReach(one, part, reach, link, el);
         if (moves !== false) {
