@@ -133,6 +133,7 @@ import {
 import { hold, isHeld } from "./hold";
 import { heardFromHost, toHost } from "./host-origin";
 import { keepFoot, roomUnderFoot, startInk } from "./ink";
+import { inLaidOutFrame } from "./laid-out";
 import { judges, madeAway, showsStory } from "./made-view";
 import { morphPage, watchPointers, whenPointersUp } from "./morph";
 import { changesPage, ownNode, pageHit } from "./own-nodes";
@@ -1566,10 +1567,23 @@ function footBarOver(el: Element): { by: Element | null; top: number } {
 }
 let pageFootTold = -1;
 let pageFootAsked = false;
+/** The foot read and told, in the frame's rendering step once it is laid out (laid-out.ts): its hit tests and boxes force nothing of the page's. */
+const readFoot = () => {
+  pageFootAsked = false;
+  const px = pageFootNow();
+  if (px !== pageFootTold) {
+    pageFootTold = px;
+    post("cawco:page-foot", { px });
+  }
+};
 /**
  * The page's foot read and told in the next frame the window's size holds
- * in (steady-frame.ts): read on each frame of a drag, it laid the page out
- * ahead of the frame's own layout. Read only once a host has said hello,
+ * in (steady-frame.ts), once that frame has laid the page out
+ * ({@link readFoot}): read in a frame callback, before the frame's own
+ * style and layout, it paid the page's pending restyle in the overlay's
+ * task (395 ms of 10,595 elements in Chromium at 4x as a menu opened with
+ * 400 rows more, 15 to 22 ms in WebKit); read on each frame of a drag, it
+ * laid the page out ahead of the frame's own layout. Read only once a host has said hello,
  * or once a page with its own tools in its tab stands drawn (alone.ts): on
  * a page nothing floats over, it laid the whole page out as it mounted, for
  * no one.
@@ -1581,11 +1595,9 @@ function tellPageFoot() {
   }
   pageFootAsked = true;
   steadyFrame(() => {
-    pageFootAsked = false;
-    const px = pageFootNow();
-    if (px !== pageFootTold) {
-      pageFootTold = px;
-      post("cawco:page-foot", { px });
+    // The overlay's box out of the document (a page that took it out): the next change that can move the foot asks again.
+    if (!inLaidOutFrame(shadow, readFoot)) {
+      pageFootAsked = false;
     }
   });
 }
