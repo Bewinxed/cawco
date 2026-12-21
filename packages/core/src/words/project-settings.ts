@@ -200,7 +200,7 @@ export const projectSettingsWords = {
       `- A session reads what the person writes on a task no session is on: ${onOff(now.hearsTasks)} (set_hears_tasks)`,
       `- The person's comment on a task reaches its attempt: ${onOff(now.attemptsHearComments)} (set_attempts_hear_comments)`,
       `- An issue or comment from someone GitHub or Linear does not vouch for: ${now.outsiders === "hold" ? "held in Needs you, no session started" : "starts a session, their words as data"} (set_outsiders)`,
-      `- Start attempts at ready tasks on their own: ${onOff(now.dispatch)} (set_dispatch)`,
+      `- Ready tasks start by themselves: ${onOff(now.dispatch)} (set_dispatch)`,
       `- Attempts at once: at most ${now.maxAttempts} (set_max_attempts)`,
       `- Dispatch pauses at ${now.reviewLimit} tasks waiting for review (set_review_limit)`,
       `- Each attempt may spend: ${budgetText(now.budget)} (set_budget)`,
@@ -243,8 +243,8 @@ export const projectSettingsWords = {
   /** Each dispatch change, in the card's and the project note's words. */
   dispatchOn: (on: boolean): string =>
     on
-      ? "Start attempts at ready tasks on their own"
-      : "Stop starting attempts on their own: a person or a session starts each",
+      ? "Start ready tasks automatically"
+      : "Only start tasks when you or a session starts them",
   maxAttempts: (count: number): string =>
     `Run at most ${count} ${count === 1 ? "attempt" : "attempts"} at once`,
   reviewLimit: (count: number): string =>
