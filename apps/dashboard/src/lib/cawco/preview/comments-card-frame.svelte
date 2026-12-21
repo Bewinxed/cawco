@@ -5,32 +5,83 @@
    * panel one step above the page with a float's edge (`stands: "step"`),
    * its head's glass a
    * `form="group"` BarGlass in its `side-head`), the card open from
-   * the glass's Comments item. Stand-in comments, no store read.
+   * the glass's Comments item. Its rows and its thread are the product's
+   * own (PinRow, PinCard) on stand-in comments, no store read, so what the
+   * card does to them (its inset, which box scrolls) is what is drawn.
    */
+  import type { Pin } from "@cawco/core/comments/model";
+  import { CLAUDE } from "@cawco/core/harness/claude";
+  import { named } from "@cawco/core/named";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconChat, IconRefresh } from "#lib/icons.js";
+  import { ComposerDraft } from "../transcript/composer-draft.svelte";
   import CommentsCard from "./CommentsCard.svelte";
+  import PinCard from "./PinCard.svelte";
+  import PinRow from "./PinRow.svelte";
 
   let {
     comments,
     threaded = false,
   }: {
-    /** The comments the card lists: who wrote each, and its words. */
-    comments: readonly { who: string; words: string }[];
+    /** The comments the card lists: what each stands on, and its thread, his words first. */
+    comments: readonly { on: string; said: readonly string[] }[];
     /** The first comment's thread stands open beside the list. */
     threaded?: boolean;
   } = $props();
 
   let open = $state(true);
+  const START = Date.parse("2026-11-26T09:00:00.000Z");
+  const at = (minutes: number) =>
+    new Date(START + minutes * 60_000).toISOString();
+  const pins = $derived(
+    comments.map(
+      (comment, index) =>
+        ({
+          anchor: { element: `part-${index + 1}` },
+          at: at(0),
+          by: "person",
+          elements: [],
+          id: `p-${index + 1}`,
+          kind: "comment",
+          number: index + 1,
+          sentAt: at(0),
+          seenAt: "9999",
+          thread: comment.said.map((text, turn) => ({
+            id: `e-${index + 1}-${turn + 1}`,
+            by: turn % 2 === 0 ? "person" : "agent",
+            text,
+            at: at(turn * 4),
+          })),
+        }) satisfies Pin
+    )
+  );
+  const draft = new ComposerDraft();
+  const unheard = () => undefined;
 </script>
 
 {#snippet thread()}
-  {#each comments as comment, index (index)}
-    <span class="px-inset type-label text-tx">{comment.who}</span>
-    <p class="m-0 px-inset type-body text-tx-2">{comment.words}</p>
-  {/each}
+  {@const pin = pins[0]}
+  {#if pin}
+    <PinCard
+      agentName={named(CLAUDE.words.name)}
+      {draft}
+      link="/artifact/pricing#pin-1"
+      name={comments[0]?.on ?? ""}
+      onclose={unheard}
+      ondelete={() => Promise.resolve()}
+      onfind={unheard}
+      onplace={unheard}
+      onreply={unheard}
+      onresolve={unheard}
+      onretry={unheard}
+      parent={null}
+      {pin}
+      problem={null}
+      session="s-pricing"
+    />
+  {/if}
 {/snippet}
 
 <div class="@container/shell w-full p-inset contain-layout">
@@ -62,12 +113,27 @@
           {#snippet trigger(props)}
             <BarItem icon={IconChat} label="Comments" {props} tip={false} />
           {/snippet}
-          <ol class="m-0 flex list-none flex-col gap-items p-inset">
-            {#each comments as comment, index (index)}
-              <li class="flex flex-col gap-inside">
-                <span class="type-label text-tx">{comment.who}</span>
-                <p class="m-0 type-body text-tx-2">{comment.words}</p>
-              </li>
+          <ol class="m-0 flex list-none flex-col gap-0 px-0 py-inside">
+            {#each pins as pin, index (pin.id)}
+              {@const last = pin.thread.at(-1)}
+              <PinRow
+                back={last?.by === "agent"
+                  ? {
+                      kind: "said",
+                      by: "agent",
+                      text: last.text,
+                      unread: false,
+                    }
+                  : null}
+                chosen={threaded && index === 0}
+                need={index === 0 ? "unread" : null}
+                onhover={unheard}
+                onopen={unheard}
+                onresolve={unheard}
+                onretry={unheard}
+                {pin}
+                title={comments[index]?.on ?? ""}
+              />
             {/each}
           </ol>
         </CommentsCard>

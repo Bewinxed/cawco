@@ -1,7 +1,7 @@
 /**
  * The Comments card (Component Story Format 3, live components): the real
- * CommentsCard open from a side card's head glass (comments-card-frame), with
- * stand-in comments and no store read.
+ * CommentsCard open from a side card's head glass (comments-card-frame), its
+ * rows and thread the product's own on stand-in comments, no store read.
  */
 import CommentsCardFrame from "./comments-card-frame.svelte";
 
@@ -11,18 +11,21 @@ export default {
   args: {
     comments: [
       {
-        who: "Maya Okafor",
-        words: "The pricing table's second column wraps at 1280.",
-      },
-      {
-        who: "Design pass",
-        words: "Moved the plan names onto one line and tightened the gutter.",
-      },
-      {
-        who: "Maya Okafor",
-        words:
+        on: "Pricing table",
+        said: [
+          "The second column wraps at 1280.",
+          "Moved the plan names onto one line and tightened the gutter, so the three columns hold their width down to 1180. Below that the table scrolls inside its own box, with the plan name column kept in view.\n\n- The Team column was 12px wider than the other two, because its price carried the currency twice.\n- The feature rows took their height from the longest name. They now wrap to two lines at most.\n- The footnote under the table moved up with it.",
           "Better. The annual toggle still sits a pixel low next to the heading.",
+          "Fixed: the toggle was centred on the heading's box, which carries room for descenders. It's centred on the letters now.\n\nI checked it at 1440, 1280 and 390, in light and dark, and with the browser's text size at 200%.",
+          "And the save badge?",
+          "It stands beside the toggle at every width, and wraps under it only at 390.",
+        ],
       },
+      {
+        on: "Monthly or annual, the switch over the plans",
+        said: ["Say how much annual saves before I press it."],
+      },
+      { on: "Footer", said: ["The links are one step too grey."] },
     ],
   },
 };
@@ -30,7 +33,7 @@ export default {
 /** Open on a desk, under the head's Comments item. */
 export const Open = { parameters: { viewport: 1440 } };
 
-/** A comment's thread open beside the list. */
+/** A comment's thread open beside the list, longer than the card: it scrolls between its title and its reply. */
 export const ThreadOpen = {
   args: { threaded: true },
   parameters: { viewport: 1440 },

@@ -90,12 +90,18 @@
          pace). A thread pads its own sides (PinCard). -->
     {#if thread}
       <div
-        class="flex min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain pt-items fold-room-items"
+        class="flex min-h-0 min-w-0 flex-col"
         data-slot="thread-card"
         out:appear
       >
         {#key threadKey}
-          <div class="flex min-w-0 flex-col gap-items">
+          <!-- The box round PinCard's parts, capped by the card, so its
+               thread is what scrolls and its title and reply stay put; it
+               scrolls itself only when those two alone outgrow it (PinCard
+               `squeezed`), as PinFloat's body does. -->
+          <div
+            class="kit-edge-fade-block flex min-h-0 min-w-0 flex-col gap-items overflow-x-hidden overflow-y-auto overscroll-contain pt-items fold-room-items"
+          >
             {@render thread()}
           </div>
         {/key}
