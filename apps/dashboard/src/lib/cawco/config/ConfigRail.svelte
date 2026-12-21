@@ -10,6 +10,7 @@
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
+  import { arrives } from "#lib/platform/arrives.js";
   import {
     dur,
     easeOut,
@@ -30,11 +31,6 @@
   const store = configStore();
 
   /**
-   * A section's fault badge pops in from the pop scale as it fades
-   * (--duration-fast) and leaves the same way on the exit tier; its figure ticks
-   * over through MorphText. With reduced motion, a fade.
-   */
-  /**
    * The chosen section stands whole in the rail: a rail shorter than its
    * sections scrolls the chosen row into view when the section changes, by
    * the least it takes (`bringIntoView`), never cut at the rail's foot.
@@ -50,16 +46,15 @@
     }
   }
 
-  function badge(
-    _node: Element,
-    _params?: undefined,
-    { direction }: { direction?: "in" | "out" | "both" } = {}
-  ) {
+  /**
+   * A section's fault badge pops in from the pop scale as it fades, when its
+   * first fault comes while the rail stands, and leaves the same way; its
+   * figure ticks over through MorphText. With reduced motion, a fade.
+   */
+  function badgeOut(_node: Element) {
     const scale = popScale();
     return {
-      duration: dur(
-        direction === "out" ? "--duration-base" : "--duration-fast"
-      ),
+      duration: dur("--duration-fast"),
       easing: easeOut,
       css: (t: number) =>
         motionOk.current
@@ -124,7 +119,12 @@
                 >
               {/if}
               {#if faults > 0}
-                <span class="flex flex-none" data-box transition:badge
+                <span
+                  class="arrives flex flex-none"
+                  data-box
+                  style:--arrive-from="scale(var(--pop-scale))"
+                  in:arrives
+                  out:badgeOut
                   ><Badge
                     data-slot="num"
                     size="tally"

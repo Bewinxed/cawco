@@ -2827,6 +2827,33 @@
     transition: opacity var(--duration-base) var(--ease-out);
   }
 }
+/* The hover panel (HoverPanel): it comes in and goes on the fast tier, and
+   from one trigger to the next (`data-gliding`) it travels on the drawer
+   curve. One list, so a glide begun while it comes in cuts nothing short. */
+@utility transition-hover-panel {
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out),
+    translate 0s var(--ease-drawer);
+  @media (prefers-reduced-motion: no-preference) {
+    &[data-gliding] {
+      transition-duration:
+        var(--duration-fast), var(--duration-fast), var(--duration-base);
+    }
+  }
+}
+/* An entrance on a node its own block brings in, marked by platform/arrives:
+   it fades in from `--arrive-from` (a transform, none with less motion) over
+   `--arrive-time`, after `--arrive-delay`. */
+@utility arrives {
+  &[data-arrives] {
+    animation: fade-in var(--arrive-time, var(--duration-fast)) var(--ease-out)
+      var(--arrive-delay, 0s) backwards;
+    @media (prefers-reduced-motion: no-preference) {
+      animation-name: arrive;
+    }
+  }
+}
 @utility transition-fold-fade {
   transition:
     opacity var(--duration-base) var(--ease-out),
@@ -3358,6 +3385,12 @@
 @keyframes finish {
   35% {
     background-color: var(--ground-down);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: var(--arrive-from);
   }
 }
 @keyframes kit-tip-in {
