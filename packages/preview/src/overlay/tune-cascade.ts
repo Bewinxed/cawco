@@ -287,6 +287,8 @@ export interface Installed {
 
 /** Probe rules per parsed part: a part of 600 rules parses in about 30 ms at 4× in Chromium (K3), one of 500 in 13 to 23 ms in WebKit at 1×. */
 const PART_RULES = 200;
+/** A parsed part's text at most, characters, as the parse's time follows the text: WebKit parsed about 50,000 characters a millisecond at 1×, and the dashboard's first 200 rules, 492,200 characters (1,861 style rules), in 9.7 to 13.2 ms, a task of their own over the 12.5 ms a task of Tune's may take. */
+const PART_CHARS = 150_000;
 /** How many rules, or names, a step of the build reads before it yields: each yield is an object the engine collects, and a rule's read costs microseconds. */
 const STEP_ITEMS = 8;
 /** Whether the item at `index` starts a step ({@link STEP_ITEMS}). */
@@ -1121,6 +1123,8 @@ class Writing {
   private readonly pieces: string[] = [];
   private entries: number[] = [];
   private styleRules = 0;
+  /** The characters of the part being written. */
+  private chars = 0;
 
   constructor(options: {
     customs: ReadonlySet<string>;
@@ -1195,13 +1199,14 @@ class Writing {
 
   private put(text: string): void {
     this.pieces.push(text);
+    this.chars += text.length;
   }
 
-  /** The part being written closed: at its end, or once it holds {@link PART_RULES} entries. */
+  /** The part being written closed: at its end, or once it holds {@link PART_RULES} entries or {@link PART_CHARS} characters. */
   close(atEnd: boolean): void {
     if (
       this.entries.length === 0 ||
-      !(atEnd || this.entries.length >= PART_RULES)
+      !(atEnd || this.entries.length >= PART_RULES || this.chars >= PART_CHARS)
     ) {
       return;
     }
@@ -1211,6 +1216,7 @@ class Writing {
       text: this.pieces.join(""),
     });
     this.pieces.length = 0;
+    this.chars = 0;
     this.entries = [];
     this.styleRules = 0;
   }
@@ -1564,7 +1570,7 @@ class Writing {
       decls.some((d) => !d.important) ? normal : 0,
       decls.some((d) => d.important) ? important : 0
     );
-    const copies = this.copiesOf(entry, subjects.list, most * stride);
+    const copies = yield* this.copiesOf(entry, subjects.list, most * stride);
     if (!Array.isArray(copies)) {
       return copies;
     }
@@ -1582,19 +1588,22 @@ class Writing {
         conditions.push(one.token);
       }
     }
-    this.write(entry, decls, place, copies);
+    yield* this.write(entry, decls, place, copies);
     return { conditions };
   }
 
-  /** Each complex selector of an entry as its probe rules copy it; why it can't be copied where one can't. `rankIds` is the most ids its rank adds. */
-  private copiesOf(
+  /** Each complex selector of an entry as its probe rules copy it; why it can't be copied where one can't. `rankIds` is the most ids its rank adds. A few selectors a step: each is parsed by the engine, and a rule of hundreds of them (a utility's variants in one list) took 9 ms of one step in WebKit. */
+  private *copiesOf(
     entry: Entry,
     subjects: readonly { key: string; text: string }[],
     rankIds: number
-  ): Copy[] | { uncopyable: string } {
+  ): Steps<Copy[] | { uncopyable: string }> {
     const outer = outerOf(entry.nested);
     const copies: Copy[] = [];
-    for (const one of subjects) {
+    for (const [at, one] of subjects.entries()) {
+      if (at > 0 && steps8(at)) {
+        yield;
+      }
       let selector = madeWhole(entry, one.text, outer);
       let token: Condition | null = null;
       if (entry.scopes.length > 0 && !WRAPS_SCOPES) {
@@ -1621,12 +1630,13 @@ class Writing {
     return copies;
   }
 
-  private write(
+  /** An entry's probe rules written into the part, a few copies a step. */
+  private *write(
     entry: Entry,
     decls: readonly Declaration[],
     place: Place,
     copies: readonly Copy[]
-  ): void {
+  ): Steps<void> {
     const twins = copies.map((one) => this.twinsOf(one.shape));
     const scoped = entry.scopes.length > 0;
     if (scoped && twins.some((one) => one.root || one.body)) {
@@ -1640,12 +1650,33 @@ class Writing {
       const tail = `:not([${offOf(entry.number)}])${rankTest(important ? entry.importantRank : entry.rank)}`;
       const blocks = own.length > 0 ? blocksOf(own, own.map(probeValue)) : [];
       for (const [block, flows] of blocks.filter(([one]) => one !== "")) {
-        copies.forEach((copy, at) => {
-          this.writeCopy(copy, place, flows, tail, block);
-          if (!scoped) {
-            this.writeTwins(twins[at], copy, place, flows, tail, block);
-          }
+        yield* this.writeBlock(copies, scoped ? null : twins, place, {
+          block,
+          flows,
+          tail,
         });
+      }
+    }
+  }
+
+  /** One block of probes written for each copy, with its twins where `twins` are written; a few copies a step. */
+  private *writeBlock(
+    copies: readonly Copy[],
+    twins: readonly { body: boolean; root: boolean }[] | null,
+    place: Place,
+    {
+      block,
+      flows,
+      tail,
+    }: { block: string; flows: readonly Flow[]; tail: string }
+  ): Steps<void> {
+    for (const [at, copy] of copies.entries()) {
+      if (at > 0 && steps8(at)) {
+        yield;
+      }
+      this.writeCopy(copy, place, flows, tail, block);
+      if (twins) {
+        this.writeTwins(twins[at], copy, place, flows, tail, block);
       }
     }
   }
@@ -2395,7 +2426,8 @@ export class Cascade {
       // What the page left due (a save's new sheets, a menu that opened) paid in a task of its own, in WebKit its frame: a walk that began on it paid 9 to 11 ms of the page's restyle as Tune turned on with 400 rows more.
       await this.settled();
       const { version, walk } = await sliced(walkSteps(root));
-      await nextTask();
+      // The layers' order asked once what the walk's slices left the page due is settled (in WebKit, its frame): its read of a node of Tune's restyles the page's pending style first, 5 to 11 ms in WebKit as Tune turned on with 100 and 400 rows more.
+      await this.settled();
       const ranks = await this.ranksOf(docOf(root), walk);
       if (epoch !== this.epoch) {
         return null;
@@ -2447,6 +2479,8 @@ export class Cascade {
     }
     const outside = this.outside(doc);
     const normal = askOrder(outside, walk.layers, false);
+    // Each ask in a task of its own, the page's pending style settled before it as before the first.
+    await this.settled();
     const important = askOrder(outside, walk.layers, true);
     let unranked: string | null = null;
     if (walk.unread.length > 0) {
