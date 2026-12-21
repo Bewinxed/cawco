@@ -13,6 +13,7 @@ import {
   type AccountSetupStep,
   type AccountSignin,
   type AtLimit,
+  CLAUDE_PROVIDER,
   defaultRouting,
   type HomeStore,
   type ProviderRouting,
@@ -20,6 +21,7 @@ import {
   type RefusalReach,
 } from "@cawco/core/accounts";
 import { ACCOUNT_HUES, type AccountHue } from "@cawco/core/accounts/kinds";
+import { withClaudeReleases } from "@cawco/core/claude-releases";
 import type {
   AgyAccountRecord,
   AgyMethod,
@@ -135,6 +137,10 @@ export interface AccountsDb {
   ) => Account | undefined;
   /** The agent build that read the account's catalog; undefined when it has none or none was kept with it. */
   readonly catalogReader: (accountId: string) => CatalogReader | undefined;
+  /**
+   * Every account's models: a Claude account's with the releases its Claude
+   * Code does not name yet ({@link AccountsDb.putClaudeReleases}).
+   */
   readonly catalogs: () => AccountCatalog[];
   /**
    * Ends the account's model-access marks: one model's (a turn on it
@@ -213,6 +219,8 @@ export interface AccountsDb {
     readBy: CatalogReader | undefined,
     at?: number
   ) => void;
+  /** The newest Claude models (claude-releases.ts), held in memory: {@link AccountsDb.catalogs} offers them. */
+  readonly putClaudeReleases: (releases: readonly ModelInfo[]) => void;
   /** The effort `model` ran at on the account when a session asked for none. */
   readonly putDefaultEffort: (
     accountId: string,
@@ -573,7 +581,17 @@ export const accountsDb = (db: BunSQLiteDatabase): AccountsDb => {
       .all()
       .map(toAccount);
 
+  let claudeReleases: readonly ModelInfo[] = [];
+
   const catalogs = (): AccountCatalog[] => {
+    const claude = new Set(
+      db
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(eq(accounts.provider, CLAUDE_PROVIDER))
+        .all()
+        .map(({ id }) => id)
+    );
     const efforts = new Map<string, Record<string, string>>();
     for (const { accountId, model, effort } of db
       .select()
@@ -587,7 +605,9 @@ export const accountsDb = (db: BunSQLiteDatabase): AccountsDb => {
       .all()
       .map((row) => ({
         accountId: row.accountId,
-        models: row.models,
+        models: claude.has(row.accountId)
+          ? withClaudeReleases(row.models, claudeReleases)
+          : row.models,
         defaultEfforts: efforts.get(row.accountId) ?? {},
         readAt: row.readAt.getTime(),
       }));
@@ -616,6 +636,9 @@ export const accountsDb = (db: BunSQLiteDatabase): AccountsDb => {
       return row ? toAccount(row) : undefined;
     },
     catalogs,
+    putClaudeReleases: (releases) => {
+      claudeReleases = releases;
+    },
     putCatalog: (accountId, models, readBy, at = Date.now()) => {
       if (!get(accountId)) {
         return;
