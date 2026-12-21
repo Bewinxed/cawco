@@ -44,6 +44,33 @@ export class Holds {
     );
   }
 
+  /**
+   * The state `gives` count in on `el`, where every one that counts there
+   * now does by its rule's selector alone (a variant's `:where([aria-expanded="true"])`,
+   * a group's open state): that selector at rest, which the element leaves
+   * as the page moves on (its sub-menu closes), and with it what they give.
+   * Null where one counts by no state (the rule is the class's own), or
+   * none counts now.
+   */
+  stateOf(el: Element, gives: readonly TuneGives[]): string | null {
+    let state: string | null = null;
+    for (const [, , when] of gives) {
+      const held = when === undefined ? true : this.holds(el, when);
+      if (held !== true) {
+        continue;
+      }
+      if (when === undefined || when.selector.trim() === ":scope") {
+        return null;
+      }
+      const selector = atRest(when.selector);
+      if (state !== null && state !== selector) {
+        return null;
+      }
+      state = selector;
+    }
+    return state;
+  }
+
   /** Why a declaration of `gives` can't be told to count on `el` or not: a container condition of a rule whose selector matches there that the judge leaves undecided; null where every one is decided. */
   undecided(el: Element, gives: readonly TuneGives[]): string | null {
     for (const [, , when] of gives) {
