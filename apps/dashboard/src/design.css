@@ -2149,6 +2149,88 @@
   }
 }
 
+/* A project's page and Caw's panel docked in one frame (ProjectDock), on
+   `data-caw-open`. The panel's track is there from 640px on, at nothing until
+   he is open, so opening, closing and widening (`data-caw-preview`) are one
+   track changing size, which CSS tweens: a track that comes and goes is not.
+   The page (`caw-dock-page`) and the panel (`caw-dock-panel`) are each laid
+   out once, at the size they land at, and only the line between the tracks
+   moves over them, as a split's panes do (Split.svelte); the frame clips
+   what stands past it meanwhile. The tracks are sized in percentages, which
+   a resize of the window changes without a transition; the two boxes read
+   the same sizes off the frame's container.
+   - Beside the page: at most `--dock-most`, its trailing gutter in it, held
+     to what leaves the page `--dock-spare`, one board column.
+   - Under it: at most `--dock-tall`, held to `--dock-share` of the height. */
+@utility caw-dock {
+  --dock-most: calc(var(--spacing) * 101);
+  --dock-spare: calc(var(--spacing) * 72);
+  --dock-tall: calc(var(--spacing) * 160);
+  --dock-share: 50;
+  --dock-w: min(var(--dock-most), calc(100cqw - var(--dock-spare)));
+  --dock-h: min(var(--dock-tall), calc(var(--dock-share) * 1cqh));
+  --dock-column: 0px;
+  --dock-row: 0px;
+  --dock-ease: var(--ease-in-out);
+  --page-w: 100cqw;
+  --page-h: 100cqh;
+  &[data-caw-preview] {
+    --dock-most: calc(var(--spacing) * 196);
+    --dock-spare: calc(var(--spacing) * 66);
+    --dock-tall: 100cqh;
+    --dock-share: 75;
+  }
+  &[data-caw-open] {
+    --dock-column: min(var(--dock-most), calc(100% - var(--dock-spare)));
+    --dock-row: min(var(--dock-tall), calc(var(--dock-share) * 1%));
+    --dock-ease: var(--ease-drawer);
+    --page-w: calc(100cqw - var(--dock-w));
+    --page-h: calc(100cqh - var(--dock-h));
+  }
+
+  display: grid;
+  grid-template: "page" minmax(0, 1fr) / minmax(0, 1fr);
+  @variant phone {
+    overflow: clip;
+    grid-template:
+      "page" minmax(0, 1fr)
+      "dock" var(--dock-row) / minmax(0, 1fr);
+    @variant @phone {
+      grid-template:
+        "page dock" minmax(0, 1fr)
+        / minmax(0, 1fr) var(--dock-column);
+    }
+  }
+  @variant motion-safe {
+    transition:
+      grid-template-columns var(--duration-slow) var(--dock-ease),
+      grid-template-rows var(--duration-slow) var(--dock-ease);
+  }
+}
+/* The page in its track, at the size it lands at. */
+@utility caw-dock-page {
+  flex: 1;
+  @variant phone {
+    flex: none;
+    block-size: var(--page-h);
+    @variant @phone {
+      inline-size: var(--page-w);
+      block-size: 100cqh;
+    }
+  }
+}
+/* The panel in its track, at the size it lands at less its gutters. */
+@utility caw-dock-panel {
+  grid-area: dock;
+  margin: 0 var(--spacing-inset) var(--spacing-groups);
+  block-size: calc(var(--dock-h) - var(--spacing-groups));
+  @variant @phone {
+    margin: var(--spacing-groups) var(--spacing-groups) var(--spacing-groups) 0;
+    inline-size: calc(var(--dock-w) - var(--spacing-groups));
+    block-size: calc(100cqh - 2 * var(--spacing-groups));
+  }
+}
+
 /* The compaction line's dash, `--run` long with twice its gap. `--run` is
    how much of the wave an arm shows, along the curve: the wave is 1.087px
    long for each pixel it crosses, so 1.08 of the arm's width, less the round
