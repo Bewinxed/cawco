@@ -39,6 +39,7 @@ import type {
   TuneAsk,
   TuneKeep,
   TuneTold,
+  TuneUnread,
   TuneWrote,
 } from "@cawco/core/stage-tune";
 import { withoutUndefined } from "@cawco/core/without-undefined";
@@ -629,6 +630,17 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     return read;
   };
 
+  /** Why a check read none of a kept change's elements, as the session is told it (core stage-tune.ts `TuneUnread`). */
+  const UNCHECKED: Record<TuneUnread, string> = {
+    left: "the elements it moves left the page before the check read them",
+    width:
+      "the page stands at a width the change doesn't cover, or one a wider class wins at",
+    state: "the elements it moves aren't in the state its rule applies in",
+    undecided:
+      "the page can't tell whether the container query it is written under applies there",
+    anew: "the page was loaded anew before the check read it",
+  };
+
   /** One word on Tune the session is owed (core stage-tune.ts `TuneTold`): a kept change that didn't take, files that never reached the page, elements the page no longer had to read, or the person's Ask the agent. */
   const toldSection = (told: TuneTold): string => {
     if (told.kind === "ask") {
@@ -643,8 +655,8 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     switch (told.kind) {
       case "missed":
         return `## Tune check at ${at}\n- ${what} was written, and ${told.missed} of the elements it should move still don't show it. Find what overrides it.`;
-      case "left":
-        return `## Tune check at ${at}\n- ${what} was written, and the elements it moves left the page before the check read them, so nothing confirms it drew.`;
+      case "unchecked":
+        return `## Tune check at ${at}\n- ${what} was written, and ${UNCHECKED[told.why]}, so nothing confirms it drew.`;
       case "unseen":
         return `## Tune check at ${at}\n- ${what} was written, and the page never took the update, so nothing confirms it drew.`;
     }
