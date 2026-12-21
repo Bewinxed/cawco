@@ -17895,6 +17895,92 @@
                           "properties": {
                             "kind": {
                               "type": "string",
+                              "const": "left"
+                            },
+                            "wrote": {
+                              "type": "object",
+                              "properties": {
+                                "file": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "from": {
+                                  "type": "string"
+                                },
+                                "lines": {
+                                  "type": "object",
+                                  "properties": {
+                                    "from": {
+                                      "type": "integer"
+                                    },
+                                    "to": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "to"
+                                  ]
+                                },
+                                "property": {
+                                  "type": "string",
+                                  "enum": [
+                                    "background-color",
+                                    "border-color",
+                                    "border-width",
+                                    "box-shadow",
+                                    "color",
+                                    "font-size",
+                                    "gap",
+                                    "margin",
+                                    "outline-color",
+                                    "outline-width",
+                                    "padding",
+                                    "radius"
+                                  ]
+                                },
+                                "removed": {
+                                  "type": "boolean"
+                                },
+                                "scope": {
+                                  "type": "string",
+                                  "enum": [
+                                    "every",
+                                    "line"
+                                  ]
+                                },
+                                "sides": {
+                                  "type": "array",
+                                  "items": {
+                                    "minLength": 1,
+                                    "type": "string"
+                                  }
+                                },
+                                "to": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "file",
+                                "from",
+                                "lines",
+                                "property",
+                                "scope",
+                                "sides",
+                                "to"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "wrote"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
                               "const": "missed"
                             },
                             "missed": {
