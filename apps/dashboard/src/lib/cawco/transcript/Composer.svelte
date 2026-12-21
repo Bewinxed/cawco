@@ -50,6 +50,7 @@
     IconSend,
     IconStop,
   } from "#lib/icons.js";
+  import { arrives } from "#lib/platform/arrives.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { animate } from "#lib/platform/motion/animate.js";
@@ -443,19 +444,8 @@
    * it stood unseen and 8pt low for the first frames after takeover (iOS
    * 27.2 Simulator, a cold launch from the home screen).
    */
-  function rise(_node: Element): TransitionConfig {
-    if (firstRender.held) {
-      return {};
-    }
-    const still = !motionOk.current;
-    return {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t, u) =>
-        still
-          ? `opacity: ${t}`
-          : `opacity: ${t}; translate: 0 calc(var(--spacing-rise) * ${u})`,
-    };
+  function rise(node: HTMLElement): TransitionConfig {
+    return firstRender.held ? {} : arrives(node);
   }
   /** The send/stop button's glyph: the wait, Stop, or Send. */
   const sendGlyph = $derived.by(() => {
@@ -1463,11 +1453,12 @@
   <div
     data-slot="composer"
     data-composer-holding={press.holding || undefined}
-    class="row-start-3 self-end not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none steps-in relative flex w-composer-w flex-none flex-col gap-items"
+    class="arrives row-start-3 self-end not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none steps-in relative flex w-composer-w flex-none flex-col gap-items"
     bind:this={canvas.column}
     {@attach dockFoot.measurePanel}
     {@attach dockFoot.measureEnd}
     {@attach measureRoom("composer", () => showing)}
+    style:--arrive-from="translateY(var(--spacing-rise))"
     in:rise
     out:fade
   >

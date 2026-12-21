@@ -53,12 +53,7 @@
   import type { TransitionConfig } from "svelte/transition";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { topLayer } from "#lib/components/ui/top-layer.js";
-  import {
-    dur,
-    easeOut,
-    lifting,
-    motionOk,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, lifting } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { onNavigate } from "$app/navigation";
   import { sessionsStore } from "./stores/sessions.svelte";
@@ -232,39 +227,22 @@
   /** Where a `right` panel grows from, down from its trigger's top (--y): its row's centre, or its own bottom edge over its trigger. */
   const growsFrom = $derived(edge === "bottom" ? "100%" : "var(--origin)");
 
-  function panelIn(_node: Element): TransitionConfig {
-    if (!motionOk.current) {
-      return {
-        duration: dur("--duration-fast"),
-        css: (t) => `opacity: ${t}`,
-      };
+  /** Where it comes in from: up out of a row of chips or a chip under it, down from a chip over it, in from the left beside a list. */
+  const enters = $derived.by(() => {
+    if (side === "above" || edge === "bottom") {
+      return "translateY(var(--spacing))";
     }
-    // Out of its trigger: up from a row of chips or a chip under it, down
-    // from a chip over it, in from the left beside a list.
-    const lift = side === "above" || edge ? "translateY" : "translateX";
-    const from = side === "above" || edge === "bottom" ? 4 : -4;
-    return {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t, u) =>
-        `opacity: ${t}; transform: ${lift}(${(u * from).toFixed(2)}px) scale(${(0.98 + 0.02 * t).toFixed(4)})`,
-    };
-  }
-  function panelOut(_node: Element): TransitionConfig {
-    return {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t) => `opacity: ${t}`,
-    };
-  }
-  /** The content, when the panel moves to another trigger: the new one fades in. */
-  function swapIn(_node: Element): TransitionConfig {
-    return {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t) => `opacity: ${t}`,
-    };
-  }
+    return `translate${edge ? "Y" : "X"}(calc(-1 * var(--spacing)))`;
+  });
+  /**
+   * What is leaving stays mounted while its fade runs. The fade is the
+   * element's own transition, turned by the `inert` Svelte sets on a node on
+   * its way out and takes back from one asked for again, so either way it
+   * turns round from where it is.
+   */
+  const fadeAway = (_node: Element): TransitionConfig => ({
+    duration: dur("--duration-fast"),
+  });
   /**
    * The old content fades out of the flow, so the panel's size tweens once,
    * straight to the new content's (morph), under both.
@@ -276,11 +254,7 @@
         position: "absolute",
         inset: "var(--spacing-groups) var(--spacing-groups) auto",
       }),
-      {
-        duration: dur("--duration-fast"),
-        easing: easeOut,
-        css: (t) => `opacity: ${t}`,
-      }
+      fadeAway(node)
     );
   }
 </script>
@@ -306,7 +280,7 @@
         look: "float",
         flush: true,
         class:
-          "pointer-events-auto absolute start-0 bottom-(--panel-bottom) z-2 w-max origin-(--panel-origin-above) translate-x-(--panel-x) side-right:fixed side-right:start-(--x) side-right:top-0 side-right:bottom-auto side-right:z-(--layer-float) side-right:origin-(--panel-origin-right) side-right:translate-x-0 side-right:translate-y-(--top) motion-safe:data-gliding:transition-[translate] motion-safe:data-gliding:duration-(--duration-base) motion-safe:data-gliding:ease-drawer side-above:after:absolute side-above:after:inset-x-0 side-above:after:top-full side-above:after:h-1 side-right:after:absolute side-right:after:inset-y-0 side-right:after:end-full side-right:after:w-1",
+          "pointer-events-auto absolute start-0 bottom-(--panel-bottom) z-2 w-max origin-(--panel-origin-above) translate-x-(--panel-x) side-right:fixed side-right:start-(--x) side-right:top-0 side-right:bottom-auto side-right:z-(--layer-float) side-right:origin-(--panel-origin-right) side-right:translate-x-0 side-right:translate-y-(--top) transition-hover-panel starting:opacity-0 motion-safe:starting:transform-(--panel-enters) [&[inert]]:opacity-0 side-above:after:absolute side-above:after:inset-x-0 side-above:after:top-full side-above:after:h-1 side-right:after:absolute side-right:after:inset-y-0 side-right:after:end-full side-right:after:w-1",
       })}
       data-gliding={gliding || undefined}
       data-side={side}
@@ -315,14 +289,17 @@
       style:--panel-origin-right="0 calc(var(--y) + {growsFrom} - var(--top))"
       style:--panel-x="max(0px, min(var(--x), calc(var(--span) - 100%)))"
       style:--top={"clamp(var(--spacing-items), var(--y), calc(100dvh - 100% - var(--spacing-items)))"}
-      onintroend={() => {
-        entered = true;
+      style:--panel-enters="{enters} scale(0.98)"
+      ontransitionend={(event) => {
+        if (
+          key !== null &&
+          event.target === event.currentTarget &&
+          event.propertyName === "opacity"
+        ) {
+          entered = true;
+        }
       }}
-      onintrostart={() => {
-        entered = false;
-      }}
-      in:panelIn
-      out:panelOut
+      out:fadeAway
       {@attach side === "right" ? topLayer : undefined}
       {@attach followed}
       {@attach entered ? morph({ width: true }) : undefined}
@@ -338,15 +315,16 @@
         ]}
         style:--cell-max={"calc(min(calc(var(--spacing) * 110), var(--span, calc(var(--spacing) * 110))) - 2 * var(--border-w))"}
       >
+        <!-- The next one fades in where one is leaving (Svelte's `inert` on
+             it), never as the panel itself comes in. -->
         {#key key}
           <div
             class={[
-              "col-start-1 row-start-1 min-w-0",
+              "col-start-1 row-start-1 min-w-0 transition-[opacity] duration-(--duration-fast) ease-out [&[inert]]:opacity-0 [[inert]~&]:starting:opacity-0",
               fit && "flex min-h-0 flex-col",
             ]}
             style:block-size={pending && held ? `${held.h}px` : null}
             style:inline-size={pending && held ? `${held.w}px` : null}
-            in:swapIn
             out:swapOut
             {@attach measure}
           >

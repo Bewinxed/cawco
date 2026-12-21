@@ -18,6 +18,7 @@
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { Kbd, KbdGroup } from "#lib/components/ui/kbd/index.js";
   import { IconToolGeneric, IconToolMcp, IconToolSkill } from "#lib/icons.js";
+  import { arrives } from "#lib/platform/arrives.js";
   import {
     dur,
     easeDrawer,
@@ -42,22 +43,6 @@
     (noul - TINT_FLOOR) / (1 - TINT_FLOOR);
 
   /**
-   * A chip arrives rising 4px out of 0.96, one after another 30ms apart;
-   * reduced motion keeps only its fade.
-   */
-  function arrive(_node: HTMLElement, { i }: { i: number }) {
-    return {
-      delay: i * (dur("--duration-fast") / 2),
-      duration: dur("--duration-slow"),
-      easing: easeOut,
-      css: (t: number, u: number) =>
-        motionOk.current
-          ? `opacity: ${t}; transform: translateY(calc(var(--spacing-rise) * ${u})) scale(${0.96 + 0.04 * t})`
-          : `opacity: ${t}`,
-    };
-  }
-
-  /**
    * A leaving chip steps out of flow at its last box, so the survivors glide
    * into the gap straight away instead of waiting for it to go.
    */
@@ -75,6 +60,9 @@
 
 <div class="relative flex flex-nowrap items-center gap-items">
   {#each chips as { candidate, noul }, i (candidate.id)}
+    <!-- The first chips stand with their row. One that joins them rises 8px
+         out of .96, half a fast step later for each place along the row it
+         takes; with less motion it only fades. -->
     <!-- Tinted by confidence: `--conf` runs 0 → 1 across the shown range
          (noul 0.6 → 1), and the accent's share of the fill runs 8% → 32%
          with it. The border takes the fill's share at 1.5×, mixed in
@@ -85,14 +73,17 @@
       class={chipVariants({
         variant: "tray",
         class:
-          "h-control-sm gap-items max-w-full ps-items pe-inset text-tx type-label whitespace-nowrap flex-none motion-safe:transition-suggest-chip before:bg-suggest-tint mark-line hit-edge-hair",
+          "arrives h-control-sm gap-items max-w-full ps-items pe-inset text-tx type-label whitespace-nowrap flex-none motion-safe:transition-suggest-chip before:bg-suggest-tint mark-line hit-edge-hair",
       })}
       onclick={() => onchoose(candidate)}
       title={`Likely needed, ${Math.round(noul * 100)}%${candidate.description ? `\n${candidate.description}` : ""}`}
       type="button"
       style:--conf={confidence(noul)}
       style:--tint="calc(8% + var(--conf) * 24%)"
-      in:arrive={{ i }}
+      style:--arrive-delay="calc(var(--duration-fast) / 2 * {i})"
+      style:--arrive-from="translateY(var(--spacing-rise)) scale(0.96)"
+      style:--arrive-time="var(--duration-slow)"
+      in:arrives
       out:leave
       animate:flip={{
         duration: motionOk.current ? dur("--duration-slow") : 0,
