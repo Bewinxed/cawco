@@ -1,11 +1,14 @@
 /**
  * Whether an `@container` condition holds for an element, decided from
- * computed styles by WebKit's own rule, or left undecided where they can't
- * tell. WebKit restyles the whole document for any added `@container` rule
+ * computed styles by the engine's own rule, or left undecided where they
+ * can't tell. This is Tune's one judge of container conditions: WebKit
+ * restyles the whole document for any added `@container` rule
  * (StyleInvalidator `shouldDirtyAllStyle`), so its probe sheet carries no
- * container wrapper: each condition is a token a pick writes into a mark's
- * value where the condition holds (tune-cascade.ts). Drawing asks the same
- * judge (tune-proofs.ts `appliesOn`), so there is one rule for both.
+ * container wrapper and each condition is a token a pick writes into a
+ * mark's value where it holds (tune-cascade.ts); drawing asks it (tune-proofs.ts
+ * `appliesOn`), and so does the judge of where a write's declarations count
+ * in every engine (tune-holds.ts), for the given measures, the drawing and
+ * the check after a keep.
  *
  * WebKit's rule, read at aa697ddd03 and main (ContainerQueryEvaluator.cpp,
  * ContainerQueryFeatures.cpp):
@@ -19,6 +22,12 @@
  *   style (`em` is its own font size);
  * - `style(--x: v)` compares `v` with the container's computed value.
  *
+ * Chromium's and Firefox's are the same but for the box: a container is
+ * chosen by its type's axes alone (Blink container_query_evaluator.cc
+ * `TypeMatches`, Gecko container_rule.rs `valid_container_info`), so one
+ * with no box is `inline-size` for its inline axis alone there too, and a
+ * query against it is unknown.
+ *
  * Undecided, so the read answers `unseen` where a rule under it stands:
  * within 1.1 px of a threshold or where an auto scrollbar takes width (two
  * WebKits disagree there: an integer then, a `LayoutUnit` with the
@@ -27,9 +36,12 @@
  * keep containment from applying, `aspect-ratio` and `orientation`, a
  * shadow boundary or slot on the way, `scroll-state()`, a style query on a
  * typed registration or with a value of more than one token. Experiment
- * E10 put this rule against WebKit 27.2's on 4,000 generated cases: 0
- * disagreements where it decides.
+ * E10 put this rule against each engine on 4,000 generated cases (WebKit
+ * 27.2, Chromium 160, Firefox Nightly 164): 0 disagreements where it
+ * decides.
  */
+
+import { engine } from "./engine";
 
 /** How near a threshold a size is left undecided, px. */
 const BAND = 1.1;
@@ -423,8 +435,8 @@ function validFor(
   if (!types.includes("inline-size")) {
     return false;
   }
-  // Without a principal box the container matches, and a query against it is unknown.
-  if (boxless(style)) {
+  // WebKit's alone: without a principal box the container matches for any axis, and a query against it is unknown.
+  if (engine === "webkit" && boxless(style)) {
     return true;
   }
   const across = horizontal(style);

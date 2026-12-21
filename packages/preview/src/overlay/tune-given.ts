@@ -248,6 +248,10 @@ export class Given {
     const named = new Map(scale.map((step) => [step.token, step]));
     const steps = new Map<string, GivenJob>();
     for (const [token, gives] of Object.entries(source.preview.steps)) {
+      // A step under a container condition the judge can't decide here gives nothing told: no measure, never one guessed.
+      if (this.holds.undecided(on, gives)) {
+        continue;
+      }
       const declared = this.holds.on(on, gives);
       const text = declared.findLast(([name]) => names.has(name))?.[1];
       const step = named.get(token) ?? { name: token, token };
@@ -255,9 +259,11 @@ export class Given {
         steps.set(token, jobOf(part, declared));
       }
     }
-    const shared = this.holds
-      .on(on, source.preview.typed)
-      .some(([, value]) => value.includes(TYPED_VALUE));
+    const shared =
+      !this.holds.undecided(on, source.preview.typed) &&
+      this.holds
+        .on(on, source.preview.typed)
+        .some(([, value]) => value.includes(TYPED_VALUE));
     const typed = (shared ? TYPED_SAMPLES[part.property] : []).flatMap(
       (sample) => {
         const gives = manualDeclarations(source.preview.typed, part, sample);
