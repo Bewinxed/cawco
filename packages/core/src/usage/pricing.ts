@@ -68,12 +68,13 @@ const REFRESH_INTERVAL_MS = DAY_MS;
 const MODELS_DEV_URL = "https://models.dev/api.json";
 
 /**
- * Where the rates are read from: models.dev, or the stand-in
+ * Where the rates and the newest Claude models (claude-releases.ts) are read
+ * from: models.dev, or the stand-in
  * `CAWCO_MODELS_DEV_URL` names (a test-only setting for a scratch fleet,
  * unset in production). Read only where it runs on a machine: in a browser
  * there is no environment.
  */
-const modelsDevUrl = (): string =>
+export const modelsDevUrl = (): string =>
   (typeof process === "undefined"
     ? undefined
     : process.env.CAWCO_MODELS_DEV_URL) || MODELS_DEV_URL;

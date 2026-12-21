@@ -394,6 +394,7 @@ import {
 } from "./caw";
 import { cawAskRoutes, createCawAsk } from "./caw-ask";
 import { stallOffer } from "./chatgpt-offer";
+import { watchClaudeReleases } from "./claude-releases";
 import { createClock } from "./clock";
 import { createCompaction } from "./compaction";
 import {
@@ -13766,6 +13767,17 @@ export const createServer = (
               ),
           },
           { name: "tool releases", run: () => toolReleases.start() },
+          {
+            name: "claude releases",
+            run: () =>
+              watchClaudeReleases({
+                lifetime,
+                moved: (releases) => {
+                  db.accounts.putClaudeReleases(releases);
+                  publishUsage();
+                },
+              }),
+          },
           {
             name: "relay journey watch",
             run: () => {
