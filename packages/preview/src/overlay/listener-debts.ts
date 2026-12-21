@@ -71,6 +71,8 @@ interface Heard {
 export interface Debts {
   /** Whether `el` gained a type after it was styled that nothing in its style had. */
   holds: (el: Element) => boolean;
+  /** `el` restyled whole by a mark of Tune's (its subtree resolved): what it and every element under it held is paid. */
+  paid: (el: Element) => void;
 }
 
 const DEBTS = Symbol.for("cawco.tune.debts");
@@ -356,5 +358,15 @@ export function watchDebts(view: Window): void {
     removeAttribute.call(this, name);
   };
 
-  win[DEBTS] = { holds: (el) => holding.has(el) };
+  win[DEBTS] = {
+    holds: (el) => holding.has(el),
+    paid: (el) => {
+      // Its flat tree's whole, its shadow trees' too, as the restyle resolved it.
+      const work: Element[] = [el];
+      for (let at = work.pop(); at; at = work.pop()) {
+        holding.delete(at);
+        work.push(...at.children, ...(at.shadowRoot?.children ?? []));
+      }
+    },
+  };
 }
