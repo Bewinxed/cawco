@@ -3,6 +3,9 @@
  * phone's home both draw: every session the person started or wrote in,
  * newest first by their own last word, each with its status in the three
  * words the list knows, grouped by up to three levels (grouping.svelte.ts).
+ * Grouped by day first, Older has levels of its own (`recentGroups`): it
+ * lists the sessions last active in the week before today, and the rest
+ * under one last group, "148 over a week old", in the same levels.
  *
  * - Working: the agent writes a reply, or work it started still runs (its
  *   delegates, its project moving it), or its turn ended with work of its
@@ -42,18 +45,19 @@
  *
  * Order: the person's last message to it (`wroteAt`, a stored transcript's
  * read from it by its harness), else its start (`createdAt`): an agent's
- * reply never moves a row.
+ * reply never moves a row. When a session was last active (`lastAt`, the age
+ * its row shows) says only which part of Older it stands in (`Span`).
  */
 
 import { railParentOf } from "@cawco/core/project-membership";
 import { personsOwn } from "@cawco/core/protocol";
 import type { NeutralSessionInfo } from "@cawco/core/session-messages";
-import { DAY_MS } from "@cawco/core/time";
 import { isHubParent } from "@cawco/core/triggers";
 import { sidebarWords } from "@cawco/core/words/sidebar";
 import { dueValue } from "#lib/platform/due-text.svelte.js";
 import { epochOf } from "../board.svelte";
 import type { BoardRow } from "../links";
+import { waitsOnReader } from "../older";
 import type { ProjectRow } from "../projects";
 import { asksStore } from "../stores/asks.svelte";
 import { boardStore, isFailed, isStale } from "../stores/board.svelte";
@@ -61,13 +65,23 @@ import { projectsStore } from "../stores/projects.svelte";
 import { storedStore } from "../stores/stored.svelte";
 import type { MarkStatus } from "../TreeMark.svelte";
 import { areaIdOf, areas } from "./areas.svelte";
-import type { GroupBy } from "./grouping.svelte";
-import { endedUnseen, isDelegate, machineName } from "./home-state.svelte";
+import { foldUnder, type GroupBy, type OlderGroupBy } from "./grouping.svelte";
+import {
+  endedUnseen,
+  isDelegate,
+  lastAt,
+  machineName,
+} from "./home-state.svelte";
 import { delegatesByTop } from "./session-branches";
 import { filterShows } from "./session-filter.svelte";
 
 export type RecentStatus = "working" | "needs" | "yours";
 type Day = "today" | "yesterday" | "older";
+/**
+ * When a session of Older was last active: in the week before today (or
+ * since), in the week before that, or in a calendar month (`2026-11`).
+ */
+type Span = "week" | "before" | `${number}-${string}`;
 
 /** What every row of the list says. */
 interface EntryBase {
@@ -76,9 +90,13 @@ interface EntryBase {
   day: Day;
   /** The mark: its own status, or a failed delegate's dot under it. */
   mark: MarkStatus;
+  /** When it was last active, by Older's parts; a session of today or yesterday is in the week. */
+  span: Span;
   status: RecentStatus;
   /** It ended a turn the person has not opened since (home-state `endedUnseen`). */
   unread: boolean;
+  /** Something of it waits on the person: an ask, or its stop at its account's limit. */
+  waits: boolean;
 }
 
 /** One session the hub holds, with what its row says. */
@@ -102,17 +120,33 @@ export interface StoredEntry extends EntryBase {
 
 export type RecentEntry = SessionEntry | StoredEntry;
 
-/** A group parent and what hangs under it: groups of the next level, or the sessions. */
+/** What a group holds that calls for the person: its sessions that wait on them, and the others that failed. */
+export interface Tally {
+  failed: number;
+  needs: number;
+}
+
+/** A group parent and what hangs under it: groups, sessions, or in Older its sessions of the week and then the rest's group. */
 export interface RecentGroup {
-  by: GroupBy;
+  /** What it groups by; `beyond`, Older's sessions last active over a week ago. */
+  by: GroupBy | OlderGroupBy | "beyond";
+  /** Every session it holds, at every level. */
   entries: RecentEntry[];
-  /** The next level's groups; null at the last level. */
-  groups: RecentGroup[] | null;
+  /** Its fold's name (grouping.svelte.ts `foldUnder`): its path, but for the days that share theirs. */
+  fold: string;
+  /** The groups under it, below its own sessions. */
+  groups: RecentGroup[];
   /** Its key at its level: a day, a project's id, an area's, a machine's ("" for none). */
   key: string;
   label: string;
-  /** Its key and every key above it: unique in the list, its fold's name. */
+  /** Its key and every key above it: unique in the list. */
   path: string;
+  /** The sessions directly under it; none where every one is in a group of its own. */
+  sessions: RecentEntry[];
+  /** No project stands above its sessions: each row names its own. */
+  tall: boolean;
+  /** It lists every one of its sessions, folding none (older.ts): a day, where days are the only level. */
+  whole: boolean;
 }
 
 /** A stamp the hub sent: neither absent nor null. */
@@ -122,12 +156,9 @@ const stamped = (value: unknown): boolean =>
 /** The person's own work: they started it, or wrote in it (the hub's rule too). */
 const theirs = personsOwn;
 
-/** Something of it waits on the person: an ask, or its stop at its account's limit. */
-const waitsOnThem = (row: BoardRow): boolean =>
-  asksStore.activityOf(row.id) === "blocked" || !!row.stalled;
-
 /** It waits on the person, or it failed. */
-const needsThem = (row: BoardRow): boolean => waitsOnThem(row) || isFailed(row);
+const needsThem = (row: BoardRow): boolean =>
+  waitsOnReader(row) || isFailed(row);
 
 /** When the person last wrote to it, else when it started. */
 const placeOf = (row: BoardRow): number =>
@@ -172,21 +203,62 @@ function markOf(
   return status === "working" ? "live" : "idle";
 }
 
-/** The day group `at` falls in, by the reader's own calendar. */
-/** The start of the local day `at` falls in. */
-function startOfDay(at: number): number {
+/** The start of the local day `at` falls in, or of the one `days` before it. */
+function startOfDay(at: number, days = 0): number {
   const day = new Date(at);
   day.setHours(0, 0, 0, 0);
+  day.setDate(day.getDate() - days);
   return day.getTime();
 }
 
+/** The day group `at` falls in, by the reader's own calendar. */
 function dayOf(at: number, now: number): Day {
-  const start = startOfDay(now);
-  if (at >= start) {
+  if (at >= startOfDay(now)) {
     return "today";
   }
-  return at >= start - DAY_MS ? "yesterday" : "older";
+  return at >= startOfDay(now, 1) ? "yesterday" : "older";
 }
+
+/** The part of Older a session last active at `at` stands in, by the reader's own calendar. */
+function spanOf(at: number, now: number): Span {
+  if (at >= startOfDay(now, 7)) {
+    return "week";
+  }
+  if (at >= startOfDay(now, 14)) {
+    return "before";
+  }
+  const day = new Date(at);
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** A span's words: a month by its name, with its year when it isn't this one. */
+function spanWords(span: Span): string {
+  if (span === "week") {
+    return sidebarWords.pastWeek;
+  }
+  if (span === "before") {
+    return sidebarWords.weekBefore;
+  }
+  const [year, month] = span.split("-").map(Number);
+  return new Date(year, month - 1).toLocaleDateString("en-US", {
+    month: "long",
+    year: year === new Date().getFullYear() ? undefined : "numeric",
+  });
+}
+
+/** The newest span first: the week, the one before it, then the months. */
+const SPAN_ORDER: Record<string, number> = { week: 0, before: 1 };
+const newestSpan = (a: RecentGroup, b: RecentGroup): number =>
+  (SPAN_ORDER[a.key] ?? 2) - (SPAN_ORDER[b.key] ?? 2) ||
+  b.key.localeCompare(a.key);
+
+/**
+ * The start of today, read off the time on its own due time (`dueValue`):
+ * what reads it is made again as the day turns, at midnight. Read off the
+ * home's 15 s clock, every row of Recent was made again on each tick,
+ * 12-18ms of the phone's board at rest (iOS 27.2 Simulator).
+ */
+const today = (): number => dueValue((now) => startOfDay(now), String);
 
 /**
  * The sessions Recent reads: the board's listed rows, then the older ones
@@ -204,6 +276,34 @@ class Sessions {
 }
 
 const sessions = new Sessions();
+
+/** A session started under another: listed only where the hub stands above it (`automatic`). */
+const nested = (row: BoardRow): boolean =>
+  isDelegate(row) && !isHubParent(row.parentInstanceId);
+
+/**
+ * Which part of Older each session stands in, read off when it was last
+ * active (`lastAt`, which reads the live pulses). The answer goes through
+ * one string, equal while no session crosses into another part, so a pulse
+ * that moves none wakes nothing that reads it: not the list, nor its rows.
+ */
+class Spans {
+  readonly #said = $derived.by(() => {
+    const now = today();
+    const yesterday = startOfDay(now, 1);
+    return sessions.rows
+      .filter((row) => placeOf(row) < yesterday && !nested(row))
+      .map((row) => `${row.id} ${spanOf(lastAt(row) || placeOf(row), now)}`)
+      .join("\n");
+  });
+  readonly byId = $derived(
+    new Map(
+      this.#said.split("\n").map((line) => line.split(" ") as [string, Span])
+    )
+  );
+}
+
+const spans = new Spans();
 
 /** Continued into a session the list reads: that one takes its row. */
 const continued = (row: BoardRow): boolean =>
@@ -228,12 +328,14 @@ function listedHere(row: BoardRow, from: BoardRow | undefined): boolean {
     return false;
   }
   if (automatic(row)) {
-    return filterShows(row, sessions.byId) && (waitsOnThem(row) || !done(row));
+    return (
+      filterShows(row, sessions.byId) && (waitsOnReader(row) || !done(row))
+    );
   }
   if (isDelegate(row)) {
     return false;
   }
-  if (waitsOnThem(row)) {
+  if (waitsOnReader(row)) {
     return true;
   }
   // Done takes a failed session off as it takes a quiet one.
@@ -251,7 +353,7 @@ function listedHere(row: BoardRow, from: BoardRow | undefined): boolean {
  */
 class StoredTranscripts {
   readonly entries = $derived.by(() => {
-    const out: Omit<StoredEntry, "day">[] = [];
+    const out: Omit<StoredEntry, "day" | "span">[] = [];
     for (const {
       machineId,
       projectId,
@@ -271,6 +373,7 @@ class StoredTranscripts {
         status: "yours",
         mark: "idle",
         unread: false,
+        waits: false,
       });
     }
     return out;
@@ -290,11 +393,7 @@ export function recentEntries(): RecentEntry[] {
       continuedFrom.set(row.continuedInto, row);
     }
   }
-  // The day the list groups by (`dayOf`), read off the time on its own due
-  // time (`dueValue`): the list is made again as the day turns, at midnight.
-  // Read off the home's 15 s clock, every row of Recent was made again on
-  // each tick, 12-18ms of the phone's board at rest (iOS 27.2 Simulator).
-  const now = dueValue(startOfDay, String);
+  const now = today();
   const entries: RecentEntry[] = [];
   for (const row of listed) {
     if (!listedHere(row, continuedFrom.get(row.id))) {
@@ -312,11 +411,17 @@ export function recentEntries(): RecentEntry[] {
       unread: endedUnseen(row),
       at,
       day: dayOf(at, now),
+      span: spans.byId.get(row.id) ?? "week",
+      waits: waitsOnReader(row),
       under: delegates.filter((one) => filterShows(one, sessions.byId)),
     });
   }
   for (const entry of stored.entries) {
-    entries.push({ ...entry, day: dayOf(entry.at, now) });
+    entries.push({
+      ...entry,
+      day: dayOf(entry.at, now),
+      span: spanOf(entry.info.lastModified, now),
+    });
   }
   return entries.sort((a, b) => b.at - a.at || (keyOf(a) < keyOf(b) ? -1 : 1));
 }
@@ -342,7 +447,7 @@ const machineOf = (entry: RecentEntry): string =>
 /** The group a session falls in, by one level: its key and its words. */
 function groupOf(
   entry: RecentEntry,
-  by: GroupBy
+  by: GroupBy | OlderGroupBy
 ): { key: string; label: string } {
   switch (by) {
     case "day":
@@ -360,6 +465,8 @@ function groupOf(
         ? { key: id, label: name }
         : { key: "", label: sidebarWords.noArea };
     }
+    case "time":
+      return { key: entry.span, label: spanWords(entry.span) };
     case "machine":
       return {
         key: machineOf(entry),
@@ -370,15 +477,29 @@ function groupOf(
   }
 }
 
+/** Where a group's own groups stand: under its path, their folds named under `fold`. */
+interface Above {
+  fold: string;
+  path: string;
+  /** No level so far is a project's. */
+  tall: boolean;
+}
+const TOP: Above = { fold: "", path: "", tall: true };
+
+/** `name` a level under `above`, in a path or a fold's name. */
+const beneath = (above: string, name: string): string =>
+  above ? `${above}/${name}` : name;
+
 /**
  * The entries under `levels`, each level a group parent in the order of its
  * newest session (the entries come newest first), so Today leads and a
- * project lately written in stands above one gone quiet.
+ * project lately written in stands above one gone quiet; by time, the
+ * newest part first.
  */
-export function groupEntries(
+function groupsBy(
   entries: RecentEntry[],
-  levels: GroupBy[],
-  above = ""
+  levels: readonly (GroupBy | OlderGroupBy)[],
+  above: Above = TOP
 ): RecentGroup[] {
   const [by, ...rest] = levels;
   if (!by) {
@@ -389,19 +510,112 @@ export function groupEntries(
     const { key, label } = groupOf(entry, by);
     let group = groups.get(key);
     if (!group) {
-      const path = `${above}${above ? "/" : ""}${by}:${key}`;
-      group = { by, key, label, path, entries: [], groups: null };
+      const name = `${by}:${key}`;
+      group = {
+        by,
+        key,
+        label,
+        path: beneath(above.path, name),
+        fold: beneath(above.fold, name),
+        entries: [],
+        groups: [],
+        sessions: [],
+        tall: above.tall && by !== "project",
+        whole: false,
+      };
       groups.set(key, group);
     }
     group.entries.push(entry);
   }
   const out = [...groups.values()];
-  if (rest.length > 0) {
-    for (const group of out) {
-      group.groups = groupEntries(group.entries, rest, group.path);
+  for (const group of out) {
+    fill(group, group.entries, rest);
+  }
+  return by === "time" ? out.sort(newestSpan) : out;
+}
+
+/** Hangs `entries` under `group`: in groups by `levels`, or with no level left, as its own rows. */
+function fill(
+  group: RecentGroup,
+  entries: RecentEntry[],
+  levels: readonly (GroupBy | OlderGroupBy)[]
+): void {
+  group.sessions = levels.length === 0 ? entries : [];
+  group.groups = groupsBy(entries, levels, {
+    path: group.path,
+    fold: foldUnder(group.fold, group.by, group.key),
+    tall: group.tall,
+  });
+}
+
+/**
+ * Older by its own levels: the sessions last active in the week, then one
+ * last group of every other, in the same levels. By time first, the parts
+ * of the time say that themselves, and it has no such group.
+ */
+function fillOlder(older: RecentGroup, levels: readonly OlderGroupBy[]): void {
+  if (levels[0] === "time") {
+    fill(older, older.entries, levels);
+    return;
+  }
+  fill(
+    older,
+    older.entries.filter((entry) => entry.span === "week"),
+    levels
+  );
+  const entries = older.entries.filter((entry) => entry.span !== "week");
+  if (entries.length === 0) {
+    return;
+  }
+  const beyond: RecentGroup = {
+    ...older,
+    by: "beyond",
+    key: "",
+    label: sidebarWords.overWeek(entries.length),
+    path: beneath(older.path, "beyond"),
+    fold: beneath(older.fold, "beyond"),
+    entries,
+  };
+  fill(beyond, entries, levels);
+  older.groups.push(beyond);
+}
+
+/**
+ * Recent's groups: by `levels`, and with Day the first of them, Older by
+ * `olderLevels` in place of the levels after Day. Days alone list every
+ * session of Today and Yesterday.
+ */
+export function recentGroups(
+  entries: RecentEntry[],
+  levels: readonly GroupBy[],
+  olderLevels: readonly OlderGroupBy[]
+): RecentGroup[] {
+  const groups = groupsBy(entries, levels);
+  if (levels[0] !== "day") {
+    return groups;
+  }
+  for (const group of groups) {
+    if (group.key === "older") {
+      fillOlder(group, olderLevels);
+    } else {
+      group.whole = levels.length === 1;
     }
   }
-  return out;
+  return groups;
+}
+
+/** What `entries` hold that calls for the person. */
+export function tallyOf(entries: readonly RecentEntry[]): Tally {
+  let needs = 0;
+  let failed = 0;
+  for (const entry of entries) {
+    if (entry.waits) {
+      needs += 1;
+    } else if (entry.status === "needs") {
+      failed += 1;
+    }
+  }
+  return { needs, failed };
 }
 
 /** A machine group's operating system, for its mark. */

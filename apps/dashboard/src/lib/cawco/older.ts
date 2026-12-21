@@ -1,10 +1,10 @@
 /**
  * Recent and older: the one rule for how many rows a parent lists under it,
- * whatever the parent is (a project and its sessions, a session and its
- * delegates, a delegate and its own). It lists what is pressing — running
- * or waiting on the reader, or any row with one such under it — topped up
- * from the newest of the rest until it lists OLDER_ROWS rows, and folds what
- * remains under one "N older" row (OlderRows), unless only one remains: a
+ * whatever the parent is (a group of Recent and its sessions, a project and
+ * its unattended ones, a session and its delegates, a delegate and its own).
+ * It lists what is pressing — running or waiting on the reader, or any row
+ * with one such under it — topped up from the newest of the rest until it
+ * lists OLDER_ROWS rows, and folds what remains under one "N older" row (OlderRows), unless only one remains: a
  * fold that would hide one row lists it instead, at the same height.
  *
  * Nothing is listed for having moved lately: one session starts a hundred
@@ -21,52 +21,45 @@ import { boardStore } from "./stores/board.svelte";
 /** Rows a parent lists unfolded, and its older box shows before it scrolls. */
 export const OLDER_ROWS = 6;
 
-/** What the rule reads of the fleet, read once by the list that asks. */
-export interface Reading {
-  /** When a row last moved. */
-  lastAt: (row: BoardRow) => number;
-  /** The rows running now ({@link runningIds}). */
-  running: ReadonlySet<string>;
-}
-
 /** Every row running now: the sessions. */
-export const runningIds = (): Set<string> =>
+const runningIds = (): Set<string> =>
   new Set(boardStore.runningInstances.map((row) => row.id));
 
+/** Whether a session waits on the reader: an ask, or its stop at its account's limit. */
+export const waitsOnReader = (row: BoardRow): boolean =>
+  asksStore.activityOf(row.id) === "blocked" || !!row.stalled;
+
+/** Whether a session is pressing: running now, or waiting on the reader. */
+export type Pressing = (row: BoardRow) => boolean;
+
+/** The rule's reading of the fleet, read once by the list that asks. */
+export const pressingNow = (): Pressing => {
+  const running = runningIds();
+  return (row) => running.has(row.id) || waitsOnReader(row);
+};
+
 /**
- * Which of a parent's rows it lists, by id; the rest fold under its "N
- * older" row. `rows` are the rows directly under it, each the top of a tree
- * of its own; `under` names every row in a row's tree, so a tree stays whole
- * on the side its top row is on and nothing running is ever folded away.
+ * A parent's rows as it lists them, and the ones that fold under its "N
+ * older" row, each in the order they came. `rows` are the rows directly
+ * under it (sessions, transcripts stored on a machine, delegates), newest
+ * first by the list's own order; `pressing` answers for a row and every row
+ * in its tree, so a tree stays whole on the side its top row is on and
+ * nothing pressing is ever folded away.
  */
-export function listedOf(
-  rows: BoardRow[],
-  under: (row: BoardRow) => readonly BoardRow[],
-  { lastAt, running }: Reading
-): Set<string> {
-  const pressing = (row: BoardRow): boolean =>
-    running.has(row.id) || asksStore.activityOf(row.id) === "blocked";
-  const listed = new Set<string>();
-  const rest: BoardRow[] = [];
-  for (const row of rows) {
-    if (pressing(row) || under(row).some(pressing)) {
-      listed.add(row.id);
-    } else {
-      rest.push(row);
-    }
+export function listedOf<T>(
+  rows: readonly T[],
+  pressing: (row: T) => boolean
+): { listed: T[]; older: T[] } {
+  const held = rows.map((row) => ({ row, listed: pressing(row) }));
+  const rest = held.filter((one) => !one.listed);
+  const room = Math.max(0, OLDER_ROWS - (held.length - rest.length));
+  for (const one of rest.length - room > 1 ? rest.slice(0, room) : rest) {
+    one.listed = true;
   }
-  const room = Math.max(0, OLDER_ROWS - listed.size);
-  // The newest first, each row's time read once rather than twice per
-  // comparison: a project holds hundreds.
-  const newest = rest
-    .map((row) => ({ row, at: lastAt(row) }))
-    .sort((a, b) => b.at - a.at);
-  for (const { row } of newest.length - room > 1
-    ? newest.slice(0, room)
-    : newest) {
-    listed.add(row.id);
-  }
-  return listed;
+  return {
+    listed: held.filter((one) => one.listed).map((one) => one.row),
+    older: held.filter((one) => !one.listed).map((one) => one.row),
+  };
 }
 
 /**

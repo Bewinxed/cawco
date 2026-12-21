@@ -8,7 +8,8 @@
    * which way, down while its rows are out and right while they are folded,
    * turning between the two; nothing at rest, the chevron only under the
    * pointer, for keyboard focus and always under a finger (the owner,
-   * 2026-12-07: "plain chevron but only on hover"). Its controls (`actions`) stand at its
+   * 2026-12-07: "plain chevron but only on hover"). Folded, it may say what
+   * it keeps out of sight (`hides`), at its name's end. Its controls (`actions`) stand at its
    * end, each the xs control (Button `icon-xs`, 24px), so they stand inside
    * its 32px row as a session row's own controls do, their fill ending
    * where a row's does (`row-inset-end`).
@@ -20,6 +21,7 @@
     label,
     open = true,
     ontoggle,
+    hides,
     actions,
   }: {
     label: string;
@@ -27,6 +29,8 @@
     open?: boolean;
     /** Folds or unfolds what it heads, from its name. */
     ontoggle?: () => void;
+    /** What it keeps out of sight while it is folded: its counts, at its name's end. */
+    hides?: Snippet;
     /** Its controls, at its end (a grouping, a filter): xs buttons. */
     actions?: Snippet;
   } = $props();
@@ -53,6 +57,9 @@
           open && "rotate-90",
         ]}
       />
+      {#if hides && !open}
+        <span class="ms-auto flex flex-none">{@render hides()}</span>
+      {/if}
     </button>
   {:else}
     <span

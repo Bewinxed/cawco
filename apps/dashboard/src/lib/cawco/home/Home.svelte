@@ -33,6 +33,7 @@
   import Caw from "./Caw.svelte";
   import FirstRunHere from "./FirstRunHere.svelte";
   import { firstRunSteps } from "./first-run.svelte";
+  import { grouping, sectionPath } from "./grouping.svelte";
   import { home } from "./home-state.svelte";
   import RecentList from "./RecentList.svelte";
   import StatusLine from "./StatusLine.svelte";
@@ -136,6 +137,10 @@
       machinesThere = fleet;
     }
   });
+  /** In the rail, Recent folded to its name: this home stands as that folded part does (design.css `rail-parts`). */
+  const folded = $derived(
+    variant === "rail" && grouping.folded(sectionPath("recent"))
+  );
   /** No machine at all: the page is the guide alone, with nothing to list or start. */
   const noFleet = $derived(machinesThere === "none");
   /**
@@ -176,6 +181,7 @@
     variant === "rail" && "flex-none",
   ]}
   data-chrome
+  data-ends={folded ? "folded" : undefined}
   data-home-variant={variant}
   data-flip={variant === "rail" ? "box" : undefined}
   data-regroup-root={variant === "page" || undefined}

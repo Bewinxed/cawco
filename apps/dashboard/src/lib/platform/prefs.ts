@@ -73,6 +73,7 @@ export const PREFS = [
   FONT_SET_PREF,
   APP_SCREEN_PREF,
   "cawco-recent-groups",
+  "cawco-older-groups",
   "cawco-project-groups",
   "cawco-recent-folds",
   "cawco-session-filter",
@@ -126,6 +127,7 @@ export const RETIRED_PREFS = [
  */
 export const KEPT: Readonly<Record<string, Pref>> = {
   "cawco-recent-groups": "cawco-recent-groups",
+  "cawco-older-groups": "cawco-older-groups",
   "cawco-project-groups": "cawco-project-groups",
   "cawco-recent-folds": "cawco-recent-folds",
   "cawco-session-filter": "cawco-session-filter",

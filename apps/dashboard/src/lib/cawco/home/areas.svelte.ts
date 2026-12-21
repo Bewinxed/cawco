@@ -64,6 +64,10 @@ export const areas = {
       ? areasState.areas
       : (boardStore.servedAreas ?? areasState.areas);
   },
+  /** Whether any project sits in an area: until one does, no list groups by them. */
+  get used(): boolean {
+    return projectsStore.projects.some((project) => areaIdOf(project) !== null);
+  },
   /** An area's name, or null for one not (yet) read. */
   nameOf(id: string): string | null {
     return areas.list.find((area) => area.id === id)?.name ?? null;

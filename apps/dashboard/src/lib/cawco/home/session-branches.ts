@@ -6,7 +6,7 @@
  */
 import { topsIn } from "@cawco/core/project-membership";
 import type { BoardRow } from "../links";
-import { listedOf, type Reading } from "../older";
+import { listedOf, type Pressing } from "../older";
 import { tree } from "../tree";
 import { lastAt } from "./home-state.svelte";
 
@@ -25,7 +25,7 @@ export interface Branch {
 export function branchOf(
   row: BoardRow,
   under: BoardRow[],
-  reading: Reading
+  pressing: Pressing
 ): Branch {
   const lines = tree([row, ...under], {
     order: (siblings) => [...siblings].sort((a, b) => lastAt(b) - lastAt(a)),
@@ -49,17 +49,18 @@ export function branchOf(
     if (node.children.length === 0) {
       continue;
     }
-    const listed = listedOf(
-      node.children.map((child) => child.row),
-      (child) => byId.get(child.id)?.under ?? [],
-      reading
-    );
-    for (const child of node.children) {
-      (listed.has(child.row.id) ? node.recent : node.older).push(child);
-    }
+    const { listed, older } = listedOf(node.children, pressingIn(pressing));
+    node.recent = listed;
+    node.older = older;
   }
   return byId.get(row.id) ?? roots[0];
 }
+
+/** Whether a session, or any it started, is pressing (older.ts). */
+export const pressingIn =
+  (pressing: Pressing) =>
+  (node: Pick<Branch, "row" | "under">): boolean =>
+    pressing(node.row) || node.under.some(pressing);
 
 /** Whether the conversation in front is one of `trees`, or under one. */
 export const inFront = (trees: Branch[], active: string | null): boolean =>
