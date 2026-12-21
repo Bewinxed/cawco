@@ -3,7 +3,8 @@
  * phone's home both draw: every session the person started or wrote in,
  * newest first by their own last word, each with its status in the three
  * words the list knows, grouped by up to three levels (grouping.svelte.ts).
- * Grouped by day first, Older has levels of its own (`recentGroups`): it
+ * Its days are Today, Yesterday, Past 3 days (the two before yesterday) and
+ * Older. Grouped by day first, Older has levels of its own (`recentGroups`): it
  * lists the sessions last active in the week before today, and the rest
  * under one last group, "148 over a week old", in the same levels.
  *
@@ -76,7 +77,7 @@ import { delegatesByTop } from "./session-branches";
 import { filterShows } from "./session-filter.svelte";
 
 export type RecentStatus = "working" | "needs" | "yours";
-type Day = "today" | "yesterday" | "older";
+type Day = "today" | "yesterday" | "threeDays" | "older";
 /**
  * When a session of Older was last active: in the week before today (or
  * since), in the week before that, or in a calendar month (`2026-11`).
@@ -90,7 +91,7 @@ interface EntryBase {
   day: Day;
   /** The mark: its own status, or a failed delegate's dot under it. */
   mark: MarkStatus;
-  /** When it was last active, by Older's parts; a session of today or yesterday is in the week. */
+  /** When it was last active, by Older's parts; a session of a day before Older is in the week. */
   span: Span;
   status: RecentStatus;
   /** It ended a turn the person has not opened since (home-state `endedUnseen`). */
@@ -145,7 +146,7 @@ export interface RecentGroup {
   sessions: RecentEntry[];
   /** No project stands above its sessions: each row names its own. */
   tall: boolean;
-  /** It lists every one of its sessions, folding none (older.ts): a day, where days are the only level. */
+  /** It lists every one of its sessions, folding none (older.ts): a day before Older, where days are the only level. */
   whole: boolean;
 }
 
@@ -211,12 +212,18 @@ function startOfDay(at: number, days = 0): number {
   return day.getTime();
 }
 
+/** The days before today that stand as days of their own: Older is what came before them. */
+const OLDER_AFTER = 3;
+
 /** The day group `at` falls in, by the reader's own calendar. */
 function dayOf(at: number, now: number): Day {
   if (at >= startOfDay(now)) {
     return "today";
   }
-  return at >= startOfDay(now, 1) ? "yesterday" : "older";
+  if (at >= startOfDay(now, 1)) {
+    return "yesterday";
+  }
+  return at >= startOfDay(now, OLDER_AFTER) ? "threeDays" : "older";
 }
 
 /** The part of Older a session last active at `at` stands in, by the reader's own calendar. */
@@ -290,9 +297,9 @@ const nested = (row: BoardRow): boolean =>
 class Spans {
   readonly #said = $derived.by(() => {
     const now = today();
-    const yesterday = startOfDay(now, 1);
+    const older = startOfDay(now, OLDER_AFTER);
     return sessions.rows
-      .filter((row) => placeOf(row) < yesterday && !nested(row))
+      .filter((row) => placeOf(row) < older && !nested(row))
       .map((row) => `${row.id} ${spanOf(lastAt(row) || placeOf(row), now)}`)
       .join("\n");
   });
@@ -583,7 +590,7 @@ function fillOlder(older: RecentGroup, levels: readonly OlderGroupBy[]): void {
 /**
  * Recent's groups: by `levels`, and with Day the first of them, Older by
  * `olderLevels` in place of the levels after Day. Days alone list every
- * session of Today and Yesterday.
+ * session of every day but Older.
  */
 export function recentGroups(
   entries: RecentEntry[],
