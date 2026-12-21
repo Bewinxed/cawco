@@ -29,7 +29,7 @@ export default {
 /** Today: the sidebar on the page, the tabs on a shelf a step under it, the conversation a step above it. */
 export const Layout = { beforeEach: inScene("open") };
 
-/** One sheet: the sidebar, the tab bar and the conversation all on the pane's ground, the side pane flush with it. */
+/** One sheet: the sidebar, the tab bar and the conversation all on one ground, no shelf under the tabs. */
 export const OneSheet = {
   beforeEach: inScene("open"),
   args: {
@@ -40,16 +40,7 @@ export const OneSheet = {
   },
 };
 
-/** Page and card: the sidebar and the tabs on the page, the conversation a card lifted off it. */
-export const PageAndCard = {
-  beforeEach: inScene("open"),
-  args: {
-    tabBar: "ground-here",
-    conversation: "lift",
-  },
-};
-
-/** Sunk chrome: the sidebar, the tab bar and the tabs set into the page, the conversation and its side pane level on top. */
+/** Sunk chrome: the sidebar and the tab bar set a step into the page, the conversation level on top of them. */
 export const SunkChrome = {
   beforeEach: inScene("open"),
   args: {
@@ -60,12 +51,26 @@ export const SunkChrome = {
   },
 };
 
-/** Glass chrome: the sidebar, the tab bar and the tabs in see-through glass a step up, the conversation and side pane as today. */
-export const GlassChrome = {
+/** Cards on grey: the sidebar and the tab bar a step down, the conversation and the side pane lifted off them as cards. */
+export const CardsOnGrey = {
   beforeEach: inScene("open"),
   args: {
-    sidebar: "glass-ground",
-    tabBar: "glass-ground",
-    otherTabs: "glass-ground",
+    sidebar: "ground-below",
+    tabBar: "ground-below",
+    otherTabs: "ground-below",
+    conversation: "lift",
+    sidePane: "surface-step",
+  },
+};
+
+/** Sunk work: the sidebar and the tabs on the page, the conversation set a step down into it, the side pane back up on top. */
+export const SunkWork = {
+  beforeEach: inScene("open"),
+  args: {
+    tabBar: "ground-here",
+    tab: "ground-below",
+    otherTabs: "ground-here",
+    conversation: "recess",
+    sidePane: "surface-step",
   },
 };
