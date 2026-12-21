@@ -77,7 +77,7 @@ button{border:1px solid var(--edge);background:var(--raised)}
 @media (prefers-reduced-motion:no-preference){button:active{scale:0.96}}
 button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 pre[hidden]{display:none}
-pre{flex-basis:100%;margin:var(--s1) 0 0;max-block-size:12rem;overflow:auto;overscroll-behavior:contain;padding:var(--s1) var(--s3);border:1px solid light-dark(color-mix(in oklab,var(--n4) 34%,var(--n3)),oklch(35.4% 0.009 70));border-radius:7px;background:var(--raised);color:var(--n11);font:400 0.75rem/1.6 var(--mono);font-variant-ligatures:none;white-space:pre-wrap;overflow-wrap:anywhere}
+pre{flex-basis:100%;margin:var(--s1) 0 0;max-block-size:12rem;overflow:auto;padding:var(--s1) var(--s3);border:1px solid light-dark(color-mix(in oklab,var(--n4) 34%,var(--n3)),oklch(35.4% 0.009 70));border-radius:7px;background:var(--raised);color:var(--n11);font:400 0.75rem/1.6 var(--mono);font-variant-ligatures:none;white-space:pre-wrap;overflow-wrap:anywhere}
 `.replaceAll("\n", "");
 
 /**

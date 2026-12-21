@@ -97,6 +97,13 @@
 //   `p-*`) and a clip with no foot said are refused, but for one whose
 //   content is flat (`fold-flat`, cut words, text or media), and so is
 //   `overflow-clip-margin`.
+// - house/overscroll-by-kit: a scroller's overscroll is the kit's
+//   (design.css `overflow-auto` and its like): the outermost box holds the
+//   drag that reaches its end, and one inside another scroller hands it on.
+//   An `overscroll-*` written by hand is refused: one that contains swallowed
+//   every wheel over a nested box with nothing to scroll (a comment's thread,
+//   the owner, 2026-12-22). `overscroll-x-none` passes: a column that never
+//   pans sideways (ui/sidebar SidebarContent) says so.
 import fs from "node:fs";
 import path from "node:path";
 import { sitesOf } from "./classes.mjs";
@@ -245,6 +252,15 @@ export function foldRooms(model) {
   }
   return findings;
 }
+
+const OVERSCROLL = /^overscroll-(?!x-none$)/u;
+
+/** house/overscroll-by-kit: a scroller's overscroll said by hand, over the kit's own rule. */
+export const overscrollByHand = classesWhere((base) =>
+  OVERSCROLL.test(base)
+    ? `"${base}" says a scroller's overscroll by hand. The kit's \`overflow-auto\`, \`overflow-y-auto\` and \`overflow-x-auto\` say it (design.css): the outermost scroller holds a drag at its end, and one inside another hands it on, where a box that contains with nothing to scroll swallows the wheel. Take the class off.`
+    : null
+);
 
 const OLD_HIT = new Set(["touch-hit", "touch-hit-always", "pointer-hit"]);
 

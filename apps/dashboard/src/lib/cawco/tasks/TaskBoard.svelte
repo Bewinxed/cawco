@@ -219,7 +219,7 @@
     data-slot="board"
     bind:this={board}
     class={[
-      "kit-edge-fade grid h-full min-h-0 min-w-0 flex-auto auto-cols-(--cols) grid-flow-col gap-items overflow-x-auto overflow-y-hidden overscroll-x-contain px-inside fold-room-items group-view-board:ps-inset max-phone:auto-cols-(--cols-phone)",
+      "kit-edge-fade grid h-full min-h-0 min-w-0 flex-auto auto-cols-(--cols) grid-flow-col gap-items overflow-x-auto overflow-y-hidden px-inside fold-room-items group-view-board:ps-inset max-phone:auto-cols-(--cols-phone)",
       railed ? "pe-inset" : "group-view-board:pe-inset",
       "max-phone:snap-x max-phone:snap-mandatory max-phone:group-data-rail-open:hidden",
       tasks.length > 0 && "max-phone:h-auto",

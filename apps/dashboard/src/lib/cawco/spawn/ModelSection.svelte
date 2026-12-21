@@ -527,14 +527,14 @@
           </label>
 
           <!-- A drag that reaches the list's end goes on to the sheet's body
-               (`overscroll-y-auto` over the house's contain on every
-               scroller, design.css), which keeps it from the page. A finger
-               scrolls the list in Mobile Safari because the field round it
-               takes no transform under a press (theme.css `control`). -->
+               (design.css `overflow-y-auto`), which keeps it from the page.
+               A finger scrolls the list in Mobile Safari because the field
+               round it takes no transform under a press (theme.css
+               `control`). -->
           <div
             data-slot="list"
             aria-label={spawnWords.model.list(harnessName(listHarness))}
-            class="isolate kit-edge-fade-block relative grid h-75 content-box-start max-phone:h-52 gap-0 overflow-x-hidden overflow-y-auto overscroll-y-auto px-inside pt-inside fold-room-inside"
+            class="isolate kit-edge-fade-block relative grid h-75 content-box-start max-phone:h-52 gap-0 overflow-x-hidden overflow-y-auto px-inside pt-inside fold-room-inside"
             id={`${uid}-models`}
             role="listbox"
             style:--row-cols={oneMaker ? PICK_ROW_COLS_UNLED : PICK_ROW_COLS}

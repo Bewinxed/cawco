@@ -233,10 +233,7 @@
             {/snippet}
           </Tip>
         </header>
-        <div
-          data-slot="doc-body"
-          class="min-h-0 overflow-auto fold-room-0 overscroll-contain"
-        >
+        <div data-slot="doc-body" class="min-h-0 overflow-auto fold-room-0">
           {#if extension === "md" || extension === "markdown"}
             <!-- The markdown loads when a document needs it: an artifact's own
                tab mounts the lightbox and seldom opens a document. -->

@@ -208,7 +208,7 @@
 <div
   data-slot="list"
   class={[
-    "flex max-h-list-max flex-col overflow-y-auto overscroll-contain has-data-stuck:mask-(--stuck-fade) max-phone:max-h-list-max-phone",
+    "flex max-h-list-max flex-col overflow-y-auto has-data-stuck:mask-(--stuck-fade) max-phone:max-h-list-max-phone",
     overflowing && "kit-edge-fade-block",
   ]}
   data-safe-bottom

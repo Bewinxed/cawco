@@ -2107,7 +2107,7 @@
           data-slot="project-page"
           data-project-page
           data-safe-bottom
-          class="flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:overscroll-y-contain max-phone:fold-room-safe-bottom"
+          class="flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:fold-room-safe-bottom"
         >
           {#key openFile}
             <FolderFile
@@ -2124,7 +2124,7 @@
           data-slot="project-page"
           data-project-page
           data-safe-bottom
-          class="flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:overscroll-y-contain max-phone:fold-room-safe-bottom"
+          class="flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:fold-room-safe-bottom"
         >
           <TaskPane
             {allowedFrom}
@@ -2158,7 +2158,7 @@
             data-project-page
             data-safe-bottom
             class={[
-              "flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:overscroll-y-contain max-phone:fold-room-bar-reach project-page-reach max-phone:scroll-pb-(--reveal-foot) max-phone:fade-inset-end-(--bar-fade-inset)",
+              "flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:fold-room-bar-reach project-page-reach max-phone:scroll-pb-(--reveal-foot) max-phone:fade-inset-end-(--bar-fade-inset)",
               fadeOn === "page" && "kit-edge-fade-block",
             ]}
             style:--reveal-foot={`max(${docked ? "85vh" : "var(--bar-reach)"}, var(--fade-foot))`}

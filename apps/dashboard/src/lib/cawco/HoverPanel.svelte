@@ -338,9 +338,7 @@
       <div
         class={[
           "relative grid w-max max-w-(--cell-max) max-h-hover-room pt-items fold-room-items",
-          fit
-            ? "grid-rows-1 overflow-clip"
-            : "overflow-y-auto overscroll-contain",
+          fit ? "grid-rows-1 overflow-clip" : "overflow-y-auto",
           !flush && "px-inset",
         ]}
         style:--cell-max={"calc(min(calc(var(--spacing) * 110), var(--span, calc(var(--spacing) * 110))) - 2 * var(--border-w))"}

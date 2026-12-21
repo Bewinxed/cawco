@@ -587,7 +587,7 @@
       </p>
       <div
         data-slot="peek-plan"
-        class="max-h-48 overflow-y-auto fold-room-0 overscroll-contain px-inset"
+        class="max-h-48 overflow-y-auto fold-room-0 px-inset"
       >
         <PlanTree nodes={planRows} />
       </div>

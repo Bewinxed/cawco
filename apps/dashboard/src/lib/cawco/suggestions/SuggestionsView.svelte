@@ -151,7 +151,7 @@
     class={chipsVariants({
       class:
         look === "row"
-          ? "kit-edge-fade m-0 list-none flex-nowrap items-start overflow-x-auto overscroll-x-contain px-0 pt-0 fold-room-0 no-scrollbar"
+          ? "kit-edge-fade m-0 list-none flex-nowrap items-start overflow-x-auto px-0 pt-0 fold-room-0 no-scrollbar"
           : "m-0 list-none px-0 pt-0 fold-room-0",
     })}
   >

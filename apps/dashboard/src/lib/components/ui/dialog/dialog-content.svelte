@@ -90,7 +90,7 @@
          edge sheet: a footer's buttons drew a scrollbar under it). What it
          holds stands on a page's inset (`steps-in-page`): a dialog holds a
          page of its own, wherever it opens. */
-      grid: "steps-in-page grid min-h-0 flex-1 grid-cols-1 gap-groups overflow-y-auto fold-room-0 overscroll-contain [&:has(>[data-slot=dialog-header]_[data-slot=icon-tile])]:[--dialog-text-edge:var(--spacing-dialog-text-edge-tile)] [&>:not([data-slot=dialog-header])]:ms-dialog-text-edge",
+      grid: "steps-in-page grid min-h-0 flex-1 grid-cols-1 gap-groups overflow-y-auto fold-room-0 [&:has(>[data-slot=dialog-header]_[data-slot=icon-tile])]:[--dialog-text-edge:var(--spacing-dialog-text-edge-tile)] [&>:not([data-slot=dialog-header])]:ms-dialog-text-edge",
     },
     variants: {
       bodyPad: {

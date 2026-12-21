@@ -459,7 +459,7 @@
 
   <div
     class={[
-      "kit-edge-fade-block relative min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain px-inset pt-groups fold-room-groups",
+      "kit-edge-fade-block relative min-h-0 min-w-0 flex-auto overflow-y-auto px-inset pt-groups fold-room-groups",
       PART,
     ]}
     data-ask-body

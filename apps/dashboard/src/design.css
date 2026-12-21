@@ -635,13 +635,17 @@
      say otherwise (preview proxy GUTTER_FLOOR), as the canvas host does.
      Nor does it bounce: a drag that reaches past a pane's end, or lands
      where nothing scrolls, rubber-banded the whole app on iOS and pulled
-     Android's refresh. `none` on the root and the body; every pane that
-     scrolls holds its own drags (`overflow-*-auto`, below). */
+     Android's refresh. `none` on the root and the body; the outermost pane
+     that scrolls holds its own drags (`overflow-*-auto`, below). */
   html,
   body {
     overscroll-behavior: none;
   }
+  /* A document scrolls round every box on it. The shell's never does, and
+     the shell is a `fixed` box, which starts afresh (below). */
   html {
+    --scroll-round-block: scrolls;
+    --scroll-round-inline: scrolls;
     @apply antialiased font-sans;
     -webkit-tap-highlight-color: transparent;
     scrollbar-gutter: auto;
@@ -781,6 +785,13 @@
     overflow: visible;
     color: inherit;
     background: none;
+    /* It opens beside its control and stands over the page, so no scroller
+       it was written in stands round it: it starts afresh for what it holds
+       (`overflow-*-auto`, below), and where it scrolls itself it keeps its
+       own drag, which the query there reads from its parent. */
+    --scroll-round-block: none;
+    --scroll-round-inline: none;
+    overscroll-behavior: contain;
   }
 
   /* The body's background is the screen's bottom edge (cawco/ScreenEdges). */
@@ -1606,27 +1617,75 @@
 @utility head-fade-scope {
   --head-fade-scope: scope;
 }
-/* A box that scrolls on the block axis keeps the drag it reaches its end
-   with: the drag stops there (and bounces there on iOS) instead of chaining
-   to the box around it and on to the page, which dragged the whole app on a
-   phone. These add to Tailwind's own utilities of the same names: a class
-   and each of its variants (`max-phone:overflow-y-auto`) carries both
-   declarations (tailwindcss 4.3.5's compile), so no scroller is written
-   without it. The inline axis is
-   left alone: a strip that scrolls sideways, holding the block axis as
-   well, stopped every vertical drag that started on it in Chromium, and
-   writes its own `overscroll-x-contain`. */
+/* The outermost box that scrolls keeps the drag it reaches its end with: the
+   drag stops there (and bounces there on iOS) instead of going on to the
+   page, which dragged the whole app on a phone. A box inside another that
+   scrolls the same way hands its drag on to it, since a box that contains
+   its overscroll holds the wheel even with nothing of its own to scroll
+   (Chrome 144, "Respect overscroll-behavior on non-scrollable scroll
+   containers", chromestatus.com/feature/5129635997941760): one that fitted
+   swallowed every wheel over it. Each scroller says so to what it holds
+   (`--scroll-round-*`, inherited), and a style query reads what stands round
+   the box itself, never the box's own. A page outside the shell scrolls as a
+   document, and says so on its root (the base layer, above); a fixed box or a
+   float in the top layer stands over it all and starts afresh.
+   These add to Tailwind's own utilities of the same names: a class and each
+   of its variants (`max-phone:overflow-y-auto`) carries both declarations
+   (tailwindcss 4.3.5's compile), so no scroller is written without it, and
+   none writes its own `overscroll-*` (house/overscroll-by-kit). Each axis is
+   its own: a strip that scrolls sideways, holding the block axis as well,
+   stopped every vertical drag that started on it in Chromium. */
 @utility overflow-auto {
-  overscroll-behavior-y: contain;
+  --scroll-round-block: scrolls;
+  @container not style(--scroll-round-block: scrolls) {
+    overscroll-behavior-y: contain;
+  }
+  --scroll-round-inline: scrolls;
+  @container not style(--scroll-round-inline: scrolls) {
+    overscroll-behavior-x: contain;
+  }
 }
 @utility overflow-y-auto {
-  overscroll-behavior-y: contain;
+  --scroll-round-block: scrolls;
+  @container not style(--scroll-round-block: scrolls) {
+    overscroll-behavior-y: contain;
+  }
+}
+@utility overflow-x-auto {
+  --scroll-round-inline: scrolls;
+  @container not style(--scroll-round-inline: scrolls) {
+    overscroll-behavior-x: contain;
+  }
 }
 @utility overflow-scroll {
-  overscroll-behavior-y: contain;
+  --scroll-round-block: scrolls;
+  @container not style(--scroll-round-block: scrolls) {
+    overscroll-behavior-y: contain;
+  }
+  --scroll-round-inline: scrolls;
+  @container not style(--scroll-round-inline: scrolls) {
+    overscroll-behavior-x: contain;
+  }
 }
 @utility overflow-y-scroll {
-  overscroll-behavior-y: contain;
+  --scroll-round-block: scrolls;
+  @container not style(--scroll-round-block: scrolls) {
+    overscroll-behavior-y: contain;
+  }
+}
+@utility overflow-x-scroll {
+  --scroll-round-inline: scrolls;
+  @container not style(--scroll-round-inline: scrolls) {
+    overscroll-behavior-x: contain;
+  }
+}
+/* A fixed box (the shell, a portal's layer) stands over the page as a float
+   in the top layer does (`[popover]`, the base layer): no scroller it was
+   written in stands round it, and one that scrolls itself keeps its drag. */
+@utility fixed {
+  --scroll-round-block: none;
+  --scroll-round-inline: none;
+  overscroll-behavior: contain;
 }
 /* Words for a screen reader alone stand in their containing block's start
    corner, added to Tailwind's own `sr-only`. With no inset an absolute box

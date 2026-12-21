@@ -100,7 +100,7 @@
                scrolls itself only when those two alone outgrow it (PinCard
                `squeezed`), as PinFloat's body does. -->
           <div
-            class="kit-edge-fade-block flex min-h-0 min-w-0 flex-col gap-items overflow-x-hidden overflow-y-auto overscroll-contain pt-items fold-room-items"
+            class="kit-edge-fade-block flex min-h-0 min-w-0 flex-col gap-items overflow-x-hidden overflow-y-auto pt-items fold-room-items"
           >
             {@render thread()}
           </div>

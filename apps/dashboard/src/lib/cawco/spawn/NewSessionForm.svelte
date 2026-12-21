@@ -433,7 +433,7 @@
       // control's shadow falls inside its clip.
       "-mx-inset px-inset no-scrollbar kit-edge-fade-block group min-h-0 flex-initial overflow-auto",
       sheet
-        ? "touch-pan-y overscroll-contain bg-transparent fold-room-groups"
+        ? "touch-pan-y bg-transparent fold-room-groups"
         : // On a desk the prompt stands an item's room under the head, and
           // the stack ends an item's room over the footer, as the owner
           // tuned it.

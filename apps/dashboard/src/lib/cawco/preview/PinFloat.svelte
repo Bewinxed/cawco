@@ -730,7 +730,7 @@
         // Squeezed (a keyboard over a short well), the card itself scrolls,
         // and the house edge fade says what is past its edge.
         !bare &&
-          "kit-edge-fade-block gap-items overflow-x-hidden overflow-y-auto overscroll-contain",
+          "kit-edge-fade-block gap-items overflow-x-hidden overflow-y-auto",
         card &&
           "pt-items fold-room-items opacity-0 transition-[opacity] duration-(--duration-fast) ease-out group-data-[open=true]/pour:opacity-100 group-data-[open=true]/pour:duration-(--duration-base) group-data-[open=true]/pour:delay-(--duration-fast) motion-reduce:transition-none",
         sheet &&

@@ -52,7 +52,7 @@
          words and never inside one; a word wider than the box scrolls the
          command sideways. -->
     <code
-      class="min-w-0 basis-full overflow-x-auto overscroll-x-contain type-meta whitespace-normal text-tx"
+      class="min-w-0 basis-full overflow-x-auto type-meta whitespace-normal text-tx"
       title={text}
       >{#each words as word, index (index)}{#if index > 0}{" "}{/if}<span
           data-slot="word"

@@ -947,7 +947,7 @@
     data-slot="list"
     bind:this={list}
     id={listId}
-    class="kit-edge-fade-block isolate flex flex-col flex-auto min-h-0 overflow-y-auto overscroll-contain my-inside no-scrollbar group-data-phone/finder:justify-end"
+    class="kit-edge-fade-block isolate flex flex-col flex-auto min-h-0 overflow-y-auto my-inside no-scrollbar group-data-phone/finder:justify-end"
     aria-label="Results"
     role="listbox"
     {@attach reflow()}
@@ -1005,7 +1005,7 @@
     data-slot="list"
     bind:this={list}
     id={listId}
-    class="kit-edge-fade-block isolate flex flex-col flex-auto min-h-0 overflow-y-auto overscroll-contain my-inside no-scrollbar group-data-phone/finder:justify-end"
+    class="kit-edge-fade-block isolate flex flex-col flex-auto min-h-0 overflow-y-auto my-inside no-scrollbar group-data-phone/finder:justify-end"
     aria-label="Waiting for you"
     role="listbox"
     {@attach reflow()}
@@ -1068,7 +1068,7 @@
            list's own box and the line's, by the field on a phone too. -->
       <div
         data-slot="list"
-        class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto fold-room-0 overscroll-contain my-inside no-scrollbar group-data-phone/finder:justify-end"
+        class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto fold-room-0 my-inside no-scrollbar group-data-phone/finder:justify-end"
       >
         <div
           data-slot="nothing"

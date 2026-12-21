@@ -118,7 +118,7 @@
   <div
     bind:this={scroller}
     data-floor="scroller"
-    class="kit-edge-fade-block fade-len-2 no-scrollbar min-h-0 flex-auto overflow-y-auto overscroll-contain touch-pan-y px-inset pt-inside fold-room-inset"
+    class="kit-edge-fade-block fade-len-2 no-scrollbar min-h-0 flex-auto overflow-y-auto touch-pan-y px-inset pt-inside fold-room-inset"
   >
     <Markdown source={note.note} />
   </div>

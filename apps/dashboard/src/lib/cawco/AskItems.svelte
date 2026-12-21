@@ -75,7 +75,7 @@
 <ul
   data-slot="reach"
   aria-label={label}
-  class="kit-tree flex flex-col -mx-items my-0 max-h-56 justify-self-stretch overflow-y-auto overflow-x-clip overscroll-contain px-items pt-inside fold-room-inside"
+  class="kit-tree flex flex-col -mx-items my-0 max-h-56 justify-self-stretch overflow-y-auto overflow-x-clip px-items pt-inside fold-room-inside"
   data-roots="touch"
 >
   {#each rows as { key, line, node } (key)}

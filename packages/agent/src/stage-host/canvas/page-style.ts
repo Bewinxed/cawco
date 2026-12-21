@@ -187,8 +187,9 @@ html.cawco-column-page, html.cawco-column-page body { margin: 0; }
 .cawco-column-run { overflow: clip; overflow-clip-margin: calc(2 * var(--spacing-sections)); }
 /* A Preview stands in the page's own flow on the surface the decision page draws its Preview on; the page holding it makes
    its frame as tall as the column and as wide as its widest story (CANVAS_EMBED_SIZE) and scrolls it sideways where its
-   room is narrower, and a wheel or a finger on it scrolls that page. */
-html.cawco-embed, html.cawco-embed body { block-size: auto; overflow-x: hidden; overflow-y: auto; background: var(--color-bg); }
+   room is narrower, and a wheel or a finger on it scrolls that page: a root that holds its overscroll, as the project's own
+   styles may say (CawCo's do), swallows the wheel here. */
+html.cawco-embed, html.cawco-embed body { block-size: auto; overflow-x: hidden; overflow-y: auto; overscroll-behavior: auto; background: var(--color-bg); }
 /* A map's card: the column on the well, fitted to the card by one transform (stage.ts fit). */
 html.cawco-map, html.cawco-map body { block-size: 100%; overflow: hidden; background: var(--color-bg-2); }
 html.cawco-map .cawco-canvas { position: fixed; inset: 0; overflow: hidden; }
