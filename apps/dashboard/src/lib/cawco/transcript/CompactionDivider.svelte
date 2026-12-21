@@ -186,27 +186,35 @@
   data-settling={settlingNow || undefined}
   {@attach watched && morph({ on: ["data-failed", "data-live"] })}
 >
-  <!-- Each arm is the container its wave is measured against. `--run` is how
-       much of the path the arm shows, along the curve: the wave is 1.087px
-       long for each pixel it crosses, so the dash is 1.08 of the column's
-       width less the cap's room, and the line ends on a round cap just
-       inside the column (`wave-dash`). The wave carries the loop's mark
-       (`loops`) only while it breathes: its draw runs once, and a pane put
-       away drops a marked run, which would draw again on the way back. -->
+  <!-- Each arm is the container its wave is measured against (`wave-dash`),
+       and holds the wave in a window that clips it. While it compacts, the
+       window slides out from the word and the wave slides back in it, so
+       the line grows and never travels (`animate-wave-window`). Both carry
+       the loop's mark (`loops`) only while they loop: the draw that settles
+       the line runs once, and a pane put away drops a marked run, which
+       would draw again on the way back. -->
 
-  <!-- Mirrored, so both arms run outward from the word. -->
+  <!-- Its window mirrored, so both arms run outward from the word. -->
   <span
     style:--arm-clip="inset(0 calc(var(--chev) * var(--room)) 0 0)"
     class="@container min-w-0 flex-1 clip-path-(--arm-clip) group-data-failed/divider:hidden motion-safe:transition-[clip-path] motion-safe:duration-(--chev-dur) motion-safe:ease-(--chev-ease) motion-reduce:group-data-live/divider:opacity-0 motion-reduce:group-data-settled/divider:transition-[opacity] motion-reduce:group-data-settled/divider:duration-(--duration-base) motion-reduce:group-data-settled/divider:ease-out"
   >
-    <svg aria-hidden="true" class="block h-1.5 w-full -scale-x-100"
-      ><path
-        d={WAVE}
+    <span
+      class={[
+        "block overflow-hidden fold-flat -scale-x-100 motion-safe:group-data-live/divider:animate-wave-window",
+        live && "loops",
+      ]}
+      ><svg
+        aria-hidden="true"
         class={[
-          "fill-none stroke-(--line) stroke-(length:--wave-stroke) transition-[stroke] duration-(--duration-fast) ease-out wave-dash motion-safe:group-data-arriving/divider:animate-wave-arrive motion-safe:group-data-live/divider:animate-wave-breathe motion-safe:group-data-settled/divider:animate-wave-draw",
+          "block h-1.5 w-full motion-safe:group-data-live/divider:animate-wave-held",
           live && "loops",
         ]}
-      /></svg
+        ><path
+          d={WAVE}
+          class="fill-none stroke-(--line) transition-[stroke] duration-(--duration-fast) ease-out wave-dash motion-safe:group-data-arriving/divider:animate-wave-arrive motion-safe:group-data-settled/divider:animate-wave-draw"
+        /></svg
+      ></span
     >
   </span>
   <!-- mark-line: a line of text; Caw and the chevron stand in it on
@@ -286,14 +294,22 @@
     style:--arm-clip="inset(0 0 0 calc(var(--chev) * var(--room)))"
     class="@container min-w-0 flex-1 clip-path-(--arm-clip) group-data-failed/divider:hidden motion-safe:transition-[clip-path] motion-safe:duration-(--chev-dur) motion-safe:ease-(--chev-ease) motion-reduce:group-data-live/divider:opacity-0 motion-reduce:group-data-settled/divider:transition-[opacity] motion-reduce:group-data-settled/divider:duration-(--duration-base) motion-reduce:group-data-settled/divider:ease-out"
   >
-    <svg aria-hidden="true" class="block h-1.5 w-full"
-      ><path
-        d={WAVE}
+    <span
+      class={[
+        "block overflow-hidden fold-flat motion-safe:group-data-live/divider:animate-wave-window",
+        live && "loops",
+      ]}
+      ><svg
+        aria-hidden="true"
         class={[
-          "fill-none stroke-(--line) stroke-(length:--wave-stroke) transition-[stroke] duration-(--duration-fast) ease-out wave-dash motion-safe:group-data-arriving/divider:animate-wave-arrive motion-safe:group-data-live/divider:animate-wave-breathe motion-safe:group-data-settled/divider:animate-wave-draw",
+          "block h-1.5 w-full motion-safe:group-data-live/divider:animate-wave-held",
           live && "loops",
         ]}
-      /></svg
+        ><path
+          d={WAVE}
+          class="fill-none stroke-(--line) transition-[stroke] duration-(--duration-fast) ease-out wave-dash motion-safe:group-data-arriving/divider:animate-wave-arrive motion-safe:group-data-settled/divider:animate-wave-draw"
+        /></svg
+      ></span
     >
   </span>
   {#if failed}
