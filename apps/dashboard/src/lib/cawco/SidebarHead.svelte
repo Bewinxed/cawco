@@ -9,7 +9,9 @@
    * turning between the two; nothing at rest, the chevron only under the
    * pointer, for keyboard focus and always under a finger (the owner,
    * 2026-12-07: "plain chevron but only on hover"). Folded, it may say what
-   * it keeps out of sight (`hides`), at its name's end. Its controls (`actions`) stand at its
+   * it keeps out of sight (`hides`), at its name's end. A plain fact about
+   * what it heads (`note`) ends on the rows' own trailing edge, where their
+   * ages and counts end. Its controls (`actions`) stand at its
    * end, each the xs control (Button `icon-xs`, 24px), so they stand inside
    * its 32px row as a session row's own controls do, their fill ending
    * where a row's does (`row-inset-end`).
@@ -22,6 +24,7 @@
     open = true,
     ontoggle,
     hides,
+    note,
     actions,
   }: {
     label: string;
@@ -31,6 +34,8 @@
     ontoggle?: () => void;
     /** What it keeps out of sight while it is folded: its counts, at its name's end. */
     hides?: Snippet;
+    /** A fact about what it heads, at its end ("2 online"). */
+    note?: string;
     /** Its controls, at its end (a grouping, a filter): xs buttons. */
     actions?: Snippet;
   } = $props();
@@ -65,6 +70,11 @@
     <span
       class="min-w-0 flex-auto overflow-clip type-meta text-ellipsis whitespace-nowrap text-tx-2"
       >{label}</span
+    >
+  {/if}
+  {#if note}
+    <span class="num flex-none type-meta whitespace-nowrap text-tx-2"
+      >{note}</span
     >
   {/if}
   {#if actions}
