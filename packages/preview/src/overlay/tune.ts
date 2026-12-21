@@ -31,6 +31,9 @@ import {
   pageSteps,
   planOf,
   removedSides,
+  removePlanOf,
+  sidesInOrder,
+  spanAfter,
   stampKey,
   TUNE_CHECKED,
   TUNE_FIELDS,
@@ -65,6 +68,7 @@ import {
   type TuneRefusal,
   type TuneRemoval,
   type TuneRemoveReached,
+  type TuneRemoveSpan,
   type TuneRunnerUp,
   type TuneScope,
   type TuneSelect,
@@ -1884,8 +1888,79 @@ function removable(
   );
 }
 
-/** A part's Remove offer at a scope, as the page stands behind it ({@link changeOfferOf}); null where nothing on the element sets the value, or the element shows as it does now without it ({@link Chosen.stays}). */
+/** A part's Remove offer at a scope, as the page stands behind it ({@link changeOfferOf}); null where nothing on the element sets the value, or the element shows as it does now without it ({@link Chosen.stays}). A write whose keep would refuse a place it deletes ({@link apartWhy}) is the agent's. */
 function removeOfferOf(
+  one: Chosen,
+  p: number,
+  scope: TuneScope
+): TuneOffer<TuneRemoval> | null {
+  const offered = ownRemoveOffer(one, p, scope);
+  const why = offered?.kind === "write" ? apartWhy(one, p, scope) : null;
+  return offered && why !== null
+    ? { kind: "agent", sources: offered.sources, why, brief: offered.brief }
+    : offered;
+}
+
+/** The places a removal deletes, read off its host plan once; none for one that adds a class (the runner-up's). */
+const spansRead = new WeakMap<TuneRemoval, TuneRemoveSpan[]>();
+const spansOf = (removal: TuneRemoval | undefined): TuneRemoveSpan[] => {
+  if (!removal || addedOf(removal)) {
+    return [];
+  }
+  const read = spansRead.get(removal) ?? removePlanOf(removal.plan)?.spans;
+  spansRead.set(removal, read ?? []);
+  return read ?? [];
+};
+
+/** A place a removal deletes as one key: two parts' Removes that delete it are one delete on a keep. */
+const spanKeyOf = (span: TuneRemoveSpan): string =>
+  [span.file, span.start, span.end, span.text].join("\0");
+
+/**
+ * Why a part's Remove written at a scope can't be kept: a place it deletes
+ * that can't take off every side the field's Remove takes there, the sides
+ * of each of the field's parts whose Remove is written there too, which a
+ * keep deletes as one (core `spanAfter`, the writer's own rule); null where
+ * each place can.
+ */
+function apartWhy(one: Chosen, p: number, scope: TuneScope): string | null {
+  const part = one.parts[p];
+  const mine = spansOf(ownRemoveOffer(one, p, scope)?.sources[0]);
+  if (!part || mine.length === 0) {
+    return null;
+  }
+  const goes = new Map<string, TuneSide[]>();
+  for (const [q, other] of one.parts.entries()) {
+    const theirs = ownRemoveOffer(one, q, scope);
+    if (
+      other.property !== part.property ||
+      other.field !== part.field ||
+      theirs?.kind !== "write"
+    ) {
+      continue;
+    }
+    for (const span of spansOf(theirs.sources[0])) {
+      const key = spanKeyOf(span);
+      goes.set(key, [...(goes.get(key) ?? []), ...other.sides]);
+    }
+  }
+  for (const span of mine) {
+    const taken = goes.get(spanKeyOf(span)) ?? part.sides;
+    if (spanAfter(span, part.property, taken) === null) {
+      return words.removeApart(
+        span.text,
+        sidesInOrder(
+          part.property,
+          span.sides.filter((side) => taken.includes(side))
+        ).join(", ")
+      );
+    }
+  }
+  return null;
+}
+
+/** A part's Remove offer at a scope before the places it deletes are weighed together ({@link removeOfferOf}). */
+function ownRemoveOffer(
   one: Chosen,
   p: number,
   scope: TuneScope
