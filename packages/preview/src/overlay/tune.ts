@@ -123,7 +123,10 @@ import {
 import {
   type Answer,
   chainOf,
+  inHold,
   type Link,
+  type MarkHold,
+  newHold,
   ownSteps,
   payDebts,
   proofSteps,
@@ -132,6 +135,7 @@ import {
   readImportant,
   readMany,
   readSteps,
+  releaseHold,
   rootOf,
   type Setter,
   stands,
@@ -159,7 +163,7 @@ import {
 import { classTests, turnsAny } from "./tune-class-text";
 import { sameOn, topLevel } from "./tune-color";
 import { Drawings } from "./tune-draw";
-import { PageFrames } from "./tune-frames";
+import { nextFrame, PageFrames } from "./tune-frames";
 import {
   changeJob,
   Given,
@@ -284,10 +288,14 @@ type Classed = Map<
   Element,
   { added: Set<string>; by: Set<number>; removed: Set<string> }
 >;
-/** What a write's classes move by their names on each element read: the longhands that differ, with what they compute, and the changes, by their place, whose classes stand on it or on one holding it. */
+/** What a write's classes move by their names on each element read: the longhands that differ, with what they compute, what they compute with nothing drawn (`rest`), and the changes, by their place, whose classes stand on it or on one holding it. */
 type Named = Map<
   Element,
-  { by: ReadonlySet<number>; declarations: [string, string][] }
+  {
+    by: ReadonlySet<number>;
+    declarations: [string, string][];
+    rest: ReadonlyMap<string, string>;
+  }
 >;
 
 /** A class attribute's text once `added` stand in it and `removed` don't. */
@@ -317,8 +325,17 @@ const PRESS_SLOP = 10;
 const PRESS_AGAIN_MS = 500;
 /** How long the page's sheets stand still after a change before their probe sheet is built again, ms. Ours: a Vite update lands its sheets within a frame or two. */
 const SETTLE_MS = 120;
-/** Reach elements read per task when a control is first used (3.5a.1): each batch one recalculation of its chains. Ours: the rail's 51 rows in two. */
-const GATE_BATCH = 32;
+/**
+ * What a gate's reading costs (3.5a.1, a control's first use) per element
+ * its marks stand on (its batch's chains, each element once), ms, before a
+ * batch of the gate has been read: WebKit's, the dashboard's context menu
+ * at every use, 109 reach elements in batches of 32 that marked 79 to 89
+ * elements, their marking, restyle and reads 41 to 47 ms a batch (0.5 ms
+ * each). Each later batch is sized by what the one before it took.
+ */
+const GATE_MARK_MS = 0.5;
+/** How long a gate's batch may take, ms: about half the 12.5 ms a task of Tune's may take, as a slice of steps runs (tune-slices.ts), so the restyle its unmarking leaves due fits a task too. */
+const GATE_SLICE_MS = 6;
 /** Values read on measure nodes between two places to cut a task: each batch one recalculation. Ours: an unstamped page of this dashboard names 400 steps, and a batch of 16 after the box's own step made a 12.7 ms task in WebKit with 400 rows more. */
 const MEASURE_BATCH = 8;
 
@@ -4792,6 +4809,8 @@ export function startTune(deps: TuneDeps) {
   /* Drawing ------------------------------------------------------------- */
 
   const glideTimers = new Map<Element, ReturnType<typeof setTimeout>>();
+  /** When each element's glide ends ({@link GLIDE_MS} after it was last given), ms on the page's clock. */
+  const glideEnds = new Map<Element, number>();
 
   /**
    * Each element given the glide's attribute for a moment: the rule that
@@ -4811,15 +4830,38 @@ export function startTune(deps: TuneDeps) {
       if (prev) {
         clearTimeout(prev);
       }
+      glideEnds.set(el, performance.now() + GLIDE_MS);
       glideTimers.set(
         el,
         setTimeout(() => {
           el.removeAttribute(GLIDE_ATTR);
           glideTimers.delete(el);
+          glideEnds.delete(el);
         }, GLIDE_MS)
       );
     }
     return fresh;
+  };
+
+  /**
+   * Once no element glides (its glide's attribute taken off, its
+   * transitions ended or let go with it), the page's frame after that
+   * drawn and what it left due settled in tasks of their own: a value read
+   * then is where it settles. False once `live` says no.
+   */
+  const glided = async (live: () => boolean): Promise<boolean> => {
+    for (let ends = Math.max(0, ...glideEnds.values()); glideEnds.size > 0; ) {
+      await new Promise((done) => {
+        setTimeout(done, Math.max(0, ends - performance.now()));
+      });
+      if (!live()) {
+        return false;
+      }
+      ends = Math.max(0, ...glideEnds.values());
+    }
+    await nextFrame();
+    await frames.settled();
+    return live();
   };
 
   const clearGlide = () => {
@@ -4828,6 +4870,7 @@ export function startTune(deps: TuneDeps) {
       el.removeAttribute(GLIDE_ATTR);
     }
     glideTimers.clear();
+    glideEnds.clear();
   };
 
   /** The part a change names, by its property and sides. */
@@ -4895,22 +4938,9 @@ export function startTune(deps: TuneDeps) {
       variables: new Map(),
       unsure: plan.unsure || plan.may.unsure,
     };
-    let unread = 0;
-    for (let at = 0; at < asks.length; at += GATE_BATCH) {
-      if (at > 0) {
-        await nextTask();
-      }
-      const batch = asks.slice(at, at + GATE_BATCH);
-      // In WebKit, what marking the batch would pay of the page's own style, paid first in tasks that each fit the bound: the batch's reading then marks every element.
-      if (!(await payDebts(envFor(), batch, live))) {
-        return words.noElement(one.id);
-      }
-      const readings = gateBatch(one, plan, batch, gate);
-      // One WebKit's rule still leaves unmarked whose read couldn't answer from the selectors alone: what the write does there can't be told.
-      unread += unmarkedOf(envFor(), batch).filter((el) => {
-        const reading = readings.get(el);
-        return !reading || untold(reading);
-      }).length;
+    const unread = await readReach(one, plan, gate, asks, live);
+    if (unread === null) {
+      return words.noElement(one.id);
     }
     if (unread > 0 && unreadDemotes(one, change, unread)) {
       // Not offered as a write whose drawing shows all it moves: the agent's, drawn on the element alone.
@@ -4921,6 +4951,89 @@ export function startTune(deps: TuneDeps) {
     // Who it moves, now each is read: what its outline marks.
     one.reaches.set(plan.key, gate.drawn);
     return gate;
+  };
+
+  /**
+   * A gate's reach read in batches (3.5a.1), each its own task sized to fit
+   * the budget by what the one before it took, the marks one puts on held
+   * for the next ({@link MarkHold}) and let go at the end: how many elements
+   * WebKit's rule leaves unmarked whose read couldn't answer from the
+   * selectors alone; null once `live` says no.
+   */
+  const readReach = async (
+    one: Chosen,
+    plan: GatePlan,
+    gate: Gate,
+    asks: readonly Element[],
+    live: () => boolean
+  ): Promise<number | null> => {
+    let unread = 0;
+    let perMark = GATE_MARK_MS;
+    const hold = newHold();
+    try {
+      for (let at = 0; at < asks.length; ) {
+        const { batch, marks } = gateBatchOf(
+          asks,
+          at,
+          GATE_SLICE_MS / perMark,
+          hold
+        );
+        at += batch.length;
+        // In WebKit, what marking the batch would pay of the page's own style, paid first in tasks that each fit the bound: the batch's reading then marks every element.
+        if (!(await payDebts(envFor(), batch, live, frames.settled))) {
+          return null;
+        }
+        // What the page, and what the debts' marks left, settled in tasks of their own: the batch's task pays its own marks alone.
+        await frames.settled();
+        if (!live()) {
+          return null;
+        }
+        const began = performance.now();
+        const readings = gateBatch(one, plan, batch, gate, hold);
+        perMark = Math.max(
+          (performance.now() - began) / marks,
+          Number.MIN_VALUE
+        );
+        // What its reading took off again (a trial's, a runner-up's attributes) restyled in a task of its own, before anything reads a style again.
+        await frames.settled();
+        if (!live()) {
+          return null;
+        }
+        // One WebKit's rule still leaves unmarked whose read couldn't answer from the selectors alone: what the write does there can't be told.
+        unread += unmarkedOf(envFor(), batch).filter((el) => {
+          const reading = readings.get(el);
+          return !reading || untold(reading);
+        }).length;
+      }
+    } finally {
+      // What the batches held taken off, about a batch's worth a task, the restyle of each paid in a task of its own.
+      await releaseHold(hold, GATE_SLICE_MS / perMark, frames.settled);
+    }
+    return unread;
+  };
+
+  /** The batch of a gate's reach read in one task from `at` on: elements in their order while what reading them costs (each element, and each element its marks stand on that `hold` doesn't hold yet) counts `room` at most; one at least. With that count. */
+  const gateBatchOf = (
+    asks: readonly Element[],
+    at: number,
+    room: number,
+    hold: MarkHold
+  ): { batch: Element[]; marks: number } => {
+    const marked = new Set<Element>();
+    const batch: Element[] = [];
+    for (const el of asks.slice(at)) {
+      const more = chainOf(el).filter(
+        (each) => !(marked.has(each) || inHold(envFor(), hold, each))
+      );
+      if (batch.length > 0 && batch.length + marked.size + more.length + 1 > room) {
+        break;
+      }
+      batch.push(el);
+      for (const each of more) {
+        marked.add(each);
+      }
+    }
+    return { batch, marks: batch.length + marked.size };
   };
 
   /** A write some of whose elements can't be read (tune-cascade-read.ts `unmarkedOf`) made the agent's, as a proof that fails makes it ({@link proveDrawn}), the panel told its offer anew; whether it was a write. */
@@ -5164,7 +5277,8 @@ export function startTune(deps: TuneDeps) {
     one: Chosen,
     plan: GatePlan,
     batch: Element[],
-    gate: Gate
+    gate: Gate,
+    hold: MarkHold
   ): Map<Element, Reached> => {
     const { bodies, longhands, removal, source } = plan;
     const deletes = source === null;
@@ -5206,7 +5320,8 @@ export function startTune(deps: TuneDeps) {
             ? bodies.map(({ declaration }) => declaration.entry)
             : null,
         gone: removal?.gone,
-      }
+      },
+      hold
     );
     if (deletes) {
       gateRemoval(one, plan, readings, gate);
@@ -5630,24 +5745,32 @@ export function startTune(deps: TuneDeps) {
         const style = styleOf(el);
         return DRAWN_LONGHANDS.map((name) => style.getPropertyValue(name));
       });
-    const [without, withClasses] = drawings.atRest([...wanted.keys()], () =>
-      withInline(wanted, () => {
-        const was = readAll();
-        for (const { el, after } of turned) {
-          el.setAttribute("class", after);
-        }
-        try {
-          return [was, readAll()] as const;
-        } finally {
-          for (const { el, before } of turned) {
-            if (before === null) {
-              el.removeAttribute("class");
-            } else {
-              el.setAttribute("class", before);
+    // With nothing drawn first, which a count of who moves compares with once the drawing has settled (`namedMovedSteps`).
+    const [rest, without, withClasses] = drawings.atRest(
+      [...wanted.keys()],
+      () => {
+        const none = readAll();
+        return [
+          none,
+          ...withInline(wanted, () => {
+            const was = readAll();
+            for (const { el, after } of turned) {
+              el.setAttribute("class", after);
             }
-          }
-        }
-      })
+            try {
+              return [was, readAll()] as const;
+            } finally {
+              for (const { el, before } of turned) {
+                if (before === null) {
+                  el.removeAttribute("class");
+                } else {
+                  el.setAttribute("class", before);
+                }
+              }
+            }
+          }),
+        ] as const;
+      }
     );
     for (const [at, el] of els.entries()) {
       const moved = DRAWN_LONGHANDS.flatMap((name, n): [string, string][] => {
@@ -5655,7 +5778,16 @@ export function startTune(deps: TuneDeps) {
         return now === (without[at]?.[n] ?? "") ? [] : [[name, now]];
       });
       if (moved.length > 0) {
-        out.set(el, { declarations: moved, by: read.get(el) ?? new Set() });
+        out.set(el, {
+          declarations: moved,
+          by: read.get(el) ?? new Set(),
+          rest: new Map(
+            moved.map(([name]) => [
+              name,
+              rest[at]?.[DRAWN_LONGHANDS.indexOf(name)] ?? "",
+            ])
+          ),
+        });
       }
     }
     return out;
@@ -5774,16 +5906,21 @@ export function startTune(deps: TuneDeps) {
 
   /**
    * How many elements of the chosen one's frame the changes drawn move,
-   * each once ({@link TunePreviewed}): of those a keep of them is checked
-   * on, the ones that now settle at another value than at rest, with those
-   * that inherit what it sets ({@link inheritorsMoved}) and those the
-   * classes' names move ({@link namedMoved}). Null where
-   * those aren't every element they move: the agent's change, one whose write reaches the chosen element through
-   * an ancestor or a variable (all that inherit or read it move too), or a
-   * gate that couldn't tell an element, or a rule that has the body written,
-   * or found others its class's own variables move.
+   * each once ({@link TunePreviewed}), read once the drawing has settled
+   * ({@link answerOnceDrawn}), as steps a slicer cuts apart: of those a keep
+   * of them is checked on, the ones that now settle at another value than
+   * at rest, with those that inherit what it sets
+   * ({@link inheritorsMovedSteps}) and those the classes' names move
+   * ({@link namedMovedSteps}). Null where those aren't every element they
+   * move: the agent's change, one whose write reaches the chosen element
+   * through an ancestor or a variable (all that inherit or read it move
+   * too), or a gate that couldn't tell an element, or a rule that has the
+   * body written, or found others its class's own variables move.
    */
-  const movesOf = (one: Chosen, changes: TuneChange[]): number | null => {
+  const movesSteps = function* (
+    one: Chosen,
+    changes: TuneChange[]
+  ): Steps<number | null> {
     const moved = new Set<Element>();
     for (const change of changes) {
       const p = partAtOf(one, change);
@@ -5799,59 +5936,113 @@ export function startTune(deps: TuneDeps) {
       ) {
         return null;
       }
-      for (const el of movedBy(one, change, gate)) {
+      for (const el of yield* movedBySteps(one, change, gate)) {
         moved.add(el);
       }
     }
-    for (const el of [...namedMoved(one), ...inheritorsMoved(one, changes)]) {
+    for (const el of yield* namedMovedSteps(one)) {
+      moved.add(el);
+    }
+    for (const el of yield* inheritorsMovedSteps(one, changes)) {
       moved.add(el);
     }
     return changes.length > 0 ? moved.size : null;
+  };
+
+  /** What each of `pairs` settles at ({@link settledMany}), an element's a step: once the drawing has settled, a transition of the page's own is all a read may seek. */
+  const settledSteps = function* (
+    pairs: readonly (readonly [Element, string])[]
+  ): Steps<string[]> {
+    const out: string[] = [];
+    for (let at = 0; at < pairs.length; ) {
+      const el = pairs[at]?.[0];
+      let end = at;
+      while (end < pairs.length && pairs[end]?.[0] === el) {
+        end += 1;
+      }
+      out.push(...settledMany(pairs.slice(at, end)));
+      at = end;
+      yield;
+    }
+    return out;
   };
 
   /**
    * The elements of the chosen one's frame that take a longhand of
    * `changes` that inherits (a type size, a colour) from an element the
    * drawing sets it on ({@link inheritedFrom}), and compute otherwise for it
-   * than at rest: the inheritors a count of who moves counts too, read as
-   * the drawing stands and with it taken off, the same task, transitions
-   * held either way.
+   * than at rest: the inheritors a count of who moves counts too. What
+   * they settle at is read an element a step; what they compute with the
+   * drawing taken off, a group of those it is set on a step, each with
+   * every one inside it that it is set on too (one whose drawing is off
+   * while another's above it stands would take that one's), transitions
+   * held on the group and all under it while it is off.
    */
-  const inheritorsMoved = (
+  const inheritorsMovedSteps = function* (
     one: Chosen,
     changes: readonly TuneChange[]
-  ): Element[] => {
+  ): Steps<Element[]> {
     const roots = inheritedFrom(one, changes);
+    const moved = new Set<Element>();
+    for (const group of rootGroups(roots)) {
+      const { pairs, under } = inheritorsOf(group, roots);
+      if (pairs.length === 0) {
+        continue;
+      }
+      const now = yield* settledSteps(pairs);
+      const still = new Map<Element, readonly (readonly [string, string])[]>(
+        [...group, ...under].map((el) => [el, []])
+      );
+      const rest = drawings.atRest(group, () =>
+        withInline(still, () =>
+          pairs.map(([el, name]) => styleOf(el).getPropertyValue(name))
+        )
+      );
+      for (const [at, [el, name]] of pairs.entries()) {
+        if (!sameOn(el, name, now[at] ?? "", rest[at] ?? "")) {
+          moved.add(el);
+        }
+      }
+      yield;
+    }
+    return [...moved];
+  };
+
+  /** `roots` in groups, each the outermost of them with every one of them inside it. */
+  const rootGroups = (roots: ReadonlyMap<Element, unknown>): Element[][] => {
+    const groups = new Map<Element, Element[]>();
+    for (const root of roots.keys()) {
+      let top = root;
+      for (let at = root.parentElement; at; at = at.parentElement) {
+        if (roots.has(at)) {
+          top = at;
+        }
+      }
+      groups.set(top, [...(groups.get(top) ?? []), root]);
+    }
+    return [...groups.values()];
+  };
+
+  /** Each element under a group of `roots` (none of them, none of CawCo's, no code element) with each longhand it may take from one: the pairs a count of inheritors reads, and the elements. */
+  const inheritorsOf = (
+    group: readonly Element[],
+    roots: ReadonlyMap<Element, ReadonlySet<string>>
+  ): { pairs: (readonly [Element, string])[]; under: Element[] } => {
     const under = new Map<Element, Set<string>>();
-    for (const [root, names] of roots) {
+    for (const root of group) {
+      const names = roots.get(root) ?? new Set<string>();
       for (const el of root.querySelectorAll("*")) {
-        if (!(roots.has(el) || CODE_ELEMENTS.has(el.localName))) {
+        if (!(roots.has(el) || CODE_ELEMENTS.has(el.localName) || deps.own(el))) {
           under.set(el, new Set([...(under.get(el) ?? []), ...names]));
         }
       }
     }
-    const pairs = [...under]
-      .filter(([el]) => !deps.own(el))
-      .flatMap(([el, names]) => [...names].map((name) => [el, name] as const));
-    if (pairs.length === 0) {
-      return [];
-    }
-    const still = new Map<Element, readonly (readonly [string, string])[]>(
-      [...roots.keys(), ...under.keys()].map((el) => [el, []])
-    );
-    const read = () =>
-      withInline(still, () =>
-        pairs.map(([el, name]) => styleOf(el).getPropertyValue(name))
-      );
-    const now = read();
-    const rest = drawings.atRest([...roots.keys()], read);
-    return [
-      ...new Set(
-        pairs.flatMap(([el, name], at) =>
-          sameOn(el, name, now[at] ?? "", rest[at] ?? "") ? [] : [el]
-        )
+    return {
+      pairs: [...under].flatMap(([el, names]) =>
+        [...names].map((name) => [el, name] as const)
       ),
-    ];
+      under: [...under.keys()],
+    };
   };
 
   /** Each element of the chosen one's frame the drawing sets a longhand of `changes` on that inherits, with those longhands. */
@@ -5871,37 +6062,45 @@ export function startTune(deps: TuneDeps) {
     return roots;
   };
 
-  /** The elements of the chosen one's frame its last drawing's classes move by their names ({@link drawnNamed}) from where they rest: each that settles otherwise there for a longhand they move. */
-  const namedMoved = (one: Chosen): Element[] => {
+  /** The elements of the chosen one's frame its last drawing's classes move by their names ({@link drawnNamed}) from where they rest, as read before it was drawn: each that settles otherwise now for a longhand they move. */
+  const namedMovedSteps = function* (one: Chosen): Steps<Element[]> {
     const frame = frameOf(one.el);
-    const pairs = [...(drawnNamed.get(one.id) ?? [])].flatMap(
-      ([el, { declarations }]) =>
-        frame.contains(el) && !CODE_ELEMENTS.has(el.localName)
-          ? declarations.map(([name]) => [el, name] as const)
-          : []
+    const named = [...(drawnNamed.get(one.id) ?? [])].filter(
+      ([el]) => frame.contains(el) && !CODE_ELEMENTS.has(el.localName)
     );
-    if (pairs.length === 0) {
-      return [];
-    }
-    const els = [...new Set(pairs.map(([el]) => el))];
-    const rest = drawings.atRest(els, () => settledMany(pairs));
-    const now = settledMany(pairs);
+    const pairs = named.flatMap(([el, { declarations }]) =>
+      declarations.map(([name]) => [el, name] as const)
+    );
+    const now = yield* settledSteps(pairs);
+    const rests = new Map(named);
     return [
       ...new Set(
         pairs.flatMap(([el, name], at) =>
-          sameOn(el, name, now[at] ?? "", rest[at] ?? "") ? [] : [el]
+          sameOn(
+            el,
+            name,
+            now[at] ?? "",
+            rests.get(el)?.rest.get(name) ?? ""
+          )
+            ? []
+            : [el]
         )
       ),
     ];
   };
 
   /** The elements of the chosen one's frame a drawn change moves from where they rest: each it is drawn on, by the sides it sets; each whose value follows another's ({@link Gate.around}), by every side; a code element ({@link CODE_ELEMENTS}) never. */
-  const movedBy = (one: Chosen, change: TuneChange, gate: Gate): Element[] => {
+  const movedBySteps = function* (
+    one: Chosen,
+    change: TuneChange,
+    gate: Gate
+  ): Steps<Element[]> {
     const frame = frameOf(one.el);
     const asked = new Map<Element, Map<string, string>>();
     const own = setLonghands(change);
     const kept = keptOn(one, change).filter((el) => frame.contains(el));
     restOf(gate, kept, own);
+    yield;
     for (const el of kept) {
       const rest = gate.rest.get(el);
       asked.set(
@@ -5919,7 +6118,7 @@ export function startTune(deps: TuneDeps) {
       .flatMap(([el, rest]) =>
         [...rest].map(([longhand, was]) => ({ el, longhand, was }))
       );
-    const now = settledMany(
+    const now = yield* settledSteps(
       pairs.map(({ el, longhand }) => [el, longhand] as const)
     );
     return pairs.flatMap(({ el, longhand, was }, at) =>
@@ -6000,24 +6199,47 @@ export function startTune(deps: TuneDeps) {
     }
     held.set(one.id, { ask, changes, drawn });
     drawHeld();
-    // Read a frame later, in a task of its own, the page laid out with the drawing on it: the first step of each source on the chosen one (proof 4, "it moves"), then how many elements they move.
-    requestAnimationFrame(() =>
-      setTimeout(() => {
-        if (held.get(one.id)?.ask !== ask) {
-          return;
-        }
-        if (proofs.length > 0) {
-          proveDrawn(one, changes, ask, proofs);
-        }
-        deps.post(TUNE_PREVIEWED, {
-          ask,
-          id: one.id,
-          failed,
-          moves: failed.length > 0 ? null : movesOf(one, changes),
-          still: stillNow(one, changes),
-        } satisfies TunePreviewed);
-      }, 0)
+    answerOnceDrawn(one, { ask, changes }, { failed, proofs }).catch(
+      () => undefined
     );
+  };
+
+  /**
+   * The page's answer to a drawing, read once it has settled: the glide
+   * that eases it in has ended, and the page has drawn the frame after it,
+   * so each value read is where the drawing settles with no transition of
+   * Tune's to seek (seeking one makes WebKit restyle the page each time: a
+   * count of 109 elements, 218 transitions, took 537 ms in one task). The
+   * first step of each source on the chosen one (proof 4, "it moves"),
+   * then how many elements they move, in tasks a slicer cuts, then what
+   * the element shows already. Nothing once a newer drawing is asked.
+   */
+  const answerOnceDrawn = async (
+    one: Chosen,
+    { ask, changes }: Pick<Asked, "ask" | "changes">,
+    { failed, proofs }: Pick<Drawing, "failed" | "proofs">
+  ): Promise<void> => {
+    const live = () => held.get(one.id)?.ask === ask;
+    if (!(await glided(live))) {
+      return;
+    }
+    if (proofs.length > 0) {
+      proveDrawn(one, changes, ask, proofs);
+    }
+    const moves =
+      failed.length > 0
+        ? null
+        : await sliced(movesSteps(one, changes), live, frames.settled);
+    if (!live()) {
+      return;
+    }
+    deps.post(TUNE_PREVIEWED, {
+      ask,
+      id: one.id,
+      failed,
+      moves,
+      still: stillNow(one, changes),
+    } satisfies TunePreviewed);
   };
 
   /** Each of `changes`, by its place, that gives the chosen element what it shows now on every side of its part ({@link showsAlike}): `1rem` typed on a margin of 16px, a colour in another notation, a corner past half a box that has shrunk since. No change, so the panel lets it go. A part whose sides show values of their own (a side another rule overrides) moves wherever one differs. */
