@@ -140,13 +140,14 @@ function limitsOf(ring: RingAccount, now: number): ChargeLimit[] {
   );
 }
 
-/** An account's tip: why it takes no new session, whether it is in use now, then its limits, a line each, how old a reading out of date is, then `more`. */
+/** An account's tip: why it takes no new session or that new ones start on it, whether it is in use now, then its limits, a line each, how old a reading out of date is, then `more`. */
 export const chargeSaid = (
-  { blocked, estimate, limits, running }: Charge,
+  { blocked, carrying, estimate, limits, running }: Charge,
   more: string | null = null
 ): string =>
   [
     ...(blocked ? [blocked] : []),
+    ...(carrying ? [usageMeterWords.startsHere] : []),
     ...(running ? [usageMeterWords.runningNow] : []),
     ...limits.map(({ left, name, resets }) =>
       usageMeterWords.limit(name, `${Math.round(left)}%`, resets)

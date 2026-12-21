@@ -61,7 +61,8 @@ export type FleetKind =
   | "plans"
   | "plenty"
   | "signed-out"
-  | "ten";
+  | "ten"
+  | "three";
 
 const FLEETS: Record<FleetKind, Fleet> = {
   plenty: {
@@ -306,6 +307,33 @@ const FLEETS: Record<FleetKind, Fleet> = {
       ["Nightly", at(3, 24), "session"],
       ["Evals", 0, "session"],
       ["Agency", 0, "session"],
+    ],
+  },
+  three: {
+    claude: [
+      {
+        name: "Personal",
+        hue: "orange",
+        five: [38, at(4, 30), 14],
+        week: [34, 3 * DAY_MS, 1],
+      },
+      {
+        name: "Work",
+        hue: "blue",
+        five: [12, at(4, 5), 6],
+        week: [41, 4 * DAY_MS, 1],
+      },
+    ],
+    go: [36, at(1, 25)],
+    running: ["Personal", "Work"],
+    spans: [
+      ["Personal", at(2, 6)],
+      ["Work", at(4, 30)],
+      ["Personal", at(5)],
+    ],
+    stops: [
+      ["Personal", at(2, 6), "session"],
+      ["Work", at(3, 24), "session"],
     ],
   },
   alone: {

@@ -2652,14 +2652,9 @@
     --dm-pitch: max(var(--dpx), round(4px, var(--dpx)));
     --dm-gap: max(var(--dpx), round(1px, var(--dpx)));
   }
-  [data-many] :is(.dm-meter-bar, .dm-meter-cell) {
-    --dm-pitch: max(var(--dpx), round(3px, var(--dpx)));
-    --dm-gap: max(var(--dpx), round(1px, var(--dpx)));
-  }
   .dm-meter-bar {
     position: relative;
     --c: var(--account-ink);
-    --dm-cols: 2;
     inline-size: calc(var(--dm-cols) * var(--dm-pitch) - var(--dm-gap));
     block-size: calc(7 * var(--dm-pitch) - var(--dm-gap));
     background-color: color-mix(
@@ -2683,10 +2678,6 @@
       );
     mask-composite: intersect;
   }
-  /* The one new sessions go to stands a column wider. */
-  .dm-meter-bar[data-carrying] {
-    --dm-cols: 3;
-  }
   /* Its top lit row while sessions spend it: lit and dim on the thinking
    sparks' steps, at its own phase. */
   .dm-meter-use {
@@ -2695,8 +2686,8 @@
     top: calc((7 - var(--dm-top)) * var(--dm-pitch));
     block-size: var(--dm-pitch);
     background-color: var(--c);
-    animation: dm-meter-use 1490ms linear infinite both;
-    animation-delay: calc(var(--loop-at, 0s) - 1490ms * var(--dm-phase, 0));
+    animation: dm-meter-use 3000ms linear infinite both;
+    animation-delay: calc(var(--loop-at, 0s) - 3000ms * var(--dm-phase, 0));
   }
   @keyframes dm-meter-use {
     0% {
@@ -2792,11 +2783,20 @@
   .dm-meter-cell[data-apart] {
     margin-inline-start: var(--dm-pitch);
   }
-  /* A bar's cell: its bar, and a column's room after it. */
-  .dm-meter-cell {
-    inline-size: calc(3 * var(--dm-pitch));
+  /* Its account's tag: two small capitals of the mono face. */
+  .dm-meter-tag {
+    font: var(--font-weight-normal) var(--text-sm) / var(--leading-sm)
+      var(--font-mono);
+    font-variant-caps: all-small-caps;
   }
-  .dm-meter-cell:has([data-carrying]) {
-    inline-size: calc(4 * var(--dm-pitch));
+  /* A bar's cell: its bar with its tag centred under it, and a column's room after it. */
+  .dm-meter-cell {
+    --dm-cols: 4;
+    inline-size: calc((var(--dm-cols) + 1) * var(--dm-pitch));
+    padding-inline-end: calc(var(--dm-pitch) + var(--dm-gap));
+  }
+  /* One column fewer among many, so they keep to one line. */
+  [data-many] > .dm-meter-cell {
+    --dm-cols: 3;
   }
 }
