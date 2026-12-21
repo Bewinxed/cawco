@@ -8,6 +8,7 @@
  */
 
 import type { TuneUnread } from "../stage-tune";
+
 const SPACES = /\s+/gu;
 const FULL_STOP = /\.$/u;
 
