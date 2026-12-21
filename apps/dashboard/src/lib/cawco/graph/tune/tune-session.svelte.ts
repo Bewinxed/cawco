@@ -569,6 +569,22 @@ const keptOf = (group: readonly Keeping[]): Check["kept"] =>
     wrote: null,
   }));
 
+/** A property as the panel names it. */
+const propertyWords = (property: TuneProperty): string =>
+  tuneFaceWords.properties[property] ?? property;
+
+/** The kept change of `check` a page's answer is of: its property, step and sides. */
+const keptFor = (
+  check: Check,
+  change: TuneChange
+): Check["kept"][number] | undefined =>
+  check.kept.find(
+    (each) =>
+      each.change.property === change.property &&
+      each.change.step === change.step &&
+      each.change.sides.join() === change.sides.join()
+  );
+
 /** A keep's write paired with the change that made it: its plan's file, property, sides and scope. */
 function wroteOf(written: TuneWritten, one: Keeping): TuneWrote | null {
   if (isRemoveStep(one.step)) {
@@ -820,7 +836,7 @@ export class TuneSession {
       case TUNE_CHECKED: {
         const said = tuneCheckedOf(message);
         if (said) {
-          this.#checked(said.ask, said.unseen, said.held, said.gone === true);
+          this.#checked(said.ask, said.unseen, said.held);
         }
         return true;
       }
@@ -2078,13 +2094,11 @@ export class TuneSession {
    * offered for, is put back, or said and told to the agent; a place that
    * shows, and the agent's edit, say plainly whether this element reached
    * the value, the agent's reverting nothing. The element is read again.
-   * One the page no longer has (`gone`: a reload drew it anew) reads
-   * nothing: what the keep said stands, and the agent was told already.
    */
-  #checked(ask: number, unseen: boolean, held: TuneHeld[], gone: boolean) {
+  #checked(ask: number, unseen: boolean, held: TuneHeld[]) {
     const check = this.#checks.get(ask);
     this.#checks.delete(ask);
-    if (!check || gone) {
+    if (!check) {
       return;
     }
     const element = this.held[check.at];
@@ -2124,21 +2138,19 @@ export class TuneSession {
     );
   }
 
-  /** What the page read once the files landed: a place that shows and the agent's change said plainly, here; a write that didn't show (a place's too), or moved a longhand beside its own, put back, or said and told to the session. */
+  /** What the page read once the files landed: a change whose elements the page no longer had stands, said unchecked and told to the session; a place that shows and the agent's change said plainly, here; a write that didn't show (a place's too), or moved a longhand beside its own, put back, or said and told to the session. */
   #read(check: Check, held: TuneHeld[]): TuneTold[] {
     const told: TuneTold[] = [];
     const undo = new Set<string>();
     const undoing: string[] = [];
     const moved = new Set<string>();
     for (const one of held) {
-      const kept = check.kept.find(
-        (each) =>
-          each.change.property === one.change.property &&
-          each.change.step === one.change.step &&
-          each.change.sides.join() === one.change.sides.join()
-      );
-      const what =
-        tuneFaceWords.properties[one.change.property] ?? one.change.property;
+      const kept = keptFor(check, one.change);
+      if (one.held === null) {
+        told.push(...this.#left(check, kept?.wrote ?? null));
+        continue;
+      }
+      const what = propertyWords(one.change.property);
       const said = kept ? saidPlainly(check, kept, one.held, what) : null;
       if (said) {
         this.#say(check, said);
@@ -2165,6 +2177,15 @@ export class TuneSession {
       ]);
     }
     return told;
+  }
+
+  /** A kept change the page had none of its elements left to read for (its layer closed as the file updated, the route changed): it stands unchecked, said so, and a write told to the session. */
+  #left(check: Check, wrote: TuneWrote | null): TuneTold[] {
+    this.#say(check, {
+      kind: "unseen",
+      words: tuneFaceWords.left(wrote !== null),
+    });
+    return wrote ? [{ kind: "left", wrote }] : [];
   }
 
   /** The writes a check didn't see put back at once (one file's in one splice, as a keep writes), on Save's path: said in one line, what one moved beside it named, or why one couldn't be. */

@@ -944,9 +944,16 @@ export interface TuneChange {
 /** A change after a keep, as the page reads it once the written file has reached it. */
 export interface TuneHeld {
   change: TuneChange;
-  /** Every element of the reach carries the step. */
-  held: boolean;
-  /** How many of the reach do not. */
+  /**
+   * Whether the write shows: true where every element of the reach the
+   * page still has carries the step; false where one doesn't, or the write
+   * moved a longhand beside it (`moved`); null where the page has none
+   * of them left to read (its own update took the element away, its layer
+   * closed, the route changed, a reload drew it anew), which proves the
+   * write neither way, so it stands.
+   */
+  held: boolean | null;
+  /** How many of the reach the page has do not. */
   missed: number;
   /** The longhands of the declarations it wrote that it wasn't offered for and that moved on an element of the reach (`border-top-style` for a border colour): what makes a keep hold none. */
   moved?: string[];
@@ -1169,8 +1176,6 @@ export interface TuneKeptMessage {
 }
 export interface TuneChecked {
   ask: number;
-  /** The element the check was asked of is not on the page (a reload drew the page anew since it was chosen): nothing was read. */
-  gone?: boolean;
   held: TuneHeld[];
   id: string;
   /** The written files had not reached the page within its wait: nothing was read. */
@@ -1471,12 +1476,11 @@ export const tuneCheckedOf = readAs<TuneChecked>(
   object({
     ask: number(),
     id: string(),
-    gone: optional(boolean()),
     unseen: boolean(),
     held: array(
       object({
         change: CHANGE,
-        held: boolean(),
+        held: nullable(boolean()),
         missed: number(),
         moved: optional(array(string())),
       })
@@ -1504,12 +1508,14 @@ export const tuneGrippedOf = readAs<TuneGripped>(
  * (the hub owes each one to it as a save): a kept change the page read and
  * found missing on `missed` of the elements it should move, or moving
  * longhands it wasn't offered for (`moved`); a kept change
- * whose files never reached the page; or the person's Ask the agent on a
- * value Tune can't write, its pin's words whole.
+ * whose files never reached the page; one whose elements the page no longer
+ * had to read (`left`: its layer closed, the route changed); or the person's
+ * Ask the agent on a value Tune can't write, its pin's words whole.
  */
 export type TuneTold =
   | { kind: "missed"; missed: number; moved?: string[]; wrote: TuneWrote }
   | { kind: "unseen"; wrote: TuneWrote }
+  | { kind: "left"; wrote: TuneWrote }
   | { kind: "ask"; pin: string };
 
 /** A preview ask, as the page reads it. */
