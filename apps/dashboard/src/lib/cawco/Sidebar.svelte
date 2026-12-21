@@ -1093,12 +1093,10 @@
         bind:ref={machinesEl}
         data-flip
         label="Machines"
+        note="{machinesOnline} online"
         ontoggle={() => grouping.toggle(sectionPath("machines"))}
         open={machinesOpen}
       >
-        {#snippet actions()}
-          <span class="num type-meta text-tx-2">{machinesOnline} online</span>
-        {/snippet}
         <MachinesList edges />
       </SidebarPart>
     {/if}

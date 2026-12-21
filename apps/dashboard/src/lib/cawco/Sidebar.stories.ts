@@ -11,6 +11,7 @@
  */
 import { standHub } from "#lib/cawco/hub/hub-fixture.js";
 import SidebarLive from "./sidebar-live.svelte";
+import { sidebarTranscript } from "./sidebar-transcript";
 
 export default {
   title: "App/Sidebar",
@@ -19,9 +20,9 @@ export default {
   // The real Shell at a desk's width, so the rail stands at its own width
   // beside the page, as ShellParts draws it.
   parameters: { viewport: 1440 },
-  // The hub reached (hub/hub-fixture.ts): it takes every command and answers no control, so the rail reads its rows as live.
+  // The hub reached (hub/hub-fixture.ts): it takes every command and answers no control, so the rail reads its rows as live; and a short transcript for the conversation beside it.
   async beforeEach() {
-    await standHub({});
+    await standHub({ http: [sidebarTranscript] });
   },
 };
 
