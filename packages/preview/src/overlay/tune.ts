@@ -5960,13 +5960,10 @@ export function startTune(deps: TuneDeps) {
         continue;
       }
       const now = yield* settledSteps(pairs);
-      const still = new Map<Element, readonly (readonly [string, string])[]>(
-        [...group, ...under].map((el) => [el, []])
-      );
-      const rest = drawings.atRest(group, () =>
-        withInline(still, () =>
-          pairs.map(([el, name]) => styleOf(el).getPropertyValue(name))
-        )
+      const rest = drawings.atRest(
+        group,
+        () => pairs.map(([el, name]) => styleOf(el).getPropertyValue(name)),
+        under
       );
       for (const [at, [el, name]] of pairs.entries()) {
         if (!sameOn(el, name, now[at] ?? "", rest[at] ?? "")) {
