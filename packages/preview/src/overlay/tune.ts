@@ -154,6 +154,7 @@ import {
   STAMP_ATTRIBUTE,
   stampOf,
 } from "./tune-choose";
+import { classTests, turnsAny } from "./tune-class-text";
 import { sameOn, topLevel } from "./tune-color";
 import { Drawings } from "./tune-draw";
 import { PageFrames } from "./tune-frames";
@@ -167,7 +168,6 @@ import {
   throughOf,
 } from "./tune-given";
 import { Holds } from "./tune-holds";
-import { classTests, turnsAny } from "./tune-class-text";
 import { computedWith, roundsOf, type Tried, withInline } from "./tune-inline";
 import { tuneMarks } from "./tune-marks";
 import {
