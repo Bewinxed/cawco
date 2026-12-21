@@ -1472,6 +1472,7 @@
     class="row-start-3 self-end not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none steps-in relative flex w-composer-w flex-none flex-col gap-items"
     bind:this={canvas.column}
     {@attach dockFoot.measurePanel}
+    {@attach dockFoot.measureEnd}
     {@attach measureRoom("composer", () => showing)}
     in:rise
     out:fade
