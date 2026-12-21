@@ -95,6 +95,8 @@ export const fieldKey = (property: TuneProperty, field: string): FieldKey =>
 
 /** One element he chose, and what waits on it. */
 interface Held {
+  /** Each field let go because the element shows its step already ({@link TunePreviewed.still}), by that step: its line says it is unchanged until the field is moved again. */
+  alike: Partial<Record<FieldKey, string>>;
   /** Why each field's change wasn't drawn (the page's words). */
   failed: Partial<Record<FieldKey, string>>;
   /** Each field's step he moved it to, by token. */
@@ -159,6 +161,8 @@ const KEPT_STATUS: ReadonlySet<TuneStatus["kind"]> = new Set([
 
 /** A field as the face draws it. */
 export interface TuneFieldView {
+  /** Let go because the element shows its step already: {@link lines} says it is unchanged until it is moved again. */
+  alike: boolean;
   /** Its sides show values of their own, so no one value stands for it: each is said apart, in {@link lines} too. */
   apart: boolean;
   /** He moved it: the step it stands on is his, or a Remove waits on it. */
@@ -505,9 +509,10 @@ function linesOf(property: TuneProperty, parts: PartDoes[]): string[] {
   ];
   if (groups.size === 1) {
     const [first] = parts;
-    return first && first.kind !== "write" && first.kind !== "still"
-      ? [first.why]
-      : rebuilds;
+    if (first?.kind === "still") {
+      return [tuneFaceWords.unchanged];
+    }
+    return first && first.kind !== "write" ? [first.why] : rebuilds;
   }
   return [...groups.values()].map((group) => {
     const [first] = group;
@@ -525,7 +530,7 @@ function linesOf(property: TuneProperty, parts: PartDoes[]): string[] {
         ...new Set(group.flatMap((part) => part.rebuild ?? [])),
       ].join(" ");
     } else if (first?.kind === "still") {
-      what = tuneFaceWords.unchanged;
+      what = `${tuneFaceWords.unchanged.charAt(0).toLowerCase()}${tuneFaceWords.unchanged.slice(1)}`;
     } else if (first?.kind === "agent") {
       what = tuneFaceWords.toAgent(what);
     }
@@ -664,8 +669,14 @@ export class TuneSession {
   reading = $state<string | null>(null);
   /** A step pointed at in a field's menu: drawn until the pointing ends. */
   pointing = $state<{ key: FieldKey; step: string } | null>(null);
-  /** A keep under way. */
+  /** A keep under way: from the press of Keep, through the page's answer to every drawing it waits on, to its writes. */
   keeping = $state(false);
+  /** What a keep writes while it writes, once every answer it waited on came; null while none does. */
+  #writing: readonly Keeping[] | null = null;
+  /** The ask of each element's newest drawing the page has answered, by its line ({@link #previewed}). */
+  readonly #answered = new Map<string, number>();
+  /** Each wait for the page's answers ({@link #answersIn}), told whenever one may have come. */
+  readonly #hearing = new Set<() => void>();
   /** What the last press came to; null while it has come to nothing yet. */
   status = $state<TuneStatus | null>(null);
   /** Each press that changes what waits or keeps it, counted ({@link #pressed}). */
@@ -764,6 +775,8 @@ export class TuneSession {
     } else {
       this.pointing = null;
       this.#post(TUNE_CLEAR, { ask: this.#next(), id: null });
+      // Nothing is drawn now, and no answer comes for what was.
+      this.#told();
     }
     this.#mark();
   }
@@ -797,6 +810,8 @@ export class TuneSession {
       done(null);
     }
     this.#awaited.clear();
+    this.#answered.clear();
+    this.#told();
     if (this.on) {
       this.#post(TUNE_PICK, { on: true });
     }
@@ -830,6 +845,7 @@ export class TuneSession {
         const said = tunePreviewedOf(message);
         if (said) {
           this.#previewed(said);
+          this.#told();
         }
         return true;
       }
@@ -891,6 +907,7 @@ export class TuneSession {
         moved: null,
         pending: was?.pending ?? {},
         still: new Set(),
+        alike: {},
       },
     };
     if (reread === undefined || this.current === reread) {
@@ -911,6 +928,7 @@ export class TuneSession {
       return;
     }
     const [at, one] = entry;
+    this.#answered.set(at, ask);
     const words: Partial<Record<FieldKey, string>> = {};
     for (const miss of failed) {
       const key = drawn.keys[miss.change];
@@ -941,6 +959,10 @@ export class TuneSession {
         );
       })
     );
+    // Each field let go so says why, as a field of several parts says it of a part that shows its step already.
+    const letGo = Object.fromEntries(
+      Object.entries(one.fields).filter(([name]) => !(name in fields))
+    );
     this.held = {
       ...this.held,
       [at]: {
@@ -949,6 +971,7 @@ export class TuneSession {
         fields,
         moved,
         still: shown.length > 0 ? alike : one.still,
+        alike: { ...one.alike, ...letGo },
       },
     };
     if (shown.length > 0) {
@@ -1116,7 +1139,7 @@ export class TuneSession {
     const all = this.#givenSteps(one, property, parts);
     const standing = standingOf(parts);
     const mine = one.fields[key];
-    const writes = this.#writesOf(one, key, parts, mine);
+    const writes = this.#writesOf(one, key, parts, mine ?? one.alike[key]);
     const removed = removedOf(property, parts, mine);
     const steps = this.#stepsOf(all, writes.writable, writes.still, standing);
     const pointed =
@@ -1133,6 +1156,7 @@ export class TuneSession {
     const shown = this.#sidesNow(one, property, parts, mine);
     const apart = removed.length === 0 && isApart(shown);
     return {
+      alike: mine === undefined && one.alike[key] !== undefined,
       apart,
       key,
       property,
@@ -1324,9 +1348,11 @@ export class TuneSession {
       return;
     }
     // While a keep writes the field's change, its written step is a change of what the keep leaves.
-    const takenAway = sameAsWritten && !(this.keeping && was !== undefined);
+    const takenAway =
+      sameAsWritten && !(this.#writing !== null && was !== undefined);
     const fields = takenAway ? rest : { ...rest, [key]: nextToken };
-    this.held = { ...this.held, [at]: { ...one, fields } };
+    const { [key]: _said, ...alike } = one.alike;
+    this.held = { ...this.held, [at]: { ...one, fields, alike } };
     this.#pressed();
     this.#preview(at);
     this.#mark();
@@ -1373,7 +1399,8 @@ export class TuneSession {
       return;
     }
     const { [key]: _was, ...fields } = one.fields;
-    this.held = { ...this.held, [at]: { ...one, fields } };
+    const { [key]: _said, ...alike } = one.alike;
+    this.held = { ...this.held, [at]: { ...one, fields, alike } };
     this.#preview(at);
     this.#mark();
   }
@@ -1383,7 +1410,7 @@ export class TuneSession {
     this.held = Object.fromEntries(
       Object.entries(this.held).map(([at, one]) => [
         at,
-        { ...one, fields: {}, failed: {} },
+        { ...one, fields: {}, failed: {}, alike: {} },
       ])
     );
     this.pointing = null;
@@ -1399,7 +1426,10 @@ export class TuneSession {
     if (!(at && one) || one.scope === scope) {
       return;
     }
-    this.held = { ...this.held, [at]: { ...one, scope, failed: {} } };
+    this.held = {
+      ...this.held,
+      [at]: { ...one, scope, failed: {}, alike: {} },
+    };
     this.#preview(at);
     this.#mark();
   }
@@ -1876,13 +1906,61 @@ export class TuneSession {
     return out;
   }
 
-  /** One Keep: every waiting change on every element written (or handed to the agent where its offer is the agent's), the page told, and each written element read again. */
+  /**
+   * Whether an element's newest drawing waits for the page's answer: what
+   * it shows already, which of its sources the drawing proved wrong, and
+   * how many it moves. None waits while Tune is off: nothing is drawn.
+   */
+  #unanswered(): boolean {
+    return (
+      this.on &&
+      Object.keys(this.held).some((at) => {
+        const drawn = this.#drawn.get(at);
+        return drawn !== undefined && this.#answered.get(at) !== drawn.ask;
+      })
+    );
+  }
+
+  /** Each wait for the page's answers told that one may have come. */
+  #told() {
+    const waiting = [...this.#hearing];
+    this.#hearing.clear();
+    for (const done of waiting) {
+      done();
+    }
+  }
+
+  /** Once the page has answered every element's newest drawing: a drawing asked meanwhile (a step pressed while Keep waits) is waited on too. */
+  async #answersIn(): Promise<void> {
+    while (this.#unanswered()) {
+      await new Promise<void>((done) => {
+        this.#hearing.add(done);
+      });
+    }
+  }
+
+  /**
+   * One Keep: every waiting change on every element written (or handed to
+   * the agent where its offer is the agent's), the page told, and each
+   * written element read again. Pressed before the page has answered a
+   * change's drawing, it waits for that answer and writes only what the
+   * answer leaves: a change the element shows already is no change, and a
+   * source its drawing proved wrong is the agent's.
+   */
   async keep() {
-    const keeping = this.#keepings();
-    if (keeping.length === 0 || this.keeping) {
+    if (this.#keepings().length === 0 || this.keeping) {
       return;
     }
     this.keeping = true;
+    await this.#answersIn();
+    const keeping = this.#keepings();
+    if (keeping.length === 0) {
+      // Every change waiting was one the element shows already: its field says so, and nothing is written.
+      this.keeping = false;
+      this.#mark();
+      return;
+    }
+    this.#writing = keeping;
     const press = this.#pressed();
     const since = Date.now();
     const writing = keeping.filter((one) => one.kind !== "agent" && one.plan);
@@ -1900,6 +1978,7 @@ export class TuneSession {
       for (const ask of told.keys()) {
         this.#checks.delete(ask);
       }
+      this.#writing = null;
       this.keeping = false;
       this.status = {
         kind: "failed",
@@ -1931,6 +2010,7 @@ export class TuneSession {
       written
     );
     await this.#handOff(handed, why, press, await this.#briefsNow(handed));
+    this.#writing = null;
     this.keeping = false;
     // What wasn't written still waits, drawn again on the element.
     for (const at of Object.keys(this.held)) {

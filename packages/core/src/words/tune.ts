@@ -528,8 +528,8 @@ export const tuneFaceWords = {
   writtenAt: (at: string) => `written at ${at}.`,
   /** Sides the agent gets, and what is wrong. */
   toAgent: (why: string) => `to the agent. ${why}`,
-  /** Sides the waiting step gives what they show now: Keep writes nothing for them. */
-  unchanged: "unchanged.",
+  /** A field, or some of its sides, whose step gives what the element shows now: Keep writes nothing for it. */
+  unchanged: "Unchanged.",
   /** The capsule over the chosen element: how many elements the waiting changes move in its frame. */
   moves: (count: number) => `Moves ${count} here`,
   /** Take the value off the element: its class or declaration deleted from source. */
