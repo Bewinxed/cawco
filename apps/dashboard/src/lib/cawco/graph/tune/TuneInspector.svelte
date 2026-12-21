@@ -126,11 +126,14 @@
       return view?.changed ? [{ key, name, view }] : [];
     })
   );
-  /** What is wrong with each, under its own name: a handle dragged on the canvas opens no popover to read it in. */
+  /** What is wrong with each, under its own name: a handle dragged on the canvas opens no popover to read it in. A field let go because the element shows its step already says so too. */
   const spatialLines = $derived(
-    spatialEdits.flatMap(({ name, view }) =>
-      view.lines.map((line) => words.about(name, line))
-    )
+    SPATIAL_KEYS.flatMap(({ key, name }) => {
+      const view = session.field(key);
+      return view && (view.changed || view.alike)
+        ? view.lines.map((line) => words.about(name, line))
+        : [];
+    })
   );
 </script>
 
@@ -394,7 +397,7 @@
     {/each}
   </div>
 
-  {#if spatialEdits.length > 0}
+  {#if spatialEdits.length > 0 || spatialLines.length > 0}
     <Unfold
       ><div
         class="flex min-w-0 flex-wrap items-center gap-inside border-t border-ui pt-items"
