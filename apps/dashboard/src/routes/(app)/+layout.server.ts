@@ -192,6 +192,40 @@ function landOnDesk(
   return landed;
 }
 
+/**
+ * `board` with the previews of what `workspace` holds open alone: its
+ * conversations' own panels, and its projects', whose pages they show and
+ * whose Caw's conversation stands beside them. The first paint draws no
+ * other session's, and the socket's first board brings every one: they were
+ * 137 KB of each page on a fleet with 124 open.
+ */
+function withOpenPreviews(
+  board: ServedBoard<ProjectRow> | null,
+  workspace: WorkspaceV1 | null
+): ServedBoard<ProjectRow> | null {
+  if (!board) {
+    return null;
+  }
+  const tabs = workspace
+    ? leavesOf(workspace.root).flatMap((leaf) => leaf.tabs)
+    : [];
+  const projects = new Set(tabs.map(projectOfTab).filter(Boolean));
+  const sessions = new Set([
+    ...tabs.filter(isSessionTab),
+    ...board.projects
+      .filter((project) => projects.has(project.id))
+      .map((project) => project.conversationInstanceId),
+  ]);
+  return {
+    ...board,
+    previews: board.previews.filter(
+      (frame) =>
+        sessions.has(frame.instanceId) ||
+        (frame.project !== undefined && projects.has(frame.project))
+    ),
+  };
+}
+
 export const load: LayoutServerLoad = async ({
   cookies,
   fetch,
@@ -365,7 +399,7 @@ export const load: LayoutServerLoad = async ({
       resolved: unresolved,
       firstScreens,
       auth,
-      board,
+      board: withOpenPreviews(board, workspace),
       usage,
       kept,
       landed,
@@ -401,7 +435,7 @@ export const load: LayoutServerLoad = async ({
       resolved: unresolved,
       firstScreens,
       auth,
-      board,
+      board: withOpenPreviews(board, workspace),
       usage,
       kept,
       landed,
@@ -490,7 +524,7 @@ export const load: LayoutServerLoad = async ({
     resolved,
     firstScreens,
     auth,
-    board,
+    board: withOpenPreviews(board, workspace),
     usage,
     kept,
     landed,
