@@ -125,13 +125,26 @@ export class Drawings {
     }
   }
 
-  /** `take`'s answer with Tune's drawing off each of `els`, as the page drew it: taken off and put back in this task, nothing easing either way, nor on one of them that follows another. */
-  atRest<T>(els: readonly Element[], take: () => T): T {
+  /**
+   * `take`'s answer with Tune's drawing off each of `els`, as the page drew
+   * it: taken off and put back in this task, nothing easing either way. The
+   * transitions of every element `take` reads (`els` and those it names in
+   * `reads`, such as the ones that inherit from them) are held before the
+   * drawing comes off: an element whose own transition sees the drawing go
+   * would start easing back at the read's style flush, and the read would
+   * see that transition's start, the drawn value, as its rest.
+   */
+  atRest<T>(
+    els: readonly Element[],
+    take: () => T,
+    reads: readonly Element[] = []
+  ): T {
     const drawn = els.flatMap((el) => {
       const set = this.held.get(el)?.set;
       return set ? [{ set, style: (el as HTMLElement).style }] : [];
     });
-    const still = drawn.length > 0 || els.some(this.gliding) ? els : [];
+    const read = reads.length > 0 ? [...new Set([...els, ...reads])] : els;
+    const still = drawn.length > 0 || read.some(this.gliding) ? read : [];
     return withInline(new Map(still.map((el) => [el, []])), () => {
       for (const { set, style } of drawn) {
         for (const [name, one] of set) {
