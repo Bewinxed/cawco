@@ -197,9 +197,10 @@ import {
 } from "./tune-proofs";
 import {
   handedAtRest,
+  handedAtRestSteps,
   measuredAt,
   type RestAsk,
-  readAtRest,
+  readAtRestSteps,
   valueAtRest,
 } from "./tune-rest";
 import { atTheirEnd, transitionsOf, untilAtRest } from "./tune-settled";
@@ -3477,17 +3478,26 @@ export function startTune(deps: TuneDeps) {
     );
   };
 
-  /** The values the pointer moves read at rest, into `said`, in a task of their own (tune-rest.ts); once more where one is made of a custom property no probe read yet. False once a newer pick began. */
+  /** The values the pointer moves read at rest, into `said`, in slices of their own (tune-rest.ts), each read of the cascade and each box measured a step; once more where one is made of a custom property no probe read yet. False once a newer pick began. */
   const restRead = async (
     el: Element,
     said: Read,
     live: () => boolean
   ): Promise<boolean> => {
     const readNow = () =>
-      asPage([el], () =>
-        readAtRest(envFor(), el, said, cascade.outside(el.ownerDocument))
+      sliced(
+        stepsAsPage(
+          [el],
+          readAtRestSteps(envFor(), el, said, cascade.outside(el.ownerDocument))
+        ),
+        live,
+        restTurn(el, live),
+        readAtRestSteps
       );
-    const wanted = readNow();
+    const wanted = await readNow();
+    if (wanted === null) {
+      return false;
+    }
     if (wanted.length > 0) {
       for (const one of wanted) {
         cascade.want(one.root, one.name);
@@ -3495,11 +3505,11 @@ export function startTune(deps: TuneDeps) {
       if (!(
         (await between(live)) &&
         (await ready(el, live)) &&
-        (await rested(el, live))
+        (await rested(el, live)) &&
+        (await readNow()) !== null
       )) {
         return false;
       }
-      readNow();
     }
     return between(live);
   };
@@ -4283,6 +4293,22 @@ export function startTune(deps: TuneDeps) {
       one.read
     );
 
+  /** {@link handedOn} as steps a slicer cuts apart, each read as the page has the chosen element. */
+  const handedOnSteps = (
+    one: Pick<Chosen, "el" | "read">,
+    asks: readonly RestAsk[]
+  ): Steps<Map<string, string>> =>
+    stepsAsPage(
+      [one.el],
+      handedAtRestSteps(
+        envFor(),
+        one.el,
+        cascade.outside(one.el.ownerDocument),
+        asks,
+        one.read
+      )
+    );
+
   /** What each of `measures` computes to as it would on the chosen element at rest, by key: read a batch at a time in one box, whose making alone reads the element. */
   const measured = function* (
     one: Pick<Chosen, "el" | "read">,
@@ -4297,10 +4323,10 @@ export function startTune(deps: TuneDeps) {
     const asks = measures.flatMap(({ longhand, values: each }) =>
       each.map((text) => ({ longhand, text }))
     );
+    // What the box is handed read first, a read of the cascade or a box measured a step.
+    const handed = yield* handedOnSteps(one, asks);
     const box = asPage([el], () =>
-      boxLike(el, cascade.outside(el.ownerDocument), texts, {
-        handed: handedOn(one, asks),
-      })
+      boxLike(el, cascade.outside(el.ownerDocument), texts, { handed })
     );
     try {
       // Each batch's probes made inside the slice that reads them, so its clock counts their restyle: all of them made at once would restyle hundreds of nodes in the first batch's task.
