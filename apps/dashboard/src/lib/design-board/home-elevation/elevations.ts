@@ -23,7 +23,7 @@ const SETTINGS = {
 
 export type Setting = keyof typeof SETTINGS;
 
-export interface Surface {
+interface Surface {
   /** The element whose rule paints it today (a strip's rule for its tabs), and that rule, taken off while another stands. */
   holder?: { selector: string; classes: readonly string[] };
   /**
@@ -46,7 +46,7 @@ export interface Surface {
 const STRIP = '[data-slot="ff-tabs-list"]';
 
 /** The work layout's surfaces, by the arg each dial sets. */
-export const SURFACES = {
+const SURFACES = {
   sidebar: {
     options: [
       "ground-below",
@@ -146,7 +146,7 @@ export const SURFACES = {
   },
   sidePane: {
     options: [
-      "ground-below",
+      "recess",
       "ground-here",
       "surface-step",
       "glass-ground",
@@ -262,3 +262,57 @@ export function elevate(root: HTMLElement, chosen: Elevations): () => void {
   });
   return () => watch.disconnect();
 }
+
+/**
+ * Sets to try whole: each one a setting for every surface, from settings
+ * the app already has, read apart by day as by night (by day every surface
+ * level or above is the same paper, told apart only by its edge, and a step
+ * down the one grey).
+ */
+export const SETS = {
+  Today: {
+    sidebar: "ground-here",
+    tabBar: "shelf-hairline",
+    tab: "ground-here",
+    otherTabs: "ground-below",
+    conversation: "level-pane",
+    sidePane: "surface-step",
+  },
+  "One sheet": {
+    sidebar: "level-pane",
+    tabBar: "level-pane",
+    tab: "ground-here",
+    otherTabs: "ground-here",
+    conversation: "level-pane",
+    sidePane: "ground-here",
+  },
+  "Sunk chrome": {
+    sidebar: "recess",
+    tabBar: "recess",
+    tab: "ground-here",
+    otherTabs: "recess",
+    conversation: "level-pane",
+    sidePane: "ground-here",
+  },
+  "Sunk work": {
+    sidebar: "ground-here",
+    tabBar: "ground-here",
+    tab: "ground-below",
+    otherTabs: "ground-here",
+    conversation: "recess",
+    sidePane: "surface-step",
+  },
+  "Sunk side pane": {
+    sidebar: "ground-here",
+    tabBar: "level-pane",
+    tab: "ground-here",
+    otherTabs: "ground-here",
+    conversation: "level-pane",
+    sidePane: "recess",
+  },
+} as const satisfies Record<string, Elevations>;
+
+export type SetName = keyof typeof SETS;
+
+/** A surface dial's first stop: the surface takes the set's setting. */
+export const FROM_SET = "From the set";
