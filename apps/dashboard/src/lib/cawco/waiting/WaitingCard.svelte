@@ -109,7 +109,7 @@
   <div
     data-floor="scroller"
     bind:this={scroller}
-    class="kit-edge-fade-block min-h-0 flex-auto overflow-y-auto overscroll-contain touch-pan-y fold-room-items"
+    class="kit-edge-fade-block min-h-0 flex-auto overflow-y-auto touch-pan-y fold-room-items"
   >
     <WaitingList {faultOf} {onopen} {rows} />
     {#if failure}

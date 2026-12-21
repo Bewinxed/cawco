@@ -276,7 +276,7 @@
       />
     </header>
     <div
-      class="flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain px-inset fold-room-items"
+      class="flex min-h-0 flex-auto flex-col overflow-y-auto px-inset fold-room-items"
     >
       {#if who.read.state === "failed"}
         <RowFault again={() => who.load()} reason={who.read.reason} />

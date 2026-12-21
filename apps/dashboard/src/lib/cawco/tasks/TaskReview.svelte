@@ -374,7 +374,7 @@
   <div
     data-slot="result"
     style:--area="result"
-    class="row-(--area) col-(--area) flex flex-col gap-items pt-items fold-room-items px-inset @desk/task-frame:min-h-0 @desk/task-frame:overflow-y-auto @desk/task-frame:overscroll-contain @desk/task-frame:border-e @desk/task-frame:border-e-ui"
+    class="row-(--area) col-(--area) flex flex-col gap-items pt-items fold-room-items px-inset @desk/task-frame:min-h-0 @desk/task-frame:overflow-y-auto @desk/task-frame:border-e @desk/task-frame:border-e-ui"
     data-band="result"
   >
     {#if from}
@@ -524,7 +524,7 @@
   <div
     data-slot="stage"
     style:--area="stage"
-    class="row-(--area) col-(--area) flex flex-col min-h-0 pt-items fold-room-items px-inset border-y border-y-ui overflow-y-auto overscroll-contain data-framed:overflow-hidden @desk/task-frame:border-b-none"
+    class="row-(--area) col-(--area) flex flex-col min-h-0 pt-items fold-room-items px-inset border-y border-y-ui overflow-y-auto data-framed:overflow-hidden @desk/task-frame:border-b-none"
     data-band="stage"
     data-framed={!!presented || undefined}
     id="stage-{task.id}"

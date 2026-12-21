@@ -852,7 +852,7 @@
         <div
           aria-busy={searching || undefined}
           class={[
-            "kit-edge-fade-block fade-len-row min-h-0 flex-auto overflow-x-hidden overflow-y-auto overscroll-contain ps-inset pt-items",
+            "kit-edge-fade-block fade-len-row min-h-0 flex-auto overflow-x-hidden overflow-y-auto ps-inset pt-items",
             // Alone, it runs to the screen's foot.
             tabbed ? "fold-room-safe-foot" : "fold-room-inset",
           ]}
@@ -919,7 +919,7 @@
              cards as they land (SkeletonOf hands over in place). -->
         <div
           class={[
-            "kit-edge-fade-block fade-len-row min-h-0 flex-auto overflow-x-hidden overflow-y-auto overscroll-contain ps-inset pt-items",
+            "kit-edge-fade-block fade-len-row min-h-0 flex-auto overflow-x-hidden overflow-y-auto ps-inset pt-items",
             // Alone, it runs to the screen's foot.
             tabbed ? "fold-room-safe-foot" : "fold-room-inset",
           ]}

@@ -110,7 +110,7 @@
             class={wellVariants({
               look: "code",
               class:
-                "focus-inset max-h-48 overflow-auto overscroll-contain wrap-anywhere whitespace-pre-wrap select-all",
+                "focus-inset max-h-48 overflow-auto wrap-anywhere whitespace-pre-wrap select-all",
             })}
             data-slot="raw">{raw}</pre>
           {#if tray.overHttps}

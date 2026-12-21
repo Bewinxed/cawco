@@ -644,7 +644,7 @@
           class={wellVariants({
             look: "code",
             class:
-              "focus-inset relative col-start-2 col-end-4 row-4 my-items max-h-48 overflow-auto overscroll-contain whitespace-pre",
+              "focus-inset relative col-start-2 col-end-4 row-4 my-items max-h-48 overflow-auto whitespace-pre",
           })}
           data-slot="args">{call.args}</pre>
         <span

@@ -100,7 +100,7 @@
         rows: "overflow-y-auto overflow-x-hidden p-rows fold-flat",
       },
       overflow: {
-        scroll: "overflow-y-auto fold-room-0 overscroll-contain",
+        scroll: "overflow-y-auto fold-room-0",
         clip: "",
       },
       /* What stands at its foot where it clips (pad `none`, overflow

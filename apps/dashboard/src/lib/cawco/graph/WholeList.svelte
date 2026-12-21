@@ -53,7 +53,7 @@
 
 <section
   data-slot="whole-list"
-  class="kit-edge-fade-block grid min-h-0 min-w-0 flex-1 content-start gap-groups overflow-y-auto overscroll-contain px-inset pt-face-room head-fade-scroller"
+  class="kit-edge-fade-block grid min-h-0 min-w-0 flex-1 content-start gap-groups overflow-y-auto px-inset pt-face-room head-fade-scroller"
   aria-label={words.wholeMap(review.name)}
   {@attach openOnKept}
 >

@@ -1168,7 +1168,7 @@
     data-slot="repo-list"
     aria-busy={reading || undefined}
     aria-label={spawnWords.location.repositories}
-    class="isolate @container/repos relative -mx-items grid max-h-72 scrollbar-gutter-stable auto-rows-max grid-cols-(--repo-cols) content-start overflow-y-auto fold-room-0 overscroll-contain motion-safe:transition-[grid-template-columns] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out"
+    class="isolate @container/repos relative -mx-items grid max-h-72 scrollbar-gutter-stable auto-rows-max grid-cols-(--repo-cols) content-start overflow-y-auto fold-room-0 motion-safe:transition-[grid-template-columns] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out"
     id={`${uid}-list`}
     role="listbox"
     style:--repo-cols={REPO_COLS}

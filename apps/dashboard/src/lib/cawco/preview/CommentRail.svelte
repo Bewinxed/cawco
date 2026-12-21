@@ -254,7 +254,7 @@
    * finger's pan there is then no one's (`touch-action: none`): left to the
    * browser, a list too short to scroll handed it on past the sheet, to the
    * transcript behind the panel. A list that runs past its box scrolls
-   * under the finger and holds its scroll (`overscroll-contain`).
+   * under the finger and holds its scroll (design.css `overflow-y-auto`).
    */
   let rowsFit = $state(true);
   /** The box the rows scroll in: a swap of lists starts the new one at its top (motion/list-swap). */
@@ -910,7 +910,7 @@
   <div
     data-slot="rows"
     data-fits={(layout === "sheet" && rowsFit) || undefined}
-    class="kit-edge-fade-block relative no-scrollbar min-h-0 flex-auto overflow-y-auto overscroll-contain pt-(--rail-head) head-fade-scroller data-fits:touch-none"
+    class="kit-edge-fade-block relative no-scrollbar min-h-0 flex-auto overflow-y-auto pt-(--rail-head) head-fade-scroller data-fits:touch-none"
     {@attach rowsRun}
     onscroll={(event) => {
       scroll = event.currentTarget.scrollTop;

@@ -55,7 +55,10 @@
     [data-item-git-status="deleted"] > [data-item-section="content"] { text-decoration: line-through; }
     [data-truncate-priority] { display: inline; }
     [data-item-type="folder"] { font-weight: var(--trees-font-weight-regular); }
-    [data-file-tree-virtualized-scroll="true"] { overscroll-behavior: contain; padding-block-end: var(--tree-foot); }
+    [data-file-tree-virtualized-scroll="true"] { padding-block-end: var(--tree-foot); }
+    @container not style(--scroll-round-block: scrolls) {
+      [data-file-tree-virtualized-scroll="true"] { overscroll-behavior: contain; }
+    }
   `;
 
   let tree = $state.raw<FileTree>();

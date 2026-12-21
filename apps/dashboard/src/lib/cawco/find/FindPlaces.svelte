@@ -310,7 +310,7 @@
            scrolls, as the find field names it. The listbox is as tall as
            its rows, up to the layer's cap (sizesToContent). -->
       <div
-        class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain p-rows fold-flat pt-0"
+        class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto p-rows fold-flat pt-0"
         aria-label={findInWords.places}
         id={placesId(find.viewId)}
         onmousedown={keepField}

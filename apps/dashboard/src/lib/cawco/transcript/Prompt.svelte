@@ -700,7 +700,7 @@
    * rows draw their whole edge on the thread's keyline.
    */
   const bodyScroll = $derived(
-    seated ? "" : "overflow-y-auto overscroll-contain kit-edge-fade-block"
+    seated ? "" : "overflow-y-auto kit-edge-fade-block"
   );
   /**
    * What is read before the answer, over it and whole where the card has
@@ -712,7 +712,7 @@
   const readScroll = $derived(
     seated
       ? ""
-      : "-mx-inset px-inset flex-initial! min-h-ask-read overflow-y-auto overscroll-contain kit-edge-fade-block"
+      : "-mx-inset px-inset flex-initial! min-h-ask-read overflow-y-auto kit-edge-fade-block"
   );
   /**
    * A question's context: in one column it stands whole over the question,

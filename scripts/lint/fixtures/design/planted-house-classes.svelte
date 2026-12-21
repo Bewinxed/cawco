@@ -58,3 +58,8 @@
 <div class="overflow-hidden rounded-sm"></div>
 <div class="overflow-hidden rounded-sm fold-flat"></div>
 <span class="min-w-0 overflow-clip clip-margin-2 truncate">x</span>
+<div class="max-h-40 overflow-y-auto overscroll-contain fold-room-0"></div>
+<div
+  class="overflow-x-auto max-phone:overscroll-x-contain data-whole:overscroll-auto fold-flat"
+></div>
+<div class="overflow-y-auto overscroll-x-none fold-room-0"></div>

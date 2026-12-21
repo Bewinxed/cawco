@@ -432,7 +432,7 @@
 </script>
 
 <div
-  class="h-full min-h-0 overflow-y-auto fold-room-0 overscroll-contain border-ui outline-none @max-beside/changes:border-t"
+  class="h-full min-h-0 overflow-y-auto fold-room-0 border-ui outline-none @max-beside/changes:border-t"
   data-slot="changes-diffs"
   {@attach stand}
 ></div>

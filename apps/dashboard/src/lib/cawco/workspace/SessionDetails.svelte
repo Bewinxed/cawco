@@ -907,7 +907,7 @@
 >
   <div
     data-slot="details-body"
-    class="min-h-0 touch-pan-y overflow-y-auto fold-room-0 overscroll-contain in-data-in-hand:touch-none"
+    class="min-h-0 touch-pan-y overflow-y-auto fold-room-0 in-data-in-hand:touch-none"
   >
     <!-- The head is the tab's own surface: the card's label band. A
          finger's vertical drag on the head is the card's own (a swipe up

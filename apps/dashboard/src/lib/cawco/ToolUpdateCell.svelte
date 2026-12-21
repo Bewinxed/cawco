@@ -130,7 +130,7 @@
       {/if}
     </header>
     <div
-      class="flex min-h-0 flex-auto flex-col gap-items overflow-y-auto overscroll-contain px-inset pt-items fold-room-items"
+      class="flex min-h-0 flex-auto flex-col gap-items overflow-y-auto px-inset pt-items fold-room-items"
     >
       {@render body()}
     </div>

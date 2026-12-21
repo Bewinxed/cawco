@@ -219,7 +219,7 @@
         />
         <!-- Never a scroller, and no clip of its own: what it holds scrolls in its own
              (the rail's rows, a thread's entries), each holding its scroll
-             (`overscroll-contain`). A finger's touch-action is read from its
+             (design.css `overflow-y-auto`). A finger's touch-action is read from its
              element up to the nearest scroller (Pointer Events, "Determining
              supported touch behavior"), and as one (`overflow-x: hidden`
              makes `overflow-y` auto) this box handed every pan on the
