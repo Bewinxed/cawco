@@ -173,51 +173,55 @@ const keyed = (
   throw new Error(`preview port ${row.port} has no owner`);
 };
 
-export const previewsDb = (db: BunSQLiteDatabase): PreviewsDb => ({
-  ports: () => db.select().from(previewPorts).all().map(keyed),
-  // SQLite sorts a null first in ascending order: one never used goes first.
-  portsByUse: () =>
-    db
-      .select()
-      .from(previewPorts)
-      .orderBy(asc(previewPorts.usedAt), asc(previewPorts.port))
-      .all()
-      .map(keyed),
-  used: (key, at) => {
-    db.update(previewPorts).set({ usedAt: at }).where(owned(key)).run();
-  },
-  ownerHeld: (key) => ownerHeld(db, key),
-  keepPort: (key, port) =>
-    db.transaction((tx) => {
-      tx.delete(previewPorts).where(owned(key)).run();
-      if (!ownerHeld(tx, key)) {
-        return false;
-      }
-      tx.insert(previewPorts)
-        .values({ port, usedAt: new Date(), ...ownerOf(key) })
+export const previewsDb = (db: BunSQLiteDatabase): PreviewsDb => {
+  // Read for each open preview the board lists: prepared once.
+  const allPorts = db.select().from(previewPorts).prepare();
+  return {
+    ports: () => allPorts.all().map(keyed),
+    // SQLite sorts a null first in ascending order: one never used goes first.
+    portsByUse: () =>
+      db
+        .select()
+        .from(previewPorts)
+        .orderBy(asc(previewPorts.usedAt), asc(previewPorts.port))
+        .all()
+        .map(keyed),
+    used: (key, at) => {
+      db.update(previewPorts).set({ usedAt: at }).where(owned(key)).run();
+    },
+    ownerHeld: (key) => ownerHeld(db, key),
+    keepPort: (key, port) =>
+      db.transaction((tx) => {
+        tx.delete(previewPorts).where(owned(key)).run();
+        if (!ownerHeld(tx, key)) {
+          return false;
+        }
+        tx.insert(previewPorts)
+          .values({ port, usedAt: new Date(), ...ownerOf(key) })
+          .run();
+        return true;
+      }),
+    dropPort: (key) => {
+      db.delete(previewPorts).where(owned(key)).run();
+    },
+    settings: () => {
+      const row = db
+        .select()
+        .from(previewSettings)
+        .where(eq(previewSettings.id, PREVIEW_SETTINGS_ID))
+        .get();
+      return row
+        ? { mode: row.mode, pattern: row.pattern }
+        : { mode: "port", pattern: null };
+    },
+    setSettings: ({ mode, pattern }) => {
+      db.insert(previewSettings)
+        .values({ id: PREVIEW_SETTINGS_ID, mode, pattern })
+        .onConflictDoUpdate({
+          target: previewSettings.id,
+          set: { mode, pattern },
+        })
         .run();
-      return true;
-    }),
-  dropPort: (key) => {
-    db.delete(previewPorts).where(owned(key)).run();
-  },
-  settings: () => {
-    const row = db
-      .select()
-      .from(previewSettings)
-      .where(eq(previewSettings.id, PREVIEW_SETTINGS_ID))
-      .get();
-    return row
-      ? { mode: row.mode, pattern: row.pattern }
-      : { mode: "port", pattern: null };
-  },
-  setSettings: ({ mode, pattern }) => {
-    db.insert(previewSettings)
-      .values({ id: PREVIEW_SETTINGS_ID, mode, pattern })
-      .onConflictDoUpdate({
-        target: previewSettings.id,
-        set: { mode, pattern },
-      })
-      .run();
-  },
-});
+    },
+  };
+};

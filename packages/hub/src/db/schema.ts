@@ -6019,7 +6019,11 @@ export const artifacts = sqliteTable(
       .where(
         sql`${table.heldFor} is null and ${table.projectId} is not null and ${table.kind} = 'page'`
       ),
-    uniqueIndex("artifacts_held_for").on(table.heldFor),
+    // Only the held rows: whole, SQLite took a unique index's `is null` for
+    // one row, and read every artifact through it for one session's.
+    uniqueIndex("artifacts_held_for")
+      .on(table.heldFor)
+      .where(sql`${table.heldFor} is not null`),
     uniqueIndex("artifacts_origin").on(table.origin),
   ]
 );

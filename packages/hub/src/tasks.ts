@@ -1340,6 +1340,20 @@ export const unreadLineOf = (task: {
   return null;
 };
 
+/** What decides whether a task asks for the person by itself (needs-rows.ts). */
+export interface AskingTask {
+  fields: Record<string, string>;
+  kind: string | null;
+  needsYou: boolean;
+}
+
+/** Whether a task needs the person: its stage is theirs, or its routine asks them or is stuck, which stands in Needs you like any task (§5.5). */
+const needsYouOf = (
+  kind: string | null,
+  routine: TaskRoutine | undefined
+): boolean =>
+  kind === "you" || (routine !== undefined && routine.needs !== null);
+
 const summaryOf = (
   row: TaskIndexRow,
   stages: Stages | undefined,
@@ -1359,9 +1373,7 @@ const summaryOf = (
     title: row.title,
     stage: row.stage,
     kind,
-    // A routine that asks you or is stuck stands in Needs you like any task (§5.5).
-    needsYou:
-      kind === "you" || (routine?.needs !== null && routine !== undefined),
+    needsYou: needsYouOf(kind, routine),
     ...flags,
     routine: routine ?? null,
     type: row.type,
@@ -4500,6 +4512,77 @@ export const createTasks = (store: TaskStore) => {
       : { tracker, partOf, linked };
   };
 
+  /** The project's routines as its lists carry them, by their task's id: each of `rows` as it stands. */
+  const routinesIn = (
+    projectId: string,
+    rows: Pick<TaskIndexRow, "id" | "stage">[],
+    stages: Stages | undefined
+  ) =>
+    store
+      .routines?.()
+      ?.ofProject(
+        projectId,
+        new Map(
+          rows.map((row) => [
+            row.id,
+            { kind: kindIn(stages, row.stage), stage: row.stage },
+          ])
+        )
+      );
+
+  /**
+   * The project's tasks `asks` holds of, from the index caught up with the
+   * files first, each with what its row in Needs you says and when it last
+   * changed. Nothing else of a task is read: its waits, attempts and what
+   * holds it ({@link flagsOf}) are nearly all of a whole list's cost, and
+   * every page load reads this for every project.
+   */
+  const listAsking = async (
+    projectId: string,
+    asks: (task: AskingTask) => boolean
+  ) => {
+    const [synced, read] = await Promise.all([
+      sync(projectId),
+      stagesOf(projectId),
+    ]);
+    if (synced instanceof ElysiaStatus) {
+      return synced;
+    }
+    if (read instanceof ElysiaStatus) {
+      return read;
+    }
+    const { rows } = synced;
+    const { reading } = read;
+    const stages = reading.ok ? reading.stages : undefined;
+    const routines = routinesIn(projectId, rows, stages);
+    const asking = rows.filter((row) => {
+      const kind = kindIn(stages, row.stage);
+      return asks({
+        fields: row.fields,
+        kind,
+        needsYou: needsYouOf(kind, routines?.get(row.id)),
+      });
+    });
+    if (asking.length === 0) {
+      return [];
+    }
+    const timed = await timesOf(projectId, asking, stages);
+    return timed instanceof ElysiaStatus
+      ? timed
+      : asking.map((row, index) => {
+          const kind = kindIn(stages, row.stage);
+          return {
+            fields: row.fields,
+            id: row.id,
+            kind,
+            needsYou: needsYouOf(kind, routines?.get(row.id)),
+            stage: row.stage,
+            title: row.title,
+            updatedAt: timed.times[index].updatedAt,
+          };
+        });
+  };
+
   /** The project's tasks from the index, caught up with the files first. */
   const listTasks = async (projectId: string, filter: TaskFilter = {}) => {
     const asked = listAsked(projectId, filter);
@@ -4530,17 +4613,7 @@ export const createTasks = (store: TaskStore) => {
     }
     const { gone, times } = timed;
     const context = contextOf(projectId, board, stages, gone);
-    const routines = store
-      .routines?.()
-      ?.ofProject(
-        projectId,
-        new Map(
-          rows.map((row) => [
-            row.id,
-            { kind: kindIn(stages, row.stage), stage: row.stage },
-          ])
-        )
-      );
+    const routines = routinesIn(projectId, rows, stages);
     const kept = rows
       .map((row, index) =>
         summaryOf(
@@ -5903,6 +5976,7 @@ export const createTasks = (store: TaskStore) => {
   return {
     /** The project's tasks from the index, caught up with the files first. */
     list: listTasks,
+    listAsking,
 
     /** One task, its file read and parsed; the index catches up if the file moved. */
     get: readTask,

@@ -3690,6 +3690,13 @@
       "when": 1797607124645,
       "tag": "0534_away_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 535,
+      "version": "6",
+      "when": 1797891238356,
+      "tag": "0535_held_artifacts_index",
+      "breakpoints": true
     }
   ]
 }
