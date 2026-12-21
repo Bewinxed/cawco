@@ -1932,10 +1932,13 @@ class Walk {
 
   /**
    * Whether `value`, returned by project function `fn`, merges what `fn` is
-   * passed. A call says by its callee. A conditional's values must agree
-   * (`a && b` hands back `b` or nothing). A string, a template, a sum, an
-   * array or an object joins, where none of its parts merges. A name says as
-   * {@link nameMerges} does. Anything else can't be told.
+   * passed, by what it can be. A call says by its callee, but a list's or a
+   * string's method (`.join(" ")`, `.filter(…)`) by what its receiver holds:
+   * `[...seen.values()].join(" ")` joins nothing it can tell. A
+   * conditional's values must agree (`a && b` hands back `b` or nothing). A
+   * string, a template, a sum, an array or an object joins, where none of
+   * its parts merges. A name says as {@link nameMerges} does. Anything else
+   * can't be told, and the walk names `fn` for it where it is called.
    */
   returnMerges(
     value: Node,
@@ -1963,16 +1966,22 @@ class Walk {
         case "CallExpression": {
           const callee = nodeAt(value, "callee") as Node;
           const kind = yield* this.calleeOf(callee, inside);
-          const merges = yield* this.mergesOfCallee(kind, depth);
-          // Where the way to a merger breaks, said at the call that breaks it: a project function's own says so inside it.
-          if (merges === null && kind.kind !== "function") {
-            this.mergeUnproven(
-              value,
-              inside,
-              textOf(inside.scope.code, callee)
+          if (kind.kind === "list-method") {
+            // A list's or a string's method hands back what its receiver holds (and `concat` what it is passed too): it joins only where they do, whatever the last call is.
+            return agreed(
+              yield* Effect.forEach(
+                [
+                  nodeAt(callee, "object"),
+                  ...(kind.method === "concat"
+                    ? listAt(value, "arguments")
+                    : []),
+                ],
+                again
+              )
             );
           }
-          return merges;
+          // Where it can't be told, the function that hands it back is named, by its caller.
+          return yield* this.mergesOfCallee(kind, depth);
         }
         case "ConditionalExpression":
         case "LogicalExpression":
@@ -1991,7 +2000,7 @@ class Walk {
     });
   }
 
-  /** Whether a name `fn` hands back merges what `fn` is passed: one of its own parameters, handed back as it came, joins; a name bound once in it says by its value; anything else can't be told. */
+  /** Whether a name `fn` hands back merges what `fn` is passed: one of its own parameters, handed back as it came, joins; a name bound once in it says by its value, but a list or an object `fn` fills as it runs ({@link changedIn}), which holds more than it was declared with; anything else can't be told. */
   nameMerges(
     value: Node,
     fn: Node,
@@ -2008,7 +2017,8 @@ class Walk {
     }
     return binding?.kind === "value" &&
       !binding.reassigned &&
-      binding.alternatives.length === 0
+      binding.alternatives.length === 0 &&
+      !(CONTAINERS.has(binding.node.type) && changedIn(fn, name))
       ? again(binding.node)
       : Effect.succeed(null);
   }
@@ -3199,6 +3209,56 @@ const OWN_VALUES = new Set([
   "NullLiteral",
   "ObjectExpression",
 ]);
+
+/** Values a function can fill after it declares them: a list, an object. */
+const CONTAINERS = new Set(["ArrayExpression", "ObjectExpression"]);
+/** Methods that change the list, set or map they are called on. */
+const CHANGERS = new Set([
+  "push",
+  "unshift",
+  "splice",
+  "pop",
+  "shift",
+  "sort",
+  "reverse",
+  "fill",
+  "copyWithin",
+  "set",
+  "add",
+  "delete",
+  "clear",
+]);
+
+/** Whether `fn` changes what `name` holds anywhere in its body, a function inside it too: a method that changes it called on it, a key of it written, or it handed to a call that may change it. */
+function changedIn(fn: Node, name: string): boolean {
+  const named = (node: Node | null): boolean =>
+    node !== null &&
+    (innerOf(node) ?? node).type === "Identifier" &&
+    nameOf(innerOf(node) ?? node) === name;
+  const into = (node: Node | null): boolean =>
+    node?.type === "MemberExpression" && named(nodeAt(node, "object"));
+  const visit = (node: Node): boolean => {
+    if (node.type === "CallExpression") {
+      const callee = nodeAt(node, "callee");
+      if (
+        (into(callee) &&
+          CHANGERS.has(nameOf(nodeAt(callee as Node, "property")) ?? "")) ||
+        listAt(node, "arguments").some(named)
+      ) {
+        return true;
+      }
+    }
+    if (
+      (node.type === "AssignmentExpression" && into(nodeAt(node, "left"))) ||
+      (node.type === "UpdateExpression" && into(nodeAt(node, "argument")))
+    ) {
+      return true;
+    }
+    return childrenOf(node).some(visit);
+  };
+  const body = nodeAt(fn, "body");
+  return body ? visit(body) : false;
+}
 
 /** What a wrapper (`x as T`, `(x)`) or a spread (`...x`) holds; null for any other node. */
 function innerOf(node: Node): Node | null {
