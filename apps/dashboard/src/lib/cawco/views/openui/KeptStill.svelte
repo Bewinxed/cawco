@@ -4,8 +4,8 @@
    * page (BlockDesign, BlockPreview): the picture drawn of it as the
    * block's version was written, kept by the hub (core block-stills.ts,
    * hub block-stills.ts), in the scheme it stands in (`dark:`), in the well
-   * the live drawing stood in, at the well's width and its own height, so
-   * the block's fold holds its top as the live block showed it. A version
+   * the live drawing stood in, at its own size, smaller where the well is
+   * narrower, so the block's fold holds its top as the live block showed it. A version
    * no picture was kept of (the stage couldn't draw it, or it was written
    * before stills were kept) says so in one line in its place.
    */
@@ -58,7 +58,7 @@
     <img
       alt={name}
       class={[
-        wellVariants({ flush: true, class: "h-auto w-full" }),
+        wellVariants({ flush: true, class: "mx-auto h-auto max-w-full" }),
         one.scheme === "light" ? "block dark:hidden" : "hidden dark:block",
       ]}
       data-slot="kept-still"

@@ -3381,18 +3381,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     });
   };
 
-  /** The state a still of a design's drawing is drawn at: its story, in its direction where that is arg values, at `width` in `scheme`; none for a drawing that names no story. */
-  const stillState = (
-    drawing: ParkedDirection,
-    scheme: "light" | "dark",
-    width: number
-  ) =>
+  /** The state a still of a design's drawing is drawn at: its story, in its direction where that is arg values, in `scheme`, in its own window (core stage.ts `storyWindow`) as the live block drew it; none for a drawing that names no story. */
+  const stillState = (drawing: ParkedDirection, scheme: "light" | "dark") =>
     drawing.story
       ? {
           state: {
             story: `${drawing.file}:${drawing.story}`,
             scheme,
-            width,
             ...(drawing.args ? { direction: drawing.key } : {}),
           },
         }
@@ -3417,7 +3412,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         if (store.hasStill(row.id, key, scheme)) {
           continue;
         }
-        const state = designOf(row) ? {} : stillState(drawing, scheme, width);
+        const state = designOf(row) ? {} : stillState(drawing, scheme);
         const drawn = await sheetReadOf(
           instance,
           row,

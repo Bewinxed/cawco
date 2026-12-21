@@ -35,7 +35,7 @@
   page's modules or data, is still opening, that it showed nothing. A
   design graph's Preview draws the stories its `stories` names (every one
   when it names none) as the component alone, each at the width it names,
-  else at its own size, from the design's build (core stage-build.ts
+  else in its own window as the graph's, from the design's build (core stage-build.ts
   `builtUrl`): content-hashed files the hub keeps and serves `immutable`, so
   every frame after a page's first takes them from the browser's cache, its
   machine asked nothing, and the build held shown while its machine is
@@ -200,8 +200,8 @@
   });
   /**
    * The width its frame's window stands at, px, where that is wider than its
-   * picture (core reserved-shape.ts `storiesRoom`): its stories lay out at their
-   * own width, and the box shows the part of the window its picture is, the
+   * picture (core reserved-shape.ts `storiesRoom`): its stories lay out in the
+   * window their graph lays them out in, and the box shows the part of the window its picture is, the
    * crop's (core stage.ts `StoryCrop`). A frame as narrow as its crop laid a
    * dialog's popover out against a 530px window, 443px wide and 40px taller
    * than it draws at its own 1440. Null: the frame is its picture's width.

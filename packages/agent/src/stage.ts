@@ -239,7 +239,7 @@ import {
   standingCloneOf,
 } from "./stage-clone";
 import { designsGone, dropDesign, keepDesign } from "./stage-design";
-import { HOST_RUNTIME_ENV, stageHost } from "./stage-host/build";
+import { HOST_RUNTIME_ENV, stageHost, stageHostKey } from "./stage-host/build";
 import { installMoved, installProject, type ProjectAt } from "./stage-install";
 import { StageRefusal, WorkspaceNotHere } from "./stage-refusal";
 import {
@@ -2528,14 +2528,14 @@ const CanvasBuildOutputSchema = z.object({
   files: z.array(z.string()),
   inputs: z.array(z.string()),
   stories: z.record(z.string(), z.record(z.string(), z.array(z.string()))),
-  widths: z.record(z.string(), z.record(z.string(), z.number().nullable())),
+  widths: z.record(z.string(), z.record(z.string(), z.number())),
 });
 
 /**
  * A design graph's build for the views that only show it (core
  * stage-build.ts): the build the hub holds (`have`) still standing when
- * every file it read is as it was (stage-build.ts `recordStands`), with no
- * stage woken; else the one this machine kept, when it stands; else built
+ * every file it read and the host that made it are as they were
+ * (stage-build.ts `recordStands`), with no stage woken; else the one this machine kept, when it stands; else built
  * now by the stage of its states files, started or woken for it, and kept.
  * A build that can't be made answers why, in the stage's words.
  */
@@ -2572,7 +2572,8 @@ async function buildNow(
   const { root } = stageFor(tree, first);
   const files = stories.map((story) => relative(root, story));
   const kept = await buildRecord(root, ask.artifact);
-  if (kept && (await recordStands(kept, files))) {
+  const host = await stageHostKey();
+  if (kept && (await recordStands(kept, files, host))) {
     return kept.built.key === ask.have
       ? { fresh: true }
       : { built: kept.built };
@@ -2594,6 +2595,7 @@ async function buildNow(
     stage.root,
     ask.artifact,
     files,
+    host,
     output,
     startedAt,
     Date.now() - startedAt
@@ -2610,9 +2612,8 @@ async function buildNow(
 }
 
 /**
- * Each story's size in build `built` (core stage-build.ts `BuiltSizes`),
- * of each story with a width of its own: the one the build before it
- * measured, where its key didn't move; else measured now in the daemon's
+ * Each story's size in build `built` (core stage-build.ts `BuiltSizes`):
+ * the one the build before it measured, where its key didn't move; else measured now in the daemon's
  * Chromium (stage-render.ts `measureBuilt`).
  * One that can't be measured is left out, and its views stand at the size
  * a view last said.
@@ -2629,10 +2630,6 @@ async function sizesOf(
     const kept: Record<string, BuiltSize> = {};
     sizes[file] = kept;
     for (const [story, key] of Object.entries(own)) {
-      // A story of no width of its own lays out at each view's: no one size of it stands.
-      if (typeof built.widths?.[file]?.[story] !== "number") {
-        continue;
-      }
       const was =
         before?.built.stories[file]?.[story] === key
           ? before.built.sizes?.[file]?.[story]

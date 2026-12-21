@@ -72,7 +72,8 @@ export const unkeyedPath = (path: string): string => {
 export interface SectionPlan {
   /** The states file's `title`, else its component's name, else its file's. */
   name: string;
-  stories: { label: string | null; name: string; width: number | null }[];
+  /** Each story with the window it is laid out in ({@link storyWindow}). */
+  stories: { label: string | null; name: string; width: number }[];
 }
 
 /** A states file's `.stories.<ext>`. */
@@ -238,8 +239,7 @@ export type DecisionMedia = {
 /**
  * The key of a Preview's at-rest shape: its stories, in the order it names
  * them (empty for every story), the width it names (`@1280`; none where it
- * names none), at which a story of no width of its own lays itself out,
- * and the args a direction sets over them (`#` and their JSON; none where
+ * names none), and the args a direction sets over them (`#` and their JSON; none where
  * it sets none), which may draw it at another size.
  */
 export const storiesKey = (
@@ -524,6 +524,13 @@ export const FORMS = {
   tablet: 768,
   desk: 1280,
 } as const satisfies Record<FormName, number>;
+/**
+ * The window a story is laid out in, px across, wherever it is drawn: the
+ * graph, its render, and every view outside it (the composer, a reply's
+ * block, a decision page). Its own (`parameters.viewport`), else the desk's.
+ */
+export const storyWindow = (own: number | null | undefined): number =>
+  own ?? FORMS.desk;
 const FORM_NAMES = [
   "phone",
   "tablet",
@@ -1259,7 +1266,7 @@ export const sectionPlansOf = (value: unknown): Record<string, SectionPlan> =>
                   {
                     label: textOf(story.label) ?? null,
                     name: storyName,
-                    width: numberOf(story.width) ?? null,
+                    width: storyWindow(numberOf(story.width)),
                   },
                 ]
               : [];

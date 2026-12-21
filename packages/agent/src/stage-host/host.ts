@@ -69,7 +69,6 @@ import {
   CANVAS_PLAN_ID,
   type ComponentDoc,
   canvasOf,
-  FORMS,
   GENERATION_PARAM,
   HEALTH_PATH,
   MODULES_PATH,
@@ -115,6 +114,7 @@ import {
   stageFrameworkOf,
   stageToolchainOf,
   storyRefOf,
+  storyWindow,
   sweptFiles,
   WEIGHT_PATH,
   WIDTH_DOCUMENT_PARAM,
@@ -1867,7 +1867,7 @@ async function reportOf(
                 : "fit",
               interaction: "rest" as const,
               scheme: "light" as const,
-              width: one.form?.width ?? FORMS.desk,
+              width: storyWindow(one.form?.width),
               ...failed,
               box: { x: 0, y: 0, w: 0, h: 0 },
               text: "",
@@ -3316,7 +3316,7 @@ function planOf(files: string[]): Record<string, SectionPlan> {
             stories: read.stories.map((story) => ({
               name: story.name,
               label: story.label,
-              width: story.form?.width ?? null,
+              width: storyWindow(story.form?.width),
             })),
           },
         ];

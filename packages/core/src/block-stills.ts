@@ -88,9 +88,10 @@ export const designDrawings = (
 };
 
 /**
- * The width the hub draws a still at, one of the design graph's widths: a
- * drawing alone stands at the reply's measure, a phone's width each where
- * directions stand side by side. The block shows it at its own width.
+ * The width the hub draws a page's still at, a page's or a design folder's,
+ * which lays itself out to its frame: one alone at the reply's measure, a
+ * phone's width each where directions stand side by side. A story's still
+ * is drawn in its own window (stage.ts `storyWindow`).
  */
 export const blockStillWidth = (alone: boolean): number => (alone ? 768 : 390);
 

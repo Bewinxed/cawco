@@ -74,6 +74,7 @@ import {
   sectionName,
   sectionPlansOf,
   storyRefOf,
+  storyWindow,
   sweptFiles,
 } from "@cawco/core/stage";
 import { dialSetOf, type StageDials } from "@cawco/core/stage-graph";
@@ -1011,7 +1012,7 @@ function framePage(
   }
 
   const widthOf = (story: Story, slot: WidthSlot): BodyWidth =>
-    slot === "own" ? (story.form?.width ?? null) : slot;
+    slot === "own" ? storyWindow(story.form?.width) : slot;
 
   /** A column's scheme: its own, or the page's (scheme.ts: the host's theme, else the system's). */
   const schemeOf = (column: Column): Scheme =>
@@ -1265,24 +1266,18 @@ function framePage(
 
   /**
    * A body at `width`: that width in its width's document, whose viewport
-   * the mode sizes to the same width (`sizeFrame`), or as wide as its
-   * content with none. `fills`: as tall as that viewport, for a story with
-   * no height of its own ({@link fillsScreen}).
+   * the mode sizes to the same width (`sizeFrame`). `fills`: as tall as
+   * that viewport, for a story with no height of its own
+   * ({@link fillsScreen}).
    */
   function sizeBody(body: HTMLElement, width: BodyWidth, fills = false): void {
-    let across = "max-content";
-    if (width === "window") {
-      across = "100%";
-    } else if (width !== null) {
-      across = `${width}px`;
-    }
-    body.style.inlineSize = across;
-    body.style.blockSize = width !== null && fills ? "100dvh" : "";
+    body.style.inlineSize = width === "window" ? "100%" : `${width}px`;
+    body.style.blockSize = fills ? "100dvh" : "";
   }
 
   /**
-   * The stories, by `file|story`, drawn as tall as their screen: each has a
-   * width and no height of its own. An app laid out to fill its window
+   * The stories, by `file|story`, drawn as tall as their screen: each has
+   * no height of its own. An app laid out to fill its window
    * (`height: 100%` down from its root, its parts placed absolutely or
    * fixed) stands 0 tall in a body whose height is its content's, so it
    * drew at the body's floor, and no picture of it could be taken. It
@@ -1300,18 +1295,14 @@ function framePage(
     body.style.minBlockSize = minBlockSize;
     return height === 0;
   };
-  /** Story `story` drawn as tall as its screen from now on when, drawn in `body`, it has a width and no height of its own; whether it now is. */
+  /** Story `story` drawn as tall as its screen from now on when, drawn in `body`, it has no height of its own; whether it now is. */
   const fillsScreen = (
     section: Section,
     story: Story,
     body: HTMLElement
   ): boolean => {
     const key = fillKey(section.file, story.name);
-    if (
-      screenFilled.has(key) ||
-      body.style.inlineSize === "max-content" ||
-      !heightless(body)
-    ) {
+    if (screenFilled.has(key) || !heightless(body)) {
       return false;
     }
     screenFilled.add(key);

@@ -35,6 +35,7 @@ import {
   type Story,
   type SweepStep,
   screenHeight,
+  storyWindow,
   viewDrawnKey,
 } from "@cawco/core/stage";
 import { queriesIn, userEventIn } from "@cawco/core/stage-play";
@@ -490,7 +491,7 @@ export function readerOf(page: Page): Reader {
    * person picks is their own page's, which reads nothing.
    */
   const widthRead = (story: Story | undefined): number =>
-    view.widths?.[0] ?? story?.form?.width ?? FORMS.desk;
+    view.widths?.[0] ?? storyWindow(story?.form?.width);
 
   /** The column `story` is read in: the view's scheme, at {@link widthRead}. */
   const rigColumn = (story: Story): RigColumn => ({
