@@ -11,7 +11,9 @@
  * template tapped on New project is kept as what was tapped
  * (`projects.tapped`), and the shape picked on the page is applied on Send
  * ({@link setupPicksOf}), with the name, the area and the account. Caw writes the
- * rest (stages.md, delegates/, AGENTS.md) after it.
+ * rest after it: stages.md and delegates/ with `folder_write`, and the aim as
+ * rules in AGENTS.md with `memory_rule` (memory.ts), the Send being the
+ * person's word, so every session of the project launches with it.
  *
  * Where the project's work runs is no card: whoever Who decides names for a
  * card's kind can settle it, and this is the person's to say. The board asks
@@ -83,7 +85,7 @@ export const SETUP_CARDS: readonly { id: string; send: string }[] = [
   },
   {
     id: "aim",
-    send: 'Nothing: you write AGENTS.md from the text kept under "aim" (the Setup\'s description).',
+    send: "Nothing: you write the text kept under \"aim\" (the Setup's description) as the project's rules with memory_rule.",
   },
   {
     id: "shape",
