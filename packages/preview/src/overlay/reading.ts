@@ -53,13 +53,18 @@ import {
   rectOf,
 } from "./frames";
 import { designSheet, frameScheme, frameWidth, pageView } from "./made-view";
-import { changesPage, contentNearIn, OVERLAY_OWN, ownNode } from "./own-nodes";
+import {
+  changesPage,
+  contentNearIn,
+  OVERLAY_OWN,
+  ownNode,
+  pageHit,
+} from "./own-nodes";
 import { reactPlaces } from "./react-place";
 import { scrollerRound } from "./scrollers";
 import { spotName } from "./spot-name";
 import {
   allIn,
-  hitsAt,
   holds,
   isWhole,
   oneIn,
@@ -462,8 +467,7 @@ export function elementsAt(
   points: [x: number, y: number][]
 ): (Element | null)[] {
   return points.map(([x, y]) => {
-    const element =
-      hitsAt(document, x, y).find((hit) => !ownNode(hit)) ?? null;
+    const element = pageHit(x, y);
     // In the file viewer, the spot holding the hit: a PDF's page, never a word its text layer draws.
     return markable(deepElementAt(element, x, y));
   });
