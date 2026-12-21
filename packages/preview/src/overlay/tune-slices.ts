@@ -44,6 +44,18 @@ const measured = new WeakSet<object>();
  * instead of 376 to 506.
  */
 const GECKO_RUN_MS = 8;
+/**
+ * How long after its start the page's own frame may have run in Firefox,
+ * ms, for a turn of Tune's to follow it before the next frame: a frame
+ * that restyled for this long (the 400 rows' marks, 12 to 17 ms in
+ * Nightly) leaves the next one due within the time a turn takes, and the
+ * turn waits for that frame instead. Turning Tune on with 400 rows more,
+ * the frames 30 ms apart were the page's style flush of 400 elements with
+ * a turn of Tune's after it before the next tick (E6).
+ */
+const GECKO_LATE_MS = 12;
+/** How many frames in a row a turn waits out in Firefox ({@link GECKO_LATE_MS}) before it goes on regardless: Tune's work gets a turn every few frames however busy the page is. */
+const GECKO_WAITS = 3;
 /** When the page's last frame between Tune's turns began, ms (its animation frame's time). */
 let frameAt = 0;
 /**
@@ -63,12 +75,24 @@ export const nextTask = (): Promise<void> => {
     !document.hidden &&
     performance.now() - frameAt > GECKO_RUN_MS
   ) {
-    // The frame's callbacks run before it is drawn: the turn goes on in a task after them.
+    // The frame's callbacks run before it is drawn: the turn goes on in a task after them, unless the frame ran so long that the next is due first.
     return new Promise((resolve) => {
-      requestAnimationFrame((time) => {
+      let waited = 0;
+      const after = (time: number) => {
         frameAt = time;
-        posted(resolve);
-      });
+        posted(() => {
+          if (
+            performance.now() - frameAt > GECKO_LATE_MS &&
+            waited < GECKO_WAITS
+          ) {
+            waited += 1;
+            requestAnimationFrame(after);
+            return;
+          }
+          resolve();
+        });
+      };
+      requestAnimationFrame(after);
     });
   }
   return new Promise((resolve) => {
