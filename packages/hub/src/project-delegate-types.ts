@@ -9,7 +9,7 @@
  * delegates/writer.md
  * ---
  * harness: claude
- * model: claude-opus-5-5
+ * model: claude-opus-5-6
  * effort: high
  * skills: [brand-voice, x-post]
  * mcp: [x-brand]          # named connections

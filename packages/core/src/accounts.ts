@@ -542,7 +542,7 @@ export const DEFAULT_COMPACTION: Compaction = {
   coldMove: "whole",
   atLimit: "summary",
   fileRoom: 30_000,
-  summarizer: { harness: "claude", model: "claude-sonnet-5-5" },
+  summarizer: { harness: "claude", model: "claude-sonnet-5-6" },
 };
 
 /**
