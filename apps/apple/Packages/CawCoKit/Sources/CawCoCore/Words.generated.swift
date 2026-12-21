@@ -1967,6 +1967,8 @@ public enum Words {
 
         public static let yesterday = "Yesterday"
 
+        public static let threeDays = "Past 3 days"
+
         public static let older = "Older"
 
         /// Older's groups by time, by when a session was last active: these two, then calendar months.

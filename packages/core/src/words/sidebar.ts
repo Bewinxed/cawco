@@ -101,6 +101,7 @@ export const sidebarWords = {
   /** The day groups: a session falls in the day the person last wrote to it or started it. */
   today: "Today",
   yesterday: "Yesterday",
+  threeDays: "Past 3 days",
   older: "Older",
   /** Older's groups by time, by when a session was last active: these two, then calendar months. */
   pastWeek: "Past week",
