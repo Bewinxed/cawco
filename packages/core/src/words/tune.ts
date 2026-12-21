@@ -103,6 +103,9 @@ export const tuneWords = {
   /** The page drew the change and the element didn't move: something beats it. */
   beaten: (by: string) =>
     `${by ? quoted(by) : "Another rule"} overrides this change.`,
+  /** The class's rule stands under a container query whose answer here Tune can't tell (a container at its breakpoint, a unit or a query it doesn't read). */
+  containerUndecided:
+    "Can't tell if this class's container query applies here.",
   /** The class or rule gives this side one value whatever its step (`space-y-4` gives a child's top margin none). */
   fixedSide: (by: string, value: string) =>
     `${by ? quoted(by) : "Its rule"} keeps this at ${value}, whatever its step.`,
