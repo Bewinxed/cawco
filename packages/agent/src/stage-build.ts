@@ -2,9 +2,11 @@
  * A design graph's build as the daemon keeps it (core stage-build.ts): what
  * its stage wrote (stage-host host.ts `buildCanvas`) read back and keyed by
  * content, and what the build read, each file's stamp as it stood once the
- * build was done. A look at a build compares those stamps with the files as
- * they stand now: one that moved, or that was written while the build ran,
- * makes the build stale, and the next build makes it anew. Kept beside the
+ * build was done, and the stage host that made it. A look at a build
+ * compares those with the files and the host as they stand now: a file that
+ * moved, or that was written while the build ran, or another host (its
+ * canvas draws in every build it makes), makes the build stale, and the
+ * next build makes it anew. Kept beside the
  * build in the stage's own `.cawco/stage/builds/<artifact>/`, so a look needs
  * no running stage and outlives the daemon.
  */
@@ -24,10 +26,11 @@ import { z } from "zod";
 export const buildFolderOf = (root: string, artifact: string): string =>
   join(root, ".cawco/stage/builds", artifact);
 
-/** What the daemon keeps of a build: the build as the hub keeps it, the states files it was built from, and each file it read with its stamp. */
+/** What the daemon keeps of a build: the build as the hub keeps it, the states files it was built from, the stage host that made it (stage-host build.ts `stageHostKey`; none in a record kept before it was written), and each file it read with its stamp. */
 interface BuildRecord {
   built: StageBuilt;
   files: string[];
+  host?: string | undefined;
   stamps: Record<string, string>;
 }
 
@@ -40,6 +43,7 @@ const RecordSchema = z.object({
       "stories" in value
   ),
   files: z.array(z.string()),
+  host: z.string().optional(),
   stamps: z.record(z.string(), z.string()),
 });
 
@@ -75,12 +79,14 @@ async function stampOf(file: string, since?: number): Promise<string> {
   }
 }
 
-/** Whether record `record` still stands for states files `files`: the same files, and every file it read as it was. */
+/** Whether record `record` still stands for states files `files` on stage host `host`: the same files and host, and every file it read as it was. */
 export async function recordStands(
   record: BuildRecord,
-  files: string[]
+  files: string[],
+  host: string
 ): Promise<boolean> {
   if (
+    record.host !== host ||
     record.files.length !== files.length ||
     record.files.some((one, at) => one !== files[at])
   ) {
@@ -108,8 +114,8 @@ const hashOf = (...parts: string[]): string => {
 };
 
 /**
- * The build its stage answered (`output`, written into `folder`'s `out/`
- * since `startedAt`), keyed by content and kept with what it read: the
+ * The build its stage, of host `host`, answered (`output`, written into
+ * `folder`'s `out/` since `startedAt`), keyed by content and kept with what it read: the
  * whole build's key, and each story's (the page's but its import map, the
  * entry's files' and its own files' content), so a story whose code didn't
  * change keeps its key and its Previews stay as they are.
@@ -118,6 +124,7 @@ export async function keepBuild(
   root: string,
   artifact: string,
   files: string[],
+  host: string,
   output: CanvasBuildOutput,
   startedAt: number,
   ms: number
@@ -173,7 +180,7 @@ export async function keepBuild(
   );
   await writeFile(
     recordPath(root, artifact),
-    JSON.stringify({ built, files, stamps } satisfies BuildRecord)
+    JSON.stringify({ built, files, host, stamps } satisfies BuildRecord)
   );
   return built;
 }

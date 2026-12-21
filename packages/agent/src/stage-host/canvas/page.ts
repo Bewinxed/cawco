@@ -318,8 +318,8 @@ export const HELD = "cawco-held";
 /** Where a body's width comes from: px, the story's own form, or the page's own window (the design graph's Adapt), which CSS lays it out at as the window resizes. */
 export type WidthSlot = number | "own" | "window";
 
-/** A body's width as it is sized (runtime.ts `sizeBody`): px, the page's own window, or none (its content's). */
-export type BodyWidth = number | "window" | null;
+/** A body's width as it is sized (runtime.ts `sizeBody`): px, or the page's own window. */
+export type BodyWidth = number | "window";
 
 export interface View {
   /** The stage: a width picked wider than the page's room is scaled to fit it; off, it is drawn 1:1 and the page scrolls across it. */
@@ -329,7 +329,7 @@ export interface View {
   scheme: Scheme | "both" | "page";
   /** What its viewport lengths answer: the screen each width names, or the page's own window (core page-wire.ts `ViewScreen`). */
   screen: ViewScreen;
-  /** Null: each story at its own form (or its content's width). */
+  /** Null: each story at its own window (core `storyWindow`). */
   widths: number[] | null;
 }
 

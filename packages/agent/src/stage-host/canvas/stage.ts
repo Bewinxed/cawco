@@ -3294,8 +3294,8 @@ interface ColumnRun {
   failedCards: Map<string, HTMLElement>;
   page: Page;
   stories: { file: string; story: string }[];
-  /** The width its stories are drawn at; null: each at its content's, in a desk's viewport. */
-  width: number | null;
+  /** The window its stories are laid out in: the width the view names, else their own (core `storyWindow`). */
+  width: number;
 }
 
 /** What a column is set up from: the page's address and plan. */
@@ -3304,7 +3304,7 @@ export interface ColumnSetup {
   files: readonly string[];
   /** The canvas's name, as its spec names it. */
   name: string | null;
-  plans: Record<string, { stories: { name: string; width: number | null }[] }>;
+  plans: Record<string, { stories: { name: string; width: number }[] }>;
   view: View;
 }
 
@@ -3330,7 +3330,7 @@ const CARD_ZOOM_MIN = 0.1;
  * A decision page's Preview (`by=embed`) and a map's card (`by=map`): each
  * story the page names (a Preview's `story`s, in the order it names them;
  * a card's every one) drawn as the stage draws its one state, a drawing,
- * one under another in a column, each at its own width (or the one the
+ * one under another in a column, each in its own window (or the one the
  * view names), at rest, 1 CSS px per px. Each run of stories at one width
  * draws in one width's document (`open`, frame-doc.ts), its stories one
  * under another in it, its viewport as wide as that width and as tall as
@@ -3378,9 +3378,8 @@ export function bootColumn(
           all.filter((one) => names(name, file, one.name))
         );
 
-  /** The width a story of the plan is drawn at: the one the view names, else its own; null for none. */
-  const widthAt = (own: number | null): number | null =>
-    view.widths?.[0] ?? own;
+  /** The window a story of the plan is laid out in: the one the view names, else the plan's (core `storyWindow`), as the graph lays it out. */
+  const widthAt = (own: number): number => view.widths?.[0] ?? own;
 
   /** The column's runs: its stories in order, each run of one width drawing in a width's document of its own. */
   const runs: ColumnRun[] = [];
@@ -3418,7 +3417,7 @@ export function bootColumn(
   const columnOf = (run: ColumnRun): Column => ({
     interaction: "rest",
     scheme: scheme(),
-    width: run.width ?? "own",
+    width: run.width,
   });
 
   /** A drawing dressed as it stands: its scheme, its width, its marks. */
@@ -3438,9 +3437,8 @@ export function bootColumn(
     if (!holder) {
       return;
     }
-    const across = run.width ?? FORMS.desk;
     const tall = holder.offsetHeight;
-    run.page.sizeFrame(across, Math.max(screenHeight(across), tall));
+    run.page.sizeFrame(run.width, Math.max(screenHeight(run.width), tall));
     run.el.style.blockSize = `${tall}px`;
     run.el.style.inlineSize = `${holder.offsetWidth}px`;
   }
@@ -3493,7 +3491,7 @@ export function bootColumn(
       faulted(run, one, live.into.error);
       return;
     }
-    // A story with a width and no height of its own drawn as tall as its screen, as it fills a window.
+    // A story with no height of its own drawn as tall as its screen, as it fills a window.
     if (run.page.fillsScreen(one.target.section, one.target.story, one.body)) {
       dress(run, one);
     }
@@ -3622,12 +3620,8 @@ export function bootColumn(
           }),
         // Each drawing as wide as what it draws (ink.ts `drawnWidth`), up to its width.
         width: () => {
-          const widths = runs.flatMap((run) =>
-            run.width === null
-              ? []
-              : [...run.drawings.values()].map((one) =>
-                  inkDrawnWidth(one.body, layersOf(one.body))
-                )
+          const widths = drawn().map((one) =>
+            inkDrawnWidth(one.body, layersOf(one.body))
           );
           return widths.length > 0 ? Math.max(...widths) : null;
         },

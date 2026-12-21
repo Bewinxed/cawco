@@ -21,7 +21,8 @@
    * press; the picture takes no press of its own. The pick is the
    * coral ring round the frame. Its picture, its name and its
    * line each start on one line across a row (a subgrid of the group's
-   * rows, `rows="shown"`), the picture `--spacing-tile-picture-gap` over
+   * rows, `rows="shown"`), its one column never wider than the card, so a
+   * picture wider than it scrolls in its own well, the picture `--spacing-tile-picture-gap` over
    * its name.
    *
    * `open`: its picture opens large (the owner's pin 49 on the design
@@ -59,7 +60,7 @@
 </script>
 
 <div
-  class="group/shown relative isolate row-span-3 grid min-w-0 grid-rows-subgrid gap-y-inside steps-in rounded-sm p-inset option-frame"
+  class="group/shown relative isolate row-span-3 grid min-w-0 grid-cols-1 grid-rows-subgrid gap-y-inside steps-in rounded-sm p-inset option-frame"
   data-slot="option-shown"
 >
   <!-- The option first, so its open act comes after it in the tab order;
@@ -70,10 +71,10 @@
   <!-- The picture in the frame's first row, the picture gap over the name;
        the open act shares its cell. -->
   <div
-    class="pointer-events-none col-start-1 row-start-1 mb-inside grid min-w-0 *:col-start-1 *:row-start-1"
+    class="pointer-events-none col-start-1 row-start-1 mb-inside grid min-w-0 grid-cols-1 *:col-start-1 *:row-start-1"
     data-slot="option-picture-cell"
   >
-    <div class="grid min-w-0">
+    <div class="grid min-w-0 grid-cols-1">
       {@render picture()}
     </div>
     {#if open}

@@ -1035,7 +1035,7 @@ export interface BuildToMeasure {
 }
 
 /**
- * The size each of `stories` draws at in build `build`, at its own width,
+ * The size each of `stories` draws at in build `build`, in its own window,
  * cropped (core stage-build.ts `BuiltSizes`): its page served on the
  * daemon's loopback for the time it takes, each story's own Preview page
  * opened in the shared Chromium and its shape read as a Preview hears it

@@ -6,6 +6,7 @@
  * `bun`, so it is built for Node. code-inspector's transform is in it,
  * Babel and all (5.8 MB, the spike's measure); its MIT notice heads the file.
  */
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { refuseSchemeLowering } from "@cawco/core/bundle-css-guard";
@@ -268,4 +269,16 @@ export function stageHost(): Promise<string> {
     throw error;
   });
   return built;
+}
+
+let hostKey: { key: string; text: string } | undefined;
+
+/** The host's content, hashed: what a build it made was drawn by (stage-build.ts `recordStands`). */
+export async function stageHostKey(): Promise<string> {
+  const text = await stageHost();
+  if (hostKey?.text !== text) {
+    const key = createHash("sha256").update(text).digest("hex").slice(0, 16);
+    hostKey = { key, text };
+  }
+  return hostKey.key;
 }

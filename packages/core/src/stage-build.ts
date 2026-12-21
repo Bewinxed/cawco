@@ -56,8 +56,8 @@ export interface CanvasBuildOutput {
   inputs: string[];
   /** Each states file's stories, by their export names, each with its own files: its chunk, what it imports statically, and their sheets. */
   stories: Record<string, Record<string, string[]>>;
-  /** Each states file's stories' own widths (`parameters.viewport`); null for one with none. */
-  widths: Record<string, Record<string, number | null>>;
+  /** The window each states file's stories are laid out in (stage.ts `storyWindow`). */
+  widths: Record<string, Record<string, number>>;
 }
 
 /** The daemon's control method that builds a design graph, or answers that the build the hub holds still stands ({@link StageBuild}). */
@@ -87,27 +87,29 @@ export interface StageBuilt {
   sizes?: BuiltSizes;
   /** Each states file's stories ({@link BuiltStories}). */
   stories: BuiltStories;
-  /** Each story's own width (`parameters.viewport`), by states file then story; null for one with none. None in a build kept before it was written. */
+  /** The window each story is laid out in ({@link BuiltWidths}). None in a build kept before it was written. */
   widths?: BuiltWidths;
 }
 
 /**
- * Each story's size as its build draws it at its own width, cropped
+ * Each story's size as its build draws it in its own window, cropped
  * (core stage.ts `StoryCrop`), measured once on its machine as the build is
- * made: by states file, then story, of each story with a width of its own
- * (one of none lays out at each view's width, so no one size of it
- * stands). What every view of the story stands at from its first paint
- * (reserved-shape.ts `reservedShape`).
+ * made: by states file, then story. What every view of the story stands at
+ * from its first paint (reserved-shape.ts `reservedShape`).
  */
 export type BuiltSizes = Record<string, Record<string, BuiltSize>>;
 
-/** A story's drawn size, CSS px, laid out at its own width ({@link BuiltWidths}). */
+/** A story's drawn size, CSS px, laid out in its own window ({@link BuiltWidths}). */
 export interface BuiltSize {
   h: number;
   w: number | null;
 }
 
-/** Each story's own width, px (`parameters.viewport`), by states file then story; null for one with none, which takes its view's. */
+/**
+ * The window each story is laid out in, px across, as its graph lays it out
+ * (stage.ts `storyWindow`), by states file then story; null only in a build
+ * made before every story had one, for a story that named none.
+ */
 export type BuiltWidths = Record<string, Record<string, number | null>>;
 
 /**
