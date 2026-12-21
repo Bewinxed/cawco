@@ -2200,6 +2200,19 @@
   }
 }
 @utility ask-columns {
+  /* One column: a question's context (`data-reads`) stands whole over its
+     question, the body's one scroller carrying both, and the card is as
+     tall as the whole ask, up to the room over the pill
+     (`--spacing-ask-room-reads`) or the height the person gave it. */
+  @container ask (width < --theme(--container-phone)) {
+    &[data-reads] {
+      max-block-size: var(--stack-held, --theme(--spacing-ask-room-reads));
+      & [data-ask-read] {
+        padding-block-end: 0;
+        mask-image: none;
+      }
+    }
+  }
   @container ask (width >= --theme(--container-phone)) {
     &[data-reads] {
       display: grid;
@@ -2875,6 +2888,14 @@
         calc(var(--pane-most) * (var(--ask-column) - var(--tray-row))),
         calc(var(--ask-answer, 100dvh) + var(--ask-read, 0px))
       )
+    )
+  );
+  /* theme.css `ask-columns`: a question with context in one column stands as tall as the whole ask, its context whole (`--ask-read`, ask-needs.svelte.ts) and its answer (`--ask-answer`), at least the recap card's share and never past the room over the pill (`--ask-max`); past that its body scrolls. */
+  --spacing-ask-room-reads: min(
+    var(--ask-max),
+    max(
+      calc(var(--pane-share) * (var(--ask-column) - var(--tray-row))),
+      calc(var(--ask-answer, 100dvh) + var(--ask-read, 0px))
     )
   );
   /* theme.css `ask-columns`: an ask in two columns stands as tall as its answer needs (`--ask-answer`: its title, the answer's column and its foot), up to `--pane-most` of the composer's column; at least as tall as what is read needs (`--ask-read`) up to the recap card's share; never past the room over the pill (`--ask-max`). Until they are measured, at the share. */
