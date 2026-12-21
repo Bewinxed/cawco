@@ -48,6 +48,7 @@ import {
   type TuneCovers,
   type TuneDeclared,
   type TuneFallback,
+  type TuneGives,
   type TuneGripped,
   type TuneHeld,
   type TuneHolder,
@@ -1214,6 +1215,8 @@ interface KeptCheck {
   id: string;
   /** Every change of the keep, those with no check of their own too: a longhand any of them is for is the keep's own. */
   kept: TuneChange[];
+  /** Why a declaration a change gives can't be told to count on an element it moves (tune-holds.ts `undecided`): the check can't say whether the keep shows, and answers unseen. */
+  undecided: string | null;
 }
 
 /** Whether a change reaches `el` as drawn ({@link widthOf}): at a width it covers, and not where a wider class `el` carries wins over it. */
@@ -1394,6 +1397,7 @@ function keptCheckOf(text: string | null): KeptCheck | null {
         id: said.id,
         changes: kept as KeptCheck["changes"],
         kept: all as TuneChange[],
+        undecided: typeof said.undecided === "string" ? said.undecided : null,
         ...(said.again === true ? { again: true as const } : {}),
       }
     : null;
@@ -2623,6 +2627,17 @@ function utilityWinsOn(
   return declaration ? inStateOf(el, as, declaration.entry) : null;
 }
 
+/** Why a declaration a source gives, a step's or its typed value's, can't be told to count on `target`: a container condition the judge can't decide there, which no proof takes for told; null where every one is decided. */
+const undecidedOn = (
+  holds: Holds,
+  source: TuneSource,
+  target: Element
+): string | null =>
+  holds.undecided(target, [
+    ...Object.values(source.preview.steps).flat(),
+    ...source.preview.typed,
+  ]);
+
 /** Whether two elements carry the same classes. */
 const sameClasses = (a: Element, b: Element): boolean =>
   a.classList.length === b.classList.length &&
@@ -3370,7 +3385,7 @@ export function startTune(deps: TuneDeps) {
         stampsBy.set(keyOf(stamp, root), attribute);
       }
     }
-    const holds = new Holds((doc) => cascade.outside(doc));
+    const holds = new Holds();
     return {
       demoted: new Map(),
       reachedAt: mounts.count,
@@ -3881,6 +3896,35 @@ export function startTune(deps: TuneDeps) {
       : null;
   };
 
+  /**
+   * The element a source's proof stands on: a class or a style on an
+   * element of the chain; a rule's own place needs none (the winner's).
+   * Why none can be: none in its reach, or a declaration it gives under a
+   * container condition the judge can't decide there, whether it counts
+   * never taken for told.
+   */
+  const proofTargetOf = (
+    one: Chosen,
+    { link, part, source, traced }: OfferedSource,
+    chain: Element[]
+  ): { onElement: boolean; refusal: string | null; target: Element | null } => {
+    const onElement =
+      source.preview.kind === "utilities" || source.preview.kind === "inline";
+    const target = onElement
+      ? (chain.find((at) => inReach(one, part, source.reach, link, at)) ?? null)
+      : one.el;
+    if (!target) {
+      return { onElement, refusal: words.beaten(traced.set), target };
+    }
+    return {
+      onElement,
+      refusal: undecidedOn(one.holds, source, target)
+        ? words.containerUndecided
+        : null,
+      target,
+    };
+  };
+
   /** One source's "it wins" (3.2 g), and the measure job its "it moves" takes; its refusal's words where it is not proven. */
   const verdictOf = function* (
     one: Chosen,
@@ -3899,14 +3943,9 @@ export function startTune(deps: TuneDeps) {
         refusal: words.fixedSide(traced.set, one.given.fixed(source) ?? ""),
       };
     }
-    // A class or a style stands on an element of the chain; a rule's own place needs none (the winner's).
-    const onElement =
-      source.preview.kind === "utilities" || source.preview.kind === "inline";
-    const target = onElement
-      ? (chain.find((at) => inReach(one, part, source.reach, link, at)) ?? null)
-      : one.el;
-    if (!target) {
-      return { job: null, refusal: words.beaten(traced.set) };
+    const { onElement, refusal, target } = proofTargetOf(one, item, chain);
+    if (refusal !== null || !target) {
+      return { job: null, refusal };
     }
     const won = itWins({
       covered: source.preview.band
@@ -5020,6 +5059,10 @@ export function startTune(deps: TuneDeps) {
       }
       if (wins) {
         gate.drawn.push(el);
+        // A declaration the class gives there under a container condition the judge can't decide: whether the write moves it isn't told.
+        gate.unsure ||=
+          plan.source !== null &&
+          undecidedOn(one.holds, plan.source, el) !== null;
         const { left, unsure } = sidesLeft(
           plan,
           one.holds,
@@ -5870,8 +5913,10 @@ export function startTune(deps: TuneDeps) {
     } satisfies TuneChecked);
   };
 
-  const answerKept = (check: KeptCheck, unseen: boolean) =>
-    answered(check, unseen ? [] : checkKept(check), unseen);
+  const answerKept = (check: KeptCheck, unseen: boolean) => {
+    const blind = unseen || check.undecided !== null;
+    answered(check, blind ? [] : checkKept(check), blind);
+  };
 
   /** Every element a kept change moves: those its gate found the written change wins on (a place he picked is a write), and the chosen one, which a variable's change on an ancestor moves; the agent's edit, the chosen one alone (whether it changed is what he is told). */
   const keptOn = (one: Chosen, change: TuneChange): Element[] => {
@@ -5914,7 +5959,8 @@ export function startTune(deps: TuneDeps) {
   /** What `changes` declare on every element they move as they will be written: a deletion's fallbacks, a step's declarations whole (its drawing may hold a radius at half the box). */
   const keptDeclared = (
     one: Chosen,
-    changes: TuneChange[]
+    changes: TuneChange[],
+    doubt: { why: string | null } = { why: null }
   ): Map<Element, [string, string][]> => {
     const out = new Map<Element, [string, string][]>();
     const add = (el: Element, declarations: [string, string][]) =>
@@ -5927,10 +5973,8 @@ export function startTune(deps: TuneDeps) {
         ? stepGives(written.source, { ...change, step: written.step })
         : null;
       for (const el of gate?.drawn ?? []) {
-        const own =
-          gives && gate
-            ? besideOf(one, gate, el, one.holds.on(el, gives))
-            : null;
+        doubt.why ??= gives ? one.holds.undecided(el, gives) : null;
+        const own = keptOwn(one, gate, el, gives);
         add(
           own ? drawnOn(one, el, own) : el,
           own ?? takenOf(change, gate?.fallbacks.get(el) ?? [])
@@ -5939,6 +5983,15 @@ export function startTune(deps: TuneDeps) {
     }
     return out;
   };
+
+  /** A step's declarations as a keep writes them on `el`, those that count there ({@link besideOf}); null for no step. */
+  const keptOwn = (
+    one: Chosen,
+    gate: Gate | undefined,
+    el: Element,
+    gives: readonly TuneGives[] | null
+  ): [string, string][] | null =>
+    gives && gate ? besideOf(one, gate, el, one.holds.on(el, gives)) : null;
 
   /**
    * For a step written in or beside a declaration (its plan's `declared`),
@@ -6051,7 +6104,8 @@ export function startTune(deps: TuneDeps) {
       els: keptOn(one, change),
       longhands: setLonghands(change),
     }));
-    const declared = keptDeclared(one, changes);
+    const doubt = { why: null as string | null };
+    const declared = keptDeclared(one, changes, doubt);
     for (const el of moved.flatMap((each) => each.els)) {
       declared.set(el, declared.get(el) ?? []);
     }
@@ -6079,6 +6133,7 @@ export function startTune(deps: TuneDeps) {
       ask,
       id: one.id,
       kept: changes,
+      undecided: doubt.why,
       changes: moved.map(({ change, els }, at) => {
         const p = partAtOf(one, change);
         const { beaten, covers, kind } = keptOffer(one, p, change);
