@@ -951,18 +951,40 @@ export interface TuneChange {
   step: string;
 }
 
+/**
+ * Why a kept change's check read none of its elements, which proves the
+ * write neither way, so it stands: they left the page (`left`: its own
+ * update took them away, their layer closed, the route changed); they
+ * stand, but at a width the change doesn't cover or one a wider class wins
+ * at (`width`), or out of the state its rule needs (`state`); the check
+ * can't tell where the change's declarations count (`undecided`: a
+ * container query the judge leaves undecided there); or the page was
+ * loaded anew since the element was chosen, and holds no element of the
+ * pick's to read (`anew`: a page served as written reloads for the keep's
+ * write before the agent's part of it reaches the page).
+ */
+export const TUNE_UNREAD = [
+  "left",
+  "width",
+  "state",
+  "undecided",
+  "anew",
+] as const;
+export type TuneUnread = (typeof TUNE_UNREAD)[number];
+
 /** A change after a keep, as the page reads it once the written file has reached it. */
 export interface TuneHeld {
   change: TuneChange;
   /**
    * Whether the write shows: true where every element of the reach the
    * page still has carries the step; false where one doesn't, or the write
-   * moved a longhand beside it (`moved`); null where the page has none
-   * of them left to read (its own update took the element away, its layer
-   * closed, the route changed, a reload drew it anew), which proves the
-   * write neither way, so it stands.
+   * moved a longhand beside it (`moved`); null where the check read none
+   * of them (`unread` says why), which proves the write neither way, so it
+   * stands.
    */
   held: boolean | null;
+  /** Why the check read none of its elements, where `held` is null. */
+  unread?: TuneUnread;
   /** How many of the reach the page has do not. */
   missed: number;
   /** The longhands of the declarations it wrote that it wasn't offered for and that moved on an element of the reach (`border-top-style` for a border colour): what makes a keep hold none. */
@@ -1493,6 +1515,7 @@ export const tuneCheckedOf = readAs<TuneChecked>(
         held: nullable(boolean()),
         missed: number(),
         moved: optional(array(string())),
+        unread: optional(picklist(TUNE_UNREAD)),
       })
     ),
   })
@@ -1518,14 +1541,14 @@ export const tuneGrippedOf = readAs<TuneGripped>(
  * (the hub owes each one to it as a save): a kept change the page read and
  * found missing on `missed` of the elements it should move, or moving
  * longhands it wasn't offered for (`moved`); a kept change
- * whose files never reached the page; one whose elements the page no longer
- * had to read (`left`: its layer closed, the route changed); or the person's
+ * whose files never reached the page; one whose check read none of its
+ * elements (`unchecked`, {@link TuneUnread} saying why); or the person's
  * Ask the agent on a value Tune can't write, its pin's words whole.
  */
 export type TuneTold =
   | { kind: "missed"; missed: number; moved?: string[]; wrote: TuneWrote }
   | { kind: "unseen"; wrote: TuneWrote }
-  | { kind: "left"; wrote: TuneWrote }
+  | { kind: "unchecked"; why: TuneUnread; wrote: TuneWrote }
   | { kind: "ask"; pin: string };
 
 /** A preview ask, as the page reads it. */
