@@ -6,7 +6,8 @@
  * its top (what the desk's toasts rise above). Each of these sizes is read
  * as its box mounts, and a change in the next frame (frameSize).
  */
-import { frameSize } from "#lib/platform/frame-observer.js";
+import type { Attachment } from "svelte/attachments";
+import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
 import { stand } from "./composer-presence.svelte";
 import type { StackMove } from "./composer-stack.svelte";
 import type { FirstFoot } from "./first-measured";
@@ -71,6 +72,32 @@ export class DockFoot {
    */
   track = $state(0);
   lift = $state(0);
+  /** The panel's right edge, from the window's left. */
+  #end = $state(0);
+  /**
+   * Reads {@link DockFoot.#end}. A panel at its widest keeps its size while
+   * its pane or the window grows round it, so the edge is read again as
+   * either of those changes size too.
+   */
+  readonly measureEnd: Attachment<HTMLElement> = (node) => {
+    let end = 0;
+    const sized = frameObserver(
+      () => {
+        this.#end = end;
+      },
+      {
+        read: () => {
+          end = node.getBoundingClientRect().right;
+        },
+      }
+    );
+    sized.observe(node);
+    sized.observe(document.documentElement);
+    if (node.parentElement) {
+      sized.observe(node.parentElement);
+    }
+    return () => sized.disconnect();
+  };
   readonly measurePanel = frameSize(panelOf, (value) => {
     this.panel = value.panel;
     this.track = value.track;
@@ -120,11 +147,12 @@ export class DockFoot {
       this.lift = first.lift;
     }
 
-    // On screen, this composer is what the desk's toasts rise above.
+    // On screen, this composer is what the desk's toasts rise above where
+    // it reaches under them.
     const presence = {};
     $effect(() => {
       if (parts.paneVisible()) {
-        return stand(presence, this.standing);
+        return stand(presence, { end: this.#end, height: this.standing });
       }
     });
     // What stands over the transcript's foot, told to the pane it is lent to

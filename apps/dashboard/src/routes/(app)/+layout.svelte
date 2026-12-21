@@ -8,6 +8,7 @@
   import { detach } from "@cawco/core/detach";
   import { onDestroy, onMount, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
+  import { innerWidth } from "svelte/reactivity/window";
   import CanvasStages from "#lib/cawco/canvas/CanvasStages.svelte";
   import { ensureConnected } from "#lib/cawco/client.svelte.js";
   import { GROUPS } from "#lib/cawco/config/sections.js";
@@ -28,7 +29,7 @@
   import Shell from "#lib/cawco/Shell.svelte";
   import { startApp } from "#lib/cawco/start.js";
   import { tabIcon } from "#lib/cawco/tab-icon/tab-icon.svelte.js";
-  import { tallestComposer } from "#lib/cawco/transcript/composer-presence.svelte.js";
+  import { composerPast } from "#lib/cawco/transcript/composer-presence.svelte.js";
   import { startUpdateWatch } from "#lib/cawco/updates/update-notice.svelte.js";
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
   import { Toaster } from "#lib/components/ui/sonner/index.js";
@@ -66,13 +67,18 @@
   const narrowToasts = new MediaQuery("(max-width: 640px)");
 
   /**
-   * On a desk the corner is shared with the composer's Send, so the toasts
-   * stand on top of the tallest composer showing: its bottom inset, its
-   * measured height, and a step of air. The fleet board keeps its panes
+   * On a desk a composer can reach under the corner, its Send there, so the
+   * toasts stand on top of the tallest one that does: its bottom inset, its
+   * measured height, and a step of air. One that ends short of the toasts
+   * leaves them in the corner. The fleet board keeps its panes
    * mounted under it, so it counts as no composer, like a page with none.
    */
+  // sonner's own TOAST_WIDTH and VIEWPORT_OFFSET (svelte-sonner Toaster.svelte).
+  const TOASTS_FROM_RIGHT = 356 + 24;
   const composerLift = $derived(
-    workspace.activeSessionId === null ? 0 : tallestComposer()
+    workspace.activeSessionId === null || innerWidth.current === undefined
+      ? 0
+      : composerPast(innerWidth.current - TOASTS_FROM_RIGHT)
   );
   const toastOffset = $derived(
     composerLift > 0

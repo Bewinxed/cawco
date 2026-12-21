@@ -146,6 +146,46 @@ export function releaseNotes(notes: string | undefined): ReleaseNotes | null {
   };
 }
 
+/** The commit a version was built from: "c1b5a44f74" of "0.1.13-nightly.9687+c1b5a44f74". */
+const commitOf = (version: string): string => version.split("+")[1] ?? "";
+
+/** The release a dashboard build shipped in, as the update toast says it. */
+export interface BuildRelease {
+  notes: ReleaseNotes | null;
+  /** As shown: "nightly 9687". */
+  version: string;
+}
+
+/**
+ * The release `build` (a dashboard build's short commit) shipped in, read
+ * off the hub's own machine, which serves the dashboard; null while that
+ * machine says another build, or none (a checkout run from source).
+ */
+export function releaseOf(
+  build: string,
+  machines: readonly UpdateMachine[]
+): BuildRelease | null {
+  const state = machines.find((m) => m.binaryUpdate?.hostsHub)?.binaryUpdate;
+  const commit = commitOf(state?.installedVersion ?? "");
+  // Each shortens the one commit to a length of its own.
+  if (!state || commit === "") {
+    return null;
+  }
+  if (!(commit.startsWith(build) || build.startsWith(commit))) {
+    return null;
+  }
+  const { availableVersion, installedVersion, landed } = state;
+  const landedNotes =
+    landed?.version === installedVersion ? landed.notes : undefined;
+  return {
+    notes: releaseNotes(
+      landedNotes ??
+        (availableVersion === installedVersion ? state.notes : undefined)
+    ),
+    version: displayVersion(installedVersion),
+  };
+}
+
 export const plural = (n: number, noun: string): string =>
   `${n} ${noun}${n === 1 ? "" : "s"}`;
 

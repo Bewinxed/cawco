@@ -5053,6 +5053,12 @@
   --words-measure: var(--spacing-measure);
 }
 
+/* A toast's words filling its first line beside its lead (app.css's toast:
+   the lead column and an item's gap), so its acts take a line of their own. */
+@utility toast-words-line {
+  flex-basis: calc(100% - var(--spacing-lead) - var(--spacing-items));
+}
+
 /* A toast's second act standing flush beside its first: sonner gives
    each button a leading margin of its own (`--toast-button-margin-start`). */
 @utility toast-act-flush {

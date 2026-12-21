@@ -5,6 +5,11 @@
  * reload every open tab by itself 30 s after the last input, under whatever
  * the person was doing.
  *
+ * It names the release that build shipped in and carries its notes
+ * (`releaseOf`), so what is new is read before the reload; with no release
+ * known (a checkout run from source, a hub not heard yet) it says when the
+ * page updates by itself instead.
+ *
  * One house toast (../toasts), by one id, so a second build landing while it
  * stands changes it in place and never stacks a second. It stands until it
  * is acted on or the page goes, with two acts:
@@ -44,7 +49,7 @@
 import { detach } from "@cawco/core/detach";
 import { AWAY_AFTER_DEFAULT_MS } from "@cawco/core/notifications";
 import { updatesWords } from "@cawco/core/words/updates";
-import { untrack } from "svelte";
+import { type Component, untrack } from "svelte";
 import { createSubscriber } from "svelte/reactivity";
 import { claimPrimary, primaryLook } from "#lib/components/ui/button/index.js";
 import { IconDownload } from "#lib/icons.js";
@@ -57,10 +62,13 @@ import {
   unsavedWords,
 } from "../reload.svelte";
 import { newerBuild } from "../served-build.svelte";
+import { boardStore } from "../stores/board.svelte";
 import { ahead } from "../stores/clock.svelte";
+import { type BuildRelease, releaseOf } from "./model";
+import UpdateToastNotes from "./UpdateToastNotes.svelte";
 
 /** The toast's one id: a second build changes it in place. */
-const UPDATE_TOAST = "cawco-update-ready";
+export const UPDATE_TOAST = "cawco-update-ready";
 
 /** The page's visibility, read reactively. */
 const visibility = createSubscriber((changed) => {
@@ -109,48 +117,68 @@ async function go(build: string, chosen: boolean): Promise<void> {
   going = await leaveForBuild(build, chosen);
 }
 
-/** Puts the toast up, or changes it in place, saying the away clock in `minutes`. */
-function offer(minutes: number): void {
-  toast(updatesWords.pageReady, {
-    id: UPDATE_TOAST,
-    icon: IconDownload,
-    description: updatesWords.pageUpdatesItself(minutes),
-    duration: Number.POSITIVE_INFINITY,
-    // The words take the toast's first line whole, the two acts the second
-    // at its trailing edge, together: sonner gives each button an auto
-    // leading margin, so the second's is taken back. The acts are the kit's
-    // `sm` buttons (the update toast's surface brief, Update toast): Update
-    // now its primary, merged over the toaster's neutral (platform/toasts.ts
-    // `dressToastButtonsWith`), Update when idle the toaster's neutral.
-    classes: {
-      toast: "flex-wrap",
-      content: "basis-full",
-      actionButton: primaryLook(claimPrimary(), {
-        size: "sm",
-        class: "toast-act-flush",
-      }),
-    },
-    cancel: {
-      label: updatesWords.updateWhenIdle,
-      onClick: () => {
+/** sonner draws a description component with props of its own, so the notes are bound here. */
+const notesOf =
+  (source: string): Component =>
+  (internals) =>
+    UpdateToastNotes(internals, { source });
+
+/**
+ * Puts the toast up, or changes it in place: the release and its notes, or
+ * the away clock in `minutes` when no notes are known. `toasterId` names the
+ * toaster it goes to, the app's one when absent.
+ */
+export function offer(
+  minutes: number,
+  release: BuildRelease | null,
+  toasterId?: string
+): void {
+  toast(
+    release ? updatesWords.ready(release.version) : updatesWords.pageReady,
+    {
+      id: UPDATE_TOAST,
+      toasterId,
+      icon: IconDownload,
+      description: release?.notes
+        ? notesOf(release.notes.full)
+        : updatesWords.pageUpdatesItself(minutes),
+      duration: Number.POSITIVE_INFINITY,
+      // The words fill the toast's first line beside its icon, the two acts the
+      // second at its trailing edge, together: sonner gives each button an auto
+      // leading margin, so the second's is taken back. The acts are the kit's
+      // `sm` buttons (the update toast's surface brief, Update toast): Update
+      // now its primary, merged over the toaster's neutral (platform/toasts.ts
+      // `dressToastButtonsWith`), Update when idle the toaster's neutral.
+      classes: {
+        toast: "gap-y-groups",
+        content: "toast-words-line",
+        actionButton: primaryLook(claimPrimary(), {
+          size: "sm",
+          class: "toast-act-flush",
+        }),
+      },
+      cancel: {
+        label: updatesWords.updateWhenIdle,
+        onClick: () => {
+          waived = true;
+        },
+      },
+      action: {
+        label: updatesWords.updateNow,
+        onClick: (event) => {
+          // The toast stands until the page goes.
+          event.preventDefault();
+          const build = newerBuild();
+          if (build !== null) {
+            detach(go(build, true), "go");
+          }
+        },
+      },
+      onDismiss: () => {
         waived = true;
       },
-    },
-    action: {
-      label: updatesWords.updateNow,
-      onClick: (event) => {
-        // The toast stands until the page goes.
-        event.preventDefault();
-        const build = newerBuild();
-        if (build !== null) {
-          detach(go(build, true), "go");
-        }
-      },
-    },
-    onDismiss: () => {
-      waived = true;
-    },
-  });
+    }
+  );
 }
 
 /** Runs the toast and the idle reload; called inside the root layout's update watch (`$effect.root`). */
@@ -161,8 +189,14 @@ export function watchUpdateToast(): void {
     return build === null || reloadedFor(build) ? null : build;
   });
 
+  /** The release that build shipped in, by its words: the board's every frame makes the machines anew, and the toast changes only when they do. */
+  const release = $derived(
+    due === null ? null : JSON.stringify(releaseOf(due, boardStore.machines))
+  );
+
   $effect(() => {
     const build = due;
+    const said = release;
     const minutes = Math.round(
       (person.view?.awayAfterMs ?? AWAY_AFTER_DEFAULT_MS) / 60_000
     );
@@ -170,7 +204,7 @@ export function watchUpdateToast(): void {
       if (build === null) {
         toast.dismiss(UPDATE_TOAST);
       } else if (!waived) {
-        offer(minutes);
+        offer(minutes, said === null ? null : JSON.parse(said));
       }
     });
   });
