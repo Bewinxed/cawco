@@ -1420,10 +1420,7 @@ function markHeld(
   hold: MarkHold
 ): { marks: Map<Element, Marking>; unmark: () => void } {
   const chain = [...new Set(els.flatMap(chainOf))];
-  const fresh = marksOf(
-    env,
-    [chain.filter((el) => !inHold(env, hold, el))]
-  );
+  const fresh = marksOf(env, [chain.filter((el) => !inHold(env, hold, el))]);
   const marked: [Element, string][] = [];
   markAt(env, fresh, () => true, marked);
   const names = new Map<Element, string[]>();
