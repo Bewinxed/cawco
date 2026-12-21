@@ -5222,9 +5222,8 @@ export const createServer = (
             ? null
             : routed.instanceId;
       }
-      // A setup page sent is the approval of the AGENTS.md and delegate
-      // types the session that reads its send writes from it (caw.ts
-      // `setupSent`).
+      // A setup page sent is the approval of the delegate types the
+      // session that reads its send writes from it (caw.ts `setupSent`).
       if (artifact.projectId && isSetupPage(artifact) && send) {
         caw.setupSent(artifact.projectId, send);
       }
