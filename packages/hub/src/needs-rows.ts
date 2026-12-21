@@ -14,16 +14,11 @@ import type {
 import { ElysiaStatus } from "elysia";
 import type { DbShape } from "./db";
 import { KEPT_BOTH_FIELD } from "./kept-both-tasks";
-import type { Tasks } from "./tasks";
-
-type TaskSummary = Extract<
-  Awaited<ReturnType<Tasks["list"]>>,
-  { tasks: unknown }
->["tasks"][number];
+import type { AskingTask, Tasks } from "./tasks";
 
 export interface NeedsRowsDeps {
   readonly db: Pick<DbShape, "listProjects">;
-  readonly tasks: Pick<Tasks, "list">;
+  readonly tasks: Pick<Tasks, "listAsking">;
 }
 
 export const createNeedsRows = (deps: NeedsRowsDeps) => ({
@@ -36,7 +31,7 @@ export const createNeedsRows = (deps: NeedsRowsDeps) => ({
           rows: [],
         });
         const list = await deps.tasks
-          .list(project.id)
+          .listAsking(project.id, (task) => waitsOf(task) !== null)
           .catch((error: unknown) =>
             error instanceof Error ? error : new Error(String(error))
           );
@@ -48,7 +43,7 @@ export const createNeedsRows = (deps: NeedsRowsDeps) => ({
         }
         return {
           missing: [],
-          rows: list.tasks.flatMap((task): NeedsRow[] => {
+          rows: list.flatMap((task): NeedsRow[] => {
             const waits = waitsOf(task);
             return waits
               ? [
@@ -75,7 +70,7 @@ export const createNeedsRows = (deps: NeedsRowsDeps) => ({
 /** A project's task as a row's task. */
 const rowTask = (
   projectId: string,
-  task: TaskSummary,
+  task: { id: string; stage: string; title: string },
   waits: NeedsRowTask["waits"]
 ): NeedsRowTask => ({
   id: task.id,
@@ -91,11 +86,7 @@ const rowTask = (
  * stage it stands in; in review (a stage of kind `you`); or its routine
  * failed. Null when it does not.
  */
-const waitsOf = (task: {
-  fields: Record<string, string>;
-  kind: string | null;
-  needsYou: boolean;
-}): NeedsRowTask["waits"] | null => {
+const waitsOf = (task: AskingTask): NeedsRowTask["waits"] | null => {
   if (
     KEPT_BOTH_FIELD in task.fields &&
     task.kind !== "done" &&

@@ -295,6 +295,8 @@ export interface ArtifactsDb {
   readonly heldTargets: () => Set<string>;
   /** The first artifact's id after `after` (all of them from the start, with null), by key: every artifact walked one at a time. */
   readonly idAfter: (after: string | null) => string | undefined;
+  /** The ids of {@link ArtifactsDb.ofInstance}'s rows, in its order. */
+  readonly idsOfInstance: (instanceId: string) => string[];
   /** Artifact `id`'s log as its compaction weighs it, read by key without its updates' bytes. */
   readonly logSize: (id: string) => LogSize;
   /**
@@ -508,467 +510,514 @@ export const artifactsDb = (
     /** A row made or changed by {@link ArtifactsDb.create} or {@link ArtifactsDb.update} ({@link artifactEvents}). */
     artifactsWritten: written,
   }: ArtifactEvents
-): ArtifactsDb => ({
-  append: (id, update, changed) =>
-    db.transaction((tx) => {
-      const row = tx.select().from(artifacts).where(eq(artifacts.id, id)).get();
-      if (!row) {
-        throw new Error(`No artifact ${id}.`);
-      }
-      const seq = row.seq + 1;
-      tx.insert(artifactUpdates).values({ artifactId: id, seq, update }).run();
-      for (const [key, by] of Object.entries(changed)) {
-        tx.insert(artifactChanges)
-          .values({ artifactId: id, key, seq, by })
-          .onConflictDoUpdate({
-            target: [artifactChanges.artifactId, artifactChanges.key],
-            set: { seq, by },
-          })
-          .run();
-      }
-      tx.update(artifacts)
-        .set({ seq, updatedAt: new Date() })
-        .where(eq(artifacts.id, id))
-        .run();
-      return seq;
-    }),
-  // The pattern names its type: TypeScript 7.1 no longer types a defaulted
-  // binding pattern from the interface (TS7031, microsoft/TypeScript#64431).
-  changes: (id, { after, by }: Parameters<ArtifactsDb["changes"]>[1] = {}) =>
-    db
-      .select({
-        key: artifactChanges.key,
-        seq: artifactChanges.seq,
-        by: artifactChanges.by,
-      })
-      .from(artifactChanges)
-      .where(
-        and(
-          eq(artifactChanges.artifactId, id),
-          after === undefined ? undefined : gt(artifactChanges.seq, after),
-          by === undefined ? undefined : eq(artifactChanges.by, by)
-        )
+): ArtifactsDb => {
+  /*
+   * One artifact's row by its id or its origin, and a session's rows: read
+   * from many places, and several times for each open preview the board
+   * lists, so each is prepared once (as instances.ts `keptById`). Built and
+   * prepared afresh, they were most of the read of 124 open previews, which
+   * held the hub's thread for 185 to 325 ms (2026-12-22). Still read each
+   * time, never kept.
+   */
+  const storedById = db
+    .select()
+    .from(artifacts)
+    .where(eq(artifacts.id, sql.placeholder("id")))
+    .prepare();
+  const storedByOrigin = db
+    .select()
+    .from(artifacts)
+    .where(eq(artifacts.origin, sql.placeholder("origin")))
+    .prepare();
+  const storedOfInstance = db
+    .select()
+    .from(artifacts)
+    .where(
+      and(
+        eq(artifacts.instanceId, sql.placeholder("instanceId")),
+        isNull(artifacts.heldFor)
       )
-      .all(),
-  byName: (instanceId, kind, name, composer = false) => {
-    const row = db
-      .select()
-      .from(artifacts)
-      .where(
-        and(
-          eq(artifacts.instanceId, instanceId),
-          eq(artifacts.kind, kind),
-          eq(artifacts.name, name),
-          eq(artifacts.composer, composer),
-          isNull(artifacts.heldFor)
-        )
+    )
+    .orderBy(desc(artifacts.createdAt))
+    .prepare();
+  const idsOfInstance = db
+    .select({ id: artifacts.id })
+    .from(artifacts)
+    .where(
+      and(
+        eq(artifacts.instanceId, sql.placeholder("instanceId")),
+        isNull(artifacts.heldFor)
       )
-      .get();
-    return row && artifactOf(row);
-  },
-  retired: (id) =>
-    db
-      .select({ retired: artifactRetired.retired })
-      .from(artifactRetired)
-      .where(eq(artifactRetired.artifactId, id))
-      .get()?.retired ?? null,
-  shed: (logs) => shedLogs(db, logs),
-  compact: (id, snapshot) =>
-    db.transaction((tx) => replaceLog(tx, id, snapshot, null)),
-  draws: artifactDrawsDb(db),
-  compactAt: (id, seq, snapshot, changed) =>
-    db.transaction((tx) => {
-      const row = tx
-        .select({ seq: artifacts.seq })
-        .from(artifacts)
-        .where(eq(artifacts.id, id))
-        .get();
-      if (row?.seq !== seq) {
-        return false;
-      }
-      const at = changed ? seq + 1 : seq;
-      tx.delete(artifactUpdates)
-        .where(eq(artifactUpdates.artifactId, id))
-        .run();
-      tx.insert(artifactUpdates)
-        .values({ artifactId: id, seq: at, update: snapshot })
-        .run();
-      if (changed) {
-        tx.update(artifacts).set({ seq: at }).where(eq(artifacts.id, id)).run();
-      }
-      return true;
-    }),
-  updateAfter: (id, after) =>
-    db
-      .select({ seq: artifactUpdates.seq, update: artifactUpdates.update })
-      .from(artifactUpdates)
-      .where(
-        and(eq(artifactUpdates.artifactId, id), gt(artifactUpdates.seq, after))
-      )
-      .orderBy(asc(artifactUpdates.seq))
-      .limit(1)
-      .get(),
-  logSize: (id) => {
-    const size = db
-      .select({
-        count: sql<number>`count(*)`,
-        bytes: sql<number>`coalesce(sum(length(${artifactUpdates.update})), 0)`,
-      })
-      .from(artifactUpdates)
-      .where(eq(artifactUpdates.artifactId, id))
-      .get();
-    const first = db
-      .select({ bytes: sql<number>`length(${artifactUpdates.update})` })
-      .from(artifactUpdates)
-      .where(eq(artifactUpdates.artifactId, id))
-      .orderBy(asc(artifactUpdates.seq))
-      .limit(1)
-      .get();
-    return {
-      count: size?.count ?? 0,
-      bytes: size?.bytes ?? 0,
-      first: first?.bytes ?? 0,
-    };
-  },
-  idAfter: (after) =>
-    db
-      .select({ id: artifacts.id })
-      .from(artifacts)
-      .where(after === null ? undefined : gt(artifacts.id, after))
-      .orderBy(asc(artifacts.id))
-      .limit(1)
-      .get()?.id,
-  create: ({ source, ...row }) => {
-    const made = db
-      .insert(artifacts)
-      .values({
-        ...row,
-        ...sourceColumnsOf(source),
-        // Minted here, never copied: a held version's row is made from its
-        // artifact's whole, and its origin is its own.
-        origin: crypto.randomUUID(),
-      })
-      .returning()
-      .get();
-    written([made.id]);
-    return artifactOf(made);
-  },
-  get: (id) => {
-    const row = db.select().from(artifacts).where(eq(artifacts.id, id)).get();
-    return row && artifactOf(row);
-  },
-  byOrigin: (origin) => {
-    const row = db
-      .select()
-      .from(artifacts)
-      .where(eq(artifacts.origin, origin))
-      .get();
-    return row && artifactOf(row);
-  },
-  handOrigin: (held, id) => {
-    db.transaction((tx) => {
-      const of = (one: string) =>
-        tx
-          .select({ origin: artifacts.origin })
-          .from(artifacts)
-          .where(eq(artifacts.id, one))
-          .get()?.origin;
-      const theirs = of(held);
-      const ours = of(id);
-      if (theirs === undefined || ours === undefined) {
-        return;
-      }
-      // Each origin is one row's (`artifacts_origin`): the version's stands
-      // apart for the one statement between.
-      tx.update(artifacts)
-        .set({ origin: crypto.randomUUID() })
-        .where(eq(artifacts.id, held))
-        .run();
-      tx.update(artifacts)
-        .set({ origin: theirs })
-        .where(eq(artifacts.id, id))
-        .run();
-      tx.update(artifacts)
-        .set({ origin: ours })
-        .where(eq(artifacts.id, held))
-        .run();
-    });
-  },
-  heldOf: (id) => {
-    const row = db
-      .select()
-      .from(artifacts)
-      .where(eq(artifacts.heldFor, id))
-      .get();
-    return row && artifactOf(row);
-  },
-  heldTargets: () =>
-    new Set(
-      db
-        .select({ heldFor: artifacts.heldFor })
-        .from(artifacts)
-        .where(isNotNull(artifacts.heldFor))
-        .all()
-        .flatMap((row) => (row.heldFor ? [row.heldFor] : []))
-    ),
-  ofInstance: (instanceId) =>
-    db
-      .select()
-      .from(artifacts)
-      .where(
-        and(eq(artifacts.instanceId, instanceId), isNull(artifacts.heldFor))
-      )
-      .orderBy(desc(artifacts.createdAt))
-      .all()
-      .map(artifactOf),
-  ofMaker: (instanceId) =>
-    db
-      .select()
-      .from(artifacts)
-      .where(and(eq(artifacts.madeBy, instanceId), isNull(artifacts.heldFor)))
-      .orderBy(desc(artifacts.createdAt))
-      .all()
-      .map(artifactOf),
-  ofInstances: (instanceIds) =>
-    instanceIds.length === 0
-      ? []
-      : db
+    )
+    .orderBy(desc(artifacts.createdAt))
+    .prepare();
+
+  return {
+    append: (id, update, changed) =>
+      db.transaction((tx) => {
+        const row = tx
           .select()
           .from(artifacts)
-          .where(
-            and(
-              inArray(artifacts.instanceId, [...instanceIds]),
-              isNull(artifacts.heldFor)
+          .where(eq(artifacts.id, id))
+          .get();
+        if (!row) {
+          throw new Error(`No artifact ${id}.`);
+        }
+        const seq = row.seq + 1;
+        tx.insert(artifactUpdates)
+          .values({ artifactId: id, seq, update })
+          .run();
+        for (const [key, by] of Object.entries(changed)) {
+          tx.insert(artifactChanges)
+            .values({ artifactId: id, key, seq, by })
+            .onConflictDoUpdate({
+              target: [artifactChanges.artifactId, artifactChanges.key],
+              set: { seq, by },
+            })
+            .run();
+        }
+        tx.update(artifacts)
+          .set({ seq, updatedAt: new Date() })
+          .where(eq(artifacts.id, id))
+          .run();
+        return seq;
+      }),
+    // The pattern names its type: TypeScript 7.1 no longer types a defaulted
+    // binding pattern from the interface (TS7031, microsoft/TypeScript#64431).
+    changes: (id, { after, by }: Parameters<ArtifactsDb["changes"]>[1] = {}) =>
+      db
+        .select({
+          key: artifactChanges.key,
+          seq: artifactChanges.seq,
+          by: artifactChanges.by,
+        })
+        .from(artifactChanges)
+        .where(
+          and(
+            eq(artifactChanges.artifactId, id),
+            after === undefined ? undefined : gt(artifactChanges.seq, after),
+            by === undefined ? undefined : eq(artifactChanges.by, by)
+          )
+        )
+        .all(),
+    byName: (instanceId, kind, name, composer = false) => {
+      const row = db
+        .select()
+        .from(artifacts)
+        .where(
+          and(
+            eq(artifacts.instanceId, instanceId),
+            eq(artifacts.kind, kind),
+            eq(artifacts.name, name),
+            eq(artifacts.composer, composer),
+            isNull(artifacts.heldFor)
+          )
+        )
+        .get();
+      return row && artifactOf(row);
+    },
+    retired: (id) =>
+      db
+        .select({ retired: artifactRetired.retired })
+        .from(artifactRetired)
+        .where(eq(artifactRetired.artifactId, id))
+        .get()?.retired ?? null,
+    shed: (logs) => shedLogs(db, logs),
+    compact: (id, snapshot) =>
+      db.transaction((tx) => replaceLog(tx, id, snapshot, null)),
+    draws: artifactDrawsDb(db),
+    compactAt: (id, seq, snapshot, changed) =>
+      db.transaction((tx) => {
+        const row = tx
+          .select({ seq: artifacts.seq })
+          .from(artifacts)
+          .where(eq(artifacts.id, id))
+          .get();
+        if (row?.seq !== seq) {
+          return false;
+        }
+        const at = changed ? seq + 1 : seq;
+        tx.delete(artifactUpdates)
+          .where(eq(artifactUpdates.artifactId, id))
+          .run();
+        tx.insert(artifactUpdates)
+          .values({ artifactId: id, seq: at, update: snapshot })
+          .run();
+        if (changed) {
+          tx.update(artifacts)
+            .set({ seq: at })
+            .where(eq(artifacts.id, id))
+            .run();
+        }
+        return true;
+      }),
+    updateAfter: (id, after) =>
+      db
+        .select({ seq: artifactUpdates.seq, update: artifactUpdates.update })
+        .from(artifactUpdates)
+        .where(
+          and(
+            eq(artifactUpdates.artifactId, id),
+            gt(artifactUpdates.seq, after)
+          )
+        )
+        .orderBy(asc(artifactUpdates.seq))
+        .limit(1)
+        .get(),
+    logSize: (id) => {
+      const size = db
+        .select({
+          count: sql<number>`count(*)`,
+          bytes: sql<number>`coalesce(sum(length(${artifactUpdates.update})), 0)`,
+        })
+        .from(artifactUpdates)
+        .where(eq(artifactUpdates.artifactId, id))
+        .get();
+      const first = db
+        .select({ bytes: sql<number>`length(${artifactUpdates.update})` })
+        .from(artifactUpdates)
+        .where(eq(artifactUpdates.artifactId, id))
+        .orderBy(asc(artifactUpdates.seq))
+        .limit(1)
+        .get();
+      return {
+        count: size?.count ?? 0,
+        bytes: size?.bytes ?? 0,
+        first: first?.bytes ?? 0,
+      };
+    },
+    idAfter: (after) =>
+      db
+        .select({ id: artifacts.id })
+        .from(artifacts)
+        .where(after === null ? undefined : gt(artifacts.id, after))
+        .orderBy(asc(artifacts.id))
+        .limit(1)
+        .get()?.id,
+    create: ({ source, ...row }) => {
+      const made = db
+        .insert(artifacts)
+        .values({
+          ...row,
+          ...sourceColumnsOf(source),
+          // Minted here, never copied: a held version's row is made from its
+          // artifact's whole, and its origin is its own.
+          origin: crypto.randomUUID(),
+        })
+        .returning()
+        .get();
+      written([made.id]);
+      return artifactOf(made);
+    },
+    get: (id) => {
+      const row = storedById.get({ id });
+      return row && artifactOf(row);
+    },
+    byOrigin: (origin) => {
+      const row = storedByOrigin.get({ origin });
+      return row && artifactOf(row);
+    },
+    handOrigin: (held, id) => {
+      db.transaction((tx) => {
+        const of = (one: string) =>
+          tx
+            .select({ origin: artifacts.origin })
+            .from(artifacts)
+            .where(eq(artifacts.id, one))
+            .get()?.origin;
+        const theirs = of(held);
+        const ours = of(id);
+        if (theirs === undefined || ours === undefined) {
+          return;
+        }
+        // Each origin is one row's (`artifacts_origin`): the version's stands
+        // apart for the one statement between.
+        tx.update(artifacts)
+          .set({ origin: crypto.randomUUID() })
+          .where(eq(artifacts.id, held))
+          .run();
+        tx.update(artifacts)
+          .set({ origin: theirs })
+          .where(eq(artifacts.id, id))
+          .run();
+        tx.update(artifacts)
+          .set({ origin: ours })
+          .where(eq(artifacts.id, held))
+          .run();
+      });
+    },
+    heldOf: (id) => {
+      const row = db
+        .select()
+        .from(artifacts)
+        .where(eq(artifacts.heldFor, id))
+        .get();
+      return row && artifactOf(row);
+    },
+    heldTargets: () =>
+      new Set(
+        db
+          .select({ heldFor: artifacts.heldFor })
+          .from(artifacts)
+          .where(isNotNull(artifacts.heldFor))
+          .all()
+          .flatMap((row) => (row.heldFor ? [row.heldFor] : []))
+      ),
+    idsOfInstance: (instanceId) =>
+      idsOfInstance.all({ instanceId }).map((row) => row.id),
+    ofInstance: (instanceId) =>
+      storedOfInstance.all({ instanceId }).map(artifactOf),
+    ofMaker: (instanceId) =>
+      db
+        .select()
+        .from(artifacts)
+        .where(and(eq(artifacts.madeBy, instanceId), isNull(artifacts.heldFor)))
+        .orderBy(desc(artifacts.createdAt))
+        .all()
+        .map(artifactOf),
+    ofInstances: (instanceIds) =>
+      instanceIds.length === 0
+        ? []
+        : db
+            .select()
+            .from(artifacts)
+            .where(
+              and(
+                inArray(artifacts.instanceId, [...instanceIds]),
+                isNull(artifacts.heldFor)
+              )
+            )
+            .orderBy(desc(artifacts.createdAt))
+            .all()
+            .map(artifactOf),
+    asking: () =>
+      db
+        .select()
+        .from(artifacts)
+        .where(isNull(artifacts.heldFor))
+        .orderBy(asc(artifacts.createdAt))
+        .all()
+        .map(artifactOf),
+    mayWait: () =>
+      db
+        .select()
+        .from(artifacts)
+        .where(and(eq(artifacts.mayWait, true), isNull(artifacts.heldFor)))
+        .orderBy(asc(artifacts.createdAt))
+        .all()
+        .map(artifactOf),
+    waitsNot: (ids) => {
+      for (let at = 0; at < ids.length; at += 500) {
+        db.update(artifacts)
+          .set({ mayWait: false })
+          .where(inArray(artifacts.id, ids.slice(at, at + 500)))
+          .run();
+      }
+    },
+    untitled: () =>
+      db
+        .select()
+        .from(artifacts)
+        .where(eq(artifacts.title, ""))
+        .all()
+        .map(artifactOf),
+    picked: () =>
+      db
+        .select()
+        .from(artifacts)
+        .where(
+          and(
+            eq(artifacts.kind, "page"),
+            inArray(
+              artifacts.id,
+              db
+                .selectDistinct({ id: artifactChanges.artifactId })
+                .from(artifactChanges)
             )
           )
-          .orderBy(desc(artifacts.createdAt))
-          .all()
-          .map(artifactOf),
-  asking: () =>
-    db
-      .select()
-      .from(artifacts)
-      .where(isNull(artifacts.heldFor))
-      .orderBy(asc(artifacts.createdAt))
-      .all()
-      .map(artifactOf),
-  mayWait: () =>
-    db
-      .select()
-      .from(artifacts)
-      .where(and(eq(artifacts.mayWait, true), isNull(artifacts.heldFor)))
-      .orderBy(asc(artifacts.createdAt))
-      .all()
-      .map(artifactOf),
-  waitsNot: (ids) => {
-    for (let at = 0; at < ids.length; at += 500) {
-      db.update(artifacts)
-        .set({ mayWait: false })
-        .where(inArray(artifacts.id, ids.slice(at, at + 500)))
-        .run();
-    }
-  },
-  untitled: () =>
-    db
-      .select()
-      .from(artifacts)
-      .where(eq(artifacts.title, ""))
-      .all()
-      .map(artifactOf),
-  picked: () =>
-    db
-      .select()
-      .from(artifacts)
-      .where(
-        and(
-          eq(artifacts.kind, "page"),
-          inArray(
-            artifacts.id,
-            db
-              .selectDistinct({ id: artifactChanges.artifactId })
-              .from(artifactChanges)
+        )
+        .all()
+        .map(artifactOf),
+    pages: () =>
+      db
+        .select()
+        .from(artifacts)
+        .where(and(eq(artifacts.kind, "page"), isNull(artifacts.heldFor)))
+        .all()
+        .map(artifactOf),
+    ofProject: (projectId) =>
+      db
+        .select()
+        .from(artifacts)
+        .where(
+          and(eq(artifacts.projectId, projectId), isNull(artifacts.heldFor))
+        )
+        .orderBy(desc(artifacts.createdAt))
+        .all()
+        .map(artifactOf),
+    projectPage: (projectId, name) => {
+      const row = db
+        .select()
+        .from(artifacts)
+        .where(
+          and(
+            projectPage,
+            eq(artifacts.projectId, projectId),
+            eq(artifacts.name, name)
           )
         )
-      )
-      .all()
-      .map(artifactOf),
-  pages: () =>
-    db
-      .select()
-      .from(artifacts)
-      .where(and(eq(artifacts.kind, "page"), isNull(artifacts.heldFor)))
-      .all()
-      .map(artifactOf),
-  ofProject: (projectId) =>
-    db
-      .select()
-      .from(artifacts)
-      .where(and(eq(artifacts.projectId, projectId), isNull(artifacts.heldFor)))
-      .orderBy(desc(artifacts.createdAt))
-      .all()
-      .map(artifactOf),
-  projectPage: (projectId, name) => {
-    const row = db
-      .select()
-      .from(artifacts)
-      .where(
-        and(
-          projectPage,
-          eq(artifacts.projectId, projectId),
-          eq(artifacts.name, name)
+        .get();
+      return row && artifactOf(row);
+    },
+    foldersToMove: (machineId) =>
+      db
+        .select({ id: artifacts.id, pin: artifacts.sourcePin })
+        .from(artifacts)
+        .where(
+          and(
+            eq(artifacts.machineId, machineId),
+            isNotNull(artifacts.sourceDir),
+            isNotNull(artifacts.sourcePin)
+          )
         )
-      )
-      .get();
-    return row && artifactOf(row);
-  },
-  foldersToMove: (machineId) =>
-    db
-      .select({ id: artifacts.id, pin: artifacts.sourcePin })
-      .from(artifacts)
-      .where(
-        and(
-          eq(artifacts.machineId, machineId),
-          isNotNull(artifacts.sourceDir),
-          isNotNull(artifacts.sourcePin)
+        .all()
+        .flatMap(({ id, pin }) => (pin === null ? [] : [{ id, pin }])),
+    foldersOn: (machineId) =>
+      db
+        .select({ id: artifacts.id })
+        .from(artifacts)
+        .where(
+          and(
+            eq(artifacts.machineId, machineId),
+            isNotNull(artifacts.sourceDir),
+            isNull(artifacts.sourcePin)
+          )
         )
-      )
-      .all()
-      .flatMap(({ id, pin }) => (pin === null ? [] : [{ id, pin }])),
-  foldersOn: (machineId) =>
-    db
-      .select({ id: artifacts.id })
-      .from(artifacts)
-      .where(
-        and(
-          eq(artifacts.machineId, machineId),
-          isNotNull(artifacts.sourceDir),
-          isNull(artifacts.sourcePin)
+        .all()
+        .map((row) => row.id),
+    folderMoved: (id) => {
+      db.update(artifacts)
+        .set({ sourcePin: null })
+        .where(eq(artifacts.id, id))
+        .run();
+    },
+    previewing: (workspace) =>
+      db
+        .select()
+        .from(artifacts)
+        .where(
+          or(
+            eq(artifacts.sourceWorkspace, workspace),
+            eq(artifacts.sourcePlace, workspace)
+          )
         )
-      )
-      .all()
-      .map((row) => row.id),
-  folderMoved: (id) => {
-    db.update(artifacts)
-      .set({ sourcePin: null })
-      .where(eq(artifacts.id, id))
-      .run();
-  },
-  previewing: (workspace) =>
-    db
-      .select()
-      .from(artifacts)
-      .where(
-        or(
-          eq(artifacts.sourceWorkspace, workspace),
-          eq(artifacts.sourcePlace, workspace)
+        .orderBy(desc(artifacts.createdAt))
+        .all()
+        .map(artifactOf),
+    previewsOn: (machineId) =>
+      db
+        .select({ id: artifacts.id })
+        .from(artifacts)
+        .where(
+          and(
+            eq(artifacts.machineId, machineId),
+            or(isNotNull(artifacts.sourcePort), isNotNull(artifacts.sourceDir))
+          )
         )
-      )
-      .orderBy(desc(artifacts.createdAt))
-      .all()
-      .map(artifactOf),
-  previewsOn: (machineId) =>
-    db
-      .select({ id: artifacts.id })
-      .from(artifacts)
-      .where(
-        and(
-          eq(artifacts.machineId, machineId),
-          or(isNotNull(artifacts.sourcePort), isNotNull(artifacts.sourceDir))
-        )
-      )
-      .all()
-      .map((row) => row.id),
-  remove: (id) => {
-    drop(db, eq(artifacts.id, id));
-  },
-  resource: (id, { machineId, source }) => {
-    const was = db.select().from(artifacts).where(eq(artifacts.id, id)).get();
-    if (!was) {
-      return;
-    }
-    const before = artifactOf(was);
-    const stored = db
-      .update(artifacts)
-      .set({ machineId, ...sourceColumnsOf(source) })
-      .where(eq(artifacts.id, id))
-      .returning()
-      .get();
-    if (!stored) {
-      return;
-    }
-    const row = artifactOf(stored);
-    const from = rowSourceKey(before);
-    const to = rowSourceKey(row);
-    if (from !== to) {
-      moved({
-        id,
-        origin: before.origin,
-        before: { machineId: before.machineId, source: before.source },
-        from,
-        to,
-      });
-    }
-    return { row, from, to };
-  },
-  show: (instanceId, artifactId, revision, show) => {
-    db.insert(shownPreviews)
-      .values({ instanceId, artifactId, revision, show })
-      .onConflictDoUpdate({
-        target: shownPreviews.instanceId,
-        set: { artifactId, revision, show },
-      })
-      .run();
-  },
-  shown: () =>
-    db
-      .select({
-        instanceId: shownPreviews.instanceId,
-        revision: shownPreviews.revision,
-        show: shownPreviews.show,
-        artifact: artifacts,
-      })
-      .from(shownPreviews)
-      .innerJoin(artifacts, eq(artifacts.id, shownPreviews.artifactId))
-      .all()
-      .map(({ instanceId, revision, show, artifact }) => ({
-        instanceId,
-        revision,
-        show,
-        artifact: artifactOf(artifact),
-      })),
-  touchedSince: (at) =>
-    db
-      .select()
-      .from(artifacts)
-      .where(and(gte(artifacts.updatedAt, at), isNull(artifacts.heldFor)))
-      .all()
-      .map(artifactOf),
-  unshow: (instanceId) => {
-    db.delete(shownPreviews)
-      .where(eq(shownPreviews.instanceId, instanceId))
-      .run();
-  },
-  update: (id, patch) => {
-    const row = db
-      .update(artifacts)
-      .set(patch)
-      .where(eq(artifacts.id, id))
-      .returning()
-      .get();
-    if (row) {
-      written([row.id]);
-    }
-    return row && artifactOf(row);
-  },
-  updates: (id) =>
-    db
-      .select({ update: artifactUpdates.update })
-      .from(artifactUpdates)
-      .where(eq(artifactUpdates.artifactId, id))
-      .orderBy(asc(artifactUpdates.seq))
-      .all()
-      .map((row) => row.update),
-});
+        .all()
+        .map((row) => row.id),
+    remove: (id) => {
+      drop(db, eq(artifacts.id, id));
+    },
+    resource: (id, { machineId, source }) => {
+      const was = db.select().from(artifacts).where(eq(artifacts.id, id)).get();
+      if (!was) {
+        return;
+      }
+      const before = artifactOf(was);
+      const stored = db
+        .update(artifacts)
+        .set({ machineId, ...sourceColumnsOf(source) })
+        .where(eq(artifacts.id, id))
+        .returning()
+        .get();
+      if (!stored) {
+        return;
+      }
+      const row = artifactOf(stored);
+      const from = rowSourceKey(before);
+      const to = rowSourceKey(row);
+      if (from !== to) {
+        moved({
+          id,
+          origin: before.origin,
+          before: { machineId: before.machineId, source: before.source },
+          from,
+          to,
+        });
+      }
+      return { row, from, to };
+    },
+    show: (instanceId, artifactId, revision, show) => {
+      db.insert(shownPreviews)
+        .values({ instanceId, artifactId, revision, show })
+        .onConflictDoUpdate({
+          target: shownPreviews.instanceId,
+          set: { artifactId, revision, show },
+        })
+        .run();
+    },
+    shown: () =>
+      db
+        .select({
+          instanceId: shownPreviews.instanceId,
+          revision: shownPreviews.revision,
+          show: shownPreviews.show,
+          artifact: artifacts,
+        })
+        .from(shownPreviews)
+        .innerJoin(artifacts, eq(artifacts.id, shownPreviews.artifactId))
+        .all()
+        .map(({ instanceId, revision, show, artifact }) => ({
+          instanceId,
+          revision,
+          show,
+          artifact: artifactOf(artifact),
+        })),
+    touchedSince: (at) =>
+      db
+        .select()
+        .from(artifacts)
+        .where(and(gte(artifacts.updatedAt, at), isNull(artifacts.heldFor)))
+        .all()
+        .map(artifactOf),
+    unshow: (instanceId) => {
+      db.delete(shownPreviews)
+        .where(eq(shownPreviews.instanceId, instanceId))
+        .run();
+    },
+    update: (id, patch) => {
+      const row = db
+        .update(artifacts)
+        .set(patch)
+        .where(eq(artifacts.id, id))
+        .returning()
+        .get();
+      if (row) {
+        written([row.id]);
+      }
+      return row && artifactOf(row);
+    },
+    updates: (id) =>
+      db
+        .select({ update: artifactUpdates.update })
+        .from(artifactUpdates)
+        .where(eq(artifactUpdates.artifactId, id))
+        .orderBy(asc(artifactUpdates.seq))
+        .all()
+        .map((row) => row.update),
+  };
+};
 
 export interface ArtifactListenersDb {
   /**

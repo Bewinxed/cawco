@@ -4633,7 +4633,9 @@ export const createServer = (
   const needsRows = createNeedsRows({
     db,
     // The project's tasks are made further down; read when asked.
-    tasks: { list: (projectId) => tasks.list(projectId) },
+    tasks: {
+      listAsking: (projectId, asks) => tasks.listAsking(projectId, asks),
+    },
   });
   /**
    * Artifact `id`'s doc told what the person calls the session that made it

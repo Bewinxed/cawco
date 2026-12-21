@@ -147,7 +147,7 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
 
   /** A session's artifacts by id, newest first: what a preview frame lists (its panel's menu). */
   const artifactIds = (instanceId: string): string[] =>
-    ctx.db.artifacts.ofInstance(instanceId).map((row) => row.id);
+    ctx.db.artifacts.idsOfInstance(instanceId);
 
   /**
    * What serves the artifact `target` shows, as its row names it now (a
