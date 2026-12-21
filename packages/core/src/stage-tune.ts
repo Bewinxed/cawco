@@ -519,13 +519,23 @@ const REACH_RULE = union([
     signature: array(string()),
     added: ADDED,
   }),
-  /** The elements drawn at `stamp` from the use site `call`: the clicked one's, or those of the one the class is written on; those that carry `signature`, where its literal applies under a condition. */
+  /**
+   * The elements drawn at `stamp` from the use site `call`: the clicked
+   * one's, or those of the one the class is written on; those that carry
+   * `signature`, where its literal applies under a condition. A use site
+   * whose component another line of may draw (a dynamic component,
+   * `<Mark class="…">` drawing each harness's logo) gives its `literal`
+   * (the classes written there) to every element it draws that takes it:
+   * those drawn from the use site that carry its classes as the clicked
+   * one does.
+   */
   object({
     kind: literal("call"),
     call: STAMP,
     stamp: STAMP,
     signature: array(string()),
     added: ADDED,
+    literal: optional(array(string())),
   }),
   object({
     kind: literal("stamps"),

@@ -3346,7 +3346,14 @@ async function hitReach(
   if (use && (own || !hit.prop)) {
     const call = { file: use.file, line: use.line, column: use.column };
     return {
-      reach: { kind: "call", call, stamp: owner.stamp, signature, ...added },
+      reach: {
+        kind: "call",
+        call,
+        stamp: owner.stamp,
+        signature,
+        literal: hit.classes,
+        ...added,
+      },
       files: [use.file],
     };
   }
@@ -3370,6 +3377,7 @@ async function hitReach(
         column: (before.at(-1)?.length ?? 0) + 1,
       },
       signature,
+      literal: hit.classes,
       ...added,
     },
     files: [file],
@@ -4376,6 +4384,32 @@ function lineSpot(
 }
 
 /**
+ * The classes a use site's tag writes as plain text in attribute `key`
+ * (`<Mark class="size-full" />`): every element the use site draws that
+ * takes them takes a class added there too, whichever component draws it
+ * (a dynamic component's); none where the value isn't plain text.
+ */
+function useLiteral(code: Code, tag: Node, key: string): string[] {
+  const attribute = attributesOf(tag).find(
+    (one) =>
+      (one.type === "Attribute" || one.type === "JSXAttribute") &&
+      attributeName(one) === key
+  );
+  const value = attribute?.value as unknown;
+  if (Array.isArray(value)) {
+    const parts = value as Node[];
+    return parts.every((one) => one.type === "Text")
+      ? parts.flatMap((one) => textOf(code, one).split(SPACES)).filter(Boolean)
+      : [];
+  }
+  const literal = value as { type?: string; value?: unknown } | null;
+  return (literal?.type === "Literal" || literal?.type === "StringLiteral") &&
+    typeof literal.value === "string"
+    ? literal.value.split(SPACES).filter(Boolean)
+    : [];
+}
+
+/**
  * A class the element carries that the text of its line's class doesn't
  * give, so a script put it there; undefined for none. One a template fills
  * in (`class="{{ tone }} rounded"`) is the line's too: the server writes
@@ -4509,7 +4543,13 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
     at: placeOf(ctx.host.root, code.file, code.text, tag.start),
     set: "",
     reach: atUse
-      ? { kind: "call", call: stamp, stamp: ctx.ask.stamp, signature: [] }
+      ? {
+          kind: "call",
+          call: stamp,
+          stamp: ctx.ask.stamp,
+          signature: [],
+          literal: useLiteral(code, tag, line.key),
+        }
       : { kind: "stamp", stamp, signature: [] },
     files: [stamp.file],
     note: null,
