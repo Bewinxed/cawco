@@ -5245,6 +5245,7 @@ export function startTune(deps: TuneDeps) {
       }
     }
     gate.drawn.push(...new Set(tries.map((each) => each.el)));
+    gate.carries.push(...readings.keys());
   };
 
   /** A radius past half an element's box drawn at that half, from one box read made before the first step, so a step back eases from the corner shown (3.5a.7); any other step as it is. */
@@ -5291,6 +5292,9 @@ export function startTune(deps: TuneDeps) {
     } else if (!written) {
       for (const [el, gives] of gate.fallbacks) {
         addDrawn(drawing, el, takenOf(change, gives));
+      }
+      for (const [el, declarations] of namedFor(one, change)) {
+        addDrawn(drawing, el, declarations);
       }
     } else if (
       drawStep(
@@ -5358,7 +5362,7 @@ export function startTune(deps: TuneDeps) {
     return out;
   };
 
-  /** What a change's written class moves by its name ({@link namedOf}), for its step as drawn; none for a deletion, an agent's change, or before its gate is read. */
+  /** What a change's classes move by their names ({@link classTextOn}): a step's written class's, for its step as drawn ({@link namedOf}); a deletion's, the class it takes off and what it leaves in its place ({@link namedGone}). None for an agent's change, or before its gate is read. */
   const namedFor = (
     one: Chosen,
     change: TuneChange
@@ -5366,9 +5370,55 @@ export function startTune(deps: TuneDeps) {
     const p = partAtOf(one, change);
     const gate = one.gates.get(changeKeyOf(p, change));
     const written = writtenOf(one, p, change);
-    return gate && written
-      ? namedOf(one, { ...change, step: written.step }, written.source, gate)
+    if (!gate) {
+      return new Map();
+    }
+    if (written) {
+      return namedOf(
+        one,
+        { ...change, step: written.step },
+        written.source,
+        gate
+      );
+    }
+    return isRemoveStep(change.step)
+      ? namedGone(one, p, change, gate)
       : new Map();
+  };
+
+  /** What a deletion of a class moves by the class's name ({@link classTextOn}): the class taken off each element it is deleted from, and the classes of the sides that stay put in its place (core `spanAfter`), past each element's fallbacks as drawn; read once a step, on the gate. None for a deletion of a declaration. */
+  const namedGone = (
+    one: Chosen,
+    p: number,
+    change: TuneChange,
+    gate: Gate
+  ): Map<Element, [string, string][]> => {
+    const had = gate.named.get(change.step);
+    if (had) {
+      return had;
+    }
+    const part = one.parts[p];
+    const removal = removeOfferOf(one, p, change.scope)?.sources[0];
+    const [span] = spansOf(removal);
+    const goes = part ? removedSides(change.step, part.sides) : null;
+    const left =
+      span && part && goes ? spanAfter(span, part.property, goes) : null;
+    const named =
+      removal?.gone && left !== null
+        ? classTextOn(
+            gate.carries,
+            classesIn(left),
+            [removal.gone],
+            new Map(
+              [...gate.fallbacks].map(([el, gives]) => [
+                el,
+                takenOf(change, gives),
+              ])
+            )
+          )
+        : new Map<Element, [string, string][]>();
+    gate.named.set(change.step, named);
+    return named;
   };
 
   /**
