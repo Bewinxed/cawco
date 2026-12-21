@@ -163,7 +163,7 @@ import {
 } from "./tune-choose";
 import { classTests, turnsAny } from "./tune-class-text";
 import { sameOn, topLevel } from "./tune-color";
-import { Drawings } from "./tune-draw";
+import { Drawings, type DrawnState } from "./tune-draw";
 import { nextFrame, PageFrames } from "./tune-frames";
 import {
   changeJob,
@@ -3053,6 +3053,8 @@ interface Drawing {
   drawn: Map<Element, [string, string][]>;
   failed: { change: number; words: string }[];
   proofs: { change: number; key: string; part: ChosenPart; step: string }[];
+  /** Of what is drawn on each element, what counts only in a state of the page (tune-draw.ts `DrawnState`). */
+  states: Map<Element, DrawnState[]>;
 }
 
 /** The parts' key for a source of a scope, or a removal at a scope. */
@@ -3112,6 +3114,7 @@ export function startTune(deps: TuneDeps) {
       ask: number;
       changes: TuneChange[];
       drawn: Map<Element, [string, string][]>;
+      states: Map<Element, DrawnState[]>;
     }
   >();
   let picking = false;
@@ -5679,7 +5682,7 @@ export function startTune(deps: TuneDeps) {
     drawing: Drawing,
     at: number
   ): boolean => {
-    const declared = stepDrawn(one, change, source, gate);
+    const declared = stepDrawn(one, change, source, gate, drawing.states);
     if (!declared) {
       drawing.failed.push({
         change: at,
@@ -5698,7 +5701,8 @@ export function startTune(deps: TuneDeps) {
     one: Chosen,
     change: TuneChange,
     source: TuneSource,
-    gate: Gate
+    gate: Gate,
+    states?: Map<Element, DrawnState[]>
   ): Map<Element, [string, string][]> | null => {
     const gives = stepGives(source, change);
     if (!gives) {
@@ -5710,6 +5714,14 @@ export function startTune(deps: TuneDeps) {
       const on = drawnOn(one, el, own);
       // As the keep writes it, a radius rounder than half the box too: it shows as half, and computes as written.
       out.set(on, [...(out.get(on) ?? []), ...own]);
+      // A step that counts on the element only in a state it is in now (a variant's, a group's) is drawn only while it stays in it, as its rule applies.
+      const state = on === el ? one.holds.stateOf(el, gives) : null;
+      if (states && state !== null && own.length > 0) {
+        states.set(el, [
+          ...(states.get(el) ?? []),
+          { names: own.map(([name]) => name), selector: state },
+        ]);
+      }
     }
     for (const [el, declarations] of variablesDrawn(one, gate, gives)) {
       out.set(el, [...(out.get(el) ?? []), ...declarations]);
@@ -5918,14 +5930,18 @@ export function startTune(deps: TuneDeps) {
   /** Every element's drawing put to what the held changes of every chosen element ask of it now. */
   const drawHeld = () => {
     const wanted = new Map<Element, [string, string][]>();
-    for (const { drawn } of held.values()) {
+    const stated = new Map<Element, DrawnState[]>();
+    for (const { drawn, states } of held.values()) {
       for (const [el, declarations] of drawn) {
         wanted.set(el, [...(wanted.get(el) ?? []), ...declarations]);
+      }
+      for (const [el, each] of states) {
+        stated.set(el, [...(stated.get(el) ?? []), ...each]);
       }
     }
     drawings.undraw(drawings.elements().filter((el) => !wanted.has(el)));
     for (const [el, declarations] of wanted) {
-      drawings.draw(el, declarations);
+      drawings.draw(el, declarations, stated.get(el));
     }
     watchReplaced();
   };
@@ -6255,6 +6271,7 @@ export function startTune(deps: TuneDeps) {
       drawn: new Map(),
       failed: [],
       proofs: [],
+      states: new Map(),
     };
     // What the agent is asked for stands over what a write beside it declares of the same side (`space-y`'s class, which sets a child's top margin to 0 with its bottom's step).
     const asksAgent = (change: TuneChange) =>
@@ -6271,7 +6288,7 @@ export function startTune(deps: TuneDeps) {
     for (const [el, { declarations }] of named) {
       addDrawn(drawing, el, declarations);
     }
-    const { drawn, failed, proofs } = drawing;
+    const { drawn, failed, proofs, states } = drawing;
     if (!again) {
       const prev = held.get(one.id)?.drawn.keys() ?? [];
       if (glide(new Set([...prev, ...drawn.keys()])).length > 0) {
@@ -6288,7 +6305,7 @@ export function startTune(deps: TuneDeps) {
         return;
       }
     }
-    held.set(one.id, { ask, changes, drawn });
+    held.set(one.id, { ask, changes, drawn, states });
     drawHeld();
     answerOnceDrawn(one, { ask, changes }, { failed, proofs }).catch(
       () => undefined
