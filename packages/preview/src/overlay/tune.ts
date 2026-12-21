@@ -55,7 +55,6 @@ import {
   type TuneGives,
   type TuneGripped,
   type TuneHeld,
-  type TuneUnread,
   type TuneHolder,
   type TuneLink,
   type TuneMark,
@@ -85,6 +84,7 @@ import {
   type TuneStepName,
   type TuneTraced,
   type TuneTracedWinner,
+  type TuneUnread,
   type TuneWinner,
   tuneChangeOf,
 } from "@cawco/core/stage-tune";
@@ -1477,6 +1477,9 @@ const keptNow = (
 /** One element a kept change moves: its line, tag and place there, by which it is found again, and what each longhand the change sets computes on it as it was drawn. */
 interface KeptOn {
   at: number;
+  /** For a step written in or beside a declaration: what the element computed before the keep for every longhand of that declaration the change wasn't offered for, none of which a keep moves. */
+  besides?: [longhand: string, value: string][];
+  key: string;
   /**
    * On a page served as written (agent served-stamp.ts), what the preview's
    * stamp found the element by: its `id`, else its `class` text. A reload
@@ -1485,9 +1488,6 @@ interface KeptOn {
    * class the write changed: the element is found again by the same rule.
    */
   named?: { by: "class" | "id"; text: string };
-  /** For a step written in or beside a declaration: what the element computed before the keep for every longhand of that declaration the change wasn't offered for, none of which a keep moves. */
-  besides?: [longhand: string, value: string][];
-  key: string;
   /**
    * For a write in a rule's own declaration: that rule's selector, and how
    * far up from the element the one matching it stood when the check was
