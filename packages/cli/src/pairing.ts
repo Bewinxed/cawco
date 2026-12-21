@@ -7,11 +7,11 @@
  * hub trusts its network again at once.
  *
  * While the hub runs, only the hub writes its database (hub db/wal.ts): the
- * command leaves a request beside the database (core paths/hub.ts
- * `pairingOffRequestPath`, a 0600 file of the user's own) and waits for the
- * hub's answer (hub pairing-requests.ts). With no hub running, it takes the
- * hub's lock (core db-lock.ts), as the update helper's restore does, and
- * writes the setting itself.
+ * command leaves a request in the folder kept for them beside the database
+ * (core paths/hub.ts `pairingOffDir`, a 0600 file of the user's own) and
+ * waits for the hub's answer (hub pairing-requests.ts). With no hub running,
+ * it takes the hub's lock (core db-lock.ts), as the update helper's restore
+ * does, and writes the setting itself.
  *
  * That user can already open the database (hub-auth audit §3.4): this adds
  * no reach a session on the hub's machine does not have, and a workspace
@@ -20,7 +20,7 @@
 
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import {
   DatabaseHeld,
   databaseHolder,
@@ -30,6 +30,7 @@ import {
 import {
   hubDbPath,
   pairingOffAnswerPath,
+  pairingOffDir,
   pairingOffRequestPath,
 } from "@cawco/core/paths/hub";
 import { PairingOffAnswerSchema } from "@cawco/core/stored-shapes";
@@ -78,6 +79,7 @@ const askHub = async (path: string, pid: number | undefined) => {
   const id = crypto.randomUUID();
   const request = pairingOffRequestPath(path, id);
   const answer = pairingOffAnswerPath(path, id);
+  await mkdir(pairingOffDir(path), { recursive: true, mode: 0o700 });
   await writeFile(request, "", { mode: 0o600, flag: "wx" });
   const end = Date.now() + ANSWER_WITHIN_MS;
   try {
