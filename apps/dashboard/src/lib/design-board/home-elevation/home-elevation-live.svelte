@@ -2,40 +2,56 @@
   /**
    * The desk's work layout as the app draws it (side-pane-live: the real
    * Shell over the parts' fleet, a conversation in front with three more as
-   * tabs, its own pane open beside it on Library), each surface's elevation
-   * set by a dial among the settings the app already has (elevations.ts):
-   * the sidebar, the tab bar, the open tab, the other tabs, the
-   * conversation's pane and the side pane. Every dial at its default draws
-   * today's screen.
+   * tabs, its own pane open beside it on Library), its surfaces' elevations
+   * set by dials among the settings the app already has (elevations.ts):
+   * a set for the whole screen, then one dial a surface (the sidebar, the
+   * tab bar, the open tab, the other tabs, the conversation's pane and the
+   * side pane) that takes the set's setting until it names its own. Today's
+   * set draws today's screen.
    */
   import SidePaneLive from "../parts/side-pane-shapes/side-pane-live.svelte";
-  import { elevate, type Setting, SURFACES } from "./elevations";
+  import {
+    elevate,
+    FROM_SET,
+    SETS,
+    type SetName,
+    type Setting,
+  } from "./elevations";
+
+  type Stop = Setting | typeof FROM_SET;
 
   let {
-    sidebar = SURFACES.sidebar.today,
-    tabBar = SURFACES.tabBar.today,
-    tab = SURFACES.tab.today,
-    otherTabs = SURFACES.otherTabs.today,
-    conversation = SURFACES.conversation.today,
-    sidePane = SURFACES.sidePane.today,
+    set = "Today",
+    sidebarLevel = FROM_SET,
+    tabBarLevel = FROM_SET,
+    openTabLevel = FROM_SET,
+    otherTabsLevel = FROM_SET,
+    conversationLevel = FROM_SET,
+    sidePaneLevel = FROM_SET,
   }: {
-    sidebar?: Setting;
-    tabBar?: Setting;
-    tab?: Setting;
-    otherTabs?: Setting;
-    conversation?: Setting;
-    sidePane?: Setting;
+    set?: SetName;
+    sidebarLevel?: Stop;
+    tabBarLevel?: Stop;
+    openTabLevel?: Stop;
+    otherTabsLevel?: Stop;
+    conversationLevel?: Stop;
+    sidePaneLevel?: Stop;
   } = $props();
 
-  // Each turn of a dial puts its setting on its surface again.
+  /** A surface's dial, or the set's setting while it stands at "From the set". */
+  const pick = (stop: Stop, fromSet: Setting): Setting =>
+    stop === FROM_SET ? fromSet : stop;
+
+  // Each turn of a dial puts the settings on their surfaces again.
   function elevated(node: HTMLElement) {
+    const from = SETS[set] ?? SETS.Today;
     return elevate(node, {
-      sidebar,
-      tabBar,
-      tab,
-      otherTabs,
-      conversation,
-      sidePane,
+      sidebar: pick(sidebarLevel, from.sidebar),
+      tabBar: pick(tabBarLevel, from.tabBar),
+      tab: pick(openTabLevel, from.tab),
+      otherTabs: pick(otherTabsLevel, from.otherTabs),
+      conversation: pick(conversationLevel, from.conversation),
+      sidePane: pick(sidePaneLevel, from.sidePane),
     });
   }
 </script>
