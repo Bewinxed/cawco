@@ -36,6 +36,7 @@ import {
 } from "@cawco/core/stage-tune";
 import { tuneFaceWords, tuneWords } from "@cawco/core/words/tune";
 import { inTop, rectOf } from "./frames";
+import { inLaidOutFrame } from "./laid-out";
 import { coveredByFloat, onFloats } from "./top-layer";
 import { holdClock } from "./tune-frames";
 import { nextTask } from "./tune-slices";
@@ -301,6 +302,7 @@ const STYLE = `
       box-shadow var(--lg-dur) var(--lg-ease);
   }
   .edge[data-shown="true"] { opacity:1; }
+  @starting-style { .edge[data-shown="true"] { opacity:0; } }
   .edge[data-snap="true"] { transition:none; }
   .edge[data-engaged="true"] {
     box-shadow:0 0 0 1px light-dark(rgb(28 27 25 / 0.22), rgb(255 255 255 / 0.34)),
@@ -489,6 +491,7 @@ const STYLE = `
   .grip[data-kind="margin"][data-upright="true"] { width:6px; height:20px; }
 
   .grip[data-reveal="true"] { pointer-events:auto; opacity:1; scale:1; }
+  @starting-style { .grip[data-reveal="true"] { opacity:0; scale:0.6; } }
   .grip[data-changed="true"][data-reveal="true"]::after { opacity:0.85; }
 
   .grip[data-off="true"][data-reveal="true"] {
@@ -1824,8 +1827,8 @@ export function tuneMarks(
   let frame = 0;
   /** How the shown selection goes at the next paint, after another element was chosen or none; null when it stays. */
   let leaving: "ghost" | "hide" | null = null;
-  /** The observer whose first notice paints the chosen element once the page is laid out ({@link paintLaidOut}); null when none waits. */
-  let laidOut: IntersectionObserver | null = null;
+  /** What takes back the ask that paints the chosen element once the page is laid out ({@link paintLaidOut}); null when none waits. */
+  let laidOut: { disconnect: () => void } | null = null;
   /** The chosen element's box as that notice gave it, for the paint it starts. */
   let laidBox: { box: DOMRectReadOnly; el: Element } | null = null;
   /** The box, in the top viewport, the edge was last drawn at for the element chosen or read; null when none stands. */
@@ -2010,7 +2013,6 @@ export function tuneMarks(
       button.setAttribute("aria-hidden", "true");
       return;
     }
-    const wasRevealed = button.dataset.reveal === "true";
     button.style.left = `${spot.x}px`;
     button.style.top = `${spot.y}px`;
     button.tabIndex = 0;
@@ -2022,13 +2024,8 @@ export function tuneMarks(
     button.dataset.pending = String(info.pending);
     button.toggleAttribute("aria-busy", info.pending);
     orientHandle(meta, button);
-    if (revealed && !wasRevealed) {
-      waits.push(() => {
-        button.dataset.reveal = "true";
-      });
-    } else {
-      button.dataset.reveal = String(revealed);
-    }
+    // Shown in the frame that places it: eased in from its starting style where it wasn't shown.
+    button.dataset.reveal = String(revealed);
     button.setAttribute(
       "aria-label",
       tuneWords.grip(
@@ -2475,15 +2472,9 @@ export function tuneMarks(
     };
   };
 
-  /** The selection's outline shown: eased in where none stands. */
+  /** The selection's outline shown, in the frame that paints it: eased in where none stood, from its starting style (`@starting-style`, the layer it stands in shown in the same frame). */
   const showEdge = () => {
-    if (selectionShown) {
-      edge.dataset.shown = "true";
-    } else {
-      waits.push(() => {
-        edge.dataset.shown = "true";
-      });
-    }
+    edge.dataset.shown = "true";
     tag.dataset.shown = "true";
     selectionShown = true;
   };
@@ -2712,21 +2703,21 @@ export function tuneMarks(
     }
   };
   /**
-   * Paints the chosen element once the browser has laid the page out for
-   * its next frame: an IntersectionObserver's first notice of it, which
-   * the rendering steps make with layout done and which brings its box.
+   * Paints the chosen element in the next frame's rendering step, once the
+   * browser has laid the page out for it (laid-out.ts): read there, the
+   * marks force nothing of the page's; written there, the outline and the
+   * handles are painted in that very frame, the one a press lands in.
    * Every pick's marking paints so: no task of the pick's (the press's, the
    * selection's) reads layout, which would force the page's pending style
-   * and layout into it. Its writes wait for the next frame to begin, which
-   * shows the outline and handles no later. A repaint asked meanwhile waits
-   * for it.
+   * and layout into it. An IntersectionObserver's notice, which this was,
+   * comes after the frame is painted, and its writes waited a frame more.
+   * A repaint asked meanwhile waits for it.
    */
   const paintLaidOut = () => {
     laidOut?.disconnect();
     laidOut = null;
     const target = marking?.el ?? hovered;
-    const View = target?.ownerDocument.defaultView?.IntersectionObserver;
-    if (!(target?.isConnected && View)) {
+    if (!target?.isConnected) {
       follow();
       return;
     }
@@ -2734,17 +2725,25 @@ export function tuneMarks(
       cancelAnimationFrame(frame);
       frame = 0;
     }
-    const observer = new View((entries) => {
-      observer.disconnect();
-      if (laidOut !== observer) {
+    const asked = {
+      disconnect: () => {
+        takeBack?.();
+      },
+    };
+    const takeBack = inLaidOutFrame(shadow, () => {
+      if (laidOut !== asked) {
         return;
       }
       laidOut = null;
-      drawAt(target, entries.at(-1)?.boundingClientRect ?? null);
+      if (target.isConnected) {
+        paint();
+      }
     });
-    laidOut = observer;
-    observer.observe(target);
-    holdClock(() => laidOut === observer && target.isConnected);
+    if (!takeBack) {
+      follow();
+      return;
+    }
+    laidOut = asked;
   };
 
   onFloats(() => {
