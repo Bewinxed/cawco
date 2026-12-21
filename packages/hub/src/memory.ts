@@ -36,6 +36,7 @@ import { defineTool, sentence } from "./mcp-tool";
 import {
   allLessons,
   applyLineChange,
+  BRAND,
   type Change,
   homePath,
   INDEX_FILE,
@@ -65,11 +66,15 @@ const RULE_ID = /^L-[0-9a-f]{6}$/u;
 
 /**
  * Why no agent may write `rel` in a project's folder with `folder_write`, or
- * nothing: the rules files change through `memory_rule` alone, and
+ * nothing: the rules files change through `memory_rule` alone (the brand
+ * kit in `knowledge/` holds no rules, so it is written: {@link BRAND}), and
  * `design/` is the design system, written through `design_write` alone
  * (design-system.ts).
  */
 export const personsTier = (rel: string): string | undefined => {
+  if (BRAND.test(rel)) {
+    return undefined;
+  }
   if (
     rel === INDEX_FILE ||
     rel === KNOWLEDGE_DIR ||

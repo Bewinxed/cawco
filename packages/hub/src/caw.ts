@@ -97,7 +97,6 @@ import type { createLeadHome } from "./lead-home";
 import { awayProblem } from "./machine-answers";
 import { defineTool, type McpTool, sentence } from "./mcp-tool";
 import { personsTier } from "./memory";
-import { INDEX_FILE } from "./memory-lessons";
 import { VIEW_PROMPT } from "./openui";
 import {
   folderReadWords,
@@ -409,14 +408,6 @@ const stagesRead = (body: string | Uint8Array) => {
         detail: `stages.md was not written: ${reading.problems.join(" ")}`,
       });
 };
-
-/**
- * Why `rel` is not a session's to write with `folder_write` (memory.ts
- * `personsTier`), or nothing; AGENTS.md is its writer's while the setup page
- * it wrote from is `approved` by the person's Send.
- */
-const notWriters = (rel: string, approved: boolean): string | undefined =>
-  approved && rel === INDEX_FILE ? undefined : personsTier(rel);
 
 /**
  * A `delegates/` write's text, refused when it is bytes; with the setup
@@ -1280,11 +1271,11 @@ export const createCaw = ({
   /**
    * The setup pages sent and not yet written up, by project: the uuid of the
    * send that told the session of the person's Send. In the turn that reads
-   * that send, the reader's own `folder_write` of AGENTS.md and of a
-   * delegate type commits it, the Send being the person's approval of both
-   * (no proposal follows it). The turn the Send arrived into, its send
-   * queued behind it, is not that turn: its idle pulse finds the send still
-   * pending and leaves the window be ({@link setupRead}).
+   * that send, the reader's own `folder_write` of a delegate type commits
+   * it, the Send being the person's approval of it (no proposal follows it).
+   * The turn the Send arrived into, its send queued behind it, is not that
+   * turn: its idle pulse finds the send still pending and leaves the window
+   * be ({@link setupRead}).
    */
   const setupsSent = new Map<string, string>();
 
@@ -1430,8 +1421,8 @@ export const createCaw = ({
     /**
      * The person sent project `projectId`'s setup page, and send `uuid`
      * told its session: in the turn that reads it, that session's
-     * `folder_write` of AGENTS.md and of a delegate type commits, their Send
-     * being the approval.
+     * `folder_write` of a delegate type commits, their Send being the
+     * approval.
      */
     setupSent(projectId: string, uuid: string): void {
       setupsSent.set(projectId, uuid);
@@ -1864,10 +1855,7 @@ export const createCaw = ({
           if (rel instanceof ElysiaStatus) {
             return rel;
           }
-          // The setup page sent is the person's approval of AGENTS.md and
-          // the delegate types its writer writes from it.
-          const approved = setupRead(projectId, calling.actor.id);
-          const theirs = notWriters(rel, approved);
+          const theirs = personsTier(rel);
           if (theirs) {
             return problem(403, {
               code: "caw-folder-write-barred",
@@ -1878,6 +1866,9 @@ export const createCaw = ({
           if (body instanceof ElysiaStatus) {
             return body;
           }
+          // The setup page sent is the person's approval of the delegate
+          // types its writer writes from it.
+          const approved = setupRead(projectId, calling.actor.id);
           return await fileWritten(calling, rel, body, approved, toolUseId);
         }),
         VIEW_DRAFT_DEFINITION.run(async (input) => {

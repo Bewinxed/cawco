@@ -31,7 +31,7 @@ import { MEMORY_FILE_CHARS } from "./config";
 
 export const KNOWLEDGE_DIR = "knowledge";
 /** The brand kit: `knowledge/brand/…` and `knowledge/brand*.md`; images and voice, not rules. */
-const BRAND = /^knowledge\/brand(?:\/|[^/]*\.md$)/iu;
+export const BRAND = /^knowledge\/brand(?:\/|[^/]*\.md$)/iu;
 
 export const INDEX_FILE = "AGENTS.md";
 export const LESSONS_DIR = "lessons";
