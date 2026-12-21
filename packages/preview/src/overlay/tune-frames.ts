@@ -30,7 +30,6 @@
 
 import { engine } from "./engine";
 import { ownNode } from "./own-nodes";
-import { movesNothing } from "./tune-cascade-names";
 import { nextTask } from "./tune-slices";
 
 /** A settle this quick found nothing due, ms: the read goes on in its task. */
@@ -78,7 +77,7 @@ export class PageFrames {
   private readonly touched = document.createElement("cawco-tune-touched");
   /** WebKit settles what is due in whichever task first asks for a style. One taken for another settles nothing, and reads the same. */
   private readonly settles = engine === "webkit";
-  /** The page's own changes to its elements (Tune's marks, which move nothing, left out), heard as they come. */
+  /** The changes to the page's elements (its own and Tune's marks on them; the overlay's nodes left out), heard as they come. */
   private readonly heard: MutationObserver | null = null;
   /** Whether the page may have changed since the last settle: its elements, or a state its rules test. */
   private moved = true;
@@ -110,13 +109,16 @@ export class PageFrames {
     this.moved = true;
   }
 
-  /** Whether `records` hold a change of the page's own: Tune's marks and the overlay's nodes left out. */
+  /**
+   * Whether `records` hold a change that leaves the page's style due: any
+   * but the overlay's own nodes', Tune's marks on the page's elements
+   * included, which its probe sheet styles. Their restyle is the browser's
+   * to pay in its frame too: a settle that paid it in a task of Tune's was
+   * 15 to 19 ms in WebKit, twelve a gate's read of the context menu's 109
+   * rows with 400 rows more, three after.
+   */
   private hear(records: MutationRecord[]): void {
-    if (
-      records.some(
-        (one) => !(ownNode(one.target) || movesNothing(one.attributeName))
-      )
-    ) {
+    if (records.some((one) => !ownNode(one.target))) {
       this.stir();
     }
   }
