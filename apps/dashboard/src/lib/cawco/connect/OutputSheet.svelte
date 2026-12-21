@@ -24,6 +24,7 @@
   import { IconClose, IconStop } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
+  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { cn } from "#lib/utils.js";
   import AskHere from "../AskHere.svelte";
   import { Asker, type AskHereRequest } from "../ask-here.svelte";
@@ -90,26 +91,35 @@
     });
   }
 
-  /** In hand as it opens; given back where the window parked as it goes. */
+  let sheet = $state<HTMLElement>();
+  /** In hand as it opens. */
   function focusing(node: HTMLElement) {
     node.focus({ preventScroll: true });
-    return () => {
-      // The window coming back takes focus itself (its Open output); else
-      // only when focus was still the sheet's: a press elsewhere keeps its own.
-      const active = document.activeElement;
-      if (
-        !connect.open &&
-        (!active || active === document.body || node.contains(active))
-      ) {
-        parkedAt(install.id)?.focus({ preventScroll: true });
-      }
-    };
   }
+  /** Given back where the window parked as it goes. */
+  function giveFocusBack() {
+    // The window coming back takes focus itself (its Open output); else
+    // only when focus was still the sheet's: a press elsewhere keeps its own.
+    const active = document.activeElement;
+    if (
+      !connect.open &&
+      (!active || active === document.body || sheet?.contains(active))
+    ) {
+      parkedAt(install.id)?.focus({ preventScroll: true });
+    }
+  }
+  /**
+   * Closing, it stays on the page while its own classes send it out by the
+   * side it came from (`inert:`, which Svelte sets on what is leaving), from
+   * wherever it is drawn: CSS moves nothing Svelte has taken away.
+   */
+  const slidOut = (_node: Element) => ({ duration: dur("--duration-slow") });
 </script>
 
 <svelte:window
   onkeydown={(event) => {
-    if (event.key === "Escape" && !event.defaultPrevented) {
+    // Leaving, it is still on the page and Escape is no longer its.
+    if (connect.output && event.key === "Escape" && !event.defaultPrevented) {
       connect.closeOutput();
     }
   }}
@@ -122,15 +132,18 @@
     class: cn([
       "fixed z-(--layer-float) flex flex-col head-fade-scope transition-[translate,opacity] duration-(--duration-slow) ease-drawer",
       phone.current
-        ? "inset-0 data-[state=closed]:translate-y-full"
-        : "inset-y-0 end-0 w-120 data-[state=closed]:translate-x-full",
-      "motion-reduce:translate-none motion-reduce:data-[state=closed]:opacity-0",
+        ? "inset-0 data-[state=closed]:translate-y-full inert:translate-y-full"
+        : "inset-y-0 end-0 w-120 data-[state=closed]:translate-x-full inert:translate-x-full",
+      "motion-reduce:translate-none motion-reduce:data-[state=closed]:opacity-0 motion-reduce:inert:translate-none motion-reduce:inert:opacity-0",
     ]),
   })}
   role="dialog"
   aria-modal="false"
   data-connect-output
+  out:slidOut
+  onoutrostart={giveFocusBack}
   tabindex={-1}
+  bind:this={sheet}
   {@attach focusing}
   data-state={open ? "open" : "closed"}
   aria-label="Output of {titleOf(install)}"
