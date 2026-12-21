@@ -439,6 +439,14 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
       { detail: { hide: true } },
       async ({ params }) => await artifacts.browse(params.id, params.artifact)
     )
+    // Whether the person's show of it opens in this session's panel: what a
+    // chip's press draws the panel by before the show has answered. The
+    // dashboard's alone, so out of the app's API document.
+    .get(
+      "/api/instances/:id/artifacts/:artifact/opens",
+      { detail: { hide: true } },
+      ({ params }) => artifacts.opensHere(params.id, params.artifact)
+    )
     // A view (a dashboard tab, the app) has the artifact on screen at the
     // open frame's revision, or could not load it: the waiting show answers.
     // `taking`: its frame takes the page in still, and the show waits on.

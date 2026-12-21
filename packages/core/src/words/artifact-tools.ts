@@ -159,6 +159,9 @@ export const artifactToolWords = {
   /** The person's show of `name` from a session that doesn't hold it (hub artifacts/service.ts `show`): the answer's address takes them to the session that does. */
   inItsSession: (name: string) =>
     `${name} is in its own session's panel, which opens beside this one.`,
+  /** A show of `name` whose panel went on to a newer show while its machine was reached (hub artifact-pages.ts `openPreview`). */
+  showPassed: (name: string) =>
+    `${name} was not shown: the panel was shown something else after it.`,
   /** A preview of a port CawCo itself serves (the dashboard's, the hub's): the dashboard would act on a preview's calls as the owner. */
   previewOfOwnPort:
     'That port is CawCo\'s own dashboard. A preview carries no CawCo sign-in, so the dashboard has no access through it. To look at a CawCo screen, draw its component: kind "component" with its states file (design-graph skill).',

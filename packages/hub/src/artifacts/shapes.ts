@@ -622,6 +622,8 @@ export type Opened =
       why: string;
       /** A project's setup page: where the person goes to it (core `setupLanding`), as their show takes them (service.ts `landingOf`). */
       href?: string;
+      /** The panel went on to a newer show before this one's machine was reached: it never came to the front, and nothing failed. */
+      passed?: true;
     };
 
 /** What `artifact_show` answers: {@link Opened}, with the artifact's link, `[title](cawco:artifact/<id>)`, which the agent names it by and its tool row draws. */
@@ -633,6 +635,7 @@ export type Shown =
       href?: string;
       link: string;
       opened: false;
+      passed?: true;
       why: string;
     };
 

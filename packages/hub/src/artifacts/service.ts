@@ -184,7 +184,12 @@ import {
 import { HANDLE_MIN } from "../handles";
 import { sessionLabel } from "../labels";
 import { nextTurn } from "../lifetime";
-import { type OpenStop, openProblem, stopProblem } from "../preview-stops";
+import {
+  type OpenPassed,
+  type OpenStop,
+  openProblem,
+  stopProblem,
+} from "../preview-stops";
 import {
   changeFolderFiles,
   folderFileNames,
@@ -813,6 +818,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     embeds,
     holder,
     inItsSession,
+    inPanelOf,
     leftInProject,
     nameable,
     namedFor,
@@ -820,16 +826,17 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     ofLine,
     own,
     panelHeld,
+    panelRead,
     projectPage,
     readable,
     readsForOwner,
     revisable,
-    sees,
     sessionOf,
     sharesWith,
     showable,
     takes,
     viewable,
+    viewed,
     whole,
   } = createAccess({
     db,
@@ -2397,6 +2404,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     };
   };
 
+  /** An open that published nothing, as its show answers it: `passed` failed at nothing, the panel having gone on to a newer show, so the artifact stands as made; any other stop did not start. */
+  const notPublished = (why: string, stop: OpenPassed | OpenStop) =>
+    stop.kind === "passed"
+      ? ({ opened: false, started: true, why, passed: true } as const)
+      : ({ opened: false, started: false, why, stop } as const);
+
   /**
    * Publishes the artifact to session `panel`'s panel (its own session's
    * unless named) and waits for a view to have it on screen; `started` is
@@ -2412,7 +2425,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     again = false
   ): Promise<
     | { opened: true; started: true }
-    | { opened: false; started: true; why: string; href?: string }
+    | {
+        opened: false;
+        started: true;
+        why: string;
+        href?: string;
+        passed?: true;
+      }
     | { opened: false; started: false; why: string; stop: OpenStop }
   > => {
     const landing = landingOf(row, card);
@@ -2423,12 +2442,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       deps.open(row, panel, again)
     );
     if (!published.ok) {
-      return {
-        opened: false,
-        why: published.error,
-        started: false,
-        stop: published.stop,
-      };
+      return notPublished(published.error, published.stop);
     }
     const owns = panel === row.instanceId;
     const meta = docMeta(docs.doc(row.id));
@@ -2472,9 +2486,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     if (shown.opened) {
       return { opened: true };
     }
-    return shown.href
-      ? { opened: false, why: shown.why, href: shown.href }
-      : { opened: false, why: shown.why };
+    return {
+      opened: false,
+      why: shown.why,
+      ...(shown.href ? { href: shown.href } : {}),
+      ...(shown.passed ? { passed: true } : {}),
+    };
   };
 
   /*
@@ -3591,7 +3608,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * the sessions under it, at any depth, hold in their own panels
    * ({@link treeWork}): one a delegate kept is still the work it was
    * started for. Each names its maker (`madeBy`), and each stays its
-   * holder's, listed in that session's own Library too. Less a listed
+   * holder's, listed in that session's own Library too. Every one opens in
+   * this conversation's own panel (access.ts `inPanelOf`). Less a listed
    * decision page's embedded media (its Canvases and Previews), which are
    * reached through their page and get no row of their own.
    */
@@ -5816,6 +5834,15 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return found;
     },
 
+    /** Whether the person's show of artifact `id` from session `instanceId`'s view opens in that panel ({@link inPanelOf}), or goes elsewhere ({@link inItsSession}, a project's setup page). */
+    opensHere: (instanceId: string, id: string): { here: boolean } => {
+      const instance = deps.instance(instanceId);
+      const row = db.get(id);
+      return {
+        here: !!(instance && row && !boardOf(row) && inPanelOf(instance, row)),
+      };
+    },
+
     /**
      * What a page's program links to (decision-program.ts `keptLinks`): the
      * `cawco:` references its words name and the artifacts its Canvas and
@@ -6309,14 +6336,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
     /**
      * Whether session `instanceId`'s panel may hold artifact `id` (a whole
-     * id) ({@link sees}): its doc socket, its comments and its Send
+     * id) ({@link inPanelOf}): its doc socket, its comments and its Send
      * (preview-routes.ts) admit exactly these. False for a session or an
      * artifact the hub doesn't hold.
      */
     panelSees: (instanceId: string, id: string): boolean => {
       const instance = deps.instance(instanceId);
       const row = db.get(id);
-      return !!(instance && row && sees(instance, row));
+      return !!(instance && row && inPanelOf(instance, row));
     },
 
     /**
@@ -6890,7 +6917,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       if (instance instanceof ElysiaStatus) {
         return instance;
       }
-      const row = readable(instance, id);
+      const row = panelRead(instance, id);
       if (row instanceof ElysiaStatus) {
         return row;
       }
@@ -7149,8 +7176,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * (`artifact_show`) is of its own, one it made, or another session's of
      * its delegation tree ({@link viewable}), and opens in its own panel as
      * it stands, never the owner's, nothing of it changing. The person's is
-     * of any artifact of the fleet a session holds: one this panel sees
-     * ({@link sees}) opens here as the agent's does; any other opens in the
+     * of any artifact of the fleet a session holds: one this panel holds
+     * ({@link inPanelOf}: what the session sees, and all its Library lists)
+     * opens here as the agent's does; any other opens in the
      * panel of the session that holds it, which the answer's `href` takes
      * the person to (core `artifactStopHref`: that session as a tab beside
      * the one on screen, the artifact at `at`), so their press is never
@@ -7362,11 +7390,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * starts waiting (a fast page answers before the publish returns).
      */
     shown: (instanceId: string, id: string, ack: ShownAck) => {
-      const instance = sessionOf(instanceId);
-      if (instance instanceof ElysiaStatus) {
-        return instance;
-      }
-      const row = viewable(instance, id);
+      const row = viewed(instanceId, id);
       if (row instanceof ElysiaStatus) {
         return row;
       }
@@ -7397,11 +7421,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * revision waits on, its quiet counted from now.
      */
     taking: (instanceId: string, id: string, word: ShownTaking) => {
-      const instance = sessionOf(instanceId);
-      if (instance instanceof ElysiaStatus) {
-        return instance;
-      }
-      const row = viewable(instance, id);
+      const row = viewed(instanceId, id);
       if (row instanceof ElysiaStatus) {
         return row;
       }
@@ -7431,10 +7451,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       if (instance instanceof ElysiaStatus) {
         return instance;
       }
+      const reads = query.bySession ? readable : panelRead;
       const asked =
         query.artifact === undefined
           ? undefined
-          : readable(instance, query.artifact);
+          : reads(instance, query.artifact);
       if (asked instanceof ElysiaStatus) {
         return asked;
       }

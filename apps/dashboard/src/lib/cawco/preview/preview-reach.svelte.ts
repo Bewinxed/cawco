@@ -96,6 +96,7 @@ export class PreviewReach {
 
   readonly unnamedId = $derived.by(() =>
     this.#deps.paneSubject.preview?.state === "open" &&
+    !this.#deps.paneSubject.opening &&
     !this.#deps.paneSubject.unavailable &&
     this.#deps.paneSubject.preview.artifact.kind !== "browser" &&
     !takesNamed(this.#deps.paneSubject.preview)

@@ -15,29 +15,21 @@
  * press made before the chip knew what it names waits for the hub's word,
  * so the first press lands.
  */
-import { SETUP_PAGE, setupPageAt } from "@cawco/core/artifact-needs";
+import { setupPageAt } from "@cawco/core/artifact-needs";
 import { failureClause } from "#lib/platform/hub-read.js";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
-import { showArtifact } from "./artifact-api";
 import {
   artifactNamed,
   artifactNamedNow,
   askOpen,
-  type NamedArtifact,
   type OpenAt,
 } from "./artifact-names.svelte";
 import { barGlass } from "./bar-glass.svelte";
+import { isSetupPage, openInPanel } from "./preview/open-in-panel";
 import { askPlan, type Thing } from "./reference-things.svelte";
 import { refusals } from "./refusals.svelte";
-import { previewsStore, revealPreview } from "./stores/previews.svelte";
 import { standBeside } from "./tasks/beside.svelte";
-
-/** Whether `named` is a project's setup page, which opens in no panel (hub artifacts/service.ts `boardOf`). */
-const isSetupPage = (named: NamedArtifact): boolean =>
-  named.kind === "page" &&
-  named.name === SETUP_PAGE &&
-  named.project !== undefined;
 
 /** The decision card `at` names, which a project's setup page lands at (core `setupLanding`). */
 const cardOf = (at: OpenAt): string | null => ("card" in at ? at.card : null);
@@ -48,7 +40,7 @@ const cardOf = (at: OpenAt): string | null => ("card" in at ? at.card : null);
  * where there is one and it holds the artifact (owns it, made it, or its
  * delegation tree does), so it opens on the session on screen; else the
  * panel of the session it belongs to, which the hub's answer opens as a
- * tab beside the one on screen (`showArtifact`). Answers the hub's refusal in the
+ * tab beside the one on screen (preview/open-in-panel.ts). Answers the hub's refusal in the
  * error formula, for the chip that was pressed to say beside itself with
  * Try again (never a toast: DESIGN.md, The Work Outlives Its Surface Rule),
  * or null once it opened.
@@ -72,17 +64,8 @@ export async function openReference(
   }
   const session = here ?? named.instanceId;
   askOpen(id, at);
-  // Already in front: the pane opens the place where the page stands, with no show to load it again.
-  const panel = previewsStore.previews[session];
-  if (panel?.state === "open" && panel.artifact.id === id) {
-    revealPreview(session);
-    return null;
-  }
   try {
-    const where = await showArtifact(session, id, at);
-    if (where === "panel") {
-      revealPreview(session);
-    }
+    await openInPanel(session, id, { at });
     return null;
   } catch (error) {
     return `${named.name} was not opened: ${failureClause(error)}. The panel stays as it was.`;
@@ -107,18 +90,8 @@ export async function openArtifactIn(
 ): Promise<string | null> {
   const key = artifactOpenKey(id);
   askOpen(id, at);
-  const panel = previewsStore.previews[instanceId];
-  if (panel?.state === "open" && panel.artifact.id === id) {
-    revealPreview(instanceId);
-    refusals.delete(key);
-    return null;
-  }
   try {
-    const where = await showArtifact(instanceId, id, at);
-    // A page drew it (a project's setup page): no panel to bring forward.
-    if (where === "panel") {
-      revealPreview(instanceId);
-    }
+    await openInPanel(instanceId, id, { at });
     refusals.delete(key);
     return null;
   } catch (error) {

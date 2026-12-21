@@ -2,23 +2,23 @@
   /**
    * A conversation's Files list, where it stands (the pane's Files tab,
    * FilesView), and what its rows do there.
-   * Choosing an artifact shows it in the session's own panel and Files goes
-   * (`close`); chosen from the keyboard, the focus goes on to the panel's
-   * name. The artifact the hub would not show is said over the list, with
-   * Try again, kept through a reload (refusals.svelte.ts). The empty state's
+   * Choosing an artifact turns the pane to the session's own panel at once,
+   * which stands on it while its page is on its way
+   * (preview/open-in-panel.ts); chosen from the keyboard, the focus goes on
+   * to the panel's name. One the hub would not show brings the pane back to
+   * this list (`refused`), the refusal said over it with Try again, kept
+   * through a reload (refusals.svelte.ts). The empty state's
    * ask and Attach move the focus into the session's composer and Files goes
    * (`leave`); Show in conversation takes the transcript to the message and
    * puts Files away.
    */
+  import { ARTIFACT_KINDS } from "@cawco/core/artifact-kinds";
   import type { ArtifactSummary } from "@cawco/core/protocol";
-  import { untrack } from "svelte";
   import { z } from "zod";
   import { failureClause } from "#lib/platform/hub-read.js";
-  import { showArtifact } from "../artifact-api";
   import { barGlass } from "../bar-glass.svelte";
-
+  import { openInPanel } from "../preview/open-in-panel";
   import { refusals } from "../refusals.svelte";
-  import { previewsStore } from "../stores/previews.svelte";
   import { askOpenAt } from "../transcript/open-at.svelte";
   import FilesList from "./FilesList.svelte";
   import {
@@ -32,14 +32,14 @@
     instanceId,
     close,
     leave = close,
-    picked = close,
+    refused,
     tabbed = false,
   }: {
     /** The session whose files these are. */
     instanceId: string;
     close: () => void;
-    /** An artifact chosen has been shown in the session's panel; `close` unless said. */
-    picked?: () => void;
+    /** The hub would not show the artifact chosen, and the panel is back on what it showed: the refusal is said here. */
+    refused: () => void;
     /** Files going as the focus moves into the composer; `close` unless said. */
     leave?: () => void;
     /** One list at a time, chosen by a switch (FilesList `tabbed`). */
@@ -58,64 +58,48 @@
       : null;
   });
 
-  /**
-   * The artifact asked for, while the hub shows it. Files goes the moment
-   * the session's panel names it, which the hub publishes before it waits
-   * for a view to have it on screen (hub artifacts `show`: up to 10 s while
-   * the page loads), or once the hub answers, whichever comes first; Files
-   * never stands over the panel, under a pointer still on the card, for the
-   * page's load (owner: "clicking an artifact opens it but doesn't dismiss
-   * the tab").
-   */
-  let showing = $state<{ id: string; byKeyboard: boolean } | null>(null);
-  function shown() {
-    const was = showing;
-    if (!was) {
-      return;
-    }
-    showing = null;
-    picked();
-    if (was.byKeyboard) {
-      focusPanelName(was.id);
-    }
-  }
-  $effect(() => {
-    const frame = instanceId ? previewsStore.previews[instanceId] : undefined;
-    if (
-      showing &&
-      frame?.state === "open" &&
-      frame.artifact.id === showing.id
-    ) {
-      untrack(shown);
-    }
+  /** What a refused pick asked for, kept as data for Try again: the artifact as the list had it. */
+  const PickedArtifact = z.object({
+    ask: z.string(),
+    id: z.string(),
+    kind: z.enum(ARTIFACT_KINDS),
+    name: z.string(),
+    project: z.string().optional(),
+    title: z.string(),
   });
 
-  /** What a refused pick asked for, kept as data for Try again. */
-  const PickedArtifact = z.object({ id: z.string(), title: z.string() });
-
-  async function pick(artifact: Pick<ArtifactSummary, "id" | "title">) {
-    const id = instanceId;
-    if (!id) {
+  async function pick(
+    artifact: Pick<
+      ArtifactSummary,
+      "ask" | "id" | "kind" | "name" | "project" | "title"
+    >
+  ) {
+    const session = instanceId;
+    if (!session) {
       return;
     }
+    const { id, title, project } = artifact;
+    const listed = {
+      ask: artifact.ask,
+      kind: artifact.kind,
+      name: artifact.name,
+      title,
+      ...(project ? { project } : {}),
+    };
+    refusals.delete(`files-pick:${session}`);
+    const opening = openInPanel(session, id, { listed });
     // Chosen from the keyboard: the focus goes on to the panel's name.
-    showing = { id: artifact.id, byKeyboard: !barGlass.byPointer };
-    refusals.delete(`files-pick:${id}`);
-    try {
-      await showArtifact(id, artifact.id);
-    } catch (error) {
-      // Refused before the panel named it: said over the list, Files stays.
-      if (showing?.id === artifact.id) {
-        showing = null;
-        refusals.set(`files-pick:${id}`, {
-          reason: `${artifact.title} was not shown: ${failureClause(error)}. Files stays open.`,
-          asked: { id: artifact.id, title: artifact.title },
-        });
-      }
-      return;
+    if (!barGlass.byPointer) {
+      focusPanelName(id);
     }
-    if (showing?.id === artifact.id) {
-      shown();
+    try {
+      await opening;
+    } catch (error) {
+      refusals.set(`files-pick:${session}`, {
+        reason: `${title} was not shown: ${failureClause(error)}. The panel stays as it was.`,
+        asked: { id, ...listed },
+      });
+      refused();
     }
   }
 

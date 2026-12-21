@@ -16,11 +16,12 @@
   import { getContext, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
-  import { ArtifactRefused, showArtifact } from "#lib/cawco/artifact-api.js";
+  import { ArtifactRefused } from "#lib/cawco/artifact-api.js";
   import { pinNamed } from "#lib/cawco/artifact-names.svelte.js";
   import CommentChip from "#lib/cawco/CommentChip.svelte";
   import { fleetMcpServers } from "#lib/cawco/fleet-mcp.svelte.js";
   import { mcpServerHost } from "#lib/cawco/mcp.js";
+  import { openInPanel } from "#lib/cawco/preview/open-in-panel.js";
   import {
     type CalledArtifact,
     calledArtifact,
@@ -308,8 +309,7 @@
     opening.add(key);
     openFailed.delete(key);
     try {
-      await showArtifact(m.instanceId, artifact.id);
-      revealPreview(m.instanceId);
+      await openInPanel(m.instanceId, artifact.id);
     } catch (error) {
       // A hub that didn't answer already says to try again.
       const retry = error instanceof ArtifactRefused && error.status !== 404;

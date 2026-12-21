@@ -18,7 +18,7 @@
     switcher,
     sheet = false,
     onclose,
-    onpicked,
+    onrefused,
   }: {
     instanceId: string;
     /** The pane's switch's slot, at the head's end. */
@@ -26,8 +26,8 @@
     sheet?: boolean;
     /** Puts the pane away: the sheet's Close; none beside the page. */
     onclose?: () => void;
-    /** An artifact chosen in Files has been shown: the pane turns to Preview. */
-    onpicked: () => void;
+    /** The hub would not show an artifact chosen in Files: the pane comes back to it, where the refusal is said. */
+    onrefused: () => void;
   } = $props();
 </script>
 
@@ -48,7 +48,7 @@
     <FilesHere
       close={() => undefined}
       {instanceId}
-      picked={onpicked}
+      refused={onrefused}
       tabbed={sheet}
     />
   </div>

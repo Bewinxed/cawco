@@ -23,6 +23,9 @@ export class PaneSubject {
 
   readonly source = $derived(this.preview?.source);
 
+  /** The panel stands on the artifact the person pressed, and the hub has not said its frame yet: the well waits, and nothing is asked of the preview's origin or told to the hub. */
+  readonly opening = $derived(this.preview?.opening === true);
+
   /**
    * Why the hub knows what the panel shows can't be shown now (core
    * `PreviewUnavailable`: its machine away or paused, its workspace

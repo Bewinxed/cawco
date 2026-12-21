@@ -66,6 +66,11 @@ type OriginProblem =
  */
 export type OpenStop = PreviewStop | { kind: "origin"; problem: OriginProblem };
 
+/** An open that failed at nothing: the panel went on to a newer show while this one's machine was reached. */
+export interface OpenPassed {
+  kind: "passed";
+}
+
 /**
  * An open's stop answered at `code` in `detail`'s words: the hub's own
  * origin's problem as it is, a machine preview's stop by the machine-status

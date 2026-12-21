@@ -181,9 +181,9 @@ export class PaneSheet {
   readonly showMadeOf = (pin: Pin, away: Unplaced | undefined) =>
     showMadeAction(this.link, pin, away);
 
-  /** The component artifact's states files and the agent's spec, as its address carries them (core `canvasPath`). */
+  /** The component artifact's states files and the agent's spec, as its address carries them (core `canvasPath`); null until the hub says that address. */
   readonly sheetCanvas = $derived.by(() =>
-    this.#deps.paneSubject.isSheet
+    this.#deps.paneSubject.isSheet && !this.#deps.paneSubject.opening
       ? canvasOf(this.#deps.previewReach.startAt)
       : null
   );
