@@ -78,7 +78,6 @@
   } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import {
-    appear,
     dur,
     easeOut,
     lifting,
@@ -848,9 +847,8 @@
         {#if refused}
           <p
             data-slot="refused"
-            class="type-meta mt-items text-danger"
+            class="type-meta mt-items text-danger animate-fade-in"
             role="alert"
-            in:appear
           >
             {refused}
           </p>
@@ -1257,9 +1255,8 @@
               {#if paste?.problem}
                 <p
                   data-slot="row-problem"
-                  class="col-(--area) row-(--area) type-meta text-danger"
+                  class="col-(--area) row-(--area) type-meta text-danger animate-fade-in"
                   role="alert"
-                  in:appear
                   style:--area="problem"
                 >
                   {paste.problem}
@@ -1267,9 +1264,8 @@
               {:else if paste?.phase === "mismatch"}
                 <p
                   data-slot="row-warn"
-                  class="col-(--area) row-(--area) type-meta text-caution"
+                  class="col-(--area) row-(--area) type-meta text-caution animate-fade-in"
                   role="alert"
-                  in:appear
                   style:--area="problem"
                 >
                   {words.mismatch(name, paste.email)}

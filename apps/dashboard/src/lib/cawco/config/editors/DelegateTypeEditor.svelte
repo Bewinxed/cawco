@@ -12,7 +12,6 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { IconCpu, IconDocument, IconKey } from "#lib/icons.js";
-  import { appear } from "#lib/platform/motion/curves.svelte.js";
   import { page } from "$app/state";
   import {
     blankDelegateType,
@@ -272,12 +271,12 @@
       {name ? words.nameKept : words.nameRule}
     </p>
     {#if problemFor("name")}
-      <p class="type-meta text-danger" in:appear>{problem}</p>
+      <p class="type-meta text-danger animate-fade-in">{problem}</p>
     {:else if duplicate}
-      <p class="type-meta text-danger" in:appear>{duplicate}</p>
+      <p class="type-meta text-danger animate-fade-in">{duplicate}</p>
     {/if}
     {#if form.failed}
-      <p class="type-meta text-danger" role="alert" in:appear>
+      <p class="type-meta text-danger animate-fade-in" role="alert">
         {form.failed}
       </p>
     {/if}

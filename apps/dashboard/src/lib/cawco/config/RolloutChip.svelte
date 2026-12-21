@@ -23,7 +23,6 @@
    * sync on its way (--duration-fast) while its tint turns over --duration-slow.
    */
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { appear } from "../../platform/motion/curves.svelte";
   import AddMachineLink from "../connect/AddMachineLink.svelte";
   import FleetFault from "../FleetFault.svelte";
   import { syncFleet } from "../fleet";
@@ -202,9 +201,8 @@
           <p
             data-rollout-chip-refused
             data-slot="note"
-            class="mark-line flex items-start gap-items pt-0 pb-items type-meta wrap-anywhere text-danger"
+            class="mark-line flex items-start gap-items pt-0 pb-items type-meta wrap-anywhere text-danger animate-fade-in"
             role="alert"
-            in:appear
           >
             <span class="mark-cell"
               ><IconWarningTriangle class="size-icon-16 flex-none" /></span

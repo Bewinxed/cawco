@@ -15,7 +15,6 @@
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { IconDocument } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { appear } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -204,7 +203,7 @@ You are a <role>, working in one repository at a time.
       it.
     </p>
     {#if refused}
-      <p class="type-meta text-danger" role="alert" in:appear>
+      <p class="type-meta text-danger animate-fade-in" role="alert">
         {refused}
       </p>
     {/if}

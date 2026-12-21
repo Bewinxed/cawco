@@ -24,7 +24,6 @@
   import { failureWords as message } from "#lib/platform/hub-read.js";
   import { newId } from "#lib/platform/id.js";
   import {
-    appear,
     crossIn,
     crossOut,
     dur,
@@ -457,7 +456,7 @@
       />
     </Field>
     {#if shown("event")}
-      <p class="type-meta text-danger" in:appear>{wrong.event}</p>
+      <p class="type-meta text-danger animate-fade-in">{wrong.event}</p>
     {:else if eventInfo}
       <p data-slot="note" class="type-meta max-w-measure text-tx-2">
         Runs {eventInfo.blurb}.
@@ -750,7 +749,7 @@
       />
     </Field>
     {#if shown("scope")}
-      <p class="type-meta text-danger" in:appear>{wrong.scope}</p>
+      <p class="type-meta text-danger animate-fade-in">{wrong.scope}</p>
     {/if}
   </EditorSection>
 

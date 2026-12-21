@@ -26,7 +26,6 @@
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { IconDownload, IconNotYet, IconWarningTriangle } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { appear } from "#lib/platform/motion/curves.svelte.js";
   import {
     fixHarness,
     followHarness,
@@ -181,18 +180,16 @@
   {#if refused}
     <p
       data-slot="error"
-      class="type-meta text-danger whitespace-pre-line wrap-anywhere"
+      class="type-meta text-danger whitespace-pre-line wrap-anywhere animate-fade-in"
       role="alert"
-      in:appear
     >
       {refused}
     </p>
   {:else if block.fix.phase === "failed"}
     <p
       data-slot="error"
-      class="type-meta text-danger whitespace-pre-line wrap-anywhere"
+      class="type-meta text-danger whitespace-pre-line wrap-anywhere animate-fade-in"
       role="alert"
-      in:appear
     >
       {words.failed(block, block.fix.said)}
     </p>

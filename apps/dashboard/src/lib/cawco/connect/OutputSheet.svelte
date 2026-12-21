@@ -39,7 +39,6 @@
   let scroller = $state<HTMLElement | null>(null);
   /** The floating stack's height over the output, px (the bar, the step, a question asked from it): the output's top padding. */
   let headHeight = $state(0);
-  let open = $state(false);
 
   const step = $derived(
     install.state === "running"
@@ -66,9 +65,6 @@
 
   $effect(() => {
     detach(read(), "read");
-    requestAnimationFrame(() => {
-      open = true;
-    });
     if (install.state !== "running") {
       return;
     }
@@ -130,11 +126,8 @@
     flush: true,
     look: "side",
     class: cn([
-      "fixed z-(--layer-float) flex flex-col head-fade-scope transition-[translate,opacity] duration-(--duration-slow) ease-drawer",
-      phone.current
-        ? "inset-0 data-[state=closed]:translate-y-full inert:translate-y-full"
-        : "inset-y-0 end-0 w-120 data-[state=closed]:translate-x-full inert:translate-x-full",
-      "motion-reduce:translate-none motion-reduce:data-[state=closed]:opacity-0 motion-reduce:inert:translate-none motion-reduce:inert:opacity-0",
+      "fixed z-(--layer-float) flex flex-col head-fade-scope transition-[translate,opacity] duration-(--duration-slow) ease-drawer motion-safe:starting:translate-raw-(--sheet-from) motion-safe:inert:translate-raw-(--sheet-from) motion-reduce:starting:opacity-0 motion-reduce:inert:opacity-0",
+      phone.current ? "inset-0" : "inset-y-0 end-0 w-120",
     ]),
   })}
   role="dialog"
@@ -145,9 +138,9 @@
   tabindex={-1}
   bind:this={sheet}
   {@attach focusing}
-  data-state={open ? "open" : "closed"}
   aria-label="Output of {titleOf(install)}"
-  style="--output-head: {headHeight}px"
+  style:--output-head="{headHeight}px"
+  style:--sheet-from={phone.current ? "0 100%" : "100% 0"}
 >
   <!-- The bar, the step it stands at and a question asked from the bar
      float over the output as one stack: the output runs to the sheet's top

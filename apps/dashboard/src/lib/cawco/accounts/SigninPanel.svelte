@@ -24,7 +24,6 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconArrowUpRight, IconWarningTriangle } from "#lib/icons.js";
-  import { appear } from "#lib/platform/motion/curves.svelte.js";
   import { quotedScreen } from "../signin-screen";
   import type { PasteSignin } from "./signin.svelte";
 
@@ -98,11 +97,10 @@
   {@const { sentence, lines } = quotedScreen(text)}
   <div
     data-slot="error"
-    class="flex flex-col gap-inside"
+    class="flex flex-col gap-inside animate-fade-in"
     data-signin-problem
     id="{codeId}-problem"
     role="alert"
-    in:appear
   >
     <p class="type-meta text-pretty wrap-anywhere text-danger">
       {sentence}
@@ -214,9 +212,8 @@
   {:else if flow.phase === "mismatch"}
     <p
       data-slot="warn"
-      class="mark-line type-meta flex items-start gap-items text-caution"
+      class="mark-line type-meta flex items-start gap-items text-caution animate-fade-in"
       role="alert"
-      in:appear
     >
       <span class="mark-cell"
         ><IconWarningTriangle class="size-icon-16 flex-none" /></span

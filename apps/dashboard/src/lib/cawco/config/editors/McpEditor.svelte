@@ -9,7 +9,6 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { IconKey, IconMapPoint, IconPlay } from "#lib/icons.js";
   import {
-    appear,
     crossIn,
     crossOut,
     dur,
@@ -267,10 +266,13 @@
       bind:value={serverName}
     />
     {#if serverName !== "" && nameProblem}
-      <p class="type-meta text-danger" in:appear>{nameProblem}</p>
+      <p class="type-meta text-danger animate-fade-in">{nameProblem}</p>
     {:else if server && serverName.trim() !== "" && serverName.trim() !== server.name}
       <!-- Said before Save, where the name is changed: that is its consequence. -->
-      <p data-slot="note" class="type-meta max-w-measure text-tx-2" in:appear>
+      <p
+        data-slot="note"
+        class="type-meta max-w-measure text-tx-2 animate-fade-in"
+      >
         {words.renamed(server.name)}
       </p>
     {:else}
@@ -279,7 +281,7 @@
       </p>
     {/if}
     {#if form.failed}
-      <p class="type-meta text-danger" role="alert" in:appear>
+      <p class="type-meta text-danger animate-fade-in" role="alert">
         {form.failed}
       </p>
     {/if}

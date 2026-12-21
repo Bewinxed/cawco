@@ -24,7 +24,6 @@
   import usageProjectSpendBones from "#lib/components/ui/skeleton/bones/usage-project-spend.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { appear } from "#lib/platform/motion/curves.svelte.js";
   import ProjectSpendView from "./ProjectSpendView.svelte";
 
   const primary = claimPrimary();
@@ -281,9 +280,8 @@
         {#if capRefused}
           <p
             data-slot="refused"
-            class="type-meta text-danger"
+            class="type-meta text-danger animate-fade-in"
             role="alert"
-            in:appear
           >
             {capRefused}
           </p>
@@ -371,9 +369,8 @@
         {#if budgetRefused}
           <p
             data-slot="refused"
-            class="type-meta text-danger"
+            class="type-meta text-danger animate-fade-in"
             role="alert"
-            in:appear
           >
             {budgetRefused}
           </p>

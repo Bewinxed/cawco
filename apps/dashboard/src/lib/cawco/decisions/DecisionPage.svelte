@@ -41,7 +41,7 @@
   import { IconChevronLeft, IconSend } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { appear, reveal } from "#lib/platform/motion/curves.svelte.js";
+  import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { newestRead } from "#lib/platform/newest-read.js";
   import { plainClick } from "#lib/platform/plain-click.js";
   import {
@@ -395,9 +395,8 @@
     {#if refusal}
       <p
         data-slot="feedback"
-        class="type-meta m-0 px-inset text-danger"
+        class="type-meta m-0 px-inset text-danger animate-fade-in"
         role="alert"
-        in:appear
       >
         {refusal}
       </p>
