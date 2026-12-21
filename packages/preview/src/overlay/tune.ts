@@ -3026,11 +3026,7 @@ export function startTune(deps: TuneDeps) {
 
   /** The deepest element at the viewport's `x`, `y`: inside every same-origin frame it lands on (frames.ts). */
   const elementAt = (x: number, y: number): Element | null =>
-    deepElementAt(
-      pageHit(x, y, deps.own),
-      x,
-      y
-    );
+    deepElementAt(pageHit(x, y, deps.own), x, y);
 
   /** An element's trace by the stage host, through the hub on this page's origin; why there is none where it fails. */
   const traceOf = async (ask: TuneAsk): Promise<TuneTraced | TuneRefusal> => {
@@ -4849,7 +4845,7 @@ export function startTune(deps: TuneDeps) {
    * then is where it settles. False once `live` says no.
    */
   const glided = async (live: () => boolean): Promise<boolean> => {
-    for (let ends = Math.max(0, ...glideEnds.values()); glideEnds.size > 0; ) {
+    for (let ends = Math.max(0, ...glideEnds.values()); glideEnds.size > 0;) {
       await new Promise((done) => {
         setTimeout(done, Math.max(0, ends - performance.now()));
       });
@@ -4970,7 +4966,7 @@ export function startTune(deps: TuneDeps) {
     let perMark = GATE_MARK_MS;
     const hold = newHold();
     try {
-      for (let at = 0; at < asks.length; ) {
+      for (let at = 0; at < asks.length;) {
         const { batch, marks } = gateBatchOf(
           asks,
           at,
@@ -5024,7 +5020,10 @@ export function startTune(deps: TuneDeps) {
       const more = chainOf(el).filter(
         (each) => !(marked.has(each) || inHold(envFor(), hold, each))
       );
-      if (batch.length > 0 && batch.length + marked.size + more.length + 1 > room) {
+      if (
+        batch.length > 0 &&
+        batch.length + marked.size + more.length + 1 > room
+      ) {
         break;
       }
       batch.push(el);
@@ -5925,7 +5924,7 @@ export function startTune(deps: TuneDeps) {
     pairs: readonly (readonly [Element, string])[]
   ): Steps<string[]> {
     const out: string[] = [];
-    for (let at = 0; at < pairs.length; ) {
+    for (let at = 0; at < pairs.length;) {
       const el = pairs[at]?.[0];
       let end = at;
       while (end < pairs.length && pairs[end]?.[0] === el) {
@@ -6003,7 +6002,11 @@ export function startTune(deps: TuneDeps) {
     for (const root of group) {
       const names = roots.get(root) ?? new Set<string>();
       for (const el of root.querySelectorAll("*")) {
-        if (!(roots.has(el) || CODE_ELEMENTS.has(el.localName) || deps.own(el))) {
+        if (!(
+          roots.has(el) ||
+          CODE_ELEMENTS.has(el.localName) ||
+          deps.own(el)
+        )) {
           under.set(el, new Set([...(under.get(el) ?? []), ...names]));
         }
       }
@@ -6047,12 +6050,7 @@ export function startTune(deps: TuneDeps) {
     return [
       ...new Set(
         pairs.flatMap(([el, name], at) =>
-          sameOn(
-            el,
-            name,
-            now[at] ?? "",
-            rests.get(el)?.rest.get(name) ?? ""
-          )
+          sameOn(el, name, now[at] ?? "", rests.get(el)?.rest.get(name) ?? "")
             ? []
             : [el]
         )
