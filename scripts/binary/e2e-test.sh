@@ -1246,7 +1246,9 @@ migration_rolled_back() {
 installs_stop_on_newer() {
   need_hub
   local units=/home/cawco/.config/systemd/user out
-  as_user "$hubc" sh -c 'mkdir -p /tmp/before && cp "$1"/cawco-*.service "$2/installation.json" /tmp/before/' sh "$units" "$DATA/binary"
+  # The units an install writes: the hub's, the agent's and this build's keeper's. A keeper of a build before is left
+  # out: the agent takes its unit away in its own time once it holds nothing, whoever installs.
+  as_user "$hubc" sh -c 'mkdir -p /tmp/before && cp "$1"/cawco-*.service "$2/installation.json" /tmp/before/ && find /tmp/before -name "cawco-sessiond-*.service" ! -name "cawco-sessiond-$3.service" -delete' sh "$units" "$DATA/binary" "$NEXT"
   if out=$(as_user "$hubc" env CAWCO_DB_PATH=/tmp/newer/cawco.db "$DATA/binary/versions/$NEXT/cawco" service install 2>&1); then
     echo "ASSERTION FAILED: service install went on over a newer database: $out"
     return 1
