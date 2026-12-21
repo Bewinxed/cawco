@@ -25,10 +25,13 @@
  *   into its element's own style (`commitStyles()`) before it is cancelled,
  *   so nothing jumps, and the end written there stands as the fill would
  *   have: until its caller cancels the run (the end written goes, and the
- *   element is its stylesheet's again), or a later run of this helper on
- *   the same property that holds its own end finishes (as the browser
- *   removes a filling run another replaces). A caller that commits the
- *   run's styles itself keeps what is written.
+ *   element's own style holds again what it held before), or a later run
+ *   of this helper that holds its own end writes over it (as the browser
+ *   removes a filling run another replaces: the later run then gives back
+ *   what the element held before either). What a commit wrote is read off
+ *   the style itself, since the engine writes its own names: a logical
+ *   property as its physical one, a shorthand as its longhands. A caller
+ *   that commits the run's styles itself keeps what is written.
  * - A run the browser replaces before it was let go (its `remove` event)
  *   draws nothing any more, and is cancelled.
  *
@@ -51,45 +54,16 @@ interface Written {
   by: object;
   /** The value written, as the element's style reads it back. */
   value: string;
+  /**
+   * What the element's own style held there before any run wrote it ("":
+   * nothing), put back when the end written goes, with its priority.
+   */
+  was: string;
+  wasPriority: string;
 }
 
 /** What each element's style holds of the runs let go on it, by property. */
 const written = new WeakMap<Element, Map<string, Written>>();
-
-/** A keyframe's members that are no property. */
-const NOT_PROPERTIES = new Set([
-  "offset",
-  "computedOffset",
-  "easing",
-  "composite",
-]);
-
-/** A keyframe's property by its CSS name: `clipPath`, `clip-path`. */
-const cssName = (key: string): string => {
-  if (key.startsWith("--")) {
-    return key;
-  }
-  if (key === "cssFloat") {
-    return "float";
-  }
-  if (key === "cssOffset") {
-    return "offset";
-  }
-  return key.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
-};
-
-/** The properties `effect` moves, by their CSS names. */
-const propertiesOf = (effect: KeyframeEffect): string[] => {
-  const names = new Set<string>();
-  for (const frame of effect.getKeyframes()) {
-    for (const key of Object.keys(frame)) {
-      if (!NOT_PROPERTIES.has(key)) {
-        names.add(cssName(key));
-      }
-    }
-  }
-  return [...names];
-};
 
 /** The run's fill holds its end once it finishes. */
 const holdsEnd = (animation: Animation): boolean => {
@@ -98,9 +72,9 @@ const holdsEnd = (animation: Animation): boolean => {
 };
 
 /**
- * What `element`'s style holds of earlier runs goes where `keep` says not:
- * each value written by a run `gone` says, or on a property `gone` names,
- * that the style still reads as written.
+ * What `element`'s style holds of the runs `gone` names goes: each value
+ * written that the style still reads as written gives way to what the
+ * element's own style held there before.
  */
 function unwrite(
   element: Element,
@@ -115,7 +89,11 @@ function unwrite(
       continue;
     }
     if (element.style.getPropertyValue(property) === write.value) {
-      element.style.removeProperty(property);
+      if (write.was === "") {
+        element.style.removeProperty(property);
+      } else {
+        element.style.setProperty(property, write.was, write.wasPriority);
+      }
     }
     writes.delete(property);
   }
@@ -179,28 +157,57 @@ function readsLanded(
 function writeEnd(
   animation: Animation,
   element: Element,
-  properties: string[],
   run: object
 ): boolean {
   if (!(holdsEnd(animation) && element.isConnected)) {
     return true;
   }
+  const style = element instanceof HTMLElement ? element.style : null;
+  const before = style ? inlineOf(style) : null;
   try {
     Animation.prototype.commitStyles.call(animation);
   } catch {
     return false;
   }
-  if (element instanceof HTMLElement) {
-    const writes = written.get(element) ?? new Map<string, Written>();
-    written.set(element, writes);
-    for (const property of properties) {
-      writes.set(property, {
-        value: element.style.getPropertyValue(property),
-        by: run,
-      });
+  if (!(style && before)) {
+    return true;
+  }
+  const writes = written.get(element) ?? new Map<string, Written>();
+  written.set(element, writes);
+  // What the commit changed, read off the style itself: the engine writes
+  // its own names, a logical property as the physical one it stands for in
+  // this writing mode (Chromium 160: `blockSize` as `height`) and a
+  // shorthand as its longhands, so a keyframe's names would miss them.
+  for (const [property, value] of inlineOf(style)) {
+    const had = before.get(property);
+    if (had?.[0] === value[0]) {
+      continue;
     }
+    // Over an end an earlier run wrote, as the browser replaces a filling
+    // run: what the element held before that run is what this one gives
+    // back, and the earlier run gives back nothing here.
+    const under = writes.get(property);
+    const fromRun = under !== undefined && under.value === had?.[0];
+    writes.set(property, {
+      by: run,
+      value: value[0],
+      was: fromRun ? under.was : (had?.[0] ?? ""),
+      wasPriority: fromRun ? under.wasPriority : (had?.[1] ?? ""),
+    });
   }
   return true;
+}
+
+/** Every declaration `style` holds now: its value and priority, by property. */
+function inlineOf(style: CSSStyleDeclaration): Map<string, [string, string]> {
+  const held = new Map<string, [string, string]>();
+  for (const property of Array.from(style)) {
+    held.set(property, [
+      style.getPropertyValue(property),
+      style.getPropertyPriority(property),
+    ]);
+  }
+  return held;
 }
 
 /** Lets go of `animation` (the module's comment): cancelled once done, its end written where it holds one. */
@@ -219,7 +226,6 @@ function letGo(animation: Animation): void {
     return;
   }
   const run = {};
-  const properties = propertiesOf(effect);
   const cancel = () => Animation.prototype.cancel.call(animation);
   /** How it stood as it was let go: what it reads as until it is played or cancelled. */
   let landed: {
@@ -232,27 +238,12 @@ function letGo(animation: Animation): void {
     landed !== null && native(animation, "playState") === "idle";
   readsLanded(animation, () => (stands() ? landed : null));
 
-  // A run that holds its end, finished, stands over what earlier runs let
-  // go of on its properties, as the browser removes a filling run it
-  // replaces: what they wrote goes, under it, so a caller that then
-  // cancels it finds the stylesheet. Before the caller's own handlers.
-  animation.finished.then(
-    () => {
-      if (holdsEnd(animation)) {
-        unwrite(
-          element,
-          (property, write) => write.by !== run && properties.includes(property)
-        );
-      }
-    },
-    () => undefined
-  );
   animation.addEventListener("finish", () => {
     setTimeout(() => {
       if (animation.playState !== "finished") {
         return;
       }
-      if (!writeEnd(animation, element, properties, run)) {
+      if (!writeEnd(animation, element, run)) {
         return;
       }
       landed = {
