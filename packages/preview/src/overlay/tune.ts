@@ -3262,8 +3262,9 @@ export function startTune(deps: TuneDeps) {
 
   glideRule(GLIDE_CSS);
   const frames = new PageFrames(deps.shadow);
-  const cascade = new Cascade((doc) =>
-    doc === document ? deps.shadow : doc.documentElement
+  const cascade = new Cascade(
+    (doc) => (doc === document ? deps.shadow : doc.documentElement),
+    frames.settled
   );
   const drawings = new Drawings((el) => el.hasAttribute(GLIDE));
   /**
