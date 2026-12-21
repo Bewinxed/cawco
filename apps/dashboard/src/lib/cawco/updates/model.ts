@@ -417,6 +417,35 @@ const current = (row: 8 | 12, u: BinaryUpdateState): Cell => {
   return { ...EMPTY(row), plain: text !== "", text };
 };
 
+/** How an update that did not land ended, by the row its cell matched. */
+const FAILED_ROWS = {
+  3: "rolled-back",
+  4: "not-installed",
+  13: "cannot-start",
+  15: "unconfirmed",
+} as const;
+type UpdateFailure = (typeof FAILED_ROWS)[keyof typeof FAILED_ROWS];
+
+const isFailedRow = (row: number): row is keyof typeof FAILED_ROWS =>
+  row in FAILED_ROWS;
+
+/** An online machine's failed update: how it ended, its cell's words, and whether a retry is the person's. */
+export function updateFailure(
+  machine: UpdateMachine
+): { how: UpdateFailure; retry: boolean; text: string } | null {
+  if (!(isOnline(machine) && machine.binaryUpdate)) {
+    return null;
+  }
+  // No failed row reads the policy.
+  const { buttons, row, text } = cellFor(machine, {
+    autoUpdate: true,
+    channel: "stable",
+  });
+  return isFailedRow(row)
+    ? { how: FAILED_ROWS[row], retry: buttons.includes("retry"), text }
+    : null;
+}
+
 /** The build is the newest there is: rows 8 and 12 of the table. */
 export function isCurrent(machine: UpdateMachine): boolean {
   if (!(isOnline(machine) && machine.binaryUpdate)) {

@@ -20,10 +20,6 @@
    * details beside the reason unfolds it under the line, in the figure
    * face, and Hide details folds it away.
    *
-   * `command`: the way out as a command to run, drawn apart from the reason
-   * in its own well with Copy (`copyLabel` names it), whole and wrapped,
-   * so it is read and copied as it is, never followed by a sentence's stop.
-   *
    * It unfolds and folds on its own `{#if}` (motion/fold, `unfold`): mounted
    * already holding a fault (a list row arriving), it stands still and the
    * list's own motion carries it.
@@ -41,8 +37,6 @@
   import type { Component, Snippet } from "svelte";
   import type { SVGAttributes } from "svelte/elements";
   import { Button } from "#lib/components/ui/button/index.js";
-  import CopyButton from "#lib/components/ui/copy-button/copy-button.svelte";
-  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconRefresh } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
@@ -58,8 +52,6 @@
     class: className,
     children,
     details,
-    command,
-    copyLabel = "Copy",
     indent,
     end,
     live = true,
@@ -69,10 +61,6 @@
     reason?: string | null;
     /** What refused it, word for word, folded under Show details. */
     details?: string | null;
-    /** The command that fixes it, in its own well with Copy. */
-    command?: string | null;
-    /** Copy's name for a screen reader. */
-    copyLabel?: string;
     /** The way on: run the action again. */
     again?: () => unknown;
     /** The way on as a place to go: the page where it is put right (a server's sign-in). */
@@ -194,28 +182,6 @@
           </span>
         {/if}
       </div>
-      {#if command}
-        <div
-          class={wellVariants({
-            pad: "line",
-            class:
-              "ms-fault-indent me-fault-end mb-inside flex min-w-0 items-start gap-items",
-          })}
-          data-slot="command"
-        >
-          <code
-            class="min-w-0 flex-1 py-inside type-code text-tx whitespace-pre-wrap wrap-anywhere"
-            >{command}</code
-          >
-          <CopyButton
-            aria-label={copyLabel}
-            class="flex-none"
-            size="xs"
-            text={command}
-            variant="ghost">Copy</CopyButton
-          >
-        </div>
-      {/if}
       {#if details && shown}
         <p
           id={detailsId}

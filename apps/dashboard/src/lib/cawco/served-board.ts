@@ -26,11 +26,11 @@ export interface Area {
 export interface MachineVerdict {
   /** Its harness CLIs refused here, each said; null for none. */
   blocked: string | null;
-  /** Fleet rows it could not apply: slow while all only timed out; null for none. */
+  /** Fleet rows its report alone says it could not apply: slow while all only timed out; null for none. */
   faults: "sync slow" | "sync failed" | null;
   /** Every harness's sign-in words; null for none. */
   signIn: string | null;
-  /** Its sync never landed, failed or went unanswered, in a word or two; null when it converged. */
+  /** Its sync never landed, is under way or went unanswered, in a word or two; null when it converged, or failed, which is said over the machines (machine-problems.svelte.ts). */
   sync: string | null;
 }
 

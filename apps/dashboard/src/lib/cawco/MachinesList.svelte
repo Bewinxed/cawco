@@ -4,17 +4,13 @@
   import { detach } from "@cawco/core/detach";
   import { machineLabel } from "@cawco/core/machine-names";
   import { connectWords } from "@cawco/core/words/connect";
-  import {
-    workspaceNeedsDetails,
-    workspaceNeedsReason,
-    workspaceNeedsWords,
-  } from "@cawco/core/words/workspace-needs";
   import { Button } from "#lib/components/ui/button/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   /**
    * The machines as a list: every install under way or waiting on the
    * person first (connect/InstallRow: the place Add machine's work is
-   * parked, one press back into its window), then each machine (its menu on
+   * parked, one press back into its window), then what is wrong across the
+   * machines, each cause once (MachineProblems), then each machine (its menu on
    * right-click or long-press: update, reload, log in, unlock, forget), a
    * machine being brought back drawn as its install's row in its own place,
    * then Add machine. With no machine yet it is the empty fleet's compact
@@ -37,15 +33,13 @@
   import InstallRow from "./connect/InstallRow.svelte";
   import { connect } from "./connect/installs.svelte";
   import { CONNECT_WAYS } from "./connect/ways";
-  import { retryFleetItems } from "./fleet";
-  import { signInsWaiting } from "./fleet-faults";
   import { home } from "./home/home-state.svelte";
   import { answerMachine, waitingMachines } from "./hub-auth.svelte";
-  import ItemFaults from "./ItemFaults.svelte";
   import MachineMenu from "./MachineMenu.svelte";
+  import MachineProblems from "./MachineProblems.svelte";
   import { pausedWords } from "./machine-pause";
+  import { machineProblems } from "./machine-problems.svelte";
   import RowFault from "./RowFault.svelte";
-  import SignInWaits from "./SignInWaits.svelte";
   import { boardStore, type Machine } from "./stores/board.svelte";
   import { cellFor } from "./updates/model";
   import { updates } from "./updates/updates.svelte";
@@ -105,11 +99,14 @@
     boardStore.runningInstances.filter((row) => row.machineId === machineId)
       .length;
   /** The row's dot: down, up but in trouble, or fine. */
-  function presenceOf(up: boolean, fault: string | undefined): MachinePresence {
-    if (!up) {
+  function presenceOf(machine: Machine): MachinePresence {
+    if (machine.status !== "online") {
       return "off";
     }
-    return fault ? "away" : "online";
+    return faultOf(machine.machineId) ||
+      machineProblems.troubled.has(machine.machineId)
+      ? "away"
+      : "online";
   }
   /*
    * Opened onto one machine (bar-glass `showMachine`): the list on screen
@@ -148,8 +145,8 @@
 
   /**
    * An update under way says where it stands on the machine's row, in the
-   * Update cell's words, on the machine's word; one that failed says why
-   * under the row, with Retry where a retry is the person's to make.
+   * Update cell's words, on the machine's word; one that failed is a
+   * problem over the list (MachineProblems).
    */
   const MOVING = new Set<BinaryUpdatePhase>([
     "ready",
@@ -157,8 +154,6 @@
     "installing",
     "waiting-sessions",
     "waiting-for-hub",
-    "failed",
-    "failed-rolled-back",
   ]);
   $effect(() => {
     if (!(updates.policy || updates.problem)) {
@@ -168,52 +163,11 @@
   function updateOf(machine: Machine) {
     const phase =
       machine.status === "online" ? machine.binaryUpdate?.phase : undefined;
-    // A keeper kept from its restart stops every session start here, whatever the update's phase.
-    if (!(
-      updates.policy &&
-      phase &&
-      (MOVING.has(phase) || machine.binaryUpdate?.sessiondKept)
-    )) {
-      return null;
-    }
-    return cellFor(machine, updates.policy);
-  }
-  /**
-   * What the machine lacks for a delegate's workspace, as its report says
-   * (core workspace-needs.ts): the refusal a delegate there gets, read
-   * before one is sent, its install command in a well of its own with Copy,
-   * and where each tool was looked for under Show details.
-   */
-  function needsOf(machine: Machine) {
-    const needs = machine.machineCapabilities?.items.find(
-      (item) => item.id === "workspace"
-    );
-    if (!needs || needs.available) {
-      return null;
-    }
-    const missing = needs.missing ?? [];
-    return {
-      reason: workspaceNeedsReason(missing, needs.installCommand),
-      command: needs.installCommand,
-      details: workspaceNeedsDetails(missing),
-    };
-  }
-  function updateFault(machine: Machine) {
-    const refused = updates.refusalOf(machine);
-    if (refused) {
-      return refused;
-    }
-    const cell = updateOf(machine);
-    if (!cell?.fail) {
-      return null;
-    }
-    const said = machine.binaryUpdate?.error;
-    return {
-      reason: said ? `${cell.text} ${said}` : cell.text,
-      again: cell.buttons.includes("retry")
-        ? () => updates.installNow(machine)
-        : undefined,
-    };
+    const cell =
+      updates.policy && phase && MOVING.has(phase)
+        ? cellFor(machine, updates.policy)
+        : null;
+    return cell?.fail ? null : cell?.text;
   }
 </script>
 
@@ -328,8 +282,7 @@
     </ul>
   </div>
 {:else}
-  <!-- The fleet's servers waiting on a sign-in: once for the fleet, ahead of its machines. -->
-  <SignInWaits names={signInsWaiting(boardStore.machines)} />
+  <MachineProblems {edges} />
   <div class="isolate" {@attach highlight({ rows: '[data-slot="row"]' })}>
     <ul
       data-slot="list"
@@ -339,15 +292,8 @@
       {#each boardStore.machines as machine, index (machine.machineId)}
         {@const up = machine.status === "online"}
         {@const live = liveOn(machine.machineId)}
-        {@const fault = faultOf(machine.machineId)}
-        {@const update = updateOf(machine)}
-        {@const updateFailed = updateFault(machine)}
-        {@const needs = up ? needsOf(machine) : null}
         {@const back = returning.get(machine.machineId)}
-        <li
-          data-machine={machine.machineId}
-          style:--fault-end={edges ? "var(--inset)" : "var(--spacing-items)"}
-        >
+        <li data-machine={machine.machineId}>
           {#if back}
             <!-- A machine coming back: its own row grows into its install's, its name kept. -->
             <InstallRow {index} install={back} os={machine.os ?? ""} />
@@ -367,40 +313,14 @@
                   meta={[
                     `${live} live`,
                     pausedWords(machine),
-                    fault,
-                    update && !update.fail ? update.text : undefined,
+                    faultOf(machine.machineId),
+                    updateOf(machine),
                   ]}
                   name={machineLabel(machine.hostname)}
-                  presence={presenceOf(up, fault)}
+                  presence={presenceOf(machine)}
                 />
               </div>
             </MachineMenu>
-            <RowFault
-              again={updateFailed?.again}
-              reason={updateFailed?.reason}
-            />
-            <!-- What a delegate's workspace needs here and the machine lacks: how to install it. -->
-            <RowFault
-              command={needs?.command}
-              copyLabel={workspaceNeedsWords.copyCommand}
-              data-workspace-needs
-              details={needs?.details}
-              reason={needs?.reason}
-            />
-            <!-- Its last fleet delta refused, in the machine's own words under Show details. -->
-            <RowFault
-              data-sync-fault
-              details={machine.fleetSync?.state === "nacked"
-                ? machine.fleetSync.error
-                : undefined}
-              reason={machine.fleetSync?.state === "nacked"
-                ? "It refused the fleet's last change. CawCo sends it again on its own."
-                : undefined}
-            />
-            <ItemFaults
-              items={boardStore.fleetFaultsOf(machine.machineId)}
-              retry={(ids) => retryFleetItems(machine.machineId, ids)}
-            />
           {/if}
         </li>
       {/each}

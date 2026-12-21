@@ -40,9 +40,6 @@ export const mcpWords = {
   signInLapsed: "The sign-in ran out of time before it finished.",
   /** The hub refuses to start a sign-in to a server switched off. */
   enableBeforeSignIn: "Enable this server before signing in.",
-  /** The machines card's line for a server waiting on the fleet's sign-in, once however many machines report it. */
-  needsSignIn: (name: string) =>
-    `${name} needs a sign-in for the fleet. Until then, no session gets its tools.`,
   /**
    * The hub's sign-in ended without the person (hub fleet-mcp.ts `#end`):
    * Needs you's item and its push. `where` is Configure's page for the
