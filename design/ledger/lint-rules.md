@@ -31,7 +31,7 @@ A rule that lands with breaks still in the code seeds them in `held.json` (`bun 
 **Codemod:** `control-layer.ts` maps by what the element is:
 
 - A `<button>` or `role="button"` with `hover:bg-ui` (± `active:bg-ui-2`) takes `control control-quiet`, the quiet look, and its fills go.
-- A row (`<li>`, `role="row" | "option" | "menuitem"`) takes `press-tint` with its highlight from the list (ui/highlight), as the kit's rows do. Rows whose list has no highlight go to the dry run's leftovers.
+- A row (`<li>`, `role="row" | "option" | "menuitem"`) takes `row-fill` and `press-tint` (design.css), as the kit's rows do. In a list with a selected row it also takes `row-slot`, or its `li` does and the row `row-corners`, and the selected one says `data-row-lit`.
 
 SessionRow (8), MachinesList (4) and the graph/tune pickers hold the most.
 

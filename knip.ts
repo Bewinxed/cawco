@@ -119,9 +119,7 @@ export default {
         "scripts/lint/biome-plugins.ts",
         // scripts/check.ts
         "scripts/case-clash-check.ts",
-        // Run by hand, and by a branch written with the old token names after it rebases.
-        "scripts/codemods/tokens-to-theme.ts",
-        "scripts/codemods/tokens-to-theme.proof.ts",
+        // Run by hand; theme-prune.ts also by a branch written with the old token names after it rebases.
         "scripts/codemods/theme-prune.ts",
         "scripts/codemods/flexoki-roles.ts",
         "scripts/codemods/fields-to-control.ts",
@@ -144,7 +142,6 @@ export default {
         "scripts/codemods/grounds-to-ladder.ts",
         "scripts/codemods/grounds-everywhere.ts",
         "scripts/codemods/mixes-to-roles.ts",
-        "scripts/codemods/layers-to-kit.ts",
         "scripts/codemods/recipes-to-kit.ts",
         "scripts/codemods/icon-no-scale.ts",
         "scripts/codemods/text-to-role.ts",

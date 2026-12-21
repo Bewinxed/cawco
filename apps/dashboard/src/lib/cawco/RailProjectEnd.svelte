@@ -5,6 +5,7 @@
    * insets are the rail row's.
    */
   import ProjectEndTray from "./ProjectEndTray.svelte";
+  import { notesRow } from "./row-noted";
 
   let {
     at,
@@ -29,6 +30,7 @@
   style:--ask-end="var(--spacing-inside)"
   style:--fault-indent="var(--spacing-items)"
   style:--fault-end="var(--spacing-items)"
+  {@attach notesRow}
 >
   <ProjectEndTray {at} {opener} {parks} {projectId} />
 </div>

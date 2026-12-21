@@ -46,6 +46,8 @@ const ROW_HELD = '[data-row-lit], :disabled, [aria-disabled="true"]';
 /** A row's slot under a resting pointer; one with a box of rows open in it answers by its own row (`ROW_BOX_HOVER`). */
 const ROW_HOVER = `:hover:not(${ROW_HELD}, [data-row-box])`;
 const ROW_BOX_HOVER = ".row-slot[data-row-box] > .row-fill:hover";
+/** A slot whose row ends above its foot, so the next row never touches it: a box of rows open in it, or a note under the row (cawco/row-noted.ts). */
+const ROW_APART = "[data-row-box], [data-row-noted]";
 
 /** The components, and the shared sheets beside them (spawn/ns-theme.css): every selector a state is read in. */
 const SOURCES = new Glob("src/lib/**/*.{svelte,css}");
@@ -282,23 +284,23 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
    sibling before it, so no \`:has()\` leaves its subject
    (has-subject-check.ts). A slot with a box of more rows open in it
    (\`data-row-box\`) is hovered by its own row alone, and touches no row
-   after it. */
+   after it; nor does one with a note under its row (\`data-row-noted\`). */
 @custom-variant row-over-lit {
-  &:is(${ROW_LIT}):not([data-row-box]):has(+ .row-slot:is(${ROW_LIT})) {
+  &:is(${ROW_LIT}):not(${ROW_APART}):has(+ .row-slot:is(${ROW_LIT})) {
     @slot;
   }
   @media (hover: hover) and (pointer: fine) {
-    &:is(${ROW_LIT}, ${ROW_HOVER}):not([data-row-box]):has(+ .row-slot:is(${ROW_LIT}, ${ROW_HOVER}), + ${ROW_BOX_HOVER}) {
+    &:is(${ROW_LIT}, ${ROW_HOVER}):not(${ROW_APART}):has(+ .row-slot:is(${ROW_LIT}, ${ROW_HOVER}), + ${ROW_BOX_HOVER}) {
       @slot;
     }
   }
 }
 @custom-variant row-under-lit {
-  .row-slot:is(${ROW_LIT}):not([data-row-box]) + &:is(${ROW_LIT}) {
+  .row-slot:is(${ROW_LIT}):not(${ROW_APART}) + &:is(${ROW_LIT}) {
     @slot;
   }
   @media (hover: hover) and (pointer: fine) {
-    .row-slot:is(${ROW_LIT}, ${ROW_HOVER}):not([data-row-box]) + &:is(${ROW_LIT}, ${ROW_HOVER}, [data-row-box]:has(> .row-fill:hover)) {
+    .row-slot:is(${ROW_LIT}, ${ROW_HOVER}):not(${ROW_APART}) + &:is(${ROW_LIT}, ${ROW_HOVER}, [data-row-box]:has(> .row-fill:hover)) {
       @slot;
     }
   }

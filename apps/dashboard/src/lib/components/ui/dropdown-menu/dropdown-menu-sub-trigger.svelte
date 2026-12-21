@@ -29,5 +29,5 @@
   {...restProps}
 >
   {@render children?.()}
-  <IconChevronRight class="ml-auto" />
+  <IconChevronRight class="ms-auto" />
 </DropdownMenuPrimitive.SubTrigger>

@@ -204,13 +204,13 @@
    sibling before it, so no `:has()` leaves its subject
    (has-subject-check.ts). A slot with a box of more rows open in it
    (`data-row-box`) is hovered by its own row alone, and touches no row
-   after it. */
+   after it; nor does one with a note under its row (`data-row-noted`). */
 @custom-variant row-over-lit {
   &:is(
       [data-row-lit="true"],
       [data-highlighted],
       [data-command-item][data-selected]
-    ):not([data-row-box]):has(
+    ):not([data-row-box], [data-row-noted]):has(
       + .row-slot:is(
           [data-row-lit="true"],
           [data-highlighted],
@@ -230,7 +230,7 @@
           [aria-disabled="true"],
           [data-row-box]
         )
-      ):not([data-row-box]):has(
+      ):not([data-row-box], [data-row-noted]):has(
         + .row-slot:is(
             [data-row-lit="true"],
             [data-highlighted],
@@ -253,7 +253,7 @@
       [data-row-lit="true"],
       [data-highlighted],
       [data-command-item][data-selected]
-    ):not([data-row-box])
+    ):not([data-row-box], [data-row-noted])
     + &:is(
       [data-row-lit="true"],
       [data-highlighted],
@@ -272,7 +272,7 @@
           [aria-disabled="true"],
           [data-row-box]
         )
-      ):not([data-row-box])
+      ):not([data-row-box], [data-row-noted])
       + &:is(
         [data-row-lit="true"],
         [data-highlighted],

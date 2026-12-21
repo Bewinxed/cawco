@@ -973,7 +973,9 @@
     max(0px, calc((1lh - var(--mark-size, var(--spacing-icon-16))) / 2));
 }
 /* A mark and its words as one element: `inside` apart, the mark that leads
-   them keeping its line's room (`mark-room`). A row that holds more than the
+   them keeping its line's room (`mark-room`). A mark sent to the row's end
+   (`ms-auto`: a tick, a submenu's chevron) leads nothing: after bare words,
+   which no selector sees, it is still its row's first element. A row that holds more than the
    two (a badge, a button at its end) is a row of `items`. */
 @utility mark-inside {
   gap: var(--spacing-inside);
@@ -985,7 +987,7 @@
       .mark-cell,
       .mark-icon,
       .icon-swap
-    ):first-child {
+    ):first-child:not(:where(.ms-auto)) {
     @apply mark-room;
   }
 }

@@ -85,6 +85,7 @@
   class="group/row relative row-slot"
   data-bones-row
   data-row-lit={chosen || undefined}
+  data-row-noted={back?.kind === "notSent" || undefined}
   out:leave
 >
   <!-- The row is the comment and the press that opens its thread; Resolve
