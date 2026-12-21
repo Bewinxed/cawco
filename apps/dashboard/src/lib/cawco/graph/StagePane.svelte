@@ -286,7 +286,7 @@
   <IconChevronDown
     aria-hidden="true"
     class={[
-      "size-icon-16 flex-none text-tx-2 transition-transform duration-(--duration-fast) ease-out",
+      "size-icon-16 flex-none text-tx-2 motion-safe:transition-transform motion-safe:duration-(--duration-fast) motion-safe:ease-out",
       listShown && "rotate-180",
     ]}
     data-box

@@ -1349,7 +1349,7 @@
                     <IconChevronRight
                       aria-hidden="true"
                       class={[
-                        "size-icon-16 transition-transform duration-(--duration-fast) ease-out rtl:-scale-x-100",
+                        "size-icon-16 motion-safe:transition-transform motion-safe:duration-(--duration-fast) motion-safe:ease-out rtl:-scale-x-100",
                         open && "rotate-90 rtl:-rotate-90",
                       ]}
                     />
@@ -1403,7 +1403,7 @@
                       <IconChevronRight
                         aria-hidden="true"
                         class={[
-                          "size-icon-16 transition-transform duration-(--duration-fast) ease-out rtl:-scale-x-100",
+                          "size-icon-16 motion-safe:transition-transform motion-safe:duration-(--duration-fast) motion-safe:ease-out rtl:-scale-x-100",
                           open && "rotate-90 rtl:-rotate-90",
                           chosen ? "text-accent" : "text-tx-2",
                         ]}

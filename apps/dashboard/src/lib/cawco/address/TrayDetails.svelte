@@ -67,7 +67,7 @@
     >
       <IconChevronDown
         aria-hidden="true"
-        class="transition-transform duration-(--duration-fast) group-aria-expanded/button:rotate-180"
+        class="motion-safe:transition-transform motion-safe:duration-(--duration-fast) group-aria-expanded/button:rotate-180"
       />
       <span>Details</span>
     </Button>
