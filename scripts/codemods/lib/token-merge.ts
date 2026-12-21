@@ -9,8 +9,7 @@
  * `shadow-xl` is `shadow-overlay`), and the name written bare inside quotes
  * (a list of token names).
  *
- * Reuses tokens-to-theme.ts's whole-name rename (a custom property's name
- * whole, never part of a longer one); the class reading is
+ * A custom property's name is read whole, never part of a longer one; the class reading is
  * scripts/codemods/lib/tailwind-reads.ts.
  */
 import postcss, {
@@ -20,7 +19,7 @@ import postcss, {
 } from "postcss";
 import { CANDIDATE, classReads, formsOf } from "./tailwind-reads";
 
-/** A custom property's name, whole: not part of a longer one (tokens-to-theme.ts). */
+/** A custom property's name, whole: not part of a longer one. */
 export const NAME = /(?<![\w-])--[\w-]+/gu;
 
 /** A value on one line, as the formatter may have wrapped it. */

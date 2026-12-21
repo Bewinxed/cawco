@@ -23,7 +23,7 @@
  * theme's own used-flag, as scripts/lint/design/tailwind.mjs loads Tailwind,
  * and for a container-query variant by its name); a token another kept token,
  * a house utility or a keyframe in theme.css reads; and a name the code builds
- * from parts (`--color-…`, `--duration-…`: see tokens-to-theme.ts's EDITS).
+ * from parts (`--color-…`, `--duration-…`).
  * Kept even when unused: colour-ramp steps, `--spacing`, `--breakpoint-*`,
  * `--default-*`.
  */
@@ -95,7 +95,7 @@ for (const text of [...texts.values(), themeText]) {
   }
 }
 
-/** The files whose reads step 3 counts and fixes: the proof's (tokens-to-theme.proof.ts), not the planted mistakes the lint reads, a documentation file or another project's tokens. */
+/** The files whose reads step 3 counts and fixes: the source's, not the planted mistakes the lint reads, a documentation file or another project's tokens. */
 const READS_IN = (path: string) =>
   /\.(svelte|css|ts|tsx|js|mjs|html)$/u.test(path) &&
   !path.startsWith("scripts/lint/fixtures/") &&

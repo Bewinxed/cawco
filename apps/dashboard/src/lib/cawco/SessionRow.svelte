@@ -155,6 +155,7 @@
   import LiveSessionMenu from "./LiveSessionMenu.svelte";
   import { type BoardRow, isSessionRow } from "./links";
   import RowFault from "./RowFault.svelte";
+  import { notesRow } from "./row-noted";
   import SessionMark from "./SessionMark.svelte";
   import StartedByMark from "./StartedByMark.svelte";
   import StoredSessionMenu from "./StoredSessionMenu.svelte";
@@ -722,6 +723,7 @@
   data-slot="session-row-under"
   class="contents session-row-under"
   data-compact={compact || undefined}
+  {@attach notesRow}
 >
   <!-- A delete's question, under the row it was asked from. -->
   <AskHere asker={asks} at={sessionId} data-compact={compact || undefined} />

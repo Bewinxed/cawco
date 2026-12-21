@@ -48,5 +48,5 @@
   {...restProps}
 >
   {@render children?.()}
-  <IconChevronRight class="ml-auto" />
+  <IconChevronRight class="ms-auto" />
 </ContextMenuPrimitive.SubTrigger>

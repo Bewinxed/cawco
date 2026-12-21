@@ -11,9 +11,8 @@
  *   3. Colours nothing reads: the listed tokens that no `--name`, class,
  *      token or built name reaches are deleted.
  *
- * Reuses theme-prune.ts's reading of the tree and tokens-to-theme.ts's
- * whole-name rename (a custom property's name whole, never part of a longer
- * one); the class reading is scripts/codemods/lib/tailwind-reads.ts.
+ * Reuses theme-prune.ts's reading of the tree; a custom property's name is
+ * renamed whole, never part of a longer one; the class reading is scripts/codemods/lib/tailwind-reads.ts.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -60,7 +59,7 @@ const DECLARED = /(?<![\w-])(--[\w-]+)(?:\s*[:=]|["'`]\s*,)/gu;
 let themeText = read(THEME);
 const themeRoot = () => postcss.parse(themeText);
 const themeNames = themeNamesIn;
-/** The `var(--x)` reads of a name nothing declares, counted as tokens-to-theme.proof.ts counts them (its `dangling`, over the sources it reads), over the tree as it stands. */
+/** The `var(--x)` reads of a name nothing declares, over the tree as it stands. */
 const countable = (path: string) =>
   [
     "apps/dashboard/src/",

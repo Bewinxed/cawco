@@ -43,7 +43,7 @@ import { tv } from "#lib/utils.js";
 export { markMenuEnds } from "./ends.js";
 
 export const menuItemVariants = tv({
-  base: "data-menu-first:sc-t-concentric-xs data-menu-last:sc-b-concentric-xs mark-box min-h-control-sm [border-radius:var(--radius-xs)] row-slot row-fill mark-h-control-sm transition-control coarse:min-h-control-lg coarse:mark-h-control-lg [&>:where(svg,.icon-swap):first-child]:text-tx-2",
+  base: "data-menu-first:sc-t-concentric-xs data-menu-last:sc-b-concentric-xs mark-box min-h-control-sm [border-radius:var(--radius-xs)] row-slot row-fill mark-h-control-sm transition-control coarse:min-h-control-lg coarse:mark-h-control-lg [&>:where(svg,.icon-swap):first-child:not(:where(.ms-auto))]:text-tx-2",
   variants: {
     /** `row`, a row of the surface's list: it runs to the surface's edges,
         its words on the surface's inset and its fill a notch in
