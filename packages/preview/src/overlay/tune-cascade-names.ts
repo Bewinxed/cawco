@@ -430,3 +430,13 @@ export const offOf = (n: number): string => `data-cawco-o${n}`;
 
 /** The attribute that makes the slot (3.2 a.10) stand on an element: `n` its normal rule, `i` its important one. */
 export const TRIAL = "data-cawco-trial";
+
+/** The attribute that eases a drawing in on an element for a moment (tune.ts `glide`): its rule sets a transition alone. */
+export const GLIDE = "data-cawco-tune-glide";
+
+/** Tune's own attributes on the page's elements: a mark, a stand-in's value, a rule left out, the slot's trial, each setting probe properties alone, which no page rule reads; the glide, a transition alone. */
+const MOVES_NOTHING = /^data-cawco-(?:p\d|s\d|o\d|trial$|tune-glide$)/u;
+
+/** Whether writing attribute `name` on an element is Tune's, and moves nothing the page draws ({@link MOVES_NOTHING}). */
+export const movesNothing = (name: string | null): boolean =>
+  name !== null && MOVES_NOTHING.test(name);
