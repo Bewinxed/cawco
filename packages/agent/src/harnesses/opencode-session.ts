@@ -3749,17 +3749,17 @@ export class OpencodeSession implements HarnessSession {
           {
             name: "Input",
             tokens: tokens.input,
-            color: "var(--flexoki-blue)",
+            color: "blue",
           },
           {
             name: "Output",
             tokens: tokens.output,
-            color: "var(--flexoki-green)",
+            color: "green",
           },
           {
             name: "Reasoning",
             tokens: tokens.reasoning,
-            color: "var(--flexoki-orange)",
+            color: "orange",
           },
         ],
       };

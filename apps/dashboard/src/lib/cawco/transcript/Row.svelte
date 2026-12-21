@@ -620,9 +620,9 @@
      (flow-root): what is measured, handed on and tweened is what the list
      lays out, and clipping it for a tween changes nothing. Continuation is
      published, not reached for: rail blocks read --rail-head and --rail-gap
-     wherever they sit (`var(--rail-head, var(--rail))`). A row marked is the
-     record a conversation was opened at: the selection tint laid over the
-     whole row, a well's step past its edges and on its radius, so a message
+     wherever they sit (`rail-row`), `initial` being the rail at rest. A row
+     marked is the record a conversation was opened at: the selection tint
+     laid over the whole row, a well's step past its edges and on its radius, so a message
      in the reader's well and a line on the rail read the same. It fades in
      where it stands and out once the reader has moved on; with less motion
      it is simply there, then gone. The fade in is a keyframes animation on
@@ -643,7 +643,7 @@
   style:--mark-in={marked
     ? "fade-in var(--duration-slow) var(--ease-out)"
     : undefined}
-  style:--rail-head={continues ? "var(--rail)" : undefined}
+  style:--rail-head={continues ? "initial" : undefined}
   style:--rail-gap={continues ? "0" : undefined}
 >
   {@render children(ticket)}

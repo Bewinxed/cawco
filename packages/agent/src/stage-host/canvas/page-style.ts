@@ -152,7 +152,7 @@ html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0;
 /* The alignment guides (guides.ts): a layer of the stage's own over the drawing, at its px, taking no press. One hue per kind of
    edge, a near-miss and an off-token spacing in red with its px, an on-token spacing washed green (theme.css --color-c-guide-*). */
 .cawco-guides { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: 100%; block-size: 100%;
-  overflow: visible; pointer-events: none; z-index: 1; font-size: var(--text-xs); }
+  overflow: visible; pointer-events: none; z-index: 1; font-size: var(--text-sm); }
 .cawco-guides[hidden] { display: none; }
 .cawco-guides line { stroke-width: 1px; shape-rendering: crispEdges; }
 .cawco-guides [data-kind="start"] { stroke: var(--color-label-cyan); }

@@ -64,7 +64,7 @@ const ROW_AFTER = `<script lang="ts">
 const COLUMNS_AFTER = `/** The rail's row: a lead column, the words, and the end column. */
 export const RAIL_ROW = {
   /** The lead column: a mark's box and the gap after it. */
-  lead: "var(--spacing-mark-tile)",
+  lead: "var(--spacing-row-compact)",
   gap: "var(--spacing-items)",
   /** The words take the rest and never push the end column. */
   words: "minmax(0, 1fr)",

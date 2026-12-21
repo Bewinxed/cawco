@@ -55,7 +55,7 @@ export async function refuseSchemeLowering(
   }
   if (found.length > 0) {
     throw new Error(
-      `${bundle}: Bun lowered light-dark() to --buncss-light/--buncss-dark, which it sets only beside a color-scheme declaration in the same stylesheet; this bundle's scheme is set elsewhere, so these rules draw nothing. Put the colour in a token (design/tokens) and use var(--token):\n${found.join("\n")}`
+      `${bundle}: Bun lowered light-dark() to --buncss-light/--buncss-dark, which it sets only beside a color-scheme declaration in the same stylesheet; this bundle's scheme is set elsewhere, so these rules draw nothing. Put the colour in a token (design/tokens) and read it with var():\n${found.join("\n")}`
     );
   }
 }

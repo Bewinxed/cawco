@@ -576,6 +576,9 @@ const gated: Gated[] = [
   // registered `inherits: false`: one that inherits restyles every element
   // in the document each time the word comes or goes.
   bun("apps/dashboard/scripts/root-flip-check.ts"),
+  // A custom property read with no fallback is declared somewhere: read
+  // undeclared, what reads it draws nothing and nothing says so.
+  bun("apps/dashboard/scripts/undeclared-properties-check.ts"),
   bun("apps/dashboard/scripts/lib-import-check.ts"),
   bun("apps/dashboard/scripts/svelte-unused-css.ts"),
   // The release build's layers guard, over the house's sheets unbundled.
