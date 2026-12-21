@@ -103,6 +103,9 @@ export const tuneWords = {
   /** The page drew the change and the element didn't move: something beats it. */
   beaten: (by: string) =>
     `${by ? quoted(by) : "Another rule"} overrides this change.`,
+  /** Elements a write moves that WebKit can't be read on without restyling their whole subtrees, past what one read of Tune's may stall the page for (a listener the page added after it styled them). */
+  unmarkedHere: (count: number) =>
+    `Can't read ${count} ${count === 1 ? "element" : "elements"} this moves without stalling the page.`,
   /** The class's rule stands under a container query whose answer here Tune can't tell (a container at its breakpoint, a unit or a query it doesn't read). */
   containerUndecided:
     "Can't tell if this class's container query applies here.",
