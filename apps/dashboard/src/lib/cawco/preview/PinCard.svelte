@@ -705,9 +705,10 @@
      thread's inside its scroll, its block inset too (a turn's raised mark
      reaches a pixel past its box), so what is raised in it draws inside its
      clip; it keeps a scrollbar's gutter, so an age at a line's end is never
-     cut by its edge. -->
+     cut by its edge. Whole, it has nothing to scroll and hands the wheel to
+     the card: an unscrolled box that contains its overscroll swallows it. -->
 <div
-  class="kit-edge-fade-block relative flex min-h-0 min-w-0 flex-auto scrollbar-gutter-stable flex-col gap-items overflow-x-hidden overflow-y-auto overscroll-contain px-inset pt-inside fold-room-inside data-whole:shrink-0"
+  class="kit-edge-fade-block relative flex min-h-0 min-w-0 flex-auto scrollbar-gutter-stable flex-col gap-items overflow-x-hidden overflow-y-auto overscroll-contain px-inset pt-inside fold-room-inside data-whole:shrink-0 data-whole:overscroll-auto"
   data-whole={squeezed || undefined}
   data-pin-room
   onscroll={readAt}

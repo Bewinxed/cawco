@@ -95,7 +95,7 @@
     aria-current={chosen || undefined}
     data-focused={focused || undefined}
     data-moved={gone || undefined}
-    class="press-tint flex min-h-control-lg w-full items-start gap-items rounded-sm border-none bg-transparent py-items text-start focus-fill aria-current:not-focus-visible:outline-1 aria-current:not-focus-visible:-outline-offset-1 aria-current:not-focus-visible:outline-ui-2 aria-current:not-focus-visible:outline-solid"
+    class="press-tint row-inset flex min-h-control-lg items-start gap-items rounded-sm border-none bg-transparent py-items text-start focus-fill aria-current:not-focus-visible:outline-1 aria-current:not-focus-visible:-outline-offset-1 aria-current:not-focus-visible:outline-ui-2 aria-current:not-focus-visible:outline-solid"
     data-pin-row={pin.number}
     onblur={() => onhover(null)}
     onclick={(event) => onopen(pin.id, event.detail === 0 ? "key" : "pointer")}
