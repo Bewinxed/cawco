@@ -117,7 +117,7 @@ export const skills: FleetOffer["skills"] = [
   { id: "defensive-css", note: "Hardens CSS layouts against hostile content." },
   {
     id: "design-pipeline",
-    note: "Run impeccable's pipeline on CawCo's primitives.",
+    note: "Run the design pipeline on CawCo's primitives.",
   },
   { id: "humanizer", note: "Remove signs of AI-generated writing from text." },
   { id: "moderncss", note: "Opinionated rules for writing CSS." },

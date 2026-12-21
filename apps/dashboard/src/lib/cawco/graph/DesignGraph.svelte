@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The design graph (Projects spec §5.10; its surface brief under
-   * apps/dashboard/.impeccable/surfaces): what the artifact panel shows of a
+   * apps/dashboard/surfaces): what the artifact panel shows of a
    * component artifact, where the owner judges a component an agent built.
    * The stage holds the real component in the state he keeps, and only
    * that: a press on a state keeps it, and nothing else changes the stage.

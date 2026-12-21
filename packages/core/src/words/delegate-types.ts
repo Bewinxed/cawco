@@ -69,7 +69,7 @@ export const delegateTypesWords = {
   reachNote:
     "Comma-separated. Skills and tools denied are optional narrowings; left empty, the delegate has the harness's ordinary defaults.",
   skills: "Skills",
-  skillsPlaceholder: "svelte-foundations:coding, impeccable",
+  skillsPlaceholder: "svelte-foundations:coding, interface-craft",
   denied: "Tools denied",
   deniedPlaceholder: "Write, Edit, NotebookEdit",
   /** The label of the replacement input beside one denied tool. */

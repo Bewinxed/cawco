@@ -1,7 +1,5 @@
 # Product
 
-<!-- impeccable:product-schema 1 -->
-
 ## Platform
 
 web: current evergreen Chromium, Firefox and Safari 26 or later (the kit places its layers with CSS anchor positioning); Safari 18 and older are not supported.

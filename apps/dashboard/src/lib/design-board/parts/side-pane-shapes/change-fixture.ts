@@ -221,7 +221,7 @@ const BIG_FOLDERS: [string, string[]][] = [
     ["+page.svelte", "+page.ts", "fixtures.ts"],
   ],
   ["design", ["DESIGN.md"]],
-  ["apps/dashboard/.impeccable/surfaces", ["sidebar.md", "home.md"]],
+  ["apps/dashboard/surfaces", ["sidebar.md", "home.md"]],
 ];
 
 /** A large change set: forty-odd files across the app, one of them rewritten long. */

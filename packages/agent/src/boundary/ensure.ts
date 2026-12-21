@@ -185,12 +185,7 @@ import { HOST_FILES, HOST_GONE_STATUS } from "./protocol";
 import { srtTmpOf } from "./runner";
 import { endMembers, sandboxes } from "./sandboxes";
 import { moveServers } from "./servers";
-import {
-  writeChromiumShim,
-  writeGitShim,
-  writeGuardedGhConfig,
-  writeShims,
-} from "./shims";
+import { writeGitShim, writeGuardedGhConfig, writeShims } from "./shims";
 import {
   forgetRetiring,
   forgetStale,
@@ -768,7 +763,6 @@ const armHookNow = async (
   await writeGuardedGhConfig(id);
   await writeWhole(gitSystemConfigOf(id), gitSystemConfig(id), 0o644);
   await writeGitShim(id, held.path);
-  await writeChromiumShim(id);
   // The copy of gh's token an earlier build's executor kept beside the
   // workspace: nothing reads it now, and a token is kept nowhere it is not used.
   await rm(join(stateDir(id), "gh-token"), { force: true });

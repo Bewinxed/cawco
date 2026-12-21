@@ -40,7 +40,7 @@ import type { SessiondClient } from "../sessiond-client";
 import { toolDoorOf } from "../tool-door";
 import { type PathRule, versionManagerPathRules } from "../version-managers";
 import { perl } from "./hook-judge";
-import { chromiumShimOf, guardedGhConfigOf } from "./shims";
+import { guardedGhConfigOf } from "./shims";
 import {
   fifoOf,
   generationDir,
@@ -196,7 +196,7 @@ export class Unstarted extends Schema.TaggedError<Unstarted>()("Unstarted", {
  * with it, and a workspace reaches the network through that proxy alone),
  * its scratch dir as `TMPDIR` (by its short name on macOS, `workspaceTmpDir`)
  * and no `CLAUDE_CODE_TMPDIR`, the empty git template, git's own system config
- * ({@link gitSystemConfigOf}), impeccable's browser (shims.ts `writeChromiumShim`),
+ * ({@link gitSystemConfigOf}),
  * the tool and git doors (hub-git.ts
  * `gitDoorEnv`), and `CAWCO_WORKSPACE`, by which a script tells that it runs
  * inside one; never a key agent's socket ({@link AGENT_SOCKET_ENV}).
@@ -229,7 +229,6 @@ const commandEnv = (id: string, clone: string): string[] => [
     GIT_TEMPLATE_DIR: gitTemplateOf(id),
     GH_CONFIG_DIR: guardedGhConfigOf(id),
     GIT_CONFIG_SYSTEM: gitSystemConfigOf(id),
-    IMPECCABLE_BROWSER: chromiumShimOf(id),
     CAWCO_TOOL_SOCKET: toolDoorOf(id),
     CAWCO_WORKSPACE: id,
     ...gitDoorEnv(id, clone),
