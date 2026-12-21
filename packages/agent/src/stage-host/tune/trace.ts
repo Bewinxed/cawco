@@ -4502,6 +4502,14 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
     throw refused(part, "no-utility", noUtilityWords(part), "every");
   }
   const { code, merges, spot, tag } = lineSpot(part, line);
+  // The line's class goes in where the walk stopped (a function whose merging isn't in its code): what a class added there gives the element is the walk's to tell, so This line says what Every use says.
+  if (
+    merges === null &&
+    part.answer?.kind === "not-proven" &&
+    part.answer.opens.length > 0
+  ) {
+    throw notProven(part);
+  }
   const end = spot.end ?? spot.at;
   const anchorEnd = Math.min(tag.end, tag.start + 4000);
   const plan: TunePlan = {
