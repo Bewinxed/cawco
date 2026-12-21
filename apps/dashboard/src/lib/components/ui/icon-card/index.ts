@@ -5,17 +5,15 @@ import { tv } from "#lib/utils.js";
  * machine, a new project's templates); its face is CardFace. A card, so its
  * press tints and moves nothing (DESIGN.md, The Press Rule), and its focus
  * ring is drawn inset on its own border box (The One Ring Rule: anything
- * flush in a grid of its peers). It draws its own 1px edge, so the grid's
- * selection pill (`components/ui/highlight`, `look: "card"`) stands over
- * that edge and under its face.
- * Callers mark the card `data-slot="icon-card"` and the grid
- * `data-slot="icon-cards"`: the highlight's rows and the pill's hook.
+ * flush in a grid of its peers). Picked (`aria-checked`, `data-chosen`), it
+ * stands on its own raised ground with the coral ring (theme.css
+ * `control-pick`).
  * It takes one inset step (`groups`) round its ink on every side, as a
  * lead-grid box does (design.css `lead-grid`): its face's tile tops it, and
  * its meta line is trimmed to its baseline (CardFace).
  */
 export const iconCardVariants = tv({
-  base: "control relative flex flex-col gap-inside rounded-sm p-inset text-start type-meta text-tx focus-inset steps-in control-outline",
+  base: "control relative flex flex-col gap-inside rounded-sm p-inset text-start type-meta text-tx focus-inset steps-in control-pick control-outline",
 });
 
 /**

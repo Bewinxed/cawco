@@ -4,8 +4,7 @@
    * file's): the real strip over the top of the pane it opens onto, on
    * placeholder sessions seeded into the client's stores as the working
    * area's frame seeds them. The first tab is the chosen one and works; a
-   * tab `hovered` names stands under the pointer (the strip's own mark of
-   * it, `data-ghosted`); a tab `waiting` names waits on you; the rest idle.
+   * tab `waiting` names waits on you; the rest idle.
    */
   import { presentPermission } from "@cawco/core/permission-presentation";
   import type { InstanceRow } from "@cawco/core/protocol";
@@ -22,13 +21,10 @@
 
   let {
     titles,
-    hovered,
     waiting,
   }: {
     /** Each tab's session title, the first chosen. */
     titles: string[];
-    /** The title of the tab under the pointer. */
-    hovered?: string;
     /** The title of the tab waiting on you. */
     waiting?: string;
   } = $props();
@@ -115,26 +111,10 @@
     tabs: ids,
     active: ids[0] ?? null,
   });
-
-  /** Marks the hovered tab as the strip's highlight marks the tab under a pointer. */
-  const hover = (node: HTMLElement) => {
-    const at = hovered === undefined ? -1 : titles.indexOf(hovered);
-    if (at < 0) {
-      return;
-    }
-    const mark = () =>
-      node
-        .querySelectorAll('[data-slot="tab"]')
-        [at]?.querySelector("[data-ff-tab]")
-        ?.setAttribute("data-ghosted", "");
-    const frame = requestAnimationFrame(mark);
-    return () => cancelAnimationFrame(frame);
-  };
 </script>
 
 <div
   class="@container/shell contain-layout relative flex h-40 w-full flex-col text-tx"
-  {@attach hover}
 >
   <LadderRoot data-slot="leaf">
     <PaneTabs {leaf} />

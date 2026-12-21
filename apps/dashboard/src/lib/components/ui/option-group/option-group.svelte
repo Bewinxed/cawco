@@ -56,7 +56,6 @@
 
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { cn, type WithElementRef } from "#lib/utils.js";
   import { setOptionGroup } from "./state.svelte.js";
 
@@ -74,13 +73,9 @@
    * (WCAG 2.1.4).
    *
    * `value` is the chosen set: one value at most for a single pick. A
-   * single pick is shown by one mark that moves, in every group: the kit's
-   * selection pill (`highlight`, `look: "card"`, the option's own picked
-   * edge over its picked fill) glides from the option left to the one
-   * chosen, across a wrap too, the way the segmented control's thumb
-   * slides, and the options stand over it with no pick of their own (the
-   * owner's pins: "do i have to repeat the morphing highlight feedback
-   * every time"). An unpicked option under the pointer shows its ring
+   * single pick stands on its own raised ground with the coral ring
+   * (theme.css `control-pick`); several each take the chosen wash too. An
+   * unpicked option under the pointer shows its ring
    * alone, never the pick's fill (the toggle's rule, pin 8).
    *
    * `readonly`: a record of a pick already made: its options stand at full
@@ -123,7 +118,6 @@
     multiple: () => multiple,
     disabled: () => disabled,
     readonly: () => readonly,
-    glide: () => !multiple,
     layout: () => layout ?? "chips",
     setValue: (next) => {
       value = next;
@@ -226,11 +220,7 @@
 <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: a radiogroup is a composite widget; its keys are the group's own (WAI-ARIA APG radio pattern). -->
 <!-- biome-ignore lint/a11y/noStaticElementInteractions: its role is radiogroup or group, set from `multiple`. -->
 <div
-  class={cn(
-    optionGroupVariants({ layout, rows }),
-    !multiple && "isolate",
-    className
-  )}
+  class={cn(optionGroupVariants({ layout, rows }), className)}
   aria-disabled={disabled || undefined}
   data-layout={layout ?? "chips"}
   data-slot="option-group"
@@ -238,20 +228,6 @@
   role={multiple ? "group" : "radiogroup"}
   bind:this={ref}
   {...restProps}
-  {@attach multiple
-    ? undefined
-    : highlight({
-        // Each option is a row, but one that shows its answer, whose card
-        // (OptionShown) is the row: it draws its own raised ground, and the
-        // pill rings it.
-        rows: '[data-slot="option-shown"], [data-slot="option"]:not([data-slot="option-shown"] > *)',
-        selected:
-          '[data-slot="option-shown"]:has(> [aria-checked="true"]), [data-slot="option"][aria-checked="true"]:not([data-slot="option-shown"] > *)',
-        axis: "xy",
-        ghost: false,
-        look: "card",
-        bases: true,
-      })}
 >
   {@render children?.()}
 </div>

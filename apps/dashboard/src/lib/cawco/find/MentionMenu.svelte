@@ -17,7 +17,6 @@
    * The "@" and what follows stay plain text whatever it says.
    */
   import { Button } from "#lib/components/ui/button/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import type { StraightStand } from "../transcript/composer-stack.svelte";
@@ -88,7 +87,6 @@
     role="listbox"
     {@attach phone ? swipe(ondismiss) : undefined}
     {@attach reflow()}
-    {@attach highlight({ rows: "[data-find-row]", hovered: "[data-active]" })}
   >
     {#if mention.answer.state === "unreached"}
       <p

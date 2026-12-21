@@ -159,10 +159,10 @@
         class:
           "select-none press-tint relative flex min-h-control-lg items-center gap-items py-items text-start text-tx",
       })}
-      data-fh="1"
       data-menu-item
       data-machine-id={row.machineId}
       data-project-id={row.id}
+      data-row-lit={on || undefined}
       onclick={() => onpick(row)}
       type="button"
     >
@@ -188,7 +188,6 @@
         class:
           "select-none press-tint relative flex h-control-lg items-center gap-items py-items text-start text-tx-2 hover:text-tx",
       })}
-      data-fh="1"
       data-menu-item
       onclick={onclear}
       type="button"
@@ -208,7 +207,6 @@
       class:
         "select-none press-tint relative flex h-control-lg items-center gap-items py-items text-start text-tx-2 hover:text-tx",
     })}
-    data-fh="1"
     data-menu-item
     onclick={() => {
       draft = { name: "", path: "" };

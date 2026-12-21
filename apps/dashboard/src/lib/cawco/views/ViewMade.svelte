@@ -9,7 +9,6 @@
    */
   import { madeWords } from "@cawco/core/words/made";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconNeedsYou } from "#lib/icons.js";
   import { outputFile, stageLabel, type TaskSummary } from "../project-tasks";
   import TaskOutput from "../tasks/TaskOutput.svelte";
@@ -50,45 +49,43 @@
       data-slot="tile"
       data-open={task.id === open || undefined}
     >
-      <div class="isolate" {@attach highlight({ rows: '[data-slot="head"]' })}>
-        <a
-          data-slot="head"
-          class="press-tint focus-inset grid min-h-control-sm grid-cols-(--head-cols) items-center gap-items rounded-sm px-items text-inherit no-underline"
-          style:--head-cols="auto minmax(0, 1fr) auto"
-          href={hrefOf(task.id)}
-          onclick={(event) => {
-            if (
-              event.metaKey ||
-              event.ctrlKey ||
-              event.shiftKey ||
-              event.button !== 0
-            ) {
-              return;
-            }
-            event.preventDefault();
-            onopen(task.id);
-          }}
+      <a
+        data-slot="head"
+        class="row-fill press-tint focus-inset grid min-h-control-sm grid-cols-(--head-cols) items-center gap-items rounded-sm px-items text-inherit no-underline"
+        style:--head-cols="auto minmax(0, 1fr) auto"
+        href={hrefOf(task.id)}
+        onclick={(event) => {
+          if (
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.button !== 0
+          ) {
+            return;
+          }
+          event.preventDefault();
+          onopen(task.id);
+        }}
+      >
+        <span data-slot="id" class="type-code text-tx-2">{task.id}</span>
+        <span data-slot="title" class="type-label truncate text-tx"
+          >{task.title}</span
         >
-          <span data-slot="id" class="type-code text-tx-2">{task.id}</span>
-          <span data-slot="title" class="type-label truncate text-tx"
-            >{task.title}</span
-          >
-          <span
-            data-you={task.kind === "you" || undefined}
-            data-is-you={task.kind === "you" || undefined}
-            data-slot="stage"
-            class="mark-line type-meta inline-flex items-center mark-inside text-tx-2 data-is-you:text-needs"
-          >
-            {#if task.kind === "you"}
-              <IconNeedsYou
-                data-view-made-glyph
-                class="size-icon-16 text-needs"
-              />
-            {/if}
-            <span>{stageLabel(task.stage)}</span>
-          </span>
-        </a>
-      </div>
+        <span
+          data-you={task.kind === "you" || undefined}
+          data-is-you={task.kind === "you" || undefined}
+          data-slot="stage"
+          class="mark-line type-meta inline-flex items-center mark-inside text-tx-2 data-is-you:text-needs"
+        >
+          {#if task.kind === "you"}
+            <IconNeedsYou
+              data-view-made-glyph
+              class="size-icon-16 text-needs"
+            />
+          {/if}
+          <span>{stageLabel(task.stage)}</span>
+        </span>
+      </a>
       <div class="flex flex-col gap-items">
         {#each task.outputs as path (path)}
           <TaskOutput

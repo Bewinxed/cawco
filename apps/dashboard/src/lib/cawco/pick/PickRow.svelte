@@ -9,8 +9,8 @@
    * line are its tooltip, the list's one tooltip gliding to it (focus opens
    * it too), its trigger built as a pointer first enters the row or the
    * focus first lands on it (Tip `lazy`): a list's rows are built in the
-   * press that opens it, and a touch never asks for a tooltip. The hover ghost is the popover's (NsPopover `rows`
-   * `[data-pick-row]`), so the row draws none of its own.
+   * press that opens it, and a touch never asks for a tooltip. The option fills
+   * itself (design.css `row-fill`), the whole row its slot.
    *
    * With `meter` (an account's room) the second line leads with the room
    * as the house ring, its words saying the figure.
@@ -82,7 +82,7 @@
     checking?: boolean;
     /** The one the session shows: the check. */
     picked: boolean;
-    /** Its list marks the pick with its selection pill (highlight.svelte.ts), so the row draws no check of its own. */
+    /** Its list marks the pick with the selection's fill (`settled`), so the row draws no check of its own. */
     pilled?: boolean;
     disabled?: boolean;
     /** The second line is an id, set in the mono face. */
@@ -107,7 +107,7 @@
      * reaching round them.
      */
     tools?: Snippet;
-    /** The pick has settled where its list's selection pill may stand (`data-active`): a list whose rows slide in keeps it off until they land. */
+    /** The pick has settled, so the row takes the selection's fill: a list whose rows slide in keeps it off until they land. */
     settled?: boolean;
     /** Its box's `animation`, with `tracks`: a list's entrance or leave per row. */
     animation?: string;
@@ -138,6 +138,12 @@
   );
   const hostNow = pickHost();
   const inMenu = $derived(hostNow() === "menu");
+  /**
+   * What the row says of its fill (design.css `row-slot`): the settled pick
+   * is lit; one that can't be picked never is, nor is a menu's by the bare
+   * pointer (the menu's own highlight lights it).
+   */
+  const rowLit = $derived(settled || (disabled || inMenu ? false : undefined));
   /** A pick in a menu: `onpick` runs, and a row at its limit holds the menu open on it. */
   const select = (event: Event): void => {
     onpick();
@@ -153,7 +159,7 @@
   const fadeCheck = (node: Element) =>
     motionOk.current ? crossIn(node) : { duration: 0 };
   const OPTION =
-    "group row-cells row-start-1 rounded-sm border-none bg-transparent px-0 py-items text-start text-tx select-none press-tint transition-control aria-disabled:cursor-not-allowed";
+    "group row-cells row-fill row-corners row-start-1 border-none px-0 py-items text-start text-tx select-none press-tint transition-control aria-disabled:cursor-not-allowed";
 </script>
 
 {#snippet inside()}
@@ -218,8 +224,9 @@
   onfocusin={readCut}
   onpointerenter={readCut}
   class={tracks
-    ? ["rows-grid items-center animate-(--row-anim)", className]
-    : "row-cells"}
+    ? ["row-slot rows-grid items-center animate-(--row-anim)", className]
+    : ["row-slot", "row-cells"]}
+  data-row-lit={rowLit}
   style:--row-anim={animation}
 >
   <Tip
@@ -245,6 +252,7 @@
               class={OPTION}
               data-limited={limited || undefined}
               data-menu-item
+              data-row-lit={false}
             >
               {@render inside()}
             </div>
@@ -261,7 +269,6 @@
             OPTION,
             tools && "max-phone:row-end-3 max-phone:grid-rows-subgrid",
           ]}
-          data-active={settled || undefined}
           data-limited={limited || undefined}
           data-pick-row
           {disabled}

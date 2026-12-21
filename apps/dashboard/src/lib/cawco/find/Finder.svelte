@@ -30,7 +30,6 @@
   import { tick, untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import {
@@ -761,10 +760,11 @@
         {@const k = `${row}#${act}`}
         <button
           id={idOf(k)}
-          class="mark-line select-none flex items-center gap-items w-full h-8 px-items rounded-sm text-start type-label text-tx cursor-default press-tint"
+          class="mark-line select-none flex items-center gap-items w-full h-8 px-items rounded-sm text-start type-label text-tx cursor-default row-fill press-tint"
           aria-selected={activeKey === k}
           data-active={activeKey === k ? "" : undefined}
           data-find-row
+          data-row-lit={activeKey === k}
           onclick={() => onmachine(item.result, act)}
           onpointermove={() => hover(k)}
           role="option"
@@ -787,11 +787,12 @@
     <button
       data-slot="fold-row"
       id={idOf(item.key)}
-      class="mark-line select-none row-inset flex items-center gap-items flex-none h-10 rounded-sm text-start type-label text-tx cursor-default press-tint group-data-phone/finder:h-13"
+      class="mark-line select-none row-inset flex items-center gap-items flex-none h-10 rounded-sm text-start type-label text-tx cursor-default row-fill press-tint group-data-phone/finder:h-13"
       aria-label={`${count} ${kindNoun(first, count)} match “${finder.asked}”, ${open ? "shown" : "folded"}`}
       aria-selected={activeKey === item.key}
       data-active={activeKey === item.key ? "" : undefined}
       data-find-row
+      data-row-lit={activeKey === item.key}
       data-flip
       onclick={() => pick(item.key)}
       onpointermove={() => hover(item.key)}
@@ -816,10 +817,11 @@
   {:else if item.t === "waiting"}
     <button
       id={idOf("waiting")}
-      class="mark-line select-none row-inset flex items-center gap-items flex-none h-10 rounded-sm text-start type-label text-tx cursor-default press-tint group-data-phone/finder:h-13"
+      class="mark-line select-none row-inset flex items-center gap-items flex-none h-10 rounded-sm text-start type-label text-tx cursor-default row-fill press-tint group-data-phone/finder:h-13"
       aria-selected={activeKey === "waiting"}
       data-active={activeKey === "waiting" ? "" : undefined}
       data-find-row
+      data-row-lit={activeKey === "waiting"}
       data-flip
       onclick={() => pick("waiting")}
       onpointermove={() => hover("waiting")}
@@ -951,7 +953,6 @@
     aria-label="Results"
     role="listbox"
     {@attach reflow()}
-    {@attach highlight({ rows: "[data-find-row]", hovered: "[data-active]" })}
   >
     {#each items as item (item.key)}
       {@render item_(item)}
@@ -1009,7 +1010,6 @@
     aria-label="Waiting for you"
     role="listbox"
     {@attach reflow()}
-    {@attach highlight({ rows: "[data-find-row]", hovered: "[data-active]" })}
   >
     {#if finder.waiting.state === "ok" && waitingCount === 0}
       <div

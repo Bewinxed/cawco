@@ -8,7 +8,6 @@
   import { configureWords as words } from "@cawco/core/words/configure";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import {
@@ -29,14 +28,6 @@
   }: { current?: SectionSlug; variant?: "rail" | "list" } = $props();
 
   const store = configStore();
-
-  /**
-   * One ghost follows the pointer down the rail and one pill sits under the
-   * chosen section, gliding to the next when the section changes; a section
-   * picked with the pointer turns the ghost under it into the pill
-   * (components/ui/highlight). The rail sits outside Configure's keyed pane,
-   * so it holds still while the section slides beside it.
-   */
 
   /**
    * A section's fault badge pops in from the pop scale as it fades
@@ -82,16 +73,12 @@
   data-slot="rail"
   aria-label={words.title}
   class={cn(
-    "isolate group/rail flex flex-col",
+    "group/rail relative flex flex-col",
     variant === "rail" &&
       cn(elevatedVariants({ look: "panel" }), "w-58 flex-none overflow-y-auto"),
     "px-items pt-0 fold-room-groups variant-list:fold-room-items"
   )}
   data-variant={variant}
-  {@attach highlight({
-    rows: '[data-slot="row"]',
-    selected: '[aria-current="page"]',
-  })}
   {@attach shown}
 >
   {#each shownGroups() as { group, sections } (group)}
@@ -107,12 +94,15 @@
           {@const count = countOf(store, section.slug)}
           {@const waiting = section.badge === "updates-waiting"}
           {@const faults = badgeOf(store, section)}
-          <li>
+          <li
+            class="row-slot"
+            data-row-lit={current === section.slug || undefined}
+          >
             <a
               data-slot="row"
               aria-busy={section.counted && count === null ? "true" : undefined}
               aria-current={current === section.slug ? "page" : undefined}
-              class="group/row mark-line relative flex items-center gap-items h-row pl-items pr-inset rounded-sm text-tx no-underline transition-control aria-current-page:text-accent group-variant-list/rail:h-control-lg focus-inset press-tint"
+              class="group/row mark-line relative flex items-center gap-items h-row pl-items pr-inset row-fill row-corners text-tx no-underline transition-control aria-current-page:text-accent group-variant-list/rail:h-control-lg focus-inset press-tint"
               href="/config/{section.slug}"
             >
               <IconTile

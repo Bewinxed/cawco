@@ -27,7 +27,6 @@
   import cawcoIcon from "#lib/assets/brand/cawco-icon.png";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconToggle } from "#lib/components/ui/icon-toggle/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
@@ -120,7 +119,7 @@
     sheetRows,
   } from "./rail-build.svelte";
   import SessionHover from "./SessionHover.svelte";
-  import SessionRow, { ROW_PILL } from "./SessionRow.svelte";
+  import SessionRow from "./SessionRow.svelte";
   import SidebarHead from "./SidebarHead.svelte";
   import SidebarPart from "./SidebarPart.svelte";
   import { newSession } from "./spawn/new-session.svelte";
@@ -272,20 +271,6 @@
 
   /** The rail itself: its session rows open the session card (SessionHover). */
   let railEl = $state<HTMLElement>();
-
-  /**
-   * Every row in the rail shares one hover ghost that glides from row to row
-   * across the groups; the nav and each session list carry their own
-   * selection pill under it (components/ui/highlight).
-   */
-  /** Every clickable row in the rail: menu rows, session rows, "Show N more". */
-  const ROWS = "[data-rail-row]";
-  /** The selected row: a menu row's own flag, or the open session's row. */
-  const PILL = {
-    rows: ROWS,
-    selected: `[data-active="true"], ${ROW_PILL.selected}`,
-    ghost: false,
-  };
 
   /* ---- projects ------------------------------------------------------- */
 
@@ -611,6 +596,14 @@
       ...(own.older.length > 0 ? [{ kind: "older" as const, node: own }] : []),
     ];
   };
+  /** A project whose page, or a page under it, is in front. */
+  const isHere = (projectId: string): boolean =>
+    (onWorkspace && workspace.activeTab === projectTab(projectId)) ||
+    path.startsWith(`/project/${projectId}/`);
+  /** The tree's selected row: the project or the session in front. */
+  const selected = (node: ProjectNode): boolean =>
+    (node.kind === "project" && isHere(node.project.id)) ||
+    (node.kind === "session" && activeSession === node.row.id);
   const projectKey = (node: ProjectNode): string => {
     switch (node.kind) {
       case "group":
@@ -692,9 +685,7 @@
   {@const runningCount = runningIn.get(project.id)?.length ?? 0}
   {@const unfolds = holdsRows(project.id)}
   {@const href = `/project/${project.id}`}
-  {@const here =
-    (onWorkspace && workspace.activeTab === projectTab(project.id)) ||
-    path.startsWith(`${href}/`)}
+  {@const here = isHere(project.id)}
   <FolderMenu
     cwd={folderOf(project)}
     onnew={() => newSession({ projectId: project.id })}
@@ -768,7 +759,7 @@
   {:else}
     <li
       class={[
-        "kit-tree-row",
+        "kit-tree-row row-slot",
         sub ? "group/menu-sub-item" : "group/menu-item",
         (node.kind === "older" || node.kind === "unattended-older") &&
           "kit-tree-compact",
@@ -777,6 +768,11 @@
       data-bones-row
       data-flip="box"
       data-line-open={projectOpen(node) || undefined}
+      data-row-box={((node.kind === "older" ||
+        node.kind === "unattended-older") &&
+        projectOpen(node)) ||
+        undefined}
+      data-row-lit={selected(node) || undefined}
       data-session-row={node.kind === "session" ? node.row.id : undefined}
       data-sidebar={sub ? "menu-sub-item" : "menu-item"}
       data-slot={sub ? "sidebar-menu-sub-item" : "sidebar-menu-item"}
@@ -844,14 +840,12 @@
   {/if}
 {/snippet}
 
-<!-- Isolated in its markup (and each list highlight holds in it), so the
-     server's paint stacks what is inside as the page does once highlight
-     holds it. -->
+<!-- Isolated, and each list in it: its rows' marks stand at a level over the
+     rows (`tree-mark`), inside their own list. -->
 <div
-  class="steps-in-page isolate flex h-full min-w-0 flex-1 flex-col overflow-hidden fold-flat text-tx"
+  class="steps-in-page relative isolate flex h-full min-w-0 flex-1 flex-col overflow-hidden fold-flat text-tx"
   data-chrome
   bind:this={railEl}
-  {@attach highlight({ rows: ROWS })}
 >
   <!-- ────────────────────── header ──────────────────────── -->
 
@@ -950,43 +944,39 @@
            brand's link. A conversation's files are its pane's Files tab. -->
       {#if sheet}
         <SidebarPart>
-          <!-- The pill's host. -->
-          <div class="isolate" {@attach highlight(PILL)}>
-            <Sidebar.Menu aria-label="Places">
-              <Sidebar.MenuItem>
-                <!-- The board is the place while it is on screen; with a
-                   conversation or a project open, its row is the one
-                   selection. -->
-                <Sidebar.MenuButton
-                  isActive={onWorkspace && workspace.activeTab === null}
-                  row="nav"
+          <Sidebar.Menu aria-label="Places">
+            <Sidebar.MenuItem
+              data-row-lit={(onWorkspace && workspace.activeTab === null) ||
+                undefined}
+            >
+              <!-- The board is the place while it is on screen; with a
+                 conversation or a project open, its row is the one
+                 selection. -->
+              <Sidebar.MenuButton
+                isActive={onWorkspace && workspace.activeTab === null}
+                row="nav"
+              >
+                {#snippet child({ props })}
+                  <a href="/session" {...props} class="{props.class} mark-line">
+                    <IconBox class="size-icon-16" data-box />
+                    <span>{shellWords.fleet}</span>
+                  </a>
+                {/snippet}
+              </Sidebar.MenuButton>
+              {#if fleetCount}
+                <!-- A status count keeps its status pair whatever the row does:
+                   the kit's active and hover inks are for a plain count, and
+                   on the live fill the active one reads 3.3:1. -->
+                <Sidebar.MenuBadge
+                  data-blocked={asksStore.waitingCount > 0 || undefined}
+                  data-flip="pop box"
+                  tone="live"
                 >
-                  {#snippet child({ props })}
-                    <a
-                      href="/session"
-                      {...props}
-                      class="{props.class} mark-line"
-                    >
-                      <IconBox class="size-icon-16" data-box />
-                      <span>{shellWords.fleet}</span>
-                    </a>
-                  {/snippet}
-                </Sidebar.MenuButton>
-                {#if fleetCount}
-                  <!-- A status count keeps its status pair whatever the row does:
-                     the kit's active and hover inks are for a plain count, and
-                     on the live fill the active one reads 3.3:1. -->
-                  <Sidebar.MenuBadge
-                    data-blocked={asksStore.waitingCount > 0 || undefined}
-                    data-flip="pop box"
-                    tone="live"
-                  >
-                    <MorphText steady text={String(fleetCount)} />
-                  </Sidebar.MenuBadge>
-                {/if}
-              </Sidebar.MenuItem>
-            </Sidebar.Menu>
-          </div>
+                  <MorphText steady text={String(fleetCount)} />
+                </Sidebar.MenuBadge>
+              {/if}
+            </Sidebar.MenuItem>
+          </Sidebar.Menu>
         </SidebarPart>
       {/if}
     {/if}
@@ -1070,7 +1060,7 @@
                 : sidebarWords.noProjects}
             </p>
           {:else}
-            <div class="isolate" {@attach highlight(PILL)}>
+            <div class="isolate">
               <!-- One flat tree, every row keyed: a heading keeps a
                  section's room above it, the rows a list's gap apart. -->
               <ul

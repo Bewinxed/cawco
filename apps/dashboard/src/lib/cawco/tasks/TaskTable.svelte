@@ -213,7 +213,7 @@
     ? 'auto auto auto 1fr auto'
     : 'auto auto 1fr auto'}"
 >
-  <Table.Root data-tasks ghostRows="tbody tr" layout="ledger" stacks="phone">
+  <Table.Root data-tasks layout="ledger" stacks="phone">
     <Table.Header>
       {#each table.getHeaderGroups() as group (group.id)}
         <Table.Row variant="band">
@@ -295,6 +295,7 @@
           data-picked={on || undefined}
           data-task={task.id}
           variant="picks-stacks"
+          target
         >
           {#each row.getAllCells() as cell (cell.id)}
             <Table.Cell

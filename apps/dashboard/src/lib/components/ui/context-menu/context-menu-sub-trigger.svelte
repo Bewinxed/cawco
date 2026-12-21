@@ -42,6 +42,7 @@
   )}
   data-inset={inset}
   data-menu-item
+  data-row-lit={false}
   data-slot="context-menu-sub-trigger"
   bind:ref
   {...restProps}

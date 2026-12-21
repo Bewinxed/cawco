@@ -1,15 +1,14 @@
 <script lang="ts">
   /**
-   * The list a section's rows sit in: 2px apart, no hairlines, one hover
-   * ghost gliding from row to row (components/ui/highlight). `divided`: a
+   * The list a section's rows sit in: 2px apart, no hairlines, each
+   * filling under the pointer (design.css `row-fill`). `divided`: a
    * list in a card (a project's settings), its rows meeting at a hairline
    * between each that runs from the rows' content edge to their content
-   * edge (the card's own), not across the ghost's bleed. Rows arriving,
+   * edge (the card's own), not across the fill's bleed. Rows arriving,
    * leaving or moving, and the lines under them, reflow on the house timing
    * (motion/rows.svelte.ts).
    */
   import type { Snippet } from "svelte";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
 
   let {
@@ -19,15 +18,12 @@
   }: { label: string; divided?: boolean; children: Snippet } = $props();
 </script>
 
-<!-- The ghost's host: the list is a `ul` owning the subgrid columns once
+<!-- The list is a `ul` owning the subgrid columns once
      (`rows-grid`: inset | lead | gutter | body | controls | inset), the lead
-     grid's keylines (design.css `lead-grid`) inside the ghost's bleed, so
+     grid's keylines (design.css `lead-grid`) inside the fill's bleed, so
      every SectionRow's lead, text, controls, and `below` note align by
      construction. -->
-<div
-  class="isolate -mx-items"
-  {@attach highlight({ rows: '[data-slot="row"], [data-slot="cover"]' })}
->
+<div class="isolate -mx-items">
   <ul
     aria-label={label}
     class={[

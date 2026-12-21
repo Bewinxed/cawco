@@ -182,18 +182,6 @@
   initial-value: 0px;
 }
 
-/* A surface not yet standing in view holds its lists' highlight layers off
-   the compositor (ui/sheet SheetFrame `data-layers-held`; highlight.svelte.ts
-   `LAYERS`): said on each highlight host alone, never inherited, and read
-   by the layers in the host's shadow root through a style query. Set on
-   the sheet's root and inherited instead, its each change restyled every
-   element of the phone's sidebar (944 at its open and again as its slide
-   ended, 125-194ms at 4x CPU in Chromium). */
-@property --layers-held {
-  syntax: "*";
-  inherits: false;
-}
-
 /* A kit sheet's room under its floating head with its title on one line
    (drawer-content), a length so the kit reads it in px off the style the
    frame is drawn with, and compares the head it measures with it. */
@@ -2290,8 +2278,7 @@
 }
 /* A run's part (ui/elevated `run`, the reader's turns) easing its edge and
    radius as it lands, its opacity on the drawer's curve, and its fill
-   stepping aside for the hover ghost or the selection pill under it on the
-   ghost's own clock. */
+   turning to the selection's as it is chosen. */
 @utility transition-run-surface {
   transition:
     border-color var(--duration-slow) var(--ease-out),
@@ -2825,13 +2812,6 @@
     background-color var(--duration-slow) var(--ease-out),
     border-color var(--duration-slow) var(--ease-out),
     color var(--duration-fast) var(--ease-out);
-}
-@utility transition-segment {
-  transition:
-    transform var(--duration-base) var(--ease-out),
-    width var(--duration-base) var(--ease-out),
-    height var(--duration-base) var(--ease-out),
-    opacity var(--duration-fast) var(--ease-out);
 }
 @utility transition-band-hide {
   transition:
@@ -3388,22 +3368,16 @@
 }
 
 /* ---- Containing blocks the motion helpers draw in ----------------------
-   A list the kit highlight draws its layers under (`highlight`,
-   `data-highlight`) and a box whose rows reflow (motion/rows `reflow`,
-   `data-reflow`) are the containing block of what they place inside them.
-   Unpositioned, they are relative by this default; a box's own position
-   (a utility, a recipe) outranks it from any later layer. Each helper read
+   A box whose rows reflow (motion/rows `reflow`, `data-reflow`) is the
+   containing block of what it places inside it.
+   Unpositioned, it is relative by this default; a box's own position
+   (a utility, a recipe) outranks it from any later layer. The helper read
    the box's computed position as it mounted instead, and that read
    restyled the page between the writes of the flush that mounted it. */
 @layer base {
   :where([data-highlight]),
   :where([data-reflow]) {
     position: relative;
-  }
-  /* A sheet resting or on its way in holds its lists' highlight layers off
-     the compositor (`--layers-held`, above). */
-  :where([data-layers-held]) :where([data-highlight]) {
-    --layers-held: held;
   }
 }
 
@@ -4255,6 +4229,54 @@
   }
 }
 
+/* A list row's fill: the hover and the selection, both `--color-ui`, painted
+   by the row itself behind its own words while it is lit (variants.css
+   `row-lit`). The press tint outranks it (`press-tint`, above). */
+@utility row-fill {
+  @variant row-lit {
+    background-color: var(--color-ui);
+  }
+}
+/* Two lit rows that touch read as one shape: each squares the corners it
+   shares with the other. It stands on the element whose sibling the other
+   row is: the row itself in a flat list, else its `li` or its box, which
+   says `data-row-lit` as its row does and hands the corners down to it
+   (`row-corners`). In a tree a row a level in starts further in than its
+   parent: the wider of the two keeps the corner the other does not reach
+   (tree-lines.ts `data-line-first`, `data-line-last`). */
+@utility row-slot {
+  --row-top-start: initial;
+  --row-top-end: initial;
+  --row-foot-start: initial;
+  --row-foot-end: initial;
+  @variant row-over-lit {
+    --row-foot-start: 0px;
+    --row-foot-end: 0px;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    &:has(+ [data-line-first]) {
+      --row-foot-start: initial;
+    }
+  }
+  @variant row-under-lit {
+    --row-top-start: 0px;
+    --row-top-end: 0px;
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+    [data-line-last] + &:not([data-line-first]) {
+      --row-top-start: initial;
+    }
+  }
+}
+/* The corners of a row inside its slot: its own, square where the slot says
+   it touches a lit neighbour. */
+@utility row-corners {
+  border-start-start-radius: var(--row-top-start, var(--radius-sm));
+  border-start-end-radius: var(--row-top-end, var(--radius-sm));
+  border-end-start-radius: var(--row-foot-start, var(--radius-sm));
+  border-end-end-radius: var(--row-foot-end, var(--radius-sm));
+}
+
 /* The mark every loop carries (a spin, a pulse, a breath, a sweep, a
    shimmer), on the element the loop runs on or whose ::before or ::after it
    runs on, while what it runs has no end: the rest rules (overrides,
@@ -4456,7 +4478,7 @@
    its line (`mark-room`). Under a finger its Peek always stands over the
    row's end, in room the row keeps, so the row's fill runs to its own end. */
 @utility session-row-row {
-  @apply session-row-hit row-inset flex flex-auto items-center gap-inside min-w-0 min-h-control-sm coarse:min-h-control-lg py-inside text-inherit no-underline rounded-inherit group-data-compact/session-row:py-0 transition-control desk:no-hover:group-data-peek/session-row:pe-session-peek-room;
+  @apply session-row-hit row-inset flex flex-auto items-center gap-inside min-w-0 min-h-control-sm coarse:min-h-control-lg py-inside text-inherit no-underline group-data-compact/session-row:py-0 transition-control desk:no-hover:group-data-peek/session-row:pe-session-peek-room;
   & > .tree-mark {
     @apply mark-room;
   }
@@ -4650,8 +4672,8 @@
      mark stands where its parent's words start, the same column down the
      whole tree (owner, on the reference layout: "this is not aligned with
      the icon above at all"). The line keeps its air up to the row's own
-     box (its inset before the glyph), so a row's hover and its pill never
-     stand over the line that reaches it. Its glyph is the tree mark's box
+     box (its inset before the glyph), so a row's fill never stands over the
+     line that reaches it. Its glyph is the tree mark's box
      (TreeMark, 16px), so every rail and arm is placed from the box the
      rows draw. */
   --tree-glyph: var(--spacing-icon-16);

@@ -33,6 +33,7 @@
     glidePlacement,
     glidePopoverVariants,
   } from "#lib/components/ui/glide-popover/index.js";
+  import { markMenuEnds } from "#lib/components/ui/menu-item/index.js";
   import PopoverRoot from "#lib/components/ui/popover/popover.svelte";
   import { touchAway } from "#lib/components/ui/touch-away.js";
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
@@ -43,7 +44,6 @@
     type PopoverMember,
     type PopoverWidth,
     popoverGroup,
-    popoverRows,
     popoverWidth,
     screenInset,
   } from "./popover-group.svelte";
@@ -66,9 +66,6 @@
     triggerClass = "",
     triggerData = {},
     haspopup,
-    rows,
-    hovered,
-    selected,
     prebuild = false,
     ...rest
   }: {
@@ -117,12 +114,6 @@
     triggerData?: Partial<Record<`data-${string}`, true>> & { title?: string };
     /** What the trigger opens, when it is not a dialog. */
     haspopup?: "listbox" | "menu";
-    /** The rows the hover ghost glides between (components/ui/highlight). */
-    rows?: string;
-    /** The attribute on the row the ghost follows, where keys move it too (components/ui/highlight `hovered`). */
-    hovered?: string;
-    /** The picked row, which the selection pill stands under (components/ui/highlight `selected`). */
-    selected?: string;
     "aria-label"?: string;
     /** Out of a group, its content is built while the page is idle, before any press opens it. */
     prebuild?: boolean;
@@ -162,12 +153,6 @@
       return label;
     },
     onchange: (value) => onchange(value),
-    get rows() {
-      return rows;
-    },
-    get selected() {
-      return selected;
-    },
     get onclosefocus() {
       return onclosefocus;
     },
@@ -308,11 +293,11 @@
           >
             <div
               {...own(props)}
-              class={["isolate", own(props).class]}
+              class={["relative isolate", own(props).class]}
               id={`${id}-popover`}
               role="presentation"
               style:pointer-events={pressable(open)}
-              {@attach popoverRows(rows, { hovered, selected })}
+              {@attach markMenuEnds}
               {@attach morph({ followUnfolds: true })}
             >
               {@render children()}

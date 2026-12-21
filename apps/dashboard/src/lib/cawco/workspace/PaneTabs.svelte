@@ -1127,7 +1127,7 @@
      the tabs (the owner's pins 35 and 41, 2026-12-17: "subtle dividers
      between each tab, not full height, only animates to full hight
      seamlessly when the tabs are hovered"). On a transform alone, over the
-     chosen tab's pill and under the drop's rule. `place`: where it stands,
+     chosen tab's fill and under the drop's rule. `place`: where it stands,
      and what says the tabs are hovered from there. -->
 {#snippet divider(place: string)}
   <span

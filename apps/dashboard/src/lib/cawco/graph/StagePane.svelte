@@ -33,7 +33,6 @@
   import { graphWords as words } from "@cawco/core/words/graph";
   import type { Snippet } from "svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import { IconChevronDown, IconCloudCross } from "#lib/icons.js";
@@ -225,41 +224,39 @@
      compared state, where it stood, its ring dashed; one that came in or
      changed, the kept state. -->
 {#snippet differenceLines()}
-  <div class="isolate" {@attach highlight({ rows: "li > button" })}>
-    <ul
-      id="{uid}-differences"
-      data-slot="differences"
-      aria-label={words.differences}
-      class="-ms-inside m-0 flex list-none flex-col items-start p-0"
-    >
-      {#each lines as line, at (at)}
-        <li class="min-w-0">
-          <button
-            type="button"
-            class="press-tint mark-line hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex min-h-control-sm min-w-0 items-center gap-items rounded-sm px-inside text-start type-label text-tx transition-control"
-            data-kind={line.kind}
-            data-slot="difference"
-            onclick={() => ondifference(at)}
-          >
-            <span
-              aria-hidden="true"
-              data-box
-              class={[
-                "inline-block size-3 flex-none rounded-xs border-2 border-label-green",
-                line.kind === "went" && "border-dashed",
-              ]}
-            ></span>
-            <span class="min-w-0 wrap-anywhere">{line.line}</span>
-          </button>
-        </li>
-      {/each}
-      {#if found.length > LINES_SHOWN}
-        <li class="flex items-center px-inside type-meta text-tx-2 num">
-          +{figureOf(found.length - LINES_SHOWN, lang)}
-        </li>
-      {/if}
-    </ul>
-  </div>
+  <ul
+    id="{uid}-differences"
+    data-slot="differences"
+    aria-label={words.differences}
+    class="-ms-inside m-0 flex list-none flex-col items-start p-0"
+  >
+    {#each lines as line, at (at)}
+      <li class="min-w-0">
+        <button
+          type="button"
+          class="row-fill press-tint mark-line hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex min-h-control-sm min-w-0 items-center gap-items rounded-sm px-inside text-start type-label text-tx transition-control"
+          data-kind={line.kind}
+          data-slot="difference"
+          onclick={() => ondifference(at)}
+        >
+          <span
+            aria-hidden="true"
+            data-box
+            class={[
+              "inline-block size-3 flex-none rounded-xs border-2 border-label-green",
+              line.kind === "went" && "border-dashed",
+            ]}
+          ></span>
+          <span class="min-w-0 wrap-anywhere">{line.line}</span>
+        </button>
+      </li>
+    {/each}
+    {#if found.length > LINES_SHOWN}
+      <li class="flex items-center px-inside type-meta text-tx-2 num">
+        +{figureOf(found.length - LINES_SHOWN, lang)}
+      </li>
+    {/if}
+  </ul>
 {/snippet}
 
 <!-- The differences' lines on a card of their own over the drawing, under

@@ -10,7 +10,6 @@
   import type { Snippet } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import {
     IconArchive,
     IconCollapseOthers,
@@ -118,16 +117,12 @@
             />
           {/if}
         </div>
-        <div
-          data-slot="grid"
-          class="isolate grid grid-cols-6 gap-items"
-          {@attach highlight({ rows: "button", axis: "xy" })}
-        >
+        <div data-slot="grid" class="grid grid-cols-6 gap-items">
           {#each HUES as hue (hue)}
             {@const on = folderPrefs.hue(cwd) === hue}
             <button
               aria-pressed={on}
-              class="select-none focus-halo flex size-8 items-center justify-center rounded-pill transition-colors
+              class="select-none row-fill focus-halo flex size-8 items-center justify-center rounded-pill transition-colors
                      duration-(--duration-fast)
                      aria-pressed:outline-solid aria-pressed:outline-2
                      aria-pressed:-outline-offset-2 aria-pressed:outline-tx"

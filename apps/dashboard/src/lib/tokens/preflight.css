@@ -85,17 +85,25 @@
 :where(:where([data-variant="flat"]) .in-variant-flat\:before\:z-0)::before,
 :where(
   :where([data-variant="flat"])
+    .in-variant-flat\:data-tab-item-selected\:before\:bg-ui[data-tab-item-selected]
+)::before,
+:where(
+  :where([data-variant="flat"])
     .in-variant-flat\:hit-pressed\:before\:bg-ui-2:has(
       > [data-slot="hit"]:active:not(:disabled, [aria-disabled="true"])
     )
 )::before,
 :where(
   :where([data-variant="flat"])
-    .in-variant-flat\:hover-hover\:data-ghosted\:not-data-tab-item-selected\:before\:bg-ui[data-ghosted]:not(
+    .in-variant-flat\:hover\:not-data-tab-item-selected\:before\:bg-ui:hover:not(
       [data-tab-item-selected]
     )
 )::before,
 :where(.\[\&_\.dm-strip\]\:before\:hidden .dm-strip)::before,
+:where(
+  .\[\&_\[data-slot\=ff-tab\]\[data-tab-item-selected\]\]\:before\:ground-here
+    [data-slot="ff-tab"][data-tab-item-selected]
+)::before,
 :where(
   .\[\&_\[data-slot\=ff-tab\]\]\:before\:ground-below [data-slot="ff-tab"]
 )::before,
@@ -250,7 +258,7 @@
 :where(.data-runs-on\:before\:edge-open-bottom[data-runs-on])::before,
 :where(.data-runs-on\:before\:rounded-ee-none[data-runs-on])::before,
 :where(.data-runs-on\:before\:rounded-es-none[data-runs-on])::before,
-:where(.data-selected\:before\:bg-transparent[data-selected])::before,
+:where(.data-selected\:before\:bg-ui[data-selected])::before,
 :where(.data-stuck\:before\:opacity-100[data-stuck])::before,
 :where(.dm-strip)::before,
 :where(.dp-send)::before,

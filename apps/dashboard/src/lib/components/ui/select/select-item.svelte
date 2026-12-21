@@ -22,6 +22,7 @@
     className
   )}
   data-menu-item
+  data-row-lit={false}
   data-slot="select-item"
   {value}
   bind:ref

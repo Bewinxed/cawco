@@ -36,7 +36,6 @@
   import type { Attachment } from "svelte/attachments";
   import { SvelteSet } from "svelte/reactivity";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconRefresh } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
 
@@ -122,7 +121,7 @@
   {/if}
 {/snippet}
 
-<!-- Under a rail row its lines stand on the row's words column: past the pill's cell and its gap. -->
+<!-- Under a rail row its lines stand on the row's words column: past the lead's cell and its gap. -->
 <div
   class="flex min-w-0 gap-items data-[inset=rail]:px-items data-[inset=rail]:pb-items"
   data-inset={inset}
@@ -131,10 +130,7 @@
   {#if inset === "rail"}
     <span aria-hidden="true" class="w-row-compact flex-none"></span>
   {/if}
-  <div
-    class="isolate flex min-w-0 flex-1 flex-col gap-inside"
-    {@attach highlight({ rows: "li > button" })}
-  >
+  <div class="flex min-w-0 flex-1 flex-col gap-inside">
     {#if unanswered}
       <p class="m-0 text-caution type-meta" data-slot="no-answer">
         {commentWords.changedNoAnswer}
@@ -151,7 +147,7 @@
           {#if step && line.anchor}
             {@const anchor = line.anchor}
             <button
-              class="press-tint flex w-full min-w-0 items-start gap-inside rounded-xs border-none bg-transparent p-0 text-start type-meta mark-line"
+              class="row-fill press-tint flex w-full min-w-0 items-start gap-inside rounded-xs border-none p-0 text-start type-meta mark-line"
               onclick={() => step(anchor)}
               type="button"
             >

@@ -8,8 +8,8 @@
    * The machines to pick from (§1.4, §2.5): multi-select rows, then "Connect
    * a machine…" (`onconnect`), the one way a machine is added. The machines
    * chip's popover, and the where chip's Machine tab, are each this list.
-   * A picked row wears the selected wash, as the list's pill marks a single
-   * pick (several may be picked, so each row carries its own); no tick.
+   * A picked row wears the selection's fill, and a run of them reads as one
+   * block (design.css `row-slot`); no tick.
    * The rows are drawn in place as the surface opens: the surface's own
    * entrance is the one motion (a rise per row read as the list shifting).
    */
@@ -34,34 +34,18 @@
     }
     return row.load === spawnWords.machines.idle ? "online" : "away";
   };
-  /**
-   * A chosen row beside a chosen neighbour squares the corners they share,
-   * so a run of chosen machines reads as one block; every other corner is
-   * the row's own (The Concentric Rule).
-   */
-  const joins = (index: number, on: boolean) => ({
-    "data-join-up":
-      (on && index > 0 && selected.includes(machines[index - 1].id)) ||
-      undefined,
-    "data-join-down":
-      (on &&
-        index < machines.length - 1 &&
-        selected.includes(machines[index + 1].id)) ||
-      undefined,
-  });
 </script>
 
-{#each machines as row, index (row.id)}
+{#each machines as row (row.id)}
   {@const on = selected.includes(row.id)}
   <button
     data-slot="row"
     aria-pressed={on}
-    class="select-none press-tint row-inset relative flex min-h-control-lg items-center gap-items py-items text-start text-tx transition-[background-color,border-radius] duration-(--duration-base) ease-out aria-pressed:bg-ui rounded-xs data-join-up:rounded-t-none data-join-down:rounded-b-none disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-[background-color,border-radius,transform]"
-    data-fh="1"
+    class="select-none row-slot row-fill press-tint row-inset relative flex min-h-control-lg items-center gap-items py-items text-start text-tx transition-control rounded-xs disabled:cursor-not-allowed disabled:opacity-50"
     data-machine-id={row.id}
+    data-row-lit={on || undefined}
     disabled={!row.online}
     onclick={() => ontoggle(row.id)}
-    {...joins(index, on)}
     type="button"
   >
     <MachineRow
@@ -94,7 +78,6 @@
       class:
         "select-none press-tint relative flex h-control-lg items-center gap-items py-items text-start text-tx-2 hover:text-tx disabled:cursor-not-allowed disabled:opacity-50",
     })}
-    data-fh="1"
     data-menu-item
     onclick={onconnect}
     type="button"

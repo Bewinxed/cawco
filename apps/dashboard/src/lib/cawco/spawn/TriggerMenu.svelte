@@ -4,9 +4,8 @@
   import { iconTileVariants } from "#lib/components/ui/icon-tile/index.js";
   /**
    * The `@` / `/` menu (§2.3): caret-anchored, keyboard-driven, 300px wide.
-   * Its rows are the kit's menu rows (ui/menu-item), and its one highlight
-   * the surface's (ui/highlight), on the row the arrow keys or the pointer
-   * last reached (`data-active`), as a kit menu's does.
+   * Its rows are the kit's menu rows (ui/menu-item), the one the arrow keys
+   * or the pointer last reached lit (`data-row-lit`), as a kit menu's is.
    */
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   import NsPopover from "./NsPopover.svelte";
@@ -41,8 +40,6 @@
   {id}
   {onchange}
   {open}
-  hovered="data-active"
-  rows="[data-fh]"
   takeFocus={false}
   width={300}
 >
@@ -54,9 +51,8 @@
         class:
           "select-none press-tint relative flex h-control-md items-center gap-items text-start text-tx",
       })}
-      data-active={at === index || undefined}
-      data-fh="1"
       data-menu-item
+      data-row-lit={at === index}
       onmousedown={(event) => {
         event.preventDefault();
         onpick(item);

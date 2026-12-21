@@ -90,7 +90,6 @@
     edgeVariants,
     elevatedVariants,
   } from "#lib/components/ui/elevated/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { Toggle } from "#lib/components/ui/toggle/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
@@ -1216,7 +1215,7 @@
       >
         <div
           data-slot="timeline"
-          class="isolate grid min-w-0 grid-cols-(--cols) gap-x-items @max-sm/move:grid-cols-1"
+          class="relative isolate grid min-w-0 grid-cols-(--cols) gap-x-items @max-sm/move:grid-cols-1"
           style:--cols={"minmax(calc(var(--spacing) * 48), 38%) minmax(0, 1fr)"}
           {@attach (node: HTMLElement) => {
             // Not passive: a pinch or a Ctrl-wheel zooms the lanes, never the page.
@@ -1224,10 +1223,6 @@
           }}
           {@attach stills}
           {@attach lanesPinch}
-          {@attach highlight({
-            rows: "[data-move-row]",
-            selected: "[data-chosen]",
-          })}
         >
           <div
             class="sticky top-0 z-2 col-span-full grid min-h-control-md grid-cols-subgrid ground-here"
@@ -1345,7 +1340,7 @@
                 <button
                   aria-expanded={open}
                   aria-label={words.groupFold(entry.group, open)}
-                  class="mark-line hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex h-control-sm min-w-0 items-center rounded-sm pe-items type-meta text-tx-2 transition-control press-tint"
+                  class="mark-line hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex h-control-sm min-w-0 items-center rounded-sm pe-items type-meta text-tx-2 transition-control row-fill press-tint"
                   data-move-row
                   onclick={() => foldGroup(entry.group)}
                   type="button"
@@ -1394,9 +1389,10 @@
                     type="button"
                     aria-expanded={open}
                     aria-label={name}
-                    class="hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex h-control-sm min-w-0 flex-1 items-center rounded-sm pe-inside text-start type-label transition-control press-tint"
+                    class="hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex h-control-sm min-w-0 flex-1 items-center rounded-sm pe-inside text-start type-label transition-control row-fill press-tint"
                     data-chosen={chosen || undefined}
                     data-move-row
+                    data-row-lit={chosen || undefined}
                     onclick={() => press(line)}
                     title={name}
                   >

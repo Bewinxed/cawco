@@ -67,7 +67,6 @@
   import { boardStore } from "#lib/cawco/stores/board.svelte.js";
   import * as Alert from "#lib/components/ui/alert/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -912,71 +911,66 @@
 {/snippet}
 
 {#snippet choiceRows(rows: ProviderChoice[], group: string)}
-  <div
-    class="isolate"
-    {@attach highlight({ rows: "[data-choice]:not([aria-disabled='true'])" })}
+  <ul
+    data-slot="choices"
+    aria-labelledby="pick-{group}"
+    class="m-0 flex list-none flex-col p-0"
   >
-    <ul
-      data-slot="choices"
-      aria-labelledby="pick-{group}"
-      class="m-0 flex list-none flex-col p-0"
-    >
-      {#each rows as row (keyOf(row))}
-        {@const free = runsOn(row.harnesses).length > 0}
-        {@const label = choiceLabel(row)}
-        {#snippet button(props: Record<string, unknown>)}
-          <button
-            data-choice
-            {...props}
-            aria-disabled={free ? undefined : "true"}
-            class="press-tint select-none mark-line grid min-h-control-lg w-full grid-cols-(--choice-cols) items-center gap-items pr-inset pl-inset text-start text-inherit aria-disabled:opacity-50 focus-inset"
-            onclick={(event) => {
-              if (free) {
-                choose(
-                  row,
-                  event.currentTarget.querySelector<HTMLElement>(
-                    '[data-slot="ptile"]'
-                  )
-                );
-              }
-            }}
-            style:--choice-cols={"var(--spacing-row-compact) minmax(0, 1fr) var(--spacing-icon-16)"}
-            type="button"
+    {#each rows as row (keyOf(row))}
+      {@const free = runsOn(row.harnesses).length > 0}
+      {@const label = choiceLabel(row)}
+      {#snippet button(props: Record<string, unknown>)}
+        <button
+          data-choice
+          {...props}
+          aria-disabled={free ? undefined : "true"}
+          class="row-fill press-tint select-none mark-line grid min-h-control-lg w-full grid-cols-(--choice-cols) items-center gap-items pr-inset pl-inset text-start text-inherit aria-disabled:opacity-50 focus-inset"
+          onclick={(event) => {
+            if (free) {
+              choose(
+                row,
+                event.currentTarget.querySelector<HTMLElement>(
+                  '[data-slot="ptile"]'
+                )
+              );
+            }
+          }}
+          style:--choice-cols={"var(--spacing-row-compact) minmax(0, 1fr) var(--spacing-icon-16)"}
+          type="button"
+        >
+          <IconTile data-box data-slot="ptile"
+            ><ProviderMark provider={row.provider} /></IconTile
           >
-            <IconTile data-box data-slot="ptile"
-              ><ProviderMark provider={row.provider} /></IconTile
-            >
-            <span
-              data-slot="plabel"
-              class="type-label min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx"
-              >{label}</span
-            >
-            <span
-              data-slot="chev"
-              aria-hidden="true"
-              class="flex text-tx-2"
-              data-box><IconChevronRight class="size-icon-16" /></span
-            >
-          </button>
-        {/snippet}
-        <li class="[li+&]:border-t [li+&]:border-t-ui">
-          {#if free}
-            {@render button({})}
-          {:else}
-            <Tip
-              label={words.noMachineRuns(
-                row.harnesses.map((one) => harnessName(one))
-              )}
-            >
-              {#snippet children(props)}
-                {@render button(props)}
-              {/snippet}
-            </Tip>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  </div>
+          <span
+            data-slot="plabel"
+            class="type-label min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx"
+            >{label}</span
+          >
+          <span
+            data-slot="chev"
+            aria-hidden="true"
+            class="flex text-tx-2"
+            data-box><IconChevronRight class="size-icon-16" /></span
+          >
+        </button>
+      {/snippet}
+      <li class="[li+&]:border-t [li+&]:border-t-ui">
+        {#if free}
+          {@render button({})}
+        {:else}
+          <Tip
+            label={words.noMachineRuns(
+              row.harnesses.map((one) => harnessName(one))
+            )}
+          >
+            {#snippet children(props)}
+              {@render button(props)}
+            {/snippet}
+          </Tip>
+        {/if}
+      </li>
+    {/each}
+  </ul>
 {/snippet}
 
 {#snippet signIn()}

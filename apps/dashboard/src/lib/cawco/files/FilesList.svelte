@@ -137,7 +137,7 @@
     return `Ask ${agent} for a page`;
   });
 
-  /** The artifact on show in the session's panel: its card wears the selection pill. */
+  /** The artifact on show in the session's panel: its card stands chosen. */
   const chosen = $derived.by(() => {
     const preview = previewsStore.previews[instanceId];
     return preview?.state === "open" ? preview.artifact.id : null;

@@ -16,4 +16,4 @@ export const LEAD =
   "col-start-1 mark-cell min-w-0 justify-start overflow-clip fold-flat opacity-(--lead-share) motion-safe:transition-opacity motion-safe:duration-(--duration-slow) motion-safe:ease-in-out";
 /** A row: its lead, name and description, lock and time on the list's columns (a subgrid). */
 export const ROW =
-  "group mark-line col-span-full grid grid-cols-subgrid items-center gap-y-inside rounded-sm py-items pe-repo-end ps-items text-start select-none";
+  "group mark-line col-span-full row-fill row-corners grid grid-cols-subgrid items-center gap-y-inside py-items pe-repo-end ps-items text-start select-none";

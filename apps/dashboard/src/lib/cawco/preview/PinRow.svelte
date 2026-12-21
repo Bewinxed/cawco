@@ -81,7 +81,12 @@
   );
 </script>
 
-<li class="group/row relative" data-bones-row out:leave>
+<li
+  class="group/row relative row-slot"
+  data-bones-row
+  data-row-lit={chosen || undefined}
+  out:leave
+>
   <!-- The row is the comment and the press that opens its thread; Resolve
        stands over its end. Its headline (what the spot is called) leads
        at the body's size and weight 500, the comment's words under it in
@@ -89,13 +94,13 @@
        dress (The Row Dress Rule), its thread open too, where the row
        stands on the hover's ground with a hairline line inside its edge, so no level merges into a
        wash and the pin keeps its own ground. The hover is the item's
-       (`group-hover/row`), so it stays while the pointer is on Resolve. -->
+       (design.css `row-slot`), so it stays while the pointer is on Resolve. -->
   <button
     data-slot="pin-row"
     aria-current={chosen || undefined}
     data-focused={focused || undefined}
     data-moved={gone || undefined}
-    class="press-tint row-inset flex min-h-control-lg items-start gap-items rounded-sm border-none bg-transparent py-items text-start focus-fill aria-current:not-focus-visible:outline-1 aria-current:not-focus-visible:-outline-offset-1 aria-current:not-focus-visible:outline-ui-2 aria-current:not-focus-visible:outline-solid"
+    class="row-fill row-corners press-tint row-inset flex min-h-control-lg items-start gap-items border-none py-items text-start focus-fill aria-current:not-focus-visible:outline-1 aria-current:not-focus-visible:-outline-offset-1 aria-current:not-focus-visible:outline-ui-2 aria-current:not-focus-visible:outline-solid"
     data-pin-row={pin.number}
     onblur={() => onhover(null)}
     onclick={(event) => onopen(pin.id, event.detail === 0 ? "key" : "pointer")}

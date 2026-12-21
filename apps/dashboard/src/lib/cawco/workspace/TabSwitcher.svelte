@@ -24,7 +24,6 @@
    */
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { untrack } from "svelte";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { dueText } from "#lib/platform/due-text.svelte.js";
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
@@ -82,12 +81,6 @@
     switcher.leafId === leafId ? switchRows.groups : builtRows
   );
 
-  /** The lit row's pill, under the rail's own row (its fill a step in from the edge). */
-  const PILL = {
-    rows: "[data-rail-row]",
-    selected: "[data-selected] [data-rail-row]",
-    ghost: false,
-  };
   /** How near the list's top or foot a held finger scrolls it, px. */
   const EDGE = 56;
   /** The fastest it scrolls, at the very edge, px a frame. */
@@ -294,7 +287,7 @@
       bind:ref={scroller}
       {@attach dismiss}
     >
-      <div class="isolate" {@attach highlight(PILL)}>
+      <div class="isolate">
         <ul
           class="kit-tree kit-tree-rail flex flex-col select-none touch-callout-none"
         >
@@ -306,8 +299,8 @@
               {@const instance =
                 boardStore.instanceIndex.byId.get(item.id) ?? null}
               <li
-                class="kit-tree-row group/menu-sub-item"
-                data-selected={switcher.lit === item.id || undefined}
+                class="kit-tree-row row-slot group/menu-sub-item"
+                data-row-lit={switcher.lit === item.id}
                 data-switch-row={item.id}
                 onclickcapture={(event) => tapRow(item.id, event)}
               >

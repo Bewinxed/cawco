@@ -55,7 +55,7 @@
 </script>
 
 <Elevated look="panel" flush data-slot="ledger">
-  <Table.Root fadeEdges ghostRows="tbody tr">
+  <Table.Root fadeEdges>
     <Table.Header>
       {#each table.getHeaderGroups() as group (group.id)}
         <Table.Row variant="band">
@@ -71,7 +71,7 @@
     </Table.Header>
     <Table.Body>
       {#each table.getRowModel().rows as row (row.id)}
-        <Table.Row data-view-table-row class="relative">
+        <Table.Row data-view-table-row class="relative" target>
           {#each row.getAllCells() as cell, i (cell.id)}
             <Table.Cell
               class={i === 0 ? "min-w-36" : undefined}

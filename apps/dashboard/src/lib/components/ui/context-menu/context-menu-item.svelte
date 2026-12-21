@@ -31,6 +31,7 @@
   )}
   data-inset={inset}
   data-menu-item
+  data-row-lit={false}
   data-slot="context-menu-item"
   data-variant={variant}
   bind:ref

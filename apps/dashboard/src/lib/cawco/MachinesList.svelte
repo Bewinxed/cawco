@@ -10,7 +10,6 @@
     workspaceNeedsWords,
   } from "@cawco/core/words/workspace-needs";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   /**
    * The machines as a list: every install under way or waiting on the
    * person first (connect/InstallRow: the place Add machine's work is
@@ -219,71 +218,67 @@
 
 {#if waitingMachines().length > 0}
   <!-- Machines waiting to be admitted (hub hub-auth.ts): first, as they wait on you. -->
-  <div class="isolate" {@attach highlight({ rows: '[data-slot="row"]' })}>
-    <ul
-      data-slot="list"
-      class="mx-0 mt-0 mb-groups flex list-none flex-col gap-0 p-0"
-    >
-      {#each waitingMachines() as machine (machine.machineId)}
-        {@const name = machineLabel(machine.hostname ?? machine.machineId)}
-        <li
-          data-slot="row"
-          class={[
-            "press-tint flex min-h-control-sm items-center rounded-sm py-inside text-tx transition-control coarse:min-h-control-lg",
-            rowPad,
-          ]}
-          data-waiting={machine.machineId}
-        >
-          <MachineRow
-            hue={machineHue(0, false)}
-            icon={machineIcon(machine.platform ?? "")}
-            meta={["Waits to be admitted", machine.address]}
-            {name}
-            presence="away"
+  <ul
+    data-slot="list"
+    class="mx-0 mt-0 mb-groups flex list-none flex-col gap-0 p-0"
+  >
+    {#each waitingMachines() as machine (machine.machineId)}
+      {@const name = machineLabel(machine.hostname ?? machine.machineId)}
+      <li
+        data-slot="row"
+        class={[
+          "row-fill press-tint flex min-h-control-sm items-center rounded-sm py-inside text-tx transition-control coarse:min-h-control-lg",
+          rowPad,
+        ]}
+        data-waiting={machine.machineId}
+      >
+        <MachineRow
+          hue={machineHue(0, false)}
+          icon={machineIcon(machine.platform ?? "")}
+          meta={["Waits to be admitted", machine.address]}
+          {name}
+          presence="away"
+        />
+        <span class="ms-auto flex flex-none gap-inside">
+          <Button
+            aria-label="Deny {name}"
+            disabled={answering !== null}
+            label="Deny"
+            onclick={() => answer(machine.machineId, false)}
+            size="xs"
+            variant="ghost"
           />
-          <span class="ms-auto flex flex-none gap-inside">
-            <Button
-              aria-label="Deny {name}"
-              disabled={answering !== null}
-              label="Deny"
-              onclick={() => answer(machine.machineId, false)}
-              size="xs"
-              variant="ghost"
-            />
-            <Button
-              aria-label="Admit {name}"
-              disabled={answering !== null}
-              label="Admit"
-              onclick={() => answer(machine.machineId, true)}
-              pending={answering === machine.machineId}
-              size="xs"
-              variant="neutral"
-            />
-          </span>
-        </li>
-      {/each}
-    </ul>
-  </div>
+          <Button
+            aria-label="Admit {name}"
+            disabled={answering !== null}
+            label="Admit"
+            onclick={() => answer(machine.machineId, true)}
+            pending={answering === machine.machineId}
+            size="xs"
+            variant="neutral"
+          />
+        </span>
+      </li>
+    {/each}
+  </ul>
   {#if admitRefused}
     <RowFault reason={admitRefused} />
   {/if}
 {/if}
 {#if newcomers.length > 0}
   <!-- Installs under way or waiting on the person: each one press back into its window. -->
-  <div class="isolate" {@attach highlight({ rows: '[data-slot="row"]' })}>
-    <ul
-      data-slot="list"
-      data-installs
-      class="mx-0 mt-0 mb-items flex list-none flex-col gap-0 p-0"
-      {@attach reflow()}
-    >
-      {#each newcomers as install, index (install.id)}
-        <li data-install={install.id}>
-          <InstallRow {index} {install} />
-        </li>
-      {/each}
-    </ul>
-  </div>
+  <ul
+    data-slot="list"
+    data-installs
+    class="mx-0 mt-0 mb-items flex list-none flex-col gap-0 p-0"
+    {@attach reflow()}
+  >
+    {#each newcomers as install, index (install.id)}
+      <li data-install={install.id}>
+        <InstallRow {index} {install} />
+      </li>
+    {/each}
+  </ul>
 {/if}
 {#if boardStore.machines.length === 0}
   <!-- No machine yet: the empty fleet's two ways in, as rows. -->
@@ -295,132 +290,122 @@
   >
     Connect a machine to run sessions
   </p>
-  <div class="isolate" {@attach highlight({ rows: '[data-slot="row"]' })}>
-    <ul data-slot="list" class="m-0 flex list-none flex-col gap-0 p-0">
-      {#each CONNECT_WAYS as way (way.route)}
-        {@const Icon = way.icon}
-        <li>
-          <button
-            data-slot="row"
-            aria-haspopup="dialog"
-            class={[
-              "select-none flex min-h-control-sm items-center rounded-sm py-inside text-start text-tx transition-control coarse:min-h-control-lg press-tint focus-inset",
-              rowPad,
-            ]}
-            onclick={(event) => connect.openNew(event.currentTarget, way.route)}
-            type="button"
+  <ul data-slot="list" class="m-0 flex list-none flex-col gap-0 p-0">
+    {#each CONNECT_WAYS as way (way.route)}
+      {@const Icon = way.icon}
+      <li>
+        <button
+          data-slot="row"
+          aria-haspopup="dialog"
+          class={[
+            "select-none row-fill flex min-h-control-sm items-center rounded-sm py-inside text-start text-tx transition-control coarse:min-h-control-lg press-tint focus-inset",
+            rowPad,
+          ]}
+          onclick={(event) => connect.openNew(event.currentTarget, way.route)}
+          type="button"
+        >
+          <span
+            data-slot="glyph"
+            class={["inline-grid flex-none place-items-center", glyphBox]}
+            style:color={way.hue}><Icon class="size-icon-16" /></span
           >
-            <span
-              data-slot="glyph"
-              class={["inline-grid flex-none place-items-center", glyphBox]}
-              style:color={way.hue}><Icon class="size-icon-16" /></span
-            >
-            <span data-slot="words" class="flex min-w-0 flex-col">
-              <span data-slot="name" class="type-label text-tx">{way.name}</span
-              >
-              <span data-slot="meta" class="type-meta text-tx-2"
-                >{way.meta}</span
-              >
-            </span>
-          </button>
-        </li>
-      {/each}
-    </ul>
-  </div>
+          <span data-slot="words" class="flex min-w-0 flex-col">
+            <span data-slot="name" class="type-label text-tx">{way.name}</span>
+            <span data-slot="meta" class="type-meta text-tx-2">{way.meta}</span>
+          </span>
+        </button>
+      </li>
+    {/each}
+  </ul>
 {:else}
   <!-- The fleet's servers waiting on a sign-in: once for the fleet, ahead of its machines. -->
   <SignInWaits names={signInsWaiting(boardStore.machines)} />
-  <div class="isolate" {@attach highlight({ rows: '[data-slot="row"]' })}>
-    <ul
-      data-slot="list"
-      class="m-0 flex list-none flex-col gap-0 p-0"
-      {@attach reflow()}
-    >
-      {#each boardStore.machines as machine, index (machine.machineId)}
-        {@const up = machine.status === "online"}
-        {@const live = liveOn(machine.machineId)}
-        {@const fault = faultOf(machine.machineId)}
-        {@const update = updateOf(machine)}
-        {@const updateFailed = updateFault(machine)}
-        {@const needs = up ? needsOf(machine) : null}
-        {@const back = returning.get(machine.machineId)}
-        <li
-          data-machine={machine.machineId}
-          style:--fault-end={edges ? "var(--inset)" : "var(--spacing-items)"}
-        >
-          {#if back}
-            <!-- A machine coming back: its own row grows into its install's, its name kept. -->
-            <InstallRow {index} install={back} os={machine.os ?? ""} />
-          {:else}
-            <MachineMenu {machine}>
-              <div
-                data-slot="row"
-                class={[
-                  "flex min-h-control-sm items-center rounded-sm py-inside text-tx transition-control coarse:min-h-control-lg press-tint focus-inset",
-                  rowPad,
-                ]}
-                tabindex="-1"
-              >
-                <MachineRow
-                  hue={machineHue(index, up)}
-                  icon={machineIcon(machine.os ?? "")}
-                  meta={[
-                    `${live} live`,
-                    pausedWords(machine),
-                    fault,
-                    update && !update.fail ? update.text : undefined,
-                  ]}
-                  name={machineLabel(machine.hostname)}
-                  presence={presenceOf(up, fault)}
-                />
-              </div>
-            </MachineMenu>
-            <RowFault
-              again={updateFailed?.again}
-              reason={updateFailed?.reason}
-            />
-            <!-- What a delegate's workspace needs here and the machine lacks: how to install it. -->
-            <RowFault
-              command={needs?.command}
-              copyLabel={workspaceNeedsWords.copyCommand}
-              data-workspace-needs
-              details={needs?.details}
-              reason={needs?.reason}
-            />
-            <!-- Its last fleet delta refused, in the machine's own words under Show details. -->
-            <RowFault
-              data-sync-fault
-              details={machine.fleetSync?.state === "nacked"
-                ? machine.fleetSync.error
-                : undefined}
-              reason={machine.fleetSync?.state === "nacked"
-                ? "It refused the fleet's last change. CawCo sends it again on its own."
-                : undefined}
-            />
-            <ItemFaults
-              items={boardStore.fleetFaultsOf(machine.machineId)}
-              retry={(ids) => retryFleetItems(machine.machineId, ids)}
-            />
-          {/if}
-        </li>
-      {/each}
-    </ul>
-    <button
-      data-slot="row"
-      data-add
-      class={[
-        "select-none mark-line press-tint focus-inset flex min-h-control-sm items-center rounded-sm py-inside text-start type-label text-tx-2 transition-control coarse:min-h-control-lg",
-        rowPad,
-      ]}
-      onclick={(event) => connect.openNew(event.currentTarget)}
-      type="button"
-    >
-      <span
-        aria-hidden="true"
-        class={["inline-grid flex-none place-items-center", glyphBox]}
-        data-box><IconPlus class="size-icon-16" /></span
+  <ul
+    data-slot="list"
+    class="m-0 flex list-none flex-col gap-0 p-0"
+    {@attach reflow()}
+  >
+    {#each boardStore.machines as machine, index (machine.machineId)}
+      {@const up = machine.status === "online"}
+      {@const live = liveOn(machine.machineId)}
+      {@const fault = faultOf(machine.machineId)}
+      {@const update = updateOf(machine)}
+      {@const updateFailed = updateFault(machine)}
+      {@const needs = up ? needsOf(machine) : null}
+      {@const back = returning.get(machine.machineId)}
+      <li
+        data-machine={machine.machineId}
+        style:--fault-end={edges ? "var(--inset)" : "var(--spacing-items)"}
       >
-      <span>{connectWords.addMachine}</span>
-    </button>
-  </div>
+        {#if back}
+          <!-- A machine coming back: its own row grows into its install's, its name kept. -->
+          <InstallRow {index} install={back} os={machine.os ?? ""} />
+        {:else}
+          <MachineMenu {machine}>
+            <div
+              data-slot="row"
+              class={[
+                "row-fill flex min-h-control-sm items-center rounded-sm py-inside text-tx transition-control coarse:min-h-control-lg press-tint focus-inset",
+                rowPad,
+              ]}
+              tabindex="-1"
+            >
+              <MachineRow
+                hue={machineHue(index, up)}
+                icon={machineIcon(machine.os ?? "")}
+                meta={[
+                  `${live} live`,
+                  pausedWords(machine),
+                  fault,
+                  update && !update.fail ? update.text : undefined,
+                ]}
+                name={machineLabel(machine.hostname)}
+                presence={presenceOf(up, fault)}
+              />
+            </div>
+          </MachineMenu>
+          <RowFault again={updateFailed?.again} reason={updateFailed?.reason} />
+          <!-- What a delegate's workspace needs here and the machine lacks: how to install it. -->
+          <RowFault
+            command={needs?.command}
+            copyLabel={workspaceNeedsWords.copyCommand}
+            data-workspace-needs
+            details={needs?.details}
+            reason={needs?.reason}
+          />
+          <!-- Its last fleet delta refused, in the machine's own words under Show details. -->
+          <RowFault
+            data-sync-fault
+            details={machine.fleetSync?.state === "nacked"
+              ? machine.fleetSync.error
+              : undefined}
+            reason={machine.fleetSync?.state === "nacked"
+              ? "It refused the fleet's last change. CawCo sends it again on its own."
+              : undefined}
+          />
+          <ItemFaults
+            items={boardStore.fleetFaultsOf(machine.machineId)}
+            retry={(ids) => retryFleetItems(machine.machineId, ids)}
+          />
+        {/if}
+      </li>
+    {/each}
+  </ul>
+  <button
+    data-slot="row"
+    data-add
+    class={[
+      "select-none mark-line row-fill press-tint focus-inset flex min-h-control-sm items-center rounded-sm py-inside text-start type-label text-tx-2 transition-control coarse:min-h-control-lg",
+      rowPad,
+    ]}
+    onclick={(event) => connect.openNew(event.currentTarget)}
+    type="button"
+  >
+    <span
+      aria-hidden="true"
+      class={["inline-grid flex-none place-items-center", glyphBox]}
+      data-box><IconPlus class="size-icon-16" /></span
+    >
+    <span>{connectWords.addMachine}</span>
+  </button>
 {/if}

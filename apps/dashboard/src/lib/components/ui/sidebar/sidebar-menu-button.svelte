@@ -3,7 +3,7 @@
   import { tv } from "#lib/utils.js";
 
   const sidebarMenuButtonVariants = tv({
-    base: "peer/menu-button group/menu-button mark-line focus-fill press-tint flex select-none items-center overflow-hidden rounded-sm py-items text-left type-body transition-[width,height,padding,color,background-color] duration-(--duration-base) ease-out hover:text-tx active:text-tx disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-active:text-tx shows-layer:hover:text-tx [&>span:last-child:not([data-box])]:min-w-0 [&>span:last-child:not([data-box])]:overflow-clip [&>span:last-child:not([data-box])]:text-ellipsis [&>span:last-child:not([data-box])]:whitespace-nowrap [&>svg]:size-icon-16 [&>svg]:shrink-0 [&>svg]:text-tx-2",
+    base: "peer/menu-button group/menu-button mark-line row-fill row-corners focus-fill press-tint flex select-none items-center overflow-hidden rounded-sm py-items text-left type-body transition-[width,height,padding,color,background-color] duration-(--duration-base) ease-out hover:text-tx active:text-tx disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-active:text-tx shows-layer:hover:text-tx [&>span:last-child:not([data-box])]:min-w-0 [&>span:last-child:not([data-box])]:overflow-clip [&>span:last-child:not([data-box])]:text-ellipsis [&>span:last-child:not([data-box])]:whitespace-nowrap [&>svg]:size-icon-16 [&>svg]:shrink-0 [&>svg]:text-tx-2",
     variants: {
       variant: {
         default: "hover:text-tx",
@@ -72,10 +72,9 @@
     class: cn(sidebarMenuButtonVariants({ variant, size, row }), className),
     "data-slot": "sidebar-menu-button",
     "data-sidebar": "menu-button",
-    /* One selector for every row the rail's hover ghost lands on. */
-    "data-rail-row": "",
     "data-size": size,
     "data-active": isActive,
+    "data-row-lit": isActive || undefined,
     ...restProps,
   });
 </script>

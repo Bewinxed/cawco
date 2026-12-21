@@ -23,6 +23,7 @@
     glidePlacement,
     glidePopoverVariants,
   } from "#lib/components/ui/glide-popover/index.js";
+  import { markMenuEnds } from "#lib/components/ui/menu-item/index.js";
   import PopoverRoot from "#lib/components/ui/popover/popover.svelte";
   import { touchAway } from "#lib/components/ui/touch-away.js";
   import { animate } from "#lib/platform/motion/animate.js";
@@ -32,7 +33,6 @@
   import {
     type PopoverMember,
     popoverGroup,
-    popoverRows,
     popoverWidth,
     providePopoverGroup,
     screenInset,
@@ -175,20 +175,6 @@
       }
     };
   };
-
-  /**
-   * A member's rows, or its chosen row, among the shown member's alone. The
-   * members kept built stand in the same surface, unseen at their own width
-   * at its top-start corner: found by the surface's highlight, the chosen
-   * row of one kept there (the lifetime's Persistent, the machine picked)
-   * held the selection pill for the member shown, at that member's width
-   * and on the surface's inset, short of the shown row's end and over the
-   * surface's edge. The shown one says so in `data-active`, an attribute
-   * the highlight hears change, so the pill moves to the next member's
-   * chosen row as the surface glides there.
-   */
-  const shownOnly = (selector: string | undefined) =>
-    selector && `[data-ns-member][data-active] :is(${selector})`;
 </script>
 
 {@render children()}
@@ -268,14 +254,12 @@
                  for the trigger. -->
             <div
               {...own(props)}
-              class={["isolate", own(props).class]}
+              class={["relative isolate", own(props).class]}
               aria-label={surface?.label}
               id={`${surface?.id}-popover`}
               role="presentation"
               style:pointer-events={pressable(open)}
-              {@attach popoverRows(shownOnly(surface?.rows), {
-                selected: shownOnly(surface?.selected),
-              })}
+              {@attach markMenuEnds}
               {@attach morph({
                 ms: dur("--duration-slow"),
                 followUnfolds: true,

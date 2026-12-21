@@ -10,7 +10,6 @@
    * stands folded under the screen.
    */
   import { untrack } from "svelte";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { ScreenFrame } from "#lib/components/ui/screen-frame/index.js";
   import { sheetIn, sheetOut } from "../motion";
   import { rowLine } from "../words";
@@ -80,10 +79,7 @@
       <div class="grid content-start gap-items px-inside pt-groups">
         {#if tray.source === "needs"}
           <h2 class="m-0 px-inset type-title text-tx">Needs you</h2>
-          <div
-            class="isolate grid gap-inside"
-            {@attach highlight({ rows: '[data-slot="cover"]' })}
-          >
+          <div class="isolate grid gap-inside">
             {#if !tray.stopped}
               <AddressRow
                 domain={tray.facts.domain}

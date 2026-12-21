@@ -25,6 +25,7 @@
     className
   )}
   data-menu-item
+  data-row-lit={false}
   data-slot="dropdown-menu-checkbox-item"
   bind:checked
   bind:indeterminate

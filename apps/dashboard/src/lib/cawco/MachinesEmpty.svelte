@@ -17,7 +17,6 @@
    */
   import { shellWords } from "@cawco/core/words/shell";
   import { type EmptyAct, EmptyState } from "#lib/components/ui/empty/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import {
     iconCardsVariants,
     iconCardVariants,
@@ -85,24 +84,17 @@
     {#if fleet === "none"}
       <div
         data-slot="icon-cards"
-        class={iconCardsVariants({ class: "isolate w-full" })}
-        {@attach highlight({
-          rows: '[data-slot="icon-card"]',
-          selected: '[data-slot="icon-card"][data-open]',
-          axis: "xy",
-          look: "card",
-        })}
+        class={iconCardsVariants({ class: "w-full" })}
       >
         {#each CONNECT_WAYS as card, index (card.route)}
           <button
             data-slot="icon-card"
             aria-haspopup="dialog"
             class={iconCardVariants({ class: "select-none" })}
-            data-open={connect.open &&
-            connect.id === null &&
-            connect.fields.route === card.route
-              ? ""
-              : undefined}
+            data-chosen={(connect.open &&
+              connect.id === null &&
+              connect.fields.route === card.route) ||
+              undefined}
             onclick={(event) =>
               connect.openNew(event.currentTarget, card.route)}
             type="button"

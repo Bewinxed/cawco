@@ -9,7 +9,6 @@
    * is its × (dragToDismiss), as a press on the scrim is.
    */
   import { untrack } from "svelte";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { ScreenFrame } from "#lib/components/ui/screen-frame/index.js";
   import { sheetIn, sheetOut } from "../../motion";
   import AddressRow from "../AddressRow.svelte";
@@ -60,10 +59,7 @@
   <ScreenFrame data-frame="phone">
     <div class="grid content-start gap-items px-inside pt-groups">
       <h2 class="m-0 px-inset type-title text-tx">Needs you</h2>
-      <div
-        class="isolate grid gap-inside"
-        {@attach highlight({ rows: '[data-slot="cover"]' })}
-      >
+      <div class="isolate grid gap-inside">
         {#if shown}
           <AddressRow
             domain={flow.facts.domain}

@@ -66,11 +66,9 @@
     tile === "shown" && group.layout === "tiles"
       ? "group/option control hitbox pointer-coarse:hitbox:touch-area text-start type-label text-tx"
       : [chipVariants({ variant: "option" }), "focus-inset"],
-    // Gliding, the group's pill is the pick (look "card": the picked edge
-    // over the recess); the option stands over it, clear while chosen.
-    // A shown option's frame (OptionShown) stands over the pill itself.
-    group.glide && tile !== "shown" && "relative z-2",
-    group.glide && "control-glide",
+    // One pick stands on its own raised ground, ringed; a shown option's
+    // frame wears the ring (`option-frame`).
+    !group.multiple && tile !== "shown" && "control-pick",
     // A record of a pick made: at rest under the pointer and the press;
     // else an unpicked option's hover is its ring alone (a shown option's,
     // its frame's: `option-frame`).

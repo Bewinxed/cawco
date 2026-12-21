@@ -98,8 +98,6 @@
   label={spawnWords.account.chip(label)}
   {onchange}
   {open}
-  rows="[data-account-option]"
-  selected={'[aria-selected="true"]'}
   triggerClass={chipVariants({
     variant: "setting",
     // Never wider than the heading's line: a long address ends in its ellipsis.
@@ -144,6 +142,7 @@
       })}
       data-account-option="auto"
       data-menu-item
+      data-row-lit={tool.value === null || undefined}
       onclick={() => pick(null)}
       role="option"
       style:--cols="var(--spacing-icon-16) minmax(0, 1fr)"
@@ -162,6 +161,7 @@
         })}
         data-account-option={option.id}
         data-menu-item
+        data-row-lit={tool.value === option.id || undefined}
         disabled={option.disabled}
         onclick={() => pick(option.id)}
         role="option"

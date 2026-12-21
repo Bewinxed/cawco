@@ -1767,7 +1767,7 @@
                family is a titled section, ruled off from the one above so
                "Skills" and "Commands" read as two kinds of thing; one row is
                the name, its prose, and where it came from, on a single line,
-               the highlighted row standing on the kit's ghost. -->
+               the highlighted row filled (design.css `row-fill`). -->
         <!-- biome-ignore lint/a11y/noStaticElementInteractions: role="presentation" is deliberate — this wrapper is never meant to be announced; the mousedown handler only preventDefaults so focus stays on the field, it is not a user interaction target. -->
         <div
           data-slot="menu"

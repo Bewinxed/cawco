@@ -19,10 +19,9 @@ export default {
   },
 };
 
-/** The chosen tab joined to its pane; one tab under the pointer, one waiting on you, one at rest. */
-export const ChosenHoveredWaiting = {
+/** The chosen tab joined to its pane; one waiting on you, the rest at rest. */
+export const ChosenWaiting = {
   args: {
-    hovered: "Audit chip colours for contrast",
     waiting: "Move the sign-in for stored transcripts onto the hub",
   },
 };

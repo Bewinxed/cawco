@@ -630,7 +630,7 @@ export function controlLayers(model, { file = "" } = {}) {
     found.set(g.start, {
       start: g.start,
       end: g.end,
-      message: `"${g.name}" paints a ground by a state, by hand. A state's layer is its control's (theme.css \`control\`, the kit's highlight and picks; the decisions ledger, M4): the piece takes the kit part that draws that state.`,
+      message: `"${g.name}" paints a ground by a state, by hand. A state's layer is its control's (theme.css \`control\`, a row's \`row-fill\`; the decisions ledger, M4): the piece takes the kit part that draws that state.`,
     });
   }
   const layers = classesWhere((base, entry) => {
@@ -638,7 +638,7 @@ export function controlLayers(model, { file = "" } = {}) {
     const layer = variants.some((v) => LAYER_VARIANT.test(v));
     const press = variants.includes("active") && SCALE.test(base);
     return (layer && base.startsWith("bg-")) || press
-      ? `"${entry.name}" draws a hover or a press by hand. A hover or a press is the control surface's layer (theme.css \`control\`; the decisions ledger, M4): a button takes the kit's Button or \`control\` look, a row the kit's highlight.`
+      ? `"${entry.name}" draws a hover or a press by hand. A hover or a press is the control surface's layer (theme.css \`control\`; the decisions ledger, M4): a button takes the kit's Button or \`control\` look, a row \`row-fill\` (design.css).`
       : null;
   })(model);
   for (const f of layers) {

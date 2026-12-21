@@ -153,12 +153,142 @@
   }
 }
 
-/* A fluid track's segment while another tab stands under the hover ghost
-   (TabsList): the ghost reads as the thing about to take over. The list's
-   highlight says its ghost stands shown (`data-ghost-shown`: a tab under
-   it and not the chosen one); as a `:has()` over the tabs, each choice
-   scheduled the list's children to restyle. */
-@custom-variant beside-ghost (:where([data-slot="ff-tabs-list"][data-ghost-shown]) > &);
+/* A list row that is lit (design.css `row-fill`). By its own word, or
+   that of the slot it takes its corners from (`row-slot`,
+   `row-corners`; never a menu's row opened from inside the slot): its list's selected row
+   (`data-row-lit="true"`), or the row the arrow keys or the pointer last
+   reached, as bits-ui says it (`data-highlighted`, a command item's
+   `data-selected`). Else by a resting pointer, on the row or anywhere in
+   its slot (the controls over its end). A row that says `data-row-lit` is
+   never lit by the pointer alone: a list its keys lead says "false" on every
+   other row, so a pointer left standing on one while the keys walk on
+   lights no second. */
+@custom-variant row-lit {
+  &:is(
+    [data-row-lit="true"],
+    [data-highlighted],
+    [data-command-item][data-selected]
+  ),
+  .row-slot:is(
+      [data-row-lit="true"],
+      [data-highlighted],
+      [data-command-item][data-selected]
+    )
+    &:is(.row-corners) {
+    @slot;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(
+        [data-row-lit],
+        :disabled,
+        [aria-disabled="true"],
+        .row-slot[data-row-lit="false"] .row-corners
+      ),
+    .row-slot:hover:not(
+        [data-row-lit],
+        :disabled,
+        [aria-disabled="true"],
+        [data-row-box]
+      )
+      &:is(.row-corners):not(
+        [data-row-lit],
+        :disabled,
+        [aria-disabled="true"]
+      ) {
+      @slot;
+    }
+  }
+}
+/* A lit row right over another lit one, and one right under (design.css
+   `row-slot`). The upper asks by a `:has(+ …)` of its own, the lower by the
+   sibling before it, so no `:has()` leaves its subject
+   (has-subject-check.ts). A slot with a box of more rows open in it
+   (`data-row-box`) is hovered by its own row alone, and touches no row
+   after it. */
+@custom-variant row-over-lit {
+  &:is(
+      [data-row-lit="true"],
+      [data-highlighted],
+      [data-command-item][data-selected]
+    ):not([data-row-box]):has(
+      + .row-slot:is(
+          [data-row-lit="true"],
+          [data-highlighted],
+          [data-command-item][data-selected]
+        )
+    ) {
+    @slot;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:is(
+        [data-row-lit="true"],
+        [data-highlighted],
+        [data-command-item][data-selected],
+        :hover:not(
+          [data-row-lit],
+          :disabled,
+          [aria-disabled="true"],
+          [data-row-box]
+        )
+      ):not([data-row-box]):has(
+        + .row-slot:is(
+            [data-row-lit="true"],
+            [data-highlighted],
+            [data-command-item][data-selected],
+            :hover:not(
+              [data-row-lit],
+              :disabled,
+              [aria-disabled="true"],
+              [data-row-box]
+            )
+          ),
+        + .row-slot[data-row-box] > .row-fill:hover
+      ) {
+      @slot;
+    }
+  }
+}
+@custom-variant row-under-lit {
+  .row-slot:is(
+      [data-row-lit="true"],
+      [data-highlighted],
+      [data-command-item][data-selected]
+    ):not([data-row-box])
+    + &:is(
+      [data-row-lit="true"],
+      [data-highlighted],
+      [data-command-item][data-selected]
+    ) {
+    @slot;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .row-slot:is(
+        [data-row-lit="true"],
+        [data-highlighted],
+        [data-command-item][data-selected],
+        :hover:not(
+          [data-row-lit],
+          :disabled,
+          [aria-disabled="true"],
+          [data-row-box]
+        )
+      ):not([data-row-box])
+      + &:is(
+        [data-row-lit="true"],
+        [data-highlighted],
+        [data-command-item][data-selected],
+        :hover:not(
+          [data-row-lit],
+          :disabled,
+          [aria-disabled="true"],
+          [data-row-box]
+        ),
+        [data-row-box]:has(> .row-fill:hover)
+      ) {
+      @slot;
+    }
+  }
+}
 
 /* Where hover: is not: no pointer on it, or none that can rest (a finger's
    tap leaves `:hover` on what it touched). */

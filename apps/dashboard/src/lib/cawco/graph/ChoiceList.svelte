@@ -31,7 +31,6 @@
    * wrap whole, their row growing round them.
    */
   import { bringIntoView } from "@cawco/core/bring-into-view";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   import { IconCheck } from "#lib/icons.js";
 
@@ -59,16 +58,7 @@
   const glyphs = $derived(options.some((one) => one.glyph !== undefined));
 </script>
 
-<div
-  bind:this={ref}
-  aria-label={label}
-  class="isolate flex flex-col"
-  role="listbox"
-  {@attach highlight({
-    rows: '[data-slot="item"]',
-    selected: '[aria-selected="true"]',
-  })}
->
+<div bind:this={ref} aria-label={label} class="flex flex-col" role="listbox">
   {#each options as one (one.value)}
     <button
       aria-selected={one.value === value}
@@ -77,6 +67,7 @@
           "flex items-center gap-items py-inside text-start type-label text-tx select-none focus-inset",
       })}
       data-menu-item
+      data-row-lit={one.value === value || undefined}
       data-slot="item"
       onclick={() => onpick(one.value)}
       role="option"

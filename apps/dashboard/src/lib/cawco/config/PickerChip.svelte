@@ -7,7 +7,6 @@
    * several: a pick toggles one in or out and the list stays open, and the
    * empty-string option (picked when nothing is) clears them.
    */
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Popover from "#lib/components/ui/popover/index.js";
@@ -96,17 +95,11 @@
     pad="rows"
     width="narrow"
   >
-    <!-- The kit's ghost and pill: the pill is the choice, and a pick takes
-         the ghost's place under the pointer while the popover closes. -->
     <div
       aria-label={label}
       aria-multiselectable={picked ? true : undefined}
-      class="isolate flex flex-col"
+      class="flex flex-col"
       role="listbox"
-      {@attach highlight({
-        rows: '[data-slot="item"]',
-        selected: '[aria-selected="true"]',
-      })}
     >
       {#each options as option, index (option.value)}
         {#if option.group && option.group !== options[index - 1]?.group}
@@ -124,6 +117,7 @@
               "flex items-center gap-items text-start type-label text-tx focus-inset select-none",
           })}
           data-menu-item
+          data-row-lit={isChosen(option.value) || undefined}
           onclick={() => {
             onpick(option.value);
             // One of several stays open for the next.

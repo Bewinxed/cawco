@@ -1,8 +1,8 @@
 /**
  * The tabs in their track: in what order they stand, and where each one is
- * laid out, for the overlays the track places from measurements — the
- * chosen segment, a gesture carrying it part-way to another tab, the focus
- * ring, the hover ghost, and the scroll that keeps the chosen tab in view.
+ * laid out, for what the track places from measurements: the focus ring, and
+ * the scroll that keeps the chosen tab in view, a gesture's ride toward
+ * another tab with it.
  *
  * Rects are layout values (`offset*`), accumulated up to the track, so they
  * are in the track's own coordinate space — the space an absolutely
