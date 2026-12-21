@@ -15,8 +15,9 @@
    * phone's page keeps its whole width. On his Preview tab
    * (`preview`, CawLead `tab`) the panel widens for what he shows: its
    * column takes two conversations' widths while a board column still
-   * stands beside it, its row three quarters of the height; the grid tweens
-   * to it on the drawer curve, and lands at once with less motion.
+   * stands beside it, its row three quarters of the height. It slides in
+   * from its side, out the way it came and to its Preview width, the page
+   * laid out once each time; with less motion it lands at once.
    */
   import type { Snippet } from "svelte";
 
@@ -36,25 +37,20 @@
   } = $props();
 </script>
 
-<div class="@container flex h-full min-h-0 min-w-0 flex-1 flex-col">
+<!-- The frame is a size container from 640px: the page and the panel are laid
+     out at the size they land at, read off it (design.css `caw-dock`). -->
+<div
+  class="@container phone:@container-size flex h-full min-h-0 min-w-0 flex-1 flex-col"
+>
   <div
-    class="grid min-h-0 flex-1 grid-areas-(--docked-areas) grid-cols-(--docked-cols) grid-rows-(--docked-rows) motion-safe:transition-[grid-template-columns,grid-template-rows] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer phone:data-caw-open:grid-areas-(--docked-areas-row) phone:data-caw-open:grid-rows-(--docked-rows-row) phone:@phone:data-caw-open:grid-areas-(--docked-areas-side) phone:@phone:data-caw-open:grid-cols-(--docked-cols-side) phone:@phone:data-caw-open:grid-rows-(--docked-rows)"
+    class="caw-dock min-h-0 flex-1 phone:fold-flat"
     data-caw-open={docked || undefined}
-    data-caw-preview={(docked && preview) || undefined}
-    style:--docked-areas={'"page"'}
-    style:--docked-areas-row={'"page" "dock"'}
-    style:--docked-areas-side={'"page dock"'}
-    style:--docked-cols="minmax(0, 1fr)"
-    style:--docked-cols-side={preview
-      ? "minmax(0, 1fr) min(calc(2 * var(--spacing) * 95 + var(--spacing) * 6), calc(100% - var(--spacing) * 60 - var(--spacing) * 6))"
-      : "minmax(0, 1fr) min(calc(var(--spacing) * 95 + var(--spacing) * 6), calc(100% - var(--spacing) * 60 - var(--spacing) * 6 - var(--spacing) * 6))"}
-    style:--docked-rows="minmax(0, 1fr)"
-    style:--docked-rows-row={preview
-      ? "minmax(0, 1fr) 75%"
-      : "minmax(0, 1fr) min(calc(var(--spacing) * 160), 50%)"}
+    data-caw-preview={preview || undefined}
   >
     <div class="grid-area-page flex min-h-0 min-w-0 flex-col">
-      {@render page()}
+      <div class="caw-dock-page flex min-h-0 min-w-0 flex-col">
+        {@render page()}
+      </div>
     </div>
     {@render dock()}
   </div>

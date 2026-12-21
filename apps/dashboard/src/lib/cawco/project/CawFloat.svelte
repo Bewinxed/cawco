@@ -14,7 +14,7 @@
    * Wider than a phone it is docked: a column of its own beside the page,
    * a conversation's width (--panel-w), where the page has the room for
    * both; a row of its own under the page, the column's width, where it has
-   * not (the page's grid places it, `.caw-docked`). The page yields it that
+   * not (the page's frame places it, design.css `caw-dock`). The page yields it that
    * room, so whatever Caw files lands on a board that stays in sight. It is
    * the card recipe (DESIGN.md, Cards: 12px radius, raised surface, the tile
    * shadow, no border). Drawn, it puts the caret in its composer where a
@@ -37,7 +37,7 @@
    * full height under its top inset, as New session's sheet does. Back on Assistant it narrows again.
    */
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
-  import { appearOnMount } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { stopWork } from "../stop-work.svelte";
   import type { PendingPermission } from "../stores/sessions.svelte";
   import type { CawLead } from "./caw-lead.svelte";
@@ -109,6 +109,15 @@
   };
 
   /**
+   * Closing, he stays on the page while his track slides shut
+   * (design.css `caw-dock`): CSS moves nothing Svelte has taken away. A
+   * window gone phone-narrow has no track, and with less motion none slides.
+   */
+  const slidOut = (_node: Element) => ({
+    duration: motionOk.current && !phone.current ? dur("--duration-slow") : 0,
+  });
+
+  /**
    * Docked: drawn, the person lands on his question while he asks one,
    * else the caret goes to his composer (on touch it would raise the
    * screen's keyboard over the page; CawLead `landInPanel`); an Escape that nothing inside it
@@ -116,6 +125,10 @@
    * left on him at rest reads as a state he is in).
    */
   const dock: Attachment<HTMLElement> = (node) => {
+    // Read, so he lands again when opened while he was still sliding out.
+    if (!open) {
+      return;
+    }
     detach(lead.landInPanel(fine.current), "land in Caw's panel");
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) {
@@ -177,27 +190,21 @@
     </Drawer.Content>
   </Drawer.Root>
 {:else if open}
-  <!-- The card recipe, its content edge to edge and clipped by its radius; it
-       fills the place the page's grid gives it. It comes in as a sheet does,
-       from its own side by 8px as it fades, over --duration-slow on the
-       drawer curve; with less motion it only fades (`appearOnMount`). Not
-       by `@starting-style`: in iOS 27.2 Safari its starting-style rise ran
-       no transition and the panel only faded (probe-kit ios-safari-motion,
-       2026-10-23). -->
+  <!-- The card recipe, its content edge to edge and clipped by its radius, at
+       the size its track lands at. The frame's track slides it in from its
+       own side and out again (design.css `caw-dock`); with less motion it
+       fades in where it stands and goes at once. -->
   <aside
     class={elevatedVariants({
       look: "panel",
       flush: true,
       class:
-        "grid-area-dock in-data-caw-open:phone:mx-inset in-data-caw-open:phone:mt-0 in-data-caw-open:phone:mb-groups in-data-caw-open:@phone:mt-groups in-data-caw-open:@phone:mr-groups in-data-caw-open:@phone:mb-groups in-data-caw-open:@phone:ml-0 flex min-h-0 min-w-0 flex-col",
+        "caw-dock-panel flex min-h-0 min-w-0 flex-col motion-reduce:animate-fade-in motion-reduce:anim-dur-slow",
     })}
     aria-label="Caw, {projectName}"
     data-caw-dock
     {@attach dock}
-    {@attach appearOnMount({
-      motion: { over: "--duration-slow", easing: "--ease-drawer", rise: "x" },
-      reduced: { over: "--duration-slow", easing: "--ease-drawer" },
-    })}
+    out:slidOut
   >
     {#key projectId}
       <ProjectConversation
