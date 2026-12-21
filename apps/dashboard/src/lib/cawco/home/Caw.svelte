@@ -2,6 +2,7 @@
   import type { CawStatus } from "@cawco/core/project-conversation";
   import type { Rive } from "@rive-app/canvas";
   import riveWasm from "@rive-app/canvas/rive.wasm?url";
+  import { heldFetch } from "#lib/platform/leaving.js";
   import rests from "../../../../../../assets/mascot/loops/rests.json";
   import {
     ARTBOARD,
@@ -67,7 +68,7 @@
     if (cached) {
       return cached;
     }
-    const fetched = fetch(fileUrl(status)).then((response) => {
+    const fetched = heldFetch(fileUrl(status)).then((response) => {
       if (!response.ok) {
         throw new Error(`${status}.riv: HTTP ${response.status}`);
       }

@@ -1,3 +1,4 @@
+import { heldFetch } from "#lib/platform/leaving.js";
 /**
  * Caw's wave, on a worker, so the page's main thread does no drawing for it:
  * the worker cuts the wave's strip of square drawings into PNG data URLs
@@ -31,7 +32,7 @@ addEventListener(
 );
 
 async function wave({ strip, pace }: WaveAsk) {
-  const answer = await fetch(strip);
+  const answer = await heldFetch(strip);
   if (!answer.ok) {
     throw new Error(`The wave's strip answered ${answer.status}`);
   }

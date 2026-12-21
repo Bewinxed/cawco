@@ -1,3 +1,4 @@
+import { heldFetch } from "./leaving";
 /**
  * The values the server renders the first paint from: the rail's width and
  * whether it is put away, the workspace's layout and its sessions'
@@ -205,7 +206,7 @@ export function keepPrefs(values: Partial<Record<Pref, string | null>>): void {
   if (!rendered) {
     return;
   }
-  fetch("/prefs", {
+  heldFetch("/prefs", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(values),

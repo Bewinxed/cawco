@@ -2,6 +2,7 @@ import { hostModeDomain, previewEnterUrl } from "@cawco/core/preview/routes";
 import { previewWords } from "@cawco/core/words/preview";
 import { hub } from "#lib/platform/hub.js";
 import { hubAsk, hubRefusal } from "#lib/platform/hub-read.js";
+import { heldFetch } from "#lib/platform/leaving.js";
 
 /**
  * The browser's way into a preview origin (hub preview-access.ts). A frame
@@ -73,7 +74,7 @@ export async function enterBeside(origin: string): Promise<string | null> {
   if ("refused" in given) {
     return given.refused;
   }
-  return fetch(previewEnterUrl(origin, given.ticket), {
+  return heldFetch(previewEnterUrl(origin, given.ticket), {
     mode: "no-cors",
     credentials: "include",
     cache: "no-store",

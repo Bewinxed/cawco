@@ -37,11 +37,6 @@ const ALLOWED = [
     why: "A decision page's dials API: the page's own script calls `cawcoDials(name, config)`, the calls made before the host loads held in `cawcoDialsHeld` (the decision page's contract).",
   },
   {
-    file: "apps/dashboard/src/lib/platform/leaving.ts",
-    text: "globalThis.fetch",
-    why: "Reads held while the page is leaving: the app's own fetch, proxied so a read the unload cuts off is not said as a failure.",
-  },
-  {
     file: "apps/dashboard/src/lib/cawco/transcript/first-measure.ts",
     text: "window.cawcoFirstMeasure",
     why: "The first paint's measure of each composer's stack, taken before the page's code exists, handed to the page as it hydrates the server's composer (first-measured.ts `takeFirstStack`): the only way from a script the server's page runs to the app that loads after it.",

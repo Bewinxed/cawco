@@ -22,8 +22,10 @@
  * it while the toast stands, and asks on each snapshot until the dashboard
  * serves the new build (hub/socket.svelte.ts `olderThanHub`).
  */
+
 import { QUIET_MS, readWithin } from "@cawco/core/bounded";
 import { z } from "zod";
+import { heldFetch } from "#lib/platform/leaving.js";
 import { version } from "$app/env";
 
 let newer = $state<string | null>(null);
@@ -39,7 +41,7 @@ export const newerBuild = (): string | null => newer;
  */
 async function runningBuild(): Promise<string | null> {
   const asked = await readWithin(QUIET_MS, async (signal) => {
-    const response = await fetch("/_app/running-version.json", {
+    const response = await heldFetch("/_app/running-version.json", {
       cache: "no-store",
       signal,
     });
