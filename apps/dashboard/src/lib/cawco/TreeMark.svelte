@@ -34,9 +34,9 @@
    *   press of its own. A count that
    *   is the parent's own status (`countIsStatus`: a project's running
    *   sessions) stays on the tile while its rows are out.
-   * - Failed (`status`, a failed row under it): a still dot on the tile's
-   *   top-right corner in the failure ink, the tile cut away round it so it
-   *   reads on any hue. A session's own status is its AgentMark's to say,
+   * - Failed, or needing the person (`status`, a row under it that does): a
+   *   still dot on the tile's top-right corner in that status's ink, the
+   *   tile cut away round it so it reads on any hue. A session's own status is its AgentMark's to say,
    *   never this mark's. No status: nothing.
    *
    * - `chevronOnReach`: the face stands at rest, open or folded, no count
@@ -88,8 +88,8 @@
     countIsStatus?: boolean;
     /** The tile's colour; without one the face stands bare, in muted ink. */
     fill?: string;
-    /** A failed row under it: the failed dot on the tile. */
-    status?: "fail";
+    /** A row under it that failed, or needs the person: that status's dot on the tile. */
+    status?: "attn" | "fail";
     /** What one row under it is, for the switch's name ("3 delegates"). */
     noun?: string;
     /**
@@ -110,7 +110,10 @@
    * role that exists, or the dot paints nothing while its hole is still cut
    * (the Flexoki cutover renamed `--color-status-*-glyph` to these).
    */
-  const DOT_INK = { fail: "var(--color-danger)" } as const;
+  const DOT_INK = {
+    attn: "var(--color-needs)",
+    fail: "var(--color-danger)",
+  } as const;
   const dot = $derived(status);
   const has = $derived(count > 0);
   /** The count stands on the tile in the face's place: only on a tile. */

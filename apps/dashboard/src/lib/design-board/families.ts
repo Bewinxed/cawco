@@ -239,7 +239,14 @@ export const GROUPS: { title: string; families: Family[] }[] = [
   },
   {
     title: "The app's sidebar",
-    families: [{ file: "cawco/Sidebar.stories.ts", wide: true }],
+    families: [
+      {
+        file: "cawco/Sidebar.stories.ts",
+        // The others stand a fleet of their own in the page's stores.
+        pick: ["Open", "PutAway"],
+        wide: true,
+      },
+    ],
   },
   {
     title: "Session tabs",

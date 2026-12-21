@@ -23,6 +23,7 @@ import { page } from "$app/state";
 import { areasState } from "./home/areas.svelte";
 import { grouping, runningPath } from "./home/grouping.svelte";
 import type { ProjectRow } from "./projects";
+import type { Area } from "./served-board";
 import { holdActivities, takePermissionRequest } from "./stores/asks.svelte";
 import {
   adoptRows,
@@ -38,6 +39,9 @@ import { workspace } from "./workspace/workspace.svelte";
 const STUDIO = "m-studio-mac";
 const BUILD = "m-build-box";
 const NIMBUS = "m-nimbus-build-02";
+
+/** The fleet's three machines, nimbus-build-02 away. */
+export const MACHINES = [STUDIO, BUILD, NIMBUS] as const;
 
 /** A machine as the hub lists it, its fleet in sync. */
 const machine = (
@@ -64,7 +68,14 @@ const AREAS = [
   { id: "area-research", name: "Research", position: 2 },
 ];
 
-const PROJECTS: [id: string, name: string, area: string, machine: string][] = [
+/** A project of a fixture's fleet, its one checkout on `machine`. */
+export type SeedProject = [
+  id: string,
+  name: string,
+  area: string | null,
+  machine: string,
+];
+const PROJECTS: SeedProject[] = [
   ["p-cockpit", "cockpit", "area-cawco", BUILD],
   ["p-landing", "caw-landing", "area-cawco", STUDIO],
   [
@@ -77,8 +88,8 @@ const PROJECTS: [id: string, name: string, area: string, machine: string][] = [
 ];
 
 /** A project as `/api/projects` answers it, its one checkout on `machineId`. */
-const project = (
-  [id, name, areaId, machineId]: (typeof PROJECTS)[number],
+export const project = (
+  [id, name, areaId, machineId]: SeedProject,
   now: number
 ): ProjectRow => {
   const createdAt = new Date(now - 40 * DAY_MS).toISOString();
@@ -132,7 +143,7 @@ const OPEN_SESSION = idOf(1);
 const OPEN_HREF = `/session/${OPEN_SESSION}`;
 
 /** What a session is doing, as its rows and frames say it. */
-type Doing =
+export type Doing =
   | "working"
   | "thinking"
   | "needs"
@@ -142,12 +153,14 @@ type Doing =
   | "away"
   | "stopped";
 
-interface Seed {
+export interface Seed {
   /** How long ago the person last wrote to it. */
   ago: number;
   doing: Doing;
   /** The harness it runs on, whose mark leads its rows. */
   harness: HarnessKind;
+  /** The machine it runs on, where it is not its project's. */
+  machine?: string;
   n: number;
   project: string;
   title: string;
@@ -233,9 +246,14 @@ export const harnessOf = (id: string): HarnessKind =>
   SESSIONS.find((seed) => idOf(seed.n) === id)?.harness ?? "claude";
 
 /** A session's row as the hub files it. */
-function rowOf(seed: Seed, now: number): InstanceRow {
-  const [, name, , machineId] =
-    PROJECTS.find(([key]) => key === seed.project) ?? PROJECTS[0];
+export function rowOf(
+  seed: Seed,
+  now: number,
+  projects = PROJECTS
+): InstanceRow {
+  const [, name, , home] =
+    projects.find(([key]) => key === seed.project) ?? projects[0];
+  const machineId = seed.machine ?? home;
   const live = ["working", "thinking", "needs"].includes(seed.doing);
   const ended = live ? null : now - seed.ago + 4 * MINUTE_MS;
   const id = idOf(seed.n);
@@ -381,11 +399,11 @@ const pulse = (instanceId: string, doing: Doing, at: number): SessionPulse => ({
   runningSubagents: 0,
 });
 
-/** The ask the session that needs you waits on. */
+/** The ask a session that needs you waits on. */
 const ask = (instanceId: string, now: number): PermissionRequestFrame => ({
   kind: "permission_request",
   instanceId,
-  requestId: "sidebar-ask-1",
+  requestId: `sidebar-ask-${instanceId}`,
   harness: "claude",
   input: { command: "bun run check:migrations --branch nightly" },
   toolName: "Bash",
@@ -430,44 +448,41 @@ export function openInFront(): void {
   });
 }
 
+/** A fleet to write into the stores. */
+interface Fleet {
+  areas: Area[];
+  /** Sessions the board no longer lists. */
+  older: InstanceRow[];
+  projects: ProjectRow[];
+  sessions: { doing: Doing; row: InstanceRow }[];
+}
+
 /**
- * Writes the fleet into the stores, once a page: the machines, projects and
- * areas read, the board's rows and the older ones, each session's pulse and
- * the one ask, and the open conversation. The hub it stands on is its states
- * file's (hub-fixture.ts `standHub`, in its `beforeEach`): reached, it takes
- * every command and answers no control, so the rail reads its rows as live.
+ * Writes a fleet into the stores as the page's own: the machines, projects
+ * and areas read, the board's rows and the older ones, each session's pulse
+ * and the asks of those that need you, and the open conversation. The hub it
+ * stands on is its states file's (hub-fixture.ts `standHub`, in its
+ * `beforeEach`): reached, it takes every command and answers no control, so
+ * the rail reads its rows as live.
  */
-export function seedSidebar(): void {
-  if (seeded) {
-    return;
-  }
+export function standFleet(fleet: Fleet, now: number): void {
   seeded = true;
-  const now = Date.now();
   holdMachines([
     machine(STUDIO, "studio-mac", "darwin", "online", now),
     machine(BUILD, "build-box", "linux", "online", now),
     machine(NIMBUS, "nimbus-build-02", "linux", "offline", now),
   ]);
-  projectsState.projects = projectRows(now);
+  projectsState.projects = fleet.projects;
   projectsState.projectsRead = true;
   // The areas, as the hub would have them read.
-  areasState.areas = AREAS;
+  areasState.areas = fleet.areas;
   areasState.read = true;
 
-  const tops = SESSIONS.map((seed) => rowOf(seed, now));
-  const open = tops.find((row) => row.id === OPEN_SESSION);
-  const delegates = open ? delegatesOf(open, now) : [];
-  const rows = [
-    ...tops.map((row) =>
-      row.id === OPEN_SESSION ? { ...row, runningDelegates: 2 } : row
-    ),
-    ...delegates.map((one) => one.row),
-  ];
-  const moved = adoptRows(rows);
+  const moved = adoptRows(fleet.sessions.map((one) => one.row));
   if (moved) {
     holdActivities(moved);
   }
-  const older = holdOlderRows(olderOf(now));
+  const older = holdOlderRows(fleet.older);
   if (older) {
     holdActivities(older);
   }
@@ -475,21 +490,17 @@ export function seedSidebar(): void {
   boardState.liveRead = true;
 
   // A machine pulses the sessions it runs: when each last moved.
-  for (const row of rows) {
-    const seed = SESSIONS.find((one) => idOf(one.n) === row.id);
-    const doing =
-      seed?.doing ?? delegates.find((one) => one.row.id === row.id)?.doing;
-    if (row.status === "running" && doing) {
+  for (const { doing, row } of fleet.sessions) {
+    if (row.status === "running") {
       const at =
         doing === "working" || doing === "thinking"
           ? now - MINUTE_MS
           : Number(row.turnEndedAt ?? row.wroteAt ?? now);
       takePulse(row.id, pulse(row.id, doing, at));
     }
-  }
-  const needs = SESSIONS.find((seed) => seed.doing === "needs");
-  if (needs) {
-    takePermissionRequest(ask(idOf(needs.n), now));
+    if (doing === "needs") {
+      takePermissionRequest(ask(row.id, now));
+    }
   }
 
   // The open conversation, in front: the rail marks its row. The stage's
@@ -502,6 +513,31 @@ export function seedSidebar(): void {
     new URL(OPEN_HREF, globalThis.location?.origin ?? "http://localhost/")
   );
   workspace.reveal(OPEN_SESSION);
+}
+
+/** The sidebar's fleet (this module's head), unless the page holds one already. */
+export function seedSidebar(): void {
+  if (seeded) {
+    return;
+  }
+  const now = Date.now();
+  const tops = SESSIONS.map((seed) => ({
+    doing: seed.doing,
+    row: {
+      ...rowOf(seed, now),
+      ...(idOf(seed.n) === OPEN_SESSION && { runningDelegates: 2 }),
+    },
+  }));
+  const open = tops.find((one) => one.row.id === OPEN_SESSION);
+  standFleet(
+    {
+      areas: AREAS,
+      projects: projectRows(now),
+      sessions: [...tops, ...(open ? delegatesOf(open.row, now) : [])],
+      older: olderOf(now),
+    },
+    now
+  );
   // cockpit's running sessions out under its row in Projects.
   if (grouping.folded(runningPath("p-cockpit"))) {
     grouping.toggle(runningPath("p-cockpit"));

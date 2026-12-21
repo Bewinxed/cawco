@@ -30,6 +30,7 @@
     holds = "running",
     hue,
     chevronOnReach = false,
+    status,
   }: {
     /** The project's name. */
     name: string;
@@ -47,6 +48,8 @@
     hue?: MarkHue;
     /** The folder at rest, open or folded; the chevron only while its row is reached. */
     chevronOnReach?: boolean;
+    /** A session folded away under it failed, or needs the person: its dot (TreeMark). */
+    status?: "attn" | "fail";
   } = $props();
 
   const switchLabel = $derived.by(() => {
@@ -73,6 +76,7 @@
   {ontoggle}
   {open}
   {rowToggles}
+  {status}
   {switchLabel}
 >
   {#snippet face()}

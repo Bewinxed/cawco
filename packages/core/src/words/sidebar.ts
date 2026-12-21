@@ -76,8 +76,9 @@ export const sidebarWords = {
   recent: "Recent",
   /** Recent with nothing in it. */
   recentNone: "Sessions you start or write to land here.",
-  /** The groupings menu on Recent and on Projects: its button's name. */
+  /** The groupings menu on Recent, on its Older and on Projects: its button's name. */
   groupSessions: "Group sessions",
+  groupOlder: "Group older sessions",
   groupProjects: "Group projects",
   /** The groupings menu's columns: the first level, then each one under it. */
   groupBy: "Group by",
@@ -85,6 +86,7 @@ export const sidebarWords = {
   /** What a level groups by. */
   byDay: "Day",
   byProject: "Project",
+  byTime: "Time",
   byArea: "Area",
   byMachine: "Machine",
   /** The filter menu beside the groupings on Recent: its button's name, its heading, and its two switches. */
@@ -100,6 +102,17 @@ export const sidebarWords = {
   today: "Today",
   yesterday: "Yesterday",
   older: "Older",
+  /** Older's groups by time, by when a session was last active: these two, then calendar months. */
+  pastWeek: "Past week",
+  weekBefore: "Week before",
+  /** Older's last row: its sessions last active over a week ago. */
+  overWeek: (count: number) => `${count} over a week old`,
+  /** What a folded group holds, for screen readers: its sessions, those waiting on the person, those that failed. */
+  holdsSessions: (count: number) =>
+    count === 1 ? "1 session" : `${count} sessions`,
+  holdsNeeds: (count: number) =>
+    count === 1 ? "1 needs you" : `${count} need you`,
+  holdsFailed: (count: number) => `${count} failed`,
   /** The group of sessions in no project, and of projects in no area. */
   noProject: "No project",
   noArea: "No area",
