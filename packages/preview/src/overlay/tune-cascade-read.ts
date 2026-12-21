@@ -1022,9 +1022,9 @@ function mark(
 function markAt(
   env: ReadEnv,
   marks: ReadonlyMap<Element, Marking>,
-  which: (marking: Marking) => boolean = () => true
+  which: (marking: Marking) => boolean = () => true,
+  marked: [Element, string][] = []
 ): () => void {
-  const marked: [Element, string][] = [];
   const docs = new Set<Document>();
   for (const [at, marking] of marks) {
     const doc = at.ownerDocument;
@@ -1317,12 +1317,15 @@ function paidAll(marks: ReadonlyMap<Element, Marking>): void {
  * so a gate's reading of many elements left most of them unread (WebKit's
  * dashboard: 59 of 102 `mark-box` buttons hold a late `pointerenter`
  * listener's debt, four elements each). One whose own subtree passes the
- * bound is left as any marking leaves it. False once `live` says no.
+ * bound is left as any marking leaves it. `turn` is the page's between two
+ * groups, where the restyle a group's unmarking leaves is paid. False once
+ * `live` says no.
  */
 export async function payDebts(
   env: ReadEnv,
   els: readonly Element[],
-  live: () => boolean
+  live: () => boolean,
+  turn: () => Promise<void> = nextTask
 ): Promise<boolean> {
   const groups: Element[][] = [];
   let left = 0;
@@ -1363,7 +1366,7 @@ export async function payDebts(
     } finally {
       unmark();
     }
-    await nextTask();
+    await turn();
   }
   return live();
 }
@@ -1378,8 +1381,98 @@ export const unmarkedOf = (env: ReadEnv, els: readonly Element[]): Element[] =>
   });
 
 /**
+ * The marks a gate's batches hold from one to the next (a drawing's gate,
+ * 3.5a.1): the chains of a write's reach share most of their elements (the
+ * context menu's 109 rows, chains of about 20, mark 79 to 89 elements for
+ * every 32 rows), and each mark costs its restyle (0.4 ms in WebKit), so a
+ * batch marks only the elements no batch before it held, and they stand
+ * until the gate lets the hold go ({@link releaseHold}). Each is held as a
+ * pinned container is (tune-cascade.ts `Installed.pinned`): a read
+ * meanwhile marks around it and never takes its marks off. A rebuild of
+ * its root's sheets lets the pinned go, and a batch after it marks that
+ * element again.
+ */
+export interface MarkHold {
+  /** Each element held, with its marking and the install whose marks it carries. */
+  readonly held: Map<
+    Element,
+    { installed: Installed; marking: Marking; names: string[] }
+  >;
+}
+
+/** A hold with nothing in it yet. */
+export const newHold = (): MarkHold => ({ held: new Map() });
+
+/** Whether the hold's marks stand on `el` now: put there under its root's install as it stands. */
+export const inHold = (env: ReadEnv, hold: MarkHold, el: Element): boolean => {
+  const one = hold.held.get(el);
+  return (
+    one !== undefined &&
+    one.installed === env.installedOf(rootOf(el)) &&
+    one.installed.pinned.get(el)?.names === one.names
+  );
+};
+
+/** `els`' chains marked for a batch of a gate, the elements the hold doesn't hold yet marked and held: every chain's marking, and nothing to take off but the stand-ins' values, which stay. */
+function markHeld(
+  env: ReadEnv,
+  els: readonly Element[],
+  hold: MarkHold
+): { marks: Map<Element, Marking>; unmark: () => void } {
+  const chain = [...new Set(els.flatMap(chainOf))];
+  const fresh = marksOf(
+    env,
+    [chain.filter((el) => !inHold(env, hold, el))]
+  );
+  const marked: [Element, string][] = [];
+  markAt(env, fresh, () => true, marked);
+  const names = new Map<Element, string[]>();
+  for (const [el, name] of marked) {
+    names.set(el, [...(names.get(el) ?? []), name]);
+  }
+  for (const [el, those] of names) {
+    const installed = env.installedOf(rootOf(el));
+    const marking = fresh.get(el);
+    if (installed && marking) {
+      installed.pinned.set(el, { names: those, value: marking.value });
+      hold.held.set(el, { installed, marking, names: those });
+    }
+  }
+  const marks = new Map<Element, Marking>(fresh);
+  for (const el of chain) {
+    const one = hold.held.get(el);
+    if (!marks.has(el) && one) {
+      marks.set(el, one.marking);
+    }
+  }
+  return { marks, unmark: () => undefined };
+}
+
+/** A gate's hold let go, `room` elements a turn: each one's marks taken off where they are still the hold's, the restyle that leaves paid in the `turn` after them. */
+export async function releaseHold(
+  hold: MarkHold,
+  room: number,
+  turn: () => Promise<void>
+): Promise<void> {
+  const all = [...hold.held];
+  hold.held.clear();
+  for (let at = 0; at < all.length; at += Math.max(1, room)) {
+    for (const [el, { installed, names }] of all.slice(at, at + room)) {
+      if (installed.pinned.get(el)?.names === names) {
+        installed.pinned.delete(el);
+        for (const name of names) {
+          el.removeAttribute(name);
+        }
+      }
+    }
+    await turn();
+  }
+}
+
+/**
  * Many elements read at once (a drawing's gate, 3.5a.1): every chain marked
- * in one go, so the batch pays one recalculation; with `trial`, the slot
+ * in one go, so the batch pays one recalculation, or with a `hold`, the
+ * elements no batch before it held; with `trial`, the slot
  * tried on each; with `off`, those rules left out of each for its
  * runner-up, and with `gone`, every rule of that class.
  */
@@ -1391,10 +1484,11 @@ export function readMany(
     gone?: string | null;
     off: readonly Entry[] | null;
     trial: boolean;
-  }
+  },
+  hold: MarkHold | null = null
 ): Map<Element, Reached> {
   const out = new Map<Element, Reached>();
-  const { marks, unmark } = mark(env, els);
+  const { marks, unmark } = hold ? markHeld(env, els, hold) : mark(env, els);
   const reader = new Reader(env, marks);
   try {
     for (const el of els) {
