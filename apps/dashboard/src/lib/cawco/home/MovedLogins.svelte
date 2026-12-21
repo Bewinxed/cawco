@@ -11,12 +11,13 @@
    *
    * The logins still to sign in on some machine stand open: they are what
    * there is to do. The ones signed in everywhere fold behind one toggle
-   * (the update's notes' fold, transitions-dev Accordion expand), so the
+   * (the kit's Collapsible), so the
    * group never outgrows the panel with nothing to do in it: five open
    * entries and two asks were 696px against the panel's 560.
    */
   import type { MovedLogin as Moved } from "#lib/cawco/accounts/model.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { IconAccounts, IconChevronDown } from "#lib/icons.js";
   import { reflowsFrom, reread } from "#lib/platform/motion/rows.svelte.js";
   import { plural } from "../updates/model";
@@ -45,11 +46,8 @@
   function settled(
     event: TransitionEvent & { currentTarget: HTMLElement }
   ): void {
-    if (
-      event.target === event.currentTarget &&
-      event.propertyName === "grid-template-rows"
-    ) {
-      reread(reflowsFrom(event.currentTarget.parentElement));
+    if (event.propertyName === "grid-template-rows") {
+      reread(reflowsFrom(event.currentTarget));
     }
   }
 </script>
@@ -96,67 +94,52 @@
       </ul>
     {/if}
     {#if done.length > 0}
-      <!-- The toggle in the text column, its chevron on the trailing edge and
+      <Collapsible.Root ontransitionend={settled} bind:open>
+        <!-- The toggle in the text column, its chevron on the trailing edge and
            its fill an item's room past it, its ring inside it
            (`ring="inset"`), clear of the list's clip. -->
-      <div
-        data-slot="more"
-        class="flex justify-end ps-card-text pe-inset coarse:pb-inside"
-        data-flip
-      >
-        <!-- Open, it says so in its words and its flipped chevron, not in the
+        <div
+          data-slot="more"
+          class="flex justify-end ps-card-text pe-inset coarse:pb-inside"
+          data-flip
+        >
+          <!-- Open, it says so in its words and its flipped chevron, not in the
              kit ghost's expanded fill, which would stand hung past the
              trailing edge (UpdateCard's toggle, the same). The hover fill
              stays. -->
-        <Button
-          data-toggle
-          aria-controls="moved-done"
-          aria-expanded={open}
-          class="-me-items"
-          ring="inset"
-          expanded="unfilled"
-          onclick={() => {
-            open = !open;
-          }}
-          size="xs"
-          variant="ghost"
-        >
-          <span
-            >{open ? "Hide" : "Show"}
-            {done.length}
-            signed in everywhere</span
-          >
-          <IconChevronDown
-            data-chev
-            aria-hidden="true"
-            class="transition-[rotate] duration-(--duration-slow) ease-out group-aria-expanded/button:rotate-180 motion-reduce:transition-off"
-            data-icon="inline-end"
-          />
-        </Button>
-      </div>
-      <!-- The fold (UpdateCard's notes' recipe): the grid row is the track,
-           the inner box clips, fades and cross-blurs; shutting is quicker than
-           opening; the chevron flips with it. -->
-      <div
-        data-slot="fold"
-        class="group grid grid-rows-shut data-open:grid-rows-open motion-safe:transition-[grid-template-rows] motion-safe:duration-(--duration-base) motion-safe:ease-out motion-safe:data-open:duration-(--duration-slow)"
-        data-open={open || undefined}
-        id="moved-done"
-        inert={!open}
-        ontransitionend={settled}
-      >
-        <div
-          data-slot="fold-inner"
-          class="fold-item opacity-0 blur-fold transition-fold-fade group-data-open:opacity-100 motion-safe:group-data-open:blur-(--fold-clear) motion-safe:group-data-open:duration-(--duration-slow) motion-reduce:filter-none motion-reduce:transition-[opacity] motion-reduce:duration-(--duration-base) motion-reduce:ease-out motion-reduce:group-data-open:blur-(--fold-clear) motion-reduce:group-data-open:duration-(--duration-slow)"
-          style:--fold-clear="0"
-        >
+          <Collapsible.Trigger>
+            {#snippet child({ props })}
+              <Button
+                {...props}
+                class="-me-items"
+                ring="inset"
+                expanded="unfilled"
+                size="xs"
+                variant="ghost"
+              >
+                <span
+                  >{open ? "Hide" : "Show"}
+                  {done.length}
+                  signed in everywhere</span
+                >
+                <IconChevronDown
+                  data-chev
+                  aria-hidden="true"
+                  class="transition-[rotate] duration-(--duration-slow) ease-out group-aria-expanded/button:rotate-180 motion-reduce:transition-off"
+                  data-icon="inline-end"
+                />
+              </Button>
+            {/snippet}
+          </Collapsible.Trigger>
+        </div>
+        <Collapsible.Content>
           <ul data-slot="list" class="m-0 flex list-none flex-col p-0">
             {#each done as one (one.id)}
               {@render entry(one)}
             {/each}
           </ul>
-        </div>
-      </div>
+        </Collapsible.Content>
+      </Collapsible.Root>
     {/if}
   </div>
 </div>

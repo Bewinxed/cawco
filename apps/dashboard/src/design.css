@@ -2794,27 +2794,6 @@
   mask-repeat: no-repeat;
 }
 /* Component transitions composed from the seven durations and four curves. */
-/* A part that comes up out of a blur (an ask card's parts, a fold's body):
-   with less motion only its fade runs, and its blur and its slide turn at
-   once, so it fades in sharp and in place (each caller had said so by hand,
-   or not at all). */
-@utility transition-fade-blur {
-  transition:
-    opacity var(--duration-base) var(--ease-out),
-    filter var(--duration-base) var(--ease-out);
-  @media (prefers-reduced-motion: reduce) {
-    transition: opacity var(--duration-base) var(--ease-out);
-  }
-}
-@utility transition-fade-slide-blur {
-  transition:
-    opacity var(--duration-base) var(--ease-out),
-    translate var(--duration-slow) var(--ease-drawer),
-    filter var(--duration-base) var(--ease-out);
-  @media (prefers-reduced-motion: reduce) {
-    transition: opacity var(--duration-base) var(--ease-out);
-  }
-}
 /* A part that comes up as the card it stands in rises (a card on the
    composer's stack: an ask's title, body and foot): its fade and its slide,
    both composited, no blur on what moves; with less motion only its fade
@@ -2852,14 +2831,6 @@
     @media (prefers-reduced-motion: no-preference) {
       animation-name: arrive;
     }
-  }
-}
-@utility transition-fold-fade {
-  transition:
-    opacity var(--duration-base) var(--ease-out),
-    filter var(--duration-base) var(--ease-out);
-  @media (prefers-reduced-motion: reduce) {
-    transition: opacity var(--duration-base) var(--ease-out);
   }
 }
 @utility transition-tint-press {
@@ -5249,9 +5220,6 @@
 }
 @utility text-input-floor {
   font-size: var(--text-input-floor);
-}
-@utility blur-fold {
-  filter: blur(2px);
 }
 @utility ring-dot-cut {
   --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(var(--spacing) * 0.375)

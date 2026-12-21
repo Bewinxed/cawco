@@ -1622,9 +1622,9 @@
            button on a touch screen, which has no Esc. The row the
            composer grows while a queued message is edited, inset past the
            shoulders' curve, and clear of the fade at the grown top. The
-           label and the hints come up with the shape one after the other,
-           out of a 4px blur as they fade and rise, and sink back
-           as it folds; they start on the shape's own clock of drawn frames
+           label and the hints come up with the shape one after the other
+           as they fade, and sink back as it folds; they start on the
+           shape's own clock of drawn frames
            (`growRow`), so frames iOS Safari holds while its keyboard rises
            take none of it. The hints and Keep it come up a stagger after
            the label. Keep it is the kit's Button, addressed from the row
@@ -1633,7 +1633,7 @@
         <div
           data-composer-shown={queued.edit.shown || undefined}
           data-slot="edit-row"
-          class="group/edit data-composer-shown:[&_[data-keep]]:filter-none pointer-events-none absolute inset-x-(--edit-inset) z-3 flex items-center gap-items pt-inside type-meta font-medium text-tx-2 [&_[data-keep]]:pointer-events-auto [&_[data-keep]]:hidden [&_[data-keep]]:opacity-0 [&_[data-keep]]:blur-(length:--spacing) [&_[data-keep]]:transition-fade-blur data-composer-shown:[&_[data-keep]]:translate-none data-composer-shown:[&_[data-keep]]:opacity-100 data-composer-shown:[&_[data-keep]]:delay-(--duration-fast) motion-safe:[&_[data-keep]]:translate-y-2 motion-safe:[&_[data-keep]]:transition-fade-slide-blur coarse:[&_[data-keep]]:inline-flex"
+          class="group/edit pointer-events-none absolute inset-x-(--edit-inset) z-3 flex items-center gap-items pt-inside type-meta font-medium text-tx-2 [&_[data-keep]]:pointer-events-auto [&_[data-keep]]:hidden [&_[data-keep]]:opacity-0 [&_[data-keep]]:transition-fade-slide motion-safe:[&_[data-keep]]:translate-y-2 data-composer-shown:[&_[data-keep]]:translate-none data-composer-shown:[&_[data-keep]]:opacity-100 data-composer-shown:[&_[data-keep]]:delay-(--duration-fast) coarse:[&_[data-keep]]:inline-flex"
           bind:this={queued.editRow}
           style:--edit-inset="{queued.edit.inset}px"
           style:bottom="{queued.edit.base}px"
@@ -1641,14 +1641,14 @@
         >
           <span
             data-slot="what"
-            class="group-data-composer-shown/edit:filter-none me-auto inline-flex items-center gap-items text-tx opacity-0 blur-(length:--spacing) transition-fade-blur group-data-composer-shown/edit:translate-none group-data-composer-shown/edit:opacity-100 before:size-1.5 before:rounded-pill before:bg-accent motion-safe:translate-y-2 motion-safe:transition-fade-slide-blur"
+            class="me-auto inline-flex items-center gap-items text-tx opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-composer-shown/edit:translate-none group-data-composer-shown/edit:opacity-100 before:size-1.5 before:rounded-pill before:bg-accent"
             >Editing your queued message</span
           >
           <!-- A touch screen has no Esc: a button keeps the message as it
              was, and the keys are not shown. -->
           <span
             data-slot="hint"
-            class="group-data-composer-shown/edit:filter-none inline-flex items-center gap-inside whitespace-nowrap opacity-0 blur-(length:--spacing) transition-fade-blur group-data-composer-shown/edit:translate-none group-data-composer-shown/edit:opacity-100 group-data-composer-shown/edit:delay-(--duration-fast) motion-safe:translate-y-2 motion-safe:transition-fade-slide-blur max-phone:hidden coarse:hidden"
+            class="inline-flex items-center gap-inside whitespace-nowrap opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-composer-shown/edit:translate-none group-data-composer-shown/edit:opacity-100 group-data-composer-shown/edit:delay-(--duration-fast) max-phone:hidden coarse:hidden"
           >
             <Kbd>Enter</Kbd>
             replaces it, <Kbd>Esc</Kbd> keeps it
