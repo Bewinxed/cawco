@@ -73,12 +73,10 @@
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
   import { IsCoarsePointer } from "#lib/hooks/is-mobile.svelte.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
-  import { animate } from "#lib/platform/motion/animate.js";
   import {
     crossIn,
     crossOut,
     dur,
-    ease,
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
   import { screenLine } from "#lib/platform/screen-line.svelte.js";
@@ -597,112 +595,56 @@
   });
 
   /* ── Board ↔ conversation ───────────────────────────────────────────
-     The board is the home the groups push in over: opening a conversation
-     slides the groups in from 8% toward the inline end as the board recedes
-     8% the other way and dims to 0.6, over --duration-slow on the drawer curve;
-     going back to the board slides the groups off the way they came as the
-     board returns. The one leaving stays drawn until its slide ends, then
-     is hidden (below); input goes to the one arriving at once. Parked under
-     another spoke, the swap is instant: nobody is watching it. */
-  let boardEl = $state<HTMLElement | null>(null);
-  let groupsEl = $state<HTMLElement | null>(null);
-  let boardHidden = $state(untrack(() => !onBoard));
-  let groupsHidden = $state(untrack(() => onBoard));
+     The board is the home the groups stand over: a conversation opened
+     covers it at once, and going back to the board slides the groups off
+     toward the inline end, 8% over --duration-slow on the drawer curve,
+     fading, the board there under them. Opened again on their way out, they
+     turn back from where they are drawn. They stay drawn until the slide
+     ends, then are hidden in their own place (`groupsAt`); input goes to
+     the one arriving at once. Parked under another spoke, the swap is
+     instant: nobody is watching it. */
+  let groupsAt = $state.raw<"front" | "leaving" | "away">(
+    untrack(() => (onBoard ? "away" : "front"))
+  );
   /** The server's paint, each side shown by the stylesheet (`narrowOnBoard`), until the page asks the line: the first answer then is set, never slid to. */
   const sides = $derived(homePage === null);
   /*
    * The board stays built under a conversation on a phone, unseen and inert,
    * and its lists hold still meanwhile (rail-build `railHeld`), read again
-   * as it slides back in (`push` shows it first): derived again at every
-   * change of the board, its Recent, every session the person started, was
-   * made again and sorted for a list nobody saw (7 to 14ms of each session
-   * the hub moved, at 4x CPU in Chromium).
+   * as it is shown: derived again at every change of the board, its Recent,
+   * every session the person started, was made again and sorted for a list
+   * nobody saw (7 to 14ms of each session the hub moved, at 4x CPU in
+   * Chromium).
    */
   setKeptRail({
     get held() {
-      return !sides && boardHidden;
+      return !(sides || onBoard);
     },
   });
-  let pushing: Animation[] = [];
-
-  /** A surface's drawn transform and opacity, a slide in flight included. */
-  const drawn = (el: HTMLElement): Keyframe => {
-    const style = getComputedStyle(el);
-    return { transform: style.transform, opacity: style.opacity };
-  };
-
-  function push(toBoard: boolean, board: HTMLElement, groups: HTMLElement) {
-    const from = { board: drawn(board), groups: drawn(groups) };
-    for (const animation of pushing) {
-      animation.cancel();
-    }
-    boardHidden = false;
-    groupsHidden = false;
-    const side =
-      getComputedStyle(document.documentElement).direction === "rtl" ? -1 : 1;
-    const timing: KeyframeAnimationOptions = {
-      duration: dur("--duration-slow"),
-      easing: ease("--ease-drawer"),
-      fill: "forwards",
-    };
-    const home: Keyframe = { transform: "none", opacity: 1 };
-    const receded: Keyframe = {
-      transform: `translateX(${-8 * side}%)`,
-      opacity: 0.6,
-    };
-    const away: Keyframe = {
-      transform: `translateX(${8 * side}%)`,
-      opacity: 0,
-    };
-    const leaving = toBoard ? groups : board;
-    pushing = [
-      animate(board, [from.board, toBoard ? home : receded], timing),
-      animate(groups, [from.groups, toBoard ? away : home], timing),
-    ];
-    const mine = pushing;
-    pushing[0].finished.then(
-      () => {
-        if (pushing !== mine) {
-          return;
-        }
-        if (leaving === groups) {
-          groupsHidden = true;
-        } else {
-          boardHidden = true;
-        }
-        for (const animation of mine) {
-          animation.cancel();
-        }
-        pushing = [];
-      },
-      () => {
-        /* a newer swap took over from where this one had got to */
-      }
-    );
-  }
 
   let seenBoard: boolean | null = untrack(() => (sides ? null : onBoard));
-  $effect(() => {
+  $effect.pre(() => {
     const toBoard = onBoard;
     const known = !sides;
     untrack(() => {
       if (!known || toBoard === seenBoard) {
         return;
       }
-      const from = seenBoard;
+      const slides = seenBoard !== null && shown && motionOk.current;
       seenBoard = toBoard;
-      if (from !== null && shown && motionOk.current && boardEl && groupsEl) {
-        push(toBoard, boardEl, groupsEl);
-        return;
+      if (toBoard) {
+        groupsAt = slides ? "leaving" : "away";
+      } else {
+        groupsAt = "front";
       }
-      for (const animation of pushing) {
-        animation.cancel();
-      }
-      pushing = [];
-      boardHidden = !toBoard;
-      groupsHidden = toBoard;
     });
   });
+  /** The groups' slide off the board has run, or was cut short with them off the page. */
+  const groupsLanded = (event: TransitionEvent) => {
+    if (event.target === event.currentTarget && groupsAt === "leaving") {
+      groupsAt = "away";
+    }
+  };
 
   /**
    * The grid is not only a desk any more: a tablet turned landscape gets it
@@ -760,27 +702,27 @@
   <div
     data-slot="board"
     class="absolute inset-0 flex min-h-0 min-w-0 data-hidden:clipped-away data-hidden:content-visibility-hidden wide:data-hidden-wide:clipped-away wide:data-hidden-wide:content-visibility-hidden narrow:data-hidden-narrow:clipped-away narrow:data-hidden-narrow:content-visibility-hidden"
-    data-hidden={(!sides && boardHidden) || undefined}
+    data-hidden={!(sides || onBoard) || undefined}
     data-hidden-wide={sides || undefined}
     data-hidden-narrow={(sides && !narrowOnBoard) || undefined}
     inert={!(sides || onBoard)}
-    bind:this={boardEl}
   >
-    <!-- A desk's board stays drawn while the groups push in over it. While
-         the server's paint stands it is the narrow side's alone, and drawn
-         only where that side shows it: under a conversation the page builds
-         it once it has asked its line, as it did before. -->
-    {#if (sides && narrowOnBoard) || boardPage || !boardHidden}
+    <!-- While the server's paint stands the board is the narrow side's
+         alone, and drawn only where that side shows it: under a conversation
+         the page builds it once it has asked its line. -->
+    {#if (sides && narrowOnBoard) || boardPage}
       <Home variant="page" wide={homePage === false} />
     {/if}
   </div>
 
   <div
-    class="absolute inset-0 flex min-h-0 min-w-0 data-hidden:pointer-events-none data-hidden:invisible narrow:data-hidden-narrow:pointer-events-none narrow:data-hidden-narrow:invisible"
-    data-hidden={(!sides && groupsHidden) || undefined}
+    class="absolute inset-0 flex min-h-0 min-w-0 transition-[translate,opacity] duration-(--duration-slow) ease-drawer data-leaving:translate-x-2/25 rtl:data-leaving:-translate-x-2/25 data-leaving:opacity-0 data-hidden:transition-none data-hidden:pointer-events-none data-hidden:invisible narrow:data-hidden-narrow:pointer-events-none narrow:data-hidden-narrow:invisible"
+    data-hidden={(!sides && groupsAt === "away") || undefined}
+    data-leaving={groupsAt === "leaving" || undefined}
     data-hidden-narrow={(sides && narrowOnBoard) || undefined}
     inert={!sides && onBoard}
-    bind:this={groupsEl}
+    ontransitioncancel={groupsLanded}
+    ontransitionend={groupsLanded}
   >
     <!-- A phone shows one group at a time; the grid is a desktop arrangement.
          The tree still holds whatever splits were made at a desk, and the
