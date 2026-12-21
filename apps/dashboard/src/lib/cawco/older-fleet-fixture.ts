@@ -1,6 +1,6 @@
 /**
  * A fleet with a long past, for the sidebar's states file: seventeen
- * projects on three machines, four sessions of today and yesterday, and
+ * projects on three machines, five sessions of today, yesterday and the two days before, and
  * 167 older ones in twelve projects (58 and 57 in the two largest), nineteen
  * of them last active within the week; past the week twelve need the person
  * and three failed. No project sits in an area, or five sit in two
@@ -85,14 +85,15 @@ const THINGS = [
 ];
 
 /**
- * The sessions of today and yesterday, each at a share of its day: today's
- * of the hours gone by, so the fleet stands the same at any hour.
+ * The sessions of the days before Older, each `day` days ago at a share of
+ * that day: today's of the hours gone by, so the fleet stands the same at
+ * any hour.
  */
 const LATELY: [
   title: string,
   id: string,
   doing: Doing,
-  day: 0 | 1,
+  day: number,
   at: number,
 ][] = [
   [
@@ -109,14 +110,15 @@ const LATELY: [
     0,
     0.9,
   ],
-  [
-    "Cut the hero video to six seconds and caption it",
-    "landing",
-    "thinking",
-    0,
-    0.8,
-  ],
   ["Usage tracker cleanup", "cockpit", "read", 1, 0.8],
+  [
+    "Reconcile the field readings with last season's",
+    "harvest",
+    "read",
+    2,
+    0.6,
+  ],
+  ["Checkout returns 404 after payment", "northwind", "yours", 3, 0.5],
 ];
 
 /** The older sessions past the week that call for the person, by project: how many need them, and how many failed. */
@@ -129,12 +131,16 @@ const CALLS: Record<string, { failed: number; needs: number }> = {
 };
 
 /** A project's older sessions, newest first: its week's, then back over the months before. */
-function pastOf({ held, id, machine, week }: Past, from: number): Seed[] {
+function pastOf(
+  { held, id, machine, week }: Past,
+  from: number,
+  sinceMidnight: number
+): Seed[] {
   const calls = CALLS[id] ?? { needs: 0, failed: 0 };
   return Array.from({ length: held }, (_, at): Seed => {
     const past = at - week;
     const days =
-      at < week ? 2.2 + (at * 4) / Math.max(1, week) : 8.5 + past * 2.4;
+      at < week ? 3.1 + (at * 3.6) / Math.max(1, week) : 8.5 + past * 2.4;
     // Every third one past the week calls, until its project has no more.
     const call = past >= 0 && past % 3 === 1 ? (past - 1) / 3 : -1;
     let doing: Doing = "stopped";
@@ -146,7 +152,7 @@ function pastOf({ held, id, machine, week }: Past, from: number): Seed[] {
     const n = from + at;
     return {
       n,
-      ago: days * DAY_MS,
+      ago: sinceMidnight + days * DAY_MS,
       doing,
       harness: HARNESSES[n % HARNESSES.length] ?? "claude",
       machine: at % 5 === 3 ? otherThan(machine) : machine,
@@ -181,14 +187,14 @@ export function standOlderFleet({ areas = false } = {}): void {
     ago:
       day === 0
         ? (now - today) * (1 - share)
-        : now - today + DAY_MS * (1 - share),
+        : now - today + DAY_MS * (day - share),
     doing,
     harness: HARNESSES[at % HARNESSES.length] ?? "claude",
     project: `p-${id}`,
     title,
   }));
   for (const past of PASTS) {
-    seeds.push(...pastOf(past, seeds.length + 1));
+    seeds.push(...pastOf(past, seeds.length + 1, now - today));
   }
   const areaOf = (id: string) => (areas ? (AREA_OF[id] ?? null) : null);
   const projects: SeedProject[] = [

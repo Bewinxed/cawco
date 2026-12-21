@@ -65,18 +65,19 @@ const olderOf = (raw: string | null) =>
 const projectsOf = (raw: string | null) =>
   levelsOf<ProjectGroupBy>(raw, PROJECT_OPTIONS, ["area", null]);
 
-/** The fold's name of Today's groups and Yesterday's, in place of either day's. */
+/** The fold's name of the groups of every day before Older, in place of the day's. */
 const LATELY = "lately";
-/** A fold named by its day, today's or yesterday's: no group reads one. */
-const BY_ITS_DAY = /(?:^|\/)day:(?:today|yesterday)\//u;
+/** A fold named by its day, any before Older: no group reads one. */
+const BY_ITS_DAY = /(?:^|\/)day:(?!older\/)[^/]+\//u;
 
 /**
  * The name a group's own groups keep their folds under: its own, but for
- * Today and Yesterday, which share one, so a project folded under Today is
- * folded under Yesterday once midnight has moved its sessions there.
+ * the days before Older (Today, Yesterday, Past 3 days), which share one, so
+ * a project folded under Today stays folded as its sessions age from day to
+ * day.
  */
 export const foldUnder = (path: string, by: string, key: string): string =>
-  by === "day" && (key === "today" || key === "yesterday")
+  by === "day" && key !== "older"
     ? `${path.slice(0, path.lastIndexOf("/") + 1)}${LATELY}`
     : path;
 
