@@ -121,7 +121,7 @@ const SHEET = `
   }
   .a-num {
     display: inline-grid; place-items: center;
-    min-inline-size: var(--spacing-icon-lg); block-size: var(--spacing-icon-lg);
+    min-inline-size: var(--spacing-icon-20); block-size: var(--spacing-icon-20);
     padding-inline: var(--spacing-inside);
     border-radius: var(--radius-pill) var(--radius-pill) var(--radius-pill) var(--radius-xs);
     background: var(--color-accent); color: var(--color-on-accent);

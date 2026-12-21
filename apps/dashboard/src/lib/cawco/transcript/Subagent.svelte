@@ -212,7 +212,7 @@
           class={wellVariants({
             class: "mt-items mb-0 ms-subagent-inner-start me-0 p-inside",
           })}
-          style:--rail-head="var(--rail)"
+          style:--rail-head="initial"
           style:--rail-gap="var(--spacing-groups)"
         >
           {#each rows as row (row.key)}

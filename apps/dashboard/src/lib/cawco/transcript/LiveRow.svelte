@@ -91,7 +91,7 @@
     const head = style.getPropertyValue("--rail-head").trim();
     return {
       gap: gap || "var(--spacing-groups)",
-      head: head || "var(--rail)",
+      head: head || "initial",
     };
   }
   let box = $state<HTMLElement>();

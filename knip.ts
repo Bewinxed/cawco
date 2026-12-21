@@ -323,6 +323,8 @@ export default {
         // scripts/check.ts
         "scripts/root-flip-check.ts",
         // scripts/check.ts
+        "scripts/undeclared-properties-check.ts",
+        // scripts/check.ts
         "scripts/role-order.ts",
         // scripts/check.ts
         "scripts/utility-names-check.ts",
