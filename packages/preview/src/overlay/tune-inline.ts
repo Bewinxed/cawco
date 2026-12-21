@@ -2,8 +2,9 @@
  * Elements read as they would compute with declarations they don't have
  * (Tune plan v3 §3.2 d, 3.5a): set inline with `!important`, read, and put
  * back in the same task. Their transitions are held off while they stand
- * and while they go, so the values read are the ones they settle at, and
- * putting them back eases nothing in from the values tried.
+ * and while they go, and one already running computes nothing over them
+ * meanwhile, so the values read are the ones they settle at, and putting
+ * them back eases nothing in from the values tried.
  */
 
 import { isA, styleOf } from "@cawco/core/realm";
@@ -53,6 +54,16 @@ export function withInline<T>(
     style.setProperty(name, value, "important");
     return was;
   };
+  // A transition already running goes on computing its own value over what is read, whatever the element's transition says now (Chromium let a row's colour, easing after its parent's drawing, read the drawn value with the drawing off): its effect is taken off for the read, and put back after.
+  const running = eased.flatMap((el) =>
+    el
+      .getAnimations()
+      .filter((one) => isA(one, "CSSTransition") && one.playState === "running")
+  );
+  const effects = running.map((one) => one.effect);
+  for (const one of running) {
+    one.effect = null;
+  }
   const still = eased.map((el) => [el, set(el, "transition", "none")] as const);
   const tried = els.map(
     (el) =>
@@ -77,6 +88,9 @@ export function withInline<T>(
       for (const [el, was] of still) {
         putBack(inlineOf(el) as CSSStyleDeclaration, was);
       }
+    }
+    for (const [at, one] of running.entries()) {
+      one.effect = effects[at] ?? null;
     }
   }
 }
