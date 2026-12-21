@@ -21,7 +21,7 @@
    * the parent and on the same nesting line as its siblings, and under it,
    * when opened, a box OLDER_ROWS rows tall the older trees scroll in, so
    * opening them never pushes what is below far down the rail. One component
-   * for every parent that folds rows: a project's older sessions, a
+   * for every parent that folds rows: a group's older sessions, a
    * session's older delegates and a delegate's own, in the rail and in the
    * home.
    *
@@ -70,7 +70,7 @@
     still = false,
     motion,
   }: {
-    /** The parent whose older rows these are: a project's id, a session's. */
+    /** The parent whose older rows these are: a group of Recent's path, a project's id, a session's. */
     id: string;
     /** The list drawing it: whose open boxes it reads, and its box's scroll. */
     list: TreeList;
@@ -86,7 +86,7 @@
     row: Snippet<[FlatRow<R>]>;
     /** The conversation in front is one of them: the box is out, on it. */
     front?: boolean;
-    /** Among two-line rows (the home's): the row stands at their height. */
+    /** Among two-line rows (Recent's with no project over them): the row and its box stand at their height. */
     tall?: boolean;
     /** A copy on its way out of a list: the row alone, taking no press. */
     still?: boolean;
@@ -98,13 +98,6 @@
   const TREE: BranchOptions = { glyph: "[data-tree-mark]" };
   /** Older trees drawn a frame once the box's first rows stand. */
   const STEP = 24;
-  /** One row's height, for the row and the box that shows six of them. */
-  const height = $derived(
-    tall
-      ? "calc(2 * var(--spacing-groups) + 2 * var(--spacing-inside))"
-      : "var(--spacing-row-compact)"
-  );
-
   /** Asked for and not yet drawn. */
   let pending = $state(false);
   /** How many of the older trees are drawn so far. */
@@ -259,14 +252,14 @@
          SidebarContent). -->
   <ul
     data-slot="older-rows-box"
-    class="kit-tree kit-tree-rail flex flex-col max-h-(--older-max) mt-inside overflow-x-hidden overflow-y-auto fold-room-0 not-data-more-below:data-more-above:mask-(--fade-above) not-data-more-above:data-more-below:mask-(--fade-below) data-more-above:data-more-below:mask-(--fade-both)"
+    class="kit-tree kit-tree-rail flex flex-col older-rows-max mt-inside overflow-x-hidden overflow-y-auto fold-room-0 not-data-more-below:data-more-above:mask-(--fade-above) not-data-more-above:data-more-below:mask-(--fade-below) data-more-above:data-more-below:mask-(--fade-both)"
     data-flip-anchor
     style:--fade="var(--spacing-icon-16)"
     style:--fade-above={"linear-gradient(transparent, var(--color-tx) var(--fade))"}
     style:--fade-below={"linear-gradient(var(--color-tx) calc(100% - var(--fade)), transparent)"}
     style:--fade-both={"linear-gradient(transparent, var(--color-tx) var(--fade), var(--color-tx) calc(100% - var(--fade)), transparent)"}
     style:--line-root-gap="var(--spacing-older-rows-line-root-gap)"
-    style:--older-max="calc(6 * {height} + 5 * var(--line-root-gap))"
+    data-tall={tall || undefined}
     data-keep-scroll="{list}:{id}"
     bind:this={box}
     in:branch={TREE}

@@ -11,7 +11,7 @@
           (`data-tall`), among the home's two-line rows, at their height. */
       row: {
         "compact-tall":
-          "row-inset h-control-sm gap-inside data-tall:h-12 [&>.tree-mark]:mark-room",
+          "row-inset h-control-sm gap-inside coarse:h-control-lg data-tall:h-12 [&>.tree-mark]:mark-room",
       },
       tone: { muted: "text-tx-2" },
     },

@@ -1,16 +1,8 @@
-<script lang="ts" module>
-  import { seedSidebar } from "./sidebar-fixture";
-
-  // The fleet, written once a page into the stores the sidebar reads, as
-  // the hub's first read would write them: every frame of the sidebar, on
-  // its states file's graph and on the design board, draws the same fleet.
-  seedSidebar();
-</script>
-
 <script lang="ts">
   /**
    * The app's sidebar as it ships, fed a fleet shaped like the product's
-   * (sidebar-fixture.ts), in the real Shell at the frame's width
+   * (sidebar-fixture.ts), or the one its story stood before it
+   * (older-fleet-fixture.ts), in the real Shell at the frame's width
    * (shell-screen.svelte): on a desk the Shell's rail (DeskRail, Sidebar) on
    * the page's ground, its toggle over the brand row (RailToggle); on a
    * phone the Shell's bar with the sidebar opened as its sheet, pressed open
@@ -21,7 +13,7 @@
    * the app, the stage's navigation stubbed.
    */
   import ShellScreen from "./fixtures/shell-screen.svelte";
-  import { idOf, openInFront } from "./sidebar-fixture";
+  import { idOf, openInFront, seedSidebar } from "./sidebar-fixture";
   import { workspace } from "./workspace/workspace.svelte.js";
 
   let {
@@ -31,6 +23,9 @@
     away?: boolean;
   } = $props();
 
+  // Written into the stores the sidebar reads as the hub's first read would
+  // write it, once a page, before the Shell draws.
+  seedSidebar();
   openInFront();
   // The conversation open in front and two more beside it, as the bar
   // hosts them.

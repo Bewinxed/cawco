@@ -2,12 +2,15 @@
   import type { VariantProps } from "tailwind-variants/lite";
   import { tv } from "#lib/utils.js";
 
-  /** Its callers' looks: the rail's content, its sections set by their own
-      pads with no gap between them, its foot fading under the rail's foot
+  /** Its callers' looks: the rail's content, its parts set apart by how
+      the one above ends (design.css `rail-parts`), its foot fading under the rail's foot
       while more stands below (design.css `scroll-edge-foot`, its run
       written by platform/scroll-foot.ts). */
   const sidebarContentVariants = tv({
-    variants: { pad: { rail: "gap-sections scroll-edge-foot" } },
+    variants: {
+      pad: { none: "gap-items", rail: "rail-parts scroll-edge-foot" },
+    },
+    defaultVariants: { pad: "none" },
   });
 
   type SidebarContentLooks = VariantProps<typeof sidebarContentVariants>;
@@ -40,7 +43,7 @@
      sheet slid sideways under the owner's thumb, 2026-12-17). -->
 <div
   class={cn(
-    "no-scrollbar flex min-h-0 flex-1 flex-col gap-items overflow-x-hidden overflow-y-auto fold-room-0 overscroll-x-none in-data-coming-in:overflow-hidden in-data-rest:overflow-hidden",
+    "no-scrollbar flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto fold-room-0 overscroll-x-none in-data-coming-in:overflow-hidden in-data-rest:overflow-hidden",
     sidebarContentVariants({ pad }),
     className
   )}

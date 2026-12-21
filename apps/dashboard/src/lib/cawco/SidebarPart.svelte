@@ -6,7 +6,10 @@
    * left edge and one rhythm. A part with a name heads
    * itself with it (SidebarHead), never a row of the tree under it, its
    * controls (`actions`) at the head's end; a part that folds
-   * (`ontoggle`) is folded from its name, and folded holds nothing.
+   * (`ontoggle`) is folded from its name, and folded holds nothing. How it
+   * ends (`data-ends`: on its rows, on a folded heading of its list, or on
+   * its own name, folded) sets the room under it in the rail (design.css
+   * `rail-parts`).
    */
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
@@ -17,6 +20,7 @@
     ref = $bindable(null),
     label,
     open = true,
+    endsOnHead = false,
     ontoggle,
     actions,
     children,
@@ -28,15 +32,24 @@
     label?: string;
     /** Its rows are out. */
     open?: boolean;
+    /** The last row of its list is a heading, folded: no row stands under it. */
+    endsOnHead?: boolean;
     /** Folds or unfolds it from its name. */
     ontoggle?: () => void;
     /** Its own controls, at the header's end (a grouping, a filter). */
     actions?: Snippet;
     children: Snippet;
   } & Omit<HTMLAttributes<HTMLElement>, "children"> = $props();
+
+  const ends = $derived.by(() => {
+    if (!open) {
+      return "folded";
+    }
+    return endsOnHead ? "head" : "rows";
+  });
 </script>
 
-<Sidebar.Group aria-label={label} {...rest} bind:ref>
+<Sidebar.Group aria-label={label} data-ends={ends} {...rest} bind:ref>
   {#if label}
     <SidebarHead {actions} {label} {ontoggle} {open} />
   {/if}

@@ -7,7 +7,8 @@
    *   • Content: Fleet, then three
    *     parts (SidebarPart), each headed by its name, which folds it:
    *     Recent (home/RecentList: every session the person started or wrote
-   *     in, grouped by up to three levels), Projects (every project, one
+   *     in, grouped by up to three levels, its Older by levels of its own),
+   *     Projects (every project, one
    *     row each, its running count on its mark the switch that unfolds
    *     those sessions under it, grouped by area and machine from the same
    *     kind of menu) and Machines
@@ -91,6 +92,7 @@
     branchOf,
     delegatesByTop,
     inFront,
+    pressingIn,
     rowsIn,
   } from "./home/session-branches";
   import { filterShows, sessionFilter } from "./home/session-filter.svelte";
@@ -98,7 +100,7 @@
   import { rowHref } from "./links";
   import MachinesList from "./MachinesList.svelte";
   import OlderRows, { olderOut } from "./OlderRows.svelte";
-  import { failedIn, listedOf, type Reading, runningIds } from "./older";
+  import { failedIn, listedOf, pressingNow } from "./older";
   import { openTrees, type TreeList } from "./open-trees.svelte";
   import PresenceMenu from "./PresenceMenu.svelte";
   import ProjectMark from "./ProjectMark.svelte";
@@ -360,11 +362,8 @@
   /** Projects' unfolded sessions keep their own open delegates (open-trees). */
   const PROJECTS_LIST: TreeList = "rail-projects";
   /** What the older rule reads of the fleet (older.ts). */
-  const heldReading = railHeld<Reading>(() => ({
-    lastAt,
-    running: runningIds(),
-  }));
-  const reading = $derived(heldReading());
+  const heldPressing = railHeld(pressingNow);
+  const pressing = $derived(heldPressing());
   /** A session row's age, as Recent says it. */
   /** Ages held with the rows while the sheet is closed (rail-build `railHeldText`). */
   const heldAge = railHeldText();
@@ -526,12 +525,13 @@
       return running;
     }
     const underOf = (row: BoardRow) => delegatesOf.get(row.id) ?? [];
-    const listed = listedOf(standing, underOf, reading);
-    const trees = standing.map((row) => branchOf(row, underOf(row), reading));
-    const older = trees.filter((tree) => !listed.has(tree.row.id));
+    const { listed, older } = listedOf(
+      standing.map((row) => branchOf(row, underOf(row), pressing)),
+      pressingIn(pressing)
+    );
     return [
       ...running,
-      ...trees.filter((tree) => listed.has(tree.row.id)).map(branchNode),
+      ...listed.map(branchNode),
       ...(older.length > 0
         ? [
             {
@@ -590,7 +590,7 @@
     if (node.kind === "project") {
       return runningNodes(node.project);
     }
-    const own = node.node ?? branchOf(node.row, node.under, reading);
+    const own = node.node ?? branchOf(node.row, node.under, pressing);
     return [
       ...own.recent.map(branchNode),
       ...(own.older.length > 0 ? [{ kind: "older" as const, node: own }] : []),
@@ -761,8 +761,6 @@
       class={[
         "kit-tree-row row-slot",
         sub ? "group/menu-sub-item" : "group/menu-item",
-        (node.kind === "older" || node.kind === "unattended-older") &&
-          "kit-tree-compact",
       ]}
       {...lineAttrs(item.line)}
       data-bones-row
@@ -1000,6 +998,7 @@
       <SidebarPart
         data-flip="box"
         data-regroup="regroup:heading:projects"
+        endsOnHead={projectRows.at(-1)?.head}
         label="Projects"
         ontoggle={() => grouping.toggle(sectionPath("projects"))}
         open={projectsOpen}

@@ -4463,6 +4463,27 @@
   );
 }
 
+/* The rail's parts (SidebarPart), one under the other, each with the room
+   under it that its own end asks for: a section's after its rows, a group's
+   after a folded heading of its list (`head`). A folded part is its name
+   alone and stands as a row does, the next folded one right under it; an
+   open one after it keeps a group's room. Recent's part stands in the home
+   (Home), which says when it is folded. */
+@utility rail-parts {
+  & [data-ends="rows"] {
+    margin-block-end: var(--spacing-sections);
+  }
+  & [data-ends="head"] {
+    margin-block-end: var(--spacing-groups);
+  }
+  & > [data-ends="folded"] + :not([data-ends="folded"]) {
+    margin-block-start: var(--spacing-groups);
+  }
+  & > [data-ends="rows"]:last-child {
+    margin-block-end: 0;
+  }
+}
+
 /* ---- App recipes -------------------------------------------------------
    The app's shared behaviours as Tailwind utilities
    (tailwindcss.com/docs/adding-custom-styles#adding-custom-utilities). The
@@ -4807,10 +4828,20 @@
     height: calc(var(--rows-left) * var(--spacing-control-lg));
   }
 }
-/* A row the rail's row height under a finger too (an "N older" row,
-   OlderRows). */
-@utility kit-tree-compact {
-  --tree-y: calc(var(--spacing-control-sm) / 2);
+/* A box of older rows (OlderRows): six of its rows tall, each the rail's
+   row, or among two-line rows (`data-tall`) one of those. */
+@utility older-rows-max {
+  --older-row: var(--spacing-control-sm);
+  max-block-size: calc(6 * var(--older-row) + 5 * var(--line-root-gap));
+  @variant coarse {
+    --older-row: var(--spacing-control-lg);
+  }
+  &[data-tall] {
+    --older-row: calc(var(--spacing) * 12);
+    @variant coarse {
+      --older-row: calc(var(--spacing) * 13);
+    }
+  }
 }
 /* A two-line session row (SessionRow not compact: Recent with no project
    level): its glyph on the middle of its two lines. A list whose roots are

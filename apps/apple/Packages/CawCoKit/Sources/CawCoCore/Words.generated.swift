@@ -1923,8 +1923,10 @@ public enum Words {
         /// Recent with nothing in it.
         public static let recentNone = "Sessions you start or write to land here."
 
-        /// The groupings menu on Recent and on Projects: its button's name.
+        /// The groupings menu on Recent, on its Older and on Projects: its button's name.
         public static let groupSessions = "Group sessions"
+
+        public static let groupOlder = "Group older sessions"
 
         public static let groupProjects = "Group projects"
 
@@ -1937,6 +1939,8 @@ public enum Words {
         public static let byDay = "Day"
 
         public static let byProject = "Project"
+
+        public static let byTime = "Time"
 
         public static let byArea = "Area"
 
@@ -1964,6 +1968,29 @@ public enum Words {
         public static let yesterday = "Yesterday"
 
         public static let older = "Older"
+
+        /// Older's groups by time, by when a session was last active: these two, then calendar months.
+        public static let pastWeek = "Past week"
+
+        public static let weekBefore = "Week before"
+
+        /// Older's last row: its sessions last active over a week ago.
+        public static func overWeek(count: Int) -> String {
+            "\(count) over a week old"
+        }
+
+        /// What a folded group holds, for screen readers: its sessions, those waiting on the person, those that failed.
+        public static func holdsSessions(count: Int) -> String {
+            count == 1 ? "1 session" : "\(count) sessions"
+        }
+
+        public static func holdsNeeds(count: Int) -> String {
+            count == 1 ? "1 needs you" : "\(count) need you"
+        }
+
+        public static func holdsFailed(count: Int) -> String {
+            "\(count) failed"
+        }
 
         /// The group of sessions in no project, and of projects in no area.
         public static let noProject = "No project"
