@@ -140,15 +140,23 @@ function readNextFrame(node: Element, step: Step): void {
   });
 }
 
+/** A loop runs on without end; a wave that plays once ends by itself. */
+const endless = (loop: CSSAnimation): boolean =>
+  loop.effect?.getTiming().iterations === Number.POSITIVE_INFINITY;
+
 /**
  * `target`'s loops placed, each stepped one's hold put in `holds`, and the
- * mark read again in the next frame while any of them is still pending.
+ * mark read again in the next frame while any of them is still pending. A
+ * wave that plays once (a mark turning done) keeps its own start: moved back
+ * to where the wall clock stands, it was over in the frame it began.
  */
 function readMark(target: Element, step: Step, holds: (() => void)[]): void {
   let pending = false;
   for (const loop of target.getAnimations()) {
     if (loop instanceof CSSAnimation) {
-      pending = !take(loop, step) || pending;
+      if (endless(loop)) {
+        pending = !take(loop, step) || pending;
+      }
       const hold = holdBetweenSteps(loop);
       if (hold) {
         holds.push(hold);
