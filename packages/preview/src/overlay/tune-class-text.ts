@@ -17,7 +17,7 @@
  */
 
 /** One test of a class attribute's text: its operator (`*` for `*=`, `` for `=`) and value, folded where it takes the `i` flag. */
-export interface ClassTest {
+interface ClassTest {
   folded: boolean;
   op: "" | "~" | "|" | "^" | "$" | "*";
   value: string;
@@ -31,7 +31,7 @@ const ESCAPED = /\\(.)/gu;
 const SPACE = /\s+/u;
 
 /** Every class test a selector makes, in its order. */
-export const testsIn = (selector: string): ClassTest[] =>
+const testsIn = (selector: string): ClassTest[] =>
   selector.includes("class")
     ? [...selector.matchAll(TEST)].map((one) => ({
         op: (one[1] ?? "") as ClassTest["op"],
@@ -41,7 +41,7 @@ export const testsIn = (selector: string): ClassTest[] =>
     : [];
 
 /** Whether a class attribute of text `text` passes `test`, as the selector reads it. */
-export function passes(test: ClassTest, text: string): boolean {
+function passes(test: ClassTest, text: string): boolean {
   const said = test.folded ? text.toLowerCase() : text;
   const value = test.folded ? test.value.toLowerCase() : test.value;
   switch (test.op) {
