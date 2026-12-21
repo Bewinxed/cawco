@@ -271,6 +271,23 @@ const classesIn = (text: string): string[] =>
       return name !== "" && !name.includes("=") ? [name] : [];
     });
 
+/** The classes one change puts on (`added`) and takes off (`removed`) each element it lands on (`carries`). */
+interface Classes {
+  added: string[];
+  carries: readonly Element[];
+  removed: string[];
+}
+/** The classes a write puts on and takes off each element it lands on, and the changes, by their place, that do. */
+type Classed = Map<
+  Element,
+  { added: Set<string>; by: Set<number>; removed: Set<string> }
+>;
+/** What a write's classes move by their names on each element read: the longhands that differ, with what they compute, and the changes, by their place, whose classes stand on it or on one holding it. */
+type Named = Map<
+  Element,
+  { by: ReadonlySet<number>; declarations: [string, string][] }
+>;
+
 /** A class attribute's text once `added` stand in it and `removed` don't. */
 const classTextAfter = (
   before: string,
@@ -1084,12 +1101,12 @@ interface Gate {
   fallbacks: Map<Element, [string, string][]>;
   /** Half of each drawn element's smaller side, read once before its first step (3.5a.7). */
   halves: Map<Element, number>;
-  /** By step, what the written class's name moves past its own declarations on the elements it stands on and in ({@link classTextOn}), read once a step is first drawn. */
-  named: Map<string, Map<Element, [string, string][]>>;
   /** What each element it may move computes for its part's longhands with nothing drawn on it: what a change has to differ from to move it. */
   rest: Map<Element, Map<string, string>>;
   /** Whether an element it may move couldn't be told, or one its class's own variables move isn't named by it: `drawn` is then not every one it moves. */
   unsure: boolean;
+  /** For a change: on each element its class stands on where none of its sides win, the custom properties it declares that stand there all the same (nothing on the element sets them, or the slot wins them): drawn alone, as the keep gives them. */
+  variables: Map<Element, Set<string>>;
 }
 
 /** An element's box asked of the browser: half its shorter side as last told, null until it is. */
@@ -2269,6 +2286,8 @@ interface GatePlan {
   takes: string[];
   /** Whether a rule with the body may be on the page unseen ({@link Bodies}). */
   unsure: boolean;
+  /** For a step, the custom properties its class declares: read on each element it lands on, where they stand whether or not its sides do. */
+  variables: string[];
   won: Setter | null;
 }
 
@@ -2675,6 +2694,31 @@ function declarationsLeaving(
         return null;
       }
       out.push(...split.filter(([longhand]) => !left.has(longhand)));
+    }
+  }
+  return out;
+}
+
+/** Of the variables a step's class declares ({@link GatePlan.variables}), those that stand on `el`, which its class lands on, where its sides don't: one nothing on the element itself sets (it comes down from an ancestor, or from nothing), or one the slot wins there; null where one can't be told. */
+function variablesStanding(
+  plan: GatePlan,
+  el: Element,
+  reading: Reached
+): Set<string> | null {
+  const out = new Set<string>();
+  for (const name of plan.variables) {
+    const answer = reading.answers.get(name);
+    if (!answer || answer.kind === "unseen") {
+      return null;
+    }
+    const [first] = answer.links;
+    const own = first?.setter && first.holder === el;
+    const trial = reading.trials?.normal.get(name);
+    if (own && trial === undefined) {
+      return null;
+    }
+    if (!own || trial === "slot") {
+      out.add(name);
     }
   }
   return out;
@@ -4829,10 +4873,14 @@ export function startTune(deps: TuneDeps) {
     }
     // What goes with a deleted class, asked of rules just read; a name they don't track yet is tracked once they are read again.
     const takes = takenWith(one.el, asked.removal, asked.longhands);
-    if (takes.length > 0 && !(await readyIn(roots, [], live))) {
+    const variables = variablesOf(one.el, asked.source);
+    if (
+      takes.length + variables.length > 0 &&
+      !(await readyIn(roots, [], live))
+    ) {
       return words.noElement(one.id);
     }
-    const plan: GatePlan = { ...asked, takes };
+    const plan: GatePlan = { ...asked, takes, variables };
     const gate: Gate = {
       around: new Map(),
       beside: new Map(),
@@ -4840,8 +4888,8 @@ export function startTune(deps: TuneDeps) {
       drawn: [],
       fallbacks: new Map(),
       halves: new Map(),
-      named: new Map(),
       rest: new Map(),
+      variables: new Map(),
       unsure: plan.unsure || plan.may.unsure,
     };
     for (let at = 0; at < asks.length; at += GATE_BATCH) {
@@ -4948,6 +4996,28 @@ export function startTune(deps: TuneDeps) {
     return takes;
   };
 
+  /** The custom properties a source's steps declare (Tailwind's own, `--tw-shadow`; a plugin's, `--sc-radius`), each tracked from the next read on: they stand on an element the class lands on wherever nothing else sets them there. */
+  const variablesOf = (el: Element, source: TuneSource | null): string[] => {
+    const root = rootOf(el);
+    const built = cascade.fresh(root)?.built;
+    if (!(built && source)) {
+      return [];
+    }
+    const names = [
+      ...new Set(
+        [...Object.values(source.preview.steps).flat(), ...source.preview.typed]
+          .map(([name]) => name)
+          .filter((name) => name.startsWith("--"))
+      ),
+    ];
+    for (const name of names) {
+      if (!built.customs.has(name)) {
+        cascade.want(root, name);
+      }
+    }
+    return names;
+  };
+
   /**
    * The bodies a change is written in: its source's reach's; or, for a
    * deletion, every place's it deletes, each copy too.
@@ -4972,7 +5042,7 @@ export function startTune(deps: TuneDeps) {
   const gatePlanOf = (
     one: Chosen,
     change: TuneChange
-  ): Omit<GatePlan, "takes"> | Gate | string => {
+  ): Omit<GatePlan, "takes" | "variables"> | Gate | string => {
     const p = partAtOf(one, change);
     const part = one.parts[p];
     if (!part) {
@@ -5076,7 +5146,14 @@ export function startTune(deps: TuneDeps) {
     const readings = readMany(
       envFor(),
       batch,
-      [...new Set([...plan.names, ...longhands, ...plan.takes])],
+      [
+        ...new Set([
+          ...plan.names,
+          ...longhands,
+          ...plan.takes,
+          ...plan.variables,
+        ]),
+      ],
       {
         trial:
           source !== null &&
@@ -5192,33 +5269,60 @@ export function startTune(deps: TuneDeps) {
       }
       gate.carries.push(el);
       if (wins) {
-        gate.drawn.push(el);
-        // A declaration the class gives there under a container condition the judge can't decide: whether the write moves it isn't told.
-        gate.unsure ||=
-          plan.source !== null &&
-          undecidedOn(one.holds, plan.source, el) !== null;
-        const { left, unsure } = sidesLeft(
-          plan,
-          one.holds,
-          el,
-          one.el,
-          reading,
-          flow
-        );
-        gate.unsure ||= unsure;
-        if (left.size > 0) {
-          gate.beside.set(el, left);
-          // A declaration the browser can't split leaves no side alone: drawn whole, it moves one the write doesn't.
-          gate.unsure ||=
-            plan.source !== null &&
-            declarationsLeaving(
-              stepDeclared(plan.source, one.holds, el),
-              left,
-              flow
-            ) === null;
-        }
+        gateWon(one, plan, el, reading, gate, flow);
+      } else if (wins === false) {
+        gateLost(plan, el, reading, gate);
       }
       gate.unsure ||= wins === null || (!wins && untold(reading));
+    }
+  };
+
+  /** An element of a change's batch the written change wins on: drawn, with the longhands it doesn't win there left as they stand ({@link Gate.beside}). */
+  const gateWon = (
+    one: Chosen,
+    plan: GatePlan,
+    el: Element,
+    reading: Reached,
+    gate: Gate,
+    flow: Flow
+  ): void => {
+    gate.drawn.push(el);
+    // A declaration the class gives there under a container condition the judge can't decide: whether the write moves it isn't told.
+    gate.unsure ||=
+      plan.source !== null && undecidedOn(one.holds, plan.source, el) !== null;
+    const { left, unsure } = sidesLeft(
+      plan,
+      one.holds,
+      el,
+      one.el,
+      reading,
+      flow
+    );
+    gate.unsure ||= unsure;
+    if (left.size > 0) {
+      gate.beside.set(el, left);
+      // A declaration the browser can't split leaves no side alone: drawn whole, it moves one the write doesn't.
+      gate.unsure ||=
+        plan.source !== null &&
+        declarationsLeaving(
+          stepDeclared(plan.source, one.holds, el),
+          left,
+          flow
+        ) === null;
+    }
+  };
+
+  /** An element of a change's batch its class lands on though none of its sides win: each variable it declares that nothing on the element sets stands all the same (a plugin's `--sc-radius`), drawn alone ({@link Gate.variables}). */
+  const gateLost = (
+    plan: GatePlan,
+    el: Element,
+    reading: Reached,
+    gate: Gate
+  ): void => {
+    const standing = variablesStanding(plan, el, reading);
+    gate.unsure ||= standing === null;
+    if (standing && standing.size > 0) {
+      gate.variables.set(el, standing);
     }
   };
 
@@ -5293,9 +5397,6 @@ export function startTune(deps: TuneDeps) {
       for (const [el, gives] of gate.fallbacks) {
         addDrawn(drawing, el, takenOf(change, gives));
       }
-      for (const [el, declarations] of namedFor(one, change)) {
-        addDrawn(drawing, el, declarations);
-      }
     } else if (
       drawStep(
         one,
@@ -5333,9 +5434,6 @@ export function startTune(deps: TuneDeps) {
     for (const [el, declarations] of declared) {
       addDrawn(drawing, el, declarations);
     }
-    for (const [el, declarations] of namedOf(one, change, source, gate)) {
-      addDrawn(drawing, el, declarations);
-    }
     return true;
   };
 
@@ -5359,131 +5457,124 @@ export function startTune(deps: TuneDeps) {
         ...clamped(one, change, gate, el, own),
       ]);
     }
+    for (const [el, declarations] of variablesDrawn(one, gate, gives)) {
+      out.set(el, [...(out.get(el) ?? []), ...declarations]);
+    }
     return out;
   };
 
-  /** What a change's classes move by their names ({@link classTextOn}): a step's written class's, for its step as drawn ({@link namedOf}); a deletion's, the class it takes off and what it leaves in its place ({@link namedGone}). None for an agent's change, or before its gate is read. */
-  const namedFor = (
-    one: Chosen,
-    change: TuneChange
-  ): Map<Element, [string, string][]> => {
+  /** The classes a change puts on and takes off each element it lands on ({@link Gate.carries}): a step's ({@link writtenClasses}), a deletion's ({@link goneClasses}). None for an agent's change, or before its gate is read. */
+  const classesOf = (one: Chosen, change: TuneChange): Classes | null => {
     const p = partAtOf(one, change);
     const gate = one.gates.get(changeKeyOf(p, change));
-    const written = writtenOf(one, p, change);
     if (!gate) {
-      return new Map();
+      return null;
     }
-    if (written) {
-      return namedOf(
-        one,
-        { ...change, step: written.step },
-        written.source,
-        gate
-      );
-    }
-    return isRemoveStep(change.step)
-      ? namedGone(one, p, change, gate)
-      : new Map();
+    const written = writtenOf(one, p, change);
+    const classes = written
+      ? writtenClasses(written.source, written.step)
+      : goneClasses(one, p, change);
+    return classes ? { ...classes, carries: gate.carries } : null;
   };
 
-  /** What a deletion of a class moves by the class's name ({@link classTextOn}): the class taken off each element it is deleted from, and the classes of the sides that stay put in its place (core `spanAfter`), past each element's fallbacks as drawn; read once a step, on the gate. None for a deletion of a declaration. */
-  const namedGone = (
+  /** A step's written class, and the one it takes the place of; none for a write of a CSS value. */
+  const writtenClasses = (
+    source: TuneSource,
+    step: string
+  ): Omit<Classes, "carries"> | null => {
+    const plan = planOf(source.plan);
+    const text =
+      plan && !planWritesCssValue(plan) ? plannedText(plan, step) : null;
+    const { replaces } = source.preview;
+    return text === null
+      ? null
+      : { added: classesIn(text), removed: replaces ? [replaces] : [] };
+  };
+
+  /** A deletion's class, and the classes of the sides that stay put in its place (core `spanAfter`); none for a deletion of a declaration. */
+  const goneClasses = (
     one: Chosen,
     p: number,
-    change: TuneChange,
-    gate: Gate
-  ): Map<Element, [string, string][]> => {
-    const had = gate.named.get(change.step);
-    if (had) {
-      return had;
-    }
+    change: TuneChange
+  ): Omit<Classes, "carries"> | null => {
     const part = one.parts[p];
     const removal = removeOfferOf(one, p, change.scope)?.sources[0];
     const [span] = spansOf(removal);
     const goes = part ? removedSides(change.step, part.sides) : null;
     const left =
       span && part && goes ? spanAfter(span, part.property, goes) : null;
-    const named =
-      removal?.gone && left !== null
-        ? classTextOn(
-            gate.carries,
-            classesIn(left),
-            [removal.gone],
-            new Map(
-              [...gate.fallbacks].map(([el, gives]) => [
-                el,
-                takenOf(change, gives),
-              ])
-            )
-          )
-        : new Map<Element, [string, string][]>();
-    gate.named.set(change.step, named);
-    return named;
+    return removal?.gone && left !== null
+      ? { added: classesIn(left), removed: [removal.gone] }
+      : null;
   };
 
-  /**
-   * What a step's written class moves by its name alone, past its own
-   * declarations ({@link classTextOn}), for the step as it is drawn: read
-   * once a step, on the gate. None for a write that puts no class.
-   */
+  /** What `changes` move together by their classes' names past `declared`, the declarations they draw or write ({@link classTextOn}): each element read with each longhand that differs, and the changes, by their place, that put a class on it or on one holding it. */
   const namedOf = (
     one: Chosen,
-    change: TuneChange,
-    source: TuneSource,
-    gate: Gate
-  ): Map<Element, [string, string][]> => {
-    const had = gate.named.get(change.step);
-    if (had) {
-      return had;
+    changes: readonly TuneChange[],
+    declared: ReadonlyMap<Element, readonly (readonly [string, string])[]>
+  ): Named => {
+    const on: Classed = new Map();
+    for (const [at, change] of changes.entries()) {
+      const classes = classesOf(one, change);
+      for (const el of classes?.carries ?? []) {
+        const had = on.get(el) ?? {
+          added: new Set<string>(),
+          removed: new Set<string>(),
+          by: new Set<number>(),
+        };
+        for (const name of classes?.added ?? []) {
+          had.added.add(name);
+        }
+        for (const name of classes?.removed ?? []) {
+          had.removed.add(name);
+        }
+        had.by.add(at);
+        on.set(el, had);
+      }
     }
-    const plan = planOf(source.plan);
-    const text = plan ? plannedText(plan, change.step) : null;
-    const added =
-      plan && text !== null && !planWritesCssValue(plan) ? classesIn(text) : [];
-    const removed = source.preview.replaces ? [source.preview.replaces] : [];
-    const declared = stepDrawn(one, change, source, gate);
-    const named =
-      added.length > 0 && declared
-        ? classTextOn(gate.carries, added, removed, declared)
-        : new Map<Element, [string, string][]>();
-    gate.named.set(change.step, named);
-    return named;
+    return on.size > 0 ? classTextOn(on, declared) : new Map();
   };
 
   /**
-   * What each of `carries` (elements a write puts classes `added` on and
-   * takes `removed` off), and each element inside one, computes past
-   * `declared` (the write's own declarations, as drawn) once the classes
-   * stand in its class attribute: where the page has rules that test a
-   * class attribute's text (tune-class-text.ts) and the write's classes
-   * turn one on an element, each longhand Tune draws, read with the
-   * declarations drawn and the classes put in the attribute for the read
-   * alone, then as they were, in this task. The longhands that differ, with
-   * what they compute so. None where no test turns.
+   * What each element a write puts classes on or takes them off (`on`), and
+   * each element inside one, computes past `declared` (the write's own
+   * declarations, every change's at once) once those classes stand in its
+   * class attribute: where the page has rules that test a class
+   * attribute's text (tune-class-text.ts) and the write's classes turn one
+   * on an element, each longhand Tune draws, read with the declarations
+   * drawn and the classes put in the attributes for the read alone, then
+   * as they were, in this task. The longhands that differ, with what they
+   * compute so, and the changes whose classes stand on the element or one
+   * holding it. None where no test turns.
    */
   const classTextOn = (
-    carries: readonly Element[],
-    added: readonly string[],
-    removed: readonly string[],
-    declared: ReadonlyMap<Element, [string, string][]>
-  ): Map<Element, [string, string][]> => {
-    const turned = carries.flatMap((el) => {
+    on: Classed,
+    declared: ReadonlyMap<Element, readonly (readonly [string, string])[]>
+  ): Named => {
+    const turned = [...on].flatMap(([el, { added, removed, by }]) => {
       const root = rootOf(el);
       const tests = classTests(root, cascade.fresh(root)?.built ?? {});
       const before = el.getAttribute("class");
-      const after = classTextAfter(before ?? "", added, removed);
+      const after = classTextAfter(before ?? "", [...added], [...removed]);
       return turnsAny(tests, before ?? "", after)
-        ? [{ el, before, after }]
+        ? [{ el, before, after, by }]
         : [];
     });
-    const out = new Map<Element, [string, string][]>();
+    const out: Named = new Map();
     if (turned.length === 0) {
       return out;
     }
-    // CawCo's own elements are never the page's: nothing is read or drawn on them.
-    const els = [
-      ...new Set(turned.flatMap(({ el }) => [el, ...el.querySelectorAll("*")])),
-    ].filter((el) => !deps.own(el));
+    // Each element read, with the changes whose classes stand on it or on one holding it; CawCo's own elements are never the page's.
+    const read = new Map<Element, Set<number>>();
+    for (const { el, by } of turned) {
+      for (const each of [el, ...el.querySelectorAll("*")]) {
+        if (!deps.own(each)) {
+          read.set(each, new Set([...(read.get(each) ?? []), ...by]));
+        }
+      }
+    }
+    const els = [...read.keys()];
     const wanted = new Map<Element, readonly (readonly [string, string])[]>(
       els.map((el) => [el, declared.get(el) ?? []])
     );
@@ -5520,7 +5611,7 @@ export function startTune(deps: TuneDeps) {
         return now === (without[at]?.[n] ?? "") ? [] : [[name, now]];
       });
       if (moved.length > 0) {
-        out.set(el, moved);
+        out.set(el, { declarations: moved, by: read.get(el) ?? new Set() });
       }
     }
     return out;
@@ -5576,6 +5667,9 @@ export function startTune(deps: TuneDeps) {
   }
   /** Each chosen element's newest preview: an older one waiting a frame for its glide draws nothing, and a stylesheet change draws this one again, drawn already or not. */
   const latest = new Map<string, Asked>();
+
+  /** What each chosen element's last drawing moves by its classes' names ({@link namedOf}): what its count reads past each change's own. */
+  const drawnNamed = new Map<string, Named>();
 
   /** The latest preview each chosen element waits to draw while its gates are read. */
   const waiting = new Map<string, Asked>();
@@ -5663,7 +5757,34 @@ export function startTune(deps: TuneDeps) {
         moved.add(el);
       }
     }
+    for (const el of namedMoved(one)) {
+      moved.add(el);
+    }
     return changes.length > 0 ? moved.size : null;
+  };
+
+  /** The elements of the chosen one's frame its last drawing's classes move by their names ({@link drawnNamed}) from where they rest: each that settles otherwise there for a longhand they move. */
+  const namedMoved = (one: Chosen): Element[] => {
+    const frame = frameOf(one.el);
+    const pairs = [...(drawnNamed.get(one.id) ?? [])].flatMap(
+      ([el, { declarations }]) =>
+        frame.contains(el) && !CODE_ELEMENTS.has(el.localName)
+          ? declarations.map(([name]) => [el, name] as const)
+          : []
+    );
+    if (pairs.length === 0) {
+      return [];
+    }
+    const els = [...new Set(pairs.map(([el]) => el))];
+    const rest = drawings.atRest(els, () => settledMany(pairs));
+    const now = settledMany(pairs);
+    return [
+      ...new Set(
+        pairs.flatMap(([el, name], at) =>
+          sameOn(el, name, now[at] ?? "", rest[at] ?? "") ? [] : [el]
+        )
+      ),
+    ];
   };
 
   /** The elements of the chosen one's frame a drawn change moves from where they rest: each it is drawn on, by the sides it sets; each whose value follows another's ({@link Gate.around}), by every side; a code element ({@link CODE_ELEMENTS}) never. */
@@ -5679,20 +5800,6 @@ export function startTune(deps: TuneDeps) {
         el,
         new Map(own.map((longhand) => [longhand, rest?.get(longhand) ?? ""]))
       );
-    }
-    // What the written class's name moves past its declarations, each of those longhands where it moves them.
-    for (const [el, declarations] of namedFor(one, change)) {
-      if (!frame.contains(el)) {
-        continue;
-      }
-      const names = declarations.map(([name]) => name);
-      restOf(gate, [el], names);
-      const rest = gate.rest.get(el);
-      const had = asked.get(el) ?? new Map<string, string>();
-      for (const name of names) {
-        had.set(name, rest?.get(name) ?? "");
-      }
-      asked.set(el, had);
     }
     for (const [el, rest] of gate.around) {
       if (!asked.has(el)) {
@@ -5759,6 +5866,12 @@ export function startTune(deps: TuneDeps) {
       ...[...changes.entries()].filter(([, each]) => asksAgent(each)),
     ]) {
       drawOne(one, change, at, drawing);
+    }
+    // What the classes they write move by their names, every change's at once, drawn with them.
+    const named = namedOf(one, changes, drawing.drawn);
+    drawnNamed.set(one.id, named);
+    for (const [el, { declarations }] of named) {
+      addDrawn(drawing, el, declarations);
     }
     const { drawn, failed, proofs } = drawing;
     if (!again) {
@@ -6282,16 +6395,18 @@ export function startTune(deps: TuneDeps) {
     return [...els].filter((el) => reachedAt(el, covers, beaten));
   };
 
-  /** Each element a keep's check reads for a kept change, with the longhands it reads there: those the change sets on each element it moves ({@link keptOn}), and those its written class's name moves past its declarations ({@link namedFor}) where they reach. */
+  /** Each element a keep's check reads for a kept change (the `at`th of the keep), with the longhands it reads there: those the change sets on each element it moves ({@link keptOn}), and those the keep's classes move by their names ({@link namedOf}) where its own classes stand, where they reach. */
   const checkedOn = (
     one: Chosen,
-    change: TuneChange
+    change: TuneChange,
+    at: number,
+    named: Named
   ): Map<Element, string[]> => {
     const own = setLonghands(change);
     const out = new Map(keptOn(one, change).map((el) => [el, [...own]]));
     const { covers, beaten } = keptOffer(one, partAtOf(one, change), change);
-    for (const [el, declarations] of namedFor(one, change)) {
-      if (reachedAt(el, covers, beaten)) {
+    for (const [el, { by, declarations }] of named) {
+      if (by.has(at) && reachedAt(el, covers, beaten)) {
         out.set(el, [
           ...new Set([
             ...(out.get(el) ?? []),
@@ -6338,26 +6453,50 @@ export function startTune(deps: TuneDeps) {
     doubt: { why: string | null } = { why: null }
   ): Map<Element, [string, string][]> => {
     const out = new Map<Element, [string, string][]>();
-    const add = (el: Element, declarations: [string, string][]) =>
-      out.set(el, [...(out.get(el) ?? []), ...declarations]);
     for (const change of changes) {
-      const p = partAtOf(one, change);
-      const gate = one.gates.get(changeKeyOf(p, change));
-      const written = writtenOf(one, p, change);
-      const gives = written
-        ? stepGives(written.source, { ...change, step: written.step })
-        : null;
-      for (const el of gate?.drawn ?? []) {
-        doubt.why ??= gives ? one.holds.undecided(el, gives) : null;
-        const own = keptOwn(one, gate, el, gives);
-        add(
-          own ? drawnOn(one, el, own) : el,
-          own ?? takenOf(change, gate?.fallbacks.get(el) ?? [])
-        );
+      for (const [el, declarations] of declaredBy(one, change, doubt)) {
+        out.set(el, [...(out.get(el) ?? []), ...declarations]);
       }
     }
     return out;
   };
+
+  /** What one change declares on each element it moves as it will be written ({@link keptDeclared}), its doubt into `doubt`. */
+  const declaredBy = (
+    one: Chosen,
+    change: TuneChange,
+    doubt: { why: string | null }
+  ): [Element, [string, string][]][] => {
+    const p = partAtOf(one, change);
+    const gate = one.gates.get(changeKeyOf(p, change));
+    const written = writtenOf(one, p, change);
+    const gives = written
+      ? stepGives(written.source, { ...change, step: written.step })
+      : null;
+    const out: [Element, [string, string][]][] = [];
+    for (const el of gate?.drawn ?? []) {
+      doubt.why ??= gives ? one.holds.undecided(el, gives) : null;
+      const own = keptOwn(one, gate, el, gives);
+      out.push([
+        own ? drawnOn(one, el, own) : el,
+        own ?? takenOf(change, gate?.fallbacks.get(el) ?? []),
+      ]);
+    }
+    return [...out, ...variablesDrawn(one, gate, gives)];
+  };
+
+  /** A step's variables as drawn and written alone on each element its class lands on where its sides don't win ({@link Gate.variables}). */
+  const variablesDrawn = (
+    one: Chosen,
+    gate: Gate | undefined,
+    gives: readonly TuneGives[] | null
+  ): [Element, [string, string][]][] =>
+    gives
+      ? [...(gate?.variables ?? [])].map(([el, names]) => [
+          el,
+          one.holds.on(el, gives).filter(([name]) => names.has(name)),
+        ])
+      : [];
 
   /** A step's declarations as a keep writes them on `el`, those that count there ({@link besideOf}); null for no step. */
   const keptOwn = (
@@ -6474,18 +6613,17 @@ export function startTune(deps: TuneDeps) {
     ask: number,
     rest: readonly (Map<Element, [string, string][]> | null)[]
   ): KeptCheck => {
-    const moved = changes.map((change) => {
-      const on = checkedOn(one, change);
-      return { change, els: [...on.keys()], on };
-    });
     const doubt = { why: null as string | null };
     const declared = keptDeclared(one, changes, doubt);
-    // What a written class's name moves past its declarations, as drawn.
-    for (const [el, declarations] of changes.flatMap((change) => [
-      ...namedFor(one, change),
-    ])) {
+    // What the keep's classes move by their names, every change's at once, past what it declares.
+    const named = namedOf(one, changes, declared);
+    for (const [el, { declarations }] of named) {
       declared.set(el, [...(declared.get(el) ?? []), ...declarations]);
     }
+    const moved = changes.map((change, at) => {
+      const on = checkedOn(one, change, at, named);
+      return { change, els: [...on.keys()], on };
+    });
     for (const el of moved.flatMap((each) => each.els)) {
       declared.set(el, declared.get(el) ?? []);
     }
