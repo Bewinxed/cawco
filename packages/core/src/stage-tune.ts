@@ -2035,6 +2035,28 @@ const REMOVE_PLAN = object({
   ),
 });
 
+/**
+ * What a place a removal deletes is written as once `goes` of its sides go:
+ * nothing (its `wipe`) where every side it sets goes, else the classes or
+ * declarations of the sides that stay ({@link TuneRemoveSpan.keeps}); null
+ * where it can't be split so, or none of its sides go. The one rule the
+ * page's offer and the keep's write both ask: a Remove it says null of is
+ * the agent's before Keep.
+ */
+export const spanAfter = (
+  span: TuneRemoveSpan,
+  property: TuneProperty,
+  goes: readonly TuneSide[]
+): string | null => {
+  const taken = span.sides.filter((side) => goes.includes(side));
+  if (taken.length === 0) {
+    return null;
+  }
+  return taken.length === span.sides.length
+    ? ""
+    : (span.keeps[sidesKey(property, taken)] ?? null);
+};
+
 /** A removal's plan as the page and panel carry it. */
 export const removePlanText = (plan: TuneRemovePlan): string =>
   JSON.stringify(plan);

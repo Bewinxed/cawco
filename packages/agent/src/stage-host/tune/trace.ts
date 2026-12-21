@@ -36,6 +36,7 @@ import {
   SCALE_OF,
   sidesInOrder,
   sidesKey,
+  spanAfter,
   stampKey,
   TUNE_PRESETS,
   TUNE_ROOTS,
@@ -5311,23 +5312,15 @@ function removeTraced(
   const { winner } = part;
   const { property } = winner;
   const sides = sidesInOrder(property, winner.sides);
-  const goes = (span: TuneRemoveSpan, side: TuneSide): boolean => {
-    if (!span.sides.includes(side)) {
-      return false;
-    }
-    return (
-      span.sides.length === 1 ||
-      Object.hasOwn(span.keeps, sidesKey(property, [side]))
-    );
-  };
   const [first] = places;
   return {
     removable: true,
     at: first?.at ?? "",
     set: first?.span.text ?? part.from,
     note: null,
+    // A side goes alone where every place it deletes can take it off by itself: the keep's own rule.
     alone: sides.filter((side) =>
-      places.every((place) => goes(place.span, side))
+      places.every((place) => spanAfter(place.span, property, [side]) !== null)
     ),
     covers: part.covers,
     reach: places.map((place) => place.reach),
