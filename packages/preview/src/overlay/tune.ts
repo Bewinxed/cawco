@@ -1146,18 +1146,29 @@ const keptWith = (
  * A kept change's elements now: those the check was made on while they
  * stand, else the ones standing in their places (a hot update remounts a
  * component, and a React element it drew may keep no place of its own to be
- * found again by until a reload); null where any is gone.
+ * found again by until a reload), where nothing says they are another
+ * line's (a closed menu's place taken by another element); null where any
+ * is gone.
  */
-const keptNow = (kept: KeptCheck["changes"][number]): Element[] | null => {
+const keptNow = (
+  kept: KeptCheck["changes"][number],
+  root: string
+): Element[] | null => {
   const els = keptEls.get(kept);
   if (!els) {
     return null;
   }
-  const now = els.map((one) =>
-    one.el.isConnected
-      ? one.el
-      : atPath(one.el.ownerDocument, one.path, one.tag)
-  );
+  const now = els.map((one, at) => {
+    if (one.el.isConnected) {
+      return one.el;
+    }
+    const placed = atPath(one.el.ownerDocument, one.path, one.tag);
+    const was = kept.each[at]?.key ?? "";
+    const key = placed ? lineKeyOf(placed, root) : null;
+    return placed && (was === "" || key === null || key === was)
+      ? placed
+      : null;
+  });
   return now.every((el) => el !== null) ? (now as Element[]) : null;
 };
 
@@ -5839,10 +5850,10 @@ export function startTune(deps: TuneDeps) {
           ])
         )
       );
-    return check.changes.map((entry) => {
+    return check.changes.map((entry): TuneHeld => {
       const { beaten, change, covers, each } = entry;
       // The elements the check was made on, while the page that made it stands: a hot update may leave them no place to be found again by (a React fiber kept across it, a library's shared place).
-      const standing = keptNow(entry);
+      const standing = keptNow(entry, root);
       const reach = each.flatMap((one, at) => {
         const el =
           standing?.[at] ?? stamped(one.key, root, CSS.escape(one.tag))[one.at];
@@ -5850,6 +5861,10 @@ export function startTune(deps: TuneDeps) {
           ? [{ el, one }]
           : [];
       });
+      // None of them on the page to read (its own update took them away, their layer closed, the route changed): nothing proves the write either way.
+      if (reach.length === 0) {
+        return { change, held: null, missed: 0 };
+      }
       // With Tune's drawing off: a step pressed since the keep is not what the files gave.
       const { missed, moved } = asPage(
         reach.map(({ el }) => el),
@@ -5885,7 +5900,7 @@ export function startTune(deps: TuneDeps) {
       );
       return {
         change,
-        held: missed === 0 && reach.length > 0 && moved.length === 0,
+        held: missed === 0 && moved.length === 0,
         missed,
         ...(moved.length > 0 ? { moved } : {}),
       };
@@ -5913,9 +5928,19 @@ export function startTune(deps: TuneDeps) {
     } satisfies TuneChecked);
   };
 
+  /** A keep's check answered from what the page read (`now`), wherever it was read from: unseen where the check can't tell where a change's declarations count ({@link KeptCheck.undecided}), so nothing it read proves a write either way. */
+  const answerRead = (check: KeptCheck, now: TuneHeld[]) => {
+    const blind = check.undecided !== null;
+    answered(check, blind ? [] : now, blind);
+  };
+
+  /** A keep's check answered: unseen where its files never came (`unseen`), else from the page as it reads now. */
   const answerKept = (check: KeptCheck, unseen: boolean) => {
-    const blind = unseen || check.undecided !== null;
-    answered(check, blind ? [] : checkKept(check), blind);
+    if (unseen) {
+      answered(check, [], true);
+    } else {
+      answerRead(check, checkKept(check));
+    }
   };
 
   /** Every element a kept change moves: those its gate found the written change wins on (a place he picked is a write), and the chosen one, which a variable's change on an ancestor moves; the agent's edit, the chosen one alone (whether it changed is what he is told). */
@@ -6192,13 +6217,12 @@ export function startTune(deps: TuneDeps) {
     clearGlide();
     const one = chosen.get(id);
     if (!one) {
-      // Chosen on a page a reload has since drawn anew: nothing of it is here to read, which says nothing of whether the files landed.
+      // Chosen on a page a reload has since drawn anew: nothing of it is here to read, which proves the write neither way.
       undraw(id);
       deps.post(TUNE_CHECKED, {
         ask,
         id,
-        gone: true,
-        held: [],
+        held: changes.map((change) => ({ change, held: null, missed: 0 })),
         unseen: false,
       } satisfies TuneChecked);
       return;
@@ -6225,9 +6249,9 @@ export function startTune(deps: TuneDeps) {
       }
       landed.delete(heard);
       const now = checkKept(check);
-      if (now.length > 0 && now.every((each) => each.held)) {
-        sessionStorage.removeItem(KEPT_KEY);
-        answered(check, now, false);
+      // An element read that doesn't carry the change may be waiting on files that never came: only that is unseen.
+      if (now.length > 0 && now.every((each) => each.held !== false)) {
+        answerRead(check, now);
       } else {
         answerKept(check, !agent);
       }
@@ -6246,7 +6270,8 @@ export function startTune(deps: TuneDeps) {
       }
       reading = setInterval(() => {
         const now = checkKept(check);
-        const carried = now.every((each) => each.held);
+        // An element gone from the page may be drawn again by the update still on its way (a lazy part, a route): read till the wait is over.
+        const carried = now.every((each) => each.held === true);
         // Every change of the page's sheets is heard, and one may be another part's that mounts while the write is on its way: a write has missed only once its whole wait is over.
         const over =
           Date.now() - readFrom > KEPT_SETTLE_MS &&
@@ -6262,8 +6287,7 @@ export function startTune(deps: TuneDeps) {
         }
         clearTimeout(unseen);
         landed.delete(heard);
-        sessionStorage.removeItem(KEPT_KEY);
-        answered(check, now, false);
+        answerRead(check, now);
       }, KEPT_READ_MS);
     }
     landed.add(heard);
@@ -6281,17 +6305,20 @@ export function startTune(deps: TuneDeps) {
     const readKept = () => {
       const started = Date.now();
       const reading = setInterval(() => {
-        const carried = checkKept(pending).every((each) => each.held);
+        const now = checkKept(pending);
+        const carried = now.every((each) => each.held === true);
         if (!(carried || Date.now() - started > KEPT_SETTLE_MS)) {
           return;
         }
         clearInterval(reading);
-        if (!carried && sheets) {
+        // Only an element read that doesn't carry the change waits on a sheet or a template: one the page doesn't have, neither brings back.
+        const missing = now.some((each) => each.held === false);
+        if (missing && sheets) {
           sheets = false;
           sheetsAgain().then(readKept, readKept);
           return;
         }
-        if (!carried && deps.asWritten && !pending.again) {
+        if (missing && deps.asWritten && !pending.again) {
           // A server that renders the project's templates may have sent the page before it saw the write (Django's reloader looks each second): loaded once more.
           sessionStorage.setItem(
             KEPT_KEY,
