@@ -92,6 +92,28 @@
    (`--stack-floor`): said on the card alone and read there, never
    inherited, so a drag restyles the card's own box and not what it holds.
    With no initial value, one not said leaves its default to the card. */
+@property --arrive-at {
+  syntax: "*";
+  inherits: false;
+}
+@property --arrive-fade {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --leave-at {
+  syntax: "*";
+  inherits: false;
+}
+@property --leave-fade {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --travel-over {
+  syntax: "*";
+  inherits: false;
+}
 @property --stack-h {
   syntax: "*";
   inherits: false;
@@ -1635,6 +1657,47 @@
 @utility clipped-away {
   clip-path: inset(50%);
 }
+/* What stays on the page as it comes and goes (the parked workspace, Shell),
+   by its state: `data-arriving`, it comes from `--arrive-at` and
+   `--arrive-fade` to where it stands; `data-leaving`, it goes to
+   `--leave-at` and `--leave-fade`. Leaving while it still arrives says both:
+   the leave has no first keyframe, so it sets out from what the arrival
+   under it draws. A transition would not: Chromium starts none on a
+   property an animation was drawing. The variables are not inherited, so
+   writing them restyles the box alone. */
+@utility travels {
+  &[data-arriving] {
+    animation: travel-in var(--travel-over) var(--ease-drawer);
+  }
+  &[data-leaving] {
+    animation: travel-away var(--travel-over) var(--ease-drawer);
+  }
+  &[data-arriving][data-leaving] {
+    animation:
+      travel-in var(--travel-over) var(--ease-drawer),
+      travel-away var(--travel-over) var(--ease-drawer);
+  }
+}
+/* The hosted tabs taking turns in the bar's slot (Shell): coming, they fade
+   in as they drop --spacing-rise from the bar's edge; `data-shell-away`,
+   they fade where they stand, and are hidden and back at the edge once the
+   fade has run. With less motion they only fade. */
+@utility slot-take-turns {
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    translate var(--duration-fast) var(--ease-out);
+  &[data-shell-away] {
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity var(--duration-fast) var(--ease-out),
+      translate 0s var(--duration-fast),
+      visibility 0s var(--duration-fast);
+    @media (prefers-reduced-motion: no-preference) {
+      translate: 0 calc(-1 * var(--spacing-rise));
+    }
+  }
+}
 @utility scheme-inherit {
   color-scheme: inherit;
 }
@@ -3058,6 +3121,27 @@
 @keyframes thinking-sheen-hold {
   to {
     transform: translateX(200%);
+  }
+}
+@keyframes travel-in {
+  from {
+    translate: var(--arrive-at, none);
+    opacity: var(--arrive-fade);
+  }
+}
+@keyframes travel-away {
+  to {
+    translate: var(--leave-at, none);
+    opacity: var(--leave-fade);
+  }
+}
+/* The page's fade as it takes or gives back the window, with less motion. */
+@utility animate-page-settle {
+  animation: page-settle var(--duration-slow) var(--ease-drawer);
+}
+@keyframes page-settle {
+  from {
+    opacity: 0.6;
   }
 }
 @keyframes row-flash {

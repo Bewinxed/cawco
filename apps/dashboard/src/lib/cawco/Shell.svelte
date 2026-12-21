@@ -465,6 +465,8 @@
    */
   let tabLayer: { node: HTMLElement; place: () => void } | null = null;
   let railMoves: Animation[] = [];
+  /** With less motion, a rail just shown fades in where it stands. */
+  let railFades = $state(false);
 
   /**
    * Hides or shows the sidebar. The page is laid out at its new width once,
@@ -509,6 +511,7 @@
     }
     railMoves = [];
     railHidden = hide;
+    railFades = !(hide || motionOk.current);
     railLeaving = hide && motionOk.current && rail !== null && main !== null;
     // The page takes its new width in this one layout, before anything moves,
     // and the tabs over it their new places.
@@ -527,18 +530,7 @@
     if (topBar && motionOk.current) {
       reflowOn(topBar, { start, ...railClock(hide) });
     }
-    if (!(rail && main)) {
-      return;
-    }
-    if (!motionOk.current) {
-      if (!hide) {
-        railMoves = [
-          animate(rail, [{ opacity: 0 }, { opacity: 1 }], {
-            duration: dur("--duration-base"),
-            easing: ease("--ease-out"),
-          }),
-        ];
-      }
+    if (!(rail && main && motionOk.current)) {
       return;
     }
     railMoves = slideRail(rail, main, hide, rtl, starts, tabLayer?.node);
@@ -864,9 +856,11 @@
    * and after, and the page travels the difference on the drawer curve
    * over --duration-slow (motion/route's page travel). It is one object on both
    * sides (DESIGN.md, The One Object Rule); the rail and the bar fade as
-   * they go and come. With less motion, the page only fades.
+   * they go and come. With less motion, the page only fades (`pageFades`,
+   * until its fade has run).
    */
   let content = $state<HTMLElement | null>(null);
+  let pageFades = $state(false);
   let fullFrom: DOMRect | null = null;
   $effect.pre(() => {
     // biome-ignore lint/complexity/noVoid: read-only dependency
@@ -881,15 +875,11 @@
     if (!(from && node)) {
       return;
     }
-    const to = node.getBoundingClientRect();
-    const timing = {
-      duration: dur("--duration-slow"),
-      easing: ease("--ease-drawer"),
-    };
     if (!motionOk.current) {
-      animate(node, [{ opacity: 0.6 }, { opacity: 1 }], timing);
+      pageFades = true;
       return;
     }
+    const to = node.getBoundingClientRect();
     if (from.left !== to.left || from.top !== to.top) {
       animate(
         node,
@@ -899,7 +889,10 @@
           },
           { transform: "none" },
         ],
-        timing
+        {
+          duration: dur("--duration-slow"),
+          easing: ease("--ease-drawer"),
+        }
       );
     }
   });
@@ -914,73 +907,55 @@
    * Parking the surface moves it the way the route moves (motion/route): out
    * with the page it leaves with, back in with the page it arrives with, on
    * the plan `onNavigate` wrote. Input leaves it at once; it is hidden only
-   * once it has travelled out, and shown before it travels back. With less
-   * motion it only fades, over --duration-fast.
+   * once it has travelled out (`parked`), and shown before it travels back.
+   * Turned back while it comes in, it leaves from where it is drawn
+   * (design.css `travels`). Parked, it stands in its own place: left off it,
+   * it would reach past the page's foot and give the page in front a scroll
+   * of its own. With less motion it only fades, over --duration-fast. Its first showing is the
+   * page's own (`pageIn`).
    */
-  function travelOf(showing: boolean) {
-    if (!motionOk.current) {
-      return { end: { x: 0, y: 0, opacity: 0 }, ms: dur("--duration-fast") };
-    }
-    const { enter, leave, over } = route.travel;
-    return { end: showing ? enter : leave, ms: dur(over) };
-  }
-
-  function park(shown: () => boolean) {
-    return (node: HTMLElement) => {
-      let seen = untrack(shown);
-      let travelling: Animation | undefined;
-
-      const move = (showing: boolean) => {
-        const drawn = getComputedStyle(node);
-        const from: Keyframe = {
-          transform: drawn.transform,
-          opacity: drawn.opacity,
-        };
-        travelling?.cancel();
-        node.inert = !showing;
-        node.removeAttribute("data-parked");
-        const { end, ms } = travelOf(showing);
-        const away: Keyframe = {
-          transform: `translate(${end.x}%, ${end.y}%)`,
-          opacity: end.opacity,
-        };
-        const settled: Keyframe = { transform: "none", opacity: 1 };
-        const animation = animate(
-          node,
-          showing ? [away, settled] : [from, away],
-          {
-            duration: ms,
-            easing: ease("--ease-drawer"),
-            fill: "forwards",
-          }
-        );
-        travelling = animation;
-        animation.finished.then(
-          () => {
-            if (travelling !== animation) {
-              return;
-            }
-            node.toggleAttribute("data-parked", !showing);
-            animation.cancel();
-            travelling = undefined;
-          },
-          () => {
-            /* the reader turned back mid-travel; the next one starts from here */
-          }
-        );
+  let surface = $state.raw<{
+    arriving?: { at: string; fade: number };
+    leaving?: { at: string; fade: number };
+    over?: string;
+    parked: boolean;
+  }>({ parked: false });
+  let surfaceSeen = untrack(() => onSession);
+  $effect.pre(() => {
+    const showing = onSession;
+    untrack(() => {
+      if (showing === surfaceSeen) {
+        return;
+      }
+      surfaceSeen = showing;
+      if (!surfaceMounted) {
+        return;
+      }
+      const { enter, leave, over } = route.travel;
+      const { x, y, opacity } = showing ? enter : leave;
+      const end = motionOk.current
+        ? { at: `${x}% ${y}%`, fade: opacity }
+        : { at: "none", fade: 0 };
+      surface = {
+        ...(showing
+          ? { arriving: end }
+          : { arriving: surface.arriving, leaving: end }),
+        over: `var(${motionOk.current ? over : "--duration-fast"})`,
+        parked: false,
       };
-
-      $effect(() => {
-        const next = shown();
-        untrack(() => {
-          if (next !== seen) {
-            seen = next;
-            move(next);
-          }
-        });
-      });
-    };
-  }
+    });
+  });
+  /** One of the surface's travels has run: arrived, it stands; gone, it is parked. */
+  const surfaceLanded = (event: AnimationEvent) => {
+    if (event.target !== event.currentTarget) {
+      return;
+    }
+    if (!surface.leaving) {
+      surface = { parked: false };
+    } else if (event.animationName === "travel-away") {
+      surface = { parked: true };
+    }
+  };
   /** What a page swap is keyed on: every conversation and all of Configure are one page each here. */
   const pageKey = $derived.by(() => {
     const path = page.url.pathname;
@@ -1385,69 +1360,6 @@
       }
     };
   };
-
-  function barTabs(shown: () => boolean) {
-    return (node: HTMLElement) => {
-      let seen = untrack(shown);
-      let fading: Animation | undefined;
-      // One mounted hidden stands out of the row, as one that has left does.
-      // Gone, it is not drawn: `data-shell-away`, which the probe kit reads
-      // too (data-away is a selector's already).
-      node.toggleAttribute("data-shell-lifted", !seen);
-      node.toggleAttribute("data-shell-away", !seen);
-      node.inert = !seen;
-      $effect(() => {
-        const next = shown();
-        untrack(() => {
-          if (next === seen) {
-            return;
-          }
-          seen = next;
-          fading?.cancel();
-          node.inert = !next;
-          const timing = {
-            duration: dur("--duration-fast"),
-            easing: ease("--ease-out"),
-          };
-          if (next) {
-            node.removeAttribute("data-shell-lifted");
-            node.removeAttribute("data-shell-away");
-            fading = animate(
-              node,
-              motionOk.current
-                ? [
-                    {
-                      opacity: 0,
-                      transform: "translateY(calc(-1 * var(--spacing-rise)))",
-                    },
-                    { opacity: 1, transform: "none" },
-                  ]
-                : [{ opacity: 0 }, { opacity: 1 }],
-              timing
-            );
-            return;
-          }
-          node.toggleAttribute("data-shell-lifted", true);
-          const out = animate(node, [{ opacity: 1 }, { opacity: 0 }], {
-            ...timing,
-            fill: "forwards",
-          });
-          fading = out;
-          out.finished.then(
-            () => {
-              if (fading === out) {
-                node.toggleAttribute("data-shell-away", true);
-                out.cancel();
-              }
-            },
-            () => {
-              /* shown again before it had gone */
-            }
-          );
-        });
-      });
-    };
-  }
 
   /* ── The phone's one row ─────────────────────────────────────────────
      Under the drawer's line the bar is one row: the sidebar toggle (on a
@@ -1858,8 +1770,9 @@
                but gives up the row; gone, it is not drawn. -->
           <div
             data-slot="slot-tabs"
-            class="contain-layout contain-size relative grow shrink basis-0 self-stretch min-w-0 overflow-x-clip data-shell-lifted:absolute data-shell-lifted:inset-0 data-shell-away:invisible max-desk:group-data-hosting/top:hidden coarse:portrait:group-data-hosting/top:hidden"
-            {@attach barTabs(() => hosting)}
+            class="contain-layout contain-size relative grow shrink basis-0 self-stretch min-w-0 overflow-x-clip slot-take-turns data-shell-away:absolute data-shell-away:inset-0 max-desk:group-data-hosting/top:hidden coarse:portrait:group-data-hosting/top:hidden"
+            data-shell-away={!hosting || undefined}
+            inert={!hosting}
             {@attach followPanes}
           >
             {#each barLeaves as leaf, i (leaf.id)}
@@ -2044,14 +1957,20 @@
         data-full={full || undefined}
         data-away={(railHidden && !railLeaving) || undefined}
         data-leaving={railLeaving || undefined}
+        data-fades={railFades || undefined}
         data-under={(!underSides && under) || undefined}
         data-under-wide={underSides?.wide || undefined}
         data-under-drawer={underSides?.drawer || undefined}
         data-under-upright={underSides?.upright || undefined}
-        class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-(--layer-leaving) w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-rail-notch under:pt-top-bar"
+        class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-(--layer-leaving) data-fades:animate-fade-in w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-rail-notch under:pt-top-bar"
         style="--sidebar-width: var(--rail-w, {firstWidth === null
           ? 'var(--spacing-rail)'
           : `${firstWidth}px`})"
+        onanimationend={(event) => {
+          if (event.target === event.currentTarget) {
+            railFades = false;
+          }
+        }}
         bind:this={railBox}
       >
         <!-- A root of its own (DeskRail): the server draws it on every
@@ -2214,10 +2133,16 @@
             data-under-wide={underSides?.wide || undefined}
             data-under-drawer={underSides?.drawer || undefined}
             data-under-upright={underSides?.upright || undefined}
-            class="flex-auto min-w-0 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto desk:border-s desk:border-line under:pt-top-bar under:head-fade-scroller pe-content-end max-desk:ps-content-start coarse:data-safe:fold-room-safe-bottom max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-ground-here max-desk:data-floating:to-ground-here max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
+            class="flex-auto min-w-0 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto data-fades:animate-page-settle desk:border-s desk:border-line under:pt-top-bar under:head-fade-scroller pe-content-end max-desk:ps-content-start coarse:data-safe:fold-room-safe-bottom max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-ground-here max-desk:data-floating:to-ground-here max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
             data-safe={!onSession || undefined}
             data-safe-bottom
+            data-fades={pageFades || undefined}
             id="main-content"
+            onanimationend={(event) => {
+              if (event.target === event.currentTarget) {
+                pageFades = false;
+              }
+            }}
             bind:this={content}
             style:--shelf-band-size="100% var(--spacing-top-bar)"
           >
@@ -2235,7 +2160,7 @@
             >
               {#key pageKey}
                 <div
-                  class="row-start-1 col-start-1 flex flex-col min-w-0 min-h-0 data-parked:invisible"
+                  class="row-start-1 col-start-1 flex flex-col min-w-0 min-h-0"
                   in:pageIn
                   out:pageOut
                 >
@@ -2250,9 +2175,18 @@
              measurements and its scroll offsets stand, but not drawn. -->
               {#if surfaceMounted}
                 <div
-                  class="row-start-1 col-start-1 flex flex-col min-w-0 min-h-0 data-parked:invisible"
+                  class="row-start-1 col-start-1 flex flex-col min-w-0 min-h-0 travels data-parked:invisible"
+                  inert={!onSession}
+                  data-arriving={surface.arriving !== undefined || undefined}
+                  data-leaving={surface.leaving !== undefined || undefined}
+                  data-parked={surface.parked || undefined}
                   in:pageIn
-                  {@attach park(() => onSession)}
+                  onanimationend={surfaceLanded}
+                  style:--arrive-at={surface.arriving?.at}
+                  style:--arrive-fade={surface.arriving?.fade}
+                  style:--leave-at={surface.leaving?.at}
+                  style:--leave-fade={surface.leaving?.fade}
+                  style:--travel-over={surface.over}
                 >
                   <RegionBoundary face="page" part="workspace">
                     <SessionSurface shown={onSession} />
