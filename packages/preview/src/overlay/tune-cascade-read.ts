@@ -30,6 +30,7 @@
  */
 
 import { isA } from "@cawco/core/realm";
+import { debtsOf } from "./listener-debts";
 import {
   type Built,
   type Condition,
@@ -63,7 +64,7 @@ import {
 } from "./tune-cascade-names";
 import { atRest, safeMatch, selectorHasClass } from "./tune-cascade-selectors";
 import { Containers } from "./tune-container";
-import { CUT, type Steps } from "./tune-slices";
+import { CUT, nextTask, type Steps } from "./tune-slices";
 
 const BORDER_WIDTH = /^border-(top|right|bottom|left)-width$/u;
 /** A scope's root named in a selector: `&` at its top, or `:scope`. */
@@ -1127,6 +1128,7 @@ export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
   try {
     if (paying) {
       yield* restyled(reader, el);
+      paidAll(marks);
       yield CUT;
       reader.fresh();
     }
@@ -1296,6 +1298,85 @@ export interface Reached {
   trials: Trials | null;
 }
 
+/** The page's debts a marking paid, once its restyle resolved them, told to their windows' trackers (listener-debts.ts): a later marking counts none of them. */
+function paidAll(marks: ReadonlyMap<Element, Marking>): void {
+  for (const [el, marking] of marks) {
+    if (marking.pays) {
+      debtsOf(el.ownerDocument.defaultView ?? window)?.paid(el);
+    }
+  }
+}
+
+/**
+ * The page's debts that marking `els` would pay (tune-cascade.ts
+ * `unmarkable`), paid ahead of a reading of them all at once (a drawing's
+ * gate): each element of their chains that holds one marked, in groups
+ * whose subtrees each fit one marking's {@link DEBT_BOUND}, a group a task,
+ * the restyle it causes paid there and its marks taken off, each debt told
+ * paid. One marking pays what fits its bound and leaves the rest unmarked,
+ * so a gate's reading of many elements left most of them unread (WebKit's
+ * dashboard: 59 of 102 `mark-box` buttons hold a late `pointerenter`
+ * listener's debt, four elements each). One whose own subtree passes the
+ * bound is left as any marking leaves it. False once `live` says no.
+ */
+export async function payDebts(
+  env: ReadEnv,
+  els: readonly Element[],
+  live: () => boolean
+): Promise<boolean> {
+  const groups: Element[][] = [];
+  let left = 0;
+  for (const el of new Set(els.flatMap(chainOf))) {
+    const doc = el.ownerDocument;
+    // `<html>` and `<body>` are never marked: their stand-ins are.
+    if (el === doc.documentElement || el === doc.body) {
+      continue;
+    }
+    const built = env.installedOf(rootOf(el))?.built;
+    const budget = { left: DEBT_BOUND, paid: [] as Element[] };
+    if (!built || unmarkable(el, built, getComputedStyle, budget)) {
+      continue;
+    }
+    const cost = DEBT_BOUND - budget.left;
+    if (budget.paid.length === 0) {
+      continue;
+    }
+    if (groups.length === 0 || cost > left) {
+      groups.push([]);
+      left = DEBT_BOUND;
+    }
+    groups.at(-1)?.push(el);
+    left -= cost;
+  }
+  for (const group of groups) {
+    if (!live()) {
+      return false;
+    }
+    const marks = marksOf(
+      env,
+      group.map((el) => [el])
+    );
+    const unmark = markAt(env, marks, (one) => one.pays);
+    try {
+      getComputedStyle(group[0] as Element).getPropertyValue("display");
+      paidAll(marks);
+    } finally {
+      unmark();
+    }
+    await nextTask();
+  }
+  return live();
+}
+
+/** Those of `els` WebKit's marking rule leaves unmarked once {@link payDebts} has paid what fits (tune-cascade.ts `unmarkable`): a debt whose own subtree passes the bound, or a frame whose listeners nothing of Tune's heard. A read answers for them from the selectors alone, or not at all. */
+export const unmarkedOf = (env: ReadEnv, els: readonly Element[]): Element[] =>
+  els.filter((el) => {
+    const built = env.installedOf(rootOf(el))?.built;
+    return built
+      ? unmarkable(el, built, getComputedStyle, { left: DEBT_BOUND })
+      : false;
+  });
+
 /**
  * Many elements read at once (a drawing's gate, 3.5a.1): every chain marked
  * in one go, so the batch pays one recalculation; with `trial`, the slot
@@ -1328,6 +1409,7 @@ export function readMany(
         trials: null,
       });
     }
+    paidAll(marks);
     if (options.trial) {
       const trials = new Map<Element, Trials>();
       trialsOn(reader, env, els, trials, ["n", "i"]);
