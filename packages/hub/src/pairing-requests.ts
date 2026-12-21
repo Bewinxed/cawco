@@ -1,8 +1,9 @@
 /**
  * `cawco pairing off` while the hub runs (cli pairing.ts): the command leaves
- * a request beside the hub's database (core paths/hub.ts `pairingOffRequestPath`,
- * the user's own 0600 file, the same reach as the database itself), and the
- * hub turns paired devices off on its own connection and answers. While the
+ * a request in the folder kept for them beside the hub's database (core
+ * paths/hub.ts `pairingOffDir`, the user's own 0600 file, the same reach as
+ * the database itself), and the hub turns paired devices off on its own
+ * connection and answers. While the
  * hub runs, only it writes its database (db/wal.ts); a stopped hub's
  * database the command writes itself, under the hub's lock.
  *
@@ -11,14 +12,15 @@
  * looks at the folder take it once. Answers a command never read are cleared
  * as the watch starts.
  */
-import { readdirSync, rmSync, unlinkSync, watch } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync, readdirSync, rmSync, unlinkSync, watch } from "node:fs";
+import { join } from "node:path";
 import { isGone } from "@cawco/core/absent";
 import {
   PAIRING_OFF_ANSWER,
   PAIRING_OFF_REQUEST,
   type PairingOffAnswer,
   pairingOffAnswerPath,
+  pairingOffDir,
 } from "@cawco/core/paths/hub";
 import { writeStateFileSync } from "@cawco/core/state-file";
 import type { HubLifetimeShape } from "./lifetime";
@@ -37,15 +39,16 @@ const taken = (path: string): boolean => {
 };
 
 /**
- * Watches the folder of `dbPath` for pairing-off requests until `lifetime`
- * closes; each one runs `pairingOff` and is answered.
+ * Watches `dbPath`'s {@link pairingOffDir} for pairing-off requests until
+ * `lifetime` closes; each one runs `pairingOff` and is answered.
  */
 export const watchPairingRequests = (
   dbPath: string,
   pairingOff: () => void,
   lifetime: HubLifetimeShape
 ): void => {
-  const dir = dirname(dbPath);
+  const dir = pairingOffDir(dbPath);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   for (const name of readdirSync(dir)) {
     if (PAIRING_OFF_ANSWER.test(name)) {
       rmSync(join(dir, name), { force: true });

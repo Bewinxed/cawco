@@ -85,6 +85,17 @@ export const hubUpdatePolicyPath = (): string =>
   join(dirname(hubDbPath()), "update-policy.json");
 
 /**
+ * The folder `cawco pairing off`'s requests and the hub's answers pass
+ * through: one of their own inside the database's folder, so the hub's watch
+ * on it wakes for them alone. Watched, the database's own folder woke it on
+ * every write to `cawco.db-wal`, `usage.db-wal` and every other file there,
+ * each wake a listing of the whole folder: 15% of the hub's CPU in its
+ * profiles of 2026-12-21.
+ */
+export const pairingOffDir = (db: string): string =>
+  join(dirname(db), "pairing-off");
+
+/**
  * `cawco pairing off`'s request to a running hub (cli pairing.ts, hub
  * pairing-requests.ts): an empty file beside the hub's database, the user's
  * own (0600), named for the request's id. The hub takes it, turns paired
@@ -93,11 +104,11 @@ export const hubUpdatePolicyPath = (): string =>
  * database.
  */
 export const pairingOffRequestPath = (db: string, id: string): string =>
-  join(dirname(db), `pairing-off.${id}.request`);
+  join(pairingOffDir(db), `pairing-off.${id}.request`);
 
 /** The hub's answer to the request named `id` ({@link PairingOffAnswer}). */
 export const pairingOffAnswerPath = (db: string, id: string): string =>
-  join(dirname(db), `pairing-off.${id}.answer`);
+  join(pairingOffDir(db), `pairing-off.${id}.answer`);
 
 /** A request's file name; its one group is the request's id. */
 export const PAIRING_OFF_REQUEST = /^pairing-off\.([0-9a-f-]{36})\.request$/u;
