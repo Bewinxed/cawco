@@ -590,6 +590,9 @@ export const tuneFaceWords = {
     `${what} also changed ${moved.join(", ")}. Agent notified.`,
   /** The written files never reached the page. */
   unseen: "Page didn't update. Agent notified.",
+  /** A kept change whose elements left the page before the check read them (a menu closed as its file updated, a route changed): it stands, unchecked; the agent told where it was a write. */
+  left: (notified: boolean) =>
+    `Unchecked: the element left the page.${notified ? " Agent notified." : ""}`,
   /** The stage answered a keep in no shape Tune reads. */
   answerUnread: "Couldn't read the response.",
   /** A keep the hub couldn't make. */
