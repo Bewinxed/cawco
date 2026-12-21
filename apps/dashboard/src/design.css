@@ -2149,8 +2149,13 @@
   }
 }
 
-/* The compaction line's dash, `--run` long with twice its gap. */
+/* The compaction line's dash, `--run` long with twice its gap. `--run` is
+   how much of the wave an arm shows, along the curve: the wave is 1.087px
+   long for each pixel it crosses, so 1.08 of the arm's width, less the round
+   cap's room, ends the line just inside the column. */
 @utility wave-dash {
+  --run: calc((100cqi - 2 * var(--border-w)) * 1.08);
+  stroke-width: max(var(--dpx), round(var(--border-w), var(--dpx)));
   stroke-linecap: round;
   stroke-dasharray: var(--run) calc(var(--run) * 2);
 }
@@ -2902,12 +2907,18 @@
 @utility animate-wave-draw {
   animation: wave-draw var(--duration-slow) var(--ease-out) backwards;
 }
-@utility animate-wave-breathe {
+/* The live compaction line drawing out and fading, over and over. A dash is
+   painted again in every frame, so the line stands drawn in a clipped window:
+   the window slides out from the word while the line in it (`wave-held`)
+   slides back by as much on the same curve, so the line stands still and only
+   its end moves, on the compositor. */
+@utility animate-wave-window {
   animation:
-    wave-breath-draw calc(calc(var(--duration-loop) * 2) * 2) var(--ease-out)
-      infinite,
-    wave-breath-fade calc(calc(var(--duration-loop) * 2) * 2) var(--ease-in-out)
-      infinite;
+    wave-window calc(var(--duration-loop) * 4) var(--ease-out) infinite,
+    wave-breath-fade calc(var(--duration-loop) * 4) var(--ease-in-out) infinite;
+}
+@utility animate-wave-held {
+  animation: wave-held calc(var(--duration-loop) * 4) var(--ease-out) infinite;
 }
 /* The kit's skeleton (SkeletonOf, the owner's decisions of 2026-11-25): its
    drawing's wells, its band of light, and its hand-over. Each
@@ -3229,13 +3240,22 @@
     stroke-dashoffset: var(--run);
   }
 }
-@keyframes wave-breath-draw {
+@keyframes wave-window {
   0% {
-    stroke-dashoffset: var(--run);
+    transform: translateX(-100%);
   }
   50%,
   100% {
-    stroke-dashoffset: 0;
+    transform: translateX(0);
+  }
+}
+@keyframes wave-held {
+  0% {
+    transform: translateX(100%);
+  }
+  50%,
+  100% {
+    transform: translateX(0);
   }
 }
 @keyframes wave-breath-fade {
