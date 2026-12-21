@@ -28,8 +28,9 @@
    * preview mode it's natural that the sidebar needs to be bigger"); a tab
    * dragged past the conversation takes the whole split.
    */
+  import { detach } from "@cawco/core/detach";
   import { sessionSideWords as words } from "@cawco/core/words/session-side";
-  import { type Snippet, untrack } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { IconLayersMinimal } from "#lib/icons.js";
   import { moveInto } from "#lib/platform/move-node.js";
@@ -283,11 +284,82 @@
     stoodOn = (phone === true ? sheetOpen : desktopOpen) ? shown : null;
   });
 
-  /** An artifact chosen in Library was refused: back to it from the Preview the press opened, while the pane still stands there. */
-  function backToFiles(): void {
-    if (kept?.tab === "preview" && kept.from === "files" && !kept.away) {
-      openOn("files");
+  // --- the focus, between Library and the artifact it opened -------------------
+
+  /** The Library card last pressed, where the way back puts the focus. */
+  let opener: { id: string; byKeyboard: boolean } | null = null;
+  /** An artifact was opened from the keyboard: the focus goes on to the preview once it stands in front. */
+  let focusPreview = $state(false);
+  function pickedInFiles(id: string, byKeyboard: boolean): void {
+    opener = { id, byKeyboard };
+    focusPreview = byKeyboard;
+  }
+  $effect(() => {
+    if (!(focusPreview && shown === "preview" && previewPane)) {
+      return;
     }
+    focusPreview = false;
+    detach(focusThePreview(), "focus the preview");
+  });
+  async function focusThePreview(): Promise<void> {
+    // The tab is turned in this update: put away until it lands, it takes no focus.
+    await tick();
+    // The card's tab went, and the focus with it; a person who has moved it on keeps it.
+    const { activeElement } = document;
+    if (
+      shown === "preview" &&
+      (activeElement === document.body || surfaceHost?.contains(activeElement))
+    ) {
+      previewPane?.focus();
+    }
+  }
+
+  /** The pane back on Library from the artifact opened there, the focus on the card that opened it, else on the list's one Tab stop. */
+  async function backToFiles(): Promise<void> {
+    openOn("files");
+    await tick();
+    const cards = [
+      ...(surfaceHost?.querySelectorAll<HTMLElement>("[data-files-card]") ??
+        []),
+    ];
+    (
+      cards.find((card) => card.dataset.artifact === opener?.id) ??
+      cards.find((card) => card.tabIndex === 0)
+    )?.focus({ preventScroll: true });
+  }
+
+  /** An artifact chosen in Library was refused: back to it from the Preview the press opened, while the pane still stands there. */
+  function backFromRefusal(): void {
+    if (kept?.tab === "preview" && kept.from === "files" && !kept.away) {
+      detach(backToFiles(), "back to Library");
+    }
+  }
+
+  /**
+   * Escape goes back to Library as the preview's Close does, from an artifact
+   * opened there with the keyboard while the focus is in its pane: after the
+   * page's own Escape, the pane's unwinding and the split's expansion.
+   */
+  function escapeToFiles(event: KeyboardEvent): void {
+    // The sheet hands on its own copy of the key, which names no target.
+    const target = event.target ?? document.activeElement;
+    if (
+      event.key !== "Escape" ||
+      event.defaultPrevented ||
+      !opener?.byKeyboard ||
+      !(visible && active && shown === "preview" && kept?.from === "files") ||
+      splitExpand?.expanded ||
+      !(target instanceof Element && surfaceHost?.contains(target)) ||
+      target.closest("iframe, input, textarea, [contenteditable='true']")
+    ) {
+      return;
+    }
+    previewPane?.parentEscape(event);
+    if (event.defaultPrevented || previewPane?.holdsEscape()) {
+      return;
+    }
+    event.preventDefault();
+    closeFromPreview();
   }
 
   /** Puts the pane away, or opens it: the bar's toggle, the sheet's Close. */
@@ -304,8 +376,8 @@
 
   /**
    * The preview's Close (the owner, 2026-12-17). Come to from Library, the
-   * pane goes back to Library as it was left, the preview staying a press
-   * away. Else in a sheet it puts the sheet away. Beside the conversation
+   * pane goes back to Library as it was left, on the card that opened it,
+   * the preview staying a press away. Else in a sheet it puts the sheet away. Beside the conversation
    * the preview closes: back to the tab it took the pane over from while
    * that has something, else the pane goes with it, as its toggle puts it.
    */
@@ -313,7 +385,7 @@
     const from = kept?.from;
     const back = from && tabs.includes(from) ? from : undefined;
     if (back === "files") {
-      openOn(back);
+      detach(backToFiles(), "back to Library");
       return;
     }
     if (phone === true) {
@@ -368,6 +440,8 @@
     return phone === false && tabs.length > 0 ? "corner" : null;
   });
 </script>
+
+<svelte:window onkeydown={escapeToFiles} />
 
 <!-- A slot the one switch is moved into while it is the switch's place. -->
 {#snippet slot(at: SideTab | "corner")}
@@ -441,7 +515,10 @@
       onclosed={() => {
         standing = false;
       }}
-      onkeyescape={(event) => previewPane?.parentEscape(event)}
+      onkeyescape={(event) => {
+        previewPane?.parentEscape(event);
+        escapeToFiles(event);
+      }}
       open={sheetOpen}
     >
       <div class="contents" {@attach holdsSurface(true)}></div>
@@ -458,7 +535,8 @@
         {closeFailed}
         {data}
         onclose={phone === true ? toggle : undefined}
-        onrefused={backToFiles}
+        onpicked={pickedInFiles}
+        onrefused={backFromRefusal}
         open={visible && (phone === true ? sheetOpen : desktopOpen)}
         preview={previewTab}
         sheet={phone === true}

@@ -30,6 +30,8 @@ export interface GraphHead {
   more: Snippet | null;
   /** Pick, the head's one prominent action, on a design with directions; null with none. */
   pick: HeadControl | null;
+  /** A card stands risen over the drawing (the move's, the dials'), which Escape puts away first. */
+  risen: boolean;
   /** The component's name, the head's title. */
   title: string;
 }
