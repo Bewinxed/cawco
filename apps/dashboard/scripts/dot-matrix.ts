@@ -619,6 +619,8 @@ const columnsCss = [".dm-columns {", `  inline-size: ${wholeColumns};`, "}"];
 
 /** A spent bar's flicker: the thinking sparks' steps, lit and at the language's dim level by turns. */
 const USE_MS = TEMPO.think.reduce((sum, d) => sum + d, 0);
+/** Its loop, ms: about half the thinking sparks' pace, two dims a second. */
+const USE_LOOP_MS = 3000;
 const useStops = heldStops(
   "opacity",
   TEMPO.think.map((_, i) => ({
@@ -659,12 +661,11 @@ const oneLaneCss = [
 ];
 
 /** A meter bar's grid: its columns and rows. */
-const METER_BAR = { cols: 2, rows: 7 } as const;
-const SMALL = GEOMETRY.dot;
+const METER_BAR = { cols: 4, rows: 7 } as const;
 /**
  * A meter bar (cawco/usage RunwayBars): `METER_BAR` squares, lit from its
  * foot in its ink (`--c`) as many rows as `--dm-lit` says, its unlit squares
- * the ink's off share. Among many it stands on the smaller grid. It is faint
+ * the ink's off share. Among many it is a column narrower. It is faint
  * while it takes no new sessions.
  */
 const meterBarCss = [
@@ -673,22 +674,14 @@ const meterBarCss = [
   ".dm-meter-cell {",
   ...deviceGrid(BAR),
   "}",
-  "[data-many] :is(.dm-meter-bar, .dm-meter-cell) {",
-  ...deviceGrid(SMALL),
-  "}",
   ".dm-meter-bar {",
   "  position: relative;",
   "  --c: var(--account-ink);",
-  `  --dm-cols: ${METER_BAR.cols};`,
   `  inline-size: calc(var(--dm-cols) * ${PITCH} - ${GAP});`,
   `  block-size: calc(${METER_BAR.rows} * ${PITCH} - ${GAP});`,
   "  background-color: color-mix(in oklab, currentColor var(--dot-off), transparent);",
   `  background-image: linear-gradient(transparent calc((${METER_BAR.rows} - var(--dm-lit, 0)) * ${PITCH}), var(--c) 0);`,
   ...gridMask(),
-  "}",
-  "/* The one new sessions go to stands a column wider. */",
-  ".dm-meter-bar[data-carrying] {",
-  `  --dm-cols: ${METER_BAR.cols + 1};`,
   "}",
   "/* Its top lit row while sessions spend it: lit and dim on the thinking",
   "   sparks' steps, at its own phase. */",
@@ -698,8 +691,8 @@ const meterBarCss = [
   `  top: calc((${METER_BAR.rows} - var(--dm-top)) * ${PITCH});`,
   `  block-size: ${PITCH};`,
   "  background-color: var(--c);",
-  `  animation: dm-meter-use ${USE_MS}ms linear infinite both;`,
-  `  animation-delay: calc(var(--loop-at, 0s) - ${USE_MS}ms * var(--dm-phase, 0));`,
+  `  animation: dm-meter-use ${USE_LOOP_MS}ms linear infinite both;`,
+  `  animation-delay: calc(var(--loop-at, 0s) - ${USE_LOOP_MS}ms * var(--dm-phase, 0));`,
   "}",
   "@keyframes dm-meter-use {",
   ...useStops,
@@ -721,12 +714,20 @@ const meterBarCss = [
   ".dm-meter-cell[data-apart] {",
   `  margin-inline-start: ${PITCH};`,
   "}",
-  "/* A bar's cell: its bar, and a column's room after it. */",
-  ".dm-meter-cell {",
-  `  inline-size: calc(${METER_BAR.cols + 1} * ${PITCH});`,
+  "/* Its account's tag: two small capitals of the mono face. */",
+  ".dm-meter-tag {",
+  "  font: var(--font-weight-normal) var(--text-sm) / var(--leading-sm) var(--font-mono);",
+  "  font-variant-caps: all-small-caps;",
   "}",
-  ".dm-meter-cell:has([data-carrying]) {",
-  `  inline-size: calc(${METER_BAR.cols + 2} * ${PITCH});`,
+  "/* A bar's cell: its bar with its tag centred under it, and a column's room after it. */",
+  ".dm-meter-cell {",
+  `  --dm-cols: ${METER_BAR.cols};`,
+  `  inline-size: calc((var(--dm-cols) + 1) * ${PITCH});`,
+  `  padding-inline-end: calc(${PITCH} + ${GAP});`,
+  "}",
+  "/* One column fewer among many, so they keep to one line. */",
+  "[data-many] > .dm-meter-cell {",
+  `  --dm-cols: ${METER_BAR.cols - 1};`,
   "}",
 ];
 

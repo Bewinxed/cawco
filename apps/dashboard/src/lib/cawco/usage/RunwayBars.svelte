@@ -3,10 +3,9 @@
    * A bar for each account and plan in the sidebar meter's row (RunwayRow),
    * in the kit's dot-matrix language (tokens/dot-matrix.css `dm-meter-bar`):
    * a column of squares lit from its foot in its harness's ink as far as it
-   * has left, the one new sessions go to a column wider and named by its tag after
-   * them, faint while no new session starts on it, flickering while
-   * sessions run on it. The row carries no
-   * words: pointing at a bar names it, its limits and when new sessions stop
+   * has left, its account's tag of two letters under it, faint while no new session
+   * starts on it, flickering while sessions run on it. Pointing at a bar
+   * names it, its limits and when new sessions stop
    * (`phrase`), in one tip that glides from bar to bar (ui/tooltip
    * glide-tip). No bar is a stop for the keyboard: the control the row
    * stands in says the same and opens each in full.
@@ -18,8 +17,8 @@
   import RunwayBar from "./RunwayBar.svelte";
   import { type Charge, chargeSaid, shortNames } from "./runway";
 
-  /** From this many on they stand on the smaller grid, so many keep to the row. */
-  const MANY = 8;
+  /** From this many on each is a column narrower, so they keep to one line. */
+  const MANY = 12;
   /** A bar's rows, as tokens/dot-matrix.css draws them. */
   const ROWS = 7;
 
@@ -41,8 +40,6 @@
   /** How far apart two bars' flickers start, as a share of its loop (the agent marks' idle phase step). */
   const PHASE_STEP = 0.29;
   const tags = $derived(shortNames(charges.map((one) => one.name)));
-  /** The account new sessions go to, by its tag. */
-  const carrier = $derived(charges.findIndex((one) => one.carrying));
 
   /** The rows lit: what is left, to the nearest row, and one for anything left at all. */
   const litOf = (left: number): number =>
@@ -51,7 +48,7 @@
 
 <span
   aria-hidden="true"
-  class="flex flex-none"
+  class="flex min-w-0 flex-1 flex-wrap"
   data-many={charges.length >= MANY || undefined}
   data-slot="meter-bars"
 >
@@ -64,11 +61,11 @@
       title={charge.name}
     >
       {#snippet children(props)}
-        <!-- What answers the pointer is the row's whole height, and the
+        <!-- What answers the pointer is the bar, its tag, and the
              column's room after the bar. -->
         <span
           {...{ ...props, tabindex: undefined }}
-          class="dm-meter-cell flex h-runway-row items-center"
+          class="dm-meter-cell flex flex-col items-center gap-inside py-inside"
           data-apart={(i > 0 && charges[i - 1]?.color !== charge.color) ||
             undefined}
           data-meter-bar
@@ -78,13 +75,10 @@
             lit={litOf(charge.left)}
             phase={(i * PHASE_STEP) % 1}
           />
+          <span class="dm-meter-tag text-tx-2">{tags[i]}</span>
         </span>
       {/snippet}
     </Tip>
   {/each}
 </span>
-{#if carrier !== -1}
-  <!-- The account new sessions go to, by its tag. -->
-  <span class="num flex-none type-meta text-tx">{tags[carrier]}</span>
-{/if}
 <GlideTip tether={glide} />

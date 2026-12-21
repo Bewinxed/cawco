@@ -38,6 +38,8 @@ export const usageMeterWords = {
     ago === null
       ? "Estimate: no reading yet"
       : `Estimate: last reading ${ago} ago`,
+  /** The account new sessions start on, in its tip and the opened list. */
+  startsHere: "New sessions start here",
   /** In a bar's tip: sessions run on its account now. */
   runningNow: "In use now",
   /** The sheet's title on a phone. */

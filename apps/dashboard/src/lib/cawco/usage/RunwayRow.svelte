@@ -22,7 +22,7 @@
   } = $props();
 </script>
 
-<span class="flex min-h-row-compact w-full min-w-0 items-center gap-items">
+<span class="flex min-h-row-compact w-full min-w-0 items-center">
   {#if charges}
     <RunwayBars {charges} {phrase} {quiet} />
   {:else}
