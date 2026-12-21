@@ -16,6 +16,14 @@ import {
 } from "#lib/platform/hub-read.js";
 import type { PageServerLoad } from "./$types";
 
+/**
+ * How long the page waits for what a conversation's pane holds. The hub
+ * answers from its machine's last word in a few ms (hub instance-edits.ts
+ * `folderChanged`); a folder nobody asked of yet is read by git on its
+ * machine, and is sent on the page's stream as it answers. Our call.
+ */
+const PANE_WAIT_MS = 50;
+
 /** Whether the hub holds an ask parked under `viewId` (`/api/pending`). */
 const askHeldFor = async (
   fetch: typeof globalThis.fetch,
@@ -62,20 +70,33 @@ const landedOn = async (
  *
  * So is what its own pane has to show (`PaneHolds`, served-pane.ts): the
  * pane opens by itself on an artifact, so a desk's first paint stands the
- * conversation beside it. It asks the conversation's machine for its folder's
- * changes, so it is given the same wait as the transcript.
+ * conversation beside it. One not answered within {@link PANE_WAIT_MS} holds
+ * the page no longer: it goes on as a promise (`latePane`), streamed.
  */
 const readPane = async (
   fetch: typeof globalThis.fetch,
   viewId: string,
   through: string | undefined
 ): Promise<{
+  latePane: Promise<ServedPane | null> | null;
   pane: ServedPane | null;
   tail: ServerTail | null;
   tray: ServedTray | null;
   waits: ServedWaits | null;
 }> => {
   const hub = hubThrough(fetch);
+  // Read past the page's own wait for it: a failure is no answer.
+  const paneRead: Promise<ServedPane | null> = readWithin(
+    FIRST_SCREEN_WAIT_MS,
+    (signal) =>
+      hubRead(hub.api.instances({ id: viewId }).pane.get({ fetch: { signal } }))
+  ).then(
+    (said) =>
+      said.kind === "answered" && said.value.ok
+        ? { viewId, ...said.value.value }
+        : null,
+    () => null
+  );
   const [read, held, items, questions, parked, note, offers] =
     await Promise.all([
       readWithin(FIRST_SCREEN_WAIT_MS, (signal) =>
@@ -88,21 +109,15 @@ const readPane = async (
           })
         )
       ),
-      readWithin(FIRST_SCREEN_WAIT_MS, (signal) =>
-        hubRead(
-          hub.api.instances({ id: viewId }).pane.get({ fetch: { signal } })
-        )
-      ),
+      readWithin(PANE_WAIT_MS, () => paneRead),
       hubRead(hub.api["work-items"].get({ query: { parent: viewId } })),
       hubRead(hub.api.instances({ id: viewId }).questions.get()),
       hubRead(hub.api.instances({ id: viewId }).parked.get()),
       hubRead(hub.api.instances({ id: viewId })["away-note"].get()),
       hubRead(hub.api["project-offers"].get()),
     ]);
-  const pane =
-    held.kind === "answered" && held.value.ok
-      ? { viewId, ...held.value.value }
-      : null;
+  const pane = held.kind === "answered" ? held.value : null;
+  const latePane = held.kind === "answered" ? null : paneRead;
   const tray = items.ok ? { parent: viewId, items: items.value } : null;
   // What it waits on the person for, and the note and the project offer
   // over its composer (waiting/served-waits.ts): all read, or none served,
@@ -119,11 +134,12 @@ const readPane = async (
         }
       : null;
   if (read.kind === "unanswered") {
-    return { pane, tail: null, tray, waits };
+    return { latePane, pane, tail: null, tray, waits };
   }
   const asked = read.value;
   if (asked.ok) {
     return {
+      latePane,
       pane,
       tail: { ok: true, viewId, page: asked.value },
       tray,
@@ -135,11 +151,12 @@ const readPane = async (
   // proposal): the pane is that ask's card, which the socket brings; nothing
   // is painted for it here, least of all "no such session".
   if (response.status === 404 && (await askHeldFor(fetch, viewId))) {
-    return { pane, tail: null, tray, waits };
+    return { latePane, pane, tail: null, tray, waits };
   }
   // A 503 naming a machine is the hub saying that machine is not connected.
   const { away, reconnectingMs } = machineAway(response);
   return {
+    latePane,
     pane,
     tail: {
       ok: false,
@@ -173,13 +190,14 @@ export const load: PageServerLoad = async ({
   isDataRequest,
   parent,
 }): Promise<{
+  latePane: Promise<ServedPane | null> | null;
   panes: ServedPane[];
   tails: ServerTail[];
   trays: ServedTray[];
   waits: ServedWaits[];
 }> => {
   if (isDataRequest) {
-    return { panes: [], tails: [], trays: [], waits: [] };
+    return { latePane: null, panes: [], tails: [], trays: [], waits: [] };
   }
   // The board's address on a desk shows the conversation the layout landed
   // on ((app)/+layout.server.ts `landOnDesk`), whose page is read as the
@@ -187,7 +205,7 @@ export const load: PageServerLoad = async ({
   const viewId = untrack(() => params.id) ?? (await landedOn(parent));
   // The board has no transcript page to read.
   if (!viewId) {
-    return { panes: [], tails: [], trays: [], waits: [] };
+    return { latePane: null, panes: [], tails: [], trays: [], waits: [] };
   }
   // The address's conversation alone: the server is told nothing of the
   // screen, and a phone's deck shows one group, so the other groups' panes
@@ -202,6 +220,7 @@ export const load: PageServerLoad = async ({
     shown.map((id) => readPane(fetch, id, placeOf(firstScreens?.[id])?.block))
   );
   return {
+    latePane: read.find((one) => one.latePane)?.latePane ?? null,
     panes: read.flatMap(({ pane }) => (pane ? [pane] : [])),
     tails: read.flatMap(({ tail }) => (tail ? [tail] : [])),
     trays: read.flatMap(({ tray }) => (tray ? [tray] : [])),

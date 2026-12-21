@@ -1587,10 +1587,6 @@
     AppSection | "motion" | "dev",
     (id: string | undefined) => string
   > = {
-    // Home names nothing: the page says what it is, and "Fleet" was a
-    // name for it he never uses (the owner, 2026-12-07: "why does it say
-    // fleet at the top?").
-    "": () => "",
     session: (id) => sessionLabel(id),
     project: (id) =>
       id === "new"

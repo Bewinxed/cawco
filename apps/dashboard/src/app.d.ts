@@ -76,6 +76,10 @@ declare global {
       kept?: Partial<Record<import("#lib/platform/prefs.js").Pref, string>>;
       /** The tabs the server landed the board's address on (app/+layout.server.ts `landOnDesk`). */
       landed?: string[];
+      /** What the pane in front has to show, when its machine had not answered as the page was sent: streamed after it (session/[[id]]/+page.server.ts). */
+      latePane?: Promise<
+        import("#lib/cawco/session-side/served-pane.js").ServedPane | null
+      > | null;
       /** The conversations' names the layout's server load read, by session. */
       names?: Record<
         string,

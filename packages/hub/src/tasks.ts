@@ -2827,6 +2827,26 @@ export const createTasks = (store: TaskStore) => {
   };
 
   /**
+   * The project's index with `moved` written into it and every row whose
+   * file is not among `present` dropped, as it stands then; `indexed`, its
+   * rows as they were read, where neither moved it.
+   */
+  const indexMoved = (
+    projectId: string,
+    indexed: ReadonlyMap<string, TaskIndexRow>,
+    moved: TaskIndexRow[],
+    present: ReadonlySet<string>
+  ): TaskIndexRow[] => {
+    const gone = [...indexed.keys()].filter((path) => !present.has(path));
+    if (moved.length === 0 && gone.length === 0) {
+      return [...indexed.values()];
+    }
+    store.put(moved);
+    store.drop(projectId, gone);
+    return store.index(projectId);
+  };
+
+  /**
    * Reads every task file and re-indexes the ones whose content changed since
    * the index last saw them; forgets rows whose files are gone. Answers the
    * index and what in tasks/ could not be listed.
@@ -2890,13 +2910,12 @@ export const createTasks = (store: TaskStore) => {
         return indexRow(projectId, path, number, content, hash);
       })
     );
-    store.put(read.filter((row): row is TaskIndexRow => row !== undefined));
-    const present = new Set(files.map((file) => file.path));
-    store.drop(
+    const rows = indexMoved(
       projectId,
-      [...indexed.keys()].filter((path) => !present.has(path))
+      indexed,
+      read.filter((row): row is TaskIndexRow => row !== undefined),
+      new Set(files.map((file) => file.path))
     );
-    const rows = store.index(projectId);
     const claimed = new Map<string, string[]>();
     for (const row of rows) {
       claimed.set(row.id, [...(claimed.get(row.id) ?? []), row.path]);

@@ -340,6 +340,11 @@ export const taskLinksDb = (db: BunSQLiteDatabase): TaskLinksDb => {
       .select({ link: taskLinks, item: externalItems })
       .from(taskLinks)
       .innerJoin(externalItems, eq(externalItems.id, taskLinks.itemId));
+  // Read with every project's index (task-index.ts): prepared once.
+  const linkedOfProject = linked()
+    .where(eq(taskLinks.projectId, sql.placeholder("projectId")))
+    .orderBy(recordFirst, sql`${taskLinks}.rowid`)
+    .prepare();
   return {
     byItem: (projectId, item, held = "board") => {
       const where = and(eq(taskLinks.projectId, projectId), itemNamed(item));
@@ -406,11 +411,7 @@ export const taskLinksDb = (db: BunSQLiteDatabase): TaskLinksDb => {
             ? [{ ...row, provider: row.provider }]
             : []
         ),
-    ofProject: (projectId) =>
-      linked()
-        .where(eq(taskLinks.projectId, projectId))
-        .orderBy(recordFirst, sql`${taskLinks}.rowid`)
-        .all(),
+    ofProject: (projectId) => linkedOfProject.all({ projectId }),
     putComment: (row) => {
       db.insert(externalComments).values(row).onConflictDoNothing().run();
     },

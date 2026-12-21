@@ -3709,24 +3709,26 @@ export const createRoutines = ({
     projectId: string,
     listed: ReadonlyMap<string, RoutineTask>
   ): Map<string, TaskRoutine> => {
+    const routines = store.list(projectId);
+    if (routines.length === 0) {
+      return new Map();
+    }
     const newest = store.newestRuns(projectId);
     return new Map(
-      store
-        .list(projectId)
-        .flatMap((row) =>
-          row.taskId === null
-            ? []
-            : [
-                [
-                  row.taskId,
-                  taskRoutineOf(
-                    row,
-                    listed.get(row.taskId) ?? "gone",
-                    newest.get(row.id)
-                  ),
-                ] as const,
-              ]
-        )
+      routines.flatMap((row) =>
+        row.taskId === null
+          ? []
+          : [
+              [
+                row.taskId,
+                taskRoutineOf(
+                  row,
+                  listed.get(row.taskId) ?? "gone",
+                  newest.get(row.id)
+                ),
+              ] as const,
+            ]
+      )
     );
   };
 

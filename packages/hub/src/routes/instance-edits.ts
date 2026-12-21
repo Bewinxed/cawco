@@ -3,6 +3,7 @@ import type { PaneHolds, SessionAttachments } from "@cawco/core/protocol";
 import { CONTROL_FOLDER_CHANGED } from "@cawco/core/session/controls";
 import { isHubParent } from "@cawco/core/triggers";
 import { harnessWords } from "@cawco/core/words/harness";
+import { Effect } from "effect";
 import { Elysia, problem, t } from "elysia";
 import type { HubContext } from "../hub-context";
 import { instanceTimes } from "../instance-out";
@@ -55,24 +56,57 @@ export const instanceEditRoutes = (
     sessionName,
     transcripts,
   } = ctx;
-  /** Whether session `id`'s working folder holds files its base does not, read on its machine; null where it did not answer. */
+  /** Whether each session's working folder held a change as its machine last said, and where the session stood then (`at`). */
+  const changedSaid = new Map<string, { at: string; changed: boolean }>();
+  /**
+   * Whether session `id`'s working folder holds files its base does not,
+   * read on its machine; null where it did not answer. The machine's last
+   * word is answered at once while the session's folder and last ended turn
+   * are the ones it was said of, as the dashboard asks again only past them
+   * (side-data.svelte.ts `followSide`), and is read again behind the
+   * answer: git in a large checkout took 215 to 356 ms of every
+   * conversation page's load (2026-12-22).
+   */
   const folderChanged = async (
     id: string,
     signal: AbortSignal
   ): Promise<boolean | null> => {
     const [row] = db.getInstancesByIds([id]);
     if (!(row?.machineId && row.cwd)) {
+      changedSaid.delete(id);
       return false;
     }
-    const answer = await machineCalls.readStoppable(
-      row.machineId,
-      CONTROL_FOLDER_CHANGED,
-      [row.cwd],
-      { caller: "what a session's pane holds", signal }
+    const { cwd, machineId } = row;
+    const at = `${machineId}|${cwd}|${String(row.turnEndedAt ?? "")}`;
+    const read = async (stop: AbortSignal): Promise<boolean | null> => {
+      const answer = await machineCalls.readStoppable(
+        machineId,
+        CONTROL_FOLDER_CHANGED,
+        [cwd],
+        {
+          caller: "what a session's pane holds",
+          signal: stop,
+          whileAway: "answer",
+        }
+      );
+      const changed =
+        answer.kind === "answered" && answer.value.ok
+          ? answer.value.result
+          : null;
+      if (changed !== null) {
+        changedSaid.set(id, { at, changed });
+      }
+      return changed;
+    };
+    const said = changedSaid.get(id);
+    if (said?.at !== at) {
+      return await read(signal);
+    }
+    lifetime.fork(
+      "a session's folder read again",
+      Effect.promise((stop) => read(stop))
     );
-    return answer.kind === "answered" && answer.value.ok
-      ? answer.value.result
-      : null;
+    return said.changed;
   };
   /** Whether session `id` made an artifact or its conversation carried an attachment; null where its transcript can't be read. */
   const filesMade = async (
@@ -91,7 +125,7 @@ export const instanceEditRoutes = (
       // whether or not the board still lists it (it drops a session that has
       // not moved in a day); 404 when the hub holds none. What the Home
       // Screen app's launch asks before it opens the conversation left in
-      // front (dashboard routes/(app)/+page.server.ts).
+      // front (dashboard routes/+page.server.ts).
       .get("/api/instances/:id", ({ params }) => {
         const [row] = db.getInstancesByIds([params.id]);
         return row
