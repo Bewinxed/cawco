@@ -22,6 +22,7 @@
     open = true,
     endsOnHead = false,
     ontoggle,
+    note,
     actions,
     children,
     ...rest
@@ -36,6 +37,8 @@
     endsOnHead?: boolean;
     /** Folds or unfolds it from its name. */
     ontoggle?: () => void;
+    /** A fact about it, at the header's end ("2 online"). */
+    note?: string;
     /** Its own controls, at the header's end (a grouping, a filter). */
     actions?: Snippet;
     children: Snippet;
@@ -51,7 +54,7 @@
 
 <Sidebar.Group aria-label={label} data-ends={ends} {...rest} bind:ref>
   {#if label}
-    <SidebarHead {actions} {label} {ontoggle} {open} />
+    <SidebarHead {actions} {label} {note} {ontoggle} {open} />
   {/if}
   {#if open}
     {@render children()}
