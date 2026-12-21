@@ -1824,12 +1824,14 @@ export interface SessionAttachments {
 /**
  * What a session's own pane has to show besides its preview, which the board
  * carries (`PreviewFrame`): whether its working folder holds files its base
- * does not (`changes`), and whether it made an artifact or its conversation
- * carried an attachment (`files`). What a page's first paint draws the pane
- * open from; the pane reads the lists themselves. Null where the read did
- * not answer.
+ * does not (`changes`), whether it made an artifact (`artifacts`), and
+ * whether it made one or its conversation carried an attachment (`files`).
+ * What a page's first paint draws the pane from: its tabs, and open by
+ * itself only once there is an artifact. The pane reads the lists
+ * themselves. Null where the read did not answer.
  */
 export interface PaneHolds {
+  artifacts: boolean;
   changes: boolean | null;
   files: boolean | null;
 }

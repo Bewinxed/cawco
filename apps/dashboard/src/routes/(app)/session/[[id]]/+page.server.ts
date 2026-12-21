@@ -61,7 +61,7 @@ const landedOn = async (
  * conversation by the tray row's height.
  *
  * So is what its own pane has to show (`PaneHolds`, served-pane.ts): the
- * pane opens by itself on it, so a desk's first paint stands the
+ * pane opens by itself on an artifact, so a desk's first paint stands the
  * conversation beside it. It asks the conversation's machine for its folder's
  * changes, so it is given the same wait as the transcript.
  */
