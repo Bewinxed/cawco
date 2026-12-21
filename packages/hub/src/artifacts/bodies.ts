@@ -372,6 +372,7 @@ export const tuneToldBody = t.Object({
         wrote: tuneWrote,
       }),
       t.Object({ kind: t.Literal("unseen"), wrote: tuneWrote }),
+      t.Object({ kind: t.Literal("left"), wrote: tuneWrote }),
       t.Object({
         kind: t.Literal("ask"),
         pin: t.String({ minLength: 1, maxLength: 4000 }),

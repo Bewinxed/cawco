@@ -632,7 +632,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     return read;
   };
 
-  /** One word on Tune the session is owed (core stage-tune.ts `TuneTold`): a kept change that didn't take, files that never reached the page, or the person's Ask the agent. */
+  /** One word on Tune the session is owed (core stage-tune.ts `TuneTold`): a kept change that didn't take, files that never reached the page, elements the page no longer had to read, or the person's Ask the agent. */
   const toldSection = (told: TuneTold): string => {
     if (told.kind === "ask") {
       return `## Tune: asked of you\n- ${told.pin}`;
@@ -643,9 +643,14 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     if (told.kind === "missed" && told.moved && told.moved.length > 0) {
       return `## Tune check at ${at}\n- ${what} was written, and it also changed ${told.moved.join(", ")} on the page, which the change wasn't for. Put those back as they were.`;
     }
-    return told.kind === "missed"
-      ? `## Tune check at ${at}\n- ${what} was written, and ${told.missed} of the elements it should move still don't show it. Find what overrides it.`
-      : `## Tune check at ${at}\n- ${what} was written, and the page never took the update, so nothing confirms it drew.`;
+    switch (told.kind) {
+      case "missed":
+        return `## Tune check at ${at}\n- ${what} was written, and ${told.missed} of the elements it should move still don't show it. Find what overrides it.`;
+      case "left":
+        return `## Tune check at ${at}\n- ${what} was written, and the elements it moves left the page before the check read them, so nothing confirms it drew.`;
+      case "unseen":
+        return `## Tune check at ${at}\n- ${what} was written, and the page never took the update, so nothing confirms it drew.`;
+    }
   };
 
   /**
