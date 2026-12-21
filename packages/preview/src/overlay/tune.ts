@@ -29,7 +29,9 @@ import {
   longhandOf,
   manualValueOf,
   pageSteps,
+  plannedText,
   planOf,
+  planWritesCssValue,
   removedSides,
   removePlanOf,
   sidesInOrder,
@@ -165,6 +167,7 @@ import {
   throughOf,
 } from "./tune-given";
 import { Holds } from "./tune-holds";
+import { classTests, turnsAny } from "./tune-class-text";
 import { computedWith, roundsOf, type Tried, withInline } from "./tune-inline";
 import { tuneMarks } from "./tune-marks";
 import {
@@ -240,6 +243,45 @@ const KEPT_READ_MS = 100;
 const KEPT_RELOAD_MS = 500;
 /** Where a kept change's check waits out a full reload of the page. */
 const KEPT_KEY = "cawco-tune-kept";
+/** Every longhand Tune draws, each property's sides': what a write's class is read for where its name moves more than its declarations ({@link startTune}'s `classTextOn`). */
+const DRAWN_LONGHANDS = [
+  ...new Set(
+    TUNE_PROPERTIES.flatMap((property) =>
+      (TUNE_SIDES[property] as readonly TuneSide[]).map((side) =>
+        longhandOf(property, side)
+      )
+    )
+  ),
+];
+/** A class attribute a written text opens (`class="`), whose words are its classes. */
+const CLASS_ATTRIBUTE = /\b(?:class|className)\s*=/gu;
+/** What parts the words of a written class text: space, quotes and braces. */
+const CLASS_BREAKS = /[\s"'`{}]+/u;
+const SPACES = /\s+/u;
+
+/** The class names a write's text puts in a class attribute: each word of a literal it writes in, or of a `class="…"` it adds; a `class:` directive's name. */
+const classesIn = (text: string): string[] =>
+  text
+    .replace(CLASS_ATTRIBUTE, " ")
+    .split(CLASS_BREAKS)
+    .flatMap((word) => {
+      const name = word.startsWith("class:")
+        ? (word.slice("class:".length).split("=")[0] ?? "")
+        : word;
+      return name !== "" && !name.includes("=") ? [name] : [];
+    });
+
+/** A class attribute's text once `added` stand in it and `removed` don't. */
+const classTextAfter = (
+  before: string,
+  added: readonly string[],
+  removed: readonly string[]
+): string => {
+  const kept = before
+    .split(SPACES)
+    .filter((name) => name !== "" && !removed.includes(name));
+  return [...kept, ...added.filter((name) => !kept.includes(name))].join(" ");
+};
 /** Elements that hold a page's code, not its content: a rule for every element reaches them, and none of them is a box a count names. */
 const CODE_ELEMENTS: ReadonlySet<string> = new Set(["script", "style"]);
 /** A declared margin or padding the browser resolves from the layout: `auto`, or a percentage of its box. */
@@ -1035,11 +1077,15 @@ interface Gate {
   around: Map<Element, Map<string, string>>;
   /** For a change: the longhands its step isn't drawn on, on an element, which the written change doesn't win there: a side of the part another rule sets (a cell's `pr-0`), one past its sides (a parent's `space-y` sets a child's top margin that its own `mt-3` keeps). */
   beside: Map<Element, Set<string>>;
+  /** For a change: every element of its reach the written class stands on once kept, drawn on or not (its declarations may lose there, its name doesn't). */
+  carries: Element[];
   drawn: Element[];
   /** For a deletion: each drawn element's declarations, its own fallback for each side it takes. */
   fallbacks: Map<Element, [string, string][]>;
   /** Half of each drawn element's smaller side, read once before its first step (3.5a.7). */
   halves: Map<Element, number>;
+  /** By step, what the written class's name moves past its own declarations on the elements it stands on and in ({@link classTextOn}), read once a step is first drawn. */
+  named: Map<string, Map<Element, [string, string][]>>;
   /** What each element it may move computes for its part's longhands with nothing drawn on it: what a change has to differ from to move it. */
   rest: Map<Element, Map<string, string>>;
   /** Whether an element it may move couldn't be told, or one its class's own variables move isn't named by it: `drawn` is then not every one it moves. */
@@ -4791,9 +4837,11 @@ export function startTune(deps: TuneDeps) {
     const gate: Gate = {
       around: new Map(),
       beside: new Map(),
+      carries: [],
       drawn: [],
       fallbacks: new Map(),
       halves: new Map(),
+      named: new Map(),
       rest: new Map(),
       unsure: plan.unsure || plan.may.unsure,
     };
@@ -5143,6 +5191,7 @@ export function startTune(deps: TuneDeps) {
           setByClass(el, reading.owns.get(plan.part.longhand) ?? null);
         continue;
       }
+      gate.carries.push(el);
       if (wins) {
         gate.drawn.push(el);
         // A declaration the class gives there under a container condition the judge can't decide: whether the write moves it isn't told.
@@ -5270,23 +5319,162 @@ export function startTune(deps: TuneDeps) {
     drawing: Drawing,
     at: number
   ): boolean => {
-    const gives = stepGives(source, change);
-    if (!gives) {
+    const declared = stepDrawn(one, change, source, gate);
+    if (!declared) {
       drawing.failed.push({
         change: at,
         words: words.offStep(change.step, change.property),
       });
       return false;
     }
-    for (const el of gate.drawn) {
-      const own = besideOf(one, gate, el, one.holds.on(el, gives));
-      addDrawn(
-        drawing,
-        drawnOn(one, el, own),
-        clamped(one, change, gate, el, own)
-      );
+    for (const [el, declarations] of declared) {
+      addDrawn(drawing, el, declarations);
+    }
+    for (const [el, declarations] of namedOf(one, change, source, gate)) {
+      addDrawn(drawing, el, declarations);
     }
     return true;
+  };
+
+  /** A step's declarations as drawn on each element its gate draws (a token's on the smallest box that reads it), those that count there; null where the source has none for the step. */
+  const stepDrawn = (
+    one: Chosen,
+    change: TuneChange,
+    source: TuneSource,
+    gate: Gate
+  ): Map<Element, [string, string][]> | null => {
+    const gives = stepGives(source, change);
+    if (!gives) {
+      return null;
+    }
+    const out = new Map<Element, [string, string][]>();
+    for (const el of gate.drawn) {
+      const own = besideOf(one, gate, el, one.holds.on(el, gives));
+      const on = drawnOn(one, el, own);
+      out.set(on, [
+        ...(out.get(on) ?? []),
+        ...clamped(one, change, gate, el, own),
+      ]);
+    }
+    return out;
+  };
+
+  /** What a change's written class moves by its name ({@link namedOf}), for its step as drawn; none for a deletion, an agent's change, or before its gate is read. */
+  const namedFor = (
+    one: Chosen,
+    change: TuneChange
+  ): Map<Element, [string, string][]> => {
+    const p = partAtOf(one, change);
+    const gate = one.gates.get(changeKeyOf(p, change));
+    const written = writtenOf(one, p, change);
+    return gate && written
+      ? namedOf(one, { ...change, step: written.step }, written.source, gate)
+      : new Map();
+  };
+
+  /**
+   * What a step's written class moves by its name alone, past its own
+   * declarations ({@link classTextOn}), for the step as it is drawn: read
+   * once a step, on the gate. None for a write that puts no class.
+   */
+  const namedOf = (
+    one: Chosen,
+    change: TuneChange,
+    source: TuneSource,
+    gate: Gate
+  ): Map<Element, [string, string][]> => {
+    const had = gate.named.get(change.step);
+    if (had) {
+      return had;
+    }
+    const plan = planOf(source.plan);
+    const text = plan ? plannedText(plan, change.step) : null;
+    const added =
+      plan && text !== null && !planWritesCssValue(plan) ? classesIn(text) : [];
+    const removed = source.preview.replaces ? [source.preview.replaces] : [];
+    const declared = stepDrawn(one, change, source, gate);
+    const named =
+      added.length > 0 && declared
+        ? classTextOn(gate.carries, added, removed, declared)
+        : new Map<Element, [string, string][]>();
+    gate.named.set(change.step, named);
+    return named;
+  };
+
+  /**
+   * What each of `carries` (elements a write puts classes `added` on and
+   * takes `removed` off), and each element inside one, computes past
+   * `declared` (the write's own declarations, as drawn) once the classes
+   * stand in its class attribute: where the page has rules that test a
+   * class attribute's text (tune-class-text.ts) and the write's classes
+   * turn one on an element, each longhand Tune draws, read with the
+   * declarations drawn and the classes put in the attribute for the read
+   * alone, then as they were, in this task. The longhands that differ, with
+   * what they compute so. None where no test turns.
+   */
+  const classTextOn = (
+    carries: readonly Element[],
+    added: readonly string[],
+    removed: readonly string[],
+    declared: ReadonlyMap<Element, [string, string][]>
+  ): Map<Element, [string, string][]> => {
+    const turned = carries.flatMap((el) => {
+      const root = rootOf(el);
+      const tests = classTests(root, cascade.fresh(root)?.built ?? {});
+      const before = el.getAttribute("class");
+      const after = classTextAfter(before ?? "", added, removed);
+      return turnsAny(tests, before ?? "", after)
+        ? [{ el, before, after }]
+        : [];
+    });
+    const out = new Map<Element, [string, string][]>();
+    if (turned.length === 0) {
+      return out;
+    }
+    // CawCo's own elements are never the page's: nothing is read or drawn on them.
+    const els = [
+      ...new Set(turned.flatMap(({ el }) => [el, ...el.querySelectorAll("*")])),
+    ].filter((el) => !deps.own(el));
+    const wanted = new Map<Element, readonly (readonly [string, string])[]>(
+      els.map((el) => [el, declared.get(el) ?? []])
+    );
+    for (const [el, declarations] of declared) {
+      wanted.set(el, declarations);
+    }
+    const readAll = () =>
+      els.map((el) => {
+        const style = styleOf(el);
+        return DRAWN_LONGHANDS.map((name) => style.getPropertyValue(name));
+      });
+    const [without, withClasses] = drawings.atRest([...wanted.keys()], () =>
+      withInline(wanted, () => {
+        const was = readAll();
+        for (const { el, after } of turned) {
+          el.setAttribute("class", after);
+        }
+        try {
+          return [was, readAll()] as const;
+        } finally {
+          for (const { el, before } of turned) {
+            if (before === null) {
+              el.removeAttribute("class");
+            } else {
+              el.setAttribute("class", before);
+            }
+          }
+        }
+      })
+    );
+    for (const [at, el] of els.entries()) {
+      const moved = DRAWN_LONGHANDS.flatMap((name, n): [string, string][] => {
+        const now = withClasses[at]?.[n] ?? "";
+        return now === (without[at]?.[n] ?? "") ? [] : [[name, now]];
+      });
+      if (moved.length > 0) {
+        out.set(el, moved);
+      }
+    }
+    return out;
   };
 
   /** A step's declarations as they are drawn on `el`, and written: those of longhands the written change doesn't win there left out ({@link Gate.beside}), a shorthand split to leave them; whole where it can't be, which its gate says. */
@@ -5442,6 +5630,20 @@ export function startTune(deps: TuneDeps) {
         el,
         new Map(own.map((longhand) => [longhand, rest?.get(longhand) ?? ""]))
       );
+    }
+    // What the written class's name moves past its declarations, each of those longhands where it moves them.
+    for (const [el, declarations] of namedFor(one, change)) {
+      if (!frame.contains(el)) {
+        continue;
+      }
+      const names = declarations.map(([name]) => name);
+      restOf(gate, [el], names);
+      const rest = gate.rest.get(el);
+      const had = asked.get(el) ?? new Map<string, string>();
+      for (const name of names) {
+        had.set(name, rest?.get(name) ?? "");
+      }
+      asked.set(el, had);
     }
     for (const [el, rest] of gate.around) {
       if (!asked.has(el)) {
@@ -5956,7 +6158,10 @@ export function startTune(deps: TuneDeps) {
             ...new Set(
               reach.flatMap(({ el, one }) => {
                 const style = styleOf(el);
-                const own = keptFor(el);
+                const own = new Set([
+                  ...keptFor(el),
+                  ...one.values.map(([name]) => name),
+                ]);
                 return (one.besides ?? [])
                   .filter(([name]) => !own.has(name))
                   .filter(([name, was]) =>
@@ -6026,6 +6231,27 @@ export function startTune(deps: TuneDeps) {
     const els =
       kind === "agent" ? [one.el] : new Set([one.el, ...(gate?.drawn ?? [])]);
     return [...els].filter((el) => reachedAt(el, covers, beaten));
+  };
+
+  /** Each element a keep's check reads for a kept change, with the longhands it reads there: those the change sets on each element it moves ({@link keptOn}), and those its written class's name moves past its declarations ({@link namedFor}) where they reach. */
+  const checkedOn = (
+    one: Chosen,
+    change: TuneChange
+  ): Map<Element, string[]> => {
+    const own = setLonghands(change);
+    const out = new Map(keptOn(one, change).map((el) => [el, [...own]]));
+    const { covers, beaten } = keptOffer(one, partAtOf(one, change), change);
+    for (const [el, declarations] of namedFor(one, change)) {
+      if (reachedAt(el, covers, beaten)) {
+        out.set(el, [
+          ...new Set([
+            ...(out.get(el) ?? []),
+            ...declarations.map(([name]) => name),
+          ]),
+        ]);
+      }
+    }
+    return out;
   };
 
   /** A kept change's offer: its kind, and the widths it covers. */
@@ -6199,21 +6425,26 @@ export function startTune(deps: TuneDeps) {
     ask: number,
     rest: readonly (Map<Element, [string, string][]> | null)[]
   ): KeptCheck => {
-    const moved = changes.map((change) => ({
-      change,
-      els: keptOn(one, change),
-      longhands: setLonghands(change),
-    }));
+    const moved = changes.map((change) => {
+      const on = checkedOn(one, change);
+      return { change, els: [...on.keys()], on };
+    });
     const doubt = { why: null as string | null };
     const declared = keptDeclared(one, changes, doubt);
+    // What a written class's name moves past its declarations, as drawn.
+    for (const [el, declarations] of changes.flatMap((change) => [
+      ...namedFor(one, change),
+    ])) {
+      declared.set(el, [...(declared.get(el) ?? []), ...declarations]);
+    }
     for (const el of moved.flatMap((each) => each.els)) {
       declared.set(el, declared.get(el) ?? []);
     }
     const values = withInline(declared, () =>
-      moved.map(({ els, longhands }) =>
+      moved.map(({ els, on }) =>
         els.map((el) => {
           const style = styleOf(el);
-          return longhands.map((longhand): [string, string] => [
+          return (on.get(el) ?? []).map((longhand): [string, string] => [
             longhand,
             style.getPropertyValue(longhand),
           ]);
