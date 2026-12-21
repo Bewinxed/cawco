@@ -151,7 +151,8 @@ export interface ServedBoard<Project> {
   instances: FirstPaintRow[];
   machines: FirstPaintMachine[];
   /**
-   * Every open preview, as the board's socket carries them (stores/previews
+   * The open previews of what the page holds open ((app)/+layout.server.ts
+   * `withOpenPreviews`), as the board's socket carries every one (stores/previews
    * `takeBoardPreviews`): a conversation's panel stands open beside it from
    * the first paint, drawn until the socket's first frame.
    */
