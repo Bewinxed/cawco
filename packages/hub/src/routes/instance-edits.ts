@@ -75,8 +75,11 @@ export const instanceEditRoutes = (
       : null;
   };
   /** Whether session `id` made an artifact or its conversation carried an attachment; null where its transcript can't be read. */
-  const filesMade = async (id: string): Promise<boolean | null> => {
-    if ((await artifacts.files(id)).length > 0) {
+  const filesMade = async (
+    id: string,
+    madeArtifact: boolean
+  ): Promise<boolean | null> => {
+    if (madeArtifact) {
       return true;
     }
     const read = await everyPage(id);
@@ -265,11 +268,12 @@ export const instanceEditRoutes = (
         { detail: { hide: true } },
         async ({ params, request }) => {
           const id = db.instanceIdOf(params.id);
+          const made = artifacts.files(id).length > 0;
           const [changes, files] = await Promise.all([
             folderChanged(id, request.signal),
-            filesMade(id),
+            filesMade(id, made),
           ]);
-          return { changes, files } satisfies PaneHolds;
+          return { artifacts: made, changes, files } satisfies PaneHolds;
         }
       )
       .patch(

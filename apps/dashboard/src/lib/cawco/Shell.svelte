@@ -809,7 +809,7 @@
       return said;
     }
     const tabs = sideTabsOf(frontHolds, false);
-    const stand = paneStandOf(frontId, tabs);
+    const stand = paneStandOf(frontId, tabs, frontHolds.hasArtifacts);
     return tabs.length > 0
       ? {
           open: stand.open,

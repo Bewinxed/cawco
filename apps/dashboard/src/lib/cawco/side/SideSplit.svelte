@@ -13,9 +13,10 @@
    * conversation stays on screen (DESIGN.md, The Open Page Rule). The plan's
    * ring stays the composer's too (plan/PlanPane).
    *
-   * The pane opens by itself the first time the conversation has something
-   * to show, and then stands as the person left it (the owner's pick, "By
-   * itself the first time, then as you left it"): put away by the bar's
+   * The pane stays away until the conversation makes an artifact, opens by
+   * itself then, and afterwards stands as the person left it (the owner,
+   * 2026-12-22: "it should not open at all unless i toggle it on, and its
+   * first show-up should be when artifacts are created"): put away by the bar's
    * toggle (session-side/side-state.svelte.ts `sideToggles`), or opened by
    * a press on the switch. Put away on a desk, the switch floats at the
    * conversation's top trailing corner, and a press there opens the pane on
@@ -162,7 +163,7 @@
   /** The tabs with something in them, in the switch's order. */
   const tabs = $derived<SideTab[]>(sideTabsOf(data, taskShown));
   /** How the pane stands on them (side-state.svelte.ts `paneStandOf`). */
-  const stand = $derived(paneStandOf(viewId, tabs));
+  const stand = $derived(paneStandOf(viewId, tabs, data.hasArtifacts));
   const kept = $derived(stand.kept);
   /** The tab on show. */
   const shown = $derived(stand.shown);

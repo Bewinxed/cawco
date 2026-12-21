@@ -107,6 +107,11 @@ export function sideData(instanceId: () => string) {
     get hasChanges() {
       return (changed ?? served?.changes === true) || pulls.length > 0;
     },
+    /** It made an artifact: what opens its pane by itself (side-state.svelte.ts `paneStandOf`). */
+    get hasArtifacts() {
+      const artifacts = artifactsOf(instanceId())?.list;
+      return artifacts ? artifacts.length > 0 : served?.artifacts === true;
+    },
     /** Files has anything to show: what it made, or what its conversation carried. */
     get hasFiles() {
       return made === null ? served?.files === true : made > 0;

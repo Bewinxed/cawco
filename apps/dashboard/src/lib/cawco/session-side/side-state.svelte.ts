@@ -1,9 +1,11 @@
 /**
- * Whether each conversation's own pane is open, and on which tab (tsk-710,
- * the owner's pick "By itself the first time, then as you left it"): kept
- * per conversation once the person has opened or put it away, absent
- * before. Absent, the pane opens by itself on what the conversation has to
- * show; kept, it stands as it was left. One localStorage document, the
+ * Whether each conversation's own pane is open, and on which tab (tsk-710):
+ * kept per conversation once the person has opened or put it away, absent
+ * before. Absent, the pane stays away until the conversation makes an
+ * artifact, and opens by itself then; changes alone never open it (the
+ * owner, 2026-12-22: "it should not open at all unless i toggle it on, and
+ * its first show-up should be when artifacts are created"). Kept, it stands
+ * as it was left. One localStorage document, the
  * newest conversations that fit a cookie, whose every write sends its copy
  * to the server (prefs.ts `KEPT`), so the first paint draws the pane open
  * or away as the page will (kept.svelte.ts `drawnFrom`).
@@ -148,6 +150,15 @@ export interface PaneStand {
   shown: SideTab;
 }
 
+/** The tab a pane nobody has opened or put away shows: what it made, where an artifact opened it, else the first with something in it. */
+const firstShown = (
+  tabs: readonly SideTab[],
+  madeArtifact: boolean
+): SideTab | undefined =>
+  (madeArtifact
+    ? tabs.find((tab) => tab === "preview" || tab === "files")
+    : undefined) ?? tabs[0];
+
 /**
  * How the pane of conversation `viewId` stands while `tabs` have something
  * in them: the one decision of whether it is open and on which tab, for the
@@ -155,16 +166,17 @@ export interface PaneStand {
  */
 export function paneStandOf(
   viewId: string,
-  tabs: readonly SideTab[]
+  tabs: readonly SideTab[],
+  madeArtifact: boolean
 ): PaneStand {
   const kept = keptPane(viewId);
   return {
     kept,
-    open: tabs.length > 0 && kept?.away !== true,
+    open: tabs.length > 0 && (kept ? kept.away !== true : madeArtifact),
     shown:
       kept && (tabs.includes(kept.tab) || kept.away)
         ? kept.tab
-        : (tabs[0] ?? kept?.tab ?? "preview"),
+        : (firstShown(tabs, madeArtifact) ?? kept?.tab ?? "preview"),
   };
 }
 
