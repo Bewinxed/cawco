@@ -1568,6 +1568,7 @@ type ProjectLands = (typeof PROJECT_LANDS)[number];
 export const PROJECT_SETTING_KINDS = [
   "grant_connection",
   "link_repo",
+  "add_place",
   "set_lands",
   "set_runs_on",
   "create_repo",
@@ -1601,6 +1602,8 @@ export type ProjectSettingChange =
       service?: string;
     }
   | { github: string; kind: "link_repo" }
+  /** A folder that exists, connected as one the project's work runs in (hub project-connect.ts): absolute on its machine, which is kept by id with its name as the change was checked. */
+  | { folder: string; kind: "add_place"; machine: string; machineId: string }
   | { kind: "set_lands"; lands: ProjectLands }
   /** Where its attempts run (hub runs-on.ts): a machine or a capability; null: any machine. */
   | { kind: "set_runs_on"; runsOn: string | null }
@@ -1728,6 +1731,8 @@ export const projectSettingWords = (change: ProjectSettingChange): string => {
       }`;
     case "link_repo":
       return `Link this project to github.com/${change.github}`;
+    case "add_place":
+      return projectSettingsWords.addPlace(change.folder, change.machine);
     case "create_repo":
       return `Publish ${change.folder ?? "this project"} to a ${change.private ? "private" : "public"} GitHub repository, ${change.account ? `${change.account}/` : ""}${change.name}`;
     case "set_runs_on":

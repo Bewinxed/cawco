@@ -17,8 +17,12 @@
  * - pairing and the person's devices;
  * - sign-ins: accounts, connections, MCP servers, tools, OpenRouter,
  *   GitHub's CLI, and the keys they keep;
- * - where a project's work lives: a folder connected, made, copied or
- *   pointed at for it, and a project made with one;
+ * - where a project's work lives: a folder made, copied or pointed at for
+ *   it, a project made with one, and a folder that exists connected to it,
+ *   but for the project's own Caw, which connects one the person asks it to
+ *   (project-settings.ts `add_place`; the owner's pick "Caw adds it",
+ *   ask_9daa1b1f, 2026-12-20). These requests stay refused to every agent's
+ *   browser, Caw's among them: its tool is its one way;
  * - passkeys, and a browser's take-over, hand-back and forgotten sign-ins;
  * - install codes, and the person's preview pass (an agent's is its own,
  *   from `artifact_browse`).
@@ -55,7 +59,7 @@ const PREVIEW_PASS =
   "The person's preview pass is theirs alone: an agent opens a preview at the address artifact_browse answers.";
 
 const PLACE =
-  "Where a project's work lives is the person's alone to say: an agent suggests a folder with project_create, and the person adds it.";
+  "Where a project's work lives is the person's to say. The project's own Caw adds a folder that exists, when the person asks it to, with project_settings add_place; making or copying one is the person's alone.";
 
 const PERSON_ACTS: readonly PersonAct[] = [
   { method: "POST", path: /^\/api\/projects$/u, words: PLACE },

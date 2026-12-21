@@ -258,8 +258,10 @@ export interface DesignOfferState {
  *   reading their words as data) or drops it, through
  *   `/api/projects/:id/outsiders/answer` (hub outsiders.ts).
  * - `place`: work of the project waits for a folder that can take it (hub
- *   place-question.ts). The person alone answers it, with a folder on a
- *   machine: `/api/projects/:id/places`, or a new one's `places/new`.
+ *   place-question.ts). The person answers it, with a folder on a machine:
+ *   `/api/projects/:id/places`, or a new one's `places/new`; or tells the
+ *   project's Caw which existing one to add (hub project-settings.ts
+ *   `add_place`).
  */
 export type WaitingOffer =
   | {

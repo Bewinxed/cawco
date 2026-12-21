@@ -14,10 +14,11 @@
  * rest (stages.md, delegates/, AGENTS.md) after it.
  *
  * Where the project's work runs is no card: whoever Who decides names for a
- * card's kind can settle it, and this is the person's alone. The board asks
+ * card's kind can settle it, and this is the person's to say. The board asks
  * it beside the draft (dashboard project/PlaceAsk.svelte), answered with a
  * folder (project-connect.ts, project-new-folder.ts), and Needs you asks it
- * once work waits for one (place-question.ts). A card filed under its id,
+ * once work waits for one (place-question.ts). A folder that exists, which
+ * the person tells Caw to add, Caw adds (project-settings.ts `add_place`). A card filed under its id,
  * {@link PLACE_CARD}, goes to the person whatever its kind (settling.ts).
  */
 
@@ -132,7 +133,7 @@ export interface SetupFacts {
   name: string;
   /** Whether the name is still the placeholder (`project_name` sets it then). */
   named: boolean;
-  /** The folders the person gave it, where its work runs; none yet: the board asks them. */
+  /** The folders its work runs in; none yet: the board asks the person, and Caw adds one they tell it to. */
   places: readonly string[];
   /** Its stages.md as it stands; null while it has none. */
   stages: string | null;
@@ -188,7 +189,7 @@ export const setupFactsWords = (facts: SetupFacts): string =>
             ([stage, ids]) => `- ${stage}: ${ids.join(", ")}`
           ),
         ].join("\n"),
-    `Folders its work runs in: ${facts.places.join("; ") || "none yet: the board asks the person, who alone answers"}.`,
+    `Folders its work runs in: ${facts.places.join("; ") || "none yet: the board asks the person, and you add one that exists when they tell you to (project_settings add_place)"}.`,
     `Machines online: ${facts.machines.join(", ") || "none"}.`,
     `Its sessions start on: ${facts.account ?? "the fleet's routing"}.`,
     `Its area: ${facts.area ?? "none"}.`,

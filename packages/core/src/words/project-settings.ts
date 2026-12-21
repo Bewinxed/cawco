@@ -160,6 +160,8 @@ export interface SettingsRead {
   outsiders: OutsiderRule;
   /** Why dispatch starts nothing now; null when it would. */
   paused: string | null;
+  /** The folders its work runs in: `/srv/site on build-box`. */
+  places: string[];
   /** Its session review: on, its schedule in words, what its runs run as. */
   review: { on: boolean; runs: string; schedule: string; task: string | null };
   /** Tasks waiting in review now. */
@@ -204,6 +206,7 @@ export const projectSettingsWords = {
       `- Each attempt may spend: ${budgetText(now.budget)} (set_budget)`,
       `- Work lands on: ${now.lands} (set_lands)`,
       `- Attempts run on: ${now.runsOn ?? "any machine with a checkout"} (set_runs_on)`,
+      `- Folders its work runs in: ${now.places.join(", ") || "none yet"} (add_place: the project's Caw alone, when the person asks)`,
       `- Repositories: ${now.links.length > 0 ? now.links.join(", ") : "none linked"} (link_repo, create_repo with folder)`,
       `- Connections granted: ${now.connections.length > 0 ? now.connections.join(", ") : "none"} (grant_connection)`,
       `- ${projectSettingsWords.startingSetRead(now.startingSet)} (set_starting_set)`,
@@ -235,6 +238,8 @@ export const projectSettingsWords = {
       }${now.held.map(({ task, why }) => `\n- ${task} does not start: ${why}`).join("")}`,
     ].join("\n"),
 
+  addPlace: (folder: string, machine: string): string =>
+    `Add ${folder} on ${machine} as a folder this project's work runs in`,
   /** Each dispatch change, in the card's and the project note's words. */
   dispatchOn: (on: boolean): string =>
     on
@@ -364,6 +369,8 @@ export const projectSettingsWords = {
 
   /** Refusals, each naming the field and how to fix it. */
   already: {
+    place: (folder: string, machine: string) =>
+      `${folder} on ${machine} is one of this project's folders already.`,
     dispatch: (on: boolean) =>
       `Starting attempts on their own is ${onOff(on)} for this project already.`,
     maxAttempts: (count: number) =>
@@ -384,6 +391,8 @@ export const projectSettingsWords = {
     startingSet: "This project's sessions start with that set already.",
   },
   needs: {
+    place:
+      "add_place names folder, the absolute path of a folder that exists, and machine, the hostname or id of the machine it is on.",
     dispatch: "set_dispatch says on (dispatch: true) or off (false).",
     maxAttempts: "set_max_attempts names max_attempts, a whole number.",
     reviewLimit: "set_review_limit names review_limit, a whole number.",
@@ -406,6 +415,12 @@ export const projectSettingsWords = {
   /** A change to the project's account, its at-limit, or what Caw's chat or a kind of trigger runs as, while the project's switch for them is off. */
   changesOff:
     "This project's sessions may not change its account, what its sessions do at that account's limit, or what Caw's chat and its triggers run as: these are read only until the person turns on Allow Caw to change these settings in Caw's settings.",
+  /** `add_place` from a session that is not the project's Caw. */
+  placeNotYours:
+    "Only this project's Caw, when the person asks it to, or the person adds a folder to it. Name the folder and its machine in your reply or report, so one of them can add it.",
+  /** `add_place` of a folder whose codebase another project has: adding it would make the two one. */
+  placeJoins: (folder: string, other: string): string =>
+    `${other} already has the codebase in ${folder}, so adding it here would make the two one project. That is the person's to do: they connect the folder in this project's Settings, where they see which project stays before they agree.`,
   /** A grant of a connection the hub has none of: what it can grant instead. */
   noConnection: (name: string, grantable: string[]): string =>
     grantable.length > 0
