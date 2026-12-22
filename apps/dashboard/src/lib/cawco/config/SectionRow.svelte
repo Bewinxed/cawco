@@ -143,9 +143,10 @@
             type="button">{name}</button
           >
         {:else}
+          <!-- It opens nothing that says it whole, so it is whole here. -->
           <span
             data-slot="section-row-label"
-            class="truncate text-inherit no-underline outline-off in-data-mono:type-code"
+            class="min-w-0 wrap-anywhere text-inherit no-underline outline-off in-data-mono:type-code"
             {@attach land(() => (share ? `title:${share}` : undefined), {
               uniform: true,
             })}>{name}</span
