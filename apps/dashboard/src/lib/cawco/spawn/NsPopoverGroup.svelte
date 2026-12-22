@@ -61,7 +61,7 @@
   const outer = popoverGroup();
   const group = outer ?? providePopoverGroup();
   const active = $derived(
-    outer ? undefined : group.members.find((member) => member.open)
+    outer ? undefined : [...group.members].find((member) => member.open)
   );
   /** What the surface shows; it outlives `active` so the exit plays with content. */
   let shown = $state.raw<PopoverMember | undefined>(undefined);
@@ -101,9 +101,7 @@
    */
   let kept = $state.raw<PopoverMember[]>([]);
   /** The kept members still in the group, in the order they were first shown. */
-  const keptNow = $derived(
-    kept.filter((member) => group.members.includes(member))
-  );
+  const keptNow = $derived(kept.filter((member) => group.members.has(member)));
   /** The member the surface stands for: the one shown, or last shown. */
   const surface = $derived(shown ?? keptNow[0]);
   const open = $derived(active !== undefined);
@@ -120,7 +118,7 @@
     })
   );
   /** A press on any member's trigger keeps the surface: it glides there, or that trigger shuts it. */
-  const keeps = () => group.members.map((member) => member.trigger);
+  const keeps = () => Array.from(group.members, (member) => member.trigger);
   const away = touchAway(keeps);
 
   $effect(() => {

@@ -5,7 +5,8 @@
  * to the next retargets that surface rather than closing it and opening another.
  */
 
-import { getContext, type Snippet, setContext, untrack } from "svelte";
+import { getContext, type Snippet, setContext } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 import { numberOf } from "#lib/platform/motion/curves.svelte.js";
 import { browser } from "$app/env";
 
@@ -45,13 +46,14 @@ export const popoverWidth = (width: PopoverWidth): string =>
   typeof width === "number" ? `${width}px` : width;
 
 export class PopoverGroup {
-  members = $state.raw<PopoverMember[]>([]);
+  /** In the order they joined. A set each member takes itself out of: a teardown reads a list as it was before the change that ended it, and would write away whoever joined in it. */
+  readonly members = new SvelteSet<PopoverMember>();
 
-  /** Called from an effect; reading the list must not make it a dependency. */
+  /** Called from an effect. */
   add(member: PopoverMember) {
-    this.members = [...untrack(() => this.members), member];
+    this.members.add(member);
     return () => {
-      this.members = this.members.filter((item) => item !== member);
+      this.members.delete(member);
     };
   }
 

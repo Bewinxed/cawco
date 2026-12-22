@@ -28,12 +28,7 @@ import path from "node:path";
 import { bindingAt, DASHBOARD, eachNode, parentOf } from "./model.mjs";
 
 /** Files whose write still waits for its fix, from apps/dashboard, each with whose it is: the fix takes its line out. */
-const WAITING = new Map([
-  [
-    "src/lib/cawco/spawn/popover-group.svelte.ts",
-    "PopoverGroup `add`: the work on drafts holds the spawn folder (2026-12-22).",
-  ],
-]);
+const WAITING = new Map([]);
 
 const FUNCTIONS = new Set([
   "ArrowFunctionExpression",
