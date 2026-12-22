@@ -88,9 +88,9 @@ export async function stopSession(
 }
 
 /**
- * Throws a spin-off away: the session stops and the agent tears down whatever
- * the spawn created for it. Resolves once the agent confirms the teardown, so a
- * worktree that could not be removed is reported rather than silently left.
+ * Throws a spin-off away: the session stops, its transcript goes, and its
+ * folder with it while nothing in that would be lost. Resolves once the agent
+ * confirms it.
  */
 export async function discardSession(
   instanceId: string,

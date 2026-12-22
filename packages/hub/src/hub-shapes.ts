@@ -123,7 +123,6 @@ export type AccountUse = "ask" | "claim";
 export type SettledSpawn = NamedSpawn & {
   cwd: MachinePath;
   bootstrap?: { repo: string; baseDir: MachinePath };
-  scratch?: { worktree?: boolean; baseCwd?: MachinePath };
 };
 
 /** What the last move of each credential came to, by {@link createLoginMoves}' `moveResults`. */

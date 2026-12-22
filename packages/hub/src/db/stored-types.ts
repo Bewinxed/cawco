@@ -36,7 +36,7 @@ import type {
   MoveStep,
 } from "@cawco/core/move";
 import type { PresenceClient } from "@cawco/core/notifications";
-import type { SendPayload } from "@cawco/core/protocol";
+import type { ScratchWorktree, SendPayload } from "@cawco/core/protocol";
 import type { MoveEnded } from "@cawco/core/session/controls";
 import type {
   AuthState,
@@ -103,7 +103,7 @@ export interface ContinueRequest {
      */
     permissionMode?: PermissionMode;
     projectId?: string;
-    scratch?: { worktree?: boolean; baseCwd?: string };
+    scratch?: Record<string, unknown>;
   };
 }
 
@@ -173,6 +173,11 @@ export interface FolderMoveSession {
   instanceId: string;
   /** Its name as the board shows it. */
   name: string;
+  /**
+   * Its own folder as the move leaves it (core `ScratchWorktree`), for one
+   * that has one: on the other computer, or where it was, its repository moved.
+   */
+  own?: ScratchWorktree;
   /** Its process has ended between turns for the move. */
   paused?: boolean;
   /** In the middle of a reply: the move waits for it, and the person may interrupt. */
@@ -192,6 +197,12 @@ export interface FolderMoveSession {
   way: "same" | "summary";
   /** Why it continues from a summary, in words; null for `same`. */
   why: string | null;
+}
+
+/** A session's own folder a move to another computer takes with the project's (core `folderMovePart`: its job id by its place in the list). */
+export interface FolderMoveOwn {
+  from: string;
+  to: MachinePath;
 }
 
 /** A place a folder move re-points: the one moved, and any project's place inside it. */
@@ -216,6 +227,8 @@ export interface FolderMoveState {
   left?: FolderMoveLeft[];
   /** CawCo made the folder: the copy, in its place, is recorded as made too. */
   made: boolean;
+  /** To another computer, the sessions' own folders that go with it; none on a move recorded before they did. */
+  own?: FolderMoveOwn[];
   places: FolderMovePlace[];
   /** How far the step in flight is on its machine. */
   progress?: Omit<FolderMoveProgressFrame, "jobId" | "kind">;

@@ -73,6 +73,7 @@ import type { ArrivingAsk } from "@cawco/core/frames";
 import { DESIGN_PROPOSAL_TOOL } from "@cawco/core/permission-presentation";
 import { TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
+import { startedInOf } from "@cawco/core/protocol";
 import { GIT_LOCALE, SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import type { PermissionResult } from "@cawco/core/session-messages";
 import { shellQuote } from "@cawco/core/shell-quote";
@@ -2037,7 +2038,7 @@ export const createDesignSystem = (deps: {
 
   /**
    * The project's repository as its landed branch ({@link landedStore}): the
-   * project's checkout the session stands in, else its primary checkout
+   * project's checkout the session was started in, else its primary checkout
    * online, else any online. Which checkout only picks the repository and
    * its origin; its working tree is the person's and is never written.
    */
@@ -2045,10 +2046,11 @@ export const createDesignSystem = (deps: {
     const checkouts = (deps.db.project(projectId)?.places ?? []).filter(
       (row) => row.kind === "checkout"
     );
+    const startedIn = startedInOf(actor);
     const standing = checkouts.find(
       (row) =>
         row.machineId === actor.machineId &&
-        (actor.cwd === row.path || actor.cwd.startsWith(`${row.path}/`))
+        (startedIn === row.path || startedIn.startsWith(`${row.path}/`))
     );
     const [checkout] = standing
       ? [standing]

@@ -21,7 +21,7 @@ import type {
   SessionCustody,
   SpawnPayload,
 } from "@cawco/core/protocol";
-import { resumedKey } from "@cawco/core/protocol";
+import { resumedKey, startedInOf } from "@cawco/core/protocol";
 import type { Relaunch } from "@cawco/core/relaunch";
 import { relaunchOf } from "@cawco/core/relaunch";
 import type { ModeAsk } from "@cawco/core/session-messages";
@@ -41,6 +41,7 @@ import {
   sessionInstructions,
   sessionProject,
 } from "./memory-scopes";
+import { projectOfHubFolder } from "./project-folder";
 import { pickedModel } from "./start-models";
 
 /** A frame of a session's that may name its settings: a control's answer, or a line of its own. */
@@ -109,6 +110,7 @@ export type LaunchesContext = Pick<
   | "machineName"
   | "modelRefusal"
   | "owedOn"
+  | "ownMachineIdRead"
   | "processGeneration"
   | "projectMemory"
   | "releaseOwed"
@@ -282,13 +284,14 @@ export const createLaunches = (ctx: LaunchesContext) => {
     }
     const projects = ctx.db.listProjects();
     const places = projects.flatMap((project) => project.places);
-    const projectId = sessionProject(stored, places);
+    const started = { ...stored, cwd: startedInOf(stored) };
+    const projectId = sessionProject(started, places);
     const index = projectId ? ctx.projectMemory.indexOf(projectId) : "";
     return [
       ...sessionInstructions(
         ctx.db.listFleetMemoryDocs(),
         documentFacts(
-          stored,
+          started,
           places,
           (id) => projects.find((project) => project.id === id)?.areaId ?? null
         )
@@ -642,10 +645,78 @@ export const createLaunches = (ctx: LaunchesContext) => {
       ? payload
       : { ...payload, requestId: crypto.randomUUID() };
 
-  const bounded = (given: SpawnPayload, knownRow?: InstanceRow) => {
+  /**
+   * The folder of its own this launch of `row` runs in: the one it has, or
+   * one its machine cuts now from the repository `payload.cwd` is in (core
+   * `SpawnPayload.ownFolder`). Every launch that begins a conversation is cut
+   * one, a fork's included, so no session a person, an agent or the hub starts
+   * works in the person's checkout. Not one that resumes, whose conversation its harness keeps
+   * under the folder it has; not a delegate, which has its workspace; not
+   * the hub's summariser, which only answers; and not a project's folder on
+   * the hub, which is CawCo's own; nor one that goes on in the folder another
+   * ran in (`goesOn`). A fork is cut at the commit its origin's folder is on.
+   */
+  const ownFolderOf = (
+    payload: SpawnPayload,
+    row: InstanceRow,
+    goesOn: boolean
+  ): Pick<SpawnPayload, "ownFolder" | "scratchWorktree"> => {
+    const own = ctx.db.ownFolderOf(row.id);
+    if (own) {
+      return { scratchWorktree: own };
+    }
+    if (
+      goesOn ||
+      payload.reattachOnly ||
+      resumedKey(payload) ||
+      row.kind === "summariser" ||
+      ctx.workItems.delegatedPlace(row) ||
+      (row.machineId === ctx.ownMachineIdRead &&
+        projectOfHubFolder(payload.cwd) !== undefined)
+    ) {
+      return {};
+    }
+    if (!payload.resume) {
+      return { ownFolder: {} };
+    }
+    const origin = ctx.db.instanceBySessionId(payload.resume.sessionKey);
+    return { ownFolder: { from: origin?.cwd ?? payload.cwd } };
+  };
+
+  /**
+   * The folder a start on `machineId` is for: the one it names, or, for a
+   * new conversation asked for inside a session's own folder, the same
+   * folder of the checkout that one was cut from, since a session is started
+   * from the person's repository and never from another session's copy of it.
+   * A row that exists, and a conversation resumed, keep the folder they have.
+   */
+  const startFolderOf = (
+    machineId: string,
+    payload: Pick<SettledSpawn, "cwd" | "instanceId" | "resume">
+  ): MachinePath => {
+    const { cwd, instanceId } = payload;
+    const source =
+      resumedKey(payload) || rowNamed(instanceId)
+        ? undefined
+        : ctx.db.sourceOfOwnFolder(machineId, cwd);
+    const path = source && ctx.db.machinePathOn(machineId, source);
+    return !path || path instanceof MachinePathRefused ? cwd : path;
+  };
+
+  /**
+   * `given` as its machine is sent it, with what only the hub says of it.
+   * `goesOn`: the session goes on from another in the folder that one ran
+   * in, whichever it is, so none is cut for it.
+   */
+  const bounded = (
+    given: SpawnPayload,
+    knownRow?: InstanceRow,
+    goesOn = false
+  ) => {
     const payload = withHeldPicks(underRequest(given));
     const {
       scratchWorktree: _callerWorktree,
+      ownFolder: _callerFolder,
       account: _pick,
       accountDir: _callerDir,
       homeLoginMove: _callerMove,
@@ -654,7 +725,6 @@ export const createLaunches = (ctx: LaunchesContext) => {
       place: _callerPlace,
       ...asked
     } = payload;
-    const owned = ctx.db.ownedInstance(payload.instanceId);
     const [read] = ctx.db.getInstancesByIds([payload.instanceId]);
     if (!read) {
       throw new Error("A spawn has no recorded process generation.");
@@ -703,9 +773,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
       ...rowKeeps(row),
       harness,
       ...effort,
-      ...(owned?.scratchWorktree
-        ? { scratchWorktree: owned.scratchWorktree }
-        : {}),
+      ...ownFolderOf(payload, row, goesOn),
       processGeneration: ctx.processGeneration(stored),
       ...(stored.keepAliveTurn ? { keepAliveTurn: stored.keepAliveTurn } : {}),
       // Its work item's boundary, or a host-scope one's scratch dir.
@@ -720,8 +788,8 @@ export const createLaunches = (ctx: LaunchesContext) => {
   /** Each folder a spawn names, as a path on `machineId`; throws the gate's refusal. */
   const spawnPaths = (
     machineId: string,
-    { cwd, bootstrap, scratch }: SpawnPayload
-  ): Pick<SettledSpawn, "cwd" | "bootstrap" | "scratch"> => {
+    { cwd, bootstrap }: SpawnPayload
+  ): Pick<SettledSpawn, "cwd" | "bootstrap"> => {
     const on = (raw: string): MachinePath => {
       const path = ctx.db.machinePathOn(machineId, raw);
       if (path instanceof MachinePathRefused) {
@@ -729,19 +797,10 @@ export const createLaunches = (ctx: LaunchesContext) => {
       }
       return path;
     };
-    const { baseCwd, ...spinOff } = scratch ?? {};
     return {
       cwd: on(cwd),
       ...(bootstrap
         ? { bootstrap: { ...bootstrap, baseDir: on(bootstrap.baseDir) } }
-        : {}),
-      ...(scratch
-        ? {
-            scratch: {
-              ...spinOff,
-              ...(baseCwd ? { baseCwd: on(baseCwd) } : {}),
-            },
-          }
         : {}),
     };
   };
@@ -797,7 +856,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
     if (unlisted) {
       return { refusal: unlisted, about: "model" };
     }
-    let paths: Pick<SettledSpawn, "cwd" | "bootstrap" | "scratch">;
+    let paths: Pick<SettledSpawn, "cwd" | "bootstrap">;
     try {
       paths = spawnPaths(machineId, payload);
     } catch (error) {
@@ -813,7 +872,6 @@ export const createLaunches = (ctx: LaunchesContext) => {
       permissionMode: asked,
       cwd: _cwd,
       bootstrap: _bootstrap,
-      scratch: _scratch,
       ...spawn
     } = payload;
     const rest = { ...spawn, ...paths };
@@ -1102,6 +1160,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
     modeOf,
     modeRefusal,
     placeHolding,
+    startFolderOf,
     reviveMode,
     rowNamed,
     sessionModeRefusal,

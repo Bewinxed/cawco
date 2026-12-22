@@ -18373,13 +18373,8 @@
                       },
                       "scratch": {
                         "type": "object",
-                        "properties": {
-                          "baseCwd": {
-                            "type": "string"
-                          },
-                          "worktree": {
-                            "type": "boolean"
-                          }
+                        "patternProperties": {
+                          "^.*$": {}
                         }
                       }
                     },
@@ -35840,13 +35835,8 @@
                       },
                       "scratch": {
                         "type": "object",
-                        "properties": {
-                          "baseCwd": {
-                            "type": "string"
-                          },
-                          "worktree": {
-                            "type": "boolean"
-                          }
+                        "patternProperties": {
+                          "^.*$": {}
                         }
                       }
                     },
@@ -52994,6 +52984,10 @@
               "words"
             ]
           },
+          "startedIn": {
+            "description": "The folder it was started in: the person's own, which says whose it is\nwherever a place is matched or a session is named by its folder. {@link * cwd} for a session that runs there; another for one that runs in a folder\nof its own cut from that one's repository ({@link ScratchWorktree}). A\nrow the hub sends always has it; read it with {@link startedInOf}.",
+            "type": "string"
+          },
           "startingSet": {
             "description": "The skills and MCP servers it started with ({@link * SpawnPayload.startingSet}): written by its first spawn and kept, so every\nlaunch of it starts with the same set. Null: everything installed.",
             "$ref": "#/components/schemas/StartingSet"
@@ -64579,7 +64573,7 @@
         ]
       },
       "RoutineTarget": {
-        "description": "What a run starts: a fresh delegate, a fresh orchestrator (a session that\nmay delegate, in the project's checkout: routines.ts `fireOrchestrator`),\na message to the project's conversation, Caw, the unused skills and\nservers routine (hub unused-trim.ts), a delegate in the `trimmer` role,\nor the project's session review (hub routines.ts `fireReview`), a\ndelegate briefed by the project-review skill; the last two only the hub\nmakes. A routine's check (hub\nroutine-check.ts) gates any of the first three: it decides whether a run\nstarts, never what starts.",
+        "description": "What a run starts: a fresh delegate, a fresh orchestrator (a session that\nmay delegate, in a folder of its own cut from the project's repository:\nroutines.ts `fireOrchestrator`),\na message to the project's conversation, Caw, the unused skills and\nservers routine (hub unused-trim.ts), a delegate in the `trimmer` role,\nor the project's session review (hub routines.ts `fireReview`), a\ndelegate briefed by the project-review skill; the last two only the hub\nmakes. A routine's check (hub\nroutine-check.ts) gates any of the first three: it decides whether a run\nstarts, never what starts.",
         "type": "string",
         "enum": [
           "conversation",
@@ -65029,16 +65023,23 @@
         ]
       },
       "ScratchWorktree": {
-        "description": "Creation provenance, stored by the agent and carried durably on its hub row.",
+        "description": "The folder of its own a session runs in: a git worktree its machine cut\nfor it (agent own-folders.ts), kept by the machine and on the session's\nrow from then on, whatever wakes, moves or continues it.",
         "type": "object",
         "properties": {
           "dir": {
+            "description": "Where the session runs: `path`, or the folder in it that `from` is in its repository.",
+            "type": "string"
+          },
+          "from": {
+            "description": "The folder the session was started in, as its start named it: absent on one cut before this was kept.",
             "type": "string"
           },
           "path": {
+            "description": "The worktree's top.",
             "type": "string"
           },
           "root": {
+            "description": "The checkout it was cut from: the top of the repository `from` is in.",
             "type": "string"
           }
         },
@@ -66924,6 +66925,15 @@
           "options": {
             "description": "Harness-specific spawn options, passed through verbatim."
           },
+          "ownFolder": {
+            "description": "The session starts a conversation of its own, so its machine cuts it a\nfolder of its own from the repository `cwd` is in (agent own-folders.ts),\nat the remote's default branch as the remote has it then; `from`, for a\nfork, is the folder its origin runs in, whose commit it is cut at. A\n`cwd` in no repository is run in as it is. Set by the hub alone (hub\nlaunches.ts `bounded`): never on a resume, a delegate's workspace, or a\nsession that goes on in another's folder.",
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              }
+            }
+          },
           "parent": {
             "description": "The session that started this spawn (a delegate's parent, or the caller\nof `start_session`): the child nests under it in every rail, and\n`toolUseId` names the delegating tool call so the parent transcript can\nrender the round trip. Absent on a spawn a person asked for.",
             "type": "object",
@@ -67016,20 +67026,12 @@
             "type": "string"
           },
           "scratch": {
-            "description": "A spin-off (NEW.md §1): throwaway work. `worktree` runs the session in a\ndetached git worktree of `baseCwd` (the spawn's `cwd` when absent) so the\nexperiment cannot touch the checkout the mainline session is using.",
             "type": "object",
-            "properties": {
-              "baseCwd": {
-                "type": "string"
-              },
-              "worktree": {
-                "type": "boolean"
-              }
-            }
+            "description": "A spin-off (NEW.md §1): throwaway work, kept out of the catalogs the\nrails read. Where it runs is {@link ownFolder}'s, as any session's is."
           },
           "scratchWorktree": {
             "$ref": "#/components/schemas/ScratchWorktree",
-            "description": "Creation provenance, stored by the agent and carried durably on its hub row."
+            "description": "The folder of its own the session runs in, on every spawn after the one that cut it."
           },
           "skills": {
             "description": "Skill names to load natively before the first prompt. Each harness loads\nthem via its own mechanism — opencode sends `/skill` commands, claude pushes\nthem into the input stream — so the delegate session sees the skill the same\nway it would if the user had typed the slash command.",
@@ -67814,6 +67816,11 @@
             "description": "Explicitly abort unadopted custody too, then tear down spin-off resources.",
             "type": "boolean"
           },
+          "folderInUse": {
+            "description": "Another session runs in the same folder (a Continue of this one): it stays whatever this one's end is.",
+            "const": true,
+            "type": "boolean"
+          },
           "forget": {
             "description": "The hub forgets the session once this stop is confirmed (its end is a\ndelete or a transcript delete): the machine lets go of what it kept for\nthe session to be reattached, its browser door among it.",
             "const": true,
@@ -67847,7 +67854,7 @@
           },
           "scratchWorktree": {
             "$ref": "#/components/schemas/ScratchWorktree",
-            "description": "Creation provenance, stored by the agent and carried durably on its hub row."
+            "description": "The folder of its own the session ran in: a `discard` or a `forget`\nremoves it while nothing in it would be lost, and leaves it as it is\nwhen {@link folderInUse}."
           },
           "sessionId": {
             "type": "string"
@@ -98227,6 +98234,10 @@
                 "words"
               ]
             },
+            "startedIn": {
+              "$ref": "#/components/schemas/MachinePath",
+              "description": "The folder it was started in ({@link startedInColumn})."
+            },
             "startingSet": {
               "description": "The skills and MCP servers it starts with (core `StartingSet`); null: everything installed.",
               "$ref": "#/components/schemas/StartingSet"
@@ -98273,6 +98284,7 @@
             "machineId",
             "mayStart",
             "origin",
+            "startedIn",
             "status",
             "updatedAt",
             "wakesItself"
@@ -98460,6 +98472,10 @@
           "spawnedAt": {
             "type": "string"
           },
+          "startedIn": {
+            "$ref": "#/components/schemas/MachinePath",
+            "description": "The folder it was started in ({@link startedInColumn})."
+          },
           "startingSet": {
             "description": "The skills and MCP servers it starts with (core `StartingSet`); null: everything installed.",
             "$ref": "#/components/schemas/StartingSet"
@@ -98504,6 +98520,7 @@
           "machineId",
           "mayStart",
           "origin",
+          "startedIn",
           "status",
           "updatedAt",
           "wakesItself"
@@ -126857,6 +126874,10 @@
           "spawnedAt": {
             "type": "string"
           },
+          "startedIn": {
+            "$ref": "#/components/schemas/MachinePath",
+            "description": "The folder it was started in ({@link startedInColumn})."
+          },
           "startingSet": {
             "description": "The skills and MCP servers it starts with (core `StartingSet`); null: everything installed.",
             "$ref": "#/components/schemas/StartingSet"
@@ -126900,6 +126921,7 @@
           "machineId",
           "mayStart",
           "origin",
+          "startedIn",
           "status",
           "updatedAt",
           "wakesItself"

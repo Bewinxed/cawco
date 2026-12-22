@@ -56,6 +56,15 @@ export const sidebarWords = {
   archiveHeldKeep: "Keep",
   archiveHeldConfirm: "Save and archive",
   archiveHeldPending: "Saving…",
+  /** What deleting or discarding a session does to the folder it worked in on `machine`: it goes, holding nothing the repository lacks. */
+  folderGoes: (path: string, machine: string) =>
+    `Its folder ${path} on ${machine} is deleted too.`,
+  /** The same, for one holding work that is nowhere else: `holds` its machine's words. */
+  folderStays: (path: string, machine: string, holds: string) =>
+    `Its folder ${path} stays on ${machine}, because it holds work that is nowhere else: ${holds}.`,
+  /** The same, when its machine didn't say what the folder holds. */
+  folderUnread: (path: string, machine: string) =>
+    `Its folder ${path} on ${machine} is deleted too, unless it holds work that is nowhere else.`,
   /** The projects list is empty and no machine runs CawCo yet. */
   noProjectsNoMachines:
     "No projects yet. Start one with New project. Once CawCo runs on a machine, its checkouts group here too.",

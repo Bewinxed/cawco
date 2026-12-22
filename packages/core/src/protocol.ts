@@ -248,6 +248,16 @@ export interface SpawnPayload {
   /** Harness-specific spawn options, passed through verbatim. */
   options?: unknown;
   /**
+   * The session starts a conversation of its own, so its machine cuts it a
+   * folder of its own from the repository `cwd` is in (agent own-folders.ts),
+   * at the remote's default branch as the remote has it then; `from`, for a
+   * fork, is the folder its origin runs in, whose commit it is cut at. A
+   * `cwd` in no repository is run in as it is. Set by the hub alone (hub
+   * launches.ts `bounded`): never on a resume, a delegate's workspace, or a
+   * session that goes on in another's folder.
+   */
+  ownFolder?: { from?: string };
+  /**
    * The session that started this spawn (a delegate's parent, or the caller
    * of `start_session`): the child nests under it in every rail, and
    * `toolUseId` names the delegating tool call so the parent transcript can
@@ -304,11 +314,11 @@ export interface SpawnPayload {
    */
   role?: import("./delegate-types").SessionRole;
   /**
-   * A spin-off (NEW.md §1): throwaway work. `worktree` runs the session in a
-   * detached git worktree of `baseCwd` (the spawn's `cwd` when absent) so the
-   * experiment cannot touch the checkout the mainline session is using.
+   * A spin-off (NEW.md §1): throwaway work, kept out of the catalogs the
+   * rails read. Where it runs is {@link ownFolder}'s, as any session's is.
    */
-  scratch?: { worktree?: boolean; baseCwd?: string };
+  scratch?: Record<string, unknown>;
+  /** The folder of its own the session runs in, on every spawn after the one that cut it. */
   scratchWorktree?: ScratchWorktree;
   /**
    * Skill names to load natively before the first prompt. Each harness loads
@@ -377,6 +387,11 @@ export const resumedKey = (
   payload.resume && !payload.resume.fork
     ? payload.resume.sessionKey
     : undefined;
+
+/** The folder a session was started in ({@link InstanceRow.startedIn}); the one it runs in, on a row from before the hub sent it. */
+export const startedInOf = (
+  row: Pick<InstanceRow, "cwd" | "startedIn">
+): string => row.startedIn ?? row.cwd;
 
 /**
  * Whether `repo` is a git URL, in git's own syntaxes (git-scm.com/docs/git-clone,
@@ -702,6 +717,8 @@ export interface StopPayload {
   cwd?: string;
   /** Explicitly abort unadopted custody too, then tear down spin-off resources. */
   discard?: boolean;
+  /** Another session runs in the same folder (a Continue of this one): it stays whatever this one's end is. */
+  folderInUse?: true;
   /**
    * The hub forgets the session once this stop is confirmed (its end is a
    * delete or a transcript delete): the machine lets go of what it kept for
@@ -724,6 +741,11 @@ export interface StopPayload {
   processGeneration?: string;
   /** Correlates the `control_result` frame confirming stop/discard or its failure. */
   requestId?: string;
+  /**
+   * The folder of its own the session ran in: a `discard` or a `forget`
+   * removes it while nothing in it would be lost, and leaves it as it is
+   * when {@link folderInUse}.
+   */
   scratchWorktree?: ScratchWorktree;
   sessionId?: string;
   /** Connection-local hub order, echoed by reads begun after receipt. */
@@ -977,10 +999,19 @@ export type SessionEndIntent =
 export const deletesSession = (intent: SessionEndIntent | null | undefined) =>
   intent === "delete" || intent === "delete-transcript";
 
-/** Creation provenance, stored by the agent and carried durably on its hub row. */
+/**
+ * The folder of its own a session runs in: a git worktree its machine cut
+ * for it (agent own-folders.ts), kept by the machine and on the session's
+ * row from then on, whatever wakes, moves or continues it.
+ */
 export interface ScratchWorktree {
+  /** Where the session runs: `path`, or the folder in it that `from` is in its repository. */
   dir: string;
+  /** The folder the session was started in, as its start named it: absent on one cut before this was kept. */
+  from?: string;
+  /** The worktree's top. */
   path: string;
+  /** The checkout it was cut from: the top of the repository `from` is in. */
   root: string;
 }
 
@@ -1441,6 +1472,14 @@ export interface InstanceRow {
    * ({@link StallOffer}).
    */
   stalled?: { offer?: StallOffer; until?: number; words: string };
+  /**
+   * The folder it was started in: the person's own, which says whose it is
+   * wherever a place is matched or a session is named by its folder. {@link
+   * cwd} for a session that runs there; another for one that runs in a folder
+   * of its own cut from that one's repository ({@link ScratchWorktree}). A
+   * row the hub sends always has it; read it with {@link startedInOf}.
+   */
+  startedIn?: string;
   /**
    * The skills and MCP servers it started with ({@link
    * SpawnPayload.startingSet}): written by its first spawn and kept, so every

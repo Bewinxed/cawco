@@ -77,6 +77,7 @@ export const ROW_KEYS = [
   "concluded",
   "mayStart",
   "startingSet",
+  "startedIn",
   // The requests it owns: chips in its tray. Brought by the snapshot, they
   // stood the tray's row up a second into the page.
   "pulls",

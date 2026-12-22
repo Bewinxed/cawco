@@ -16,6 +16,7 @@ import { USAGE_HARNESSES } from "@cawco/core/usage/types";
 import { and, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
 import { sessionLabel } from "../labels";
 import type { DbCore } from "./core";
+import { startedInColumn } from "./own-folder";
 import {
   agents,
   claudeContextWindows,
@@ -135,6 +136,7 @@ export const usageDb = (core: DbCore): UsageDb => {
         cwd: instances.cwd,
         harness: instances.harness,
         launchDir: instances.launchDir,
+        startedIn: startedInColumn,
         updatedAt: instances.updatedAt,
       })
       .from(instances)

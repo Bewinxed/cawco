@@ -24,9 +24,9 @@ import { traitsOf } from "@cawco/core/harness/traits";
 import type { PresenceSaid, RoomSaid } from "@cawco/core/injected";
 import {
   presenceLine,
+  remindedContent,
   undeliveredNotice,
   withMovedLine,
-  withReminder,
   withWrittenLine,
 } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
@@ -2413,21 +2413,6 @@ export const createSends = (ctx: SendsContext) => {
   const toldOfPerson = (row: InstanceRow): boolean =>
     talksWithPerson(row) && !row.clean;
 
-  /** A send's content with `lines` in one reminder block after its last text (core `withReminder`). */
-  const remindedContent = (
-    content: SentMessage["message"]["content"],
-    lines: readonly string[]
-  ): SentMessage["message"]["content"] => {
-    if (typeof content === "string") {
-      return withReminder(content, lines);
-    }
-    const at = content.findLastIndex((part) => part.type === "text");
-    const last = content[at];
-    return last?.type === "text"
-      ? content.with(at, { ...last, text: withReminder(last.text, lines) })
-      : [...content, { type: "text", text: withReminder("", lines) }];
-  };
-
   /** A send that starts a turn carries the open questions to the person its session and its delegation tree asked, the rest of its project's counted (open-asks.ts); none for a quiet note. */
   const turnAsks = (
     row: InstanceRow | undefined,
@@ -2447,7 +2432,7 @@ export const createSends = (ctx: SendsContext) => {
   /**
    * The send as its machine is handed it: a copy with CawCo's word to the
    * agent after its text, in one `<system-reminder>` block (core
-   * `withReminder`), read fresh at every hand, a hand again included, on
+   * `remindedContent`), read fresh at every hand, a hand again included, on
    * every harness alike: the send's own reminder (core
    * `NeutralUserMessage.reminder`: where it came from, which skill applies),
    * then the person's presence ({@link personSaid}), then, on a send that

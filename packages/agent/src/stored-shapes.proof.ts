@@ -36,11 +36,11 @@ import type {
   MadeFolders as MadeFoldersType,
   MadeFolder as MadeFolderType,
 } from "./made-folders";
+import type { OwnFolder as OwnFolderType } from "./own-folder-records";
 import type {
   SeenFolders as SeenFoldersType,
   SeenFolder as SeenFolderType,
 } from "./seen-folders";
-import type { Worktree as WorktreeType } from "./spin-offs";
 import type {
   BrowserRecordOutput,
   ClaudeFleetSidecarOutput,
@@ -56,6 +56,7 @@ import type {
   MediaMeasurementOutput,
   OpencodeServerFactsOutput,
   OpencodeServerRecordOutput,
+  OwnFolderOutput,
   SeenFolderOutput,
   SeenFoldersOutput,
   ServerIdentityOutput,
@@ -69,7 +70,6 @@ import type {
   TreeFailOutput,
   TreeHeadOutput,
   TreeSumOutput,
-  WorktreeOutput,
 } from "./stored-shapes";
 import type {
   ToolInstallRecord as ToolInstallRecordType,
@@ -115,6 +115,7 @@ prove<
     Same<OpencodeServerFactsOutput, OpencodeServerFactsType>,
     Same<ServerIdentityOutput, ServerIdentityType>,
     Same<OpencodeServerRecordOutput, OpencodeServerRecordType>,
+    Same<OwnFolderOutput, OwnFolderType>,
     Same<SeenFolderOutput, SeenFolderType>,
     Same<SeenFoldersOutput, SeenFoldersType>,
     Same<ToolInstallRecordOutput, ToolInstallRecordType>,
@@ -126,6 +127,5 @@ prove<
     Same<TreeFailOutput, TreeFailType>,
     Same<TreeHeadOutput, TreeHeadType>,
     Same<TreeSumOutput, TreeSumType>,
-    Same<WorktreeOutput, WorktreeType>,
   ]
 >();

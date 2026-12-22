@@ -1765,6 +1765,7 @@ export const createServer = (
     accountStartRefusal: () => accountStartRefusal,
     awaitingFirstTurn: () => awaitingFirstTurn,
     bounded: () => bounded,
+    startFolderOf: () => startFolderOf,
     forkedFromOf: () => forkedFromOf,
     harnessReportOf: () => harnessReportOf,
     heldClaim: () => heldClaim,
@@ -2223,6 +2224,7 @@ export const createServer = (
     sessionWorkspace,
     settleLaunchesOn,
     settleMode,
+    startFolderOf,
     wakeOf,
   } = createLaunches(ctx);
   const { applyHeldPicks, keepPick, processTakes } = createSettingPicks(ctx);
@@ -3319,7 +3321,7 @@ export const createServer = (
       const pattern =
         previews.mode === "host" ? parsePattern(previews.pattern ?? "") : null;
       return {
-        repository: actor.cwd,
+        repository: actor.startedIn,
         homes: [
           homedir(),
           ...machines.flatMap((machine) =>
@@ -4782,7 +4784,7 @@ export const createServer = (
     }
     const name = resolveSessionTitle({
       title: row.title,
-      cwd: row.cwd,
+      cwd: row.startedIn,
       id: row.id,
     });
     if (docMeta(artifactDocs.doc(id)).get("session") !== name) {
@@ -11429,9 +11431,13 @@ export const createServer = (
           return { unread: `git exited ${read.exitCode}` };
         case true: {
           const tree = `${row.machineId}:${read.root}`;
+          // With no remote, a session's own folder is of the repository it was cut from.
+          const own = db.ownFolderOf(row.id);
           return {
             files: read.files,
-            repo: (read.origin && normaliseRemote(read.origin)) || tree,
+            repo:
+              (read.origin && normaliseRemote(read.origin)) ||
+              (own ? `${row.machineId}:${own.root}` : tree),
             tree,
           };
         }
@@ -13748,8 +13754,13 @@ export const createServer = (
     if ("refusal" in placed) {
       return placementHeld(machineId, asked.harness, placed);
     }
-    // On the model placement named: the harness is handed it.
-    const payload = { ...launched.payload, model: placed.model };
+    // On the model placement named: the harness is handed it. In the
+    // checkout a session's own folder was cut from, when it names one.
+    const payload = {
+      ...launched.payload,
+      cwd: startFolderOf(machineId, launched.payload),
+      model: placed.model,
+    };
     const { origin, parent, ...named } = dashboardStartOf(start, payload.cwd);
     // A row keeps the project it opened in, and its machine is handed that
     // one, as every revive hands it the row's (`revivePayloadOf`).

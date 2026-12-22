@@ -127,6 +127,7 @@ import {
   promptBudgetChars,
 } from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
+import { startedInOf } from "@cawco/core/protocol";
 import {
   markdownLink,
   sessionLink,
@@ -1011,7 +1012,9 @@ export const createDispatcher = ({
       project,
       {
         runsOn: task.runsOn ?? project.runsOn,
-        ...(near ? { near: { machineId: near.machineId, cwd: near.cwd } } : {}),
+        ...(near
+          ? { near: { machineId: near.machineId, cwd: startedInOf(near) } }
+          : {}),
       },
       readOf(task)
     );

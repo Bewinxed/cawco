@@ -28,6 +28,7 @@ import { AWAY_NOTE_TOOL } from "./away-note";
 import { NO_REPLY_TOOL } from "./no-reply";
 import type { DeviceForm } from "./notifications";
 import { isOneOf } from "./one-of";
+import type { SentMessage } from "./session-messages";
 import { shortId, shortSha } from "./short-id";
 import { unhandled } from "./unhandled";
 import { workWords } from "./words/work";
@@ -172,10 +173,6 @@ const afterMarker = (text: string, line: string): string => {
   return `${text.slice(0, at)}${line}\n\n${text.slice(at)}`;
 };
 
-/** How a checkout lands on `base`, the repository's default branch, and reads it. */
-const landLine = (base: string): string =>
-  `The repository's default branch is ${base}. Land with \`git fetch origin && git rebase origin/${base} && git push origin HEAD:${base}\`. Compare against ${base} with \`git show origin/${base}:<path>\`.`;
-
 /** Every {@link LandsMode}, in the order a setting offers them. */
 export const LANDS_MODES = ["main", "branch", "pr", "none"] as const;
 /**
@@ -253,21 +250,47 @@ export const withLandingLine = (
   landing: WorkspaceLanding
 ): string => afterMarker(text, hubLandLine(base, landing));
 
+/** What a session's own folder was cut from (agent own-folders.ts), until its opening says it. */
+export interface FolderCut {
+  /** The folder it had was gone, so it was cut again. */
+  again?: true;
+  /** The commit it was cut at, and that commit's date (ISO). Absent on one cut before this was kept. */
+  at?: { commit: string; date: string };
+  /** The remote's default branch, which it was cut from unless `forkOf`; absent when none is known. */
+  base?: string;
+  /** The folder the session was started in. */
+  cwd: string;
+  /** For a fork, the folder its origin runs in, whose commit it was cut at. */
+  forkOf?: string;
+  /** The remote's default branch could not be fetched: `at` is what was here already. */
+  stale?: true;
+}
+
+/** Where a session's own folder starts, in its opening's words: the branch and commit. */
+const cutFromWords = ({ at, base, forkOf, stale }: FolderCut): string => {
+  const commit = at ? ` at ${shortSha(at.commit)}` : "";
+  if (forkOf) {
+    return `where the session you were forked from stood${commit}`;
+  }
+  const from = `${base ? `origin/${base}` : "the repository's own HEAD"}${commit}`;
+  return stale && at
+    ? `${from}, of ${at.date.slice(0, 10)}, because origin could not be fetched`
+    : from;
+};
+
 /**
- * The opening of a spin-off the daemon started in a fresh git worktree of
- * `cwd`, cut from `base` (none for a repository with no remote, which has
- * nowhere to land), with the line that says so right after any hand-off
- * marker.
+ * What a session is told as it opens in a folder of its own: that it is its
+ * own, what it was cut from, what is not in it, and to take the remote's
+ * newest before a new piece of work and before a push. CawCo never does
+ * that under a running session, whose files it has read.
  */
-export const withWorktreeLine = (
-  text: string,
-  cwd: string,
-  base: string | undefined
-): string =>
-  afterMarker(
-    text,
-    `You work in your own git worktree (your current directory). Paths under ${cwd} in this brief mean the same path in your worktree.${base ? ` ${landLine(base)}` : ""} The stash list is shared by every worktree of the repo.`
-  );
+export const ownFolderLine = (cut: FolderCut): string => {
+  const { again, base, cwd, forkOf } = cut;
+  const fresh = base
+    ? `; before you start a new piece of work, and before you push, run \`git fetch origin && git rebase origin/${base}\``
+    : "";
+  return `Your current directory is a folder of your own, a git worktree on no branch, ${again ? "cut again because it was gone, " : "cut "}from ${cutFromWords(cut)}. Uncommitted changes in ${forkOf ?? cwd} are not in it${fresh}.`;
+};
 
 /** Where a work item's workspace keeps the folder it was made from (agent workspace.ts `kindAt`), as its session's opening says it. */
 export interface WorkspacePlace {
@@ -642,10 +665,25 @@ const whereTheyAre = (said: PresenceSaid): string => {
  * transcript's text and Find leave them out (jsonl-parser text.ts drops
  * every such block). `text` alone when there are none.
  */
-export const withReminder = (text: string, lines: readonly string[]): string =>
+const withReminder = (text: string, lines: readonly string[]): string =>
   lines.length === 0
     ? text
     : `${text}${text ? "\n\n" : ""}<system-reminder>\n${lines.join("\n\n")}\n</system-reminder>`;
+
+/** A message's content with `lines` in one reminder block after its last text ({@link withReminder}). */
+export const remindedContent = (
+  content: SentMessage["message"]["content"],
+  lines: readonly string[]
+): SentMessage["message"]["content"] => {
+  if (typeof content === "string") {
+    return withReminder(content, lines);
+  }
+  const at = content.findLastIndex((part) => part.type === "text");
+  const last = content[at];
+  return last?.type === "text"
+    ? content.with(at, { ...last, text: withReminder(last.text, lines) })
+    : [...content, { type: "text", text: withReminder("", lines) }];
+};
 
 /**
  * A hand-off read back into who sent it and what it says. `from` names the

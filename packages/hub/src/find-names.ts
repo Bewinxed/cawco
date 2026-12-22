@@ -244,7 +244,7 @@ export const conversationEntry = (
   const parent = row.parentInstanceId
     ? sources.rows.get(row.parentInstanceId)
     : undefined;
-  const dir = row.launchDir === "unknown" ? null : leafOf(row.cwd);
+  const dir = row.launchDir === "unknown" ? null : leafOf(row.startedIn);
   const title = boardTitle(row);
   const step = sources.steps.get(row.id);
   const purpose = purposeOf(row, item, step);

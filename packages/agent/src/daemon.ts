@@ -3615,11 +3615,15 @@ const startDaemon = (rediscover = false) =>
       workspaceLane
     );
     // A host-scope delegate's `$TMPDIR/outputs/`, read as it stands, and
-    // its scratch dir removed once those are kept (host-scratch.ts).
+    // its scratch dir removed once those are kept (host-scratch.ts), with
+    // the folders of their own its sessions ran in.
     supervisor.declareControl(CONTROL_HOST_OUTPUTS, hostOutputs, workspaceLane);
     supervisor.declareControl(
       CONTROL_HOST_SCRATCH_REMOVE,
-      removeHostScratch,
+      async (asked) => {
+        await supervisor.letGoOwnFolders(asked.sessions ?? []);
+        await removeHostScratch(asked);
+      },
       workspaceLane
     );
     // The hub's sweep: which folders under ~/.worktrees stand, so an

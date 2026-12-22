@@ -469,6 +469,8 @@ export interface SendOptions {
   mounts: ReadonlySet<string>;
   /** Walk the tops again at the end and name what changed meanwhile. */
   recheck: boolean;
+  /** The one top is a worktree of a repository that is copied beside it: no git state is sent for the copy to match. */
+  repositoryElsewhere?: true;
   signal?: AbortSignal;
 }
 
@@ -612,7 +614,8 @@ async function* sendFrames(
     dirs: found.walk.dirs,
     links: found.walk.links,
     changed: [...new Set(changed)],
-    git: only ? await gitFacts(only.from) : null,
+    git:
+      only && !options.repositoryElsewhere ? await gitFacts(only.from) : null,
   } satisfies TreeEnd);
 }
 

@@ -7,6 +7,7 @@ import {
 } from "@cawco/core/hub-auth";
 import type { MoveJob } from "@cawco/core/move";
 import type { InstanceRow, SessionPulse } from "@cawco/core/protocol";
+import { startedInOf } from "@cawco/core/protocol";
 import { resolveSessionTitle } from "@cawco/core/title";
 import { isHubParent } from "@cawco/core/triggers";
 import { redirect } from "@sveltejs/kit";
@@ -553,7 +554,7 @@ export const load: LayoutServerLoad = async ({
         names[id] = {
           ok: true,
           value: resolveSessionTitle({
-            cwd: row.cwd || workspace.ctx?.[id]?.cwd,
+            cwd: startedInOf(row) || workspace.ctx?.[id]?.cwd,
             id,
           }),
         };

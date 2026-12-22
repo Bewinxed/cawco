@@ -168,7 +168,7 @@ export const createProjectOffers = (deps: ProjectOffersDeps) => {
   const sharedRepository = async (
     row: InstanceShape
   ): Promise<string | undefined> => {
-    const { cwd } = row;
+    const { startedIn: cwd } = row;
     if (
       db
         .listProjects()
@@ -328,8 +328,8 @@ export const createProjectOffers = (deps: ProjectOffersDeps) => {
         return unmade;
       }
       const made = await deps.createProject({
-        name: leafOf(row.cwd),
-        checkout: { machineId: row.machineId, cwd: row.cwd },
+        name: leafOf(row.startedIn),
+        checkout: { machineId: row.machineId, cwd: row.startedIn },
         caw: true,
         ...(by === "session" ? { bySession: true } : {}),
       });

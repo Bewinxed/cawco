@@ -152,6 +152,7 @@ const InputsPlace = union([
 const HostScratchAsk = object({
   id: pipe(text, regex(HUB_ID, controlWords.notWorkspace)),
   read: optional(boolean()),
+  sessions: optional(texts),
 });
 /** A place in a file, or a length of it, in bytes. */
 const offset = pipe(count, integer(), minValue(0));
@@ -622,6 +623,7 @@ const SCHEMAS = {
   folderMoveRead: tuple([
     object({
       destination: optional(absolute),
+      own: optional(literal(true)),
       source: optional(absolute),
       walk: boolean(),
     }),
@@ -638,23 +640,34 @@ const SCHEMAS = {
     object({
       destination: optional(absolute),
       jobId: named,
+      own: optional(literal(true)),
       relay: optional(FolderMoveRelay),
       source: optional(absolute),
     }),
   ]),
   folderMovePlace: tuple([
-    object({ destination: absolute, jobId: named, made: boolean() }),
+    object({
+      destination: absolute,
+      jobId: named,
+      made: boolean(),
+      worktrees: optional(array(absolute)),
+    }),
   ]),
   folderMoveRemove: tuple([
     object({
       jobId: named,
       made: boolean(),
+      own: optional(literal(true)),
       sessions: array(FolderCarrySession),
       source: absolute,
     }),
   ]),
   folderMoveDrop: tuple([
-    object({ destination: optional(absolute), jobId: named }),
+    object({
+      destination: optional(absolute),
+      jobId: named,
+      own: optional(literal(true)),
+    }),
   ]),
   folderSessionsCarry: tuple([
     object({
@@ -970,7 +983,7 @@ export const isFsEntries = (value: unknown): value is FsEntry[] =>
 export const isStoredRun = (value: unknown): value is StoredRun =>
   is(StoredRunShape, value);
 
-/** Whether `value` is what a spin-off's discard would take ({@link CONTROL_SPIN_OFF_HELD}'s answer). */
+/** Whether `value` is what would be lost with a session's own folder ({@link CONTROL_SPIN_OFF_HELD}'s answer). */
 export const isSpinOffHeld = (value: unknown): value is SpinOffHeld =>
   is(SpinOffHeldShape, value);
 

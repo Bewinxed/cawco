@@ -286,12 +286,13 @@ export interface WindowRead {
 export const CONTROL_READ_TRANSCRIPT_WINDOW = "readTranscriptWindow";
 export const CONTROL_READ_SESSION_CONTEXT = "readSessionContext";
 /**
- * What a spin-off's worktree would take with it if it were discarded, read
- * on its machine now: the commits on its HEAD that no branch or remote of
- * its repository has, and its `git status` entries (untracked files
- * included). A discard saves them to a carry in `~/.cawco/carries` before
- * the worktree goes. Args `[instanceId]`; answers {@link SpinOffHeld}, or
- * null for a spin-off with no worktree of its own. Machine-scoped.
+ * What would be lost with a session's own folder (agent own-folders.ts),
+ * read on its machine now: the commits on its HEAD that no branch or remote
+ * of its repository has, and its `git status` entries (untracked files
+ * included). The folder goes with a session discarded or deleted only while
+ * that is nothing; else it stays. Args `[instanceId]`; answers {@link
+ * SpinOffHeld}, or null for a session with no folder of its own.
+ * Machine-scoped.
  */
 export const CONTROL_SPIN_OFF_HELD = "spinOffHeld";
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Activity } from "@cawco/core/activity";
+  import { startedInOf } from "@cawco/core/protocol";
   import { resolveSessionTitle } from "@cawco/core/title";
   import { cawOffWords } from "@cawco/core/words/caw-off";
   import { commonWords } from "@cawco/core/words/common";
@@ -649,7 +650,7 @@
       shownAs.title ??
         resolveSessionTitle({
           title: row.s.title,
-          cwd: row.s.cwd,
+          cwd: startedInOf(row.s),
           id: row.s.id,
         })
     )}

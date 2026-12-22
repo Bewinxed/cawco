@@ -384,8 +384,6 @@ export const spawnWords = {
       `${machine} didn't say whether the folder is there. Try again.`,
     startUnknown: "whether the session started is not known",
     forkUnknown: "whether the fork started is not known",
-    forkWhere: (harness: string, machine: string, folder: string) =>
-      `A fork runs where its session ran: ${harness} on ${machine}, in ${folder}.`,
     forkNeedsMode: "Choose a permission mode for the fork.",
     moveChanged:
       "The move changed before it started. Open it and start it again.",

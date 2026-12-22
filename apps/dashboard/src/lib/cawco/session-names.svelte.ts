@@ -21,6 +21,7 @@
  */
 import { backoffWait } from "@cawco/core/backoff";
 import type { FindConversation } from "@cawco/core/find";
+import { startedInOf } from "@cawco/core/protocol";
 import { resolveSessionTitle } from "@cawco/core/title";
 import { SvelteMap } from "svelte/reactivity";
 import { browser } from "$app/env";
@@ -240,7 +241,11 @@ export function sessionTitle(name: string): string | null {
   const id = sessionNamed(name) ?? name;
   const row = boardStore.instanceIndex.byId.get(id);
   if (row) {
-    return resolveSessionTitle({ title: row.title, cwd: row.cwd, id: row.id });
+    return resolveSessionTitle({
+      title: row.title,
+      cwd: startedInOf(row),
+      id: row.id,
+    });
   }
   return answered.get(id)?.title ?? null;
 }

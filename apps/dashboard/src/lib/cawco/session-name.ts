@@ -5,6 +5,7 @@
  * folder and a mid-transcript message on the way to the real title.
  */
 
+import { startedInOf } from "@cawco/core/protocol";
 import { resolveSessionTitle } from "@cawco/core/title";
 import type { HubRead } from "#lib/platform/hub-read.js";
 import { sessionAnswer, sessionTitle } from "./session-names.svelte";
@@ -53,7 +54,7 @@ export function sessionName(
   const resolved = resolveSessionTitle({
     title,
     firstMessage,
-    cwd: view?.cwd || row?.cwd || ctx?.cwd || cwdFallback,
+    cwd: (row && startedInOf(row)) || view?.cwd || ctx?.cwd || cwdFallback,
     id,
   });
   return {

@@ -1352,9 +1352,7 @@ const SessionDraftShape = /* @__PURE__ */ builtOnUse(() =>
     projectId: z.string().optional(),
     prompt: z.string(),
     repo: z.string().optional(),
-    scratch: z
-      .object({ baseCwd: z.string(), worktree: z.boolean() })
-      .optional(),
+    scratch: z.record(z.string(), z.unknown()).optional(),
     summarizer: z.object({
       harness: HarnessKindShape.unwrap(),
       model: z.string(),

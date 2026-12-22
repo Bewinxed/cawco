@@ -17,6 +17,12 @@
  * conversation where its harness can take it there, or continued from a
  * summary, said for each before the move starts (the owner: "stop,
  * migrate cleanly, resume"; "it needs to be cross harness").
+ *
+ * A session in a folder of its own cut from this one (agent own-folders.ts)
+ * works in the folder all the same: it is paused, carried and started again
+ * with the rest. To another computer its folder goes too, whole, its unsaved
+ * work in it ({@link ownMoves}): the copy, the call off, the removal and the
+ * readings before it starts are each of every folder in the move.
  */
 
 import { posix } from "node:path";
@@ -34,12 +40,17 @@ import {
   FOLDER_MOVE_STEPS,
   type FolderCarrySession,
   type FolderMoveBlock,
+  type FolderMoveCopied,
+  type FolderMoveCopyAsk,
   type FolderMoveDestinationReading,
   type FolderMoveProgressFrame,
   type FolderMoveReading,
   type FolderMoveSourceReading,
   type FolderMoveStage,
   type FolderMoveStep,
+  type FolderWalk,
+  folderMoveOf,
+  folderMovePart,
 } from "@cawco/core/folder-move";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { HARNESSES, harnessName } from "@cawco/core/harness/kinds";
@@ -52,12 +63,14 @@ import type {
   MoveResult,
   MoveRun,
 } from "@cawco/core/project-folders";
+import type { ScratchWorktree } from "@cawco/core/protocol";
 import { blockWords, folderMoveWords } from "@cawco/core/words/folder-move";
 import { Effect } from "effect";
 import { problem } from "elysia";
 import type { DbShape } from "./db";
 import type { FolderMoveRow } from "./db/folder-moves";
 import type {
+  FolderMoveOwn,
   FolderMovePlace,
   FolderMoveSession,
   FolderMoveState,
@@ -66,6 +79,7 @@ import { holdSessionsBy } from "./folder-move-holds";
 import { createFolderMoveRelay } from "./folder-move-relay";
 import { MachineAway } from "./hub-shapes";
 import type { HubLifetimeShape } from "./lifetime";
+import { movedOwnFolder, repositoryOf } from "./own-folder";
 import { scratchPlaceRefusal } from "./project-place-scratch";
 
 export interface FolderMovesDeps {
@@ -161,6 +175,15 @@ const followsFolder = (
   way: FolderMoveState["way"]
 ): boolean => one.way === "same" || way !== "relay";
 
+/** Whether a session's conversation is filed for another folder than the one it ran in: not one whose own folder stays where it is. */
+const refiles = (
+  one: FolderMoveSession,
+  way: FolderMoveState["way"]
+): boolean =>
+  one.sessionId !== null &&
+  followsFolder(one, way) &&
+  (way === "relay" || one.from !== one.to);
+
 /** Across computers, one continues from a summary: the summarise step, before the old folder is removed. */
 const withSummarise = (
   steps: readonly FolderMoveStep[],
@@ -210,6 +233,7 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
     head: string | null;
     lines: string[];
     made: boolean;
+    own: FolderMoveOwn[];
     places: FolderMovePlace[];
     projectId: string;
     sessions: FolderMoveSession[];
@@ -309,31 +333,70 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
     return { way: "same", why: null, tool: row.harness };
   };
 
-  /** The sessions whose folder the move moves: every one on the folder's machine that ran in it or inside it. */
+  /** Where a session's own folder stands on the computer whose home is `home`: the same name there. */
+  const ownFolderThere = (home: string, path: string): string =>
+    posix.join(home, ".worktrees", posix.basename(path));
+
+  /**
+   * The sessions whose folder the move moves: every one on the folder's
+   * machine that ran in it or inside it, and every one in a folder of its
+   * own whose repository is in it, wherever that folder stands.
+   */
   const sessionsIn = (
     sourceMachineId: string,
     sourcePath: string,
-    targetMachineId: string,
-    targetPath: string,
+    target: { home: string; machineId: string; path: string },
     summaries: ReadonlySet<string>
-  ): FolderMoveSession[] =>
-    db
-      .listInstances()
-      .filter(
-        (row) =>
-          row.machineId === sourceMachineId &&
-          !LEFT.has(row.status) &&
-          row.kind !== "scratch" &&
-          within(row.cwd, sourcePath)
-      )
-      .map((row) => ({
+  ): FolderMoveSession[] => {
+    const across = sourceMachineId !== target.machineId;
+    const moved = (path: string): string =>
+      within(path, sourcePath)
+        ? rebased(target.machineId, path, sourcePath, target.path)
+        : path;
+    /** Its own folder after the move, or none for one that works in the folder itself; undefined when the move is none of it. */
+    const moves = (row: {
+      cwd: string;
+      id: string;
+      kind: string;
+      startedIn: string;
+    }): { own?: ScratchWorktree } | undefined => {
+      const own =
+        row.startedIn === row.cwd ? undefined : db.ownFolderOf(row.id);
+      if (!own) {
+        return row.kind !== "scratch" && within(row.cwd, sourcePath)
+          ? {}
+          : undefined;
+      }
+      return within(repositoryOf(own), sourcePath)
+        ? {
+            own: movedOwnFolder(
+              own,
+              moved,
+              across ? ownFolderThere(target.home, own.path) : own.path
+            ),
+          }
+        : undefined;
+    };
+    return db.listInstances().flatMap((row) => {
+      const going =
+        row.machineId === sourceMachineId && !LEFT.has(row.status)
+          ? moves(row)
+          : undefined;
+      if (!going) {
+        return [];
+      }
+      const { own } = going;
+      return {
         instanceId: row.id,
         name: deps.sessionName(row.id),
         harness: row.harness,
         sessionId: row.sessionId ?? null,
         accountId: row.accountId ?? null,
         from: row.cwd,
-        to: rebased(targetMachineId, row.cwd, sourcePath, targetPath),
+        to: own
+          ? rebased(target.machineId, own.dir, "/", "/")
+          : rebased(target.machineId, row.cwd, sourcePath, target.path),
+        ...(own ? { own } : {}),
         wasRunning: RUNNING.has(row.status),
         replying: RUNNING.has(row.status) && db.turnOpen(row.id),
         ...wayFor(
@@ -343,10 +406,12 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
             id: row.id,
           },
           sourceMachineId,
-          targetMachineId,
+          target.machineId,
           summaries
         ),
-      }));
+      };
+    });
+  };
 
   /** A session as the card lists it. */
   const agentOf = (session: FolderMoveSession): AgentHere => ({
@@ -490,22 +555,113 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
     return sameDisk ? "rename" : "copy";
   };
 
-  /** What stops a copy that a rename would not meet: what it cannot carry, room, and names a disk takes as one. */
-  const copyBlockOf = (
-    source: FolderMoveSourceReading,
-    destination: FolderMoveDestinationReading
-  ): FolderMoveBlock | undefined => {
-    if (source.copyBlock) {
-      return source.copyBlock;
+  /** One folder of a move as its two machines read it. */
+  interface FolderRead {
+    destination: FolderMoveDestinationReading;
+    source: FolderMoveSourceReading;
+  }
+
+  /** What stops a folder of the move, on the machine it is on: for a copy, also what a rename would not meet (what it cannot carry, names a disk takes as one). */
+  const readBlock = (
+    way: FolderMoveState["way"],
+    { source, destination }: FolderRead
+  ): { block: FolderMoveBlock; on: "source" | "target" } | undefined => {
+    const own =
+      source.block ?? (way === "rename" ? undefined : source.copyBlock);
+    if (own) {
+      return { block: own, on: "source" };
     }
-    const need = source.walk?.bytes ?? 0;
-    if (destination.room !== null && destination.room < need * ROOM_MARGIN) {
-      return { kind: "no-room", free: destination.room, need };
+    if (
+      way !== "rename" &&
+      destination.caseBlind &&
+      source.namesByCase.length > 0
+    ) {
+      return {
+        block: { kind: "case-clash", paths: source.namesByCase },
+        on: "target",
+      };
     }
-    return destination.caseBlind && source.namesByCase.length > 0
-      ? { kind: "case-clash", paths: source.namesByCase }
+    return destination.block
+      ? { block: destination.block, on: "target" }
       : undefined;
   };
+
+  /** The disk a copy has no room on, with what all its folders of the move need there; none when each has it. */
+  const roomBlock = (
+    folders: readonly FolderRead[]
+  ): { block: FolderMoveBlock; path: string } | undefined => {
+    const disks = new Map<
+      string,
+      { free: number | null; need: number; path: string }
+    >();
+    for (const { source, destination } of folders) {
+      const { disk, path, room } = destination;
+      const key = disk ?? path;
+      const on = disks.get(key) ?? { free: room, need: 0, path };
+      on.need += source.walk?.bytes ?? 0;
+      disks.set(key, on);
+    }
+    for (const { free, need, path } of disks.values()) {
+      if (free !== null && free < need * ROOM_MARGIN) {
+        return { block: { kind: "no-room", free, need }, path };
+      }
+    }
+  };
+
+  /**
+   * The sessions' own folders that go to another computer with the project's
+   * (`sessions` as {@link sessionsIn} lists them), each read on both. One
+   * that is gone is left out: its machine cuts its session another when it
+   * next starts.
+   */
+  const ownMoves = async (
+    sourceMachineId: string,
+    targetMachineId: string,
+    sessions: readonly FolderMoveSession[]
+  ): Promise<(FolderMoveOwn & FolderRead)[]> => {
+    const folders = new Map(
+      sessions.flatMap(({ instanceId, own }) => {
+        const from = own && db.ownFolderOf(instanceId)?.path;
+        return own && from ? [[from, own.path] as const] : [];
+      })
+    );
+    const read = await Promise.all(
+      [...folders].map(async ([from, to]) => {
+        const [{ source }, { destination }] = await Promise.all([
+          deps.call(sourceMachineId, CONTROL_FOLDER_MOVE_READ, [
+            { source: from, walk: true, own: true },
+          ]),
+          deps.call(targetMachineId, CONTROL_FOLDER_MOVE_READ, [
+            { destination: to, walk: false, own: true },
+          ]),
+        ]);
+        return source && destination && source.block?.kind !== "source-gone"
+          ? [
+              {
+                from,
+                to: rebased(targetMachineId, to, "/", "/"),
+                source,
+                destination,
+              },
+            ]
+          : [];
+      })
+    );
+    return read.flat();
+  };
+
+  /** What every folder of a copy holds together. */
+  const walkOf = (folders: readonly FolderRead[]): FolderWalk =>
+    folders.reduce<FolderWalk>(
+      (sum, { source: { walk } }) => ({
+        files: sum.files + (walk?.files ?? 0),
+        bytes: sum.bytes + (walk?.bytes ?? 0),
+        dirs: sum.dirs + (walk?.dirs ?? 0),
+        links: sum.links + (walk?.links ?? 0),
+        whole: sum.whole && walk?.whole === true,
+      }),
+      { files: 0, bytes: 0, dirs: 0, links: 0, whole: true }
+    );
 
   /** Every project's other place on the folder's machine: those inside it move with it; a wider one stops holding it. */
   const nesting = (
@@ -538,38 +694,77 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
   const linesOf = (
     way: FolderMoveState["way"],
     source: FolderMoveSourceReading,
+    walk: FolderWalk,
     there: string,
     targetMachine: string,
-    projects: { inner: string[]; outer: string[] }
+    projects: { inner: string[]; outer: string[]; own: number }
   ): string[] => [
     way === "rename"
       ? folderMoveWords.renames(there)
       : folderMoveWords.copies(
-          source.walk ?? { files: 0, bytes: 0, whole: false },
+          walk,
           there,
           way === "relay" ? targetMachine : null
         ),
     folderMoveWords.everything,
+    ...(projects.own > 0 ? [folderMoveWords.ownFolders(projects.own)] : []),
     ...projects.inner.map(folderMoveWords.inner),
     ...projects.outer.map(folderMoveWords.outer),
     ...(source.links > 0 ? [folderMoveWords.links(source.links)] : []),
   ];
 
-  /** What stands in the way of the two folders as read, by the machine it is on. */
-  const readBlock = (
+  /**
+   * Every folder of the move beside the project's own, with what all of them
+   * hold together; or what stands in the way of one of them, or of the room
+   * they take.
+   */
+  const foldersOf = async (
     way: FolderMoveState["way"],
-    source: FolderMoveSourceReading,
-    destination: FolderMoveDestinationReading
-  ): { block: FolderMoveBlock; on: "source" | "target" } | undefined => {
+    project: FolderRead & { folder: string; home: string },
+    target: { home: string; machineId: string },
+    sourceMachineId: string,
+    sessions: readonly FolderMoveSession[]
+  ): Promise<{ own: FolderMoveOwn[]; walk: FolderWalk } | Refused> => {
+    const targetMachine = deps.machineName(target.machineId);
     const own =
-      source.block ??
-      (way === "rename" ? undefined : copyBlockOf(source, destination));
-    if (own) {
-      return { block: own, on: "source" };
+      way === "relay"
+        ? await ownMoves(sourceMachineId, target.machineId, sessions)
+        : [];
+    for (const each of own) {
+      const block = readBlock(way, each);
+      if (block) {
+        const words = blockWords(block.block, {
+          folder: shown(each.from, project.home),
+          destination: shown(each.to, target.home),
+          machine:
+            block.on === "source"
+              ? deps.machineName(sourceMachineId)
+              : targetMachine,
+        });
+        // Its name there is CawCo's, not one the person picks another of.
+        const taken =
+          block.on === "target" && block.block.kind !== "case-clash";
+        return refused(
+          words.why,
+          taken ? folderMoveWords.ownTaken : words.todo
+        );
+      }
     }
-    return destination.block
-      ? { block: destination.block, on: "target" }
-      : undefined;
+    const folders = [project, ...own];
+    const full = way === "rename" ? undefined : roomBlock(folders);
+    return full
+      ? {
+          forecast: blockSaid(
+            full.block,
+            project.folder,
+            shown(full.path, target.home),
+            targetMachine
+          ),
+        }
+      : {
+          own: own.map(({ from, to }) => ({ from, to })),
+          walk: walkOf(folders),
+        };
   };
 
   /**
@@ -611,7 +806,8 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
     const sourceMachine = deps.machineName(sourceMachineId);
     const targetMachine = deps.machineName(targetMachineId);
     const way = wayOf(sourceMachineId, targetMachineId, sourceRead.sameDisk);
-    const stands = readBlock(way, source, destination);
+    const project = { source, destination };
+    const stands = readBlock(way, project);
     if (stands) {
       return {
         forecast: blockSaid(
@@ -631,10 +827,20 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
     const sessions = sessionsIn(
       sourceMachineId,
       sourcePath,
-      targetMachineId,
-      targetPath,
+      { home: targetRead.home, machineId: targetMachineId, path: targetPath },
       summaries
     );
+    const folders = await foldersOf(
+      way,
+      { source, destination, folder, home: sourceRead.home },
+      { machineId: targetMachineId, home: targetRead.home },
+      sourceMachineId,
+      sessions
+    );
+    if ("forecast" in folders) {
+      return folders;
+    }
+    const { own, walk } = folders;
     const names = (list: typeof inner) => [
       ...new Set(list.map(({ owner }) => owner.name)),
     ];
@@ -659,13 +865,15 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
           })),
         ],
         sessions,
+        own,
         agents: sessions.filter((each) => each.wasRunning).map(agentOf),
-        lines: linesOf(way, source, there, targetMachine, {
+        lines: linesOf(way, source, walk, there, targetMachine, {
           inner: names(inner),
           outer: names(outer),
+          own: own.length,
         }),
         made: place.made,
-        ...(source.walk ? { walk: source.walk } : {}),
+        ...(source.walk ? { walk } : {}),
       },
     };
   };
@@ -917,9 +1125,7 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
     sessions: readonly FolderMoveSession[]
   ): FolderMoveStep[] => {
     const pauses = sessions.some((one) => one.wasRunning);
-    const carries = sessions.some(
-      (one) => one.sessionId !== null && followsFolder(one, way)
-    );
+    const carries = sessions.some((one) => refiles(one, way));
     const resumes = sessions.some(
       (one) => one.wasRunning || one.way === "summary"
     );
@@ -987,6 +1193,7 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
       way: p.way,
       steps: stepsFor(p.way, p.sessions),
       places: p.places,
+      own: p.own,
       sessions: p.sessions,
       made: p.made,
       head: p.head,
@@ -1102,39 +1309,105 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
     return all;
   };
 
-  /** A copy between the two sides: on one machine, or relayed by the hub. */
-  const copy = async (row: FolderMoveRow) => {
-    const { state } = row;
-    if (state.way !== "relay") {
+  /** The sessions' own folders of a move, each with the job id its steps run under. */
+  const ownParts = (row: FolderMoveRow): (FolderMoveOwn & { job: string })[] =>
+    (row.state.own ?? []).map((one, n) => ({
+      ...one,
+      job: folderMovePart(row.id, n),
+    }));
+
+  /** One folder copied between the two sides: on one machine, or relayed by the hub. */
+  const copyFolder = async (
+    row: FolderMoveRow,
+    { source, destination, ...ask }: FolderMoveCopyAsk
+  ): Promise<FolderMoveCopied> => {
+    if (row.state.way !== "relay") {
       return await deps.call(row.sourceMachineId, CONTROL_FOLDER_MOVE_COPY, [
-        {
-          jobId: row.id,
-          source: state.sourcePath,
-          destination: state.targetPath,
-        },
+        { ...ask, source, destination },
       ]);
     }
     const token = relay.open();
     try {
       const [, taken] = await Promise.all([
         deps.call(row.sourceMachineId, CONTROL_FOLDER_MOVE_COPY, [
-          {
-            jobId: row.id,
-            source: state.sourcePath,
-            relay: { side: "send", token },
-          },
+          { ...ask, source, relay: { side: "send", token } },
         ]),
         deps.call(row.targetMachineId, CONTROL_FOLDER_MOVE_COPY, [
-          {
-            jobId: row.id,
-            destination: state.targetPath,
-            relay: { side: "take", token },
-          },
+          { ...ask, destination, relay: { side: "take", token } },
         ]),
       ]);
       return taken;
     } finally {
       relay.close(token, "the copy ended");
+    }
+  };
+
+  /** Every folder of the move copied, one after another; what they proved together, at the project's commit. */
+  const copy = async (row: FolderMoveRow): Promise<FolderMoveCopied> => {
+    const { state } = row;
+    const all = await copyFolder(row, {
+      jobId: row.id,
+      source: state.sourcePath,
+      destination: state.targetPath,
+    });
+    for (const { from, job, to } of ownParts(row)) {
+      const own = await copyFolder(row, {
+        jobId: job,
+        source: from,
+        destination: to,
+        own: true,
+      });
+      all.files += own.files;
+      all.bytes += own.bytes;
+      all.dirs += own.dirs;
+      all.links += own.links;
+    }
+    return all;
+  };
+
+  /**
+   * Every checked copy put in place: the sessions' own folders first, so a
+   * name taken meanwhile stops the move with the project's folder not placed,
+   * then the project's, whose repository is pointed at them.
+   */
+  const placeAll = async (row: FolderMoveRow): Promise<void> => {
+    const { state } = row;
+    const own = ownParts(row);
+    for (const { job, to } of own) {
+      await deps.call(row.targetMachineId, CONTROL_FOLDER_MOVE_PLACE, [
+        { jobId: job, destination: to, made: false },
+      ]);
+    }
+    await deps.call(row.targetMachineId, CONTROL_FOLDER_MOVE_PLACE, [
+      {
+        jobId: row.id,
+        destination: state.targetPath,
+        made: state.made,
+        ...(own.length > 0 ? { worktrees: own.map(({ to }) => to) } : {}),
+      },
+    ]);
+  };
+
+  /** Each session that follows as it is says its new folder; one that works in its own stays there on one computer, its repository's new place on its row. */
+  const recordSessions = (row: FolderMoveRow, across: boolean): void => {
+    const { state } = row;
+    if (!across) {
+      // Every one cut from it, a session's that began meanwhile included.
+      db.repointOwnFolders(
+        row.sourceMachineId,
+        state.sourcePath,
+        state.targetPath
+      );
+    }
+    for (const one of state.sessions) {
+      if (followsFolder(one, state.way) && (across || !one.own)) {
+        db.moveInstanceFolder(
+          one.instanceId,
+          row.targetMachineId,
+          one.to,
+          one.own
+        );
+      }
     }
   };
 
@@ -1149,17 +1422,13 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
     for (const place of state.places) {
       db.movePlace(place.placeId, row.targetMachineId, place.to);
     }
-    for (const one of state.sessions) {
-      if (followsFolder(one, state.way)) {
-        db.moveInstanceFolder(one.instanceId, row.targetMachineId, one.to);
-      }
-    }
+    const across = row.sourceMachineId !== row.targetMachineId;
+    recordSessions(row, across);
     // A repository's workspaces are clones of their own, and read their
     // source again only to cut anew, start a delegate from it or diff a
     // landing: that source is the new folder now. Across computers only
     // archived ones are left (the plan refuses while one holds a clone), and
     // they go with the folder to its computer, where a recut makes them again.
-    const across = row.sourceMachineId !== row.targetMachineId;
     for (const workspace of db.workspacesFrom(
       row.sourceMachineId,
       state.sourcePath
@@ -1197,8 +1466,8 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
 
   /** The conversations filed for their new folder: here, or sent and taken across machines. */
   const carry = async (row: FolderMoveRow): Promise<void> => {
-    const going = row.state.sessions.filter(
-      (one) => followsFolder(one, row.state.way) && one.sessionId !== null
+    const going = row.state.sessions.filter((one) =>
+      refiles(one, row.state.way)
     );
     const sessions = going.map(carryOf);
     let carried: ControlReply<typeof CONTROL_FOLDER_SESSIONS_CARRY>;
@@ -1318,7 +1587,7 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
     return !writing;
   };
 
-  /** The old folder removed by the copy's list; what stays is named. */
+  /** The old folders removed, each by its copy's list; what stays is named. */
   const remove = async (row: FolderMoveRow): Promise<void> => {
     const { state } = row;
     const carriedAway =
@@ -1337,12 +1606,27 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
         },
       ]
     );
+    const { left } = removed;
+    for (const { from, job } of ownParts(row)) {
+      const own = await deps.call(
+        row.sourceMachineId,
+        CONTROL_FOLDER_MOVE_REMOVE,
+        [{ jobId: job, source: from, made: false, own: true, sessions: [] }]
+      );
+      left.push(...own.left);
+    }
     update(row.id, undefined, (now) => ({
       ...now,
-      left: removed.left,
+      left,
       progress: undefined,
     }));
   };
+
+  /** What a session is told as it starts again: where its project went, and its own folder when that went too. */
+  const movedWords = (one: FolderMoveSession, moved: string): string =>
+    one.own && one.from !== one.to
+      ? `${moved} ${folderMoveWords.ownMovedLine(one.from, one.to)}`
+      : moved;
 
   /** One agent's start again: from a summary, or in its new folder on its own conversation, told where its project went. */
   const resumeOne = async (
@@ -1368,7 +1652,7 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
         : { ...one, resumeWhy: started.why };
     }
     if (one.sessionId !== null) {
-      deps.tell(one.instanceId, moved);
+      deps.tell(one.instanceId, movedWords(one, moved));
     }
     if (!one.wasRunning) {
       return { ...one, resumeWhy: folderMoveWords.asleep };
@@ -1445,9 +1729,7 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
         return true;
       }
       case "place":
-        await deps.call(row.targetMachineId, CONTROL_FOLDER_MOVE_PLACE, [
-          { jobId: row.id, destination: state.targetPath, made: state.made },
-        ]);
+        await placeAll(row);
         return true;
       case "record":
         record(row);
@@ -1585,12 +1867,13 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
       ...state,
       calledOffAt: step,
     }));
-    const drop = (machineId: string, destination?: string) =>
+    const drop = (
+      machineId: string,
+      ask: ControlArgs<typeof CONTROL_FOLDER_MOVE_DROP>[0]
+    ) =>
       deps.online(machineId)
         ? deps
-            .call(machineId, CONTROL_FOLDER_MOVE_DROP, [
-              { jobId: id, ...(destination ? { destination } : {}) },
-            ])
+            .call(machineId, CONTROL_FOLDER_MOVE_DROP, [ask])
             .catch((error: unknown) =>
               console.warn(
                 `[folder-moves] ${id}: its partial copy on ${deps.machineName(machineId)} stays: ${String(error)}`
@@ -1598,8 +1881,15 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
             )
         : Promise.resolve();
     await Promise.all([
-      drop(row.targetMachineId, row.state.targetPath),
-      drop(row.sourceMachineId),
+      drop(row.targetMachineId, {
+        jobId: id,
+        destination: row.state.targetPath,
+      }),
+      drop(row.sourceMachineId, { jobId: id }),
+      ...ownParts(row).flatMap(({ job, to }) => [
+        drop(row.targetMachineId, { jobId: job, destination: to, own: true }),
+        drop(row.sourceMachineId, { jobId: job }),
+      ]),
     ]);
     // Each agent paused for the move starts again in the old folder, which is still its own.
     const sessions = (moved ?? row).state.sessions.map((one) => {
@@ -1676,7 +1966,7 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
     machineId: string,
     frame: FolderMoveProgressFrame
   ): void => {
-    const row = db.folderMoves.row(frame.jobId);
+    const row = db.folderMoves.row(folderMoveOf(frame.jobId));
     if (!(
       row &&
       (row.sourceMachineId === machineId ||

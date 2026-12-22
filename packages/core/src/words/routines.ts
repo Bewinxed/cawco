@@ -72,7 +72,7 @@ export const routinesWords = {
     delegate:
       "A fresh delegate in its own workspace does the work and reports the outcome.",
     orchestrator:
-      "A fresh session in the project's checkout delegates the work, reads its delegates' reports and reports the outcome. It keeps running if the session that made it stops.",
+      "A fresh session in a workspace of its own delegates the work, reads its delegates' reports and reports the outcome. It keeps running if the session that made it stops.",
   },
   typeLabel: "Delegate type",
   /** No type named: each run's is the hub's pick. */

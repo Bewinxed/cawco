@@ -540,6 +540,7 @@ const startedText = ({
   id,
   title,
   folder,
+  name,
   spinOff,
   on,
   harness,
@@ -551,17 +552,19 @@ const startedText = ({
   harness: string;
   id: string;
   model: string;
+  /** What its handle is named by: the folder it was started in, as {@link sessionLabel} names it. */
+  name: string;
   on: string;
   permissionMode: string | undefined;
   spinOff: boolean;
   title: string;
   type: { effort?: string; name: string } | undefined;
 }): string =>
-  `Started ${sessionLink(id, title)} (${leafOf(folder)})${spinOff ? " as a spin-off" : ""}${on} in ${folder}, ` +
+  `Started ${sessionLink(id, title)} (${name})${spinOff ? " as a spin-off" : ""}${on} in ${folder}, ` +
   `on ${harness} ${model}${type?.effort ? ` at ${type.effort} effort` : ""}${type ? ` (type '${type.name}')` : ""}, ` +
   `in ${permissionMode ?? "this session's own"} permission mode where its harness has modes. ` +
   "It is in the sidebar now, under this session, and the user can open its transcript. " +
-  `Hand it more work later with handoff("${leafOf(folder)}#${shortId(id)}", ...).`;
+  `Hand it more work later with handoff("${name}#${shortId(id)}", ...).`;
 
 /** `body` from session `from` (called `name`) into session `to`. */
 const peerSend = (
@@ -1906,7 +1909,7 @@ export const handoffActions = ({
         ...(type?.effort ? { effort: type.effort } : {}),
         ...(type?.skills?.length ? { skills: type.skills } : {}),
         ...(typeName ? namedTypeSettings(type, project) : {}),
-        ...(spinOff ? { scratch: { baseCwd: workdir } } : {}),
+        ...(spinOff ? { scratch: {} } : {}),
         ...inProject,
         // Its starter: it nests under this session in every rail, as all
         // work another session started does; it is no work item, so it
@@ -1944,6 +1947,7 @@ export const handoffActions = ({
           id,
           title,
           folder: settled,
+          name: leafOf(workdir),
           spinOff,
           on: target
             ? ` on ${machineCalled(target.machineId, fleet.machines())}`

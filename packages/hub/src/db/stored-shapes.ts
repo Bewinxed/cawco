@@ -37,6 +37,7 @@ import {
   PermissionModeShape,
   PresenceClientShape,
   ProviderIdShape,
+  ScratchWorktreeShape,
   SendAttachmentShape,
   SendPayloadShape,
   SendRefusalShape,
@@ -432,12 +433,7 @@ const ContinueRequestShape = /* @__PURE__ */ builtOnUse(() =>
         model: z.string().optional(),
         permissionMode: PermissionModeShape.unwrap().optional(),
         projectId: z.string().optional(),
-        scratch: z
-          .object({
-            worktree: z.boolean().optional(),
-            baseCwd: z.string().optional(),
-          })
-          .optional(),
+        scratch: z.record(z.string(), z.unknown()).optional(),
       }),
     }),
     "ContinueRequest",
@@ -526,6 +522,15 @@ export const ExternalWriteKindSchema: z.ZodLazy<
 > = ExternalWriteKindShape;
 export type ExternalWriteKindOutput = z.output<typeof ExternalWriteKindShape>;
 
+const FolderMoveOwnShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ from: z.string(), to: MachinePathShape.unwrap() }),
+    "FolderMoveOwn",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export type FolderMoveOwnOutput = z.output<typeof FolderMoveOwnShape>;
+
 const FolderMovePlaceShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -551,6 +556,7 @@ const FolderMoveSessionShape = /* @__PURE__ */ builtOnUse(() =>
       harness: HarnessKindShape.unwrap(),
       instanceId: z.string(),
       name: z.string(),
+      own: ScratchWorktreeShape.unwrap().optional(),
       paused: z.boolean().optional(),
       replying: z.boolean().optional(),
       resumed: z.boolean().optional(),
@@ -579,6 +585,7 @@ const FolderMoveStateShape = /* @__PURE__ */ builtOnUse(() =>
       head: z.string().nullable(),
       left: z.array(FolderMoveLeftShape.unwrap()).optional(),
       made: z.boolean(),
+      own: z.array(FolderMoveOwnShape.unwrap()).optional(),
       places: z.array(FolderMovePlaceShape.unwrap()),
       progress: FolderMoveProgressFrameShape.unwrap()
         .omit({ jobId: true, kind: true })

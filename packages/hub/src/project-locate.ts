@@ -36,6 +36,10 @@
  *   session is moved with `session.move` (opencode.ts), and Codex resumes a
  *   thread by id in the folder it is given (codex-session.ts). Carrying it
  *   as it starts means no process of it runs while its files move.
+ * - A session in a folder of its own cut from the old one (agent
+ *   own-folders.ts) stays in it: its row names the repository's new path (db
+ *   `repointOwnFolders`), which its machine points the folder at as it next
+ *   starts there.
  * - Sessions still running in a missing folder are stopped at once. One
  *   running in an old folder that still stands holds the locate back: its
  *   conversation is being written there.
@@ -239,7 +243,7 @@ export const createProjectLocate = (ctx: ProjectLocateContext) => {
         (row) =>
           row.projectId === project.id &&
           row.sessionId !== null &&
-          within(row.cwd, place.path)
+          within(row.startedIn, place.path)
       ).length;
 
   /** What the checkout's machine can tell of `path`; an agent that predates the look still says whether a folder stands. */
@@ -415,6 +419,7 @@ export const createProjectLocate = (ctx: ProjectLocateContext) => {
       place.path,
       path
     );
+    ctx.db.repointOwnFolders(place.machineId, place.path, path);
     ctx.db.locatePlace(place.id, path, planned.root, planned.sameRepository);
     placesChanged(place.machineId, project.id);
     log(

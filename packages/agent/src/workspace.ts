@@ -348,7 +348,7 @@ const sourcing = makeKeyedLock<string>();
  * on one computer are: link-under-load lane 2, 2026-10-20) is waited for on
  * the lock of the repository's git directory ({@link holdingSource}).
  */
-const inSource = <T>(repo: string, work: () => Promise<T>): Promise<T> =>
+export const inSource = <T>(repo: string, work: () => Promise<T>): Promise<T> =>
   sourcing.run(repo, () => holdingSource(repo, work));
 
 /**
@@ -2049,7 +2049,7 @@ const writeCarry = async (
     const ran = await runInCopy(access, workspace.path, [
       "sh",
       "-c",
-      `${SAFE_GIT_SHELL}${carrySteps(shellQuote(carry), held, skip, "clone")}`,
+      `${SAFE_GIT_SHELL}${carrySteps(shellQuote(carry), held, skip)}`,
     ]);
     if (ran.exitCode !== 0) {
       throw new Error(ran.stderr.trim() || `exit ${ran.exitCode}`);

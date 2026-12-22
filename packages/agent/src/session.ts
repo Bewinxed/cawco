@@ -78,7 +78,7 @@ import {
   traitsOf,
 } from "@cawco/core/harness/traits";
 import { GENERATE_IMAGE } from "@cawco/core/image-generation";
-import { withWorktreeLine } from "@cawco/core/injected";
+import { ownFolderLine, remindedContent } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { inFlight } from "@cawco/core/loop-watch";
@@ -264,6 +264,7 @@ import { onFleetMcpMoved } from "./mcp-status";
 import { gaugeGroup, gaugeTables } from "./memory";
 import { noticeMessage } from "./notices";
 import { Outbox } from "./outbox";
+import { OwnFolders } from "./own-folders";
 import { startPreview, stopPreview } from "./preview";
 import { parseProcId, sessionOfProc } from "./proc-id";
 import { forgetRevoked, rememberCredential } from "./redaction";
@@ -1135,9 +1136,13 @@ export class SessionSupervisor {
    * until it is, as unknown is ({@link busyNow}).
    */
   readonly #turnPending = new Set<string>();
-  /** The spin-offs running here, their worktrees and their transcripts (spin-offs.ts). */
-  readonly #spinOffs = new SpinOffs({
+  /** The folder of its own each session cut from a repository runs in (own-folders.ts). */
+  readonly #ownFolders = new OwnFolders({
     sink: (frame) => this.sink(frame),
+    placeRows: (cwd, projectId) => this.fleet.placeClone(cwd, projectId),
+  });
+  /** The spin-offs running here and their transcripts (spin-offs.ts). */
+  readonly #spinOffs = new SpinOffs({
     transcriptDeleted: (sessionId) => this.#transcriptDeleted(sessionId),
   });
   /** One turn at a time per instance (or lane), so envelopes about it are handled in arrival order. */
@@ -1243,7 +1248,7 @@ export class SessionSupervisor {
       call: (requests) => this.carrier.carrySessions(requests),
     },
     [CONTROL_SPIN_OFF_HELD]: {
-      call: (instanceId) => this.#spinOffs.spinOffHeld(instanceId),
+      call: (instanceId) => this.#ownFolders.held(instanceId),
     },
     [CONTROL_GIT_CHANGES]: {
       call: (dir, since) => gitChanges(dir, since),
@@ -2893,9 +2898,20 @@ export class SessionSupervisor {
     }
     try {
       if (payload.scratchWorktree) {
-        this.#spinOffs.worktreeRecorded(instanceId, payload.scratchWorktree);
+        await this.#ownFolders.recorded(instanceId, payload.scratchWorktree, {
+          launches: !payload.reattachOnly,
+          projectId: payload.projectId,
+        });
       }
-      let workdir = await workdirFor(payload);
+      let workdir = await workdirFor(payload, (asked) =>
+        this.#ownFolders.cut(instanceId, {
+          cwd: asked,
+          from: payload.ownFolder?.from,
+          processGeneration: payload.processGeneration,
+          projectId: payload.projectId,
+          told: !payload.clean,
+        })
+      );
       if (workdir === undefined) {
         this.#recoveryUnavailable(
           payload,
@@ -2935,17 +2951,8 @@ export class SessionSupervisor {
           return;
         }
       }
-      // A relaunch stays in the checkout the spin-off has been working in.
-      const cut = this.#spinOffs.worktree(instanceId);
-      if (cut) {
-        workdir = cut.dir;
-      } else if (scratch?.worktree) {
-        workdir = await this.#spinOffs.addWorktree(
-          instanceId,
-          scratch.baseCwd ?? cwd,
-          this.#generations.get(instanceId)
-        );
-      }
+      // Every launch after the first goes back to the session's own folder.
+      workdir = this.#ownFolders.folder(instanceId)?.dir ?? workdir;
 
       this.#spinOffs.spawned(instanceId, {
         dir: workdir,
@@ -4683,21 +4690,21 @@ export class SessionSupervisor {
     );
     const attachments = carried.texts;
     let { message } = carried;
-    const worktree = this.#spinOffs.worktree(instanceId);
-    const { content } = message.message;
-    if (!keepAlive && worktree?.announce && typeof content === "string") {
+    // What its folder was cut from, beside its first words and never among
+    // them: a command stays one, and the person's bubble is their words.
+    const cut = keepAlive
+      ? undefined
+      : await this.#ownFolders.untold(instanceId);
+    if (cut) {
       message = {
         ...message,
         message: {
           ...message.message,
-          content: withWorktreeLine(
-            content,
-            worktree.announce.cwd,
-            worktree.announce.base
-          ),
+          content: remindedContent(message.message.content, [
+            ownFolderLine(cut),
+          ]),
         },
       };
-      worktree.announce = undefined;
     }
     // Its process may have gone while the files were fetched.
     if (this.#noProcessFor(payload, keepAlive)) {
@@ -4706,6 +4713,9 @@ export class SessionSupervisor {
     const session = this.#live.sessions.get(instanceId);
     if (!session) {
       return;
+    }
+    if (cut) {
+      await this.#ownFolders.told(instanceId);
     }
     if (keepAlive) {
       if (this.#cacheCold.has(instanceId)) {
@@ -4808,6 +4818,17 @@ export class SessionSupervisor {
     ).then(() => undefined);
   }
 
+  /** Sessions whose work is over for good let go of their own folders (own-folders.ts `letGo`), each in its turn. */
+  async letGoOwnFolders(instanceIds: readonly string[]): Promise<void> {
+    await Promise.all(
+      instanceIds.map((instanceId) =>
+        this.#queues.run(instanceId, () =>
+          this.#ownFolders.letGo(instanceId, undefined, false)
+        )
+      )
+    );
+  }
+
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one stop settles carried, sessiond-held and discarded custody with the same receipt
   async #stop({
     instanceId,
@@ -4819,6 +4840,7 @@ export class SessionSupervisor {
     cwd,
     claimedSessionIds = [],
     scratchWorktree,
+    folderInUse,
     forget,
   }: StopPayload): Promise<void> {
     const stopStartedAt = Date.now();
@@ -4915,13 +4937,22 @@ export class SessionSupervisor {
       this.#resumable.delete(instanceId);
       this.#handed.delete(instanceId);
       forgetTaken(instanceId);
-      if (discard && !sharedConversation) {
-        await this.#spinOffs.discard(instanceId, {
-          worktree: scratchWorktree,
-          transcript:
-            sessionId && cwd ? { dir: cwd, sessionId, harness } : undefined,
-          keepTranscript: !!sessionId && claimedSessionIds.includes(sessionId),
-        });
+      if ((discard || forget) && !sharedConversation) {
+        await this.#ownFolders.letGo(
+          instanceId,
+          scratchWorktree,
+          folderInUse === true
+        );
+      }
+      if (
+        discard &&
+        !sharedConversation &&
+        !(sessionId && claimedSessionIds.includes(sessionId))
+      ) {
+        await this.#spinOffs.discard(
+          instanceId,
+          sessionId && cwd ? { dir: cwd, sessionId, harness } : undefined
+        );
       }
       // The hub forgets the session once this stop is confirmed: nothing
       // can reattach it, so its own browser door goes now.
@@ -5307,22 +5338,34 @@ export class SessionSupervisor {
 }
 
 /**
- * The directory a spawn runs in, made when it may be. Undefined for a probe
- * that has nothing to find; a throw for a spawn that has nowhere to run.
+ * The directory a spawn runs in, made when it may be: the folder of its own
+ * `cut` makes a session that starts in a repository, else the one its spawn
+ * names. Undefined for a probe that has nothing to find; a throw for a spawn
+ * that has nowhere to run.
  */
-async function workdirFor(payload: SpawnPayload): Promise<string | undefined> {
-  const { bootstrap, place, reattachOnly, workspace } = payload;
+async function workdirFor(
+  payload: SpawnPayload,
+  cut: (asked: string) => Promise<string | undefined>
+): Promise<string | undefined> {
+  const { bootstrap, ownFolder, place, reattachOnly, workspace } = payload;
   // Every folder a spawn names is a MachinePath: the hub settled it.
-  const workdir = bootstrap ? await cloneRepo(bootstrap) : payload.cwd;
+  const asked = bootstrap ? await cloneRepo(bootstrap) : payload.cwd;
+  // A project checkout's folder is the person's: one that is gone was moved
+  // or removed by them, and an empty folder made at its path would hide
+  // that, so the start is refused.
+  if (
+    place &&
+    !(bootstrap || reattachOnly || workspace) &&
+    !(await isDirectory(place))
+  ) {
+    throw new Error(spawnWords.placeMissing(place));
+  }
+  const own = ownFolder && !reattachOnly ? await cut(asked) : undefined;
+  const workdir = own ?? asked;
   // A workspace's directory is its clone: one that is gone was removed
   // after its work landed, and an empty folder made in its place would be
-  // a session resumed into nothing. A project checkout's folder is the
-  // person's: one that is gone was moved or removed by them, and an empty
-  // folder made at its path would hide that, so the start is refused.
-  if (!(bootstrap || reattachOnly || workspace)) {
-    if (place && !(await isDirectory(place))) {
-      throw new Error(spawnWords.placeMissing(place));
-    }
+  // a session resumed into nothing.
+  if (!(bootstrap || own || reattachOnly || workspace)) {
     await makeFolder(workdir);
   }
   if (await isDirectory(workdir)) {

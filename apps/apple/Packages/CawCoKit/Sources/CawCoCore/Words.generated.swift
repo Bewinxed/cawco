@@ -1883,6 +1883,21 @@ public enum Words {
 
         public static let archiveHeldPending = "Saving…"
 
+        /// What deleting or discarding a session does to the folder it worked in on `machine`: it goes, holding nothing the repository lacks.
+        public static func folderGoes(path: String, machine: String) -> String {
+            "Its folder \(path) on \(machine) is deleted too."
+        }
+
+        /// The same, for one holding work that is nowhere else: `holds` its machine's words.
+        public static func folderStays(path: String, machine: String, holds: String) -> String {
+            "Its folder \(path) stays on \(machine), because it holds work that is nowhere else: \(holds)."
+        }
+
+        /// The same, when its machine didn't say what the folder holds.
+        public static func folderUnread(path: String, machine: String) -> String {
+            "Its folder \(path) on \(machine) is deleted too, unless it holds work that is nowhere else."
+        }
+
         /// The projects list is empty and no machine runs CawCo yet.
         public static let noProjectsNoMachines = "No projects yet. Start one with New project. Once CawCo runs on a machine, its checkouts group here too."
 
@@ -3467,7 +3482,7 @@ public enum Words {
         public enum RunsHint {
             public static let delegate = "A fresh delegate in its own workspace does the work and reports the outcome."
 
-            public static let orchestrator = "A fresh session in the project's checkout delegates the work, reads its delegates' reports and reports the outcome. It keeps running if the session that made it stops."
+            public static let orchestrator = "A fresh session in a workspace of its own delegates the work, reads its delegates' reports and reports the outcome. It keeps running if the session that made it stops."
 
             /// Each word by the key it stands under, for a lookup by data value.
             public static let byKey: [String: String] = ["delegate": delegate, "orchestrator": orchestrator]
