@@ -7,7 +7,7 @@
 import { accountNameAmong, providerOf } from "@cawco/core/accounts";
 import type { EffortLevel, HarnessKind } from "@cawco/core/harness/kinds";
 import { HARNESSES } from "@cawco/core/harness/kinds";
-import type { PermissionMode } from "@cawco/core/harness/modes";
+import { modeUnchosen, type PermissionMode } from "@cawco/core/harness/modes";
 import { traitsOf } from "@cawco/core/harness/traits";
 import { moveSize } from "@cawco/core/move";
 import { repoLeaf } from "@cawco/core/protocol";
@@ -556,9 +556,7 @@ export class NewSessionDraft {
    * on a mode nobody was asked about.
    */
   readonly #harnessDefault = $derived(
-    permissionModesFor(this.harness).some(({ value }) => value === "default")
-      ? ("default" as const)
-      : null
+    modeUnchosen(traitsOf(this.harness).permissionModes)
   );
   /**
    * The mode it is asked in: the one carried in, else the person's last
