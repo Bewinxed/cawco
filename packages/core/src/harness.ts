@@ -539,10 +539,11 @@ export interface HarnessReport {
   accounts?: import("./accounts").AccountReport[];
   auth: AuthState;
   /**
-   * Why a session of this harness cannot start here, without credential
-   * data: pi's sign-in unavailable or unchecked, or OpenCode's server
+   * What is wrong with this harness here, without credential data: its
+   * version refused, pi's sign-in check failed, or OpenCode's server
    * refusing to start (and not tried again until its inputs change). The
-   * home says it as this machine's word.
+   * home marks the machine at fault with it, so a harness nobody has signed
+   * in to or set up says that in {@link auth} alone.
    */
   authReason?: string;
   capabilities: HarnessCapabilities;

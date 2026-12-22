@@ -662,7 +662,7 @@ export interface Harness<K extends HarnessKind = HarnessKind> {
   readonly authMovesLive: boolean;
   /**
    * Why a session of this harness cannot start here, when the harness can
-   * say, cached beside {@link auth}: pi's sign-in, OpenCode's server refusing
+   * say, cached beside {@link auth}: pi's sign-in check failed, OpenCode's server refusing
    * to start ({@link HarnessReport.authReason}).
    */
   readonly authReason: string | undefined;
