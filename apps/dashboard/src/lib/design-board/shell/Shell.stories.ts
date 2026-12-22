@@ -1,8 +1,8 @@
 /**
  * CawCo's screen as it ships (Component Story Format 3, live components):
  * the real Shell mounted whole over the parts' fleet (fleet.ts), its top
- * bar, sidebar, pane and Caw's column, at a desk's width. The graph's View
- * draws it at each width and in either scheme.
+ * bar, sidebar and pane, at a desk's width. The graph's View draws it at
+ * each width and in either scheme.
  */
 
 import { standHub } from "#lib/cawco/hub/hub-fixture.js";

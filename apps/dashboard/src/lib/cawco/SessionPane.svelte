@@ -2132,7 +2132,7 @@
    * app.css `--tray-row`). Kept from the one-line box alone (`--composer-panel`),
    * the transcript's last rows scrolled under the question's bar and the
    * tray's chips (the owner's phone, 2026-12-04). An empty row's room kept
-   * was a blank band under the last row (42px in Caw's column), as the
+   * was a blank band under the last row (42px), as the
    * suggestion row's was (59px), so neither is counted: the suggestion chips
    * while a word is typed, a failed send's line and the ask it grows into
    * stand over the transcript's foot and move no row. A row arriving or

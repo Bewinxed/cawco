@@ -8,10 +8,10 @@
 <script lang="ts">
   /**
    * Caw on the parts page, where the real Shell stands him at the frame's
-   * width (shell-screen.svelte): on a desk his column (CawColumn), the Shell's
-   * trailing column on the page's ground beside the pane; under the
-   * drawer's line his panel (CawPanel) open under the top bar's glass,
-   * pressed open from his head (NeedsCaw) as a person opens it. Both read
+   * width (shell-screen.svelte): on a desk his floating panel
+   * (CawDeskPanel); under the drawer's line his card (CawPanel) under the
+   * top bar's glass; each pressed open from his head (NeedsCaw) as a person
+   * opens it. Both read
    * the fleet's live feed (caw-feed.svelte.ts). The Shell is one to a page,
    * so the story draws one, in the scheme the graph sets.
    */

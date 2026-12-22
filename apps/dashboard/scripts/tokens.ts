@@ -356,8 +356,8 @@ const depthDecls = (depth: number): Decl[] => [
 
 /**
  * The session pane's level (PaneLeaf): a step above the shell's ground in
- * both schemes, so the pane reads as the one raised surface between the
- * rail and Caw's column, which stand on the ground.
+ * both schemes, so the pane reads as the one raised surface beside the
+ * rail, which stands on the ground.
  */
 const PANE = 1;
 

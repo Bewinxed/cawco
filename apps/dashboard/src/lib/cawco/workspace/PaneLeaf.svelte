@@ -433,7 +433,7 @@
 <!-- The session pane stands at its own level on the surface ladder
      (tokens.css `level-pane`): level 1, a step above the shell's ground (the
      page's, level 0) in both schemes, so it reads as the one raised surface
-     between the rail and Caw's column, and what is lifted in it (the
+     beside the rail, and what is lifted in it (the
      reader's run, a chip, a control) stands a real step above it. -->
 <LadderRoot
   as="section"

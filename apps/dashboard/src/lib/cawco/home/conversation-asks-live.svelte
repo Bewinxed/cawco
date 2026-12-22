@@ -348,7 +348,9 @@
       <CawPanel
         {answers}
         {feed}
-        onchoose={() => undefined}
+        onchoose={() => {
+          panelOpen = false;
+        }}
         quiet="All caught up"
       />
     </CawCardFrame>

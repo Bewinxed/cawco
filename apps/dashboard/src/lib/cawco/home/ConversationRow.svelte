@@ -82,7 +82,7 @@
 
   const href = $derived(rowHref(item.instanceId));
 
-  /** Peek leaves the panel as choosing the row does: shut where it is a card, standing where it is the column. */
+  /** Peek leaves the panel as choosing the row does: shut. */
   function peekHere(): void {
     onchoose();
     openPeek({ viewId: item.instanceId, href, title: item.title });

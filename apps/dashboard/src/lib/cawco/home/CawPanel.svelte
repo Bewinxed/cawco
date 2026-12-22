@@ -63,7 +63,7 @@
     onchoose: () => void;
     /**
      * Whether it lists what needs him: not while Home is in front on a
-     * desk, which leads with the same work (CawColumn), so the column holds
+     * desk, which leads with the same work (CawDeskPanel), so the panel holds
      * Caw and the notices alone.
      */
     needsShown?: boolean;
