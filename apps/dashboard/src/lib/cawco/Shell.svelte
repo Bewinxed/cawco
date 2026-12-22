@@ -1283,13 +1283,16 @@
     const watched = new WeakSet<HTMLElement>();
     /**
      * Where `group`'s own side pane starts in its column (whose start is
-     * `left`), its divider's edge, while it stands beside the conversation;
+     * `columnLeft`), its divider's edge, while it stands beside the conversation;
      * null while it is shut. No tab opens into a pane that is not its
      * conversation's, so the bar's seam runs whole from there (`side-seam`).
      * Its side pane is observed from the reading that first finds it, so a
      * drag of its divider places the seam again.
      */
-    const sideStart = (group: HTMLElement, left: number): string | null => {
+    const sideStart = (
+      group: HTMLElement,
+      columnLeft: number
+    ): string | null => {
       const divider = group.querySelector<HTMLElement>("[data-side-divider]");
       const side = divider?.nextElementSibling;
       if (!(divider && side instanceof HTMLElement)) {
@@ -1301,7 +1304,7 @@
       }
       return divider.hasAttribute("data-hidden") || !divider.offsetParent
         ? null
-        : `${Math.max(0, layoutLeft(divider) - left)}px`;
+        : `${Math.max(0, layoutLeft(divider) - columnLeft)}px`;
     };
     /** Where each column goes, read off the groups as they are laid out. */
     const measure = (): Place[] => {

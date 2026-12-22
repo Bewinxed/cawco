@@ -102,6 +102,22 @@
 )::before,
 :where(.\[\&_\.dm-strip\]\:before\:hidden .dm-strip)::before,
 :where(
+  .\[\&_\[data-slot\=ff-tab\]\:not\(\[data-tab-item-selected\]\)\]\:before\:ground-above
+    [data-slot="ff-tab"]:not([data-tab-item-selected])
+)::before,
+:where(
+  .\[\&_\[data-slot\=ff-tab\]\:not\(\[data-tab-item-selected\]\)\]\:before\:ground-below
+    [data-slot="ff-tab"]:not([data-tab-item-selected])
+)::before,
+:where(
+  .\[\&_\[data-slot\=ff-tab\]\[data-tab-item-selected\]\]\:before\:ground-above
+    [data-slot="ff-tab"][data-tab-item-selected]
+)::before,
+:where(
+  .\[\&_\[data-slot\=ff-tab\]\[data-tab-item-selected\]\]\:before\:ground-below
+    [data-slot="ff-tab"][data-tab-item-selected]
+)::before,
+:where(
   .\[\&_\[data-slot\=ff-tab\]\[data-tab-item-selected\]\]\:before\:ground-here
     [data-slot="ff-tab"][data-tab-item-selected]
 )::before,
