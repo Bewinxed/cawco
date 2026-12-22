@@ -152,6 +152,8 @@ export type AskNeeds = ReturnType<typeof needsOf>;
 
 /** The options a pick's card shows, with what each shows: what its answer needs in view (ParkedPrompt, `data-needs-through`). */
 const THROUGH = '[data-slot="option-card"], [data-slot="option-group"]';
+/** What a decision card's options share, drawn under them: judged with them, so the answer needs it too. */
+const SHARED = '[data-slot="decision-media"]';
 
 /**
  * An ask's card's parts by their marks: its body (`data-needs="body"`), what
@@ -174,7 +176,8 @@ export function askPartsOf(card: HTMLElement): AskParts | null {
     through:
       card.dataset.needsThrough === undefined
         ? null
-        : body.querySelector<HTMLElement>(THROUGH),
+        : (body.querySelector<HTMLElement>(SHARED) ??
+          body.querySelector<HTMLElement>(THROUGH)),
   };
 }
 

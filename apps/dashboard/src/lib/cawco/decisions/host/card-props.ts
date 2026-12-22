@@ -1,18 +1,23 @@
 /**
  * A decision card as a page's program hands it to its Decision (the
  * OpenUI node tree): its id, question, why, and each option as an Option
- * node, its media the nodes of what it shows (core option-pieces.ts). What the composer's parked card draws a card from
- * (transcript/ParkedPrompt), and a states fixture of a page's card.
+ * node, its media the nodes of what it shows (core option-pieces.ts), and
+ * the media its options share. What the composer's parked card draws a card
+ * from (transcript/ParkedPrompt), and a states fixture of a page's card.
  */
 
 import type { DecisionCard } from "@cawco/core/decisions";
-import type { OptionPiece, StackPiece } from "@cawco/core/option-pieces";
+import type {
+  OptionPiece,
+  SharedPiece,
+  StackPiece,
+} from "@cawco/core/option-pieces";
 
-/** A piece an option shows, as the card's program names it. */
+/** A piece a card or an option shows, as the card's program names it. */
 export type PieceNode =
   | {
-      props: Exclude<OptionPiece, StackPiece>;
-      typeName: Exclude<OptionPiece, StackPiece>["piece"];
+      props: Exclude<SharedPiece, StackPiece>;
+      typeName: Exclude<SharedPiece, StackPiece>["piece"];
     }
   | {
       props: Omit<StackPiece, "children"> & { children: PieceNode[] };
@@ -24,6 +29,7 @@ export interface OptionNode {
   props: {
     builds?: string;
     cost?: string;
+    current?: boolean;
     id: string;
     label: string;
     line?: string;
@@ -50,7 +56,7 @@ export const isOptionNode = (value: unknown): value is OptionNode =>
   value.typeName === "Option";
 
 /** Piece `piece` as its node, a Row's or a Column's own pieces nodes too. */
-const nodeOf = (piece: OptionPiece): PieceNode =>
+const nodeOf = (piece: SharedPiece): PieceNode =>
   piece.piece === "Row" || piece.piece === "Column"
     ? {
         typeName: piece.piece,
@@ -58,15 +64,17 @@ const nodeOf = (piece: OptionPiece): PieceNode =>
       }
     : { typeName: piece.piece, props: piece };
 
-/** Card `card` as the page's program would hand it its Decision, its options showing `shows`, by their ids. */
+/** Card `card` as the page's program would hand it its Decision, its options showing `shows`, by their ids, and sharing `shared`. */
 export const cardProps = (
   card: DecisionCard,
-  shows: Readonly<Record<string, OptionPiece[]>> = {}
+  shows: Readonly<Record<string, OptionPiece[]>> = {},
+  shared: readonly SharedPiece[] = []
 ) => ({
   id: card.id,
   question: card.question,
   why: card.why || undefined,
   multiple: card.multiple,
+  media: shared.map(nodeOf),
   options: card.options.map((option): OptionNode => ({
     typeName: "Option",
     props: {
@@ -76,6 +84,7 @@ export const cardProps = (
       cost: option.cost || undefined,
       builds: option.builds,
       recommended: option.recommended,
+      current: option.current,
       media: shows[option.id]?.map(nodeOf),
     },
   })),

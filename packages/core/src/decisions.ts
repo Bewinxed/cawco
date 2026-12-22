@@ -35,7 +35,12 @@ import type { ElementNode } from "@openuidev/lang-core";
 import { z } from "zod";
 import type { ChoiceEntry, PickFrom, SettledBy } from "./choices";
 import type { DecisionComponentName } from "./decisions-library";
-import { type OptionPiece, piecesOf } from "./option-pieces";
+import {
+  type OptionPiece,
+  piecesOf,
+  type SharedPiece,
+  sharedOf,
+} from "./option-pieces";
 import { decidedByLine, recordedFromLead } from "./words/decides-lines";
 
 /** One option of a card, as the page labelled it. */
@@ -44,6 +49,8 @@ export interface DecisionOption {
   builds?: string;
   /** What picking it costs the person (the Option's `cost`); empty when it has none. */
   cost: string;
+  /** It is what stood when the card was asked (the Option's `current`); absent on every other. */
+  current?: boolean;
   id: string;
   /** Its digit in the card: the kit numbers options 1, 2, 3… in page order. */
   keycap: number;
@@ -213,6 +220,8 @@ const RECORD = z.looseObject({
         z.looseObject({
           builds: z.string().optional(),
           cost: z.string(),
+          // Absent on a record written before options carried it.
+          current: z.boolean().optional(),
           id: z.string(),
           keycap: z.number(),
           label: z.string(),
@@ -407,6 +416,8 @@ export interface ProgramRead {
    * `stages` and `delegates`; null when it holds none.
    */
   setup: SetupDrawn | null;
+  /** What each card's options share (its own media), by the card's id; a card with none is absent. */
+  shared: Record<string, SharedPiece[]>;
   /** What each card's options show (their media), by the card's id, then the option's; an option of words alone is absent. */
   shows: Record<string, Record<string, OptionPiece[]>>;
   title: string;
@@ -459,6 +470,7 @@ const cardOf = (
       cost: text(option.props.cost),
       ...(builds ? { builds } : {}),
       recommended: option.props.recommended === true,
+      ...(option.props.current === true ? { current: true } : {}),
     };
   }),
   after: strings(props.after),
@@ -510,6 +522,7 @@ export const readProgram = (root: ElementNode | null): ProgramRead => {
     artifacts: [],
     images: [],
     setup: null,
+    shared: {},
     shows: {},
   };
   // A block kept as a page (its root a Column, tsk-330) has no cards: only
@@ -533,6 +546,10 @@ export const readProgram = (root: ElementNode | null): ProgramRead => {
       read.sections.at(-1)?.cards.push(card.id);
     }
     walk(props.media, section, card.id);
+    const shared = sharedOf(props.media);
+    if (shared.length > 0) {
+      read.shared[card.id] = shared;
+    }
     for (const option of elementsOf(props.options)) {
       walk(option.props.media, section, card.id);
       const pieces = piecesOf(option.props.media);
@@ -601,6 +618,7 @@ const chosenLines = (card: RecordCard, id: string): string[] => {
     `**${labelOf(card, id)}**${option?.line ? ` — ${option.line}` : ""}`,
     ...(option?.cost ? [`- Costs: ${option.cost}`] : []),
     ...(option?.builds ? [`- Builds: ${option.builds}`] : []),
+    ...(option?.current ? ["- What stood when it was picked."] : []),
   ];
 };
 
@@ -677,7 +695,7 @@ export const logOf = (
           `Turned down: ${others
             .map(
               (option) =>
-                `${option.label}${option.recommended ? " (recommended)" : ""}${option.line ? ` — ${option.line.replace(LAST_PERIOD, "")}` : ""}`
+                `${option.label}${option.recommended ? " (recommended)" : ""}${option.current ? " (what stood then)" : ""}${option.line ? ` — ${option.line.replace(LAST_PERIOD, "")}` : ""}`
             )
             .join("; ")}`
         )

@@ -278,7 +278,7 @@
    * where it names none, which stands at a screen's 16:10 under the media cap.
    */
   const screenTall = $derived(
-    pageSized && picture !== undefined ? screenHeight(picture) : null
+    pageSized && namedWidth !== null ? screenHeight(namedWidth) : null
   );
   /** The frame's height: its screen's own, or as tall as it says it is; none until then, its class's 16:10. */
   const framedHeight = $derived.by(() => {
@@ -503,7 +503,7 @@
 <Well
   action={pageSized ? full : undefined}
   caption={props.caption ? String(props.caption) : undefined}
-  fills={pageSized && picture === undefined}
+  fills={pageSized && namedWidth === null}
   {picture}
   said={refusal}
   status={framed && waits !== null ? wait : undefined}
@@ -566,7 +566,10 @@
     <FrameDown
       class={[
         "w-full rounded-xs",
-        heldHeight === null ? "aspect-16/10 max-h-vb-80" : "min-h-(--held-h)",
+        // Its words stand whole: a box narrower than they need grows past the shape it holds.
+        heldHeight === null
+          ? "aspect-16/10 max-h-vb-80 overflow-visible"
+          : "min-h-(--held-h)",
       ].join(" ")}
       down={unavailable.down}
       names={unavailable.machine

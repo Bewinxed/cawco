@@ -17,7 +17,7 @@
    *   Decision and Option), its question, its options with Recommended,
    *   what each gets and costs and the agent's reason, each option's digit,
    *   and Other as its last option, drawn bare on the composer's surface
-   *   (parked/ParkedDecision). What its options show is drawn as on the
+   *   (parked/ParkedDecision). What it and its options show is drawn as on the
    *   page, in the row the composer grows to hold, its reason under them. A
    *   press picks; a several-pick card picks until Answer. An `enlarged`
    *   card's options show more than a composer reads: they stand in words,
@@ -65,6 +65,7 @@
     MEDIA_WIDTHS,
   } from "../decisions/host/page.svelte";
   import DirectionPick from "../graph/DirectionPick.svelte";
+  import { cardRow, sharedRow } from "../parked/card-row";
   import ParkedDecision from "../parked/ParkedDecision.svelte";
   import { sessionAgentMark } from "../session-status";
   import AskDivider from "./AskDivider.svelte";
@@ -109,10 +110,10 @@
     piece: Snippet<[ParkedCard, CanvasPiece | PreviewPiece]>;
     /** A direction picked, by its key: the graph's `picked`; a sentence when it was not kept. */
     onpick: (key: string) => string | null;
-    /** A card's options picked, or its note: kept on its page; a sentence when it was not. */
+    /** A card's options picked, its note, or its dials' values under their own key: kept on its page; a sentence when it was not. */
     onchoose: (
       card: string,
-      change: { options: string[] } | { note: string }
+      change: { options: string[] } | { note: string } | { value: unknown }
     ) => string | null;
     /** Answered here in the person's own words, with no pick: kept on its artifact; a sentence when it was not. */
     onwords: (words: string) => string | null;
@@ -133,11 +134,12 @@
   let foot = $state<HTMLElement | null>(null);
   /** Why the last write wasn't kept; null once one was. */
   let refused = $state<string | null>(null);
-  /** What the last write was, for what its refusal says: a pick, his own words, or a dismissal. */
+  /** What the last write was, for what its refusal says: a pick, his own words, or its dials' values. */
   let writing = $state<keyof typeof NOT_KEPT>("pick");
   /** What a refusal says, by what was written. */
   const NOT_KEPT = {
     pick: words.notKept,
+    values: words.valuesNotKept,
     words: words.wordsNotKept,
   };
 
@@ -244,11 +246,18 @@
   });
   const chosen = $derived(cardEntry?.options ?? []);
 
+  /** The widths of what a card's options share, as their wells say them. */
+  const sharedDrawn = hearWidths();
   /** The card stands on this host: its picks and note are the composer's, written to its page. */
   setContext<DecisionHost>(DECISION_HOST, {
     bare: true,
     beside: () => reads,
-    row: () => row,
+    row: () => (item.kind === "card" ? cardRow(item, drawn) : null),
+    shared: {
+      hear: sharedDrawn.hear,
+      widest: () =>
+        (item.kind === "card" ? sharedRow(item, sharedDrawn)?.widest : 0) ?? 0,
+    },
     // The card draws Other as its last option; the line and its words stay this card's.
     other: {
       open: () => otherOpen,
@@ -262,10 +271,16 @@
         otherField = field;
       },
     },
-    picks: () => (cardEntry ? { [cardId]: cardEntry } : {}),
+    picks: () => (cardEntry ? { ...choices, [cardId]: cardEntry } : choices),
     bridge: () => ({
       note: (_choice, text) => {
         note = text;
+        return Promise.resolve();
+      },
+      // Its dials' values, kept on its page as the page keeps them.
+      set: (key, value) => {
+        writing = "values";
+        refused = onchoose(key, { value });
         return Promise.resolve();
       },
     }),
@@ -350,8 +365,8 @@
   /** The pick's drawings' widths, as their wells say them (DirectionPick): the composer grows to hold their row. */
   const drawn = hearWidths();
   setContext(MEDIA_WIDTHS, drawn.hear);
-  /** The row they stand in: the composer and a card's options are laid out by this one. */
-  const row = $derived(rowDrawnOf(item, drawn));
+  /** The row they stand in, or a card's shared drawings where those are wider. */
+  const row = $derived(rowDrawnOf(item, drawn, sharedDrawn));
   $effect(() => {
     if (hold) {
       hold.draws = row;

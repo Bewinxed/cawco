@@ -34,7 +34,7 @@ import type { HeardWidths } from "../decisions/host/page.svelte";
 import type { RowDrawn } from "../decisions/host/row-drawn";
 import { widestDrawn, widestKnown } from "../graph/directions-drawn";
 import { minimizedAsks } from "../minimized-asks.svelte";
-import { cardDraws, cardRow } from "../parked/card-row";
+import { cardDraws, cardRow, sharedRow, widerRow } from "../parked/card-row";
 import type { PendingPermission } from "../stores/sessions.svelte";
 import { askSize } from "./ask-size.svelte";
 import type { ComposerDraft } from "./composer-draft.svelte";
@@ -73,7 +73,7 @@ export interface ParkedAsk extends AskCommon {
   onanswered: () => void;
   onchoose: (
     card: string,
-    change: { options: string[] } | { note: string }
+    change: { options: string[] } | { note: string } | { value: unknown }
   ) => string | null;
   /**
    * Its design opened at full size on its graph, at direction `key` (none:
@@ -132,7 +132,7 @@ export const questionReads = (
   question: { context?: string } | undefined
 ): boolean => !!question?.context?.trim();
 
-/** A pick has something to read beside its answer: the reason of a card of words (ParkedPrompt `reads`). A card whose options show something gives them the width, its reason under them as on its page. */
+/** A pick has something to read beside its answer: the reason of a card of words (ParkedPrompt `reads`). A card that shows something gives it the width, its reason under the options as on its page. */
 export const parkedReads = (item: ParkedItem): boolean =>
   item.kind === "card" && !!item.card.why && !cardDraws(item);
 
@@ -149,16 +149,18 @@ export const askReadsOf = (ask: ComposerAsk): boolean =>
 
 /**
  * The row of drawings `item` puts side by side, as the hub knows their
- * sizes, and as their wells say them once they have (`heard`); null for a
+ * sizes, and as their wells say them once they have (`heard`; what a card's
+ * options share, `shared`); null for a
  * card of words, whole screens (named, never drawn here), and a row whose
  * widths nobody knows yet.
  */
 export const rowDrawnOf = (
   item: ParkedItem,
-  heard?: HeardWidths
+  heard?: HeardWidths,
+  shared?: HeardWidths
 ): RowDrawn | null => {
   if (item.kind === "card") {
-    return cardRow(item, heard);
+    return widerRow(cardRow(item, heard), sharedRow(item, shared));
   }
   const widest = heard
     ? widestDrawn(item.directions, heard)

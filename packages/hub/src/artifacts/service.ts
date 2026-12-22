@@ -4576,10 +4576,18 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return [parkedPick(row, directions, spec?.named, state, at)];
     }
     const elsewhere = deps.decides.routedOff(row.id);
-    const shows = showsOn(row);
+    const { shared, shows } = showsOn(row);
     return cards
       .filter((card) => !elsewhere.has(card.id))
-      .map((card) => parkedCard(row, card, shows[card.id] ?? {}, state, at));
+      .map((card) =>
+        parkedCard(
+          row,
+          card,
+          { shared: shared[card.id] ?? [], shows: shows[card.id] ?? {} },
+          state,
+          at
+        )
+      );
   };
 
   /** What every pick of one artifact shares: the artifact, when it was put and by whom, and each question's state by its key. */
@@ -4681,11 +4689,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     };
   };
 
-  /** What the options of each card of decision page `row` show, as a composer draws it (option-shows.ts), by the card's id, then the option's. */
-  const showsOn = (row: ArtifactRow): ProgramRead["shows"] => {
+  /** What each card of decision page `row` and its options show, as a composer draws it (option-shows.ts), by the card's id. */
+  const showsOn = (row: ArtifactRow): Pick<ProgramRead, "shared" | "shows"> => {
     const program = programOf(row);
     if (program === undefined) {
-      return {};
+      return { shared: {}, shows: {} };
     }
     const reads: ShowsReads = {
       build: deps.builtMedia,
@@ -4697,7 +4705,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       row: (id) => mediaSeen(row, id),
       shapes: shapesOf,
     };
-    return showsSent(readKept(program).shows, reads);
+    return showsSent(readKept(program), reads);
   };
 
   /** Artifact `row` as a view outside its page frames it ({@link Artifacts.cardMedia}). */
@@ -4726,7 +4734,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   const parkedCard = (
     row: ArtifactRow,
     card: DecisionCard,
-    shows: ParkedCard["shows"],
+    drawn: Pick<ParkedCard, "shared" | "shows">,
     state: Readonly<Record<string, ChoiceEntry>>,
     on: ParkedOn
   ): ParkedItem => {
@@ -4745,7 +4753,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       words: wordsOf(entry),
       card,
       pick: row.pick === "quick" ? "quick" : "enlarged",
-      shows,
+      ...drawn,
       answer:
         entry &&
         !entry.dismissed &&

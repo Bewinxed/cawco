@@ -28,6 +28,7 @@ typeOverrides:
     AskAnswerVia: OpenEnums.AskAnswerVia
     AtPlanLimit: OpenEnums.AtPlanLimit
     AuthState: OpenEnums.AuthState
+    BadgePieceTone: OpenEnums.BadgePieceTone
     BinaryUpdateLandingOutcome: OpenEnums.BinaryUpdateLandingOutcome
     BinaryUpdatePhase: OpenEnums.BinaryUpdatePhase
     BinaryUpdatePolicyChannel: OpenEnums.BinaryUpdatePolicyChannel
@@ -251,6 +252,7 @@ typeOverrides:
     TaskCommentAuthorMover: OpenEnums.TaskCommentAuthorMover
     TaskHistoryKind: OpenEnums.TaskHistoryKind
     TaskHistoryState: OpenEnums.TaskHistoryState
+    TextPieceVariant: OpenEnums.TextPieceVariant
     ToolBehindMachineStartedBy: OpenEnums.ToolBehindMachineStartedBy
     ToolPlatform: OpenEnums.ToolPlatform
     ToolState: OpenEnums.ToolState

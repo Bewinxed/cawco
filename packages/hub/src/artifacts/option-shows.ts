@@ -1,6 +1,6 @@
 /**
- * What the options of a decision card show, as the hub sends it with the
- * card it parks in a composer (core parked.ts `ParkedCard.shows`): each
+ * What a decision card and its options show, as the hub sends it with the
+ * card it parks in a composer (core parked.ts `ParkedCard`): each
  * piece as the page's program writes it (core option-pieces.ts), with the
  * size the hub already knows it draws at, by what its page reserves for it,
  * so the card opens at the width it ends at. A picture also carries where
@@ -14,6 +14,7 @@ import type {
   ImagePiece,
   OptionPiece,
   PreviewPiece,
+  SharedPiece,
 } from "@cawco/core/option-pieces";
 import { reservedShape } from "@cawco/core/reserved-shape";
 import { type CanvasShapes, screenHeight } from "@cawco/core/stage";
@@ -119,12 +120,20 @@ const pieceSent = (piece: OptionPiece, reads: ShowsReads): OptionPiece => {
   }
 };
 
-/** What the options of a page's cards show, as they are sent. */
+/** What a page's cards and their options show, as they are sent. */
 export const showsSent = (
-  shows: ProgramRead["shows"],
+  { shared, shows }: Pick<ProgramRead, "shared" | "shows">,
   reads: ShowsReads
-): ProgramRead["shows"] =>
-  Object.fromEntries(
+): Pick<ProgramRead, "shared" | "shows"> => ({
+  shared: Object.fromEntries(
+    Object.entries(shared).map(([card, pieces]) => [
+      card,
+      pieces.map((piece): SharedPiece =>
+        piece.piece === "Dials" ? piece : pieceSent(piece, reads)
+      ),
+    ])
+  ),
+  shows: Object.fromEntries(
     Object.entries(shows).map(([card, options]) => [
       card,
       Object.fromEntries(
@@ -134,7 +143,8 @@ export const showsSent = (
         ])
       ),
     ])
-  );
+  ),
+});
 
 /** Where a page whose program names pictures at `paths` keeps the one addressed `name`; undefined for a name none of them has, so an address reaches nothing else of the page's folder. */
 export const pictureNamed = (

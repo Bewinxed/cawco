@@ -199,6 +199,7 @@ const CHECK_AFTER = `export async function checkMigrations(branch: string) {
 const ROLLOUT: ParkedCard = {
   kind: "card",
   pick: "quick",
+  shared: [],
   shows: {},
   key: "card:nightly-install",
   artifact: {

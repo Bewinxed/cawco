@@ -273,14 +273,17 @@ export class ParkedQueue {
     return doc ? doc.keep("picked", key) : parkedWords.joining;
   };
 
-  /** A card of `item` picked or noted here, as its page's option and note write it; a sentence when it was not kept. */
+  /** A card of `item` picked or noted here, as its page's option and note write it, or its page's dials turned here, under their own key; a sentence when it was not kept. */
   choose = (
     item: ParkedItem,
     card: string,
-    change: { options: string[] } | { note: string }
+    change: { options: string[] } | { note: string } | { value: unknown }
   ): string | null => {
-    this.#touched.add(parkedId(item));
     const doc = this.#docOf(item);
+    if ("value" in change) {
+      return doc ? doc.keep(card, change.value) : parkedWords.joining;
+    }
+    this.#touched.add(parkedId(item));
     return doc ? doc.choose(card, change) : parkedWords.joining;
   };
 
