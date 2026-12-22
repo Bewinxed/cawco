@@ -907,7 +907,7 @@
       {lifted}
       {runsOn}
       class={joins
-        ? "motion-safe:before:animate-uncover-down motion-safe:after:animate-fade-in-with-drawer"
+        ? "motion-safe:before:animate-uncover-down motion-safe:after:animate-fade-in motion-safe:after:anim-dur-slow motion-safe:after:anim-ease-drawer"
         : undefined}
       onanimationend={(event) => {
         if (event.target === event.currentTarget) {

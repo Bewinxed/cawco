@@ -38,9 +38,7 @@
     IconConnection as Link,
   } from "#lib/icons.js";
   import { copyRefused, copyToClipboard } from "#lib/platform/copy.js";
-  import { animate } from "#lib/platform/motion/animate.js";
   import {
-    CURVE,
     crossIn,
     crossOut,
     dur,
@@ -142,9 +140,6 @@
   } = $props();
   provideKeptHost(() => open);
   const reduceMotion = new MediaQuery("(prefers-reduced-motion: reduce)");
-  let metaEl = $state<HTMLElement>();
-  let contextEl = $state<HTMLElement>();
-  let statsEl = $state<HTMLElement>();
   /**
    * What the card shows changing where nobody sees it (shut and at rest,
    * `data-offscreen`, as PaneTabs hands a shut card its next session) lands
@@ -493,32 +488,16 @@
   });
   /* A session change nudges the meta line and the stats in from the side the card moved toward. */
   let nudgedFor = untrack(() => sessionId);
-  $effect(() => {
+  /** The nudge under way, by the one of its two names it runs under (design.css `travels`). */
+  let nudge = $state<"again" | "once">();
+  $effect.pre(() => {
     const id = sessionId;
     if (id === nudgedFor) {
       return;
     }
     nudgedFor = id;
     untrack(() => {
-      if (reduceMotion.current) {
-        return;
-      }
-      for (const el of [metaEl, contextEl, statsEl]) {
-        if (el && skippedAt(el)) {
-          continue;
-        }
-        animate(
-          el,
-          [
-            {
-              transform: `translateX(calc(var(--spacing-rise) * ${dir}))`,
-              opacity: 0.6,
-            },
-            { transform: "none", opacity: 1 },
-          ],
-          { duration: dur("--duration-base"), easing: CURVE.out }
-        );
-      }
+      nudge = nudge === "again" ? "once" : "again";
     });
   });
   const shownPermission = $derived.by(() => {
@@ -959,10 +938,10 @@
       <p
         data-slot="meta"
         class={[
-          "m-0 flex flex-wrap items-center gap-x-items gap-y-items px-inset pt-0 type-meta text-tx-2",
+          "motion-safe:travels travels-as-nudge m-0 flex flex-wrap items-center gap-x-items gap-y-items px-inset pt-0 type-meta text-tx-2",
           contextRead ? "pb-0" : "pb-items",
         ]}
-        bind:this={metaEl}
+        data-arriving={nudge}
       >
         <SessionStatus {sessionId} />
         {#if machine?.hostname || machineId}
@@ -992,7 +971,10 @@
            the head's text column: the head's in-group step (`inside`, as
            title to meta) above it, the head's foot (`items`) under it. -->
       {#if contextRead}
-        <div class="px-inset pt-inside pb-items" bind:this={contextEl}>
+        <div
+          class="motion-safe:travels travels-as-nudge px-inset pt-inside pb-items"
+          data-arriving={nudge}
+        >
           <ContextMeter reading={contextRead} />
         </div>
       {/if}
@@ -1217,8 +1199,8 @@
   {#if session?.mcp}
     <div
       data-slot="stats"
-      class="flex flex-none items-center border-t border-t-ui px-inset pt-items pb-0 type-meta num text-tx"
-      bind:this={statsEl}
+      class="motion-safe:travels travels-as-nudge flex flex-none items-center border-t border-t-ui px-inset pt-items pb-0 type-meta num text-tx"
+      data-arriving={nudge}
       {@attach morph()}
     >
       <a

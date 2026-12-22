@@ -293,16 +293,11 @@
    * With `still` each file holds his still once it has entered: the file's
    * `reducedMotion` is written for that Caw alone, as `stageCaw`'s rest does.
    */
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { deviceRatio } from "#lib/platform/device-ratio.svelte.js";
   import { loadFailed } from "#lib/platform/error-report.js";
-  import { animate } from "#lib/platform/motion/animate.js";
-  import {
-    dur,
-    ease,
-    motionOk,
-    numberOf,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { styleRan } from "#lib/platform/motion/style-ran.js";
   import { watchShown } from "#lib/platform/rendered.js";
   import { theme } from "#lib/theme.svelte.js";
 
@@ -344,8 +339,10 @@
 
   interface Layer {
     canvas?: HTMLCanvasElement;
-    /** Its fade, while one runs: in with no drawn enter or with less motion, or out. */
-    fade?: Animation;
+    /** His file draws his enter: he is there as it plays, with no fade in. */
+    enters: boolean;
+    /** His canvas has left the page. */
+    gone: boolean;
     /**
      * Whether his file holds his still now (`reducedMotion` as written):
      * held, his loop stops once his still is drawn (`STILL_SETTLES`).
@@ -481,6 +478,8 @@
     return {
       id: nextId,
       status: incoming,
+      enters: false,
+      gone: false,
       landed: false,
       leaving: false,
       shown: false,
@@ -511,7 +510,9 @@
       if (!top) {
         return;
       }
-      top.fade?.finish();
+      for (const fade of top.canvas?.getAnimations() ?? []) {
+        fade.finish();
+      }
       layers = top.status === incoming ? [top] : [top, layerFor(incoming)];
       return;
     }
@@ -543,44 +544,18 @@
   function fadeOut(layer: Layer) {
     layer.leaving = true;
     layer.rive?.pause();
-    endFade(layer.fade);
-    const end = reducedMotion
-      ? { opacity: 0 }
-      : { opacity: 0, transform: `scale(${numberOf("--press-scale")})` };
-    layer.fade = animate(layer.canvas, [end], {
-      duration: dur("--duration-base"),
-      easing: ease("--ease-out"),
-      fill: "forwards",
-    });
-    (layer.fade?.finished ?? Promise.resolve())
+    tick()
+      .then(() => layer.canvas && styleRan(layer.canvas))
       .then(() => {
+        // Not where the canvas left the page before its fade ended.
+        if (layer.gone) {
+          return;
+        }
         layers = present ? [layerFor(fileFor(status))] : [];
         if (!present) {
           ongone?.();
         }
-      })
-      .catch(() => {
-        // Cancelled: the canvas left the page before its fade ended.
       });
-  }
-
-  /**
-   * Ends a fade that is giving way to his fade out. Where his canvas is
-   * drawn, its present values are written into the canvas's style first, so
-   * the fade out starts from where he is. `commitStyles()` throws
-   * InvalidStateError when "the animation's target element … is not being
-   * rendered" (MDN, Animation.commitStyles): a canvas off the page or in a
-   * subtree out of the layout, as a transcript's rows are while it renders
-   * again. There he is drawn nowhere, so there is nowhere to start from: the
-   * fade ends and the fade out runs from the canvas's own style to its end.
-   */
-  function endFade(fade: Animation | undefined) {
-    const target =
-      fade?.effect instanceof KeyframeEffect ? fade.effect.target : undefined;
-    if (target?.isConnected && target.checkVisibility()) {
-      fade?.commitStyles();
-    }
-    fade?.cancel();
   }
 
   function write(
@@ -711,11 +686,9 @@
       return () => {
         gone = true;
         shownWatch?.stop();
-        // An animation outlives the element it is on: a fade left running
-        // past its canvas resolved, and its `then` read this Caw's props
-        // after the place holding him was gone. Cancelled, it takes the
-        // fade's own "left the page" path.
-        layer.fade?.cancel();
+        // A fade cut short with its canvas is over for whoever waits on it:
+        // told he is gone, it leaves the place that held him alone.
+        layer.gone = true;
         rive?.cleanup();
       };
     };
@@ -742,29 +715,18 @@
     const enters =
       layer.rive?.viewModelInstance?.boolean("enters")?.value ?? false;
     if (enters && !reducedMotion) {
+      layer.enters = true;
       return;
     }
-    layer.fade = reducedMotion
-      ? animate(canvas, [{ opacity: 0 }, { opacity: 1 }], {
-          duration: dur("--duration-base"),
-          easing: ease("--ease-out"),
-        })
-      : animate(
-          canvas,
-          [
-            { opacity: 0, transform: `scale(${numberOf("--press-scale")})` },
-            { opacity: 1, transform: "none" },
-          ],
-          { duration: dur("--duration-slow"), easing: ease("--ease-out") }
-        );
-    layer.fade.finished
+    tick()
+      .then(() => styleRan(canvas))
       .then(() => {
-        layer.fade = undefined;
+        // Not where he was asked to go, or the canvas left the page, first.
+        if (layer.gone || layer.leaving) {
+          return;
+        }
         layers = layers.filter((l) => l.id >= layer.id);
         reportEntered();
-      })
-      .catch(() => {
-        // Cancelled: he was asked to go, or the canvas left the page, before the fade ended.
       });
   }
 </script>
@@ -793,8 +755,9 @@
       style:--behind-clip={"inset(calc(var(--artboard) * -1) calc(var(--artboard) * -1) 0)"}
     >
       <canvas
-        data-caw-shown={layer.shown || undefined}
-        class="absolute top-(--top) left-(--left) size-(--artboard) opacity-0 data-caw-shown:opacity-100"
+        data-caw-enters={layer.enters || undefined}
+        data-caw-shown={(layer.shown && !layer.leaving) || undefined}
+        class="absolute top-(--top) left-(--left) size-(--artboard) opacity-0 transition-[opacity] duration-(--duration-base) ease-out data-caw-shown:opacity-100 data-caw-enters:data-caw-shown:transition-none motion-safe:scale-(--press-scale) motion-safe:transition-[opacity,scale] motion-safe:data-caw-shown:scale-100 motion-safe:data-caw-shown:duration-(--duration-slow)"
         {@attach mount(layer)}
       ></canvas>
     </div>

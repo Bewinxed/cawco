@@ -32,8 +32,7 @@
    * motion: every change lands at once.
    */
   import { onMount, untrack } from "svelte";
-  import { animate } from "#lib/platform/motion/animate.js";
-  import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import type { RingAccount } from "./rings";
 
   let {
@@ -83,27 +82,10 @@
     wasLimit = limit;
   });
 
-  let svg: SVGSVGElement | undefined = $state();
+  /** The page draws its rings in once it has mounted them: the server's paint stands them full. */
+  let draws = $state(false);
   onMount(() => {
-    if (!(reveal && svg && motionOk.current)) {
-      return;
-    }
-    const arcs = svg.querySelectorAll<SVGCircleElement>("[data-arc]");
-    arcs.forEach((arc, i) => {
-      animate(
-        arc,
-        [
-          { strokeDashoffset: "100" },
-          { strokeDashoffset: arc.style.strokeDashoffset },
-        ],
-        {
-          duration: dur("--duration-slow"),
-          easing: CURVE.out,
-          delay: (index * arcs.length + i) * (dur("--duration-fast") / 2),
-          fill: "backwards",
-        }
-      );
-    });
+    draws = reveal;
   });
 </script>
 
@@ -112,6 +94,7 @@
   class="group/rings block flex-none overflow-visible"
   data-account={ring.id}
   data-disc={disc}
+  data-draws={draws || undefined}
   data-limit={ring.state === "limit" || undefined}
   data-refill={refill || undefined}
   data-rim={rim}
@@ -119,7 +102,6 @@
   height={size}
   viewBox="0 0 24 24"
   width={size}
-  bind:this={svg}
   style:--c={ring.color}
 >
   <circle
@@ -130,10 +112,11 @@
     r={geometry.rd.toFixed(3)}
   />
   <circle
-    class="fill-none stroke-(--c) origin-center -rotate-90 transition-ring-arc group-data-refill/rings:transition-[stroke-dashoffset] group-data-refill/rings:duration-(--duration-slow) group-data-refill/rings:ease-out group-data-stale/rings:opacity-82 motion-reduce:transition-off"
+    class="fill-none stroke-(--c) origin-center -rotate-90 transition-ring-arc motion-safe:group-data-draws/rings:animate-ring-draw group-data-refill/rings:transition-[stroke-dashoffset] group-data-refill/rings:duration-(--duration-slow) group-data-refill/rings:ease-out group-data-stale/rings:opacity-82 motion-reduce:transition-off"
     cx="12"
     cy="12"
     data-arc="disc"
+    style:--n={index * 2}
     data-full={disc >= 100 || undefined}
     pathLength="100"
     r={(geometry.rd / 2).toFixed(3)}
@@ -150,10 +133,11 @@
     stroke-width={geometry.w.toFixed(3)}
   />
   <circle
-    class="fill-none arc-week origin-center -rotate-90 transition-ring-arc group-data-refill/rings:transition-[stroke-dashoffset] group-data-refill/rings:duration-(--duration-slow) group-data-refill/rings:ease-out group-data-stale/rings:opacity-82 motion-reduce:transition-off"
+    class="fill-none arc-week origin-center -rotate-90 transition-ring-arc motion-safe:group-data-draws/rings:animate-ring-draw group-data-refill/rings:transition-[stroke-dashoffset] group-data-refill/rings:duration-(--duration-slow) group-data-refill/rings:ease-out group-data-stale/rings:opacity-82 motion-reduce:transition-off"
     cx="12"
     cy="12"
     data-arc="rim"
+    style:--n={index * 2 + 1}
     data-full={rim >= 100 || undefined}
     pathLength="100"
     r={geometry.rr.toFixed(3)}

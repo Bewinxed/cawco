@@ -46,8 +46,6 @@
     IconShield,
     IconTransfer,
   } from "#lib/icons.js";
-  import { animate } from "#lib/platform/motion/animate.js";
-  import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
@@ -110,30 +108,6 @@
       setupWas = next;
     }
   });
-  /**
-   * The setup arriving glides in from the side of the tile picked, as a
-   * conversation does when its tab is switched (workspace/PaneLeaf: a
-   * `--swap-nudge` toward the new side over `--duration-slow` on the drawer
-   * curve); the one it replaces goes at once.
-   */
-  const setupIn = (node: HTMLElement) => {
-    const dir = setupDir;
-    if (!(dir && motionOk.current)) {
-      return;
-    }
-    const rtl = getComputedStyle(node).direction === "rtl" ? -1 : 1;
-    animate(
-      node,
-      [
-        {
-          transform: `translateX(calc(calc(var(--spacing) * 10) * ${dir * rtl}))`,
-          opacity: 0.4,
-        },
-        { transform: "none", opacity: 1 },
-      ],
-      { duration: dur("--duration-slow"), easing: ease("--ease-drawer") }
-    );
-  };
   /** Leaving a tie for the project's own files, asked and not yet answered: the press first says what it stops (DESIGN.md, ceremony matches consequence). */
   let leaving = $derived(opening === "files");
   let connectionPick = $state<string | null>(null);
@@ -559,11 +533,16 @@
         data-slot="setup-asks"
       >
         <!-- GitHub's setup and Linear's swap as a conversation's tabs do: the
-           new one glides in from the tile's side (setupIn), and the form's
-           height follows it (motion/morph). -->
+             new one glides in from the side of the tile picked (`setupDir`,
+             read as it is drawn), the one it replaces goes at once, and the
+             form's height follows it (motion/morph). -->
         <div class="relative min-w-0" {@attach morph()}>
           {#key setupHome}
-            <div class="flex min-w-0 flex-col gap-groups" {@attach setupIn}>
+            <div
+              class="motion-safe:travels travels-from-side flex min-w-0 flex-col gap-groups"
+              data-arriving={setupDir !== 0 || undefined}
+              style:--from={setupDir}
+            >
               <div class="flex min-w-0 flex-col gap-inside">
                 <p
                   class="m-0 flex items-center mark-inside mark-line text-tx type-label"

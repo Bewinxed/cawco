@@ -78,11 +78,9 @@
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { popMotion } from "#lib/components/ui/popover/index.js";
   import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
-  import { animate } from "#lib/platform/motion/animate.js";
   import {
     curveOf,
     dur,
-    ease,
     easeOut,
     motionOk,
     numberOf,
@@ -509,30 +507,13 @@
     draw();
   });
 
-  /** The fade a card plays where it has no pill to pour from, or no motion. */
-  let fade: Animation | null = null;
-  const fadeTo = (to: boolean, length: number) => {
-    const node = float;
-    if (!node) {
-      return;
-    }
-    const shown = getComputedStyle(node).opacity;
-    fade?.cancel();
-    fade = animate(node, [{ opacity: shown }, { opacity: to ? 1 : 0 }], {
-      duration: length,
-      easing: ease("--ease-out"),
-      fill: to ? "none" : "forwards",
-    });
-  };
+  /** Closed with no pill to drain into, or without motion: it fades out where it stands, and back in where it is opened again on its way. */
+  let faded = $state(false);
 
-  /** The thread's card pours out of its pill; with no pill on the page, or without motion, it fades in where it stands. */
+  /** The thread's card pours out of its pill; with no pill on the page, or without motion, it is there at once. */
   function pour() {
     if (!(motionOk.current && pinHere)) {
       standAt(true);
-      fadeTo(
-        true,
-        dur(motionOk.current ? "--duration-slow" : "--duration-fast")
-      );
       return;
     }
     // Its closed state drawn first (the card hidden in its pill, at the
@@ -562,11 +543,10 @@
     }
     let length = dur("--duration-slow");
     if (motionOk.current && pinHere) {
-      fade?.cancel();
       pourTo(false);
     } else {
       length = dur("--duration-fast");
-      fadeTo(false, length);
+      faded = true;
       if (float) {
         float.dataset.open = "false";
       }
@@ -578,9 +558,7 @@
   function pourAgain() {
     window.clearTimeout(closing);
     opened = true;
-    if (fade) {
-      fadeTo(true, dur("--duration-fast"));
-    }
+    faded = false;
     if (motionOk.current && pinHere) {
       pourTo(true);
     } else {
@@ -656,9 +634,12 @@
     sheet
       ? "inset-x-0 bottom-0 w-full max-h-well-share-70 -translate-y-under-keys transition-[translate] duration-(--duration-keyboard) ease-keyboard motion-reduce:transition-none data-keyboard-rise:transition-none"
       : "left-0 top-0 w-float-w will-change-transform",
+    card &&
+      "transition-[opacity] duration-(--duration-fast) ease-out data-faded:opacity-0",
     !(sheet || card) && popMotion,
   ]}
   data-bare={bare || undefined}
+  data-faded={faded || undefined}
   data-keyboard-rides={sheet || undefined}
   data-keyboard-rise={(sheet && softKeyboard.rising) || undefined}
   data-sheet={sheet || undefined}

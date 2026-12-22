@@ -50,8 +50,7 @@
    * the text plain; a whole word that matches nothing closes it.
    */
   import { tipBubbleVariants } from "#lib/components/ui/tooltip/index.js";
-  import { animate } from "#lib/platform/motion/animate.js";
-  import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { styleRan } from "#lib/platform/motion/style-ran.js";
   import { track } from "#lib/platform/track.js";
   import { cn } from "#lib/utils.js";
   import { copyChips } from "../chip-copy";
@@ -665,7 +664,9 @@
     at = null;
     mention.close();
     sync();
-    arrive(span);
+    // The words typed become the chip where they stood.
+    span.classList.add("animate-chip-in");
+    styleRan(span).then(() => span.classList.remove("animate-chip-in"));
     editor.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
@@ -724,24 +725,6 @@
   function chipNode(chip: Chip): HTMLElement {
     const row = rowOf(chip.result, mention.now);
     return chipShape({ ...chip, glyph: row.glyph });
-  }
-
-  /**
-   * The words he typed become the chip where they stood: it grows from a
-   * little short of its size as it fades up, on the pop's clock. With less
-   * motion it only fades.
-   */
-  function arrive(span: HTMLElement) {
-    animate(
-      span,
-      motionOk.current
-        ? [
-            { opacity: 0, transform: "scale(0.92)" },
-            { opacity: 1, transform: "none" },
-          ]
-        : [{ opacity: 0 }, { opacity: 1 }],
-      { duration: dur("--duration-slow"), easing: CURVE.out }
-    );
   }
 
   function pick(result: Handled) {

@@ -33,8 +33,8 @@
   import { MediaQuery } from "svelte/reactivity";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import { animate } from "#lib/platform/motion/animate.js";
-  import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { styleRan } from "#lib/platform/motion/style-ran.js";
   import { store, stored, unstore } from "#lib/platform/storage.js";
   import TrayView from "../../address/preview/TrayView.svelte";
   import { AddressTray, type Network } from "../../address/tray.svelte";
@@ -143,21 +143,14 @@
     leaving.inert = true;
     leaving.setAttribute("aria-hidden", "true");
     leaving.className =
-      "pointer-events-none absolute start-(--leave-x) top-(--leave-y) z-1 w-(--leave-w)";
+      "pointer-events-none absolute start-(--leave-x) top-(--leave-y) z-1 w-(--leave-w) animate-fade-out anim-ease-in-out";
     leaving.style.setProperty("--leave-x", `${from.offsetLeft}px`);
     leaving.style.setProperty("--leave-y", `${from.offsetTop}px`);
     leaving.style.setProperty("--leave-w", `${from.offsetWidth}px`);
     from.parentElement.append(leaving);
     swap();
     flushSync();
-    const fade = animate(leaving, [{ opacity: 1 }, { opacity: 0 }], {
-      duration: dur("--duration-base"),
-      easing: ease("--ease-in-out"),
-      fill: "forwards",
-    });
-    const gone = () => leaving.remove();
-    fade.addEventListener("finish", gone);
-    fade.addEventListener("cancel", gone);
+    styleRan(leaving).then(() => leaving.remove());
   };
 
   /** The other directions, loaded one at a time as the page goes idle once the first stands drawn, as the stage page does. */

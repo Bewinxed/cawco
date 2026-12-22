@@ -89,6 +89,7 @@
   import { dragToDismiss } from "#lib/platform/motion/drag.svelte.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
   import { Release } from "#lib/platform/motion/spring.js";
+  import { styleRan } from "#lib/platform/motion/style-ran.js";
   import { plainClick } from "#lib/platform/plain-click.js";
   import { page } from "$app/state";
   import AccountSubmenu from "../accounts/AccountSubmenu.svelte";
@@ -958,14 +959,10 @@
         frame = requestAnimationFrame(() => {
           const flying = node.getAnimations().some(owned);
           if (!flying) {
-            animate(
-              node,
-              [
-                { clipPath: `inset(${REACH} 100% ${REACH} ${REACH})` },
-                { clipPath: `inset(${REACH} ${REACH} ${REACH} ${REACH})` },
-              ],
-              { duration: dur("--duration-base"), easing: ease("--ease-out") }
-            );
+            node.dataset.opens = "";
+            styleRan(node).then(() => {
+              delete node.dataset.opens;
+            });
           }
         });
         return forget(id, node, frame);
@@ -1222,7 +1219,7 @@
         data-drop-after={(dropHint.tabIndexIn(leaf.id) === i + 1 &&
           i === tabs.length - 1) ||
           undefined}
-        class="group/tab pane-tab-pads pane-tab-needs relative flex max-w-60 max-desk:max-w-1/2 min-w-0 flex-none touch-pan-x select-none touch-callout-none data-drop-after:z-5 data-drop-before:z-5 motion-safe:reordering:not-data-following:transition-[translate] motion-safe:reordering:not-data-following:duration-(--duration-slow) motion-safe:reordering:not-data-following:ease-drawer data-drop-before:before:absolute data-drop-before:before:inset-y-1 data-drop-before:before:-start-1 data-drop-before:before:z-4 data-drop-before:before:w-1 data-drop-before:before:rounded-pill data-drop-before:before:bg-tx data-drop-after:after:absolute data-drop-after:after:inset-y-1 data-drop-after:after:-end-1 data-drop-after:after:z-4 data-drop-after:after:w-1 data-drop-after:after:rounded-pill data-drop-after:after:bg-tx"
+        class="group/tab pane-tab-pads pane-tab-needs data-opens:animate-tab-open relative flex max-w-60 max-desk:max-w-1/2 min-w-0 flex-none touch-pan-x select-none touch-callout-none data-drop-after:z-5 data-drop-before:z-5 motion-safe:reordering:not-data-following:transition-[translate] motion-safe:reordering:not-data-following:duration-(--duration-slow) motion-safe:reordering:not-data-following:ease-drawer data-drop-before:before:absolute data-drop-before:before:inset-y-1 data-drop-before:before:-start-1 data-drop-before:before:z-4 data-drop-before:before:w-1 data-drop-before:before:rounded-pill data-drop-before:before:bg-tx data-drop-after:after:absolute data-drop-after:after:inset-y-1 data-drop-after:after:-end-1 data-drop-after:after:z-4 data-drop-after:after:w-1 data-drop-after:after:rounded-pill data-drop-after:after:bg-tx"
         data-chosen={chosen ? "" : undefined}
         data-arming={(hold.tab === tab.id && hold.phase === "pressing") ||
           undefined}

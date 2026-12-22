@@ -43,13 +43,10 @@
   } from "#lib/components/ui/option-group/index.js";
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
   import { IconChevronDown } from "#lib/icons.js";
-  import { animate } from "#lib/platform/motion/animate.js";
   import {
-    CURVE,
     crossIn,
     crossOut,
     dur,
-    motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
   import { loopInStep } from "#lib/platform/motion/in-step.svelte.js";
   import { departBox } from "#lib/platform/motion/share.svelte.js";
@@ -117,22 +114,7 @@
   }
 
   /** The field shakes once on a refusal; with less motion it only says why. */
-  function shake(field: HTMLElement | null) {
-    if (!(field && motionOk.current)) {
-      return;
-    }
-    animate(
-      field,
-      [
-        { translate: "0 0" },
-        { translate: "calc(-1 * var(--spacing)) 0" },
-        { translate: "var(--spacing) 0" },
-        { translate: "-2px 0" },
-        { translate: "0 0" },
-      ],
-      { duration: dur("--duration-slow"), easing: CURVE.out }
-    );
-  }
+  let shakes = $state(false);
 
   const PORT = /^\d+$/u;
   const SPACE = /\s/u;
@@ -171,7 +153,7 @@
   async function addOverSsh() {
     said = check();
     if (said) {
-      shake(targetField);
+      shakes = true;
       return;
     }
     const target = connect.fields.target.trim();
@@ -201,7 +183,7 @@
       });
     } catch (error) {
       refused = error instanceof Error ? error.message : String(error);
-      shake(targetField);
+      shakes = true;
     } finally {
       pending = false;
     }
@@ -381,28 +363,37 @@
               <label for="connect-target" class="flex-none type-body text-tx"
                 >{connectWords.reachItAt}</label
               >
-              <Input
-                bind:ref={targetField}
-                id="connect-target"
-                data-autofocus
-                autocapitalize="off"
-                autocomplete="off"
-                spellcheck="false"
-                aria-describedby="connect-said"
-                aria-invalid={said ? "true" : undefined}
-                class="min-w-0 flex-1"
-                face="mono"
-                hint="subtle"
-                look="address"
-                placeholder="deploy@build-01.example.net"
-                value={connect.fields.target}
-                oninput={(event) => edit({ target: event.currentTarget.value })}
-                onkeydown={(event) => {
-                  if (event.key === "Enter") {
-                    addOverSsh().catch(() => undefined);
-                  }
+              <div
+                class="flex min-w-0 flex-1 motion-safe:data-shakes:animate-shake"
+                data-shakes={shakes || undefined}
+                onanimationend={() => {
+                  shakes = false;
                 }}
-              />
+              >
+                <Input
+                  bind:ref={targetField}
+                  id="connect-target"
+                  data-autofocus
+                  autocapitalize="off"
+                  autocomplete="off"
+                  spellcheck="false"
+                  aria-describedby="connect-said"
+                  aria-invalid={said ? "true" : undefined}
+                  class="min-w-0 flex-1"
+                  face="mono"
+                  hint="subtle"
+                  look="address"
+                  placeholder="deploy@build-01.example.net"
+                  value={connect.fields.target}
+                  oninput={(event) =>
+                    edit({ target: event.currentTarget.value })}
+                  onkeydown={(event) => {
+                    if (event.key === "Enter") {
+                      addOverSsh().catch(() => undefined);
+                    }
+                  }}
+                />
+              </div>
               <!-- The port: "Port 22 ▾" until it is asked for, then its field in
                    the same cell, so nothing beside it moves. -->
               <span class="grid w-24 flex-none" data-box>

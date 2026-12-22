@@ -31,7 +31,7 @@
 </script>
 
 <script lang="ts">
-  import { type Snippet, tick, untrack } from "svelte";
+  import { type Snippet, untrack } from "svelte";
   import { fromAction } from "svelte/attachments";
   import type { TransitionConfig } from "svelte/transition";
   /**
@@ -52,13 +52,12 @@
   import * as Resizable from "#lib/components/ui/resizable/index.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
-  import { animate } from "#lib/platform/motion/animate.js";
   import {
     dur,
-    ease,
     easeOut,
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
+  import { styleRan } from "#lib/platform/motion/style-ran.js";
   import { screenLine } from "#lib/platform/screen-line.svelte.js";
   import { createDeck, deckLift, deckRest } from "./deck.svelte";
   import { layoutPolicy } from "./layout-policy.svelte";
@@ -212,103 +211,62 @@
     ...el.querySelectorAll<HTMLElement>(":scope > [data-pane]"),
   ];
 
-  /** The run each box is on, and between which shares. */
-  const moving = new WeakMap<
-    HTMLElement,
-    { from: number; run: Animation; to: number }
-  >();
-
-  /** Runs each box from one share to another. */
-  function grow(panes: HTMLElement[], from: number[], to: number[]) {
-    return panes.map((pane, i) => {
-      const run = animate(
-        pane,
-        [{ flexGrow: `${from[i]}` }, { flexGrow: `${to[i]}` }],
-        {
-          duration: dur("--duration-slow"),
-          easing: ease("--ease-in-out"),
-          fill: "forwards",
-        }
-      );
-      moving.set(pane, { from: from[i], to: to[i], run });
-      return run;
-    });
-  }
-
   /**
-   * A box's share where it stands: along the run it is on (the eased
-   * progress of the animation itself: a computed style read in the middle of
-   * a busy frame still says where the run began), else the share it was
-   * given.
+   * The shares its boxes are on their way to, and where one that opens sets
+   * out from, while a group opens or closes: drawn by each box's own style
+   * (design.css `shares-room`) over the size paneforge writes on it. Rendered
+   * with the boxes, never written after: a box styled once at its own size
+   * has no room to open from.
    */
-  function shareOf(pane: HTMLElement): number {
-    const on = moving.get(pane);
-    if (on) {
-      const progress = on.run.effect?.getComputedTiming().progress ?? 1;
-      return on.from + (on.to - on.from) * progress;
-    }
-    return Number.parseFloat(getComputedStyle(pane).flexGrow);
-  }
-
-  $effect(() => {
-    const el = group;
+  let shares = $state.raw<{ from: number[]; to: number[] } | null>(null);
+  let closing = false;
+  $effect.pre(() => {
     const to = leaving;
-    if (!(el && to)) {
-      return;
-    }
-    const { id } = drawn;
-    const panes = panesOf(el);
-    const from = panes.map(shareOf);
-    for (const pane of panes) {
-      for (const running of pane.getAnimations()) {
-        running.cancel();
+    const now = node;
+    const still = ghost;
+    untrack(() => {
+      if (to) {
+        closing = true;
+        shares = { from: to, to };
+        return;
       }
-    }
-    const runs = grow(panes, from, to);
-    let live = true;
-    Promise.all(runs.map((run) => run.finished)).then(
-      async () => {
-        if (!live) {
-          return;
-        }
-        grid.view.finish(id);
-        await tick();
-        for (const run of runs) {
-          run.cancel();
-        }
-      },
-      () => {
-        /* cancelled by a change: the grid draws what is true now */
+      if (closing) {
+        closing = false;
+        shares = null;
       }
-    );
-    return () => {
-      live = false;
-    };
+      if (now.t !== "b" || still) {
+        return;
+      }
+      const made = now.kids.findIndex((kid) => grid.takeFresh(kid.id));
+      if (made < 0 || !motionOk.current) {
+        return;
+      }
+      const room = ALL - now.sizes[made];
+      shares = {
+        from: now.sizes.map((one, i) => (i === made ? 0 : (one * ALL) / room)),
+        to: [...now.sizes],
+      };
+    });
   });
-
+  // Once they are there, the boxes stand at paneforge's own sizes again: the
+  // same, once a group that closed is let go.
   $effect(() => {
     const el = group;
-    if (!el || node.t !== "b" || ghost) {
+    const mine = shares;
+    if (!(el && mine)) {
       return;
     }
-    const made = node.kids.findIndex((kid) => grid.takeFresh(kid.id));
-    if (made < 0 || !motionOk.current) {
-      return;
-    }
-    const to = [...node.sizes];
-    const room = ALL - to[made];
-    const from = to.map((share, i) => (i === made ? 0 : (share * ALL) / room));
-    const runs = grow(panesOf(el), from, to);
-    Promise.all(runs.map((run) => run.finished)).then(
-      () => {
-        for (const run of runs) {
-          run.cancel();
-        }
-      },
-      () => {
-        /* a close took it over, from where the boxes stand */
+    const { id } = untrack(() => drawn);
+    Promise.all(panesOf(el).map(styleRan)).then(() => {
+      if (shares !== mine) {
+        return;
       }
-    );
+      shares = null;
+      if (closing) {
+        closing = false;
+        grid.view.finish(id);
+      }
+    });
   });
 </script>
 
@@ -400,8 +358,12 @@
           deck={deck === true}
           defaultSize={drawn.sizes[i] ?? 100 / drawn.kids.length}
           look="grid"
+          data-shares={shares ? "" : undefined}
           minSize={grid.minSize}
           narrowAway={sides && !holdsFocus(kid)}
+          style={shares
+            ? `--share:${shares.to[i]};--share-from:${shares.from[i]}`
+            : undefined}
         >
           <Self {grid} leaf={drawGroup} nested node={kid} />
         </Resizable.Pane>
