@@ -297,6 +297,13 @@ interface HarnessDescriptorFacts<K extends string> {
   /** Whether a machine's listing names every conversation it holds, so one it doesn't name is gone; a filtered listing proves nothing by leaving one out. */
   readonly listsAllConversations: boolean;
   /**
+   * Its sessions load CawCo's plugins as well as its skills, so a session's
+   * own `/` menu is whole. On any other, CawCo loads a plugin's skill where a
+   * message names it (agent fleet-named.ts), and the menu adds what the
+   * harness leaves out.
+   */
+  readonly loadsPlugins: boolean;
+  /**
    * The `_meta` key on a tool of a server's `tools/list` by which its MCP
    * client loads that tool into the model's tool list from the first turn
    * (hub delegation-mcp.ts `listedFor`), or null when it reads none.

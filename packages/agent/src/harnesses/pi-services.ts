@@ -1,6 +1,6 @@
 /** Pi metadata, history and fleet profile. Shared with the host; no turn factory. */
 
-import type { Dirent } from "node:fs";
+import { type Dirent, readFileSync } from "node:fs";
 import { readdir, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -46,7 +46,7 @@ import type {
   SlashCommand,
   StoredRun,
 } from "@cawco/core/session-messages";
-import { withoutSkillMarkers } from "@cawco/core/skill-words";
+import { hiddenSkill, withoutSkillMarkers } from "@cawco/core/skill-words";
 import { type ToolSpec, toolSpec } from "@cawco/core/tools";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { unhandled } from "@cawco/core/unhandled";
@@ -66,6 +66,7 @@ import {
   type AgentSessionServices,
   CURRENT_SESSION_VERSION,
   createAgentSessionServices,
+  createSyntheticSourceInfo,
   DefaultPackageManager,
   getAgentDir,
   loadSkills,
@@ -76,9 +77,16 @@ import {
   SettingsManager,
   type Skill,
 } from "@earendil-works/pi-coding-agent";
-import { heldSkills, memoryState, syncMemory, syncSkillFiles } from "../fleet";
+import {
+  heldSkills,
+  memoryState,
+  pluginDirsAt,
+  syncMemory,
+  syncSkillFiles,
+} from "../fleet";
 import { hookStatesInSet, readFleetHarnessSet } from "../fleet-harness-set";
 import { apartSignedOut, readFleetMcpSet } from "../fleet-mcp-set";
+import { pluginSkills } from "../fleet-named";
 import type { FleetPart } from "../fleet-parts";
 import {
   type FleetPlaceSet,
@@ -126,6 +134,22 @@ export const piSkillPaths = (placed: FleetPlaceSet | undefined): string[] => [
   PI_SKILLS,
 ];
 
+/**
+ * The plugins' skills and commands as pi's, for what it lists to the model
+ * and what a message names: pi loads no plugin itself. A command is the
+ * person's to name, never the model's to pick.
+ */
+export const piPluginSkills = (dirs: readonly string[]): Skill[] =>
+  pluginSkills(dirs).map(({ name, description, path }) => ({
+    name,
+    description,
+    filePath: path,
+    baseDir: dirname(path),
+    sourceInfo: createSyntheticSourceInfo(path, { source: "cawco" }),
+    disableModelInvocation:
+      basename(path) !== "SKILL.md" || hiddenSkill(readFileSync(path, "utf8")),
+  }));
+
 /** pi's `/` menu: `/compact`, which CawCo runs, and `skills`, each loaded where a message names it. */
 export const piCommandsOf = (skills: readonly Skill[]): SlashCommand[] => [
   {
@@ -167,7 +191,7 @@ const folderCommands = async (cwd: string): Promise<SlashCommand[]> => {
     ],
     includeDefaults: false,
   });
-  return piCommandsOf(skills);
+  return piCommandsOf([...skills, ...piPluginSkills(await pluginDirsAt(cwd))]);
 };
 
 /** The fleet's memory, in CawCo's own file, which each session takes as a context file (pi-runtime.ts `loaderSources`). */

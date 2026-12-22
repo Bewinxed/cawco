@@ -12,7 +12,7 @@ At 640px and below the modal is the kit Drawer: a bottom sheet with rounded top 
 
 ## 2. Composer
 
-- The prompt is a contenteditable editor, 44px at rest and 120px while focused, filled or showing a menu (120px on phones), with the placeholder "What should the agent do first?". `@` offers machines and projects and `/` offers skills and plugins (the machine's own until a folder is chosen, then the folder's too) as inline chips, which are sent as `@name` and `/name`. On a continuation the source session is the editor's leading chip; deleting it turns the form back into a plain New Session.
+- The prompt is a contenteditable editor, 44px at rest and 120px while focused, filled or showing a menu (120px on phones), with the placeholder "What should the agent do first?". `@` offers machines and projects and `/` offers every skill and plugin CawCo has, whatever machine, folder or harness is picked, and what the harness adds there, as inline chips, which are sent as `@name` and `/name`. On a continuation the source session is the editor's leading chip; deleting it turns the form back into a plain New Session.
 - The chips, 30px and wrapping:
   - **Machines**: multi-select, plus Connect a machine. With none used before, the only machine online is chosen; with several online, none is.
   - **Project**: pick, clear or create.

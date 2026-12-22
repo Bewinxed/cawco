@@ -54,7 +54,7 @@ export const unbound = <T extends FleetPlacement>(
  * The rows of `projectId` among `rows`: its own, then its area's (`areaId`),
  * each of those as the project's own row.
  */
-const boundTo = <T extends FleetPlacement>(
+export const boundTo = <T extends FleetPlacement>(
   rows: readonly T[] | undefined,
   projectId: string,
   areaId: string | null

@@ -100,6 +100,7 @@ import {
   delegationTools,
   openItemsText,
 } from "../delegation";
+import { pluginDirsAt } from "../fleet";
 import { configAt, hooksAt, readFleetHarnessSet } from "../fleet-harness-set";
 import { type HookPlace, runFleetHooks } from "../fleet-hook-run";
 import { fleetMcpAt } from "../fleet-mcp-set";
@@ -127,6 +128,7 @@ import {
   piCommandsOf,
   piFileUnder,
   piModelValue,
+  piPluginSkills,
   piSessionPath,
   piSkillCommand,
   piSkillPaths,
@@ -971,19 +973,20 @@ const CLEAN_LOADER = {
  * filter, merge, or replace them", examples/sdk/04-skills.ts), by the name pi
  * lists a skill by. The model reads the skills pi lists in its system prompt
  * (skills.js `formatSkillsForPrompt`), and a brief's skills load from the same
- * list ({@link loadSkills}). No set: every skill it found.
+ * list ({@link loadSkills}). No set: every skill it found. The skills of
+ * `plugins`, CawCo's plugin folders, join what it found.
  */
 const skillsHeldTo = (
-  set: StartingSet | undefined
-): Partial<ConstructorParameters<typeof DefaultResourceLoader>[0]> =>
-  set
-    ? {
-        skillsOverride: ({ skills, diagnostics }) => ({
-          skills: skills.filter((skill) => set.skills.includes(skill.name)),
-          diagnostics,
-        }),
-      }
-    : {};
+  set: StartingSet | undefined,
+  plugins: readonly string[]
+): Partial<ConstructorParameters<typeof DefaultResourceLoader>[0]> => ({
+  skillsOverride: ({ skills, diagnostics }) => ({
+    skills: [...skills, ...piPluginSkills(plugins)].filter(
+      (skill) => !set || set.skills.includes(skill.name)
+    ),
+    diagnostics,
+  }),
+});
 
 /**
  * What a session's resource loader reads beside pi's own discovery, and the
@@ -1026,7 +1029,7 @@ const loaderSources = async (
   return {
     memory: await sessionMemory(spec, cwd),
     loader: {
-      ...skillsHeldTo(spec.startingSet),
+      ...skillsHeldTo(spec.startingSet, await pluginDirsAt(cwd)),
       additionalSkillPaths: piSkillPaths(placed),
       additionalExtensionPaths: configAt(set, placed, "piExtensions").flatMap(
         (extension) => (extension.entry ? [extension.entry] : [])

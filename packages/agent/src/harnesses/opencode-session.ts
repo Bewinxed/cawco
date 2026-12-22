@@ -127,6 +127,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 import { later, runPromise } from "../daemon-runtime";
 import { readFleetMemory } from "../fleet-memory";
+import { withFleetNamed } from "../fleet-named";
 import type {
   HarnessContext,
   HarnessSession,
@@ -3445,7 +3446,12 @@ export class OpencodeSession implements HarnessSession {
       return text;
     }
     const { files } = await this.#commandsOf();
-    return withSkillMarkers(text, listedSkillFiles(files), false);
+    const known = listedSkillFiles(files);
+    return withSkillMarkers(
+      text,
+      await withFleetNamed(text, known, this.#directory),
+      false
+    );
   }
 
   /** A `/name` send: OpenCode's command, a skill, `/compact`, `/mcp`, or else a plain prompt. */

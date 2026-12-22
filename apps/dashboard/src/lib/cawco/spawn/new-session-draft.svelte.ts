@@ -21,6 +21,7 @@ import {
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
 import { EFFORT_OPTIONS } from "../effort-levels";
+import { fleetCommands, refreshFleetCommands } from "../fleet-commands.svelte";
 import { harnessBlockOf } from "../harness-block.svelte";
 import {
   harnessOffer,
@@ -40,7 +41,7 @@ import {
   type ProjectRow,
   placedOn,
 } from "../projects";
-import { folderCommands } from "../slash-commands";
+import { folderCommands, withFleetCommands } from "../slash-commands";
 import { rememberedMachine, spawnPrefs } from "../spawnPrefs.svelte";
 import { accountsStore } from "../stores/accounts.svelte";
 import { boardStore } from "../stores/board.svelte";
@@ -494,8 +495,8 @@ export class NewSessionDraft {
     return hosts?.length ? spawnWords.form.folderMissing(hosts.join(", ")) : "";
   }
   /**
-   * The `/` menu before a folder is chosen: what a session opens with in the
-   * machine's home, which has every skill that is no one folder's.
+   * What the harness itself lists before a folder is chosen: in the machine's
+   * home, its commands and the person's own skills there.
    */
   readonly #homeCommands = new KeyedRead(() => {
     const { machine, harness } = this;
@@ -520,18 +521,22 @@ export class NewSessionDraft {
       ? { machineId, harness, cwd, account, model }
       : null;
   }, folderCommands);
-  /** The folder's `/` menu; the machine's until the folder's is read. */
-  get commands() {
-    return this.#folderCommands.value ?? this.#homeCommands.value ?? [];
-  }
-  /** Why the `/` menu may lack a name it should have; none once it is read whole. */
+  /**
+   * The `/` menu: every skill and plugin CawCo has, wherever the session is to
+   * run, and what the harness has besides, in the folder, else the machine's
+   * home.
+   */
+  readonly commands = $derived.by(() =>
+    withFleetCommands(
+      this.#folderCommands.value ?? this.#homeCommands.value ?? [],
+      fleetCommands(this.projectId)
+    )
+  );
+  /** Why the `/` menu may lack a name of the machine's own; none once it is read whole. */
   commandsUnread(): string | undefined {
     const home = this.#homeCommands;
     const folder = this.#folderCommands;
-    if (!this.machine) {
-      return spawnWords.held.machine;
-    }
-    if (folder.value) {
+    if (!this.machine || folder.value) {
       return;
     }
     const waits = folder.away ?? home.away;
@@ -548,6 +553,7 @@ export class NewSessionDraft {
   }
   /** A `/` menu that failed to read is read again as it is opened. */
   rereadCommands(): void {
+    refreshFleetCommands(this.projectId);
     for (const read of [this.#homeCommands, this.#folderCommands]) {
       if (read.error) {
         read.again();

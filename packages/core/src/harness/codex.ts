@@ -52,6 +52,7 @@ export const CODEX = {
   // conversations sit in one thread store every home on the machine shares,
   // so a session that changes account carries nothing.
   accountDir: false,
+  loadsPlugins: false,
   mcpPerFolder: false,
   mcpAlwaysLoadKey: null,
   // No machine sign-in moves in: CawCo never reads a Codex token, the

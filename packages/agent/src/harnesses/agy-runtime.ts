@@ -82,6 +82,11 @@ import {
   type SentMessage,
   type SlashCommand,
 } from "@cawco/core/session-messages";
+import {
+  type KnownSkills,
+  withoutSkillMarkers,
+  withSkillMarkers,
+} from "@cawco/core/skill-words";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import { unhandled } from "@cawco/core/unhandled";
 import { pricedRequest } from "@cawco/core/usage/pricing";
@@ -98,6 +103,7 @@ import {
   Semaphore,
 } from "effect";
 import { runPromise, runSync } from "../daemon-runtime";
+import { withFleetNamed } from "../fleet-named";
 import type { SessionControls, TurnExtras } from "../harness";
 import { GATE_TOKEN_HEADER } from "../mcp-gate";
 import { fromPromise } from "../rejected";
@@ -264,6 +270,10 @@ const textOf = (message: SentMessage, extras: TurnExtras): string => {
 /** The model CawCo names, or none for agy's own default. */
 const modelNamed = (model: string | undefined): string | undefined =>
   model && model !== "default" ? model : undefined;
+
+const WHITESPACE = /\s/u;
+/** What agy says of its skills' files: nothing, so each is CawCo's own word. */
+const NO_SKILLS: KnownSkills = { keys: () => [], get: () => undefined };
 
 class AgySession {
   sessionId: string | null = null;
@@ -1122,17 +1132,20 @@ class AgySession {
    */
   send(message: SentMessage, extras: TurnExtras): void {
     const images = extras.images ?? [];
-    const text = textOf(message, extras);
+    const said = textOf(message, extras);
     this.#unread.add(message.uuid);
     // The prompt is handed to agy under the permit and answered after it.
     const handed = this.#sending.withPermit(
-      sendRefusal(images, text).pipe(
+      sendRefusal(images, said).pipe(
         Effect.flatMap((refused) =>
           refused
             ? Effect.fail(new Error(refused))
-            : fromPromise(() => this.#promptHooks(text))
+            : fromPromise(async () => ({
+                hooked: await this.#promptHooks(said),
+                text: await this.#marked(said),
+              }))
         ),
-        Effect.flatMap((hooked) =>
+        Effect.flatMap(({ hooked, text }) =>
           "refused" in hooked
             ? Effect.fail(new Error(agyWords.promptRefused(hooked.refused)))
             : Effect.sync(() => ({
@@ -1145,9 +1158,9 @@ class AgySession {
                       data: image.data,
                     })),
                     { type: "text", text },
-                    ...hooked.context.map((said): ContentBlock => ({
+                    ...hooked.context.map((added): ContentBlock => ({
                       type: "text",
-                      text: said,
+                      text: added,
                     })),
                   ],
                   false,
@@ -1163,6 +1176,21 @@ class AgySession {
         this.#unread.delete(message.uuid);
         this.#ctx.rejected(message.uuid, error);
       });
+  }
+
+  /**
+   * `text` with each of CawCo's skills it names marked for the agent to read
+   * (core skill-words.ts `withSkillMarkers`), but an opening `/name` agy
+   * lists, which agy runs itself.
+   */
+  async #marked(text: string): Promise<string> {
+    const [opening = ""] = text.trimStart().split(WHITESPACE, 1);
+    const runs = this.#commands.some(({ name }) => opening === `/${name}`);
+    return withSkillMarkers(
+      text,
+      await withFleetNamed(text, NO_SKILLS, this.#start.spec.cwd),
+      runs
+    );
   }
 
   /** The fleet's `UserPromptSubmit` hooks on a send; none in agy's own home, which runs under its own settings. */
@@ -1222,7 +1250,7 @@ class AgySession {
       keepCarried(this.#carryHome(), sessionId, [
         {
           who: "person",
-          text: wordsOf(blocks),
+          text: withoutSkillMarkers(wordsOf(blocks)),
           ...(pictures > 0 ? { pictures } : {}),
         },
       ]);
