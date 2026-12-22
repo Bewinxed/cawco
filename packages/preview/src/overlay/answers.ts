@@ -205,7 +205,9 @@ export function answerAsks(deps: AnswersDeps): (event: MessageEvent) => void {
     hearTrees("transitionend", moved);
     hearTrees("animationend", moved);
     document.fonts?.addEventListener("loadingdone", moved);
-    new (observersOf(window).ResizeObserver)(moved).observe(document.documentElement);
+    new (observersOf(window).ResizeObserver)(moved).observe(
+      document.documentElement
+    );
     const changed = new (observersOf(window).MutationObserver)((records) => {
       if (records.some(deps.changes)) {
         moved();
