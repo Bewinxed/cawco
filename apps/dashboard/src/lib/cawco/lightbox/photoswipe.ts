@@ -83,6 +83,14 @@ export const slideOf = (shot: ViewerShot): SlideData =>
         thumbCropped: shot.cropped,
       };
 
+/** The room what floats over the page's top takes (host.css `--page-inset-top`, px): a picture stands under it, as the page does. */
+const roomOver = (): number =>
+  Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue(
+      "--page-inset-top"
+    )
+  ) || 0;
+
 /**
  * PhotoSwipe, loaded: a maker of a viewer on the house's look, `options`
  * over it. The viewer is made, not opened: its caller hears its events,
@@ -108,6 +116,7 @@ export async function loadPhotoSwipe(): Promise<
       arrowPrevSVG: markup(IconChevronLeft),
       arrowNextSVG: markup(IconChevronRight),
       zoomSVG: markup(IconZoomIn),
+      paddingFn: () => ({ top: roomOver(), bottom: 0, left: 0, right: 0 }),
       ...options,
     });
 }
@@ -121,7 +130,7 @@ export function describeShots(
     gallery.ui?.registerElement({
       name: "description",
       appendTo: "root",
-      onInit: (bar, pswp) => describe(bar, pswp, shots),
+      onInit: (foot, pswp) => describe(foot, pswp, shots),
     });
   });
 }
@@ -133,10 +142,13 @@ export function describeShots(
  * answers).
  */
 function describe(
-  bar: HTMLElement,
+  foot: HTMLElement,
   pswp: PhotoSwipe,
   shots: readonly ViewerShot[]
 ): void {
+  const bar = document.createElement("div");
+  bar.className = "bar";
+  foot.append(bar);
   const lines = document.createElement("div");
   lines.className = "lines";
   const original = document.createElement("a");

@@ -1,5 +1,14 @@
 /* The house's PhotoSwipe chrome (lightbox/photoswipe.ts), imported by the
    dashboard's sheet (app.css) and the decision host's (host.css). */
+
+/* The room a host's floating head takes over a page's top (host.css), as a
+   length wherever a viewer opens: photoswipe.ts reads it in px. */
+@property --page-inset-top {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 @layer components {
   /* PhotoSwipe's DOM (its root is appended to <body>), under the
      `cawco-pswp` mainClass lightbox/photoswipe.ts passes it: its chrome on the house's
@@ -11,7 +20,14 @@
     --pswp-error-text-color: var(--color-tx-2);
     color: var(--color-tx);
 
+    /* Under what floats over the page's top: the artifact panel's head, whose
+       buttons stood over these (host.css `--page-inset-top`), or a phone's
+       status bar. */
     & .pswp__top-bar {
+      inset-block-start: max(
+        var(--page-inset-top),
+        env(safe-area-inset-top, 0px)
+      );
       gap: var(--spacing-items);
       padding: var(--spacing-items);
       block-size: auto;
@@ -67,11 +83,25 @@
       opacity: 1;
     }
     /* PhotoSwipe fades its own chrome with the zoom (`pswp--ui-visible`);
-       the description goes with it. */
+       the description goes with it. Its box runs to the viewport's foot, the
+       bar standing in it: a page tells its host how tall a bar stands on its
+       foot (preview overlay/page.ts `pageFootNow`), and the tools the host
+       floats there stand over this one, never on it. */
     & .pswp__description {
-      position: absolute;
-      inset-inline: var(--spacing-groups);
-      inset-block-end: var(--spacing-groups);
+      position: fixed;
+      inset-inline: 0;
+      inset-block-end: 0;
+      padding: var(--spacing-groups);
+      padding-block-end: calc(
+        var(--spacing-groups) + env(safe-area-inset-bottom, 0px)
+      );
+      opacity: 0;
+
+      @media (prefers-reduced-motion: no-preference) {
+        transition: opacity var(--duration-fast) var(--ease-out);
+      }
+    }
+    & .pswp__description > .bar {
       display: flex;
       align-items: center;
       gap: var(--spacing-items);
@@ -82,7 +112,6 @@
       color: var(--color-tx-2);
       font-size: var(--text-sm);
       font-weight: var(--font-weight-normal);
-      opacity: 0;
 
       & .lines {
         display: flex;
@@ -103,9 +132,6 @@
          asked (photoswipe.ts `pick`): the kit Button, at the bar's end. */
       & .act {
         flex: none;
-      }
-      @media (prefers-reduced-motion: no-preference) {
-        transition: opacity var(--duration-fast) var(--ease-out);
       }
     }
     /* A drawing shown as it stands (a diagram's SVG, photoswipe.ts): on
