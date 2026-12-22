@@ -96,12 +96,37 @@ export function fleetKind(fleet: TriggerSetting): TriggerKindView {
 export interface CawRunsAs {
   account: string | null;
   harness: Harness;
+  /** The project was given its harness and model; off, they are the ones that can run (hub caw-runs-on.ts). */
+  harnessChosen: boolean;
   mode: CawModeInEffect;
   model: string | null;
 }
 
+/** Each field of his row (RunsAs) that nobody set: where it comes from, and its tooltip. Nothing until his view is read. */
+export function runsFrom(
+  runs: { harnessChosen: boolean; modeInEffect: CawModeInEffect } | null
+): {
+  from: Partial<Record<TriggerField, string>>;
+  tips: Partial<Record<TriggerField, string>>;
+} {
+  if (!runs) {
+    return { from: {}, tips: {} };
+  }
+  const mode = modeSource(runs.modeInEffect);
+  return {
+    from: {
+      ...(runs.harnessChosen ? {} : { model: words.from.default }),
+      ...(mode.from ? { mode: mode.from } : {}),
+    },
+    tips: {
+      ...(runs.harnessChosen ? {} : { model: words.chatHarnessDefault }),
+      mode: mode.tip,
+    },
+  };
+}
+
 /** Where a mode in effect comes from, as its chip says it: nothing for the project's own. */
-export function modeSource({ from }: CawModeInEffect): {
+function modeSource({ from }: CawModeInEffect): {
   from?: string;
   tip: string;
 } {

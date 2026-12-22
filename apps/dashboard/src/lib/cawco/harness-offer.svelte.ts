@@ -13,9 +13,17 @@ import {
   hasAccountSignin,
   hasHarnessSignin,
 } from "@cawco/core/accounts/harness-signins";
-import { HARNESSES, type HarnessKind } from "@cawco/core/harness/kinds";
+import {
+  descriptorOf,
+  HARNESSES,
+  type HarnessKind,
+} from "@cawco/core/harness/kinds";
 import { signsInItself, traitsOf } from "@cawco/core/harness/traits";
 import type { AgentRow } from "@cawco/core/protocol";
+import type { StartFix } from "@cawco/core/start-fix";
+import { accountsWords } from "@cawco/core/words/accounts";
+import { configurePage } from "@cawco/core/words/configure";
+import { spawnWords } from "@cawco/core/words/spawn";
 import { accountsStore } from "./stores/accounts.svelte";
 
 type OfferMachine = Pick<AgentRow, "harnesses" | "machineId">;
@@ -112,7 +120,7 @@ export const offeredOnAny = (
  * runs on several providers' accounts, or has several accounts, starts from
  * the page that lists them.
  */
-export const signInHref = (harness: HarnessKind): string => {
+const signInHref = (harness: HarnessKind): string => {
   const provider = traitsOf(harness).soleProvider;
   const own = (accountsStore.accounts?.accounts ?? []).filter(
     (one) => one.provider === provider
@@ -133,4 +141,35 @@ export const signInHref = (harness: HarnessKind): string => {
   return first.setupStep
     ? `/config/accounts/new?account=${id}`
     : `/config/accounts/${id}`;
+};
+
+/**
+ * Where a refused start of `harness` on `machine` (its name) is put right,
+ * and what its link says: New Session's notice and a project's page read it
+ * alike.
+ */
+export const startFixWay = (
+  fix: StartFix,
+  harness: HarnessKind,
+  machine: string
+): { href: string; label: string } => {
+  switch (fix) {
+    case "sign-in":
+      return {
+        label: accountsWords.setup.signInOn(machine),
+        href: signInHref(harness),
+      };
+    case "cli-tools":
+      return {
+        label: spawnWords.form.open(configurePage(fix)),
+        href: `/config/cli-tools#tool-${descriptorOf(harness).tool}`,
+      };
+    case "accounts":
+      return {
+        label: spawnWords.form.open(configurePage(fix)),
+        href: "/config/accounts",
+      };
+    default:
+      return fix satisfies never;
+  }
 };

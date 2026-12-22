@@ -6,6 +6,7 @@ import {
   type SettingsInEffect,
   settingsInEffect,
 } from "@cawco/core/areas";
+import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { MachinePath } from "@cawco/core/machine-path";
 import type { ProjectNote } from "@cawco/core/project-conversation";
 import type { SessionLimits } from "@cawco/core/protocol";
@@ -68,10 +69,12 @@ export type PlaceRow = typeof projectPlaces.$inferSelect;
  */
 export type ProjectRow = Omit<
   typeof projects.$inferSelect,
-  "accountsLimited"
+  "accountsLimited" | "cawHarness" | "cawHarnessChosen"
 > & {
   /** The accounts its sessions may run on (`project_accounts`); null: every account. */
   accounts: string[] | null;
+  /** The harness it was given for its Caw; null: none, and he runs on one that can (caw-runs-on.ts). */
+  cawHarness: HarnessKind | null;
   /**
    * Its settings in effect, each with where it came from: its own, else its
    * area's, else the fleet's (core `settingsInEffect`), read with the row.
@@ -142,8 +145,9 @@ const withPlaces = (
       accountId,
     ]);
   }
-  return rows.map(({ accountsLimited, ...project }) => ({
+  return rows.map(({ accountsLimited, cawHarnessChosen, ...project }) => ({
     ...project,
+    cawHarness: cawHarnessChosen ? project.cawHarness : null,
     inEffect: settingsInEffect(
       project,
       (project.areaId && areaById.get(project.areaId)) || null,
@@ -807,7 +811,11 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
         .run();
     },
     setProjectDispatch: (id, change) => setProject(id, change),
-    setProjectCaw: (id, change) => setProject(id, change),
+    setProjectCaw: (id, { cawHarness, ...change }) =>
+      setProject(id, {
+        ...change,
+        ...(cawHarness ? { cawHarness, cawHarnessChosen: true } : {}),
+      }),
     setProjectReview: (id, change) => setProject(id, change),
     setProjectCap: (id, change) => {
       db.update(projects).set(change).where(eq(projects.id, id)).run();

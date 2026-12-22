@@ -32,7 +32,9 @@
     () => project,
     untrack(() => lead)
   );
-  const on = $derived(machine ?? boardStore.onlineMachines[0] ?? null);
+  const on = $derived(
+    lead.startsOnMachine ?? machine ?? boardStore.onlineMachines[0] ?? null
+  );
 
   // Read as it opens, and again once the hub is back.
   $effect(() => {

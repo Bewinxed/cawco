@@ -83,6 +83,8 @@ import type { InstanceRow, SpawnPayload } from "@cawco/core/protocol";
 import { projectLink } from "@cawco/core/references";
 import type { RelayProvider } from "@cawco/core/relays";
 import type { NeutralOrigin } from "@cawco/core/session-messages";
+import type { StartRefusal } from "@cawco/core/start-check";
+import type { StartFix } from "@cawco/core/start-fix";
 import { unhandled } from "@cawco/core/unhandled";
 import { VIEW_TOOLS } from "@cawco/core/views";
 import { areaWords } from "@cawco/core/words/areas";
@@ -95,6 +97,7 @@ import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { z } from "zod";
 import type { Blocks } from "./blocks";
 import { topsAtCaw } from "./caw-own";
+import type { CawRunsOnOf } from "./caw-runs-on";
 import type { DbShape } from "./db";
 import type { ProjectRow } from "./db/projects";
 import type { StoredSendRefusal } from "./db/stored-types";
@@ -526,6 +529,8 @@ export interface CawDeps {
     | string
     | ProblemsOf<ReturnType<ReturnType<typeof createProjectEdits>["edit"]>>
   >;
+  /** What a project's Caw runs on, on a machine where one is named (caw-runs-on.ts). */
+  readonly runsOn: CawRunsOnOf;
   /** Delivers one message to a session through the hub's one send path: its record, `pending` when the hub took it, else why not. */
   readonly send: (envelope: HubEnvelope<"send">) => {
     reason: string | null;
@@ -550,7 +555,7 @@ export interface CawDeps {
   readonly startRefusal: (
     start: CawStart,
     projectId: string
-  ) => Promise<string | undefined>;
+  ) => Promise<StartRefusal | undefined>;
   /**
    * A project's forget stop path (project-stops.ts): its running sessions as
    * a tree, and their stop, each end reported as `project.stop` once its
@@ -604,6 +609,20 @@ const switchesAfter = (
   outsiders: change.outsiders ?? project.outsiders,
 });
 
+/** Why a project's conversation could not start, and what puts it right ({@link createCaw} `startProblems`). */
+interface StartProblem {
+  checked: boolean;
+  fix?: StartFix;
+  why: string;
+}
+
+/** A start the hub's check refused, as a project keeps it. */
+const checkedProblem = ({ fix, words }: StartRefusal): StartProblem => ({
+  checked: true,
+  why: words,
+  ...(fix ? { fix } : {}),
+});
+
 export const createCaw = ({
   blocks,
   caps,
@@ -620,6 +639,7 @@ export const createCaw = ({
   projectsChanged,
   proposeType,
   rename,
+  runsOn,
   send,
   spawn,
   startRefusal,
@@ -711,7 +731,7 @@ export const createCaw = ({
    * one start, and stands until the next is asked for or what it starts on
    * changes.
    */
-  const startProblems = new Map<string, { checked: boolean; why: string }>();
+  const startProblems = new Map<string, StartProblem>();
 
   /**
    * The permission mode a start of the project's conversation takes for
@@ -739,7 +759,7 @@ export const createCaw = ({
     project: ProjectRow,
     machineId: string | undefined
   ): CawModeInEffect => {
-    const harness = project.cawHarness;
+    const { harness } = runsOn(project, machineId);
     const has = traitsOf(harness).permissionModes;
     const { from, value } = project.inEffect.cawMode;
     if (has.length === 0) {
@@ -774,12 +794,12 @@ export const createCaw = ({
     if (!place) {
       return problem(409, { code: "caw-no-machine", detail: CAW_NO_MACHINE });
     }
-    const harness = project.cawHarness;
+    const { harness, model } = runsOn(project, place.machineId);
     const start: CawStart = {
       machineId: place.machineId,
       cwd: place.cwd,
       harness,
-      model: project.cawModel ?? null,
+      model,
       permissionMode:
         traitsOf(harness).permissionModes.length === 0
           ? null
@@ -833,6 +853,19 @@ export const createCaw = ({
     skills?: readonly string[];
   }
 
+  /** Its spawn refused `how`, saying `why`: kept as the project's problem, with its fix where the hub's own check refuses it too. */
+  const spawnRefused = async (
+    project: ProjectRow,
+    how: CawStart,
+    why: string
+  ): Promise<void> => {
+    const refused = await startRefusal(how, project.id);
+    startProblems.set(
+      project.id,
+      refused ? { ...checkedProblem(refused), why } : { why, checked: false }
+    );
+  };
+
   /**
    * Starts the project's conversation, a plain spawn in the project, sends
    * it the words that started it, and makes it the one the project's events
@@ -868,10 +901,7 @@ export const createCaw = ({
       requestId: crypto.randomUUID(),
     });
     if (spawned instanceof ElysiaStatus) {
-      startProblems.set(project.id, {
-        why: spawned.response.detail,
-        checked: (await startRefusal(how, project.id)) !== undefined,
-      });
+      await spawnRefused(project, how, spawned.response.detail);
       projectsChanged();
       return spawned;
     }
@@ -893,7 +923,7 @@ export const createCaw = ({
     }
     setConversation(project.id, instanceId);
     console.log(
-      `[caw] ${project.name}: started its conversation on ${project.cawHarness} (${instanceId})`
+      `[caw] ${project.name}: started its conversation on ${how.harness} (${instanceId})`
     );
     return { conversation, sent: sent.uuid };
   };
@@ -1005,6 +1035,26 @@ export const createCaw = ({
     sent.refusal?.kind === "machine-away"
       ? awayProblem(sent.refusal.machineId, sent.why)
       : problem(409, { code: "caw-send-not-taken", detail: sent.why });
+
+  /**
+   * The harness a change gives the project's Caw: the one it names, or with
+   * a model alone the one he is on, since a model is picked with its
+   * harness; undefined when it gives none. `rehomed`: not the one he is on.
+   * With none chosen that is what his conversation runs, whoever has signed
+   * in since.
+   */
+  const harnessAfter = (
+    project: ProjectRow,
+    named: HarnessKind | undefined,
+    model: string | null | undefined
+  ): { given: HarnessKind | undefined; rehomed: boolean } => {
+    const on =
+      project.cawHarness ??
+      standing(project)?.harness ??
+      runsOn(project).harness;
+    const given = named ?? (model?.trim() ? on : undefined);
+    return { given, rehomed: given !== undefined && given !== on };
+  };
 
   /** What a start of the conversation runs on moved: how one start failed says nothing of the next ({@link startProblems}). */
   const startsOnMoved = (projectId: string): void => {
@@ -1144,31 +1194,39 @@ export const createCaw = ({
    * says its own. First words still held say a start of theirs did not go,
    * though the hub that saw why has restarted since: it is asked for them too.
    */
-  const problemNow = async (project: ProjectRow): Promise<string | null> => {
+  const problemNow = async (
+    project: ProjectRow
+  ): Promise<Omit<StartProblem, "checked"> | undefined> => {
     const now = problemOf(project);
-    if (now || standing(project)) {
-      return now;
+    if (now) {
+      return { why: now };
+    }
+    if (standing(project)) {
+      return;
     }
     const held = startProblems.get(project.id);
     const asks = held ? held.checked : project.firstWords !== null;
     if (!asks || starting.has(project.id)) {
-      return held?.why ?? null;
+      return held;
     }
     const how = await startOf(project, modeFor(project, undefined));
-    const why =
-      how instanceof ElysiaStatus
-        ? how.response.detail
-        : await startRefusal(how, project.id);
+    let found: StartProblem | undefined;
+    if (how instanceof ElysiaStatus) {
+      found = { why: how.response.detail, checked: true };
+    } else {
+      const refused = await startRefusal(how, project.id);
+      found = refused && checkedProblem(refused);
+    }
     // A start asked for meanwhile says for itself.
     if (starting.has(project.id) || startProblems.get(project.id) !== held) {
-      return startProblems.get(project.id)?.why ?? null;
+      return startProblems.get(project.id);
     }
-    if (why === undefined) {
+    if (found) {
+      startProblems.set(project.id, found);
+    } else {
       startProblems.delete(project.id);
-      return null;
     }
-    startProblems.set(project.id, { why, checked: true });
-    return why;
+    return found;
   };
 
   const view = async (projectId: string) => {
@@ -1176,29 +1234,33 @@ export const createCaw = ({
     if (asked instanceof ElysiaStatus) {
       return asked;
     }
-    const why = await problemNow(asked);
+    const held = await problemNow(asked);
     const machineId =
-      folderFor(asked)?.machineId ?? (await leadHome.machine(projectId));
+      folderFor(asked)?.machineId ?? leadHome.machine(projectId);
     // As it stands once those are read, so the view is of one moment.
     const project = projectOf(projectId);
     if (project instanceof ElysiaStatus) {
       return project;
     }
+    const runs = runsOn(project, machineId);
     const conversation: ProjectConversationView = {
       on: project.eventsOn,
       hearsTasks: project.hearsTasks,
       attemptsHearComments: project.attemptsHearComments,
       outsiders: project.outsiders,
       changesSettings: project.cawChangesSettings,
-      harness: project.cawHarness,
-      model: project.cawModel,
+      harness: runs.harness,
+      harnessChosen: runs.chosen,
+      model: runs.model,
       mode: project.cawMode,
       modeInEffect: modeInEffect(project, machineId),
       firstWords: project.firstWords,
       instanceId: project.conversationInstanceId,
-      problem: why,
+      problem: held?.why ?? null,
+      problemFix: held?.fix ?? null,
       starting: starting.has(projectId),
       startingId: startingIds.get(projectId) ?? null,
+      startsOnMachine: machineId ?? null,
       running: initiated(project),
       spendUsd: db.cawSpentSince(projectId, 0),
     };
@@ -1681,7 +1743,7 @@ export const createCaw = ({
         return harness;
       }
       const on = change.on ?? project.eventsOn;
-      const rehomed = harness !== undefined && harness !== project.cawHarness;
+      const { given, rehomed } = harnessAfter(project, harness, change.model);
       const model = modelAfter(project.cawModel, change.model, rehomed);
       const moved = rehomed || model !== project.cawModel;
       if (!on && project.eventsOn) {
@@ -1704,7 +1766,7 @@ export const createCaw = ({
         { on, ...switchesAfter(project, change) },
         {
           model,
-          harness,
+          harness: given,
           moved,
         }
       );

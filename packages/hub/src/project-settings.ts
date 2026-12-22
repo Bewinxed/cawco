@@ -153,6 +153,7 @@ import {
 } from "valibot";
 import { z } from "zod";
 import type { Areas } from "./areas";
+import type { CawRunsOnOf } from "./caw-runs-on";
 import type { Connections } from "./connections";
 import type { DbShape } from "./db";
 import type { ProjectRow } from "./db/projects";
@@ -163,7 +164,6 @@ import { boardTitle } from "./labels";
 import { defineTool, sentence } from "./mcp-tool";
 import type { createProjectEdits } from "./project-edit";
 import { accountChange, oneAccountAsked, projectName } from "./project-edit";
-
 import { projectStartingSet } from "./project-starting-set";
 import { normaliseRemote } from "./projects";
 import { type AnyProblem, isProblem } from "./refusal";
@@ -631,6 +631,8 @@ export interface ProjectSettingsDeps {
           model?: string | null;
         }
   ) => unknown;
+  /** What the project's Caw runs on (caw-runs-on.ts). */
+  readonly cawRunsOn: CawRunsOnOf;
   readonly connections: Pick<Connections, "get" | "list" | "update">;
   readonly db: Pick<
     DbShape,
@@ -726,6 +728,7 @@ export const createProjectSettings = ({
   areas,
   ask,
   caw,
+  cawRunsOn,
   connections,
   db,
   dispatch,
@@ -1638,6 +1641,7 @@ export const createProjectSettings = ({
     if (isProblem(reviewNow)) {
       return reviewNow;
     }
+    const runs = cawRunsOn(project);
     return projectSettingsWords.read({
       name: project.name,
       area,
@@ -1658,10 +1662,10 @@ export const createProjectSettings = ({
       ),
       types: folder.types.map((one) => `${one.name} (${from(one.from)})`),
       changesSettings: project.cawChangesSettings,
-      review: reviewRead(reviewNow, project.cawHarness),
+      review: reviewRead(reviewNow, runs.harness),
       chat: {
-        harness: harnessName(project.cawHarness),
-        model: modelText(project.cawModel),
+        harness: harnessName(runs.harness),
+        model: modelText(runs.model),
         mode: cawMode.value
           ? spawnWords.modes[cawMode.value]
           : "the mode last chosen on its machine",

@@ -16,6 +16,8 @@ export interface LeadHomeContext {
   machineName: (machineId: string) => string;
   onlineMachines: () => string[];
   ownMachineId: Promise<string>;
+  /** {@link ownMachineId} once read; undefined for the hub's first moments. */
+  ownMachineIdRead: string | undefined;
   runOnMachine: (
     machineId: string,
     cwd: string,
@@ -42,21 +44,23 @@ export const ownFolderOf = (home: string, projectId: string): string =>
  */
 export const createLeadHome = (ctx: LeadHomeContext) => {
   /** The machine it is on, read alone: nothing is asked of it, and nothing made. */
-  const machine = async (projectId: string): Promise<string | undefined> => {
+  const machine = (
+    projectId: string,
+    own: string | undefined = ctx.ownMachineIdRead
+  ): string | undefined => {
     const machines = onAccountMachines(
       ctx.onlineMachines().map((id) => ({ machineId: id })),
       ctx.db.project(projectId)?.inEffect.account.value,
       ctx.db.accounts.signins()
     ).map((one) => one.machineId);
-    const own = await ctx.ownMachineId;
     return machines.find((id) => id === own) ?? machines[0];
   };
   const place = async (projectId: string) => {
-    const machineId = await machine(projectId);
+    const own = await ctx.ownMachineId;
+    const machineId = machine(projectId, own);
     if (!machineId) {
       return;
     }
-    const own = await ctx.ownMachineId;
     if (isFleetProject(projectId) && machineId === own) {
       // Made and committed on first use, as every read of it does.
       const made = await listFolder(projectId);

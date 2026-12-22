@@ -9,6 +9,7 @@ import type { OnCap, ProjectCap, SettingSource } from "./areas";
 import type { HarnessKind } from "./harness/kinds";
 import type { OfferedMode, PermissionMode } from "./harness/modes";
 import type { OutsiderRule } from "./outsiders";
+import type { StartFix } from "./start-fix";
 import type { ItemEnd } from "./work-items";
 import type { HeldForPlace, PlaceWaiting } from "./work-place";
 
@@ -71,7 +72,14 @@ export interface ProjectConversationView {
    * they went, or for a project made with none.
    */
   firstWords: string | null;
+  /**
+   * What he runs on: the harness the project was given ({@link
+   * harnessChosen}), else one that can run on the machine he would start on
+   * (hub caw-runs-on.ts), with the model it needs named where it needs one.
+   */
   harness: HarnessKind;
+  /** The person, or Caw for them, gave the project its harness; off, {@link harness} moves with who is signed in. */
+  harnessChosen: boolean;
   /**
    * Whether the conversation reads what the person writes on the project's
    * tasks: a comment, a to-do or a task they add (hub task-input.ts). On or
@@ -104,6 +112,8 @@ export interface ProjectConversationView {
    * check finds it now, and goes with its cause.
    */
   problem: string | null;
+  /** What puts {@link problem} right, where a page of CawCo does (core `StartFix`); null: none, or no problem. */
+  problemFix: StartFix | null;
   /**
    * What Caw started that still runs, as his off control lists it, each lead
    * row followed by its delegates: the sessions his work items run, and his
@@ -125,6 +135,8 @@ export interface ProjectConversationView {
    * while no start runs.
    */
   startingId: string | null;
+  /** The machine his next start goes to; null while none is online. */
+  startsOnMachine: string | null;
 }
 
 /**

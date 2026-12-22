@@ -192,6 +192,7 @@ typeOverrides:
     PreviewDown: OpenEnums.PreviewDown
     PreviewFrameState: OpenEnums.PreviewFrameState
     ProjectAtLimit: OpenEnums.ProjectAtLimit
+    ProjectConversationViewProblemFix: OpenEnums.ProjectConversationViewProblemFix
     ProjectOfferReason: OpenEnums.ProjectOfferReason
     ProjectStopFrameOutcome: OpenEnums.ProjectStopFrameOutcome
     PropKind: OpenEnums.PropKind
@@ -239,7 +240,6 @@ typeOverrides:
     StagesSource: OpenEnums.StagesSource
     StagesTemplate: OpenEnums.StagesTemplate
     StartRefusalAbout: OpenEnums.StartRefusalAbout
-    StartRefusalFix: OpenEnums.StartRefusalFix
     StartRefusalMode: OpenEnums.StartRefusalMode
     StreamRelayState: OpenEnums.StreamRelayState
     SuggestionGlyph: OpenEnums.SuggestionGlyph

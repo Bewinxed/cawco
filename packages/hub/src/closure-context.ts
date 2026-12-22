@@ -123,6 +123,7 @@ import type { createBrowserStream } from "./browser-routes";
 import type { createBrowserAsks } from "./browser-tools";
 import type { createBrowsers } from "./browsers";
 import type { Caw, createCaw } from "./caw";
+import type { CawRunsOnOf } from "./caw-runs-on";
 import type { createConnectAsks } from "./connect-asks";
 import type { createConnections } from "./connections";
 import type { DbShape } from "./db";
@@ -438,6 +439,8 @@ export interface ClosureContext {
   ) => Promise<{ kept: Kept } | { ended?: MoveEnded | undefined }>;
   catalogFaults: Map<string, string>;
   caw: ReturnType<typeof createCaw>;
+  /** What a project's Caw runs on: the harness it was given, else one that can run (caw-runs-on.ts). */
+  cawRunsOn: CawRunsOnOf;
   changeSend: (
     row: SentMessageRow,
     change: Parameters<DbShape["updateSend"]>[1]

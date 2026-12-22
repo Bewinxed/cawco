@@ -8,6 +8,7 @@
 import type { ClientSpawn } from "./envelopes";
 import type { PermissionMode } from "./harness/modes";
 import type { MoveEstimate } from "./move";
+import type { StartFix } from "./start-fix";
 
 /** A start as New Session would send it to each of its machines, and a move it makes first. */
 export interface StartAsk {
@@ -26,7 +27,7 @@ export interface StartRefusal {
    */
   about: "where" | "folder" | "machine" | "mode" | "clean" | "start";
   /** What puts it right: Configure's Accounts, the harness's CLI there, or signing the harness in on the machine. */
-  fix?: "accounts" | "cli-tools" | "sign-in";
+  fix?: StartFix;
   /** For the mode: none was chosen, or the machine refuses the one asked. */
   mode?: "unchosen" | "refused";
   words: string;

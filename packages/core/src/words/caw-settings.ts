@@ -55,6 +55,8 @@ export const cawSettingsWords = {
     eachCaw: "each project",
     default: "default",
   },
+  /** His harness while nobody has chosen one: its tooltip. */
+  chatHarnessDefault: "The agent that can run here, until you choose one",
   /** His chat's mode while nobody has chosen one: its tooltip. */
   chatModeDefault: "Used until you choose one",
   /** His chat's mode is the one last chosen for its agent on that machine: its tooltip. */

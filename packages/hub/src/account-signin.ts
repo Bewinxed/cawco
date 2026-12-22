@@ -284,6 +284,29 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
     return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
   };
 
+  /** The hub's accounts as the sign-in rules read them (core accounts/harness-signins.ts). */
+  const signinFacts = () => ({
+    accounts: ctx.db.accounts.list(),
+    apart: apartSignins(),
+    choices: providerChoices(knownProviders()),
+    signins: ctx.db.accounts.signins(),
+  });
+
+  /**
+   * Whether an account a start of `harness` runs on is signed in on
+   * `machineId`, or, for Claude Code, a login of the machine's own is on its
+   * way into one, which a start would run on (launch-accounts.ts
+   * `startsOnHomeLogin`).
+   */
+  const hasAccountToRun = (machineId: string, harness: string): boolean =>
+    hasAccountSignin(harness, machineId, signinFacts()) ||
+    (traitsOf(harness).homeLogin === "dir" &&
+      ctx
+        .movingLogins()
+        .some(
+          (move) => move.machineId === machineId && move.store === harness
+        ));
+
   /**
    * Why no start of `harness` can run on `machineId` for want of a sign-in: a
    * harness each account signs in itself with no account signed in for it
@@ -297,21 +320,10 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
     machineId: string,
     harness: string
   ): string | undefined => {
-    const facts = {
-      accounts: ctx.db.accounts.list(),
-      apart: apartSignins(),
-      choices: providerChoices(knownProviders()),
-      signins: ctx.db.accounts.signins(),
-    };
     const runs =
       traitsOf(harness).homeLogin === "dir"
-        ? hasAccountSignin(harness, machineId, facts) ||
-          ctx
-            .movingLogins()
-            .some(
-              (move) => move.machineId === machineId && move.store === harness
-            )
-        : hasHarnessSignin(harness, machineId, facts);
+        ? hasAccountToRun(machineId, harness)
+        : hasHarnessSignin(harness, machineId, signinFacts());
     return runs
       ? undefined
       : noHarnessSigninRefusal(harness, ctx.machineName(machineId));
@@ -932,6 +944,7 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
     keepCodexLeave,
     pendingCodexLeaves,
     signinsFor,
+    hasAccountToRun,
     unsignedHarness,
     noteCodexSignin,
     forgetCodexEverywhere,

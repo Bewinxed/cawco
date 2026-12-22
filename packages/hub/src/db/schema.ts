@@ -688,10 +688,18 @@ export const projects = sqliteTable("projects", {
    * finds them to send again. Null: they went, or it was made with none.
    */
   firstWords: text("first_words"),
-  /** The harness Caw runs on. */
+  /** The harness Caw runs on, once chosen ({@link cawHarnessChosen}). */
   cawHarness: storedEnum(z.enum(HARNESSES))("caw_harness")
     .notNull()
     .default("claude"),
+  /**
+   * Whether the project was given {@link cawHarness}. Off, it says nothing:
+   * Caw runs on one that can (caw-runs-on.ts), and the project's row reads
+   * none (db/projects.ts `cawHarness`).
+   */
+  cawHarnessChosen: integer("caw_harness_chosen", { mode: "boolean" })
+    .notNull()
+    .default(false),
   /** The model Caw's session runs; null: the harness's own default. */
   cawModel: text("caw_model"),
   /**

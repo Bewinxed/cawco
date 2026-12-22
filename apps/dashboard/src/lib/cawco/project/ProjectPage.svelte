@@ -1140,7 +1140,9 @@
         (lead.settingUp ||
           view.starting ||
           view.problem !== null ||
-          view.firstWords !== null)
+          view.firstWords !== null ||
+          // What he would run on moves with who is signed in.
+          lead.conversation === null)
       ) {
         lead.read();
       }
@@ -2199,6 +2201,16 @@
                 variant="warning"
               >
                 <AlertDescription>{lead.problem}</AlertDescription>
+                {#if lead.problemWay}
+                  <AlertAction>
+                    <Button
+                      href={lead.problemWay.href}
+                      label={lead.problemWay.label}
+                      size="sm"
+                      variant="neutral"
+                    />
+                  </AlertAction>
+                {/if}
               </Alert>
             {/if}
             {#if board.stages && board.stages.problems.length > 0}

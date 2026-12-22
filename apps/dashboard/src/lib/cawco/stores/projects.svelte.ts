@@ -112,6 +112,20 @@ function keepProject(row: ProjectRow, asked: ProjectsAsked): void {
 }
 
 /**
+ * A project the hub just made, in the projects before anything opens it: its
+ * tab, opened ahead of the read `projects.changed` asks for, was taken for a
+ * removed project's and dropped for the board (SessionSurface). Counted as
+ * the newest answer, so a read that left before it was made can't take it
+ * out again.
+ */
+function keepMade(made: ProjectRow): void {
+  keepProjects(
+    [...projectsState.projects.filter((each) => each.id !== made.id), made],
+    projectsLeave()
+  );
+}
+
+/**
  * What connecting a folder would do, read from its machine before anything
  * runs (`POST /api/projects/:id/places/preview`): What will happen, and the
  * project that already has its codebase, which connecting makes one with
@@ -228,6 +242,7 @@ export async function createProject(project: {
     hub.api.projects.post({ ...project, caw: true }),
     (refused) => hubRefusal(refused, projectWords.notMadeThen)
   );
+  keepMade(created);
   await rereadHub();
   return created;
 }
@@ -245,6 +260,7 @@ export async function projectAtFolder(project: {
   const created = await hubData(hub.api.projects.post(project), (refused) =>
     hubRefusal(refused, projectWords.notSavedThen)
   );
+  keepMade(created);
   await rereadHub();
   return created;
 }

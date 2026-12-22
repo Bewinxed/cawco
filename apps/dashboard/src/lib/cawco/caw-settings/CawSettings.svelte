@@ -33,7 +33,7 @@
   import CawHero from "./CawHero.svelte";
   import {
     type CawRunsAs,
-    modeSource,
+    runsFrom,
     type TriggerSettingsView,
   } from "./caw-settings";
   import RunsAs from "./RunsAs.svelte";
@@ -99,8 +99,10 @@
     sheet?: boolean;
   } = $props();
 
-  /** Where his chat's mode comes from, while the project sets none. */
-  const modeFrom = $derived(modeSource(chat.mode));
+  /** Where what the project sets none of comes from. */
+  const runs = $derived(
+    runsFrom({ harnessChosen: chat.harnessChosen, modeInEffect: chat.mode })
+  );
 </script>
 
 <div
@@ -155,7 +157,7 @@
       <h3 class="m-0 type-title text-tx">{words.chat}</h3>
       <RunsAs
         account={chat.account}
-        from={modeFrom.from ? { mode: modeFrom.from } : {}}
+        from={runs.from}
         harness={chat.harness}
         id="caw-chat"
         {installed}
@@ -165,7 +167,7 @@
         model={chat.model}
         onchange={onchat}
         readonly={hubAway}
-        tips={{ mode: modeFrom.tip }}
+        tips={runs.tips}
       />
       {#if refusedChat}
         <p data-slot="refused" class="m-0 text-danger type-meta" role="alert">
