@@ -332,7 +332,7 @@ import type {
   OwnTools as OwnToolsType,
   StepLists as StepListsType,
 } from "./own-tools";
-import type { PairingOffAnswer as PairingOffAnswerType } from "./paths/hub";
+import type { HubRequestAnswer as HubRequestAnswerType } from "./paths/hub";
 import type {
   PermissionPresentation as PermissionPresentationType,
   PermissionSubject as PermissionSubjectType,
@@ -718,6 +718,7 @@ import type {
   HostOutputsOutput,
   HubPreviewOriginsOutput,
   HubRepoKeyOutput,
+  HubRequestAnswerOutput,
   HubWaitOutput,
   ImageFormatOutput,
   ImageMediaTypeOutput,
@@ -823,7 +824,6 @@ import type {
   PageReportOutput,
   PageSectionOutput,
   PagesLookedOutput,
-  PairingOffAnswerOutput,
   ParkedAskOutput,
   PartReadOutput,
   PartUseOutput,
@@ -1321,6 +1321,7 @@ prove<
     Same<HostOutputListedOutput, HostOutputListedType>,
     Same<HostOutputsListedOutput, HostOutputsListedType>,
     Same<HostOutputsOutput, HostOutputsType>,
+    Same<HubRequestAnswerOutput, HubRequestAnswerType>,
     Same<InputNamedOutput, InputNamedType>,
     Same<InputsAdmittedOutput, InputsAdmittedType>,
     Same<InputsLandedOutput, InputsLandedType>,
@@ -1383,7 +1384,6 @@ prove<
     Same<OwedMoveWaitOutput, OwedMoveWaitType>,
     Same<PageErrorOutput, PageErrorType>,
     Same<PagesLookedOutput, PagesLookedType>,
-    Same<PairingOffAnswerOutput, PairingOffAnswerType>,
     Same<BrowserAskFrameOutput, BrowserAskFrameType>,
     Same<ConnectAskFrameOutput, ConnectAskFrameType>,
     Same<SetChangeTableOutput, SetChangeTableType>,

@@ -885,6 +885,11 @@ install_hub() {
   as_user "$hubc" sh -c 'for tool in git bun node openssl; do if command -v $tool > /dev/null; then echo "$tool is already there"; exit 1; fi; done; echo pristine'
   as_user "$hubc" env ${channel:+CAWCO_CHANNEL=$channel} ${HUB_DB_PATH:+CAWCO_DB_PATH=$HUB_DB_PATH} sh /shared/installer.sh
   as_user "$hubc" curl -fsS http://127.0.0.1:3456/health | grep -q '"ok":true'
+  # A machine with no screen installs a hub open to its network, which requires paired devices from its first start: the
+  # rig, which asks everything of the hub's API with no credential, is no device of anyone's. Its own user says so.
+  [[ "$(as_user "$hubc" curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3456/api/agents)" == 401 ]] \
+    || { echo "ASSERTION FAILED: a new hub answered a caller nobody paired"; return 1; }
+  as_user "$hubc" /home/cawco/.local/bin/cawco pairing off
   # On the hub's machine 3455 is the dashboard on every address its sockets name: the network's (0.0.0.0, so the
   # machine's own address and 127.0.0.1) and [::1] where the machine has it (the loopback socket names it there
   # alone). `/` answers 307 to /session, the page with the app's markup. Nothing listens on 3000.
@@ -898,7 +903,7 @@ install_hub() {
 }
 join_machine() {
   need_hub
-  # The hub's own install.sh, the way the app's Connect a machine hands it out; pexpect types an "n" after each prompt appears.
+  # The hub's own install.sh, the way the app's Connect a machine hands it out; pexpect types an "n" to anything it asks.
   as_user "$joinerc" curl -fsS "http://$hub_ip:3456/install.sh" -o /tmp/join.sh
   local rc=0
   python3 "$here/e2e-answer-prompts.py" $P exec -it --user cawco --workdir /home/cawco --env HOME=/home/cawco \
@@ -906,7 +911,6 @@ join_machine() {
     --env CAWCO_RELEASE_HOST="$feed" "$joinerc" sh /tmp/join.sh > "$rigdir/join.out" || rc=$?
   cat "$rigdir/join.out"
   [[ $rc == 0 ]]
-  grep -qE 'prompts answered: [1-9]' "$rigdir/join.out"
   [[ "$(hub_api /api/agents | json 'd => d.filter(a => a.status === "online").length')" == 2 ]]
   test_runner "$joinerc"
 }

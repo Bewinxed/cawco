@@ -16,7 +16,7 @@ import { AdmissionLayer } from "./admission";
 import { PageStoresLayer } from "./artifacts/page-stores";
 import { BoardLayer } from "./board";
 import { openBrowserPass } from "./browser-passes";
-import { DASHBOARD_PORT } from "./config";
+import { DASHBOARD_PORT, HUB_ALWAYS_PAIRS, HUB_LISTENS } from "./config";
 import { DamagedRecordsLayer } from "./damaged-rows";
 import { dashboardUrl, secureDashboardUrl } from "./dashboard-url";
 import { Db } from "./db";
@@ -62,7 +62,15 @@ const HubAuthLayer = Layer.effect(HubAuth)(
     const db = yield* Db;
     const registry = yield* Registry;
     const identities = yield* SessionIdentities;
+    // A hub made with a record of where it answers requires paired devices
+    // from its first start, written before it listens: a copy of its database
+    // taken to a build that reads no record, or that loses the record,
+    // requires them too.
+    if (HUB_ALWAYS_PAIRS && !db.hubAuth.pairingRequired()) {
+      db.hubAuth.setPairingRequired(true);
+    }
     return createHubAuth({
+      alwaysPairs: HUB_ALWAYS_PAIRS,
       // A browser's pass names a machine the hub still knows: one removed
       // takes its browsers' passes with it.
       browserPass: (pass) => {
@@ -73,6 +81,8 @@ const HubAuthLayer = Layer.effect(HubAuth)(
       dashboard: () => secureDashboardUrl(registry) ?? dashboardUrl(registry),
       db: db.hubAuth,
       hubId,
+      // A hub from before its record, or on a `HOST` of its own, answers where that says.
+      listens: HUB_LISTENS ?? "network",
       recordHubEvent: yield* HubRecord,
       session: (authorization) => identities.resolve(authorization),
       sshKeys: {

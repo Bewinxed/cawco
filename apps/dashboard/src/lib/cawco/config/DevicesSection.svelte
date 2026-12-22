@@ -2,7 +2,9 @@
   import { detach } from "@cawco/core/detach";
   /**
    * Who may run the fleet (hub hub-auth.ts): the one setting, "Require
-   * paired devices", off unless the person turns it on; the paired devices,
+   * paired devices", which a new hub begins with on, or, while the hub
+   * answers on its own computer alone, the way to open it to the person's
+   * other devices (OpenNetwork); where those open it; the paired devices,
    * each removable; and what waits on the person: devices asking to pair,
    * machines waiting to be admitted (also in Needs you).
    *
@@ -17,10 +19,12 @@
   import type { OwnerDevice } from "@cawco/core/hub-auth";
   import { browserFeelWords } from "@cawco/core/words/browser-feel";
   import { findSecretWords } from "@cawco/core/words/find-secrets";
+  import { listensWords } from "@cawco/core/words/listens";
   import { onMount } from "svelte";
   import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
   import SwitchField from "#lib/cawco/config/SwitchField.svelte";
   import { sectionOf } from "#lib/cawco/config/sections.js";
+  import MonoWell from "#lib/cawco/connect/MonoWell.svelte";
   import {
     answerMachine,
     answerPairing,
@@ -28,6 +32,8 @@
     readAuth,
     setPairingRequired,
   } from "#lib/cawco/hub-auth.svelte.js";
+  import OpenNetwork from "#lib/cawco/OpenNetwork.svelte";
+  import { network, readNetwork } from "#lib/cawco/open-network.svelte.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
@@ -72,6 +78,8 @@
   let busy = $state<string | null>(null);
 
   const required = $derived(hubAuth.mode === "pairing");
+  /** The hub answers on its own computer alone. */
+  const here = $derived(hubAuth.listens === "here");
 
   async function read() {
     try {
@@ -159,122 +167,157 @@
   onMount(() => {
     detach(read(), "read");
     detach(readFind(), "readFind");
+    detach(readNetwork(), "readNetwork");
   });
 </script>
 
+{#snippet openedAt()}
+  {#if network.addresses?.length === 0}
+    <p class="type-body text-pretty text-tx">{listensWords.noNetwork}</p>
+  {:else if network.addresses?.length}
+    <p class="type-body text-tx">{listensWords.openAt}</p>
+    {#each network.addresses as address (address.url)}
+      <div class="max-w-measure">
+        <MonoWell
+          copy={address.url}
+          copyLabel={`${listensWords.copyAddress} ${address.url}`}
+          label={address.label}
+          lines={[address.url]}
+        />
+      </div>
+    {/each}
+  {/if}
+{/snippet}
+
 <SectionFrame problem={loaded ? null : readError} ready={loaded} {section}>
-  <div data-slot="group" class="flex flex-col gap-items">
-    <SectionHeader hue={HUE} icon={IconLock} label="Pairing" />
-    <!-- The switch shows the change while it is confirmed, and goes back on Cancel. -->
-    <SwitchField
-      checked={confirming === null ? required : confirming === "on"}
-      disabled={saving || confirming !== null}
-      hint={required
-        ? "On: the fleet answers paired devices and admitted machines. Anything else sees a code to approve."
-        : "Off: every device on your network reaches the fleet, as it does now."}
-      id="require-paired-devices"
-      label="Require paired devices"
-      onchange={(next) => {
-        confirming = next ? "on" : "off";
-      }}
-    />
-    {#if confirming === "on"}
-      <Unfold
-        ><div>
-          <div
-            class={elevatedVariants({
-              look: "inset",
-              class: "flex max-w-measure flex-col gap-items",
-            })}
-          >
-            <p data-slot="lead" class="type-body text-tx">
-              Require paired devices? From the moment you confirm:
-            </p>
-            <ul
-              class="type-body flex list-disc flex-col gap-inside ps-groups text-tx-2"
+  {#if here}
+    <div data-slot="group" class="flex flex-col gap-items">
+      <SectionHeader hue={HUE} icon={IconLock} label={listensWords.group} />
+      <OpenNetwork line={listensWords.here} />
+    </div>
+  {:else if hubAuth.alwaysPairs}
+    <!-- Open to its networks, and paired always: where other devices open it, with no switch. -->
+    <div data-slot="group" class="flex flex-col gap-items">
+      <SectionHeader hue={HUE} icon={IconLock} label={listensWords.group} />
+      {@render openedAt()}
+    </div>
+  {:else}
+    <div data-slot="group" class="flex flex-col gap-items">
+      <SectionHeader hue={HUE} icon={IconLock} label="Pairing" />
+      <!-- The switch shows the change while it is confirmed, and goes back on Cancel. -->
+      <SwitchField
+        checked={confirming === null ? required : confirming === "on"}
+        disabled={saving || confirming !== null}
+        hint={required
+          ? "On: the fleet answers paired devices and admitted machines. Anything else sees a code to approve."
+          : "Off: every device on your network reaches the fleet, as it does now."}
+        id="require-paired-devices"
+        label="Require paired devices"
+        onchange={(next) => {
+          confirming = next ? "on" : "off";
+        }}
+      />
+      {#if confirming === "on"}
+        <Unfold
+          ><div>
+            <div
+              class={elevatedVariants({
+                look: "inset",
+                class: "flex max-w-measure flex-col gap-items",
+              })}
             >
-              <li>This browser is the first paired device.</li>
-              <li>
-                The machines connected now are admitted and keep running their
-                sessions.
-              </li>
-              <li>
-                Every other browser, and the CawCo app on your phone, shows a
-                code until you approve it here or in Needs you. Each address a
-                browser opens the dashboard at pairs once.
-              </li>
-              <li>
-                A new machine waits until you admit it on the Machines list.
-              </li>
-              <li>
-                Each run of <code class="type-code text-tx"
-                  >cawco connections</code
-                >, <code class="type-code text-tx">relay</code> or
-                <code class="type-code text-tx">jev</code> asks you to approve it
-                once.
-              </li>
-              <li>Sessions keep their tools.</li>
-            </ul>
-            <div class="flex justify-end gap-items">
-              <Button
-                disabled={saving}
-                label="Cancel"
-                onclick={() => {
-                  confirming = null;
-                }}
-                size="sm"
-                variant="ghost"
-              />
-              <Button
-                {primary}
-                label="Require paired devices"
-                onclick={confirm}
-                pending={saving}
-                pendingLabel="Pairing this browser…"
-                size="sm"
-              />
+              <p data-slot="lead" class="type-body text-tx">
+                Require paired devices? From the moment you confirm:
+              </p>
+              <ul
+                class="type-body flex list-disc flex-col gap-inside ps-groups text-tx-2"
+              >
+                <li>This browser is the first paired device.</li>
+                <li>
+                  The machines connected now are admitted and keep running their
+                  sessions.
+                </li>
+                <li>
+                  Every other browser, and the CawCo app on your phone, shows a
+                  code until you approve it here or in Needs you. Each address a
+                  browser opens the dashboard at pairs once.
+                </li>
+                <li>
+                  A new machine waits until you admit it on the Machines list.
+                </li>
+                <li>
+                  Each run of <code class="type-code text-tx"
+                    >cawco connections</code
+                  >, <code class="type-code text-tx">relay</code> or
+                  <code class="type-code text-tx">jev</code> asks you to approve it
+                  once.
+                </li>
+                <li>Sessions keep their tools.</li>
+              </ul>
+              <div class="flex justify-end gap-items">
+                <Button
+                  disabled={saving}
+                  label="Cancel"
+                  onclick={() => {
+                    confirming = null;
+                  }}
+                  size="sm"
+                  variant="ghost"
+                />
+                <Button
+                  {primary}
+                  label="Require paired devices"
+                  onclick={confirm}
+                  pending={saving}
+                  pendingLabel="Pairing this browser…"
+                  size="sm"
+                />
+              </div>
             </div>
-          </div>
-        </div></Unfold
-      >
-    {:else if confirming === "off"}
-      <Unfold
-        ><div>
-          <div
-            class={elevatedVariants({
-              look: "inset",
-              class: "flex max-w-measure flex-col gap-items",
-            })}
-          >
-            <p data-slot="lead" class="type-body text-tx">
-              Stop requiring paired devices? Every device on your network
-              reaches the fleet again. The paired devices and machine keys are
-              forgotten: turning it on again starts from the device that does.
-            </p>
-            <div class="flex justify-end gap-items">
-              <Button
-                disabled={saving}
-                label="Cancel"
-                onclick={() => {
-                  confirming = null;
-                }}
-                size="sm"
-                variant="ghost"
-              />
-              <Button
-                label="Stop requiring paired devices"
-                onclick={confirm}
-                pending={saving}
-                pendingLabel="Stopping…"
-                size="sm"
-                variant="grant"
-              />
+          </div></Unfold
+        >
+      {:else if confirming === "off"}
+        <Unfold
+          ><div>
+            <div
+              class={elevatedVariants({
+                look: "inset",
+                class: "flex max-w-measure flex-col gap-items",
+              })}
+            >
+              <p data-slot="lead" class="type-body text-tx">
+                Stop requiring paired devices? Every device on your network
+                reaches the fleet again. The paired devices and machine keys are
+                forgotten: turning it on again starts from the device that does.
+              </p>
+              <div class="flex justify-end gap-items">
+                <Button
+                  disabled={saving}
+                  label="Cancel"
+                  onclick={() => {
+                    confirming = null;
+                  }}
+                  size="sm"
+                  variant="ghost"
+                />
+                <Button
+                  label="Stop requiring paired devices"
+                  onclick={confirm}
+                  pending={saving}
+                  pendingLabel="Stopping…"
+                  size="sm"
+                  variant="grant"
+                />
+              </div>
             </div>
-          </div>
-        </div></Unfold
-      >
-    {/if}
-  </div>
+          </div></Unfold
+        >
+      {/if}
+      {#if required}
+        {@render openedAt()}
+      {/if}
+    </div>
+  {/if}
 
   <div data-slot="group" class="mt-sections flex flex-col gap-groups">
     <SectionHeader hue={HUE} icon={IconGlobe} label={browserFeelWords.group} />

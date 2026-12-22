@@ -1,48 +1,32 @@
 /**
- * `cawco pairing off`: the way back when no paired device is left to turn
- * "Require paired devices" off (every paired browser lost its cookie, and
- * the app is signed out). Run on the hub's own machine, as the user the
- * hub runs as. It forgets every paired device and machine key, as the
- * dashboard's switch does (hub db/hub-auth.ts `setPairingRequired`), and the
- * hub trusts its network again at once.
+ * `cawco pairing off`: "Require paired devices" turned off from the hub's own
+ * machine, as the user the hub runs as. It forgets every paired device and
+ * machine key, as the dashboard's switch does (hub db/hub-auth.ts
+ * `setPairingRequired`), and the hub trusts whatever reaches it again at
+ * once. A browser that only lost its way in has `cawco open` (open.ts), which
+ * leaves the requirement standing.
  *
- * While the hub runs, only the hub writes its database (hub db/wal.ts): the
- * command leaves a request in the folder kept for them beside the database
- * (core paths/hub.ts `pairingOffDir`, a 0600 file of the user's own) and
- * waits for the hub's answer (hub pairing-requests.ts). With no hub running,
- * it takes the hub's lock (core db-lock.ts), as the update helper's restore
- * does, and writes the setting itself.
- *
- * That user can already open the database (hub-auth audit §3.4): this adds
- * no reach a session on the hub's machine does not have, and a workspace
- * boundary hides the database's folder from every boundaried session.
+ * While the hub runs, only the hub writes its database (hub db/wal.ts): it is
+ * asked (hub-request.ts). With no hub running, the command takes the hub's
+ * lock (core db-lock.ts), as the update helper's restore does, and writes the
+ * setting itself.
  */
 
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import {
   DatabaseHeld,
-  databaseHolder,
   lockDatabase,
   releaseDatabase,
 } from "@cawco/core/db-lock";
-import {
-  hubDbPath,
-  pairingOffAnswerPath,
-  pairingOffDir,
-  pairingOffRequestPath,
-} from "@cawco/core/paths/hub";
-import { PairingOffAnswerSchema } from "@cawco/core/stored-shapes";
+import { keptListens } from "@cawco/core/hub-listens";
+import { hubDbPath } from "@cawco/core/paths/hub";
 import { configurePage } from "@cawco/core/words/configure";
+import { listensWords } from "@cawco/core/words/listens";
+import { askHub } from "./hub-request";
 
 /** Thrown when there is no hub here to change: a sentence for the person. */
 class PairingError extends Error {}
-
-/** How long the running hub has to answer: it answers in milliseconds, so past this it is stuck. */
-const ANSWER_WITHIN_MS = 30_000;
-/** How often the answer, and the hub's life, are looked at. */
-const LOOK_EVERY_MS = 100;
 
 /** The setting written by this process, the hub stopped and held off by its lock. */
 const writeDirectly = (path: string): void => {
@@ -70,52 +54,16 @@ const writeDirectly = (path: string): void => {
   }
 };
 
-/**
- * The running hub asked, and its answer: `done`, or `gone` when the hub
- * ended before it answered (the request taken back, so the command writes
- * the setting itself). An answer of failure, or none in time, throws.
- */
-const askHub = async (path: string, pid: number | undefined) => {
-  const id = crypto.randomUUID();
-  const request = pairingOffRequestPath(path, id);
-  const answer = pairingOffAnswerPath(path, id);
-  await mkdir(pairingOffDir(path), { recursive: true, mode: 0o700 });
-  await writeFile(request, "", { mode: 0o600, flag: "wx" });
-  const end = Date.now() + ANSWER_WITHIN_MS;
-  try {
-    for (;;) {
-      const said = await readFile(answer, "utf8").catch(() => undefined);
-      if (said !== undefined) {
-        await rm(answer, { force: true });
-        const answered = PairingOffAnswerSchema.parse(JSON.parse(said));
-        if ("error" in answered) {
-          throw new PairingError(
-            `the hub in process ${pid} could not turn paired devices off: ${answered.error}`
-          );
-        }
-        return "done";
-      }
-      if ((await databaseHolder(path)) === undefined) {
-        return "gone";
-      }
-      if (Date.now() > end) {
-        throw new PairingError(
-          `the hub in process ${pid} did not answer within ${ANSWER_WITHIN_MS / 1000}s: restart it and run this again.`
-        );
-      }
-      await Bun.sleep(LOOK_EVERY_MS);
-    }
-  } finally {
-    await rm(request, { force: true });
-  }
-};
-
 export const pairingOff = async (): Promise<number> => {
   const path = hubDbPath();
   if (!existsSync(path)) {
     throw new PairingError(
       `no hub database at ${path}: run this on the hub's own machine, as the user the hub runs as (or set CAWCO_DB_PATH to its database).`
     );
+  }
+  // Never while the hub answers on this computer alone (hub hub-auth.ts `mode`).
+  if (keptListens() === "here") {
+    throw new PairingError(listensWords.pairingStays);
   }
   for (;;) {
     try {
@@ -124,7 +72,7 @@ export const pairingOff = async (): Promise<number> => {
       if (!(error instanceof DatabaseHeld)) {
         throw error;
       }
-      if ((await askHub(path, error.pid)) === "done") {
+      if ((await askHub(path, "pairing-off")) !== "gone") {
         break;
       }
       continue;

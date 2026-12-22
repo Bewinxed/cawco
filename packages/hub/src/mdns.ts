@@ -233,7 +233,7 @@ export const advertise = (
   const addresses = listened();
   if (!addresses) {
     console.log(
-      `[hub] mDNS not started: HOST is ${BIND_HOST}, which no other device on the network reaches by address`
+      `[hub] mDNS not started: the hub listens on ${BIND_HOST}, which no other device on the network reaches by address`
     );
     return;
   }

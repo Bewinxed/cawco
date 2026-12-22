@@ -1102,6 +1102,8 @@ const PairingStageShape = /* @__PURE__ */ builtOnUse(() =>
     z.object({ kind: z.literal("failed"), message: z.string() }),
     z.object({ kind: z.literal("idle") }),
     z.object({ kind: z.literal("asking") }),
+    z.object({ kind: z.literal("entering") }),
+    z.object({ kind: z.literal("spent") }),
     z.object({ kind: z.enum(["denied", "expired"]) }),
   ])
 );

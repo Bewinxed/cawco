@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs a command under a terminal and answers "n" to every "Run that command now?" prompt.
+"""Runs a command under a terminal and answers "n" to every yes or no it asks.
 
 Usage: e2e-answer-prompts.py COMMAND [ARGS...]
 Prints the whole transcript, then "prompts answered: N", and exits with the command's own status.
@@ -9,7 +9,7 @@ import sys
 
 import pexpect
 
-PROMPT = r"Run that command now\?"
+PROMPT = r"\[[yY]/[nN]\] "
 STEP_TIMEOUT = 120
 
 child = pexpect.spawn(sys.argv[1], sys.argv[2:], encoding="utf-8", timeout=STEP_TIMEOUT)

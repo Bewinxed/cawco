@@ -17,6 +17,18 @@ export const INSTALL_CODE_HEADER = "x-cawco-install-code";
 /** The variable the command route's installer hands its one-time code to `cawco binary-install` in. */
 export const INSTALL_CODE_ENV = "CAWCO_INSTALL_CODE";
 
+/**
+ * What a build's setup takes of the installer, said by `cawco build-info`:
+ * 2 is `binary-install --log`, a hub that settles for itself where it answers
+ * (cli binary-install.ts `settleListens`), and `binary-welcome` after it. A
+ * build from before says none, and set up by today's installer it would
+ * answer the whole network with nobody asked, so a first install refuses it.
+ * The installer says its own to `binary-install --installer`; an installer
+ * from before says none, and the build stands in for what it lacks (cli
+ * cli.ts `runBinaryInstall`).
+ */
+export const INSTALLER_CONTRACT = 2;
+
 /** How long the agent waits for the hub to list it (cli await-joined.ts `JOIN_TIMEOUT_MS`). */
 export const INSTALL_LIST_LIMIT_MS = 90_000;
 

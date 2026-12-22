@@ -13,6 +13,7 @@ import { isServiceId } from "@cawco/agent/service-manager/units";
 import { readUpdateState, SERVICE_IDS } from "@cawco/core/binary-installation";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { detach } from "@cawco/core/detach";
+import { INSTALLER_CONTRACT } from "@cawco/core/install";
 import {
   hubCredentialSocket,
   hubDbPath,
@@ -61,6 +62,9 @@ Usage
   cawco browser list                      this machine's container runtime and browsers
   cawco browser <start|stop|remove> <key> start (or wake), stop, or remove with its profile,
                                           the browser of project:<id> or machine:<id>
+  cawco open                              open the dashboard in your browser, let in with a
+                                          one-time link where the hub requires paired devices;
+                                          with no screen here, print that link
   cawco status [--hub <url>] [--verbose]  print the hub it found, and the fleet
   cawco service <${SERVICE_ACTIONS.join("|")}> [service...]
                                             run cawco as per-user services
@@ -89,8 +93,7 @@ Usage
   cawco relay set-secret <relay>          give a relay its provider's signing secret,
                                           typed unseen or piped, never through a session
   cawco pairing off                       on the hub's machine: stop requiring paired
-                                          devices when no paired device is left to
-                                          turn it off in Configure › Devices
+                                          devices, and forget every one
   cawco git-credential <get|store|erase>  git's credential helper for the hub's git
                                           remote, as this session; set up for every
                                           session, not run by hand
@@ -199,7 +202,11 @@ interface Args {
   help: boolean;
   hub?: string;
   idPath?: string;
+  /** The contract of the installer running `binary-install` (core install.ts `INSTALLER_CONTRACT`); none from one before it. */
+  installer?: number;
   keeperOnly: boolean;
+  /** The installer's log, which its steps' output goes to. */
+  log?: string;
   /** `relay on`: the provider, its connection, and a generic relay's headers and id path. */
   provider?: string;
   /** `tool --record`: the hub's record as JSON, a program's read, not the words. */
@@ -273,6 +280,22 @@ const parseArgs = (argv: string[]): Args => {
         args.releaseHost = argv[index];
         if (!args.releaseHost) {
           throw new UsageError("--release-host needs a URL");
+        }
+        break;
+      case "--installer": {
+        index += 1;
+        const contract = Number(argv[index]);
+        if (!Number.isInteger(contract)) {
+          throw new UsageError("--installer needs its contract's number");
+        }
+        args.installer = contract;
+        break;
+      }
+      case "--log":
+        index += 1;
+        args.log = argv[index];
+        if (!args.log) {
+          throw new UsageError("--log needs a file");
         }
         break;
       case "--auto-update":
@@ -514,6 +537,30 @@ const up = async (args: Args): Promise<number> => {
   return 0;
 };
 
+/**
+ * How this machine's units start, on a binary install: the hub, dashboard
+ * and agent through the wrapper, never a build's own path, or an update would
+ * restart the build it was meant to replace; the session keeper's is the
+ * current keeper's own, the build the `keeper` link names. Undefined in a
+ * checkout.
+ */
+const installedLayout = async () => {
+  const { readInstallation, readKeeperVersion } =
+    await import("@cawco/core/binary-installation");
+  const { binaryLayout } = await import("./binary-install");
+  const installation = await readInstallation();
+  if (!installation) {
+    return;
+  }
+  const keeper = await readKeeperVersion();
+  if (!keeper) {
+    throw new UsageError(
+      `this binary install has no keeper link (${installation.root}/keeper), so which session keeper's unit to act on is not known`
+    );
+  }
+  return binaryLayout(keeper);
+};
+
 const runService = async (args: Args): Promise<number> => {
   if (!isServiceAction(args.action)) {
     throw new UsageError(
@@ -531,21 +578,9 @@ const runService = async (args: Args): Promise<number> => {
   // Naming nothing means the whole stack, which is what someone setting a
   // machine up wants; `logs` is the exception and says so itself.
   const ids = named.length > 0 ? named : SERVICE_IDS;
-  // On a binary install the hub, dashboard and agent units start through the wrapper, never a
-  // build's own path, or an update would restart the build it was meant to replace; the session
-  // keeper's unit is the current keeper's own, the build the `keeper` link names.
-  const { readInstallation, readKeeperVersion } =
-    await import("@cawco/core/binary-installation");
-  const { binaryLayout } = await import("./binary-install");
-  const installation = await readInstallation();
-  const keeper = installation ? await readKeeperVersion() : undefined;
-  if (installation && !keeper) {
-    throw new UsageError(
-      `this binary install has no keeper link (${installation.root}/keeper), so which session keeper's unit to act on is not known`
-    );
-  }
+  const layout = await installedLayout();
   await service(args.action, {
-    ...(keeper ? { binaryLayout: binaryLayout(keeper) } : {}),
+    ...(layout ? { binaryLayout: layout } : {}),
     ids,
     mode: args.dev ? "dev" : "prod",
     follow: args.follow,
@@ -583,9 +618,19 @@ const runBinaryInstall = async (args: Args): Promise<number> => {
   if (args.action !== "hub" && args.action !== "agent") {
     throw new UsageError("binary-install needs hub or agent");
   }
-  const { setupBinary } = await import("./binary-install");
+  const { noteTo, setupBinary } = await import("./binary-install");
+  // An installer from before this build's (cawco.dev's while its script
+  // waits for a stable release that takes the new one, or an older hub's)
+  // exports HOST=0.0.0.0 as its own default, never a person's choice: the
+  // build settles where its hub answers itself. That installer runs no
+  // `binary-welcome` after this, so its last step is taken here.
+  const byOlder = args.installer === undefined;
+  if (byOlder && args.action === "hub" && process.env.HOST === "0.0.0.0") {
+    delete process.env.HOST;
+  }
   await setupBinary({
     role: args.action,
+    ...(args.log ? { log: args.log } : {}),
     hubUrl:
       args.hub ??
       `http://127.0.0.1:${readEnv(CAWCO_ENV.hubPort) ?? CAWCO_HUB_PORT}`,
@@ -593,9 +638,65 @@ const runBinaryInstall = async (args: Args): Promise<number> => {
       channel: args.channel ?? "stable",
       autoUpdate: args.autoUpdate,
     },
-    ask: args.ask,
     ...(args.releaseHost ? { releaseHost: args.releaseHost } : {}),
+  }).catch((error: unknown) => {
+    // The log holds what led here, so it holds how it ended.
+    if (args.log) {
+      noteTo(args.log)(failure(error));
+    }
+    throw error;
   });
+  if (byOlder) {
+    await welcomeForOlder(args.action);
+  }
+  return 0;
+};
+
+/**
+ * The welcome an installer from before `binary-welcome` never runs: the way
+ * into CawCo, and the agent it needs said but not installed. That installer
+ * takes CawCo back on any failure or stop of `binary-install`, so nothing
+ * here asks, and nothing here can fail it.
+ */
+const welcomeForOlder = async (role: "hub" | "agent"): Promise<void> => {
+  try {
+    const { welcome } = await import("./welcome");
+    await welcome({ ask: false, opens: role === "hub", saysPath: false });
+  } catch (error) {
+    console.error(
+      `CawCo is installed. To open it, run: cawco open (${failure(error)})`
+    );
+  }
+};
+
+/** `cawco binary-welcome <hub|agent>`: the installer's last step, once CawCo is installed (welcome.ts). */
+const runWelcome = async (args: Args): Promise<number> => {
+  if (args.action !== "hub" && args.action !== "agent") {
+    throw new UsageError("binary-welcome needs hub or agent");
+  }
+  const { welcome } = await import("./welcome");
+  await welcome({
+    ask: args.ask,
+    opens: args.action === "hub",
+    saysPath: true,
+    ...(args.log ? { log: args.log } : {}),
+  });
+  return 0;
+};
+
+/** `cawco open`: the dashboard in the person's browser, let in (open.ts). */
+const runOpen = async (): Promise<number> => {
+  const { openDashboard } = await import("./open");
+  for (const line of await openDashboard()) {
+    console.log(line);
+  }
+  return 0;
+};
+
+/** `cawco open-network`: the hub's own step as the person opens it to their networks (open-network.ts). */
+const runOpenNetwork = async (): Promise<number> => {
+  const { openToNetwork } = await import("./open-network");
+  await openToNetwork(await installedLayout());
   return 0;
 };
 
@@ -921,6 +1022,8 @@ const run = async (argv: string[]): Promise<number> => {
   switch (args.command) {
     case "binary-install":
       return runBinaryInstall(args);
+    case "binary-welcome":
+      return runWelcome(args);
     case "binary-apply":
       return runBinaryApply(args);
     case "binary-rejoin": {
@@ -962,6 +1065,7 @@ const run = async (argv: string[]): Promise<number> => {
           version: CLI_VERSION,
           commit: runtimeCommit,
           protocol: protocolRange,
+          installer: INSTALLER_CONTRACT,
         })
       );
       return 0;
@@ -995,6 +1099,10 @@ const run = async (argv: string[]): Promise<number> => {
     }
     case "browser":
       return runBrowserCommand(args);
+    case "open":
+      return runOpen();
+    case "open-network":
+      return runOpenNetwork();
     case "up":
       return up(args);
     case "hub":

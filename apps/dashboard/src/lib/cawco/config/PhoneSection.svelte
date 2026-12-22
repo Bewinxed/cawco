@@ -1,5 +1,6 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
+  import { listensWords } from "@cawco/core/words/listens";
   import type { Treaty } from "@elysia/eden";
   import { onMount } from "svelte";
   import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
@@ -27,6 +28,15 @@
    */
   const section = sectionOf("phone");
   const pairs = $derived(hubAuth.mode === "pairing");
+  /** What stands between a phone and its first push, by what the hub asks of it. */
+  const phoneLine = $derived.by(() => {
+    if (hubAuth.listens === "here") {
+      return listensWords.phoneFirst;
+    }
+    return pairs
+      ? "Open the CawCo app, approve its code in Devices, and allow notifications."
+      : "Open the CawCo app and allow notifications.";
+  });
 
   /** A device as the hub lists it (`GET /api/push`). */
   type Device = Treaty.Data<typeof hub.api.push.get>["devices"][number];
@@ -158,9 +168,7 @@
            paired devices. -->
       <EmptyState
         scene="phones"
-        line={pairs
-          ? "Open the CawCo app, approve its code in Devices, and allow notifications."
-          : "Open the CawCo app and allow notifications."}
+        line={phoneLine}
         primary={pairs
           ? {
               href: "/config/devices",

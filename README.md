@@ -10,15 +10,17 @@ Run this on the machine that will host your hub:
 curl -fsSL https://cawco.dev/install.sh | sh
 ```
 
-The installer sets up the hub, dashboard, machine daemon, and sessiond process keeper as per-user services. It installs Bun and Node.js if missing, clones this repository into `~/.cawco/app`, installs dependencies, and builds the dashboard. Linux requires systemd; macOS requires Apple's command-line tools and a logged-in desktop session.
+The installer downloads the signed release, checks it, and sets up the hub, dashboard, machine daemon and session keeper as services of your own user. Linux needs systemd; macOS needs a logged-in desktop session. On Linux it may ask for your password once, so the services keep running after you log out. If no agent is installed, it offers Claude Code.
 
-On Linux, the installer uses administrator access to install missing prerequisite packages (`git`, `curl`, `unzip`, `bash`, `tar`, `grep`, or `coreutils`) through the system package manager. It also enables lingering for your user when needed, so the services keep running after logout. It prints the administrator commands before running them. If it can't obtain the required access, it stops and tells you what an administrator needs to run. Bun, Node.js, the checkout, and the service definitions stay under your account.
-
-On macOS, missing command-line tools or other prerequisites stop installation with instructions to install them and rerun the installer.
+Updates install by themselves when the machine is idle. To install them yourself instead, put `CAWCO_AUTO_UPDATE=0` before `sh`.
 
 ## After install
 
-Open the dashboard at <http://localhost:3455>, the URL the installer prints. That address is the dashboard on every computer running cawco: the hub machine serves it itself, and every other machine's agent carries it to the hub. Previews there run in their own process on Chrome, Edge and Brave. From a device without cawco, open the hub machine's name or address on the same port, such as <http://cawco.local:3455>. The root opens the Fleet board. Check that the connection is live and your machine is online.
+CawCo opens in your browser at <http://localhost:3455>, already let in. Any other browser needs a link: run `cawco open` for one that works once, or approve the code the browser shows from one that is in.
+
+A new install answers this computer only. To use CawCo from another device, open Configure › Devices and choose Open to your network; each device then shows a code for you to approve. Installed over SSH or on a machine with no screen, CawCo answers the network from the start, and the installer prints a link for your first browser.
+
+On every other computer running CawCo, <http://localhost:3455> is the same dashboard: its agent carries it to the hub. From a device without CawCo, once the hub is open to your network, use the hub machine's name or address on the same port, such as <http://cawco.local:3455>. Previews at localhost run in their own process on Chrome, Edge and Brave.
 
 On a tailnet, turn on HTTPS Certificates on Tailscale's [DNS page](https://console.tailscale.com/admin/dns), and give your user Tailscale's certificate once with `sudo tailscale set --operator=$USER` on the hub machine. The hub then serves the dashboard and every preview at `https://<machine>.<tailnet>.ts.net:<port>` on its tailnet address, so every device on the tailnet opens a secure context. The LAN address, `cawco.local` and localhost keep plain http on the same ports; the plain tailnet IP stops answering. Until both steps are done, Caw's Needs you shows the next one.
 
@@ -26,7 +28,7 @@ Add a project from the projects rail: name it, choose a machine, and pick its di
 
 ## What it works with
 
-CawCo runs Claude Code, OpenCode, and pi sessions. Claude sessions use the Claude Code installed on each machine, the `claude` on the daemon's PATH; CawCo ships none of its own. Install it with `curl -fsSL https://claude.ai/install.sh | bash` ([Claude Code setup](https://code.claude.com/docs/en/setup)). Keep the hub on your own trusted network or tailnet. Never expose it publicly or port-forward it. CawCo has no sign-in of its own: anyone who can reach the hub can operate the fleet.
+CawCo runs Claude Code, OpenCode, and pi sessions. Claude sessions use the Claude Code installed on each machine, the `claude` on the daemon's PATH; CawCo ships none of its own. Install it with `curl -fsSL https://claude.ai/install.sh | bash` ([Claude Code setup](https://code.claude.com/docs/en/setup)). Keep the hub on your own trusted network or tailnet. Never expose it publicly or port-forward it: whoever a paired browser belongs to can operate the fleet. A hub installed with 0.1.13 or earlier lets in every device on its network until you turn on Require paired devices in Configure › Devices.
 
 ## Development
 

@@ -1,7 +1,7 @@
 import { GITHUB_API_VERSION } from "@cawco/providers/github/client";
 import { AGENT_BUNDLE, AGENT_BUNDLE_EXECUTABLE } from "./agent-bundle";
 import { CAWCO_ENV } from "./cawco-env";
-import { INSTALL_CODE_ENV } from "./install";
+import { INSTALL_CODE_ENV, INSTALLER_CONTRACT } from "./install";
 import { INSTALL_STEP_PREFIX } from "./join";
 import { CAWCO_HUB_PORT, CAWCO_LOCAL_DASHBOARD_PORT } from "./ports";
 import { RELEASE_PUBLIC_KEY } from "./release-key";
@@ -18,6 +18,159 @@ export interface InstallJoin {
   offer: { channel: "stable" | "nightly"; version: string };
 }
 
+/** What differs between the two installers, each a piece of the one script below, whole lines ending in a newline or nothing at all. */
+interface Flavour {
+  /** A machine that has CawCo already. */
+  alreadyHere: string;
+  /** Between the install and `binary-welcome`. */
+  beforeWelcome: string;
+  /** What the run opens once it is one that installs. */
+  begins: string;
+  channel: string;
+  checksChannel: string;
+  /** What it says after everything. */
+  ends: string;
+  /** What it says once what a failure made is gone. */
+  lastWords: string;
+  names: string;
+  /** Says a failure's end to whoever waits on it, by `$status`. */
+  reportsEnd: string;
+  /** The same once CawCo is installed. */
+  reportsInstalled: string;
+  /** `step`, `tell` and `fail`: how each line is said. */
+  says: string;
+  /** Sets ROLE and the arguments of `binary-install`. */
+  setup: string;
+  title: string;
+  /** A build older than this installer. */
+  tooOld: string;
+  /** The arguments `binary-welcome` takes besides its role. */
+  welcomes: string;
+}
+
+/** A hub's script: its hub reads every line. */
+const joining = ({ code, hub, offer }: InstallJoin): Flavour => ({
+  title: "Adds this machine to a CawCo fleet.",
+  names: `  HUB=${shellQuote(hub)}
+`,
+  channel: `  CHANNEL=${shellQuote(offer.channel)}
+  OFFERED=${shellQuote(offer.version)}
+`,
+  checksChannel: "",
+  says: `${
+    code
+      ? `  CODE=${shellQuote(code)}
+  export ${INSTALL_CODE_ENV}="$CODE"
+`
+      : ""
+  }  say() { printf '${INSTALL_STEP_PREFIX}%s\\n' "$*"; }
+  # Each step, for the hub that reads them.
+  step() { say "$1"; }
+  tell() { say "$1"; }
+  fail() { FAILED="$*"; printf 'cawco: %s\\n' "$*" >&2; exit 1; }
+${
+  code
+    ? `  # The hub hears how this ended, whichever way: the install it belongs to is waiting.
+  report_end() {
+    curl -fsS -m 10 -o /dev/null --data-urlencode "status=$1" --data-urlencode "said=$FAILED" --data-urlencode "host=$(uname -n 2>/dev/null || :)" "$HUB/api/installs/code/$CODE/ended" 2>/dev/null || :
+  }
+`
+    : ""
+}`,
+  reportsEnd: code
+    ? `    report_end "$status"
+`
+    : "",
+  reportsInstalled: code
+    ? `      report_end 0
+`
+    : "",
+  lastWords: "",
+  alreadyHere: `    if [ "$installed" = "$OFFERED" ]; then
+      say "CawCo $OFFERED, the build this hub offers, is installed; joining the hub at $HUB again"
+      "$ROOT/current/$EXE" binary-rejoin --hub "$HUB" </dev/null
+      return 0
+    fi
+    say "moving this machine from CawCo \${installed:-of an unknown version} to the build this hub offers, CawCo $OFFERED on its $CHANNEL channel"
+    UPGRADE_FROM="\${installed:-unknown}"
+    PREV_CURRENT="$(readlink "$ROOT/current" 2>/dev/null || :)"
+    PREV_KEEPER="$(readlink "$ROOT/keeper" 2>/dev/null || :)"
+`,
+  begins: "",
+  tooOld: "",
+  setup: `  say "joining $HUB"
+  ROLE=agent
+  set -- --hub "$HUB" --channel "$CHANNEL"
+`,
+  beforeWelcome: `  # A build this hub still offers from before it had the step below.
+  [ "\${CONTRACT:-1}" -ge ${INSTALLER_CONTRACT} ] || return 0
+`,
+  welcomes: "",
+  ends: "",
+});
+
+/** A first hub's script: a person reads it, and a log takes the rest. */
+const FIRST: Flavour = {
+  title: "Installs this machine as your first CawCo hub, dashboard and agent.",
+  names: "",
+  channel: `  CHANNEL="\${CAWCO_CHANNEL:-stable}"
+`,
+  checksChannel: `  case "$CHANNEL" in stable|nightly) ;; *) fail "CAWCO_CHANNEL must be stable or nightly." ;; esac
+`,
+  says: `  # The rest of what happens, once this run begins one.
+  LOG=""
+  log() { [ -z "$LOG" ] || printf '%s\\n' "$*" >> "$LOG"; }
+  # A step the person waits on ($2), and one that is over before they could read it ($1 alone).
+  step() { log "$1"; [ -z "\${2:-}" ] || printf '%s\\n' "$2"; }
+  tell() { log "$1"; printf '%s\\n' "$1"; }
+  fail() { FAILED="$*"; log "$*"; printf 'cawco: %s\\n' "$*" >&2; exit 1; }
+`,
+  reportsEnd: "",
+  reportsInstalled: "",
+  lastWords: `    [ -z "$LOG" ] || printf 'The full output is in %s\\n' "$LOG" >&2
+`,
+  alreadyHere: `    channel="$(sed -n 's/.*"channel":"\\([^"]*\\)".*/\\1/p' "$ROOT/update-state.json" 2>/dev/null || :)"
+    printf 'CawCo %s is already installed on this machine (channel: %s).\\n' "\${installed:-unknown}" "\${channel:-not reported yet}"
+    printf '${connectWords.alreadyInstalled}\\n'
+    return 0
+`,
+  begins: `  LOG="\${XDG_STATE_HOME:-$HOME/.local/state}/cawco/install.log"
+  mkdir -p "$(dirname "$LOG")"
+  : > "$LOG"
+`,
+  tooOld: `  [ "\${CONTRACT:-1}" -ge ${INSTALLER_CONTRACT} ] || fail "The newest $CHANNEL release, CawCo $VERSION, is older than this installer, which can't set it up. Nothing was installed. Try again after the next release."
+`,
+  setup: `  ${CAWCO_ENV.localDashboardPort}="\${${CAWCO_ENV.localDashboardPort}:-${CAWCO_LOCAL_DASHBOARD_PORT}}"
+  ${CAWCO_ENV.hubPort}="\${${CAWCO_ENV.hubPort}:-${CAWCO_HUB_PORT}}"
+  export ${CAWCO_ENV.localDashboardPort} ${CAWCO_ENV.hubPort}
+  # A hub already on this network or tailnet: this machine joins it unless a person says to start another.
+  FOUND="$("$ROOT/current/$EXE" binary-find-hub </dev/null 2>>"$LOG" || :)"
+  if [ -n "$FOUND" ]; then
+    tell "a CawCo hub is already running at $FOUND"
+    if [ -n "$ASK" ]; then
+      ask_yes "Start a second, separate hub anyway? (No joins that one.)" && FOUND=""
+    else
+      tell "this is not a terminal, so this machine starts its own hub. To join that one instead, run: curl -fsSL $FOUND/install.sh | sh"
+      FOUND=""
+    fi
+  fi
+  if [ -n "$FOUND" ]; then
+    step "joining $FOUND" "Joining $FOUND…"
+    ROLE=agent
+    set -- --hub "$FOUND" --channel "$CHANNEL" --log "$LOG"
+  else
+    step "starting the hub, dashboard and agent" "Starting CawCo…"
+    ROLE=hub
+    set -- --hub "http://127.0.0.1:$${CAWCO_ENV.hubPort}" --channel "$CHANNEL" --log "$LOG"
+    [ "\${CAWCO_AUTO_UPDATE:-1}" = 0 ] || set -- "$@" --auto-update
+  fi
+`,
+  beforeWelcome: "",
+  welcomes: ' --log "$LOG"',
+  ends: `  [ "$ROLE" = hub ] || printf 'This machine joined the hub at %s. Open that hub'"'"'s dashboard to see it.\\n' "$FOUND"
+`,
+};
+
 /**
  * The one installer, for a first machine or a machine joining a hub: it
  * installs the signed binary release of a channel and nothing else. It needs
@@ -30,9 +183,18 @@ export interface InstallJoin {
  * Everything is inside `main`, called on the last line, so a download cut short
  * runs nothing. Every check (platform, tools, service manager, lingering, the
  * signature and checksums) happens before the first file is placed; from then
- * on any failure removes what this run created. Run on a machine that already
+ * on any failure removes what this run created, until CawCo is installed and
+ * up (`binary-install` ended well). That is the end of it: what comes after,
+ * the offer of an agent and the page opened (`binary-welcome`), can be
+ * stopped or fail and CawCo stays. Run on a machine that already
  * has CawCo it reports the installed version and changes nothing, except that
  * the hub's own script moves a machine joined to a different hub.
+ *
+ * A first hub's script is read by a person, so it says each step it waits on
+ * and what needs them, and writes the rest to a log whose path a failure
+ * prints. A hub's script is read by that hub (hub installs.ts), which takes
+ * its steps from its output and shows the person the whole of it, so it says
+ * everything.
  *
  * A hub's script (`join`), whichever way the machine joins (the dashboard's
  * command, an SSH add, the line a first install prints for a hub it found),
@@ -53,7 +215,10 @@ export interface InstallJoin {
  * host it ran on.
  *
  * A first hub's script (no `join`) installs the stable channel, or the one
- * `CAWCO_CHANNEL` names.
+ * `CAWCO_CHANNEL` names, with automatic updates on unless
+ * `CAWCO_AUTO_UPDATE=0`. Where the hub answers is the binary's to say (cli
+ * binary-install.ts `settleListens`): a build from before it could is refused
+ * before any of it starts (install.ts `INSTALLER_CONTRACT`).
  *
  * `origin` is the GitHub repository releases are published to. `releaseHost`
  * and `publicKey` exist so a proof can stand a local folder and a throwaway
@@ -71,75 +236,52 @@ export const generateInstallScript = ({
   /** A hub's script: the hub, the build it offers its fleet, and the command route's one-time code. */
   join?: InstallJoin;
 }): string => {
-  const hub = join?.hub;
-  const code = join?.code;
-  const offer = join?.offer;
   if (!publicKey) {
     throw new Error(
       "No release public key is embedded: an installer cannot be generated before publishing is enabled. Set RELEASE_PUBLIC_KEY in packages/core/src/release-key.ts."
     );
   }
+  const flavour = join ? joining(join) : FIRST;
   return `#!${systemProgram("sh")}
-# ${hub ? "Adds this machine to a CawCo fleet." : "Installs this machine as your first CawCo hub, dashboard and agent."}
+# ${flavour.title}
 set -eu
 umask 077
 
 main() {
-${hub ? `  HUB=${shellQuote(hub)}\n` : ""}  REPO=${shellQuote(origin)}
+${flavour.names}  REPO=${shellQuote(origin)}
   PUBLIC_KEY=${shellQuote(publicKey)}
   RELEASE_HOST=${shellQuote(releaseHost ?? "")}
   RELEASE_HOST="\${CAWCO_RELEASE_HOST:-$RELEASE_HOST}"
-${
-  offer
-    ? `  CHANNEL=${shellQuote(offer.channel)}
-  OFFERED=${shellQuote(offer.version)}
-`
-    : `  CHANNEL="\${CAWCO_CHANNEL:-stable}"
-`
-}
+${flavour.channel}
   ROOT="\${XDG_DATA_HOME:-$HOME/.local/share}/cawco/binary"
   BIN_LINK="$HOME/.local/bin/cawco"
   WORK=""
+  CREATED_DATA=0
   CREATED_ROOT=0
   CREATED_LINK=0
   CREATED_VERSION=""
   SETUP_BEGAN=0
+  # CawCo is installed and up: from here on nothing takes it back.
+  INSTALLED=0
   LINGER_ENABLED=0
   # A join onto a machine that has CawCo: the build it ran, and its links, until the offered one replaces it.
   UPGRADE_FROM=""
   PREV_CURRENT=""
   PREV_KEEPER=""
   FAILED=""
-${
-  hub && code
-    ? `  CODE=${shellQuote(code)}
-  export ${INSTALL_CODE_ENV}="$CODE"
-`
-    : ""
-}
-  say() { printf '${INSTALL_STEP_PREFIX}%s\\n' "$*"; }
-  fail() { FAILED="$*"; printf 'cawco: %s\\n' "$*" >&2; exit 1; }
-${
-  hub && code
-    ? `  # The hub hears how this ended, whichever way: the install it belongs to is waiting.
-  report_end() {
-    curl -fsS -m 10 -o /dev/null --data-urlencode "status=$1" --data-urlencode "said=$FAILED" --data-urlencode "host=$(uname -n 2>/dev/null || :)" "$HUB/api/installs/code/$CODE/ended" 2>/dev/null || :
-  }
-`
-    : ""
-}
+${flavour.says}
   # Whatever this run created is removed if it does not finish; before the
   # first file is placed there is nothing to remove. A machine that had
   # CawCo gets its build's links back until the new build's setup begins,
   # and keeps the new build from then on.
   undo() {
     status=$?
-${
-  hub && code
-    ? `    report_end "$status"
-`
-    : ""
-}    [ "$status" != 0 ] || return 0
+    if [ "$INSTALLED" = 1 ]; then
+${flavour.reportsInstalled}      [ -z "$WORK" ] || rm -rf "$WORK"
+      [ "$status" = 0 ] || printf '\\nCawCo is installed. To open it, run: %s open\\n' "$BIN_LINK"
+      return 0
+    fi
+${flavour.reportsEnd}    [ "$status" != 0 ] || return 0
     set +e
     if [ -n "$UPGRADE_FROM" ]; then
       if [ "$SETUP_BEGAN" = 0 ]; then
@@ -153,17 +295,22 @@ ${
     if [ "$SETUP_BEGAN" = 1 ] && [ -n "$CREATED_VERSION" ]; then
       "$ROOT/versions/$CREATED_VERSION/$EXE" service uninstall >/dev/null 2>&1
     fi
-    if [ "$CREATED_ROOT" = 1 ]; then
+    if [ "$CREATED_DATA" = 1 ]; then
+      # CawCo's data folder was this run's, with whatever its build wrote there as it was asked what it is.
+      rm -rf "$(dirname "$ROOT")"
+    elif [ "$CREATED_ROOT" = 1 ]; then
       rm -rf "$ROOT"
-      rmdir "$(dirname "$ROOT")" 2>/dev/null
     elif [ -n "$CREATED_VERSION" ]; then
       rm -rf "$ROOT/versions/$CREATED_VERSION" "$ROOT/current" "$ROOT/keeper" "$ROOT/run" "$ROOT/installation.json" "$ROOT/update-state.json"
     fi
     [ "$CREATED_LINK" = 0 ] || rm -f "$BIN_LINK"
     [ "$LINGER_ENABLED" = 0 ] || loginctl disable-linger "$(id -un)" >/dev/null 2>&1
     [ -z "$WORK" ] || rm -rf "$WORK"
-  }
+${flavour.lastWords}  }
   trap undo EXIT
+  # A signal ends the script through its exit, so what it made goes too: a shell killed by one runs no EXIT trap (dash).
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
   trap '' HUP
 
   case "$(uname -s)" in
@@ -193,37 +340,15 @@ ${
   # the hub offers, once that build is known (below).
   if [ -f "$ROOT/installation.json" ]; then
     installed="$(sed -n 's/.*"installedVersion":"\\([^"]*\\)".*/\\1/p' "$ROOT/installation.json")"
-${
-  offer
-    ? `    if [ "$installed" = "$OFFERED" ]; then
-      say "CawCo $OFFERED, the build this hub offers, is installed; joining the hub at $HUB again"
-      "$ROOT/current/$EXE" binary-rejoin --hub "$HUB" </dev/null
-      return 0
-    fi
-    say "moving this machine from CawCo \${installed:-of an unknown version} to the build this hub offers, CawCo $OFFERED on its $CHANNEL channel"
-    UPGRADE_FROM="\${installed:-unknown}"
-    PREV_CURRENT="$(readlink "$ROOT/current" 2>/dev/null || :)"
-    PREV_KEEPER="$(readlink "$ROOT/keeper" 2>/dev/null || :)"
-`
-    : `    channel="$(sed -n 's/.*"channel":"\\([^"]*\\)".*/\\1/p' "$ROOT/update-state.json" 2>/dev/null || :)"
-    printf 'CawCo %s is already installed on this machine (channel: %s).\\n' "\${installed:-unknown}" "\${channel:-not reported yet}"
-    printf '${connectWords.alreadyInstalled}\\n'
-    return 0
-`
-}  fi
-
+${flavour.alreadyHere}  fi
+${flavour.begins}
   case "$(uname -m)" in
     x86_64|amd64) ARCH=x64 ;;
     arm64|aarch64) ARCH=arm64 ;;
     *) fail "CawCo has builds for x86_64 and arm64 machines; this one is $(uname -m)." ;;
   esac
   TARGET="$OS-$ARCH"
-${
-  offer
-    ? ""
-    : `  case "$CHANNEL" in stable|nightly) ;; *) fail "CAWCO_CHANNEL must be stable or nightly." ;; esac
-`
-}
+${flavour.checksChannel}
   for tool in curl tar; do
     command -v "$tool" >/dev/null 2>&1 || fail "$tool is needed to download CawCo and this machine has none. Install it with the system's package manager, then run this again."
   done
@@ -242,9 +367,9 @@ ${
     if [ "$(loginctl show-user "$USER_NAME" --property=Linger --value 2>/dev/null)" != yes ]; then
       if loginctl enable-linger "$USER_NAME" 2>/dev/null; then
         LINGER_ENABLED=1
-        say "turned on persistent user services for $USER_NAME"
+        step "turned on persistent user services for $USER_NAME"
       else
-        say "persistent user services are off for $USER_NAME; the command to turn them on is: sudo loginctl enable-linger $USER_NAME"
+        tell "persistent user services are off for $USER_NAME, so CawCo would stop when you log out. The command to turn them on is: sudo loginctl enable-linger $USER_NAME"
         if ask_yes "Run that command now?" && sudo loginctl enable-linger "$USER_NAME"; then
           LINGER_ENABLED=1
         else
@@ -287,7 +412,7 @@ ${
       command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null || fail "openssl is missing and installing it needs administrator access. Ask an administrator to run: sudo $INSTALL, then run this again."
       SUDO="sudo "
     fi
-    say "installing openssl, to check the release signature; command: $SUDO$INSTALL"
+    step "installing openssl, to check the release signature; command: $SUDO$INSTALL" "Installing openssl, to check the download: $SUDO$INSTALL"
     if command -v apt-get >/dev/null 2>&1; then
       $SUDO apt-get update >/dev/null || fail "refreshing package indexes failed; run: \${SUDO}apt-get update, then run this again."
     fi
@@ -298,7 +423,7 @@ ${
   download() { curl -fsSL --retry 3 --connect-timeout 15 --max-filesize "$3" "$1" -o "$2" || fail "could not download $1"; }
   GITHUB_API_HEADER="X-GitHub-Api-Version: ${GITHUB_API_VERSION}"
 
-  say "finding the newest $CHANNEL release"
+  step "finding the newest $CHANNEL release"
   if [ -n "$RELEASE_HOST" ]; then
     BASE="\${RELEASE_HOST%/}/$CHANNEL"
   else
@@ -334,7 +459,7 @@ ${
   download "$BASE/release.json" "$WORK/release.json" 1048576
   download "$BASE/release.json.sig" "$WORK/release.json.sig" 4096
 
-  say "verifying the release signature"
+  step "verifying the release signature"
   printf '%s\\n' "$PUBLIC_KEY" > "$WORK/release.pub"
   openssl base64 -d -A -in "$WORK/release.json.sig" -out "$WORK/release.sig" 2>/dev/null \\
     || fail "the release signature is not readable. Nothing was installed."
@@ -352,7 +477,7 @@ ${
   ARCHIVE_SIZE="$(printf '%s' "$ENTRY" | sed 's/.*"size":\\([0-9]*\\).*/\\1/')"
   BINARY_SHA="$(printf '%s' "$ENTRY" | sed 's/.*"binarySha256":"\\([0-9a-f]*\\)".*/\\1/')"
 
-  say "downloading CawCo $VERSION for $TARGET"
+  step "downloading CawCo $VERSION for $TARGET" "Downloading CawCo $VERSION…"
   download "$BASE/$ARCHIVE" "$WORK/$ARCHIVE" "$ARCHIVE_SIZE"
   [ "$(sha256_of "$WORK/$ARCHIVE")" = "$ARCHIVE_SHA" ] || fail "the download does not match the signed checksum. Nothing was installed."
   mkdir "$WORK/extract"
@@ -360,7 +485,8 @@ ${
   [ "$(sha256_of "$WORK/extract/$EXE")" = "$BINARY_SHA" ] || fail "the unpacked program does not match the signed checksum. Nothing was installed."
 
   # Everything is checked; from here on a failure removes what this run created.
-  say "installing CawCo $VERSION into $ROOT"
+  step "installing CawCo $VERSION into $ROOT"
+  [ -d "$(dirname "$ROOT")" ] || CREATED_DATA=1
   [ -d "$ROOT" ] || CREATED_ROOT=1
   # A build folder this machine already had (an update fetched it) is never this run's to remove.
   [ -n "$UPGRADE_FROM" ] && [ -d "$ROOT/versions/$VERSION" ] || CREATED_VERSION="$VERSION"
@@ -373,79 +499,25 @@ ${
   ln -sfn "versions/$VERSION" "$ROOT/keeper"
   [ -L "$BIN_LINK" ] || CREATED_LINK=1
   ln -sf "$ROOT/current/$EXE" "$BIN_LINK"
-
-  AUTO=""
+  # What this build's setup takes of an installer: read from where it runs, nothing of it started yet.
+  CONTRACT="$("$ROOT/current/$EXE" build-info </dev/null 2>/dev/null | sed -n 's/.*"installer":\\([0-9]*\\).*/\\1/p' || :)"
+${flavour.tooOld}
   ASK=""
-  if [ -t 1 ] && (: </dev/tty) 2>/dev/null; then
-    ASK=--ask
-${
-  hub
-    ? ""
-    : `    if [ -z "\${CAWCO_AUTO_UPDATE:-}" ] && ask_yes "Install CawCo updates automatically when this machine is idle?"; then
-      CAWCO_AUTO_UPDATE=1
-    fi
-`
-}  fi
-  [ "\${CAWCO_AUTO_UPDATE:-0}" = 1 ] && AUTO=--auto-update
+  if [ -t 1 ] && (: </dev/tty) 2>/dev/null; then ASK=--ask; fi
 
-${
-  hub
-    ? `  say "joining $HUB"
-  set -- binary-install agent --hub "$HUB" --channel "$CHANNEL"`
-    : `  # Fix the socket address explicitly so the printed URL names this install.
-  ${CAWCO_ENV.localDashboardPort}="\${${CAWCO_ENV.localDashboardPort}:-${CAWCO_LOCAL_DASHBOARD_PORT}}"
-  HOST="\${HOST:-0.0.0.0}"
-  ${CAWCO_ENV.hubPort}="\${${CAWCO_ENV.hubPort}:-${CAWCO_HUB_PORT}}"
-  export ${CAWCO_ENV.localDashboardPort} HOST ${CAWCO_ENV.hubPort}
-  # A hub already on this network or tailnet: this machine joins it unless a person says to start another.
-  JOINED_EXISTING=0
-  FOUND="$("$ROOT/current/$EXE" binary-find-hub </dev/null 2>/dev/null || :)"
-  if [ -n "$FOUND" ]; then
-    say "a CawCo hub is already running at $FOUND"
-    if [ -n "$ASK" ]; then
-      ask_yes "Start a second, separate hub anyway? (No joins that one.)" && FOUND=""
-    else
-      say "this is not a terminal, so this machine starts its own hub. To join that one instead, run: curl -fsSL $FOUND/install.sh | sh"
-      FOUND=""
-    fi
-  fi
-  if [ -n "$FOUND" ]; then
-    say "joining $FOUND"
-    set -- binary-install agent --hub "$FOUND" --channel "$CHANNEL"
-    JOINED_EXISTING=1
-  else
-    say "starting the hub, dashboard and agent"
-    set -- binary-install hub --hub "http://127.0.0.1:$${CAWCO_ENV.hubPort}" --channel "$CHANNEL"
-  fi`
-}
-  [ -z "$RELEASE_HOST" ] || set -- "$@" --release-host "$RELEASE_HOST"
-  [ -z "$AUTO" ] || set -- "$@" "$AUTO"
+${flavour.setup}  [ -z "$RELEASE_HOST" ] || set -- "$@" --release-host "$RELEASE_HOST"
   SETUP_BEGAN=1
+  "$ROOT/current/$EXE" binary-install "$ROLE" "$@" --installer ${INSTALLER_CONTRACT} </dev/null
+  INSTALLED=1
+
+${flavour.beforeWelcome}  # An agent where there is none, and the way to CawCo. Whatever becomes of it, CawCo is installed.
+  set -- "$ROLE"${flavour.welcomes}
   if [ -n "$ASK" ]; then
-    "$ROOT/current/$EXE" "$@" --ask </dev/tty
+    "$ROOT/current/$EXE" binary-welcome "$@" --ask </dev/tty || :
   else
-    "$ROOT/current/$EXE" "$@" </dev/null
+    "$ROOT/current/$EXE" binary-welcome "$@" </dev/null || :
   fi
-${
-  hub
-    ? ""
-    : `
-  if [ "$JOINED_EXISTING" = 1 ]; then
-    printf '\\nThis machine joined the hub at %s. Open that hub'"'"'s dashboard to see it.\\n' "$FOUND"
-  else
-    case "$HOST" in
-      0.0.0.0|::) DASHBOARD_HOST=localhost ;;
-      *:*) DASHBOARD_HOST="[$HOST]" ;;
-      *) DASHBOARD_HOST="$HOST" ;;
-    esac
-    printf '\\nCawCo is ready. Open your dashboard:\\n  %s\\n' "http://$DASHBOARD_HOST:$${CAWCO_ENV.localDashboardPort}"
-  fi
-`
-}  case ":$PATH:" in
-    *":$HOME/.local/bin:"*) ;;
-    *) printf 'The cawco command is in %s/.local/bin, which is not on your PATH. Add it with: export PATH="$HOME/.local/bin:$PATH"\\n' "$HOME" ;;
-  esac
-}
+${flavour.ends}}
 
 main "$@"
 `;

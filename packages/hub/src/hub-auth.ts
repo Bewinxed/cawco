@@ -10,15 +10,18 @@
  * ({@link sessionReadOf}): a route that is added starts closed (hub-auth
  * audit §3.1).
  *
- * - **trusted** (the default): anonymous is the owner, as it always was
- *   here: being on the network is enough for the person's own devices.
- * - **pairing** (the person's "Require paired devices"): anonymous reaches
- *   only the open routes. A machine is admitted with an Admit click, and
+ * - **trusted**: anonymous is the owner: being on the network is enough for
+ *   the person's own devices. A hub from before new ones began paired is in
+ *   it until the person turns pairing on; a newer one only once it is open to
+ *   its network and the person turns pairing off.
+ * - **pairing** ("Require paired devices", and every new hub from its first
+ *   start, core hub-listens.ts): anonymous reaches only the open routes. A machine is admitted with an Admit click, and
  *   proves its key at every connection with an HMAC over the hub's nonce
  *   (Tailscale's device approval: "a new device that accesses your network
  *   displays a notification that the device is awaiting approval",
  *   https://tailscale.com/kb/1099/device-approval). Each owner client pairs
- *   once, approved from a paired device or the app's push, in RFC 8628's
+ *   once, let in by a one-time link the hub's own user is given (`cawco
+ *   open`), or approved from a paired device or the app's push, in RFC 8628's
  *   shape ("instructs the user to review the authorization request on a
  *   secondary device", https://www.rfc-editor.org/rfc/rfc8628 §1); the card
  *   shows the code the client shows, so a remote ask is told apart (§5.4).
@@ -59,6 +62,7 @@ import {
   type HubAuthFrame,
   type HubAuthMode,
   type HubAuthState,
+  type HubListens,
   MACHINE_PROOF_HEADER,
   MACHINE_PROOF_SKEW_MS,
   OWNER_SCHEME,
@@ -69,12 +73,15 @@ import {
   type PairingPoll,
   type PairingRequest,
   type PairingStart,
+  WAY_IN_MS,
   type WaitingMachine,
 } from "@cawco/core/hub-auth";
+import { isLoopbackHost } from "@cawco/core/hub-listens";
 import { INSTALL_CODE_HEADER } from "@cawco/core/install";
 import { httpProof, sameMac, socketProof } from "@cawco/core/machine-key";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { connectWords } from "@cawco/core/words/connect";
+import { listensWords, WAY_IN_SPENT } from "@cawco/core/words/listens";
 import { Context } from "effect";
 import { Elysia, problem, t } from "elysia";
 import type { HubAuthDb } from "./db/hub-auth";
@@ -136,6 +143,8 @@ const RULES: readonly [string, RegExp, Access][] = [
   ["GET", /^\/api\/auth$/u, "open"],
   ["POST", /^\/api\/pair$/u, "open"],
   ["POST", /^\/api\/pair\/poll$/u, "open"],
+  // A one-time way in is its own credential (`cawco open`).
+  ["POST", /^\/api\/pair\/enter$/u, "open"],
   ["GET", /^\/ws$/u, "open"],
   // An artifact tab's socket reads its caller at its open and refuses it
   // there with a close the tab can read (server.ts, ARTIFACT_SESSION_REFUSED).
@@ -421,12 +430,16 @@ export interface HubAuthHooks {
 }
 
 export interface HubAuthDeps {
+  /** The hub requires paired devices, and nothing turns that off (config.ts `HUB_ALWAYS_PAIRS`). */
+  readonly alwaysPairs: boolean;
   /** Whose browser a pass is (browser-passes.ts), or undefined for one the hub does not verify. */
   readonly browserPass: (pass: string) => BrowserPassHolder | undefined;
   /** The dashboard's address, https when one is known: where a pairing is approved. */
   readonly dashboard: () => string;
   readonly db: HubAuthDb;
   readonly hubId: () => string;
+  /** Where this hub answers: `here`, this computer alone (config.ts `HUB_LISTENS`). */
+  readonly listens: HubListens;
   /** The hub's record of refusals and holds (hub-record.ts). */
   readonly recordHubEvent: RecordHubEvent;
   /** The session a Bearer names (session-identity.ts). */
@@ -456,10 +469,12 @@ export const addressOf = (
 ): string | null => server?.requestIP(request)?.address ?? null;
 
 export const createHubAuth = ({
+  alwaysPairs,
   browserPass,
   dashboard,
   db,
   hubId,
+  listens,
   recordHubEvent,
   session,
   sshKeys,
@@ -482,11 +497,14 @@ export const createHubAuth = ({
     string,
     { expiresAt: number; id: string; name: string }
   >();
+  /** The ways in not used yet, by their token's sha256, until each lapses. */
+  const ways = new Map<string, number>();
   /** Machine proofs taken within the skew window: each is taken once. */
   const spent = new Map<string, number>();
 
+  /** A hub made with a record of where it answers always requires pairing; one from before, as its person set it. */
   const mode = (): HubAuthMode =>
-    db.pairingRequired() ? "pairing" : "trusted";
+    alwaysPairs || db.pairingRequired() ? "pairing" : "trusted";
 
   /** A pairing leaves the table; one still unanswered settles as it goes. */
   const drop = (deviceCode: string, pairing: Pairing) => {
@@ -508,13 +526,20 @@ export const createHubAuth = ({
         spent.delete(mac);
       }
     }
+    for (const [hash, until] of ways) {
+      if (until <= now) {
+        ways.delete(hash);
+      }
+    }
   };
 
   const frame = (): HubAuthFrame => {
     sweep();
     return {
       kind: "hub_auth",
+      alwaysPairs,
       mode: mode(),
+      listens,
       requests: [...pairings.values()]
         .filter((pairing) => !(pairing.approved || pairing.denied))
         .map(({ address, at, kind, name, userCode: code }) => ({
@@ -545,16 +570,23 @@ export const createHubAuth = ({
    * machine held to be admitted is closed, granted nothing, so its agent
    * connects again and is taken as any on the network is. The person's switch
    * (`PUT /api/auth/pairing`) acts only while they are required;
-   * `cawco pairing off` (pairing-requests.ts) writes the setting and forgets
+   * `cawco pairing off` (hub-requests.ts) writes the setting and forgets
    * them whatever the mode (`always`), as the command always has.
+   *
+   * Refused in words by a hub that always pairs, whoever asks: a browser that
+   * lost its way in has `cawco open`.
    */
   const pairingOff = (always: boolean): void => {
+    if (alwaysPairs) {
+      throw new Error(listensWords.pairingStays);
+    }
     const was = mode();
     if (was !== "pairing" && !always) {
       return;
     }
     db.setPairingRequired(false);
     runs.clear();
+    ways.clear();
     touched.clear();
     for (const [deviceCode, pairing] of pairings) {
       drop(deviceCode, pairing);
@@ -863,11 +895,16 @@ export const createHubAuth = ({
     return gateRefusal(caller, request.method, path, set);
   };
 
+  /** The address a request came from: a relay on this computer's word for its client (the dashboard's server, the SSH door), and nobody else's. */
   const clientAddress = (header: Headers, address: string | null) =>
-    header("x-cawco-client-address") ?? address;
+    (address !== null && isLoopbackHost(address)
+      ? header("x-cawco-client-address")
+      : undefined) ?? address;
 
   const state = (caller: Caller): HubAuthState => ({
+    alwaysPairs,
     mode: mode(),
+    listens,
     caller: caller.kind,
     device: caller.kind === "owner" ? caller.device : null,
   });
@@ -915,6 +952,28 @@ export const createHubAuth = ({
     });
     console.log(`[hub-auth] paired ${kind} "${name}" (${id})`);
     return { device: { id, name }, token };
+  };
+
+  /**
+   * A way in for one browser, asked for by this computer's own user (`cawco
+   * open`, hub-requests.ts), who is the person as much as a paired device is:
+   * its token, which {@link enter} takes once. None while the hub lets in
+   * whatever reaches it.
+   */
+  const wayIn = (): { token?: string } => {
+    if (mode() === "trusted") {
+      return {};
+    }
+    sweep();
+    const token = newToken();
+    ways.set(sha256(token), Date.now() + WAY_IN_MS);
+    return { token };
+  };
+
+  /** Whether `token` is a way in nobody used yet: used now. */
+  const spendWayIn = (token: string): boolean => {
+    sweep();
+    return ways.delete(sha256(token));
   };
 
   const start = (
@@ -1173,10 +1232,16 @@ export const createHubAuth = ({
   const routes = () =>
     new Elysia()
       // What this request is to the hub, and the mode: every client reads it
-      // to know whether to pair.
-      .get("/api/auth", ({ request, server }): HubAuthState =>
-        state(callerOf(request, addressOf(server, request)))
-      )
+      // to know whether to pair. A paired browser's cookie is given to it
+      // again, so its pairing lasts from its latest visit (core `ownerCookie`).
+      .get("/api/auth", ({ request, server, set }): HubAuthState => {
+        const now = state(callerOf(request, addressOf(server, request)));
+        const token = ownerTokenOf(null, request.headers.get("cookie"));
+        if (now.device && token) {
+          set.headers["set-cookie"] = ownerCookie(token, secureFor(request));
+        }
+        return now;
+      })
       // A client asks to be paired. Only in pairing mode: a trusted hub has
       // nothing to pair.
       .post(
@@ -1230,6 +1295,34 @@ export const createHubAuth = ({
           return polled.token && polled.answer.status === "approved"
             ? { ...polled.answer, token: polled.token }
             : polled.answer;
+        }
+      )
+      // A browser with a way in (`cawco open`, the installer's address) is
+      // paired by it, with no code to approve: this computer's own user gave it.
+      .post(
+        "/api/pair/enter",
+        { body: t.Object({ token: t.String({ minLength: 1 }) }) },
+        ({ body, request, server, set }) => {
+          if (!spendWayIn(body.token)) {
+            return problem(410, {
+              code: "way-in-spent",
+              detail: WAY_IN_SPENT,
+            });
+          }
+          const made = addDevice(
+            browserName(request.headers.get("user-agent")),
+            "browser",
+            clientAddress(
+              (name) => request.headers.get(name),
+              addressOf(server, request)
+            )
+          );
+          set.headers["set-cookie"] = ownerCookie(
+            made.token,
+            secureFor(request)
+          );
+          changed();
+          return { device: made.device };
         }
       )
       .get("/api/pair/requests", () => frame().requests)
@@ -1294,6 +1387,12 @@ export const createHubAuth = ({
         ({ body, request, server, set }) => {
           const caller = callerOf(request, addressOf(server, request));
           if (!body.required) {
+            if (alwaysPairs) {
+              return problem(409, {
+                code: "pairing-stays",
+                detail: listensWords.pairingStays,
+              });
+            }
             pairingOff(false);
             return { mode: mode(), device: null };
           }
@@ -1369,6 +1468,7 @@ export const createHubAuth = ({
     setHooks(next: HubAuthHooks) {
       hooks = next;
     },
+    wayIn,
   };
 };
 

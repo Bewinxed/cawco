@@ -87,15 +87,20 @@ export function closeAsking(): void {
   ended = false;
 }
 
-/** A yes/no question: only an answer beginning with y or Y is a yes. */
-export async function askYes(text: string): Promise<Asked<boolean>> {
+/** A yes/no question: an answer beginning with y or Y is a yes, and Enter alone is `enter`. */
+export async function askYes(
+  text: string,
+  enter: boolean
+): Promise<Asked<boolean>> {
   const answer = await ask(text);
   switch (answer.kind) {
-    case "answered":
+    case "answered": {
+      const said = answer.value.trim().toLowerCase();
       return {
         kind: "answered",
-        value: answer.value.trim().toLowerCase().startsWith("y"),
+        value: said === "" ? enter : said.startsWith("y"),
       };
+    }
     case "unanswered":
     case "not asked":
       return answer;

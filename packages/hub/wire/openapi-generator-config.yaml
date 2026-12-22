@@ -122,6 +122,7 @@ typeOverrides:
     HookEvent: OpenEnums.HookEvent
     HubAuthMode: OpenEnums.HubAuthMode
     HubDown: OpenEnums.HubDown
+    HubListens: OpenEnums.HubListens
     ImageFormat: OpenEnums.ImageFormat
     ImageMediaType: OpenEnums.ImageMediaType
     ImageProviderId: OpenEnums.ImageProviderId

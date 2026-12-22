@@ -84,37 +84,55 @@ export const hubAreasDir = (): string => join(dirname(hubDbPath()), "areas");
 export const hubUpdatePolicyPath = (): string =>
   join(dirname(hubDbPath()), "update-policy.json");
 
+/** Where this hub answers (core hub-listens.ts), beside its database. */
+export const hubListensPath = (): string =>
+  join(dirname(hubDbPath()), "listens.json");
+
 /**
- * The folder `cawco pairing off`'s requests and the hub's answers pass
- * through: one of their own inside the database's folder, so the hub's watch
- * on it wakes for them alone. Watched, the database's own folder woke it on
+ * What a command on the hub's own machine asks its running hub for, as the
+ * user the hub runs as:
+ * - `pairing-off`: stop requiring paired devices (`cawco pairing off`);
+ * - `way-in`: a one-time way in for a browser (`cawco open`).
+ */
+export type HubRequestKind = "pairing-off" | "way-in";
+
+/**
+ * The folder those requests and the hub's answers pass through: one of their
+ * own inside the database's folder, so the hub's watch on it wakes for them
+ * alone. Watched, the database's own folder woke it on
  * every write to `cawco.db-wal`, `usage.db-wal` and every other file there,
  * each wake a listing of the whole folder: 15% of the hub's CPU in its
  * profiles of 2026-12-21.
  */
-export const pairingOffDir = (db: string): string =>
-  join(dirname(db), "pairing-off");
+export const hubRequestsDir = (db: string): string =>
+  join(dirname(db), "requests");
 
 /**
- * `cawco pairing off`'s request to a running hub (cli pairing.ts, hub
- * pairing-requests.ts): an empty file beside the hub's database, the user's
- * own (0600), named for the request's id. The hub takes it, turns paired
- * devices off on its own connection, and answers in
- * {@link pairingOffAnswerPath}: while the hub runs, only it writes its
- * database.
+ * A command's request to a running hub (cli hub-request.ts, hub
+ * hub-requests.ts): an empty file beside the hub's database, the user's
+ * own (0600), named for its kind and id. The hub takes it, does it on its own
+ * connection (while the hub runs, only it writes its database), and answers
+ * in {@link hubAnswerPath}.
  */
-export const pairingOffRequestPath = (db: string, id: string): string =>
-  join(pairingOffDir(db), `pairing-off.${id}.request`);
+export const hubRequestPath = (
+  db: string,
+  kind: HubRequestKind,
+  id: string
+): string => join(hubRequestsDir(db), `${kind}.${id}.request`);
 
-/** The hub's answer to the request named `id` ({@link PairingOffAnswer}). */
-export const pairingOffAnswerPath = (db: string, id: string): string =>
-  join(pairingOffDir(db), `pairing-off.${id}.answer`);
+/** The hub's answer to the request named `id` ({@link HubRequestAnswer}), read and removed by the command that asked. */
+export const hubAnswerPath = (db: string, id: string): string =>
+  join(hubRequestsDir(db), `${id}.answer`);
 
-/** A request's file name; its one group is the request's id. */
-export const PAIRING_OFF_REQUEST = /^pairing-off\.([0-9a-f-]{36})\.request$/u;
+/** A request's file name: its kind, then its id. */
+export const HUB_REQUEST = /^(pairing-off|way-in)\.([0-9a-f-]{36})\.request$/u;
 
 /** An answer's file name, which a hub at its start clears. */
-export const PAIRING_OFF_ANSWER = /^pairing-off\.[0-9a-f-]{36}\.answer$/u;
+export const HUB_ANSWER = /^[0-9a-f-]{36}\.answer$/u;
 
-/** What the hub answers a pairing-off request: done, or why not. */
-export type PairingOffAnswer = { ok: true } | { error: string };
+/**
+ * What the hub answers a request: done, or why not. A `way-in` carries the
+ * token a browser opens with, once, while the hub requires paired devices;
+ * none while any browser that reaches it is let in.
+ */
+export type HubRequestAnswer = { ok: true; token?: string } | { error: string };

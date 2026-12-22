@@ -39,6 +39,8 @@ export const CAWCO_ENV = {
    */
   previewPorts: "CAWCO_PREVIEW_PORTS",
   machineId: "CAWCO_MACHINE_ID",
+  /** To the installer: `0` leaves updates to the person, `1` turns them on where this machine kept a hub with its own setting. */
+  autoUpdate: "CAWCO_AUTO_UPDATE",
   /**
    * `1` leaves the tools on the machine as they are: its agent installs and
    * updates none, the hub's own pass and a press alike (agent tools.ts

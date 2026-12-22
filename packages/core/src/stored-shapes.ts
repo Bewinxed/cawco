@@ -3814,6 +3814,19 @@ const HostOutputsShape = /* @__PURE__ */ builtOnUse(() =>
 export const HostOutputsSchema = HostOutputsShape;
 export type HostOutputsOutput = z.output<typeof HostOutputsShape>;
 
+const HubRequestAnswerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ ok: z.literal(true), token: z.string().optional() }),
+      z.object({ error: z.string() }),
+    ]),
+    "HubRequestAnswer",
+    "packages/core/src/paths/hub.ts"
+  )
+);
+export const HubRequestAnswerSchema = HubRequestAnswerShape;
+export type HubRequestAnswerOutput = z.output<typeof HubRequestAnswerShape>;
+
 const InputNamedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -4775,19 +4788,6 @@ const PagesLookedShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export const PagesLookedSchema = PagesLookedShape;
 export type PagesLookedOutput = z.output<typeof PagesLookedShape>;
-
-const PairingOffAnswerShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.union([
-      z.object({ ok: z.literal(true) }),
-      z.object({ error: z.string() }),
-    ]),
-    "PairingOffAnswer",
-    "packages/core/src/paths/hub.ts"
-  )
-);
-export const PairingOffAnswerSchema = PairingOffAnswerShape;
-export type PairingOffAnswerOutput = z.output<typeof PairingOffAnswerShape>;
 
 const BrowserAskFrameShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

@@ -2,7 +2,8 @@
  * Who calls the hub, as both ends name it (hub hub-auth.ts holds the rules).
  *
  * The hub runs in one of two modes, one fleet setting ("Require paired
- * devices", off unless the person turns it on):
+ * devices", on from a new hub's first start; a hub from before that began
+ * with it off):
  *
  * - **trusted**: being on the network is enough for the person's own
  *   devices. A request with no credential is the person.
@@ -23,6 +24,13 @@ import {
   PREVIEW_PASS_COOKIE,
   PREVIEW_PORT_PASS_COOKIE,
 } from "./preview/routes";
+
+/**
+ * Where the hub answers: this computer alone (`here`), or the networks it is
+ * on. The hub's own record of it is hub-listens.ts's; the type is here because
+ * a page imports this file and that one reads the disk.
+ */
+export type HubListens = "here" | "network";
 
 /** Which way the hub admits callers. */
 export type HubAuthMode = "trusted" | "pairing";
@@ -62,9 +70,13 @@ export interface BrowserPass {
  * paired device, which one. Any client reads it to know whether it must pair.
  */
 export interface HubAuthState {
+  /** The hub requires paired devices, and nothing turns that off: one made with a record of where it answers (core hub-listens.ts). A hub from before keeps its switch. */
+  alwaysPairs: boolean;
   caller: CallerKind;
   /** The paired device this request came from; null for anything else. */
   device: { id: string; name: string } | null;
+  /** Whether other devices can reach this hub at all. */
+  listens: HubListens;
   mode: HubAuthMode;
 }
 
@@ -144,9 +156,12 @@ export interface WaitingMachine {
  * be admitted. Sent whenever any of them changes.
  */
 export interface HubAuthFrame {
+  /** As {@link HubAuthState}'s. */
+  alwaysPairs: boolean;
   /** The hub's, of no session. */
   instanceId?: undefined;
   kind: "hub_auth";
+  listens: HubListens;
   mode: HubAuthMode;
   requests: PairingRequest[];
   waiting: WaitingMachine[];
@@ -206,6 +221,11 @@ export const MACHINE_PROOF_SKEW_MS = 120_000;
 export const PAIRING_REQUIRED =
   "This hub requires paired devices. Pair this device: it shows a code to approve from a paired device.";
 
+/** The fragment a one-time way in is carried in (`cawco open`): `#enter=<token>`, which no request, log or referrer ever holds. */
+export const WAY_IN_FRAGMENT = "enter";
+/** How long a way in stands before it is used. Our choice: the walk from a terminal to a browser, on another computer at most. */
+export const WAY_IN_MS = 15 * 60_000;
+
 /** The token, from `Authorization: Owner <token>` or the browser's cookie. */
 export const ownerTokenOf = (
   authorization: string | null | undefined,
@@ -232,8 +252,28 @@ export const ownerTokenOf = (
   }
 };
 
-/** The owner cookie as one `Set-Cookie` value, for a page on `origin`. */
+/**
+ * How long a browser keeps its pairing between visits, in seconds: 400 days,
+ * the most a browser keeps any cookie (RFC 6265bis §5.5), set again on each
+ * visit (hub hub-auth.ts, `GET /api/auth`). With none it went as the browser
+ * closed, and the next visit met the pairing screen. What ends it is the
+ * person removing the device.
+ */
+const OWNER_COOKIE_S = 400 * 24 * 60 * 60;
+
+/**
+ * The owner cookie as one `Set-Cookie` value, for a page on `origin`.
+ *
+ * A browser sends a cookie to every port of its host (RFC 6265 §8.5), so
+ * every other server the person's browser visits on this name, `localhost`
+ * above all, is handed this one and could act with it. One run by the
+ * hub's own user gains nothing: that user has `cawco open`. A preview's never
+ * gets it (preview/routes.ts strips it). One run by another account on the
+ * computer, or in a container, would. What closes that is a second secret
+ * in the page's own storage, which no other port reads, asked of every
+ * write and socket; the cookie alone stands until that is built.
+ */
 export const ownerCookie = (token: string, secure: boolean): string =>
   secure
-    ? `${OWNER_COOKIE_SECURE}=${token}; Path=/; HttpOnly; SameSite=Lax; Secure`
-    : `${OWNER_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax`;
+    ? `${OWNER_COOKIE_SECURE}=${token}; Path=/; Max-Age=${OWNER_COOKIE_S}; HttpOnly; SameSite=Lax; Secure`
+    : `${OWNER_COOKIE}=${token}; Path=/; Max-Age=${OWNER_COOKIE_S}; HttpOnly; SameSite=Lax`;
