@@ -17,7 +17,9 @@
  *   `holdPulls`); else, on an item no task links, in Caw's Needs you as an
  *   offer (core `WaitingOffer` `outsider`), its events folded by item, until
  *   the person lets them through or drops them ({@link Outsiders.answer}).
- *   Switching the project's triggers on never lets one through.
+ *   Switching the project's triggers on never lets one through. A bot's
+ *   comment or review that no route takes is not asked about: let through,
+ *   it would reach no one (event-routes.ts), so it stays on its item.
  * - **`start`.** Their event goes on as anyone's: routes, then the session
  *   responsible for its item, reading their words inside the untrusted-data block
  *   (inbound-event.ts `eventData`), as every event's.
@@ -31,6 +33,7 @@ import type { WaitingOffer } from "@cawco/core/project-conversation";
 import type { Stage } from "@cawco/core/task-views";
 import { TRACKERS } from "@cawco/core/trackers";
 import { externalItemWords } from "@cawco/core/words/external-items";
+import { botWrote } from "@cawco/providers/bots";
 import { quote } from "@cawco/providers/quote";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { DbShape } from "./db";
@@ -72,6 +75,8 @@ export interface OutsidersDeps {
   readonly offersChanged: () => void;
   /** An event let through: routed as it would have been, routes then a trigger (event-routes.ts `route`). */
   readonly route: (arrived: Arrived) => Promise<void>;
+  /** Whether a route of the project's takes an event (event-routes.ts `routed`). */
+  readonly routed: (arrived: Arrived) => boolean;
   readonly tasks: Pick<Tasks, "get" | "move" | "stages">;
   /** The project's turn (intake.ts `turn`). */
   readonly turn: Intake["turn"];
@@ -81,6 +86,7 @@ export const createOutsiders = ({
   db,
   offersChanged,
   route,
+  routed,
   tasks,
   turn,
 }: OutsidersDeps) => {
@@ -159,6 +165,10 @@ export const createOutsiders = ({
         `[outsiders] ${row.source} ${row.deliveryKey}: by ${unvouched}, held on ${taskId}`
       );
       return true;
+    }
+    const { event } = arrived;
+    if (botWrote(event.kind, event.author) && !routed(arrived)) {
+      return false;
     }
     db.ingress.setEvent(row.id, { routedTo: HELD_OUTSIDER });
     console.log(

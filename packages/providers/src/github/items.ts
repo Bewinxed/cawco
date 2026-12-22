@@ -15,6 +15,7 @@
  */
 import type { Octokit } from "@octokit/rest";
 import { Effect, Result, Schema } from "effect";
+import { personOrBot } from "../bots";
 import type {
   ChecksState,
   Followed,
@@ -307,7 +308,10 @@ const readDiscussion = Effect.fnUntraced(function* (at: ReadAt) {
             name: null,
             avatarUrl: found.author.avatarUrl,
             url: found.author.url,
-            kind: found.author.__typename === "Bot" ? "bot" : "person",
+            kind: personOrBot(
+              found.author.login,
+              found.author.__typename === "Bot"
+            ),
             memberId: null,
           }
         : null,
@@ -627,9 +631,6 @@ const checksEvent = (
   data: { head, checks: checks.state, failed: checks.failed },
 });
 
-/** Whether an event's author is a bot: its words are no update for the item's owner. */
-const byBot = (event: SourceEvent): boolean => event.actor?.kind === "bot";
-
 /** What a request's events carry of it while the mirror is all that is known of it. */
 const factsOf = (item: MirroredRef, mark: FollowMark): PullFacts => ({
   branch: "",
@@ -755,8 +756,7 @@ const followReview = (
  * follow never read its head, which a 304 would leave unread. Read whole,
  * it brings its merge or close, and its comments and reviews since the
  * mirror's version (comments asked `since` it, a short overlap read again);
- * a bot's are left out, and so is its opening, which its owner made. Its
- * head commit's checks are read on every follow while it is open, each of
+ * its opening, which its owner made, is left out. Its head commit's checks are read on every follow while it is open, each of
  * their two reads conditional on its ETag; checks that ended (green or red)
  * on a head or a state the mark did not hold are an event. Its review
  * decision is read while it is open ({@link followReview}). A first follow
@@ -799,9 +799,7 @@ const followPull = Effect.fnUntraced(function* (
     : mark.review;
   const followed: Followed = {
     read: whole?.read ?? { kind: "unchanged" },
-    events: [...(whole?.events ?? []), ...checks.events].filter(
-      (one) => !byBot(one)
-    ),
+    events: [...(whole?.events ?? []), ...checks.events],
     head,
     checks: checks.checks,
     checksEtag: checks.checksEtag,
@@ -813,8 +811,8 @@ const followPull = Effect.fnUntraced(function* (
 /**
  * An issue a session owns, followed: read with its ETag, a 304 costing no
  * rate limit. Read whole, it brings its close and its comments since the
- * mark, a bot's left out, and so are its opening, which its owner made, and
- * its labels. An issue answered from another repository was transferred,
+ * mark; its opening, which its owner made, and its labels are left out. An
+ * issue answered from another repository was transferred,
  * and is gone.
  */
 const followIssue = Effect.fnUntraced(function* (
@@ -857,7 +855,7 @@ const followIssue = Effect.fnUntraced(function* (
     read: { kind: "read", revision: { ...revision, etag: answer.etag } },
     events: [
       ...events.filter((one) => one.kind === "issue.closed" && one.at >= since),
-      ...comments.filter((one) => !byBot(one)),
+      ...comments,
     ],
   };
   return followed;
