@@ -88,6 +88,8 @@ export class StageLink {
    * its view through its own controls, then lets it go.
    */
   wanted = $state<{
+    /** The direction it was made in, by its key, on a design whose directions are args over one states file. */
+    direction?: string;
     file: string;
     story: string;
     view?: MadeView;
@@ -347,8 +349,17 @@ export class StageLink {
   }
 
   /** The graph shown as a comment was made: story `story` of `file`, at the width and scheme of `view` (core comments made-view.ts `madeViewOf`). */
-  showMade(file: string, story: string, view: MadeView): void {
-    this.wanted = { file, story, view };
+  showMade(
+    {
+      direction,
+      file,
+      story,
+    }: Pick<StateRef, "file" | "story"> & {
+      direction?: string;
+    },
+    view: MadeView
+  ): void {
+    this.wanted = { ...(direction ? { direction } : {}), file, story, view };
   }
 
   /** A new page said it is ready: what the last one said of its drawing is gone with it. */

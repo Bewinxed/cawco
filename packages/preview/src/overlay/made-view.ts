@@ -17,6 +17,7 @@ import {
   widthThresholds,
 } from "@cawco/core/comments/made-view";
 import { eachRule } from "@cawco/core/scheme-media";
+import type { SheetOnPage } from "@cawco/core/stage";
 import { storyWords } from "@cawco/core/stage-graph";
 import { markOf } from "./boot";
 
@@ -70,17 +71,83 @@ export const pageView = (
   width: doc.defaultView?.innerWidth ?? 0,
 });
 
-/** The drawing of `sheet`'s story in `doc`, the first that shows it; null where this view shows another story. */
-const drawingOf = (
+/** One page of a design folder: its file, and the one state its sheet says it is. */
+export interface DesignPage {
+  file: string;
+  story: string;
+}
+
+/** The address the stage serves the design's page `file` at, as its canvas frames it (stage-host canvas pages.ts `show`). */
+export const pageAddress = (file: string): URL =>
+  new URL(`../${file}`, location.href);
+
+/**
+ * The pages of the design folder this document's stage shows, one at a time
+ * in the one frame it holds (stage-host canvas pages.ts), as its sheets say
+ * them; none anywhere else.
+ */
+export const designPages = (): DesignPage[] =>
+  document.querySelector('[data-slot="design-holder"]')
+    ? Object.values(
+        (window as { __cawcoSheetsOnPage?: Record<string, SheetOnPage> })
+          .__cawcoSheetsOnPage ?? {}
+      ).flatMap(({ file, stories: [story] }) =>
+        story ? [{ file, story: story.name }] : []
+      )
+    : [];
+
+/** The design's page `doc` is, in the frame its stage holds ({@link designPages}); null for any other document. */
+export const designPageOf = (doc: Document): DesignPage | null =>
+  // Never this document itself: a browser logs its asking for the host's frame, of another origin.
+  doc !== document &&
+  doc.defaultView?.frameElement?.closest('[data-slot="design-holder"]')
+    ? (designPages().find(
+        ({ file }) => pageAddress(file).pathname === doc.location.pathname
+      ) ?? null)
+    : null;
+
+/** The view a mark on a design's page is made in, as its sheet keeps it: the page's own window and scheme, forced into no interaction. */
+export const designSheet = (
+  doc: Document
+): Pick<PageAnchor, "sheet"> | null => {
+  const page = designPageOf(doc);
+  return page
+    ? {
+        sheet: { ...page, state: { interaction: "rest", ...pageView(doc) } },
+      }
+    : null;
+};
+
+/** The drawings of `sheet`'s story in `doc`, whichever direction each is drawn in. */
+const drawingsOf = (
   doc: Document,
   sheet: NonNullable<PageAnchor["sheet"]>
-): HTMLElement | null =>
+): HTMLElement[] =>
   [
     ...doc.querySelectorAll<HTMLElement>(
       `[data-cawco-story="${CSS.escape(sheet.story)}"]`
     ),
-  ].find((frame) => (frame.dataset.cawcoFile ?? sheet.file) === sheet.file) ??
-  null;
+  ].filter((frame) => (frame.dataset.cawcoFile ?? sheet.file) === sheet.file);
+
+/** The drawing of `sheet`'s story in `doc`, in the mark's direction where both name one, the first that shows it; null where this view shows another. */
+const drawingOf = (
+  doc: Document,
+  sheet: NonNullable<PageAnchor["sheet"]>
+): HTMLElement | null =>
+  drawingsOf(doc, sheet).find(
+    ({ dataset }) =>
+      !(sheet.direction && dataset.cawcoDirection) ||
+      dataset.cawcoDirection === sheet.direction
+  ) ?? null;
+
+/** Whether `doc` shows what `sheet` names: the design's page it is, else a drawing of its story. */
+const shows = (
+  doc: Document,
+  sheet: NonNullable<PageAnchor["sheet"]>
+): boolean => {
+  const page = designPageOf(doc);
+  return page ? page.file === sheet.file : drawingOf(doc, sheet) !== null;
+};
 
 /** The width conditions one sheet's rules hold, read once per count of its rules. */
 const readSheets = new WeakMap<
@@ -234,10 +301,10 @@ export const madeAway = (
   if (doc === null) {
     return null;
   }
-  const drawing = anchor.sheet ? drawingOf(doc, anchor.sheet) : null;
-  if (anchor.sheet && drawing === null) {
-    return storyAway(anchor.sheet);
+  if (anchor.sheet && !shows(doc, anchor.sheet)) {
+    return storyAway(anchor.sheet, drawingsOf(doc, anchor.sheet).length > 0);
   }
+  const drawing = anchor.sheet ? drawingOf(doc, anchor.sheet) : null;
   const made = madeViewOf(anchor);
   if (made === undefined) {
     return null;
@@ -250,11 +317,18 @@ export const madeAway = (
     : { why: "elsewhere", made };
 };
 
-/** A mark made on story `sheet.story` of a sheet this view shows another story of: that story, named in plain words until the host names it as its States menu does. */
-const storyAway = (
-  sheet: NonNullable<PageAnchor["sheet"]>
+/**
+ * A mark made on story `sheet.story` of a sheet this view shows another
+ * story of: that story, named in plain words until the host names it as its
+ * States menu does; with its direction where this view draws that very
+ * story in another (`flipped`).
+ */
+export const storyAway = (
+  sheet: NonNullable<PageAnchor["sheet"]>,
+  flipped = false
 ): Extract<MadeAway, { why: "story" }> => ({
   why: "story",
+  ...(flipped && sheet.direction ? { direction: sheet.direction } : {}),
   file: sheet.file,
   state: storyWords(sheet.story),
   story: sheet.story,
@@ -267,8 +341,4 @@ const storyAway = (
  * source line draws in the story shown: that is another state of it.
  */
 export const showsStory = (anchor: PageAnchor, doc: Document | null): boolean =>
-  !(anchor.sheet && doc) || drawingOf(doc, anchor.sheet) !== null;
-
-/** Whether this view draws the page `anchor` was made on as it was made ({@link madeAway}): only then does it write where the mark stands. */
-export const judges = (anchor: PageAnchor, doc: Document | null): boolean =>
-  madeAway(anchor, doc) === null;
+  !(anchor.sheet && doc) || shows(doc, anchor.sheet);

@@ -52,6 +52,7 @@ import type { HubTimer } from "../lifetime";
 import { storedFilePath } from "../media";
 
 import type { ArtifactServiceDeps } from "./deps";
+import { directionsOf } from "./facts";
 import { heldPictures } from "./held-pictures";
 import type { createPageStore } from "./page-store";
 import { servedOf, sheetOf } from "./served";
@@ -382,7 +383,7 @@ export const createMarks = (ctx: MarksContext) => {
     const url = ctx.addressOf(row.id, doc);
     const sections = pins.map((pin) =>
       [
-        ...pinStandsOn(pin, url, sheetOf(row)?.spec.directions),
+        ...pinStandsOn(pin, url, directionsOf(row)),
         ...pin.thread
           .filter((entry) => entry.by === "person" && entry.text.trim())
           .map((entry) => wroteLine(entry.text)),
@@ -621,7 +622,7 @@ export const createMarks = (ctx: MarksContext) => {
         groups,
         url,
         carried,
-        sheetOf(row)?.spec.directions,
+        directionsOf(row),
         elsewhere !== undefined
       ),
     ];

@@ -210,6 +210,7 @@
     previewFrame,
     writeLooks: () => changeTour.writeLooks(),
     // The sheet's line is made below; its states are read only once a pin is listed.
+    directionName: (key) => paneSheet.directionName(key),
     stateName: (file, story) => paneSheet.stateName(file, story),
   });
   const paneSend = new PaneSend({

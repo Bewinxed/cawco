@@ -18,6 +18,7 @@ import type { FolderWeight, ShownFailure } from "@cawco/core/preview/protocol";
 import type { PreviewAddress } from "@cawco/core/preview/routes";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type {
+  CanvasDirection,
   CanvasEdge,
   CanvasShapes,
   DesignMark,
@@ -685,6 +686,8 @@ export interface CommentRead {
   artifacts: {
     /** The page's address the person last marked it at; its own route before any delivery. */
     address: string;
+    /** On a design graph, its directions: a pin names the one it stands on. */
+    directions?: readonly CanvasDirection[];
     id: string;
     kind: ArtifactKind;
     /** Its link, `[title](cawco:artifact/<id>)`: what the agent names it by to the person. */

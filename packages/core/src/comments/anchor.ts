@@ -59,7 +59,9 @@ export interface PageAnchor {
   selector: string;
   /**
    * On a design graph: its states file (from the toolchain root), the
-   * story whose frame holds the element, and the frame's state: the
+   * story whose frame holds the element, and the frame's state; on a design
+   * folder, the page the element stands in, one of its directions, by its
+   * file and the one state it is: the
    * interaction it is forced into, its scheme and its width (px; null when it
    * fits its content).
    */
@@ -432,17 +434,27 @@ const changedAnchor = (was: PageAnchor, now: PageAnchor): boolean =>
   was.sheet?.story !== now.sheet?.story ||
   was.sheet?.direction !== now.sheet?.direction;
 
+/** The page's view a design folder's page was read in, off its sheet's state. */
+const pageViewOf = (sheet: PageAnchor["sheet"]): PageAnchor["view"] => {
+  const state = sheet?.state;
+  return state && state.scheme !== "page" && state.width !== null
+    ? { scheme: state.scheme, width: state.width }
+    : undefined;
+};
+
 /**
  * An anchor read off its element now, with what was read as the mark was
  * made kept as it was: where in a file it stands (`file`), and the view it
  * was made in, the frame's state on a sheet and the window's `view` off
  * one, which say the view the person commented in (its width, its scheme),
  * never the view reading it now. A mark made before its view was kept
- * takes the view that writes it.
+ * takes the view that writes it. One made on a design folder's page before
+ * the page was kept takes none: the page in front may be another direction
+ * holding the same words.
  */
 const madeAs = (was: PageAnchor, now: PageAnchor): PageAnchor => {
-  const { view: _read, ...read } = now;
-  if (now.sheet) {
+  const { view: _read, sheet: shown, ...read } = now;
+  if (now.sheet && (was.sheet || now.chain)) {
     const state = was.sheet?.state ?? now.sheet.state;
     return {
       ...read,
@@ -455,7 +467,7 @@ const madeAs = (was: PageAnchor, now: PageAnchor): PageAnchor => {
       },
     };
   }
-  const view = was.view ?? now.view;
+  const view = was.view ?? now.view ?? pageViewOf(shown);
   return {
     ...read,
     ...(was.file ? { file: was.file } : {}),

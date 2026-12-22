@@ -10,6 +10,7 @@
 import {
   ANCHOR_IDENTITIES,
   type AnchorFound,
+  type AnchorLookup,
   type ChainLink,
   findAnchor,
   generatedId,
@@ -45,7 +46,7 @@ import {
   isFrame,
   rectOf,
 } from "./frames";
-import { frameScheme, frameWidth, pageView } from "./made-view";
+import { designSheet, frameScheme, frameWidth, pageView } from "./made-view";
 import { changesPage, contentNearIn, OVERLAY_OWN, ownNode } from "./own-nodes";
 import { reactStackPlaces } from "./react-stack";
 import { scrollerRound } from "./scrollers";
@@ -717,7 +718,7 @@ export function anchorOf(
   const selector = whole ? el.localName : selectorOf(el);
   const hash = documentHash(doc);
   // On a sheet its frame says the view it was made in; off one, the window does.
-  const onSheet = sheetChain(el);
+  const onSheet = sheetChain(el) ?? designSheet(doc);
   // The artifact the nearest frame showing one shows: the one it stands in, or the frame itself.
   const shown = [...framesOf(el), ...(isFrame(el) ? [el] : [])]
     .findLast((frame) => frame.hasAttribute(EMBED_ARTIFACT))
@@ -899,7 +900,7 @@ interface Kept {
 }
 /** What each anchor found, by the anchor as kept: its frames, its selector, its words and its source. */
 const foundBy = new Map<string, Kept>();
-const foundKey = (anchor: PageAnchor) =>
+export const foundKey = (anchor: PageAnchor) =>
   JSON.stringify([
     anchor.frames ?? [],
     anchor.selector,
@@ -939,10 +940,12 @@ export function documentOf(anchor: PageAnchor): Document | null {
  */
 function stillThere(
   anchor: PageAnchor,
+  doc: Document,
   was: Kept | undefined
 ): AnchorFound<Element> | null {
   const el = was?.found?.el;
-  if (!el?.isConnected) {
+  // A frame's last document keeps its elements after the frame goes to another page.
+  if (!(el?.isConnected && el.ownerDocument === doc)) {
     return null;
   }
   let named: Element | null = null;
@@ -984,7 +987,7 @@ export function locate(anchor: PageAnchor): AnchorFound<Element> | null {
     was.seen = seen;
     return was.found;
   }
-  const found = findAnchorHere(anchor) ?? stillThere(anchor, was);
+  const found = findAnchorHere(anchor) ?? stillThere(anchor, doc, was);
   foundBy.delete(key);
   foundBy.set(key, {
     anchor,
@@ -1488,9 +1491,21 @@ function findAnchorHere(anchor: PageAnchor): AnchorFound<Element> | null {
   if (spot) {
     return { by: "selector", el: spot };
   }
-  return findAnchor<Element, Document>(anchor, {
+  return findAnchor(anchor, lookupIn(frameIn));
+}
+
+/** Whether `doc`, a page of a design folder read from its file alone, holds what `anchor` stands on. */
+export const holdsIn = (anchor: PageAnchor, doc: Document): boolean =>
+  findAnchor(anchor, { ...lookupIn(() => doc), pageSized: () => false }) !==
+  null;
+
+/** How {@link findAnchor} reads this page, down its frames by `frame`. */
+function lookupIn(
+  frame: AnchorLookup<Element, Document>["frame"]
+): AnchorLookup<Element, Document> {
+  return {
     top: document,
-    frame: frameIn,
+    frame,
     page: (within) => within.body,
     pageSized: pageSizedBox,
     samePage: ({ page }, within) => !!page && page === documentHash(within),
@@ -1499,7 +1514,7 @@ function findAnchorHere(anchor: PageAnchor): AnchorFound<Element> | null {
     bySelector: firstNamed,
     textOf,
     byText: readingAs,
-  });
+  };
 }
 
 /** `el` as a pin names it: its box in the top viewport and page, its styles, and the address of the document it is in. */

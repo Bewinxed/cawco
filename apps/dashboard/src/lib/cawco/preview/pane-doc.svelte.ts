@@ -46,12 +46,13 @@ const refusedPinsKey = (id: string) => `cawco-refused-comments:${id}`;
 const lostWhy = (error: unknown): string =>
   typeof error === "string" ? error : previewWords.linkClosed;
 export interface PaneDocDeps {
+  /** The name a sheet's state is shown by, as the design graph's States menu says it (core `shownName`); null where the graph hasn't said that sheet. */
+  readonly directionName: (key: string) => string | null;
   readonly instanceId: () => string;
   readonly paneNotice: PaneNotice;
   readonly paneSubject: PaneSubject;
   readonly previewFrame: PreviewFrame;
   readonly previewReach: PreviewReach;
-  /** The name a sheet's state is shown by, as the design graph's States menu says it (core `shownName`); null where the graph hasn't said that sheet. */
   readonly stateName: (file: string, story: string) => string | null;
   readonly writeLooks: () => void;
 }
@@ -160,11 +161,13 @@ export class PaneDoc {
     const away = this.view?.pins.some((pin) => pin.id === id && pin.movedAt)
       ? undefined
       : this.pageUnplaced[id];
-    // A state named as the graph's States menu names it, which the page can't read.
+    // A state named as the graph's States menu names it, and a direction as its switch does, which the page can't read.
     return away?.why === "story"
       ? {
           ...away,
-          state: this.#deps.stateName(away.file, away.story) ?? away.state,
+          state:
+            (away.direction && this.#deps.directionName(away.direction)) ||
+            (this.#deps.stateName(away.file, away.story) ?? away.state),
         }
       : away;
   };
