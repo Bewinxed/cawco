@@ -85,7 +85,6 @@
  * Safari stands it where its anchor is laid out (design.css).
  */
 import { flushSync } from "svelte";
-import { animate } from "./animate";
 import { banded, unbanded } from "./carried";
 import { dur, easeIn, motionOk } from "./curves.svelte";
 import { keyed } from "./keyed.svelte";
@@ -193,6 +192,12 @@ const GRIP = "[data-sheet-grip]";
 
 /** On a surface while a drag moves it. */
 const IN_HAND = "data-in-hand";
+/**
+ * On the surface and its scrim while it is taken off the screen: bits-ui
+ * takes a closed layer off the page once nothing animates on it, so the
+ * stylesheet holds a paused animation of nothing there (design.css).
+ */
+const OUTGOING = "data-outgoing";
 
 /**
  * Stops `animation` at `at` on its own clock. Paused alone, WebKit stood a
@@ -361,8 +366,8 @@ export function dragToDismiss({
     let dragged = false;
     /** The frame its way in starts in. */
     let entering = 0;
-    /** What keeps it and its scrim on the page while it leaves. */
-    let stays: Animation[] = [];
+    /** What is kept on the page while it leaves: it and its scrim (`OUTGOING`). */
+    let outgoing: HTMLElement[] = [];
 
     const along = (event: PointerEvent) =>
       horizontal ? event.clientX : event.clientY;
@@ -517,10 +522,10 @@ export function dragToDismiss({
     }
 
     const letGo = () => {
-      for (const stay of stays) {
-        stay.cancel();
+      for (const el of outgoing) {
+        el.removeAttribute(OUTGOING);
       }
-      stays = [];
+      outgoing = [];
     };
     /** Closed and off the screen: nothing keeps it on the page. */
     const over = () => {
@@ -555,14 +560,10 @@ export function dragToDismiss({
         return;
       }
       letGo();
-      stays = [node, fade?.() ?? null].flatMap((el) => {
-        const stay = animate(el, null, {
-          duration: dur("--duration-base"),
-          fill: "both",
-        });
-        stay?.pause();
-        return stay ? [stay] : [];
-      });
+      outgoing = [node, fade?.() ?? null].filter((el) => el !== null);
+      for (const el of outgoing) {
+        el.setAttribute(OUTGOING, "");
+      }
       if (v === 0) {
         const to = edgeward();
         go("away", to, eased(at - to, dur("--duration-base"), easeIn));
