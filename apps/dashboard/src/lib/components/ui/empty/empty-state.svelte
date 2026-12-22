@@ -325,12 +325,12 @@
 
   /**
    * The role of its first way: the primary where it fills a panel, the
-   * surface's one prominent act while it stands; the neutral in a section
-   * or a strip, one part of a surface whose own prominent act stands
-   * elsewhere (DESIGN.md, Empty states).
+   * surface's one prominent act while it stands; the neutral in a section,
+   * a strip or a capped list (`fits`), one part of a surface whose own
+   * prominent act stands elsewhere (DESIGN.md, Empty states).
    */
   const claim = claimPrimary();
-  const firstClaim = $derived(look === "scene" ? claim : undefined);
+  const firstClaim = $derived(look === "scene" && !fits ? claim : undefined);
   /** The way drawn first: the kind's own, else the caller's (its by-hand way while it can't start). */
   const first = $derived(
     clear ?? retry ?? (cant === undefined ? primary : byHand)
