@@ -2293,6 +2293,20 @@
   translate: 0 calc(-100% - var(--band-air));
 }
 
+/* How much of its column's top the shell's floating bar takes, set by the
+   Shell for the connection band (HubBand) to start under: the bar's height,
+   and over a conversation on a phone the two toggles under it too
+   (RailFloat, SideSplit). */
+@utility bar-over {
+  --bar-over: var(--spacing-top-bar);
+}
+@utility bar-over-float {
+  --bar-over: calc(var(--spacing-top-bar) + var(--spacing-bar-float));
+}
+@utility top-bar-over {
+  top: var(--bar-over, 0px);
+}
+
 /* The hooks a component reads, set by its host: the Files lists' floors,
    an edge fade's length, a hit area's edge. */
 @utility artifacts-min-* {
