@@ -12,6 +12,11 @@
  */
 import { MediaQuery } from "svelte/reactivity";
 import type { TransitionConfig } from "svelte/transition";
+import type {
+  DurationToken,
+  EaseToken,
+  NumberToken,
+} from "#lib/tokens/token-names.js";
 import { animate } from "./animate";
 import { msOf } from "./time";
 
@@ -87,6 +92,8 @@ export const easeDrawer = bezier(0.32, 0.72, 0, 1);
  */
 export const easeIn = bezier(0.42, 0, 1, 1);
 
+/** Any token script reads off the root, by the name the theme gives it. */
+type RootToken = DurationToken | EaseToken | NumberToken;
 /**
  * A motion token as the stylesheet defines it (app.css), so JS motion and
  * CSS motion stand on one scale: `--dur-*` as milliseconds, `--ease-*` as
@@ -99,7 +106,7 @@ export const easeIn = bezier(0.42, 0, 1, 1);
  * document's, or the element the house's tokens stand on where they stand
  * on no document root ({@link tokensOn}: an HTML page's dials).
  */
-const TOKENS = [
+const TOKENS: readonly RootToken[] = [
   "--duration-fast",
   "--duration-base",
   "--duration-slow",
@@ -134,7 +141,7 @@ export const tokensOn = (root: Element): void => {
   tokens.clear();
 };
 
-const rootToken = (name: string): string => {
+const rootToken = (name: RootToken): string => {
   const held = tokens.get(name);
   if (held !== undefined) {
     return held;
@@ -153,9 +160,8 @@ const rootToken = (name: string): string => {
   }
   return style.getPropertyValue(name).trim();
 };
-/** A `--dur-*` token on the root, in ms. @browser */
-export const dur = (name: `--duration-${string}`): number =>
-  msOf(rootToken(name));
+/** A `--duration-*` token on the root, in ms. @browser */
+export const dur = (name: DurationToken): number => msOf(rootToken(name));
 
 /**
  * The delay of the `n`th of a run of things arriving in turn, as CSS for a
@@ -165,12 +171,12 @@ export const dur = (name: `--duration-${string}`): number =>
 export const staggered = (n: number): string =>
   `min(calc(var(--duration-fast) / 2 * ${n}), var(--duration-slow))`;
 /** An `--ease-*` token on the root, as CSS. @browser */
-export const ease = (name: `--ease-${string}`): string => rootToken(name);
+export const ease = (name: EaseToken): string => rootToken(name);
 /** --pop-scale on the root, as its number. @browser */
 export const popScale = (): number =>
   Number.parseFloat(rootToken("--pop-scale"));
-/** A unitless or px token as its number (`--echo-scale`, `--ride-fade`). @browser */
-export const numberOf = (name: `--${string}`): number =>
+/** A unitless or px token as its number (`--echo-scale`). @browser */
+export const numberOf = (name: NumberToken): number =>
   Number.parseFloat(rootToken(name));
 
 const curves = new Map<string, (t: number) => number>();
@@ -182,7 +188,7 @@ const CUBIC_BEZIER = /cubic-bezier\(([^)]*)\)/u;
  *
  * @browser
  */
-export const curveOf = (name: `--ease-${string}`): ((t: number) => number) =>
+export const curveOf = (name: EaseToken): ((t: number) => number) =>
   easingOf(rootToken(name));
 
 /**
@@ -215,7 +221,7 @@ export const CURVE = {
 } as const;
 
 /** A `--space-*` token in px. */
-const space = (name: string) => Number.parseFloat(rootToken(name)) || 0;
+const space = (name: NumberToken) => Number.parseFloat(rootToken(name)) || 0;
 
 /**
  * The speed (px a ms) to glide `distance` px past `stops` evenly spaced
@@ -349,8 +355,8 @@ export function appear(_node: Element) {
 
 /** One way an element comes in: its length and curve, and whether it rises from its side. */
 export interface Arrival {
-  easing?: `--ease-${string}`;
-  over: `--duration-${string}`;
+  easing?: EaseToken;
+  over: DurationToken;
   /** It comes in from beside where it stands, by 8px along x, as a sheet from its side. */
   rise?: "x";
 }

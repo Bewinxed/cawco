@@ -9,9 +9,8 @@
  * Distances are percentages of the page's own box, so a phone and a desk
  * travel the same share of the screen.
  */
+import type { DurationToken } from "#lib/tokens/token-names.js";
 import { dur, easeDrawer, lifting, motionOk } from "./curves.svelte";
-
-type DurToken = `--duration-${string}`;
 
 interface End {
   opacity: number;
@@ -27,7 +26,7 @@ export interface Travel {
   /** A pop keeps the page being taken off on top of the one it uncovers. */
   leavingOnTop: boolean;
   /** The duration token it travels over, read when it plays. */
-  over: DurToken;
+  over: DurationToken;
 }
 
 const nudge = (x: number, y: number): Travel => ({
@@ -151,7 +150,7 @@ export function leaving(from: URL): void {
 
 /** Reduced motion: a --duration-fast cross-fade in place, nothing travels. */
 const STILL: End = { x: 0, y: 0, opacity: 0 };
-const STILL_OVER: DurToken = "--duration-fast";
+const STILL_OVER: DurationToken = "--duration-fast";
 
 export function pageOut(node: HTMLElement) {
   const { over } = route.travel;

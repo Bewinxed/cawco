@@ -53,6 +53,7 @@
   } from "#lib/platform/motion/curves.svelte.js";
   import { skippedAt } from "#lib/platform/motion/rows.svelte.js";
   import { track } from "#lib/platform/track.js";
+  import type { DurationToken, EaseToken } from "#lib/tokens/token-names.js";
   import { browser } from "$app/env";
 
   let {
@@ -71,8 +72,8 @@
      * --duration-base on --ease-out.
      */
     clock?: {
-      duration: `--duration-${string}`;
-      ease: `--ease-${string}`;
+      duration: DurationToken;
+      ease: EaseToken;
     };
     /** Holds its width through a morph, so its neighbours never slide. */
     steady?: boolean;
