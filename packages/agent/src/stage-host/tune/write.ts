@@ -73,8 +73,9 @@ const STRETCH = z.object({
   text: z.string(),
 });
 
-/** A write as it is put back (core stage-tune `TuneKeep.undo`): its file, where its text stands, and the text it replaced. */
+/** A write as it is put back (core stage-tune `TuneKeep.undo`): its file, where its text stands, the text it replaced, and where that text stood before the keep (`at`), which orders the writes put back at one place. */
 const UNDO = z.object({
+  at: z.number().optional(),
   file: z.string(),
   spot: STRETCH.extend({ anchor: STRETCH }),
   was: z.string(),
@@ -492,6 +493,7 @@ function spliced(
     const from = Math.max(0, start - UNDO_ROOM);
     const to = Math.min(out.length, end + UNDO_ROOM);
     const undo: TuneUndo = {
+      at: one.start,
       file,
       was: text.slice(one.start, one.end),
       spot: {
@@ -687,9 +689,11 @@ function withRemovals(
 function undone(root: string, undo: string[]): TuneWritten["undone"] {
   const byFile = new Map<string, { abs: string; puts: Checked[] }>();
   const out: NonNullable<TuneWritten["undone"]> = [];
-  // Two changes one write made (a removal's sides) carry the same write to put back: it goes back once.
-  for (const text of new Set(undo)) {
-    const one = undoOf(text);
+  // Two changes one write made (a removal's sides) carry the same write to put back: it goes back once. Writes that left one place (a rule's declarations each removed) go back there in the order they stood: the last first, as each lands ahead of the one before it.
+  const reads = [...new Set(undo)]
+    .map(undoOf)
+    .sort((a, b) => (b?.at ?? 0) - (a?.at ?? 0));
+  for (const one of reads) {
     const abs = one ? (fileIn(root, one.file).abs ?? null) : null;
     if (!(one && abs)) {
       out.push({ file: one?.file ?? "", done: false, why: words.undoUnread });
