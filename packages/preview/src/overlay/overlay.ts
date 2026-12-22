@@ -29,6 +29,7 @@
 
 import {
   here,
+  holdPlace,
   mark,
   parentMark,
   setMark,
@@ -47,6 +48,8 @@ here.tag = document.currentScript as HTMLScriptElement | null;
 // Before the history watch and any script of the page's: the page never reads them as its own.
 takeOwnAddress();
 watchHistory();
+// After its own address is taken: from here on a decision page goes nowhere the person or CawCo doesn't take it.
+holdPlace();
 watchMedia();
 
 const above = here.tag?.dataset.embed === undefined ? parentMark() : null;

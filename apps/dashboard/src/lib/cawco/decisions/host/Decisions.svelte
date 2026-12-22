@@ -71,6 +71,7 @@
   import { IconSend, IconTick } from "#lib/icons.js";
   import { lengthOf } from "#lib/platform/css-px.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
+  import { houseRoot } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import cawDark from "../../../../../../../packages/hub/skills/decision-page/kit/caw/dark-ready.webp";
   import cawLight from "../../../../../../../packages/hub/skills/decision-page/kit/caw/light-ready.webp";
@@ -220,7 +221,7 @@
       ? "⌘"
       : "Ctrl";
 
-  /** ⌘/Ctrl+Enter sends, wherever focus is on the page but in a component an option shows. */
+  /** ⌘/Ctrl+Enter sends, wherever focus is on the page but in a component an option shows. Heard where the cards stand, past which no key of theirs goes (core house-edge.ts), and with nothing focused on the window, ahead of any component's own keys. */
   function sendKey(event: KeyboardEvent) {
     if (
       event.key === "Enter" &&
@@ -231,6 +232,17 @@
     ) {
       event.preventDefault();
       send("page-key");
+    }
+  }
+
+  $effect(() => {
+    const root = houseRoot();
+    root.addEventListener("keydown", sendKey);
+    return () => root.removeEventListener("keydown", sendKey);
+  });
+  function sendUnfocused(event: KeyboardEvent) {
+    if (event.target === document.body) {
+      sendKey(event);
     }
   }
 
@@ -250,7 +262,7 @@
   }
 </script>
 
-<svelte:window onkeydown={sendKey} />
+<svelte:window onkeydowncapture={sendUnfocused} />
 
 <!-- The page is the panel's height: its cards scroll in the first row and the foot stands in the second, the panel's full width, its parts on the column's edges, so the foot never stands over a card. A host's docked composer is the page's own bottom padding (its inset). The column and the foot's row stand at one width (`--column-w`, design.css `decision-page-insets`) and the scroller and the foot keep the same gutter for a scrollbar, so the column and the foot's parts share their edges. The column clips sideways (`overflow-x-clip`, which no script can scroll), so the scroller has nothing to scroll sideways: a frame wider than its well for the frame before its well clips it (a window narrowed), with anything scrolled into view meanwhile, scrolled the column off the foot's edges, the foot standing outside the scroller; under the phone's line, and in the artifact panel (overlay `data-cawco-bare-scroll`, whose page and rail draw no scrollbar beside the glass), neither keeps one and its bar is drawn by nothing (`no-scrollbar`), as a phone draws none in the page's room: a window's scrollbar took 20px of it, so a 390 story stood in a 370 well and lost its last 20px. -->
 <main

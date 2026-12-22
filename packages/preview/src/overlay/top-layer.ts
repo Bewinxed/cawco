@@ -50,13 +50,11 @@
  */
 
 import type { Tree } from "@cawco/core/anchor-names";
+import { OVERLAY_TOP } from "@cawco/core/house-root";
 import { allIn, focusedIn, holds, onCards } from "./trees";
 
-/** The box's tag: the overlay's own (own-nodes.ts `OVERLAY_OWN`). */
-export const TOP_TAG = "cawco-top";
-
 /** No backdrop of the box's own, whatever a rule of the page's on `::backdrop` draws for the page's floats. */
-const TOP_SHEET = `${TOP_TAG}::backdrop { all: initial !important; }`;
+const TOP_SHEET = `${OVERLAY_TOP}::backdrop { all: initial !important; }`;
 
 const TOP_STYLE =
   "all:initial!important;display:block!important;position:absolute!important;inset:0 auto auto 0!important;width:0!important;height:0!important;overflow:visible!important;color-scheme:light dark!important";
@@ -234,7 +232,7 @@ function hearTopLayer(doc: Document): void {
   shown.set(doc, []);
   // The floats open before the overlay heard: their order is the tree's.
   for (const float of allIn(doc, ":popover-open, dialog:modal")) {
-    if (float.localName !== TOP_TAG) {
+    if (float.localName !== OVERLAY_TOP) {
       keepFloat(doc, float, true);
     }
   }
@@ -255,7 +253,7 @@ function hearTopLayer(doc: Document): void {
     const target = event.target as Element | null;
     if (
       target?.nodeType !== Node.ELEMENT_NODE ||
-      target.localName === TOP_TAG
+      target.localName === OVERLAY_TOP
     ) {
       return;
     }
@@ -306,7 +304,7 @@ export function overlayTop(tree: Tree): HTMLElement {
     place(held, tree);
     return held;
   }
-  const top = doc.createElement(TOP_TAG);
+  const top = doc.createElement(OVERLAY_TOP);
   top.style.cssText = TOP_STYLE;
   top.popover = "manual";
   const sheet = doc.createElement("style");

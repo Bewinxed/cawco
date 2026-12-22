@@ -132,6 +132,8 @@ export interface BuiltSize {
   /** Whether something of it at rest is placed by its window, not where it stands: in the top layer, fixed, or portalled out of it (agent canvas/layers.ts `layersOf`), as an open menu's, sheet's or dialog's layer is. None in a size read before this was written: unknown, never "no". */
   floats?: boolean;
   h: number;
+  /** Whether what the person types in a field beside it arrives whole: typed by the browser itself, past where CawCo's own part of a page ends (house-edge.ts), as its build is read. False for one whose listener cancels it on the window or the document in capture, or that takes the focus back. None in a size read before this was written: unknown, never "yes". */
+  typable?: boolean;
   w: number | null;
 }
 

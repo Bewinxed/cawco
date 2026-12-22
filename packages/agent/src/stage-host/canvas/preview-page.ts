@@ -48,6 +48,7 @@ import { keepShell, layersOf } from "./layers";
 import { type MountedStory, type MountStory, StoryRefused } from "./mount";
 import { arriving, atEnd, SETTLE_MOST_MS } from "./page";
 import { holdScreen, pinScreen, screenOf } from "./screen";
+import { offerField } from "./typed-beside";
 
 /** Between two stories, px: the gap a view reserves between them (dashboard Preview.svelte, `--spacing-items`). */
 const BETWEEN = 8;
@@ -148,6 +149,7 @@ function setUp(seen: () => void): HTMLElement {
   style.textContent = DOCUMENT_CSS;
   document.head.prepend(style);
   document.documentElement.classList.add("cawco-frame-page");
+  offerField();
   holdFocus(window);
   holdPageScroll(window);
   holdScreen(window);

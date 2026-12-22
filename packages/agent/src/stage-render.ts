@@ -89,6 +89,8 @@ import {
   untilLetGo,
 } from "./frame-picture";
 import {
+  fieldBeside,
+  fieldHolds,
   hearShapes,
   layoutNow,
   partsNow,
@@ -1116,7 +1118,34 @@ export async function measureBuilt(
   return sizes;
 }
 
-/** One story's size at rest, as its own Preview page says it, and whether its window places something of it; null where it can't draw, or says none in time. */
+/** Typed beside a story: every letter and digit, a space and the marks a note is written with, each a key some shortcut takes. */
+const TYPED = "the quick brown fox jumps over a lazy dog 1234567890 /?.,-";
+
+/**
+ * Whether what the person types in a field beside the story `page` draws
+ * arrives whole (core `BuiltSize.typable`): the field pressed, typed in,
+ * Return and one key more, by the browser's own input; the focus still on it.
+ * Read once the story's size is, on a page that is closed after.
+ */
+async function typedBeside(page: Page): Promise<boolean> {
+  try {
+    const at = await page.evaluate(fieldBeside);
+    if (!at) {
+      return false;
+    }
+    await page.mouse.click(at.x, at.y);
+    await page.keyboard.type(TYPED);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("1");
+    const { clips, text } = await page.evaluate(fieldHolds);
+    return clips && text === `${TYPED}\n1`;
+  } catch {
+    // A key took the page elsewhere.
+    return false;
+  }
+}
+
+/** One story's size at rest, as its own Preview page says it, whether its window places something of it, and whether the person can type beside it; null where it can't draw, or says none in time. */
 async function measureOne(
   context: BrowserContext,
   port: number,
@@ -1153,6 +1182,7 @@ async function measureOne(
         return {
           floats: shape.floats,
           h: shape.height,
+          typable: await typedBeside(page),
           w: shape.width,
         };
       }

@@ -506,6 +506,7 @@ export const StageBuiltSchema = z.object({
         z.object({
           floats: z.boolean().optional(),
           h: z.number(),
+          typable: z.boolean().optional(),
           w: z.number().nullable(),
         })
       )
