@@ -438,6 +438,22 @@ export const newSessionHub: StoryHub = {
     http.post("*/api/starts/check", async ({ request }) =>
       HttpResponse.json(checkOf((await request.json()) as StartAsk))
     ),
+    http.get("*/api/fleet/commands", () =>
+      HttpResponse.json([
+        {
+          name: "motivated-ui",
+          description: "The test every element and word passes",
+          argumentHint: "",
+          kind: "skill",
+        },
+        {
+          name: "prepkit-product:product-prd-authoring",
+          description: "Write a product requirements document",
+          argumentHint: "",
+          kind: "skill",
+        },
+      ])
+    ),
     http.get("*/api/agents/:id/commands", () =>
       HttpResponse.json([
         { name: "review", description: "Review the diff", argumentHint: "" },

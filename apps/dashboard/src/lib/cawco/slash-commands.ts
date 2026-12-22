@@ -95,6 +95,10 @@ const COMMAND_ORDER: Record<AvailableCommand["type"], number> = {
   mcp: 3,
 };
 
+const menuOrder = (a: AvailableCommand, b: AvailableCommand): number =>
+  COMMAND_ORDER[a.type] - COMMAND_ORDER[b.type] ||
+  nameOrder.compare(a.name, b.name);
+
 /**
  * Where a command came from, when its own name says: a plugin component wears
  * its plugin (`plugin:command`), an MCP prompt its server (`mcp__server__prompt`).
@@ -136,11 +140,17 @@ export function availableCommands({
         source: sourceOf(name),
       };
     })
-    .sort(
-      (a, b) =>
-        COMMAND_ORDER[a.type] - COMMAND_ORDER[b.type] ||
-        nameOrder.compare(a.name, b.name)
-    );
+    .sort(menuOrder);
+}
+
+/** A `/` menu with every one of CawCo's skills and plugin commands (`fleet`, fleet-commands.svelte.ts) its harness did not list itself. */
+export function withFleetCommands(
+  own: AvailableCommand[],
+  fleet: AvailableCommand[]
+): AvailableCommand[] {
+  const listed = new Set(own.map(({ name }) => name));
+  const more = fleet.filter(({ name }) => !listed.has(name));
+  return more.length > 0 ? [...own, ...more].sort(menuOrder) : own;
 }
 
 /**
@@ -203,6 +213,10 @@ export const folderCommands = async (ask: {
   return availableCommands({
     at: 0,
     skills: givenSkills(answer),
-    ...answeredCommands(answer),
+    ...answeredCommands(
+      // Claude Code read in a folder above CawCo's own lists its skills a
+      // second time under their path, which no message can name.
+      answer.filter(({ name }) => !name.includes("/"))
+    ),
   });
 };

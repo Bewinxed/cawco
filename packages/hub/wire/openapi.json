@@ -9593,6 +9593,43 @@
         }
       }
     },
+    "/api/fleet/commands": {
+      "get": {
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiFleetCommands",
+        "responses": {
+          "200": {
+            "description": "getApiFleetCommands 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiFleetCommands200"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiFleetCommands 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiFleetCommands422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/fleet/hooks": {
       "get": {
         "operationId": "getApiFleetHooks",
@@ -97112,6 +97149,113 @@
           "status",
           "title",
           "type"
+        ]
+      },
+      "getApiFleetCommands200": {
+        "description": "What {@link CONTROL_SUPPORTED_COMMANDS} answers, on every harness: the\nsession's `/` menu. A harness with no slash commands (pi) answers an empty\nlist, never nothing, so the menu reads one shape whoever answered.",
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/SlashCommand"
+        }
+      },
+      "getApiFleetCommands422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          }
         ]
       },
       "getApiFleetHooks200": {

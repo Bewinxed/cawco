@@ -45,6 +45,7 @@ export const CLAUDE = {
   words: CLAUDE_WORDS,
 
   accountDir: true,
+  loadsPlugins: true,
 
   mcpPerFolder: false,
   // "To control how one of your server's tools loads, set

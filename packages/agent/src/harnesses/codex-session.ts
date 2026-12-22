@@ -55,6 +55,7 @@ import { deniedToolWords } from "@cawco/core/words/denied-tools";
 import { Deferred, Exit } from "effect";
 import { runPromise } from "../daemon-runtime";
 import { delegationMcp, MCP_SERVER_NAME } from "../delegation";
+import { withFleetNamed } from "../fleet-named";
 import type {
   HarnessContext,
   HarnessSession,
@@ -987,7 +988,11 @@ class CodexSession implements HarnessSession {
       {
         type: "text",
         text: withPastedText(
-          withSkillMarkers(text, listedSkillFiles(skills), false),
+          withSkillMarkers(
+            text,
+            await withFleetNamed(text, listedSkillFiles(skills), this.#ctx.cwd),
+            false
+          ),
           extras.attachments ?? []
         ),
         text_elements: [],

@@ -2,9 +2,17 @@
  * The fleet's whole configuration as the dashboard reads it.
  */
 
+import type { SkillFile } from "@cawco/core/fleet";
 import { maskMcpServer } from "@cawco/core/fleet-secrets";
-import { Elysia } from "elysia";
+import type { SupportedCommands } from "@cawco/core/session-messages";
+import {
+  type ListedSkill,
+  listedSkill,
+  pluginListing,
+} from "@cawco/core/skill-listing";
+import { Elysia, t } from "elysia";
 import type { HubContext } from "../hub-context";
+import { boundTo, unbound } from "../project-placements";
 
 type FleetCallsContext = Pick<
   HubContext,
@@ -61,7 +69,78 @@ export const fleetCalls = (ctx: FleetCallsContext) => ({
   },
 });
 
+/** A fetched copy's names, by what it is a copy of: read again only once its files change. */
+const listings = new Map<string, { hash: string; listed: ListedSkill[] }>();
+
+const listingOf = (
+  key: string,
+  { hash, files }: { files?: SkillFile[]; hash: string },
+  list: (
+    paths: readonly string[],
+    read: (path: string) => string
+  ) => ListedSkill[]
+): ListedSkill[] => {
+  const kept = listings.get(key);
+  if (kept?.hash === hash) {
+    return kept.listed;
+  }
+  if (!files) {
+    return [];
+  }
+  const texts = new Map(files.map((file) => [file.path, file.contentBase64]));
+  const listed = list([...texts.keys()], (path) =>
+    Buffer.from(texts.get(path) ?? "", "base64").toString("utf8")
+  );
+  listings.set(key, { hash, listed });
+  return listed;
+};
+
+/**
+ * Every skill and plugin command CawCo has, as the `/` menu lists them: the
+ * fleet's, CawCo's own, every plugin's and `projectId`'s. No machine, folder
+ * or harness is asked: each has them all.
+ */
+const fleetCommands = (
+  db: FleetCallsContext["db"],
+  projectId: string | undefined
+): SupportedCommands => {
+  const { skills, pluginPayloads } = db.fleetConfig();
+  const areaId = projectId ? db.project(projectId)?.areaId : undefined;
+  const reaching = [
+    ...unbound(skills),
+    ...(projectId ? boundTo(skills, projectId, areaId ?? null) : []),
+  ];
+  const listed = [
+    ...reaching.flatMap((skill) =>
+      listingOf(`skill:${skill.name}`, skill, (paths, read) =>
+        paths
+          .filter((path) => path === "SKILL.md")
+          .flatMap((path) => listedSkill(skill.name, path, read(path)) ?? [])
+      )
+    ),
+    ...pluginPayloads.flatMap((plugin) =>
+      listingOf(
+        `plugin:${plugin.name}@${plugin.marketplace}`,
+        plugin,
+        (paths, read) => pluginListing(plugin.name, paths, read)
+      )
+    ),
+  ];
+  return listed.map(({ name, description }) => ({
+    name,
+    description,
+    argumentHint: "",
+    kind: "skill",
+  }));
+};
+
 export const fleetRoutes = (ctx: FleetCallsContext) => {
   const { read } = fleetCalls(ctx);
-  return new Elysia().get("/api/fleet", () => read());
+  return new Elysia()
+    .get("/api/fleet", () => read())
+    .get(
+      "/api/fleet/commands",
+      { query: t.Object({ project: t.Optional(t.String()) }) },
+      ({ query }) => fleetCommands(ctx.db, query.project)
+    );
 };

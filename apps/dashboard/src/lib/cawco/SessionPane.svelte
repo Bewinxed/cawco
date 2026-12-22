@@ -3,6 +3,7 @@
   import { detach } from "@cawco/core/detach";
   import type { HarnessKind } from "@cawco/core/harness/kinds";
   import { descriptorOf } from "@cawco/core/harness/kinds";
+  import { traitsOf } from "@cawco/core/harness/traits";
   import { harnessSpec } from "@cawco/core/harness-refusal";
   import type { CanvasPiece, PreviewPiece } from "@cawco/core/option-pieces";
   import {
@@ -65,6 +66,7 @@
   import { cleanDetail } from "./command-detail";
   import { askFirst, firstAskLabel } from "./empty-asks";
   import { findIn } from "./find/conversation-find.svelte";
+  import { fleetCommands, refreshFleetCommands } from "./fleet-commands.svelte";
   import { FOLDS_ARRIVAL_QUERY } from "./folds-arrival";
   import DirectionDrawing from "./graph/DirectionDrawing.svelte";
   import { followDrawing, tellDrawnShape } from "./graph/design-drawing";
@@ -111,6 +113,7 @@
   import { pageAnchorOf } from "./side/page-anchor";
   import SideSplit from "./side/SideSplit.svelte";
   import { setSkills, skillsOf } from "./skill-chips";
+  import { withFleetCommands } from "./slash-commands";
   import { asksStore } from "./stores/asks.svelte";
   import { awayNotesStore } from "./stores/away-notes.svelte";
   import {
@@ -1332,7 +1335,18 @@
     return () => unwatchDelegate(id);
   });
 
-  const commands = $derived(sessionsStore.commandsOf(viewId));
+  /** The session's project, whose own skills its `/` menu has too. */
+  const menuProject = $derived(
+    boardStore.instanceIndex.byId.get(viewId)?.projectId ?? undefined
+  );
+  // A harness that loads CawCo's plugins lists every one it has; any other
+  // takes the rest by name, and before an answer the hub's list stands.
+  const commands = $derived.by(() => {
+    const own = sessionsStore.commandsOf(viewId);
+    return session && traitsOf(session.harness).loadsPlugins && own.length > 0
+      ? own
+      : withFleetCommands(own, fleetCommands(menuProject));
+  });
 
   /** The session's skills: a `/name` of one in its transcript draws as its chip. */
   const sessionSkills = $derived(skillsOf(commands));
@@ -2081,6 +2095,7 @@
 
   /** The `/` menu opened: ask the session again what it offers. */
   function refreshMenu(): void {
+    refreshFleetCommands(menuProject);
     if (machineId) {
       detach(refreshCommands(viewId, machineId), "refreshCommands");
     }

@@ -24,6 +24,7 @@ export const OPENCODE = {
   words: OPENCODE_WORDS,
 
   accountDir: false,
+  loadsPlugins: false,
 
   mcpPerFolder: true,
   mcpAlwaysLoadKey: null,

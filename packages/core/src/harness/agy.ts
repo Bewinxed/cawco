@@ -257,6 +257,7 @@ export const AGY = {
   // that home's own store, which no other account's reads, and nothing
   // carries it.
   accountDir: false,
+  loadsPlugins: false,
   mcpPerFolder: false,
   // agy's changelog: "mark a tool as always loaded by setting `_meta:
   // {"antigravity/alwaysLoad": true}` on it in their `tools/list`

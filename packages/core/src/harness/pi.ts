@@ -19,6 +19,7 @@ export const PI = {
   words: PI_WORDS,
 
   accountDir: false,
+  loadsPlugins: true,
 
   mcpPerFolder: false,
   mcpAlwaysLoadKey: null,

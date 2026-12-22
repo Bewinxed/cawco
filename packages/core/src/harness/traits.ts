@@ -44,6 +44,7 @@ export type HarnessTraits = HarnessHomeLogin &
     | "costMeaning"
     | "custody"
     | "listsAllConversations"
+    | "loadsPlugins"
     | "mcpPerFolder"
     | "modelCatalog"
     | "ownProviderIds"
@@ -86,6 +87,7 @@ const UNKNOWN_TRAITS: HarnessTraits = {
   startsWithoutConversation: false, // nothing claimed
   custody: "keeper", // as a compare with a name it isn't
   listsAllConversations: true, // as a compare with a name it isn't
+  loadsPlugins: false, // nothing claimed
   catalogProvesGone: false, // nothing claimed
   mcpPerFolder: false, // nothing claimed
   readsStoredContext: false, // nothing claimed
