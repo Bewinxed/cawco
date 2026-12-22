@@ -42,8 +42,12 @@
  * - **Run again after a stop.** Each event is marked `processed_at` once
  *   its subscribers ran to the end, and each mirror row `synced_version`
  *   once the sync took it in; what a stopped hub, or a step that stopped
- *   short, left runs again at the hub's start ({@link Intake.start}) and
- *   after the project's next take. Every subscriber is safe to repeat: a
+ *   short, left runs again at the hub's start ({@link Intake.start}), with
+ *   the project's next take, and every minute while an event is left. An
+ *   event whose session can't take it now is such a step (event-routes.ts):
+ *   it ends once the session hears it or none is responsible for it. The
+ *   events of its item behind it wait for it, so a session hears them in
+ *   order. Every subscriber is safe to repeat: a
  *   comment is filed once under its own id, an issue a task links files no
  *   task, a merge's move finds its task moved, and routing passes over an
  *   event a route or a trigger already took.
@@ -59,6 +63,7 @@
  *   outsider rule take the turn by.
  */
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
+import { MINUTE_MS } from "@cawco/core/time";
 import { giteaIngest } from "@cawco/providers/gitea/ingest";
 import { githubIngest } from "@cawco/providers/github/ingest";
 import { gitlabIngest } from "@cawco/providers/gitlab/ingest";
@@ -82,6 +87,8 @@ import { type AnyProblem, isProblem } from "./refusal";
 
 const CUT = "[cut by the hub: the event was over 64 KB]";
 const bytes = (text: string) => Buffer.byteLength(text, "utf8");
+/** How often what the projects' events left to run is run again. */
+const LEFT_MS = MINUTE_MS;
 /** What a character cut in half decodes to, at the end of a cut. */
 const TORN_CHARACTER = /�$/u;
 
@@ -281,6 +288,18 @@ export const createIntake = ({
   const turns = makeKeyedLock<string>();
   /** The projects whose queued batch carries what they left to run: one read's several takes carry it once. */
   const leftQueued = new Set<string>();
+  /** Why each event left to run stopped, by its id, as last said: one run again that stops alike says nothing more. */
+  const stopped = new Map<string, string>();
+
+  /** An event stopped short, `why`: said once for each why. */
+  const stops = (row: InboundEventRow, why: string): void => {
+    if (stopped.get(row.id) !== why) {
+      stopped.set(row.id, why);
+      console.warn(
+        `[intake] ${row.source} ${row.deliveryKey} stays unprocessed, and runs again every minute: ${why}`
+      );
+    }
+  };
 
   /** Runs `work` in the project's turn: nothing else of the project's door or sync runs meanwhile. */
   const turn = <T>(projectId: string, work: () => Promise<T>): Promise<T> =>
@@ -360,7 +379,8 @@ export const createIntake = ({
   const linkAndSync = Effect.fnUntraced(function* (
     batch: Batch,
     arrived: Arrived,
-    said: string
+    said: string,
+    log: (line: string) => void
   ): Effect.fn.Return<
     { linked: string | null; synced: Synced | undefined } | undefined,
     SubscriberFailed
@@ -368,19 +388,15 @@ export const createIntake = ({
     const { row } = arrived;
     const linked = yield* step("links", () => subscribers.links(arrived));
     if (isProblem(linked)) {
-      console.warn(
-        `${said} stays unprocessed, and runs again after the project's next read: ${linked.response.detail}`
-      );
+      stops(row, `links: ${linked.response.detail}`);
       return;
     }
-    console.log(
+    log(
       `${said}: links${linked ? `, linked to ${linked}` : ", linked to no task"}`
     );
     const synced = yield* syncItem(batch, row.projectId, row.itemId);
     if (synced !== undefined && isProblem(synced)) {
-      console.warn(
-        `${said} stays unprocessed, and runs again after the project's next read`
-      );
+      stops(row, `sync: ${synced.response.detail}`);
       return;
     }
     return { linked, synced };
@@ -396,11 +412,17 @@ export const createIntake = ({
       return;
     }
     const said = `[intake] ${row.source} ${row.deliveryKey}`;
+    // Its steps are said the first time it runs.
+    const log = (line: string): void => {
+      if (!stopped.has(row.id)) {
+        console.log(line);
+      }
+    };
     const event = storedEvent(row);
     const origin = yield* originNow(row, event);
     const ours = origin === "ours";
     const arrived: Arrived = { event, row: { ...row, origin } };
-    const before = yield* linkAndSync(batch, arrived, said);
+    const before = yield* linkAndSync(batch, arrived, said, log);
     if (before === undefined) {
       return;
     }
@@ -413,9 +435,7 @@ export const createIntake = ({
     if (moved) {
       taskId = moved;
     }
-    console.log(
-      `${said}: lifecycle${moved ? ` moved ${moved}` : ", nothing moved"}`
-    );
+    log(`${said}: lifecycle${moved ? ` moved ${moved}` : ", nothing moved"}`);
     if (taskId !== row.taskId) {
       db.ingress.setEvent(row.id, { taskId });
     }
@@ -437,7 +457,16 @@ export const createIntake = ({
     );
     console.log(`${said}: routing done`);
     db.ingress.setEvent(row.id, { processedAt: new Date() });
+    stopped.delete(row.id);
   });
+
+  /** {@link runOne}, an event a step of which failed said with why ({@link stops}), before it stops its item's others. */
+  const runSaid = (batch: Batch, row: InboundEventRow) =>
+    runOne(batch, row).pipe(
+      Effect.tapCause((cause) =>
+        Effect.sync(() => stops(row, causeWords(cause)))
+      )
+    );
 
   /** Comments edited since their events were stored: each entry rewritten on its task (links.ts `fileComment`), nothing routed. */
   const fileEdits = Effect.fnUntraced(function* (
@@ -469,17 +498,9 @@ export const createIntake = ({
       byItem.set(key, [...(byItem.get(key) ?? []), row]);
     }
     for (const group of byItem.values()) {
-      yield* Effect.forEach(group, (row) => runOne(batch, row), {
+      yield* Effect.forEach(group, (row) => runSaid(batch, row), {
         discard: true,
-      }).pipe(
-        Effect.catchCause((cause) =>
-          Effect.sync(() =>
-            console.warn(
-              `[intake] an event on item ${group[0]?.itemId ?? "none"} stays unprocessed, and runs again after the project's next read: ${causeWords(cause)}`
-            )
-          )
-        )
-      );
+      }).pipe(Effect.ignoreCause);
     }
   });
 
@@ -627,6 +648,19 @@ export const createIntake = ({
       return taken.events.length;
     });
 
+  /** What the project left to run, run now in its turn. */
+  const again = (projectId: string): void =>
+    later(
+      projectId,
+      withLeft(projectId, {
+        rows: [],
+        edited: [],
+        moved: [],
+        boards: [],
+        unsynced: new Map(),
+      })
+    );
+
   /** Hub start: every event a stopped hub left unprocessed, and every row the sync has not taken in, runs again in its project's turn. */
   const start = (): void => {
     const left = db.intake.unprocessed();
@@ -641,24 +675,22 @@ export const createIntake = ({
       ...unsynced.map((item) => item.projectId),
     ]);
     for (const projectId of projects) {
-      later(
-        projectId,
-        withLeft(projectId, {
-          rows: [],
-          edited: [],
-          moved: [],
-          boards: [],
-          unsynced: new Map(),
-        })
-      );
+      again(projectId);
     }
+    lifetime.every("events left to run", LEFT_MS, () => {
+      for (const projectId of new Set(
+        db.intake.unprocessed().map((row) => row.projectId)
+      )) {
+        again(projectId);
+      }
+    });
   };
 
   /** Done once every project's events taken so far have run: for a caller that reads what they did. */
   const settled = (projectId: string): Effect.Effect<void> =>
     turns.withLock(projectId, Effect.void);
 
-  return { settled, start, take, turn };
+  return { again, settled, start, take, turn };
 };
 
 export type Intake = ReturnType<typeof createIntake>;

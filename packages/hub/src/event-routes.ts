@@ -64,6 +64,7 @@ import type {
   EventRouteRow,
   InboundEventRow,
 } from "./db/ingress";
+import { LET_THROUGH } from "./db/intake";
 import { GITHUB } from "./db/watches";
 import { byHandle } from "./handles";
 import { eventData, type InboundEvent } from "./inbound-event";
@@ -489,13 +490,15 @@ export const createEventRoutes = ({
    * The last of the door's subscribers (intake.ts): where a stored event
    * goes, a routine a route takes it to, else the session responsible for
    * its item, else nowhere. One a routine or a session already took (an
-   * event run again after a stop) goes nowhere again.
+   * event run again after a stop) goes nowhere again. Rejects when the
+   * session responsible can't take it now: the door says it again.
    */
   const route = async (
     { event, row }: Arrived,
     routing: Routing
   ): Promise<void> => {
-    if (routing.held || row.handledAt !== null || row.routedTo !== null) {
+    const taken = row.routedTo !== null && row.routedTo !== LET_THROUGH;
+    if (routing.held || row.handledAt !== null || taken) {
       return;
     }
     const routes = matching(row.projectId, event);
@@ -512,7 +515,7 @@ export const createEventRoutes = ({
     }
     const untold = noTriggerWhy(row, event, routing);
     if (untold !== undefined) {
-      store.setEvent(row.id, { handledAt: new Date() });
+      store.setEvent(row.id, { routedTo: null, handledAt: new Date() });
       console.log(
         `[routing] ${row.source} ${row.deliveryKey}: ${untold}, so no trigger`
       );
@@ -532,8 +535,9 @@ export const createEventRoutes = ({
    * the item's URL so a run of events on one item reaches one session: the
    * session that owns the item, else the running attempt of `taskId`, the
    * task that links it, hears it. None starts for it: with no such session
-   * it is recorded on its item and handled. Lost (its session refused it
-   * now), it stays unhandled and runs again after the project's next read.
+   * it is recorded on its item and handled. Lost (its session can't take
+   * it now), it rejects with why, so it stays unhandled and the door says it
+   * again (intake.ts) until a session hears it or none is responsible.
    */
   const toOwner = async (
     row: InboundEventRow,
@@ -574,16 +578,13 @@ export const createEventRoutes = ({
         return;
       case "kept":
       case "held":
-        store.setEvent(row.id, { handledAt: new Date() });
+        store.setEvent(row.id, { routedTo: null, handledAt: new Date() });
         console.log(
           `[routing] ${row.source} ${row.deliveryKey}: recorded on its item; no session heard it: ${routed.why}`
         );
         return;
       case "lost":
-        console.warn(
-          `[routing] ${row.source} ${row.deliveryKey} reached no session, and runs again after the project's next read: ${routed.why}`
-        );
-        return;
+        throw new Error(routed.why);
       default:
         unhandled("route", routed);
     }

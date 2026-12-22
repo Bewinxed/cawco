@@ -38,7 +38,7 @@ import { quote } from "@cawco/providers/quote";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { DbShape } from "./db";
 import type { InboundEventRow } from "./db/ingress";
-import { HELD_OUTSIDER } from "./db/intake";
+import { HELD_OUTSIDER, LET_THROUGH } from "./db/intake";
 import { storedEvent } from "./inbound-event";
 import type { Arrived, Intake } from "./intake";
 import type { TaskActor, Tasks } from "./tasks";
@@ -70,11 +70,11 @@ const firstLine = (text: string | null): string => {
 };
 
 export interface OutsidersDeps {
+  /** The project's events left to run, run again (intake.ts `again`): one let through goes to routes, then a trigger, as it would have. */
+  readonly again: (projectId: string) => void;
   readonly db: Pick<DbShape, "ingress" | "intake" | "project">;
   /** The offers in Needs you changed: every dashboard hears the list (offers-waiting.ts `changed`). */
   readonly offersChanged: () => void;
-  /** An event let through: routed as it would have been, routes then a trigger (event-routes.ts `route`). */
-  readonly route: (arrived: Arrived) => Promise<void>;
   /** Whether a route of the project's takes an event (event-routes.ts `routed`). */
   readonly routed: (arrived: Arrived) => boolean;
   readonly tasks: Pick<Tasks, "get" | "move" | "stages">;
@@ -83,9 +83,9 @@ export interface OutsidersDeps {
 }
 
 export const createOutsiders = ({
+  again,
   db,
   offersChanged,
-  route,
   routed,
   tasks,
   turn,
@@ -156,7 +156,11 @@ export const createOutsiders = ({
   ): Promise<boolean> => {
     const unvouched = outsiderOf(arrived);
     const { row } = arrived;
-    if (unvouched === undefined || ruleOf(row.projectId) !== "hold") {
+    if (
+      unvouched === undefined ||
+      row.routedTo === LET_THROUGH ||
+      ruleOf(row.projectId) !== "hold"
+    ) {
       return false;
     }
     if (taskId && (await holdTask(arrived, taskId, unvouched, synced))) {
@@ -213,8 +217,9 @@ export const createOutsiders = ({
 
   /**
    * The person's answer to an outsider's held words on an item: `accept`
-   * routes each as it would have gone (routes, then a trigger, their words
-   * inside the untrusted-data block), `decline` puts them away handled. In the
+   * lets each go where it would have gone (routes, then a trigger, their
+   * words inside the untrusted-data block; said again while its session
+   * can't take it), `decline` puts them away handled. In the
    * project's turn. False when nothing of theirs waits there.
    */
   const answer = (
@@ -222,7 +227,7 @@ export const createOutsiders = ({
     itemId: string,
     answered: "accept" | "decline"
   ): Promise<boolean> =>
-    turn(projectId, async () => {
+    turn(projectId, () => {
       const rows = db.intake
         .heldOutsiders()
         .filter(
@@ -234,17 +239,19 @@ export const createOutsiders = ({
           db.ingress.setEvent(row.id, { handledAt: new Date() });
           continue;
         }
-        db.ingress.setEvent(row.id, { routedTo: null });
-        const fresh = db.ingress.event(row.id) ?? row;
-        await route({ event: storedEvent(fresh), row: fresh });
+        db.ingress.setEvent(row.id, {
+          routedTo: LET_THROUGH,
+          processedAt: null,
+        });
       }
       if (rows.length > 0) {
+        again(projectId);
         console.log(
           `[outsiders] ${projectId}: ${rows.length} held on item ${itemId} ${answered === "accept" ? "let through" : "dropped"} by the person`
         );
         offersChanged();
       }
-      return rows.length > 0;
+      return Promise.resolve(rows.length > 0);
     });
 
   return { answer, held, hold };

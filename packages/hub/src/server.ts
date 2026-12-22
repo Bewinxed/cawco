@@ -10325,6 +10325,7 @@ export const createServer = (
     place: (project) => caw.placeFor(project),
     placeHeldMoved: () => offersWaiting.changed(),
     settingUp: (project) => !(isFleetProject(project.id) || isSetUp(project)),
+    overForGood,
     refusal: (row) =>
       inputRefusal(row.id, { kind: "system", name: PROJECT_ORIGIN })?.reason,
     showing: (artifactId) =>
@@ -11774,14 +11775,7 @@ export const createServer = (
   const outsiders = createOutsiders({
     db,
     offersChanged: () => offersWaiting.changed(),
-    route: (arrived) =>
-      eventRoutes.route(arrived, {
-        taskId: arrived.row.taskId,
-        lifecycle: false,
-        synced: false,
-        held: false,
-        ours: arrived.row.origin === "ours",
-      }),
+    again: (projectId) => intake.again(projectId),
     routed: ({ event, row }) => eventRoutes.routed(row.projectId, event),
     tasks,
     turn: (projectId, work) => intake.turn(projectId, work),
