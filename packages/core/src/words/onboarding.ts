@@ -24,9 +24,9 @@ export const onboardingWords = {
    * no template holds.
    */
   examples: [
-    "A personal PR team for my job hunt",
+    "Open the bakery's online shop",
     "Land my open pull requests",
-    "Visa renewal and the move to Lisbon",
+    "Move the office by June",
     "Plan the app's launch for March",
     "Grant applications for a small lab",
     "Three posts a week on X",
