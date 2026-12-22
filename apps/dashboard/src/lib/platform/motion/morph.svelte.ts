@@ -37,7 +37,8 @@
  * image or a font arrives, a child's own transition) is laid out as it
  * comes: the container follows it frame by frame, with no tween of its own.
  *
- * For the tween's length the children hold their natural size (no flex
+ * For the tween's length the children hold their natural size (design.css
+ * `data-morph-held`, over whatever their owner writes: no flex
  * shrink, their block size, and with `width` their inline size), so the
  * container clips them instead of squashing a scrolling list inside it, and
  * a child sized by the container (`height: 100%`, a Command list's root, a
@@ -81,7 +82,7 @@ import { keyed } from "./keyed.svelte";
 import { heldToTravel } from "./rows.svelte";
 import { movesNothing, outOfFlowIn, sizingChanges } from "./sizing";
 
-interface Size {
+export interface Size {
   h: number;
   w: number;
 }
@@ -167,15 +168,17 @@ export interface Morph {
   /**
    * Placed by its parent: a floating layer's box (kit anchored.svelte.ts,
    * round a popover's content), which CSS stands on its anchor at its size.
-   * The parent is held at the box's end size for the tween's length, so the
+   * The layer is held at the box's end size for the tween's length, so the
    * box is placed once, where it lands, and the placement's own glide runs
    * to that place. Measured as
    * the box passed through each size, a surface aligned by its end edge, or
    * shifted off the screen's edge, was placed again on every frame: its
    * glide was restarted each time, chasing a place that kept moving, and
-   * went on moving after its size had landed.
+   * went on moving after its size had landed. Told the size as the tween
+   * starts, and null as the box is let go: its layer holds itself
+   * (anchored.svelte.ts `holdLayerOf`).
    */
-  placed?: boolean;
+  placed?: (node: HTMLElement, size: Size | null) => void;
   rows?: boolean;
   width?: boolean;
 }
@@ -186,7 +189,7 @@ export function morph({
   ms,
   on = [],
   rows = false,
-  placed = false,
+  placed,
 }: Morph = {}) {
   return (node: HTMLElement) => {
     /**
@@ -420,56 +423,24 @@ export function morph({
             maxWidth: "none",
           });
         }
-        // Each child is held by an animation of its own, never by writing
-        // its inline style: whatever its owner writes there meanwhile (a
-        // `style:block-size` that follows a measure) stands once the hold
-        // is let go. Written and restored inline, the hold put back the
-        // value it read at the start, and a box resized during the tween
-        // kept its old size (New project's field, 96px over a 50px folded
-        // composer).
         const over = keeps ? Math.max(0, from.h - to.h) : 0;
-        const held = children.map(({ child, blockSize, inlineSize }) =>
-          animate(
-            child,
-            [
-              {
-                flexShrink: "0",
-                blockSize: `${blockSize + over}px`,
-                ...(width ? { inlineSize: `${inlineSize}px` } : {}),
-              },
-            ],
-            { duration: 0, fill: "forwards" }
-          )
-        );
-        // The layer's box round it held at the end size (`placed`), so the
-        // box inside it is free to pass through every size: by the box's
-        // own sizes (design.css `--kit-held-inline`, `--kit-held-block`),
-        // which are its style, so the engine chooses where it stands for
-        // that size as it opens. Held by an animation instead, the size
-        // was no style of the box's to Chromium and WebKit, which kept the
-        // side the box last stood on and only shifted it: the permission
-        // picker opened after the effort picker stood over its own chip,
-        // then turned above it some 110ms in, as the surface's tween grew
-        // past the room under it (its side read below, its pop rising from
-        // there).
-        const parent = placed ? node.parentElement : null;
-        const sized: { cancel: () => void }[] = held;
-        if (parent) {
-          parent.style.setProperty("--kit-held-inline", `${to.w}px`);
-          parent.style.setProperty("--kit-held-block", `${to.h}px`);
-          sized.push({
-            cancel: () => {
-              parent.style.removeProperty("--kit-held-inline");
-              parent.style.removeProperty("--kit-held-block");
-            },
-          });
+        for (const { child, blockSize, inlineSize } of children) {
+          child.dataset.morphHeld = width ? "both" : "";
+          child.style.setProperty("--morph-block", `${blockSize + over}px`);
+          child.style.setProperty("--morph-inline", `${inlineSize}px`);
         }
+        // Its layer's box held at the end size, so the box inside it is free
+        // to pass through every size.
+        placed?.(node, to);
         running = carried ?? begin(play(frames, moves(from, to)));
         bound = to;
         release = () => {
-          for (const hold of sized) {
-            hold.cancel();
+          for (const { child } of children) {
+            delete child.dataset.morphHeld;
+            child.style.removeProperty("--morph-block");
+            child.style.removeProperty("--morph-inline");
           }
+          placed?.(node, null);
         };
       },
     };

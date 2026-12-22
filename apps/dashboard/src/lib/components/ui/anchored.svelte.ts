@@ -1615,6 +1615,31 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
 }
 
 /**
+ * The layer round `surface` held at `size` while the surface tweens to it
+ * (motion/morph `placed`), null once it lands: by the layer's own sizes
+ * (design.css `--kit-held-inline`, `--kit-held-block`), which are its style,
+ * so the engine chooses where it stands for that size as it opens. Held by
+ * an animation instead, the size was no style of the box's to Chromium and
+ * WebKit, which kept the side the box last stood on and only shifted it: the
+ * permission picker opened after the effort picker stood over its own chip,
+ * then turned above it some 110ms in, as the surface's tween grew past the
+ * room under it (its side read below, its pop rising from there).
+ */
+export function holdLayerOf(
+  surface: HTMLElement,
+  size: { h: number; w: number } | null
+): void {
+  const layer = surface.closest<HTMLElement>("[data-kit-layer]");
+  if (size) {
+    layer?.style.setProperty("--kit-held-inline", `${size.w}px`);
+    layer?.style.setProperty("--kit-held-block", `${size.h}px`);
+  } else {
+    layer?.style.removeProperty("--kit-held-inline");
+    layer?.style.removeProperty("--kit-held-block");
+  }
+}
+
+/**
  * The props of a layer's fixed box (`data-kit-layer`), its anchoring
  * attached: spread on the element round the surface, as bits-ui's own
  * wrapper's were. It renders where it opens and stands in the top layer
