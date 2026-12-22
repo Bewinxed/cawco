@@ -12,6 +12,9 @@
    * pointer leaves both the row and the card, so crossing the 4px gap to
    * the card (bridged) keeps it. A fine pointer only; touch has no hover.
    *
+   * An open menu, a row's own or any other, has the pointer: the card
+   * leaves as one opens, and none opens until it has closed.
+   *
    * The card renders where it opens, in the top layer (ui/top-layer): the
    * rail isolates its stacking (Sidebar),
    * so a card drawn there out of it would paint under the panes.
@@ -35,6 +38,10 @@
   let closing: ReturnType<typeof setTimeout> | undefined;
 
   const fine = () => matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+  const MENU = '[role="menu"]';
+  const menuStands = () =>
+    document.querySelector(`${MENU}[data-state="open"]`) !== null;
 
   /**
    * The row the pointer is on starts reading its tail while the open delay
@@ -73,6 +80,9 @@
     };
   }
   function open(row: HTMLElement, id: string): void {
+    if (menuStands()) {
+      return;
+    }
     gliding = openId !== null && openId !== id;
     anchor = row;
     stand(row);
@@ -132,13 +142,7 @@
       if (openId) {
         open(row, id);
       } else {
-        dwell = setTimeout(() => {
-          // Its menu, asked for in the wait, has the row: the card stood over
-          // the menu and took its presses.
-          if (row.dataset.state !== "open") {
-            open(row, id);
-          }
-        }, OPEN_AFTER);
+        dwell = setTimeout(() => open(row, id), OPEN_AFTER);
       }
     };
     const leave = () => release();
@@ -151,6 +155,23 @@
       clearTimeout(closing);
       reading?.();
     };
+  });
+
+  // A menu shown in the top layer (ui/top-layer): heard in capture, since
+  // `beforetoggle` does not bubble.
+  $effect(() => {
+    const shows = (event: ToggleEvent) => {
+      if (
+        event.newState === "open" &&
+        event.target instanceof Element &&
+        event.target.querySelector(`:scope > ${MENU}`)
+      ) {
+        close();
+      }
+    };
+    document.addEventListener("beforetoggle", shows, { capture: true });
+    return () =>
+      document.removeEventListener("beforetoggle", shows, { capture: true });
   });
 
   /**
