@@ -71,7 +71,7 @@
     onOpenAutoFocus={(event) => event.preventDefault()}
   >
     <div
-      class="grid grid-flow-col auto-cols-fr gap-x-items max-desk:grid-flow-row"
+      class="grid w-max min-w-full grid-flow-col auto-cols-fr gap-x-items max-desk:w-auto max-desk:grid-flow-row"
     >
       {#each menu.columns as at, place (at)}
         <DropdownMenu.Group>
