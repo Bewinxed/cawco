@@ -71,7 +71,7 @@
   import { screenLine } from "../platform/screen-line.svelte";
   import { store, stored } from "../platform/storage";
   import { barGlass, focusedOpener, type ShellCard } from "./bar-glass.svelte";
-  import CawColumn from "./CawColumn.svelte";
+  import CawDeskPanel from "./CawDeskPanel.svelte";
   import { cawPanel } from "./caw-panel.svelte";
   import { SECTIONS } from "./config/sections";
   import ConnectWindow from "./connect/ConnectWindow.svelte";
@@ -1913,7 +1913,7 @@
             onclick={() => barGlass.toggle("jump")}
           />
           <NeedsCaw
-            controls="caw-column"
+            controls="caw-desk-panel"
             size="compact"
             open={railed === false ? barGlass.open === "caw" : cawPanel.open}
             toggle={() => {
@@ -2134,8 +2134,8 @@
            the floating bar the session's tab row is the screen's top row:
            the insets beside it are its shelf, the rest the shell's ground
            the transcript stands on. -->
-        <!-- The pane and, on a desk, Caw's column beside it (CawColumn),
-           both under the bar. -->
+        <!-- The pane, under the bar. On a desk Caw's panel (CawDeskPanel)
+           floats over it from the bar. -->
         <div class="flex min-h-0 flex-auto" data-slot="shell-body">
           <main
             data-chrome
@@ -2212,18 +2212,20 @@
             <!-- Caw floats over the screen from the bar's Ask Caw. -->
             <Popover.Root bind:open={cawPanel.open}>
               <Popover.Content
-                id="caw-column"
+                id="caw-desk-panel"
                 align="end"
-                customAnchor={'[aria-controls="caw-column"]'}
-                onOpenAutoFocus={(event: Event) => event.preventDefault()}
+                customAnchor={'[aria-controls="caw-desk-panel"]'}
                 height="available"
                 pad="none"
                 width="panel"
               >
                 <RegionBoundary face="line" part="caw">
-                  <CawColumn
+                  <CawDeskPanel
                     homeInFront={homePage ||
                       (onSession && workspace.activeTab === null)}
+                    onchoose={() => {
+                      cawPanel.open = false;
+                    }}
                   />
                 </RegionBoundary>
               </Popover.Content>

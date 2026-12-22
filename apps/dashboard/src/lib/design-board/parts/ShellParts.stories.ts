@@ -44,7 +44,7 @@ export const SidebarAway = { args: { away: true } };
 /** The bar across the top of the screen, a conversation open under it. */
 export const TopBar = { component: TopBarPart };
 
-/** Caw: on a desk his column beside the pane, as the Shell stands it; on a phone his panel under the bar's glass, pressed open from his head. */
+/** Caw: his panel floating under the bar, as the Shell opens it from his head. */
 export const CawPanel = {
   component: CawPanelPart,
   // Which of the shell's cards stands is the page's one store (bar-glass),

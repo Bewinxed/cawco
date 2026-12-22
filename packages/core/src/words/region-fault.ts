@@ -23,7 +23,7 @@ export const regionFaultWords = {
    */
   parts: {
     sidebar: { what: "the sidebar" },
-    caw: { what: "Caw's column" },
+    caw: { what: "Caw's panel" },
     tabs: { what: "these tabs" },
     page: { what: "this page" },
     workspace: {

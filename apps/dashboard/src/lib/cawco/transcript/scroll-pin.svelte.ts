@@ -1078,10 +1078,10 @@ export class ScrollPin {
    * pane's scroller by as much. A view standing at the end before that
    * change stays at the end after it, in the delivery that saw it, before
    * the frame paints: its last row stays clear of the chip. This holds for
-   * a pane that is not the one worked in too (Caw's column beside the work
-   * at 1440), which follows no row of its own (`pinned`): its rows coming
-   * in are content, the composer's room is not. A view anywhere else keeps
-   * its offset, so no row it reads moves.
+   * a pane that is not the one worked in too (one of two side by side),
+   * which follows no row of its own (`pinned`): its rows coming in are
+   * content, the composer's room is not. A view anywhere else keeps its
+   * offset, so no row it reads moves.
    */
   endMoved(shift: number): void {
     if (

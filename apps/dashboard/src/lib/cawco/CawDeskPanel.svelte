@@ -2,9 +2,10 @@
   /**
    * Caw's panel on a desk: a floating panel over any screen, opened and
    * closed from the top bar's Ask Caw (Shell; tsk-710, the owner: "still
-   * has to be a floating panel, caw's context is overarching"), never a
-   * column beside the page: the trailing side beside a conversation is the
-   * conversation's own pane (SideSplit). What needs you and the notices stand at its
+   * has to be a floating panel, caw's context is overarching"): the trailing
+   * side beside a conversation is the conversation's own pane (SideSplit).
+   * A row chosen in it shuts it (`onchoose`); words sent from its composer
+   * leave it open. What needs you and the notices stand at its
    * top (CawPanel, NeedsCaw's live fleet), and his composer at its foot,
    * about the project in view: the project open in front, or the project
    * of the conversation in front, named on the composer's chip. Its first
@@ -13,7 +14,7 @@
    * composer stands down: Caw is a project's.
    *
    * A phone keeps his head on the bar's glass and his panel opens from it
-   * (NeedsCaw, ShellCards); this column is the desk's alone.
+   * (NeedsCaw, ShellCards); this panel is the desk's alone.
    */
   import { detach } from "@cawco/core/detach";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
@@ -33,12 +34,15 @@
 
   let {
     homeInFront = false,
+    onchoose,
   }: {
     /**
-     * Home is in front (Shell): it leads with what needs him, so the column
+     * Home is in front (Shell): it leads with what needs him, so the panel
      * holds Caw and the notices and lists none of it a second time.
      */
     homeInFront?: boolean;
+    /** A row was chosen: the panel closes as it opens. */
+    onchoose: () => void;
   } = $props();
 
   /** The project in view: the one open in front, or the conversation in front's. */
@@ -54,10 +58,10 @@
     projectId && !homeInFront ? projectsStore.project(projectId) : null
   );
   /**
-   * Whether the column has anything to say: with Home in front it lists
+   * Whether the panel has anything to say: with Home in front it lists
    * none of what needs him (Home leads with it) and has no project to ask
-   * Caw about, so it stands only for a notice; with none it gives Home its
-   * width, and Ask Caw's count still says what waits.
+   * Caw about, so it speaks only for a notice; with none it is empty, and Ask
+   * Caw's count still says what waits.
    */
   const speaks = $derived(!homeInFront || noticeCountOf(liveFeed) > 0);
 
@@ -102,15 +106,15 @@
   <aside
     aria-label="Caw"
     class="flex max-h-160 min-h-0 w-full flex-col"
-    data-slot="caw-column"
+    data-slot="caw-desk-panel"
   >
-    <!-- What needs you and the notices: the column's list, scrolling in it. -->
+    <!-- What needs you and the notices: the panel's list, scrolling in it. -->
     <div class="mt-inside min-h-0 flex-1 overflow-y-auto fold-room-0">
       <CawPanel
         answers={liveAnswers}
         feed={liveFeed}
         needsShown={!homeInFront}
-        onchoose={() => undefined}
+        {onchoose}
         quiet={cawQuiet()}
       />
     </div>

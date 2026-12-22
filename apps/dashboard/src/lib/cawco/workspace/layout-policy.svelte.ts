@@ -42,11 +42,11 @@ export const layoutPolicy = {
    * at the phone breakpoint or wider: the panel at its floor
    * (SIDE_FLOOR_PX, 320) beside a conversation at the same, so a group split
    * beside another is never squeezed into two phone-narrow columns, and a
-   * desk's pane narrowed by the rail and Caw's column still opens the panel
+   * desk's pane narrowed by the rail still opens the panel
    * beside the conversation. A phone's screen always gets the drawer.
    *
-   * Tied to the desk's screen line (900px) instead, a desk at 1440 with Caw's
-   * column open (a pane of about 840px) put the panel into its sheet at rest,
+   * Tied to the desk's screen line (900px) instead, a desk's pane of
+   * about 840px put the panel into its sheet at rest,
    * held unseen, while at 1920 it opened beside the conversation.
    *
    * `null` while the pane has no width yet (0): neither is chosen until it is
