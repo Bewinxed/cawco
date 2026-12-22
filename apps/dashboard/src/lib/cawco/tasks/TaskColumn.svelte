@@ -128,6 +128,10 @@
     }
     return archived ? "Archived" : "Not in stages.md";
   });
+  /** A stage named after its kind ("Done") says it once: the line keeps its room, so every column's cards start level. */
+  const repeats = $derived(
+    kindWord.toLocaleLowerCase() === label.trim().toLocaleLowerCase()
+  );
 </script>
 
 <section
@@ -180,8 +184,10 @@
     </span>
     <span
       data-slot="kind"
-      class="flex-none type-meta whitespace-nowrap text-tx-2 group-kind-you/col:text-caution"
-      >{kindWord}</span
+      class={[
+        "flex-none type-meta whitespace-nowrap text-tx-2 group-kind-you/col:text-caution",
+        repeats && "invisible",
+      ]}>{kindWord}</span
     >
   </header>
   <ol
