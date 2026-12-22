@@ -43,6 +43,7 @@
     keepPane,
     keepPaneOpen,
     paneStandOf,
+    SIDE_TABS,
     SIDE_WIDTHS,
     type SideTab,
     sideKeepOf,
@@ -151,6 +152,13 @@
       }
     };
   };
+  /** The split's own word on the width a name lands at (Split `landing`). */
+  let landing = $state<(keep: string, fallback: number) => number | null>();
+  /** The width tab `tab` is laid out at beside the conversation, in px; null where it is as wide as the pane: the tab the pane stands at the width of, and every one in the sheet. */
+  const widthOf = (tab: SideTab): number | null =>
+    phone === false
+      ? (landing?.(sideKeepOf(viewId, tab), SIDE_WIDTHS[tab]) ?? null)
+      : null;
   /** The preview on show, for Escape (its Comment mode and card). */
   let previewPane = $state<ReturnType<typeof PreviewPaneView>>();
 
@@ -439,6 +447,15 @@
     }
     return phone === false && tabs.length > 0 ? "corner" : null;
   });
+  /**
+   * The tab in front: the one on show, once the switch has moved to its
+   * head. The tab the switch leaves is put away after it, never before: put
+   * away with the switch still in it, the focus fell off the switch at each
+   * arrow press.
+   */
+  const front = $derived(
+    SIDE_TABS.find((tab) => tab === home.at && holder !== "corner") ?? shown
+  );
 </script>
 
 <svelte:window onkeydown={escapeToFiles} />
@@ -452,12 +469,12 @@
   ></div>
 {/snippet}
 
-{#snippet previewTab(switcher: Snippet, sheet: boolean)}
+{#snippet previewTab(switcher: Snippet, sheet: boolean, came: boolean)}
   {@const PreviewPane = (await previewPaneModule()).default}
   <PreviewPane
     instanceId={viewId}
     onclose={closeFromPreview}
-    onScreen={sheet ? visible && active : visible}
+    onScreen={came && (sheet ? visible && active : visible)}
     {sheet}
     {switcher}
     switcherAt="end"
@@ -540,10 +557,13 @@
         open={visible && (phone === true ? sheetOpen : desktopOpen)}
         preview={previewTab}
         sheet={phone === true}
+        {front}
         {shown}
         {slot}
+        {tabs}
         {task}
         {viewId}
+        {widthOf}
       />
     {/if}
   </div>
@@ -574,6 +594,7 @@
   side={beside}
   {visible}
   bind:expand={splitExpand}
+  bind:landing
   bind:root
   bind:pageAway
   bind:pageHold

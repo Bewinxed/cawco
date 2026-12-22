@@ -67,16 +67,20 @@
     data: SideData;
     /** The pane's switch's slot, at the head's end. */
     switcher: Snippet;
-    /** It is on show: what it reads is kept up only then. */
+    /** It is on show: what it reads as it is made is kept up only then. */
     live: boolean;
     sheet?: boolean;
     /** Puts the pane away: the sheet's Close; none beside the page. */
     onclose?: () => void;
   } = $props();
 
+  // Read as it is made, so its first show finds the change read, and kept up
+  // while it is on show.
   $effect(() => {
     if (live) {
       followChanges(instanceId);
+    } else {
+      untrack(() => followChanges(instanceId));
     }
   });
 

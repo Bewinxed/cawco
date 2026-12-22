@@ -1323,6 +1323,18 @@
 @utility w-page-held {
   width: var(--page-hold, 100%);
 }
+/* A tab of a conversation's pane at the width it is laid out at while the
+   pane stands at another's (SessionSide `widthOf`), else the pane's own. */
+@utility w-tab-kept {
+  width: var(--tab-width, 100%);
+}
+/* The strip between where a split's edge was drawn and where it stands now,
+   the divider's own pixel in it (Split `shutter`): `--strip-at` from the
+   split's end, the surface's narrower width of the two. */
+@utility shutter-strip {
+  right: var(--strip-at);
+  width: var(--strip-width);
+}
 /* The side surface at the width it lands at while its pane slides (Split
    `surfaceHold`), its end on the pane's end, so the pane's edge moves over
    it and nothing in it is laid out again; its least width as at rest. */

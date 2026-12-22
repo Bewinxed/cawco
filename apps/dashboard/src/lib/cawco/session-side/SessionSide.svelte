@@ -6,33 +6,36 @@
    * switch: the preview, live and whole (PreviewPane); its changes, where
    * they go and what they are (ChangesView); its files, what it made and
    * what its conversation carried (FilesView); and a task stood beside it while one is
-   * (TaskPane, tasks/beside.svelte.ts). A tab is built the first time it is
-   * shown and kept, so a page in the preview stays loaded behind another
-   * tab, and a tab shown again stands where it was scrolled to; the tab
-   * shown comes in on a cross-fade. One not shown is put away as a pane is
-   * (`content-visibility: hidden`, motion/rest `holdSkipped`): its style and
-   * layout are kept, so showing it again restyles only what changed. Put
-   * away with `hidden` instead, every tab shown again was styled and laid
-   * out whole in the press that chose it (Library's 850 elements, 40–60ms
-   * of style at each switch back). SideSplit stands it beside
-   * the conversation, or in the sheet on a phone.
+   * (TaskPane, tasks/beside.svelte.ts). SideSplit stands it beside the
+   * conversation, or in the sheet on a phone.
+   *
+   * A press on the switch shows its tab whole in the next frame, so nothing
+   * of a tab is left to that frame but showing it. A tab is built once and
+   * kept: beside the conversation while the page is idle, ahead of its first
+   * press (`ahead`), else as it is first shown. A page in the preview stays
+   * loaded behind another tab, and is loaded once Preview first comes to the
+   * front. A tab away is put away as a pane is (`content-visibility: hidden`,
+   * motion/rest `holdSkipped`), which keeps its style and layout, and is as
+   * wide as the pane will be for it (`widthOf`), so it comes back laid out
+   * already whatever width the tab before it left the pane at.
    */
   import type { Snippet } from "svelte";
-  import { animate } from "#lib/platform/motion/animate.js";
-  import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
+  import { whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
-  import { scrollPlaces } from "#lib/platform/scroll-places.js";
   import RegionBoundary from "../RegionBoundary.svelte";
   import FailedSurface from "../side/FailedSurface.svelte";
   import ChangesView from "./ChangesView.svelte";
   import FilesView from "./FilesView.svelte";
   import type { SideData } from "./side-data.svelte";
-  import type { SideTab } from "./side-state.svelte";
+  import { SIDE_TABS, type SideTab } from "./side-state.svelte";
 
   let {
     viewId,
     data,
+    tabs,
     shown,
+    front,
+    widthOf,
     open,
     sheet,
     slot,
@@ -45,16 +48,22 @@
   }: {
     viewId: string;
     data: SideData;
+    /** The tabs with something in them. */
+    tabs: readonly SideTab[];
     /** The tab on show. */
     shown: SideTab;
+    /** The tab drawn: `shown`, once the switch stands in its head. */
+    front: SideTab;
+    /** The width a tab is laid out at, in px; null where it is as wide as the pane. */
+    widthOf: (tab: SideTab) => number | null;
     /** The pane is open, and its conversation on screen. */
     open: boolean;
     /** It stands in the phone's sheet. */
     sheet: boolean;
     /** The switch's slot in a tab's head: it holds the switch while that tab is on show. */
     slot: Snippet<[SideTab]>;
-    /** The Preview tab: the preview pane, the switch's slot at its head's end. */
-    preview: Snippet<[Snippet, boolean]>;
+    /** The Preview tab: the preview pane, the switch's slot at its head's end, and whether it has come to the front yet. */
+    preview: Snippet<[Snippet, boolean, boolean]>;
     /** The Task tab: the task stood beside, while one is. */
     task?: Snippet<[Snippet, boolean]>;
     /** Puts the pane away: the sheet's Close. */
@@ -67,30 +76,47 @@
     closeFailed: (tab: SideTab) => void;
   } = $props();
 
-  /** The tabs built so far: kept once shown. */
-  let built = $state<SideTab[]>([]);
+  /** How long after the page starts a tab is built ahead of its press, ms: past its first seconds, which are its load's (idle-build `START_MS`). Our call. */
+  const AHEAD_MS = 5000;
+  /** The tabs that have come to the front. */
+  let came = $state<SideTab[]>([]);
   $effect.pre(() => {
-    if (!built.includes(shown)) {
-      built = [...built, shown];
+    if (!came.includes(shown)) {
+      came = [...came, shown];
     }
   });
-  const isBuilt = (tab: SideTab) => tab === shown || built.includes(tab);
+  const hasCome = (tab: SideTab) => tab === shown || came.includes(tab);
+  /** The tabs built before they came to the front: beside the conversation the next is a press away. */
+  let ahead = $state<SideTab[]>([]);
+  $effect(() => {
+    const next =
+      open && !sheet
+        ? tabs.find((tab) => !(hasCome(tab) || ahead.includes(tab)))
+        : undefined;
+    if (!next) {
+      return;
+    }
+    let cancel: (() => void) | undefined;
+    const wait = setTimeout(
+      () => {
+        cancel = whenIdle(() => {
+          ahead = [...ahead, next];
+        });
+      },
+      Math.max(0, AHEAD_MS - performance.now())
+    );
+    return () => {
+      clearTimeout(wait);
+      cancel?.();
+    };
+  });
+  const isBuilt = (tab: SideTab) => hasCome(tab) || ahead.includes(tab);
   /** Each tab's own slot, for its card's head. */
   const SLOTS: Record<SideTab, Snippet> = {
     preview: previewSlot,
     changes: changesSlot,
     files: filesSlot,
     task: taskSlot,
-  };
-
-  /** The tab on show comes in on a cross-fade; opacity only, so it runs with less motion too. */
-  const fadeIn = (tab: SideTab) => (node: HTMLElement) => {
-    if (tab === shown) {
-      animate(node, [{ opacity: 0 }, { opacity: 1 }], {
-        duration: dur("--duration-fast"),
-        easing: ease("--ease-out"),
-      });
-    }
   };
 </script>
 
@@ -101,12 +127,12 @@
 
 {#snippet tabBody(tab: SideTab)}
   {#if tab === "preview"}
-    {@render preview(previewSlot, sheet)}
+    {@render preview(previewSlot, sheet, hasCome("preview"))}
   {:else if tab === "changes"}
     <ChangesView
       {data}
       instanceId={viewId}
-      live={open && shown === "changes"}
+      live={open && front === "changes"}
       {onclose}
       {sheet}
       switcher={changesSlot}
@@ -130,17 +156,19 @@
   data-side-tab={shown}
   data-slot="session-side"
 >
-  {#each ["preview", "changes", "files", "task"] as const as tab (tab)}
+  {#each SIDE_TABS as tab (tab)}
     {#if isBuilt(tab)}
-      {@const away = tab !== shown}
+      {@const away = tab !== front}
+      {@const width = widthOf(tab)}
       <div
-        class="absolute inset-0 flex min-h-0 min-w-0 flex-col data-away:clipped-away data-away:content-visibility-hidden"
+        class="absolute inset-y-0 end-0 w-tab-kept flex min-h-0 min-w-0 flex-col data-away:clipped-away data-away:content-visibility-hidden"
         data-away={away || undefined}
         data-offscreen={away || undefined}
         data-tab={tab}
-        {@attach fadeIn(tab)}
-        {@attach scrollPlaces}
-        {@attach holdSkipped(away)}
+        style:--tab-width={width === null ? undefined : `${width}px`}
+        {@attach holdSkipped(away, {
+          kept: tab === "changes" || tab === "files",
+        })}
       >
         <RegionBoundary part={tab}>
           {@render tabBody(tab)}

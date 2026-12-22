@@ -18,7 +18,9 @@
    * the expansion.
    *
    * Motion: opening or closing in front of the reader grows one side into
-   * the other (`sliding`); the handle dragged past where a side collapses
+   * the other (`sliding`); handed another name to keep its width under, the
+   * panes take that name's sizes at once and only the edge between them
+   * travels (`turn`, `shutter`); the handle dragged past where a side collapses
    * glides it shut as the pointer crosses, and open again as it comes back
    * (`glide`); a surface opening out of a row the page departed
    * (`landKey`, motion/share) clips open from it; a split sized off screen
@@ -42,6 +44,7 @@
     waiting as departing,
     land,
   } from "#lib/platform/motion/share.svelte.js";
+  import { afterPaint } from "../workspace/warm.svelte";
   import { type SideExpand, setSideExpand } from "./expand";
   import { SIDE_FLOOR_PX } from "./floor";
   import {
@@ -69,6 +72,7 @@
     pageHold = $bindable(0),
     root = $bindable(),
     expand = $bindable(),
+    landing = $bindable(),
     main,
     side,
     after,
@@ -79,8 +83,9 @@
     /**
      * The name the surface's width and its expansion are kept under for this
      * page (kept-split.svelte.ts). Handed another while open (a pane whose
-     * tabs each keep their own width), the surface slides to that name's
-     * width, or to `defaultWidth` as it is then where none is kept.
+     * tabs each keep their own width), the surface goes to that name's
+     * width, or to `defaultWidth` as it is then where none is kept, once
+     * the frame that handed it over has painted (`turn`).
      */
     keep: string;
     /**
@@ -126,6 +131,14 @@
      * into its side (SideSplit), which this split's context does not reach.
      */
     expand?: SideExpand;
+    /**
+     * The width in px the surface lands at under the name `keep`, or
+     * `fallback` percent where none is kept: what is shown under that name
+     * is laid out at it before the panes are, and while it is away. Null
+     * under the name the panes stand at now, and before the split is
+     * measured: there it is as wide as its pane.
+     */
+    landing?: (keep: string, fallback: number) => number | null;
     /** The page's side. */
     main: Snippet;
     /** The surface. */
@@ -162,13 +175,14 @@
   /** The page's own width for the surface, in percent: read untracked. */
   let savedWidth = widthOf(keptAtStart);
   /**
-   * Counts each time the surface was handed another name to keep its width
-   * under (`keep`: a pane whose tabs each keep their own width, SideSplit):
-   * the surface takes that name's width in front of the reader, as it
-   * opens.
+   * The name the panes stand at the sizes of, and keep them under: `keep`,
+   * but for the frame between being handed another and turning to it.
    */
+  let standsAt = $state(untrack(() => keep));
+  /** Counts the turns to another name's width (`turn`): each is a size asked for. */
   let keptTurn = $state(0);
-  let keepWas = untrack(() => keep);
+  /** The next change of size is a turn's: taken at once, its edge drawn by the shutter. */
+  let turning = false;
   let resizing = $state(false);
   /** The kept width when the handle was taken: a drag that ends expanded gives it back. */
   let dragFrom = untrack(() => defaultWidth);
@@ -244,14 +258,14 @@
   /** The last width beside the page, kept for the next visit and for going back. */
   function keepWidth(size: number): void {
     savedWidth = size;
-    keepSplit(keep, {
+    keepSplit(standsAt, {
       share: size,
       ...(expandAsked ? { expanded: true as const } : {}),
     });
   }
   function setExpanded(next: boolean): void {
     expandAsked = next;
-    keepSplit(keep, {
+    keepSplit(standsAt, {
       share: savedWidth,
       ...(next ? { expanded: true as const } : {}),
     });
@@ -328,6 +342,21 @@
     collapseByKey();
   }
   /**
+   * The surface's width at `share` percent, in px, to the browser's own
+   * grain (1/64 px in Chromium and WebKit): the page's pane is cut down to
+   * it, and the surface has the rest. A grain off, what the surface shows
+   * was laid out whole again as its pane came to it.
+   */
+  const widthAt = (share: number): number => {
+    const room = laidWidth - DIVIDER;
+    return room - Math.floor(((room * (100 - share)) / 100) * 64) / 64;
+  };
+  /** A width beside the page, in percent, held to the surface's floor and the page's narrowest. */
+  const heldShare = (share: number): number =>
+    Math.min(SIDE_MAX, Math.max(share, sideMin ?? 0));
+  /** The split's width is measured: until then it stands as the server drew it. */
+  const measured = $derived(laidWidth > DIVIDER);
+  /**
    * The surface's share while it is open: the page's own width, held to the
    * 320px floor and the page's narrowest, or all of it while expanded.
    * Closed, or in a split too narrow to hold the floor at all, it is 0: the
@@ -352,14 +381,17 @@
     if (expanded) {
       return 100;
     }
-    return Math.min(
-      SIDE_MAX,
-      Math.max(
-        untrack(() => savedWidth),
-        sideMin ?? 0
-      )
-    );
+    return heldShare(untrack(() => savedWidth));
   });
+  landing = (name, fallback) => {
+    if (name === standsAt || !(measured && fits)) {
+      return null;
+    }
+    const kept = keptSplit(name);
+    return widthAt(
+      kept?.expanded === true ? 100 : heldShare(keptWidthOf(kept, fallback))
+    );
+  };
   /** The split is sliding: the reader is watching it open or close. */
   let sliding = $state(false);
   /**
@@ -383,20 +415,20 @@
   /**
    * The page's words and the surface each keep one width while their boxes
    * move over them, on every slide and glide: the one they land at, or,
-   * landing at nothing, the one they are drawn at now. `landing` is the
+   * landing at nothing, the one they are drawn at now. `pageShare` is the
    * page's share there, in percent. The surface stands on its pane's far
    * end (design.css `w-surface-held`), so the pane's edge moves over it.
-   * Laid out at the pane's width as it moved, every frame of a tab's slide
-   * laid out the whole surface: Library's cards changed columns, and its
-   * "N more" counted again, at each of them.
+   * Laid out at the pane's width as it moved, every frame of a slide laid
+   * out the whole surface: Library's cards changed columns, and its "N more"
+   * counted again, at each of them.
    */
-  function holdPanes(landing: number): void {
+  function holdPanes(pageShare: number): void {
     const room = laidWidth - DIVIDER;
     pageHold =
-      (room * landing) / 100 ||
+      (room * pageShare) / 100 ||
       (mainBox?.firstElementChild?.getBoundingClientRect().width ?? 0);
     surfaceHold =
-      (room * (100 - landing)) / 100 ||
+      (room * (100 - pageShare)) / 100 ||
       (sideBox?.firstElementChild?.getBoundingClientRect().width ?? 0);
   }
   /** Both panes take their boxes' widths again. */
@@ -546,20 +578,94 @@
   /** A surface opening out of a departed row: it clips open from it. */
   let fromRow = $state(false);
 
-  // The kept state as this browser keeps it, once the first paint lets go of
-  // the server's copy (another window may have moved it since), and again
-  // under each name it is handed.
-  $effect(() => {
-    const kept = keptSplit(keep);
+  /**
+   * The edge between the panes on its way to where a turn laid it out, from
+   * where it was drawn: the surface's width at each, in px; null at rest.
+   * The panes stand at their sizes from its first frame. What moves is one
+   * panel over the strip between the two, the divider on its edge, by a
+   * transform alone: the surface's ground leaving the page as the surface
+   * narrows, the page's leaving the surface as it widens. Slid by the panes' own share
+   * instead, every frame of a tab's switch laid out the split and drew the
+   * page again on the main thread.
+   */
+  let shutter = $state.raw<{ from: number; to: number } | null>(null);
+  let shutterBox = $state<HTMLElement>();
+  /** The surface's width as it is drawn this moment, in px: its edge's, mid-travel too. */
+  function drawnWidth(): number {
+    const end = root?.getBoundingClientRect().right ?? 0;
+    if (shutter && shutterBox) {
+      const { left, right } = shutterBox.getBoundingClientRect();
+      return end - (shutter.to > shutter.from ? right : left + DIVIDER);
+    }
+    return sideBox?.getBoundingClientRect().width ?? 0;
+  }
+  const travels = (node: HTMLElement) => {
+    const now = shutter;
+    if (!now) {
+      return;
+    }
+    const run = animate(
+      node,
+      [{ translate: "0" }, { translate: `${now.from - now.to}px` }],
+      {
+        duration: dur("--duration-slow"),
+        easing: ease("--ease-drawer"),
+        fill: "both",
+      }
+    );
+    run.finished.then(
+      () => {
+        if (shutter === now) {
+          shutter = null;
+        }
+      },
+      () => undefined
+    );
+    return () => run.cancel();
+  };
+  /** Takes the state kept under `name`: its width, and whether it has the whole split. */
+  function takeKept(name: string, kept: KeptSplit | null): void {
     savedWidth = widthOf(kept);
     expandAsked = kept?.expanded === true;
-    if (keep !== keepWas) {
-      keepWas = keep;
+    if (name !== standsAt) {
+      standsAt = name;
       keptTurn += 1;
     }
+  }
+  /**
+   * The panes turn to `name`'s sizes in front of the reader. Beside the page
+   * at both, they are laid out there at once and the edge travels
+   * (`shutter`); to or from the whole split it is an expansion, which slides
+   * as Expand does.
+   */
+  function turn(name: string, kept: KeptSplit | null): void {
+    const whole = expandAsked;
+    const from = drawnWidth();
+    takeKept(name, kept);
+    if (whole || expandAsked) {
+      return;
+    }
+    turning = true;
+    const to = widthAt(sideSize);
+    shutter =
+      motionOk.current && Math.abs(to - from) >= 1 ? { from, to } : null;
+  }
+  // The kept state as this browser keeps it, once the first paint lets go of
+  // the server's copy (another window may have moved it since), and again
+  // under each name it is handed. Handed one while it stands open in front
+  // of the reader, it turns once that frame has painted: the frame that
+  // answers the press draws what the surface shows, already at the width it
+  // lands at (`landing`), and the page is laid out again in the next.
+  $effect(() => {
+    const name = keep;
+    const kept = keptSplit(name);
+    return untrack(() => {
+      if (name !== standsAt && visible && settled && open && laidShare > 0) {
+        return afterPaint(() => turn(name, kept));
+      }
+      takeKept(name, kept);
+    });
   });
-  /** The split's width is measured: until then it stands as the server drew it. */
-  const measured = $derived(laidWidth > DIVIDER);
   /** The split stands where it will: measured, and its pane has said it splits. */
   const settled = $derived(measured && !drawerFirst);
   /** Whether the split had its measured size the last time it was sized: a size taken first from the measure is taken at once. */
@@ -569,10 +675,11 @@
     // Expanding or going back is a change of size in front of the reader: it
     // slides as opening does.
     const full = expanded;
-    // Another name's width is a size asked for in front of the reader, as
-    // expanding is.
+    // Another name's width is a size asked for.
     // biome-ignore lint/complexity/noVoid: read for its change alone
     void keptTurn;
+    const turned = turning;
+    turning = false;
     const pane = sidePane;
     // The split's first size with its width known (the first paint's, or a
     // pane shown after it stood unmeasured) stands where the split already
@@ -600,9 +707,12 @@
         untrack(() => !mounted) && landKey !== undefined && departing(landKey);
       mounted = true;
     }
-    // The slide has the panes from here.
+    // The slide has the panes from here, and the edge with them.
     untrack(endGlide);
-    const snapped = snapNext;
+    if (!turned) {
+      shutter = null;
+    }
+    const snapped = snapNext || turned;
     snapNext = false;
     const seen =
       untrack(() => visible && !fromRow) &&
@@ -640,9 +750,11 @@
     // at its last size (a phone's split, shown for the frame between its
     // pane saying it takes the sheet and the collapse). A slide starts from
     // the size laid out now, in the next frame.
+    // What paneforge reads as it sizes is none of what this runs for: heard,
+    // the size taken ran it again, and slid to where it had just been put.
     if (!seen) {
       shutting = null;
-      size();
+      untrack(size);
     }
     const frame = requestAnimationFrame(() => {
       if (seen) {
@@ -718,7 +830,8 @@
      into place on the drawer curve; closing is a morph on --ease-in-out.
      The page's words keep one width from the slide's start
      (`pageHold`), so the slide lays out only the panes' boxes. Any other
-     size — a drag, a pane sized off screen — is taken at once. -->
+     size — a drag, a turn to another name's, a pane sized off screen — is
+     taken at once. -->
 <div
   data-slot="side-split"
   data-split-expanded={expanded || undefined}
@@ -726,7 +839,7 @@
   data-split-opening={(sliding && open) || undefined}
   data-split-resizing={resizing || undefined}
   data-split-sliding={moving || undefined}
-  class="group/split flex min-h-0 min-w-0 flex-1"
+  class="group/split relative flex min-h-0 min-w-0 flex-1"
   onkeydowncapture={handleKey}
   onpointerdowncapture={catchHandle}
   role="presentation"
@@ -775,6 +888,7 @@
         if (dragging && !resizing) {
           dragFrom = savedWidth;
         }
+        shutter = null;
         resizing = dragging;
         if (!dragging && expandAsked) {
           // A drag that ends at the edge was never a width: going back
@@ -854,7 +968,9 @@
              cuts the shadow: the card reads as floating. The handle's drag
              is moved by that inset onto the card's leading edge (the owner,
              2026-11-12: "the resize bar should be on the edge of the
-             card"). -->
+             card"). Flush, it is the card's own ground: a tab narrower
+             than the pane, for the frame before the pane turns to it, stands
+             on it. -->
         <div
           data-split-shown={open || undefined}
           hidden={squeezed}
@@ -863,7 +979,7 @@
           style:--surface-hold={surfaceHold > 0
             ? `${surfaceHold}px`
             : undefined}
-          class="h-full w-full min-w-xs contain-strict data-held:w-surface-held p-inset data-split-flush:p-0 opacity-0 transform-(--surface-off) transition-[opacity] duration-(--duration-slow) ease-out group-data-split-expanded/split:p-0 motion-safe:transition-[opacity,transform] motion-safe:duration-(--duration-slow) data-split-shown:opacity-100 data-split-shown:transform-(--surface-on) data-split-shown:ease-out motion-safe:in-data-split-sliding:data-split-shown:transition-split-surface"
+          class="h-full w-full min-w-xs contain-strict data-held:w-surface-held p-inset data-split-flush:p-0 data-split-flush:ground-above opacity-0 transform-(--surface-off) transition-[opacity] duration-(--duration-slow) ease-out group-data-split-expanded/split:p-0 motion-safe:transition-[opacity,transform] motion-safe:duration-(--duration-slow) data-split-shown:opacity-100 data-split-shown:transform-(--surface-on) data-split-shown:ease-out motion-safe:in-data-split-sliding:data-split-shown:transition-split-surface"
           style:--surface-off="translateX(calc(var(--spacing) * 6))"
           style:--surface-on="translateX(0)"
           in:surfaceIn
@@ -879,5 +995,24 @@
       {/if}
     </Resizable.Pane>
   </Resizable.PaneGroup>
+  {#if shutter}
+    <!-- Over the composer too, which stands on the page (DockBox, `z-1`). -->
+    {#key shutter}
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-y-0 z-3 shutter-strip contain-strict"
+        data-slot="split-shutter"
+        style:--strip-at={`${Math.min(shutter.from, shutter.to)}px`}
+        style:--strip-width={`${Math.abs(shutter.from - shutter.to) + DIVIDER}px`}
+      >
+        <div
+          bind:this={shutterBox}
+          class="size-full border-ui border-s ground-above data-widens:border-s-0 data-widens:border-e data-widens:ground-here"
+          data-widens={shutter.to > shutter.from || undefined}
+          {@attach travels}
+        ></div>
+      </div>
+    {/key}
+  {/if}
   {@render after?.()}
 </div>

@@ -10,6 +10,7 @@
  * travels between them"), on transforms alone, and with less motion it
  * simply stands there.
  */
+import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { animate } from "#lib/platform/motion/animate.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
@@ -20,9 +21,14 @@ export class SwitchHome {
   box = $state<HTMLElement>();
   /** Where it waits, unseen, while no slot holds it. */
   parking = $state<HTMLElement>();
-  /** The slot that holds it now, by its place, and where it stood as the last one let it go. */
-  #at: string | null = null;
+  /** The slot that holds it now, by its place; null while it is parked. */
+  #at = $state<string | null>(null);
+  /** Where it stood as the last slot let it go. */
   #left: { at: string; rect: DOMRect } | null = null;
+  /** The place it stands in now, once moved there: null while no slot holds it. */
+  get at(): string | null {
+    return this.#at;
+  }
   /** Counts the slots that took it, so a slot letting go parks it only while no slot took it since. */
   #claims = 0;
 
@@ -50,7 +56,7 @@ export class SwitchHome {
       // another reads no layout in the switch's flush (the owner's pin 30,
       // 2026-12-13: every tab switch forced a layout here).
       const parked = box.parentElement === this.parking;
-      const from = parked ? this.#left?.at : this.#at;
+      const from = parked ? this.#left?.at : untrack(() => this.#at);
       const across =
         typeof from === "string" && (from === "corner") !== (at === "corner");
       let rect: DOMRect | undefined;
