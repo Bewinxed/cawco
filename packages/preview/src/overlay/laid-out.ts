@@ -32,6 +32,8 @@
  * and 100 rows more.
  */
 
+import { observersOf, SizeWatch } from "@cawco/core/realm";
+
 /** One container's probe and what waits for its next notice: the reads, then the writes. */
 interface Probe {
   node: HTMLElement;
@@ -43,31 +45,108 @@ const probes = new WeakMap<Node, Probe>();
 /** Each probe by its node, for the notice. */
 const byNode = new WeakMap<Element, Probe>();
 
-/** Every probe's notice, heard first in each frame's step ({@link inLaidOutFrame}). */
+/** Every probe's notice, heard first in each frame's step ({@link inLaidOutFrame}), and the size watches' ({@link FirstSizeWatch}). */
 let notices: ResizeObserver | null = null;
+/** The size watches each element of this window is heard for. */
+const watchedBy = new WeakMap<Element, Set<FirstSizeWatch>>();
 
 /** The probes' one observer made: by the overlay's entry as its script runs, before any script of the page's (overlay.ts), else at first use. */
 export function watchLaidOut(): ResizeObserver {
   if (notices) {
     return notices;
   }
-  notices = new ResizeObserver((entries) => {
-    for (const { target } of entries) {
+  notices = new (observersOf(window).ResizeObserver)((entries) => {
+    const reads: (() => void)[] = [];
+    const writes: (() => void)[] = [];
+    const heard = new Map<FirstSizeWatch, ResizeObserverEntry[]>();
+    for (const entry of entries) {
+      const { target } = entry;
       const probe = byNode.get(target);
       if (probe) {
         notices?.unobserve(target);
-        const now = [...probe.reads, ...probe.writes];
+        reads.push(...probe.reads);
+        writes.push(...probe.writes);
         probe.reads.clear();
         probe.writes.clear();
-        for (const run of now) {
-          run();
-        }
       }
+      for (const watch of watchedBy.get(target) ?? []) {
+        heard.set(watch, [...(heard.get(watch) ?? []), entry]);
+      }
+    }
+    for (const run of reads) {
+      run();
+    }
+    // Each watch's read with the reads, what it writes with the writes.
+    for (const [watch, each] of heard) {
+      const write = watch.heard(each);
+      if (write) {
+        writes.push(write);
+      }
+    }
+    for (const run of writes) {
+      run();
     }
   });
   // Observed for good: the observer stays in the document's list, at its place from now (above).
   notices.observe(document.documentElement);
   return notices;
+}
+
+/** A size watch's notice: what it reads there, then what it writes once every read of the step has run (none where it writes nothing). */
+export type SizeHeard = (
+  entries: readonly ResizeObserverEntry[]
+) => (() => void) | undefined;
+
+/**
+ * A ResizeObserver over elements of this window heard in each frame's step
+ * through the probes' observer, first (above), its read with theirs and its
+ * write after every read; an element of another window's (a frame's) by an
+ * observer of its window's, read and written at once. Its reads there force
+ * nothing a write wrote: an observer of its own joins the list after the
+ * page's in WebKit each time it watches anew (above), and read the box
+ * after the page's delivery had written; heard after the probes' writes in
+ * their callback, the marks' read paid the restyle of their paint, 16 to
+ * 54 ms of it in WebKit with 400 rows more, where the read itself is 0.2 ms.
+ */
+export class FirstSizeWatch {
+  readonly heard: SizeHeard;
+  readonly #elsewhere: SizeWatch;
+
+  constructor(heard: SizeHeard) {
+    this.heard = heard;
+    this.#elsewhere = new SizeWatch((entries) => heard(entries)?.());
+  }
+
+  observe(el: Element): void {
+    if (el.ownerDocument !== document) {
+      this.#elsewhere.observe(el);
+      return;
+    }
+    const by = watchedBy.get(el) ?? new Set<FirstSizeWatch>();
+    by.add(this);
+    watchedBy.set(el, by);
+    watchLaidOut().observe(el);
+  }
+
+  unobserve(el: Element): void {
+    if (el.ownerDocument !== document) {
+      this.#elsewhere.unobserve(el);
+      return;
+    }
+    const by = watchedBy.get(el);
+    by?.delete(this);
+    // The root stays observed for good (above); a probe is let go by its own notice.
+    if (by?.size === 0) {
+      watchedBy.delete(el);
+      if (el !== document.documentElement && !byNode.has(el)) {
+        watchLaidOut().unobserve(el);
+      }
+    }
+  }
+
+  disconnect(): void {
+    this.#elsewhere.disconnect();
+  }
 }
 
 const probeIn = (container: Node): Probe => {
