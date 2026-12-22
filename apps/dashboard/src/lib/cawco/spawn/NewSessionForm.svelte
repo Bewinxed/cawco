@@ -29,13 +29,11 @@
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
   import * as I from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { newId } from "#lib/platform/id.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { handOver } from "#lib/platform/motion/share.svelte.js";
   import {
     readJson,
-    store,
     stored,
     unstore,
     writeJson,
@@ -63,7 +61,12 @@
   import MoveStep from "./MoveStep.svelte";
   import { hostOf, tilde } from "./machine-rows";
   import NsPopoverGroup from "./NsPopoverGroup.svelte";
-  import { placeOf, spawning } from "./new-session.svelte";
+  import {
+    FORM_KEY,
+    PROMPT_BOX,
+    placeOf,
+    spawning,
+  } from "./new-session.svelte";
   import { type Chip, NewSessionDraft } from "./new-session-draft.svelte";
   import type { ContinueSource, MenuItem, SpawnPrefill } from "./ns-types";
   import ProjectChip from "./ProjectChip.svelte";
@@ -100,7 +103,6 @@
 
   // The picks are kept with what the form opened on, and read back only for
   // the same; a parked start (a failed one's Reopen) opens on its own.
-  const FORM_KEY = "cawco:new-session-form";
   const opened = untrack(() => ({ prefill, continueFrom }));
   const openingOf = (where?: SpawnPrefill, source?: ContinueSource) =>
     JSON.stringify([placeOf(where), source]);
@@ -123,24 +125,26 @@
   const { move } = draft;
   const message = draft.prompt;
 
-  /** This tab's key for the first prompt, kept in the tab so a reload finds it. */
+  /** Where the first prompt is kept: the parked start's the form shows, or the form's own. */
   const promptKey = () => {
     const { shown } = spawning;
-    if (shown && parkedStart(shown)) {
-      return parkKey(shown);
-    }
-    let id = stored("session", "cawco:new-session-draft");
-    if (!id) {
-      id = newId();
-      store("session", "cawco:new-session-draft", id);
-    }
-    return `new-session:${id}`;
+    return shown && parkedStart(shown) ? parkKey(shown) : PROMPT_BOX;
   };
-  const keptPrompt = keepDraft(
-    message,
-    () => (open ? promptKey() : null),
-    () => reopened?.prompt ?? ""
-  );
+  /** Before every tab's prompt was in one box, the name of this tab's. */
+  const NAMED = "cawco:new-session-draft";
+  const keptPrompt = keepDraft(message, () => (open ? promptKey() : null), {
+    // A closed tab's prompt was for a session of its own: none is put in a
+    // continuation's, nor over a failed start's words.
+    offers: () => !(spawning.shown || draft.continueFrom),
+    was: () => {
+      const named = spawning.shown ? null : stored("session", NAMED);
+      if (named) {
+        unstore("session", NAMED);
+      }
+      return named && `new-session:${named}`;
+    },
+    words: () => reopened?.prompt ?? "",
+  });
   $effect(() => {
     if (!open) {
       return;

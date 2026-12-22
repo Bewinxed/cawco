@@ -31,13 +31,14 @@ import {
   continuationRunning,
   continuationStageWords,
 } from "../continue.svelte";
-import { loadDraft, saveDraft } from "../draft-store";
+import { endDraft, loadDraft, saveDraft } from "../draft-store";
 import { boardStore } from "../stores/board.svelte";
 import {
   continuationsStore,
   followContinuations,
 } from "../stores/continuations.svelte";
 import { sendFirstPrompt } from "../stores/session-start.svelte";
+import { isCopy } from "../tabs";
 import {
   ComposerDraft,
   type DraftContent,
@@ -210,14 +211,8 @@ export function dropStart(id: string): void {
     parked.list.splice(at, 1);
   }
   detach(
-    saveDraft(parkKey(id), {
-      text: "",
-      images: [],
-      texts: [],
-      files: [],
-      canvas: null,
-    }).catch(() => undefined),
-    "saveDraft"
+    endDraft(parkKey(id)).catch(() => undefined),
+    "endDraft"
   );
 }
 
@@ -331,6 +326,9 @@ async function sendKept(start: ParkedStart, ask: ParkedAsk): Promise<void> {
   );
 }
 
+/** What the tab's storage held at the start is known to be this tab's own ({@link startParked}). */
+let known = $state(false);
+
 /** Ticks while a recovered spawn waits on the board, so its deadline is read again. */
 let tick = $state(0);
 
@@ -394,7 +392,9 @@ function recover(start: ParkedStart): void {
  * changes, each continuation this tab started is settled as the hub's table
  * moves, a start the reload left running is recovered (again when its
  * wait runs out), one that failed is told ({@link tellFailed}), and one that
- * started with no form showing it goes. The app starts it once (start.ts `startApp`); importing
+ * started with no form showing it goes. A tab duplicated from an open one
+ * holds a copy of that tab's starts, which are that tab's to settle and to
+ * tell: it lets them go, their prompts left where they are. The app starts it once (start.ts `startApp`); importing
  * this module only reads what the tab kept, and until the start a parked
  * start stands as the tab kept it. Returns its stop.
  */
@@ -403,6 +403,12 @@ export function startParked(): () => void {
   if (spawning.shown && !parked.list.some((one) => one.id === spawning.shown)) {
     spawning.shown = null;
   }
+  isCopy().then((copy) => {
+    if (copy) {
+      parked.list = parked.list.filter((one) => running.has(one.id));
+    }
+    known = true;
+  });
   const unfollow = followContinuations((table) => {
     tableRead = true;
     settleJobs(table);
@@ -413,13 +419,20 @@ export function startParked(): () => void {
     });
     $effect(() => {
       track(tick);
+      if (!known) {
+        return;
+      }
       for (const start of parked.list) {
         if (start.state === "running" && !running.has(start.id)) {
           recover(start);
         }
       }
     });
-    $effect(tellFailed);
+    $effect(() => {
+      if (known) {
+        tellFailed();
+      }
+    });
     $effect(() => {
       const done = parked.list.filter(
         (one) =>

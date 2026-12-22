@@ -17,9 +17,10 @@
  */
 import type { Bounded } from "@cawco/core/bounded";
 import { KeptFormSchema } from "#lib/cawco/stored-shapes.js";
-import { readJson, writeJson } from "#lib/platform/storage.js";
+import { readJson, unstore, writeJson } from "#lib/platform/storage.js";
 import { page } from "$app/state";
 import { type ForkSource, forkSession } from "../stores/session-start.svelte";
+import { isCopy } from "../tabs";
 import { projectOfTab, tabOfPath } from "../workspace/tabs";
 import type { SpawnPrefill } from "./ns-types";
 import { leftStart } from "./parked-list.svelte";
@@ -41,6 +42,10 @@ export const FORM_SIZES = ["data-stepped", "data-pair"] as const;
 
 /** Where the tab keeps whether the form is open, and on what. */
 const KEY = "cawco:new-session";
+/** Where the tab keeps the form's picks (NewSessionForm). */
+export const FORM_KEY = "cawco:new-session-form";
+/** The draft store's box for the prompt of a form not started: a parked start's words are in its own (parked `parkKey`). */
+export const PROMPT_BOX = "new-session";
 
 export interface KeptForm {
   open: boolean;
@@ -89,11 +94,20 @@ export function placeOf(
 
 /**
  * The form's place, written to the tab's storage as it changes from now on.
- * The app starts it once (start.ts `startApp`); importing this module only
+ * A tab duplicated from an open one starts its own: the form, its picks and
+ * the start it shows are that tab's. The app starts it once (start.ts `startApp`); importing this module only
  * reads what the tab kept. Returns its stop.
  */
-export const startNewSession = (): (() => void) =>
-  $effect.root(() => {
+export const startNewSession = (): (() => void) => {
+  isCopy().then((copy) => {
+    if (copy) {
+      spawning.open = false;
+      spawning.prefill = undefined;
+      spawning.shown = null;
+      unstore("session", FORM_KEY);
+    }
+  });
+  return $effect.root(() => {
     $effect(() => {
       writeJson(
         KEY,
@@ -106,6 +120,7 @@ export const startNewSession = (): (() => void) =>
       );
     });
   });
+};
 
 /** The project whose page is open, when one is. */
 function projectHere(): string | undefined {
