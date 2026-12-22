@@ -4,7 +4,7 @@
 
 import { madeViewOf, type Unplaced } from "@cawco/core/comments/made-view";
 import type { Pin } from "@cawco/core/comments/model";
-import { canvasOf, directionKey } from "@cawco/core/stage";
+import { type CanvasSpec, canvasOf, directionKey } from "@cawco/core/stage";
 import {
   shownName,
   stageDialsOf,
@@ -57,6 +57,27 @@ export const showMadeAction = (
   const made = madeViewOf(anchor) ?? { scheme: "page", width: null };
   return () => link.showMade(sheet.file, sheet.story, made);
 };
+
+/** What a design graph is drawn with, from its artifact and its address. */
+export interface GraphSubject {
+  readonly artifactId: string;
+  readonly ask: string;
+  readonly files: readonly string[];
+  /** Its line to its stage page. */
+  readonly link: StageLink;
+  /** A design folder, each page one state. */
+  readonly page: boolean;
+  readonly spec: CanvasSpec;
+}
+
+/** Whether two readings are of one design as it stood: the graph is told of nothing then. */
+const sameSubject = (was: GraphSubject, now: GraphSubject): boolean =>
+  was.artifactId === now.artifactId &&
+  was.ask === now.ask &&
+  was.files === now.files &&
+  was.link === now.link &&
+  was.page === now.page &&
+  was.spec === now.spec;
 
 export class PaneSheet {
   readonly #deps: PaneSheetDeps;
@@ -188,17 +209,45 @@ export class PaneSheet {
       : null
   );
 
+  /** The design on show, as its graph is drawn with it; null while the panel shows anything else, or the hub hasn't said the design's address. */
+  readonly #shown = $derived.by((): GraphSubject | null => {
+    const { artifact, design } = this.#deps.paneSubject;
+    const { link, sheetCanvas } = this;
+    return artifact && link && sheetCanvas
+      ? {
+          ...sheetCanvas,
+          artifactId: artifact.id,
+          ask: artifact.ask ?? "",
+          link,
+          page: !!design,
+        }
+      : null;
+  });
+
   /**
    * The frame stands in the design graph's stage, under the stage's own
    * head: the head's room is the graph page's, never the frame's.
    */
-  readonly inGraph = $derived.by(
-    () =>
-      this.#deps.paneSubject.isSheet &&
-      !!this.#deps.paneSubject.artifact &&
-      !!this.link &&
-      !!this.sheetCanvas
-  );
+  readonly inGraph = $derived(this.#shown !== null);
+
+  #drawn: GraphSubject | null = null;
+
+  /**
+   * What the design graph is drawn with: the design on show, and once the
+   * panel has left it, that same design still. The graph hands its head to
+   * the panel's (`graphHead`), which draws it outside the block the graph
+   * stands in, so the panel's head reads the graph's props once more after
+   * the panel has moved on and before the graph is gone. Every one of them
+   * comes from here, never from the panel's subject, which is another
+   * artifact's by then. Whether a graph stands is {@link inGraph}'s to say.
+   */
+  readonly graph = $derived.by((): GraphSubject | null => {
+    const next = this.#shown;
+    if (next && !(this.#drawn && sameSubject(this.#drawn, next))) {
+      this.#drawn = next;
+    }
+    return this.#drawn;
+  });
   constructor(deps: PaneSheetDeps) {
     this.#deps = deps;
     // The Dials card's props are for the story the stage stands at.
