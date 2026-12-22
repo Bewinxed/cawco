@@ -5366,6 +5366,16 @@
 /* The row's box: its ends' room (theme.css `session-row-ends`). */
 @utility session-row-item {
   @apply session-row-ends relative flex items-center rounded-sm text-tx transition-control data-stale:opacity-55 data-archivable:touch-pan-y;
+  /* A grown row's acts stand on its name's first line, as its age does. */
+  &[data-grown] > :is([data-archive], [data-session-row-peek]) {
+    margin-block: calc((var(--spacing-control-sm) - var(--action-size)) / 2)
+      auto;
+    @variant coarse {
+      margin-block-start: calc(
+        (var(--spacing-control-lg) - var(--action-size)) / 2
+      );
+    }
+  }
 }
 /* The row's link (or its rename form): the hit, the touch floor, a list
    row's inset (`row-inset`: its words on its surface's inset, its fill a
@@ -5376,6 +5386,37 @@
   @apply session-row-hit row-inset flex flex-auto items-center gap-inside min-w-0 min-h-control-sm coarse:min-h-control-lg py-inside text-inherit no-underline group-data-compact/session-row:py-0 transition-control desk:no-hover:group-data-peek/session-row:pe-session-peek-room;
   & > .tree-mark {
     @apply mark-room;
+  }
+  /* A row that wants something of the person holds up to four lines
+     (SessionRow `want`): its mark and its age stand on the name's first, at
+     the height a one-line row keeps them, where its tree's line meets it. */
+  [data-grown] > & {
+    align-items: flex-start;
+    padding-block: calc((var(--spacing-control-sm) - 1lh) / 2);
+    @variant coarse {
+      padding-block: calc((var(--spacing-control-lg) - 1lh) / 2);
+    }
+    & > .tree-mark {
+      margin-block-start: calc(
+        (1lh - var(--mark-size, var(--spacing-icon-16))) / 2
+      );
+    }
+    & > [data-slot="end"] {
+      position: absolute;
+      inset-inline-end: var(--row-end);
+      block-size: 1lh;
+      justify-content: center;
+    }
+  }
+  /* Where Peek always stands, the age stands an item before it. */
+  @variant desk {
+    @variant no-hover {
+      [data-grown][data-peek] > & > [data-slot="end"] {
+        inset-inline-end: calc(
+          var(--action-end) + var(--action-size) + var(--spacing-items)
+        );
+      }
+    }
   }
   /* Under a finger the hit is the row's whole width, the room its level
      steps in by too, where only its line is drawn. */
@@ -5410,6 +5451,27 @@
         var(--row-end) - var(--trail-w, 0px) - var(--end-gap)
     )
   );
+  /* A grown row's name, and what it wants: whole, on two lines at most.
+     Only the name's lines keep clear of the age and of the acts that take
+     its place, the same room at rest and under the pointer, so nothing
+     wraps anew as the pointer comes; what it wants runs to the row's end. */
+  [data-grown] & {
+    --name-room: calc(
+      var(--action-size) + var(--spacing-items) + var(--spacing-inside)
+    );
+    --words-room: 0px;
+    --words-room-2: 0px;
+    & > :is([data-slot="title"], [data-slot="want"]) {
+      @apply line-clamp-2 whitespace-normal wrap-anywhere py-0;
+      text-box: normal;
+    }
+    & > [data-slot="title"] {
+      padding-inline-end: var(--name-room);
+    }
+  }
+  [data-grown][data-archivable] & {
+    --name-room: calc(2 * var(--action-size) + var(--spacing-inside));
+  }
 }
 /* The title's line, trimmed by the words; a context row's in muted ink,
    unless it stopped at its account's limit (its failure ink, on the row). */

@@ -95,6 +95,7 @@
     tallyOf,
   } from "./recent.svelte";
   import { type Branch, branchOf, inFront } from "./session-branches";
+  import { wantOf } from "./want";
 
   let {
     variant,
@@ -124,6 +125,23 @@
   const entries = $derived(heldEntries());
   const groups = $derived(recentGroups(entries, levels, olderLevels));
   const stale = $derived(home.stale);
+  /** What each conversation that needs the person asks, by its session. */
+  const heldWants = railHeld(
+    () =>
+      new Map(
+        home.needs.flatMap((item) =>
+          item.kind === "conversation"
+            ? [[item.instanceId, wantOf(item)] as const]
+            : []
+        )
+      )
+  );
+  const wants = $derived(heldWants());
+  /** What a row of the list wants of the person: its ask, or why it failed. */
+  const wantIn = (row: BoardRow): string | undefined =>
+    wants.get(row.id) ||
+    (isFailed(row) ? row.lastError : undefined) ||
+    undefined;
 
   /** The section, for the root a regroup moves (`data-regroup-root`). */
   let section = $state<HTMLElement | null>(null);
@@ -469,6 +487,7 @@
           {stale}
           title={instanceTitle(row)}
           trail={ageOf(row)}
+          want={entry ? wantIn(row) : undefined}
           word={entry ? WORD[entry.status] : undefined}
         />
       {:else if node.kind === "stored"}
