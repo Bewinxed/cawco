@@ -37,6 +37,7 @@ import {
 } from "@cawco/core/comments/model";
 import { isPin } from "@cawco/core/comments/validate";
 import type { DocMap } from "@cawco/core/doc-maps";
+import { PAGE_INSETS } from "@cawco/core/house-root";
 import type { InkGroup } from "@cawco/core/ink";
 import {
   type FramePlace,
@@ -1077,7 +1078,7 @@ function takeInset(said: unknown) {
   // (decisions/host Decisions.svelte), an HTML page pads for it (page.css `.dp`).
   const bottom = px(inset.bottom);
   if (bottom !== null) {
-    document.documentElement.style.setProperty("--page-inset-bottom", bottom);
+    document.documentElement.style.setProperty(PAGE_INSETS.bottom, bottom);
   }
   const top = px(inset.top);
   if (top === null) {
@@ -1111,7 +1112,7 @@ function takeHeadRoom(said: unknown) {
   headRoom = Math.max(0, Math.min(said, HEAD_ROOM_MOST));
   const root = document.documentElement;
   if (root.hasAttribute("data-cawco-head-room")) {
-    root.style.setProperty("--page-inset-top", `${headRoom}px`);
+    root.style.setProperty(PAGE_INSETS.top, `${headRoom}px`);
   }
 }
 

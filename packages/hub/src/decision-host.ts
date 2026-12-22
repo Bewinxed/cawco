@@ -39,7 +39,12 @@ import { refuseSchemeLowering } from "@cawco/core/bundle-css-guard";
 import { bundled } from "@cawco/core/bundled";
 import { unlayeredRules } from "@cawco/core/css-layers";
 import { houseFaceSheet } from "@cawco/core/house-faces";
-import { HOUSE_REM, HOUSE_ROOT, pageSheet } from "@cawco/core/house-root";
+import {
+  HOUSE_REM,
+  HOUSE_ROOT,
+  PAGE_INSETS,
+  pageSheet,
+} from "@cawco/core/house-root";
 import { ladderStepsKeyed } from "@cawco/core/ladder-steps";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { themeNamesModule } from "@cawco/core/theme-names";
@@ -663,7 +668,12 @@ async function buildDecisionHost(): Promise<Map<string, Blob>> {
     );
   }
   console.log("css layers: host.css, 0 unlayered rules");
-  const cards = await shadowSheet(css, HOUSE_ROOT, HOUSE_REM);
+  const cards = await shadowSheet(
+    css,
+    HOUSE_ROOT,
+    HOUSE_REM,
+    Object.values(PAGE_INSETS)
+  );
   const files = pageFiles(
     "The decision host",
     result.outputs,

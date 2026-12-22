@@ -128,6 +128,30 @@ function rootedPart(part: SelectorPart, root: string): SelectorPart {
   return part;
 }
 
+/** `rule` with no declaration of a custom property in `names`. */
+function withoutProperties(
+  rule: import("lightningcss").Rule,
+  names: readonly string[]
+): import("lightningcss").Rule {
+  const declarations =
+    rule.type === "style" ? rule.value.declarations : undefined;
+  if (rule.type !== "style" || !declarations?.declarations) {
+    return rule;
+  }
+  return {
+    ...rule,
+    value: {
+      ...rule.value,
+      declarations: {
+        ...declarations,
+        declarations: declarations.declarations.filter(
+          (one) => one.property !== "custom" || !names.includes(one.value.name)
+        ),
+      },
+    },
+  };
+}
+
 /**
  * A `rem` length in a minified sheet's declaration values: a number after
  * a value's `:`, a space, a comma, an open parenthesis or an operator.
@@ -147,7 +171,11 @@ const REM_LENGTH = /(?<=[:\s,(*/+])(-?(?:\d+\.?\d*|\.\d+))rem(?![\w-])/gu;
  * root's `@property` rules register nothing (Chromium 156 reads an
  * `@property --x` in a shadow root's sheet as unset: tailwindlabs/tailwindcss
  * #15005, open, "@property isn't supported in shadow roots"). The
- * `@property` rules themselves are dropped. A `rem` is the page's root's
+ * `@property` rules themselves are dropped. `inherited` names the custom
+ * properties the page's own root is given for what stands in the shadow
+ * root (core house-root.ts `PAGE_INSETS`): the fallback declares none of
+ * them, whose initial value would stand where the page's is to be
+ * inherited. A `rem` is the page's root's
  * font size, which no shadow root has its own of: each length in rem
  * becomes that many of custom property `rem` (core house-root.ts
  * `HOUSE_REM`), which the shadow's host sets.
@@ -155,7 +183,8 @@ const REM_LENGTH = /(?<=[:\s,(*/+])(-?(?:\d+\.?\d*|\.\d+))rem(?![\w-])/gu;
 export async function shadowSheet(
   css: string,
   root: string,
-  rem: string
+  rem: string,
+  inherited: readonly string[]
 ): Promise<string> {
   const [{ transform, browserslistToTargets }, { default: browserslist }] =
     await Promise.all([import("lightningcss"), import("browserslist")]);
@@ -174,9 +203,11 @@ export async function shadowSheet(
                 ...rule,
                 value: {
                   ...rule.value,
-                  rules: rule.value.rules.flatMap((one) =>
-                    one.type === "supports" ? one.value.rules : [one]
-                  ),
+                  rules: rule.value.rules
+                    .flatMap((one) =>
+                      one.type === "supports" ? one.value.rules : [one]
+                    )
+                    .map((one) => withoutProperties(one, inherited)),
                 },
               }
             : undefined,

@@ -19,6 +19,19 @@ export const HOUSE_ROOT = "data-cawco-house-root";
  */
 export const HOUSE_REM = "--cawco-house-rem";
 
+/**
+ * What the overlay writes on the page's own root for the cards to read
+ * (preview overlay/page.ts `takeInset`, `takeHeadRoom`): what the host's
+ * chrome takes of the page's top and foot, px. Each reaches the cards by
+ * inheritance alone, so their sheet declares none of them on its own root
+ * (hub page-css.ts `shadowSheet`): one it declared there would stand for
+ * whatever the host said.
+ */
+export const PAGE_INSETS = {
+  top: "--page-inset-top",
+  bottom: "--page-inset-bottom",
+} as const;
+
 /** The id of the element whose shadow root holds a decision page's cards (hub decision-program.ts `programHost`). Its children in the page's own document are the options' components, each slotted into its card. */
 export const CARDS_HOST = "decision-root";
 
