@@ -6,7 +6,7 @@ import {
   markWords,
   spanWords,
 } from "@cawco/core/words/account-lines";
-import { spawnWords } from "@cawco/core/words/spawn";
+import { type StartRefused, spawnWords } from "@cawco/core/words/spawn";
 import type { Standing } from "./placement";
 import { unreachable } from "./unreachable";
 
@@ -78,7 +78,7 @@ export const nothingListed = (
   harness: HarnessKind,
   machine: string,
   listing: ModelListing
-): string =>
+): StartRefused =>
   listing.read
     ? spawnWords.startModel.noneListed(harnessName(harness), machine)
     : spawnWords.startModel.unread(harnessName(harness), machine, listing.why);
@@ -151,7 +151,7 @@ export const noModelRuns = (
   unaccounted: { more: number; own: string | null },
   providers: readonly ProviderStandings[],
   now: number
-): string => {
+): StartRefused => {
   const words = spawnWords.startModel;
   const reasons: string[] = [];
   if (unaccounted.own !== null || unaccounted.more > 0) {

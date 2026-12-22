@@ -13,6 +13,17 @@ import { configurePage } from "./configure";
 /** The mode chip's name, before the mode it names. */
 const PERMISSION_MODE = "Permission mode:";
 
+/**
+ * A start refused, in the words each reader needs: `refusal`, to whoever
+ * starts the session by hand, who may pick otherwise or start it again;
+ * `waits`, to the person whose send waits for a session the hub starts by
+ * itself (core held-sends.ts), who does neither.
+ */
+export interface StartRefused {
+  refusal: string;
+  waits: string;
+}
+
 export const spawnWords = {
   /** Opens every line the hub logs of a start it refused. */
   refused: "[hub] refused spawn",
@@ -186,18 +197,38 @@ export const spawnWords = {
       machine: string,
       reasons: readonly string[],
       first: string | null
-    ) =>
-      [
+    ): StartRefused => ({
+      refusal: [
         `No ${harness} model on ${machine} can start now: none was picked, and no account can take one it lists.`,
         ...reasons,
         `Pick a model, sign in another account or top one up in ${configurePage("accounts")}${first ? `, or start it again ${first}` : ""}. Nothing was started.`,
       ].join(" "),
+      waits: [
+        `No account can take a ${harness} model on ${machine} now.`,
+        ...reasons,
+        `Sign in another account or top one up in ${configurePage("accounts")}.`,
+      ].join(" "),
+    }),
     /** The harness there has not listed its models yet (`why`, the machine's words), so none can be named. */
-    unread: (harness: string, machine: string, why: string | undefined) =>
-      `${harness} on ${machine} hasn't listed its models yet, so a start that picks none has none to run.${why ? ` ${why}` : ""} Pick a model, or start it again once its models are listed. Nothing was started.`,
+    unread: (
+      harness: string,
+      machine: string,
+      why: string | undefined
+    ): StartRefused => {
+      const said = why ? ` ${why}` : "";
+      return {
+        refusal: `${harness} on ${machine} hasn't listed its models yet, so a start that picks none has none to run.${said} Pick a model, or start it again once its models are listed. Nothing was started.`,
+        waits: `${harness} on ${machine} hasn't listed its models yet.${said}`,
+      };
+    },
     /** The harness there lists no models, and names no default of its own. */
-    noneListed: (harness: string, machine: string) =>
-      `${harness} on ${machine} lists no models, so a start that picks none has none to run. Sign an account in to it in ${configurePage("accounts")}. Nothing was started.`,
+    noneListed: (harness: string, machine: string): StartRefused => {
+      const signIn = `Sign an account in to it in ${configurePage("accounts")}.`;
+      return {
+        refusal: `${harness} on ${machine} lists no models, so a start that picks none has none to run. ${signIn} Nothing was started.`,
+        waits: `${harness} on ${machine} lists no models. ${signIn}`,
+      };
+    },
     /**
      * A session that stays on its account (`account`), whose start picked
      * no model, where a provider refused the account every model of it the

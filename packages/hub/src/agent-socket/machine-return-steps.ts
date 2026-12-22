@@ -156,7 +156,9 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     if (triggers) {
       ctx.lifetime.fork(
         "run the projects' held triggers",
-        Effect.tryPromise(() => triggers.machineOnline(message.machineId))
+        Effect.tryPromise(() =>
+          triggers.rerunAll(`${message.machineId} came online`)
+        )
       );
     }
     // A delegate that waited for owned files or a folder may start on it

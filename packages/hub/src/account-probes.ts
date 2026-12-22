@@ -50,7 +50,6 @@ export type AccountProbesContext = Pick<
   | "spendNow"
   | "stallOf"
   | "stalledNow"
-  | "triggers"
   | "unansweredFault"
   | "workItems"
 >;
@@ -393,15 +392,8 @@ export const createAccountProbes = (ctx: AccountProbesContext) => {
           // project whose start the register's look refused for want of a
           // signed-in account gets its look again now, not at the safety net.
           ctx.dispatcher.machineOnline(machineId);
-          // Likewise a project's held triggers, which start where its
-          // account is signed in (lead-home.ts).
-          const { triggers } = ctx;
-          if (triggers) {
-            ctx.lifetime.fork(
-              "run the projects' held triggers",
-              Effect.tryPromise(() => triggers.machineOnline(machineId))
-            );
-          }
+          // A project's held triggers are looked at as the accounts moved
+          // (`accountsMoved`, in `publishUsage` above).
           ctx.routines.machineOnline();
           ctx.offersWaiting.changed();
         }

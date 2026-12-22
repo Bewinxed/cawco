@@ -4649,6 +4649,7 @@ public enum OpenEnums {
     public enum HoldCause: OpenEnum {
         case asleep
         case cap
+        case checking
         case folder
         case machine
         case session
@@ -4659,6 +4660,7 @@ public enum OpenEnums {
             switch rawValue {
             case "asleep": self = .asleep
             case "cap": self = .cap
+            case "checking": self = .checking
             case "folder": self = .folder
             case "machine": self = .machine
             case "session": self = .session
@@ -4670,6 +4672,7 @@ public enum OpenEnums {
             switch self {
             case .asleep: "asleep"
             case .cap: "cap"
+            case .checking: "checking"
             case .folder: "folder"
             case .machine: "machine"
             case .session: "session"
@@ -4681,7 +4684,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.asleep, .cap, .folder, .machine, .session]
+        public static let allCases: [Self] = [.asleep, .cap, .checking, .folder, .machine, .session]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
