@@ -2636,6 +2636,24 @@
   }
 }
 
+/* The kit's image edge (`image-edge`) on a positioned box whose content is
+   positioned too (a Preview's frames, StoryFrame), which paints over the
+   box's own outline: drawn by a last child over them, inside the box. In a
+   well drawn smaller (`well-fits`, `--drawn`) the edge and the box's corners
+   are that much larger, so on screen the one stands a pixel thick and the
+   other keeps its corner in the tile's. */
+@utility edge-over {
+  border-radius: calc(var(--radius-xs) / var(--drawn, 1));
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    outline: calc(1px / var(--drawn, 1)) solid var(--color-image-edge);
+    outline-offset: calc(-1px / var(--drawn, 1));
+    pointer-events: none;
+  }
+}
 /* A well at least as tall as the drawing on its way will stand (`--drawn-h`,
    DirectionWell). */
 @utility min-h-drawn {

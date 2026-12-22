@@ -39,12 +39,7 @@
   import { track } from "#lib/platform/track.js";
   import { downIn } from "../../preview/frame-down";
   import EmbedFault from "./EmbedFault.svelte";
-  import {
-    DRAW_MS,
-    EmbedBoot,
-    IMAGE_EDGE,
-    UNSHOWN,
-  } from "./embed-boot.svelte.js";
+  import { DRAW_MS, EmbedBoot, UNSHOWN } from "./embed-boot.svelte.js";
 
   /** How it stands, for the Preview that holds it. */
   export interface StoryStanding {
@@ -222,13 +217,14 @@
   </div>
 {/snippet}
 
+<!-- Its edge is drawn over its frames (`edge-over`): they are positioned, so they paint over an outline of the box's own. -->
 <div
   bind:this={box}
   class={[
     "relative overflow-clip fold-flat",
     across === null ? "w-full" : "flex-none",
     tall === null && "aspect-16/10",
-    drawn && ["rounded-xs", IMAGE_EDGE],
+    drawn && "edge-over",
   ]}
   data-cawco-embed-place={artifact}
   style:block-size={tall}
