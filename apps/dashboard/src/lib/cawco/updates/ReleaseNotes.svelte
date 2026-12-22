@@ -58,7 +58,7 @@
 <div data-slot="release-notes" class="grid">
   {#each sections as section, i (i)}
     {#if section.heading}
-      {@const known = TONES[section.heading]}
+      {const known = $derived(TONES[section.heading])}
       <!-- A section's name: the kit Badge as its heading, in its note's hue
            (Caw's panel's surface brief, Update notice), a 16px glyph before its words. -->
       <Badge
@@ -68,7 +68,7 @@
         variant={known?.variant ?? "default"}
       >
         {#if known}
-          {@const Glyph = known.icon}
+          {const Glyph = $derived(known.icon)}
           <Glyph
             data-release-notes-glyph
             aria-hidden="true"

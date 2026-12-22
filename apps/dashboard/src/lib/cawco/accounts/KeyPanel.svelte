@@ -142,7 +142,7 @@
 </script>
 
 {#snippet outcome(machineId: string)}
-  {@const result = results.get(machineId)}
+  {const result = $derived(results.get(machineId))}
   {#if result?.ok}
     <span
       data-slot="ok"
@@ -206,7 +206,7 @@
       class="m-0 flex list-none flex-col p-0"
     >
       {#each machines as machine (machine.machineId)}
-        {@const online = machineOnline(machine)}
+        {const online = $derived(machineOnline(machine))}
         <li
           class="flex min-h-control-md flex-wrap items-center justify-between gap-x-items gap-y-inside not-first:border-t not-first:border-t-ui"
         >

@@ -37,7 +37,7 @@
 {:else}
   <ul data-slot="listing" class="flex flex-col">
     {#each plugins as plugin, row (row)}
-      {@const id = `${plugin.name}@${marketplace}`}
+      {const id = $derived(`${plugin.name}@${marketplace}`)}
       <li
         class="flex flex-wrap items-center gap-items py-items not-first:border-t not-first:border-t-ui"
         data-bones-row

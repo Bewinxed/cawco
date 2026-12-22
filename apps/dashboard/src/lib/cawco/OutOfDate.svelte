@@ -155,9 +155,13 @@
         <Table.Head class="w-64" variant="band">{words.stateHead}</Table.Head>
       {/snippet}
       {#snippet cells(row: Row, online: boolean)}
-        {@const state = row.behind.state}
-        {@const found = state.kind === "updating" ? state.from : state.found}
-        {@const wants = state.kind === "updating" ? row.wants : state.wants}
+        {const state = $derived(row.behind.state)}
+        {const found = $derived(
+          state.kind === "updating" ? state.from : state.found
+        )}
+        {const wants = $derived(
+          state.kind === "updating" ? row.wants : state.wants
+        )}
         <!-- On a phone's card: the tool on its own line under the machine. -->
         <Table.Cell
           class="@max-phone/table:col-span-full @max-phone/table:row-start-2"

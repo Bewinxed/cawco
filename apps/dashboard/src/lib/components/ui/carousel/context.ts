@@ -13,7 +13,7 @@ export type CarouselAPI =
     ? Api
     : never;
 
-type EmblaCarouselConfig = NonNullable<
+export type EmblaCarouselConfig = NonNullable<
   Parameters<typeof emblaCarouselSvelte>[1]
 >;
 

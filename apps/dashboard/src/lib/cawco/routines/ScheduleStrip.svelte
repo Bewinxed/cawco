@@ -196,7 +196,7 @@
       class="@container relative block h-2 rounded-xs bg-ui-2"
     >
       {#each schedule.runs as at, i (at)}
-        {@const nextRun = i === 0 && !paused}
+        {const nextRun = $derived(i === 0 && !paused)}
         <span
           data-run-tick
           class={[

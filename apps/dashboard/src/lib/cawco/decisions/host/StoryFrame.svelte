@@ -238,7 +238,7 @@
     <EmbedFault {name} fault={boot.fault} onretry={() => boot.again()} />
   {:else}
     {#each frames as one (one.boot)}
-      {@const shown = one.boot === drawn?.boot}
+      {const shown = $derived(one.boot === drawn?.boot)}
       <!-- It loads the moment its turn starts (embed-turns.ts), never lazily: a lazy frame below the view stayed blank while it held one of the page's few boot places until its boot ran out, and every frame after it waited. -->
       <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: its load starts the clock its draw is waited on by. -->
       <!-- biome-ignore lint/security/useIframeSandbox: the design's build runs on its artifact's own origin, which is the boundary; a sandbox would take the forms, popups and downloads it is being tried with. -->

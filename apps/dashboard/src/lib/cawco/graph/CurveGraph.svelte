@@ -169,7 +169,7 @@
     {/if}
   </svg>
   {#each onbend && !linearPath ? points : [] as point, index (index)}
-    {@const which = index === 0 ? 0 : 1}
+    {const which = $derived(index === 0 ? 0 : 1)}
     <span
       {@attach bend(which)}
       aria-label={words.curvePoint(index + 1)}

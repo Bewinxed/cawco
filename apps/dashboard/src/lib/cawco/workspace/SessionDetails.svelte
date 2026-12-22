@@ -821,7 +821,7 @@
      flow so the card only ever holds the one arriving. -->
 {#snippet feedback(slot: Slot)}
   {#if failure(slot)}
-    {@const again = failureAgain(slot)}
+    {const again = $derived(failureAgain(slot))}
     <!-- What did not change, why and what stands, with the change asked
          again beside it where a try can go. -->
     <div
@@ -992,7 +992,7 @@
 
     {#if harness}
       <!-- The harness the picker lists: a kept setting's browsed one, else the session's. -->
-      {@const shownHarness = kept ? (browsing ?? harness) : harness}
+      {const shownHarness = $derived(kept ? (browsing ?? harness) : harness)}
       <!-- The body: one surface. Two levels in the card and no more (owner:
            "why don't we have proper heirachy y and have the controls as a
            coherent group?"): the head on the tab's own surface, and

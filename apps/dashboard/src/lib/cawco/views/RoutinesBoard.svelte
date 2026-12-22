@@ -726,7 +726,7 @@
 <!-- A block's count, and the needs-you mark while something in it waits on
      you, after its title. -->
 {#snippet meta(id: Part)}
-  {@const said = metaOf(id)}
+  {const said = $derived(metaOf(id))}
   <!-- Drawn only above 0 (DESIGN.md, The Earned Count Rule). -->
   {#if said.count > 0}
     <span data-num data-slot="count" class="num type-meta text-tx-2"
@@ -793,11 +793,11 @@
 {/snippet}
 
 {#snippet routineRows(routine: Routine)}
-  {@const rule = sorted[0]?.id === routine.id ? undefined : "top"}
-  {@const rowLead = LEAD[leadOf(routine)]}
-  {@const line = scheduleLine(routine)}
-  {@const last = lastOf(routine)}
-  {@const next = nextOf(routine)}
+  {const rule = $derived(sorted[0]?.id === routine.id ? undefined : "top")}
+  {const rowLead = $derived(LEAD[leadOf(routine)])}
+  {const line = $derived(scheduleLine(routine))}
+  {const last = $derived(lastOf(routine))}
+  {const next = $derived(nextOf(routine))}
   <Collapsible.Root
     bind:open={
       () => open === routine.id,
@@ -843,12 +843,13 @@
                 >{routine.name}</span
               >
             </Collapsible.Trigger>
-            {@const drawn =
-              stripOf(routine.nextRuns, now, routine.nextRunsCut) !== null}
+            {const drawn = $derived(
+              stripOf(routine.nextRuns, now, routine.nextRunsCut) !== null
+            )}
             <!-- A separator stands only between two things on the line:
                  the schedule's words show when no strip is drawn, then the
                  paused or off words, then the folded Last and Next. -->
-            {@const lineHasLead = !drawn || Boolean(line.off)}
+            {const lineHasLead = $derived(!drawn || Boolean(line.off))}
             {#if drawn}
               <!-- Its schedule drawn on the line from the hub's own runs
                    (DESIGN.md, The Show Don't Tell Rule); the words are the
@@ -937,7 +938,7 @@
             >
           </Table.Cell>
         </Table.Row>
-        {@const refusal = routineRefusals.of(routine.id)}
+        {const refusal = $derived(routineRefusals.of(routine.id))}
         {#if refusal}
           <!-- What the hub refused of an act on it, under it, until acted on. -->
           <tr data-routine-refusal>
@@ -1002,7 +1003,7 @@
      card's while it is the card's last. It opens nothing. Why the hub
      refused an answer stands under it, as a routine's refusal does. -->
 {#snippet trimRow()}
-  {@const busy = answering !== null}
+  {const busy = $derived(answering !== null)}
   <Table.Body data-view-routines-suggestion>
     <Table.Row class="relative" variant="offered">
       <Table.Cell class="w-row-text" variant="list">
@@ -1096,7 +1097,7 @@
 <!-- One chip of the empty state: its glyph and words, a press asking Caw
      with them in his composer, unsent. -->
 {#snippet chip(glyph: SuggestionGlyph, text: string, onpress: () => void)}
-  {@const Glyph = GLYPHS[glyph]}
+  {const Glyph = $derived(GLYPHS[glyph])}
   <li class="flex max-w-full">
     <button
       class={chipVariants({ class: "select-none" })}
@@ -1290,7 +1291,7 @@
         </Table.Header>
         <Table.Body>
           {#each routes as route, index (route.id)}
-            {@const rule = index > 0 ? "top" : undefined}
+            {const rule = $derived(index > 0 ? "top" : undefined)}
             <Table.Row
               data-view-routines-row
               class="relative"
@@ -1325,7 +1326,9 @@
             </Table.Row>
           {/each}
           {#each polls as poll, index (poll.id)}
-            {@const rule = routes.length > 0 || index > 0 ? "top" : undefined}
+            {const rule = $derived(
+              routes.length > 0 || index > 0 ? "top" : undefined
+            )}
             <Table.Row
               data-view-routines-row
               class="relative"

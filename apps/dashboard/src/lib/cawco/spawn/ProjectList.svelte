@@ -151,7 +151,7 @@
   <!-- One row per project, or, with no machine chosen, per project and
        machine where it has a checkout (its meta line names the machine). -->
   {#each projects as row (`${row.id}:${row.machineId}`)}
-    {@const on = row.id === projectId}
+    {const on = $derived(row.id === projectId)}
     <button
       data-slot="row"
       aria-pressed={on}

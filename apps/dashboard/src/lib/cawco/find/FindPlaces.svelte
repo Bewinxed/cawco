@@ -260,7 +260,7 @@
       aria-label={findInWords.whose}
     >
       {#each FILTERS as one (one.value)}
-        {@const count = find.counts[one.value]}
+        {const count = $derived(find.counts[one.value])}
         <button
           class={chipVariants({
             class: "group/chip select-none gap-items",
@@ -325,7 +325,7 @@
           scrollRef={list}
         >
           {#snippet children(index: number)}
-            {@const place = find.placeAt(index)}
+            {const place = $derived(find.placeAt(index))}
             {#if place}
               <FindRow
                 active={index === find.index}

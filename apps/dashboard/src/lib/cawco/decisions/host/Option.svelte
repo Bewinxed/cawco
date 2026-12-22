@@ -112,7 +112,7 @@
   linked: boolean
 )}
   {#if text}
-    {@const said = String(text)}
+    {const said = $derived(String(text))}
     {#if runsOf(said).some((run) => "href" in run) === linked}
       <span
         class={[

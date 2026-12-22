@@ -1,6 +1,6 @@
 <!--
   The planted mistake (outro-reads-check.ts): `onhold`, which Card calls as
-  it is torn down, reads `{@const pin}`, null by then. Caught alone: `ondone`
+  it is torn down, reads the block's derived `pin`, null by then. Caught alone: `ondone`
   reads the holder's own state, and `onpick` is called only while it stands.
 -->
 <script lang="ts">
@@ -18,7 +18,7 @@
   type="button">{done}</button
 >
 {#if open}
-  {@const pin = open}
+  {const pin = $derived(open)}
   <Card
     ondone={() => {
       done = true;

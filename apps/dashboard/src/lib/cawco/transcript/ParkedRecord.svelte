@@ -106,13 +106,14 @@
 
 <ToolGroup messages={[message]} />
 {#each settled as item (`${item.artifact.id}/${item.key}`)}
-  {@const picked = pickedOf(item)}
-  {@const note = noteOf(item)}
-  {@const done = item.state !== "withdrawn" && !dismissedOf(item)}
-  {@const title =
+  {const picked = $derived(pickedOf(item))}
+  {const note = $derived(noteOf(item))}
+  {const done = $derived(item.state !== "withdrawn" && !dismissedOf(item))}
+  {const title = $derived(
     item.kind === "directions"
       ? words.pickFrom(asker)
-      : words.decisionFrom(asker)}
+      : words.decisionFrom(asker)
+  )}
   <section
     class={elevatedVariants({
       look: "panel",

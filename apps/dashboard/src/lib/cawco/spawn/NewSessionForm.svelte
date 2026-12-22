@@ -538,7 +538,7 @@
                     selected={draft.machineIds}
                   />
                   {#if draft.sourceProject}
-                    {@const source = draft.sourceProject.name}
+                    {const source = $derived(draft.sourceProject.name)}
                     {@render fixed(
                       I.IconToolFiles,
                       spawnWords.form.startsIn(source),
@@ -740,7 +740,7 @@
   ink = "text-label-orange",
   givesWay = false
 )}
-  {@const Icon = icon}
+  {const Icon = $derived(icon)}
   <span
     data-gives-way={givesWay || undefined}
     data-variant="static"

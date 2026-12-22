@@ -46,7 +46,7 @@
   }
 >
   {#each card.options as option (option.id)}
-    {@const id = `${uid}-${option.id}`}
+    {const id = $derived(`${uid}-${option.id}`)}
     <OptionGroupItem
       aria-describedby={optionDescribedBy(id, option)}
       aria-labelledby="{id}-label"

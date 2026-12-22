@@ -682,10 +682,10 @@
      the direction. -->
 
 {#snippet projectRow(project: ProjectRow)}
-  {@const runningCount = runningIn.get(project.id)?.length ?? 0}
-  {@const unfolds = holdsRows(project.id)}
-  {@const href = `/project/${project.id}`}
-  {@const here = isHere(project.id)}
+  {const runningCount = $derived(runningIn.get(project.id)?.length ?? 0)}
+  {const unfolds = $derived(holdsRows(project.id))}
+  {const href = $derived(`/project/${project.id}`)}
+  {const here = $derived(isHere(project.id))}
   <FolderMenu
     cwd={folderOf(project)}
     onnew={() => newSession({ projectId: project.id })}
@@ -745,8 +745,8 @@
      sessions (or a delegate under one) or a session's "N older" row, keyed
      in the one list, its share of the lines its own (TreeLine). -->
 {#snippet projectTreeRow(item: FlatRow<ProjectNode> & { head?: boolean })}
-  {@const node = item.node}
-  {@const sub = node.kind !== "group" && node.kind !== "project"}
+  {const node = $derived(item.node)}
+  {const sub = $derived(node.kind !== "group" && node.kind !== "project")}
   {#if item.head && node.kind === "group"}
     <!-- A first-level group: the list's heading, no row of the tree. -->
     <li class="not-first:mt-groups" data-flip="box">
@@ -790,7 +790,7 @@
       {:else if node.kind === "project"}
         {@render projectRow(node.project)}
       {:else if node.kind === "session"}
-        {@const { row, count } = node}
+        {const { row, count } = $derived(node)}
         <SessionRow
           active={activeSession === row.id}
           compact

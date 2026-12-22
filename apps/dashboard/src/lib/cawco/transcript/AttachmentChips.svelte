@@ -192,9 +192,10 @@
       />
     {/if}
     {#each chips as chip (chip.key)}
-      {@const uploading =
+      {const uploading = $derived(
         chip.lead.kind === "ring" ||
-        (chip.lead.kind === "thumb" && chip.lead.progress !== undefined)}
+          (chip.lead.kind === "thumb" && chip.lead.progress !== undefined)
+      )}
       {#snippet lead()}
         {#if chip.lead.kind === "thumb"}
           <img
@@ -215,7 +216,7 @@
             progress={chip.lead.progress}
           />
         {:else}
-          {@const Glyph = chip.lead.glyph}
+          {const Glyph = $derived(chip.lead.glyph)}
           <Glyph class="size-icon-16 text-tx-2" />
         {/if}
       {/snippet}

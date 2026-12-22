@@ -329,7 +329,7 @@
     class="m-0 flex flex-none list-none flex-col gap-0 px-items pb-items"
   >
     {#each data.pulls as pull (pull.url)}
-      {@const face = pullFace(pull)}
+      {const face = $derived(pullFace(pull))}
       <li class="flex min-w-0">
         <Button
           align="row"

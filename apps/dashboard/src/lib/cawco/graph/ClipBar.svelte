@@ -477,16 +477,18 @@
   )}
 >
   {#each track.runs as run, at (run.id)}
-    {@const span = spanOf(run)}
-    {@const tuned =
+    {const span = $derived(spanOf(run))}
+    {const tuned = $derived(
       run.ran.from !== run.from ||
-      run.ran.to !== run.to ||
-      run.clips.some((clip) => clip.was)}
-    {@const narrow =
+        run.ran.to !== run.to ||
+        run.clips.some((clip) => clip.was)
+    )}
+    {const narrow = $derived(
       wide > 0 &&
-      grip > 0 &&
-      ((span.to - span.from) / across) * wide <
-        GRIPS * Math.max(grip, POINTER_FLOOR)}
+        grip > 0 &&
+        ((span.to - span.from) / across) * wide <
+          GRIPS * Math.max(grip, POINTER_FLOOR)
+    )}
     {#if tuned}
       <!-- Its timing as the engine ran it, under the tuned bar. -->
       <span
@@ -539,7 +541,7 @@
       )}
     >
       {#each ["start", "end"] as const as end (end)}
-        {@const edge = end === "start" ? span.from : span.to}
+        {const edge = $derived(end === "start" ? span.from : span.to)}
         <div
           aria-label={end === "start"
             ? words.clipStarts(runName(at))
@@ -586,8 +588,10 @@
         </div>
       {/each}
       {#if legged(run)}
-        {@const clip = run.clips[0]}
-        {@const legs = legsHeld?.id === clip.id ? legsHeld.legs : clip.legs}
+        {const clip = $derived(run.clips[0])}
+        {const legs = $derived(
+          legsHeld?.id === clip.id ? legsHeld.legs : clip.legs
+        )}
         {#each legs as offset, leg (leg)}
           <!-- Where leg `leg + 1` ends and the next begins: a slider of its own. -->
           <span
@@ -624,10 +628,12 @@
     </div>
     {#if repeats(run)}
       <!-- Its repeats to the lane's end, then the repeat glyph. -->
-      {@const period = Math.max(runStep(), span.to - span.from)}
-      {@const times = Math.min(
-        GHOSTS_MOST,
-        Math.max(0, Math.floor((scale - span.to) / period))
+      {const period = $derived(Math.max(runStep(), span.to - span.from))}
+      {const times = $derived(
+        Math.min(
+          GHOSTS_MOST,
+          Math.max(0, Math.floor((scale - span.to) / period))
+        )
       )}
       {#each { length: times } as _, ghost (ghost)}
         <span

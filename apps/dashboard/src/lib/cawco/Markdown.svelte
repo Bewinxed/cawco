@@ -121,8 +121,10 @@
      it, because it is prose, not a listing. A fence's lines each end in a
      line feed, and the well's text ends at its last line. -->
 {#snippet code({ code: lines, language, isIncomplete }: CodeOptions)}
-  {@const text = lines.endsWith("\n") ? lines.slice(0, -1) : lines}
-  {@const name = Block && blocksAt !== undefined ? blockNamed(language) : null}
+  {const text = $derived(lines.endsWith("\n") ? lines.slice(0, -1) : lines)}
+  {const name = $derived(
+    Block && blocksAt !== undefined ? blockNamed(language) : null
+  )}
   {#if Block && blocksAt !== undefined && name}
     <!-- A named openui fence in a reply is the agent's block (tsk-330),
          drawn in place of its code; one still open is being written. -->
@@ -145,8 +147,8 @@
 <!-- A code span naming a skill of this session, exactly, is that skill's
      chip (SkillChip); any other is code. -->
 {#snippet inlineCode({ code: text }: MarkdownInlineCode)}
-  {@const skill = skillNamed(skills(), text)}
-  {@const Chip = fleet()?.SkillChip}
+  {const skill = $derived(skillNamed(skills(), text))}
+  {const Chip = $derived(fleet()?.SkillChip)}
   {#if skill && Chip}
     <Chip {skill} />
   {:else}
@@ -158,7 +160,9 @@
      chip), or as its label alone when the dashboard knows no such kind or
      id (references.ts). Every other link is markdown's own anchor. -->
 {#snippet link({ href, html, text }: MarkdownLink)}
-  {@const drawn = (fleet()?.referenceOf ?? plainReferenceOf)(href ?? "")}
+  {const drawn = $derived(
+    (fleet()?.referenceOf ?? plainReferenceOf)(href ?? "")
+  )}
   {#if drawn.draw === "element"}
     <drawn.element id={drawn.id} kind={drawn.kind} label={text} />
   {:else}

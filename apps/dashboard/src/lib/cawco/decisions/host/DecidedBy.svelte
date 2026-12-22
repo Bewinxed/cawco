@@ -25,7 +25,7 @@
     >
       <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->
       {#each settled.sources as source (source)}
-        {@const shown = sourceShown(source)}
+        {const shown = $derived(sourceShown(source))}
         <li class="min-w-0">
           {#if shown.href}
             <a

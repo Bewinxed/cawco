@@ -1859,7 +1859,7 @@
        to the card's top under the head and takes its room on its scroller,
        as the panel's other failures do. -->
   {#if shown?.kind === "fail"}
-    {@const failed = shown}
+    {const failed = $derived(shown)}
     <!-- A failure as the house's region fault draws one (RegionFault): Caw
          on the axis, the largest thing, over one headline and one line;
          under them the one way out leads on the coral, the others quiet

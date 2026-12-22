@@ -71,7 +71,7 @@
                Empty), so a card is words alone; a row in his panel keeps
                the glyph for its kind of work. -->
           {#if rows}
-            {@const Glyph = GLYPHS[suggestion.glyph]}
+            {const Glyph = $derived(GLYPHS[suggestion.glyph])}
             <span class="mark-cell"
               ><Glyph
                 data-suggestion-glyph

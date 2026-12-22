@@ -7,7 +7,6 @@
 </script>
 
 <span
-  class="line-clamp-2 text-pretty wrap-anywhere"
-  class:text-tx-2={failed}
+  class={["line-clamp-2 text-pretty wrap-anywhere", failed && "text-tx-2"]}
   {title}>{title}</span
 >

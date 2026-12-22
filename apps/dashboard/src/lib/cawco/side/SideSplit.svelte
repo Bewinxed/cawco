@@ -470,7 +470,7 @@
 {/snippet}
 
 {#snippet previewTab(switcher: Snippet, sheet: boolean, came: boolean)}
-  {@const PreviewPane = (await previewPaneModule()).default}
+  {const PreviewPane = $derived((await previewPaneModule()).default)}
   <PreviewPane
     instanceId={viewId}
     onclose={closeFromPreview}

@@ -653,8 +653,8 @@
           <span class="sr-only">{ask.status}</span>
           <span class="min-w-0 wrap-anywhere">{ask.short}</span>
           {#if ask.reach}
-            {@const request = ask.reach}
-            {@const busy = answering?.key === ask.key}
+            {const request = $derived(ask.reach)}
+            {const busy = $derived(answering?.key === ask.key)}
             <span
               data-slot="peers"
               class="ms-auto flex flex-none items-center gap-items coarse:gap-groups max-phone:ms-0 max-phone:basis-full max-phone:ps-x-hang"

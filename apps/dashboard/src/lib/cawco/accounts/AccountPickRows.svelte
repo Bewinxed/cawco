@@ -78,10 +78,10 @@
     </PickRow>
   {/if}
   {#each accounts as account (account.id)}
-    {@const key = `account:${account.id}`}
-    {@const read = roomRead(key, account.id)}
-    {@const limit = read.limit}
-    {@const said = note?.(account.id) ?? null}
+    {const key = $derived(`account:${account.id}`)}
+    {const read = $derived(roomRead(key, account.id))}
+    {const limit = $derived(read.limit)}
+    {const said = $derived(note?.(account.id) ?? null)}
     <PickRow
       checking={limit.checking}
       detail={said ?? limit.detail}

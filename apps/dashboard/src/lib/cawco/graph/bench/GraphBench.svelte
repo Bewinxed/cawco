@@ -656,7 +656,7 @@
         data-slot="bench-pins"
       >
         {#each madePins as one (one.id)}
-          {@const away = awayOf(one)}
+          {const away = $derived(awayOf(one))}
           <div data-bench-card={one.number}>
             <PinCard
               agentName={named("The session")}

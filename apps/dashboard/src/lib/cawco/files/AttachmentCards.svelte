@@ -102,14 +102,16 @@
   {@attach reflow()}
 >
   {#each files as file (file.id)}
-    {@const parts = nameParts(file.name)}
-    {@const picture =
+    {const parts = $derived(nameParts(file.name))}
+    {const picture = $derived(
       file.preview?.kind === "picture" && !broken.has(file.id)
         ? file.preview.src
-        : null}
-    {@const lines = linesOf(file)}
-    {@const Glyph =
-      file.preview?.kind === "picture" ? IconImage : glyphOf(file.name)}
+        : null
+    )}
+    {const lines = $derived(linesOf(file))}
+    {const Glyph = $derived(
+      file.preview?.kind === "picture" ? IconImage : glyphOf(file.name)
+    )}
     <li class="min-w-0" data-files-row data-bones-row>
       <FileCard
         age={file.at === null ? null : formatAgeShort(file.at)}

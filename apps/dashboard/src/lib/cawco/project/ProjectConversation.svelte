@@ -713,7 +713,7 @@
         {/key}
       </div>
       {#if previewOpen}
-        {@const PreviewPane = (await previewPaneModule()).default}
+        {const PreviewPane = $derived((await previewPaneModule()).default)}
         <div
           data-slot="preview"
           class={[

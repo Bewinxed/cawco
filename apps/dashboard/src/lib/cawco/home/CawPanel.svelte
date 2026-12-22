@@ -324,7 +324,7 @@
           </li>
         {/if}
         {#if updated}
-          {@const notice = updated}
+          {const notice = $derived(updated)}
           <li data-flip>
             <UpdateCard
               {alone}

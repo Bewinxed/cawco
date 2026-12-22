@@ -280,7 +280,7 @@
               This range follows a 5-hour window, and none is running.
             </p>
           {:else}
-            {@const i = USAGE_HARNESSES.indexOf(chart.harness)}
+            {const i = $derived(USAGE_HARNESSES.indexOf(chart.harness))}
             <SkeletonOf
               label={waitWords.history}
               loading={!ready}

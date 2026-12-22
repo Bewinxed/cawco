@@ -82,7 +82,7 @@
 
   <ol data-slot="steps" class="m-0 flex list-none flex-col p-0">
     {#each rows as row, index (row.step)}
-      {@const time = figures(row)}
+      {const time = $derived(figures(row))}
       <li
         data-step={row.step}
         data-state={row.state}

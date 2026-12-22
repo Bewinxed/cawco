@@ -21,7 +21,7 @@
 </script>
 
 {#if typeof glyph === "function"}
-  {@const Glyph = glyph}
+  {const Glyph = $derived(glyph)}
   <Glyph
     aria-hidden="true"
     class={className}

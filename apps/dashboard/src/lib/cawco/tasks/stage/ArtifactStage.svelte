@@ -45,7 +45,7 @@
     place="files:artifact-stage"
   >
     {#if staged}
-      {@const PreviewPane = (await previewPaneModule()).default}
+      {const PreviewPane = $derived((await previewPaneModule()).default)}
       <PreviewPane inset instanceId={staged} />
     {/if}
   </SkeletonOf>

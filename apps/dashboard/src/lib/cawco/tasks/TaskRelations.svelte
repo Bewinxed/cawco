@@ -160,9 +160,9 @@
         : () => onlink({ waitsOn: [one.target], remove: true })
     )}
   {:else}
-    {@const drawn = one.href.startsWith("cawco:")
-      ? referenceOf(one.href)
-      : null}
+    {const drawn = $derived(
+      one.href.startsWith("cawco:") ? referenceOf(one.href) : null
+    )}
     <span
       class={wellVariants({
         class:
@@ -353,7 +353,7 @@
     {@render row("Found in", [task.foundIn], null)}
   {:else if task.foundInNamed}
     <!-- Found in a pin's thread: the pin's own chip. -->
-    {@const drawn = referenceOf(task.foundInNamed.href)}
+    {const drawn = $derived(referenceOf(task.foundInNamed.href))}
     <div
       class="grid grid-cols-(--edge-cols) items-box-start gap-items"
       style:--edge-cols="var(--spacing-task-label) minmax(0, 1fr)"

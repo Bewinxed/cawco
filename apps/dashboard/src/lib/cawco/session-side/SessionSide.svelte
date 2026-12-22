@@ -158,8 +158,8 @@
 >
   {#each SIDE_TABS as tab (tab)}
     {#if isBuilt(tab)}
-      {@const away = tab !== front}
-      {@const width = widthOf(tab)}
+      {const away = $derived(tab !== front)}
+      {const width = $derived(widthOf(tab))}
       <div
         class="absolute inset-y-0 end-0 w-tab-kept flex min-h-0 min-w-0 flex-col data-away:clipped-away data-away:content-visibility-hidden"
         data-away={away || undefined}

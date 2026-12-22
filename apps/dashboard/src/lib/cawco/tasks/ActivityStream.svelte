@@ -72,7 +72,7 @@
         class="mark-line flex flex-wrap items-baseline gap-x-items type-meta"
         >{@render asker(each.who)}
         {#if each.via}
-          {@const source = externalItemWords.source[each.via.source]}
+          {const source = $derived(externalItemWords.source[each.via.source])}
           <a
             data-box
             data-slot="via"

@@ -773,10 +773,12 @@
         {/if}
         <ul data-slot="machines" class="m-0 flex list-none flex-col p-0">
           {#each machines as machine, index (machine.machineId)}
-            {@const item = stateOn(machine)}
-            {@const online = machine.status === "online"}
-            {@const refused = item?.state === "failed"}
-            {@const drifted = refused && causeOf(item?.detail) === "drifted"}
+            {const item = $derived(stateOn(machine))}
+            {const online = $derived(machine.status === "online")}
+            {const refused = $derived(item?.state === "failed")}
+            {const drifted = $derived(
+              refused && causeOf(item?.detail) === "drifted"
+            )}
             <MachineCopyRow
               acts={drifted}
               {copies}

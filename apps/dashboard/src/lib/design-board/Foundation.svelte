@@ -276,7 +276,9 @@
         {:else if shelf.kind === "layer"}
           <ul class="flex flex-col gap-items">
             {#each shelf.names as name (name)}
-              {@const z = Number.parseInt(readings.get(name) ?? "0", 10) || 0}
+              {const z = $derived(
+                Number.parseInt(readings.get(name) ?? "0", 10) || 0
+              )}
               <li class="flex items-center gap-items">
                 <span
                   class="w-32 flex-none truncate type-meta"

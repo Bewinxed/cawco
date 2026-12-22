@@ -81,7 +81,7 @@
 </script>
 
 {#snippet face(option: SegmentOption, on: boolean)}
-  {@const Icon = option.icon}
+  {const Icon = $derived(option.icon)}
   <Icon class={option.ink} />
   {#if on}<span>{option.word}</span>{/if}
 {/snippet}
@@ -110,7 +110,7 @@
   >
     <span aria-hidden="true" class={lensLook()} bind:this={lens}></span>
     {#each options as option (option.value)}
-      {@const on = option.value === value}
+      {const on = $derived(option.value === value)}
       <Tip disabled={on} label={option.name}>
         {#snippet children(tip)}
           <span
@@ -138,7 +138,7 @@
     {@attach morph({ width: true })}
   >
     {#each options as option (option.value)}
-      {@const on = option.value === value}
+      {const on = $derived(option.value === value)}
       <Tip disabled={on} label={option.name}>
         {#snippet children(tip)}
           <ToggleGroup.Item

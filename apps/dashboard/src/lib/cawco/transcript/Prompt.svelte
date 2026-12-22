@@ -1003,7 +1003,7 @@
       <!-- Several questions are answered one at a time, each with its own
            context: a pick brings up the next, Back the one before. -->
       {#key current}
-        {@const q = questions[current]}
+        {const q = $derived(questions[current])}
         {#if q.context?.trim()}
           <!-- What the person needs to answer, over the question it is for,
                in the transcript's own words (MessageBody). In one column it
@@ -1029,10 +1029,10 @@
         class={["min-w-0", questions[current]?.context?.trim() && "mt-items"]}
       >
         {#key current}
-          {@const qi = current}
-          {@const q = questions[qi]}
-          {@const own = q.options.length}
-          {@const list = listed(q)}
+          {const qi = $derived(current)}
+          {const q = $derived(questions[qi])}
+          {const own = $derived(q.options.length)}
+          {const list = $derived(listed(q))}
           <div
             class="flex min-w-0 items-baseline justify-between gap-items"
             {@attach turned}
@@ -1358,7 +1358,9 @@
           {#if presentation.changes.length > 0}
             <div class="flex flex-col gap-items">
               {#each presentation.changes as change, i (i)}
-                {@const sides = trimLeadingBlank(change.before, change.after)}
+                {const sides = $derived(
+                  trimLeadingBlank(change.before, change.after)
+                )}
                 <DiffView
                   cap="none"
                   filePath={change.path}
@@ -1390,7 +1392,7 @@
               })}
             >
               {#each presentation.fields as field, i (`${i}:${field.key}`)}
-                {@const plan = field.key === PLAN_FIELD}
+                {const plan = $derived(field.key === PLAN_FIELD)}
                 <div
                   data-slot="prompt-field"
                   class="flex flex-col gap-inside min-w-0"

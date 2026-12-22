@@ -132,6 +132,16 @@ const patternKey = (p) => {
   return p.key?.name ?? (p.key ? String(p.key.value) : null);
 };
 
+/**
+ * The value a markup declaration gives its name: what `{const x =
+ * $derived(y)}` derives, `y` itself, so a rule reads the value a block
+ * names as it reads any other `const`.
+ */
+const taggedValue = (init) =>
+  init?.type === "CallExpression" && init.callee.name === "$derived"
+    ? init.arguments[0]
+    : init;
+
 /** Each name an object pattern binds (`paramNames`), under `keys`. */
 function objectParamNames(pattern, keys, out) {
   for (const p of pattern.properties) {
@@ -233,11 +243,11 @@ function bindingsOf(model) {
       }
     });
   };
-  const declare = (declarator, scope, isConst) => {
+  const declare = (declarator, scope, isConst, value = declarator.init) => {
     const plain = declarator.id.type === "Identifier";
     for (const id of patternNames(declarator.id)) {
       add(id, scope, isConst && plain ? "const" : "other", {
-        init: plain ? declarator.init : null,
+        init: plain ? value : null,
         declarator,
       });
     }
@@ -259,8 +269,14 @@ function bindingsOf(model) {
     },
     VariableDeclaration(node) {
       const scope = node.kind === "var" ? whole : scopeOf(stack.slice(0, -1));
+      const tagged = stack.at(-2)?.type === "DeclarationTag";
       for (const d of node.declarations) {
-        declare(d, scope, node.kind === "const");
+        declare(
+          d,
+          scope,
+          node.kind === "const",
+          tagged ? taggedValue(d.init) : d.init
+        );
       }
     },
     FunctionDeclaration(node) {
@@ -291,11 +307,6 @@ function bindingsOf(model) {
     },
     AwaitBlock(node) {
       own(node, [node.value, node.error]);
-    },
-    ConstTag(node) {
-      const parent = stack.at(-2);
-      const [d] = node.declaration.declarations;
-      declare(d, parent ? [parent.start, parent.end] : whole, true);
     },
   };
   const visit = (node) => handlers[node.type]?.(node);

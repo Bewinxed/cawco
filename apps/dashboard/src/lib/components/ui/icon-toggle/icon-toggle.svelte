@@ -45,7 +45,7 @@
     >
       <GlyphSwap class="size-btn-icon" {shows}>
         {#snippet glyph(state)}
-          {@const Glyph = glyphs[state]}
+          {const Glyph = $derived(glyphs[state])}
           <Glyph class="size-btn-icon" />
         {/snippet}
       </GlyphSwap>

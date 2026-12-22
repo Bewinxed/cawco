@@ -60,8 +60,8 @@
 
 <ul data-slot="waiting-list" class="flex flex-col">
   {#each rows as row (row.key)}
-    {@const Glyph = KIND_GLYPH[row.kind]}
-    {@const said = facts(row)}
+    {const Glyph = $derived(KIND_GLYPH[row.kind])}
+    {const said = $derived(facts(row))}
     <li class="relative" data-waiting-row>
       <!-- The face is the row: hover, press and focus draw on its one rounded box. -->
       <button

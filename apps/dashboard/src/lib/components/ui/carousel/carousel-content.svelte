@@ -1,8 +1,10 @@
 <script lang="ts">
   import emblaCarouselSvelte from "embla-carousel-svelte";
+  import { fromAction } from "svelte/attachments";
   import type { HTMLAttributes } from "svelte/elements";
+  import { on } from "svelte/events";
   import { cn, type WithElementRef } from "#lib/utils.js";
-  import { getEmblaContext } from "./context.js";
+  import { type EmblaCarouselConfig, getEmblaContext } from "./context.js";
 
   let {
     ref = $bindable(null),
@@ -12,13 +14,7 @@
   }: WithElementRef<HTMLAttributes<HTMLDivElement>> = $props();
 
   const emblaCtx = getEmblaContext("<Carousel.Content/>");
-</script>
-
-<div
-  class="overflow-hidden fold-flat"
-  data-slot="carousel-content"
-  onemblaInit={emblaCtx.onInit}
-  use:emblaCarouselSvelte={{
+  const config = $derived<EmblaCarouselConfig>({
     options: {
       container: "[data-embla-container]",
       slides: "[data-embla-slide]",
@@ -26,7 +22,19 @@
       axis: emblaCtx.orientation === "horizontal" ? "x" : "y",
     },
     plugins: emblaCtx.plugins,
-  }}
+  });
+</script>
+
+<div
+  class="overflow-hidden fold-flat"
+  data-slot="carousel-content"
+  {@attach (node) =>
+    on(node, "emblaInit", (event) => {
+      if (event instanceof CustomEvent) {
+        emblaCtx.onInit(event);
+      }
+    })}
+  {@attach fromAction(emblaCarouselSvelte, () => config)}
 >
   <div
     class={cn(

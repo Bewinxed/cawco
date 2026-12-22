@@ -218,8 +218,8 @@
   style:--roster-cols={cols ? undefined : ROSTER_COLS}
 >
   {#each members as member (member.id)}
-    {@const shown = shownOn(member.id)}
-    {@const others = members.filter((one) => one.id !== member.id)}
+    {const shown = $derived(shownOn(member.id))}
+    {const others = $derived(members.filter((one) => one.id !== member.id))}
     {#snippet tiles()}
       {#each shown as kind (kind.id)}
         {#if routes[kind.id] !== member.id}

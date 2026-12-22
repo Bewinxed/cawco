@@ -692,7 +692,7 @@
     {#if step.state === "failed"}
       <p class={FAIL}>
         {#if step.command && step.why?.includes(step.command)}
-          {@const at = step.why.indexOf(step.command)}
+          {const at = $derived(step.why.indexOf(step.command))}
           {step.why.slice(0, at)}<code class="type-code text-tx"
             >{step.command}</code
           >{step.why.slice(at + step.command.length)}
@@ -805,10 +805,11 @@
         {#each steps as step, index (step.step)}
           <!-- Only the open step stands on the person; another that will
                ask once it is reached waits in the meantime. -->
-          {@const mark =
+          {const mark = $derived(
             index !== open && markOf(step) === "standing"
               ? "waiting"
-              : markOf(step)}
+              : markOf(step)
+          )}
           <li
             class="mark-line row-cells items-start gap-y-inside type-label"
             data-open={index === open || undefined}
@@ -1052,7 +1053,7 @@
       {#if summary.why}
         <p class="col-span-full {FAIL}" data-relay-why>
           {#if summary.whyCommand && summary.why.includes(summary.whyCommand)}
-            {@const at = summary.why.indexOf(summary.whyCommand)}
+            {const at = $derived(summary.why.indexOf(summary.whyCommand))}
             {summary.why.slice(0, at)}<code class="type-code text-tx"
               >{summary.whyCommand}</code
             >{summary.why.slice(at + summary.whyCommand.length)}

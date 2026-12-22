@@ -120,9 +120,9 @@
     </Table.Header>
     <Table.Body>
       {#each actions as action, index (action.id)}
-        {@const rule = index > 0 ? "top" : undefined}
-        {@const said = actionOf(action)}
-        {@const from = routineNames ? fromOf(action) : null}
+        {const rule = $derived(index > 0 ? "top" : undefined)}
+        {const said = $derived(actionOf(action))}
+        {const from = $derived(routineNames ? fromOf(action) : null)}
         <Table.Row
           data-actions-table-action
           class="group/row"

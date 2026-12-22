@@ -164,9 +164,9 @@
 {/snippet}
 
 {#snippet comment(each: TaskComment, link: ExternalRef)}
-  {@const via = each.via}
+  {const via = $derived(each.via)}
   {#if via}
-    {@const who = whoOf(each)}
+    {const who = $derived(whoOf(each))}
     <li
       data-slot="link-comment"
       class={wellVariants({
@@ -219,14 +219,14 @@
 {/snippet}
 
 {#snippet row(link: ExternalRef)}
-  {@const glyph = glyphOf(link)}
-  {@const said = stateWord(link)}
-  {@const place = placeOf(link)}
-  {@const all = carried.get(itemOf(link.url)) ?? []}
-  {@const open = unfolded[link.url] ?? false}
-  {@const shown = open ? all : all.slice(0, COMMENTS_SHOWN)}
-  {@const sentence = thrown[link.url] ?? link.problem}
-  {@const commentsId = `${uid}-${link.number ?? link.ref}-comments`}
+  {const glyph = $derived(glyphOf(link))}
+  {const said = $derived(stateWord(link))}
+  {const place = $derived(placeOf(link))}
+  {const all = $derived(carried.get(itemOf(link.url)) ?? [])}
+  {const open = $derived(unfolded[link.url] ?? false)}
+  {const shown = $derived(open ? all : all.slice(0, COMMENTS_SHOWN))}
+  {const sentence = $derived(thrown[link.url] ?? link.problem)}
+  {const commentsId = $derived(`${uid}-${link.number ?? link.ref}-comments`)}
   <li
     data-slot="link"
     class="col-span-full grid grid-cols-subgrid"
@@ -289,10 +289,12 @@
           data-slot="link-meta"
         >
           <span
-            class="flex-none whitespace-nowrap font-medium"
-            class:text-tx={glyph !== "failed" && glyph !== "pending"}
-            class:text-danger={glyph === "failed"}
-            class:text-tx-2={glyph === "pending"}
+            class={[
+              "flex-none whitespace-nowrap font-medium",
+              glyph === "failed" && "text-danger",
+              glyph === "pending" && "text-tx-2",
+              glyph !== "failed" && glyph !== "pending" && "text-tx",
+            ]}
             data-slot="link-state">{said}</span
           >
           <ProviderLogo class="flex-none" provider={link.source} />
@@ -406,8 +408,10 @@
       >
         {#if headed}
           <h4
-            class="col-span-full m-0 flex items-baseline gap-items px-items pb-inside type-label text-tx-2"
-            class:pt-groups={index > 0}
+            class={[
+              "col-span-full m-0 flex items-baseline gap-items px-items pb-inside type-label text-tx-2",
+              index > 0 && "pt-groups",
+            ]}
             id="{uid}-{group.mode}"
           >
             <span>{words.relation[group.mode]}</span>

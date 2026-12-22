@@ -753,7 +753,7 @@
 
 {#snippet controlBar()}
   <!-- A browser's Take over, or Hand back while the person holds it (core `words/browser.ts`). -->
-  {@const holding = !!paneBrowser.browserRow?.takeover}
+  {const holding = $derived(!!paneBrowser.browserRow?.takeover)}
   <Button
     data-slot="browser-take"
     label={holding ? browserWords.handBack : browserWords.takeOver}
@@ -765,7 +765,7 @@
   />
 {/snippet}
 {#snippet controlMenu()}
-  {@const holding = !!paneBrowser.browserRow?.takeover}
+  {const holding = $derived(!!paneBrowser.browserRow?.takeover)}
   <DropdownMenu.Item
     disabled={paneBrowser.browserActing}
     onSelect={whileIdle(
@@ -880,7 +880,7 @@
 {/snippet}
 {#snippet openMenu()}
   {#if paneSubject.artifact}
-    {@const artifact = paneSubject.artifact}
+    {const artifact = $derived(paneSubject.artifact)}
     <DropdownMenu.Item>
       {#snippet child({ props })}
         <a
@@ -964,7 +964,7 @@
      (CommentRail `pageComposer`). -->
 {#snippet composerBody()}
   {#if pinComposer.composing && commentKit.kit && commentKit.nextDraft}
-    {@const Composer = commentKit.kit.CommentComposer}
+    {const Composer = $derived(commentKit.kit.CommentComposer)}
     <Composer
       action="Comment"
       chain={pinComposer.composing.chain.map((one) =>
@@ -1010,7 +1010,7 @@
      leading. -->
 {#snippet thread(pin: Pin, draft: ComposerDraft, pushed = false, sheet = false)}
   {#if commentKit.kit}
-    {@const Card = commentKit.kit.PinCard}
+    {const Card = $derived(commentKit.kit.PinCard)}
     <Card
       agentName={paneSubject.ownerName}
       changes={(paneDoc.view?.activity[pin.id]?.length ?? 0) > 0
@@ -1271,7 +1271,9 @@
 <!-- Tune's Controls face (TuneFace), on a design graph or beside a served
      preview, loaded as Tune is first turned on. -->
 {#snippet tuneFace()}
-  {@const TuneFace = (await import("../graph/tune/TuneFace.svelte")).default}
+  {const TuneFace = $derived(
+    (await import("../graph/tune/TuneFace.svelte")).default
+  )}
   <TuneFace session={tune} />
 {/snippet}
 
@@ -1285,9 +1287,9 @@
      it reads no inset of its own. A design graph's drawing runs to the
      foot, under its tools. -->
 {#snippet frameTags()}
-  {@const servedOnFoot = !(inset || paneSheet.inGraph)}
+  {const servedOnFoot = $derived(!(inset || paneSheet.inGraph))}
   {#if previewReach.paneOrigin && previewFrame.frame}
-    {@const { key, src } = previewFrame.frame}
+    {const { key, src } = $derived(previewFrame.frame)}
     <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: load starts the overlay handshake. -->
     <!-- biome-ignore lint/security/useIframeSandbox: the previewed app runs on its own origin (the preview proxy's), which is the boundary; a sandbox would take the forms, popups and downloads it is being tried with. -->
     <iframe
@@ -1335,7 +1337,9 @@
       bind:this={paneCanvas.canvasSlot}
     ></div>
   {:else if paneSubject.isBrowser && !paneSubject.opening && paneSubject.artifact && paneSubject.fleet.browserView}
-    {@const BrowserView = (await paneSubject.fleet.browserView()).default}
+    {const BrowserView = $derived(
+      (await paneSubject.fleet.browserView()).default
+    )}
     <!-- Its stream's view, from the host, loaded where a browser is shown:
          it brings the passkey relay and the app's socket. -->
     <BrowserView
@@ -1353,7 +1357,7 @@
          meanwhile. A component artifact's frame stands in its design graph's
          stage (the graph's chrome round it, the panel's DOM). -->
     {#if paneSheet.inGraph && paneSubject.artifact && paneSheet.link && paneSheet.sheetCanvas}
-      {@const DesignGraph = (await designGraphModule()).default}
+      {const DesignGraph = $derived((await designGraphModule()).default)}
       <!-- The graph and its libraries load where a component artifact is
            shown: a page or a preview never needs them. -->
       <div
@@ -1534,7 +1538,7 @@
       </EmptyState>
     </div>
   {:else if well.kind === "stage-error"}
-    {@const staged = well.staged}
+    {const staged = $derived(well.staged)}
     <!-- The stage or the server didn't start, or failed its restarts: where the page would be. -->
     <div
       data-slot="down"
@@ -1799,8 +1803,8 @@
             )}
           </ThreadSheet>
         {:else}
-          {@const pinId = pinThread.cardPin.id}
-          {@const hovered = pinHover.hoverPin?.id === pinId}
+          {const pinId = $derived(pinThread.cardPin.id)}
+          {const hovered = $derived(pinHover.hoverPin?.id === pinId)}
           <PinFloat
             box={pinThread.drawnAt?.box ?? null}
             label={commentWords.numbered(pinThread.cardPin.number)}

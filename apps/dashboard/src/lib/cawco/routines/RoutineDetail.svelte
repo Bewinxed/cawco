@@ -513,9 +513,9 @@
           </Table.Header>
           <Table.Body>
             {#each recent as run (run.id)}
-              {@const outcome = outcomeOf(run)}
-              {@const result = resultOf(run)}
-              {@const href = runHref(run)}
+              {const outcome = $derived(outcomeOf(run))}
+              {const result = $derived(resultOf(run))}
+              {const href = $derived(runHref(run))}
               <Table.Row
                 data-run
                 class="group/run"
@@ -573,10 +573,12 @@
                     >
                   {/if}
                   {#if run.place}
-                    {@const ranIn = workPlaceWords.picked(
-                      tilde(run.place.path),
-                      machineName(run.place.machineId),
-                      run.place
+                    {const ranIn = $derived(
+                      workPlaceWords.picked(
+                        tilde(run.place.path),
+                        machineName(run.place.machineId),
+                        run.place
+                      )
                     )}
                     <!-- The folder it ran in, and what decided it. -->
                     <span

@@ -201,7 +201,7 @@
      top lit row blinking on the idle cursor's beat, in the level's own ink;
      none lit where the model has no level. -->
 {#snippet effortChip()}
-  {@const level = filled(effortOff ? null : tools.effort)}
+  {const level = $derived(filled(effortOff ? null : tools.effort))}
   <span
     aria-hidden="true"
     class={["dm mark-icon size-icon-16", EFFORT_INK[level]]}
@@ -252,7 +252,7 @@
 {/snippet}
 {#snippet permissionChip()}
   {#if look}
-    {@const Icon = look.icon}
+    {const Icon = $derived(look.icon)}
     <Icon style={`color:${look.hue}`} />
   {:else}
     <IconShield class="text-tx-2" />

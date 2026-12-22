@@ -369,10 +369,10 @@
      this item: each row flies on its own, and the item and its lines stand
      at the new layout from the first frame. -->
 {#snippet treeRow(item: FlatRow<Node> & { head?: boolean })}
-  {@const node = item.node}
+  {const node = $derived(item.node)}
   {#if item.head && node.kind === "group"}
     <!-- A first-level group: the list's heading, no row of the tree. -->
-    {@const older = isOlder(node.group)}
+    {const older = $derived(isOlder(node.group))}
     <li
       class="not-first:mt-groups"
       data-flip="box"
@@ -417,9 +417,10 @@
     >
       <TreeLine line={item.line} />
       {#if node.kind === "group"}
-        {@const group = node.group}
-        {@const tally =
-          inOlder(group) && !isOpen(node) ? tallyOf(group.entries) : null}
+        {const group = $derived(node.group)}
+        {const tally = $derived(
+          inOlder(group) && !isOpen(node) ? tallyOf(group.entries) : null
+        )}
         {#snippet trail()}
           {#if tally}
             <GroupTally
@@ -441,7 +442,7 @@
           {trail}
         />
       {:else if node.kind === "session"}
-        {@const { row, count, entry, tall } = node}
+        {const { row, count, entry, tall } = $derived(node)}
         <SessionRow
           active={active === row.id}
           compact={!tall}
@@ -474,7 +475,7 @@
         <!-- A transcript stored on its machine that no session wraps: read
            by its own key, Your turn, never unread, and no Done (the hub
            keeps nothing to archive it by). -->
-        {@const { info, machineId, project } = node.entry}
+        {const { info, machineId, project } = $derived(node.entry)}
         <SessionRow
           active={active !== null && active === info.sessionId}
           compact={!node.tall}

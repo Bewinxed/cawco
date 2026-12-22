@@ -674,17 +674,18 @@
 
 {#snippet branch()}
   {#each tree as entry (entry.key)}
-    {@const { line, node: row } = entry}
-    {@const status = statusOf(row)}
-    {@const kids = shownUnder(row.s.id)}
-    {@const shownAs = row.view}
-    {@const title =
+    {const { line, node: row } = $derived(entry)}
+    {const status = $derived(statusOf(row))}
+    {const kids = $derived(shownUnder(row.s.id))}
+    {const shownAs = $derived(row.view)}
+    {const title = $derived(
       shownAs.title ??
-      resolveSessionTitle({
-        title: row.s.title,
-        cwd: row.s.cwd,
-        id: row.s.id,
-      })}
+        resolveSessionTitle({
+          title: row.s.title,
+          cwd: row.s.cwd,
+          id: row.s.id,
+        })
+    )}
     <!-- Away, on a narrow tray, its status takes a second line: its mark
          stands at the top of a first line as tall as the mark, and its
          lines meet it there. -->

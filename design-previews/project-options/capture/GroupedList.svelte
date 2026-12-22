@@ -43,7 +43,7 @@
 </script>
 
 {#snippet head(stage, open, sticky)}
-  {@const list = columns[stage.key]}
+  {const list = $derived(columns[stage.key])}
   <button
     data-group-head={stage.key}
     data-pinned={sticky ? undefined : ""}
@@ -64,7 +64,7 @@
 {/snippet}
 
 {#snippet group(stage)}
-  {@const list = columns[stage.key]}
+  {const list = $derived(columns[stage.key])}
   {#if items === "cards"}
     <ol class="m-0 flex list-none flex-col gap-space-1 px-space-2 pt-space-1 pb-space-4">
       {#each list as item (item.task.id)}
@@ -109,7 +109,7 @@
   <div class="po-edge-host relative flex min-h-0 flex-auto flex-col" style="--po-edge-ground: var(--surface-recess)">
     <div data-list-scroll data-edge-scroller class="po-edge-scroller min-h-0 flex-auto overflow-y-auto overscroll-y-contain">
       {#each within as stage (stage.key)}
-        {@const open = opened.has(stage.key)}
+        {const open = $derived(opened.has(stage.key))}
         <section aria-label="{stage.name}, {columns[stage.key].length} tasks">
           {@render head(stage, open, open)}
           {#if open}{@render group(stage)}{/if}

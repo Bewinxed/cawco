@@ -1335,8 +1335,8 @@
       <fleet.AwayNoteCard note={surface.note} shown={surface.goes || shown} />
     </div>
   {:else if fleet && surface.kind === "ask"}
-    {@const drawn = surface.ask}
-    {@const here = askIdOf(drawn) === grown.askId}
+    {const drawn = $derived(surface.ask)}
+    {const here = $derived(askIdOf(drawn) === grown.askId)}
     <div
       data-slot="ask"
       class="@container/ask"
@@ -1915,7 +1915,7 @@
                anywhere else the composer is about to grow into the
                question, and a row that came first stood the cards over it
                up and down again. -->
-          {@const summary = askSummaryOf(ask)}
+          {const summary = $derived(askSummaryOf(ask))}
           <!-- Built with the parked question and kept, out of the pill's
                rows while the question stands (design.css `asked-row`), so a
                fold builds nothing: mounted at each fold, Caw's face and the

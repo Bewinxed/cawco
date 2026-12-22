@@ -119,7 +119,7 @@
         </div>
         <div data-slot="grid" class="grid grid-cols-6 gap-items">
           {#each HUES as hue (hue)}
-            {@const on = folderPrefs.hue(cwd) === hue}
+            {const on = $derived(folderPrefs.hue(cwd) === hue)}
             <button
               aria-pressed={on}
               class="select-none row-fill focus-halo flex size-8 items-center justify-center rounded-pill transition-colors

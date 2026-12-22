@@ -659,7 +659,7 @@
       >
     {/each}
     {#if finder.parsed.time}
-      {@const time = finder.parsed.time}
+      {const time = $derived(finder.parsed.time)}
       <span
         class={chipVariants({ class: "gap-inside pe-inside" })}
         data-chosen
@@ -747,7 +747,7 @@
       rowOf(item.result, finder.now, "name", finder.shownSecrets)
     )}
   {:else if item.t === "acts"}
-    {@const row = stopKey(item.result)}
+    {const row = $derived(stopKey(item.result))}
     <!-- biome-ignore lint/a11y/useSemanticElements: an option group inside a listbox (WAI-ARIA listbox); a fieldset groups form controls, not options -->
     <div
       data-slot="acts"
@@ -757,7 +757,7 @@
       role="group"
     >
       {#each [["start", "Start a session here"], ["see", "See what runs here"]] as const as [act, label] (act)}
-        {@const k = `${row}#${act}`}
+        {const k = $derived(`${row}#${act}`)}
         <button
           id={idOf(k)}
           class="mark-line select-none flex items-center gap-items w-full h-8 px-items rounded-sm text-start type-label text-tx cursor-default row-fill press-tint"
@@ -780,10 +780,10 @@
       {/each}
     </div>
   {:else if item.t === "fold"}
-    {@const first = item.entry.results[0]}
+    {const first = $derived(item.entry.results[0])}
 
-    {@const open = finder.unfolded.has(item.key)}
-    {@const count = item.entry.results.length}
+    {const open = $derived(finder.unfolded.has(item.key))}
+    {const count = $derived(item.entry.results.length)}
     <button
       data-slot="fold-row"
       id={idOf(item.key)}
@@ -919,7 +919,7 @@
       {/each}
     </FindRowsBones>
   {:else if item.t === "more"}
-    {@const page = finder.morePage[item.source]}
+    {const page = $derived(finder.morePage[item.source])}
     <button
       data-slot="more-row"
       class="mark-line select-none row-inset flex items-center flex-none h-10 rounded-sm text-start type-label text-accent press-tint disabled:text-tx-2 group-data-phone/finder:h-13"
@@ -1038,7 +1038,7 @@
         typical={2}
       >
         {#each finder.waitingItems as item (`${item.kind}:${item.id}`)}
-          {@const key = `wait:${item.kind}:${item.id}`}
+          {const key = $derived(`wait:${item.kind}:${item.id}`)}
           <FindRow
             id={idOf(key)}
             active={activeKey === key}

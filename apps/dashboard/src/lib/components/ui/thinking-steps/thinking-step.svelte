@@ -169,7 +169,7 @@
             in:glyphFade
             out:glyphFade
             >{#if glyph}
-              {@const Glyph = glyph}
+              {const Glyph = $derived(glyph)}
               <Glyph class="size-icon-16" />
             {:else}
               <span data-slot="dot" class="size-1 rounded-pill bg-current"

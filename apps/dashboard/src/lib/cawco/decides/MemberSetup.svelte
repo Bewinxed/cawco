@@ -269,7 +269,7 @@
 </script>
 
 {#snippet problemLine(row: RowId)}
-  {@const problem = problemOf(row)}
+  {const problem = $derived(problemOf(row))}
   {#if problem}
     <p
       class="m-0 type-meta text-danger text-pretty"
@@ -508,12 +508,13 @@
 {#snippet decides()}
   <ul class="m-0 flex list-none flex-col p-0">
     {#each who.kinds as kind (kind.id)}
-      {@const Glyph = kindGlyph(kind.id)}
-      {@const holder = who.routes[kind.id]}
-      {@const other =
+      {const Glyph = $derived(kindGlyph(kind.id))}
+      {const holder = $derived(who.routes[kind.id])}
+      {const other = $derived(
         holder !== undefined && holder !== setup.key
           ? who.member(holder)
-          : undefined}
+          : undefined
+      )}
       <li>
         <label
           class="mark-line flex min-h-control-lg items-center gap-items py-inside"
@@ -534,7 +535,9 @@
             >{kind.name}</span
           >
           {#if project !== null}
-            {@const Scope = who.isOwn(kind.id) ? IconFolder : IconGlobe}
+            {const Scope = $derived(
+              who.isOwn(kind.id) ? IconFolder : IconGlobe
+            )}
             <Scope
               aria-hidden="true"
               class="size-icon-16 flex-none text-tx-2"

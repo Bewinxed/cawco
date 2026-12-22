@@ -31,7 +31,7 @@
 </script>
 
 {#snippet glyph(landing: LandsMode)}
-  {@const Glyph = GLYPHS[landing]}
+  {const Glyph = $derived(GLYPHS[landing])}
   <Glyph aria-hidden="true" class="size-icon-16 text-tx-2" />
 {/snippet}
 

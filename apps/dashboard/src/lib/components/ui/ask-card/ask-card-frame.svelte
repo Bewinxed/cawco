@@ -131,9 +131,8 @@
       {place}
     >
       {#snippet children(headline)}
-        {@const tracks = tileTracks(
-          ENDINGS.length,
-          "var(--spacing-tile-picture-compact)"
+        {const tracks = $derived(
+          tileTracks(ENDINGS.length, "var(--spacing-tile-picture-compact)")
         )}
         <OptionGroup
           aria-labelledby={headline}

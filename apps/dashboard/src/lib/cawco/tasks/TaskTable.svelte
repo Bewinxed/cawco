@@ -218,9 +218,9 @@
       {#each table.getHeaderGroups() as group (group.id)}
         <Table.Row variant="band">
           {#each group.headers as header (header.id)}
-            {@const column = header.column}
-            {@const sorted = column.getIsSorted()}
-            {@const sort = ariaSort(sorted)}
+            {const column = $derived(header.column)}
+            {const sorted = $derived(column.getIsSorted())}
+            {const sort = $derived(ariaSort(sorted))}
             <!-- biome-ignore-start lint/a11y/noHeaderScope: Table.Head renders a real <th>; biome only sees the component tag -->
             <Table.Head
               edge={column.id === "created" || column.id === "updated"
@@ -242,8 +242,10 @@
             >
               <!-- biome-ignore-end lint/a11y/noHeaderScope: the tag above -->
               {#if column.id === "pick"}
-                {@const ids = shownIds()}
-                {@const count = ids.filter((id) => picked?.(id)).length}
+                {const ids = $derived(shownIds())}
+                {const count = $derived(
+                  ids.filter((id) => picked?.(id)).length
+                )}
                 <Checkbox
                   data-task-table-pick
                   aria-label={count === ids.length && count > 0
@@ -287,8 +289,8 @@
     </Table.Header>
     <Table.Body>
       {#each table.getRowModel().rows as row (row.id)}
-        {@const task = row.original}
-        {@const on = picked?.(task.id) ?? false}
+        {const task = $derived(row.original)}
+        {const on = $derived(picked?.(task.id) ?? false)}
         <Table.Row
           data-task-table-row
           class="group/row relative"
@@ -379,10 +381,9 @@
                   <TodoCount todos={task.todos} />
                 {/if}
               {:else}
-                {@const at =
-                  cell.column.id === "created"
-                    ? task.createdAt
-                    : task.updatedAt}
+                {const at = $derived(
+                  cell.column.id === "created" ? task.createdAt : task.updatedAt
+                )}
                 <time
                   data-slot="num"
                   class="num"

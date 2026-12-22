@@ -14,6 +14,8 @@
  * destroyed with the layout box and comes back at zero.
  */
 
+import { untrack } from "svelte";
+import type { Attachment } from "svelte/attachments";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { moveInto } from "#lib/platform/move-node.js";
@@ -87,36 +89,40 @@ export function settleWhile(id: () => string, veiled: () => boolean): void {
   });
 }
 
-/** A group's slot for one tab, and how the group holds it. Registered while the group keeps it mounted. */
-export function slot(
-  node: HTMLElement,
-  param: { front: PaneFront; id: string }
-) {
-  let { id } = param;
-  slots.set(id, node);
-  paneFronts.set(id, param.front);
-  const release = () => {
-    if (slots.get(id) === node) {
-      slots.delete(id);
-      paneFronts.delete(id);
-    }
-  };
-  return {
-    update(next: { front: PaneFront; id: string }) {
-      if (next.id !== id) {
+/**
+ * A group's slot for one tab, and how the group holds it. Registered as it
+ * mounts, for as long as the group keeps it mounted, and following what
+ * `read` answers from then on.
+ */
+export const slot =
+  (read: () => { front: PaneFront; id: string }): Attachment<HTMLElement> =>
+  (node) => {
+    let held: string | null = null;
+    const release = () => {
+      if (held !== null && slots.get(held) === node) {
+        slots.delete(held);
+        paneFronts.delete(held);
+      }
+    };
+    const hold = ({ front, id }: { front: PaneFront; id: string }) => {
+      if (id !== held) {
         release();
-        ({ id } = next);
+        held = id;
       }
       if (slots.get(id) !== node) {
         slots.set(id, node);
       }
-      if (!sameFront(paneFronts.get(id), next.front)) {
-        paneFronts.set(id, next.front);
+      if (!sameFront(paneFronts.get(id), front)) {
+        paneFronts.set(id, front);
       }
-    },
-    destroy: release,
+    };
+    untrack(() => hold(read()));
+    $effect(() => {
+      const next = read();
+      untrack(() => hold(next));
+    });
+    return release;
   };
-}
 
 /** Within this of the end, a scrolling box is "at the bottom" — the transcript's own threshold. */
 const TAIL = 120;

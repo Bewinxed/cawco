@@ -442,7 +442,7 @@
 
 {#snippet reset(field: "account" | "model" | "mode", fields: TriggerField[])}
   {#if resettable(field)}
-    {@const label = resetLabel?.(field) ?? field}
+    {const label = $derived(resetLabel?.(field) ?? field)}
     <span class="inline-flex flex-none" transition:widen>
       <Tip {label}>
         {#snippet children(tip)}
@@ -474,7 +474,7 @@
 
 {#snippet modeFace()}
   {#if look}
-    {@const Icon = look.icon}
+    {const Icon = $derived(look.icon)}
     <span
       data-box
       class={[

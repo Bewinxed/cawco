@@ -41,8 +41,10 @@
 
 <div class="flex flex-col gap-groups">
   {#each LINES as line (line.role)}
-    {@const face = coverage.faces[line.role]}
-    {@const lacks = GLYPHS.filter((glyph) => !draws(face.ranges, glyph))}
+    {const face = $derived(coverage.faces[line.role])}
+    {const lacks = $derived(
+      GLYPHS.filter((glyph) => !draws(face.ranges, glyph))
+    )}
     <!-- mark-line: the arrows are the specimen's own text, set as words, not marks beside them -->
     <div class="flex min-w-0 flex-col gap-items">
       <p class="text-tx-2 type-meta">{line.label}: {nameOf(face.family)}</p>

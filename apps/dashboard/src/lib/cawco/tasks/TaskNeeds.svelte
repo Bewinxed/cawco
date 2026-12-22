@@ -209,7 +209,7 @@
     {/each}
 
     {#each actions as action (action.id)}
-      {@const proposed = action.state === "proposed"}
+      {const proposed = $derived(action.state === "proposed")}
       <section data-slot="needs" aria-label="An approved action">
         <Alert
           icon={proposed ? IconNeedsYou : undefined}
@@ -385,9 +385,11 @@
                     >{titleOf(wait.target) ?? wait.label}</span
                   >
                 {:else}
-                  {@const drawn = wait.href.startsWith("cawco:")
-                    ? referenceOf(wait.href)
-                    : null}
+                  {const drawn = $derived(
+                    wait.href.startsWith("cawco:")
+                      ? referenceOf(wait.href)
+                      : null
+                  )}
                   <span class="flex-auto min-w-0 type-label truncate">
                     {#if drawn?.draw === "element"}
                       <drawn.element
@@ -440,7 +442,7 @@
       >
         <ul class="flex flex-col gap-inside m-0 p-0 list-none">
           {#each builtOn as moved (moved.target)}
-            {@const drawn = referenceOf(moved.href)}
+            {const drawn = $derived(referenceOf(moved.href))}
             <li
               class="flex flex-wrap items-baseline gap-inside min-w-0 type-label text-tx"
             >

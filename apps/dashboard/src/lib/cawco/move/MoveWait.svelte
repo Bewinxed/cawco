@@ -502,7 +502,7 @@
                 >
               {/if}
               {#if (row.step === "clone" || row.step === "lfs") && row.phase === "active" && job.progress}
-                {@const progress = job.progress}
+                {const progress = $derived(job.progress)}
                 <div class="grid gap-inside pbs-inside" in:unfold out:unfold>
                   <Progress
                     aria-label={row.label}
@@ -523,7 +523,7 @@
               <!-- The file in flight, when it is one of several: alone, it is
                    the stage, and its row would repeat the bar above. -->
               {#if row.step === "lfs" && row.phase === "active" && job.lfsFile && (job.lfs?.files ?? 0) > 1}
-                {@const file = job.lfsFile}
+                {const file = $derived(job.lfsFile)}
                 <div
                   class="grid grid-cols-(--file-cols) items-center gap-items"
                   style:--file-cols={"minmax(0, 1fr) calc(var(--spacing) * 24) auto"}

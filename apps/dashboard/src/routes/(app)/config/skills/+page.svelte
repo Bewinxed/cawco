@@ -532,7 +532,7 @@
   pending: boolean,
   fetch: () => unknown
 )}
-  {@const [from, to] = updatePair(row)}
+  {const [from, to] = $derived(updatePair(row))}
   <div data-slot="update" class="flex min-w-0 flex-wrap items-center gap-items">
     <Badge figures="tabular" size="cell-tall">
       <span class="wrap-anywhere">{words.updateAvailable(from, to)}</span>
@@ -906,7 +906,7 @@
 
   <EditorSection hue={HUE} icon={IconLayers} label={words.plugins}>
     {#if plugins.length === 0}
-      {@const first = marketplaces[0]}
+      {const first = $derived(marketplaces[0])}
       <EmptyState
         icon={IconLayers}
         line={words.noPlugins}

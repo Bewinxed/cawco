@@ -617,7 +617,7 @@
         data-hover-session={instance?.id}
         data-share="session:{sessionId}"
         {href}
-        use:dragSession={{
+        {@attach dragSession(() => ({
           sessionId,
           ctx: () =>
             info
@@ -627,7 +627,7 @@
                   harness: info.harness,
                 }
               : null,
-        }}
+        }))}
       >
         {@render inner()}
       </a>
@@ -670,7 +670,7 @@
       </Tip>
     {/if}
     {#if showPeek && instance}
-      {@const live = instance}
+      {const live = $derived(instance)}
       <!-- Glance → peek → dive: the tail of this one, without leaving the
            list. -->
       <Tip disabled={peekTipOff()} label="Peek" lazy>

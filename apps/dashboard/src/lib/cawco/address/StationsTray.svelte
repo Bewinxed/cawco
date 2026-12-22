@@ -300,8 +300,8 @@
         <ol class="m-0 grid list-none p-0" data-slot="stations" role="list">
           <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->
           {#each ORDER as station, index (station)}
-            {@const state = stateOf(station)}
-            {@const open = state === "open" || state === "failed"}
+            {const state = $derived(stateOf(station))}
+            {const open = $derived(state === "open" || state === "failed")}
             {#if state !== "todo"}
               <li
                 class="grid min-w-0 border-t border-t-ui first:border-t-0"
@@ -367,7 +367,7 @@
                   </span>
                 </button>
                 {#if state === "failed"}
-                  {@const said = failureWords(tray, tray.cause)}
+                  {const said = $derived(failureWords(tray, tray.cause))}
                   <div
                     class="grid gap-items ms-items ps-icon-text pe-items pb-items"
                     transition:unfold

@@ -193,7 +193,7 @@
       </Popover.Root>
     {:else if update.kind === "runs"}
       {#if update.updatedAt !== undefined}
-        {@const ago = span(minute.now - update.updatedAt)}
+        {const ago = $derived(span(minute.now - update.updatedAt))}
         <span class="num">{words.updated(ago === "now" ? null : ago)}</span>
       {/if}
     {:else if update.kind === "updating"}
@@ -201,7 +201,9 @@
         >{words.updating(spec.exactVersion ? undefined : update.to)}</span
       >
     {:else if update.kind === "failed"}
-      {@const head = words.failedHead(spec.name, update.wants, machine)}
+      {const head = $derived(
+        words.failedHead(spec.name, update.wants, machine)
+      )}
       {#snippet why()}
         {#if update.kind === "failed"}
           {#if update.cause}
@@ -248,7 +250,7 @@
         {@render layer(head, why, words.retry)}
       </Popover.Root>
     {:else if update.kind === "own"}
-      {@const head = words.ownHead(spec.name, machine)}
+      {const head = $derived(words.ownHead(spec.name, machine))}
       {#snippet costs()}
         {#if update.kind === "own"}
           <p class="type-body text-pretty text-tx">

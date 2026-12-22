@@ -1196,7 +1196,7 @@
     scrollable
   >
     {#each tabs as tab, i (tab.key)}
-      {@const chosen = leaf.active === tab.id}
+      {const chosen = $derived(leaf.active === tab.id)}
       <!-- The caret marks where a drop would land, drawn on the side the
            pointer is nearest. Graphite, like every structural mark here:
            the one loud colour belongs to a session asking for something. -->
@@ -1267,8 +1267,8 @@
           leaveDetails();
         }}
         style:--tone={RIM_INK[tab.tone]}
-        use:tabDropTarget={{ leafId: leaf.id, index: i, sessionId: tab.id }}
         out:leavingTab={tab.id}
+        {@attach tabDropTarget(() => ({ leafId: leaf.id, index: i }))}
         {@attach attachmentsOf(tab.id).enter}
         {@attach attachmentsOf(tab.id).land}
         {@attach noNativeDrag}
@@ -1321,7 +1321,7 @@
               <span>{transcriptWords.continueInNew}</span>
             </ContextMenu.Item>
           {/if}
-          {@const row = boardStore.rowOf(tab.id)}
+          {const row = $derived(boardStore.rowOf(tab.id))}
           {#if row}
             <AccountSubmenu instance={row} />
           {/if}

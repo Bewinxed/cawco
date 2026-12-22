@@ -194,7 +194,7 @@
     {@attach reflow()}
   >
     {#each cards as card (card.artifact.id)}
-      {@const artifact = card.artifact}
+      {const artifact = $derived(card.artifact)}
       <ArtifactFileCard
         {card}
         data-artifact={artifact.id}

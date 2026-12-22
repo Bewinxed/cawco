@@ -506,9 +506,9 @@
 {/snippet}
 
 {#snippet element(node: ElementNode)}
-  {@const Comp = library.components[node.typeName]?.component}
+  {const Comp = $derived(library.components[node.typeName]?.component)}
   {#if Comp}
-    {@const card = cardOf(node)}
+    {const card = $derived(cardOf(node))}
     <!-- Its throw is logged whole (`logThrown`) and reported; its fault face
          stands in its place, its error the element's, never the route's. -->
     <FaultBoundary

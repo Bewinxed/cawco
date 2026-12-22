@@ -113,7 +113,7 @@
   {:else if Drawer}
     <Drawer {direction} />
   {:else if media.pages}
-    {@const pages = media.pages}
+    {const pages = $derived(media.pages)}
     <DirectionDrawing
       args={direction.args}
       artifact={design.id}
