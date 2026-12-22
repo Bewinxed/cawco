@@ -102,6 +102,7 @@
           id="{uid}-{large ? 'large' : 'card'}-{at}-words"
           label={direction.name}
           line={direction.line}
+          recommended={direction.recommended}
         />
       </OptionShown>
     {/each}

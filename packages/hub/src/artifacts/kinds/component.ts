@@ -173,6 +173,7 @@ const designDirections = (
     file: files[at] ?? "",
     name: part.name ?? "",
     line: part.line ?? "",
+    ...(part.recommended ? { recommended: true } : {}),
   }));
 
 /** The design's directions set by their args over its states files: the stage's render draws each story in each. */
@@ -232,6 +233,7 @@ const directionSaid = (direction: CanvasDirection) => ({
   name: direction.name,
   file: direction.file,
   ...(direction.args ? { args: direction.args } : {}),
+  ...(direction.recommended ? { recommended: true } : {}),
 });
 
 /** His answer in his own words, or his dismissal, of a design's pick between its directions, as a read says it, from its `picked` entry; nothing while it is neither. */

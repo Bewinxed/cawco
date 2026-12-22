@@ -79,7 +79,7 @@ const askField = t.String({ minLength: 1 });
 const pickField = t.UnionEnum(ARTIFACT_PICKS);
 const titleField = t.String({ minLength: 1 });
 
-/** A direction's name and its one line on what it tries. */
+/** A direction's name, its one line on what it tries, and whether the agent recommends it. */
 const directionWords = {
   /** The args the direction sets over every story of the design's one states file (core `CanvasDirection`). */
   args: t.Optional(t.Record(t.String(), t.Unknown())),
@@ -87,6 +87,8 @@ const directionWords = {
   line: t.String({
     minLength: 1,
   }),
+  /** The agent recommends it, one of the design's at most (component.ts `recommendedTwice`). */
+  recommended: t.Optional(t.Boolean()),
 };
 
 /** A folder on the session's machine, absolute. */

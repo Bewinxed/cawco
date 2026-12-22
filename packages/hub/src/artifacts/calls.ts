@@ -309,6 +309,7 @@ export const updateComponent = async (
         name: one.name,
         line: one.line,
         args: one.args,
+        ...(one.recommended ? { recommended: true } : {}),
       })),
     });
   }

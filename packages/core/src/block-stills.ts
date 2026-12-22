@@ -45,6 +45,7 @@ export const designDrawings = (
       line: one.line,
       story: named[one.file]?.[0] ?? null,
       ...(one.args ? { args: one.args } : {}),
+      ...(one.recommended ? { recommended: true } : {}),
     })
   );
   if (frame) {

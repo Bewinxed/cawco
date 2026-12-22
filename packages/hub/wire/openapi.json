@@ -13840,6 +13840,9 @@
                         "name": {
                           "minLength": 1,
                           "type": "string"
+                        },
+                        "recommended": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -57881,6 +57884,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "recommended": {
+            "description": "The agent recommends it (core stage.ts `CanvasDirection`).",
+            "type": "boolean"
           },
           "size": {
             "$ref": "#/components/schemas/EmbedShape",

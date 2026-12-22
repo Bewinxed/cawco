@@ -38,6 +38,7 @@
   import {
     OptionCard,
     OptionGroupItem,
+    OptionName,
     OptionShown,
   } from "#lib/components/ui/option-group/index.js";
 
@@ -108,9 +109,7 @@
   >
     {#each directions as direction (direction.key)}
       <OptionGroupItem tile="words" value={direction.key}>
-        <span class="min-w-0 text-pretty wrap-anywhere type-label"
-          >{direction.name}</span
-        >
+        <OptionName name={direction.name} recommended={direction.recommended} />
         <span
           class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
           data-slot="option-line">{direction.line}</span
@@ -153,9 +152,7 @@
         value={direction.key}
       >
         {#snippet picture()}{@render drawing(direction)}{/snippet}
-        <span class="min-w-0 text-pretty wrap-anywhere type-label"
-          >{direction.name}</span
-        >
+        <OptionName name={direction.name} recommended={direction.recommended} />
         <span
           class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
           data-slot="option-line">{direction.line}</span

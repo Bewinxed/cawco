@@ -7,10 +7,8 @@
    * with `opens`, each picture's open act over its corner.
    */
   import { commonWords } from "@cawco/core/words/common";
-  import { decisionsWords } from "@cawco/core/words/decisions";
-  import { Badge } from "#lib/components/ui/badge/index.js";
   import LiveDotFrame from "#lib/components/ui/live-dot/live-dot-frame.svelte";
-  import { OptionCard, OptionShown } from "./index.js";
+  import { OptionCard, OptionName, OptionShown } from "./index.js";
 
   const ROWS = [
     { status: "working", words: "Release notes on build-box" },
@@ -58,18 +56,7 @@
             <LiveDotFrame rows={[...ROWS]} sizes={[option.size]} view="rows" />
           </div>
         {/snippet}
-        <span
-          class="flex w-full min-w-0 flex-wrap items-baseline justify-between gap-x-items gap-y-inside justify-self-stretch"
-        >
-          <span class="min-w-0 text-pretty wrap-anywhere type-label"
-            >{option.name}</span
-          >
-          {#if option.recommended}
-            <Badge variant="brand"
-              ><span>{decisionsWords.recommended}</span></Badge
-            >
-          {/if}
-        </span>
+        <OptionName name={option.name} recommended={option.recommended} />
         <span
           class="text-pretty wrap-anywhere text-tx-2 type-meta"
           data-slot="option-line">{option.line}</span
