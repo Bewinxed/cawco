@@ -502,6 +502,9 @@ export const spawnWords = {
     willCloneSized: (size: string) => `will clone ${size}`,
     noneCheckedIn: "No machines have checked in",
     noneOnline: "Every machine is offline",
+    /** The fleet's one machine is away: nothing to choose, so its way back is said instead. */
+    onlyOffline: (machine: string) =>
+      `${machine} is offline. Start its agent there.`,
     connect: "Connect a machine…",
   },
 

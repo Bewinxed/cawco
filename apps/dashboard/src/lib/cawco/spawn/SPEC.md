@@ -14,7 +14,7 @@ At 640px and below the modal is the kit Drawer: a bottom sheet with rounded top 
 
 - The prompt is a contenteditable editor, 44px at rest and 120px while focused, filled or showing a menu (120px on phones), with the placeholder "What should the agent do first?". `@` offers machines and projects and `/` offers skills and plugins as inline chips, which are sent as `@name` and `/name`. On a continuation the source session is the editor's leading chip; deleting it turns the form back into a plain New Session.
 - The chips, 30px and wrapping:
-  - **Machines**: multi-select, plus Connect a machine.
+  - **Machines**: multi-select, plus Connect a machine. With none used before, the only machine online is chosen; with several online, none is.
   - **Project**: pick, clear or create.
   - **Location**: Existing files, or Clone a repository by its git URL on any host, with a directory browser over the machine's filesystem.
   - **Lifetime**: keep the session, or let it end with its task.

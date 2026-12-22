@@ -77,6 +77,26 @@ const hubHold = (): string | false => {
   }
 };
 
+/**
+ * With no machine picked, why Start waits: a pick to make, or, with none
+ * online to pick, that.
+ */
+const machineHold = (): Omit<Hold, "at"> & { at: "foot" | "line" } => {
+  const { boardRead, machines } = boardStore;
+  const [first] = machines;
+  if (!boardRead || machines.some((row) => row.status === "online")) {
+    return { at: "foot", words: spawnWords.held.machine };
+  }
+  const { noneCheckedIn, noneOnline, onlyOffline } = spawnWords.machines;
+  if (!first) {
+    return { at: "line", words: noneCheckedIn };
+  }
+  return {
+    at: "line",
+    words: machines.length === 1 ? onlyOffline(first.hostname) : noneOnline,
+  };
+};
+
 const TRAILING = /\/+$/u;
 /** Where the form says what the check refuses: beside Start, on the reading line, or in a notice. */
 const SAID: Record<StartRefusal["about"] | "unchosen" | "refused", Hold["at"]> =
@@ -217,18 +237,29 @@ export class NewSessionDraft {
   }
 
   // Where it runs until a pick: as kept, as opened, the opener's project's
-  // checkout, or the last start's machine; strings, so a publish keeps a pick.
+  // checkout, the last start's machine, or the only one that can take it.
   readonly #checkout = $derived.by(() => {
     const id = this.prefill?.projectId;
     const row = id && projectsStore.projects.find((one) => one.id === id);
     return row ? checkoutOf(row) : undefined;
+  });
+  /** The only machine that could take it, once there was one: another coming online never takes the choice back. */
+  #only: string | undefined;
+  readonly #onlyId = $derived.by(() => {
+    if (!this.#only && boardStore.boardRead) {
+      const online = boardStore.machines.filter(
+        (row) => row.status === "online"
+      );
+      this.#only = online.length === 1 ? online[0].machineId : undefined;
+    }
+    return this.#only ?? "";
   });
   readonly #homeId = $derived.by(
     () =>
       this.#opened.machineId ||
       (this.prefill?.projectId ? this.#checkout : machineOf(this.#last))
         ?.machineId ||
-      ""
+      this.#onlyId
   );
   readonly #homeCwd = $derived.by(
     () =>
@@ -236,9 +267,21 @@ export class NewSessionDraft {
       (this.#opened.machineId ? "" : this.#checkout?.path) ||
       ""
   );
-  machineIds = $derived.by(
-    () => this.#kept?.machineIds ?? (this.#homeId ? [this.#homeId] : [])
-  );
+  /** The machines picked; none until a pick, and a machine coming or going leaves it as it is. */
+  #machinePicks = $state.raw<string[]>();
+  readonly #homeIds = $derived.by(() => {
+    if (this.#kept) {
+      const { machineIds } = this.#kept;
+      return machineIds.length || !this.#onlyId ? machineIds : [this.#onlyId];
+    }
+    return this.#homeId ? [this.#homeId] : [];
+  });
+  get machineIds(): string[] {
+    return this.#machinePicks ?? this.#homeIds;
+  }
+  set machineIds(ids: string[]) {
+    this.#machinePicks = ids;
+  }
   cwd = $derived.by(() => this.#kept?.baseCwd ?? this.#homeCwd);
 
   readonly machine = $derived(machineOf(this.machineIds[0]));
@@ -639,11 +682,12 @@ export class NewSessionDraft {
   /** Everything that holds Start, in the order said: what this page knows, then the hub's check. */
   readonly holds = $derived.by((): Hold[] => {
     const { move, prompt, refusal } = this;
+    const unpicked = this.machineIds.length ? undefined : machineHold();
     const all: [Hold["at"], unknown][] = [
       ["line", hubHold()],
       ["foot", prompt.uploading && spawnWords.held.uploading],
       ["foot", prompt.unready && spawnWords.form.notUploaded],
-      ["foot", !this.machineIds.length && spawnWords.held.machine],
+      [unpicked?.at ?? "foot", unpicked?.words],
       ["line", this.check.error],
       [SAID[refusal?.mode ?? refusal?.about ?? "start"], refusal?.words],
       move.hold,
