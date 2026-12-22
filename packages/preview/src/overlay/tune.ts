@@ -86,6 +86,7 @@ import {
   type TuneTracedWinner,
   type TuneUnread,
   type TuneWinner,
+  type TuneWrittenMessage,
   tuneChangeOf,
 } from "@cawco/core/stage-tune";
 import {
@@ -103,6 +104,7 @@ import { deepElementAt, frameWindows } from "./frames";
 import { pageHit } from "./own-nodes";
 import { TraceRefused, traceTuned } from "./page-hub";
 import { reactClasses, reactDrew, reactStale } from "./react-place";
+import { ruled, ServerUpdates, textStands, type Written } from "./tune-arrived";
 import {
   type Built,
   Cascade,
@@ -239,7 +241,7 @@ const GLIDE_PROPS = [
 ];
 /** The glide's transition: adopted with the probe sheet (tune-cascade.ts), so a drawing adds no sheet. */
 const GLIDE_CSS = `[${GLIDE}]{transition:${GLIDE_PROPS.map((prop) => `${prop} var(--duration-slow,320ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1))`).join(",")}!important}@media (prefers-reduced-motion:reduce){[${GLIDE}]{transition:none!important}}`;
-/** How long the page waits for a kept change to show before it answers that it didn't. Ours: a Vite update lands in about a second, a long stylesheet's on a busy machine in several. */
+/** How long the page waits for word of an update before it reads a kept change all the same (a dev server whose updates it can't hear), and at least before a miss. Ours: a Vite update lands in about a second, a long stylesheet's on a busy machine in several. */
 const KEPT_WAIT_MS = 8000;
 /** How long the page waits for the agent's edit of a change handed to it before it answers that the element didn't reach the value. Ours: an agent's edit of one class takes a minute or two. */
 const AGENT_WAIT_MS = 10 * 60 * 1000;
@@ -247,7 +249,7 @@ const AGENT_WAIT_MS = 10 * 60 * 1000;
 const KEPT_SETTLE_MS = 3000;
 /** How often they are read meanwhile. Ours: a few frames. */
 const KEPT_READ_MS = 100;
-/** The longest a written change's check goes unanswered, ms: an update begun and landed ({@link KEPT_WAIT_MS}), an old drawing its update takes out gone (as long again), and the settle after the last update ({@link KEPT_SETTLE_MS}). Past it, the check answers from what it has: a sweep's keeps went unanswered past 25 s on a machine loaded to 250. */
+/** The longest a written change's check goes unanswered, ms: an update begun and landed ({@link KEPT_WAIT_MS}), an old drawing its update takes out gone (as long again), and the settle after the last update ({@link KEPT_SETTLE_MS}). Past it, the check answers from what it has: a sweep's keeps went unanswered past 25 s on a machine loaded to 250. A change the page hasn't the write of by then is unchecked (`late`). */
 const KEPT_ANSWER_MS = 2 * KEPT_WAIT_MS + KEPT_SETTLE_MS;
 /** How long after a reloaded page's load its saved check reads the elements. Ours: past the stage's first draw. */
 const KEPT_RELOAD_MS = 500;
@@ -1487,6 +1489,8 @@ const keptNow = (
 /** One element a kept change moves: its line, tag and place there, by which it is found again, and what each longhand the change sets computes on it as it was drawn. */
 interface KeptOn {
   at: number;
+  /** The write's classes, or the style it declares in, stand on this element itself: its own text says whether the page has the write (tune-arrived.ts `textStands`). */
+  bears?: true;
   /** For a step written in or beside a declaration: what the element computed before the keep for every longhand of that declaration the change wasn't offered for, none of which a keep moves. */
   besides?: [longhand: string, value: string][];
   key: string;
@@ -1506,6 +1510,8 @@ interface KeptOn {
    * its own (a band's tone), so the element is none the write moves.
    */
   stands?: { rule: string; up: number };
+  /** For a step that counts on the element only in a state it was in as it was kept (tune-holds.ts `stateOf`: a sub-menu's trigger while its layer is open): the selector that says so. Out of it, the element is none the write moves. */
+  state?: string;
   tag: string;
   values: [longhand: string, value: string][];
 }
@@ -1519,8 +1525,11 @@ const outFrom = (el: Element, up: number): Element | null => {
   return at;
 };
 
-/** Whether the element a check was made on still stands where the write reaches it: in the rule it wrote, on itself or the ancestor it takes the value from ({@link KeptOn.stands}). */
+/** Whether the element a check was made on still stands where the write reaches it: in the state the step counts in ({@link KeptOn.state}), and in the rule it wrote, on itself or the ancestor it takes the value from ({@link KeptOn.stands}). */
 const standsStill = (el: Element, one: KeptOn): boolean => {
+  if (one.state && !safeMatch(el, one.state)) {
+    return false;
+  }
   if (!one.stands) {
     return true;
   }
@@ -1542,11 +1551,13 @@ interface KeptCheck {
     each: KeptOn[];
     /** A write's key among the page's failed writes ({@link failedKey}); none for a place he picked or the agent's change, which nothing puts back. */
     write?: string;
+    /** What the write puts on the page (tune-arrived.ts); none for the agent's change, whose edit is its own. */
+    written?: Written;
   }[];
   id: string;
   /** Every change of the keep, those with no check of their own too: a longhand any of them is for is the keep's own. */
   kept: TuneChange[];
-  /** Why a declaration a change gives can't be told to count on an element it moves (tune-holds.ts `undecided`): the check can't say whether the keep shows, and answers unseen. */
+  /** Why a declaration a change gives can't be told to count on an element it moves (tune-holds.ts `undecided`): the check can't say whether the keep shows. */
   undecided: string | null;
 }
 
@@ -1566,6 +1577,14 @@ const unreadOf = (made: number, found: number, reached: number): TuneUnread => {
   }
   return reached === 0 ? "width" : "state";
 };
+
+/** A kept change the page hasn't the write of yet: read, it proves the write neither way. */
+const lateRead = (change: TuneChange): KeptRead => ({
+  change,
+  held: null,
+  missed: 0,
+  unread: "late",
+});
 
 /** A kept change as its check read it: what the panel is told, and `settling` where an element read stands only as an old drawing its update is about to take out ({@link keptNow}). */
 type KeptRead = TuneHeld & { settling?: true };
@@ -6896,11 +6915,11 @@ export function startTune(deps: TuneDeps) {
   /**
    * Vite's word that an update landed (`vite:afterUpdate`), and that one is
    * on its way (`vite:beforeUpdate`: the server's message is in, its
-   * modules not yet fetched, which on a loaded machine takes seconds), heard
-   * once its client is on the page: tried as the page loads and again as
-   * Vite puts its first sheet in (SvelteKit imports the client after the
-   * page's DOMContentLoaded). An update that fails (`vite:error`) lands
-   * nothing more.
+   * modules not yet fetched, which on a loaded machine takes seconds), each
+   * by its payload (tune-arrived.ts `ServerUpdates`), heard once its client
+   * is on the page: tried as the page loads and again as Vite puts its first
+   * sheet in (SvelteKit imports the client after the page's
+   * DOMContentLoaded).
    */
   const hearVite = async (): Promise<void> => {
     const client = viteHeard ? null : viteClient();
@@ -6911,34 +6930,27 @@ export function startTune(deps: TuneDeps) {
     try {
       const module = (await import(/* @vite-ignore */ client)) as {
         createHotContext?: (path: string) => {
-          on: (event: string, listener: () => void) => void;
+          on: (event: string, listener: (payload: unknown) => void) => void;
         };
       };
       const hot = module.createHotContext?.("/@cawco/tune");
-      hot?.on("vite:afterUpdate", () => {
-        updating = false;
+      hot?.on("vite:afterUpdate", (payload) => {
+        updates.landed(payload);
         for (const doc of documents()) {
           sheetsChanged(doc);
         }
       });
-      hot?.on("vite:beforeUpdate", () => {
-        updating = true;
-        lastBegun = Date.now();
-      });
-      hot?.on("vite:error", () => {
-        updating = false;
-        for (const waiter of [...landed]) {
-          waiter();
-        }
+      hot?.on("vite:beforeUpdate", (payload) => {
+        updates.begun(payload);
       });
     } catch {
       // Not Vite's client after all: the sheets' own changes alone.
     }
   };
-  /** Whether an update Vite began hasn't landed yet ({@link hearVite}). */
-  let updating = false;
-  /** When Vite last began an update, epoch ms. */
-  let lastBegun = 0;
+  /** The updates Vite sent this page ({@link hearVite}). */
+  const updates = new ServerUpdates();
+  /** When each file a keep wrote was written, by the clock of the machine that holds it ({@link TuneWrittenMessage}): none while one is being written. */
+  const writtenAt = new Map<string, number>();
   if (document.readyState === "loading") {
     addEventListener("DOMContentLoaded", hearVite, { once: true });
   } else {
@@ -6947,7 +6959,48 @@ export function startTune(deps: TuneDeps) {
 
   /* A keep's check ------------------------------------------------------ */
 
-  /** What a kept change gives once its files reach the page: each element the written change wins on, at the widths it covers, read against what it computed as drawn; `settled` once the wait for an update to take an old drawing out is over, which reads an old drawing still standing as the page's own. */
+  /**
+   * Whether the page has a kept change's write (tune-arrived.ts): its text
+   * stands on an element read that bears it, or in the page's sheets, or
+   * the server's update that holds its files landed. Only then has a write
+   * that doesn't show missed.
+   */
+  const arrived = (
+    { written }: KeptCheck["changes"][number],
+    read: readonly { el: Element; one: KeptOn }[]
+  ): boolean => {
+    if (!written) {
+      return false;
+    }
+    // The server's word is of this page's own modules: a width's document runs its own.
+    const brought =
+      read.every(({ el }) => el.ownerDocument === document) &&
+      written.files.every((file) => {
+        const at = writtenAt.get(file);
+        return at !== undefined && updates.brought(file, at, written.sheet);
+      });
+    const env = envFor();
+    const roots = [...new Set(read.map(({ el }) => rootOf(el)))];
+    for (const root of roots.filter((each) => !env.installedOf(each))) {
+      // The page's sheets as they stand now, read again: asked once more when they are.
+      cascade.ensure(root).catch(() => undefined);
+    }
+    return read.some(({ el, one }) => {
+      const built = env.installedOf(rootOf(el))?.built;
+      return (
+        built !== undefined &&
+        ruled(written, built) &&
+        (brought ||
+          textStands(
+            written,
+            one.bears ? { el, style: env.inlineOf(el) } : null,
+            built
+          ))
+      );
+    });
+  };
+
+  /** What a kept change gives once its files reach the page: each element the written change wins on, at the widths it covers, read against what it computed as drawn; a write that doesn't show on a page that hasn't it is unread, `late` ({@link arrived}); `settled` once the wait for an update to take an old drawing out is over, which reads an old drawing still standing as the page's own. */
   const checkKept = (check: KeptCheck, settled = false): KeptRead[] => {
     const root = [...chosen.values()][0]?.root ?? "";
     const flow = [...chosen.values()][0]?.read.flows;
@@ -7023,9 +7076,13 @@ export function startTune(deps: TuneDeps) {
           ],
         })
       );
+      const shows = missed === 0 && moved.length === 0;
+      if (!shows && entry.written && !arrived(entry, reach)) {
+        return lateRead(change);
+      }
       return {
         change,
-        held: missed === 0 && moved.length === 0,
+        held: shows,
         missed,
         ...(moved.length > 0 ? { moved } : {}),
       };
@@ -7053,8 +7110,8 @@ export function startTune(deps: TuneDeps) {
   /** What the page puts in is heard for each check from its start till its answer ({@link holdDrawn}), each let go as it is answered. */
   const drawnHeld = new Map<number, () => void>();
 
-  /** A keep's check answered: each write whose files landed and didn't show recorded as failed (the panel puts it back), then the panel told. */
-  const answered = (check: KeptCheck, answers: KeptRead[], unseen: boolean) => {
+  /** A keep's check answered: each write the page has and doesn't show recorded as failed (the panel puts it back), then the panel told; `unseen` where the read failed. */
+  const answered = (check: KeptCheck, answers: KeptRead[], unseen = false) => {
     sessionStorage.removeItem(KEPT_KEY);
     drawnHeld.get(check.ask)?.();
     drawnHeld.delete(check.ask);
@@ -7076,7 +7133,7 @@ export function startTune(deps: TuneDeps) {
     } satisfies TuneChecked);
   };
 
-  /** A keep's check answered from what the page read (`now`), wherever it was read from: each change unchecked, undecided, where the check can't tell where a change's declarations count ({@link KeptCheck.undecided}), so nothing it read proves a write either way; the files came all the same. */
+  /** A keep's check answered from what the page read (`now`), wherever it was read from: each change unchecked, undecided, where the check can't tell where a change's declarations count ({@link KeptCheck.undecided}), so nothing it read proves a write either way. */
   const answerRead = (check: KeptCheck, now: KeptRead[]) => {
     answered(
       check,
@@ -7087,18 +7144,8 @@ export function startTune(deps: TuneDeps) {
             held: null,
             missed: 0,
             unread: "undecided",
-          })),
-      false
+          }))
     );
-  };
-
-  /** A keep's check answered: unseen where its files never came (`unseen`), else from the page as it reads now, an old drawing still standing read as the page's own. */
-  const answerKept = (check: KeptCheck, unseen: boolean) => {
-    if (unseen) {
-      answered(check, [], true);
-    } else {
-      answerRead(check, checkKept(check, true));
-    }
   };
 
   /** Every element a kept change moves: those its gate found the written change wins on (a place he picked is a write), and the chosen one, which a variable's change on an ancestor moves; the agent's edit, the chosen one alone (whether it changed is what he is told). */
@@ -7303,6 +7350,76 @@ export function startTune(deps: TuneDeps) {
       : null;
   };
 
+  /**
+   * What a change's write puts on the page, and the files it is in
+   * (tune-arrived.ts): its classes; or what it declares, in the rule or the
+   * element's own style it writes, a declaration it deletes by its name.
+   * None for a change the agent makes.
+   */
+  const writtenText = (
+    one: Chosen,
+    p: number,
+    change: TuneChange
+  ): Written | undefined => {
+    const step = writtenOf(one, p, change);
+    const files = step
+      ? [planOf(step.source.plan)?.file ?? ""].filter(Boolean)
+      : spansOf(removeOfferOf(one, p, change.scope)?.sources[0]).map(
+          (span) => span.file
+        );
+    if (files.length === 0) {
+      return undefined;
+    }
+    const classes = classesOf(one, change);
+    return {
+      files: [...new Set(files)],
+      ...(classes
+        ? {
+            classes: { added: classes.added, removed: classes.removed },
+            declares: [],
+            rule: null,
+            sheet: null,
+          }
+        : { classes: null, ...declaredText(one, p, change) }),
+    };
+  };
+
+  /** What a change that writes no class declares ({@link writtenText}), and where: a step's declarations in the rule or the style its place names, or the one a Remove deletes. */
+  const declaredText = (
+    one: Chosen,
+    p: number,
+    change: TuneChange
+  ): Pick<Written, "declares" | "rule" | "sheet"> => {
+    const part = one.parts[p];
+    const step = writtenOf(one, p, change);
+    const setter =
+      part?.answer.links[step ? (part.traced?.link ?? 0) : 0]?.setter ?? null;
+    const rule = setter?.kind === "rule" ? setter.declaration : null;
+    const gives = step
+      ? stepGives(step.source, { ...change, step: step.step })
+      : null;
+    const declares = gives?.map(([name, value]): [string, string] => [
+      name,
+      value,
+    ]) ?? [
+      [
+        rule?.declared ?? (setter?.kind === "inline" ? setter.declared : ""),
+        "",
+      ],
+    ];
+    const inline = step
+      ? step.source.preview.kind === "inline"
+      : setter?.kind === "inline";
+    return inline
+      ? { declares, rule: null, sheet: null }
+      : {
+          declares,
+          // A rule the page's sheets hold none of by this name is one whose text never stands.
+          rule: rule?.entry.whole ?? "",
+          sheet: rule?.entry.sheet ?? null,
+        };
+  };
+
   /** Where `el` stands in rule `entry`: on itself, or, for a value that inherits (`inherits`), the nearest ancestor it takes it from ({@link KeptOn.stands}); none where neither matches it (a variable's rule on the root, read below). */
   const holderIn = (
     el: Element,
@@ -7320,6 +7437,37 @@ export function startTune(deps: TuneDeps) {
       up += 1;
     }
     return null;
+  };
+
+  /** The elements a change's write stands on by its own text: those its classes land on, or the one whose style it declares in; none for a rule's. */
+  const bearersOf = (
+    one: Chosen,
+    p: number,
+    change: TuneChange
+  ): Set<Element> => {
+    const classes = classesOf(one, change);
+    if (classes) {
+      return new Set(classes.carries);
+    }
+    const part = one.parts[p];
+    const written = writtenOf(one, p, change);
+    const link = part?.answer.links[written ? (part.traced?.link ?? 0) : 0];
+    const inline = written
+      ? written.source.preview.kind === "inline"
+      : link?.setter?.kind === "inline";
+    return new Set(inline && link?.holder ? [link.holder] : []);
+  };
+
+  /** For an element a change moves, the state its step counts in there now ({@link KeptOn.state}); none for a step that counts whatever its state, and a deletion. */
+  const stateNow = (one: Chosen, p: number, change: TuneChange) => {
+    const step = writtenOf(one, p, change);
+    const gives = step
+      ? stepGives(step.source, { ...change, step: step.step })
+      : null;
+    return (el: Element): Pick<KeptOn, "state"> => {
+      const state = gives ? one.holds.stateOf(el, gives) : null;
+      return state === null ? {} : { state };
+    };
   };
 
   /** A keep's check: each change with the elements it moves, and what each computes with every change of the keep on it as it will be written; the longhands beside each step as `rest` read them before its file could land, else read now. */
@@ -7373,6 +7521,10 @@ export function startTune(deps: TuneDeps) {
         const { beaten, covers, kind } = keptOffer(one, p, change);
         const rule = writtenRule(one, p, change);
         const inherits = setLonghands(change).every(inheritsLonghand);
+        const stateIn = stateNow(one, p, change);
+        const bearing = bearersOf(one, p, change);
+        const written =
+          kind === "agent" ? undefined : writtenText(one, p, change);
         const write =
           kind === "agent"
             ? null
@@ -7393,6 +7545,8 @@ export function startTune(deps: TuneDeps) {
               return {
                 key,
                 tag,
+                ...stateIn(el),
+                ...(bearing.has(el) ? { bears: true as const } : {}),
                 at: stamped(key, one.root, CSS.escape(tag)).indexOf(el),
                 values: values[at]?.[index] ?? [],
                 ...(deps.asWritten ? { named: stampedBy(el) } : {}),
@@ -7403,6 +7557,7 @@ export function startTune(deps: TuneDeps) {
               };
             }),
             ...(write ? { write } : {}),
+            ...(written ? { written } : {}),
           },
           els
         );
@@ -7442,6 +7597,12 @@ export function startTune(deps: TuneDeps) {
       } satisfies TuneChecked);
       return;
     }
+    for (const change of changes) {
+      for (const file of writtenText(one, partAtOf(one, change), change)
+        ?.files ?? []) {
+        writtenAt.delete(file);
+      }
+    }
     // What the page puts in from here on: the update that carries the write may draw the element's line anew beside the old drawing, which is never read.
     drawnHeld.set(ask, holdDrawn(documents()));
     // The longhands beside each step, at rest before a file the keep writes can land: on the elements its drawing found.
@@ -7458,9 +7619,9 @@ export function startTune(deps: TuneDeps) {
     if (!agent) {
       sessionStorage.setItem(KEPT_KEY, JSON.stringify(check));
     }
-    let unseen: ReturnType<typeof setTimeout> | undefined;
+    let starts: ReturnType<typeof setTimeout> | undefined;
     let reading: ReturnType<typeof setInterval> | undefined;
-    let deadline: ReturnType<typeof setTimeout> | undefined;
+    let ends: ReturnType<typeof setTimeout> | undefined;
     let done = false;
     /** The check answered once, every wait of it let go first. */
     const answer = (post: () => void) => {
@@ -7468,8 +7629,8 @@ export function startTune(deps: TuneDeps) {
         return;
       }
       done = true;
-      clearTimeout(unseen);
-      clearTimeout(deadline);
+      clearTimeout(starts);
+      clearTimeout(ends);
       clearInterval(reading);
       landed.delete(heard);
       post();
@@ -7482,46 +7643,20 @@ export function startTune(deps: TuneDeps) {
         answer(() => answered(check, [], true));
       }
     };
-    /** The check answered from the page as it reads now, an old drawing still standing read as the page's own: what it read where every element read carries the change or can't tell, else unseen (an element that doesn't carry it may be waiting on files that never came). */
-    const answerNow = () => {
-      const now = checkKept(check, true);
-      answer(() => {
-        if (now.length > 0 && now.every((each) => each.held !== false)) {
-          answerRead(check, now);
-        } else {
-          answerKept(check, !agent);
-        }
-      });
-    };
-    /** An update the server began since the keep, still on its way (a component's module behind its stylesheet's): nothing read meanwhile counts for a write until it lands, or the deadline says late. */
-    const updateDue = () => updating && lastBegun >= since;
-    // No update heard by the wait's end (a dev server whose updates the page can't hear, Next's in place): read all the same. An update the server began since the keep ends the wait when it lands, and an old drawing its update is about to take out once it has gone, each by the write's deadline at most.
-    const waited = guarded(() => {
-      const late =
-        !agent &&
-        (updateDue() || checkKept(check).some((each) => each.settling));
-      if (late) {
-        unseen = setTimeout(waited, KEPT_READ_MS);
-        return;
-      }
-      answerNow();
-    });
-    unseen = setTimeout(waited, agent ? AGENT_WAIT_MS : KEPT_WAIT_MS);
+    /** An update the server began since the keep, still on its way (a component's module behind its stylesheet's): nothing read meanwhile counts for a write. */
+    const updateDue = () => !agent && updates.due(since);
     const asked = Date.now();
     let readFrom = asked;
+    function begin() {
+      reading ??= setInterval(guarded(readLanded), KEPT_READ_MS);
+    }
     function heard() {
       readFrom = Date.now();
-      if (reading !== undefined) {
-        return;
-      }
-      if (!agent) {
-        clearTimeout(unseen);
-      }
-      reading = setInterval(guarded(readLanded), KEPT_READ_MS);
+      begin();
     }
-    /** The elements read again while updates land: answered once each carries the change, or once the wait is over. */
+    /** The elements read again while updates land: answered once each carries the change, or once the wait is over on a page that has every write. */
     function readLanded() {
-      if (!agent && updateDue()) {
+      if (updateDue()) {
         return;
       }
       const now = settledRead(
@@ -7533,8 +7668,9 @@ export function startTune(deps: TuneDeps) {
       }
       // An element gone from the page may be drawn again by the update still on its way (a lazy part, a route): read till the wait is over.
       const carried = now.every((each) => each.held === true);
-      // Every change of the page's sheets is heard, and one may be another part's that mounts while the write is on its way: a write has missed only once its whole wait is over.
+      // What was heard may be another part's update, the write's own still to come: a change the page hasn't the write of waits for it till the deadline.
       const over =
+        !now.some((each) => each.unread === "late") &&
         Date.now() - readFrom > KEPT_SETTLE_MS &&
         (agent || Date.now() - asked > KEPT_WAIT_MS);
       if (!(carried || over)) {
@@ -7548,30 +7684,20 @@ export function startTune(deps: TuneDeps) {
       }
       answer(() => answerRead(check, now));
     }
-    // A write's check answers by its deadline whatever the page does meanwhile (updates landing one after another keep the reads above waiting): unchecked where the update its files began still hasn't landed, which proves the write neither way; else from the page as it reads then.
     if (!agent) {
-      deadline = setTimeout(
-        guarded(() => {
-          if (updateDue()) {
-            answer(() =>
-              answered(
-                check,
-                check.changes.map(({ change }) => ({
-                  change,
-                  held: null,
-                  missed: 0,
-                  unread: "late",
-                })),
-                false
-              )
-            );
-            return;
-          }
-          answerNow();
-        }),
-        KEPT_ANSWER_MS
-      );
+      // No update heard by the wait's end (a dev server whose updates the page can't hear, Next's in place): read all the same.
+      starts = setTimeout(begin, KEPT_WAIT_MS);
     }
+    // A check answers by its deadline whatever the page does meanwhile (updates landing one after another keep the reads above waiting): each write unchecked where an update is still on its way, else from the page as it reads then, an old drawing still standing read as the page's own.
+    ends = setTimeout(
+      guarded(() => {
+        const now = updateDue()
+          ? check.changes.map(({ change }) => lateRead(change))
+          : checkKept(check, true);
+        answer(() => answerRead(check, now));
+      }),
+      agent ? AGENT_WAIT_MS : KEPT_ANSWER_MS
+    );
     landed.add(heard);
     // The write's update landed before its word reached the page: read it now.
     if (lastLanded >= since) {
@@ -7582,8 +7708,13 @@ export function startTune(deps: TuneDeps) {
   // A check a full reload cut short: answered once this page has drawn its elements again (read until each carries the change, or the settle runs out: a lazy part mounts after the load).
   const pending = keptCheckOf(sessionStorage.getItem(KEPT_KEY));
   if (pending && Date.now() - pending.at < KEPT_WAIT_MS * 4) {
-    // A page loaded again for its writes: a stylesheet a watcher rebuilds for them (a Tailwind CLI's output) may land after the load, so its sheets are fetched once more, then the page loaded once more, before the check says it didn't update.
+    // A page loaded again for its writes: a stylesheet a watcher rebuilds for them (a Tailwind CLI's output) may land after the load, so its sheets are fetched once more, then the page loaded once more, before the check says the page hasn't them.
     let sheets = deps.asWritten;
+    /** Whether a page its dev server updates was loaded for something else, the write's own update still to come: waited for till the check's deadline. */
+    const updateWaited = (now: KeptRead[]) =>
+      !deps.asWritten &&
+      now.some((each) => each.unread === "late") &&
+      Date.now() - pending.at < KEPT_ANSWER_MS;
     const readKept = () => {
       const started = Date.now();
       const reading = setInterval(() => {
@@ -7597,7 +7728,10 @@ export function startTune(deps: TuneDeps) {
           return;
         }
         const carried = now.every((each) => each.held === true);
-        if (!(carried || Date.now() - started > KEPT_SETTLE_MS)) {
+        if (
+          !carried &&
+          (updateWaited(now) || Date.now() - started < KEPT_SETTLE_MS)
+        ) {
           return;
         }
         clearInterval(reading);
@@ -7617,7 +7751,7 @@ export function startTune(deps: TuneDeps) {
           location.reload();
           return;
         }
-        answerKept(pending, false);
+        answerRead(pending, checkKept(pending, true));
       }, KEPT_READ_MS);
     };
     addEventListener("load", () => setTimeout(readKept, KEPT_RELOAD_MS), {
@@ -7984,12 +8118,15 @@ export function startTune(deps: TuneDeps) {
       });
     },
     /**
-     * A keep's writes are in the files, on a page nothing updates for them
-     * (its server sends a file of the project's as it is): loaded again,
-     * the check it waits on (kept, in session storage) answered once it
-     * draws.
+     * A keep's writes are in the files, each written when it says. A page
+     * nothing updates for them (its server sends a file of the project's as
+     * it is) is loaded again, the check it waits on (kept, in session
+     * storage) answered once it draws.
      */
-    written: () => {
+    written: (wrote: TuneWrittenMessage["wrote"]) => {
+      for (const { at, file } of wrote) {
+        writtenAt.set(file, at);
+      }
       if (deps.asWritten && sessionStorage.getItem(KEPT_KEY)) {
         location.reload();
       }
