@@ -10,7 +10,6 @@
 
 <script lang="ts">
   import { untrack } from "svelte";
-  import { fade } from "svelte/transition";
   /**
    * A compaction in the transcript: a wavy vermillion line across the column
    * with "Compacted" set in the middle of it. The whole divider is the button
@@ -38,7 +37,8 @@
   // The chevron in Solar's linear cut, a glyph and not a mark (DESIGN.md,
   // The Solar Duotone Rule).
   import { IconChevronRight as IconChevron, IconError } from "#lib/icons.js";
-  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
+  import { appear } from "#lib/platform/arrives.js";
+  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import Caw from "../home/Caw.svelte";
   import CawMark from "../home/CawMark.svelte";
@@ -150,6 +150,10 @@
       new CustomEvent("revealstart", { bubbles: true })
     );
   }
+
+  /** Caw's mark takes the live one's place where the reader watched it. */
+  const markIn = (node: HTMLElement) =>
+    watched ? appear(node) : { duration: 0 };
 </script>
 
 <!-- Half the chevron's mark and gap: how far the centre and each arm move to
@@ -250,10 +254,7 @@
       {#if !(live || failed)}
         <span
           class="absolute top-1/2 left-1/2 block -translate-1/2 leading-0"
-          in:fade={{
-            duration: watched ? dur("--duration-base") : 0,
-            easing: easeOut,
-          }}
+          in:markIn
           ><CawMark
             arrival={watched || lead !== null
               ? `${row.session}:${row.key}`
@@ -318,10 +319,7 @@
          line, no Caw — he is never in an error — and nothing centred. It
          is the transcript's failure look (SystemLine): its glyph on the
          glyph column, its words in the fail ink, no band down its side. -->
-    <span
-      class="ms-x-rail block ps-inset type-label text-danger"
-      in:fade={{ duration: dur("--duration-base"), easing: easeOut }}
-    >
+    <span class="ms-x-rail block ps-inset type-label text-danger" in:appear>
       <span class="rail-line"
         ><span data-slot="rail-cell" class="rail-cell"
           ><IconError class="size-icon-16" /></span

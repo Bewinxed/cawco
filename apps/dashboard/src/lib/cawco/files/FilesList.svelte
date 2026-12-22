@@ -57,15 +57,10 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import * as Tabs from "#lib/components/ui/tabs/index.js";
   import { IconChevronDown, IconListRows, IconThumbnails } from "#lib/icons.js";
+  import { crossIn, reveal, revealOut } from "#lib/platform/arrives.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import {
-    crossIn,
-    dur,
-    motionOk,
-    reveal,
-    revealOut,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import { turnList } from "#lib/platform/motion/turn.js";

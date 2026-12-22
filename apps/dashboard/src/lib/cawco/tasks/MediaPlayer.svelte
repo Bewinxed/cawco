@@ -43,8 +43,8 @@
     IconSound,
     IconSoundOff,
   } from "#lib/icons.js";
+  import { reveal } from "#lib/platform/arrives.js";
   import type { ServedFile } from "#lib/platform/hub-file.js";
-  import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
   import MediaButton from "./MediaButton.svelte";
   import "./media-elements";

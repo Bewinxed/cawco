@@ -10,7 +10,8 @@
  * travel the same share of the screen.
  */
 import type { DurationToken } from "#lib/tokens/token-names.js";
-import { dur, easeDrawer, lifting, motionOk } from "./curves.svelte";
+import { turns } from "../arrives";
+import { motionOk } from "./curves.svelte";
 
 interface End {
   opacity: number;
@@ -148,39 +149,26 @@ export function leaving(from: URL): void {
   }
 }
 
-/** Reduced motion: a --duration-fast cross-fade in place, nothing travels. */
-const STILL: End = { x: 0, y: 0, opacity: 0 };
-const STILL_OVER: DurationToken = "--duration-fast";
+/** One end of the plan as a look, with less motion a --duration-fast cross-fade in place, nothing travelling. */
+const lookOf = ({ x, y, opacity }: End) => ({
+  ease: "--ease-drawer" as const,
+  fade: opacity,
+  over: motionOk.current ? route.travel.over : ("--duration-fast" as const),
+  translate: `${x}% ${y}%`,
+});
 
-export function pageOut(node: HTMLElement) {
-  const { over } = route.travel;
-  // The page going away takes no input (Svelte makes a leaving node inert,
-  // and gives it back its own as it comes back) and, on a pop, stays on top.
-  // A page asked for again while it leaves is set back down (`lifting`), and
-  // its next leave reads the way it goes then: Svelte keeps these options.
-  node.inert = true;
-  return lifting(
-    node,
-    (): Record<string, string> =>
+/**
+ * The page going away takes no input (Svelte makes a leaving node inert, and
+ * gives it back its own as it comes back) and, on a pop, stays on top. A
+ * page asked for again while it leaves is set back down, and its next leave
+ * reads the way it goes then.
+ */
+export const pageOut = (node: HTMLElement) =>
+  turns(node, () => ({
+    ...lookOf(route.travel.leave),
+    lift: (): Record<string, string> =>
       route.travel.leavingOnTop ? { "z-index": "1" } : {},
-    {
-      duration: dur(motionOk.current ? over : STILL_OVER),
-      easing: easeDrawer,
-      css: (_t: number, u: number) => {
-        const to = motionOk.current ? route.travel.leave : STILL;
-        return `transform: translate(${to.x * u}%, ${to.y * u}%); opacity: ${1 - (1 - to.opacity) * u}`;
-      },
-    }
-  );
-}
+  }));
 
-export function pageIn(_node: HTMLElement) {
-  const { enter, over } = route.travel;
-  const from = motionOk.current ? enter : STILL;
-  return {
-    duration: dur(motionOk.current ? over : STILL_OVER),
-    easing: easeDrawer,
-    css: (t: number, u: number) =>
-      `transform: translate(${from.x * u}%, ${from.y * u}%); opacity: ${from.opacity + (1 - from.opacity) * t}`,
-  };
-}
+export const pageIn = (node: HTMLElement) =>
+  turns(node, () => lookOf(route.travel.enter));

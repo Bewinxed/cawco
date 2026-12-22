@@ -57,11 +57,8 @@
   import { layerProps } from "#lib/components/ui/anchored.svelte.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { topLayer } from "#lib/components/ui/top-layer.js";
-  import {
-    dur,
-    lifting,
-    numberOf,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { lifting } from "#lib/platform/arrives.js";
+  import { dur, numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { onNavigate } from "$app/navigation";
   import { sessionsStore } from "./stores/sessions.svelte";

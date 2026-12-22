@@ -24,7 +24,7 @@
     NativeSelectOption,
   } from "#lib/components/ui/native-select/index.js";
   import { IconSubagent } from "#lib/icons.js";
-  import { appear, crossOut } from "#lib/platform/motion/curves.svelte.js";
+  import { appear, crossOut } from "#lib/platform/arrives.js";
   import { accountMark, markColour } from "../mark";
   import {
     nameOf,

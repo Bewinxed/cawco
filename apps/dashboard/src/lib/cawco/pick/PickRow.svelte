@@ -37,7 +37,8 @@
   import { glideHere } from "#lib/components/ui/tooltip/glide.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconCheck } from "#lib/icons.js";
-  import { crossIn, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn } from "#lib/platform/arrives.js";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import type { MeterState } from "../usage";
   import UsageRing from "../usage/UsageRing.svelte";
   import { pickHost } from "./pick-host";
@@ -156,7 +157,7 @@
    * moves (--duration-fast, ease-out). Drawn hidden on every other row, it
    * was four elements and two components a row, built for one to show.
    */
-  const fadeCheck = (node: Element) =>
+  const fadeCheck = (node: HTMLElement) =>
     motionOk.current ? crossIn(node) : { duration: 0 };
   const OPTION =
     "group row-cells row-fill row-corners row-start-1 border-none px-0 py-items text-start text-tx select-none press-tint transition-control aria-disabled:cursor-not-allowed";

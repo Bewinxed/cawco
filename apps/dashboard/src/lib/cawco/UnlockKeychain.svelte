@@ -26,8 +26,8 @@
    * the store, and not written anywhere on the way.
    */
   import { IconKey } from "#lib/icons.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
   import { didntAnswer } from "./hub/control";
   import MachineAuthStatus from "./MachineAuthStatus.svelte";
   import type { Machine } from "./stores/board.svelte";

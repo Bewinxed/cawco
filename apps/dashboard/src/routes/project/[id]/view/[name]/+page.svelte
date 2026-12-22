@@ -16,8 +16,8 @@
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import viewsFrameBones from "#lib/components/ui/skeleton/bones/views-frame.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { reveal } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { browser } from "$app/env";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";

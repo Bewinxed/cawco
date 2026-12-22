@@ -51,12 +51,9 @@
     IconSuccess,
     IconTick,
   } from "#lib/icons.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import {
-    crossIn,
-    crossOut,
-    dur,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { msOf } from "#lib/platform/motion/time.js";
   import { browser } from "$app/env";
   import ErrorText from "../ErrorText.svelte";

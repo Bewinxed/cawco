@@ -44,7 +44,7 @@
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/decisions-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { reveal } from "#lib/platform/motion/curves.svelte.js";
+  import { reveal } from "#lib/platform/arrives.js";
   import { track } from "#lib/platform/track.js";
   import { theme } from "#lib/theme.svelte.js";
 

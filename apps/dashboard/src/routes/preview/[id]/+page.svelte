@@ -39,7 +39,7 @@
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import tabBones from "#lib/components/ui/skeleton/bones/files-preview-tab.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { reveal } from "#lib/platform/motion/curves.svelte.js";
+  import { reveal } from "#lib/platform/arrives.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
 

@@ -24,14 +24,8 @@
   import { tick, untrack } from "svelte";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
-  import {
-    CURVE,
-    dur,
-    easeOut,
-    lifting,
-    motionOk,
-    pinned,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { appear, pinned, turns } from "#lib/platform/arrives.js";
+  import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { closeInto, land } from "#lib/platform/motion/share.svelte.js";
   import { styleRan } from "#lib/platform/motion/style-ran.js";
   import { page } from "$app/state";
@@ -57,21 +51,10 @@
   );
 
   /** The page arriving: it fades in where it lays out. */
-  function pageIn(_node: Element) {
-    return {
-      duration: dur("--duration-base"),
-      easing: easeOut,
-      css: (t: number) => `opacity: ${t}`,
-    };
-  }
+  const pageIn = appear;
   /** The page leaving, pinned where it stood so the dialog is only ever the size of what arrives. */
-  function pageOut(node: HTMLElement) {
-    return lifting(node, pinned(node), {
-      duration: dur("--duration-base"),
-      easing: easeOut,
-      css: (t: number) => `opacity: ${t}`,
-    });
-  }
+  const pageOut = (node: HTMLElement) =>
+    turns(node, { lift: pinned(node), over: "--duration-base" });
 
   /**
    * Where focus goes back to as it closes: what opened it, while it is on

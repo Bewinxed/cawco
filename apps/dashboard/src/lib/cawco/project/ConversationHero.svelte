@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ProjectSuggestion } from "@cawco/core/project-suggestions";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
-  import { crossIn } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn } from "#lib/platform/arrives.js";
   /**
    * The hero of Caw's panel before a conversation starts (ProjectConversation):
    * "What's next for {project}?", the line when he is off, and the

@@ -19,8 +19,8 @@
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconDocument, IconHistory, IconLaptop } from "#lib/icons.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
-  import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";

@@ -60,8 +60,7 @@
 </script>
 
 <script lang="ts">
-  import { fade } from "svelte/transition";
-  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
+  import { fades } from "#lib/platform/arrives.js";
   import type { DistortionWave } from "./distortion-wave.svelte";
 
   let {
@@ -94,6 +93,10 @@
   const BAND = `linear-gradient(to top, black var(--composer-clearance), rgb(0 0 0 / 0.55) ${stop(0.4)}, rgb(0 0 0 / 0.18) ${stop(0.75)}, transparent ${TOP})`;
   const mask = $derived([front, BAND].filter(Boolean).join(", "));
   const shown = $derived(wave.mode === "wave" || wave.covered);
+
+  /** Where no wave is drawn the veil crosses; behind one it stands at once. */
+  const crosses = (node: HTMLElement) =>
+    wave.mode === "fade" ? fades(node, "--duration-slow") : { duration: 0 };
 </script>
 
 {#if shown}
@@ -108,9 +111,6 @@
     data-dw-skip
     data-slot="connection-veil"
     style:--wave-mask={mask}
-    transition:fade={{
-      duration: wave.mode === "fade" ? dur("--duration-slow") : 0,
-      easing: easeOut,
-    }}
+    transition:crosses
   ></div>
 {/if}

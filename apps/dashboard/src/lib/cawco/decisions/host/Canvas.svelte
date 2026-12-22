@@ -23,7 +23,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import embedBones from "#lib/components/ui/skeleton/bones/decisions-embed.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { revealOn, revealOut } from "#lib/platform/motion/curves.svelte.js";
+  import { revealOn, revealOut } from "#lib/platform/arrives.js";
   import FrameDown from "../../preview/FrameDown.svelte";
   import { type Down, downIn } from "../../preview/frame-down";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";

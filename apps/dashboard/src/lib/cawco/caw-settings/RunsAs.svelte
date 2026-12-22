@@ -41,6 +41,7 @@
     IconReset,
     IconShield,
   } from "#lib/icons.js";
+  import { fades } from "#lib/platform/arrives.js";
   import {
     dur,
     easeDrawer,
@@ -248,12 +249,9 @@
     node: HTMLElement,
     _: unknown,
     { direction }: { direction?: "in" | "out" | "both" } = {}
-  ): TransitionConfig {
+  ): TransitionConfig | (() => TransitionConfig) {
     if (!motionOk.current) {
-      return {
-        duration: dur("--duration-fast"),
-        css: (t) => `opacity: ${t}`,
-      };
+      return fades(node);
     }
     const { width } = node.getBoundingClientRect();
     const gap =
@@ -269,6 +267,7 @@
         direction === "out" ? "--duration-base" : "--duration-slow"
       ),
       easing: easeDrawer,
+      // CSS can't: it widens to its content's width, read off the page, its content held at that width.
       css: (t) =>
         `overflow: hidden; inline-size: ${(t * width).toFixed(2)}px; margin-inline-start: ${((t - 1) * gap).toFixed(2)}px; opacity: ${t}; scale: ${scale + (1 - scale) * t}`,
     };

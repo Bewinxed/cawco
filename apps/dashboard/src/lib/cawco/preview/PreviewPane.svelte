@@ -55,8 +55,8 @@
     IconTuneLinear,
     IconUndock,
   } from "#lib/icons.js";
+  import { appear, revealOn } from "#lib/platform/arrives.js";
   import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
-  import { appear, revealOn } from "#lib/platform/motion/curves.svelte.js";
   import { theme } from "#lib/theme.svelte.js";
   import AskHere from "../AskHere.svelte";
   import { keepTune, tellTune } from "../artifact-api";

@@ -33,7 +33,6 @@
 <script lang="ts">
   import { type Snippet, untrack } from "svelte";
   import { fromAction } from "svelte/attachments";
-  import type { TransitionConfig } from "svelte/transition";
   /**
    * The grid: a tree of splits, drawn recursively.
    *
@@ -50,13 +49,10 @@
    */
   import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import * as Resizable from "#lib/components/ui/resizable/index.js";
+  import { fades } from "#lib/platform/arrives.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
-  import {
-    dur,
-    easeOut,
-    motionOk,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { styleRan } from "#lib/platform/motion/style-ran.js";
   import { screenLine } from "#lib/platform/screen-line.svelte.js";
   import { createDeck, deckLift, deckRest } from "./deck.svelte";
@@ -191,14 +187,6 @@
   /** The group the deck was last set down on: its card takes input. */
   const landedFocus = $derived(deckRest.landed ?? grid.focusedLeafId);
 
-  /** The page dots, and each dot, come and go as a fade at the control tier. */
-  function fadeDots(_node: Element): TransitionConfig {
-    return {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t) => `opacity: ${t}`,
-    };
-  }
   /** Whether a child of this branch holds the focused group. */
   const holdsFocus = (kid: PaneNode): boolean =>
     leavesOf(kid).some((one) => one.id === grid.focusedLeafId);
@@ -402,9 +390,9 @@
         data-lifted={deckLift.on || undefined}
         class="pointer-events-none absolute top-1/2 right-inset z-5 -translate-y-1/2 opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-lifted:opacity-100"
       >
-        <div class="flex flex-col gap-items" transition:fadeDots>
+        <div class="flex flex-col gap-items" transition:fades>
           {#each grid.leaves as one (one.id)}
-            <span class="flex" transition:fadeDots>
+            <span class="flex" transition:fades>
               <span
                 data-slot="dot"
                 class="size-2 rounded-pill bg-tx-2 opacity-50 transition-[height,opacity] duration-(--duration-base) ease-out data-dot-on:h-4 data-dot-on:bg-tx data-dot-on:opacity-100 motion-reduce:transition-[opacity] motion-reduce:duration-(--duration-base)"

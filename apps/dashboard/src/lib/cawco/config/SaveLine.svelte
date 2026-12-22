@@ -6,7 +6,7 @@
    * it says. Models › Images and Helpers & step lists draw it.
    */
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
-  import { crossIn } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn } from "#lib/platform/arrives.js";
 
   let {
     phase,

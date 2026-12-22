@@ -7,9 +7,8 @@
    * hairline, never the accent: a drop preview is structure being
    * proposed, not something asking for the person.
    */
-  import type { TransitionConfig } from "svelte/transition";
   import { edgeVariants } from "#lib/components/ui/elevated/index.js";
-  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
+  import { fades } from "#lib/platform/arrives.js";
   import { dropHint } from "./dnd.svelte";
 
   let { leafId }: { leafId: string } = $props();
@@ -28,14 +27,6 @@
     }
     return dropHint.joins(leafId) ? "inset-0" : null;
   });
-  /** The preview fades at the control tier. Opacity only, so it runs with or without motion. */
-  function fade(_node: Element): TransitionConfig {
-    return {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t) => `opacity: ${0.9 * t}`,
-    };
-  }
 </script>
 
 {#if box}
@@ -47,6 +38,6 @@
       box,
       edgeVariants({ rise: "flat" }),
     ]}
-    transition:fade
+    transition:fades
   ></div>
 {/if}

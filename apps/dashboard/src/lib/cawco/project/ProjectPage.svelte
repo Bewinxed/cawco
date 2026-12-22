@@ -183,6 +183,7 @@
     IconPlus,
     IconSparkles,
   } from "#lib/icons.js";
+  import { crossOut, reveal, revealOut } from "#lib/platform/arrives.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { graceWhile } from "#lib/platform/grace-while.svelte.js";
   import {
@@ -190,11 +191,6 @@
     failureWords as message,
     unreachable,
   } from "#lib/platform/hub-read.js";
-  import {
-    crossOut,
-    reveal,
-    revealOut,
-  } from "#lib/platform/motion/curves.svelte.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import { depart } from "#lib/platform/motion/share.svelte.js";
   import { screenLine } from "#lib/platform/screen-line.svelte.js";

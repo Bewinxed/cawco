@@ -82,15 +82,9 @@
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconArchive, IconDeleteForGood, IconMoonSleep } from "#lib/icons.js";
-  import {
-    appear,
-    CURVE,
-    crossfades,
-    crossIn,
-    crossOut,
-    dur,
-    motionOk,
-  } from "../platform/motion/curves.svelte";
+  import { appear, crossIn, crossOut } from "#lib/platform/arrives.js";
+  import { crossfades } from "#lib/platform/crossfades.svelte.js";
+  import { CURVE, dur, motionOk } from "../platform/motion/curves.svelte";
   import { refolds } from "../platform/motion/fold.svelte";
   import { morph } from "../platform/motion/morph.svelte";
   import { departBox, land } from "../platform/motion/share.svelte";

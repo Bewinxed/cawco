@@ -32,7 +32,6 @@
   import { type Snippet, tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { MediaQuery } from "svelte/reactivity";
-  import type { TransitionConfig } from "svelte/transition";
   import { Button, sendVariants } from "#lib/components/ui/button/index.js";
   import { whileIdle } from "#lib/components/ui/button/pending-content.svelte";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
@@ -52,16 +51,11 @@
     IconSend,
     IconStop,
   } from "#lib/icons.js";
-  import { arrives } from "#lib/platform/arrives.js";
+  import { fades, turns } from "#lib/platform/arrives.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { autosize } from "#lib/platform/motion/autosize.svelte.js";
-  import {
-    dur,
-    ease,
-    easeOut,
-    motionOk,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { type GrowTarget, growCut } from "#lib/platform/motion/grow-cut.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { written } from "#lib/platform/written.js";
@@ -452,9 +446,13 @@
    * it stood unseen and 8pt low for the first frames after takeover (iOS
    * 27.2 Simulator, a cold launch from the home screen).
    */
-  function rise(node: HTMLElement): TransitionConfig {
-    return firstRender.held ? {} : arrives(node);
-  }
+  const rise = (node: HTMLElement) =>
+    firstRender.held
+      ? {}
+      : turns(node, {
+          over: "--duration-fast",
+          translate: "0 var(--spacing-rise)",
+        });
   /** The send/stop button's glyph: the wait, Stop, or Send. */
   const sendGlyph = $derived.by(() => {
     if (sender.pending) {
@@ -462,13 +460,6 @@
     }
     return stops ? "stop" : "send";
   });
-  function fade(_node: Element): TransitionConfig {
-    return {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t) => `opacity: ${t}`,
-    };
-  }
 
   /* ---- the `/` and `@` menu ------------------------------------------- */
 
@@ -1502,14 +1493,13 @@
   <div
     data-slot="composer"
     data-composer-holding={press.holding || undefined}
-    class="arrives row-start-3 self-end not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none steps-in relative flex w-composer-w flex-none flex-col gap-items"
+    class="row-start-3 self-end not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none steps-in relative flex w-composer-w flex-none flex-col gap-items"
     bind:this={canvas.column}
     {@attach dockFoot.measurePanel}
     {@attach dockFoot.measureEnd}
     {@attach measureRoom("composer", () => showing)}
-    style:--arrive-from="translateY(var(--spacing-rise))"
     in:rise
-    out:fade
+    out:fades
   >
     {#if canvas.stands}
       <!-- The canvas's box over the field: its stage (canvas/) stands on

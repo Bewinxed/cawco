@@ -22,7 +22,7 @@
   } from "#lib/components/ui/chip/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
-  import { crossIn } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn } from "#lib/platform/arrives.js";
   import { parkedHere } from "../parked/parked-queue.svelte";
   import type { Message } from "../types";
   import ToolGroup from "./ToolGroup.svelte";

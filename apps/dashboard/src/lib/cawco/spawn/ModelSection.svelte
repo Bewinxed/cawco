@@ -15,6 +15,7 @@
   import { limitPickWords } from "@cawco/core/words/limit-picks";
   import { spawnWords } from "@cawco/core/words/spawn";
   import { untrack } from "svelte";
+  // CSS can't: the chips glide between two rows' boxes, read off the page.
   import { crossfade } from "svelte/transition";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -29,15 +30,12 @@
     IconTerminal as Code,
     IconSearch as Search,
   } from "#lib/icons.js";
+  import { crossIn, crossOut, lifting, pinned } from "#lib/platform/arrives.js";
   import { autowidth } from "#lib/platform/motion/autosize.svelte.js";
   import {
-    crossIn,
-    crossOut,
     dur,
     easeInOut,
-    lifting,
     motionOk,
-    pinned,
   } from "#lib/platform/motion/curves.svelte.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import type { LimitRow } from "../accounts/room";
@@ -233,7 +231,8 @@
   const [send, receive] = crossfade({
     duration: () => dur("--duration-base"),
     easing: easeInOut,
-    fallback: (node) => crossIn(node),
+    fallback: (node) =>
+      node instanceof HTMLElement ? crossIn(node)() : { duration: 0 },
   });
   const TOOLS = { key: "tools" };
   /** What stands in the list's place: the swap's own slide while a harness's rows come in, else a fade. */

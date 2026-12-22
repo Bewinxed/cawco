@@ -39,16 +39,11 @@
     IconSidebar,
     IconSidebarToggle,
   } from "#lib/icons.js";
+  import { crossOut, turns } from "#lib/platform/arrives.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { IdleBuild, whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { navSheet } from "#lib/platform/motion/clock.svelte.js";
-  import {
-    crossOut,
-    dur,
-    ease,
-    easeOut,
-    motionOk,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { inHand } from "#lib/platform/motion/drag.svelte.js";
   import { pageIn, pageOut, route } from "#lib/platform/motion/route.svelte.js";
   import { reflow, reflowOn } from "#lib/platform/motion/rows.svelte.js";
@@ -1236,14 +1231,11 @@
      of the row and hidden, not unmounted, and comes back as it was left.
      A page's strip has a place kept the same way, which holds whatever
      the page in front hands it. */
-  const riseIn = (_node: Element) => ({
-    duration: dur("--duration-fast"),
-    easing: easeOut,
-    css: (t: number, u: number) =>
-      motionOk.current
-        ? `opacity: ${t}; transform: translateY(calc(var(--spacing-rise) * ${u}))`
-        : `opacity: ${t}`,
-  });
+  const riseIn = (node: HTMLElement) =>
+    turns(node, {
+      over: "--duration-fast",
+      translate: "0 var(--spacing-rise)",
+    });
 
   /**
    * Each column of the bar stands exactly over its group: its left edge and

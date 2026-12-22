@@ -28,11 +28,7 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   /** Walks a machine's filesystem over the `fs` verb so a cwd can be picked, not typed. */
   import { IconArrowUp, IconCheck, IconFolder } from "#lib/icons.js";
-  import {
-    dur,
-    easeDrawer,
-    motionOk,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { turns } from "#lib/platform/arrives.js";
   import DirectoryRows from "./DirectoryRows.svelte";
 
   const primary = claimPrimary();
@@ -66,18 +62,14 @@
    * over --duration-slow on the drawer curve, fading in as it comes. The listing
    * it replaces goes at once. With reduced motion, the fade alone.
    */
-  function drill(_node: Element, from: -1 | 0 | 1) {
-    if (from === 0) {
-      return { duration: 0 };
-    }
-    const travel = motionOk.current ? from * 8 : 0;
-    return {
-      duration: dur("--duration-slow"),
-      easing: easeDrawer,
-      css: (t: number, u: number) =>
-        `opacity: ${t}; transform: translateX(${(u * travel).toFixed(2)}%)`,
-    };
-  }
+  const drill = (node: HTMLElement, from: -1 | 0 | 1) =>
+    from === 0
+      ? { duration: 0 }
+      : turns(node, {
+          ease: "--ease-drawer",
+          over: "--duration-slow",
+          translate: `${from * 8}% 0`,
+        });
 
   /** Only lives while the panel is open — a directory may have changed by the next visit. */
   const cache = new Map<string, FsEntry[]>();

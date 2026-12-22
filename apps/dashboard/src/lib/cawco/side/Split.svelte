@@ -30,15 +30,10 @@
    */
   import type { Snippet } from "svelte";
   import { untrack } from "svelte";
-  import type { TransitionConfig } from "svelte/transition";
   import * as Resizable from "#lib/components/ui/resizable/index.js";
+  import { turns } from "#lib/platform/arrives.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import {
-    dur,
-    ease,
-    easeOut,
-    motionOk,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import {
     waiting as departing,
     land,
@@ -702,20 +697,13 @@
    * against and fades up (--duration-slow, --ease-out), the same move its class
    * transition makes when it opens later. Reduced motion keeps the fade.
    */
-  function surfaceIn(_node: Element): TransitionConfig {
-    if (!open || fromRow) {
-      return { duration: 0 };
-    }
-    const still = !motionOk.current;
-    return {
-      duration: dur("--duration-slow"),
-      easing: easeOut,
-      css: (t, u) =>
-        still
-          ? `opacity: ${t}`
-          : `opacity: ${t}; transform: translateX(calc(var(--spacing-rise) * ${u}));`,
-    };
-  }
+  const surfaceIn = (node: HTMLElement) =>
+    open && !fromRow
+      ? turns(node, {
+          over: "--duration-slow",
+          translate: "var(--spacing-rise) 0",
+        })
+      : { duration: 0 };
 </script>
 
 <svelte:window onkeydown={escapeExpanded} />

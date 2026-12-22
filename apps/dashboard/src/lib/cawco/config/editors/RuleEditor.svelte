@@ -22,9 +22,9 @@
     IconPin,
     IconPlain,
   } from "#lib/icons.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
   import { hub } from "#lib/platform/hub.js";
   import { hubData } from "#lib/platform/hub-read.js";
-  import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { page } from "$app/state";
   import RuleActivity from "../../RuleActivity.svelte";

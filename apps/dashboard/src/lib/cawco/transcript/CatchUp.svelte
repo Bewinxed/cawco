@@ -14,7 +14,7 @@
   import { shellWords } from "@cawco/core/words/shell";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
-  import { rise } from "#lib/platform/motion/curves.svelte.js";
+  import { rise } from "#lib/platform/arrives.js";
 </script>
 
 <!-- Comes and goes as "Jump to latest" does, which shares its dock. -->

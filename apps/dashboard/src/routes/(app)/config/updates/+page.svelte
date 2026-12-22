@@ -2,7 +2,6 @@
   import { detach } from "@cawco/core/detach";
   import { commonWords } from "@cawco/core/words/common";
   import { onMount } from "svelte";
-  import { blur } from "svelte/transition";
 
   import EditorSection from "#lib/cawco/config/EditorSection.svelte";
   import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
@@ -28,7 +27,8 @@
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
   import { IconChevronRight, IconDownload, IconMonitor } from "#lib/icons.js";
-  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
+  import { clears } from "#lib/platform/arrives.js";
+  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
 
   const primary = claimPrimary();
@@ -226,16 +226,8 @@
             <p
               aria-live="polite"
               class="type-meta max-w-measure text-tx-2"
-              in:blur={{
-                duration: dur("--duration-slow"),
-                easing: easeOut,
-                amount: 2,
-              }}
-              out:blur={{
-                duration: dur("--duration-base"),
-                easing: easeOut,
-                amount: 2,
-              }}
+              in:clears={"--duration-slow"}
+              out:clears={"--duration-base"}
             >
               {pendingText}
             </p>

@@ -3055,18 +3055,6 @@
     transition: opacity var(--duration-base) var(--ease-out);
   }
 }
-/* An entrance on a node its own block brings in, marked by platform/arrives:
-   it fades in from `--arrive-from` (a transform, none with less motion) over
-   `--arrive-time`, after `--arrive-delay`. */
-@utility arrives {
-  &[data-arrives] {
-    animation: fade-in var(--arrive-time, var(--duration-fast)) var(--ease-out)
-      var(--arrive-delay, 0s) backwards;
-    @media (prefers-reduced-motion: no-preference) {
-      animation-name: arrive;
-    }
-  }
-}
 /* The hover panel (HoverPanel): it comes in and goes on the fast tier, from
    `--panel-enters`, out of what it stands on: by the side it stands on
    (`data-side`), or the edge it has nearest a trigger it stands under or
@@ -3597,6 +3585,13 @@
     filter: blur(var(--skeleton-reveal-blur));
   }
 }
+@keyframes unveil-grown {
+  from {
+    opacity: 0;
+    scale: var(--turn-scale);
+    filter: blur(var(--skeleton-reveal-blur));
+  }
+}
 @keyframes veil {
   from {
     opacity: 1;
@@ -3782,12 +3777,6 @@
     background-color: var(--ground-down);
   }
 }
-@keyframes arrive {
-  from {
-    opacity: 0;
-    transform: var(--arrive-from);
-  }
-}
 @keyframes kit-tip-in {
   from {
     opacity: 0;
@@ -3913,6 +3902,39 @@
   syntax: "*";
   inherits: false;
 }
+/* What an element comes and goes by (`data-turns`), its alone. */
+@property --turn-over {
+  syntax: "*";
+  inherits: false;
+}
+@property --turn-ease {
+  syntax: "*";
+  inherits: false;
+}
+@property --turn-wait {
+  syntax: "*";
+  inherits: false;
+}
+@property --turn-fade {
+  syntax: "*";
+  inherits: false;
+}
+@property --turn-translate {
+  syntax: "*";
+  inherits: false;
+}
+@property --turn-scale {
+  syntax: "*";
+  inherits: false;
+}
+@property --turn-cut {
+  syntax: "*";
+  inherits: false;
+}
+@property --turn-rest {
+  syntax: "*";
+  inherits: false;
+}
 /* The size a tweening box's child is held at (`data-morph-held`), its alone. */
 @property --morph-block {
   syntax: "*";
@@ -3929,6 +3951,48 @@
   }
   :where([data-reflow]) {
     overflow-anchor: none;
+  }
+  /* What comes and goes (platform/arrives `turns`): one transition both ways
+     between where it stands and what it is away in (`data-turns-away`), so
+     one turned back goes on from where it is drawn. `data-turns` says what
+     it is away in beside unseen: moved, scaled, cut. What comes is styled
+     away first, at once. */
+  :where([data-turns]) {
+    transition:
+      opacity var(--turn-over) var(--turn-ease) var(--turn-wait, 0s),
+      translate var(--turn-over) var(--turn-ease) var(--turn-wait, 0s),
+      scale var(--turn-over) var(--turn-ease) var(--turn-wait, 0s),
+      clip-path var(--turn-over) var(--turn-ease) var(--turn-wait, 0s) !important;
+  }
+  :where([data-turns~="cut"]) {
+    clip-path: var(--turn-rest) !important;
+  }
+  :where([data-turns-away]:not([data-turns~="blur"])) {
+    opacity: var(--turn-fade, 0) !important;
+  }
+  :where([data-turns-away][data-turns~="move"]) {
+    translate: var(--turn-translate) !important;
+  }
+  :where([data-turns-away][data-turns~="scale"]) {
+    scale: var(--turn-scale) !important;
+  }
+  :where([data-turns-away][data-turns~="cut"]) {
+    clip-path: var(--turn-cut) !important;
+  }
+  :where([data-turns-away="coming"]) {
+    transition: none !important;
+  }
+  /* Out of a blur and into one, by keyframes: a transitioned filter can hang
+     WebKit. */
+  :where([data-turns~="blur"]) {
+    animation: unveil var(--turn-over) var(--turn-ease) !important;
+    transition: none !important;
+  }
+  :where([data-turns~="blur"][data-turns~="scale"]) {
+    animation-name: unveil-grown !important;
+  }
+  :where([data-turns~="blur"][data-turns-away]) {
+    animation: veil var(--turn-over) var(--turn-ease) both !important;
   }
   /* A sheet a script takes off the screen (motion/drag `data-outgoing`), and
      its scrim: an animation of nothing, paused, for as long as it says so.

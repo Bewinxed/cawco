@@ -278,7 +278,6 @@ scripts/lint/fixtures/platform-patch.ts:66:3 house/no-platform-patch
 scripts/lint/fixtures/platform-patch.ts:67:3 house/no-platform-patch
 scripts/lint/fixtures/platform-patch.ts:68:3 house/no-platform-patch
 scripts/lint/fixtures/platform-patch.ts:69:3 house/no-platform-patch
-scripts/lint/fixtures/design/planted-script-run.svelte:4:5 house/script-run-names-limit
 scripts/lint/fixtures/design/planted-script-run.ts:3:3 house/script-run-names-limit
 scripts/lint/fixtures/design/planted-script-run.ts:5:3 house/script-run-names-limit
 scripts/lint/fixtures/design/planted-script-run.ts:7:3 house/script-run-names-limit
@@ -294,3 +293,7 @@ scripts/lint/fixtures/design/planted.ts:24:3 house/script-run-names-limit
 scripts/lint/fixtures/design/planted.ts:32:3 house/script-run-names-limit
 scripts/lint/fixtures/design/planted.ts:37:3 house/script-run-names-limit
 scripts/lint/fixtures/design/planted.ts:46:3 house/script-run-names-limit
+scripts/lint/fixtures/design/planted-script-run.svelte:2:3 house/script-run-names-limit
+scripts/lint/fixtures/design/planted-script-run.svelte:9:5 house/script-run-names-limit
+scripts/lint/fixtures/design/planted-script-run.svelte:22:5 house/script-run-names-limit
+scripts/lint/fixtures/design/planted.svelte:2:3 house/script-run-names-limit

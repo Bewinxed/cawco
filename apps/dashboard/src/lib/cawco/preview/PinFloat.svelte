@@ -74,14 +74,13 @@
 -->
 <script lang="ts">
   import { type Snippet, untrack } from "svelte";
-  import type { TransitionConfig } from "svelte/transition";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { popMotion } from "#lib/components/ui/popover/index.js";
+  import { fades } from "#lib/platform/arrives.js";
   import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
   import {
     curveOf,
     dur,
-    easeOut,
     motionOk,
     numberOf,
   } from "#lib/platform/motion/curves.svelte.js";
@@ -593,15 +592,7 @@
   });
 
   /** The foot sheet fades in; the card pours (`pour`), the composer comes in by the kit's `popMotion`, from the closed look it is placed in. */
-  function arrive(_node: Element): TransitionConfig {
-    return sheet
-      ? {
-          duration: dur("--duration-fast"),
-          easing: easeOut,
-          css: (t: number) => `opacity: ${t}`,
-        }
-      : { duration: 0 };
-  }
+  const arrive = (node: HTMLElement) => (sheet ? fades(node) : { duration: 0 });
   /**
    * Out: the composer by the kit's `popOut`, the foot sheet by its opacity,
    * both CSS a resume turns back. The card has closed while it stood
@@ -609,16 +600,12 @@
    * reads what was last drawn (`drawn`), never a derived; the composer's
    * scale goes about its pill as it last stood (`originOf`).
    */
-  function leave(node: HTMLElement): TransitionConfig {
+  function leave(node: HTMLElement) {
     if (drawn.card) {
       return { duration: 0 };
     }
     if (sheet) {
-      return {
-        duration: dur("--duration-fast"),
-        easing: easeOut,
-        css: (t: number) => `opacity: ${t}`,
-      };
+      return fades(node);
     }
     if (drawn.origin) {
       node.style.transformOrigin = drawn.origin;

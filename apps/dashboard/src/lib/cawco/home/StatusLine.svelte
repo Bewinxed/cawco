@@ -7,7 +7,7 @@
    * connection band (HubBand) is the one place it is, and while the hub is
    * away the board holds its last rows under it.
    */
-  import { crossOut } from "#lib/platform/motion/curves.svelte.js";
+  import { crossOut } from "#lib/platform/arrives.js";
   import { home } from "./home-state.svelte";
 </script>
 

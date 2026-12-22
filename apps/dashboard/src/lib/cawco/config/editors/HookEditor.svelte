@@ -22,13 +22,10 @@
     IconPlay,
     IconTuning,
   } from "#lib/icons.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
   import { newId } from "#lib/platform/id.js";
-  import {
-    crossIn,
-    crossOut,
-    dur,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { page } from "$app/state";
 

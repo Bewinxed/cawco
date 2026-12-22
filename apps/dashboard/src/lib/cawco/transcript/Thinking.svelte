@@ -10,13 +10,8 @@
     ThinkingStepsHeader,
   } from "#lib/components/ui/thinking-steps/index.js";
   import { IconCpu } from "#lib/icons.js";
-  import {
-    CURVE,
-    dur,
-    easeOut,
-    lifting,
-    motionOk,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn, fades as fadesOut, turns } from "#lib/platform/arrives.js";
+  import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
 
   let {
@@ -106,24 +101,11 @@
     }
   });
   const liveLabel = $derived(live || settling);
-  function faceIn(_node: Element) {
-    return {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t: number) => `opacity: ${t}`,
-    };
-  }
-  function faceOut(node: HTMLElement) {
-    return lifting(
-      node,
-      () => ({ position: "absolute", "inset-inline-start": "0" }),
-      {
-        duration: dur("--duration-fast"),
-        easing: easeOut,
-        css: (t: number) => `opacity: ${t}`,
-      }
-    );
-  }
+  const faceOut = (node: HTMLElement) =>
+    turns(node, {
+      lift: () => ({ position: "absolute", "inset-inline-start": "0" }),
+      over: "--duration-fast",
+    });
   /**
    * The chevron after the label travels with the label's width instead of
    * jumping to it: the cell's width tweens from the old label's to the new
@@ -161,22 +143,8 @@
    * closes up under it, on the fold's own length (--duration-base); opened, it
    * fades out of the way (--duration-fast). Never on a first render.
    */
-  function tailIn(_node: Element) {
-    const rise = motionOk.current;
-    return {
-      duration: dur("--duration-base"),
-      easing: easeOut,
-      css: (t: number) =>
-        `opacity: ${t}${rise ? `; translate: 0 ${((1 - t) * 0.5).toFixed(3)}lh` : ""}`,
-    };
-  }
-  function tailOut(_node: Element) {
-    return {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t: number) => `opacity: ${t}`,
-    };
-  }
+  const tailIn = (node: HTMLElement) =>
+    turns(node, { over: "--duration-base", translate: "0 0.5lh" });
   /**
    * Steps drawn in the first render are the block as it was when it mounted —
    * history, or the live block a reader just opened. Only steps that appear
@@ -220,7 +188,7 @@
             data-slot="tail"
             class="flex justify-end flex-auto min-w-0 overflow-hidden fold-flat text-tx-2 type-meta whitespace-nowrap tail-fade"
             in:tailIn
-            out:tailOut><span class="flex-none">{tail}</span></span
+            out:fadesOut><span class="flex-none">{tail}</span></span
           >
         {/if}
       {/snippet}
@@ -232,7 +200,7 @@
         {#if liveLabel}
           <span
             class="flex items-center inset-y-0 whitespace-nowrap"
-            in:faceIn
+            in:crossIn
             out:faceOut
             ><ThinkingIndicator
               aria-live={announce ? "polite" : "off"}
@@ -243,7 +211,7 @@
         {:else}
           <span
             class="flex items-center inset-y-0 whitespace-nowrap rail-line type-label"
-            in:faceIn
+            in:crossIn
             out:faceOut
             ><span data-slot="rail-cell" class="rail-cell"
               ><IconCpu class="size-icon-16" /></span

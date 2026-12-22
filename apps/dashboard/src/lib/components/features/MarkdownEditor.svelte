@@ -21,9 +21,9 @@
   import { detach } from "@cawco/core/detach";
   import { onMount } from "svelte";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { crossIn } from "#lib/platform/arrives.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { crossIn } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
 
   const primary = claimPrimary();

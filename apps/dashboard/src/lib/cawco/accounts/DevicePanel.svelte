@@ -13,20 +13,15 @@
    * content fades up 8px into it.
    */
   import { accountsWords } from "@cawco/core/words/accounts";
-  import type { TransitionConfig } from "svelte/transition";
   import {
     Button,
     type PrimaryClaim,
   } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { CopyButton } from "#lib/components/ui/copy-button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconArrowUpRight, IconWarningTriangle } from "#lib/icons.js";
-  import {
-    dur,
-    easeOut,
-    motionOk,
-  } from "#lib/platform/motion/curves.svelte.js";
   import type { DeviceFlow } from "./device.svelte";
 
   let {
@@ -65,33 +60,6 @@
     )
   );
   const shown = $derived(phase === "waiting" || phase === "expired");
-
-  /** Its place opens (--duration-base), then what it holds fades up 8px (--duration-fast). */
-  function openPlace(node: HTMLElement): TransitionConfig {
-    if (!motionOk.current) {
-      return {
-        duration: dur("--duration-fast"),
-        easing: easeOut,
-        css: (t) => `opacity: ${t}`,
-      };
-    }
-    const height = node.offsetHeight;
-    const open = dur("--duration-base");
-    const rise = dur("--duration-fast");
-    const total = open + rise;
-    const split = open / total;
-    return {
-      duration: total,
-      css: (t) => {
-        if (t < split) {
-          const p = easeOut(t / split);
-          return `height: ${p * height}px; overflow: hidden; opacity: 0`;
-        }
-        const p = easeOut((t - split) / (1 - split));
-        return `opacity: ${p}; transform: translateY(calc(var(--spacing-rise) * ${1 - p}))`;
-      },
-    };
-  }
 </script>
 
 <div class="flex min-w-0 flex-col gap-items">
@@ -110,26 +78,27 @@
     </p>
   {:else}
     {#if shown}
-      <div
-        data-slot="well"
-        data-dim={phase === "expired" || undefined}
-        class={wellVariants({
-          class:
-            "flex items-center px-inset transition-[opacity] duration-(--duration-base) ease-out data-dim:opacity-50",
-        })}
-        in:openPlace
-      >
-        <span class="sr-only">{words.said(flow?.code ?? "")}</span>
-        <span
-          data-slot="code"
-          aria-hidden="true"
-          class="type-code liga-none flex select-all gap-items tracking-caps text-tx"
+      <Unfold goesOut={false}
+        ><div
+          data-slot="well"
+          data-dim={phase === "expired" || undefined}
+          class={wellVariants({
+            class:
+              "flex items-center px-inset transition-[opacity] duration-(--duration-base) ease-out data-dim:opacity-50",
+          })}
         >
-          {#each groups as group, at (at)}
-            <span>{group}</span>
-          {/each}
-        </span>
-      </div>
+          <span class="sr-only">{words.said(flow?.code ?? "")}</span>
+          <span
+            data-slot="code"
+            aria-hidden="true"
+            class="type-code liga-none flex select-all gap-items tracking-caps text-tx"
+          >
+            {#each groups as group, at (at)}
+              <span>{group}</span>
+            {/each}
+          </span>
+        </div></Unfold
+      >
     {/if}
     <div data-slot="row" class="flex flex-wrap items-center gap-items">
       {#if flow?.phase === "waiting"}

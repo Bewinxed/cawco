@@ -43,11 +43,8 @@
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconKey, IconRefresh, IconTick, IconTransfer } from "#lib/icons.js";
-  import {
-    crossIn,
-    crossOut,
-    dur,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
+  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import CawFace from "../home/CawFace.svelte";
   import { boardStore, isStale } from "../stores/board.svelte";

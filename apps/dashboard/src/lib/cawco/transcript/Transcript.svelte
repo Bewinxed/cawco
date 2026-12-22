@@ -18,9 +18,9 @@
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import transcriptTurnsBones from "#lib/components/ui/skeleton/bones/transcript-turns.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { crossIn, rise } from "#lib/platform/arrives.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
-  import { crossIn, rise } from "#lib/platform/motion/curves.svelte.js";
   import ServedRoot from "#lib/platform/served-root/ServedRoot.svelte";
   import {
     drawsServed,

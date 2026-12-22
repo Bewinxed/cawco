@@ -10,15 +10,12 @@
  * reach, so each transition asks `motionOk` itself; without it a transition
  * keeps its opacity and drops its travel.
  */
-import { detach } from "@cawco/core/detach";
 import { MediaQuery } from "svelte/reactivity";
-import type { TransitionConfig } from "svelte/transition";
 import type {
   DurationToken,
   EaseToken,
   NumberToken,
 } from "#lib/tokens/token-names.js";
-import { plays } from "./style-ran";
 import { msOf } from "./time";
 
 export const motionOk = new MediaQuery(
@@ -98,7 +95,7 @@ type RootToken = DurationToken | EaseToken | NumberToken;
 /**
  * A motion token as the stylesheet defines it (app.css), so JS motion and
  * CSS motion stand on one scale: `--dur-*` as milliseconds, `--ease-*` as
- * the easing string `element.animate()` takes, `--pop-scale` as a number.
+ * the easing string `element.animate()` takes.
  *
  * Read off the root once, all of them in one pass, and again only after the
  * root's class changes — the theme is a class on it (theme.svelte.ts). Read
@@ -115,7 +112,6 @@ const TOKENS: readonly RootToken[] = [
   "--ease-out",
   "--ease-in-out",
   "--ease-drawer",
-  "--pop-scale",
   "--press-scale",
   "--spacing-inside",
   "--spacing-items",
@@ -173,9 +169,6 @@ export const staggered = (n: number): string =>
   `min(calc(var(--duration-fast) / 2 * ${n}), var(--duration-slow))`;
 /** An `--ease-*` token on the root, as CSS. @browser */
 export const ease = (name: EaseToken): string => rootToken(name);
-/** --pop-scale on the root, as its number. @browser */
-export const popScale = (): number =>
-  Number.parseFloat(rootToken("--pop-scale"));
 /** A unitless or px token as its number (`--echo-scale`). @browser */
 export const numberOf = (name: NumberToken): number =>
   Number.parseFloat(rootToken(name));
@@ -339,303 +332,4 @@ function between(from: Keyframe, to: Keyframe, p: number): Keyframe {
     });
   }
   return mixed;
-}
-
-/**
- * Something that appears in place — a problem under a field, a notice in a
- * footer — fades up rather than popping in. Opacity only, so it runs with or
- * without motion.
- */
-export function appear(_node: Element) {
-  return {
-    duration: dur("--duration-base"),
-    easing: easeOut,
-    css: (t: number) => `opacity: ${t}`,
-  };
-}
-
-/**
- * A floating tag coming and going over the transcript's foot ("Jump to
- * latest", the catch-up): it rises 8px and grows from .96 as it fades in,
- * and sinks back out. `token` is its duration: --duration-slow in, --duration-base
- * out. Without motion it only fades.
- */
-export function rise(
-  _node: Element,
-  token: "--duration-slow" | "--duration-base"
-) {
-  const travel = motionOk.current;
-  return {
-    duration: dur(token),
-    easing: easeOut,
-    css: (t: number) =>
-      travel
-        ? `opacity: ${t}; transform: translateY(calc(var(--spacing-rise) * ${1 - t})) scale(${0.96 + 0.04 * t})`
-        : `opacity: ${t}`,
-  };
-}
-
-/**
- * One view handing its place to another — a document to the next, a reader
- * to its editor (a skeleton hands its place by `reveal`/`revealOut`): the two cross-fade
- * over --duration-fast. The one leaving is taken out of the flow as it starts,
- * pinned where it stands (its parent is `position: relative`), so the box is only ever the size of
- * what arrives and a height morph around it has one change to follow.
- * Opacity only, so it runs with or without motion.
- */
-export function crossIn(_node: Element) {
-  return {
-    duration: dur("--duration-fast"),
-    easing: easeOut,
-    css: (t: number) => `opacity: ${t}`,
-  };
-}
-
-/**
- * The reveal (transitions.dev Skeleton loader and reveal, DESIGN.md
- * Skeleton): a skeleton handing its place to what it stood for. Both layers
- * run on one clock, --duration-slow on --ease-in-out: the content
- * fades up out of a --skeleton-reveal-blur blur while the skeleton fades out
- * into one. Every swap from a skeleton to its content takes it: `in:reveal`
- * on what arrives, and `out:revealOut` on the skeleton where it leaves the
- * flow, or `out:reveal` where the two already share one cell. With reduced
- * motion the swap is at once, as the recipe's guard has it.
- */
-export function reveal(_node?: Element): TransitionConfig {
-  if (!motionOk.current) {
-    return { duration: 0 };
-  }
-  return {
-    duration: dur("--duration-slow"),
-    easing: easeInOut,
-    css: (t) =>
-      `opacity: ${t}; filter: blur(calc(var(--skeleton-reveal-blur) * ${(1 - t).toFixed(3)}))`,
-  };
-}
-
-/**
- * {@link reveal} for an element the page moves itself, by the stylesheet
- * (design.css `animate-unveil`, `animate-veil`): `in`, content unveiled where
- * its skeleton stood (`out:reveal` beside it in its cell, or a skeleton row
- * a `reflow` list lets go); `out`, the skeleton's cover that stays mounted.
- */
-export function revealOn(node: Element, way: "in" | "out"): void {
-  detach(
-    plays(
-      node,
-      way === "in" ? "motion-safe:animate-unveil" : "motion-safe:animate-veil"
-    ),
-    "revealOn"
-  );
-}
-
-/**
- * A skeleton leaving by its {@link reveal}, taken out of the flow where it
- * stands as it starts (pinned there, as {@link crossOut} pins), so the box
- * is only ever the size of what arrives. One leaving where nothing is
- * rendered goes at once, as with reduced motion.
- */
-export function revealOut(node: HTMLElement): TransitionConfig {
-  if (!(motionOk.current && node.checkVisibility())) {
-    return { duration: 0 };
-  }
-  return lifting(node, pinned(node), reveal());
-}
-
-/**
- * A view leaving where nothing is rendered (an ancestor skips its content:
- * the home board put away under a conversation) goes at once: there is no
- * fade to see, and reading where it stands would lay the skipped content out.
- */
-export function crossOut(node: HTMLElement) {
-  return crossOutWith(node);
-}
-
-/**
- * {@link crossOut} with more of the lift, read with it (a height it is held
- * at). Never a directive itself: Svelte calls a transition with its params,
- * `{}` when none are given, as the second argument.
- */
-export function crossOutWith(
-  node: HTMLElement,
-  more?: () => Record<string, string>
-) {
-  if (!node.checkVisibility()) {
-    return { duration: 0 };
-  }
-  return lifting(node, pinned(node, more), {
-    duration: dur("--duration-fast"),
-    easing: easeOut,
-    css: (t: number) => `opacity: ${t}`,
-  });
-}
-
-/** The new words coming in where the old ones stood. */
-const WORDS_IN = "animate-fade-in anim-dur-fast";
-
-/**
- * A line whose words change, cross-faded where it stands: an attachment on
- * its element, whose words are its own text. As `words` changes, a copy of
- * the line as it was drawn is pinned beside it where it stood (its next
- * sibling, on its offset parent), out of the flow and out of the pointer's
- * way, read by no one, and fades out
- * (--duration-fast, ease-out) as the line, already holding its new
- * words, fades in on the same clock, both by the stylesheet. A `{#key}` block's swap is the
- * framework's to time: in a batch that defers its branches the new words
- * stood offscreen until the old had faded, and then came in at once.
- */
-export function crossfades(words: () => unknown) {
-  return (node: HTMLElement) => {
-    let copy: HTMLElement | null = null;
-    let first = true;
-    $effect.pre(() => {
-      words();
-      if (first || !node.checkVisibility()) {
-        copy = null;
-        return;
-      }
-      const was = node.cloneNode(true);
-      if (!(was instanceof HTMLElement)) {
-        return;
-      }
-      for (const name of ["id", "aria-live", "data-slot"]) {
-        was.removeAttribute(name);
-      }
-      was.classList.remove(...WORDS_IN.split(" "));
-      was.setAttribute("aria-hidden", "true");
-      for (const [prop, value] of Object.entries(pinned(node)())) {
-        was.style.setProperty(prop, value);
-      }
-      was.style.setProperty("margin", "0px");
-      copy = was;
-    });
-    $effect(() => {
-      words();
-      if (first) {
-        first = false;
-        return;
-      }
-      const leaving = copy;
-      copy = null;
-      if (!leaving) {
-        return;
-      }
-      node.after(leaving);
-      detach(plays(node, WORDS_IN), "crossfades");
-      plays(leaving, "animate-fade-out anim-dur-fast").then(() =>
-        leaving.remove()
-      );
-    });
-  };
-}
-
-/**
- * Where a leaving node stands, pinned there out of the flow and out of the
- * pointer's way (its offset parent is `position: relative`): {@link lifting}'s
- * lift for every view that hands its place to another.
- */
-export const pinned =
-  (node: HTMLElement, more?: () => Record<string, string>) =>
-  (): Record<string, string> => ({
-    position: "absolute",
-    top: `${node.offsetTop}px`,
-    left: `${node.offsetLeft}px`,
-    width: `${node.offsetWidth}px`,
-    "pointer-events": "none",
-    ...more?.(),
-  });
-
-/**
- * Where a leaving node stands, by its box on the screen against its frame's
- * (its offset parent, else its parent), in logical sides: {@link lifting}'s
- * lift for a node that may be scaled or scrolled sideways in its row (a
- * suggestion chip), where its offsets would not say where it is drawn.
- */
-export const pinnedAtBox =
-  (node: HTMLElement) => (): Record<string, string> => {
-    const box = node.getBoundingClientRect();
-    const frame = (
-      node.offsetParent ?? node.parentElement
-    )?.getBoundingClientRect();
-    return {
-      position: "absolute",
-      "inset-inline-start": `${box.left - (frame?.left ?? 0)}px`,
-      "inset-block-start": `${box.top - (frame?.top ?? 0)}px`,
-      "inline-size": `${box.width}px`,
-    };
-  };
-
-/**
- * An outro that lifts its node as it starts to leave: `lift` reads where it
- * stands and answers the inline styles that take it out of the flow (or the
- * pointer's way, or onto a stack of its own), by CSS property name.
- *
- * Svelte 5 resumes a branch still leaving when it is asked for again (a
- * refused password answered sooner than the fade): the same node comes back
- * (svelte/src/internal/client/dom/blocks/branches.js `resume_effect`), its
- * outro aborted and reset, and reset ticks it (1, 0)
- * (svelte/src/internal/client/dom/elements/transitions.js `animate`). That
- * tick sets it down: each property takes back the inline value it had before
- * the lift, so the node stands in the flow and takes presses again. Left
- * lifted, it stood out of the flow and out of the pointer's way, its box (and
- * a card sized by it) short of it and whatever lay behind it taking its
- * presses.
- *
- * Svelte keeps these options for the node's next leave and does not call the
- * factory again, so that leave lifts it as its keyframes are built (Svelte
- * calls `css` then, before the first frame plays), read where it stands then.
- *
- * Reset and the first frame of a leave both tick (1, 0). `inert` tells them
- * apart: Svelte sets it on a node as it leaves, and takes it back from one
- * asked for again before it resets it (svelte/src/internal/client/dom/
- * elements/transitions.js `transition`, `in` and `out`).
- */
-export function lifting(
-  node: HTMLElement,
-  lift: () => Record<string, string>,
-  config: TransitionConfig
-): TransitionConfig {
-  /** What each lifted property held inline before: its value and priority. */
-  let held: [string, string, string][] | null = null;
-  const up = () => {
-    if (held) {
-      return;
-    }
-    held = Object.entries(lift()).map(([prop, value]) => {
-      const was: [string, string, string] = [
-        prop,
-        node.style.getPropertyValue(prop),
-        node.style.getPropertyPriority(prop),
-      ];
-      node.style.setProperty(prop, value);
-      return was;
-    });
-  };
-  const down = () => {
-    for (const [prop, value, priority] of held ?? []) {
-      if (value) {
-        node.style.setProperty(prop, value, priority);
-      } else {
-        node.style.removeProperty(prop);
-      }
-    }
-    held = null;
-  };
-  up();
-  const { css, tick } = config;
-  return {
-    ...config,
-    css: (t, u) => {
-      up();
-      return css?.(t, u) ?? "";
-    },
-    tick: (t, u) => {
-      if (node.inert) {
-        up();
-      } else {
-        down();
-      }
-      tick?.(t, u);
-    },
-  };
 }

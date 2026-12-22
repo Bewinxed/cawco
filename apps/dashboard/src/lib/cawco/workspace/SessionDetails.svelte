@@ -23,7 +23,6 @@
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { onDestroy, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import type { TransitionConfig } from "svelte/transition";
   import { z } from "zod";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
@@ -37,13 +36,9 @@
     IconRefresh,
     IconConnection as Link,
   } from "#lib/icons.js";
+  import { crossIn, crossOut, turns } from "#lib/platform/arrives.js";
   import { copyRefused, copyToClipboard } from "#lib/platform/copy.js";
-  import {
-    crossIn,
-    crossOut,
-    dur,
-    easeOut,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { skippedAt } from "#lib/platform/motion/rows.svelte.js";
   import AccountSwitch from "../accounts/AccountSwitch.svelte";
@@ -146,20 +141,18 @@
    * at once: it is what the open then shows, and nothing of it moves as the
    * card comes in (motion/rows `skippedAt`).
    */
-  const unseenIn = (node: Element): TransitionConfig =>
+  const unseenIn = (node: HTMLElement) =>
     skippedAt(node) ? { duration: 0 } : crossIn(node);
-  const unseenOut = (node: HTMLElement): TransitionConfig =>
+  const unseenOut = (node: HTMLElement) =>
     skippedAt(node) ? { duration: 0 } : crossOut(node);
   /** The harness mark arrives from the side the card moved toward. */
-  function harnessIn(node: Element): TransitionConfig {
-    return {
-      duration:
-        reduceMotion.current || skippedAt(node) ? 0 : dur("--duration-base"),
-      easing: easeOut,
-      css: (t) =>
-        `transform: translateX(calc(var(--spacing-rise) * ${1 - t} * var(--dir))); opacity: ${t}`,
-    };
-  }
+  const harnessIn = (node: HTMLElement) =>
+    reduceMotion.current || skippedAt(node)
+      ? { duration: 0 }
+      : turns(node, {
+          over: "--duration-base",
+          translate: "calc(var(--spacing-rise) * var(--dir)) 0",
+        });
   const uid = $props.id();
   const session = $derived(sessionsStore.session(sessionId));
   const row = $derived(boardStore.instanceIndex.byId.get(sessionId));

@@ -20,7 +20,7 @@
     machineIcon,
   } from "#lib/components/ui/machine-row/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
-  import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import type { Machine } from "../stores/board.svelte";
   import type { MachineCopies } from "./machine-copies.svelte";

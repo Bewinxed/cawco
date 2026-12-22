@@ -27,9 +27,9 @@
     IconExternal,
     IconTick,
   } from "#lib/icons.js";
+  import { fades } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { tickingClock } from "#lib/platform/motion/clock.svelte.js";
-  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import { formatDuration } from "#lib/utils/time.js";
 
@@ -436,18 +436,6 @@
     }
   );
   /**
-   * A phase change cross-fades the line in one cell over --duration-fast, the
-   * old one going as the new one comes. A line with nothing after it — the
-   * report's headline as the card opens — goes at once, as it always has.
-   */
-  function lineSwap(_node: Element) {
-    return {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t: number) => `opacity: ${t}`,
-    };
-  }
-  /**
    * Opening the card is the only sign this transcript is wanted: watching
    * subscribes its frames, the backfill reads what was stored before this tab.
    */
@@ -601,8 +589,8 @@
             data-slot="now"
             class="rail-line col-start-1 row-start-1 mt-inside mb-0 items-box-start type-meta text-tx data-err:text-danger max-w-measure"
             data-err={status.err || undefined}
-            in:lineSwap
-            out:lineSwap
+            in:fades
+            out:fades
           >
             <!-- It breathes, as live work does (DESIGN.md, Live work breathes);
                  under reduced motion the live hue says it, nothing loops. -->
