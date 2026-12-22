@@ -31,10 +31,10 @@
     easeOut,
     lifting,
     motionOk,
-    numberOf,
     pinned,
   } from "#lib/platform/motion/curves.svelte.js";
   import { closeInto, land } from "#lib/platform/motion/share.svelte.js";
+  import { styleRan } from "#lib/platform/motion/style-ran.js";
   import { page } from "$app/state";
   import { connect, INSTALL_PARAM, parkedAt, phone } from "./installs.svelte";
   import OutcomeStep from "./OutcomeStep.svelte";
@@ -217,20 +217,9 @@
       pointerEvents: "none",
       zIndex: "var(--layer-flight)",
     });
+    copy.classList.add("animate-tile-echo");
     document.body.append(copy);
-    animate(
-      copy,
-      [
-        { transform: "scale(1)", opacity: 0.45 },
-        {
-          transform: `scale(${numberOf("--echo-scale") || 1.45})`,
-          opacity: 0,
-        },
-      ],
-      { duration: dur("--duration-loop"), easing: CURVE.out }
-    )
-      .finished.catch(() => undefined)
-      .then(() => copy.remove());
+    styleRan(copy).then(() => copy.remove());
   }
 
   /**

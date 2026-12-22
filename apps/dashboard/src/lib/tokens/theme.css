@@ -2665,6 +2665,10 @@
   animation-delay: --value(--duration-*);
 }
 
+@utility anim-ease-* {
+  animation-timing-function: --value(--ease-*, "linear");
+}
+
 /* An empty state's figure (ui/empty/empty-figure, drawn with the Anatomy
    kit): its inks, worked out on the figure from the ground it stands on
    (its surface's, else its level's), so they hold at any level. Its paper is that ground. A part's top and

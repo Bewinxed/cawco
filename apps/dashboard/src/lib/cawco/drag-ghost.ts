@@ -15,8 +15,8 @@ import { detach } from "@cawco/core/detach";
 import { HOUR_MS } from "@cawco/core/time";
 import { tick } from "svelte";
 import { edgeVariants } from "#lib/components/ui/elevated/index.js";
-import { animate, animateKept } from "#lib/platform/motion/animate.js";
-import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+import { animateKept } from "#lib/platform/motion/animate.js";
+import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 import {
   integrate,
   Release,
@@ -24,6 +24,7 @@ import {
   sampleAt,
   spring,
 } from "#lib/platform/motion/spring.js";
+import { styleRan } from "#lib/platform/motion/style-ran.js";
 import {
   type DragEnd,
   type DragPoint,
@@ -270,11 +271,8 @@ export class Ghost {
       this.#carry = null;
       this.#flight = null;
     };
-    animate(this.#node, [{ opacity: 1 }, { opacity: 0 }], {
-      duration: dur("--duration-fast"),
-      easing: ease("--ease-out"),
-      fill: "forwards",
-    }).finished.then(gone, gone);
+    this.#node.classList.add("animate-fade-out", "anim-dur-fast");
+    styleRan(this.#node).then(gone);
   }
 
   /** Where it is drawn and how fast it goes, px and px/s, each way, as it is sent somewhere. */

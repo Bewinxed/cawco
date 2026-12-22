@@ -16,8 +16,10 @@
    * hero.
    *
    * Flipping him turns the hero between the awake and the asleep scene
-   * once the hub says he turned, the two blending as the light shifts
-   * (`turn`): both stand in one cell, so nothing around them
+   * once the hub says he turned: the new picture fades in whole over the
+   * old while the old one's light turns toward it, dimming into night or
+   * brightening into day (design.css `scene-turns`), so it reads as the
+   * light shifting. Both stand in one cell, so nothing around them
    * moves. The scenes are one composition at
    * 16:10, day and night (Caw at work in his attic, then curled asleep
    * with the lamp out), the night an edit of the day so they cross in
@@ -26,14 +28,11 @@
    * the fade. Served from static/caw at twice the desk panel's width.
    */
   import { cawSettingsWords as words } from "@cawco/core/words/caw-settings";
-  import { untrack } from "svelte";
   import CawLeadSwitch, {
     type SwitchedLead,
   } from "#lib/cawco/project/CawLeadSwitch.svelte";
   import { BarGlass } from "#lib/components/ui/bar-glass/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
-  import { animate } from "#lib/platform/motion/animate.js";
-  import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { stopWork } from "../stop-work.svelte";
 
   let {
@@ -61,66 +60,6 @@
     { asleep: false, scene: "/caw/hero-awake.webp" },
     { asleep: true, scene: "/caw/hero-asleep.webp" },
   ] as const;
-
-  /** Each scene's picture, by whether it is the asleep one. */
-  const pictures: Partial<Record<"awake" | "asleep", HTMLImageElement>> = {};
-  /** The scene drawn first; every later turn is `turn`'s. */
-  const first = untrack(() => asleep);
-  /** The scene shown last: the first one stands at once, every later turn sweeps. */
-  let shown: boolean | null = null;
-  let turning: Animation[] = [];
-
-  /**
-   * Turning day to night (or back), the two scenes blend over
-   * --duration-dusk on --ease-in-out: the new picture, laid over the
-   * old, fades in whole while the old one's light turns toward the new
-   * (dimming into night, brightening into day). The scrim's fade stays over
-   * both. Reduced motion, a plain cross-fade over --duration-base.
-   */
-  function turn(next: boolean): void {
-    const incoming = pictures[next ? "asleep" : "awake"];
-    const outgoing = pictures[next ? "awake" : "asleep"];
-    if (!(incoming && outgoing)) {
-      return;
-    }
-    for (const one of turning) {
-      one.cancel();
-    }
-    turning = [];
-    outgoing.style.zIndex = "0";
-    incoming.style.zIndex = "1";
-    incoming.style.opacity = "1";
-    const settle = () => {
-      outgoing.style.opacity = "0";
-    };
-    if (shown === null) {
-      settle();
-      return;
-    }
-    const timing = {
-      duration: dur(motionOk.current ? "--duration-dusk" : "--duration-base"),
-      easing: ease("--ease-in-out"),
-    };
-    // The new scene blends in over the whole picture at once; with motion,
-    // the old one's light turns toward the new as it goes (dimming into
-    // night, brightening into day), so the change reads as the light
-    // shifting rather than one picture swapped for another.
-    const fade = animate(incoming, [{ opacity: 0 }, { opacity: 1 }], timing);
-    turning = [fade];
-    if (motionOk.current) {
-      const toward = next ? "brightness(0.7) saturate(0.8)" : "brightness(1.3)";
-      turning.push(
-        animate(outgoing, [{ filter: "none" }, { filter: toward }], timing)
-      );
-    }
-    fade.addEventListener("finish", settle, { once: true });
-  }
-
-  $effect(() => {
-    const next = asleep;
-    turn(next);
-    shown = next;
-  });
 </script>
 
 <section
@@ -135,15 +74,13 @@
     {#each SCENES as one (one.scene)}
       <img
         alt=""
-        class={[
-          "absolute inset-0 size-full object-cover object-(--focus)",
-          one.asleep !== first && "opacity-0",
-        ]}
-        {@attach (node) => {
-          pictures[one.asleep ? "asleep" : "awake"] = node;
-        }}
+        class="scene-turns absolute inset-0 size-full object-cover object-(--focus)"
+        data-on={one.asleep === asleep || undefined}
         decoding="async"
         style:--focus="50% 62%"
+        style:--spent-light={one.asleep
+          ? "brightness(1.3)"
+          : "brightness(0.7) saturate(0.8)"}
         src={one.scene}
       />
     {/each}

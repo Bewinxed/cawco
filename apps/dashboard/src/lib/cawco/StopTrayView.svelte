@@ -79,7 +79,6 @@
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconArchive, IconDeleteForGood, IconMoonSleep } from "#lib/icons.js";
-  import { animate } from "#lib/platform/motion/animate.js";
   import { cn } from "#lib/utils.js";
   import {
     appear,
@@ -368,18 +367,9 @@
         () => gone(row),
         () => gone(row)
       );
-      animate(
-        node.querySelector(':scope > [data-slot="rin"]'),
-        [{ opacity: 1 }, { opacity: 0 }],
-        {
-          duration: dur("--duration-base"),
-          easing: CURVE.out,
-          fill: "forwards",
-        }
-      );
       after(dur("--duration-slow"), () => {
         arrive(row);
-        pressConfirm();
+        beat = beat === "again" ? "once" : "again";
       });
     } else {
       // Less motion: no flight; the row fades shut with its tile.
@@ -411,27 +401,11 @@
   }
 
   /**
-   * A tile has landed in the confirm: it takes the house press for one
-   * beat, scaled to --press-scale and back on its own press's clock
-   * (button/press.ts: transform over --duration-base on --ease-out each
-   * way). The transform alone, and none with reduced motion.
+   * A tile has landed in the confirm: it takes a press for one beat, down to
+   * --press-scale and back, --duration-base each way (design.css
+   * `press-beat`); none with reduced motion.
    */
-  function pressConfirm(): void {
-    const button = tile?.querySelector<HTMLElement>("[data-stop-confirm]");
-    if (!(motionOk.current && button)) {
-      return;
-    }
-    // Its own --press-scale: 1 where the house holds a press still.
-    animate(
-      button,
-      [
-        { scale: "1", easing: CURVE.out },
-        { scale: "var(--press-scale)", easing: CURVE.out },
-        { scale: "1" },
-      ],
-      { duration: dur("--duration-base") * 2 }
-    );
-  }
+  let beat = $state<"again" | "once">();
 
   /* ── What each part says ─────────────────────────────────────────── */
 
@@ -727,7 +701,7 @@
       <TreeLine {line} />
       <div
         data-slot="rin"
-        class="col-span-full grid min-w-0 grid-cols-subgrid"
+        class="col-span-full grid min-w-0 grid-cols-subgrid motion-safe:transition-[opacity] duration-(--duration-base) ease-out motion-safe:in-data-flown:opacity-0"
         style:--fault-indent="var(--spacing-items)"
         style:--fault-end="var(--spacing-items)"
       >
@@ -1021,6 +995,7 @@
         </span>
         <Button
           arrivals={landed}
+          data-beat={beat}
           data-stop-confirm
           failed={phase === "fail"}
           icon={CONFIRM_ICON[job.kind]}

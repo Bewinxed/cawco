@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Dialog as DialogPrimitive } from "bits-ui";
   import type PhotoSwipe from "photoswipe";
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { CopyButton } from "#lib/components/ui/copy-button/index.js";
@@ -29,9 +29,9 @@
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { topLayer } from "#lib/components/ui/top-layer.js";
   import { IconClose } from "#lib/icons.js";
-  import { animate } from "#lib/platform/motion/animate.js";
-  import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { closeInto, land } from "#lib/platform/motion/share.svelte.js";
+  import { styleRan } from "#lib/platform/motion/style-ran.js";
   import { hold } from "#lib/platform/page-marks.js";
   import { extensionOf } from "./extension";
   import { type LightboxView, lightbox } from "./lightbox-state.svelte";
@@ -92,6 +92,8 @@
   );
   let sheet = $state<HTMLElement>();
   let leaving = $state(false);
+  /** It goes with no thumb to go back into: it fades where it is. */
+  let fades = $state(false);
   const dialogTray = dialogTrayVariants();
 
   /** The JSON as its structure reads; a file that does not parse, as sent. */
@@ -122,23 +124,22 @@
     // Back into the thumb it came from; a thumb scrolled away has nowhere to
     // return to, and the sheet fades where it is.
     const source = thumb(doc.share);
-    let exit: Animation | undefined;
+    let exit: Promise<unknown> | undefined;
     if (source) {
-      exit = closeInto(sheet, source, dur("--duration-base"));
+      exit = closeInto(sheet, source, dur("--duration-base"))?.finished;
     } else if (motionOk.current) {
-      exit = animate(sheet, [{ opacity: 1 }, { opacity: 0 }], {
-        duration: dur("--duration-base"),
-        easing: ease("--ease-out"),
-        fill: "forwards",
-      });
+      const fading = sheet;
+      fades = true;
+      exit = tick().then(() => styleRan(fading));
     }
     if (!exit) {
       lightbox.close();
       return;
     }
     leaving = true;
-    exit.finished.then(() => {
+    exit.then(() => {
       leaving = false;
+      fades = false;
       lightbox.close();
     });
   }
@@ -191,9 +192,10 @@
     <div
       class={dialogTray.tray({
         class:
-          "pointer-events-auto flex w-full max-w-240 max-h-dvh-86 flex-col",
+          "pointer-events-auto flex w-full max-w-240 max-h-dvh-86 flex-col data-fades:animate-fade-out",
       })}
       bind:this={sheet}
+      data-fades={fades || undefined}
       {@attach land(() => doc.share, {
         mode: "grow",
         anchor: '[data-slot="doc-head"]',

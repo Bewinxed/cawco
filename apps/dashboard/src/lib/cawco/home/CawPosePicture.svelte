@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { animate } from "#lib/platform/motion/animate.js";
   /**
    * A template pose as a picture: `cawPose`'s shared drawing of the pose's
    * file, copied onto this canvas, and again when the scheme or the display
@@ -13,12 +12,6 @@
    * layout box. If the runtime or the file does not load, the box stays
    * empty.
    */
-  import {
-    dur,
-    ease,
-    motionOk,
-    numberOf,
-  } from "#lib/platform/motion/curves.svelte.js";
   import type { CawPose } from "./Caw.svelte";
   import { cawPose, copyStill, whenDrawn } from "./caw-still.svelte";
 
@@ -31,28 +24,15 @@
     size: number;
   } = $props();
 
-  /** He has come in: a repaint for another scheme or display is simply there. */
-  let landed = false;
+  /** He has come in, fading up as he is first painted: a repaint for another scheme or display is simply there. */
+  let landed = $state(false);
 
   function paint(canvas: HTMLCanvasElement) {
     const file = pose;
     const still = cawPose(file, size);
     const put = (picture: HTMLCanvasElement) => {
       copyStill(canvas, still, picture);
-      if (landed) {
-        return;
-      }
       landed = true;
-      if (motionOk.current) {
-        animate(
-          canvas,
-          [
-            { opacity: 0, transform: `scale(${numberOf("--press-scale")})` },
-            { opacity: 1, transform: "none" },
-          ],
-          { duration: dur("--duration-slow"), easing: ease("--ease-out") }
-        );
-      }
     };
     if (still.picture) {
       put(still.picture);
@@ -67,5 +47,9 @@
   class="block flex-none size-(--side) pointer-events-none select-none"
   style:--side="{size}px"
 >
-  <canvas class="block size-full" {@attach paint}></canvas>
+  <canvas
+    class="block size-full motion-safe:data-landed:animate-pose-in"
+    data-landed={landed || undefined}
+    {@attach paint}
+  ></canvas>
 </span>

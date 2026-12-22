@@ -1,7 +1,6 @@
 <script lang="ts">
   import { Popover } from "bits-ui";
   import { type Snippet, untrack } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
   import { layerProps } from "#lib/components/ui/anchored.svelte.js";
   /**
    * One popover surface for a row of triggers. Opening a sibling while one is
@@ -26,8 +25,7 @@
   import { markMenuEnds } from "#lib/components/ui/menu-item/index.js";
   import PopoverRoot from "#lib/components/ui/popover/popover.svelte";
   import { touchAway } from "#lib/components/ui/touch-away.js";
-  import { animate } from "#lib/platform/motion/animate.js";
-  import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
+  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { cn } from "#lib/utils.js";
   import {
@@ -132,7 +130,6 @@
     }
   });
 
-  const reduceMotion = new MediaQuery("(prefers-reduced-motion: reduce)");
   /**
    * A member's content as it is shown: on a retarget, it fades in after
    * the surface sets out, and takes the focus the way a fresh open does.
@@ -153,14 +150,6 @@
           cancelAnimationFrame(frame);
         }
       };
-    }
-    if (!reduceMotion.current) {
-      animate(node, [{ opacity: 0 }, { opacity: 1 }], {
-        duration: dur("--duration-base"),
-        delay: dur("--duration-fast") / 2,
-        easing: ease("--ease-out"),
-        fill: "backwards",
-      });
     }
     if (member.takeFocus && !asked) {
       node
@@ -294,7 +283,7 @@
                   data-active={on || undefined}
                   data-ns-member
                   class={on
-                    ? "-m-items grid grid-cols-1 content-start gap-ns-pop-gap overflow-clip px-items pt-items fold-room-items"
+                    ? "motion-safe:in-data-anchor-glide:animate-fade-in-after -m-items grid grid-cols-1 content-start gap-ns-pop-gap overflow-clip px-items pt-items fold-room-items"
                     : "clipped-away absolute start-0 top-0 grid w-(--kept-w) grid-cols-1 content-start gap-ns-pop-gap content-visibility-hidden"}
                   inert={!on}
                   style={`--ns-pop-gap:${member.gap}px;--kept-w:${popoverWidth(member.width)}`}

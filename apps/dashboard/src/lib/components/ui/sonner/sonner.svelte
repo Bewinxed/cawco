@@ -29,9 +29,8 @@
     type ToasterProps as SonnerProps,
   } from "svelte-sonner";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
-  import { animate } from "#lib/platform/motion/animate.js";
   import { navSheet } from "#lib/platform/motion/clock.svelte.js";
-  import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { pageDirection } from "#lib/platform/page-direction.js";
   import { theme } from "#lib/theme.svelte.js";
   import { raise, topLayer } from "../top-layer.js";
@@ -48,13 +47,9 @@
    * short of leaving is marked `data-returning` the same way, for the
    * --duration-base it takes to come back: at once, where the stack eases in.
    *
-   * With reduced motion, sonner's own sheet turns every transition and
-   * animation off, so a toast would appear and vanish in one frame. Reduced
-   * motion means stillness, not an instant swap (DESIGN.md, Reduced Motion
-   * Rule): the toast still fades in over --duration-slow and out over --duration-base,
-   * both on --ease-out, through the Web Animations API, which that sheet does
-   * not reach. A toast sonner keeps hidden (past the visible count) is left
-   * hidden. With motion allowed, the transitions below do all of it.
+   * With reduced motion a toast fades in and out where it stands, by the
+   * house's own rule over sonner's sheet, which would turn it all off
+   * (app.css).
    */
   $effect(() => {
     if (!layer) {
@@ -64,25 +59,6 @@
     const marked = {
       entering: new Map<HTMLElement, ReturnType<typeof setTimeout>>(),
       returning: new Map<HTMLElement, ReturnType<typeof setTimeout>>(),
-    };
-    const fades = new WeakMap<HTMLElement, Animation>();
-    const fade = (
-      toast: HTMLElement,
-      from: number | string,
-      to: number,
-      length: "--duration-slow" | "--duration-base"
-    ) => {
-      if (motionOk.current || toast.dataset.visible === "false") {
-        return;
-      }
-      fades.get(toast)?.cancel();
-      fades.set(
-        toast,
-        animate(toast, [{ opacity: from }, { opacity: to }], {
-          duration: dur(length),
-          easing: ease("--ease-out"),
-        })
-      );
     };
     /** Marks `toast` with `data-<mark>` for `length`, from now even if it is marked already. */
     const markFor = (
@@ -107,31 +83,10 @@
       if (layer && !navSheet.open) {
         raise(layer);
       }
-      fade(toast, 0, 1, "--duration-slow");
       markFor(toast, "entering", "--duration-slow");
     };
-    /** A toast leaving from wherever its entrance had got to. */
-    const leave = (toast: HTMLElement) => {
-      const entering = fades.get(toast)?.playState === "running";
-      fade(
-        toast,
-        entering ? getComputedStyle(toast).opacity : 1,
-        0,
-        "--duration-base"
-      );
-    };
     // The first toast arrives inside the list sonner draws for it, so an
-    // added node is searched, not only matched. A toast is marked
-    // `data-removed` as it starts to leave, and unmarked if it is kept after
-    // all.
-    /** A toast's `data-removed` set (it leaves) or cleared (kept after all). */
-    const flagged = (toast: HTMLElement, was: string | null) => {
-      if (toast.dataset.removed === "true") {
-        leave(toast);
-      } else if (was === "true") {
-        fade(toast, 0, 1, "--duration-slow");
-      }
-    };
+    // added node is searched, not only matched.
     /** Every toast an added node brings, the node itself included. */
     const arrived = (node: Node) => {
       if (!(node instanceof HTMLElement)) {
@@ -165,13 +120,12 @@
       for (const change of changes) {
         if (change.type !== "attributes") {
           change.addedNodes.forEach(arrived);
-        } else if (change.target instanceof HTMLElement) {
-          if (change.attributeName === "data-removed") {
-            flagged(change.target, change.oldValue);
-          } else if (change.oldValue === "true") {
-            // The finger let it go.
-            markFor(change.target, "returning", "--duration-base");
-          }
+        } else if (
+          change.target instanceof HTMLElement &&
+          change.oldValue === "true"
+        ) {
+          // The finger let it go.
+          markFor(change.target, "returning", "--duration-base");
         }
       }
       rest();
@@ -179,7 +133,7 @@
     arrivals.observe(layer, {
       childList: true,
       subtree: true,
-      attributeFilter: ["data-removed", "data-swiping"],
+      attributeFilter: ["data-swiping"],
       attributeOldValue: true,
     });
     return () => {

@@ -1763,6 +1763,96 @@
       travel-away var(--leave-over, var(--duration-base))
         var(--leave-ease, var(--ease-drawer));
   }
+  /* Arriving anew while it still arrives: an animation starts over only
+     under another name, so the two take turns. */
+  &[data-arriving="again"] {
+    animation-name: travel-in-again;
+  }
+}
+/* A view gliding in from the side of what was picked (a conversation from
+   its tab's, a setup from its tile's), by `--from`, 1 or -1: ten steps,
+   from 0.4. */
+@utility travels-from-side {
+  --arrive-at: calc(var(--spacing) * 10 * var(--from)) 0;
+  --arrive-fade: 0.4;
+}
+/* A part of the hover card nudged in from the side the card moved toward
+   (SessionDetails, `--dir`), by a rise from 0.6. */
+@utility travels-as-nudge {
+  --arrive-at: calc(var(--spacing-rise) * var(--dir)) 0;
+  --arrive-fade: 0.6;
+  --arrive-over: var(--duration-base);
+  --arrive-ease: var(--ease-out);
+}
+/* Content fading in once its surface has set out. */
+@utility animate-fade-in-after {
+  animation: fade-in var(--duration-base) var(--ease-out)
+    calc(var(--duration-fast) / 2) backwards;
+}
+/* A field that refuses what is in it shakes once. One --ease-out over the
+   whole shake, each stretch carrying its own part of the curve (`confetti`). */
+@utility animate-shake {
+  animation: shake var(--duration-slow);
+}
+/* The words typed becoming a chip where they stood (MentionField): it grows
+   the last little way as it fades up; with less motion it only fades. */
+@utility animate-chip-in {
+  animation: fade-in var(--duration-slow) var(--ease-out);
+  @media (prefers-reduced-motion: no-preference) {
+    animation-name: chip-in;
+  }
+}
+/* Caw's picture coming in from a little short of its size. */
+@utility animate-pose-in {
+  animation: pose-in var(--duration-slow) var(--ease-out);
+}
+/* A tab opening from nothing at its place, its edge and rim let out past it
+   (PaneTabs `REACH`). */
+@utility animate-tab-open {
+  animation: tab-open var(--duration-base) var(--ease-out);
+}
+/* A tile's echo: a copy of it growing out from under it as it goes. */
+@utility animate-tile-echo {
+  animation: tile-echo var(--duration-loop) var(--ease-out);
+}
+/* Caw's hero turning from day to night or back (CawHero): the scene on show
+   (`data-on`) fades in over the other, whose light turns toward it
+   (`--spent-light`) and which goes once it is covered. With less motion a
+   plain cross-fade. */
+@utility scene-turns {
+  --turn: var(--duration-loop);
+  z-index: 1;
+  transition: opacity var(--turn) var(--ease-in-out);
+  &:not([data-on]) {
+    z-index: 0;
+    opacity: 0;
+    filter: var(--spent-light);
+    transition:
+      opacity 0s var(--turn),
+      filter var(--turn) var(--ease-in-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    --turn: var(--duration-base);
+    --spent-light: none !important;
+  }
+}
+/* A ring's arc drawn in from empty, `--n`th of the arcs beside it. */
+@utility animate-ring-draw {
+  animation: ring-draw var(--duration-slow) var(--ease-out)
+    calc(var(--duration-fast) / 2 * var(--n)) backwards;
+}
+/* The groups of a split making room for one that opens or taking the room of
+   one that closes (PaneGrid): each box goes to its share, `--share`, from
+   where it stands, one that opens from `--share-from`. Over the size
+   paneforge writes on the box, which is where they end. */
+@utility shares-room {
+  &[data-shares] {
+    flex-grow: var(--share) !important;
+    transition: flex-grow var(--duration-slow) var(--ease-in-out);
+    @starting-style {
+      flex-grow: var(--share-from) !important;
+    }
+  }
 }
 /* A sheet and its scrim on the preview phone (address/preview/SheetOver),
    both `travels`: the sheet rises from the screen's foot and goes back into
@@ -1860,9 +1950,6 @@
    its surface and its hairline are its two pseudo-elements. */
 @utility animate-uncover-down {
   animation: uncover-down var(--duration-slow) var(--ease-drawer);
-}
-@utility animate-fade-in-with-drawer {
-  animation: fade-in var(--duration-slow) var(--ease-drawer);
 }
 /* The hosted tabs taking turns in the bar's slot (Shell): coming, they fade
    in as they drop --spacing-rise from the bar's edge; `data-shell-away`,
@@ -3427,6 +3514,80 @@
     opacity: var(--arrive-fade);
   }
 }
+@keyframes travel-in-again {
+  from {
+    translate: var(--arrive-at, none);
+    opacity: var(--arrive-fade);
+  }
+}
+@keyframes shake {
+  from {
+    /* biome-ignore lint/plugin/no-raw-motion: --ease-out's own first quarter, cut out of it. */
+    animation-timing-function: cubic-bezier(0.3497, 0.3658, 0.6799, 0.6981);
+  }
+  6.014% {
+    translate: calc(-1 * var(--spacing)) 0;
+    /* biome-ignore lint/plugin/no-raw-motion: --ease-out's own second quarter. */
+    animation-timing-function: cubic-bezier(0.3418, 0.3793, 0.6699, 0.7106);
+  }
+  13.088% {
+    translate: var(--spacing) 0;
+    /* biome-ignore lint/plugin/no-raw-motion: --ease-out's own third quarter. */
+    animation-timing-function: cubic-bezier(0.3203, 0.4126, 0.6434, 0.7401);
+  }
+  23.481% {
+    translate: -2px 0;
+    /* biome-ignore lint/plugin/no-raw-motion: --ease-out's own last quarter. */
+    animation-timing-function: cubic-bezier(0.1863, 1, 0.4402, 1);
+  }
+}
+@keyframes press-beat {
+  50% {
+    scale: var(--press-scale);
+  }
+}
+@keyframes press-beat-again {
+  50% {
+    scale: var(--press-scale);
+  }
+}
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    scale: var(--pop-scale);
+  }
+}
+@keyframes pose-in {
+  from {
+    opacity: 0;
+    scale: var(--press-scale);
+  }
+}
+@keyframes tab-open {
+  from {
+    clip-path: inset(
+      calc(var(--spacing) * -3) 100% calc(var(--spacing) * -3)
+        calc(var(--spacing) * -3)
+    );
+  }
+  to {
+    clip-path: inset(calc(var(--spacing) * -3));
+  }
+}
+@keyframes tile-echo {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 0;
+    scale: var(--echo-scale, 1.45);
+  }
+}
+@keyframes ring-draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+}
 @keyframes travel-away {
   to {
     translate: var(--leave-at, none);
@@ -3691,6 +3852,17 @@
   :where([data-highlight]),
   :where([data-reflow]) {
     position: relative;
+  }
+  /* The stop tray's confirm takes a press as each tile lands in it
+     (StopTrayView `beat`), whatever it is busy with; two land close together,
+     so the beats take turns between two names. */
+  @media (prefers-reduced-motion: no-preference) {
+    :where([data-stop-confirm][data-beat]) {
+      animation: press-beat calc(var(--duration-base) * 2) var(--ease-out);
+    }
+    :where([data-stop-confirm][data-beat="again"]) {
+      animation-name: press-beat-again;
+    }
   }
   /* An address tray that opens from no source, or with less motion, fades in
      whole (address/motion `openFrom`). */

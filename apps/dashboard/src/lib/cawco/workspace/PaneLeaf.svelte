@@ -28,12 +28,12 @@
    * keyboard stay, and the same box then shows the new conversation's draft
    * and sends to its session.
    */
-  import { getAllContexts, untrack } from "svelte";
+  import { getAllContexts, tick, untrack } from "svelte";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
-  import { animate } from "#lib/platform/motion/animate.js";
-  import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
+  import { styleRan } from "#lib/platform/motion/style-ran.js";
   import OwnRoot from "#lib/platform/served-root/OwnRoot.svelte";
   import ServedRoot from "#lib/platform/served-root/ServedRoot.svelte";
   import { servedPrefix } from "#lib/platform/served-root/served-root.js";
@@ -368,16 +368,11 @@
     }
   });
 
-  // The glide is started in the next frame's callbacks, never in the task
-  // that made the switch: the pane it moves is found and animated before
-  // that frame's style, so the first frame the arriving transcript paints is
-  // already the glide's first.
+  /** The conversation gliding in from its tab's side, until it has landed. */
+  let gliding = $state.raw<{ from: number; id: string } | null>(null);
   $effect(() => {
     const id = viewId;
     const tabs = [...leaf.tabs];
-    let frame = 0;
-    /** This switch's landing, until its glide has started. */
-    let unstarted: (() => void) | null = null;
     untrack(() => {
       const from = shownId;
       const settle = swipeable && tabSwitch(from, id);
@@ -394,41 +389,27 @@
         }
         return;
       }
-      const track = stack;
-      const dir = switchDir;
-      if (!(dir && track && motionOk.current)) {
-        landed();
+      const done = landed;
+      if (!(switchDir && stack && motionOk.current)) {
+        done();
         return;
       }
-      const done = landed;
-      unstarted = done;
-      frame = requestAnimationFrame(() => {
-        unstarted = null;
-        const glide = animate(
-          track.querySelector<HTMLElement>(
+      const glide = { from: switchDir, id };
+      gliding = glide;
+      tick()
+        .then(() => {
+          const pane = stack?.querySelector(
             `:scope > [data-slot="pane"][data-pane="${CSS.escape(id)}"]`
-          ),
-          [
-            {
-              transform: `translateX(calc(calc(var(--spacing) * 10) * ${dir}))`,
-              opacity: 0.4,
-            },
-            { transform: "none", opacity: 1 },
-          ],
-          { duration: dur("--duration-slow"), easing: ease("--ease-drawer") }
-        );
-        if (glide) {
-          glide.finished.then(done, done);
-        } else {
+          );
+          return pane ? styleRan(pane) : undefined;
+        })
+        .then(() => {
+          if (gliding === glide) {
+            gliding = null;
+          }
           done();
-        }
-      });
+        });
     });
-    // A glide that never started never lands: its composer lets go now.
-    return () => {
-      cancelAnimationFrame(frame);
-      unstarted?.();
-    };
   });
 
   $effect(() => {
@@ -569,14 +550,16 @@
              draw was laid out, a dozen at once for the first half minute of
              a 29-tab layout). -->
         <div
+          data-arriving={gliding?.id === paneId || undefined}
           data-pane-settling={(!shown && laidOut) || undefined}
           data-pane-hidden={!(shown || laidOut) || undefined}
           data-offscreen={!shown || undefined}
           data-slot="pane"
-          class="absolute inset-0 flex group-data-swipe/stack:not-data-pane-hidden:not-data-pane-settling:will-change-transform group-data-swipe/stack:delta-minus-1:transform-(--park-left) group-data-swipe/stack:delta-0:transform-(--park-here) group-data-swipe/stack:delta-1:transform-(--park-right) data-pane-hidden:clipped-away data-pane-hidden:content-visibility-hidden data-pane-settling:invisible"
+          class="travels travels-from-side absolute inset-0 flex group-data-swipe/stack:not-data-pane-hidden:not-data-pane-settling:will-change-transform group-data-swipe/stack:delta-minus-1:transform-(--park-left) group-data-swipe/stack:delta-0:transform-(--park-here) group-data-swipe/stack:delta-1:transform-(--park-right) data-pane-hidden:clipped-away data-pane-hidden:content-visibility-hidden data-pane-settling:invisible"
           data-delta={delta}
           data-pane={paneId}
           inert={shown && !isActive && paneId !== outgoing}
+          style:--from={gliding?.id === paneId ? gliding.from : undefined}
           use:slot={{
             id: paneId,
             front: {

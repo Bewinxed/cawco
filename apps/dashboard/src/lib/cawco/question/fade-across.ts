@@ -13,8 +13,7 @@ import {
   nameOff,
   nameOn,
 } from "@cawco/core/anchor-names";
-import { animate } from "#lib/platform/motion/animate.js";
-import { dur } from "#lib/platform/motion/curves.svelte.js";
+import { styleRan } from "#lib/platform/motion/style-ran.js";
 
 export function fadeAcross(box: HTMLElement, from: Element): () => void {
   const copy = box.cloneNode(true);
@@ -33,15 +32,14 @@ export function fadeAcross(box: HTMLElement, from: Element): () => void {
   if (copy.hasAttribute("popover")) {
     copy.showPopover();
   }
-  const over = { duration: dur("--duration-fast"), easing: "linear" };
   return () => {
-    animate(copy, [{ opacity: 1 }, { opacity: 0 }], {
-      ...over,
-      fill: "forwards",
-    }).finished.finally(() => {
+    copy.classList.add("animate-fade-out", "anim-dur-fast", "anim-ease-linear");
+    styleRan(copy).then(() => {
       copy.remove();
       nameOff(from, name);
     });
-    animate(box, [{ opacity: 0 }, { opacity: 1 }], over);
+    const comes = ["animate-fade-in", "anim-dur-fast", "anim-ease-linear"];
+    box.classList.add(...comes);
+    styleRan(box).then(() => box.classList.remove(...comes));
   };
 }

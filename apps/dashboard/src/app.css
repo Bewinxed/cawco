@@ -649,8 +649,11 @@
      No height tween: the stack stands expanded (`expand`, in the root
      layout), every toast at its own height, so an arrival grows nothing.
      Reduced motion: sonner's own rule turns every transition and animation
-     here off, important-flagged; sonner.svelte fades a toast in and out
-     instead, through the Web Animations API. */
+     here off, important-flagged. Reduced motion means stillness, not an
+     instant swap (DESIGN.md, Reduced Motion Rule), so a toast still fades
+     where it stands, in over --duration-slow and out over --duration-base (the
+     `vendor` layer below, where sonner's own rule stands: of two important
+     rules the earlier layer's wins, so one here would lose to it). */
   [data-sonner-toaster]
     [data-sonner-toast][data-y-position="bottom"][data-mounted="false"] {
     --y: translateY(var(--spacing-rise));
@@ -712,6 +715,16 @@
       right: 0;
       left: 0;
       width: 100%;
+    }
+  }
+}
+@layer vendor {
+  @media (prefers-reduced-motion: reduce) {
+    [data-sonner-toaster] li[data-sonner-toast][data-visible] {
+      transition: opacity var(--duration-base) var(--ease-out) !important;
+    }
+    [data-sonner-toaster] li[data-sonner-toast][data-entering] {
+      transition-duration: var(--duration-slow) !important;
     }
   }
 }
