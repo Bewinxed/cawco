@@ -21,7 +21,7 @@ import {
   type PageFault,
   sameFault,
 } from "@cawco/core/page-faults";
-import { PREVIEW_ERRORS_PATH } from "@cawco/core/preview/routes";
+import { KEPT_PATH, PREVIEW_ERRORS_PATH } from "@cawco/core/preview/routes";
 
 /** A design's build as this frame draws it: its key, and the stories (`file:Story`) its address asks for. */
 export interface BuiltHere {
@@ -42,10 +42,13 @@ let to: {
 const met: PageFault[] = [];
 let sent = 0;
 
-/** An address as the fault names it: a path on the page's own origin, else the whole address; null for the page's own document. */
+/** An address as the fault names it: a path on the page's own origin, else the whole address; a kept file's (core `KEPT_PATH`) after its key, which is the person's; null for the page's own document. */
 function placeOf(address: string): string | null {
   try {
     const url = new URL(address, location.href);
+    if (url.pathname.startsWith(KEPT_PATH)) {
+      return url.pathname.slice(url.pathname.indexOf("/", KEPT_PATH.length));
+    }
     if (url.origin !== location.origin) {
       return url.href;
     }

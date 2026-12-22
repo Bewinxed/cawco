@@ -601,7 +601,7 @@
             artifact={id}
             known={one.known}
             least={namedWidth}
-            mount={`${builtFilesBase(held.id)}${build.page.mount}`}
+            mount={`${held.files ?? builtFilesBase(held.id)}${build.page.mount}`}
             name={named()}
             onacross={(across) => widths.set(at, across)}
             scheme={source.scheme()}

@@ -23,7 +23,10 @@ dir=$(cd "$dir" && pwd)
 # the scratch hub at the machine's real data and config. SCRATCH_STACK_DIR
 # marks every process of this stack, and what each starts inherits it (the
 # machine hands it to its agent), so `end_marked` finds them wherever they went.
-clean=(env -i PATH="$PATH" HOME="$dir/home" TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-en_US.UTF-8}" SCRATCH_STACK_DIR="$dir")
+# Its sockets stand in a runtime dir of its own, never the user's: a delegate's
+# boundary holds /run/user read-only, and there the preview server never stood.
+mkdir -p "$dir/run" && chmod 700 "$dir/run"
+clean=(env -i XDG_RUNTIME_DIR="$dir/run" PATH="$PATH" HOME="$dir/home" TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-en_US.UTF-8}" SCRATCH_STACK_DIR="$dir")
 # Ends every process any run of this scratch dir started that still runs
 # (scratch-machine.ts `end`): run as the stack starts, for what an earlier
 # run killed outright left (a sessiond its machine had detached, reparented

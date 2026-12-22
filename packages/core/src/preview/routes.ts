@@ -191,6 +191,19 @@ export const markedPlace = (
  */
 export const FRAMED_PARAM = "__cawco_framed";
 
+/**
+ * Where an origin serves a file that never changes to a page on another,
+ * which keeps it between loads: `/__cawco/kept/<key>/<file>`. A page that
+ * runs code that isn't CawCo's stands on a new origin each load, where the
+ * browser has kept nothing, so it loads such files from an origin that stays
+ * (hub preview-server/serve.ts `keptAt`). They are asked for with no cookie:
+ * an answer to a cookie must name the origin that asked, and is no use to the
+ * next one. `key` stands for the pass instead (hub preview-access.ts
+ * `keptKeyFor`), in the path, so what a file imports beside it is asked for
+ * with it too.
+ */
+export const KEPT_PATH = "/__cawco/kept/";
+
 /** What a preview origin answers without a pass: the page says so to its parent as this, so the frame's host enters again. */
 export const PREVIEW_LOCKED_MESSAGE = "cawco:locked";
 

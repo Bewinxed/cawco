@@ -141,8 +141,8 @@ const keyOf = (): Buffer => {
   return macKey;
 };
 
-/** A ticket's kind, signed into its MAC: the person's opens only as the person's, a session's only as a session's, a load's mark only as one. */
-type TicketKind = "ticket" | "session" | "load";
+/** A ticket's kind, signed into its MAC: the person's opens only as the person's, a session's only as a session's, a load's mark only as one, a kept file's key only as one. */
+type TicketKind = "ticket" | "session" | "load" | "kept";
 
 const mac = (kind: TicketKind, body: string): string =>
   createHmac("sha256", keyOf()).update(`${kind}.${body}`).digest("base64url");
@@ -159,7 +159,6 @@ const BaseBodySchema = z.object({
   /** Its one-time name. */
   n: z.string(),
 });
-type BaseBody = z.infer<typeof BaseBodySchema>;
 
 /** The person's ticket. */
 const TicketBodySchema = BaseBodySchema.extend({
@@ -194,7 +193,7 @@ const SessionTicketBodySchema = BaseBodySchema.extend({
 type SessionTicketBody = z.infer<typeof SessionTicketBodySchema>;
 
 /** `ticket`'s body when the hub signed it as `kind`; null otherwise. */
-const opened = <S extends z.ZodType<BaseBody>>(
+const opened = <S extends z.ZodType>(
   ticket: string,
   kind: TicketKind,
   schema: S
@@ -236,7 +235,7 @@ const spendName = (name: string, lapses: number, now: number): boolean => {
 };
 
 /** `body` signed as `kind`. */
-const signed = (kind: TicketKind, body: BaseBody): string => {
+const signed = (kind: TicketKind, body: object): string => {
   const encoded = Buffer.from(JSON.stringify(body)).toString("base64url");
   return `${encoded}.${mac(kind, encoded)}`;
 };
@@ -401,7 +400,7 @@ export interface PassCheck {
    * on the host it was reached at alone.
    */
   domain: string | null;
-  passes: Pick<PreviewPassesDb, "live" | "touch">;
+  passes: Pick<PreviewPassesDb, "live" | "person" | "touch">;
 }
 
 /** The lock as an entry meets it, on the hub: where passes are kept, and which sessions still run. */
@@ -495,6 +494,42 @@ export const passOf = (
     }
   }
   return null;
+};
+
+/** What a kept file's key names. */
+const KeptBodySchema = z.object({
+  /** The design whose build's files it opens; null for CawCo's own scripts. */
+  a: z.string().nullable(),
+  /** The paired device it was given to; null on a trusted hub. */
+  d: z.string().nullable(),
+});
+
+/**
+ * The key a page's addresses of kept files carry (core `KEPT_PATH`), for
+ * `artifact`'s build or CawCo's own scripts (null), given to the person's
+ * pass `pass`: the same for one device each time, so the browser finds what
+ * it kept. Null for a session's pass, whose browser loads each file from the
+ * page's own origin.
+ */
+export const keptKeyFor = (
+  pass: LivePass | null,
+  artifact: string | null
+): string | null =>
+  pass && pass.instanceId === null
+    ? signed("kept", { a: artifact, d: pass.deviceId } satisfies z.output<
+        typeof KeptBodySchema
+      >)
+    : null;
+
+/** What `key` opens (`artifact`, null for CawCo's own scripts), while the device it was given to still holds a pass; null for any other. */
+export const keptOpened = (
+  key: string,
+  lock: PassCheck
+): { artifact: string | null } | null => {
+  const body = opened(key, "kept", KeptBodySchema);
+  return body && lock.passes.person(body.d, new Date())
+    ? { artifact: body.a }
+    : null;
 };
 
 /** `next` as a path on the request's own origin; one that leaves it, or names the entry, is the root. */

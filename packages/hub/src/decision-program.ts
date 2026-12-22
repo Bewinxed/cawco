@@ -1145,7 +1145,7 @@ export const FACES_SHEET = `${DECISION_ASSETS}faces.css`;
  * the page's text laid out, they arrived after its first paint, and the
  * page's words moved 41px as they swapped in.
  */
-export const PAGE_PRELOADS = `${facePreloads(DECISION_ASSETS)}<link rel="preload" as="style" href="${DECISION_ASSETS}cards.css">`;
+export const PAGE_PRELOADS = `${facePreloads(DECISION_ASSETS)}<link rel="preload" as="style" crossorigin href="${DECISION_ASSETS}cards.css">`;
 /** The plain CawCo icon every decision page names (hub decision-host.ts `icon.png`): a page in a tab of its own asks for no `/favicon.ico`, which its origin doesn't serve. */
 export const PAGE_ICON = `${DECISION_ASSETS}icon.png`;
 /**
@@ -1173,8 +1173,8 @@ const programHost = (
 <meta name="color-scheme" content="light dark">
 <title>${escaped(title || "Decision page")}</title>
 <link rel="icon" type="image/png" href="${PAGE_ICON}">
-<link rel="stylesheet" href="${FACES_SHEET}">
-<link rel="stylesheet" href="${DECISION_ASSETS}host.css">
+<link rel="stylesheet" crossorigin href="${FACES_SHEET}">
+<link rel="stylesheet" crossorigin href="${DECISION_ASSETS}host.css">
 <script type="module" src="${DECISION_ASSETS}host.js"></script>
 </head>
 <body>

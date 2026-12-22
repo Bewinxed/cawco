@@ -1214,6 +1214,7 @@ export type CanvasShapesOutput = z.output<typeof CanvasShapesShape>;
 
 const BuiltForPageShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
+    anyOrigin: z.boolean().optional(),
     mount: z.string(),
     screens: z.array(z.string()),
     seeds: z.array(z.string()),
@@ -1270,6 +1271,7 @@ const DecisionMediaShape = /* @__PURE__ */ builtOnUse(() =>
       revision: z.number(),
       shapes: CanvasShapesShape.unwrap().optional(),
       build: MediaBuildShape.unwrap().optional(),
+      files: z.string().optional(),
       inPage: z.array(z.string()).optional(),
       unavailable: PreviewUnavailableShape.unwrap().optional(),
     })

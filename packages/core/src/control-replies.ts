@@ -484,6 +484,7 @@ export const StageBuiltSchema = z.object({
   ms: z.number(),
   page: z
     .object({
+      anyOrigin: z.boolean().optional(),
       mount: z.string(),
       screens: z.array(z.string()),
       seeds: z.array(z.string()),

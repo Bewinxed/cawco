@@ -117,6 +117,8 @@ export type BuiltSizes = Record<string, Record<string, BuiltSize>>;
  * story that keeps one in a window of its own.
  */
 export interface BuiltForPage {
+  /** Whether its files work loaded from another origin than the page's: it starts no worker and reads nothing else a browser gives the page's own origin alone. None in a build kept from before this was written: they are loaded from the page's own. */
+  anyOrigin?: boolean;
   /** The file that exports `mountStory`, by its path under {@link builtFilesBase}. */
   mount: string;
   /** Each story whose `parameters` name a viewport, as `file:Story`: a whole screen, or a layout judged at a width. */
@@ -200,7 +202,7 @@ export interface StageBuildDropped {
  */
 export const BUILT_PATH = "/__cawco/built/";
 
-/** The address a build's files are served under on its artifact's origin. */
+/** The address a build's files are served under on its artifact's origin, and on that of a page that shows it. */
 export const builtFilesBase = (artifact: string): string =>
   `${BUILT_PATH}${artifact}/f/`;
 

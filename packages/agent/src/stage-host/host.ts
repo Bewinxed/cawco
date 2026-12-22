@@ -2353,6 +2353,13 @@ function builtPlugin(ask: CanvasBuildAsk, page: string, out: BuiltRead) {
       order: "post" as const,
       handler: () => ({
         base: ask.base,
+        // Its page names its files by that address; they name one another by their place beside each other, so they load from whatever address the hub serves them under.
+        experimental: {
+          renderBuiltUrl: (
+            _file: string,
+            { hostType }: { hostType: "css" | "html" | "js" }
+          ) => (hostType === "html" ? undefined : { relative: true }),
+        },
         ...(kit ? { define: KIT_BUILT } : {}),
       }),
     },
@@ -2419,6 +2426,7 @@ function builtPlugin(ask: CanvasBuildAsk, page: string, out: BuiltRead) {
 /** What the stage reads of a build's output (Rolldown's `OutputChunk` and `OutputAsset`, and Vite's metadata on a chunk). */
 type BuiltOutput =
   | {
+      code: string;
       dynamicImports: string[];
       facadeModuleId: string | null;
       imports: string[];
@@ -2593,6 +2601,7 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
   return {
     ...built,
     page: {
+      anyOrigin: worksFromAnyOrigin(out.bundle),
       mount,
       // One whose viewport the reader can't follow names one all the same.
       screens: read.flatMap((one) =>
@@ -2614,6 +2623,34 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
       ])
     ),
   };
+}
+
+/** Code that starts a worker, whose script a browser takes from the page's own origin alone. */
+const STARTS_WORKER = /\b(?:Shared)?Worker\s*\(/u;
+/** Code that draws an SVG's `<use>`, whose file a browser takes from the page's own origin alone. */
+const USES_SPRITE = /["'`<]use["'`\s>]/u;
+/** Code that reads a picture's pixels back, which a browser refuses for one of another origin. */
+const READS_PIXELS =
+  /\b(?:getImageData|toDataURL|toBlob|convertToBlob|createPattern|captureStream|texImage2D)\b/u;
+const SVG_FILE = /\.svg$/u;
+const SCRIPT_FILE = /\.m?js$/u;
+const PICTURE_FILE = /\.(?:avif|gif|jpe?g|mp4|png|svg|webm|webp)$/u;
+
+/** Whether build `bundle`'s files work loaded from another origin than the page's (core stage-build.ts `BuiltForPage`). A worker's script is written as a file of its own that is no chunk. */
+function worksFromAnyOrigin(bundle: Record<string, BuiltOutput>): boolean {
+  const files = Object.entries(bundle);
+  const wrote = (kind: RegExp) =>
+    files.some(([name, output]) => output.type === "asset" && kind.test(name));
+  const has = (code: RegExp) =>
+    files.some(
+      ([, output]) => output.type === "chunk" && code.test(output.code)
+    );
+  return !(
+    wrote(SCRIPT_FILE) ||
+    has(STARTS_WORKER) ||
+    (wrote(SVG_FILE) && has(USES_SPRITE)) ||
+    (wrote(PICTURE_FILE) && has(READS_PIXELS))
+  );
 }
 
 /** A states file that seeds state: a story of it, or its meta, runs a `beforeEach` or a loader before it mounts. */

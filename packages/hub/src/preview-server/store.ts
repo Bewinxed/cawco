@@ -108,6 +108,12 @@ export const openPreviewStore = (path = DB_PATH) => {
       )
       .get() !== undefined;
 
+  /** The key of the origin artifact `row` shares with its project's or its session's others; undefined for one neither holds. */
+  const sharedOrigin = (row: ArtifactRow): string | undefined => {
+    const project = pageProject(row);
+    return project ? projectOrigin(project) : (row.instanceId ?? undefined);
+  };
+
   /** The artifact session `instanceId`'s panel shows; undefined while it shows none. */
   const shownBy = (instanceId: string): string | undefined =>
     db
@@ -125,6 +131,8 @@ export const openPreviewStore = (path = DB_PATH) => {
     /** The dashboard origins paired browser `deviceId`'s pages hold a key at (db/hub-auth.ts). */
     pageKeyOrigins: (deviceId: string): string[] =>
       pageKeys.all({ deviceId }).map(({ origin }) => origin),
+    /** Whether the person holds a live pass on a device (db/preview-passes.ts `person`). */
+    person: passes.person,
     artifact,
     document: (id: string): ArtifactDocumentRow | undefined =>
       documentOf(db, id),
@@ -136,13 +144,9 @@ export const openPreviewStore = (path = DB_PATH) => {
     /** Whether document `row` stands: each doc it was read from still at the seq it read (db/artifact-documents.ts `documentStands`). */
     stands: (row: ArtifactDocumentRow): boolean => documentStands(db, row),
     /** The key of the origin that serves artifact `row` (hub artifact-pages.ts `originKeyOf`). */
-    originOf: (row: ArtifactRow): string | undefined => {
-      if (runsCode(row)) {
-        return artifactOrigin(row.origin);
-      }
-      const project = pageProject(row);
-      return project ? projectOrigin(project) : (row.instanceId ?? undefined);
-    },
+    originOf: (row: ArtifactRow): string | undefined =>
+      runsCode(row) ? artifactOrigin(row.origin) : sharedOrigin(row),
+    sharedOrigin,
     /**
      * The artifact origin `key` shows now: a machine artifact's own
      * origin's, the row that points at it; a session's, its panel's
@@ -178,10 +182,7 @@ export const openPreviewStore = (path = DB_PATH) => {
         return ownOrigin;
       }
       const project = pageProject(row);
-      const own = project
-        ? projectOrigin(project)
-        : (row.instanceId ?? undefined);
-      if (own === key || ownOrigin) {
+      if (sharedOrigin(row) === key || ownOrigin) {
         return true;
       }
       const piece = row.heldFor ?? id;

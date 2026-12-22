@@ -212,6 +212,7 @@ const previewServer = Effect.gen(function* () {
 
   const passes = {
     live: store.live,
+    person: store.person,
     touch: (id: string, at: Date) => {
       if (due(touchedSaid, id, at.getTime())) {
         link.say({ type: "touched", id, at: at.getTime() });

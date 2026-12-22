@@ -22,7 +22,11 @@ import {
 import { z } from "zod";
 import type { ServedMedia } from "../artifacts/shapes";
 import type { ArtifactDocumentRow } from "../db/artifact-documents";
-import { PAGE_PRELOADS, scriptJson } from "../decision-program";
+import {
+  DECISION_ASSETS,
+  PAGE_PRELOADS,
+  scriptJson,
+} from "../decision-program";
 
 /**
  * A piece of a decision page's media as its document row keeps it (the
@@ -46,7 +50,12 @@ const StoredMediaSchema = z.record(
     .looseObject({
       build: z
         .looseObject({
-          page: z.looseObject({ mount: z.string() }).optional(),
+          page: z
+            .looseObject({
+              anyOrigin: z.boolean().optional(),
+              mount: z.string(),
+            })
+            .optional(),
         })
         .optional(),
       embedKey: z.string().optional(),
@@ -57,11 +66,12 @@ const StoredMediaSchema = z.record(
     .nullable()
 );
 
-/** An embed's address where its page was reached, or why it has none. */
+/** The address of embed `id` on its origin `key` where its page was reached, and that of its build's files, kept between loads (serve.ts `embedsAt`); or why it has none. */
 export type EmbedAt = (
   key: string,
-  path: string
-) => { embed: string } | { unopened: string };
+  path: string,
+  id: string
+) => { embed: string; files?: string | undefined } | { unopened: string };
 
 /** A decision page's head: its faces' and its cards' sheet's preloads, the builds' files it mounts its options by, its media as the page reached at `embedAt` names them, and its pictures' sizes. */
 const programHead = (
@@ -81,17 +91,23 @@ const programHead = (
   /** The build's file each design the page draws itself is mounted by: run as it comes, beside the cards' own, it brings the app's styles meanwhile. */
   const mounts: string[] = [];
   for (const [id, piece] of Object.entries(stored)) {
-    if (piece?.inPage && piece.build?.page) {
+    const forPage = piece?.build?.page;
+    let files: string | undefined;
+    if (piece?.embedKey) {
+      const { embedKey, embedPath, ...rest } = piece;
+      const at = embedAt(embedKey, embedPath ?? "/", piece.id ?? id);
+      if (forPage?.anyOrigin && "files" in at) {
+        ({ files } = at);
+      }
+      media[id] = { ...rest, ...at, files };
+    } else {
+      media[id] = piece;
+    }
+    if (piece?.inPage && forPage) {
       mounts.push(
-        `<script type="module" async src="${builtFilesBase(piece.id ?? id)}${piece.build.page.mount}"></script>`
+        `<script type="module" async src="${files ?? builtFilesBase(piece.id ?? id)}${forPage.mount}"></script>`
       );
     }
-    if (!piece?.embedKey) {
-      media[id] = piece;
-      continue;
-    }
-    const { embedKey, embedPath, ...rest } = piece;
-    media[id] = { ...rest, ...embedAt(embedKey, embedPath ?? "/") };
   }
   let pictures: unknown = {};
   try {
@@ -145,6 +161,8 @@ export const composePage = (
   row: ArtifactDocumentRow,
   at: {
     embedAt: EmbedAt;
+    /** Where CawCo's own files are loaded from (serve.ts `keptAt`), for `DECISION_ASSETS`. */
+    hostAt: string;
     mount: string;
     overlayAt: string;
     pathname: string;
@@ -168,9 +186,14 @@ export const composePage = (
     },
     row.programHash ?? pageHash(html),
     { ticket: at.writeTicket ?? undefined }
-  ).replace(`<script src="${OVERLAY_PATH}"`, `<script src="${at.overlayAt}"`);
+  ).replace(
+    `<script src="${OVERLAY_PATH}"`,
+    `<script crossorigin src="${at.overlayAt}"`
+  );
   const head = programHead(row, at.embedAt);
-  const page = head ? injected.replace("</head>", `${head}</head>`) : injected;
+  const page = (
+    head ? injected.replace("</head>", `${head}</head>`) : injected
+  ).replaceAll(`"${DECISION_ASSETS}`, `"${at.hostAt}`);
   const body =
     at.versioned || row.folderKey === null
       ? page

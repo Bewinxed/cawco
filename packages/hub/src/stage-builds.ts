@@ -654,12 +654,12 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     return why === undefined ? { state: "building" } : { state: "failed", why };
   };
 
-  // Each design graph an open page shows, looked at while it is open: an edit reaches its Previews.
+  // Each design graph an open page shows, looked at while it is open: an edit reaches its Previews. The timer is the pace, so each of its looks is made: the last one was answered a moment after its tick, less than LOOK_MS before the next.
   deps.lifetime.every("stage builds looked at", LOOK_MS, () => {
     for (const id of new Set(deps.shown())) {
       deps.lifetime.fork(
         "stage build looked at",
-        Effect.promise(() => ensure(id, "a page showing it is open"))
+        Effect.promise(() => ensure(id, "a page showing it is open", true))
       );
     }
   });

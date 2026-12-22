@@ -2543,6 +2543,7 @@ const CanvasBuildOutputSchema = z.object({
   inputs: z.array(z.string()),
   page: z.object({
     mount: z.string(),
+    anyOrigin: z.boolean().optional(),
     screens: z.array(z.string()),
     seeds: z.array(z.string()),
   }),
