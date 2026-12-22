@@ -6,12 +6,13 @@
 
 import type { ArtifactDoes, ArtifactPick } from "@cawco/core/artifact-kinds";
 import type { ChoiceEntry } from "@cawco/core/choices";
-import type { DecisionCard } from "@cawco/core/decisions";
+import type { DecisionCard, ProgramRead } from "@cawco/core/decisions";
 import type { ChangedItem, MetaMap } from "@cawco/core/doc-meta";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type { problem } from "elysia";
 import type { ArtifactRow } from "../../db/artifacts";
 import type { BuiltProgram } from "../../decision-program";
+import type { PageMediaProblem } from "../../page-problems";
 
 import type { createAccess } from "../access";
 import type { ArtifactServiceDeps } from "../deps";
@@ -23,6 +24,7 @@ import type {
   Opened,
   PageBroken,
 } from "../shapes";
+import type { createUnbuilt } from "../unbuilt";
 import type { createVersions } from "../versions";
 
 export interface KindContext {
@@ -88,6 +90,10 @@ export interface KindContext {
     items: ChangedItem[],
     revision: (meta: MetaMap) => number
   ) => ChangedItem[];
+  /** Why a page of `read` can't show a design it names from its build, once each is known (service `mediaBuilt`); undefined when it can. */
+  mediaBuilt: (
+    read: Pick<ProgramRead, "artifacts">
+  ) => Promise<PageMediaProblem | undefined>;
   mediaHeld: (
     owner: InstanceRow,
     program: BuiltProgram
@@ -99,6 +105,8 @@ export interface KindContext {
   mediaSeen: (page: ArtifactRow, id: string) => ArtifactRow | undefined;
   namedFor: ReturnType<typeof createAccess>["namedFor"];
   ofLine: ReturnType<typeof createAccess>["ofLine"];
+  /** A design handed over once its build is held (unbuilt.ts). */
+  onceBuilt: ReturnType<typeof createUnbuilt>["onceBuilt"];
   openedOf: (shown: Opened) => Opened;
   openNextFirst: ReturnType<typeof createVersions>["openNextFirst"];
   ownerFor: (maker: InstanceRow, input: ArtifactInput) => InstanceRow;

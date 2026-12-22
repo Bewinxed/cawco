@@ -676,7 +676,25 @@ export const createMarks = (ctx: MarksContext) => {
     );
     return outcome;
   };
-  /** The sheet's errors the session has not heard: its stage's, and those its stories threw where a Preview shows them (story-errors.ts). */
+  /** The build's failure a design waits on, which no call of its session heard (unbuilt.ts). */
+  const unbuiltOwed = (row: ArtifactRow, doc: Doc): OwedError[] => {
+    const unbuilt = getMeta(doc, "unbuilt");
+    const file = sheetOf(row)?.files[0] ?? "";
+    return unbuilt?.why === undefined || unbuilt.heard
+      ? []
+      : [
+          {
+            column: null,
+            file,
+            frame: null,
+            kind: "page",
+            line: null,
+            message: artifactToolWords.unbuiltTold(unbuilt.why),
+            sheets: [file],
+          },
+        ];
+  };
+  /** The sheet's errors the session has not heard: its stage's, its build's ({@link unbuiltOwed}), and those its stories threw where a Preview shows them (story-errors.ts). */
   const errorsOwed = (row: ArtifactRow, doc: Doc): OwedError[] => {
     if (row.kind !== "component") {
       return [];
@@ -686,7 +704,9 @@ export const createMarks = (ctx: MarksContext) => {
     const already = new Set(meta.get("errorsHeard") ?? []);
     const staged = stage?.errors ?? [];
     return [
-      ...staged.filter((error) => !already.has(errorKey(error))),
+      ...[...staged, ...unbuiltOwed(row, doc)].filter(
+        (error) => !already.has(errorKey(error))
+      ),
       ...storyErrorsOwed(row.id, meta.get("faults"), staged, already),
     ];
   };

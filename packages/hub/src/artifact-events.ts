@@ -102,6 +102,10 @@ export type ArtifactEventsContext = Pick<
   | "workspaceArchived"
 >;
 
+/** Why a stage is not asked: the machine its tree is on is away. */
+const STAGE_AWAY =
+  "The workspace's machine isn't connected to the hub, so its stage can't be reached.";
+
 export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
   /**
    * The person's word on an artifact, to its session: one event of origin
@@ -1027,10 +1031,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     switch (asked.kind) {
       case "unanswered":
         return asked.reason === "dead"
-          ? awayProblem(
-              machineId,
-              "The workspace's machine isn't connected to the hub, so its stage can't be reached."
-            )
+          ? awayProblem(machineId, STAGE_AWAY)
           : silentProblem(
               `The workspace's machine didn't answer within ${secondsOf(asked.after)}s, so the stage's state is unknown.`
             );
@@ -1062,7 +1063,9 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
    * workspace that retired or is gone answers `gone` (its clone went with
    * it, and what it wrote with that), for a call that must never bring a
    * clone back: a view's look at a design's build, or a removal of what the
-   * stage wrote (stage-builds.ts).
+   * stage wrote (stage-builds.ts). Refused at once while its machine is
+   * away, never held for it: whoever waits on a build hears so, and it is
+   * asked again as the machine comes back (artifacts/unbuilt.ts `asked`).
    */
   const onStandingStage = async <K extends ControlName>(
     stageAt: StageAt,
@@ -1074,8 +1077,12 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
       ctx.db
         .workspacesNamed(stageAt)
         .some((one) => one.id === stageAt && one.state === "archived");
-    if (retired || !stageWhere(stageAt)) {
+    const where = stageWhere(stageAt);
+    if (retired || !where) {
       return "gone" as const;
+    }
+    if (where.machineId !== undefined && !ctx.registry.agent(where.machineId)) {
+      return awayProblem(where.machineId, STAGE_AWAY);
     }
     return await onStage(stageAt, method, args);
   };

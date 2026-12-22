@@ -47,6 +47,7 @@ import type { Reach } from "../reach";
 import type { ProblemsOf } from "../refusal";
 import type { CardsRouted, PageCards, Settler } from "../settling-answers";
 import type { createSetupPicksApply, SentPage } from "../setup";
+import type { BuildStanding } from "../stage-builds";
 import type { StateAsk } from "./component";
 import type { MachineFiles } from "./design-files";
 import type { ArtifactDocs } from "./docs";
@@ -137,6 +138,14 @@ export interface ArtifactServiceDeps {
    * a one-time entry and a pass of the session's own in host mode.
    */
   browse: (instance: InstanceRow, row: ArtifactRow) => Browsed | BrowseProblem;
+  /** How design graph `id` stands for a view of `stories` from its build, once that is known (stage-builds.ts `standing`): at once where the build held has them, else after a build of it. */
+  buildStanding: (
+    id: string,
+    why: string,
+    stories?: readonly string[]
+  ) => Promise<BuildStanding>;
+  /** Whether design graph `id`'s build held has every story its graph shows (stage-builds.ts `stands`); true for anything the hub builds nothing of. */
+  buildStands: (id: string) => boolean;
   /** What a decision page's media says of design graph `id`'s build (stage-builds.ts `media`); none for anything the hub builds nothing of. */
   builtMedia: (id: string) => MediaBuild | undefined;
   /** Closes session `instanceId`'s panel: it shows nothing, and every view of it hears so. */
@@ -306,9 +315,9 @@ export interface ArtifactServiceDeps {
   itemLive: (instance: InstanceRow) => boolean;
   /**
    * Page `name`'s source kept in `instance`'s project folder (a decision
-   * page's at `decisions/<name>/`, a block's at `artifacts/<name>/`), as a
-   * build with `keep` keeps it: a held next
-   * version's, once its parent opens it. Why not, when the folder refuses.
+   * page's at `decisions/<name>/`, a block's at `artifacts/<name>/`): once
+   * every design it shows is built, a held next version's once its parent
+   * opens it. Why not, when the folder refuses.
    */
   keepPage: (
     instance: InstanceRow,
@@ -400,14 +409,13 @@ export interface ArtifactServiceDeps {
   /**
    * A page's HTML built as the decision-page skill builds one: from inline
    * `html`, from `dir`'s page.html on the session's machine, or (neither) from
-   * `decisions/<name>/page.html` in the session's project folder; written to
-   * `decisions/<name>/` too when the session is in a project and `keep`.
+   * `decisions/<name>/page.html` in the session's project folder. Nothing is
+   * written: {@link ArtifactServiceDeps.keepPage} keeps it there.
    */
   page: (
     instance: InstanceRow,
     name: string,
     from: PageFrom,
-    keep: boolean,
     /** The artifact a program's Canvas or Preview names, whole (`whole`). */
     artifact: ArtifactNamed
   ) => Promise<PageBuilt>;

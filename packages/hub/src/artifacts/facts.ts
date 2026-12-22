@@ -233,7 +233,9 @@ export const createFacts = (ctx: FactsContext) => {
       // Its page gone; one standing now is read beside the facts (mediaNow).
       media: meta.has("mediaOf"),
       revisedAt: meta.get("revisedAt") ?? null,
-      handed: meta.get("handed") === true,
+      // A design with no build held yet is no more his than one handed up (unbuilt.ts).
+      handed: meta.get("handed") === true || meta.has("unbuilt"),
+      unbuilt: meta.has("unbuilt"),
       notSent: meta.get("notSent") ?? null,
       reading: meta.get("reading") === true,
       unsent: unsentChoices(state, sentAt),
