@@ -93,7 +93,8 @@ bun run deploy
 ```
 
 The script refuses to run unless the tracked tree is clean and `HEAD` is
-already on `origin/main`. It then runs `bun run build`, writes
+already on `origin/main`, and while the newest stable release is older than
+the installer it would serve: publish that stable release first. It then runs `bun run build`, writes
 `dist/version.txt` and calls `wrangler deploy`. Wrangler needs a Cloudflare
 login on the machine (`npx wrangler login`) or `CLOUDFLARE_API_TOKEN` in the
 environment.
