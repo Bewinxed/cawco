@@ -473,7 +473,7 @@
            without motion, nothing leaves and they are hidden. -->
         <div
           data-slot="pick-view"
-          class="grid min-w-0 data-gone:invisible"
+          class="grid min-w-0 grid-cols-1 data-gone:invisible"
           data-gone={(fix && viewAnim === "none") || undefined}
           inert={Boolean(fix)}
           style:animation={viewAnim}
@@ -491,7 +491,7 @@
               aria-label={spawnWords.searchModels}
               autocapitalize="off"
               autocorrect="off"
-              class="h-full min-w-0 flex-1 p-0 type-body coarse:text-input-floor text-tx placeholder:text-tx-2"
+              class="h-full min-w-0 flex-1 p-0 type-body text-ellipsis coarse:text-input-floor text-tx placeholder:text-tx-2"
               id={`${uid}-search`}
               oninput={(event) => {
                 query = event.currentTarget.value;
