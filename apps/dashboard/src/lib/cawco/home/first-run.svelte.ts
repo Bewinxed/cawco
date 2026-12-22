@@ -42,7 +42,7 @@ function machineOf(): FirstRunState["machine"] {
     : { state: "todo" };
 }
 
-/** A harness signed in on an online machine; else the reason one could not be. */
+/** A harness proven signed in on an online machine; else what is wrong with one there. */
 function harnessOf(): FirstRunState["harness"] {
   const reports = boardStore.onlineMachines.flatMap(
     (machine) => machine.harnesses ?? []
@@ -54,9 +54,7 @@ function harnessOf(): FirstRunState["harness"] {
     return { state: "done", harness: harnessName(signed.harness) };
   }
   const refused = reports.find(
-    (report) =>
-      report.installed &&
-      (report.auth === "unreadable-credentials" || report.authReason)
+    (report) => report.installed && report.authReason
   );
   return refused?.authReason
     ? { state: "failed", reason: refused.authReason }

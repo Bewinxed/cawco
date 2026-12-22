@@ -64,7 +64,7 @@ import {
   agySnapshot,
   spawnAgy,
 } from "./agy-sessiond";
-import { probeAgyAccount } from "./agy-signin";
+import { agySignedIn, probeAgyAccount } from "./agy-signin";
 import {
   agyConversationEntries,
   agyConversationInfo,
@@ -110,8 +110,8 @@ class AgyHarness implements Harness<"agy"> {
   readonly capabilities = AGY_CAPABILITIES;
   /** Its `detect` reads agy's version alone: each account's models are the hub's probe of it ({@link machineControls}). */
   readonly detectStartsNothing = true;
-  /** Each account's sign-in is read at each start. */
-  readonly authMovesLive = false;
+  /** An account signed in or out here moves {@link auth} with no report of agy's own. */
+  readonly authMovesLive = true;
   /** Its `/compact` runs in its session's own agy. */
   readonly relaunchesOnManualCompact = false;
   /** agy's MCP client makes its session with a restarted hub again by itself. */
@@ -119,7 +119,15 @@ class AgyHarness implements Harness<"agy"> {
   readonly catalogFromServer = false;
   readonly signInFaults: SignInFault[] = [];
   readonly subagentChange = neutralSubagentChange;
-  auth: AuthState = "authenticated";
+  /**
+   * Signed in while any Antigravity account is on this machine, the only
+   * sign-ins its sessions run on (descriptor `homeLogin` "none"). agy's own
+   * `agy login --status` answers for the person's `~/.gemini` and keyring
+   * instead, and takes no other home.
+   */
+  get auth(): AuthState {
+    return agySignedIn() ? "authenticated" : "unauthenticated";
+  }
   authReason: string | undefined;
   /** The `agy` on the machine's PATH, its version its `--version`. */
   readonly cli = {

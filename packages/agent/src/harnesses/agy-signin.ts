@@ -138,6 +138,13 @@ const runsHere = (accountId: string, record: AgyAccountRecord): boolean => {
   }
 };
 
+/** Whether any Antigravity account runs on this machine: its sign-in in its home, its key, or its place is here. */
+export const agySignedIn = (): boolean =>
+  agyAccountIds().some((account) => {
+    const record = agyRecordOn(account);
+    return record !== undefined && runsHere(account, record);
+  });
+
 /** Who an account is, as far as this machine can say: its key's fingerprint, its Google Cloud place, or nobody. */
 const identityHere = (
   accountId: string,

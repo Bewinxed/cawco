@@ -39020,7 +39020,7 @@
         ]
       },
       "AuthState": {
-        "description": "Whether a machine's daemon can actually start sessions for a harness. For\nClaude: whether any CawCo account is signed in on the machine.\n`unreadable-credentials` is macOS's own failure: Claude Code keeps an\naccount's credentials in the login keychain, and a daemon outside the GUI\nsession is refused the secret (`errSecInteractionNotAllowed`). Generalized:\nevery harness reports its own auth word through the same three states.",
+        "description": "Whether a machine's daemon can actually start sessions for a harness. For\nClaude: whether any CawCo account is signed in on the machine.\n`unreadable-credentials` is macOS's own failure: Claude Code keeps an\naccount's credentials in the login keychain, and a daemon outside the GUI\nsession is refused the secret (`errSecInteractionNotAllowed`). Generalized:\nevery harness reports its own auth word through the same three states,\n`unreadable-credentials` for one whose sign-ins could not be read. Only\n`authenticated` is proof of a sign-in.",
         "type": "string",
         "enum": [
           "authenticated",
@@ -50179,7 +50179,7 @@
             "$ref": "#/components/schemas/AuthState"
           },
           "authReason": {
-            "description": "Why a session of this harness cannot start here, without credential\ndata: pi's sign-in unavailable or unchecked, or OpenCode's server\nrefusing to start (and not tried again until its inputs change). The\nhome says it as this machine's word.",
+            "description": "What is wrong with this harness here, without credential data: its\nversion refused, pi's sign-in check failed, or OpenCode's server\nrefusing to start (and not tried again until its inputs change). The\nhome marks the machine at fault with it, so a harness nobody has signed\nin to or set up says that in {@link auth} alone.",
             "type": "string"
           },
           "capabilities": {

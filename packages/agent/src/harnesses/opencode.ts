@@ -2161,7 +2161,23 @@ class OpencodeHarness implements Harness<"opencode"> {
   fleetHoldings(): Promise<FleetHoldings> {
     return Promise.resolve({});
   }
-  auth: import("@cawco/core/session-messages").AuthState = "authenticated";
+  /** Whether a provider is signed in for it here ({@link #readAuth}); not proven until that is first read. */
+  auth: import("@cawco/core/session-messages").AuthState =
+    "unreadable-credentials";
+
+  /** {@link auth} read again; a read that fails leaves it as it was. OpenCode's keyless free models are no sign-in. */
+  async #readAuth(): Promise<void> {
+    try {
+      this.auth =
+        (await signedInProviders()).size > 0
+          ? "authenticated"
+          : "unauthenticated";
+    } catch (error) {
+      console.warn(
+        `[opencode] its sign-ins here were not read: ${errorText(error)}`
+      );
+    }
+  }
 
   /** The machine's keepers as OpenCode's servers reach them. */
   readonly #keepers = new KeeperPool();
@@ -3936,6 +3952,11 @@ class OpencodeHarness implements Harness<"opencode"> {
           }
         )
       : {};
+    if (installed) {
+      await this.#readAuth();
+    } else {
+      this.auth = "unauthenticated";
+    }
     // An OpenCode at another version is the machine's word on OpenCode; one
     // not there is no fault.
     const reason =
@@ -3944,7 +3965,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       harness: "opencode",
       installed,
       ...(version ? { version } : {}),
-      auth: installed ? "authenticated" : "unauthenticated",
+      auth: this.auth,
       ...(reason ? { authReason: reason } : {}),
       ...(gate.refused ? { refused: gate.refused } : {}),
       capabilities: OPENCODE_CAPABILITIES,
@@ -4913,6 +4934,7 @@ class OpencodeHarness implements Harness<"opencode"> {
   async accountsChanged(): Promise<void> {
     if ((await opencodeBinary()) !== undefined) {
       this.#listAccountsUnlisted();
+      await this.#readAuth();
     }
     if (!this.#client) {
       return;
@@ -7896,15 +7918,13 @@ async function putCredential(
 }
 
 /**
- * The held catalog's fingerprint over the providers this machine's
- * servers can send a request to: Zen's (`opencode`, keyless), each CawCo
+ * The providers OpenCode is signed in to on this machine: each CawCo
  * account's here, each the machine's own OpenCode is signed in to, and
- * each whose key is in the environment. A change to any other provider's
- * entry replaces no server.
+ * each whose key is in the environment.
  */
-async function catalogDigest(): Promise<string> {
+async function signedInProviders(): Promise<Set<string>> {
   await opencodeModels.ready();
-  const providers = new Set<string>(["opencode"]);
+  const providers = new Set<string>();
   for (const account of credentialAccountIds()) {
     const held = readHeld(account);
     for (const provider of held
@@ -7919,7 +7939,19 @@ async function catalogDigest(): Promise<string> {
   for (const keyed of opencodeModels.providersKeyedIn(process.env)) {
     providers.add(keyed);
   }
-  return opencodeModels.digest(providers);
+  return providers;
+}
+
+/**
+ * The held catalog's fingerprint over the providers this machine's
+ * servers can send a request to: Zen's (`opencode`, keyless) and each
+ * signed in here ({@link signedInProviders}). A change to any other
+ * provider's entry replaces no server.
+ */
+async function catalogDigest(): Promise<string> {
+  return opencodeModels.digest(
+    new Set(["opencode", ...(await signedInProviders())])
+  );
 }
 
 /**

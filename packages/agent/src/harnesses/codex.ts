@@ -62,7 +62,11 @@ import {
   tagCodexThread,
   windowOf,
 } from "./codex-history";
-import { CODEX_SPEC, endCodexSignIns } from "./codex-home";
+import {
+  CODEX_SPEC,
+  codexSignedInAccounts,
+  endCodexSignIns,
+} from "./codex-home";
 import {
   adoptCodex,
   codexKeepers,
@@ -150,10 +154,15 @@ class CodexHarness implements Harness<"codex"> {
         : Promise.resolve({ kind: "answered", value: undefined });
     },
   };
-  auth: AuthState = "authenticated";
+  /** Signed in while any account's Codex home here holds a sign-in, the only ones its sessions run on. */
+  get auth(): AuthState {
+    return codexSignedInAccounts().length > 0
+      ? "authenticated"
+      : "unauthenticated";
+  }
   authReason: string | undefined;
-  /** Its sign-ins are each account home's, read at each start. */
-  readonly authMovesLive = false;
+  /** An account signed in or out here moves {@link auth} with no report of Codex's own. */
+  readonly authMovesLive = true;
   /** Its threads are read through a one-off app-server. */
   readonly catalogFromServer = false;
   /** Its `detect` starts an app-server for its model list. */
