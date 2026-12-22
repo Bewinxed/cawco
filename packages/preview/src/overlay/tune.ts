@@ -3277,6 +3277,8 @@ export function startTune(deps: TuneDeps) {
     (doc) => (doc === document ? deps.shadow : doc.documentElement),
     frames.settled
   );
+  // The root values are measured in and the layer order asked in stands from the start, as the settle's node does: its host's layer comes with a walk of every layer of the page in WebKit, which the first frame pays (the first settle lets one pass). Put in by the first layer order's ask, that walk was 12 to 12.5 ms of the ask's task with 400 rows more in dev.
+  cascade.outside(document);
   const drawings = new Drawings((el) => el.hasAttribute(GLIDE));
   /**
    * `take`'s answer with nothing of Tune's on `els` or on what they inherit
