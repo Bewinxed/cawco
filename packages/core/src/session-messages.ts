@@ -86,7 +86,9 @@ export type SupportedCommands = SlashCommand[];
  * `unreadable-credentials` is macOS's own failure: Claude Code keeps an
  * account's credentials in the login keychain, and a daemon outside the GUI
  * session is refused the secret (`errSecInteractionNotAllowed`). Generalized:
- * every harness reports its own auth word through the same three states.
+ * every harness reports its own auth word through the same three states,
+ * `unreadable-credentials` for one whose sign-ins could not be read. Only
+ * `authenticated` is proof of a sign-in.
  *
  * @socketFrame fromHub
  */
