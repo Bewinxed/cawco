@@ -2739,10 +2739,10 @@
     transparent 0
   );
 }
-/* The shelf hosted session tabs stand on (Shell): a step under the page
-   the bar stands on (`--ground-down`; what stands in the hosting bar stands
-   there too, Shell `steps-down`), the unchosen tabs on it with no ground of
-   their own and the chosen tab on the pane's ground (fluid-tabs strips). */
+/* The shelf hosted session tabs stand on (Shell): a step under the level
+   the bar stands at (`--ground-down`), the pane's frame, whose ground the
+   unchosen tabs stand on, the chosen tab on the pane's (fluid-tabs
+   strips). */
 @utility shelf-ground {
   background-color: var(--ground-down);
 }
@@ -2757,7 +2757,7 @@
   background-repeat: no-repeat;
 }
 /* The hosted tabs' track (fluid-tabs strips `HOSTED_STRIP`): the bar's
-   seam (`shelf-line`) runs on along every unchosen tab's foot and rises
+   seam (`shelf-line`) runs on along every unchosen tab's fill and rises
    square round the chosen tab's sides and top, on the chosen tab's own fill,
    so the chosen tab and the pane under it read as one surface with nothing
    drawn between them (the owner's pins, 2026-12-22: "it should extend, arc
@@ -2765,8 +2765,8 @@
    active tab and make it align with the sidebar pane edge"). The track
    starts on the column's start, the page's hairline beside the sidebar
    (Shell `followPanes`), so a chosen tab first in it stands its side on
-   that line. The chosen fill keeps no fade at its top, where its seam
-   runs. */
+   that line. A fill here is flat to its top (the owner's pin, 2026-12-23:
+   "can u remove the gradient on the tabs themselves?"). */
 @utility tab-line {
   /* The short dividers at the chosen tab's edges (PaneTabs `divider`,
      `data-beside-chosen`) would stand on its seam and double it. */
@@ -2774,6 +2774,7 @@
     visibility: hidden;
   }
   & [data-slot="ff-tab"]::before {
+    mask-image: none;
     background-image: linear-gradient(var(--color-seam), var(--color-seam));
     background-position: bottom;
     background-size: 100% 1px;
@@ -2784,7 +2785,6 @@
     border: 1px solid var(--color-seam);
     border-bottom-width: 0;
     background-image: none;
-    mask-image: none;
   }
 }
 /* The bar's glass, a step blurrier than the panel material (Shell). */

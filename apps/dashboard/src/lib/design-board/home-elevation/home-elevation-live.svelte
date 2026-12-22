@@ -2,62 +2,45 @@
   /**
    * The desk's work layout as the app draws it (side-pane-live: the real
    * Shell over the parts' fleet, a conversation in front with three more as
-   * tabs, its own pane open beside it on Library), its surfaces' elevations
-   * set by dials among the settings the app already has (elevations.ts):
-   * a set for the whole screen, then one dial a surface (the sidebar, the
-   * tab bar, the open tab, the other tabs, the conversation's pane and the
-   * side pane) that takes the set's setting until it names its own. Today's
-   * set draws today's screen.
+   * tabs, its own pane open beside it on Library), counted from the
+   * conversation: the sidebar and the other tabs a step below it, the tab
+   * bar a step below those, the open tab its own ground, the side pane a
+   * step above. A dial a surface (the sidebar, the tab bar, the open tab,
+   * the other tabs, the conversation's pane and the side pane) sets it among
+   * the settings the app already has (elevations.ts), each at today's to
+   * begin with.
    */
   import SidePaneLive from "../parts/side-pane-shapes/side-pane-live.svelte";
-  import {
-    type Elevations,
-    elevate,
-    FROM_SET,
-    type OptionOf,
-    SETS,
-    type SetName,
-    type Setting,
-  } from "./elevations";
-
-  /** A surface's dial: one of its settings, or the set's. */
-  type Stop<N extends keyof Elevations> = OptionOf<N> | typeof FROM_SET;
+  import { elevate, type OptionOf, TODAY } from "./elevations";
 
   let {
-    set = "Today",
-    sidebarLevel = FROM_SET,
-    tabBarLevel = FROM_SET,
-    openTabLevel = FROM_SET,
-    otherTabsLevel = FROM_SET,
-    conversationLevel = FROM_SET,
-    sidePaneLevel = FROM_SET,
-    seam = "ui-3",
+    sidebarStep = TODAY.sidebar,
+    tabBarStep = TODAY.tabBar,
+    openTabFill = TODAY.tab,
+    otherTabsFill = TODAY.otherTabs,
+    conversationStep = TODAY.conversation,
+    sidePaneStep = TODAY.sidePane,
+    seam = "ui",
   }: {
-    set?: SetName;
-    sidebarLevel?: Stop<"sidebar">;
-    tabBarLevel?: Stop<"tabBar">;
-    openTabLevel?: Stop<"tab">;
-    otherTabsLevel?: Stop<"otherTabs">;
-    conversationLevel?: Stop<"conversation">;
-    sidePaneLevel?: Stop<"sidePane">;
+    sidebarStep?: OptionOf<"sidebar">;
+    tabBarStep?: OptionOf<"tabBar">;
+    openTabFill?: OptionOf<"tab">;
+    otherTabsFill?: OptionOf<"otherTabs">;
+    conversationStep?: OptionOf<"conversation">;
+    sidePaneStep?: OptionOf<"sidePane">;
     /** The seam's ink, among the page's greys (theme.css `--color-seam`). */
     seam?: "ui" | "ui-2" | "ui-3" | "line" | "nest";
   } = $props();
 
-  /** A surface's dial, or the set's setting while it stands at "From the set". */
-  const pick = (stop: Setting | typeof FROM_SET, fromSet: Setting): Setting =>
-    stop === FROM_SET ? fromSet : stop;
-
   // Each turn of a dial puts the settings on their surfaces again.
   function elevated(node: HTMLElement) {
-    const from = SETS[set] ?? SETS.Today;
     return elevate(node, {
-      sidebar: pick(sidebarLevel, from.sidebar),
-      tabBar: pick(tabBarLevel, from.tabBar),
-      tab: pick(openTabLevel, from.tab),
-      otherTabs: pick(otherTabsLevel, from.otherTabs),
-      conversation: pick(conversationLevel, from.conversation),
-      sidePane: pick(sidePaneLevel, from.sidePane),
+      sidebar: sidebarStep,
+      tabBar: tabBarStep,
+      tab: openTabFill,
+      otherTabs: otherTabsFill,
+      conversation: conversationStep,
+      sidePane: sidePaneStep,
     });
   }
 </script>

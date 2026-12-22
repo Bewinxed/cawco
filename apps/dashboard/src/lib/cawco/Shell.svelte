@@ -25,7 +25,7 @@
   import { gridView } from "#lib/cawco/workspace/grid-view.svelte.js";
   import { BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { buttonVariants } from "#lib/components/ui/button/index.js";
-  import { stepVariants } from "#lib/components/ui/elevated/index.js";
+  import { PANE_FRAME_LEVEL } from "#lib/components/ui/ladder-root/pane-level.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import ResizableCover from "#lib/components/ui/resizable/resizable-cover.svelte";
@@ -1695,10 +1695,11 @@
          (each draws its focus ring inside its box, so neither ring runs
          past the screen); with a conversation in front the bar
          floats over the group's own tab row and takes only its two
-         controls' touches. Hosting the tabs, the bar is the shelf they
-         stand on: the pane's ground carried up behind them, an unchosen
-         tab recessed a step below it and the chosen tab in the
-         transcript's own ground (fluid-tabs strips), so it reads as the page it
+         controls' touches. Hosting the tabs, the bar stands at the pane's
+         frame, a step below the pane as the sidebar is (`PANE_FRAME_LEVEL`),
+         and is the shelf they stand on, its ground a step below that: an
+         unchosen tab on the frame's ground and the chosen tab in the
+         transcript's own (fluid-tabs strips), so it reads as the page it
          opens. The hairline sits in the
          bar's bottom pixel, where the sheet ends and covers it. The shelf
          is the wide bar's alone (`desk:` with `not-coarse:` or
@@ -1723,7 +1724,7 @@
       data-under-upright={underSides?.upright || undefined}
       class={[
         "group/top @container/top relative h-top-bar shrink-0 flex data-peek-beside:me-peek-sheet-w data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-items py-0 ps-0 desk:ps-rail-notch pe-top-inset-end desk:not-coarse:data-hosting:pe-shelf-end desk:not-portrait:data-hosting:pe-shelf-end coarse:portrait:desk:ps-inset max-desk:ps-top-inset-start max-desk:pe-top-inset-end max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-ground desk:not-portrait:data-hosting:shelf-ground desk:not-coarse:data-hosting:shelf-line desk:not-portrait:data-hosting:shelf-line",
-        hosting && stepVariants({ step: "down" }),
+        hosting && PANE_FRAME_LEVEL,
       ]}
       {...reflow()}
       bind:this={topBar}
@@ -2025,7 +2026,7 @@
         data-under-wide={underSides?.wide || undefined}
         data-under-drawer={underSides?.drawer || undefined}
         data-under-upright={underSides?.upright || undefined}
-        class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-(--layer-leaving) data-fades:animate-fade-in w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-rail-notch under:pt-top-bar"
+        class="{PANE_FRAME_LEVEL} ground-here hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-(--layer-leaving) data-fades:animate-fade-in w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-rail-notch under:pt-top-bar"
         style="--sidebar-width: var(--rail-w, {firstWidth === null
           ? 'var(--spacing-rail)'
           : `${firstWidth}px`})"

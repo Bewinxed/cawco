@@ -125,6 +125,9 @@
   .\[\&_\[data-slot\=ff-tab\]\]\:before\:ground-below [data-slot="ff-tab"]
 )::before,
 :where(
+  .\[\&_\[data-slot\=ff-tab\]\]\:before\:ground-here [data-slot="ff-tab"]
+)::before,
+:where(
   .\[\&\>li\:not\(\:first-child\)\]\:before\:absolute > li:not(:first-child)
 )::before,
 :where(

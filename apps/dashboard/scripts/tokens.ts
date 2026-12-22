@@ -412,6 +412,28 @@ for (let by = 0; by <= PANE_TOP; by += 1) {
   });
 }
 const rungNamed = new Map(rungs.map((rung) => [rung.names.here, rung]));
+
+/**
+ * The pane's frame (Shell: the sidebar, and the bar its tabs stand in), a
+ * root a step below the pane in both schemes (`level-pane-down`): by night
+ * the page's level, by day a recess one deep, so the conversation is the
+ * base the desk counts from (the owner's pin on Home's elevations,
+ * 2026-12-23: "convo is base, left bar one level down … inactive tabs 1
+ * level down, and the tab bar behind them is 1 level below"). What steps
+ * inside it steps from there: a well a step deeper by day as by night.
+ */
+const PANE_FRAME = (() => {
+  const rung = rungNamed.get(nameOf(PANE - 1));
+  if (!rung) {
+    throw new Error("the ladder makes no rung a step below the pane");
+  }
+  return {
+    selector: ".level-pane-down",
+    level: rung.level,
+    names: { ...rung.names, label: "pane-1" },
+    depth: 1,
+  };
+})();
 /** The values of the rung `name` names. */
 const rungOf = (name: string): Decl[] => {
   const rung = rungNamed.get(name);
@@ -612,18 +634,26 @@ const REGISTERED = FROM_NAMES.map((name) => `from-${name}`);
 
 /** The roots: the page (with the root's own values, `root` below) and the pane, each at its rung, a fresh sheet. */
 const rootsWith = (own: string[]) =>
-  rungs.flatMap((rung) =>
-    rung.root
-      ? [
-          block(rung.root, [
-            ...(rung.root === ":root" ? own : []),
-            ...write(rungDecls(rung.level, rung.names)),
-            ...write(depthDecls(0)),
-            ...write(READ_FROM_THE_GROUND),
-          ]),
-        ]
-      : []
-  );
+  rungs
+    .flatMap((rung) =>
+      rung.root
+        ? [
+            block(rung.root, [
+              ...(rung.root === ":root" ? own : []),
+              ...write(rungDecls(rung.level, rung.names)),
+              ...write(depthDecls(0)),
+              ...write(READ_FROM_THE_GROUND),
+            ]),
+          ]
+        : []
+    )
+    .concat(
+      block(PANE_FRAME.selector, [
+        ...write(rungDecls(PANE_FRAME.level, PANE_FRAME.names)),
+        ...write(depthDecls(PANE_FRAME.depth)),
+        ...write(READ_FROM_THE_GROUND),
+      ])
+    );
 
 /** What draws a lifted ink: `lift-ink`, and the two recipes that take it (`lift-tint`, `lift-solid`). */
 const INKED = ":is(.lift-ink, .lift-tint, .lift-solid)";
