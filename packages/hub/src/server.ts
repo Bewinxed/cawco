@@ -3628,7 +3628,8 @@ export const createServer = (
   const recordWritten = (
     actor: InstanceRow,
     text: string,
-    tool: string
+    tool: string,
+    input?: unknown
   ): number => {
     const projectId = actor.projectId ?? null;
     const item = actor.workItemId ? db.workItem(actor.workItemId) : undefined;
@@ -3638,6 +3639,7 @@ export const createServer = (
       taskId: item?.projectId === projectId ? (item?.taskId ?? null) : null,
       text,
       tool,
+      input,
     });
   };
   const sessionItems = createSessionItems({
@@ -11658,7 +11660,7 @@ export const createServer = (
       // What a tool that opens a request or an issue answered is the
       // session's own: its updates come to it (session-items.ts).
       sessionItems.ownAnswered(actor, { input, text: answer, tool });
-      const recorded = recordWritten(actor, answer, tool);
+      const recorded = recordWritten(actor, answer, tool, input);
       if (recorded > 0) {
         console.info(
           `[writes] ${actor.id}'s connection call wrote ${recorded} item${recorded === 1 ? "" : "s"} or comment${recorded === 1 ? "" : "s"}, recorded`

@@ -55,34 +55,69 @@ export const shellComments = (command: string): boolean =>
     API_WRITES.test(command) &&
     !API_READS.test(command));
 
-/**
- * A connection's tool whose name says it creates each kind (GitHub's MCP
- * server's `create_pull_request`, GitLab's `create_merge_request`, GitLab's
- * and Linear's `create_issue`): what its answer names of that kind the
- * session opened. Any other write tool's answer may name one it only
- * touched (a comment on it, a review, a label).
- */
-const CREATES: Record<OpenedKind, RegExp> = {
-  pr: /create_?(?:pull_?request|merge_?request|pr|mr)\b/iu,
-  issue: /create_?issue\b/iu,
+/** Each kind as the services' MCP servers name it in a tool's own name. */
+const KIND_NAMES: Record<OpenedKind, string> = {
+  pr: "(?:pull_?request|merge_?request|pr|mr)",
+  issue: "(?:issue|work_?item)",
 };
 
-/** Whether a connection tool's own name says it creates an item of `kind`. */
-export const createsItem = (tool: string, kind: OpenedKind): boolean =>
-  CREATES[kind].test(tool);
+/** A tool's own name that ends with `verb` and `kind`, whatever its server or harness puts before it. */
+const named = (before: string, kind: OpenedKind, after: string): RegExp =>
+  new RegExp(`${before}${KIND_NAMES[kind]}${after}`, "iu");
 
-/** GitHub's MCP server's one tool that opens and changes an issue: its `method` says which. */
-const WRITES_ISSUE = /(?:^|_)issue_write$/u;
+/**
+ * The three ways the services' MCP servers name a tool that opens an item:
+ *
+ * - `creates`: it does nothing else (GitHub's `create_pull_request`,
+ *   GitLab's and Linear's `create_issue`).
+ * - `writes`: its `method` says what it does (GitHub's and Gitea's
+ *   `issue_write`, Gitea's `pull_request_write`).
+ * - `saves`: it changes the item the call names, and creates one when it
+ *   names none (GitLab's `save_merge_request` and `save_work_item`, Linear's
+ *   `save_issue`).
+ *
+ * Any other write tool's answer may name an item it only touched (a comment
+ * on it, a review, a label).
+ */
+const OPENERS = {
+  creates: {
+    pr: named("create_?", "pr", "\\b"),
+    issue: named("create_?", "issue", "\\b"),
+  },
+  writes: {
+    pr: named("(?:^|_)", "pr", "_write$"),
+    issue: named("(?:^|_)", "issue", "_write$"),
+  },
+  saves: {
+    pr: named("(?:^|_)save_", "pr", "$"),
+    issue: named("(?:^|_)save_", "issue", "$"),
+  },
+} satisfies Record<string, Record<OpenedKind, RegExp>>;
+
+/** A field of a `save` call that names the item it changes: Linear's `id`, GitLab's `merge_request_iid` and `work_item_iid`. */
+const NAMES_ITEM = /^(?:id|(?:\w+_)?(?:iid|number))$/u;
+
+/** Whether a `save` call names an item to change: by its number, or by its URL (GitLab's `url` may be the project's instead). */
+const namesItem = (input: Record<string, unknown>): boolean =>
+  Object.entries(input).some(
+    ([field, value]) =>
+      (NAMES_ITEM.test(field) &&
+        value !== null &&
+        value !== undefined &&
+        value !== "") ||
+      (field === "url" &&
+        typeof value === "string" &&
+        itemOfUrl(value) !== undefined)
+  );
 
 /** The kinds a connection's tool opens, called with `input`; none for a tool that opens neither. */
 export const toolOpens = (tool: string, input: unknown): OpenedKind[] =>
   OPENED_KINDS.filter(
     (kind) =>
-      createsItem(tool, kind) ||
-      (kind === "issue" &&
-        WRITES_ISSUE.test(tool) &&
-        isRecord(input) &&
-        input.method === "create")
+      OPENERS.creates[kind].test(tool) ||
+      (isRecord(input) &&
+        ((OPENERS.writes[kind].test(tool) && input.method === "create") ||
+          (OPENERS.saves[kind].test(tool) && !namesItem(input))))
   );
 
 const URLS = /https?:\/\/[^\s"'<>)\]}]+/gu;
