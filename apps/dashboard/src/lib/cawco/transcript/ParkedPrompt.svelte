@@ -62,12 +62,13 @@
     MEDIA_WIDTHS,
   } from "../decisions/host/page.svelte";
   import DirectionPick from "../graph/DirectionPick.svelte";
+  import { widestDrawn } from "../graph/directions-drawn";
   import { sessionAgentMark } from "../session-status";
   import AskDivider from "./AskDivider.svelte";
   import { askNeeds } from "./ask-needs.svelte";
   import { askSize as size } from "./ask-size.svelte";
   import { stackHold } from "./composer-stack.svelte";
-  import { parkedReads } from "./grown-ask.svelte";
+  import { parkedReads, rowDrawnOf } from "./grown-ask.svelte";
   import { askPartsOf } from "./stack-floors";
 
   const primary = claimPrimary();
@@ -335,10 +336,9 @@
   setContext(MEDIA_WIDTHS, drawn.hear);
   $effect(() => {
     if (hold) {
-      const widest = drawn.widest();
       hold.draws =
-        item.kind === "directions" && widest > 0
-          ? { count: item.directions.length, widest }
+        item.kind === "directions"
+          ? rowDrawnOf(item, widestDrawn(item.directions, drawn))
           : null;
     }
   });

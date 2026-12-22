@@ -27,6 +27,7 @@ import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
 import { holdSkipped } from "#lib/platform/motion/rest.js";
 import { readJson, unstore, writeJson } from "#lib/platform/storage.js";
 import { track } from "#lib/platform/track.js";
+import type { RowDrawn } from "../graph/directions-drawn";
 import {
   type FirstCard,
   type FirstStack,
@@ -82,6 +83,8 @@ interface SurfaceCommon {
 /** An ask parked on the conversation: a permission, a question, a pick. */
 export interface AskSurface extends SurfaceCommon {
   ask: ComposerAsk;
+  /** Its row of drawings as it first stands (grown-ask `askDrawsOf`), told the same way. */
+  draws: RowDrawn | null;
   kind: "ask";
   /** It has something to read beside its answer as it first stands (grown-ask `askReadsOf`): its card says so from its build, the server's too. */
   reads: boolean;
@@ -355,12 +358,6 @@ export interface StackHold {
   putAway?: PutAway;
   /** It has something to read beside its answer (a question's context, a card's reason): on a desk the composer grows to the conversation's column while it stands whole in front (`ComposerStack.widened`). */
   reads?: boolean;
-}
-
-/** A row of drawings to pick between. */
-export interface RowDrawn {
-  count: number;
-  widest: number;
 }
 
 /** What a card in front asks the composer to stand wider for (theme.css `dock-widened`): what it has to read, or its row of drawings. */
@@ -698,6 +695,7 @@ export class StackEntry {
     }
     // Told from what it asks before its body says so (StackHold `reads`).
     this.reads = surface.kind === "ask" && surface.reads;
+    this.draws = surface.kind === "ask" ? surface.draws : null;
   }
 
   /**
@@ -1188,11 +1186,12 @@ export class StackPile {
     )
   );
 
-  /** What a card standing whole in front of it, not leaving, asks the composer to stand wider for. */
+  /** What the card standing whole in front of it asks the composer to stand wider for: one leaving asks for as long as it holds its place for the next ({@link holding}), so the composer turns from the one's width to the other's. */
   readonly widened = $derived.by((): Widened | null => {
     for (const card of this.cards.values()) {
       const asks = card.reads ? "reads" : card.draws;
-      if (asks && !card.leaving && this.placeOf(card).form === "whole") {
+      const stands = !card.leaving || card === this.holding;
+      if (asks && stands && this.placeOf(card).form === "whole") {
         return asks;
       }
     }

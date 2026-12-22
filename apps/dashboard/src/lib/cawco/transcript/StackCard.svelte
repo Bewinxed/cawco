@@ -27,13 +27,13 @@
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { written } from "#lib/platform/written.js";
+  import type { RowDrawn } from "../graph/directions-drawn";
   import {
     type ComposerStack,
     firstControl,
     holdStackCard,
     type PutAway,
     partsShown,
-    type RowDrawn,
     type StackEntry,
     type StackPile,
     type StackShown,

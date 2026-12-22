@@ -15,7 +15,7 @@
    *
    * How many stand across follows what they draw (`widest`; tiles.ts
    * `pictureShares`, theme.css `picture-tiles`): side by side at their real
-   * size where the card has the room, smaller down to three quarters where it
+   * size where the card has the room, smaller down to seven tenths where it
    * hasn't, in even rows past that; a tile no wider than its drawing needs.
    *
    * Compact (`compact`): where the card's

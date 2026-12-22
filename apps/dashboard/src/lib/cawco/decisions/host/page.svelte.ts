@@ -64,13 +64,18 @@ export type PictureRatios = (key: object, ratio: number | null) => void;
 /** The context a picture finds its Row's ear under (Row sets it; Column clears it). */
 export const PICTURE_RATIOS = "decision-picture-ratios";
 
-/** Wells' real widths heard, each passed on to `on` (the page, from a card); the widest of them, 0 with none. */
-export function hearWidths(on?: MediaWidths): {
+export interface HeardWidths {
+  /** How many wells have said theirs. */
+  count: () => number;
   hear: MediaWidths;
   widest: () => number;
-} {
+}
+
+/** Wells' real widths heard, each passed on to `on` (the page, from a card); the widest of them, 0 with none. */
+export function hearWidths(on?: MediaWidths): HeardWidths {
   const heard = new SvelteMap<object, number>();
   return {
+    count: () => heard.size,
     hear: (key, width) => {
       if (width === null) {
         heard.delete(key);

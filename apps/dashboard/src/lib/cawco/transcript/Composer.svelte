@@ -114,6 +114,7 @@
   import { FindDock } from "./find-dock.svelte";
   import { takeFirstStack } from "./first-measured";
   import {
+    askDrawsOf,
     askFoldedOf,
     askIdOf,
     askKeyOf,
@@ -868,6 +869,7 @@
       id: askKeyOf(drawn),
       kind: "ask",
       reads: askReadsOf(drawn),
+      draws: askDrawsOf(drawn),
       label:
         drawn.kind === "parked"
           ? parkedWords.minimizedLabel(drawn.asker, summary)
@@ -994,8 +996,8 @@
    * drawings to pick between. Null: its own width. It turns between its
    * widths with the card's rise and fold, or as a pick's drawings first say
    * their width, on the stack's clock and curve.
-   * The width changes once, at the wider end of the turn: grown at once to
-   * the wider width (or held there until a turn back has landed). What
+   * The width changes once: to the standing card's at the turn's first
+   * frame, or, as the last one folds, held until the turn back has landed. What
    * draws the shape (the stack's ground behind the pill, each card's ground
    * with its ring and its lift) is scaled across from the width it stood
    * at, as the stack already narrows a card behind another
@@ -1058,10 +1060,6 @@
     };
   };
 
-  /** A keyframe's property as its CSS name: `clipPath`, `clip-path`. */
-  const cssName = (key: string) =>
-    key.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
-
   /** `el` stood as wide as `asks` for, as the template stands it. */
   function standAt(el: HTMLElement, asks: Widened | null) {
     const drawn = typeof asks === "object" ? asks : null;
@@ -1077,33 +1075,94 @@
     el.style.setProperty("--picture-most", drawn ? `${drawn.widest}px` : null);
   }
 
+  /**
+   * The composer `box`, laid out `across` px wide, drawn turning from
+   * `before` to `after` px: each part it moves run between where it stands
+   * in the one and in the other, all on the stack's clock and curve.
+   */
+  function drawTurn(
+    box: HTMLElement,
+    { across, after, before }: { across: number; after: number; before: number }
+  ): Animation[] {
+    const runs: Animation[] = [];
+    const timing: KeyframeAnimationOptions = {
+      duration: dur("--duration-slow"),
+      easing: ease("--ease-drawer"),
+      // One laid out wider than it turns to holds its last frame until the width has narrowed.
+      fill: across > after ? "forwards" : "none",
+    };
+    /** Element `el` drawn as it stands in a composer `width` px wide, from the width it is drawn at to the one it turns to. */
+    const play = (el: Element, drawnAt: (width: number) => Keyframe) => {
+      const run = animate(el, [drawnAt(before), drawnAt(after)], timing);
+      // On this frame's time, as the stack's clock starts (composer-stack
+      // `clockOf`), so the width turns with the card from its first frame.
+      run.startTime = document.timeline.currentTime;
+      runs.push(run);
+    };
+    const parts = turnParts(box);
+    /** How far in from each edge of the laid-out width a composer `width` px wide stands. */
+    const inset = (width: number) => (across - width) / 2;
+    for (const el of parts.grounds) {
+      play(el, (width) => ({ scale: `${width / across} 1` }));
+    }
+    for (const el of parts.bodies) {
+      // Past its top and foot, so the rings of its rows stand whole.
+      play(el, (width) => ({
+        clipPath: `inset(-100vh ${inset(width)}px -100vh ${inset(width)}px)`,
+      }));
+    }
+    if (parts.start) {
+      play(parts.start, (width) => ({ translate: `${inset(width)}px 0` }));
+    }
+    for (const el of parts.end) {
+      play(el, (width) => ({ translate: `${-inset(width)}px 0` }));
+    }
+    return runs;
+  }
+
+  /** The turn back to `to` on its way, its wider width held until it lands, then narrowed in one step that lands every part where the turn left it. */
+  function landTurn(to: Widened | null) {
+    narrowing = true;
+    heading = to;
+    const now = turning;
+    Promise.all(now.map((one) => one.finished)).then(
+      () => {
+        if (turning === now) {
+          if (dockEl) {
+            standAt(dockEl, to);
+          }
+          widened = to;
+          narrowing = false;
+          for (const one of now) {
+            one.cancel();
+          }
+          turning = [];
+        }
+      },
+      () => undefined
+    );
+  }
+
   function turn(to: Widened | null) {
-    // A turn caught on its way (a card brought back as it folds) turns
-    // back from where its parts are drawn now, never from either end.
-    const drawnNow = new Map<Element, Keyframe>();
+    // Told again what it is already on its way to (a pick says its row anew as its drawings load): the turn under way runs on.
+    if (turning.length > 0 && sameWidened(to, narrowing ? heading : widened)) {
+      return;
+    }
+    const box = canvas.column;
+    // A turn caught on its way (a card brought back as it folds, the next
+    // one's width asked for) turns from the width it is drawn at now, never
+    // from either end.
+    const caughtAt = turning.some((one) => one.playState === "running")
+      ? box
+          ?.querySelector('[data-slot="stack-ground"]')
+          ?.getBoundingClientRect().width
+      : undefined;
     for (const one of turning) {
-      const effect = one.effect as KeyframeEffect | null;
-      const el = effect?.target;
-      if (effect && el) {
-        // The one property its run moves, as drawn now.
-        const style = getComputedStyle(el);
-        const moved = Object.keys(effect.getKeyframes()[0] ?? {}).filter(
-          (key) =>
-            !["offset", "easing", "composite", "computedOffset"].includes(key)
-        );
-        drawnNow.set(
-          el,
-          Object.fromEntries(
-            moved.map((key) => [key, style.getPropertyValue(cssName(key))])
-          )
-        );
-      }
       one.cancel();
     }
     turning = [];
     const caught = narrowing;
     narrowing = false;
-    const box = canvas.column;
     // Already where it is going, and not caught turning the other way.
     if (
       !(box && dockEl && motionOk.current) ||
@@ -1112,86 +1171,27 @@
       widened = to;
       return;
     }
-    // The width it turns from (a turn back caught on its way was going to its narrow end) and the one it turns to, each read once.
-    standAt(dockEl, caught ? heading : widened);
-    const before = box.offsetWidth;
+    // The width it stands laid out at, the one it is drawn at, and the one it turns to, each read once.
+    const laid = box.offsetWidth;
+    const before = caughtAt ?? laid;
     standAt(dockEl, to);
     const after = box.offsetWidth;
-    const wider = after > before;
-    const side = Math.abs(after - before) / 2;
-    if (side < 1 || before <= 0) {
+    // A card that stands is laid out at its own width from the turn's first frame, wider or narrower; only a fold to the pill's own width is held wide until it lands.
+    const atOnce = to !== null || after >= laid;
+    if (Math.abs(after - before) < 2 || before <= 0) {
       widened = to;
       return;
     }
-    if (wider) {
-      // Wide at once, for the turn's first frame (the template follows).
+    if (atOnce) {
+      // The template follows.
       widened = to;
     } else {
       standAt(dockEl, widened);
     }
-    /** The width it is drawn at at the turn's narrow end, as a share of the one it is laid out at. */
-    const narrowShare = Math.min(before, after) / Math.max(before, after);
-    const timing: KeyframeAnimationOptions = {
-      duration: dur("--duration-slow"),
-      easing: ease("--ease-drawer"),
-      // The turn back holds its last frame until the width has narrowed.
-      fill: wider ? "none" : "forwards",
-    };
-    /** From its narrow end to its wide end, or back; from where it is drawn when the turn was caught. */
-    const play = (el: Element, narrow: Keyframe, full: Keyframe) => {
-      const from = drawnNow.get(el);
-      const opening = wider ? narrow : full;
-      const first = from
-        ? Object.fromEntries(
-            Object.keys(opening).map((key) => [key, from[key]])
-          )
-        : opening;
-      const run = animate(el, [first, wider ? full : narrow], timing);
-      // On this frame's time, as the stack's clock starts (composer-stack
-      // `clockOf`), so the width turns with the card from its first frame.
-      run.startTime = document.timeline.currentTime;
-      turning.push(run);
-    };
-    const parts = turnParts(box);
-    for (const el of parts.grounds) {
-      play(el, { scale: `${narrowShare} 1` }, { scale: "1 1" });
-    }
-    for (const el of parts.bodies) {
-      // Past its top and foot, so the rings of its rows stand whole.
-      play(
-        el,
-        { clipPath: `inset(-100vh ${side}px -100vh ${side}px)` },
-        { clipPath: "inset(-100vh 0 -100vh 0)" }
-      );
-    }
-    if (parts.start) {
-      play(parts.start, { translate: `${side}px 0` }, { translate: "0 0" });
-    }
-    for (const el of parts.end) {
-      play(el, { translate: `${-side}px 0` }, { translate: "0 0" });
-    }
-    if (!wider) {
-      narrowing = true;
-      heading = to;
-      // Held wide until the turn back has landed, then narrowed in one step
-      // that lands every part where the turn left it.
-      const now = turning;
-      Promise.all(now.map((one) => one.finished)).then(
-        () => {
-          if (turning === now) {
-            if (dockEl) {
-              standAt(dockEl, to);
-            }
-            widened = to;
-            narrowing = false;
-            for (const one of now) {
-              one.cancel();
-            }
-            turning = [];
-          }
-        },
-        () => undefined
-      );
+    // The width its parts are laid out at while it turns, which each is drawn against.
+    turning = drawTurn(box, { across: atOnce ? after : laid, before, after });
+    if (!atOnce) {
+      landTurn(to);
     }
   }
   rideTray({

@@ -19,7 +19,12 @@
    */
   import { isRecord } from "@cawco/core/is-record";
   import { PREVIEW_LOCKED_MESSAGE } from "@cawco/core/preview/routes";
-  import { canvasOf, canvasPath, fileStoryRef } from "@cawco/core/stage";
+  import {
+    canvasOf,
+    canvasPath,
+    type EmbedShape,
+    fileStoryRef,
+  } from "@cawco/core/stage";
   import { BUILT_PATH } from "@cawco/core/stage-build";
   import { setContext } from "svelte";
   import { track } from "#lib/platform/track.js";
@@ -31,6 +36,7 @@
     type PreviewSource,
     type ToldShape,
   } from "../decisions/host/page.svelte.js";
+  import Well from "../decisions/host/Well.svelte";
   import { entryTo, turnedAwayWords } from "../preview/pass";
   import DirectionWell, {
     type DirectionDrawing as DirectionDrawingState,
@@ -44,6 +50,7 @@
     file,
     args,
     story = null,
+    size,
     follow,
     tell,
   }: {
@@ -59,6 +66,8 @@
     args?: Record<string, unknown> | undefined;
     /** Its live story; null for the file's first. */
     story?: string | null;
+    /** The size it draws at, as the hub knows it: its well stands at it from the first paint, until the design's media are heard. */
+    size?: EmbedShape | undefined;
     /** Follows the design: `heard` hears its media as they stand and as they move; returns its stop. */
     follow: (heard: (drawn: DesignDrawn) => void) => () => void;
     /** The shape its frame said at rest, kept for the next view of it. */
@@ -188,11 +197,19 @@
     />
   {/key}
 {:else}
-  <DirectionWell
-    drawing={waitOrFault}
-    {name}
-    onretry={() => {
-      tries += 1;
-    }}
-  />
+  <!-- On its way it stands at the size it will; why it can't be drawn is read at its tile's own width. -->
+  <Well
+    picture={waitOrFault.state === "loading"
+      ? (size?.w ?? undefined)
+      : undefined}
+  >
+    <DirectionWell
+      drawing={waitOrFault}
+      {name}
+      onretry={() => {
+        tries += 1;
+      }}
+      {size}
+    />
+  </Well>
 {/if}

@@ -2303,6 +2303,7 @@
     follow={(heard) => followDrawing(viewId, pick.artifact.id, heard)}
     name={direction.name}
     path={pick.path}
+    size={direction.size}
     story={direction.story}
     tell={(told) => tellDrawnShape(viewId, pick.artifact.id, told)}
   />

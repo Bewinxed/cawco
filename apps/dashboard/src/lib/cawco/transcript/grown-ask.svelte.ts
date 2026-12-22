@@ -28,6 +28,7 @@ import type { PermissionResult } from "@cawco/core/session-messages";
 import { type Snippet, tick, untrack } from "svelte";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 import { track } from "#lib/platform/track.js";
+import { type RowDrawn, widestKnown } from "../graph/directions-drawn";
 import { minimizedAsks } from "../minimized-asks.svelte";
 import type { PendingPermission } from "../stores/sessions.svelte";
 import { askSize } from "./ask-size.svelte";
@@ -138,6 +139,21 @@ export const askReadsOf = (ask: ComposerAsk): boolean =>
   ask.kind === "parked"
     ? parkedReads(ask.item)
     : questionReads(questionsOf(ask.request.toolName, ask.request.input)?.[0]);
+
+/** The row of drawings `item` puts side by side, `widest` px wide at its widest; null for a card, whole screens (named, never drawn here), and a row whose widths nobody knows yet. */
+export const rowDrawnOf = (
+  item: ParkedItem,
+  widest: number
+): RowDrawn | null =>
+  item.kind === "directions" && item.pick !== "enlarged" && widest > 0
+    ? { count: item.directions.length, widest }
+    : null;
+
+/** The row of drawings the ask puts side by side as it first stands, as the hub knows their sizes: the composer's first paint stands wide enough for it (ComposerStack `widened`). */
+export const askDrawsOf = (ask: ComposerAsk): RowDrawn | null =>
+  ask.kind === "parked" && ask.item.kind === "directions"
+    ? rowDrawnOf(ask.item, widestKnown(ask.item.directions))
+    : null;
 
 /** The ask can fold to its bar: a question, or a pick parked here. */
 export const askParksOf = (ask: ComposerAsk): boolean =>

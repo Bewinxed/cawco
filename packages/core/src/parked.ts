@@ -16,6 +16,7 @@
 import type { ArtifactPick } from "./artifact-kinds";
 import type { AskState } from "./asks";
 import type { DecisionCard } from "./decisions";
+import type { EmbedShape } from "./stage";
 
 /** The artifact an item stands on. */
 export interface ParkedArtifact {
@@ -36,6 +37,8 @@ export interface ParkedDirection {
   /** The agent's line on it: where in the product its value shows. */
   line: string;
   name: string;
+  /** The size its drawing stands at, as the hub knows it when it lists the pick (reserved-shape.ts `reservedShape`, what the drawing itself reserves): its card opens as wide as they need. None where nothing has drawn it. */
+  size?: EmbedShape;
   /** Its live story, the first the agent named of its file; null where it named none (the file's first). */
   story: string | null;
 }
