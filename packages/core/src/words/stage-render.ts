@@ -33,6 +33,9 @@ export const stageRenderWords = {
   /** A story a built page doesn't draw: its `beforeEach` would write the modules another story drawn there reads (stage-host canvas mount.ts `storyMounter`). */
   seedShared:
     "This story seeds state of its own, and a preview drawing it beside another story that seeds its own can't keep the two apart. Show it in a preview of its own.",
+  /** Why a design of a project on `toolchain` has no build: only Vite's own config has a build route (stage-host host.ts `buildCanvas`). */
+  routeless: (toolchain: string) =>
+    `${toolchain} projects have no build for a decision page or a reply yet, only a live design graph.`,
   /** Where a sweep stood in a section, as the clause after "it was still". */
   step: (at: SweepAt): string => {
     switch (at.step) {

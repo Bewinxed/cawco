@@ -288,6 +288,7 @@ import {
   folderMoveLane,
   folderMoveReadLane,
   moveLane,
+  stageBuildAskLane,
   stageBuildLane,
   stageLane,
   workspaceCreateLane,
@@ -3791,7 +3792,7 @@ const startDaemon = (rediscover = false) =>
     supervisor.declareFencedControl(
       STAGE_BUILD,
       (ref, ask) => buildStage(ports, ref, ask),
-      stageBuildLane
+      stageBuildAskLane
     );
     supervisor.declareFencedControl(
       STAGE_BUILD_FILES,

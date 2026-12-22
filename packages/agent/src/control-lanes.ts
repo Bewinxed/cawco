@@ -85,12 +85,17 @@ export const folderMoveReadLane: ControlLane<"folderMoveRead"> = (control) =>
 /**
  * A design graph's build, its files' read and its removal, one after another
  * for one design and never behind another's: a look that finds a build
- * standing answers at once whatever else the machine builds, which its
- * stages bound by memory (stage.ts `buildRoom`).
+ * standing answers at once whatever else the machine builds, which the
+ * daemon bounds by memory (stage.ts `buildRoom`). A build's sizes are
+ * measured in a lane of their own ({@link stageBuildAskLane}).
  */
 export const stageBuildLane: ControlLane<
-  "stageBuild" | "stageBuildDrop" | "stageBuildFiles"
+  "stageBuildDrop" | "stageBuildFiles"
 > = (control) => `stage-build:${control.args[1].artifact}`;
+
+/** A design graph's build in its design's lane ({@link stageBuildLane}); its sizes, whose stories take seconds to draw, beside it, so the next build never waits on them. */
+export const stageBuildAskLane: ControlLane<"stageBuild"> = (control) =>
+  `${control.args[1].sizes ? "stage-build-sizes" : "stage-build"}:${control.args[1].artifact}`;
 
 /**
  * What one workspace's stage is asked (`what`), one after another there and
