@@ -239,13 +239,13 @@ export const artifactToolWords = {
   /**
    * How an agent judges where the person makes a pick it opens (core
    * `ARTIFACT_PICKS`): the one place it is said, in artifact_create's
-   * `pick` and in {@link artifactToolWords.pickUnsaid}.
+   * `pick`.
    */
   pickJudged:
     "Judge it at the composer's width in the room the presence line names (390px, a phone's, when it names none). quick, made in the composer: every card, with each option's picture or preview, reads whole at that width (a few short plain questions, a value seen in a small real component). enlarged, opened in the panel: an option needs more room (a whole screen, a layout, a flow, a wide picture, a difference too fine to see small).",
-  /** A create or update that leaves a pick waiting on the person with no `pick` named, `what` the pick ("Its directions"). */
-  pickUnsaid: (what: string, made: boolean) =>
-    `${what} wait on the person's pick: name where it is made with pick. ${artifactToolWords.pickJudged} Nothing was ${made ? "made" : "changed"}.`,
+  /** A create asked with a quick pick between directions that draw whole screens, made enlarged: `screen` the first drawn, "Home at 1440px". */
+  pickEnlarged: (screen: string) =>
+    `Its pick is made in the panel (enlarged), not the composer: its directions draw whole screens (${screen}), too small to read there side by side.`,
   /** A pick named on an artifact that opens none: a preview or a canvas. */
   pickNoPick: (name: string, kind: string) =>
     `${name} is a ${kind}, which puts no pick to the person: pick is for a design graph's directions or a decision page's cards. Nothing was changed.`,

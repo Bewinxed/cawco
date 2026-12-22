@@ -508,8 +508,8 @@ export const contextSize = (tokens: number | null): ContextSize =>
 /**
  * What the decision reads for `row` on `current` at `now` (decide.ts
  * `DecideFacts`): one read of the accounts, its policy, its cache and
- * context, its prices, who waits on it, and the hub's last move of it; its
- * own account's reset or bench, else `resetAt` when the caller names it.
+ * context, its prices and who waits on it; its own account's reset or
+ * bench, else `resetAt` when the caller names it.
  */
 export const factsOf = (
   db: DbShape,
@@ -542,16 +542,6 @@ export const factsOf = (
   const { summarizer } = policy.compaction;
   // A model no catalog prices has none: a summary is priced at the session's.
   const summarizerRates = promptRates(summarizer.model, null, capped ?? 0, now);
-  const last = db.atLimit.latestEvent(row.id, "moved");
-  const lastMove = last?.move?.kind === "moved" ? last.move : undefined;
-  const byHub =
-    lastMove &&
-    !(lastMove.asked || lastMove.removed || lastMove.signedOut) &&
-    lastMove.to.id === current.id;
-  const openedOf = (id: string): number | null =>
-    id === current.id
-      ? (read.current?.sessionOpenedAt ?? null)
-      : (read.accounts.find((one) => one.id === id)?.sessionOpenedAt ?? null);
   return {
     now,
     policy: {
@@ -584,16 +574,8 @@ export const factsOf = (
       burn: read.burn,
       compactable: ports.compactable(row),
       ended: endedWorkOf(db, row),
-      forked: row.forkedFrom !== null,
       personWaiting: ports.waitedOn(row),
       summarizerRates,
-      lastHubMove:
-        last && lastMove && byHub
-          ? {
-              at: last.at,
-              opened: [openedOf(lastMove.from.id), openedOf(lastMove.to.id)],
-            }
-          : null,
     },
   };
 };

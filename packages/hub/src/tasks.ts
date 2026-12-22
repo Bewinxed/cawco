@@ -182,8 +182,6 @@ import {
   ARCHIVE_DIR,
   anotherProjectRefused,
   archivePath,
-  CRITERIA_MAX,
-  criteriaOf,
   EXTRA_KEY,
   type ExtraValue,
   fileTaskNumber,
@@ -964,22 +962,6 @@ const block = (what: string, text: string) => {
   return closeFences(text.trim());
 };
 
-/** Acceptance criteria as {@link block} takes them, and refused past the criteria one judgement reads. */
-const acceptanceOf = (text: string) => {
-  const criteria = block("acceptance criteria", text);
-  if (criteria instanceof ElysiaStatus) {
-    return criteria;
-  }
-  const named = criteriaOf(criteria).length;
-  if (named > CRITERIA_MAX) {
-    return problem(400, {
-      code: "task-text-too-long",
-      detail: workWords.criteriaTooMany(named, CRITERIA_MAX),
-    });
-  }
-  return criteria;
-};
-
 const todoText = (text: string) => {
   const line = oneLine("to-do", text);
   if (!(line instanceof ElysiaStatus) && TODO_MARKER_START.test(line)) {
@@ -1572,7 +1554,9 @@ const patchWords = (doc: TaskDoc, patch: TaskPatch, changed: string[]) => {
     return text;
   }
   const criteria =
-    acceptance === undefined ? undefined : acceptanceOf(acceptance);
+    acceptance === undefined
+      ? undefined
+      : block("acceptance criteria", acceptance);
   if (criteria instanceof ElysiaStatus) {
     return criteria;
   }
@@ -5616,7 +5600,7 @@ export const createTasks = (store: TaskStore) => {
     if (description instanceof ElysiaStatus) {
       return description;
     }
-    const acceptance = acceptanceOf(draft.acceptance ?? "");
+    const acceptance = block("acceptance criteria", draft.acceptance ?? "");
     if (acceptance instanceof ElysiaStatus) {
       return acceptance;
     }

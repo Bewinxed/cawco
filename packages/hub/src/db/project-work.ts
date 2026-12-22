@@ -254,7 +254,6 @@ export type WorkItemChange = Partial<
       | "lastTurnAt"
       | "submission"
       | "heldAt"
-      | "heldAsleepAt"
       | "stoppingAt"
       | "prUrl"
       | "groupReportedAt"

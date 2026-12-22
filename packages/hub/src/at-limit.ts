@@ -338,13 +338,6 @@ export const accountsRead = (
       backAt: one.backAt,
       pendingMoves: ledger.pendingMoves,
       rank: ranks.get(one.id) ?? rows.length,
-      sessionOpenedAt:
-        windows.find(
-          (window) =>
-            window.window.group === "session" &&
-            window.resetAt !== null &&
-            window.resetAt > now
-        )?.openedAt ?? null,
       windows,
     };
   };
@@ -653,7 +646,6 @@ export const createAtLimit = (ports: AtLimitPorts) => {
   ): void => {
     const named = accountNameAmong(current, db.accounts.list());
     const because: Record<Staying["why"], string> = {
-      fork: "a fork stays on the account its origin's cache is on",
       off: "moving to another account at the limit is switched off",
       full: "no other account it may run on holds it now",
       credits: `${named} says to keep going on its extra usage`,
@@ -661,7 +653,6 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       unknown: "its next turn's price there is unknown",
       waiting: "a person waits on it",
       ended: "its work item ended",
-      bounce: "the hub moved it lately",
       holds: "its account holds it",
     };
     sayOnExtraUsage(

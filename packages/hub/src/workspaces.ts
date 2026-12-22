@@ -413,7 +413,9 @@ export interface WorkspacesHub {
    * a notice to each session that hears its reports and takes input now,
    * straight to it; when none does, to the person in Needs you, standing
    * while workspace `workspaceId` does. Never a trigger, so no session is
-   * started for a fault only its machine can mend.
+   * started for a fault only its machine can mend: told again at each hub
+   * start through one, five stuck workspaces started nine sessions in a
+   * week, five of them on one finished delegate (2026-12-07).
    */
   readonly tellOfHousekeeping: (
     delegate: InstanceRow,

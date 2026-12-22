@@ -1558,16 +1558,14 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
   /**
    * The account a waking `row` may be moved off: a Claude conversation the
    * hub carries, on the account of a provider CawCo carries sessions of at
-   * a limit (core `AT_LIMIT_PROVIDERS`), not a fork, owing no move,
-   * held by no limit, and not one {@link keptAtWake} keeps. Undefined when
-   * it stays.
+   * a limit (core `AT_LIMIT_PROVIDERS`), owing no move, held by no limit,
+   * and not one {@link keptAtWake} keeps. Undefined when it stays.
    */
   const wakesOff = (row: MoverRow): Account | undefined => {
     const from = row.accountId ? ctx.db.accounts.get(row.accountId) : undefined;
     return from &&
       traitsOf(row.harness).accountDir &&
       AT_LIMIT_PROVIDERS.includes(from.provider) &&
-      row.forkedFrom === null &&
       !ctx.owedMoves.has(row.id) &&
       !ctx.db.atLimit.hold(row.id) &&
       !keptAtWake(row, from.id)
@@ -1584,10 +1582,9 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * target's room like every move (admission.ts), so a reset never takes a
    * herd of waking sessions at once. The move rides its launch alone
    * ({@link owedMoves}), which carries its conversation into the new
-   * account's dir; its line is written once that has. A fork stays with its
-   * origin, and one a person moved, whose start named its account or on its
-   * project's account stays ({@link keptAtWake}); only Claude's
-   * conversations are carried this way.
+   * account's dir; its line is written once that has. One a person moved,
+   * whose start named its account or on its project's account stays
+   * ({@link keptAtWake}); only Claude's conversations are carried this way.
    */
   const replaceAtWake = (
     row: ReturnType<typeof ctx.db.getInstancesByIds>[number]

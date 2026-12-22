@@ -268,7 +268,7 @@
     plan && plan.steps.length > 0 ? stepsTree(plan) : todosTree(plan)
   );
 
-  /** How much conversation a peek is: enough to see what it is up to. */
+  /** The messages a peek draws: its newest, enough to see what it is up to, since a conversation runs to thousands and opening it reads them all. */
   const TAIL = 10;
 
   /** What a tail says. The rest is chrome the transcript renders and this does not. */
@@ -287,7 +287,6 @@
         (message) =>
           SPOKEN.has(message.type) && message.content.trim().length > 0
       )
-      // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
       .slice(-TAIL)
   );
 

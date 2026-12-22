@@ -16,6 +16,7 @@
   } from "@cawco/core/accounts";
   import { accountsWords } from "@cawco/core/words/accounts";
   import { tick } from "svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import {
     NativeSelect,
@@ -64,9 +65,11 @@
     STRATEGIES.filter((one) => strategiesFor(provider).includes(one.id))
   );
 
-  /** At most four lanes: a figure is an illustration, not a ledger. */
+  /** The figures' lanes: the first four accounts, every one behind Show all. */
   // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
-  const shown = $derived(accounts.slice(0, 4));
+  const FIRST = 4;
+  let all = $state(false);
+  const shown = $derived(all ? accounts : accounts.slice(0, FIRST));
   const ordered = $derived(
     order
       .map((id) => shown.find((one) => one.id === id))
@@ -230,9 +233,15 @@
     {/each}
   </div>
   {#if accounts.length > shown.length}
-    <p class="type-meta text-tx-2" data-figure-cut>
-      {words.figureCut(shown.length, accounts.length)}
-    </p>
+    <Button
+      class="self-start"
+      data-figure-cut
+      onclick={() => {
+        all = true;
+      }}
+      size="sm"
+      variant="ghost">{words.showAll(accounts.length)}</Button
+    >
   {/if}
   <p class="mark-line type-meta flex items-center mark-inside text-tx-2">
     <IconSubagent class="size-icon-16" />

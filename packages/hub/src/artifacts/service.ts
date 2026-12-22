@@ -353,7 +353,8 @@ const strayFields = (input: ArtifactInput): string | null => {
  * What pick an artifact puts to the person, by what it holds: a design
  * graph's two or more directions, or a decision page's cards; null for
  * none. Its agent names where it is made (`pick`), and only a quick one
- * parks in the composer ({@link Artifacts.parked}).
+ * parks in the composer ({@link Artifacts.parked}): one unnamed is made in
+ * the panel, where any option reads whole.
  */
 const pickOpened = (
   directions: number,
@@ -363,47 +364,6 @@ const pickOpened = (
     return "directions";
   }
   return cards > 0 ? "cards" : null;
-};
-
-/**
- * A create or change that leaves pick `opens` waiting on the person with no
- * `pick` named or kept, refused in words before anything is written
- * (`made` for a create); undefined when it opens none or names one.
- */
-const pickUnsaid = (
-  opens: "cards" | "directions" | null,
-  pick: ArtifactPick | null | undefined,
-  made: boolean
-) =>
-  opens === null || pick
-    ? undefined
-    : problem(400, {
-        code: "artifact-pick-unsaid",
-        detail: artifactToolWords.pickUnsaid(
-          opens === "directions" ? "Its directions" : "Its cards",
-          made
-        ),
-      });
-
-/**
- * A create's {@link pickUnsaid}: a design graph's directions, or the cards
- * of a page's built `program`. Its maker's own reading puts nothing to the
- * person, so it opens no pick.
- */
-const createPickUnsaid = (
-  input: ArtifactInput,
-  program: BuiltProgram | undefined
-) => {
-  if (input.reading) {
-    return;
-  }
-  const directions =
-    input.kind === "component" ? (input.directions?.length ?? 0) : 0;
-  return pickUnsaid(
-    pickOpened(directions, program?.read.cards.length ?? 0),
-    input.pick,
-    true
-  );
 };
 
 /** Why an ask can't head the panel (checks 1 and 2): words the person never uses, or a file or path; null when it can. */
@@ -2817,8 +2777,6 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     if (misfit) {
       return problem(400, { code: "artifact-ask-unfit", detail: misfit });
     }
-    // A design graph's directions are counted here; a page's cards once its program is built (createdFrom).
-    return createPickUnsaid(input, undefined);
   };
 
   /** What a create names the person does there, its ask and its title, as its row keeps them; refused with the tool's shape when it names any not. */
@@ -4186,18 +4144,6 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   };
 
   /**
-   * Whether what a page's or a preview's create built holds what it asks
-   * ({@link deliversItsAsk}) and names where the pick its cards open is
-   * made ({@link createPickUnsaid}): its refusal, or undefined.
-   */
-  const createdFits = async (
-    input: ArtifactInput,
-    made: Parameters<typeof deliversItsAsk>[1]
-  ) =>
-    (await deliversItsAsk(input, made)) ??
-    createPickUnsaid(input, made.program);
-
-  /**
    * A folder preview's files ({@link folderRead}), read as the place its
    * create named reads them (preview.ts `previewSource`), else as
    * `instance` reads its own machine; none for a source that is no folder.
@@ -4250,7 +4196,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return folder;
     }
     const weight = folder?.weight;
-    const undelivered = await createdFits(input, { html, program, weight });
+    const undelivered = await deliversItsAsk(input, { html, program, weight });
     if (undelivered) {
       return undelivered;
     }
@@ -4948,14 +4894,6 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return asked;
     }
     const { instance, row } = asked;
-    const unpicked = pickUnsaid(
-      pickOpened(input.directions?.length ?? 0, 0),
-      row.pick,
-      false
-    );
-    if (unpicked) {
-      return unpicked;
-    }
     const answer = await changedBy(instance, row, async (target) => {
       const changed = await updateDesign(instance, target, input);
       if (changed instanceof ElysiaStatus) {
@@ -6308,14 +6246,6 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         if (merged instanceof ElysiaStatus) {
           return merged;
         }
-        const unpicked = pickUnsaid(
-          pickOpened(0, readKept(merged.merged).cards.length),
-          row.pick,
-          false
-        );
-        if (unpicked) {
-          return unpicked;
-        }
         return await programRevised(instance, row, existing, merged);
       };
       const revised = peer
@@ -6606,14 +6536,6 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         return revising;
       }
       const { instance, row } = revising;
-      const unpicked = pickUnsaid(
-        pickOpened(input.directions?.length ?? 0, 0),
-        row.pick,
-        false
-      );
-      if (unpicked) {
-        return unpicked;
-      }
       const asked = canvasAsked(row, input);
       if (asked instanceof ElysiaStatus) {
         return asked;

@@ -17,7 +17,7 @@ Every other choice work waits on is a card here, so it is in the Decisions tab, 
 
 - **Question**: the choice in the person's plain words, ending in "?" ("Who may approve a release?").
 - **Options**: 2–5 real answers, around five at most; split a bigger choice into two cards. Each Option's `line` is what it gets them, its `cost` what it costs them, and its `builds` what picking it means building or changing, one sentence each that stands on its own with no label: a line "The board moves while you are away.", a cost "Your Approve no longer continues the same call while you watch.", a builds "A new tray component and an onboarding step." (or "Nothing new: today's behaviour stays."). `builds` is the work, never the time it takes.
-- **One Recommended**: exactly one option `recommended`, and the Decision's `why` is one sentence naming the fact that makes it right (a number, a limit, what breaks). The card shows the why after that option's label, so the why never names the option again.
+- **One Recommended**: the option you would pick is `recommended`, one at most, and the Decision's `why` is one sentence naming the fact that makes it right (a number, a limit, what breaks). The card shows the why after that option's label, so the why never names the option again.
 - **Pick plus note**: the card gives both. Leave the Decision's `note` out and its button reads "Add a note"; when the pick needs a particular note, give `note` a noun phrase the button finishes ("a reason for the rollback").
 - **The same facts for every option**: each line and each cost answers the same question in the same units, the Recommended option's cost included; two options differ in one thing, said in each side's `line`.
 - **A stable order**: options stand in their own order (today first, small to large).
@@ -68,8 +68,7 @@ Each row refuses the page until it is fixed.
 | A `look` card about an element of a screen with an artifact the person can open | `artifact_ask` on the screen's artifact, each option the value the element takes |
 | Any other `look` card with an option lacking a picture | Every option an `Image`, a `Canvas` or a `Preview` of the element live; media every option shares goes once in the Decision's media |
 | A card with no question | The choice in the person's plain words, ending in "?" |
-| An option with no cost line | Its `cost`: what picking it takes away or makes harder |
-| Two Recommended on one card, or none | Exactly one, with its `why` |
+| Two Recommended on one card | One, with its `why` |
 | "Today" frames that aren't a real option | Today as an option the person can keep, with its own cost |
 | Legends | Every mark explained in its option's line |
 | Size or id captions ("99% of 272×101", "tsk-142") | A caption of what the person judges, or none |

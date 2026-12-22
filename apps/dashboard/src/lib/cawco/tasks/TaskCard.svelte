@@ -61,6 +61,8 @@
     movable?: boolean;
   } = $props();
 
+  /** The labels the card's foot names before "+N": its pane lists them all. */
+  const LABELS_SHOWN = 2;
   const flags = $derived(flagsOf(task));
   /** The project the card stands in: an action names its task within it. */
   const project = taskProject();
@@ -220,7 +222,7 @@
           <code class="type-code text-tx">{link.ref}</code>
         </span>
       {/each}
-      {#each task.labels.slice(0, /* @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows */ 2) as label (label)}
+      {#each task.labels.slice(0, LABELS_SHOWN) as label (label)}
         <!-- A tag longer than the card ends in its ellipsis inside the
              badge (DESIGN.md, The Truncate Inside Rule), never past the
              card's edge; the task's own page lists it whole. Its line is
@@ -233,9 +235,9 @@
           ></Badge
         >
       {/each}
-      {#if task.labels.length > /* @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows */ 2}
+      {#if task.labels.length > LABELS_SHOWN}
         <Badge data-num figures="tabular" variant="secondary"
-          ><span>+{task.labels.length - 2}</span></Badge
+          ><span>+{task.labels.length - LABELS_SHOWN}</span></Badge
         >
       {/if}
     </span>

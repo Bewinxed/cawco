@@ -1,8 +1,8 @@
 /**
  * What the decision-page skill's "Before you show it" table must refuse: the
  * catalogue pages agents showed the owner instead of interviewing him (one
- * question per card, each option with its gets and its cost, one
- * recommendation, nothing decided or rejected left standing), and the
+ * question per card, one recommendation at most, nothing decided or
+ * rejected left standing), and the
  * designs that belong on the design graph instead. Each is the
  * start of a row's first cell; `bun run roles:check` fails while one is
  * missing, so an edit to the skill can't drop it unseen.
@@ -11,8 +11,7 @@ import { join } from "node:path";
 
 export const REFUSALS = [
   "A card with no question",
-  "An option with no cost line",
-  "Two Recommended on one card, or none",
+  "Two Recommended on one card",
   '"Today" frames that aren\'t a real option',
   "Legends",
   "Size or id captions",

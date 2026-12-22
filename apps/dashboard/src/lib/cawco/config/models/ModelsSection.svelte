@@ -178,9 +178,9 @@
 
   /**
    * Asks Jev once more on a route in trouble (hub `POST
-   * /api/jev/try-again`): while the trouble stands no ask is sent, so this
-   * is how the route is tried after credit is added. The answer is Jev's
-   * view: the trouble gone, or set again by the refusal.
+   * /api/jev/try-again`): the hub tries it again by itself, up to half an
+   * hour apart, so this is how it is tried at once after credit is added.
+   * The answer is Jev's view: the trouble gone, or set again by the refusal.
    */
   async function tryAgain() {
     tryingAgain = true;

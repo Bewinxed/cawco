@@ -568,7 +568,7 @@ export function adminTools() {
           .boolean()
           .optional()
           .describe(
-            "true for a type whose sessions are worth starting fresh (a blind review, an advisor, a browser check, a reader or research sweep): delegate never sends its work to a warm owner. Default false: it builds."
+            "true for a type whose sessions are worth starting fresh (a blind review, an advisor, a browser check, a reader or research sweep): delegate never points its work at a warm owner. Default false: it builds."
           ),
       },
       async (

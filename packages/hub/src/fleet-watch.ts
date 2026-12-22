@@ -2151,7 +2151,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
 
     /**
      * The hub's own notice about a session in Needs you, beside the watch's
-     * (work-items.ts `blockAsleep`): kept, pushed, and gone as the watch's
+     * (work-items.ts `blockIfMissing`): kept, pushed, and gone as the watch's
      * are, when you write to the session or its item ends. One about a
      * workspace (`workspaceId`, workspaces.ts `settleFailed`) outlives its
      * session's end and a hub start ({@link noticeOver}), and goes with

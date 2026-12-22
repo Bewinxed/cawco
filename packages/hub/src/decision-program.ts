@@ -277,7 +277,7 @@ const undrawnWords = (root: ElementNode | null): string[] => {
   return found;
 };
 
-/** A decision's own id and its options': lowercase, each its own; each option with its cost, and one recommended with its why. */
+/** A decision's own id and its options': lowercase, each its own; an option it recommends with its why, and only one where only one can be picked. */
 const cardProblems = (
   card: ProgramRead["cards"][number],
   seen: Set<string>,
@@ -311,23 +311,14 @@ const cardProblems = (
       );
     }
     options.add(option.id);
-    if (!option.cost.trim()) {
-      problems.push(
-        `Decision "${card.id}", option "${option.id}" has no cost: say what picking it costs them, in one line.`
-      );
-    }
   }
-  // The interview's shape: exactly one recommended, and why it, on every card (multiple ones too).
+  // The card says its advice as "Recommended: <option>. <why>": it names one option, and needs the why.
   const recommended = card.options.filter((option) => option.recommended);
-  if (recommended.length === 0) {
+  if (recommended.length > 1) {
     problems.push(
-      `Decision "${card.id}" recommends nothing: mark exactly one option recommended, and say why in the decision's why.`
+      `Decision "${card.id}" recommends ${recommended.length} options: mark one at most.`
     );
-  } else if (recommended.length > 1) {
-    problems.push(
-      `Decision "${card.id}" recommends ${recommended.length} options: mark exactly one.`
-    );
-  } else if (!card.why.trim()) {
+  } else if (recommended.length === 1 && !card.why.trim()) {
     problems.push(
       `Decision "${card.id}" has no why: one sentence on why its recommended option.`
     );

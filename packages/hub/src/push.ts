@@ -1797,7 +1797,12 @@ export const createPush = ({
      * `talksWithPerson`: no work item, no triage); not stopped by them; and
      * waiting on them, not on work of its own ({@link ownWork}, read as the
      * turn ends): that work's end starts its next turn, and the end of the
-     * turn that leaves it waiting on nothing pushes. A `silent` turn (it
+     * turn that leaves it waiting on nothing pushes. A delegate's and a
+     * triage run's turns end all day with nothing for them, and an
+     * orchestrator's end each time it waits on its delegates: pushed, each
+     * would buzz the phone over a session that is still working (Apple's
+     * HIG, Notifications: "Avoid sending multiple notifications for the same
+     * thing, even if someone hasn't responded"). A `silent` turn (it
      * ended on no_reply_needed with no text after, server.ts
      * `endsOnNoReply`) has nothing for them and pushes nothing: its push
      * would replace the last turn's, which quoted words, with none.
@@ -1912,13 +1917,15 @@ export const createPush = ({
     },
 
     /**
-     * A work item ended (work-items.ts `itemEnded`). A failure is the
-     * business of whoever started the work, who hears its report: only an
-     * attempt you started yourself (`byPerson`: from the dashboard, or by
-     * your own move into a `runs:` stage) pushes its failure to you. One a
-     * session or the dispatcher started goes to that session or the project's conversation,
-     * and nothing reaches the phone. Named by its task's title, which the
-     * owner wrote; an item's own title is the delegating agent's words.
+     * A work item ended (work-items.ts `itemEnded`). Only an attempt you
+     * started yourself (`byPerson`: from the dashboard, or by your own move
+     * into a `runs:` stage) pushes its failure to you. One a session started
+     * reports to that session, which may be starting it again already: a
+     * push would call you to what someone else is on. One the hub dispatched
+     * leaves its report on its task, and one that ended blocked waits for
+     * you in a `you` stage, whose entry pushes ({@link taskChanged}). Named
+     * by its task's title, which the owner wrote; an item's own title is the
+     * delegating agent's words.
      */
     itemEnded(item: WorkItemRow): void {
       const { taskId, projectId } = item;

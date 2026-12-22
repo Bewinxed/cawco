@@ -23,8 +23,9 @@
  * in parallel").
  */
 import { createTypeSafeAi } from "@ai-sdk/typesafe-ai";
+import { type BackoffPolicy, backoffWait } from "@cawco/core/backoff";
 import { type Bounded, readWithin } from "@cawco/core/bounded";
-import { secondsOf } from "@cawco/core/time";
+import { MINUTE_MS, secondsOf } from "@cawco/core/time";
 import { costForUsage } from "@cawco/core/usage/pricing";
 import type { JevTrouble, JevTroubleKind } from "@cawco/core/words/jev";
 import {
@@ -132,12 +133,62 @@ class JevRefused extends Schema.TaggedError<JevRefused>()("JevRefused", {
 }) {}
 
 /**
- * The fixable refusal the route last met, and the key it met it with: set
- * when an ask is refused for credit or its key; while it stands for the
- * route and key asked on, no ask is sent ({@link askJev}). A new key or a
- * new route starts with none, and {@link jevTryAgain} clears it.
+ * How long a route in trouble is left alone before one ask tries it again:
+ * from a minute, doubling to half an hour. The refusal holds until the
+ * person adds credit or mends the key, on the provider's own page as often
+ * as here, and nothing tells the hub they did: OpenRouter's fix for a 402 is
+ * "Add more credits and retry the request"
+ * (openrouter.ai/docs/api-reference/errors).
  */
-let lastTrouble: { key: string; trouble: JevTrouble } | undefined;
+const TROUBLE_RETRIES: BackoffPolicy = {
+  firstMs: MINUTE_MS,
+  mostMs: 30 * MINUTE_MS,
+  giveUp: {
+    never:
+      "a refused ask costs nothing, and only the next one learns that credit was added or the key mended",
+  },
+};
+
+/**
+ * The fixable refusal the route last met, and the key it met it with: set
+ * when an ask is refused for credit or its key. While it stands for the
+ * route and key asked on, one ask goes out each time `askAt` comes, and the
+ * rest are refused here ({@link askJev}); the first answered ends it. A new
+ * key or a new route starts with none.
+ */
+let lastTrouble:
+  | { askAt: number; key: string; tries: number; trouble: JevTrouble }
+  | undefined;
+
+/** An ask on `access` was refused for `kind`: the trouble stands, its next ask put off a step further ({@link TROUBLE_RETRIES}). */
+const troubled = (access: JevAccess, kind: JevTroubleKind): void => {
+  const now = Date.now();
+  const tries = (jevTrouble(access) ? (lastTrouble?.tries ?? 0) : 0) + 1;
+  lastTrouble = {
+    askAt: now + backoffWait(TROUBLE_RETRIES, tries),
+    key: access.key,
+    tries,
+    trouble: { kind, route: access.route, at: now },
+  };
+};
+
+/**
+ * The trouble that holds an ask on `access` back now, or null when it may
+ * go: none stands, or its next try is due, which this ask takes, so the
+ * asks beside it wait for what it meets.
+ */
+const heldBack = (access: JevAccess): JevTrouble | null => {
+  const standing = jevTrouble(access);
+  if (!(standing && lastTrouble)) {
+    return null;
+  }
+  const now = Date.now();
+  if (now < lastTrouble.askAt) {
+    return standing;
+  }
+  lastTrouble.askAt = now + backoffWait(TROUBLE_RETRIES, lastTrouble.tries);
+  return null;
+};
 
 /**
  * What Settings says is wrong with Jev's route now, or null: the trouble the
@@ -243,8 +294,8 @@ const confidenceOf = (
  * A throttled or failing-upstream answer (429, 5xx) is asked again with the
  * AI SDK's exponential backoff inside that time; still failing when it runs
  * out is unanswered. While {@link jevTrouble} stands for the route and key,
- * nothing is sent and the ask throws at once. Every other failure throws with the route, the status
- * and the body as the API wrote them ({@link failureOf}).
+ * an ask it holds back throws at once, unsent ({@link heldBack}). Every
+ * other failure throws with the route, the status and the body as the API wrote them ({@link failureOf}).
  */
 export function askJev<
   const Questions extends Readonly<
@@ -256,16 +307,16 @@ export function askJev<
   questions: Questions,
   options: { timeoutMs: number }
 ): Promise<Bounded<JevResult<Questions>>> {
-  // A route out of credit or refusing its key is not asked again until the
-  // key or route changes or the person presses Try again (jevTryAgain):
-  // every client (suggestions, meaning rules, fleet watch, placement) is
-  // refused here without a request, as the API would refuse it.
-  const standing = jevTrouble(access);
-  if (standing) {
+  // A route out of credit or refusing its key would refuse every client's
+  // ask alike (suggestions as the person types, meaning rules, fleet watch,
+  // placement: 1,227 refused in a day, the week before 2026-12-07), so all
+  // but the one that tries it again are refused here without a request.
+  const held = heldBack(access);
+  if (held) {
     return Promise.reject(
       new JevRefused({
-        message: `${ROUTE_NAME[access.route]} not asked: ${TROUBLE_LOG[standing.kind]} at ${new Date(standing.at).toISOString()}; Try again under Jev in Configure › Models asks again`,
-        trouble: standing.kind,
+        message: `${ROUTE_NAME[access.route]} not asked: ${TROUBLE_LOG[held.kind]} at ${new Date(held.at).toISOString()}; it is tried again by itself, or at once with Try again under Jev in Configure › Models`,
+        trouble: held.kind,
       })
     );
   }
@@ -286,16 +337,13 @@ export function askJev<
     } catch (error) {
       const failure = failureOf(access.route, error);
       if (failure instanceof JevRefused && failure.trouble) {
-        lastTrouble = {
-          key: access.key,
-          trouble: {
-            kind: failure.trouble,
-            route: access.route,
-            at: Date.now(),
-          },
-        };
+        troubled(access, failure.trouble);
       }
       throw failure;
+    }
+    // Answered: whatever this route and key was in trouble for is over.
+    if (jevTrouble(access)) {
+      lastTrouble = undefined;
     }
     const { inputTokens, outputTokens } = result.usage;
     const costUsd = costForUsage(

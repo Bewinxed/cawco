@@ -42,8 +42,10 @@ import { DAY_MS } from "@cawco/core/time";
 import type { UnsentWhy } from "@cawco/core/words/unsent";
 
 /**
- * How many days a notice stays owed before it ends undelivered. Our call,
- * from the owed sends on a copy of build-box's hub taken 2026-11-14
+ * How many days a notice stays owed before it ends undelivered. With no end
+ * they pile up for good on every session nobody writes to again, and one
+ * written to after a month opens on a month of them. Measured on the owed
+ * sends of a copy of build-box's hub taken 2026-11-14
  * (`01589412/owed-sends.md`): of 256, none younger than a day, one between
  * one and seven days (held for its account's limit, 3.7 days old), and 255
  * older than seven days, the oldest from 2026-10-18, all kept for sessions

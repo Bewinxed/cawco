@@ -89,7 +89,7 @@ import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId } from "@cawco/core/short-id";
 import type { StageCloneFrame } from "@cawco/core/stage";
 import type { WaitWitness } from "@cawco/core/task-views";
-import { DAY_MS, MINUTE_MS } from "@cawco/core/time";
+import { MINUTE_MS } from "@cawco/core/time";
 import {
   isHubParent,
   isRoutineParent,
@@ -158,7 +158,6 @@ import type {
   WorkItemSubmission,
   WorkOrigin,
 } from "./db/stored-types";
-import { decideDispatch } from "./decide";
 import type { designOnBase, designSection } from "./design-system";
 import { type HeldInput, handedInputs } from "./handed-input";
 import {
@@ -693,8 +692,8 @@ interface WorkItemDeps extends Pick<
     projectId: string | null
   ) => DashboardReach | undefined;
   /**
-   * `row`'s prompt cache at `now` (keep-alive.ts `cacheState`): whether the
-   * session that owns a `delegate` call's work is warm
+   * `row`'s prompt cache at `now` (keep-alive.ts `cacheState`): how long the
+   * session that owns a `delegate` call's work stays warm
    * ({@link createWorkItems}'s `warmOwner`).
    */
   readonly cacheOf: (row: PublicInstanceRow, now: number) => CacheState;
@@ -974,33 +973,13 @@ const SESSION_FAILED_UNSAID =
 
 /**
  * Wakes in a row the sweep gives one item's session with no turn of it ending
- * between them; found asleep again after the last, the item fails. Two (our
- * call): one wake answers a process lost once, a second a loss that raced the
- * first wake, and a third sleep with no turn ended is something that keeps
- * stopping the session, which a wake would only feed.
+ * between them; found asleep again after the last, the item fails and its
+ * parent hears why. Without an end the sweep would start the process again
+ * every {@link BUDGET_SWEEP_MS} for as long as something keeps stopping it,
+ * each start a cold request. One wake answers a process lost once, a second
+ * a loss that raced the first wake.
  */
 const SLEEP_WAKES = 2;
-
-/**
- * How long an item's session may sleep and still be woken by the sweep, when
- * its item has no minutes budget: a day (our call). A process lost to a
- * restart, a reboot or an idle sleep is found within the sweep's minutes; a
- * session asleep a day is work nobody is waiting on, and the build-box storm's
- * (2026-10-23) had slept for weeks.
- */
-const ASLEEP_WAKE_LIMIT_MS = DAY_MS;
-
-/** The longest `item`'s session may sleep and be woken: its budget's minutes, else {@link ASLEEP_WAKE_LIMIT_MS}. */
-const asleepLimit = (item: WorkItemRow): { ms: number; words: string } => {
-  const minutes = item.budgetMinutes;
-  return minutes === null
-    ? { ms: ASLEEP_WAKE_LIMIT_MS, words: workWords.aDay }
-    : { ms: minutes * 60_000, words: workWords.budgetMinutes(minutes) };
-};
-
-/** A row's time as ms, 0 when it has none. */
-const timeOf = (at: string | number | Date | null | undefined): number =>
-  at === null || at === undefined ? 0 : new Date(at).getTime() || 0;
 
 /** What the sweep's wake tells a session asleep on open work. */
 const STILL_OPEN = "Your work item is still open: continue it.";
@@ -2050,46 +2029,37 @@ export const createWorkItems = ({
   };
 
   /**
-   * THE WARM OWNER (tsk-607): a `delegate` call of a type that builds, for
-   * work a session its caller started already owns ({@link ownerOf}), is
-   * refused while that owner's cache is warm, whatever either side costs
-   * (decide.ts `decideDispatch`): the session with the work's context takes
-   * it, and the refusal names that session and the call that gives it the
-   * work. A call that names a workspace already goes to its owner; a type
-   * with `freshContext` starts fresh by design. A call naming its task
-   * never comes here (work-item-calls.ts): an attempt is the task's own
-   * item, which no handoff or follow-up carries. Answers the refusal, the
-   * line a started call adds when the owner's cache could not be read, or
-   * nothing.
+   * THE WARM OWNER (tsk-607): what the answer to a `delegate` call of a
+   * type that builds says when a session its caller started already owns the
+   * work ({@link ownerOf}) and that session's cache is warm: who it is, and
+   * the call that gives it the work instead. The call goes ahead either way,
+   * since the caller alone knows whether the two pieces are one. A call that
+   * names a workspace already goes to its owner; a type with `freshContext`
+   * starts fresh by design. A call naming its task never comes here
+   * (work-item-calls.ts): an attempt is the task's own item, which no
+   * handoff or follow-up carries.
    */
-  const warmOwner = (request: DelegateCall) => {
+  const warmOwner = (request: DelegateCall): string | undefined => {
     const held = heldWork(request);
     if (!held) {
       return;
     }
     const { owner, row } = held;
     const now = Date.now();
-    const choice = decideDispatch(cacheOf(row, now));
-    const link = sessionLink(row.id, boardTitle(row));
-    if (choice.kind === "handoff") {
-      return problem(409, {
-        code: "work-item-warm-owner",
-        detail: workWords.warmOwnerRefused({
-          link,
+    const cache = cacheOf(row, now);
+    return cache.kind === "warm"
+      ? workWords.warmOwner({
+          link: sessionLink(row.id, boardTitle(row)),
           handle: sessionLabel(row).tag,
           owns: owner.owns,
-          minutes: Math.max(1, Math.round((choice.until - now) / MINUTE_MS)),
+          minutes: Math.max(1, Math.round((cache.until - now) / MINUTE_MS)),
           ...(LIVE.has(owner.item.state) ? {} : { workspace: owner.workspace }),
-        }),
-      });
-    }
-    return choice.why === "unknown"
-      ? workWords.ownerCacheUnknown(link, owner.owns)
+        })
       : undefined;
   };
 
   /**
-   * A `delegate` call {@link warmOwner} checks, and the session its caller
+   * A `delegate` call {@link warmOwner} reads, and the session its caller
    * started that already holds its work ({@link ownerOf}) with that
    * session's row. Nothing for a call that names a workspace (it goes to
    * its owner already) or runs on the host, one that names neither owned
@@ -2411,44 +2381,14 @@ export const createWorkItems = ({
   };
 
   /**
-   * An item whose session has slept past {@link asleepLimit} is held, not
-   * failed: the sweep no longer wakes it, nothing the hub sends on its own
-   * does ({@link heldFor}), and you are told in Needs you. Its parent's, its
-   * project conversation's or your word to it carries the work on ({@link unhold}).
-   * 2026-10-23, build-box: items from September asleep for weeks were woken
-   * at every sweep after each turn.
+   * {@link wakeAsleep} for one item: its session woken, however long it
+   * slept (a machine closed for a week comes back to work its parent still
+   * waits on, hub-words.ts `finish`), or the item failed with why.
    */
-  const blockAsleep = (
-    item: WorkItemRow,
-    row: InstanceRow,
-    since: number,
-    limit: { ms: number; words: string }
-  ): void => {
-    quiet.delete(item.id);
-    woken.delete(item.id);
-    // Stored, not kept in memory: the word that ends the hold takes the
-    // notice down after a hub restart too (`unhold`).
-    const now = new Date();
-    update(item.id, { heldAt: now, heldAsleepAt: now });
-    const why = workWords.heldAsleep(
-      `${new Date(since).toISOString().slice(0, 16).replace("T", " ")} UTC`,
-      limit.words
-    );
-    console.log(`[work-items] ${item.id}: held: ${why}`);
-    tellYou(row, workWords.blockedTitle(item.title), why);
-  };
-
-  /** {@link wakeAsleep} for one item: its session woken, held when it slept past its limit, or the item failed with why. */
   const wakeOrFail = (item: WorkItemRow, row: InstanceRow): void => {
     const refused = asleepRefusal(item, row);
     if (refused) {
       sessionFailed(row, refused);
-      return;
-    }
-    const since = Math.max(timeOf(row.updatedAt), timeOf(row.turnEndedAt));
-    const limit = asleepLimit(item);
-    if (since > 0 && Date.now() - since > limit.ms) {
-      blockAsleep(item, row, since, limit);
       return;
     }
     const before = woken.get(item.id);
@@ -5166,7 +5106,6 @@ export const createWorkItems = ({
         stoppedBy: null,
         endedAt: null,
         heldAt: null,
-        heldAsleepAt: null,
       }) ?? item
     );
   };
@@ -5480,12 +5419,12 @@ export const createWorkItems = ({
     },
 
     /**
-     * `delegate`: refused for the warm session that already owns its work
-     * when that session's next turn costs less ({@link warmOwner}); else
-     * {@link start}, or, while a live item owns files this one owns too, the
-     * request queued until no live item overlaps it, a chip in its parent's
-     * tray from now on under the ids its item and session take when it
-     * starts. Every other refusal is the caller's.
+     * `delegate`: {@link start}, or, while a live item owns files this one
+     * owns too, the request queued until no live item overlaps it, a chip in
+     * its parent's tray from now on under the ids its item and session take
+     * when it starts. Either answer names the warm session that already owns
+     * the work, when there is one ({@link warmOwner}). Every refusal is the
+     * caller's.
      */
     async delegate(asked: DelegateCall) {
       // The fleet's guidance for briefing this delegate, before anything
@@ -5505,14 +5444,12 @@ export const createWorkItems = ({
       if (unclean) {
         return problem(400, { code: "work-item-clean-unfit", detail: unclean });
       }
+      // Read before the start, whose own item would else own the files.
       const owned = warmOwner(asked);
-      if (owned instanceof ElysiaStatus) {
-        return owned;
-      }
-      const priced = owned ? ` ${owned}` : "";
+      const owner = owned ? ` ${owned}` : "";
       const started = await start(asked);
       if (!(started instanceof ElysiaStatus)) {
-        return { ...started, text: `${started.text}${priced}` };
+        return { ...started, text: `${started.text}${owner}` };
       }
       if (!queuesStart(started)) {
         return started;
@@ -5542,7 +5479,7 @@ export const createWorkItems = ({
       };
       return {
         queued: queued.id,
-        text: `Queued “${queued.title}” (${shortId(queued.id)}): ${waits()}; its report reaches you as any delegate's does.${priced}`,
+        text: `Queued “${queued.title}” (${shortId(queued.id)}): ${waits()}; its report reaches you as any delegate's does.${owner}`,
       };
     },
 
@@ -5899,10 +5836,7 @@ export const createWorkItems = ({
       if (!(item?.heldAt && mayReopen(item, origin))) {
         return false;
       }
-      update(item.id, { heldAt: null, heldAsleepAt: null });
-      if (item.heldAsleepAt) {
-        untellYou(instanceId);
-      }
+      update(item.id, { heldAt: null });
       console.log(`[work-items] ${item.id}: woken from its hold`);
       return true;
     },
@@ -6050,10 +5984,7 @@ export const createWorkItems = ({
       quiet.delete(item.id);
       toldWhileWaiting.delete(item.id);
       if (LIVE.has(item.state)) {
-        update(item.id, { heldAt: null, heldAsleepAt: null });
-        if (item.heldAsleepAt) {
-          untellYou(item.instanceId);
-        }
+        update(item.id, { heldAt: null });
       } else {
         rerun(item);
       }

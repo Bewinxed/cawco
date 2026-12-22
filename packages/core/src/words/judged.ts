@@ -12,7 +12,7 @@ const unmet = (count: number): string =>
   `${count} unmet ${count === 1 ? "criterion" : "criteria"}`;
 
 export const judgedWords = {
-  /** A brief's comments, cut to the newest: how many older ones it leaves out. */
+  /** A brief's comments, cut to what the model's window holds: how many older ones it leaves out. */
   olderComments: (count: number): string =>
     `${count} older ${count === 1 ? "comment is" : "comments are"} in the task file.`,
   /** How an attempt sent back for unmet criteria ended, beside it on the task. */

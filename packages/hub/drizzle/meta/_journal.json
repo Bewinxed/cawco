@@ -3697,6 +3697,13 @@
       "when": 1797891238356,
       "tag": "0535_held_artifacts_index",
       "breakpoints": true
+    },
+    {
+      "idx": 536,
+      "version": "6",
+      "when": 1797897401114,
+      "tag": "0536_asleep_hold_gone",
+      "breakpoints": true
     }
   ]
 }

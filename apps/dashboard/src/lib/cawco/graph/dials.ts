@@ -252,9 +252,7 @@ export function colourLike(picked: string, like: string): string {
 }
 
 /** At most this many options, this many characters in all, stand in place as chips; past it a set is a list. */
-// @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
 const IN_PLACE_MAX = 8;
-// @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
 const IN_PLACE_CHARS = 64;
 
 /** Whether a set of options, as their words read, stands in place (segments or chips) in the card's width. */

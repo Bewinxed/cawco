@@ -681,11 +681,11 @@ public enum Words {
                 "\(label): \(line)"
             }
 
-            public static let forks = "Forks stay on their parent’s account, whatever the strategy."
+            public static let forks = "Forks start on their parent’s account, whatever the strategy."
 
-            /// Under the strategy cards when the figures draw fewer lanes than there are accounts.
-            public static func figureCut(drawn: Int, total: Int) -> String {
-                "The figures draw \(drawn) of your \(total) accounts. Every account takes part in the strategy."
+            /// Under the strategy cards while the figures draw the first few of `total` accounts: pressed, they draw every one.
+            public static func showAll(total: Int) -> String {
+                "Show all \(total) accounts"
             }
 
             public static let order = "Order: drag to change it"

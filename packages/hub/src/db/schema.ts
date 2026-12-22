@@ -2113,20 +2113,13 @@ export const workItems = sqliteTable(
      */
     blockedUnread: text("blocked_unread"),
     /**
-     * When an interrupt stopped its turn, or the sweep found its session
-     * asleep past its limit, while that holds it: nothing the hub sends on
-     * its own (a quiet turn's reminder, a wait's end, a landing's
-     * outcome, a rule's reply, another session's report) wakes it until its
-     * parent, its project's conversation or the reader sends it something.
+     * When an interrupt stopped its turn, while that holds it: nothing the
+     * hub sends on its own (a quiet turn's reminder, a wait's end, a
+     * landing's outcome, a rule's reply, another session's report) wakes it
+     * until its parent, its project's conversation or the reader sends it
+     * something.
      */
     heldAt: timestamp("held_at"),
-    /**
-     * Set with {@link heldAt} when the hold is the sweep's, for a session
-     * asleep past its limit (work-items.ts `blockAsleep`): its notice stands
-     * in Needs you, and the word that ends the hold takes it down, across a
-     * hub restart. Null for an interrupt's hold, and once the hold ends.
-     */
-    heldAsleepAt: timestamp("held_asleep_at"),
     /**
      * When a stop of its session was asked (tree-stops.ts), while its
      * machine has not confirmed the session ended: the item is held where

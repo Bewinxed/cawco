@@ -52,7 +52,6 @@ export const workItemOut = (
   createdAt: item.createdAt.toISOString(),
   endedAt: iso(item.endedAt),
   groupReportedAt: iso(item.groupReportedAt),
-  heldAsleepAt: iso(item.heldAsleepAt),
   heldAt: iso(item.heldAt),
   landingSince: iso(item.landingSince),
   lastTurnAt: iso(item.lastTurnAt),

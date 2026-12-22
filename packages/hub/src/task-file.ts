@@ -1350,9 +1350,6 @@ const todosOf = (lines: string[], section: BodySection | undefined) => {
   return todos;
 };
 
-/** The most acceptance criteria one task states: one judgement reads that many (jev-placement.ts `jevJudged`), so a task past it is refused when written (tasks.ts `acceptanceOf`). */
-export const CRITERIA_MAX = 20;
-
 /** A task's acceptance criteria, one each: its list items, else the whole text as one. */
 export const criteriaOf = (acceptance: string): string[] => {
   const items = acceptance

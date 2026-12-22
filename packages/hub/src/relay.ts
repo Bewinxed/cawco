@@ -16,13 +16,18 @@
  *   the same empty 404. It is write-only: a delivery that lands gets 202 and
  *   an empty body, and nothing is ever read back through it.
  * - **Verified before it is stored.** In order, before the body is parsed:
- *   the id's rate limit (60 a minute, a token bucket; 429), a 25 MB cap
- *   enforced while the body streams in (413, without reading the rest), and
- *   the signature, checked by the relay's watch's provider (401; its
- *   `webhook.verify`: GitHub's with `@octokit/webhooks-methods`, Linear's
+ *   a 25 MB cap enforced while the body streams in (413, without reading the
+ *   rest), and the signature, checked by the relay's watch's provider (401;
+ *   its `webhook.verify`: GitHub's with `@octokit/webhooks-methods`, Linear's
  *   with `LinearWebhookClient`, a sender's by its scheme, providers
  *   connection/webhook.ts). The caller hears only the status; the reason
- *   goes to the hub log.
+ *   goes to the hub log. How many come a minute is the sender's: a check
+ *   suite or a push sends a burst, and GitHub "does not automatically
+ *   redeliver failed webhook deliveries"
+ *   (docs.github.com/en/webhooks/using-webhooks/handling-failed-webhook-deliveries),
+ *   so one turned away would be lost. A stranger needs the path's 128
+ *   random bits to be read at all, and Funnel holds the traffic to a
+ *   bandwidth of its own (tailscale.com/kb/1223/funnel).
  * - **Lands once.** The provider reads the verified delivery
  *   (`webhook.read`) into revisions and events under the keys its poll
  *   uses, and the receiver hands them to the door (intake.ts `take`) with
@@ -111,8 +116,6 @@ import type { RelayCreated } from "./relay-created";
 /** The most a delivery's body holds: 25 MB, the most GitHub delivers. */
 // @limit external: GitHub caps a webhook payload at 25 MB, the most a relay's sender delivers (https://docs.github.com/en/webhooks/webhook-events-and-payloads#payload-cap)
 const RELAY_BODY_MAX = 25 * 1024 * 1024;
-/** Deliveries one relay takes a minute: the token bucket's size and its refill. */
-const PER_MINUTE = 60;
 /**
  * The wanted state applied again while a relay isn't live: from a minute,
  * doubling to half an hour, for a day; then the look goes on at its
@@ -428,8 +431,6 @@ export const createRelay = ({
     funnel ??= createFunnel();
     return funnel;
   };
-  /** Each relay's bucket: tokens left, and when it was last filled. */
-  const buckets = new Map<string, { at: number; tokens: number }>();
   /** Each relay's deliveries' own ids it took in the last {@link DELIVERY_IDS_MS}, with when (a sender's retry of one is dropped). */
   const deliveryIds = new Map<string, Map<string, number>>();
   /** Whether delivery `id` came to relay `relay` already; it is kept as seen from now. */
@@ -468,20 +469,8 @@ export const createRelay = ({
 
   // --- the receiver -------------------------------------------------------------
 
-  /** One token from the relay's bucket, refilled at 60 a minute; false when it is empty. */
-  const take = (id: string, now: number): boolean => {
-    const bucket = buckets.get(id) ?? { at: now, tokens: PER_MINUTE };
-    const tokens = Math.min(
-      PER_MINUTE,
-      bucket.tokens + ((now - bucket.at) / 60_000) * PER_MINUTE
-    );
-    const left = tokens >= 1 ? tokens - 1 : tokens;
-    buckets.set(id, { at: now, tokens: left });
-    return tokens >= 1;
-  };
-
   /**
-   * A delivery the relay's bucket and the body cap let in: verified by its
+   * A delivery the body cap let in: verified by its
    * watch's provider before the body is parsed, read by it, and handed to
    * the door; the status to answer, once the door has stored it.
    */
@@ -594,10 +583,6 @@ export const createRelay = ({
       return empty(404);
     }
     const { relay } = held;
-    if (!take(relay.id, Date.now())) {
-      console.warn(`[relay] ${relay.id}: over 60 deliveries a minute (429)`);
-      return empty(429);
-    }
     const body = yield* Effect.promise(() =>
       readCapped(request, RELAY_BODY_MAX)
     );
@@ -1625,7 +1610,6 @@ export const createRelay = ({
       return removed;
     }
     store.update(id, { state: "off", reason: null, publicUrl: null });
-    buckets.delete(id);
     refusedAt.delete(id);
     console.log(`[relay] ${id} is off, by ${by === "owner" ? "owner" : by.id}`);
     const said = await deleteWebhook(held);

@@ -44,9 +44,9 @@ export interface DelegateType {
   /**
    * Its sessions earn their worth by starting from fresh context: a blind
    * review, an advisor, a browser check, a reader or research sweep. A
-   * `delegate` call of it always starts a new session, where a call of a
-   * type that builds is refused while a warm session already owns its
-   * files and its next turn costs less (hub work-items.ts `warmOwner`).
+   * `delegate` call of a type that builds is told of the warm session that
+   * already owns its files (hub work-items.ts `warmOwner`); one of this
+   * type is not.
    * Absent: it builds.
    */
   freshContext?: boolean;

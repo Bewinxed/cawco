@@ -38,6 +38,8 @@ export const fleetFaultWords = {
     hooks: "hook",
     harnessConfig: "harness setting",
   } satisfies Record<FleetReportSection, string>,
+  /** The affected rows a fault names, past its first few: pressed, it names every one. */
+  showAll: (count: number) => `Show all ${count}`,
   /** A harness config row by its kind and name: "Claude Code settings strict". */
   harnessConfigRow: (kind: HarnessConfigKind, name: string) =>
     `${harnessConfigLabel(kind)} ${name}`,

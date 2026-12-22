@@ -37,7 +37,6 @@ import {
   QUESTION_FIELDS,
   QUESTION_OPTION_RECOMMENDED,
   QUESTION_SHAPE,
-  QUESTIONS_MAX,
 } from "../ask-fields";
 import { PAGE_LIMIT } from "../decision-page";
 import { PROGRAM_MAX } from "../decision-program";
@@ -238,7 +237,7 @@ export const artifactCreate = {
       "Two or more directions of one design: each the `args` it sets over the one states file in `file`, so the graph flips between them in place; a states file each only where they differ in code; a page each for a design folder. Their pick is artifact_read's `picked`."
     ),
     pick: pick.describe(
-      `Required with directions or a decision page's cards. ${artifactToolWords.pickJudged}`
+      `For directions or a decision page's cards; default enlarged. ${artifactToolWords.pickJudged}`
     ),
     // @limit external: Linux PATH_MAX, 4,096 bytes (limits.h)
     dir: z
@@ -608,7 +607,6 @@ export const artifactAsk = {
     questions: z
       .array(elementQuestion)
       .min(1)
-      .max(QUESTIONS_MAX)
       .describe(
         "Each on its own element; several, with your other open ones on this artifact, are walked in order."
       ),

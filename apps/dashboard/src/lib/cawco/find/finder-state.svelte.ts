@@ -39,6 +39,8 @@ import { momentParts, rowOf, secretsIn } from "./find-rows";
 
 /** After the last keystroke, how long before every machine is asked (ms). The critique's call, under the 1 s wait grace. */
 const SETTLE_MS = 250;
+/** The moments a peek lists before its conversation is opened. */
+const PEEK_MOMENTS = 3;
 /** How long a wait goes unremarked before skeleton rows stand in (DESIGN.md --duration-loop). */
 export const GRACE_MS = 1000;
 
@@ -517,16 +519,13 @@ export class FinderState {
     }
   }
 
-  /** The moments a peek lists: its own, else what the machines found for it. */
+  /** The moments a peek lists: the best three of its own, else of what the machines found for it; opened, its conversation finds every one. */
   peekMoments(result: Spoken): FindMoment[] {
     return (
       result.moments.length > 0
         ? result.moments
         : (this.momentsOf.get(keyOf(result)) ?? [])
-    ).slice(
-      0,
-      /* @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows */ 3
-    );
+    ).slice(0, PEEK_MOMENTS);
   }
 
   /** The words the answer for `text` is keyed by (who said it counts for the machines). */
