@@ -96,13 +96,16 @@ export class PreviewFrame {
   refusedEntries = 0;
 
   /**
-   * The frame's load: another artifact, a Reload, Try again, or the frame
-   * taken down and back (the hub's word, the origin unreached). A new
+   * The frame's load: another artifact, another address (a Reload or Try
+   * again of a page whose address is one load's: {@link loadAgain}), a
+   * Reload, Try again, or the frame taken down and back (the hub's word, the
+   * origin unreached). A new
    * revision is no new load: it reaches the page where it stands
    * ({@link PreviewReach.framePlace}).
    */
   readonly frameKey = $derived.by(
-    () => `${this.#deps.paneSubject.artifactId ?? ""}:${this.reload}`
+    () =>
+      `${this.#deps.paneSubject.artifactId ?? ""}:${this.reload}:${this.#deps.previewReach.paneOrigin}`
   );
 
   /**
@@ -162,7 +165,14 @@ export class PreviewFrame {
     this.retrying = true;
     this.refusedEntries = 0;
     this.standing = null;
-    this.reload += 1;
+    this.loadAgain();
+  };
+
+  /** The page loaded again, the page in the frame standing until it does: at another address, where each is one load's alone, else at its own. */
+  loadAgain = () => {
+    if (!this.#deps.previewReach.renew()) {
+      this.reload += 1;
+    }
   };
 
   /*
@@ -343,7 +353,7 @@ export class PreviewFrame {
       this.#deps.paneCanvas.stage.frame.src = this.#deps.paneCanvas.stage.src;
     } else {
       this.standing = null;
-      this.reload += 1;
+      this.loadAgain();
     }
   };
   constructor(deps: PreviewFrameDeps) {
@@ -435,7 +445,7 @@ export class PreviewFrame {
             this.downProbe += 1;
             return;
           }
-          this.reload += 1;
+          this.loadAgain();
         });
       }, step.ms);
       return () => {
@@ -589,6 +599,7 @@ export class PreviewFrame {
   made() {
     this.standing = null;
     this.#navigated = this.frame;
+    this.#deps.previewReach.heldBy(this.iframe?.contentWindow ?? null);
     this.#taking();
   }
 
@@ -634,6 +645,7 @@ export class PreviewFrame {
   }
 
   loadedFrame(key: string) {
+    this.#deps.previewReach.heldBy(this.iframe?.contentWindow ?? null);
     this.loadedKey = key;
     this.silentKey = null;
     this.#taking();

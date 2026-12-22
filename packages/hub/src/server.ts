@@ -8059,6 +8059,22 @@ export const createServer = (
     };
   };
 
+  /** An address of one load's own for `row`'s page (db/previews.ts `loadOrigin`), its listener standing, or why none opens. */
+  const loadAddress = async (row: ArtifactRow) => {
+    // The files' key before the page is asked for: files that move after it move the key too.
+    const folderKey = await artifacts.folderKey(row.id);
+    const named = await previewListeners.ready(
+      loadOrigin(row.origin, crypto.randomUUID())
+    );
+    return isProblem(named)
+      ? named
+      : {
+          ...named,
+          once: true as const,
+          ...(folderKey === null ? {} : { folderKey }),
+        };
+  };
+
   /**
    * The origin artifact `id`'s newest version is served on (a next one held
    * for its owner's panel included), as artifact_browse and a decision
@@ -8077,9 +8093,7 @@ export const createServer = (
       return;
     }
     if (htmlPage(row.id) || isFolderRow(row)) {
-      return await previewListeners.ready(
-        loadOrigin(row.origin, crypto.randomUUID())
-      );
+      return await loadAddress(row);
     }
     const target = { artifact: shownArtifact(row), revision: "", show: "" };
     const key = frameKey(row.instanceId ?? owner, target);

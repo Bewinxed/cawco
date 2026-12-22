@@ -282,8 +282,43 @@ export class PaneDoc {
         ).length
       : 0
   );
+
+  /** The files' key the page said it is ready to be loaded again for (`cawco:files-moved`); null once it was, or for none. */
+  #filesAsked = $state.raw<string | null>(null);
+
+  /** The key the pane last loaded the page again for: once each. */
+  #filesTaken: string | null = null;
+
+  /**
+   * A folder preview's page says its files moved to key `message.key`, no
+   * pointer down on it. Its word only says when: the page is loaded again
+   * once the hub's doc, on the pane's own link, holds that key, and only
+   * where the hub named this load's address at another (`filesAt`).
+   */
+  heardFilesMoved(message: Record<string, unknown>) {
+    this.#filesAsked = typeof message.key === "string" ? message.key : null;
+  }
+
   constructor(deps: PaneDocDeps) {
     this.#deps = deps;
+    $effect(() => {
+      const key = this.#filesAsked;
+      const { filesAt } = this.#deps.previewReach;
+      if (
+        key === null ||
+        filesAt === null ||
+        key !== this.view?.folderKey ||
+        key === filesAt ||
+        key === this.#filesTaken
+      ) {
+        return;
+      }
+      untrack(() => {
+        this.#filesTaken = key;
+        this.#filesAsked = null;
+        this.#deps.previewFrame.loadAgain();
+      });
+    });
     $effect(() => {
       if (!this.pageIsLost) {
         this.pageDown = false;

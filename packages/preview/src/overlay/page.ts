@@ -1299,7 +1299,10 @@ let folderKey: string | null | undefined;
  * `artifact_update` with a dir, a create in place, a held version opened):
  * the page hears it as a revision (`cawco:revision`), and one that doesn't
  * take it itself loads again, once every pointer is up, its files read at
- * their new key.
+ * their new key. In a panel the dashboard loads it, told only that it may
+ * (`cawco:files-moved`, dashboard pane-doc `heardFilesMoved`): a load the
+ * page's own window makes keeps nothing of the person's picks (core
+ * page-writes.ts). In a tab of its own, and in the app, it loads itself.
  */
 function filesMoved() {
   if (!artifact.known()) {
@@ -1322,7 +1325,13 @@ function filesMoved() {
       })
     )
   ) {
-    whenPointersUp(() => location.reload());
+    whenPointersUp(() => {
+      if (window.parent === window) {
+        location.reload();
+      } else {
+        post("cawco:files-moved", { key: now });
+      }
+    });
   }
 }
 

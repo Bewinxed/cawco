@@ -31,7 +31,11 @@
  * nor a top-level load but the person's own or a dashboard's; a ticketed
  * document may be framed by the dashboards alone; and a page's document,
  * like the dashboard's, is no window of an opener of another origin
- * (preview-server/serve.ts `ticketedLoad`, `framedBy`). A tab whose page
+ * (preview-server/serve.ts `ticketedLoad`, `framedBy`). In a panel an HTML
+ * page's and a folder preview's address is one load's: its key is handed out
+ * there once, whichever way the page comes back to it (preview-server/
+ * keyed-loads.ts), and each load the dashboard makes of it stands at a new
+ * one, so a window the page opened holds no page that has a key. A tab whose page
  * loaded itself again (its own reload, a link it followed) is sent round by
  * another origin, which leaves every window that held it behind, and is
  * ticketed as it comes back (serve.ts `sentRound`). A machine's app keeps

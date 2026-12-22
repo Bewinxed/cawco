@@ -43,6 +43,7 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconExternal } from "#lib/icons.js";
+  import { track } from "#lib/platform/track.js";
   import { theme } from "#lib/theme.svelte.js";
   import { cn } from "#lib/utils.js";
   import FrameDown from "../../preview/FrameDown.svelte";
@@ -148,8 +149,15 @@
   /** The proxy's own page stands in its frame (`cawco:down`, frame-down.ts): nothing serves the page. */
   let down = $state<Down | null>(null);
 
+  /** Each asks where the page is served again: an HTML page's address is one load's alone (core page-writes.ts), and another load takes another. */
+  let loads = $state(0);
+  /** The window this address was first loaded in: another is the frame moved in the page, which loads it again. */
+  let heldBy: Window | null = null;
+
   // Where the page is served, asked once it is found, for a live block.
   $effect(() => {
+    track(loads);
+    heldBy = null;
     const shown = page;
     const { pages, still: stands } = media;
     served = null;
@@ -177,6 +185,12 @@
 
   /** Greets the page as every host does, in the dashboard's theme. */
   function hello() {
+    const holds = frame?.contentWindow ?? null;
+    if (heldBy && holds !== heldBy) {
+      loads += 1;
+      return;
+    }
+    heldBy = holds;
     loaded = true;
     if (!(served && page)) {
       return;
@@ -314,10 +328,7 @@
           class="absolute inset-0"
           down={down.down}
           onretry={() => {
-            down = null;
-            if (frame && served) {
-              frame.src = served.src;
-            }
+            loads += 1;
           }}
           why={down.why}
         />

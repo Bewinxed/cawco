@@ -11,7 +11,10 @@
 import type { PreviewNames } from "@cawco/core/browser";
 import { dashboardOriginOf } from "@cawco/core/browser-gate";
 import { SEND_CONTROL_NAMES } from "@cawco/core/comments/model";
-import type { PreviewAddress } from "@cawco/core/preview/routes";
+import type {
+  ArtifactAddress,
+  PreviewAddress,
+} from "@cawco/core/preview/routes";
 import { Elysia, problem, t } from "elysia";
 import type { Static } from "typebox";
 import { AGENT_REFUSES } from "./artifacts/gate";
@@ -77,7 +80,7 @@ export const previewRoutes = (deps: {
    */
   artifactAddress: (
     id: string
-  ) => Promise<PreviewAddress | AnyProblem | undefined>;
+  ) => Promise<ArtifactAddress | AnyProblem | undefined>;
   /**
    * Where artifact `id` opens in a tab of its own: the origin its panel's
    * frame loads ({@link artifactAddress}) and its place there (preview-browse.ts

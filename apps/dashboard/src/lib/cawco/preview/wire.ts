@@ -575,6 +575,7 @@ const PAGE_MESSAGES = [
   "cawco:change-stops",
   "cawco:page-foot",
   "cawco:change-pressed",
+  "cawco:files-moved",
   "cawco:pins-unplaced",
   "cawco:sync",
   "cawco:press",

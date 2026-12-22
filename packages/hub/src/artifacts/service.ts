@@ -6548,6 +6548,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return heldAnswer(revised);
     },
 
+    /** The key of folder preview `id`'s files as they stand (page-store.ts `folderKey`). */
+    folderKey: store.folderKey,
+
     /**
      * Whether session `instanceId`'s panel may hold artifact `id` (a whole
      * id) ({@link inPanelOf}): its doc socket, its comments and its Send
