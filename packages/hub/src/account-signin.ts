@@ -34,6 +34,7 @@ import {
 import {
   type ApartSignins,
   harnessSignins,
+  hasAccountSignin,
   hasHarnessSignin,
 } from "@cawco/core/accounts/harness-signins";
 import type { Bounded } from "@cawco/core/bounded";
@@ -284,23 +285,37 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
   };
 
   /**
-   * Why no start of `harness` can run on `machineId`: a harness each account
-   * signs in itself with no account signed in for it there (core
-   * accounts/harness-signins.ts `hasHarnessSignin`); undefined when one is,
-   * and for any other harness.
+   * Why no start of `harness` can run on `machineId` for want of a sign-in: a
+   * harness each account signs in itself with no account signed in for it
+   * there (core accounts/harness-signins.ts `hasHarnessSignin`), or Claude
+   * Code with no Claude account signed in there (`hasAccountSignin`) and no login of the machine's
+   * own on its way into one, which a start would run on (launch-accounts.ts
+   * `startsOnHomeLogin`). Undefined when one can, and for a harness that
+   * runs on the machine's own stores.
    */
   const unsignedHarness = (
     machineId: string,
     harness: string
-  ): string | undefined =>
-    hasHarnessSignin(harness, machineId, {
+  ): string | undefined => {
+    const facts = {
       accounts: ctx.db.accounts.list(),
       apart: apartSignins(),
       choices: providerChoices(knownProviders()),
       signins: ctx.db.accounts.signins(),
-    })
+    };
+    const runs =
+      traitsOf(harness).homeLogin === "dir"
+        ? hasAccountSignin(harness, machineId, facts) ||
+          ctx
+            .movingLogins()
+            .some(
+              (move) => move.machineId === machineId && move.store === harness
+            )
+        : hasHarnessSignin(harness, machineId, facts);
+    return runs
       ? undefined
       : noHarnessSigninRefusal(harness, ctx.machineName(machineId));
+  };
 
   /**
    * Why an account of `provider` cannot be of `kind` (and, for an

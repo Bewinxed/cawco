@@ -7,13 +7,14 @@
  * machine reads it here.
  */
 
+import { choiceKey } from "@cawco/core/accounts";
 import {
   type HarnessSigninFacts,
   hasAccountSignin,
   hasHarnessSignin,
 } from "@cawco/core/accounts/harness-signins";
 import { HARNESSES, type HarnessKind } from "@cawco/core/harness/kinds";
-import { signsInItself } from "@cawco/core/harness/traits";
+import { signsInItself, traitsOf } from "@cawco/core/harness/traits";
 import type { AgentRow } from "@cawco/core/protocol";
 import { accountsStore } from "./stores/accounts.svelte";
 
@@ -104,3 +105,32 @@ export const offeredOnAny = (
   HARNESSES.filter((kind) =>
     machines.some((machine) => harnessOffer(machine).offered.includes(kind))
   );
+
+/**
+ * Where `harness` is signed in: the one account it can run on, or, with
+ * none yet, a new account's setup on that provider's row. A harness that
+ * runs on several providers' accounts, or has several accounts, starts from
+ * the page that lists them.
+ */
+export const signInHref = (harness: HarnessKind): string => {
+  const provider = traitsOf(harness).soleProvider;
+  const own = (accountsStore.accounts?.accounts ?? []).filter(
+    (one) => one.provider === provider
+  );
+  const [first] = own;
+  if (!first) {
+    const row = accountsStore.accountProviders?.find(
+      (one) => one.provider === provider
+    );
+    return row
+      ? `/config/accounts/new?choice=${encodeURIComponent(choiceKey(row))}`
+      : "/config/accounts/new";
+  }
+  if (own.length > 1) {
+    return "/config/accounts";
+  }
+  const id = encodeURIComponent(first.id);
+  return first.setupStep
+    ? `/config/accounts/new?account=${id}`
+    : `/config/accounts/${id}`;
+};

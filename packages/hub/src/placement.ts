@@ -154,13 +154,6 @@ export type Placement =
   ({ ok: true } & PlacementExplain) | { ok: false; refusal: string };
 
 /**
- * Why a Claude session can't start on a machine with no CawCo account
- * signed in: it never runs on the machine's own Claude Code login.
- */
-export const noAccountRefusal = (machine: string): string =>
-  `No Claude account is signed in on ${machine}. Add one in ${configurePage("accounts")} and sign it in there.`;
-
-/**
  * Why a session can't start on a machine that has not reported its harness
  * yet. A machine's agent registers before it reads its harnesses, whose CLIs
  * can take many seconds to answer, so for a while after a machine first
@@ -1669,9 +1662,7 @@ export const place = (asked: PlacementInput): Placement => {
     }
     return {
       ok: false,
-      refusal: signsInApart(input.harness)
-        ? noHarnessSigninRefusal(input.harness, machine)
-        : noAccountRefusal(machine),
+      refusal: noHarnessSigninRefusal(input.harness ?? "claude", machine),
     };
   }
   if (allowed.length === 0) {
@@ -1725,15 +1716,13 @@ export const accountFacts = (
  * Why nothing of `harness` starts on `machine` (its name): no account is
  * signed in for it there. Said of a harness each account signs in itself
  * (harness traits.ts `signsInItself`), which has no other sign-in to run on
- * (core accounts/harness-signins.ts `hasHarnessSignin`).
+ * (core accounts/harness-signins.ts `hasHarnessSignin`), and of Claude Code,
+ * which never runs on the machine's own login.
  */
 export const noHarnessSigninRefusal = (
   harness: string,
   machine: string
-): string => {
-  const forWhat = ` for ${harnessLabel(harness)}`;
-  return `No account is signed in${forWhat} on ${machine}. Sign one in${forWhat} there in ${configurePage("accounts")}.`;
-};
+): string => spawnWords.notSignedIn(harnessLabel(harness), machine);
 
 /** " for Codex" of the sign-in of a session in a harness whose sign-in is a home of its own (core accounts/harness-signins.ts `harnessSignins`), else nothing. */
 export const signedInForWords = (harness: string | undefined): string =>

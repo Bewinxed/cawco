@@ -3895,6 +3895,20 @@ export const createServer = (
     });
   };
   /**
+   * Why `harness`, which runs on `machineId`, has no sign-in there to start
+   * on (account-signin.ts `unsignedHarness`); undefined when it has one, and
+   * where the machine refuses its CLI or has not reported it, each its own
+   * refusal.
+   */
+  const signedOutHarness = (
+    machineId: string,
+    harness: HarnessKind
+  ): string | undefined =>
+    harnessReportOf(machineId, harness) &&
+    refusedHarness(machineId, harness) === undefined
+      ? unsignedHarness(machineId, harness)
+      : undefined;
+  /**
    * Why a `harness` session on `machineId` may not start on `model`: one the
    * harness does not take there, judged by core `unlistedModelRefusal`
    * against what it lists ({@link modelListing}) and Claude Code's aliases
@@ -3905,22 +3919,27 @@ export const createServer = (
    * yet, `opencode/deepseek-v4.1-flash` on edge-runner 2026-11-06) is
    * refused before its session is made rather than at its first turn. It
    * names the ids the harness lists, those from the asked id's provider and
-   * sharing its first word first. Undefined when it lists it, and for no
-   * model named.
+   * sharing its first word first. A harness signed out there is refused for
+   * that ({@link signedOutHarness}): it lists none until it is signed in.
+   * Undefined when it lists it, and for no model named.
    */
   const modelRefusal = (
     machineId: string,
     harness: HarnessKind,
     model: string | undefined
-  ): string | undefined =>
-    model
-      ? unlistedModelRefusal(
-          harness,
-          machineName(machineId),
-          model,
-          modelListing(machineId, harness)
-        )
+  ): string | undefined => {
+    const unlisted =
+      model &&
+      unlistedModelRefusal(
+        harness,
+        machineName(machineId),
+        model,
+        modelListing(machineId, harness)
+      );
+    return unlisted
+      ? (signedOutHarness(machineId, harness) ?? unlisted)
       : undefined;
+  };
   /** A new pi session that names no model, so pi's pick in its directory is asked first. */
   const asksPiDefault = (payload: SpawnPayload): boolean =>
     traitsOf(payload.harness).resolvesModelNames &&
@@ -13494,26 +13513,57 @@ export const createServer = (
       : undefined;
   };
 
-  /** Placement's refusal of a start, with its fix: the harness's CLI, else Accounts. */
+  /**
+   * Why `machineId` takes no start of `asked` whatever else it names: it is
+   * offline, or its harness is signed out there. A conversation or a row
+   * (`before`) an account holds is refused for that account, by placement.
+   */
+  const unreadyFor = (
+    machineId: string,
+    asked: NamedSpawn,
+    before: { accountId: string | null } | undefined
+  ): StartHeld | undefined => {
+    if (!takesStartsNow(machineId)) {
+      return heldFor("machine", machineFault(machineId, "offline"));
+    }
+    if (asked.resume || before?.accountId) {
+      return;
+    }
+    const signedOut = signedOutHarness(machineId, asked.harness);
+    return signedOut
+      ? heldFor("start", signedOut, { fix: "sign-in" })
+      : undefined;
+  };
+
+  /** Placement's refusal of a start, with its fix: the harness's CLI, its sign-in, else Accounts. */
   const placementHeld = (
     machineId: string,
     harness: HarnessKind,
     { refusal, status }: { refusal: string; status?: number }
   ): StartHeld => {
-    const cli = refusedHarness(machineId, harness) !== undefined;
-    const fix = cli ? "cli-tools" : "accounts";
-    return heldFor("start", refusal, status ? {} : { fix });
+    if (status) {
+      return heldFor("start", refusal);
+    }
+    if (refusedHarness(machineId, harness) !== undefined) {
+      return heldFor("start", refusal, { fix: "cli-tools" });
+    }
+    const signedOut = signedOutHarness(machineId, harness) === refusal;
+    return heldFor("start", refusal, {
+      fix: signedOut ? "sign-in" : "accounts",
+    });
   };
 
   /**
-   * A dashboard start's checks, in the press's order: a folder named and a
-   * git URL, its mode, model and directory (`settleMode`), what its machine
-   * says of the folder (a checkout's that has gone is never made again,
-   * launches.ts `placeHolding`), its launch directory, the account it is
-   * placed on, its machine taking starts (core `takesStarts`: one inside its
-   * reconnect window takes it on its register, {@link startHold}), and its
-   * project's starting set. Or the first refusal, with what it is about
-   * (core `StartRefusal`). The press runs them and opens the row in the same
+   * A dashboard start's checks, in the press's order: its machine taking
+   * starts (core `takesStarts`: one inside its reconnect window takes it on
+   * its register, {@link startHold}) and, for a new conversation, its harness
+   * signed in there, so nobody chooses a folder for a start that can't run;
+   * then a folder named and a git URL, its mode, model and directory
+   * (`settleMode`), what its machine says of the folder (a checkout's that
+   * has gone is never made again, launches.ts `placeHolding`), its launch
+   * directory, the account it is placed on, and its project's starting set.
+   * Or the first refusal, with what it is about (core `StartRefusal`). The
+   * press runs them and opens the row in the same
    * step, claiming the account; a check of the start ({@link checkStarts})
    * runs them alone and claims nothing.
    */
@@ -13526,6 +13576,11 @@ export const createServer = (
     use: AccountUse
   ) => {
     const { machineId, instanceId } = start;
+    const before = rowNamed(instanceId);
+    const unready = unreadyFor(machineId, asked, before);
+    if (unready) {
+      return unready;
+    }
     if (own instanceof ElysiaStatus) {
       return heldFor("start", own.response.detail);
     }
@@ -13533,7 +13588,6 @@ export const createServer = (
     if (where) {
       return heldFor("where", where);
     }
-    const before = rowNamed(instanceId);
     const settled = settleMode(machineId, asked, reviveMode(before));
     if ("refusal" in settled) {
       return settledRefusal(settled);
@@ -13550,9 +13604,6 @@ export const createServer = (
     const placed = placeSpawn(machineId, placing, {}, own, use);
     if ("refusal" in placed) {
       return placementHeld(machineId, asked.harness, placed);
-    }
-    if (!takesStartsNow(machineId)) {
-      return heldFor("machine", machineFault(machineId, "offline"));
     }
     // On the model placement named: the harness is handed it.
     const payload = { ...launched.payload, model: placed.model };

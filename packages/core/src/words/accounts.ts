@@ -342,7 +342,7 @@ export const accountsWords = {
     someoneElse: "Someone else",
     offline: "Offline",
     signIn: "Sign in",
-    /** The app's alone: a row's Sign in, as VoiceOver reads it. */
+    /** The app's row's Sign in, as VoiceOver reads it, and New Session's way out of a signed-out harness. */
     signInOn: (machine: string) => `Sign in on ${machine}`,
     codeFor: (machine: string) => `Code for ${machine}`,
     pasteCode: "Paste the code",

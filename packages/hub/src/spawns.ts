@@ -827,14 +827,18 @@ export const createSpawns = (ctx: SpawnsContext) => {
     if (refused) {
       return { refusal: refused };
     }
-    // A harness each account signs in itself has nothing to run on where
-    // no account is signed in for it: refused for that, before its models
-    // are asked of, which such a harness lists only for a signed-in account.
-    const unsigned = ctx.unsignedHarness(machineId, harness);
+    // Nothing to run on where no account is signed in for the harness:
+    // refused for that, before its models are asked of, which it lists only
+    // for a signed-in account. A session an account holds is refused below
+    // for that account, by its name.
+    const held = accountHeld(payload);
+    const unsigned =
+      held?.accountId && ctx.db.accounts.get(held.accountId)
+        ? undefined
+        : ctx.unsignedHarness(machineId, harness);
     if (unsigned) {
       return { refusal: unsigned };
     }
-    const held = accountHeld(payload);
     const model = pickedModel(payload.model) ?? conversationModel(payload);
     if (!model) {
       return modelFor(machineId, payload, task, own, held, on);
@@ -925,18 +929,16 @@ export const createSpawns = (ctx: SpawnsContext) => {
   ): Started | { refusal: string; status?: 404 | 409 } => {
     const listing = listingFor(machineId, payload);
     const order = startCandidates(listing, own);
-    if (order.models.length === 0) {
-      return {
-        refusal: nothingListed(
-          payload.harness,
-          ctx.machineName(machineId),
-          listing
-        ),
-      };
-    }
     const heldOn = held?.accountId
       ? ctx.db.accounts.get(held.accountId)
       : undefined;
+    if (order.models.length === 0) {
+      return {
+        refusal:
+          notSignedIn(machineId, payload, heldOn && held) ??
+          nothingListed(payload.harness, ctx.machineName(machineId), listing),
+      };
+    }
     const found =
       held && heldOn
         ? heldModel(machineId, payload, order.models, heldOn, held, runs)
@@ -953,6 +955,25 @@ export const createSpawns = (ctx: SpawnsContext) => {
       );
     }
     return found;
+  };
+
+  /**
+   * Why a harness that lists nothing on `machineId` never will as it stands:
+   * the machine refuses its CLI, or no account is signed in there for it to
+   * list (the account the session is `held` on, else any). Undefined when it
+   * is only yet to list them.
+   */
+  const notSignedIn = (
+    machineId: string,
+    payload: NamedSpawn,
+    held: { accountId?: string } | undefined
+  ): string | undefined => {
+    const refused = ctx.refusedHarness(machineId, payload.harness);
+    if (refused || !held) {
+      return refused ?? ctx.unsignedHarness(machineId, payload.harness);
+    }
+    const on = runsOn(machineId, payload, held, "ask");
+    return "refusal" in on ? on.refusal : undefined;
   };
 
   /**

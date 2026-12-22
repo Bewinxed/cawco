@@ -66998,7 +66998,7 @@
           },
           "fix": {
             "$ref": "#/components/schemas/StartRefusalFix",
-            "description": "The Configure page that puts it right: the harness's CLI, or Accounts."
+            "description": "What puts it right: Configure's Accounts, the harness's CLI there, or signing the harness in on the machine."
           },
           "mode": {
             "$ref": "#/components/schemas/StartRefusalMode",
@@ -67028,7 +67028,8 @@
         "type": "string",
         "enum": [
           "accounts",
-          "cli-tools"
+          "cli-tools",
+          "sign-in"
         ]
       },
       "StartRefusalMode": {

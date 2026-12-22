@@ -602,7 +602,7 @@ public enum Words {
 
             public static let signIn = "Sign in"
 
-            /// The app's alone: a row's Sign in, as VoiceOver reads it.
+            /// The app's row's Sign in, as VoiceOver reads it, and New Session's way out of a signed-out harness.
             public static func signInOn(machine: String) -> String {
                 "Sign in on \(machine)"
             }

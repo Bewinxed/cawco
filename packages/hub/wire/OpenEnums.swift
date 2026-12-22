@@ -10301,6 +10301,7 @@ public enum OpenEnums {
     public enum StartRefusalFix: OpenEnum {
         case accounts
         case cliTools
+        case signIn
         /// A value this app does not know: a newer hub's.
         case unrecognized(String)
 
@@ -10308,6 +10309,7 @@ public enum OpenEnums {
             switch rawValue {
             case "accounts": self = .accounts
             case "cli-tools": self = .cliTools
+            case "sign-in": self = .signIn
             default: self = .unrecognized(rawValue)
             }
         }
@@ -10316,6 +10318,7 @@ public enum OpenEnums {
             switch self {
             case .accounts: "accounts"
             case .cliTools: "cli-tools"
+            case .signIn: "sign-in"
             case let .unrecognized(rawValue): rawValue
             }
         }
@@ -10324,7 +10327,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.accounts, .cliTools]
+        public static let allCases: [Self] = [.accounts, .cliTools, .signIn]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

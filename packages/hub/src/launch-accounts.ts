@@ -18,7 +18,7 @@ import type { HubContext } from "./hub-context";
 import type { AccountUse } from "./hub-shapes";
 import {
   namedIn,
-  noAccountRefusal,
+  noHarnessSigninRefusal,
   place as placeAccount,
   signedInForWords,
 } from "./placement";
@@ -384,7 +384,7 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
     if (!accountId) {
       return traitsOf(harness).accountDir
         ? {
-            refusal: noAccountRefusal(machine),
+            refusal: noHarnessSigninRefusal(harness, machine),
             cause: { kind: "no-account", machineId },
           }
         : {};
