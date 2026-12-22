@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { animate } from "#lib/platform/motion/animate.js";
   /**
    * Caw on the tray's centre axis, as a still per moment (caw/, each a
    * Backlot edit of his open-eyed source still; README.md lists the takes).
@@ -52,8 +51,8 @@
     if (el && before && wasBig !== null && now !== wasBig && motionOk.current) {
       const after = el.getBoundingClientRect();
       const from = before;
-      animate(
-        el,
+      // CSS can't: it sets out from the box it had before the change, read off the page.
+      const run = el.animate(
         [
           {
             transformOrigin: "0 0",
@@ -63,6 +62,7 @@
         ],
         { duration: dur("--duration-slow"), easing: CURVE.drawer }
       );
+      run.onfinish = () => run.cancel();
     }
     before = null;
     wasBig = now;

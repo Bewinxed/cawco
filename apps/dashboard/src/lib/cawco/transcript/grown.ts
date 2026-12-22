@@ -62,7 +62,6 @@
  * widens, so `inset` reads the pill's width.
  */
 
-import { animate } from "#lib/platform/motion/animate.js";
 import {
   easeDrawer,
   easingOf,
@@ -232,8 +231,8 @@ class Outline {
       el.style.background = first[part].background;
       el.style.clipPath = first[part].clipPath;
       runs.push(
-        animate(
-          el,
+        // CSS can't: the outline is worked out for every frame, from its size on the page.
+        el.animate(
           frames.map((f) =>
             still
               ? { offset: f.offset, clipPath: f[part].clipPath }
@@ -497,13 +496,10 @@ export class GrownShape {
       times.push(t);
     }
     times.push(ms);
-    const timing: KeyframeAnimationOptions = {
-      duration: ms,
-      easing: "linear",
-      fill: "forwards",
-    };
+    const timing = { duration: ms, easing: "linear" };
     const play = (el: HTMLElement, frames: Keyframe[]) => {
-      const run = animate(el, frames, timing);
+      // CSS can't: it is worked out for every frame, on the start of the run that changed the height.
+      const run = el.animate(frames, timing);
       if (at !== undefined) {
         run.startTime = at;
       }
@@ -890,11 +886,7 @@ export class GrownShape {
     const poses = times.map((t) => poseAt(t));
     const box = Math.max(...poses.map((pose) => this.#outline(pose).height));
     this.#place();
-    const timing: KeyframeAnimationOptions = {
-      duration: ms,
-      easing,
-      fill: "forwards",
-    };
+    const timing = { duration: ms, easing };
     const runs = this.#halo.play(
       poses.map((pose, i) => ({
         offset: times[i] ?? 1,
@@ -906,8 +898,8 @@ export class GrownShape {
       const clipBox = boxOf();
       this.#clipRuns.get(el)?.cancel();
       el.style.clipPath = this.#cut(poses[0] ?? this.#pose, clipBox);
-      const run = animate(
-        el,
+      // CSS can't: it is cut by the outline, worked out for every frame.
+      const run = el.animate(
         poses.map((pose, i) => ({
           offset: times[i] ?? 1,
           clipPath: this.#cut(pose, clipBox),

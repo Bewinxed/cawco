@@ -37,7 +37,6 @@
 import { unhandled } from "@cawco/core/unhandled";
 import { tick } from "svelte";
 import { failureClause as errorOf } from "#lib/platform/hub-read.js";
-import { animate } from "#lib/platform/motion/animate.js";
 import { banded, unbanded } from "#lib/platform/motion/carried.js";
 import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import {
@@ -550,15 +549,11 @@ export class CanvasRoom {
       runs = [
         // Its outline's keyframes, one a frame (GrownShape `openAlong`).
         ...shape.openAlong(0, 1, ms, "linear"),
-        chip
-          ? animate(stage.el, [{ clipPath: chip }, { clipPath: rest }], {
-              duration: ms,
-              easing: CURVE.drawer,
-            })
-          : animate(stage.el, grown(sizes.stage), {
-              duration: ms,
-              easing: "linear",
-            }),
+        // CSS can't: it is cut from the chip's box, or by the shape's outline, a keyframe a frame, both worked out here.
+        stage.el.animate(
+          chip ? [{ clipPath: chip }, { clipPath: rest }] : grown(sizes.stage),
+          { duration: ms, easing: chip ? CURVE.drawer : "linear" }
+        ),
       ];
     } else {
       runs = this.#fade("in", halo, stage.el);
@@ -577,6 +572,9 @@ export class CanvasRoom {
       this.#unfade();
       stage.pinned = null;
       stage.place();
+      for (const run of runs) {
+        run.cancel();
+      }
       this.#runs = [];
       shape.morphTo(1, shape.ext, 0);
     }
@@ -642,19 +640,15 @@ export class CanvasRoom {
         : null;
       runs = [
         ...shape.openAlong(1, 0, ms, "linear"),
-        into
-          ? animate(
-              stage.el,
-              [{ clipPath: shape.cutAt(1, sizes.stage) }, { clipPath: into }],
-              { duration: ms, easing: CURVE.drawer, fill: "forwards" }
-            )
-          : animate(
-              stage.el,
-              Array.from({ length: STEPS + 1 }, (_, i) => ({
+        // CSS can't: it is cut into the chip's box, or by the shape's outline, a keyframe a frame, both worked out here.
+        stage.el.animate(
+          into
+            ? [{ clipPath: shape.cutAt(1, sizes.stage) }, { clipPath: into }]
+            : Array.from({ length: STEPS + 1 }, (_, i) => ({
                 clipPath: shape.cutAt(1 - i / STEPS, sizes.stage),
               })),
-              { duration: ms, easing: "linear", fill: "forwards" }
-            ),
+          { duration: ms, easing: into ? CURVE.drawer : "linear" }
+        ),
       ];
     } else {
       runs = this.#fade("out", halo, stage.el);
@@ -1371,8 +1365,8 @@ async function reached(
 
 /** The same layer from one box to another: a transform off its new box (FLIP). */
 function fly(el: HTMLElement, from: Box, to: Box): Animation {
-  const run = animate(
-    el,
+  // CSS can't: it flies between two boxes, read off the page.
+  const run = el.animate(
     [
       {
         transformOrigin: "0 0",
@@ -1383,6 +1377,7 @@ function fly(el: HTMLElement, from: Box, to: Box): Animation {
     { duration: dur("--duration-slow"), easing: CURVE.drawer }
   );
   run.id = "canvas-flight";
+  run.onfinish = () => run.cancel();
   watch(dur("--duration-slow"));
   return run;
 }

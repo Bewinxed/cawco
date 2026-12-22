@@ -16,7 +16,6 @@
  *   becoming the tray and the tray going back into it.
  */
 import type { TransitionConfig } from "svelte/transition";
-import { animate } from "#lib/platform/motion/animate.js";
 import {
   CURVE,
   dur,
@@ -93,21 +92,23 @@ export function openFrom(tray: HTMLElement, source: Source | null): void {
   const flight = { duration: dur("--duration-slow"), easing: CURVE.drawer };
   const box = tray.getBoundingClientRect();
   if (source.kind === "row") {
-    animate(
-      tray,
+    // CSS can't: it opens from the row's height to its own, both read off the page.
+    const opens = tray.animate(
       [
         { height: `${source.rect.height}px`, overflow: "clip" },
         { height: `${box.height}px`, overflow: "clip" },
       ],
       flight
     );
+    opens.onfinish = () => opens.cancel();
     // Caw's room over the box opens with it, so the box starts where the row stood.
     for (const room of tray.querySelectorAll<HTMLElement>(RISE)) {
-      animate(
-        room,
+      // CSS can't: it opens with the tray, as one box, between heights read off the page.
+      const rises = room.animate(
         [{ height: "0px" }, { height: `${room.offsetHeight}px` }],
         flight
       );
+      rises.onfinish = () => rises.cancel();
     }
   } else {
     const radius = getComputedStyle(tray).getPropertyValue("--radius-sm");
@@ -115,8 +116,8 @@ export function openFrom(tray: HTMLElement, source: Source | null): void {
     const left = source.rect.left - box.left;
     const right = box.right - source.rect.right;
     const bottom = box.bottom - source.rect.bottom;
-    animate(
-      tray,
+    // CSS can't: it opens out of the button's box, read off the page.
+    const opens = tray.animate(
       [
         {
           clipPath: `inset(${top}px ${right}px ${bottom}px ${left}px round ${radius})`,
@@ -125,10 +126,15 @@ export function openFrom(tray: HTMLElement, source: Source | null): void {
       ],
       flight
     );
+    opens.onfinish = () => opens.cancel();
   }
 }
 
-/** The tray going back into its source, faster than it came (The Fast Exit Rule); then `done`. */
+/**
+ * The tray going back into its source, faster than it came (The Fast Exit
+ * Rule); then `done`. It is written where it goes, under the run, and stands
+ * there until it leaves the page.
+ */
 export function closeTo(
   tray: HTMLElement,
   source: Source | null,
@@ -143,31 +149,31 @@ export function closeTo(
   tray.dataset.words = tray.dataset.words ? "in-out" : "out";
   if (source.kind === "row") {
     for (const room of tray.querySelectorAll<HTMLElement>(RISE)) {
-      animate(room, [{ height: `${room.offsetHeight}px` }, { height: "0px" }], {
-        ...leave,
-        fill: "forwards",
-      });
+      const { offsetHeight } = room;
+      room.style.height = "0px";
+      // CSS can't: it closes with the tray, as one box, between heights read off the page.
+      const sinks = room.animate(
+        [{ height: `${offsetHeight}px` }, { height: "0px" }],
+        leave
+      );
+      sinks.onfinish = () => sinks.cancel();
     }
   }
-  const run =
+  const [from, to] =
     source.kind === "row"
-      ? animate(
-          tray,
-          [
-            { height: `${box.height}px`, overflow: "clip" },
-            { height: `${source.rect.height}px`, overflow: "clip" },
-          ],
-          { ...leave, fill: "forwards" }
-        )
-      : animate(
-          tray,
-          [
-            { clipPath: "inset(0 round 0)" },
-            {
-              clipPath: `inset(${source.rect.top - box.top}px ${box.right - source.rect.right}px ${box.bottom - source.rect.bottom}px ${source.rect.left - box.left}px round ${getComputedStyle(tray).getPropertyValue("--radius-sm")})`,
-            },
-          ],
-          { ...leave, fill: "forwards" }
-        );
+      ? [
+          { height: `${box.height}px`, overflow: "clip" },
+          { height: `${source.rect.height}px`, overflow: "clip" },
+        ]
+      : [
+          { clipPath: "inset(0 round 0)" },
+          {
+            clipPath: `inset(${source.rect.top - box.top}px ${box.right - source.rect.right}px ${box.bottom - source.rect.bottom}px ${source.rect.left - box.left}px round ${getComputedStyle(tray).getPropertyValue("--radius-sm")})`,
+          },
+        ];
+  Object.assign(tray.style, to);
+  // CSS can't: it goes back into its source's box, read off the page.
+  const run = tray.animate([from, to], leave);
+  run.onfinish = () => run.cancel();
   run.finished.then(done, done);
 }

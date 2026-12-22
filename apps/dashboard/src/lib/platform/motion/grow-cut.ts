@@ -33,7 +33,6 @@
  * is laid out once (twice when it holds), in the task that made it.
  */
 
-import { animate } from "./animate";
 import { dur, ease, easingOf, motionOk } from "./curves.svelte";
 import { EdgeCut, FRAME } from "./edge-cut";
 
@@ -259,8 +258,8 @@ function footCut(
   steps: [offset: number, place: Place][],
   { at, ms, share }: { at: number; ms: number; share: number }
 ): Animation {
-  const cut = animate(
-    element,
+  // CSS can't: it is cut by as far as its move has it below its place, a keyframe a frame.
+  const cut = element.animate(
     steps.map(([offset, place]) => ({
       offset,
       clipPath: `inset(${OPEN} ${OPEN} ${(Math.max(0, place.y) * share).toFixed(2)}px ${OPEN})`,
@@ -437,8 +436,8 @@ export function growCut(target: () => GrowTarget | null) {
       }
       const own = drawnAt.own || (prior?.own ?? false);
       const steps = stepsOf(from, end, curve, ms);
-      const animation = animate(
-        element,
+      // CSS can't: it moves between places read off the page, sampled a frame apart to keep step with the cut.
+      const animation = element.animate(
         steps.map(([offset, place]) => ({
           offset,
           transform: translate(place),
@@ -469,6 +468,8 @@ export function growCut(target: () => GrowTarget | null) {
           if (moved.get(element) === move) {
             moved.delete(element);
           }
+          animation.cancel();
+          cut?.cancel();
         },
         () => undefined
       );
@@ -533,9 +534,8 @@ export function growCut(target: () => GrowTarget | null) {
       easing,
     });
     run?.clock.cancel();
-    // The run's clock: the slice's opacity, held at 1, which the compositor
-    // runs.
-    const clock = animate(slice, [{ opacity: 1 }, { opacity: 1 }], ms);
+    // CSS can't: it is the clock the cut and every move are started on, and draws nothing of its own.
+    const clock = slice.animate([{ opacity: 1 }, { opacity: 1 }], ms);
     clock.startTime = at;
     const mine: NonNullable<typeof run> = { bound: to, clock, hold: null };
     run = mine;
@@ -552,6 +552,7 @@ export function growCut(target: () => GrowTarget | null) {
           run = null;
           cut.stop();
         }
+        clock.cancel();
       },
       () => undefined
     );

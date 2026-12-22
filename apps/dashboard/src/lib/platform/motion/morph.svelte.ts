@@ -74,7 +74,6 @@
  * the rows inside are never cut by it.
  */
 
-import { animate } from "./animate";
 import { atRunsEnd, foldRunsIn, hearCssFolds } from "./css-folds";
 import { CURVE, dur, ease, motionOk } from "./curves.svelte";
 import { folding, foldStarts } from "./fold.svelte";
@@ -237,19 +236,12 @@ export function morph({
      * batch's pace over the `distance` its edge moves.
      */
     const play = (frames: Keyframe[], distance: number): Animation => {
-      if (rows) {
-        return heldToTravel(
-          animate(node, frames, {
-            duration: dur("--duration-slow"),
-            easing: ease("--ease-in-out"),
-          }),
-          distance
-        );
-      }
-      return animate(node, frames, {
-        duration: ms ?? dur("--duration-base"),
-        easing: CURVE.drawer,
-      });
+      const timing = rows
+        ? { duration: dur("--duration-slow"), easing: ease("--ease-in-out") }
+        : { duration: ms ?? dur("--duration-base"), easing: CURVE.drawer };
+      // CSS can't: it runs between two sizes read off the page, and Firefox and Safari animate none to `auto`.
+      const tween = node.animate(frames, timing);
+      return rows ? heldToTravel(tween, distance) : tween;
     };
 
     /**
@@ -320,7 +312,10 @@ export function morph({
           release = undefined;
         }
       };
-      animation.finished.then(done, done);
+      animation.finished.then(() => {
+        done();
+        animation.cancel();
+      }, done);
       return animation;
     };
 

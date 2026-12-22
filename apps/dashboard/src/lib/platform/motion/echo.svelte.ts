@@ -55,7 +55,6 @@
 import type { Attachment } from "svelte/attachments";
 import { watchRendered } from "#lib/platform/rendered.js";
 import { firstRender } from "../first-render.svelte";
-import { animate } from "./animate";
 import { CURVE, dur, motionOk, numberOf } from "./curves.svelte";
 
 /** How many beats fit in one loop: the rows start a third of a loop apart. */
@@ -230,7 +229,8 @@ export function echoBeat(): Attachment<HTMLElement> {
           ? ECHOES
           : Math.max(1, Math.ceil((end - start) / cycle - 1e-6));
       setEnd(echo, start + iterations * cycle);
-      const animation = animate(echo, beatFrames(loop / cycle), {
+      // CSS can't: a keyframe's offset takes no variable, and a beat's share of its cycle sets them.
+      const animation = echo.animate(beatFrames(loop / cycle), {
         duration: cycle,
         iterations,
       });

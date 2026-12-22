@@ -20,7 +20,6 @@
  */
 import { untrack } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
-import { animate } from "#lib/platform/motion/animate.js";
 import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { departBox } from "#lib/platform/motion/share.svelte.js";
 import { readAs } from "../find/mention.svelte";
@@ -230,17 +229,13 @@ export function startFlight(words: Node, box: WordsBox) {
     const k = to.width / box.width;
     const dx = to.left - box.left;
     const dy = to.top - box.top;
-    const timing = {
-      duration: dur("--duration-slow"),
-      easing: CURVE.drawer,
-      fill: "both",
-    } as const;
+    const timing = { duration: dur("--duration-slow"), easing: CURVE.drawer };
     for (const copy of [from, into]) {
       copy.style.transformOrigin = "0 0";
       copy.style.willChange = "transform, opacity";
     }
-    animate(
-      from,
+    // CSS can't: it flies between two boxes, read off the page.
+    const leaves = from.animate(
       [
         { transform: "none", opacity: 1 },
         { opacity: 0, offset: LEFT_BY },
@@ -248,8 +243,8 @@ export function startFlight(words: Node, box: WordsBox) {
       ],
       timing
     );
-    const landed = animate(
-      into,
+    // CSS can't: it flies between two boxes, read off the page.
+    const lands = into.animate(
       [
         {
           transform: `translate(${-dx}px, ${-dy}px) scale(${1 / k})`,
@@ -259,8 +254,11 @@ export function startFlight(words: Node, box: WordsBox) {
         { transform: "none", opacity: 1 },
       ],
       timing
-    ).finished;
+    );
+    const landed = lands.finished;
     const gone = () => {
+      leaves.cancel();
+      lands.cancel();
       from.remove();
       into.remove();
     };

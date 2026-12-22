@@ -4,7 +4,6 @@
  * which no stylesheet has; what folds from nothing to its content's height
  * and back is the kit's `Fold` and `Unfold` (ui/collapsible).
  */
-import { animate } from "./animate";
 import { motionOk } from "./curves.svelte";
 import { foldLanded, foldSetOut } from "./rows.svelte";
 
@@ -60,8 +59,8 @@ export function refold(
   for (const heard of foldStarts) {
     heard(node);
   }
-  const animation = animate(
-    node,
+  // CSS can't: it runs between two heights read off the page, one of them part way through its last run.
+  const animation = node.animate(
     [
       { height: `${was}px`, overflow: "hidden" },
       { height: `${to}px`, overflow: "hidden" },
@@ -76,6 +75,7 @@ export function refold(
         running.delete(node);
         folding.delete(node);
         settle();
+        animation.cancel();
         foldLanded(node);
       }
     },

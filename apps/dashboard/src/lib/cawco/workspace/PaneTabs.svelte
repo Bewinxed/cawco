@@ -77,7 +77,6 @@
     IconSplitRight,
   } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import { animate } from "#lib/platform/motion/animate.js";
   import {
     dur,
     ease,
@@ -921,11 +920,12 @@
     }));
     for (const { el, dx } of moves) {
       if (Math.abs(dx) > 0.5) {
-        animate(
-          el,
+        // CSS can't: it slides from where it was drawn to where the strip now lays it out, both read off the page.
+        const run = el.animate(
           [{ transform: `translateX(${dx}px)` }, { transform: "none" }],
           { id: SLIDE, duration, easing }
         );
+        run.onfinish = () => run.cancel();
       }
     }
   }

@@ -33,7 +33,6 @@
   import type { TransitionConfig } from "svelte/transition";
   import * as Resizable from "#lib/components/ui/resizable/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import { animate } from "#lib/platform/motion/animate.js";
   import {
     dur,
     ease,
@@ -479,7 +478,8 @@
     };
     const from = { translate: `${now.offset}px` };
     const to = { translate: "0px" };
-    const run = animate(carrier, [from, to], timing);
+    // CSS can't: it goes on from where the edge is drawn over its own full time, and a transition turned back runs shorter.
+    const run = carrier.animate([from, to], timing);
     // The card's edges go from the inset they stood at to the one it is laid out with.
     const [was, inset] = [now.inset, untrack(insetNow)];
     let scale: string | undefined;
@@ -490,11 +490,13 @@
     }
     // Closed, the divider is gone at once; shut by a drag, it goes with the edge.
     const drawn = untrack(() => open);
-    const runs = [run, animate(drawn ? handle : null, [from, to], timing)];
+    // CSS can't: it rides the edge, from where that is drawn.
+    const divider = drawn ? handle?.animate([from, to], timing) : null;
+    const runs = [run, divider];
     if (now.layered || scale) {
       runs.push(
-        animate(
-          held,
+        // CSS can't: it runs the other way under the edge, and grows between two sizes read off the page.
+        held.animate(
           [
             {
               ...(now.layered && { translate: `${-now.offset}px` }),

@@ -21,7 +21,6 @@ import {
 } from "#lib/platform/frame-observer.js";
 import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
-import { animate } from "#lib/platform/motion/animate.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
 import { holdSkipped } from "#lib/platform/motion/rest.js";
@@ -584,7 +583,7 @@ function onClock(run: Animation, clock: Animation): void {
   }
   clock.ready.then(
     () => {
-      if (run.playState !== "finished" && clock.startTime !== null) {
+      if (run.playState === "running" && clock.startTime !== null) {
         run.startTime = clock.startTime;
       }
     },
@@ -812,7 +811,8 @@ export class StackEntry {
       this.#landWith(clock, ms, whole);
       return null;
     }
-    const run = animate(el, ...travel(from, to, ms, easing, dips));
+    // CSS can't: it starts on its pile's clock, or joins it part way from where it is drawn.
+    const run = el.animate(...travel(from, to, ms, easing, dips));
     this.#dip = dips ? run : null;
     if (clock.pending) {
       this.#startOn(run, clock);
@@ -837,6 +837,7 @@ export class StackEntry {
             this.shown = true;
           }
         }
+        run.cancel();
       },
       () => undefined
     );
@@ -1584,16 +1585,17 @@ export class OpenedCard {
       return Promise.resolve(true);
     }
     const easing = ease("--ease-drawer");
-    const run = animate(el, ...travel(drawn, to, ms, easing, false));
-    this.#hostRun =
-      animate(
-        host,
-        [
-          { translate: `0 ${drawn - anchor}px` },
-          { translate: `0 ${to - anchor}px` },
-        ],
-        { duration: ms, easing }
-      ) ?? null;
+    // CSS can't: it goes on from where it is drawn over its own full time, and what rides it reads the run's clock.
+    const run = el.animate(...travel(drawn, to, ms, easing, false));
+    // CSS can't: its words run the other way under it, on the same start.
+    const words = host?.animate(
+      [
+        { translate: `0 ${drawn - anchor}px` },
+        { translate: `0 ${to - anchor}px` },
+      ],
+      { duration: ms, easing }
+    );
+    this.#hostRun = words ?? null;
     this.#run = run;
     this.moving = true;
     return run.finished.then(
@@ -1601,8 +1603,7 @@ export class OpenedCard {
         if (this.#run !== run) {
           return false;
         }
-        this.#run = null;
-        this.moving = false;
+        this.stop();
         return true;
       },
       () => false
@@ -2546,13 +2547,13 @@ export class ComposerStack {
       return;
     }
     return () => {
-      onClock(
-        animate(win, [{ translate: `0 ${moved}px` }, { translate: "0 0" }], {
-          duration: move.ms,
-          easing: move.easing,
-        }),
-        move.clock
+      // CSS can't: it glides off the height the pill gained, read off the page, on the pile's clock.
+      const glide = win.animate(
+        [{ translate: `0 ${moved}px` }, { translate: "0 0" }],
+        { duration: move.ms, easing: move.easing }
       );
+      glide.onfinish = () => glide.cancel();
+      onClock(glide, move.clock);
     };
   }
 
@@ -2945,12 +2946,18 @@ export function rideTray(parts: TrayRideParts): void {
     }
     const riding = !clock.pending;
     from = riding ? alongFrom(drawn, next, clock) : drawn;
-    const ride = animate(
-      node,
+    // CSS can't: it rides the pile's clock, from where it is drawn.
+    const ride = node.animate(
       [{ translate: `0 ${-from}px` }, { translate: `0 ${-next}px` }],
       { duration: move.ms, easing: move.easing }
     );
     run = ride;
+    ride.onfinish = () => {
+      if (run === ride) {
+        run = null;
+      }
+      ride.cancel();
+    };
     if (riding) {
       ride.startTime = clock.startTime;
       return;

@@ -141,7 +141,6 @@
    */
   import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
-  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { restOffscreen } from "#lib/platform/motion/rest.js";
   import { styleRan } from "#lib/platform/motion/style-ran.js";
@@ -343,8 +342,8 @@
     }
     growing?.animation.cancel();
     row.style.overflow = clip ? "hidden" : "";
-    const tween = animate(
-      row,
+    // CSS can't: it opens to its content's height from wherever it stands, on a list that reads its clock.
+    const tween = row.animate(
       [{ blockSize: `${from}px` }, { blockSize: `${own}px` }],
       timing
     );
@@ -355,7 +354,10 @@
         row.style.overflow = "";
       }
     };
-    tween.finished.then(done, done);
+    tween.finished.then(() => {
+      tween.cancel();
+      done();
+    }, done);
     return tween;
   }
 
@@ -584,8 +586,11 @@
       growing?.animation.cancel();
       growing = null;
       row.style.overflow = "hidden";
-      fold = animate(
-        row,
+      // Folded, it stands so until the list takes it out.
+      row.style.blockSize = "0px";
+      row.style.opacity = "0";
+      // CSS can't: it takes the row over from where its opening's run has it drawn, a height read off that run.
+      fold = row.animate(
         [
           { blockSize: `${height}px`, opacity: 1 },
           { blockSize: "0px", opacity: 0 },
@@ -593,11 +598,11 @@
         {
           duration: dur("--duration-slow"),
           easing: ease("--ease-out"),
-          fill: "forwards",
         }
       );
       fold.finished.then(
         () => {
+          fold?.cancel();
           if (standing) {
             report?.();
           }
@@ -616,7 +621,11 @@
     return () => {
       standing = false;
       cancelAnimationFrame(frame);
-      fold?.cancel();
+      if (fold) {
+        fold.cancel();
+        row.style.blockSize = "";
+        row.style.opacity = "";
+      }
     };
   });
 </script>
