@@ -82,6 +82,34 @@ export const folderMoveDropLane: ControlLane<"folderMoveDrop"> = (control) =>
 export const folderMoveReadLane: ControlLane<"folderMoveRead"> = (control) =>
   `folder-move-read:${control.requestId}`;
 
+/**
+ * A design graph's build, its files' read and its removal, one after another
+ * for one design and never behind another's: a look that finds a build
+ * standing answers at once whatever else the machine builds, which its
+ * stages bound by memory (stage.ts `buildRoom`).
+ */
+export const stageBuildLane: ControlLane<
+  "stageBuild" | "stageBuildDrop" | "stageBuildFiles"
+> = (control) => `stage-build:${control.args[1].artifact}`;
+
+/**
+ * What one workspace's stage is asked (`what`), one after another there and
+ * never behind another workspace's: a stage's cold start takes seconds.
+ */
+export const stageLane =
+  (
+    what: string
+  ): ControlLane<
+    | "stageComponents"
+    | "stageDesign"
+    | "stageEnsure"
+    | "stageServe"
+    | "stageTune"
+    | "stageWrite"
+  > =>
+  (control) =>
+    `stage-${what}:${control.args[0].id}`;
+
 /** A late create must finish before its discard; different workspace ids do not queue together. */
 export const workspaceCreateLane: ControlLane<"workspaceCreate"> = (control) =>
   `workspace:${control.args[1]}`;
