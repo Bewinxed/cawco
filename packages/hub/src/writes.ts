@@ -37,7 +37,7 @@ import {
 } from "@cawco/core/git-post";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { isOneOf } from "@cawco/core/one-of";
-import { createsItem } from "@cawco/core/session-items";
+import { toolOpens } from "@cawco/core/session-items";
 import { secondsOf } from "@cawco/core/time";
 import { externalItemWords } from "@cawco/core/words/external-items";
 import { changeRequestWords } from "@cawco/core/words/forge";
@@ -516,18 +516,19 @@ export const createWrites = (deps: WritesDeps) => {
    * answer (provider spec §2.8, last bullet): each URL in it that names a
    * comment on a linked service is a comment it posted; each that names an
    * issue or pull request, one it wrote, and one it opened only when the
-   * tool's own name says it creates one (core `createsItem`). Answers the
-   * rows recorded.
+   * call creates one (core `toolOpens`). Answers the rows recorded.
    */
   const recordAnswer = (input: {
+    /** What the tool was called with: with its name, whether it creates what its answer names. */
+    input: unknown;
     projectId: string | null;
     sessionId: string;
     taskId: string | null;
     text: string;
-    /** The tool's name: whether it creates what its answer names. */
     tool: string;
   }): number => {
     const urls = new Set(input.text.match(URLS) ?? []);
+    const opens = toolOpens(input.tool, input.input);
     let recorded = 0;
     for (const url of urls) {
       const item = itemOfUrl(url);
@@ -550,10 +551,10 @@ export const createWrites = (deps: WritesDeps) => {
         entryAt: null,
         // What a tool's answer says of an item is that it names it: its
         // opening is the one event it may have caused that it can be
-        // known by, and only a tool that creates one opened it. A close or
+        // known by, and only a call that creates one opened it. A close or
         // a label it made is not told apart.
         events:
-          !commentId && createsItem(input.tool, itemKindOf(link.kind))
+          !commentId && opens.includes(itemKindOf(link.kind))
             ? [eventKeys.opened(itemKindOf(link.kind), item.key)]
             : [],
         at: new Date(),
