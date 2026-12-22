@@ -25,7 +25,7 @@
 
 :root {
   /*
-   * Paper is the page ground. Its value is `--color-paper` in
+   * Paper is the page ground. Its value is `--pigment-paper` in
    * apps/dashboard/src/lib/tokens/theme.css, and the build stops if the two differ.
    * Ink and vermilion are the brand board's. Everything else on the page is
    * mixed from these three. Spark yellow belongs to the wordmark, the mascot
@@ -327,6 +327,8 @@ h1 {
   align-items: center;
   justify-content: space-between;
   gap: 0 12px;
+  /* The command box's width, so the switch ends on its edge. */
+  max-width: 620px;
   margin-bottom: 8px;
 }
 

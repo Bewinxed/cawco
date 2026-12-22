@@ -134,20 +134,24 @@ function pageMarkup(): Plugin {
 }
 
 /**
- * The page ground is the design tokens' paper. The stylesheet and the browser's
+ * The page ground is the design tokens' paper, whose hex theme.css writes as
+ * `--pigment-paper` (`--color-paper` names it). The stylesheet and the browser's
  * theme colour each write that value out, so the build checks both against the
  * token and stops if either has drifted.
  */
-const PAPER = (
-  readFileSync(
-    new URL('../apps/dashboard/src/lib/tokens/theme.css', import.meta.url),
-    'utf8',
-  ).match(/--color-paper:\s*(#[0-9a-f]{6})/iu)?.[1] ?? ''
-).toLowerCase();
+const PAPER = readFileSync(
+  new URL('../apps/dashboard/src/lib/tokens/theme.css', import.meta.url),
+  'utf8',
+)
+  .match(/--pigment-paper:\s*(#[0-9a-f]{6})/iu)?.[1]
+  ?.toLowerCase();
+if (!PAPER) throw new Error('theme.css has no --pigment-paper written as a hex.');
 
 function mustBePaper(where: string, found: string | undefined): void {
   if (found?.toLowerCase() !== PAPER) {
-    throw new Error(`${where} is ${found ?? 'missing'}, but the token --color-paper is ${PAPER}.`);
+    throw new Error(
+      `${where} is ${found ?? 'missing'}, but the token --pigment-paper is ${PAPER}.`,
+    );
   }
 }
 
