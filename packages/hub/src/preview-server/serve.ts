@@ -133,6 +133,7 @@ import type { PreviewStop } from "../preview-stops";
 import { folderPath } from "../project-folder";
 import { builtBlob, heldBuild } from "../stage-builds-kept";
 import { composePage, type EmbedAt } from "./document";
+import { loadKeyed, wasKeyed } from "./keyed-loads";
 import { type HubLink, hubOrigin } from "./link";
 import type { PreviewStore } from "./store";
 import {
@@ -353,10 +354,12 @@ const noServiceWorker = (): Response =>
  * script runs in it (an HTML page, a folder preview): a top-level load, or
  * a frame on an origin of that load's own (db/previews.ts `loadOrigin`,
  * which the dashboard frames each one on), never on an origin another
- * frame of the same page could stand on in the same window.
+ * frame of the same page could stand on in the same window, nor once its
+ * page was handed its key there (keyed-loads.ts).
  */
 const ownLoad = (request: Request, key: string): boolean =>
-  request.headers.get("sec-fetch-dest") !== "iframe" || isLoadOrigin(key);
+  request.headers.get("sec-fetch-dest") !== "iframe" ||
+  (isLoadOrigin(key) && !wasKeyed(key));
 
 /**
  * {@link ownLoad} for a page: an HTML page's own script runs in it; a
@@ -1572,6 +1575,12 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         : null;
     if (!(artifactId && env.store.servedOn(artifactId, key))) {
       return new Response("", { headers });
+    }
+    if (isLoadOrigin(key)) {
+      loadKeyed(
+        key,
+        env.store.ports().map((row) => row.key)
+      );
     }
     return new Response(
       `window[${JSON.stringify(WRITE_KEY_GLOBAL)}]=${JSON.stringify(writeKeyOf(artifactId))};`,

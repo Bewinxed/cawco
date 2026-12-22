@@ -95,6 +95,8 @@ export interface ArtifactView extends ArtifactChoices {
   activity: Readonly<Record<string, ActivityLine[]>>;
   /** What changed since the person looked, as the hub read it (`meta.changes`); null before any revision did. */
   changes: ArtifactChanges | null;
+  /** The key of a folder preview's files, as the hub stamps it at each write of them (`meta.folderKey`). */
+  folderKey: string | null;
   /** The comments deleted, by id (core `goneOf`). */
   gone: ReadonlySet<string>;
   /** Why the hub's own Send of his answers reached no session (`meta.notSent`); null once a Send goes. */
@@ -221,6 +223,7 @@ const viewOf = (doc: Doc): ArtifactView => {
       changes ? (seenOf(doc).get(String(changes.revision)) ?? []) : []
     ),
     choices: doc.getMap("state").toJSON(),
+    folderKey: meta.get("folderKey") ?? null,
     gone: new Set(gone.keys()),
     pageHash: meta.get("pageHash") ?? null,
     sentAt: meta.get("sentAt") ?? null,

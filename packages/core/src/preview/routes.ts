@@ -26,6 +26,17 @@ export interface PreviewAddress {
 }
 
 /**
+ * Where a frame loads an artifact, as the hub names it for that load:
+ * `once`, the address is the load's alone (an HTML page's, a folder
+ * preview's: core page-writes.ts), so another load of it asks for another;
+ * and the key of a folder preview's files as it was named (`folderKey`).
+ */
+export interface ArtifactAddress extends PreviewAddress {
+  folderKey?: string;
+  once?: true;
+}
+
+/**
  * The domain host mode's names stand under: the origin's host name less its
  * first label (`p-3459.example.com` → `example.com`); empty for a one-label
  * name. The preview pass's cookie is set on it ({@link PREVIEW_PASS_COOKIE}),

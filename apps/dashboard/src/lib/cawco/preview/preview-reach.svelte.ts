@@ -4,7 +4,7 @@
 import { type BackoffPolicy, backoffStep } from "@cawco/core/backoff";
 import { probePreview, unreachedOf } from "@cawco/core/preview/reach";
 import {
-  type PreviewAddress,
+  type ArtifactAddress,
   type PreviewSettings,
   previewRoute,
   projectPagePlace,
@@ -84,7 +84,7 @@ export class PreviewReach {
    * over the well with Try again, never a cover that waits for nothing.
    */
   hubSaid = $state<
-    | { id: string; address: PreviewAddress }
+    | { id: string; address: ArtifactAddress }
     | { id: string; problem: string }
     | null
   >(null);
@@ -103,6 +103,47 @@ export class PreviewReach {
       ? this.#deps.paneSubject.preview.artifact.id
       : null
   );
+
+  /** The address the hub named for this frame; null while it names none. */
+  readonly #named = $derived(
+    this.hubSaid &&
+      "address" in this.hubSaid &&
+      this.hubSaid.id === this.unnamedId
+      ? this.hubSaid.address
+      : null
+  );
+
+  /** The key of a folder preview's files as the hub named this load's address: another in the doc is files that moved since. */
+  readonly filesAt = $derived(this.#named?.folderKey ?? null);
+
+  /** The window this load's address stands in: another is the frame made again. */
+  #heldBy: { origin: string; window: Window | null } | null = null;
+
+  /**
+   * Another address for the page's next load, where each is one load's
+   * alone (core page-writes.ts): its key is handed out once at each, and a
+   * window the page opened reaches none but the one it stood at. False
+   * where the page keeps one address, which a load goes to again.
+   */
+  renew = (): boolean => {
+    if (!this.#named?.once) {
+      return false;
+    }
+    if (!this.addressAsking) {
+      this.addressTries += 1;
+    }
+    return true;
+  };
+
+  /** The pane's frame holds `window`, as it was made or as it loaded: another than this address was first loaded in (the frame made again, or moved in the page, which loads it again) has had its key, so the page takes another address. */
+  heldBy(window: Window | null): void {
+    const origin = this.paneOrigin;
+    if (this.#heldBy?.origin !== origin) {
+      this.#heldBy = { origin, window };
+    } else if (this.#heldBy.window !== window) {
+      this.renew();
+    }
+  }
 
   /** The hub's refusal for this pane's frame, while it names no origin. */
   readonly unopened = $derived(
@@ -126,11 +167,7 @@ export class PreviewReach {
     if (takesNamed(this.#deps.paneSubject.preview)) {
       return previewRoute(this.#deps.paneSubject.preview, location);
     }
-    return this.hubSaid &&
-      "address" in this.hubSaid &&
-      this.hubSaid.id === this.unnamedId
-      ? previewRoute(this.hubSaid.address, location)
-      : null;
+    return this.#named && previewRoute(this.#named, location);
   });
 
   readonly paneOrigin = $derived(this.route?.origin ?? "");

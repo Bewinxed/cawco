@@ -11,7 +11,11 @@
  * `entryTo`).
  */
 
-import { type PreviewAddress, previewRoute } from "@cawco/core/preview/routes";
+import {
+  type ArtifactAddress,
+  type PreviewAddress,
+  previewRoute,
+} from "@cawco/core/preview/routes";
 import { decisionsWords } from "@cawco/core/words/decisions";
 import { previewWords } from "@cawco/core/words/preview";
 import { hub } from "#lib/platform/hub.js";
@@ -52,9 +56,9 @@ export async function pageSource(
  * words: every preview port in use is said as the hub says it (hub
  * preview-ports.ts `preview-ports-taken`), wherever a frame of it stands.
  */
-async function addressAt(
-  call: Promise<HubAsked<PreviewAddress>>
-): Promise<{ address: PreviewAddress } | { problem: string }> {
+async function addressAt<A extends PreviewAddress>(
+  call: Promise<HubAsked<A>>
+): Promise<{ address: A } | { problem: string }> {
   const asked = await call.catch(() => null);
   if (!asked) {
     return { problem: previewWords.notOpenedLine };
@@ -90,7 +94,7 @@ export const originAddress = (
  */
 export const artifactAddress = (
   id: string
-): Promise<{ address: PreviewAddress } | { problem: string }> =>
+): Promise<{ address: ArtifactAddress } | { problem: string }> =>
   addressAt(
     hubAsk(hub.api.artifacts({ artifact: id })["preview-address"].post())
   );
