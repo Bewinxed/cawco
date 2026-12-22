@@ -12,20 +12,45 @@
  * (page.ts).
  *
  * In Comment mode the overlay's layer takes the press, so the page never
- * hears it; the overlay hands a press that lands on an option to the pick
- * `listenForPicks` answers (page.ts `commentAt`): pressing an option picks
- * it, or lets it go, in every mode (the owner: "clicking the pick should
- * click the pick").
+ * hears it; the overlay hands a press on an option's own pick mark
+ * ({@link markAt}) to the pick `listenForPicks` answers (page.ts
+ * `commentAt`): the mark picks, or lets go, in every mode (the owner:
+ * "clicking the pick should click the pick"). A press anywhere else on the
+ * option, its words and its picture included, comments. The mark says so
+ * itself (`data-option-mark`, the kit's keycap), and is never read off what
+ * the option's control holds: once its words stood inside it, a person
+ * commenting on them picked. An option that draws no mark (one an agent
+ * wrote, one under a finger) picks out of Comment mode alone.
  */
+
+import { rectOf } from "./frames";
 
 /** The choice an option belongs to. */
 export const choiceOf = (option: Element): Element | null =>
   option.closest("[data-cawco-choice]");
 
 /** The option `el` stands in, when that option is a choice's: its pick control. */
-export const optionOf = (el: Element): Element | null => {
+const optionOf = (el: Element): Element | null => {
   const option = el.closest("[data-option]");
   return option && choiceOf(option) ? option : null;
+};
+
+/** The option whose own pick mark is drawn at the viewport's `x`, `y`, `el` standing there: within the mark's edge, no room round it. */
+export const markAt = (el: Element, x: number, y: number): Element | null => {
+  const option = optionOf(el);
+  const drawn = [
+    ...(option?.querySelectorAll("[data-option-mark]") ?? []),
+  ].some((mark) => {
+    const box = rectOf(mark);
+    return (
+      mark.checkVisibility() &&
+      x >= box.left &&
+      x < box.right &&
+      y >= box.top &&
+      y < box.bottom
+    );
+  });
+  return drawn ? option : null;
 };
 
 export interface PickWiring {

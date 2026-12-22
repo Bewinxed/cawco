@@ -564,6 +564,7 @@ const PAGE_MESSAGES = [
   "cawco:ready",
   "cawco:navigated",
   "cawco:held",
+  "cawco:mode-heard",
   "cawco:captured",
   "cawco:pin-open",
   "cawco:compose",

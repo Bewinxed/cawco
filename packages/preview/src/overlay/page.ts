@@ -130,7 +130,7 @@ import { morphPage, watchPointers, whenPointersUp } from "./morph";
 import { changesPage, OVERLAY_OWN, ownNode } from "./own-nodes";
 import { postMarkPictures, sendState } from "./page-hub";
 import { startPageState } from "./page-state";
-import { optionOf } from "./pick";
+import { markAt } from "./pick";
 import { cropPicture } from "./picture";
 import { padded, startPins } from "./pins";
 import type { DraftTarget, Pins } from "./pins-types";
@@ -1381,7 +1381,33 @@ function mode(next: PreviewMode, again: string | null = null) {
   // in Comment mode its frame-in-view mark stands down, so the one target
   // drawn is the element under the pointer.
   dispatchEvent(new CustomEvent("cawco:mode", { detail: { mode: next } }));
+  if (next !== "interact") {
+    letGoOfPage();
+  }
+  // The pane holds the page still until it has heard (dashboard pane-mode `unheard`).
+  post("cawco:mode-heard", { mode: next });
 }
+
+/**
+ * What of the page has the keyboard lets it go: a field, a control or a
+ * frame of the page's, whose keys are its own while the page's presses are
+ * the overlay's. The overlay's own tools keep it.
+ */
+function letGoOfPage() {
+  const active = document.activeElement;
+  if (
+    active instanceof HTMLElement &&
+    active !== host &&
+    active !== document.body
+  ) {
+    active.blur();
+  }
+}
+
+// The page goes: the next one in the frame hears the mode afresh.
+addEventListener("pagehide", () =>
+  post("cawco:mode-heard", { mode: "interact" })
+);
 
 /** The widest frame a pane may ask a canvas for, px. Ours: past a desk's. */
 // @limit external: the widest display standard, UHD at 3840 pixels (ITU-R BT.2020, https://www.itu.int/rec/R-REC-BT.2020)
@@ -1784,8 +1810,8 @@ function lookWherePointed() {
   if (el && pressWaits?.on === el) {
     return;
   }
-  // Over an option's pick a press picks, so nothing stands to be pinned there.
-  const picking = !!el && !!optionOf(el);
+  // Over an option's pick mark a press picks, so nothing stands to be pinned there.
+  const picking = !!el && !placing && !!markAt(el, at.x, at.y);
   layer.classList.toggle("picking", picking);
   if (picking) {
     pointing += 1;
@@ -1850,8 +1876,9 @@ const pressHold = (): number =>
 
 /**
  * A tap in Comment mode: a comment's composer opened where it landed, or the
- * moved pin being placed again. A tap on an option's pick picks, as it does
- * out of Comment mode; a touch `held` on it pins it.
+ * moved pin being placed again. A tap on an option's own pick mark picks
+ * (pick.ts `markAt`), as it does out of Comment mode; a touch `held` on it
+ * pins it, and so does a tap anywhere else on the option.
  */
 function commentAt(clientX: number, clientY: number, held = false) {
   // A tap on a pin's own pill opens that pin, as it does out of Comment mode.
@@ -1861,7 +1888,7 @@ function commentAt(clientX: number, clientY: number, held = false) {
     return;
   }
   const at = contentAt(clientX, clientY);
-  const option = !held && at && optionOf(at);
+  const option = !(held || placing) && at && markAt(at, clientX, clientY);
   if (option) {
     state.pick(option);
     return;
@@ -2260,8 +2287,10 @@ window.addEventListener(
     }
     event.preventDefault();
     event.stopImmediatePropagation();
-    // A press of the person's own (a scripted click is never trusted): it may pick.
-    if (commenting() && !touchCaptured && event.isTrusted) {
+    // A press of the person's own (a scripted click is never trusted) with a
+    // pointer: one a key made (`detail` 0) stands nowhere, and is only kept
+    // from the page.
+    if (commenting() && !touchCaptured && event.isTrusted && event.detail > 0) {
       commentAt(event.clientX, event.clientY);
     }
   },
@@ -2446,7 +2475,14 @@ window.addEventListener(
   (event) => {
     window.removeEventListener("keydown", leftToShell);
     shortcutPress = null;
-    if (!shellShortcutOf(event) || fieldKeeps(event)) {
+    const name = shellShortcutOf(event);
+    if (!name || fieldKeeps(event)) {
+      return;
+    }
+    if (keptFromPage(event)) {
+      // The page hears none of it ({@link keptFromPage}), so it has no first claim.
+      event.preventDefault();
+      post("cawco:shortcut", { name });
       return;
     }
     shortcutPress = event;
@@ -2454,6 +2490,68 @@ window.addEventListener(
   },
   true
 );
+
+/** Whether a key, or what it types, is the overlay's to keep from the page: any of the person's in Comment and Draw, but in its own tools. */
+const keptFromPage = (event: Event) =>
+  modeNow !== "interact" &&
+  event.isTrusted &&
+  !onTools(event) &&
+  !event.composedPath().includes(host);
+
+/*
+ * In Comment and Draw the page's keys are the overlay's as its presses are:
+ * one that reached the page answered it (a digit picked, Space and Enter
+ * pressed the control last focused, Enter sent a decision page's picks)
+ * while the person meant to write a comment whose composer had not opened
+ * yet. Heard after the overlay's own keys above, and before any listener of
+ * the page's; on a control or in a field its default goes too. Tab, and the
+ * keys that scroll the page itself, do what they do.
+ */
+for (const type of [
+  "keydown",
+  "keypress",
+  "keyup",
+  "beforeinput",
+  "paste",
+  "cut",
+] as const) {
+  window.addEventListener(
+    type,
+    (event) => {
+      // Typed in the comment tools of a page's own tab: theirs in every mode.
+      if (aloneTools && onTools(event)) {
+        event.stopImmediatePropagation();
+        if (event.type === "keydown") {
+          aloneTools.typed(event as KeyboardEvent);
+        }
+        return;
+      }
+      if (!keptFromPage(event)) {
+        return;
+      }
+      event.stopImmediatePropagation();
+      if (
+        !(event instanceof KeyboardEvent && event.key === "Tab") &&
+        event.target instanceof Element &&
+        event.target.closest(PAGE_CONTROL)
+      ) {
+        event.preventDefault();
+      }
+    },
+    { capture: true }
+  );
+}
+
+// A frame of the page's that takes the keyboard meanwhile (Tab into it, a
+// script's focus) hears keys this window never does: it lets go.
+window.addEventListener("blur", () => {
+  if (
+    modeNow !== "interact" &&
+    document.activeElement instanceof HTMLIFrameElement
+  ) {
+    letGoOfPage();
+  }
+});
 
 /**
  * Each mark's picture (picture.ts), by the mark's id: drawn once, when the

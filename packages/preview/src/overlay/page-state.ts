@@ -49,7 +49,7 @@ export interface PageState {
   fill: (keys?: Set<string> | null) => void;
   /** Whether this page's fields are kept: a page's are; a dev server's app is its own. */
   keepsFields: () => boolean;
-  /** Writes the pick a press on an option makes: Comment mode's, which the page never hears. */
+  /** Writes the pick a press on an option's mark makes: Comment mode's, which the page never hears. */
   pick: (option: Element) => void;
   /** Marks each option in the page as picked or not. */
   reflect: () => void;

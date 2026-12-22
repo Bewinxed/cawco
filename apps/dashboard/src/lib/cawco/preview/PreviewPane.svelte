@@ -1369,6 +1369,7 @@
       data-safe-bottom={servedOnFoot || undefined}
       data-under-head
       allow="clipboard-write"
+      inert={paneMode.unheard}
       onerror={() => previewFrame.loadedFrame(key)}
       onload={() => {
         previewFrame.loadedFrame(key);

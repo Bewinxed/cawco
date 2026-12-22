@@ -70,6 +70,8 @@ export interface Alone {
   open: (place: LinkedPlace) => void;
   /** The tools' root: a press inside it is theirs, never the page's. */
   root: HTMLElement;
+  /** A key pressed in the tools, which goes no further than the window (page.ts): theirs, and never the page's to hear. */
+  typed: (event: KeyboardEvent) => void;
 }
 
 /** How far a card stands from its pill and from the viewport's edges, px: `items`. */
@@ -272,6 +274,9 @@ function whenOf(at: string): { short: string; full: string } {
   };
 }
 
+/** What ↩ does in each field, by its text box ({@link Alone.typed}). */
+const submits = new WeakMap<EventTarget, () => void>();
+
 /** A field that grows with its words up to {@link FIELD_MOST}, its send beside it; ↩ submits, ⇧↩ breaks the line. */
 function field(placeholder: string, sendLabel: string, onSubmit: () => void) {
   const form = el("form", "a-field");
@@ -290,12 +295,7 @@ function field(placeholder: string, sendLabel: string, onSubmit: () => void) {
     send.disabled = area.value.trim() === "";
   };
   area.addEventListener("input", fit);
-  area.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-      event.preventDefault();
-      onSubmit();
-    }
-  });
+  submits.set(area, onSubmit);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     onSubmit();
@@ -810,10 +810,6 @@ export function startAlone(deps: AloneDeps): Alone {
     },
   };
 
-  // Keys typed in the tools are theirs: the page's own listeners never hear them.
-  for (const type of ["keydown", "keyup", "keypress"] as const) {
-    root.addEventListener(type, (event) => event.stopPropagation());
-  }
   // Placed again as the window's size changes: a card stands inside the viewport.
   addEventListener("resize", () => {
     if (openId) {
@@ -830,6 +826,19 @@ export function startAlone(deps: AloneDeps): Alone {
 
   return {
     root,
+    typed: (event) => {
+      const [area] = event.composedPath();
+      const submit = area && submits.get(area);
+      if (
+        submit &&
+        event.key === "Enter" &&
+        !event.shiftKey &&
+        !event.isComposing
+      ) {
+        event.preventDefault();
+        submit();
+      }
+    },
     open: (place) => {
       if ("pin" in place) {
         const pin = deps.pinNumbered(place.pin);

@@ -31,7 +31,10 @@
        * checked, pressed or a record of the pick (`data-chosen`). The fill
        * turns over --duration-fast where motion is welcome. Under a finger
        * an option that names its key with `reach="keyboard"` wears none
-       * (the decision host's options, as its Send).
+       * (the decision host's options, as its Send). It is the option's pick
+       * mark, named as such (`data-option-mark`): with Comment on, a press on
+       * it picks, and one on the rest of its option comments (preview
+       * overlay pick.ts `markAt`), however much the option's control holds.
        */
       look: {
         key: "mark-line mark-cap group-data-[variant=primary]/button:bg-transparent group-data-[variant=primary]/button:edge-flat group-data-[variant=primary]/button:edge-ink-on-accent-wash group-data-[variant=primary]/button:text-on-accent",
@@ -78,6 +81,7 @@
 <!-- mark-line: the key look is the mark line itself (kbdVariants' `mark-line mark-cap`), a keycap's digit stands alone -->
 <kbd
   class={cn(kbdVariants({ look, figures, reach }), className)}
+  data-option-mark={look === "keycap" || undefined}
   data-slot="kbd"
   bind:this={ref}
   {...restProps}
