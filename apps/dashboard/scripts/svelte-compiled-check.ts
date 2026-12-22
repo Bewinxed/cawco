@@ -15,10 +15,17 @@
  * `{@const}`, `use:`, `class:`, `{#await}`, a legacy event or slot. The
  * compiler warns of each and builds on, so one written from habit stays
  * until the major that drops it. Any warning whose code says `deprecated`
- * fails, so one a later release adds fails as that release comes in; so does
- * a `svelte-ignore` of one, which would silence it. The compiler's own words
- * name what replaces it. One file is exempt, by name ({@link PLANTED}), and
- * must be caught, so a run that reads no warning fails.
+ * fails, so one a later release adds fails as that release comes in. The
+ * compiler's own words name what replaces it. One file is exempt, by name
+ * and for its `class:` alone ({@link PLANTED}), and must be caught, so a run
+ * that reads no warning fails.
+ *
+ * **No value the page reads and never hears change** (every component of the
+ * repository, `non_reactive_update`): a plain variable the markup reads,
+ * written after it is drawn. The page keeps what it drew first, or draws the
+ * next thing from the value before.
+ *
+ * A `svelte-ignore` of either fails too: it would silence what it names.
  *
  * Every component goes through the project's preprocess and compiler options
  * as vite.config.ts gives them to sveltekit() (`vitePreprocess()`,
@@ -45,11 +52,15 @@ const PLANTED_CODE = "class_directive_deprecated";
 const UNUSED = "/* (unused) ";
 const STYLE_OPEN = /<style[\s>]/u;
 const DEPRECATED = /(?:^|_)deprecated(?:_|$)/u;
-const IGNORED = /svelte-ignore\s[^\n]*?\b(\w*_deprecated\w*)/gu;
+const MISSED = "non_reactive_update";
+const IGNORED =
+  /svelte-ignore\s[^\n]*?\b(\w*_deprecated\w*|non_reactive_update)\b/gu;
 
 const preprocessors = vitePreprocess();
 const pruned: string[] = [];
 const deprecated: string[] = [];
+const missed: string[] = [];
+const ignored: string[] = [];
 const broken: string[] = [];
 let planted = false;
 
@@ -76,11 +87,11 @@ function prunedRules(source: string, css: string, file: string): string[] {
   return out;
 }
 
-/** Each `svelte-ignore` of a deprecation in `source`, which would silence it. */
+/** Each `svelte-ignore` in `source` of a warning this check fails on. */
 const silenced = (source: string, file: string): string[] =>
   [...source.matchAll(IGNORED)].map((found) => {
     const line = source.slice(0, found.index).split("\n").length;
-    return `  ${file}:${line}: svelte-ignore of ${found[1]}: write what replaces it`;
+    return `  ${file}:${line}: ${found[1]}`;
   });
 
 /** Compiles one component and records what Svelte says of it. */
@@ -97,18 +108,17 @@ async function check(path: string): Promise<void> {
       css: "external",
       experimental: { async: true },
     });
-    const old = warnings.filter((warning) => DEPRECATED.test(warning.code));
-    if (path === PLANTED) {
-      planted = old.some((warning) => warning.code === PLANTED_CODE);
-      return;
+    for (const { code: warned, message, start } of warnings) {
+      const said = `  ${file}:${start?.line ?? 1}: ${message.split("\n")[0]}`;
+      if (path === PLANTED && warned === PLANTED_CODE) {
+        planted = true;
+      } else if (DEPRECATED.test(warned)) {
+        deprecated.push(said);
+      } else if (warned === MISSED) {
+        missed.push(said);
+      }
     }
-    deprecated.push(
-      ...old.map(
-        ({ message, start }) =>
-          `  ${file}:${start?.line ?? 1}: ${message.split("\n")[0]}`
-      ),
-      ...silenced(source, file)
-    );
+    ignored.push(...silenced(source, file));
     if (path.startsWith(`${SRC}/`) && css?.code.includes(UNUSED)) {
       pruned.push(...prunedRules(source, css.code, file));
     }
@@ -129,11 +139,8 @@ if (!(process.argv[2] || planted)) {
   );
   process.exit(1);
 }
-pruned.sort();
-deprecated.sort();
-broken.sort();
 
-for (const [title, list] of [
+const faults = [
   ["Components that did not compile:", broken],
   [
     "Scoped style rules Svelte pruned (no element it can see matches them, so they never apply):",
@@ -143,20 +150,26 @@ for (const [title, list] of [
     "Syntax Svelte has deprecated (each line says what to write instead):",
     deprecated,
   ],
-] as const) {
+  [
+    "Values the page reads and never hears change (make each `$state`, or derive it):",
+    missed,
+  ],
+  ["Warnings silenced that this check fails on (fix what each says):", ignored],
+] as const;
+for (const [title, list] of faults) {
   if (list.length > 0) {
     console.error(title);
-    for (const one of list) {
+    for (const one of list.sort()) {
       console.error(one);
     }
   }
 }
-if (pruned.length + deprecated.length + broken.length > 0) {
+if (faults.some(([, list]) => list.length > 0)) {
   console.error(
-    `svelte-compiled-check: ${paths.length} file(s), ${pruned.length} pruned rule(s), ${deprecated.length} deprecated, ${broken.length} not compiled`
+    `svelte-compiled-check: ${paths.length} file(s), ${pruned.length} pruned rule(s), ${deprecated.length} deprecated, ${missed.length} missed update(s), ${ignored.length} silenced, ${broken.length} not compiled`
   );
   process.exit(1);
 }
 console.log(
-  `svelte-compiled-check: ${paths.length} file(s), no style rule pruned, nothing deprecated`
+  `svelte-compiled-check: ${paths.length} file(s), no style rule pruned, nothing deprecated, no update missed`
 );
