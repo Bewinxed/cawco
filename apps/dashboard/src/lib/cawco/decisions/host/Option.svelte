@@ -188,7 +188,6 @@
     <!-- Each piece on its own row, shared with every option's piece at the same place (Decision.svelte `rows`): a state beside the same state. -->
     <div
       class="row-start-(--row) flex min-w-0 flex-col"
-      data-fits
       data-slot="option-media"
       style:--row={at.media + place}
     >

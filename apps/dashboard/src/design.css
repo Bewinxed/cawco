@@ -519,9 +519,9 @@
        composer's `steps-in`, the ladder's first rung). */
     --composer-panel: calc(var(--spacing-control-md) + var(--spacing) * 3 * 2);
     /* The composer's width: the column it stands in, less its margins, up
-       to its most (`--composer-most`); while a card with something to read
+       to its most (`--composer-most`); while a card that asks for more
        stands whole on it on a desk, up to the reading most (theme.css
-       `dock-reads-wide`). */
+       `dock-widened`). */
     --composer-most: calc(var(--spacing) * 180);
     --composer-most-reading: calc(var(--spacing) * 300);
     --composer-w: min(var(--composer-most), calc(100% - var(--spacing) * 13));

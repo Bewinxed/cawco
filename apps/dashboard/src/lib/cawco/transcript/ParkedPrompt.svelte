@@ -58,6 +58,8 @@
   import {
     DECISION_HOST,
     type DecisionHost,
+    hearWidths,
+    MEDIA_WIDTHS,
   } from "../decisions/host/page.svelte";
   import DirectionPick from "../graph/DirectionPick.svelte";
   import { sessionAgentMark } from "../session-status";
@@ -326,6 +328,18 @@
     if (hold) {
       hold.floor = needs.floor;
       hold.reads = reads;
+    }
+  });
+  /** The pick's drawings' widths, as their wells say them (DirectionPick): the composer grows to hold their row. */
+  const drawn = hearWidths();
+  setContext(MEDIA_WIDTHS, drawn.hear);
+  $effect(() => {
+    if (hold) {
+      const widest = drawn.widest();
+      hold.draws =
+        item.kind === "directions" && widest > 0
+          ? { count: item.directions.length, widest }
+          : null;
     }
   });
 

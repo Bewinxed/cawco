@@ -41,6 +41,7 @@
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
+  import { pictureShares } from "#lib/components/ui/option-group/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
@@ -102,6 +103,8 @@
     type StackRow,
     type StackShown,
     type StackSurface,
+    sameWidened,
+    type Widened,
   } from "./composer-stack.svelte";
   import { type ComposerFoot, DockFoot } from "./dock-foot.svelte";
   import { FieldFlight, fieldClock } from "./field-flight.svelte";
@@ -980,12 +983,14 @@
   let lift = $state<HTMLElement>();
 
   /**
-   * The composer stands as wide as the conversation's column while a card
-   * with something to read stands whole on its stack, on a desk
-   * (`data-reads-wide`, theme.css `dock-reads-wide`), and turns between its
-   * widths with the card's rise and fold, on the stack's clock and curve.
+   * What the composer stands wider for, on a desk, while the card that asks
+   * for it stands whole on its stack (ComposerStack `widened`;
+   * `data-widened`, theme.css `dock-widened`): something to read, or a row of
+   * drawings to pick between. Null: its own width. It turns between its
+   * widths with the card's rise and fold, or as a pick's drawings first say
+   * their width, on the stack's clock and curve.
    * The width changes once, at the wider end of the turn: grown at once to
-   * the wide width (or held there until the turn back has landed). What
+   * the wider width (or held there until a turn back has landed). What
    * draws the shape (the stack's ground behind the pill, each card's ground
    * with its ring and its lift) is scaled across from the width it stood
    * at, as the stack already narrows a card behind another
@@ -995,17 +1000,27 @@
    * turn lays anything out. A pane resized while it stands follows the
    * hand at once: only the turn glides.
    */
-  let wide = $state(untrack(() => stack.reads));
+  let widened = $state.raw<Widened | null>(untrack(() => stack.widened));
   /**
    * The turn back is on its way: the stack's ground draws the pill, scaled
    * with the rest, and the pill's own surface steps aside as it does while
    * the stack stands, so no edge stands at the wide width as it narrows.
    */
   let narrowing = $state(false);
+  /** What the turn back is on its way to, its wider width held until it lands. */
+  let heading: Widened | null = null;
+  /** The row of drawings it stands wider for; null for none. */
+  const rowDrawn = $derived(typeof widened === "object" ? widened : null);
+  const dockWidened = $derived.by(() => {
+    if (!widened) {
+      return;
+    }
+    return rowDrawn ? "draws" : "reads";
+  });
   /** The turn on its way: its animations, stopped by a turn the other way. */
   let turning: Animation[] = [];
   $effect(() => {
-    const to = stack.reads;
+    const to = stack.widened;
     untrack(() => turn(to));
   });
 
@@ -1042,7 +1057,22 @@
   const cssName = (key: string) =>
     key.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
 
-  function turn(to: boolean) {
+  /** `el` stood as wide as `asks` for, as the template stands it. */
+  function standAt(el: HTMLElement, asks: Widened | null) {
+    const drawn = typeof asks === "object" ? asks : null;
+    if (asks) {
+      el.dataset.widened = drawn ? "draws" : "reads";
+    } else {
+      delete el.dataset.widened;
+    }
+    el.style.setProperty(
+      "--tiles-share",
+      drawn ? pictureShares(drawn.count) : null
+    );
+    el.style.setProperty("--picture-most", drawn ? `${drawn.widest}px` : null);
+  }
+
+  function turn(to: Widened | null) {
     // A turn caught on its way (a card brought back as it folds) turns
     // back from where its parts are drawn now, never from either end.
     const drawnNow = new Map<Element, Keyframe>();
@@ -1070,47 +1100,48 @@
     narrowing = false;
     const box = canvas.column;
     // Already where it is going, and not caught turning the other way.
-    if (!(box && dockEl && motionOk.current) || (to === wide && !caught)) {
-      wide = to;
+    if (
+      !(box && dockEl && motionOk.current) ||
+      (sameWidened(to, widened) && !caught)
+    ) {
+      widened = to;
       return;
     }
-    // Its two widths, read once: the wide and its own.
-    dockEl.toggleAttribute("data-reads-wide", true);
-    const wideWidth = box.offsetWidth;
-    dockEl.toggleAttribute("data-reads-wide", false);
-    const ownWidth = box.offsetWidth;
-    dockEl.toggleAttribute("data-reads-wide", wide);
-    const side = (wideWidth - ownWidth) / 2;
-    if (side < 1 || ownWidth <= 0) {
-      dockEl.toggleAttribute("data-reads-wide", to);
-      wide = to;
+    // The width it turns from (a turn back caught on its way was going to its narrow end) and the one it turns to, each read once.
+    standAt(dockEl, caught ? heading : widened);
+    const before = box.offsetWidth;
+    standAt(dockEl, to);
+    const after = box.offsetWidth;
+    const wider = after > before;
+    const side = Math.abs(after - before) / 2;
+    if (side < 1 || before <= 0) {
+      widened = to;
       return;
     }
-    if (to) {
+    if (wider) {
       // Wide at once, for the turn's first frame (the template follows).
-      dockEl.toggleAttribute("data-reads-wide", true);
-      wide = true;
+      widened = to;
+    } else {
+      standAt(dockEl, widened);
     }
-    const before = ownWidth;
-    const after = wideWidth;
-    /** The width it stands at, laid out, and the one it is drawn at at the turn's narrow end, as a share of it. */
+    /** The width it is drawn at at the turn's narrow end, as a share of the one it is laid out at. */
     const narrowShare = Math.min(before, after) / Math.max(before, after);
     const timing: KeyframeAnimationOptions = {
       duration: dur("--duration-slow"),
       easing: ease("--ease-drawer"),
       // The turn back holds its last frame until the width has narrowed.
-      fill: to ? "none" : "forwards",
+      fill: wider ? "none" : "forwards",
     };
     /** From its narrow end to its wide end, or back; from where it is drawn when the turn was caught. */
     const play = (el: Element, narrow: Keyframe, full: Keyframe) => {
       const from = drawnNow.get(el);
-      const opening = to ? narrow : full;
+      const opening = wider ? narrow : full;
       const first = from
         ? Object.fromEntries(
             Object.keys(opening).map((key) => [key, from[key]])
           )
         : opening;
-      const run = animate(el, [first, to ? full : narrow], timing);
+      const run = animate(el, [first, wider ? full : narrow], timing);
       // On this frame's time, as the stack's clock starts (composer-stack
       // `clockOf`), so the width turns with the card from its first frame.
       run.startTime = document.timeline.currentTime;
@@ -1134,16 +1165,19 @@
     for (const el of parts.end) {
       play(el, { translate: `${-side}px 0` }, { translate: "0 0" });
     }
-    if (!to) {
+    if (!wider) {
       narrowing = true;
+      heading = to;
       // Held wide until the turn back has landed, then narrowed in one step
       // that lands every part where the turn left it.
       const now = turning;
       Promise.all(now.map((one) => one.finished)).then(
         () => {
           if (turning === now) {
-            dockEl?.toggleAttribute("data-reads-wide", false);
-            wide = false;
+            if (dockEl) {
+              standAt(dockEl, to);
+            }
+            widened = to;
             narrowing = false;
             for (const one of now) {
               one.cancel();
@@ -1387,8 +1421,8 @@
   data-drawing={canvas.up || undefined}
   data-minimized={grown.minimized || undefined}
   data-flush={flush || undefined}
-  data-reads-wide={wide || undefined}
-  class="group/dock dock-reads-wide pointer-events-none z-(--layer-dock) grid dock-tracks grid-cols-1 justify-items-center not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-dock-foot not-data-flush:@container-size data-flush:relative"
+  data-widened={dockWidened}
+  class="group/dock dock-widened pointer-events-none z-(--layer-dock) grid dock-tracks grid-cols-1 justify-items-center not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-dock-foot not-data-flush:@container-size data-flush:relative"
   data-composer-dock
   data-keeps-draft
   data-keyboard-rides
@@ -1396,6 +1430,8 @@
   bind:this={dockEl}
   style:--dock-foot={flush ? undefined : "var(--float-foot)"}
   style:--composer-w={flush ? "100%" : undefined}
+  style:--tiles-share={rowDrawn ? pictureShares(rowDrawn.count) : undefined}
+  style:--picture-most={rowDrawn ? `${rowDrawn.widest}px` : undefined}
 >
   <!-- The row standing on a conversation's composer, outside its box, on the
        composer's width and leading edge: one fixed row (design.css

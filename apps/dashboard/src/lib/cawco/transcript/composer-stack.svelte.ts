@@ -342,6 +342,8 @@ export const stackSizes = new StackSizes();
  * away, where the card itself knows.
  */
 export interface StackHold {
+  /** It is a pick between drawings: how many, and the widest's own width, px, once one has said it. On a desk the composer grows to hold their row at its real size while it stands whole in front. */
+  draws?: RowDrawn | null;
   /** What the first paint measured an ask's card at, as the page hydrates it (first-measure.ts); none elsewhere. */
   readonly first?: AskNeeds;
   floor: number;
@@ -351,9 +353,26 @@ export interface StackHold {
   readonly height: string | undefined;
   /** The card's own Close, for the hand that pulls it down (the note, the project joined); whether it went. */
   putAway?: PutAway;
-  /** It has something to read beside its answer (a question's context, a card's reason): on a desk the composer grows to the conversation's column while it stands whole in front (`ComposerStack.reads`). */
+  /** It has something to read beside its answer (a question's context, a card's reason): on a desk the composer grows to the conversation's column while it stands whole in front (`ComposerStack.widened`). */
   reads?: boolean;
 }
+
+/** A row of drawings to pick between. */
+export interface RowDrawn {
+  count: number;
+  widest: number;
+}
+
+/** What a card in front asks the composer to stand wider for (theme.css `dock-widened`): what it has to read, or its row of drawings. */
+export type Widened = "reads" | RowDrawn;
+
+/** Two asks for width are one: the composer stands as it did. */
+export const sameWidened = (a: Widened | null, b: Widened | null): boolean =>
+  a === b ||
+  (typeof a === "object" &&
+    typeof b === "object" &&
+    a?.count === b?.count &&
+    a?.widest === b?.widest);
 
 /** Puts a card away, as its own Close or minimize does; whether it went. */
 export type PutAway = () => boolean | Promise<boolean>;
@@ -620,6 +639,8 @@ export class StackEntry {
   floor = $state(0);
   /** It has something to read beside its answer, as its body tells it (`StackHold`). */
   reads = $state(false);
+  /** Its row of drawings, as its body tells it (`StackHold`). */
+  draws = $state<RowDrawn | null>(null);
   /** It is no longer queued: it goes down into the pill, and is gone once there. */
   leaving = $state(false);
   /** Its parts are up: from its rise's cue until it folds or steps back. */
@@ -1167,13 +1188,16 @@ export class StackPile {
     )
   );
 
-  /** A card with something to read stands whole in front of it, not leaving. */
-  readonly reads = $derived(
-    [...this.cards.values()].some(
-      (card) =>
-        card.reads && !card.leaving && this.placeOf(card).form === "whole"
-    )
-  );
+  /** What a card standing whole in front of it, not leaving, asks the composer to stand wider for. */
+  readonly widened = $derived.by((): Widened | null => {
+    for (const card of this.cards.values()) {
+      const asks = card.reads ? "reads" : card.draws;
+      if (asks && !card.leaving && this.placeOf(card).form === "whole") {
+        return asks;
+      }
+    }
+    return null;
+  });
 
   /** Where card `card` stands on a phone's screen while the pile flows (`foldsPlaces`): the question that waited, folded, in the pill. */
   foldsPlaceOf(card: StackEntry): StackPlace {
@@ -2576,8 +2600,8 @@ export class ComposerStack {
   /** The pile of the conversation written to. */
   readonly showing = $derived.by(() => this.piles.get(this.#parts.showing()));
 
-  /** The pile shown holds a card with something to read whole in front: on a desk the composer stands as wide as the conversation's column (theme.css `dock-reads-wide`). */
-  readonly reads = $derived(this.showing?.reads ?? false);
+  /** What the card whole in front of the pile shown asks the composer to stand wider for on a desk (theme.css `dock-widened`); null for none. */
+  readonly widened = $derived(this.showing?.widened ?? null);
 
   /** How high the pile shown stands over the pill's top, where its move lands, px. */
   readonly top = $derived(this.showing?.top ?? 0);

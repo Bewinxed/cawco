@@ -2117,19 +2117,19 @@
   --control-press: transparent;
 }
 
-/* Options that each show a drawing (OptionCard; a decision page's options,
-   Decision.svelte), side by side for as long as each drawing reads: every
-   tile its share of the row (`--tiles-share`, tiles.ts `pictureShares`),
-   never wider than the widest drawing (`--picture-most`, px) with the
-   tile's frame round it (`--tile-frame`) or its words' own room
-   (`--tile-words` at the least), the drawing shrunk to it (`well-fits`). Three or more across hold a drawing
-   at three quarters of its size, two at three fifths. Where no drawing says
-   its width (a picture that fills its tile), `--tile-cap`, `--tile-read`
-   and `--tile-two` are invalid and the fallbacks stand: a picture's reading
-   width, and the whole row. The grid is as wide as its tiles, so a row
-   never takes one more than its split, with a pixel for its rounding; tan(atan2(a, b)) is a / b as a
-   number, how many stand across. */
-@utility picture-tiles {
+/* A row of options that each show a drawing, worked out from the room it has
+   (`--tiles-room`): every tile its share of it (`--tiles-share`, tiles.ts
+   `pictureShares`), never wider than the widest drawing at its real size
+   (`--picture-most`, px) with the tile's frame round it (`--tile-frame`) or
+   its words' own room (56 steps); and how wide the tiles then stand together
+   (`--tiles-w`; tan(atan2(a, b)) is a / b as a number, how many stand
+   across). A tile keeps its place in the row while its drawing stands at
+   three quarters of its size or more, or at its whole size where the
+   surface never shrinks one (`--tile-floor`, `tiles-real`). Where no
+   drawing says its width (a picture that fills its tile), `--tile-cap` and
+   `--tile-read` are invalid and the fallbacks stand: the whole row, and a
+   picture's reading width. */
+@utility tiles-measured {
   --tile-frame: var(
     --tile-frame-own,
     calc(2 * max(var(--spacing), var(--inset) - var(--spacing)))
@@ -2137,34 +2137,41 @@
   --tile-cap: max(var(--spacing) * 56, var(--picture-most) + var(--tile-frame));
   --tile-read: max(
     var(--tile-words, var(--spacing) * 36),
-    0.75 * var(--picture-most) + var(--tile-frame)
-  );
-  --tile-two: max(
-    var(--tile-words, var(--spacing) * 36),
-    0.6 * var(--picture-most) + var(--tile-frame)
+    var(--tile-floor, 0.75) * var(--picture-most) + var(--tile-frame)
   );
   --tile-least: var(
     --tile-read,
     var(--tile-unsaid, var(--spacing-tile-picture))
   );
-  --tile-pair: var(--tile-two, var(--tile-unsaid, var(--spacing-tile-picture)));
-  --tile-w: min(var(--tile-cap, 100cqi), var(--tiles-share) - 0.1px);
-  --tiles-cols: repeat(auto-fill, var(--tile-w));
-  --tiles-cols-phone: var(--tiles-cols);
-  max-inline-size: calc(
+  --tile-w: min(var(--tile-cap, var(--tiles-room)), var(--tiles-share) - 0.1px);
+  --tiles-w: calc(
     tan(
         atan2(
-          100cqi + var(--spacing-items),
+          var(--tiles-room) + var(--spacing-items),
           var(--tiles-share) + var(--spacing-items)
         )
       ) *
-      (var(--tile-w) + var(--spacing-items)) - var(--spacing-items) + 1px
+      (var(--tile-w) + var(--spacing-items)) - var(--spacing-items)
   );
 }
-/* The same tiles with no frame round their drawing (a decision page's
-   options: the drawing under its words), each at least as wide as an option
-   of words alone. */
-@utility tiles-bare {
+/* Options that each show a drawing (OptionCard; a decision page's options,
+   Decision.svelte) in the row they are measured for (`tiles-measured`): side
+   by side at their real size where the row has the room, drawn smaller down
+   to the floor where it hasn't (`well-fits`), in even rows past that. The
+   grid is as wide as its tiles, a pixel over for their rounding, so a row
+   never takes one more than its split. */
+@utility picture-tiles {
+  --tiles-room: 100cqi;
+  @apply tiles-measured;
+  --tiles-cols: repeat(auto-fill, var(--tile-w));
+  --tiles-cols-phone: var(--tiles-cols);
+  max-inline-size: calc(var(--tiles-w) + 1px);
+}
+/* The same tiles where every drawing stands at its real size, never shrunk
+   (a decision page's options), with no frame round it, each at least as wide
+   as an option of words alone. */
+@utility tiles-real {
+  --tile-floor: 1;
   --tile-frame-own: 0px;
   --tile-words: calc(var(--spacing) * 48);
 }
@@ -2233,17 +2240,35 @@
    (`--ask-read-share`, 2 to 3 by default, AskDivider). Narrower, the card
    stands in one column, what is read over the question in the body's one
    scroller. */
-/* cawco/transcript/Composer.svelte: on a desk, while a card with something
-   to read stands whole on the composer's stack (`data-reads-wide`,
-   ComposerStack `reads`), the composer, pill and card as one shape, stands
-   as wide as the conversation's column, up to its reading most. On a phone
-   the composer is already the column's width. */
-@utility dock-reads-wide {
+/* cawco/transcript/Composer.svelte: on a desk, while a card that asks for
+   more width stands whole on the composer's stack (`data-widened`,
+   ComposerStack `widened`), the composer, pill and card as one shape, stands
+   wider, up to its reading most and the conversation's column. A card with
+   something to read (`reads`) takes all of that; a pick between drawings
+   (`draws`) what its row of them needs at their real size (`--tiles-share`,
+   `--picture-most`; `tiles-measured`), with what the card stands round the
+   row (`--row-around`: the shape's edges, the card's inset and the option
+   card's), and never less than the composer's own width. On a phone the
+   composer is already the column's width. */
+@utility dock-widened {
   @variant desk {
-    &[data-reads-wide] {
+    &[data-widened="reads"] {
       --composer-w: min(
         var(--composer-most-reading),
         calc(100% - var(--spacing) * 13)
+      );
+    }
+    &[data-widened="draws"] {
+      --row-around: calc(var(--spacing) * 10 + 2 * var(--border-w));
+      --tile-frame-own: calc(var(--spacing) * 2);
+      --tiles-room: calc(
+        min(var(--composer-most-reading), 100cqi - var(--spacing) * 13) -
+          var(--row-around)
+      );
+      @apply tiles-measured;
+      --composer-w: max(
+        min(var(--composer-most), 100cqi - var(--spacing) * 13),
+        var(--tiles-w) + var(--row-around) + 1px
       );
     }
   }
@@ -2272,7 +2297,7 @@
       /* The person's split (`--ask-read-share`), else the answer keeps
          its default share (3 of 5) of the composer's own width at most,
          and what is read takes the rest: on a card the composer grew for
-         it (`dock-reads-wide`), the width it gained goes to what is read.
+         it (`dock-widened`), the width it gained goes to what is read.
          With no split, `--ask-read-held` is invalid and its fallback
          stands. */
       --ask-read-held: calc(
@@ -2586,16 +2611,17 @@
     visibility 0s linear var(--duration-base);
 }
 
-/* A well's piece of a known width (`--picture-w`; Well.svelte) in an option's
-   tile (`data-fits`), drawn whole at its tile's width: scaled down, never
-   up, and taking the room it is drawn at (`--picture-h`, its own
-   height), in whole pixels so its foot's edge is never cut.
-   Under three fifths of its size nothing in it reads, so it stands at its
-   own size and scrolls in its well. Its well is the container it is
-   measured on (`100cqi`). */
+/* A well's piece of a known width (`--picture-w`; Well.svelte) in the tile
+   of an option in the composer or a reply (`data-fits`): at its real size
+   where the tile holds it, else drawn whole at the tile's width, taking the
+   room it is drawn at (`--picture-h`, its own height) in whole pixels so its
+   foot's edge is never cut. Under three quarters of its size (`tiles-measured`,
+   a hair under for its rounding) it isn't shrunk: it stands at its real size
+   and scrolls in its well. Its well is the container it is measured on
+   (`100cqi`). */
 @utility well-fits {
   --fit: tan(atan2(100cqi, var(--picture-w)));
-  --drawn: min(1, var(--fit) + max(0, (0.59 - var(--fit)) * 9999));
+  --drawn: min(1, var(--fit) + max(0, (0.745 - var(--fit)) * 9999));
   display: block;
   flex: none;
   inline-size: var(--picture-w);

@@ -3,7 +3,7 @@
  * leaves it, its context a table of four columns: while it stands, the
  * composer, pill and card as one shape, grows to the pane's column (up to
  * 1200px), and the width it gains goes to what is read (theme.css
- * `dock-reads-wide`, `ask-columns`).
+ * `dock-widened`, `ask-columns`).
  */
 import { standHub } from "#lib/cawco/hub/hub-fixture.js";
 import { REFUND_WINDOW, SEARCH_MODES } from "./question-card-fixtures";

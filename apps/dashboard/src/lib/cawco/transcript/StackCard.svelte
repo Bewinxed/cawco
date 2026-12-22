@@ -33,6 +33,7 @@
     holdStackCard,
     type PutAway,
     partsShown,
+    type RowDrawn,
     type StackEntry,
     type StackPile,
     type StackShown,
@@ -174,6 +175,12 @@
     },
     set reads(reads: boolean) {
       entry.reads = reads;
+    },
+    get draws() {
+      return entry.draws;
+    },
+    set draws(draws: RowDrawn | null) {
+      entry.draws = draws;
     },
   });
 

@@ -7,9 +7,10 @@
    * option card (OptionCard): its question heading the card, each direction
    * its live drawing (`drawing`, from the design's build through the
    * Preview, DirectionDrawing, in the product) over its bare name and the agent's line
-   * on where it shows. They stand beside each other while each drawing
-   * reads, in even rows past that (OptionCard `widest`, the widest of them
-   * as their wells say it).
+   * on where it shows. They stand beside each other at their real size where
+   * there is room, smaller where there isn't, in even rows past that
+   * (OptionCard `widest`, the widest of them as their wells say it, which its
+   * host hears too: the composer grows to hold them).
    *
    * A press, Space or the digit picks, handing the direction's key to
    * `onpick`, which writes the graph's `picked` as the graph head's Pick
@@ -32,7 +33,7 @@
    */
   import type { ParkedArtifact, ParkedDirection } from "@cawco/core/parked";
   import { commonWords } from "@cawco/core/words/common";
-  import { type Snippet, setContext } from "svelte";
+  import { getContext, type Snippet, setContext } from "svelte";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import {
     OptionCard,
@@ -40,7 +41,11 @@
     OptionShown,
   } from "#lib/components/ui/option-group/index.js";
 
-  import { hearWidths, MEDIA_WIDTHS } from "../decisions/host/page.svelte.js";
+  import {
+    hearWidths,
+    MEDIA_WIDTHS,
+    type MediaWidths,
+  } from "../decisions/host/page.svelte.js";
 
   const primary = claimPrimary();
 
@@ -85,7 +90,7 @@
   const uid = $props.id();
   const id = $derived(`${uid}-${artifact.id}`);
   /** Each drawing's own width, as its well says it (Well.svelte `picture`). */
-  const drawn = hearWidths();
+  const drawn = hearWidths(getContext<MediaWidths | undefined>(MEDIA_WIDTHS));
   setContext(MEDIA_WIDTHS, drawn.hear);
   const first = $derived(directions[0]);
 </script>
