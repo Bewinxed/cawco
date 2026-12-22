@@ -3704,15 +3704,21 @@
     );
   }
 }
-/* cawco/SessionRow.svelte: where what stands under a row (its fault, note and question) starts and ends, where its title does: past its mark's square (`mark-room`) and the gap after it, from its surface's inset */
+/* cawco/SessionRow.svelte: where what stands under a row (its fault, note and question) starts and ends, where its title does: past its mark's square (`mark-room`) and the gap after it, from its surface's inset and the row's step in (`--row-step`, as `row-inset` takes it) */
 @utility session-row-under {
   --fault-indent: calc(
-    var(--inset) + var(--mark-size, var(--spacing-icon-16)) +
-      var(--spacing-items)
+    var(--row-step, 0px) + var(--inset) +
+      var(--mark-size, var(--spacing-icon-16)) + var(--spacing-items)
   );
   --fault-end: var(--inset);
   --ask-indent: var(--fault-indent);
   --ask-end: var(--fault-end);
+}
+/* cawco/RailProjectEnd.svelte: a project's end under its rail row: its lines on the row's words (`session-row-under`), its tray, a card, stepping in with the row, `inside` off the rail's edges */
+@utility project-end-under {
+  @apply session-row-under;
+  --ask-indent: calc(var(--row-step, 0px) + var(--spacing-inside));
+  --ask-end: var(--spacing-inside);
 }
 /* cawco/side/SideSurface.svelte: a sheet's head room, the bar band and `items` over it */
 @utility side-room-sheet {

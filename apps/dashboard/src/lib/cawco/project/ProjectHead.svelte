@@ -473,7 +473,12 @@
 <!-- An end asked from More, under the head, from where its title starts. -->
 <!-- The tray on the page's gutters: 25px in at the start (18 under the desk
      line, DESIGN.md, Layout) and 18 at the end, so it never meets the screen. -->
-<div data-slot="project-end" class="contents" style:--ask-end="var(--inset)">
+<div
+  data-slot="project-end"
+  class="contents"
+  style:--ask-end="var(--inset)"
+  style:--fault-end="var(--inset)"
+>
   <ProjectEndTray
     at={endAt}
     opener={() => more}

@@ -74,7 +74,7 @@
 {#if parked}
   <div
     bind:this={line}
-    class={cn("min-w-0 ps-ask-indent pe-ask-end", className)}
+    class={cn("min-w-0", className)}
     data-stop-parked={job.projectId}
     data-stop-kind={job.kind}
     data-phase={job.phase}
@@ -89,7 +89,7 @@
       />
     {:else}
       <p
-        class="mark-line m-0 flex flex-wrap items-center gap-x-items gap-y-inside py-inside type-meta text-tx-2"
+        class="mark-line m-0 flex flex-wrap items-center gap-x-items gap-y-inside ps-fault-indent pe-fault-end py-inside type-meta text-tx-2"
         role="status"
       >
         <Spinner aria-hidden="true" box="small" />
