@@ -9,15 +9,18 @@ import { TOP_TAG } from "./top-layer";
 /** The layer of stand-ins over a frame (embeds.ts): the overlay's own, never the page's. */
 export const STAND_INS = "data-cawco-stand-ins";
 
+/** What takes a finger over a frame of another origin in Comment mode (finger.ts): the overlay's own too. */
+export const COVER_TAG = "cawco-cover";
+
 /**
  * The overlay's own elements in the page: its host, its ink, pin and change
  * layers (the pins' room under the page's foot, and their pills' layer in
- * this document and in each same-origin frame's), and its stand-ins over
- * frames of another origin (embeds.ts). What changes in them is never the
+ * this document and in each same-origin frame's), and its stand-ins and
+ * covers over frames of another origin (embeds.ts, finger.ts). What changes in them is never the
  * page's: a pill painted in its layer, read as the page's, placed every
  * mark again on the next frame, which painted the pill again, every frame.
  */
-export const OVERLAY_OWN = `${TOP_TAG}, cawco-overlay, svg[data-cawco-ink], svg[data-cawco-pins], cawco-pins, [data-cawco-changes], [${STAND_INS}]`;
+export const OVERLAY_OWN = `${TOP_TAG}, cawco-overlay, svg[data-cawco-ink], svg[data-cawco-pins], cawco-pins, [data-cawco-changes], [${STAND_INS}], ${COVER_TAG}`;
 /** Whether `node` is the overlay's own or stands in it (a node of a frame's document included). */
 export const ownNode = (node: Node | null): boolean => {
   const el =

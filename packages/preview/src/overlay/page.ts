@@ -112,11 +112,13 @@ import { greetEmbedder, tellBroken } from "./embedded";
 import { startEmbeds } from "./embeds";
 import { faultsGoTo } from "./faults";
 import { inViewer, markable } from "./file-spot";
+import { startFinger } from "./finger";
 import {
   type Box,
   deepElementAt,
   forgetPositions,
   frameWindows,
+  inTop,
   pinnedToView,
   rectOf,
   staysInView,
@@ -279,6 +281,7 @@ const sheet = document.createElement("style");
 sheet.textContent = `
   .layer { position:fixed; inset:0; pointer-events:none; cursor:crosshair; }
   .layer.comment { pointer-events:auto; }
+  @media (hover: none) { .layer.comment { pointer-events:none; } }
   .layer.comment.picking { cursor:default; }
   .layer.draw { pointer-events:auto; touch-action:none; }
   .rect { position:fixed; pointer-events:none; outline:1px solid var(--color-accent); outline-offset:0; border-radius:var(--radius-xs); background:oklch(from var(--color-accent) l c h / 0.08); }
@@ -633,7 +636,7 @@ const ink = startInk({
   anchorOf,
   chrome,
   describe,
-  elementsAt,
+  elementsAt: (points) => finger.through(() => elementsAt(points)),
   embedAt: (el, x, y) =>
     embeds.bridged(el) ? embeds.at(el, x, y, true) : null,
   anchorToday,
@@ -677,6 +680,7 @@ function placeMarks(whole: boolean) {
   framesFrame = requestAnimationFrame(() => {
     framesFrame = 0;
     embeds.fit();
+    finger.again();
     if (framesWhole) {
       ink.replace();
     } else {
@@ -691,6 +695,8 @@ function placeMarks(whole: boolean) {
 function framesChanged() {
   placeMarks(true);
 }
+/** How a finger reaches the page while Comment is on (finger.ts). */
+const finger = startFinger();
 
 // Every window the overlay reaches is heard: the person's hand on it, and
 // Tune's picking in each frame's (a design graph's width documents), which
@@ -700,8 +706,10 @@ watchFrames(
   () => placeMarks(false),
   (view) => {
     hearTouches(view);
+    finger.reach(view.document);
     if (view !== window) {
       tune.hear(view);
+      takePresses(view);
     }
   }
 );
@@ -1183,6 +1191,7 @@ function morphTo(html: string) {
   navigated();
   // The page moved under its ink: each group stands where its element is now.
   ink.replace();
+  finger.again();
   // The open card's pin, moved under the host's chrome, is brought out again.
   pins.keepClear();
   // Each wash stands on its element as the revision has it.
@@ -1369,6 +1378,7 @@ function navigated() {
 function mode(next: PreviewMode, again: string | null = null) {
   // A mode switch closes a comment's composer; the host parks its words, or cancels an empty one.
   modeNow = next;
+  finger.set(next === "comment");
   placing = next === "comment" ? again : null;
   layer.classList.toggle("comment", next === "comment");
   layer.classList.toggle("draw", next === "draw");
@@ -1882,12 +1892,14 @@ const pressHold = (): number =>
  */
 function commentAt(clientX: number, clientY: number, held = false) {
   // A tap on a pin's own pill opens that pin, as it does out of Comment mode.
-  const pill = pinUnder(clientX, clientY);
+  const { at, pill } = finger.through(() => ({
+    at: contentAt(clientX, clientY),
+    pill: pinUnder(clientX, clientY),
+  }));
   if (pill) {
     pins.open(pill);
     return;
   }
-  const at = contentAt(clientX, clientY);
   const option = !(held || placing) && at && markAt(at, clientX, clientY);
   if (option) {
     state.pick(option);
@@ -2220,82 +2232,189 @@ const onTools = (event: Event) =>
 /** Whether the overlay takes this press from the page: every one in Comment and Draw, but a pen's, its own chrome's and its tools'. */
 const taken = (event: Event) =>
   modeNow !== "interact" &&
-  !(event instanceof PointerEvent && event.pointerType === "pen") &&
+  !byPen(event) &&
   !(modeNow === "draw" && onChrome(event)) &&
   !onTools(event);
 
-// In Comment and Draw the whole press belongs to the overlay: a
-// document-level outside-click handler in the app must not dismiss the thing
-// being pointed at on pointerdown, before the click that would pin it
-// arrives. In Draw, a press the ink did not take (a disc's, a second finger)
-// is the page's no more than a stroke is; one on a pin's disc opens it.
-for (const type of [
-  "pointerdown",
-  "pointermove",
-  "pointerup",
-  "mousemove",
-  "mousedown",
-  "mouseup",
-  "auxclick",
-  "contextmenu",
-  "touchstart",
-  "touchend",
-] as const) {
-  window.addEventListener(
-    type,
-    (event) => {
-      // A pen draws, in Comment mode too: only a finger or a mouse pins.
-      if (taken(event)) {
-        event.preventDefault();
+/** One finger is down on the page in Comment mode: until it lifts, a second one joins it, or the browser takes it to scroll with. */
+let fingerDown = false;
+
+/** Whether a touch is a pen's, whose strokes are the ink's (ink.ts), in Comment mode too: WebKit says so on the touch, and elsewhere its stroke is under way by then. */
+const pens = (event: TouchEvent) =>
+  ink.drawing() ||
+  [...event.changedTouches].some(
+    (touch) => (touch as Touch & { touchType?: string }).touchType === "stylus"
+  );
+
+/** Whether `event` is a pen's; read by its field, a frame's events being its own window's kind. */
+const byPen = (event: Event) =>
+  "pointerType" in event && event.pointerType === "pen";
+
+/** A pen's stroke over a frame, which only the frame's window hears, handed to the ink as this window would have heard it. */
+const inkOver = (event: PointerEvent, view: Window) => {
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const at = inTop(
+    view.document,
+    new DOMRect(event.clientX, event.clientY, 0, 0)
+  );
+  window.dispatchEvent(
+    new PointerEvent(event.type, {
+      button: event.button,
+      buttons: event.buttons,
+      cancelable: true,
+      clientX: at.x,
+      clientY: at.y,
+      isPrimary: event.isPrimary,
+      pointerId: event.pointerId,
+      pointerType: event.pointerType,
+      pressure: event.pressure,
+    })
+  );
+};
+
+/**
+ * A press in Draw: one the ink did not take (a disc's, a second finger) is
+ * the page's no more than a stroke is; one on a pin's disc opens it.
+ */
+const pressInDraw = (event: Event) => {
+  event.preventDefault();
+  if (event.type !== "pointerdown") {
+    return;
+  }
+  const { clientX, clientY } = event as PointerEvent;
+  const disc = pinUnder(clientX, clientY);
+  if (disc) {
+    pins.open(disc);
+  }
+};
+
+/**
+ * A finger lifted off the page in Comment mode: the browser never took it to
+ * scroll, so it was a tap or a hold, and comments where it was. The click
+ * the browser would make of it is not made.
+ */
+const lifted = (event: TouchEvent, view: Window) => {
+  const [touch] = event.changedTouches;
+  if (!(fingerDown && touch && event.isTrusted)) {
+    return;
+  }
+  fingerDown = false;
+  // Compatibility clicks belong to this same, already captured press.
+  touchCaptured = true;
+  const at = inTop(
+    view.document,
+    new DOMRect(touch.clientX, touch.clientY, 0, 0)
+  );
+  commentAt(at.x, at.y, event.timeStamp - pressBegan >= pressHold());
+};
+
+/**
+ * A press in Comment mode, `view`'s. A finger's touch is left to the
+ * browser until it lifts (finger.ts): refused as it lands, it could never
+ * scroll. A pen's is refused, since WebKit pans the page under one.
+ */
+const pressInComment = (event: Event, view: Window) => {
+  switch (event.type) {
+    case "pointerdown": {
+      const { isPrimary, pointerType } = event as PointerEvent;
+      touchCaptured = false;
+      pressBegan = event.timeStamp;
+      fingerDown = pointerType === "touch" && isPrimary;
+      break;
+    }
+    case "pointercancel":
+    case "touchcancel":
+      fingerDown = false;
+      return;
+    case "touchstart":
+      if (!pens(event as TouchEvent)) {
+        return;
+      }
+      break;
+    case "touchend":
+      lifted(event as TouchEvent, view);
+      break;
+    default:
+      break;
+  }
+  if (event.cancelable) {
+    event.preventDefault();
+  }
+};
+
+/**
+ * In Comment and Draw the whole press belongs to the overlay, in `view`,
+ * this window or a same-origin frame's, whose own document a finger touches:
+ * a document-level outside-click handler in the app must not dismiss the
+ * thing being pointed at on pointerdown, before the click that would pin it
+ * arrives.
+ */
+function takePresses(view: Window) {
+  for (const type of [
+    "pointerdown",
+    "pointermove",
+    "pointerup",
+    "pointercancel",
+    "mousemove",
+    "mousedown",
+    "mouseup",
+    "auxclick",
+    "contextmenu",
+    "dragstart",
+    "touchstart",
+    "touchend",
+    "touchcancel",
+  ] as const) {
+    view.addEventListener(
+      type,
+      (event) => {
+        // A pen draws, in Comment mode too: only a finger or a mouse pins.
+        if (view !== window && modeNow !== "interact" && byPen(event)) {
+          inkOver(event as PointerEvent, view);
+          return;
+        }
+        if (!taken(event)) {
+          return;
+        }
         event.stopImmediatePropagation();
         if (modeNow === "draw") {
-          const disc =
-            event.type === "pointerdown" &&
-            pinUnder(
-              (event as PointerEvent).clientX,
-              (event as PointerEvent).clientY
-            );
-          if (disc) {
-            pins.open(disc);
-          }
-        } else if (event.type === "pointerdown") {
-          touchCaptured = false;
-          pressBegan = event.timeStamp;
-        } else if (event.type === "touchend" && event.isTrusted) {
-          const [touch] = (event as TouchEvent).changedTouches;
-          if (touch) {
-            // Compatibility clicks belong to this same, already captured press.
-            touchCaptured = true;
-            commentAt(
-              touch.clientX,
-              touch.clientY,
-              event.timeStamp - pressBegan >= pressHold()
-            );
-          }
+          pressInDraw(event);
+        } else {
+          pressInComment(event, view);
         }
+      },
+      { capture: true, passive: false }
+    );
+  }
+  // A page that follows the finger itself (a carousel) would refuse the browser its scroll.
+  view.addEventListener(
+    "touchmove",
+    (event) => {
+      if (commenting() && taken(event) && !pens(event)) {
+        event.stopImmediatePropagation();
       }
     },
-    { capture: true, passive: false }
+    { capture: true, passive: true }
   );
+  view.addEventListener("click", takeClick, { capture: true });
 }
+takePresses(window);
 
-window.addEventListener(
-  "click",
-  (event) => {
-    if (!taken(event)) {
-      return;
-    }
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    // A press of the person's own (a scripted click is never trusted) with a
-    // pointer: one a key made (`detail` 0) stands nowhere, and is only kept
-    // from the page.
-    if (commenting() && !touchCaptured && event.isTrusted && event.detail > 0) {
-      commentAt(event.clientX, event.clientY);
-    }
-  },
-  true
-);
+/** A click in Comment and Draw: a mouse's comments where it landed; none reaches the page. */
+function takeClick(event: MouseEvent) {
+  if (!taken(event)) {
+    return;
+  }
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  // A press of the person's own (a scripted click is never trusted) with a
+  // pointer: one a key made (`detail` 0) stands nowhere, and is only kept
+  // from the page.
+  if (commenting() && !touchCaptured && event.isTrusted && event.detail > 0) {
+    commentAt(event.clientX, event.clientY);
+  }
+}
 
 /*
  * A drag let go over the page is the page's in Interact, where its own file

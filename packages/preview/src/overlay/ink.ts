@@ -227,6 +227,8 @@ export interface InkDeps {
 export interface Ink {
   /** The doc's ink changed, or the doc was replaced: drawn again. */
   changed: () => void;
+  /** Whether a stroke, or a rub, is under way. */
+  drawing: () => boolean;
   /** A scroller moved them: every group, and a pin on one, stands where its element is now, nothing else read. */
   follow: () => void;
   /** A placed group's box in the page, px, and the element it stands on; null when it is not on the page. */
@@ -1880,6 +1882,7 @@ export function startInk(deps: InkDeps): Ink {
   }
 
   return {
+    drawing: () => drawing !== null || erasing !== null,
     layer,
     replace: () => draw(),
     follow,

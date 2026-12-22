@@ -47,6 +47,7 @@ import {
   framesOf,
   frameWindows,
   isFrame,
+  layOver,
   rectOf,
 } from "./frames";
 import { STAND_INS } from "./own-nodes";
@@ -229,37 +230,8 @@ export function startEmbeds(deps: EmbedsDeps): Embeds {
     bridge.frame.contentWindow?.postMessage(message, bridge.origin);
 
   /** The layer of `bridge`'s stand-ins over its frame's content box, at the frame's own layout size; null once the frame is gone. */
-  const laid = (bridge: Bridge): HTMLDivElement | null => {
-    const { frame, wrapper } = bridge;
-    const holder = frame.parentElement;
-    if (!(frame.isConnected && holder)) {
-      wrapper.remove();
-      return null;
-    }
-    if (wrapper.parentElement !== holder) {
-      holder.append(wrapper);
-    }
-    const box = contentBox(frame);
-    const width = `${box.w / box.sx}px`;
-    const height = `${box.h / box.sy}px`;
-    if (wrapper.style.width !== width) {
-      wrapper.style.width = width;
-    }
-    if (wrapper.style.height !== height) {
-      wrapper.style.height = height;
-    }
-    // Moved by what it lacks: whatever positions it, it stands over the box.
-    const now = wrapper.getBoundingClientRect();
-    const dx = (box.x - now.x) / box.sx;
-    const dy = (box.y - now.y) / box.sy;
-    if (Math.abs(dx) > 0.01) {
-      wrapper.style.left = `${(Number.parseFloat(wrapper.style.left) || 0) + dx}px`;
-    }
-    if (Math.abs(dy) > 0.01) {
-      wrapper.style.top = `${(Number.parseFloat(wrapper.style.top) || 0) + dy}px`;
-    }
-    return wrapper;
-  };
+  const laid = ({ frame, wrapper }: Bridge): HTMLDivElement | null =>
+    layOver(frame, wrapper) ? wrapper : null;
 
   /** `entry` as the embed answered it now; whether that moved anything. */
   const take = (
