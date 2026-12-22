@@ -161,7 +161,7 @@
           />
         </div>
       {:else}
-        {@const side = isHead ? headSide : size}
+        {const side = $derived(isHead ? headSide : size)}
         <!-- His still box at `side`, its artboard drawing past it unclipped:
              a head stands on the slot's foot, the climb's box where the
              peek's stands. -->

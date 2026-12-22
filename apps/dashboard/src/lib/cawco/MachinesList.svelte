@@ -223,7 +223,9 @@
     class="mx-0 mt-0 mb-groups flex list-none flex-col gap-0 p-0"
   >
     {#each waitingMachines() as machine (machine.machineId)}
-      {@const name = machineLabel(machine.hostname ?? machine.machineId)}
+      {const name = $derived(
+        machineLabel(machine.hostname ?? machine.machineId)
+      )}
       <li
         data-slot="row"
         class={[
@@ -292,7 +294,7 @@
   </p>
   <ul data-slot="list" class="m-0 flex list-none flex-col gap-0 p-0">
     {#each CONNECT_WAYS as way (way.route)}
-      {@const Icon = way.icon}
+      {const Icon = $derived(way.icon)}
       <li>
         <button
           data-slot="row"
@@ -326,13 +328,13 @@
     {@attach reflow()}
   >
     {#each boardStore.machines as machine, index (machine.machineId)}
-      {@const up = machine.status === "online"}
-      {@const live = liveOn(machine.machineId)}
-      {@const fault = faultOf(machine.machineId)}
-      {@const update = updateOf(machine)}
-      {@const updateFailed = updateFault(machine)}
-      {@const needs = up ? needsOf(machine) : null}
-      {@const back = returning.get(machine.machineId)}
+      {const up = $derived(machine.status === "online")}
+      {const live = $derived(liveOn(machine.machineId))}
+      {const fault = $derived(faultOf(machine.machineId))}
+      {const update = $derived(updateOf(machine))}
+      {const updateFailed = $derived(updateFault(machine))}
+      {const needs = $derived(up ? needsOf(machine) : null)}
+      {const back = $derived(returning.get(machine.machineId))}
       <li
         data-machine={machine.machineId}
         style:--fault-end={edges ? "var(--inset)" : "var(--spacing-items)"}

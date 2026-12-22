@@ -685,7 +685,7 @@
      The second parts from the first on the house hairline, 1px of the `ui`
      edge, as the resize handles draw it. -->
 {#snippet region(id: FilesRegion, body: Snippet)}
-  {@const count = counts[id]}
+  {const count = $derived(counts[id])}
   <section
     aria-labelledby="{uid}-{id}"
     class="@container flex min-h-0 flex-col ground-here"
@@ -759,7 +759,7 @@
 <!-- What stands past a region's foot, on its head, so nothing the region
      holds ever stands under it (the owner's pin, 2026-12-13). -->
 {#snippet moreSign(region: string)}
-  {@const sign = more[region]}
+  {const sign = $derived(more[region])}
   {#if sign && sign.past > 0}
     <Button
       aria-controls="{uid}-{region}-scroll"

@@ -2364,7 +2364,7 @@
   {#if view.fix}
     <!-- A read its machine's harness CLI refuses: its fix, as a start it
          blocks shows it, and the read comes once that lands. -->
-    {@const fix = view.fix}
+    {const fix = $derived(view.fix)}
     <EmptyState
       kind="failed"
       line={view.line}
@@ -2407,7 +2407,7 @@
 
 {#snippet besideSurface(switcher: Snippet | undefined, sheet: boolean)}
   {#if besideDrawn && besideStages}
-    {@const read = besideStages}
+    {const read = $derived(besideStages)}
     <TaskPane
       allowedFrom={(stage) => movesFrom(read.stages, stage)}
       onchanged={() => {
@@ -2425,7 +2425,7 @@
       todo={besideDrawn.todo}
     />
   {:else if besideDrawn && besideRefused}
-    {@const projectId = besideDrawn.projectId}
+    {const projectId = $derived(besideDrawn.projectId)}
     <FailedSurface onclose={() => putAway(viewId)} {switcher} what="task">
       <div class="p-inset">
         <Alert variant="destructive">

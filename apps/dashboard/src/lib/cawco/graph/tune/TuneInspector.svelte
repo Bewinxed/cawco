@@ -230,7 +230,7 @@
   >
     {#each CARD_ROWS as row (row.name)}
       {#if row.kind === "single"}
-        {@const view = session.field(row.key)}
+        {const view = $derived(session.field(row.key))}
         {#if view}
           <div
             class="group/row col-span-full grid grid-cols-subgrid items-center gap-y-inside"
@@ -290,11 +290,13 @@
           </div>
         {/if}
       {:else}
-        {@const widthView = session.field(row.widthKey)}
-        {@const colorView = session.field(row.colorKey)}
+        {const widthView = $derived(session.field(row.widthKey))}
+        {const colorView = $derived(session.field(row.colorKey))}
         {#if widthView && colorView}
-          {@const changed = widthView.changed || colorView.changed}
-          {@const was = widthView.changed ? widthView.was : colorView.was}
+          {const changed = $derived(widthView.changed || colorView.changed)}
+          {const was = $derived(
+            widthView.changed ? widthView.was : colorView.was
+          )}
           <div
             class="group/row col-span-full grid grid-cols-subgrid items-center gap-y-inside"
             data-tune-row={row.name}
@@ -356,10 +358,11 @@
       transition:slide={{ duration: dur("--duration-slow"), easing: easeOut }}
     >
       {#each spatialEdits as item (item.key)}
-        {@const editValue =
+        {const editValue = $derived(
           item.view.removed.length > 0
             ? words.removed
-            : (item.view.committed?.name ?? item.view.manual)}
+            : (item.view.committed?.name ?? item.view.manual)
+        )}
         <Tip label={graphWords.dials.resetTo(item.view.was)}>
           {#snippet children(tip)}
             <Button

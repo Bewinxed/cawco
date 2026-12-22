@@ -337,7 +337,7 @@
         </button>
 
         {#each options as one (one.token)}
-          {@const selected = selectedOption?.token === one.token}
+          {const selected = $derived(selectedOption?.token === one.token)}
           <button
             aria-selected={selected}
             class={[

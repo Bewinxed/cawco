@@ -322,9 +322,11 @@
       class="mx-auto flex w-full min-w-0 max-w-column-w flex-wrap items-center justify-between gap-items px-page-in"
     >
       <p
-        class="mark-line type-meta num flex min-w-0 grow items-center gap-items text-tx-2"
+        class={[
+          "mark-line type-meta num flex min-w-0 grow items-center gap-items text-tx-2",
+          setupPage && "invisible",
+        ]}
         data-slot="meter"
-        class:invisible={setupPage}
       >
         <span class="shrink-0"
           ><MorphText steady text={String(count)} /> of {ids.length} picked</span

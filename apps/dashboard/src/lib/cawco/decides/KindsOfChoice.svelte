@@ -112,7 +112,7 @@
 </script>
 
 {#snippet problemLine(step: KindStep)}
-  {@const problem = problemOf(step)}
+  {const problem = $derived(problemOf(step))}
   {#if problem}
     <p
       class="m-0 type-meta text-danger text-pretty"

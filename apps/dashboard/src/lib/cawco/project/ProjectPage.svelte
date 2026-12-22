@@ -1775,7 +1775,9 @@
 {/snippet}
 <!-- A kept view placed on a page, drawn as its tab draws it. -->
 {#snippet viewBody(block: string)}
-  {@const view = board.views.find((each) => `view:${each.name}` === block)}
+  {const view = $derived(
+    board.views.find((each) => `view:${each.name}` === block)
+  )}
   {#if view}
     <ViewOpenUi
       hrefOf={(id) => hrefOf(id)}
@@ -1788,7 +1790,9 @@
 
 {#snippet pane(value: string)}
   {#if value.startsWith("view:")}
-    {@const view = board.views.find((each) => `view:${each.name}` === value)}
+    {const view = $derived(
+      board.views.find((each) => `view:${each.name}` === value)
+    )}
     <!-- A view gone from the list as its tab leaves stands as its frame's
          skeleton. -->
     <div class="data-waiting:h-64" data-waiting={!view || undefined}>
@@ -1833,7 +1837,7 @@
                   />
                 </div>
               </div>
-              {@const fault = viewFaultOf(view.name)}
+              {const fault = $derived(viewFaultOf(view.name))}
               <!-- In the bar's own inset, under its words. -->
               <RowFault
                 again={fault?.again}
@@ -1887,7 +1891,7 @@
                   </DropdownMenu.Root>
                 </span>
               </div>
-              {@const fault = viewFaultOf(view.name)}
+              {const fault = $derived(viewFaultOf(view.name))}
               <!-- In the head's own inset, under its name. -->
               <RowFault
                 again={fault?.again}

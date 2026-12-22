@@ -125,8 +125,8 @@
 </script>
 
 {#if project && kind && (reading || unread !== null)}
-  {@const asked = project}
-  {@const end = kind}
+  {const asked = $derived(project)}
+  {const end = $derived(kind)}
   <!-- The forget was pressed: said here while what runs is read, so the
        press is answered before the tray can be. -->
   {#if reading}

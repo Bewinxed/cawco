@@ -943,8 +943,8 @@
   {:else}
     <RowList label={words.list}>
       {#each rows as row (row.id)}
-        {@const shown = shownOf(row)}
-        {@const marked = MARKED.has(row.service.toLowerCase())}
+        {const shown = $derived(shownOf(row))}
+        {const marked = $derived(MARKED.has(row.service.toLowerCase()))}
         <SectionRow
           actions={[
             {
@@ -1122,7 +1122,9 @@
             {:else if row.state !== "signed-in" && signsIn(row)}
               <!-- While one is under way the press starts a fresh sign-in;
                    a code sign-in's opens the page its code is typed into. -->
-              {@const again = row.device ? words.deviceOpen : words.signInAgain}
+              {const again = $derived(
+                row.device ? words.deviceOpen : words.signInAgain
+              )}
               <Button
                 aria-label="{row.signIn ? again : words.signIn} {labelOf(
                   row
@@ -1171,7 +1173,7 @@
     width="narrow"
   >
     {#if choosing}
-      {@const row = choosing}
+      {const row = $derived(choosing)}
       <p class="type-label px-inset pt-items pb-inside text-tx">
         {words.projectsFor(labelOf(row))}
       </p>

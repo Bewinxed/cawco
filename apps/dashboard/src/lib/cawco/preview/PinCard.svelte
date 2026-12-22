@@ -623,7 +623,7 @@
             open={asks.pending?.at === "delete"}
           />
           {#if moreActions.length === 1 && moreActions[0]}
-            {@const only = moreActions[0]}
+            {const only = $derived(moreActions[0])}
             <!-- One thing is a button of its own, never a More holding it. -->
             <BarItem
               icon={only.icon}
@@ -773,10 +773,10 @@
          run one well. -->
   <ol data-slot="thread" class="m-0 list-none p-0">
     {#each thread as entry, i (entry.id)}
-      {@const grouped = thread[i - 1]?.by === entry.by}
+      {const grouped = $derived(thread[i - 1]?.by === entry.by)}
       <li data-slot="entry" class="group/entry" data-by={entry.by}>
         {#if entry.by === "person"}
-          {@const runsOn = thread[i + 1]?.by === "person"}
+          {const runsOn = $derived(thread[i + 1]?.by === "person")}
           <Turn class="group-first/entry:mt-0" {grouped} {runsOn} you>
             {#if !grouped}
               <Who name="You" shown timestamp={entry.at} you />
@@ -799,8 +799,8 @@
               <MessageBody source={entry.text} />
             {/if}
             {#if entry.ask && questions?.questions[entry.ask]}
-              {@const ask = entry.ask}
-              {@const { Card, onanswer } = questions}
+              {const ask = $derived(entry.ask)}
+              {const { Card, onanswer } = $derived(questions)}
               <div data-slot="entry-question" class="mt-inside min-w-0">
                 <Card
                   asker={agentName.lead}

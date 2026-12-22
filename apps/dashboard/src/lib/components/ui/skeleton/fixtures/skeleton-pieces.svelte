@@ -151,7 +151,7 @@
     {#if machines.length}
       <RowList aria-label="Machines">
         {#each machines as machine, k (k)}
-          {@const mark = ICON[machine.icon]}
+          {const mark = $derived(ICON[machine.icon])}
           <Row data-bones-row>
             {#snippet lead()}
               <IconTile icon={mark} tone="muted" />

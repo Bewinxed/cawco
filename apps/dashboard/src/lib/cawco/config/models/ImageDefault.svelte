@@ -183,7 +183,7 @@
         bind:value={() => [value.provider], pickProvider}
       >
         {#each IMAGE_PROVIDERS as provider, index (provider)}
-          {@const stands = standing(provider)}
+          {const stands = $derived(standing(provider))}
           <OptionGroupItem digit={index + 1} value={provider}>
             <span class="grid h-lh place-items-center type-label">
               <ProviderMark provider={MARKS[provider]} />
@@ -278,9 +278,9 @@
             class="m-0 flex min-w-0 list-none flex-col p-0"
           >
             {#each chosen as machine (machine.machineId)}
-              {@const lack = shownLack(machine)}
-              {@const fix = lack ? words.fix(lack) : null}
-              {@const state = stateOf(machine)}
+              {const lack = $derived(shownLack(machine))}
+              {const fix = $derived(lack ? words.fix(lack) : null)}
+              {const state = $derived(stateOf(machine))}
               <li
                 class="flex min-h-14 items-center gap-x-items border-b border-ui py-inside last:border-b-0"
                 data-lack={lack?.kind}
@@ -293,9 +293,10 @@
                 </span>
                 <span class="flex min-w-0 flex-auto flex-col">
                   <span
-                    class="truncate type-label"
-                    class:text-tx-2={state === "offline"}
-                    class:text-tx={state !== "offline"}>{machine.name}</span
+                    class={[
+                      "truncate type-label",
+                      state === "offline" ? "text-tx-2" : "text-tx",
+                    ]}>{machine.name}</span
                   >
                   {#if state === "offline"}
                     <span class="type-meta text-tx-2">{words.offline}</span>
@@ -304,10 +305,10 @@
                       class="flex min-w-0 flex-wrap items-baseline gap-x-items"
                     >
                       <span
-                        class="min-w-0 type-meta text-pretty"
-                        class:text-tx-2={state !== "not-ready"}
-                        class:text-tx={state === "not-ready"}
-                        >{words.lack(lack)}</span
+                        class={[
+                          "min-w-0 type-meta text-pretty",
+                          state === "not-ready" ? "text-tx" : "text-tx-2",
+                        ]}>{words.lack(lack)}</span
                       >
                       {#if fix}
                         {@render fixLink(fix)}

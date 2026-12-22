@@ -145,7 +145,7 @@
       {#each lines as line, at (`${line.element}-${line.revision}-${at}`)}
         <li class="min-w-0" data-slot="change-line">
           {#if step && line.anchor}
-            {@const anchor = line.anchor}
+            {const anchor = $derived(line.anchor)}
             <button
               class="row-fill press-tint flex w-full min-w-0 items-start gap-inside rounded-xs border-none p-0 text-start type-meta mark-line"
               onclick={() => step(anchor)}

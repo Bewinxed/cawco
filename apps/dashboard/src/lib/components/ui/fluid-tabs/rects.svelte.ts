@@ -16,6 +16,7 @@
  */
 
 import { untrack } from "svelte";
+import type { Attachment } from "svelte/attachments";
 import {
   type FrameObserver,
   frameObserver,
@@ -98,8 +99,8 @@ export class TabRects {
     return rects.get(items[index]);
   }
 
-  /** Svelte action for the track. */
-  container = (node: HTMLElement) => {
+  /** The track, for as long as it stands. */
+  readonly container: Attachment<HTMLElement> = (node) => {
     this.#container = node;
     // Read inside the delivery, on its layout; written in the next frame
     // (frameObserver), so the tabs' new places resize nothing it has passed.
@@ -132,14 +133,12 @@ export class TabRects {
       attributeOldValue: true,
       attributeFilter: ["style", "class", "inert"],
     });
-    return {
-      destroy: () => {
-        this.#sizes?.disconnect();
-        this.#sizes = null;
-        this.#moves?.disconnect();
-        this.#moves = null;
-        this.#container = null;
-      },
+    return () => {
+      this.#sizes?.disconnect();
+      this.#sizes = null;
+      this.#moves?.disconnect();
+      this.#moves = null;
+      this.#container = null;
     };
   };
 

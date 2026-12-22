@@ -156,7 +156,7 @@
           class="-me-inside size-icon-16 flex-none text-caution"
         />
       {:else if kind}
-        {@const mark = markOf({ kind, icon, color })}
+        {const mark = $derived(markOf({ kind, icon, color }))}
         <span
           aria-hidden="true"
           class="-me-inside grid flex-none place-items-center text-(--stage-hue)"
@@ -195,8 +195,8 @@
     {@attach reflow()}
   >
     {#each drawn as task (task.id)}
-      {@const fault = refused?.(task.id) ?? null}
-      {@const on = picked?.(task.id) ?? false}
+      {const fault = $derived(refused?.(task.id) ?? null)}
+      {const on = $derived(picked?.(task.id) ?? false)}
       <!-- A card that moved here flies in, or its ghost does: its row is not
            uncovered as a new one. -->
       <li

@@ -319,7 +319,7 @@
       {#if typeof key !== "string"}
         <!-- A rest icon, the slot's key: one that leaves stays drawn in
              its cell while it goes (GlyphSwap keeps each glyph it showed). -->
-        {@const Rest = key}
+        {const Rest = $derived(key)}
         <Rest class="size-btn-icon" />
       {:else if key === "spinner"}
         <Spinner

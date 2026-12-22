@@ -75,7 +75,7 @@
 </script>
 
 {#each need.asks as ask, qi (ask.question)}
-  {@const labelledby = qi > 0 ? `${uid}-q${qi}` : headline}
+  {const labelledby = $derived(qi > 0 ? `${uid}-q${qi}` : headline)}
   <div class="flex min-w-0 flex-col gap-items">
     {#if qi > 0}
       <p class="m-0 type-label text-tx text-pretty" id="{uid}-q{qi}">
@@ -95,7 +95,7 @@
         }
       >
         {#each ask.options as option, oi (option.label)}
-          {@const id = `${uid}-${qi}-${oi}`}
+          {const id = $derived(`${uid}-${qi}-${oi}`)}
           <OptionGroupItem
             aria-describedby={optionDescribedBy(id, option)}
             aria-labelledby="{id}-label"
@@ -154,11 +154,13 @@
   labelledby: string,
   large: boolean
 )}
-  {@const tracks = tileTracks(
-    ask.options.length,
-    large
-      ? "var(--spacing-tile-picture)"
-      : "var(--spacing-tile-picture-compact)"
+  {const tracks = $derived(
+    tileTracks(
+      ask.options.length,
+      large
+        ? "var(--spacing-tile-picture)"
+        : "var(--spacing-tile-picture-compact)"
+    )
   )}
   <OptionGroup
     aria-labelledby={labelledby}
@@ -178,7 +180,7 @@
     }
   >
     {#each ask.options as option, oi (option.label)}
-      {@const id = `${uid}-${large ? "large" : "card"}-${qi}-${oi}`}
+      {const id = $derived(`${uid}-${large ? "large" : "card"}-${qi}-${oi}`)}
       <OptionShown
         {id}
         open={large

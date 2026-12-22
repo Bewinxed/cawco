@@ -95,8 +95,8 @@
   <RegionHeld />
   {@render children()}
   {#snippet failed(thrown, reset)}
-    {@const details = detailsOf(thrown)}
-    {@const retry = () => {
+    {const details = $derived(detailsOf(thrown))}
+    {const retry = () => {
       rebuild.tried();
       reset();
     }}

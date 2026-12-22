@@ -256,8 +256,8 @@
     >
       <ol data-slot="account-run" class="grid gap-items">
         {#each moves as one, at (row.messages[at]?.id ?? at)}
-          {@const said = accountMoveWords(one, now)}
-          {@const tint = hueOf(one)}
+          {const said = $derived(accountMoveWords(one, now))}
+          {const tint = $derived(hueOf(one))}
           <li
             data-slot="account-run-line"
             class="type-meta"

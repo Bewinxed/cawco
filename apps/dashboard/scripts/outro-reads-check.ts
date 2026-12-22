@@ -1,6 +1,6 @@
 /**
  * `bun run outro-reads:check` (part of `bun run check`): an outro reads no
- * derived of its component, and no teardown calls back into a `{@const}`.
+ * derived of its component, and no teardown calls back into a block's derived.
  *
  * Svelte runs an `out:` (or `transition:`) function, and works out its
  * parameters, as the outro starts, once the block that held the element has
@@ -14,10 +14,10 @@
  * pin's card closing by Esc cleared the pill it stood beside), so the read
  * is stale whenever it matters.
  *
- * Which deriveds are frozen: a `{@const}` of the block it plays in, always;
- * the script's own, when the element stands in no block of the component
- * (its outro plays as the parent's block lets the whole component go) or
- * the transition is `|global`. So the function such an outro names, every
+ * Which deriveds are frozen: a `{const … = $derived(…)}` of the block it
+ * plays in, always; the script's own, when the element stands in no block of
+ * the component (its outro plays as the parent's block lets the whole
+ * component go) or the transition is `|global`. So the function such an outro names, every
  * local function it reaches, its nested closures (a `css` or `tick` runs
  * each frame of the outro) and its parameters read none of them. An outro
  * reads what the component wrote down while it stood: a plain variable an
@@ -25,14 +25,14 @@
  *
  * **Teardown callbacks.** The same holds after the outro, as the block is
  * destroyed: a component's teardown (an `$effect`'s cleanup, `onDestroy`)
- * runs then, and a `{@const}` it reaches is worse than stale. Svelte runs a
- * dirty derived again while it destroys (svelte `execute_derived`: the
+ * runs then, and a block's derived it reaches is worse than stale. Svelte
+ * runs a dirty derived again while it destroys (svelte `execute_derived`: the
  * `derived_inert` shortcut is skipped `while is_destroying_effect`), so it
  * reads the state that let the block go: the `{#if openPin}`'s
- * `{@const pin = openPin}` is null by then. So where a component's teardown
- * calls one of its props (`onhold(false)`, `untrack(() => onhold)?.(false)`,
+ * `{const pin = $derived(openPin)}` is null by then. So where a component's
+ * teardown calls one of its props (`onhold(false)`, `untrack(() => onhold)?.(false)`,
  * or through a local function), no holder passes that prop a function that
- * reads a `{@const}` in scope. The goo card's `onhold` did: `held[pin.id]`
+ * reads a block's derived in scope. The goo card's `onhold` did: `held[pin.id]`
  * threw on every close and SvelteKit drew a 500. The callback reads what
  * the holder keeps in its own state, or the component says what it needs
  * while it stands.
@@ -75,7 +75,7 @@ interface Node {
 
 interface Hit {
   file: string;
-  /** An outro reading a frozen derived, or a teardown calling back into a `{@const}`. */
+  /** An outro reading a frozen derived, or a teardown calling back into a block's derived. */
   kind: "outro" | "teardown";
   line: number;
   name: string;
@@ -220,17 +220,29 @@ function scriptOf(script: Node | null): {
   return { deriveds, functions };
 }
 
-/** Each `{@const}` the markup declares. */
-const constsOf = (fragment: Node): Set<string> =>
-  new Set(
-    [...nodesOf(fragment)]
-      .filter((node) => node.type === "ConstTag")
-      .flatMap((node) =>
-        ((node.declaration as Node).declarations as Node[]).flatMap((one) =>
-          bound(one.id)
-        )
+/** The names a markup declaration derives: `{const pin = $derived(…)}`'s `pin`, none for a plain value or a function; and every name of the older `{@const}`, always a derived. */
+const derivedNames = (node: Node): string[] =>
+  node.type === "DeclarationTag" || node.type === "ConstTag"
+    ? ((node.declaration as Node).declarations as Node[]).flatMap((one) =>
+        node.type === "ConstTag" || derivedCall(one.init as Node | null)
+          ? bound(one.id)
+          : []
       )
-  );
+    : [];
+
+/** Each derived the markup declares. */
+const blockDerivedsOf = (fragment: Node): Set<string> =>
+  new Set([...nodesOf(fragment)].flatMap(derivedNames));
+
+/** The functions the markup declares, by name (`{const retry = () => …}`): what an outro may reach. */
+const blockFunctionsOf = (fragment: Node): [string, Node][] =>
+  [...nodesOf(fragment)]
+    .filter((node) => node.type === "DeclarationTag")
+    .flatMap((node) => (node.declaration as Node).declarations as Node[])
+    .flatMap((one): [string, Node][] => {
+      const init = one.init as Node | null;
+      return isFunction(init) ? [[bound(one.id)[0] as string, init]] : [];
+    });
 
 /** What `start` reads, with every local function it reaches and what each of those reads. */
 function reachedFrom(
@@ -258,7 +270,10 @@ export function check(file: string, source: string): Hit[] {
     instance: { content: Node } | null;
   };
   const { deriveds, functions } = scriptOf(ast.instance?.content ?? null);
-  const consts = constsOf(ast.fragment);
+  for (const [name, fn] of blockFunctionsOf(ast.fragment)) {
+    functions.set(name, fn);
+  }
+  const blockDeriveds = blockDerivedsOf(ast.fragment);
   const hits: Hit[] = [];
   for (const [node, inBlock] of outros(ast.fragment, false)) {
     const name = node.name as string;
@@ -270,7 +285,7 @@ export function check(file: string, source: string): Hit[] {
     const whole =
       !inBlock || (node.modifiers as string[] | undefined)?.includes("global");
     const frozen = [...reads]
-      .filter((one) => consts.has(one) || (whole && deriveds.has(one)))
+      .filter((one) => blockDeriveds.has(one) || (whole && deriveds.has(one)))
       .sort();
     if (frozen.length > 0) {
       hits.push({
@@ -452,17 +467,11 @@ function componentsOf(file: string, script: Node | null): Map<string, string> {
   return imported;
 }
 
-/** The `{@const}` names a fragment declares among its own nodes. */
-const fragmentConsts = (fragment: Node): string[] =>
-  (fragment.nodes as Node[])
-    .filter((one) => one.type === "ConstTag")
-    .flatMap((one) =>
-      ((one.declaration as Node).declarations as Node[]).flatMap((declarator) =>
-        bound(declarator.id)
-      )
-    );
+/** The deriveds a fragment declares among its own nodes. */
+const fragmentDeriveds = (fragment: Node): string[] =>
+  (fragment.nodes as Node[]).flatMap(derivedNames);
 
-/** The callbacks one component is passed for a prop its teardown calls, each with the `{@const}` names in `scope` it reads. */
+/** The callbacks one component is passed for a prop its teardown calls, each with the block's deriveds in `scope` it reads. */
 function callbacksReading(
   component: Node,
   called: Set<string>,
@@ -486,7 +495,7 @@ function callbacksReading(
 
 /**
  * Each component the markup holds whose teardown calls a prop it is passed a
- * function for, that function reading a `{@const}` in scope where it is
+ * function for, that function reading a block's derived in scope where it is
  * passed.
  */
 function teardownCallbacks(
@@ -520,10 +529,10 @@ function teardownCallbacks(
       });
     }
   };
-  const walk = (node: unknown, consts: Set<string>): void => {
+  const walk = (node: unknown, deriveds: Set<string>): void => {
     if (Array.isArray(node)) {
       for (const one of node) {
-        walk(one, consts);
+        walk(one, deriveds);
       }
       return;
     }
@@ -532,8 +541,8 @@ function teardownCallbacks(
     }
     const scope =
       node.type === "Fragment"
-        ? new Set([...consts, ...fragmentConsts(node)])
-        : consts;
+        ? new Set([...deriveds, ...fragmentDeriveds(node)])
+        : deriveds;
     visit(node, scope);
     for (const [key, value] of Object.entries(node)) {
       if (key !== "parent" && key !== "metadata" && typeof value === "object") {
@@ -545,7 +554,7 @@ function teardownCallbacks(
   return hits;
 }
 
-/** The planted mistake: a holder passing a teardown-called prop a callback that reads its `{@const}`. */
+/** The planted mistake: a holder passing a teardown-called prop a callback that reads its block's derived. */
 const PLANTED = join(
   import.meta.dir,
   "fixtures",
@@ -575,8 +584,8 @@ if (import.meta.main) {
     find: check,
     said,
     failed: (count) =>
-      `outro-reads:check: ${count} hit(s). An outro reads a derived of its component, which Svelte has frozen by the time an outro runs (derived_inert, svelte.dev/e/derived_inert): read what the component wrote down while it stood, a plain variable an $effect keeps, or the element. A teardown callback reads a {@const}, which Svelte runs again against the state that let its block go: the callback reads the holder's own state, or the component says what it needs while it stands (apps/dashboard/scripts/outro-reads-check.ts).`,
+      `outro-reads:check: ${count} hit(s). An outro reads a derived of its component, which Svelte has frozen by the time an outro runs (derived_inert, svelte.dev/e/derived_inert): read what the component wrote down while it stood, a plain variable an $effect keeps, or the element. A teardown callback reads a derived its block declares, which Svelte runs again against the state that let its block go: the callback reads the holder's own state, or the component says what it needs while it stands (apps/dashboard/scripts/outro-reads-check.ts).`,
     passed: (files) =>
-      `outro-reads:check: ${files} file(s), no outro reads a derived and no teardown callback reads a {@const}`,
+      `outro-reads:check: ${files} file(s), no outro reads a derived and no teardown callback reads a block's derived`,
   });
 }

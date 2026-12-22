@@ -150,9 +150,9 @@
 
 <!-- A story inside its decorators, outermost first (a stand-in hub). -->
 {#snippet mount(frame: Frame, at = 0)}
-  {@const decorator = frame.decorators[at]}
+  {const decorator = $derived(frame.decorators[at])}
   {#if decorator}
-    {@const { Component, props } = decorator()}
+    {const { Component, props } = $derived(decorator())}
     <Component {...props}>{@render mount(frame, at + 1)}</Component>
   {:else}
     <frame.component {...frame.args} />
@@ -182,7 +182,7 @@
       </figure>
     {/each}
     {#if one.family.forced && one.frames[0]}
-      {@const first = one.frames[0]}
+      {const first = $derived(one.frames[0])}
       {#each FORCED as force (force.state)}
         <figure class="flex max-w-full min-w-0 flex-col items-start gap-items">
           <div class="max-w-full min-w-0" {@attach forced(force.state)}>

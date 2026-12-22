@@ -161,11 +161,11 @@
 <div class="flex min-w-0 flex-col gap-items">
   <RowList divided label={words.places.heading}>
     {#each record.places as place (place.id)}
-      {@const machine = place.machineId
-        ? (machinesById.get(place.machineId) ?? null)
-        : null}
-      {@const offline = machine !== null && !machine.online}
-      {@const moving = movingPlaceId === place.id}
+      {const machine = $derived(
+        place.machineId ? (machinesById.get(place.machineId) ?? null) : null
+      )}
+      {const offline = $derived(machine !== null && !machine.online)}
+      {const moving = $derived(movingPlaceId === place.id)}
       <SectionRow
         actions={place.kind === "hub" ? [] : actsOf(place)}
         icon={machine ? machineIcon(machine.os) : IconHubFolder}

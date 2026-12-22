@@ -273,7 +273,7 @@
 {#snippet tree()}
   {#if drawn.t === "l"}
     {#if leaf}
-      {@const delta = deltaOf(leaf.id)}
+      {const delta = $derived(deltaOf(leaf.id))}
       <!-- The deck's card (the deck's own markup, under "The deck is this
            tree" above): two boxes carry its two transforms, the outer the
            translate the deck writes and the stylesheet parks, the inner the

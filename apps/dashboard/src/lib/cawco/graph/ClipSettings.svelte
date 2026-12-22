@@ -314,7 +314,7 @@
        wraps to another line as the glyph comes and goes. -->
   <span class="flex w-6 flex-none items-center justify-center">
     {#if resets[key]}
-      {@const said = resets[key]}
+      {const said = $derived(resets[key])}
       <Tip label={said}>
         {#snippet children(tip)}
           <Button
@@ -539,7 +539,7 @@
             style:--cols="minmax(0, auto) minmax(0, 1fr) auto minmax(0, 1fr)"
           >
             {#each values as one (one.property)}
-              {@const said = propertyName(one.property)}
+              {const said = $derived(propertyName(one.property))}
               <span class="min-w-0 truncate type-label text-tx">{said}</span>
               <Input
                 aria-label={words.valueFrom(said)}

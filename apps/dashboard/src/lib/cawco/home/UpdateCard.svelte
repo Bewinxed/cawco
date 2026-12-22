@@ -310,7 +310,7 @@
             </Collapsible.Trigger>
           {/if}
           {#if notice.action}
-            {@const action = notice.action}
+            {const action = $derived(notice.action)}
             <!-- The act: the panel's primary while nothing needs the person,
                the kit's secondary under an ask (`outranked`). -->
             <Button

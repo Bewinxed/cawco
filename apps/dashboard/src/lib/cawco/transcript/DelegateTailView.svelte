@@ -92,7 +92,7 @@
         data-leaves={key === lifts?.leaving || undefined}
       >
         {#if row?.kind === "tool"}
-          {@const Icon = row.icon}
+          {const Icon = $derived(row.icon)}
           <span
             class={[
               "flex-none size-icon-16 grid place-items-center",
@@ -132,7 +132,7 @@
             data-box><MessageBody source={row.text} streaming /></span
           >
         {:else if row?.kind === "peer"}
-          {@const Icon = row.icon}
+          {const Icon = $derived(row.icon)}
           <span
             class="flex-none size-icon-16 grid place-items-center text-tx-2"
             data-box><Icon class="size-icon-16 block" /></span

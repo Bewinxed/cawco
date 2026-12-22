@@ -271,7 +271,7 @@
       </form>
       <div aria-label={label} class="-mx-inset flex flex-col" role="listbox">
         {#each view.steps as one (one.token)}
-          {@const selected = view.committed?.token === one.token}
+          {const selected = $derived(view.committed?.token === one.token)}
           <button
             aria-selected={selected}
             class={[

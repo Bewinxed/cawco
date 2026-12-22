@@ -104,19 +104,23 @@
 </script>
 
 {#snippet cell(machine: Machine, spec: ToolSpec, online: boolean)}
-  {@const toolStatus = machine.tools?.[spec.id]}
-  {@const pending = pressPending(machine.machineId, spec.id)}
-  {@const shown = toolStatus?.state ?? "unknown"}
-  {@const failed = pressRefused(machine.machineId, spec.id) !== undefined}
+  {const toolStatus = $derived(machine.tools?.[spec.id])}
+  {const pending = $derived(pressPending(machine.machineId, spec.id))}
+  {const shown = $derived(toolStatus?.state ?? "unknown")}
+  {const failed = $derived(
+    pressRefused(machine.machineId, spec.id) !== undefined
+  )}
   <!-- A copy there at a version CawCo doesn't run (older than its floor, or
        not its one version) carries that version, the probe's word on it and
        an attempt's that left it there alike (core ToolStatus `triedAt` says
        which); an attempt that failed with no copy there carries none. -->
-  {@const outdated = toolStatus?.state === "failed" && !!toolStatus.version}
+  {const outdated = $derived(
+    toolStatus?.state === "failed" && !!toolStatus.version
+  )}
   <!-- CawCo keeps it at its newest release by itself (core ToolSpec.release:
        Claude Code): no press updates it, and a failed update takes Retry. -->
-  {@const kept = spec.release !== undefined}
-  {@const where = machineLabel(machine.hostname)}
+  {const kept = $derived(spec.release !== undefined)}
+  {const where = $derived(machineLabel(machine.hostname))}
   <!-- The act that installs the tool on the machine: an outlined button, or
        a quiet ghost one beside a state that already says enough. -->
   {#snippet installAct(label: string, pendingLabel: string, quiet: boolean)}
@@ -139,20 +143,22 @@
        tick of a copy nobody moved, an install of a tool that wasn't there,
        and a copy an update left older than its newest release (`detail`),
        which keep their own cells below. -->
-  {@const update = toolUpdateOf(toolStatus, updates, releases)}
+  {const update = $derived(toolUpdateOf(toolStatus, updates, releases))}
   <!-- A copy the person installed that CawCo runs: left where it is, its
        one press handing it to CawCo (its own install, which then follows
        the fleet's choice), behind the layer that says so. -->
-  {@const ownRuns =
-    update?.kind === "runs" && toolStatus?.copy?.by === "person"}
-  {@const moved =
+  {const ownRuns = $derived(
+    update?.kind === "runs" && toolStatus?.copy?.by === "person"
+  )}
+  {const moved = $derived(
     update !== undefined &&
-    !(
-      update.kind === "runs" &&
-      !ownRuns &&
-      (update.updatedAt === undefined || !!toolStatus?.detail)
-    ) &&
-    !(update.kind === "updating" && update.from === undefined)}
+      !(
+        update.kind === "runs" &&
+        !ownRuns &&
+        (update.updatedAt === undefined || !!toolStatus?.detail)
+      ) &&
+      !(update.kind === "updating" && update.from === undefined)
+  )}
   <span
     class={[
       "flex items-center self-stretch @phone/table:min-h-control-lg",
@@ -182,10 +188,8 @@
            in ink; beside it the Needs you mark (a mark, never a surface), a
            button that opens why, in the updater's words, and Retry, the one
            press it takes. -->
-      {@const head = toolWords.notUpdatedHead(
-        spec.name,
-        toolStatus.version ?? "",
-        where
+      {const head = $derived(
+        toolWords.notUpdatedHead(spec.name, toolStatus.version ?? "", where)
       )}
       <span class={STACKED}>
         <code data-slot="num" class="num type-code text-tx"
@@ -392,7 +396,7 @@
        in words; its row keeps full ink. -->
   <div class="flex flex-col gap-groups">
     {#each catalog as spec (spec.id)}
-      {@const policy = policyOf(spec)}
+      {const policy = $derived(policyOf(spec))}
       <section
         aria-labelledby="tool-{spec.id}"
         class="flex min-w-0 flex-col gap-items"
@@ -462,7 +466,7 @@
             <!-- On a phone's card the cell gives its parts to the card's
                  grid: the state at the card's end beside the machine, a
                  refusal on its own line under them. -->
-            {@const v = machine.tools?.[spec.id]}
+            {const v = $derived(machine.tools?.[spec.id])}
             <Table.Cell settle="top" variant="ledger-stacks">
               <span class="flex items-center @phone/table:min-h-control-lg">
                 <code
@@ -494,9 +498,9 @@
         data-unknown-harnesses
       >
         {#each unknownOn as machine (machine.machineId)}
-          {@const where = machineLabel(machine.hostname)}
-          {@const names = toolWords.unknownHarnesses(
-            machine.unknownHarnesses ?? []
+          {const where = $derived(machineLabel(machine.hostname))}
+          {const names = $derived(
+            toolWords.unknownHarnesses(machine.unknownHarnesses ?? [])
           )}
           <!-- The machine's name and the names give way to the room, the
                machine's never past half the line; why they are here

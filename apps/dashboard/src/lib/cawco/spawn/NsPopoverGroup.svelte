@@ -220,7 +220,7 @@
         trapFocus={false}
       >
         {#snippet child({ props, open })}
-          {@const seen = drawn(props)}
+          {const seen = $derived(drawn(props))}
           <!-- Closing, it lets presses through to the page (floating-presence).
                  It glides to each new placement while the surface morphs.
                  Closed and gone, it stands kept (bits-ui's forceMount), its
@@ -266,7 +266,7 @@
                      surface laid out at its size frame by frame. A fresh
                      open is drawn at its own content's size. -->
               {#each keptNow as member (member.id)}
-                {@const on = member === shown}
+                {const on = $derived(member === shown)}
                 <!-- As the surface: a row with a long path shrinks and
                        ellipsises it, never widening the set past it. One
                        not shown stands out of the flow at its own width,

@@ -208,7 +208,7 @@
           data-held="">{said.unsent}</span
         >
       {:else if back?.kind === "said"}
-        {@const Speaker = back.by === "agent" ? IconAgent : IconUser}
+        {const Speaker = $derived(back.by === "agent" ? IconAgent : IconUser)}
         <span
           class={[
             "mt-inside flex min-w-0 items-center gap-inside mark-line type-meta",

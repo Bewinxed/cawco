@@ -91,7 +91,7 @@
       >
       <div data-slot="sessions" class="flex flex-col gap-inside">
         {#each ring.sessions as row (row.id)}
-          {@const project = projectOf(row)}
+          {const project = $derived(projectOf(row))}
           <div
             data-slot="session"
             class="type-meta flex justify-between gap-groups py-inside text-tx"
@@ -206,7 +206,7 @@
     >
     <span data-slot="name">Claude</span>
     {#if delegate}
-      {@const why = delegate.why}
+      {const why = $derived(delegate.why)}
       <!-- Where new delegates go; why, on a rest or a tap, in placement's
            own terms, so the line holds one line on a phone. -->
       <Tip label={why} side="bottom" tap>

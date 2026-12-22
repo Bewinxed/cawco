@@ -670,8 +670,10 @@
   {:else if row.kind === "thinking"}
     <Thinking live={row.live} text={row.text} />
   {:else if row.kind === "livetool"}
-    {@const d = describeTool(row.glance.name, undefined, undefined, "pending")}
-    {@const LiveIcon = d.icon}
+    {const d = $derived(
+      describeTool(row.glance.name, undefined, undefined, "pending")
+    )}
+    {const LiveIcon = $derived(d.icon)}
     <!-- The in-flight tool is a rail row on the same columns as the
          calls it becomes (app.css `.rail-row`, `.rail-line`): one
          line, at the transcript's line height. No colour on the

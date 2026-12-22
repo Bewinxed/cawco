@@ -86,9 +86,9 @@
       </h2>
       <ul data-slot="list" class="flex flex-col">
         {#each sections as section (section.slug)}
-          {@const count = countOf(store, section.slug)}
-          {@const waiting = section.badge === "updates-waiting"}
-          {@const faults = badgeOf(store, section)}
+          {const count = $derived(countOf(store, section.slug))}
+          {const waiting = $derived(section.badge === "updates-waiting")}
+          {const faults = $derived(badgeOf(store, section))}
           <li
             class="row-slot"
             data-row-lit={current === section.slug || undefined}

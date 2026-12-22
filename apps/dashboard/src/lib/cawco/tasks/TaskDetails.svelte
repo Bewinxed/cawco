@@ -250,7 +250,7 @@
         class="flex flex-col gap-inside m-0 p-0 list-none"
       >
         {#each task.attempts as attempt (attempt.workItemId)}
-          {@const word = attemptWord(attempt.state)}
+          {const word = $derived(attemptWord(attempt.state))}
           <li>
             <a
               data-slot="session"

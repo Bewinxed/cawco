@@ -296,8 +296,9 @@
               <SidebarHead label={one.name || transcriptWords.noProject} />
             </li>
             {#each one.rows as item (item.id)}
-              {@const instance =
-                boardStore.instanceIndex.byId.get(item.id) ?? null}
+              {const instance = $derived(
+                boardStore.instanceIndex.byId.get(item.id) ?? null
+              )}
               <li
                 class="kit-tree-row row-slot group/menu-sub-item"
                 data-row-lit={switcher.lit === item.id}

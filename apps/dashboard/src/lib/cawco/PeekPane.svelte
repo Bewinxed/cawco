@@ -468,10 +468,12 @@
   <!-- What the session is parked on comes before what it was saying: the
        tail scrolls, and this must not be somewhere in it. -->
   {#each parked as request, index (request.requestId)}
-    {@const question = Boolean(questionsOf(request.toolName, request.input))}
-    {@const summary = question
-      ? "asked a question"
-      : request.presentation.summary}
+    {const question = $derived(
+      Boolean(questionsOf(request.toolName, request.input))
+    )}
+    {const summary = $derived(
+      question ? "asked a question" : request.presentation.summary
+    )}
     <!-- The house alert (DESIGN.md, Alert: "a compact tinted row, never a
          slab"), in the needs-you pair, inset on the peek's own margins. -->
     <div

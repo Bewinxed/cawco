@@ -329,7 +329,7 @@
             </div>
           {/if}
           {#if one.act}
-            {@const act = one.act}
+            {const act = $derived(one.act)}
             <div
               data-slot="step-act"
               class="col-start-2 mt-inside flex min-w-0 flex-wrap gap-items"

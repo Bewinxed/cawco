@@ -118,7 +118,7 @@
       data-dial={dial.name}
     >
       {#if dial.kind === "number"}
-        {@const start = Number(was ?? 0)}
+        {const start = $derived(Number(was ?? 0))}
         <div class="min-w-0 flex-1" {id}>
           <DialNumber
             {dial}
@@ -198,7 +198,7 @@
          value's way back, in the edit's ink. -->
     <span class="flex h-control-md w-6 items-center justify-center">
       {#if edited}
-        {@const wasSaid = said(was)}
+        {const wasSaid = $derived(said(was))}
         <Tip label={words.dials.resetTo(wasSaid)}>
           {#snippet children(tip)}
             <Button

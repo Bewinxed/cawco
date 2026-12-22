@@ -510,23 +510,18 @@
       });
     };
     el.addEventListener("scroll", onscroll, { passive: true });
-    const stopListening = $effect.root(() => {
-      $effect(() => {
-        if (!overflows) {
-          moves.stop();
-          return;
-        }
-        el.addEventListener("wheel", moves.wheel, { passive: false });
-        return () => el.removeEventListener("wheel", moves.wheel);
-      });
-    });
-    return {
-      destroy() {
+    $effect(() => {
+      if (!overflows) {
         moves.stop();
-        stopListening();
-        cancelAnimationFrame(capFrame);
-        el.removeEventListener("scroll", onscroll);
-      },
+        return;
+      }
+      el.addEventListener("wheel", moves.wheel, { passive: false });
+      return () => el.removeEventListener("wheel", moves.wheel);
+    });
+    return () => {
+      moves.stop();
+      cancelAnimationFrame(capFrame);
+      el.removeEventListener("scroll", onscroll);
     };
   }
 </script>
@@ -559,8 +554,8 @@
   {onkeydown}
   role="tablist"
   bind:this={node}
-  use:rects.container
-  use:sideways
+  {@attach rects.container}
+  {@attach sideways}
   {...rest}
 >
   <!-- The focus ring, gliding from tab to tab: the app's one ring, placed by

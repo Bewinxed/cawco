@@ -41,7 +41,8 @@
  * for the motion are put away again.
  */
 
-import { flushSync } from "svelte";
+import { flushSync, untrack } from "svelte";
+import type { Attachment } from "svelte/attachments";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { banded, unbanded } from "#lib/platform/motion/carried.js";
 import { roomToward, scrollersUnder } from "#lib/platform/motion/scrollers.js";
@@ -706,64 +707,69 @@ export function createSwipe(
     },
 
     /**
-     * Attaches the listeners ({@link listen}).
+     * The panes a finger swipes between: attaches the listeners
+     * ({@link listen}).
      *
-     * `enabled` is a parameter rather than a condition on the `use:` because
-     * a directive cannot be applied conditionally — and detaching listeners
-     * mid-gesture would strand the state machine part-way through a drag.
+     * `enabled` is a function read as it changes rather than a condition on
+     * the attachment, because detaching the listeners mid-gesture would
+     * strand the state machine part-way through a drag.
      */
-    action(node: HTMLElement, enabled = true) {
-      live = enabled;
-      root = node;
-      // Taken from each report's own size inside the delivery (frameObserver
-      // `read`), its first in the first delivery after it mounts: the stack
-      // has no padding, border or scrollbar, so its content box is its client
-      // width. Read back off the node in the next frame's callbacks instead,
-      // it laid the page out there on every frame the stack resized, under
-      // whatever those callbacks had written (a rail drag on nightly 7148:
-      // 27ms of style over 1,240 elements a frame, the most of any one
-      // call); read as it mounted, it laid out the page the hydration was
-      // still building (7% of a session page's hydration task). Nothing reads
-      // the width before a touch drags the stack.
-      const sizes = frameObserver(null, {
-        read: (entries) => {
-          const size = entries.at(-1)?.contentBoxSize[0];
-          if (size) {
-            width = size.inlineSize;
+    surface:
+      (enabled: () => boolean): Attachment<HTMLElement> =>
+      (node) => {
+        live = untrack(enabled);
+        root = node;
+        // Taken from each report's own size inside the delivery (frameObserver
+        // `read`), its first in the first delivery after it mounts: the stack
+        // has no padding, border or scrollbar, so its content box is its client
+        // width. Read back off the node in the next frame's callbacks instead,
+        // it laid the page out there on every frame the stack resized, under
+        // whatever those callbacks had written (a rail drag on nightly 7148:
+        // 27ms of style over 1,240 elements a frame, the most of any one
+        // call); read as it mounted, it laid out the page the hydration was
+        // still building (7% of a session page's hydration task). Nothing reads
+        // the width before a touch drags the stack.
+        const sizes = frameObserver(null, {
+          read: (entries) => {
+            const size = entries.at(-1)?.contentBoxSize[0];
+            if (size) {
+              width = size.inlineSize;
+            }
+          },
+        });
+        sizes.observe(node);
+
+        // The panes stand where their transforms put them; the stack itself
+        // never scrolls. Its overflow is hidden, not clipped, so a reveal of
+        // something in a parked neighbour (a `scrollIntoView`, an anchor)
+        // still scrolls it, up to a third of a width in WebKit, and drew that
+        // neighbour over the tab in front while the composer wrote to the tab
+        // in front. Put back as it happens, before the frame paints.
+        const unscroll = () => {
+          if (node.scrollLeft !== 0 || node.scrollTop !== 0) {
+            node.scrollLeft = 0;
+            node.scrollTop = 0;
           }
-        },
-      });
-      sizes.observe(node);
+        };
+        node.addEventListener("scroll", unscroll, { passive: true });
 
-      // The panes stand where their transforms put them; the stack itself
-      // never scrolls. Its overflow is hidden, not clipped, so a reveal of
-      // something in a parked neighbour (a `scrollIntoView`, an anchor)
-      // still scrolls it, up to a third of a width in WebKit, and drew that
-      // neighbour over the tab in front while the composer wrote to the tab
-      // in front. Put back as it happens, before the frame paints.
-      const unscroll = () => {
-        if (node.scrollLeft !== 0 || node.scrollTop !== 0) {
-          node.scrollLeft = 0;
-          node.scrollTop = 0;
-        }
-      };
-      node.addEventListener("scroll", unscroll, { passive: true });
+        const unlisten = listen(node);
 
-      const unlisten = listen(node);
+        $effect(() => {
+          live = enabled();
+          untrack(() => {
+            if (!live && phase !== "idle") {
+              phase = "idle";
+              holdingBy(owner, false);
+              targetId = null;
+              past = false;
+              caught.drop();
+              land();
+            }
+          });
+        });
 
-      return {
-        update(next: boolean) {
-          live = next;
-          if (!next && phase !== "idle") {
-            phase = "idle";
-            holdingBy(owner, false);
-            targetId = null;
-            past = false;
-            caught.drop();
-            land();
-          }
-        },
-        destroy() {
+        return () => {
           switchNow();
           stopSettle();
           swipingBy(owner, false);
@@ -773,9 +779,8 @@ export function createSwipe(
           root = null;
           unlisten();
           live = false;
-        },
-      };
-    },
+        };
+      },
     /**
      * The composer's stack over the panes, in the composer's root, a pile
      * for each conversation (`data-stack-of`, ComposerStack). A finger

@@ -60,9 +60,9 @@
     class="m-0 flex list-none flex-col px-0 pt-0 pb-items"
   >
     {#each notices as notice (notice.id)}
-      {@const words = rebalanceWords(notice)}
-      {@const first = notice.came[0]?.account}
-      {@const provider = first ? providerOf(first.id) : undefined}
+      {const words = $derived(rebalanceWords(notice))}
+      {const first = $derived(notice.came[0]?.account)}
+      {const provider = $derived(first ? providerOf(first.id) : undefined)}
       <li data-flip>
         <NoticeRow
           dismissLabel="Dismiss {words.title}"

@@ -81,7 +81,7 @@
     class="m-0 flex list-none flex-col gap-items p-0"
   >
     {#each parts as text, index (index)}
-      {@const length = postLength(text)}
+      {const length = $derived(postLength(text))}
       <li
         class={elevatedVariants({
           look: "inset",
@@ -144,7 +144,7 @@
           <!-- mark-line: each media file stands on its own, a picture or a player, beside no words -->
           <dd class="m-0 flex flex-wrap gap-items type-meta text-tx">
             {#each media as file (file)}
-              {@const kind = deliverableKind(file)}
+              {const kind = $derived(deliverableKind(file))}
               {#if kind === "image"}
                 <img
                   alt=""

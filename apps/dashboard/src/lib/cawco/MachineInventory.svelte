@@ -119,9 +119,10 @@
   {:else}
     <ul data-slot="machines" class="-mx-items flex flex-col gap-0">
       {#each machines as machine (machine.machineId)}
-        {@const inspection = found[machine.machineId]}
-        {@const rows =
-          kind === "mcp" ? (inspection?.mcp ?? []) : (inspection?.skills ?? [])}
+        {const inspection = $derived(found[machine.machineId])}
+        {const rows = $derived(
+          kind === "mcp" ? (inspection?.mcp ?? []) : (inspection?.skills ?? [])
+        )}
         <li data-slot="machine" class="flex flex-col gap-items">
           <button
             data-slot="head"
@@ -172,7 +173,9 @@
             {:else}
               <ul class="mx-items mb-items flex flex-col">
                 {#each rows as row ("path" in row ? row.path : `${row.scope}:${row.name}`)}
-                  {@const key = keyOf(machine.machineId, row.scope, row.name)}
+                  {const key = $derived(
+                    keyOf(machine.machineId, row.scope, row.name)
+                  )}
                   <li
                     data-slot="entry"
                     class="flex flex-wrap items-center gap-items py-items not-first:border-t not-first:border-t-ui"

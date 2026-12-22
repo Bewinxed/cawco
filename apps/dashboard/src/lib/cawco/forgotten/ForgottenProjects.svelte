@@ -401,12 +401,15 @@
           </li>
           {#each rows as item (item.key)}
             {#if item.kind === "held"}
-              {@const one = item.one}
-              {@const busy =
-                retryPending.includes(item.key) || retrying === item.key}
-              {@const said = heldSaidOf(one)}
-              {@const count = projectTrashWords.heldEntry(one.rows.length)}
-              {@const forgot = when(one.forgottenAt)}
+              {const one = $derived(item.one)}
+              {const busy = $derived(
+                retryPending.includes(item.key) || retrying === item.key
+              )}
+              {const said = $derived(heldSaidOf(one))}
+              {const count = $derived(
+                projectTrashWords.heldEntry(one.rows.length)
+              )}
+              {const forgot = $derived(when(one.forgottenAt))}
               <li
                 class="col-span-full grid grid-cols-subgrid border-b border-ui last:border-b-0"
                 data-bones-row
@@ -515,14 +518,16 @@
                 />
               </li>
             {:else}
-              {@const one = item.one}
-              {@const named = one.name !== null}
-              {@const name = one.name ?? nameOf(one)}
-              {@const busy = pending.includes(one.id) || bringing === one.id}
-              {@const facts = projectEndWords.brings(one.brings)}
-              {@const forgot = when(one.forgottenAt)}
-              {@const refusal = refusalOf(one.id)}
-              {@const holder = refusal ? holderOf(one) : null}
+              {const one = $derived(item.one)}
+              {const named = $derived(one.name !== null)}
+              {const name = $derived(one.name ?? nameOf(one))}
+              {const busy = $derived(
+                pending.includes(one.id) || bringing === one.id
+              )}
+              {const facts = $derived(projectEndWords.brings(one.brings))}
+              {const forgot = $derived(when(one.forgottenAt))}
+              {const refusal = $derived(refusalOf(one.id))}
+              {const holder = $derived(refusal ? holderOf(one) : null)}
               <li
                 class="col-span-full grid grid-cols-subgrid border-b border-ui last:border-b-0"
                 data-bones-row

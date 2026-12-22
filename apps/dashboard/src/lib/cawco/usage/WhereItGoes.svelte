@@ -414,7 +414,7 @@
           {@attach reflow()}
         >
           {#each drawn as entry (entry.group.machineId)}
-            {@const id = entry.group.machineId}
+            {const id = $derived(entry.group.machineId)}
             <div
               data-slot="group"
               class="relative flex flex-col not-first:pt-items"

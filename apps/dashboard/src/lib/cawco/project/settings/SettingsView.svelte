@@ -229,7 +229,7 @@
 {#snippet repoLink()}
   <!-- The project's repository on the card title's line: a fact that opens
        where it lives, so it takes no row of its own. -->
-  {@const [first, ...rest] = record.repos}
+  {const [first, ...rest] = $derived(record.repos)}
   {#if first}
     <a
       class="ms-auto min-w-0 truncate text-tx-2 underline-offset-2 type-code hover:text-tx hover:underline"
@@ -243,8 +243,8 @@
 {/snippet}
 
 {#snippet card(section: SectionId)}
-  {@const state = stateOf(section)}
-  {@const failed = failedOf(section)}
+  {const state = $derived(stateOf(section))}
+  {const failed = $derived(failedOf(section))}
   <SettingsSection
     actions={section === "waits" && record.whoDecides.unread === null
       ? waitsActs

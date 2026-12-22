@@ -58,7 +58,7 @@
 </script>
 
 {#if route}
-  {@const path = basis(route.points)}
+  {const path = $derived(basis(route.points))}
   <path
     class="fill-none stroke-transparent stroke-(length:--spacing-groups)"
     d={path}

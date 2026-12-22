@@ -182,7 +182,7 @@
 {/snippet}
 
 {#snippet fact(page: DecisionPageSummary)}
-  {@const open = page.cards - page.picked}
+  {const open = $derived(page.cards - page.picked)}
   {#if page.state === "picking"}
     {#if open > 0}
       <span class="whitespace-nowrap text-tx" data-open={open}
@@ -226,12 +226,13 @@
 {/snippet}
 
 {#snippet row(page: DecisionPageSummary)}
-  {@const hits = hitsOf(page)}
-  {@const act =
+  {const hits = $derived(hitsOf(page))}
+  {const act = $derived(
     (page.state === "sent" || page.state === "decided") &&
-    page.picked > 0 &&
-    page.tasks === 0 &&
-    making !== page.name}
+      page.picked > 0 &&
+      page.tasks === 0 &&
+      making !== page.name
+  )}
   <!-- mark-line: the row is a grid; its mark stands in the lead column, centred on the title's first line by its own cell -->
   <div
     data-bones-row
@@ -369,9 +370,11 @@
     style="--list-cols: {COLS}; --list-cols-narrow: {COLS_NARROW}"
   >
     {#each shownGroups as group (group.key)}
-      {@const unfold = !!q || unfolded[group.key]}
-      {@const head = unfold ? group.pages : group.pages.slice(0, SHOWN)}
-      {@const rest = group.pages.length - head.length}
+      {const unfold = $derived(!!q || unfolded[group.key])}
+      {const head = $derived(
+        unfold ? group.pages : group.pages.slice(0, SHOWN)
+      )}
+      {const rest = $derived(group.pages.length - head.length)}
       <section
         aria-labelledby="dgroup-{group.key}"
         class="col-span-full grid grid-cols-subgrid [&+&]:border-t [&+&]:border-ui"

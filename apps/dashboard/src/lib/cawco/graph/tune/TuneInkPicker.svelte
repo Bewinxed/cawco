@@ -227,7 +227,7 @@
             </Tip>
           {/if}
           {#each view.steps as one, index (one.token)}
-            {@const selected = view.committed?.token === one.token}
+            {const selected = $derived(view.committed?.token === one.token)}
             <Tip label={one.name}>
               {#snippet children(tip)}
                 <button
@@ -470,7 +470,7 @@
         <!-- biome-ignore lint/a11y/useSemanticElements: <fieldset> carries browser-default chrome inside a compact popover grid -->
         <div aria-label={label} class="flex flex-wrap gap-items" role="group">
           {#each view.steps as one (one.token)}
-            {@const selected = view.committed?.token === one.token}
+            {const selected = $derived(view.committed?.token === one.token)}
             <Tip label={one.name}>
               {#snippet children(tip)}
                 <button

@@ -137,8 +137,8 @@
      heaviest frame of the well. -->
 <CollapsibleLazy count={shown.length + afterCount} {open}>
   {#snippet children(limit)}
-    {@const drawn = shown.slice(0, limit)}
-    {@const runs = wellRuns(drawn)}
+    {const drawn = $derived(shown.slice(0, limit))}
+    {const runs = $derived(wellRuns(drawn))}
     <!-- The transcript, in a well of its own — concentric with what it holds:
          its radius is its rows' --radius-xs plus its --spacing-inside padding.
          Its own x=0 is the host's text column: the well reaches out past it by

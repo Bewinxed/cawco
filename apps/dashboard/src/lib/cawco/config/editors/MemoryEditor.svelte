@@ -680,9 +680,9 @@
         {/if}
         <ul data-slot="list" class="m-0 flex list-none flex-col p-0">
           {#each machines as machine, index (machine.machineId)}
-            {@const item = memoryStateOf(machine, path)}
-            {@const online = machine.status === "online"}
-            {@const drifted = item?.state === "failed"}
+            {const item = $derived(memoryStateOf(machine, path))}
+            {const online = $derived(machine.status === "online")}
+            {const drifted = $derived(item?.state === "failed")}
             <MachineCopyRow
               acts={drifted || !saved}
               {copies}

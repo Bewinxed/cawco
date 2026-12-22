@@ -94,7 +94,7 @@
 <!-- The daemon's sentence, then the CLI's screen lines, each its own line,
      muted in the code face as the Unknown popover sets them. -->
 {#snippet problem(text: string)}
-  {@const { sentence, lines } = quotedScreen(text)}
+  {const { sentence, lines } = $derived(quotedScreen(text))}
   <div
     data-slot="error"
     class="flex flex-col gap-inside animate-fade-in"

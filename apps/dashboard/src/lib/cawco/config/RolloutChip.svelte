@@ -141,8 +141,8 @@
       </p>
     {/if}
     {#each machines as machine, index (machine.machineId)}
-      {@const item = stateOf(machine)}
-      {@const online = machine.status === "online"}
+      {const item = $derived(stateOf(machine))}
+      {const online = $derived(machine.status === "online")}
       <div data-slot="machine" class="flex flex-col gap-items">
         <div class="flex min-h-control-lg items-center gap-items py-items">
           <MachineRow
@@ -162,7 +162,7 @@
               {:else if item?.state === "applied"}
                 <LiveDot data-slot="mark" status="done" />
               {:else}
-                {@const syncing = asked[machine.machineId] === true}
+                {const syncing = $derived(asked[machine.machineId] === true)}
                 <Button
                   aria-label="Sync {machineLabel(machine.hostname)}"
                   data-slot="sync"
@@ -182,7 +182,7 @@
         </div>
         {#if kind === "mcp"}
           {#each Object.entries(machine.fleet?.mcpByHarness ?? {}) as [harness, rows] (harness)}
-            {@const runtime = rows?.[name]}
+            {const runtime = $derived(rows?.[name])}
             {#if runtime}
               <p
                 data-slot="note"

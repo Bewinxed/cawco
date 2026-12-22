@@ -1158,8 +1158,9 @@
                         ></Button
                       >
                     {:else if action.kind === "move"}
-                      {@const going =
-                        !!target && movingTo(target) === action.account.id}
+                      {const going = $derived(
+                        !!target && movingTo(target) === action.account.id
+                      )}
                       <Button
                         data-slot="action"
                         onclick={() => moveAndSend(action.account.id)}

@@ -418,23 +418,26 @@
 
 <div data-slot="tools" data-tx-rail class="rail-row">
   {#each messages as m (m.id ?? m.toolCallId)}
-    {@const d = describe(m)}
-    {@const Icon = d.icon}
-    {@const failed = m.metadata?.toolStatus === "error"}
-    {@const fields = inputFields(m.metadata?.toolInput)}
-    {@const result = resultField(m.metadata?.toolResult)}
-    {@const toolInput = m.metadata?.toolInput}
-    {@const refusal =
-      d.expanded === "diff" && failed ? refusalOf(result) : undefined}
-    {@const hasBody = bodyFor(
-      d.expanded,
-      failed,
-      toolInput,
-      m.metadata?.toolResult,
-      m.metadata?.toolName,
-      m.metadata?.toolDiff
+    {const d = $derived(describe(m))}
+    {const Icon = $derived(d.icon)}
+    {const failed = $derived(m.metadata?.toolStatus === "error")}
+    {const fields = $derived(inputFields(m.metadata?.toolInput))}
+    {const result = $derived(resultField(m.metadata?.toolResult))}
+    {const toolInput = $derived(m.metadata?.toolInput)}
+    {const refusal = $derived(
+      d.expanded === "diff" && failed ? refusalOf(result) : undefined
     )}
-    {@const exchange = exchangeOf(m)}
+    {const hasBody = $derived(
+      bodyFor(
+        d.expanded,
+        failed,
+        toolInput,
+        m.metadata?.toolResult,
+        m.metadata?.toolName,
+        m.metadata?.toolDiff
+      )
+    )}
+    {const exchange = $derived(exchangeOf(m))}
     {#snippet line()}
       <span data-slot="rail-cell" class="rail-cell">
         <!-- The glyph sits in the one rail cell; a favicon and the glyph it
@@ -547,7 +550,7 @@
           class="flex flex-wrap items-baseline gap-x-inside gap-y-inside m-0 ms-x-hang mt-inside mb-items type-body"
         >
           {#each pointedBy(m) as pointed (pointed.href)}
-            {@const drawn = referenceOf(pointed.href)}
+            {const drawn = $derived(referenceOf(pointed.href))}
             {#if drawn.draw === "element" && drawn.kind === "pin" && exchange}
               <!-- The comment it answered: "Your comment on <page>", its chip opening the thread and its reply. -->
               <CommentChip answer id={drawn.id} label={pointed.label} />
@@ -569,18 +572,21 @@
              seek to it finds it by (Transcript `recordDrawn`). -->
         <div data-slot="row" data-err={failed || undefined} data-message={m.id}>
           {#if d.expanded === "preview"}
-            {@const called = calledArtifact(
-              m.metadata?.toolInput ?? undefined,
-              m.metadata?.toolResult
+            {const called = $derived(
+              calledArtifact(
+                m.metadata?.toolInput ?? undefined,
+                m.metadata?.toolResult
+              )
             )}
-            {@const current = previewsStore.previews[m.instanceId]}
-            {@const preview = sameArtifact(current, called)
-              ? current
-              : undefined}
-            {@const opened = preview?.state === "open"}
-            {@const busy = opening.has(callId(m))}
-            {@const name =
-              called?.title ?? preview?.artifact.title ?? "Artifact"}
+            {const current = $derived(previewsStore.previews[m.instanceId])}
+            {const preview = $derived(
+              sameArtifact(current, called) ? current : undefined
+            )}
+            {const opened = $derived(preview?.state === "open")}
+            {const busy = $derived(opening.has(callId(m)))}
+            {const name = $derived(
+              called?.title ?? preview?.artifact.title ?? "Artifact"
+            )}
             <!-- The row is what travels: pressing its button departs it
                  (motion/share's click capture), and the panel or sheet
                  opens out of its box under `preview:<session>` — first open
@@ -661,8 +667,8 @@
               </p>
             {/if}
           {:else if hasBody || exchange?.length}
-            {@const disclosed = disclosure(m)}
-            {@const body = `${uid}-${m.id ?? m.toolCallId}`}
+            {const disclosed = $derived(disclosure(m))}
+            {const body = $derived(`${uid}-${m.id ?? m.toolCallId}`)}
             <!-- The trigger is a plain button and the disclosure is built only
                  once the call is first opened: a scroll mounts calls by the
                  dozen, and a closed Collapsible with its trigger was most of
@@ -719,8 +725,9 @@
                         })}
                       >
                         {#each exchange as said (said.key)}
-                          {@const Speaker =
-                            said.by === "agent" ? IconAgent : IconUser}
+                          {const Speaker = $derived(
+                            said.by === "agent" ? IconAgent : IconUser
+                          )}
                           <li
                             data-slot="exchange-entry"
                             class="flex items-start gap-items min-w-0 type-body"
@@ -862,10 +869,12 @@
             </div>
           {/if}
           {#if d.expanded === "image" && machine && !failed}
-            {@const path = toolInput?.path}
-            {@const caption = toolInput?.caption}
+            {const path = $derived(toolInput?.path)}
+            {const caption = $derived(toolInput?.caption)}
             {#if typeof path === "string"}
-              {@const shown = typeof caption === "string" ? caption : undefined}
+              {const shown = $derived(
+                typeof caption === "string" ? caption : undefined
+              )}
               <div
                 data-slot="shots"
                 class="flex flex-wrap gap-items ms-x-hang mt-items"
@@ -890,17 +899,25 @@
             >
               {#each sentAttachments(m) as path (path)}
                 {#if CAPTIONS_FILE.test(path)}
-                  {#await captionText(machineMedia(machine(), path)) then content}
-                    <DocThumb {content} name={pathLeaf(path)} />
-                  {:catch}
-                    <Shot
-                      alt={pathLeaf(path)}
-                      missing="Captions file"
-                      {path}
-                      size="card"
-                      src={machineMedia(machine(), path).href}
-                    />
-                  {/await}
+                  <svelte:boundary>
+                    {const content = $derived(
+                      await captionText(machineMedia(machine(), path)).catch(
+                        () => null
+                      )
+                    )}
+                    {#if content !== null}
+                      <DocThumb {content} name={pathLeaf(path)} />
+                    {:else}
+                      <Shot
+                        alt={pathLeaf(path)}
+                        missing="Captions file"
+                        {path}
+                        size="card"
+                        src={machineMedia(machine(), path).href}
+                      />
+                    {/if}
+                    {#snippet pending()}{/snippet}
+                  </svelte:boundary>
                 {:else}
                   <Shot
                     alt={pathLeaf(path)}

@@ -798,10 +798,11 @@
           />
         </div>
       {:else if item.kind === "pairing" || item.kind === "admission"}
-        {@const who =
+        {const who = $derived(
           item.kind === "pairing"
             ? `${item.title}, code ${item.request.userCode}`
-            : item.title}
+            : item.title
+        )}
         <div
           data-slot="peers"
           class="relative col-start-2 col-end-4 row-4 mt-items flex justify-end gap-items coarse:gap-groups"
@@ -896,7 +897,7 @@
       {:else if item.kind === "offer" && item.offer.kind === "place"}
         <PlaceNeeds {held} offer={item.offer} />
       {:else if item.kind === "offer"}
-        {@const offer = item.offer}
+        {const offer = $derived(item.offer)}
         <div
           data-slot="peers"
           class="relative col-start-2 col-end-4 row-4 mt-items flex justify-end gap-items coarse:gap-groups"

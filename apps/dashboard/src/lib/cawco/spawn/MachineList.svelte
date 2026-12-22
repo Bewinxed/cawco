@@ -37,7 +37,7 @@
 </script>
 
 {#each machines as row (row.id)}
-  {@const on = selected.includes(row.id)}
+  {const on = $derived(selected.includes(row.id))}
   <button
     data-slot="row"
     aria-pressed={on}

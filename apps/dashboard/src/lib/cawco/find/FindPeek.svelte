@@ -99,7 +99,7 @@
     <span data-slot="find-peek-label" class="text-tx-2">said</span>
     <span class="grid min-w-0" role="presentation">
       {#each moments as moment, i (moment.docId)}
-        {@const key = keyOf(i)}
+        {const key = $derived(keyOf(i))}
         <button
           id={idOf(key)}
           class="group/moment relative flex select-none items-center gap-items w-moment-w min-w-0 -mx-inside px-inside rounded-xs text-start text-tx cursor-default row-fill press-tint group-data-phone/peek:min-h-control-lg"

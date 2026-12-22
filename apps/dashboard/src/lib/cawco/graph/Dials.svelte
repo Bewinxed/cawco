@@ -296,7 +296,9 @@
                   {@render groupHead(section.head)}
                 {/if}
                 {#each section.dials as dial (dial.name)}
-                  {@const hand = held?.name === dial.name ? held : null}
+                  {const hand = $derived(
+                    held?.name === dial.name ? held : null
+                  )}
                   <DialRow
                     {dial}
                     edited={changed.includes(dial.name)}
@@ -317,8 +319,8 @@
         </section>
       {/if}
       {#if stateProps && stateProps.props.length > 0}
-        {@const own = stateProps}
-        {@const title = words.dials.propsHead(wordsOf(own.component))}
+        {const own = $derived(stateProps)}
+        {const title = $derived(words.dials.propsHead(wordsOf(own.component)))}
         <!-- After the agent's part, a hairline across the card and the
              space of a part's gap on each side of it: where one ends. -->
         <section
@@ -342,7 +344,7 @@
               {title}
             </h3>
             {#if own.content && own.content.cases.length > 0}
-              {@const pick = own.content}
+              {const pick = $derived(own.content)}
               <!-- The kit's segmented control in its glass (BarSegments):
                    one glyph a case, the chosen one washed; never a menu
                    (the owner's pin 14). Hovering a case shows it in the

@@ -490,7 +490,7 @@
   status={framed && waits !== null ? wait : undefined}
 >
   {#if pageAddress !== null}
-    {@const standing = pageLoaded === pageAddress}
+    {const standing = $derived(pageLoaded === pageAddress)}
     <!-- A page taller than its frame scrolls inside it, under the house edge fade (its 40px, `--spacing-row`) at its head and foot while more is past them. Wider than its well, its well scrolls it sideways. Until its frame has loaded it holds a screen's skeleton at the frame's own box, and past the grace the wait's line stands over it (`status`), as a screen's embed does: never a blank box. -->
     <div
       class={["relative", picture === undefined ? "w-full" : "flex-none"]}
@@ -542,7 +542,7 @@
       {/if}
     </div>
   {:else if held?.unavailable}
-    {@const unavailable = held.unavailable}
+    {const unavailable = $derived(held.unavailable)}
     <!-- The hub knows it can't be shown now (its machine away or paused, its workspace retired, its version gone): every frame's down state in the picture's place and shape, no frame loaded. The page takes its media again as the hub's word moves (Host.svelte's `cawco:revision`), and it frames then. -->
     <FrameDown
       class={[

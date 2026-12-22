@@ -68,7 +68,7 @@
       {/if}
       <ol class="m-0 grid min-w-0 list-none gap-items p-0">
         {#each machine.path as id (id)}
-          {@const card = cardOf(id)}
+          {const card = $derived(cardOf(id))}
           {#if card}
             <li class="min-w-0" data-state-id={id}>
               <WholeCard {card} wide>

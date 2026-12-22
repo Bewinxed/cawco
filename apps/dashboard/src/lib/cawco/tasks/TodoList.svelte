@@ -154,8 +154,8 @@
 </script>
 
 {#snippet row(todo: Todo)}
-  {@const ref = refOf(todo)}
-  {@const checked = ticking[ref] ?? todo.done}
+  {const ref = $derived(refOf(todo))}
+  {const checked = $derived(ticking[ref] ?? todo.done)}
   <li
     data-slot="todo"
     data-todo={ref}

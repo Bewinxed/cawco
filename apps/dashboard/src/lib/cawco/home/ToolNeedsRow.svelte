@@ -128,11 +128,13 @@
       style:--line-cols="var(--spacing-icon-16) minmax(0, 1fr) auto"
     >
       {#each item.lines as line (line.machineId)}
-        {@const pending = pressPending(line.machineId, item.spec.id)}
-        {@const refused = pressRefused(line.machineId, item.spec.id)}
-        {@const why = words.lineWhy[line.state.kind]}
-        {@const outputId = `tool-output-${item.spec.id}-${line.machineId}`}
-        {@const Machine = machineIcon(line.os)}
+        {const pending = $derived(pressPending(line.machineId, item.spec.id))}
+        {const refused = $derived(pressRefused(line.machineId, item.spec.id))}
+        {const why = $derived(words.lineWhy[line.state.kind])}
+        {const outputId = $derived(
+          `tool-output-${item.spec.id}-${line.machineId}`
+        )}
+        {const Machine = $derived(machineIcon(line.os))}
         <li class="mark-line col-span-full grid grid-cols-subgrid gap-y-inside">
           <!-- The machine's mark as its row draws it (ui/machine-row). -->
           <Machine

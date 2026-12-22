@@ -291,7 +291,7 @@
 {/snippet}
 
 {#if lone}
-  {@const only = places[0]?.block ?? ""}
+  {const only = $derived(places[0]?.block ?? "")}
   {@render items[only]?.content(only)}
 {:else}
   <div
@@ -311,7 +311,7 @@
       {@attach reflow()}
     >
       {#each shown as place, index (place.block)}
-        {@const item = items[place.block]}
+        {const item = $derived(items[place.block])}
         {#if item}
           {@render frame(place, item, index)}
         {:else}

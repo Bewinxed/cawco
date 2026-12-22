@@ -121,7 +121,7 @@
           class="size-icon-16 flex-none text-needs"
         />
       {:else}
-        {@const mark = markOf(stage)}
+        {const mark = $derived(markOf(stage))}
         <span
           aria-hidden="true"
           class="grid flex-none place-items-center text-(--stage-hue)"

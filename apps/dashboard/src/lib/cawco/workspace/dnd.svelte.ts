@@ -12,8 +12,10 @@
  * (`paneEdgeAt`, `dropOnPane`, `dropInStrip`): a tab is carried by the
  * pointer itself, the real tab moving in its strip (tab-drag.svelte.ts); a
  * session row from the rail or the fleet is an HTML5 drag on Pragmatic drag
- * and drop (`dragSession`, `paneDropTarget`, `tabDropTarget`), plain Svelte
- * actions around it with no adapter layer.
+ * and drop (`dragSession`, `paneDropTarget`, `tabDropTarget`), plain
+ * Svelte attachments around it with no adapter layer, each handed what it
+ * needs as a function read when a drag asks, so a tab's new place in its
+ * strip registers nothing again.
  *
  * Deliberately NOT offered under a coarse pointer. A long press is already
  * bound to the context menu on touch (bits-ui's trigger), and two
@@ -27,6 +29,7 @@ import {
 } from "@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/utils/combine";
 import type { Edge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/types";
+import type { Attachment } from "svelte/attachments";
 import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { depart } from "#lib/platform/motion/share.svelte.js";
 import { bareDrag, internalData } from "../internal-drag";
@@ -34,7 +37,7 @@ import { workingSet } from "../working-set.svelte";
 import { type AskedContext, workspace } from "./workspace.svelte";
 
 /** What rides a drag. Never the transcript — only which conversation it is. */
-export interface SessionDrag {
+interface SessionDrag {
   /** The group it came from, or `null` when dragged in from the fleet. */
   from: string | null;
   kind: "cawco/session";
@@ -247,64 +250,52 @@ export const coarse = (): boolean =>
  * can be dragged FROM, into a group's pane or strip. A tab is carried by the
  * pointer instead (tab-drag.svelte.ts).
  */
-export function dragSession(
-  node: HTMLElement,
-  params: {
-    sessionId: string;
-    ctx?: () => AskedContext | null;
-  }
-) {
-  let current = params;
-  if (coarse()) {
-    return {
-      update: (next: typeof params) => {
-        current = next;
-      },
-    };
-  }
-
-  // Made draggable once a pointer has come over it, which every drag
-  // starts with: Pragmatic writes `draggable` on the row as it registers,
-  // and Blink restyles an element for that write even where the value
-  // stands already, so registered as the rail hydrated, every row was
-  // restyled (46 of them in the rail's task). Registered once the page is
-  // next idle, not in the pointer's own task, where the restyle was part
-  // of a row's first hover; a press before then registers it at once,
-  // ahead of the drag the press may start. A pointer that leaves first
-  // registers nothing.
-  let cleanup: (() => void) | null = null;
-  let soon: (() => void) | null = null;
-  const register = () => {
-    soon?.();
-    soon = null;
-    cleanup ??= dragFrom(node, () => current);
-  };
-  const reach = () => {
-    if (!cleanup) {
-      soon ??= whenIdle(register);
+export const dragSession =
+  (
+    read: () => { sessionId: string; ctx?: () => AskedContext | null }
+  ): Attachment<HTMLElement> =>
+  (node) => {
+    if (coarse()) {
+      return;
     }
-  };
-  const leave = () => {
-    soon?.();
-    soon = null;
-  };
-  node.addEventListener("pointerenter", reach);
-  node.addEventListener("pointerleave", leave);
-  node.addEventListener("pointerdown", register);
 
-  return {
-    update: (next: typeof params) => {
-      current = next;
-    },
-    destroy: () => {
+    // Made draggable once a pointer has come over it, which every drag
+    // starts with: Pragmatic writes `draggable` on the row as it registers,
+    // and Blink restyles an element for that write even where the value
+    // stands already, so registered as the rail hydrated, every row was
+    // restyled (46 of them in the rail's task). Registered once the page is
+    // next idle, not in the pointer's own task, where the restyle was part
+    // of a row's first hover; a press before then registers it at once,
+    // ahead of the drag the press may start. A pointer that leaves first
+    // registers nothing.
+    let cleanup: (() => void) | null = null;
+    let soon: (() => void) | null = null;
+    const register = () => {
+      soon?.();
+      soon = null;
+      cleanup ??= dragFrom(node, read);
+    };
+    const reach = () => {
+      if (!cleanup) {
+        soon ??= whenIdle(register);
+      }
+    };
+    const leave = () => {
+      soon?.();
+      soon = null;
+    };
+    node.addEventListener("pointerenter", reach);
+    node.addEventListener("pointerleave", leave);
+    node.addEventListener("pointerdown", register);
+
+    return () => {
       node.removeEventListener("pointerenter", reach);
       node.removeEventListener("pointerleave", leave);
       node.removeEventListener("pointerdown", register);
       soon?.();
       cleanup?.();
-    },
+    };
   };
-}
 
 /** Registers `node` as a session row's drag source (`dragSession`); returns its removal. */
 function dragFrom(
@@ -376,89 +367,64 @@ const WORKSPACE_DROPS: DropTree = {
  * drop splits against it; anywhere in the middle it joins that group's
  * tabs.
  */
-function treeDropTarget(
-  node: HTMLElement,
-  params: { leafId: string; tree: DropTree }
-) {
-  let current = params;
-  if (coarse()) {
-    return {
-      update: (next: typeof params) => {
-        current = next;
+const treeDropTarget =
+  (leaf: () => string, tree: DropTree): Attachment<HTMLElement> =>
+  (node) => {
+    if (coarse()) {
+      return;
+    }
+    const edgeAt = (input: Point, from: string | null) =>
+      paneEdgeAt(leaf(), node, input, from, tree.tabsIn(leaf()));
+
+    return dropTargetForElements({
+      element: node,
+      canDrop: ({ source }) => tree.read(source.data) !== null,
+      getData: () => ({ leafId: leaf() }),
+      onDrag: ({ location, source }) => {
+        // Only the innermost group under the pointer answers; without this a
+        // nested split lights up every ancestor it sits inside.
+        if (location.current.dropTargets[0]?.element !== node) {
+          return;
+        }
+        const data = tree.read(source.data);
+        showPaneHint(
+          leaf(),
+          edgeAt(location.current.input, data?.from ?? null)
+        );
       },
-    };
-  }
-  const edgeAt = (input: Point, from: string | null) =>
-    paneEdgeAt(
-      current.leafId,
-      node,
-      input,
-      from,
-      current.tree.tabsIn(current.leafId)
-    );
-
-  const cleanup = dropTargetForElements({
-    element: node,
-    canDrop: ({ source }) => current.tree.read(source.data) !== null,
-    getData: () => ({ leafId: current.leafId }),
-    onDrag: ({ location, source }) => {
-      // Only the innermost group under the pointer answers; without this a
-      // nested split lights up every ancestor it sits inside.
-      if (location.current.dropTargets[0]?.element !== node) {
-        return;
-      }
-      const data = current.tree.read(source.data);
-      showPaneHint(
-        current.leafId,
-        edgeAt(location.current.input, data?.from ?? null)
-      );
-    },
-    onDragLeave: () => {
-      if (hint.leafId === current.leafId) {
-        hint.leafId = null;
-        hint.edge = null;
-      }
-    },
-    onDrop: ({ location, source }) => {
-      if (location.current.dropTargets[0]?.element !== node) {
-        return;
-      }
-      const data = current.tree.read(source.data);
-      if (!data) {
-        clearHints();
-        return;
-      }
-      current.tree.drop(
-        current.leafId,
-        edgeAt(location.current.input, data.from),
-        data.tab,
-        data.from,
-        source.element
-      );
-    },
-  });
-
-  return {
-    update: (next: typeof params) => {
-      current = next;
-    },
-    destroy: cleanup,
+      onDragLeave: () => {
+        if (hint.leafId === leaf()) {
+          hint.leafId = null;
+          hint.edge = null;
+        }
+      },
+      onDrop: ({ location, source }) => {
+        if (location.current.dropTargets[0]?.element !== node) {
+          return;
+        }
+        const data = tree.read(source.data);
+        if (!data) {
+          clearHints();
+          return;
+        }
+        tree.drop(
+          leaf(),
+          edgeAt(location.current.input, data.from),
+          data.tab,
+          data.from,
+          source.element
+        );
+      },
+    });
   };
-}
 
 /**
  * A group of the workspace as a drop target for a row's drag
  * (`treeDropTarget`). The pointer's tab drag finds the same pane by its
  * `data-drop-leaf`.
  */
-export function paneDropTarget(node: HTMLElement, leafId: string) {
-  const target = treeDropTarget(node, { leafId, tree: WORKSPACE_DROPS });
-  return {
-    ...target,
-    update: (next: string) =>
-      target.update({ leafId: next, tree: WORKSPACE_DROPS }),
-  };
-}
+export const paneDropTarget = (leaf: () => string): Attachment<HTMLElement> =>
+  treeDropTarget(leaf, WORKSPACE_DROPS);
 
 /**
  * Where a drop at `x` lands among a strip's tabs, in order, counted with the
@@ -476,63 +442,51 @@ export function stripIndexAt(tabs: HTMLElement[], x: number): number {
  * the strip rather than merely in the group: before the tab, or after it once
  * the pointer has passed its middle.
  */
-export function tabDropTarget(
-  node: HTMLElement,
-  params: { leafId: string; index: number; sessionId: string }
-) {
-  let current = params;
-  if (coarse()) {
-    return {
-      update: (next: typeof params) => {
-        current = next;
-      },
+export const tabDropTarget =
+  (read: () => { leafId: string; index: number }): Attachment<HTMLElement> =>
+  (node) => {
+    if (coarse()) {
+      return;
+    }
+    const indexAt = (input: Point, sessionId: string) => {
+      const r = node.getBoundingClientRect();
+      const after = input.clientX > r.left + r.width / 2;
+      const tab = read();
+      const at = workspace.leaf(tab.leafId)?.tabs.indexOf(sessionId) ?? -1;
+      const index = tab.index + (after ? 1 : 0);
+      // Counted with the dragged one out of the strip.
+      return at !== -1 && at < index ? index - 1 : index;
     };
-  }
-  const indexAt = (input: Point, sessionId: string) => {
-    const r = node.getBoundingClientRect();
-    const after = input.clientX > r.left + r.width / 2;
-    const at = workspace.leaf(current.leafId)?.tabs.indexOf(sessionId) ?? -1;
-    const index = current.index + (after ? 1 : 0);
-    // Counted with the dragged one out of the strip.
-    return at !== -1 && at < index ? index - 1 : index;
-  };
 
-  const cleanup = dropTargetForElements({
-    element: node,
-    canDrop: ({ source }) => isSessionDrag(source.data),
-    onDrag: ({ location, source }) => {
-      const data = asDrag(source.data);
-      if (data) {
-        showTabHint(
-          current.leafId,
-          indexAt(location.current.input, data.sessionId)
+    return dropTargetForElements({
+      element: node,
+      canDrop: ({ source }) => isSessionDrag(source.data),
+      onDrag: ({ location, source }) => {
+        const data = asDrag(source.data);
+        if (data) {
+          showTabHint(
+            read().leafId,
+            indexAt(location.current.input, data.sessionId)
+          );
+        }
+      },
+      onDragLeave: () => {
+        if (tabHint.leafId === read().leafId) {
+          tabHint.index = null;
+        }
+      },
+      onDrop: ({ location, source }) => {
+        const data = asDrag(source.data);
+        if (!data) {
+          clearHints();
+          return;
+        }
+        dropInStrip(
+          read().leafId,
+          indexAt(location.current.input, data.sessionId),
+          data.sessionId,
+          source.element
         );
-      }
-    },
-    onDragLeave: () => {
-      if (tabHint.leafId === current.leafId) {
-        tabHint.index = null;
-      }
-    },
-    onDrop: ({ location, source }) => {
-      const data = asDrag(source.data);
-      if (!data) {
-        clearHints();
-        return;
-      }
-      dropInStrip(
-        current.leafId,
-        indexAt(location.current.input, data.sessionId),
-        data.sessionId,
-        source.element
-      );
-    },
-  });
-
-  return {
-    update: (next: typeof params) => {
-      current = next;
-    },
-    destroy: cleanup,
+      },
+    });
   };
-}

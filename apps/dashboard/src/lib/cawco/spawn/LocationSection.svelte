@@ -726,7 +726,7 @@
   </div>
 
   {#if said}
-    {@const at = said.sentence.indexOf(said.path)}
+    {const at = $derived(said.sentence.indexOf(said.path))}
     <p
       data-slot="outcome"
       aria-live="polite"

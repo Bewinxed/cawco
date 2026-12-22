@@ -71,7 +71,7 @@
   {#if !open}
     <div class="flex flex-wrap justify-end gap-items coarse:gap-groups">
       {#if offer.anyway}
-        {@const machineId = offer.anyway}
+        {const machineId = $derived(offer.anyway)}
         <Button
           disabled={held}
           label={words.anyway(machineName(machineId))}

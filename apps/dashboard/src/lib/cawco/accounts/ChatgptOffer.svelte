@@ -69,7 +69,7 @@
     class="group/offer flex flex-wrap items-start gap-items data-[align=center]:justify-center"
   >
     {#if offer.key}
-      {@const key = offer.key}
+      {const key = $derived(offer.key)}
       <span
         class="flex flex-col items-start gap-inside group-data-[align=center]/offer:items-center"
       >

@@ -349,7 +349,9 @@
           role="group"
         >
           {#each colorView.steps as one (one.token)}
-            {@const selected = colorView.committed?.token === one.token}
+            {const selected = $derived(
+              colorView.committed?.token === one.token
+            )}
             <Tip label={one.name}>
               {#snippet children(tip)}
                 <button

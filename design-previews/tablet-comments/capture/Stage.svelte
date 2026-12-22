@@ -299,7 +299,7 @@
     </div>
     <div data-part="hang-glass">
       {#if groupAnchor}
-        {@const glass = groupAnchor.querySelector("[data-bar-group]")}
+        {const glass = $derived(groupAnchor.querySelector("[data-bar-group]"))}
         <Popover.Root open>
           <HangCard
             align="end"

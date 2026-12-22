@@ -805,7 +805,7 @@
     {:else if narrow !== true && fullSize.on && workspace.leaves.length > 1}
       <!-- Full size in a split: the project's group alone fills the
            window, the others kept as they were for when it ends. -->
-      {@const focused = workspace.leaf(workspace.focusedLeafId)}
+      {const focused = $derived(workspace.leaf(workspace.focusedLeafId))}
       {#if focused}
         <PaneLeaf hosted leaf={focused} />
       {/if}

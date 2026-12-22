@@ -185,7 +185,7 @@
 
 {#snippet docView()}
   {#if doc}
-    {@const extension = extensionOf(doc.name)}
+    {const extension = $derived(extensionOf(doc.name))}
     <!-- The kit dialog's recess tray holding its raised body (DESIGN.md,
          Dialog: concentric 18px and 12px corners), the tray the box the
          thumb grows into and shrinks back to. -->
@@ -239,9 +239,13 @@
           {#if extension === "md" || extension === "markdown"}
             <!-- The markdown loads when a document needs it: an artifact's own
                tab mounts the lightbox and seldom opens a document. -->
-            {#await import("../MessageBody.svelte") then { default: Body }}
+            <svelte:boundary>
+              {const Body = $derived(
+                (await import("../MessageBody.svelte")).default
+              )}
               <Body source={doc.content} />
-            {/await}
+              {#snippet pending()}{/snippet}
+            </svelte:boundary>
           {:else if extension === "json"}
             <OutputBlock language="json" text={pretty(doc.content)} />
           {:else}

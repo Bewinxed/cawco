@@ -627,7 +627,7 @@
               </div>
             {/if}
             {#each rows as entry, i (`${swap.gen}:${entry.id}`)}
-              {@const picked = entry.id === selectedId}
+              {const picked = $derived(entry.id === selectedId)}
               <!-- One row to the list, its chips (the chosen one's run
                    settings) in its own trailing tracks, under the one
                    fill. While a harness's rows slide in, the pick's fill
@@ -660,8 +660,8 @@
                  the title), or Accounts. Its way is neutral: Start stays
                  the form's one primary, the chosen harness unchanged. -->
             {#if off.block && refusal}
-              {@const block = off.block}
-              {@const at = refusal}
+              {const block = $derived(off.block)}
+              {const at = $derived(refusal)}
               <EmptyState actionSize="sm" centred title={off.title}>
                 {#snippet figure()}
                   <HarnessLogo class="size-12" harness={off.harness} />
@@ -707,10 +707,11 @@
   animation = "none",
   settled = false
 )}
-  {@const reason =
-    unavailable?.(entry) ?? (entry.isCustom ? undefined : offHere(entry))}
-  {@const limit = reason ? undefined : limitOf?.(entry.id)}
-  {@const detail = reason ?? limit?.detail ?? entry.id}
+  {const reason = $derived(
+    unavailable?.(entry) ?? (entry.isCustom ? undefined : offHere(entry))
+  )}
+  {const limit = $derived(reason ? undefined : limitOf?.(entry.id))}
+  {const detail = $derived(reason ?? limit?.detail ?? entry.id)}
   <!-- The row holds a PickList's tracks itself (`tracks`, `--row-cols` set
        once on the list); beside the chosen row's chips it is the option's
        flexible part. -->

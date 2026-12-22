@@ -1857,7 +1857,7 @@
 
 <!-- Pick as a menu's entry: on the picked direction, the pick taken back. -->
 {#snippet pickEntry()}
-  {@const name = frontDirection?.name ?? ""}
+  {const name = $derived(frontDirection?.name ?? "")}
   <DropdownMenu.Item onSelect={pickFront}>
     <span
       >{pickedKey === frontKey
@@ -1871,7 +1871,7 @@
      one button named for the direction in front, opening the directions,
      Pick at the menu's foot. -->
 {#snippet directionsCompact()}
-  {@const name = frontDirection?.name ?? ""}
+  {const name = $derived(frontDirection?.name ?? "")}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger>
       {#snippet child({ props })}
@@ -1906,7 +1906,7 @@
      action trailing), on the direction in front: Pick this, Pick this
      instead, or Picked, whose press takes the pick back. -->
 {#snippet pickBar()}
-  {@const name = frontDirection?.name ?? ""}
+  {const name = $derived(frontDirection?.name ?? "")}
   <Button
     aria-pressed={pickedKey === frontKey}
     data-slot="pick"
@@ -2014,7 +2014,7 @@
                   value={one.file === review.file ? kept.state : ""}
                 >
                   {#each stepsOf(one, machine.path) as id (id)}
-                    {@const state = one.states[id]}
+                    {const state = $derived(one.states[id])}
                     {#if state}
                       <DropdownMenu.RadioItem row="described" value={id}>
                         <span class="flex min-w-0 flex-col gap-inside" data-box>

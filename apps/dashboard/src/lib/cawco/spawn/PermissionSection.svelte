@@ -99,8 +99,8 @@
   tabindex={-1}
 >
   {#each rows as row, i (row.value)}
-    {@const Icon = row.icon}
-    {@const on = row.value === value}
+    {const Icon = $derived(row.icon)}
+    {const on = $derived(row.value === value)}
     <!-- biome-ignore lint/a11y/useSemanticElements: the permission rows are designed tiles; a native radio cannot render them -->
     <button
       data-slot="row"

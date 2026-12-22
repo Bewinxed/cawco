@@ -119,7 +119,7 @@
         typical={1}
       >
         {#each mention.candidates as result (keyOf(result))}
-          {@const key = keyOf(result)}
+          {const key = $derived(keyOf(result))}
           <FindRow
             id={`${id}-${key}`}
             active={activeKey === key}

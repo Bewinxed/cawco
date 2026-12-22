@@ -94,7 +94,7 @@
       }
     >
       {#each CARDS as card (card.channel)}
-        {@const found = release(card.channel)}
+        {const found = $derived(release(card.channel))}
         <OptionGroupItem value={card.channel}>
           <span data-slot="name" class="text-tx type-label">{card.name}</span>
           <span class="grid type-meta">

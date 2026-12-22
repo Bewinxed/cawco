@@ -1212,7 +1212,7 @@
         style:--above={`${drawn[0]?.start ?? 0}px`}
       ></div>
       {#each drawn as item (item.key)}
-        {@const row = rows[item.index]}
+        {const row = $derived(rows[item.index])}
         {#if row}
           <div
             class="col-span-full row-slot grid animate-(--enter) grid-cols-subgrid"
@@ -1293,7 +1293,7 @@
 <!-- A row: the option the combobox walks; `live` false, a picture of one
      leaving in a swap, named nothing and answering nothing. -->
 {#snippet face(row: Row, live: boolean, index: number)}
-  {@const picked = identityOf(row) === pickedId}
+  {const picked = $derived(identityOf(row) === pickedId)}
   <RepoRow
     id={live ? optionId(index) : undefined}
     {live}

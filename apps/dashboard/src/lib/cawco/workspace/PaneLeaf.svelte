@@ -514,14 +514,18 @@
       style:--park-right="translate3d(100%, 0, 0)"
       data-drop-leaf={leaf.id}
       bind:this={stack}
-      use:swipe.action={swipeable}
-      use:paneDropTarget={leaf.id}
+      {@attach swipe.surface(() => swipeable)}
+      {@attach paneDropTarget(() => leaf.id)}
     >
       {#each slotted as paneId (paneId)}
-        {@const isActive = paneId === viewId}
-        {@const delta = deltaOf(paneId)}
-        {@const shown = isActive || (parks && swipe.drawn.includes(paneId))}
-        {@const laidOut = settling.has(paneId) || warm.holds(leaf.id, paneId)}
+        {const isActive = $derived(paneId === viewId)}
+        {const delta = $derived(deltaOf(paneId))}
+        {const shown = $derived(
+          isActive || (parks && swipe.drawn.includes(paneId))
+        )}
+        {const laidOut = $derived(
+          settling.has(paneId) || warm.holds(leaf.id, paneId)
+        )}
         <!-- Inert only where it is drawn and not the one being worked in: a
              swipe's neighbours. A pane put away is out of reach already —
              skipped content "must not be accessible to user-agent features,
@@ -560,14 +564,14 @@
           data-pane={paneId}
           inert={shown && !isActive && paneId !== outgoing}
           style:--from={gliding?.id === paneId ? gliding.from : undefined}
-          use:slot={{
+          {@attach slot(() => ({
             id: paneId,
             front: {
               shown,
               active: isActive,
               focused: isActive && isFocusedLeaf,
             },
-          }}
+          }))}
           {@attach holdSkipped(!(shown || laidOut))}
           {@attach land(() => (isActive ? `pane:${paneId}` : undefined), {
             mode: "clip",
@@ -579,8 +583,8 @@
                  `here`); the server's read of the page entered at claimed
                  once (project-seed.ts). -->
             {#if shown}
-              {@const projectId = projectOfTab(paneId) ?? ""}
-              {@const ProjectPage = (await projectPage()).default}
+              {const projectId = $derived(projectOfTab(paneId) ?? "")}
+              {const ProjectPage = $derived((await projectPage()).default)}
               <div class="flex min-h-0 min-w-0 flex-1 flex-col under-bar-float">
                 <RegionBoundary face="page" part="page">
                   <ProjectPage

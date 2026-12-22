@@ -44,7 +44,7 @@
   width={300}
 >
   {#each items as item, at (item.key)}
-    {@const Icon = item.icon}
+    {const Icon = $derived(item.icon)}
     <button
       data-slot="row"
       class={menuItemVariants({

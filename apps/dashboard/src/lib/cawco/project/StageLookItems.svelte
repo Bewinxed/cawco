@@ -40,7 +40,7 @@
     class="grid grid-cols-7 gap-inside px-inset pb-items coarse:phone:grid-cols-5"
   >
     {#each STAGE_ICONS as icon (icon)}
-      {@const Mark = STAGE_GLYPHS[icon]}
+      {const Mark = $derived(STAGE_GLYPHS[icon])}
       <DropdownMenu.RadioItem
         aria-label={stageLookWords.icons[icon]}
         closeOnSelect={false}

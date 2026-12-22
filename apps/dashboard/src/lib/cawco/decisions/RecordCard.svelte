@@ -143,7 +143,7 @@
         data-flip
       >
         {#each card.tasks as id (id)}
-          {@const task = taskOf(id)}
+          {const task = $derived(taskOf(id))}
           <Badge
             class="max-w-full"
             data-flip="pop"

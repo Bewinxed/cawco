@@ -105,7 +105,7 @@
         >
           <DropdownMenu.RadioGroup onValueChange={choose} {value}>
             {#each tabs as tab (tab)}
-              {@const Glyph = GLYPH[tab]}
+              {const Glyph = $derived(GLYPH[tab])}
               <DropdownMenu.RadioItem value={tab}
                 ><Glyph /><span>{NAME[tab]}</span></DropdownMenu.RadioItem
               >

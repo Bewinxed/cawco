@@ -171,7 +171,9 @@
     {@attach measure}
   >
     {#each cards as card (card.template)}
-      {@const acted = action?.template === card.template ? action : undefined}
+      {const acted = $derived(
+        action?.template === card.template ? action : undefined
+      )}
       <div class="relative grid">
         <RadioGroup.Item
           data-slot="icon-card"

@@ -227,7 +227,9 @@
     </RowList>
   {/if}
   {#each Object.entries(unpushable) as [machineId, why] (machineId)}
-    {@const machine = machines.find((row) => row.machineId === machineId)}
+    {const machine = $derived(
+      machines.find((row) => row.machineId === machineId)
+    )}
     <p data-slot="note" class="type-meta max-w-measure text-tx-2">
       {machine ? machineLabel(machine.hostname) : machineId}: {why}.
     </p>
@@ -262,9 +264,13 @@
     {:else}
       <RowList label="Subagents on machines">
         {#each discovered as { machine, row } (`${machine.machineId}:${row.path}`)}
-          {@const stored = agents.find((other) => other.name === row.name)}
-          {@const key = `${machine.machineId}:${row.name}`}
-          {@const same = stored !== undefined && stored.content === row.content}
+          {const stored = $derived(
+            agents.find((other) => other.name === row.name)
+          )}
+          {const key = $derived(`${machine.machineId}:${row.name}`)}
+          {const same = $derived(
+            stored !== undefined && stored.content === row.content
+          )}
           <SectionRow
             meta={[machineLabel(machine.hostname), row.description]}
             mono

@@ -326,7 +326,7 @@
 </script>
 
 {#snippet attachment(one: ResultArtifact)}
-  {@const Icon = GLYPH[one.kind]}
+  {const Icon = $derived(GLYPH[one.kind])}
   <Button
     data-slot="attachment"
     href={hrefOf(one)}
@@ -446,7 +446,7 @@
         <!-- A long question wraps or ends inside its chip, never past the
              card's edge at 320 wide. -->
         {#each asked as wait (wait.target)}
-          {@const drawn = referenceOf(wait.href)}
+          {const drawn = $derived(referenceOf(wait.href))}
           <span class="min-w-0 max-w-full wrap-anywhere">
             {#if drawn.draw === "element"}
               <drawn.element

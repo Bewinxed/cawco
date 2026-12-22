@@ -78,7 +78,9 @@
 </script>
 
 {#snippet picture(value: string)}
-  {@const shot = questions.pictures[walk.open?.about ?? ""]?.[Number(value)]}
+  {const shot = $derived(
+    questions.pictures[walk.open?.about ?? ""]?.[Number(value)]
+  )}
   {#if shot}
     <img
       alt=""
@@ -102,7 +104,7 @@
     style:--ask-foot={walk.docked ? "0px" : footRoom}
   >
     {#each questions.kept as one (one.key)}
-      {@const box = questions.boxes[one.key]}
+      {const box = $derived(questions.boxes[one.key])}
       <!-- Where its element stands, or where it stood (its place, when the
          page no longer has it), or, with no place or about the whole
          layout, the page's top: what the ring and the float stand on. -->

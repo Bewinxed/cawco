@@ -50,7 +50,7 @@ const markupExpressions = (node: unknown, out: Spanned[]): void => {
  * A file's source as TypeScript reads it: a component's `<script>` blocks and
  * each expression of its markup in place, everything else blanked, so a line
  * number is the file's own. Each markup expression is wrapped in parentheses
- * on the delimiter or space that holds its place (a `{@const}` declaration
+ * on the delimiter or space that holds its place (a `{const …}` declaration
  * with semicolons), so they read as a statement each.
  */
 const scriptOf = (file: string, text: string): string => {

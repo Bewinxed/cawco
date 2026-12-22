@@ -1061,11 +1061,13 @@
   <!-- A row's words: what moves in the row ink, how in muted; an
        animation's row says what it changes in words, its run and its
        parts; open, all in selected ink. -->
-  {@const name = {
-    open: "text-accent",
-    rest: "text-tx",
-  }[tone]}
-  {@const rest = tone === "open" ? "text-accent" : "text-tx-2"}
+  {const name = $derived(
+    {
+      open: "text-accent",
+      rest: "text-tx",
+    }[tone]
+  )}
+  {const rest = $derived(tone === "open" ? "text-accent" : "text-tx-2")}
   <span class="min-w-0 truncate">
     {#if line.part}
       <span class={name}>{propertyName(line.part.property)}</span>
@@ -1331,7 +1333,7 @@
 
           {#each entries as entry (entry.key)}
             {#if entry.kind === "head"}
-              {@const open = !folded.includes(entry.group)}
+              {const open = $derived(!folded.includes(entry.group))}
               <!-- The agent's group: the house section head over its rows, its chevron folding them. -->
               <div
                 class="col-span-full flex min-h-control-md min-w-0 items-center border-t border-ui"
@@ -1361,12 +1363,12 @@
                 </button>
               </div>
             {:else}
-              {@const line = entry.line}
-              {@const track = line.track}
-              {@const name = lineName(line)}
-              {@const open = isOpen(line)}
-              {@const chosen = picked?.key === line.key}
-              {@const edited = editsOf(track).size > 0}
+              {const line = $derived(entry.line)}
+              {const track = $derived(line.track)}
+              {const name = $derived(lineName(line))}
+              {const open = $derived(isOpen(line))}
+              {const chosen = $derived(picked?.key === line.key)}
+              {const edited = $derived(editsOf(track).size > 0)}
               <!-- A row: one thing that moves, or under it one animation; one
                comment target named by its words, as a person says it. -->
               <div
@@ -1419,7 +1421,7 @@
                     class="flex h-control-sm w-6 flex-none items-center justify-center"
                   >
                     {#if edited}
-                      {@const said = words.resetRow(name)}
+                      {const said = $derived(words.resetRow(name))}
                       <Tip label={said}>
                         {#snippet children(tip)}
                           <Button

@@ -29,8 +29,9 @@
 </script>
 
 {#snippet stepButton(to: "parent" | "child")}
-  {@const label =
-    to === "parent" ? tuneFaceWords.selectParent : tuneFaceWords.selectChild}
+  {const label = $derived(
+    to === "parent" ? tuneFaceWords.selectParent : tuneFaceWords.selectChild
+  )}
   <Tip {label}>
     {#snippet children(tip)}
       <Button

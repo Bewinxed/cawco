@@ -62,7 +62,7 @@
 </script>
 
 {#snippet thread()}
-  {@const pin = pins[0]}
+  {const pin = $derived(pins[0])}
   {#if pin}
     <PinCard
       agentName={named(CLAUDE.words.name)}
@@ -115,7 +115,7 @@
           {/snippet}
           <ol class="m-0 flex list-none flex-col gap-0 px-0 py-inside">
             {#each pins as pin, index (pin.id)}
-              {@const last = pin.thread.at(-1)}
+              {const last = $derived(pin.thread.at(-1))}
               <PinRow
                 back={last?.by === "agent"
                   ? {

@@ -64,8 +64,8 @@
   </Table.Header>
   <Table.Body>
     {#each machines as machine (machine.machineId)}
-      {@const os = machineOs(machine.os)}
-      {@const on = online(machine)}
+      {const os = $derived(machineOs(machine.os))}
+      {const on = $derived(online(machine))}
       <Table.Row class={rowClass} variant="stacks">
         <Table.Cell {...machineCell} {settle} variant="ledger-stacks">
           <span

@@ -234,8 +234,8 @@
         }
       >
         {#each others as other (other.id)}
-          {@const Mark = kindGlyph(other.id)}
-          {@const decider = who.fleetHolder(other.id)}
+          {const Mark = $derived(kindGlyph(other.id))}
+          {const decider = $derived(who.fleetHolder(other.id))}
           <OptionGroupItem value={other.id}>
             <span class="mark-line flex min-w-0 items-center gap-x-items">
               <Mark aria-hidden="true" class="size-icon-16 flex-none" />

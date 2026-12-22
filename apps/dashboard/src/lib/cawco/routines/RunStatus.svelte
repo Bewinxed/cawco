@@ -59,7 +59,7 @@
       tone="live-running"
     />
   {:else}
-    {@const Glyph = GLYPH[status]}
+    {const Glyph = $derived(GLYPH[status])}
     <Glyph
       aria-hidden="true"
       class="size-icon-16 flex-none group-status-done/time:text-success group-status-failed/time:text-danger group-status-neutral/time:text-tx-2 group-status-waiting/time:text-needs"

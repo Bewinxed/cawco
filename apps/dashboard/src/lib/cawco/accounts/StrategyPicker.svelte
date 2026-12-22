@@ -136,7 +136,7 @@
     bind:this={grid}
   >
     {#each offered as strategy, at (strategy.id)}
-      {@const checked = choice.strategy === strategy.id}
+      {const checked = $derived(choice.strategy === strategy.id)}
       <!-- biome-ignore lint/a11y/useSemanticElements: the card is a radio holding its own controls (Pinned's account, Fill first's order), which a native radio or button cannot hold -->
       <div
         class={elevatedVariants({

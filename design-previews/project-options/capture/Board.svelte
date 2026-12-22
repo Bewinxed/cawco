@@ -41,7 +41,7 @@
     ]}
   >
     {#each STAGES as stage (stage.key)}
-      {@const cards = columns[stage.key]}
+      {const cards = $derived(columns[stage.key])}
       <section
         data-column={stage.key}
         aria-label="{stage.name}, {cards.length} {cards.length === 1 ? 'task' : 'tasks'}"

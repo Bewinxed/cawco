@@ -829,7 +829,7 @@
                   />
                 </section>
               {:else if at === "done" && pair}
-                {@const line = routingLine(pair, { yours, delegates })}
+                {const line = $derived(routingLine(pair, { yours, delegates }))}
                 <section class="flex min-w-0 flex-col">
                   <h2 class="type-title mb-groups text-balance text-tx">
                     {words.setUp(nameOf(pair[0]), nameOf(pair[1]))}
@@ -917,8 +917,8 @@
     class="m-0 flex list-none flex-col p-0"
   >
     {#each rows as row (keyOf(row))}
-      {@const free = runsOn(row.harnesses).length > 0}
-      {@const label = choiceLabel(row)}
+      {const free = $derived(runsOn(row.harnesses).length > 0)}
+      {const label = $derived(choiceLabel(row))}
       {#snippet button(props: Record<string, unknown>)}
         <button
           data-choice
@@ -1038,17 +1038,18 @@
         style:--mrow-cols-two="minmax(0, 1fr) auto"
       >
         {#each machines as machine (machine.machineId)}
-          {@const name = machineName(machine)}
-          {@const online = machineOnline(machine)}
-          {@const state = stateOn(machine.machineId)}
-          {@const done = doneOn(machine.machineId)}
-          {@const paste = pasteOn(machine.machineId)}
-          {@const device = deviceOn(machine.machineId)}
-          {@const block =
+          {const name = $derived(machineName(machine))}
+          {const online = $derived(machineOnline(machine))}
+          {const state = $derived(stateOn(machine.machineId))}
+          {const done = $derived(doneOn(machine.machineId))}
+          {const paste = $derived(pasteOn(machine.machineId))}
+          {const device = $derived(deviceOn(machine.machineId))}
+          {const block = $derived(
             choice?.signin === "paste-code" && choice.harnesses[0]
               ? harnessBlockOf(machine, choice.harnesses[0])
-              : null}
-          {@const rows = rowsOn(machine)}
+              : null
+          )}
+          {const rows = $derived(rowsOn(machine))}
           {#if choice?.signin === "device-code" && rows.others.length > 0}
             <li
               class="group grid grid-areas-(--mrow-areas) grid-cols-(--mrow-cols) items-center gap-x-items gap-y-inside border-t border-t-ui py-items @max-phone/setup:grid-areas-(--mrow-areas-stack) @max-phone/setup:grid-cols-(--mrow-cols-two) data-device:items-box-start"
@@ -1093,7 +1094,7 @@
             </li>
           {/if}
           {#if choice?.signin === "device-code" && rows.codex}
-            {@const codex = codexOn(machine.machineId)}
+            {const codex = $derived(codexOn(machine.machineId))}
             <!-- Codex's own sign-in, under the machine's first, named once. -->
             <li
               class="group grid grid-areas-(--mrow-areas) grid-cols-(--mrow-cols) items-center gap-x-items gap-y-inside py-items not-data-again:border-t not-data-again:border-t-ui @max-phone/setup:grid-areas-(--mrow-areas-stack) @max-phone/setup:grid-cols-(--mrow-cols-two) data-device:items-box-start"
@@ -1143,9 +1144,10 @@
                  a new tab and opens the row onto the link, the paste field
                  and Done. Continue is how a machine is skipped. A row with
                  no sign-in made yet stands idle until Sign in makes it. -->
-            {@const asked =
+            {const asked = $derived(
               paste !== undefined &&
-              (paste.phase !== "idle" || paste.url !== null)}
+                (paste.phase !== "idle" || paste.url !== null)
+            )}
             <li
               class="group grid grid-areas-(--mrow-areas) grid-cols-(--mrow-cols) items-center gap-x-items gap-y-inside border-t border-t-ui py-items @max-phone/setup:grid-areas-(--mrow-areas-stack) @max-phone/setup:grid-cols-(--mrow-cols-two) data-paste:grid-areas-(--mrow-areas-stack) data-paste:grid-cols-(--mrow-cols-two)"
               data-paste

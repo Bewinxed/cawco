@@ -78,7 +78,7 @@
   <div class="rail-hang">
     <ThinkingSteps>
       {#each progress.steps as step, index (step.id)}
-        {@const drawn = look(step)}
+        {const drawn = $derived(look(step))}
         <div
           data-slot="setup-step"
           class={["min-w-0", step.live && "breathe loops"]}

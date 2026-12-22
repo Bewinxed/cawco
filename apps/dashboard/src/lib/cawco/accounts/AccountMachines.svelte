@@ -330,24 +330,31 @@
     {@attach reflow()}
   >
     {#each places as place, at (place.key)}
-      {@const machine = place.machine}
-      {@const again = places[at - 1]?.machine.machineId === machine.machineId}
-      {@const name = machineName(machine)}
-      {@const online = machineOnline(machine)}
-      {@const state = stateOf(place)}
-      {@const word = online ? state : "offline"}
-      {@const flow = flowOf(place)}
-      {@const open = openOn === place.key}
-      {@const block = claude ? harnessBlockOf(machine, "claude") : null}
-      {@const parked = open ? null : parkedWord(place)}
-      {@const leaving = place.codex
-        ? codexLeaving(account.id, machine.machineId)
-        : null}
-      {@const resume =
+      {const machine = $derived(place.machine)}
+      {const again = $derived(
+        places[at - 1]?.machine.machineId === machine.machineId
+      )}
+      {const name = $derived(machineName(machine))}
+      {const online = $derived(machineOnline(machine))}
+      {const state = $derived(stateOf(place))}
+      {const word = $derived(online ? state : "offline")}
+      {const flow = $derived(flowOf(place))}
+      {const open = $derived(openOn === place.key)}
+      {const block = $derived(
+        claude ? harnessBlockOf(machine, "claude") : null
+      )}
+      {const parked = $derived(open ? null : parkedWord(place))}
+      {const leaving = $derived(
+        place.codex ? codexLeaving(account.id, machine.machineId) : null
+      )}
+      {const resume = $derived(
         parked === words.machines.waitingPaste
           ? words.machines.pasteCode
-          : words.machines.openSignIn}
-      {@const landedHere = claude ? landedOn(machine, "claude") : undefined}
+          : words.machines.openSignIn
+      )}
+      {const landedHere = $derived(
+        claude ? landedOn(machine, "claude") : undefined
+      )}
       <li
         class="col-span-full grid min-h-control-lg grid-cols-subgrid items-center gap-x-groups px-items py-inside not-first:not-data-again:border-t not-first:not-data-again:border-t-ui"
         data-again={again || undefined}
