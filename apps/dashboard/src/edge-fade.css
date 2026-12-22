@@ -35,6 +35,14 @@
   inherits: false;
   initial-value: 0px;
 }
+/* How far its own foot's fade stands clear of a bar docked over it: said on
+   the scroller and read by its own mask alone. Handed down, a list that
+   scrolls inside a phone's project page faded out a bar's height above its
+   own foot. */
+@property --fade-inset-end {
+  syntax: "*";
+  inherits: false;
+}
 /* Where a tab track's edge fades are cut short (TabsList `capFades`) and
    the run each fade takes from it (PaneTabs' phone row): read by the
    track's own mask alone, and moved as the track scrolls under a swipe,

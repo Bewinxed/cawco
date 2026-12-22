@@ -19,7 +19,7 @@ Mode: Operate. The person comes here to end a project (forget it, undoably, or d
 ## Regions
 
 - **Menus.** The last group of the project's More menu and of its menu in the rail: "Forget project…", then "Delete project…", both the house's destructive item.
-- **The tray** (StopTray, one per end, under what asked): title, the consequence, the running sessions (if any), Cancel and the one verb. Delete's tray adds "Also delete its files on disk": checked, the checkouts that go are listed by machine and path. Parks on the project's rail row when put away part-way.
+- **The tray** (StopTray, one per end, under what asked): title, the consequence, the running sessions (if any), Cancel and the one verb. The sessions scroll inside it past a third of the window, so the title and the verb are read together. Delete's tray adds "Also delete its files on disk": checked, the checkouts that go are listed by machine and path. Parks on the project's rail row when put away part-way.
 - **The undo toast** after a forget: "Forgot <name>." with Bring back.
 - **Forgotten projects** (`/project/forgotten`), from a glyph in the rail's Projects head: one row per forgotten project, newest first, in fixed columns (mark, name, what it brings, when it was forgotten, actions). A row forgotten before the hub kept names holds a name field in the name's column. Bring back lands in the project; Delete… unfolds the delete question under the row, with the same files box.
 

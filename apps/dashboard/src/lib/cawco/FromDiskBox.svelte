@@ -43,7 +43,9 @@
 </script>
 
 {#snippet listed(each: Place[])}
-  <ul class="m-0 flex min-w-0 list-none flex-col gap-items p-0">
+  <ul
+    class="kit-edge-fade-block fade-len-row fold-flat m-0 flex max-h-dvh-16 min-w-0 list-none flex-col gap-items overflow-y-auto p-0"
+  >
     {#each each as place (`${place.machine}\0${place.path}`)}
       <li class="flex min-w-0 flex-col gap-inside">
         <span class="type-label text-tx">{place.machine}</span>

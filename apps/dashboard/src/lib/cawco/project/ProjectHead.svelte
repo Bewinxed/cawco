@@ -472,10 +472,12 @@
 </CawSettingsLayer>
 <!-- An end asked from More, under the head, from where its title starts. -->
 <!-- The tray on the page's gutters: 25px in at the start (18 under the desk
-     line, DESIGN.md, Layout) and 18 at the end, so it never meets the screen. -->
+     line, DESIGN.md, Layout) and 18 at the end, so it never meets the screen. A window too short for its
+     words and actions scrolls it here: a desk's page is held
+     (`overflow-hidden`), and no wheel reaches past it. -->
 <div
   data-slot="project-end"
-  class="contents tray-indent-inset"
+  class="tray-indent-inset fold-flat max-phone:contents phone:min-h-0 phone:overflow-y-auto"
   style:--ask-end="var(--inset)"
   style:--fault-end="var(--inset)"
 >

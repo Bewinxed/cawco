@@ -915,10 +915,12 @@
                   </label></Unfold
                 >
               {/if}
+              <!-- The rows scroll here past a third of the window, so the
+                 title and the confirm are read together however many run. -->
               <ul
                 data-slot="sessions"
                 aria-label={picks ? cawOffWords.list : "Running sessions"}
-                class="kit-tree grid grid-cols-(--tray-cols) gap-x-items"
+                class="kit-tree kit-edge-fade-block fade-len-row fold-flat grid max-h-dvh-32 grid-cols-(--tray-cols) gap-x-items overflow-y-auto"
                 data-roots="touch"
                 style:--tray-cols={trayCols}
               >
