@@ -1684,7 +1684,7 @@
       data-under-drawer={underSides?.drawer || undefined}
       data-under-upright={underSides?.upright || undefined}
       class={[
-        "group/top @container/top relative h-top-bar shrink-0 flex data-peek-beside:me-peek-sheet-w data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-items py-0 ps-0 pe-top-inset-end desk:not-coarse:data-hosting:pe-shelf-end desk:not-portrait:data-hosting:pe-shelf-end coarse:portrait:desk:ps-inset max-desk:ps-top-inset-start max-desk:pe-top-inset-end max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline",
+        "group/top @container/top relative h-top-bar shrink-0 flex data-peek-beside:me-peek-sheet-w data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-items py-0 ps-0 desk:ps-rail-notch pe-top-inset-end desk:not-coarse:data-hosting:pe-shelf-end desk:not-portrait:data-hosting:pe-shelf-end coarse:portrait:desk:ps-inset max-desk:ps-top-inset-start max-desk:pe-top-inset-end max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline",
         hosting && stepVariants({ step: "down" }),
       ]}
       {...reflow()}
@@ -1734,7 +1734,7 @@
              icon is misaligned with the rest of the tab bar"). The phone's
              sheet carries its own (Sidebar). -->
         <div
-          class="flex flex-none items-center justify-between gap-inside self-stretch pt-top-bar-drop max-desk:hidden data-railed:absolute data-railed:inset-y-0 data-railed:start-10 data-railed:z-1 data-railed:w-brand-w data-railed:pe-inside"
+          class="flex flex-none items-center justify-between gap-inside self-stretch pt-top-bar-drop max-desk:hidden data-railed:absolute data-railed:inset-y-0 data-railed:start-brand-in data-railed:z-1 data-railed:w-brand-w data-railed:pe-inside"
           data-railed={!railHidden || undefined}
           data-slot="brand"
           style:--brand-start={"var(--spacing-shell-brand-start)"}
@@ -1812,8 +1812,8 @@
                 class="group/col absolute inset-y-0 start-0 w-full flex min-w-0 overflow-hidden fold-flat data-seam:shadow-(--seam-line) data-lone:start-lone-start data-lone:w-(--lone-w)"
                 data-col={leaf.id}
                 data-lone={(barLeaves.length === 1 && !railHidden) || undefined}
-                style:--lone-start={"calc(var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) - var(--spacing-glass-item) - 2 * var(--spacing-items))"}
-                style:--lone-w={"min(100% - var(--lone-start), 100cqi - var(--rail-w, var(--spacing-rail)) - env(safe-area-inset-left, 0px))"}
+                style:--lone-start={"calc(var(--rail-w, var(--spacing-rail)) - var(--spacing-glass-item) - 2 * var(--spacing-items))"}
+                style:--lone-w={"min(100% - var(--lone-start), 100cqi - var(--rail-w, var(--spacing-rail)))"}
                 data-focused={(groupsApart &&
                   workspace.focusedLeafId === leaf.id) ||
                   undefined}

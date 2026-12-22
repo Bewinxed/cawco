@@ -170,6 +170,7 @@
           note={noteOf(row)}
           ontoggle={(next) => acts.toggle(row, next)}
           toggling={acts.busy[row.name] === true}
+          whole
         >
           {#snippet badge()}
             {#if row.auth?.mode === "oauth" && row.auth.state === "signed-in"}

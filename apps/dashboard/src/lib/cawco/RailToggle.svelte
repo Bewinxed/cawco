@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
    * The desk's one sidebar toggle (`rail-toggle`): one bar item that never
-   * moves, in the shell's top leading corner over the rail and the page,
+   * moves, in the shell's top leading corner, inside a landscape notch's
+   * inset as the rail's own rows are, over the rail and the page,
    * which both clip what they hold and slide out from under it. It is the
    * kit's bar item, as every control on the bar is, its centre
    * on the tabs' line (`top-bar-drop`), so its hover stands inside the bar
@@ -33,7 +34,7 @@
 <div
   data-slot="rail-toggle"
   data-away={away || undefined}
-  class="absolute top-0 start-0 z-(--layer-bar) flex max-desk:hidden items-center h-top-bar ps-items pt-top-bar-drop pointer-events-none [&>*]:pointer-events-auto"
+  class="absolute top-0 start-rail-notch z-(--layer-bar) flex max-desk:hidden items-center h-top-bar ps-items pt-top-bar-drop pointer-events-none [&>*]:pointer-events-auto"
   style:--turn-dur="var(--duration-slow)"
   bind:this={ref}
 >

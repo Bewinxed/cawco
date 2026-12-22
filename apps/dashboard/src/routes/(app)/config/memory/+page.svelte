@@ -140,6 +140,7 @@
           : words.noMemory}
         mono
         name={fileLabel(MAIN)}
+        whole
       >
         {#snippet rollout()}
           {#if memory}
@@ -178,6 +179,7 @@
         ]}
         mono
         name={docLabel(doc.path, doc.scope)}
+        whole
       >
         {#snippet rollout()}
           <!-- A role's document reaches its sessions as they start, from the

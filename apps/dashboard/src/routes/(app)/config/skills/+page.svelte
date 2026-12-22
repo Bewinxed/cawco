@@ -696,6 +696,7 @@
                 )}
             ontoggle={(next) => toggleSkill(row, next)}
             toggling={busy[row.name] === true}
+            whole
           >
             {#snippet rollout()}
               <RolloutChip
@@ -842,6 +843,7 @@
             icon={IconShop}
             meta={row.source}
             name={row.name}
+            whole
           >
             {#snippet rollout()}
               <RolloutChip
@@ -967,6 +969,7 @@
                 )}
             ontoggle={(next) => togglePlugin(row.id, next)}
             toggling={busy[row.id] === true}
+            whole
           >
             {#snippet rollout()}
               <RolloutChip
