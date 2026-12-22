@@ -21,9 +21,11 @@
  *   ({@link readyPool}): seeded once, as it is made, from the person's own
  *   repository's `refs/remotes/origin/*`, never from a workspace's clone,
  *   whose refs a sandbox writes; then at every workspace's cut, the remote's
- *   default branch fetched from the remote ({@link readyPool}). A stage
- *   clone's cut fetches nothing into it ({@link standingPool}). A fetch names
- *   every object by its content, so a pool takes in no file as it lies;
+ *   default branch fetched from the remote ({@link readyPool}); and before
+ *   every fetch a workspace's clone makes from that remote, the refs it asks
+ *   for ({@link poolFirst}). A stage clone's cut fetches nothing into it
+ *   ({@link standingPool}). A fetch names every object by its content, so a
+ *   pool takes in no file as it lies;
  * - never runs `gc`, `prune` or a `repack -a -d` without `-k`: its config
  *   turns automatic maintenance off and keeps unreachable objects for ever
  *   ({@link POOL_CONFIG}), every git here runs with maintenance off on top
@@ -36,7 +38,8 @@
  *   {@link RECLAIM_AFTER_MS} old ({@link reclaimPools}): a pool no clone
  *   borrows is only a cache for the next cut.
  *
- * And a clone cut before pools is converted in place, with nothing running
+ * And a clone that holds objects its pool has, one cut before pools or one
+ * whose own fetches stored them, lets them go in place, with nothing running
  * in it ({@link borrowFromPool}).
  */
 import {
@@ -46,7 +49,6 @@ import {
   realpath,
   rename,
   rm,
-  rmdir,
   stat,
 } from "node:fs/promises";
 import { join } from "node:path";
@@ -72,7 +74,7 @@ import { writeStateFile } from "@cawco/core/state-file";
 import { DAY_MS } from "@cawco/core/time";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
-import { fetchDefaultBranch, type Git, gitLive } from "./git/run";
+import { fetchDefaultBranch, type Git, gitLive, hostGit } from "./git/run";
 import { configEnv } from "./git-credential";
 
 /**
@@ -176,38 +178,65 @@ export const readyPool = (
   });
 
 /**
- * Branch `branch` of pool `pool`'s origin fetched into it from the remote,
- * once whoever holds the pool lets it go: a landing's base, after its push
- * (host-store-fill.ts). A fetch names every object by its content, so the
- * pool takes in nothing a workspace wrote. Answers the commit it is at.
+ * `refspecs` of pool `pool`'s origin fetched into it from the remote, once
+ * whoever holds the pool lets it go, and the pool repacked when it holds many
+ * packs. A fetch names every object by its content, so the pool takes in
+ * nothing a workspace wrote. A branch gone from the remote loses its ref here
+ * (a branch `a` left behind would refuse a new `a/b`), and its objects stay.
  * `run` is git in the pool, with the remote's credential and
- * {@link poolGitEnv}. A pool that is not there is not made: nothing is
- * fetched, and none is answered.
+ * {@link poolGitEnv}. Answers whether the pool is there: one that is not is
+ * not made, and nothing is fetched.
  */
 export const fetchIntoPool = (
   pool: string,
-  branch: string,
+  refspecs: readonly string[],
   run: Git
-): Promise<string | undefined> =>
+): Promise<boolean> =>
   withPool(pool, async () => {
     if (!(await lstat(pool).catch(() => undefined))) {
-      return;
+      return false;
     }
     await run(
       pool,
       "fetch",
       "--quiet",
       "--no-tags",
+      "--prune",
+      "--no-write-fetch-head",
       "origin",
-      `+refs/heads/${branch}:refs/remotes/origin/${branch}`
+      ...refspecs
     );
-    return await run(
-      pool,
-      "rev-parse",
-      "--verify",
-      `refs/remotes/origin/${branch}^{commit}`
-    );
+    await repackWhenMany(pool, run);
+    return true;
   });
+
+/**
+ * What workspace `id`'s clone is about to fetch from `url`, fetched into the
+ * pool it borrows from first ({@link fetchIntoPool}): the clone's own fetch
+ * then finds every object there and stores none, and what one workspace's
+ * fetch downloaded every other's finds. Only when `url` is the origin the cut
+ * recorded, which nothing inside a boundary writes: the clone's config, which
+ * its sandbox does write, brings no other repository's objects into the pool.
+ * `env` is git's, with the remote's credential. Never throws: the clone's own
+ * fetch follows either way, and says what the remote refused.
+ */
+export const poolFirst = async (
+  id: string,
+  url: string,
+  refspecs: readonly string[],
+  env: Record<string, string>
+): Promise<void> => {
+  try {
+    const record = await createRecordOf(id);
+    if (record?.pool && isPoolPath(record.pool) && record.origin === url) {
+      await fetchIntoPool(record.pool, refspecs, gitLive(poolGitEnv(env)));
+    }
+  } catch (error) {
+    console.warn(
+      `[workspace] ${id}: what its clone fetches did not come into its object pool first, so the clone stores what the pool lacks: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+};
 
 /**
  * Pool `source.pool` as it stands, for a cut that starts from a checkout's
@@ -432,13 +461,12 @@ export const reclaimPools = async (): Promise<void> => {
   }
 };
 
-/** A clone's object store, each dir of it its own (no link): what a conversion moves files in. */
+/** A clone's object store, each dir of it its own (no link): what a conversion writes in. */
 interface Store {
   alternates: string;
-  /** Where a conversion keeps the packs it replaces until the clone is checked, `objects/pack.cawco-old`: there, a conversion was cut short. */
+  /** Where a build before 2026-12-23 kept the packs it replaced until it had checked the clone, `objects/pack.cawco-old`: there, that conversion was cut short, and they go back. */
   aside: string;
   dotGit: string;
-  info: string;
   pack: string;
 }
 
@@ -461,52 +489,29 @@ const storeOf = async (path: string): Promise<Store | undefined> => {
     aside: join(objects, "pack.cawco-old"),
     alternates: join(info, "alternates"),
     dotGit,
-    info,
     pack,
   };
 };
 
 /**
- * The files of every pack in `dir` but one kept by a `.keep` file (which a
- * repack leaves out of what it packs): `pack-<hash>.pack` and each file
- * named for it beside it (`.idx`, `.rev`, `.bitmap`, `.mtimes`).
+ * The packs in `dir` git reads, each as its `pack-<hash>` stem: one with its
+ * index beside it. One kept by a `.keep` file is whoever wrote that file's,
+ * and is left out.
  */
-const packFiles = async (dir: string): Promise<string[]> => {
-  const names = await readdir(dir);
-  const kept = new Set(
-    names
-      .filter((name) => name.endsWith(".keep"))
-      .map((name) => name.slice(0, -".keep".length))
-  );
-  const stems = names
+const ownPacks = async (dir: string): Promise<string[]> => {
+  const names = new Set(await readdir(dir));
+  return [...names]
     .filter((name) => name.startsWith("pack-") && name.endsWith(".pack"))
     .map((name) => name.slice(0, -".pack".length))
-    .filter((stem) => !kept.has(stem));
-  return names.filter((name) =>
-    stems.some((stem) => name.startsWith(`${stem}.`))
-  );
+    .filter((stem) => names.has(`${stem}.idx`) && !names.has(`${stem}.keep`));
 };
 
-/** Every file in `from` moved into `to`, by name. */
-const moveAll = async (from: string, to: string): Promise<void> => {
-  for (const name of await readdir(from)) {
-    await rename(join(from, name), join(to, name));
-  }
-};
-
-/**
- * What git keeps beside a store's packs that names objects of the packs a
- * conversion replaces: the commit-graph, whose commits the conversion drops
- * leave `git fsck` failing ("failed to parse commit … for commit-graph"),
- * and a multi-pack index. git reads the store without them, and writes them
- * again when it is asked.
- */
-const dropIndexes = async ({ info, pack }: Store): Promise<void> => {
-  await rm(join(info, "commit-graph"), { force: true });
-  await rm(join(info, "commit-graphs"), { recursive: true, force: true });
-  for (const name of await readdir(pack)) {
-    if (name.startsWith("multi-pack-index")) {
-      await rm(join(pack, name), { force: true });
+/** Every file of pack `stem` in `dir` removed, the pack itself first: git passes over an index whose pack is gone, so a removal cut short leaves only small files. */
+const removePack = async (dir: string, stem: string): Promise<void> => {
+  await rm(join(dir, `${stem}.pack`), { force: true });
+  for (const name of await readdir(dir)) {
+    if (name.startsWith(`${stem}.`)) {
+      await rm(join(dir, name), { force: true });
     }
   }
 };
@@ -518,27 +523,23 @@ const converting = makeKeyedLock<string>();
 const unconverted = new Set<string>();
 
 /**
- * Workspace `ref`'s clone, cut before pools with a whole store of its own,
- * made to borrow from its origin's pool and keep only what it alone holds,
- * in place, its every commit, stash entry and index kept (GitLab's step for
- * joining a pool, `git repack -a -l`, proven on a copy of a cockpit clone
- * with an unlanded commit and a stash: 1.5 GB to 7.0 MB in 3.9 s):
+ * Workspace `ref`'s clone made to borrow from its origin's pool and keep
+ * only the objects that pool lacks, in place: a clone cut before pools, with
+ * a whole store of its own, or one that borrows already and whose fetches
+ * stored what the pool has (890 MB a cockpit clone until 2026-12-23, when
+ * they began to come into the pool first, {@link poolFirst}).
  *
  * 1. `pool` written into its `create.json`, before anything borrows;
  * 2. its alternates file written as that pool's one line;
- * 3. one new pack of what its refs, reflogs and index reach that the pool
- *    does not hold (`git repack -a -l`, {@link packOwn});
- * 4. the packs it had moved to `objects/pack.cawco-old`, and the indexes
- *    naming them dropped ({@link dropIndexes});
- * 5. `git fsck --connectivity-only`: passed, the old packs go; failed, every
- *    step is undone in reverse, and the log says why.
+ * 3. its packs replaced by one of the objects in them that the pool lacks
+ *    ({@link dropBorrowed}).
  *
- * The folder of old packs is made first: one found there means a conversion
- * was cut short, whose packs go back before it runs again. Only a clone with
- * an `origin` in its record and no `pool` yet (or one cut short), whose
- * dirs are its own ({@link storeOf}), whose config host git runs under, and
- * whose origin's pool is already there (the first cut of that origin makes
- * it): no network is touched.
+ * The clone holds every object it held before at the end of each step, so
+ * one cut short leaves it whole, and the next goes on from there. Only a
+ * clone with an `origin` in its record, whose dirs are its own ({@link
+ * storeOf}), whose config host git runs under, and whose origin's pool is
+ * already there (the first cut of that origin makes it): no network is
+ * touched.
  *
  * Nothing may run in the clone meanwhile. A boundary's cold start converts
  * it before its sandbox starts (boundary/ensure.ts); the agent's start-up
@@ -558,7 +559,7 @@ export const borrowFromPool = (
     } catch (error) {
       unconverted.add(ref.id);
       console.warn(
-        `[workspace] ${ref.id}: its clone ${ref.path} could not be made to borrow from its object pool, and keeps its whole store: ${error instanceof Error ? error.message : String(error)}`
+        `[workspace] ${ref.id}: its clone ${ref.path} could not be made to keep only what its object pool lacks, and keeps what it holds: ${error instanceof Error ? error.message : String(error)}`
       );
     }
   });
@@ -591,157 +592,175 @@ const convert = async (
   if (aside && !aside.isDirectory()) {
     throw new Error(`${store.aside} is no folder of the clone's own`);
   }
-  if (record.pool && !aside) {
-    await keepBorrowing(ref, store, record.pool, idle);
+  const git = gitLive(poolGitEnv(hostEnvironment()));
+  const pool =
+    record.pool ??
+    poolAt(await git(ref.path, "rev-parse", "--show-object-format"), origin);
+  if (!(
+    isPoolPath(pool) &&
+    (await lstat(pool).catch(() => undefined))?.isDirectory()
+  )) {
     return;
   }
-  const git = gitLive(poolGitEnv(hostEnvironment()));
-  const pool = poolAt(
-    await git(ref.path, "rev-parse", "--show-object-format"),
-    origin
+  // Empty, or gone, on a clone whose record names a pool: something took the
+  // line out, and git there finds nothing the pool lends without it.
+  const borrows = Boolean(
+    record.pool &&
+    (await readFile(store.alternates, "utf8").catch(() => "")).trim()
   );
-  if (!(await lstat(pool).catch(() => undefined))?.isDirectory()) {
+  if (borrows && !aside && (await ownPacks(store.pack)).length === 0) {
     return;
   }
   const busy = await idle?.();
   if (busy) {
     console.info(
-      `[workspace] ${ref.id}: its clone is left with its whole store for now, as ${busy}`
+      `[workspace] ${ref.id}: its clone is left with the packs it holds for now, as ${busy}`
     );
     return;
   }
-  const problem = await repositoryConfigProblem(
-    store.dotGit,
-    record.pool && isPoolPath(record.pool) ? record.pool : undefined
-  );
+  const problem = await repositoryConfigProblem(store.dotGit, pool);
   if (problem) {
     throw new Error(problem);
   }
-  if (aside) {
-    await moveAll(store.aside, store.pack);
-  } else {
-    await makeFolder(store.aside, { exclusive: true });
-  }
   const before = await folderBytes([store.dotGit]);
   const started = Date.now();
-  const was: Was = {
-    alternates: await readFile(store.alternates, "utf8").catch(() => ""),
-    record,
-  };
-  try {
+  if (aside) {
+    for (const name of await readdir(store.aside)) {
+      await rename(join(store.aside, name), join(store.pack, name));
+    }
+    await rm(store.aside, { recursive: true });
+  }
+  if (!borrows) {
+    await beginBorrowing(ref, store, record, pool);
+  }
+  if (await dropBorrowed(ref.path, store.pack, pool)) {
+    // The loose objects the pool holds in a pack.
+    await git(ref.path, "prune-packed", "--quiet");
+    console.info(
+      `[workspace] ${ref.id}: its clone ${ref.path} keeps only the objects its object pool ${pool} lacks: its .git went from ${megabytes(before)} to ${megabytes(await folderBytes([store.dotGit]))} in ${Date.now() - started} ms`
+    );
+  }
+};
+
+/** The clone's record made to name `pool`, then its alternates file: from here on it borrows. */
+const beginBorrowing = async (
+  ref: WorkspaceRef,
+  store: Store,
+  record: CreateRecord,
+  pool: string
+): Promise<void> => {
+  if (record.pool) {
+    console.warn(
+      `[workspace] ${ref.id}: its clone ${ref.path} borrows from the object pool ${pool}, and its alternates file named nothing: the pool's line is written again`
+    );
+  } else {
     await writeStateFile(
       workspaceCreateFile(ref.id),
       JSON.stringify({ ...record, pool } satisfies CreateRecord)
     );
-    await writeStateFile(store.alternates, alternatesText(pool), {
-      inPlace: true,
-    });
-    const listed = await packFiles(store.pack);
-    const own = await packOwn(git, ref.path, store.pack);
-    const replaced = listed.filter((name) => !name.startsWith(`${own}.`));
-    for (const name of replaced) {
-      await rename(join(store.pack, name), join(store.aside, name));
-    }
-    await dropIndexes(store);
-    await git(
-      ref.path,
-      "fsck",
-      "--connectivity-only",
-      "--no-dangling",
-      "--no-progress"
-    );
-  } catch (error) {
-    await undo(ref, store, was);
-    throw error;
-  }
-  await rm(store.aside, { recursive: true, force: true });
-  console.info(
-    `[workspace] ${ref.id}: its clone ${ref.path} borrows from the object pool ${pool} and keeps only its own objects: its .git went from ${megabytes(before)} to ${megabytes(await folderBytes([store.dotGit]))} in ${Date.now() - started} ms`
-  );
-};
-
-/**
- * The alternates line of a clone that borrows `pool`, written again when its
- * file is gone or empty, with nothing running in it: the clone's own store
- * holds none of what the pool lends, so without the line git there finds
- * none of it. A file naming anything else is left for host git to refuse
- * (safe-git.ts `repositoryConfigProblem`).
- */
-const keepBorrowing = async (
-  ref: WorkspaceRef,
-  store: Store,
-  pool: string,
-  idle: (() => Promise<string | undefined>) | undefined
-): Promise<void> => {
-  const listed = await readFile(store.alternates, "utf8").catch(() => "");
-  if (!isPoolPath(pool) || listed.trim() || (await idle?.())) {
-    return;
   }
   await writeStateFile(store.alternates, alternatesText(pool), {
     inPlace: true,
   });
-  console.warn(
-    `[workspace] ${ref.id}: its clone ${ref.path} borrows from the object pool ${pool}, and its alternates file named nothing: the pool's line is written again`
-  );
 };
 
-/** What a conversion found before it wrote anything ({@link undo}): the alternates file's text and the record. */
-interface Was {
-  alternates: string;
-  record: CreateRecord;
-}
-
-/**
- * A conversion's steps undone, last first, so the clone's objects are
- * whole at every point: its old packs back, its alternates file and its
- * record as the conversion found them (borrowing nothing, or for a
- * conversion cut short whatever it had reached), and the folder of old
- * packs, empty now, gone last (the mark that a conversion is under way).
- */
-const undo = async (
-  ref: WorkspaceRef,
-  store: Store,
-  was: Was
-): Promise<void> => {
-  await moveAll(store.aside, store.pack);
-  await writeStateFile(store.alternates, was.alternates, { inPlace: true });
-  await writeStateFile(
-    workspaceCreateFile(ref.id),
-    JSON.stringify(was.record satisfies CreateRecord)
-  );
-  await rmdir(store.aside);
-};
-
-/**
- * One new pack in the clone at `path` of every object its refs, reflogs,
- * HEAD and index reach that is not borrowed (`--local`): what `git repack -a
- * -l` packs (GitLab's step for joining a pool), run as `pack-objects`
- * itself so the new pack's name is known. A pack's name is the hash of
- * what it holds, so the new one can bear the name of a pack already there
- * (a conversion cut short and run again finds the same objects to pack),
- * and that one is the clone's to keep. Answers its `pack-<hash>` stem, or
- * nothing when every object it reaches is borrowed.
- */
-const packOwn = async (
-  git: Git,
-  path: string,
-  pack: string
+/** git on this host in `dir` ({@link hostGit}), `stdin` its input: its stdout, or its stderr as the error. */
+const gitFed = async (
+  dir: string,
+  stdin: string | Blob,
+  ...args: string[]
 ): Promise<string> => {
-  const hash = await git(
-    path,
-    "pack-objects",
-    "-q",
-    "--keep-true-parents",
-    "--honor-pack-keep",
-    "--non-empty",
-    "--all",
-    "--reflog",
-    "--indexed-objects",
-    "--local",
-    "--delta-base-offset",
-    join(pack, "pack")
-  );
-  return hash ? `pack-${hash}` : "";
+  const run = await hostGit(dir, args, stdin);
+  if (run.exitCode !== 0) {
+    throw new Error(`git ${args[0]} failed: ${run.stderr.toString().trim()}`);
+  }
+  return run.text().trim();
+};
+
+/** The name of every object the packs `stems` of the clone at `path` hold, by their indexes in `pack`. */
+const namesIn = async (
+  path: string,
+  pack: string,
+  stems: readonly string[]
+): Promise<string[]> => {
+  const names = new Set<string>();
+  for (const stem of stems) {
+    const index = Bun.file(join(pack, `${stem}.idx`));
+    // Each line: the object's offset in the pack, its name, its CRC.
+    for (const line of (await gitFed(path, index, "show-index")).split("\n")) {
+      const [, name] = line.split(" ");
+      if (name) {
+        names.add(name);
+      }
+    }
+  }
+  return [...names];
+};
+
+/** `git cat-file --batch-check`'s line for an object the repository lacks. */
+const MISSING = " missing";
+
+/** Those of the objects `names` that `pool` lacks. */
+const lackedBy = async (
+  pool: string,
+  names: readonly string[]
+): Promise<string[]> =>
+  (
+    await gitFed(
+      pool,
+      `${names.join("\n")}\n`,
+      "cat-file",
+      "--batch-check=%(objectname)"
+    )
+  )
+    .split("\n")
+    .filter((line) => line.endsWith(MISSING))
+    .map((line) => line.slice(0, -MISSING.length));
+
+/**
+ * The packs in `pack`, the pack dir of the clone at `path`, replaced by one
+ * of the objects in them that `pool` lacks, none when it has them all.
+ * Every object is asked for by its name, reached by a ref or not, so a
+ * commit a reset or a dropped stash left behind is kept like any other: what
+ * goes is what the pool holds, and nothing is ever removed from a pool. The
+ * new pack is whole in its place before an old one goes. A multi-pack index
+ * names the packs that go, and git writes it again when it is asked. Answers
+ * whether the pool held any of them: with none held, nothing is written.
+ */
+const dropBorrowed = async (
+  path: string,
+  pack: string,
+  pool: string
+): Promise<boolean> => {
+  const stems = await ownPacks(pack);
+  const held = await namesIn(path, pack, stems);
+  if (held.length === 0) {
+    return false;
+  }
+  const lacked = await lackedBy(pool, held);
+  if (lacked.length === held.length) {
+    return false;
+  }
+  const own =
+    lacked.length > 0
+      ? await gitFed(
+          path,
+          `${lacked.join("\n")}\n`,
+          "pack-objects",
+          "-q",
+          "--delta-base-offset",
+          join(pack, "pack")
+        )
+      : undefined;
+  for (const name of await readdir(pack)) {
+    if (name.startsWith("multi-pack-index")) {
+      await rm(join(pack, name), { recursive: true, force: true });
+    }
+  }
+  for (const stem of stems.filter((each) => each !== `pack-${own}`)) {
+    await removePack(pack, stem);
+  }
+  return true;
 };
 
 /** `path` at its real path, links followed; as given when it does not exist. */

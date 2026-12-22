@@ -383,10 +383,10 @@ const ensure = async (ref: WorkspaceRef): Promise<Boundary> => {
   const holder = held ? await running(ref.id, held) : undefined;
   if (!(held && holder)) {
     await stopUnvouched(ref.id, held);
-    // A cold start, before its first sandbox: a clone cut before object
-    // pools borrows from its origin's pool from here on (object-pool.ts),
-    // converted while nothing of it runs. A retiring boundary still alive
-    // leaves it for the next.
+    // A cold start, before its first sandbox: a clone that holds objects
+    // its origin's pool has lets them go and borrows them (object-pool.ts),
+    // while nothing of it runs. A retiring boundary still alive leaves it
+    // for the next.
     if (!(await boundaryAlive(ref.id))) {
       await borrowFromPool(ref);
     }

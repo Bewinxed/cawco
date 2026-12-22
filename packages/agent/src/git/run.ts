@@ -27,12 +27,12 @@ import { withoutCredential } from "./hub-credential";
  * holds a key past the allowlist, or its alternates file names a store but
  * its recorded object pool: the workspace writes both. A
  * place is a person's own folder, whose config is theirs, and
- * is never refused. `stdin` is fed to git when given.
+ * is never refused. `stdin`, text or a file, is fed to git when given.
  */
 export const hostGit = async (
   dir: string,
   args: readonly string[],
-  stdin?: string
+  stdin?: string | Blob
 ) => {
   const workspace = await cloneHolding(dir);
   const problem = workspace

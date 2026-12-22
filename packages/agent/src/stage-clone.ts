@@ -418,37 +418,19 @@ const STAGE_REF = "refs/remotes/origin/stage";
  * as at that commit, and the mirror lays the uncommitted changes on top.
  *
  * A clone that borrows from a pool ({@link lendingPool}, its record names
- * it) fetches HEAD whole, with the commits the pool's refs and its own last
- * HEAD name as what it has (`--negotiation-tip`), so the checkout sends only
- * the objects past them: its own commits and no more. Named here, since git
- * offers no alternate's refs where CawCo runs it (safe-git.ts
- * `core.alternateRefsCommand=`), and a whole fetch that offers none copies
- * the checkout's every object: 781 MB of `.git` for cockpit. One that
- * borrows none fetches one commit (`--depth=1`), whose tree is still whole:
- * 84 MB for cockpit.
+ * it) fetches HEAD whole: git tells the checkout what the pool's refs name
+ * (safe-git.ts `ALTERNATE_REFS`), so it sends only the objects past them, its
+ * own commits and no more. One that borrows none fetches one commit
+ * (`--depth=1`), whose tree is still whole: 84 MB for cockpit.
  */
 const atHead = async (clone: WorkspaceRef): Promise<void> => {
   const git = gitLive();
-  const pool = await recordedPool(clone.id);
-  const tips = pool
-    ? new Set(
-        (await git(pool, "for-each-ref", "--format=%(objectname)"))
-          .split("\n")
-          .filter(Boolean)
-      )
-    : new Set<string>();
-  const has =
-    tips.size > 0
-      ? [
-          "--negotiation-tip=refs/remotes/origin/*",
-          ...[...tips].map((tip) => `--negotiation-tip=${tip}`),
-        ]
-      : ["--depth=1"];
+  const borrows = await recordedPool(clone.id);
   await git(
     clone.path,
     "fetch",
     "--quiet",
-    ...has,
+    ...(borrows ? [] : ["--depth=1"]),
     "--no-tags",
     "origin",
     `+HEAD:${STAGE_REF}`

@@ -4,7 +4,9 @@
  * index and config are its own) that borrows every object of its origin
  * from that origin's object pool (object-pool.ts) through one line in its
  * `.git/objects/info/alternates`, and stores only the objects it makes
- * itself. `origin` is the source's own remote, and `origin/HEAD` the
+ * itself: what a fetch in it asks of `origin` comes into the pool first
+ * (object-pool.ts `poolFirst`). `origin` is the source's own remote, and
+ * `origin/HEAD` the
  * remote's default branch as the pool fetched it when the clone was cut.
  * Nothing in it is linked to or copied from the source: none of the
  * source's own branches, stashes or objects past what its remote holds, and

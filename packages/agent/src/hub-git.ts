@@ -14,6 +14,9 @@
  *   is invoked"). That helper ({@link helperScript}) only pipes its stdin and
  *   stdout through the workspace's git door, a unix socket in its door dir
  *   (`workspaceDoorDir`).
+ * - A fetch's refs come into the object pool the clone borrows from before
+ *   they come into the clone (object-pool.ts `poolFirst`), so a clone stores
+ *   nothing its origin holds.
  * - On the host the agent takes the door's connection and runs git's own
  *   HTTP helper (`git remote-http <remote> <url>`) in the clone with this
  *   machine's credential, env-only (git/hub-remote.ts {@link hubGitEnv}), after the
@@ -63,6 +66,7 @@ import {
   OUTPUT_TAIL_KEPT,
   outputTail,
 } from "@cawco/core/output-tail";
+import { FETCH_ORIGIN_BRANCHES } from "@cawco/core/own-commits";
 import { hubCredentialSocket } from "@cawco/core/paths/hub";
 import {
   workspaceDoorDir,
@@ -112,6 +116,7 @@ import {
   overlaySync,
   viewRunning,
 } from "./layer";
+import { poolFirst } from "./object-pool";
 import { fromPromise } from "./rejected";
 import { noRepositoryAt } from "./stand-ins";
 import { prepareDoor, socketPlace } from "./tool-door";
@@ -230,6 +235,10 @@ const LINE_END = 10;
 
 /** A command after which the helper protocol carries git's own packets, not lines. */
 const CONNECT = /^(stateless-)?connect /u;
+/** The one that begins a fetch, or a listing of refs. */
+const CONNECT_FETCH = /^(stateless-)?connect git-upload-pack$/u;
+/** Every tag of the hub's remote: a fetch brings the tags on what it fetched. */
+const ORIGIN_TAGS = "+refs/tags/*:refs/tags/*";
 /** git's ask for a dry run of the push that follows (gitremote-helpers(7), "option dry-run"). */
 const DRY_RUN = "option dry-run true";
 /** `option dry-run true|false`, either way. */
@@ -760,13 +769,16 @@ const fetchLfs = async (
  * come. A push batch (`push` lines, then a blank one) is held until
  * {@link pushLfs} has sent its large files; when they did not go, the batch
  * never reaches the helper and git is answered `error <dst> <why>` for each
- * ref (gitremote-helpers(7), "push").
+ * ref (gitremote-helpers(7), "push"). `beforeFetch` runs before the helper
+ * hears of a fetch ({@link CONNECT_FETCH}): git names what it wants only in
+ * the packets after it.
  */
 const protocolFeed = (
   ref: WorkspaceRef,
   channel: DoorChannel,
   write: (bytes: Buffer | string) => void,
-  side: LfsSide
+  side: LfsSide,
+  beforeFetch: () => Promise<void>
 ) => {
   let raw = false;
   let pending = Buffer.alloc(0);
@@ -795,6 +807,17 @@ const protocolFeed = (
     }
     write(`${lines.join("\n")}\n\n`);
   };
+  /** Any other line, on to the helper as it is. */
+  const pass = async (line: string): Promise<void> => {
+    if (DRY_RUN_OPTION.test(line)) {
+      dryRun = line === DRY_RUN;
+    }
+    if (CONNECT_FETCH.test(line)) {
+      await beforeFetch();
+    }
+    write(`${line}\n`);
+    raw = CONNECT.test(line);
+  };
   return async (chunk: Buffer): Promise<void> => {
     if (raw) {
       write(chunk);
@@ -810,11 +833,7 @@ const protocolFeed = (
       } else if (line === "" && batch.length > 0) {
         await endBatch();
       } else {
-        if (DRY_RUN_OPTION.test(line)) {
-          dryRun = line === DRY_RUN;
-        }
-        write(`${line}\n`);
-        raw = CONNECT.test(line);
+        await pass(line);
       }
       end = pending.indexOf(LINE_END);
     }
@@ -1046,6 +1065,17 @@ const lastSaid = (err: string, fallback: string): string =>
 
 const LINE_BREAKS = /[\r\n]+/u;
 
+/** What a fetch may name on a remote: `HEAD`, a ref (git-check-ref-format(1): none of the characters a refspec or a pattern is made with), or a commit. */
+const REMOTE_REF =
+  /^(?:HEAD|refs\/[^\s:*?[\\^~]+|[0-9a-f]{40}(?:[0-9a-f]{24})?)$/u;
+const BRANCH_REF = /^refs\/heads\//u;
+
+/** The refspec that brings the remote's `name` into a pool: a branch to its remote-tracking ref there, anything else its objects alone. */
+const poolRefspec = (name: string): string =>
+  BRANCH_REF.test(name)
+    ? `+${name}:${name.replace(BRANCH_REF, "refs/remotes/origin/")}`
+    : name;
+
 /** `git ls-remote --symref`'s `ref: <target>\tHEAD`. */
 const SYMREF = /^ref: (\S+)\t(\S+)$/u;
 /** `git ls-remote`'s `<sha>\t<ref>`. */
@@ -1056,10 +1086,11 @@ const PORCELAIN_REF = /^([ +\-*=!])\t[^\t]*:([^\t]+)\t(.*)$/u;
 /**
  * A remote outside the hub, as the host's own git reaches it with the host's
  * own credential ({@link hostGitEnv}), whatever its host and transport: its
- * refs by `git ls-remote`, a fetch by `git fetch` of the refs git named into
- * the clone's own objects (git writes the refs itself once the batch is
- * answered), and a push by `git push --porcelain` of the batch's refspecs,
- * read per ref. A push that
+ * refs by `git ls-remote`, a fetch by `git fetch` of the refs git named, into
+ * the clone's object pool first when the remote is its origin's
+ * ({@link poolFirst}), then into the clone (git writes the refs itself once
+ * the batch is answered), and a push by `git push --porcelain` of the
+ * batch's refspecs, read per ref. A push that
  * goes sends its large files first: to the clone's own origin's LFS when
  * `origin` (its git-lfs side, {@link pushOriginLfs}), else to the LFS of the
  * repository at `url` ({@link pushLfs}). `env` is git's own, with no LFS
@@ -1094,7 +1125,15 @@ const hostBackend = (
         return listedRef ? [`${listedRef[1]} ${listedRef[2]}`] : [];
       });
   },
-  fetch: async (names) => {
+  fetch: async (asked) => {
+    const names = [...new Set(asked)];
+    // The names are the sandbox's words, and git here is the host's: none is
+    // an option of git's, or a refspec that writes a ref of the pool's.
+    const other = names.find((name) => !REMOTE_REF.test(name));
+    if (other !== undefined) {
+      throw new Error(`"${other}" is no ref or commit a fetch can name`);
+    }
+    await poolFirst(ref.id, url, names.map(poolRefspec), env);
     const fetched = await runOnHost(
       ref,
       [
@@ -1103,7 +1142,7 @@ const hostBackend = (
         "--no-tags",
         "--no-write-fetch-head",
         url,
-        ...new Set(names),
+        ...names,
       ],
       env
     );
@@ -1599,7 +1638,8 @@ const pipeHubHelper = (
     ref,
     channel,
     (bytes) => child.stdin.write(bytes),
-    side
+    side,
+    () => poolFirst(ref.id, url, [FETCH_ORIGIN_BRANCHES, ORIGIN_TAGS], env)
   );
   /** The chunks fed to git's stdin, one at a time in the order they came. */
   const feeds = makeLock();

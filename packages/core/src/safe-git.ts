@@ -7,7 +7,8 @@
  *
  * - {@link SAFE_GIT_FLAGS} turn off what runs whatever the config says:
  *   hooks, the fsmonitor, the `ext::` transport, signing and its checks, the
- *   pager, the alternates' refs command.
+ *   pager, a repository's own alternates' refs command ({@link
+ *   ALTERNATE_REFS}).
  * - {@link SAFE_GIT_ENV} is what git reads before any config: pager, editors,
  *   askpass.
  * - {@link repositoryConfigProblem} holds a repository's own config to the
@@ -34,6 +35,18 @@ import "./git-repository-env";
 import { join } from "node:path";
 import { shellQuote } from "./shell-quote";
 
+/**
+ * How git lists the commits a borrowed store's refs name: git's own default
+ * (`git for-each-ref` in that store, git-config(1)
+ * `core.alternateRefsCommand`), written out, since a repository's config may
+ * name another command there and git has no way to unset the key. It must
+ * list them: with it empty a fetch into a clone that borrows never told the
+ * remote what the borrowed store holds, and one object that store lacked
+ * brought every object origin has (842 MB, where 34 MB were new).
+ */
+const ALTERNATE_REFS =
+  'f() { git --git-dir="$1" for-each-ref --format="%(objectname)"; }; f';
+
 /** The flags that go right after `git`. */
 export const SAFE_GIT_FLAGS: readonly string[] = [
   "--no-pager",
@@ -44,7 +57,7 @@ export const SAFE_GIT_FLAGS: readonly string[] = [
   "-c",
   "protocol.ext.allow=never",
   "-c",
-  "core.alternateRefsCommand=",
+  `core.alternateRefsCommand=${ALTERNATE_REFS}`,
   "-c",
   "log.showSignature=false",
   "-c",
