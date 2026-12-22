@@ -1128,13 +1128,13 @@ export function handoffTools(view: ToolView) {
           .boolean()
           .optional()
           .describe(
-            "true refuses the ask; with neither deny nor answers, it is allowed as asked, a reach_ask's grant written."
+            "true refuses the ask; with neither deny nor answers, it is allowed as asked. A reach_ask is allowed only where you reach the thing with that right yourself."
           ),
         forward: z
           .boolean()
           .optional()
           .describe(
-            "true: only the person can answer; it goes to them. A reach_ask is yours to answer, never forwarded."
+            "true: only the person can answer; it goes to them. A reach_ask is never forwarded: the person sees it on the delegate's card."
           ),
       },
       ({ target, requestId, answers, deny, forward }, _format, bound) =>

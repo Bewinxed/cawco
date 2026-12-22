@@ -118,6 +118,11 @@ export interface DelegateEventsDb {
     lastTurnAt: string | null;
     unbounded: boolean;
   };
+  /** Writes the ask's input again: what the hub says of it changed with the session it waits on. */
+  readonly rewriteDelegateAsk: (
+    requestId: string,
+    input: Record<string, unknown>
+  ) => void;
   /** Closes it. An ask this hub never recorded is nothing to close. */
   readonly settleDelegateAsk: (
     requestId: string,
@@ -223,6 +228,17 @@ export const delegateEventsDb = (core: DbCore): DelegateEventsDb => {
         )
         .get();
       return row && delegateEventOf(row);
+    },
+    rewriteDelegateAsk: (requestId, input) => {
+      db.update(delegateEvents)
+        .set({ payload: { input } })
+        .where(
+          and(
+            eq(delegateEvents.kind, "ask"),
+            eq(delegateEvents.requestId, requestId)
+          )
+        )
+        .run();
     },
     settleDelegateAsk: (requestId, status) => {
       db.update(delegateEvents)

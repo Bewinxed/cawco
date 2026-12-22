@@ -11513,7 +11513,8 @@ export const createServer = (
   });
   // Who directs each session, and its changing hands (control.ts).
   const control = createControl({
-    askAgain,
+    askAgain: (controller, asked) =>
+      askAgain(controller, asked, reachCalls.movedTo(controller, asked)),
     askPerson: (actor, name, input) => hubAsks.ask(actor, name, input),
     asksReturn,
     db,
