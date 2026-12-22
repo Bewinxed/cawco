@@ -961,9 +961,9 @@ export interface TuneChange {
  * container query the judge leaves undecided there); or the page was
  * loaded anew since the element was chosen, and holds no element of the
  * pick's to read (`anew`: a page served as written reloads for the keep's
- * write before the agent's part of it reaches the page); or the update the
- * write's files began on the page still hadn't landed when the check had to
- * answer (`late`).
+ * write before the agent's part of it reaches the page); or the page didn't
+ * have the write yet when the check had to answer (`late`): nothing said
+ * its files' update had landed, so a change that doesn't show is no miss.
  */
 export const TUNE_UNREAD = [
   "left",
@@ -980,10 +980,10 @@ export interface TuneHeld {
   change: TuneChange;
   /**
    * Whether the write shows: true where every element of the reach the
-   * page still has carries the step; false where one doesn't, or the write
-   * moved a longhand beside it (`moved`); null where the check read none
-   * of them (`unread` says why), which proves the write neither way, so it
-   * stands.
+   * page still has carries the step; false where the page has the write and
+   * one doesn't, or the write moved a longhand beside it (`moved`); null
+   * where the check read none of them, or the page hasn't the write
+   * (`unread` says why), which proves the write neither way, so it stands.
    */
   held: boolean | null;
   /** How many of the reach the page has do not. */
@@ -1014,7 +1014,7 @@ export const TUNE_CLEAR = "cawco:tune-clear";
 export const TUNE_KEPT = "cawco:tune-kept";
 /** Page → panel: what the written changes give once the files reached the page. */
 export const TUNE_CHECKED = "cawco:tune-checked";
-/** Panel → page: a keep's writes are in the files now. A page its server sends as a file of the project's ({@link TUNE_AS_WRITTEN_DATA}) loads again for them: nothing that server runs updates it. */
+/** Panel → page: a keep's writes are in the files now ({@link TuneWrittenMessage}), so an update stamped since holds them. A page its server sends as a file of the project's ({@link TUNE_AS_WRITTEN_DATA}) loads again for them: nothing that server runs updates it. */
 export const TUNE_WRITTEN = "cawco:tune-written";
 /** The overlay's tag's `data-*` on a page nothing updates for a write (agent served-stamp.ts): its server sends a file of the project's as it stands, or renders the project's templates with no dev server of a build to update the page; a keep loads it again. */
 export const TUNE_AS_WRITTEN_DATA = "as-written";
@@ -1209,11 +1209,15 @@ export interface TuneKeptMessage {
   /** When the write began, epoch ms: an update that landed since may be the write's, one that reached the page before this word among them. */
   since: number;
 }
+/** The files a keep wrote, each with when ({@link TuneWrote.at}). */
+export interface TuneWrittenMessage {
+  wrote: { at: number; file: string }[];
+}
 export interface TuneChecked {
   ask: number;
   held: TuneHeld[];
   id: string;
-  /** The written files had not reached the page within its wait: nothing was read. */
+  /** The page's read of it failed: nothing was read. */
   unseen: boolean;
 }
 
@@ -1257,9 +1261,12 @@ const WROTE = object({
   to: string(),
   scope: picklist(TUNE_SCOPES),
   removed: optional(boolean()),
+  at: optional(number()),
   undo: optional(string()),
 });
 export interface TuneWrote {
+  /** When its file was written, epoch ms by the clock of the machine that holds it: a dev server there stamps its updates by the same one. */
+  at?: number;
   file: string;
   /** What stood there: the step's class or value it replaced, or the class or declaration a removal took away. */
   from: string;
@@ -1544,7 +1551,7 @@ export const tuneGrippedOf = readAs<TuneGripped>(
  * (the hub owes each one to it as a save): a kept change the page read and
  * found missing on `missed` of the elements it should move, or moving
  * longhands it wasn't offered for (`moved`); a kept change
- * whose files never reached the page; one whose check read none of its
+ * whose read on the page failed (`unseen`); one whose check read none of its
  * elements (`unchecked`, {@link TuneUnread} saying why); or the person's
  * Ask the agent on a value Tune can't write, its pin's words whole.
  */
@@ -1594,6 +1601,11 @@ export const tuneKeptOf = (value: unknown): TuneKeptMessage | null => {
         since: typeof value.since === "number" ? value.since : Date.now(),
       };
 };
+
+const WROTE_AT = object({
+  wrote: array(object({ at: number(), file: string() })),
+});
+export const tuneWroteAtOf = readAs<TuneWrittenMessage>(WROTE_AT);
 
 /* --- The host's plan of a write -------------------------------------- */
 

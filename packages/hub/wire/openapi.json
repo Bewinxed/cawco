@@ -75114,6 +75114,10 @@
       "TuneWrote": {
         "type": "object",
         "properties": {
+          "at": {
+            "description": "When its file was written, epoch ms by the clock of the machine that holds it: a dev server there stamps its updates by the same one.",
+            "type": "number"
+          },
           "file": {
             "type": "string"
           },

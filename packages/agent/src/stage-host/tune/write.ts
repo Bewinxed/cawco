@@ -560,11 +560,13 @@ async function writtenFile(
     if (readFileSync(abs, "utf8") !== text) {
       continue;
     }
+    // Before the file changes: a dev server stamps its update no earlier.
+    const at = Date.now();
     if (out !== text) {
       writeFileSync(abs, out);
     }
     return {
-      tuned: wrote,
+      tuned: wrote.map((one) => ({ ...one, at })),
       refused: [
         ...broke,
         ...stale.flatMap((one) =>

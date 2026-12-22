@@ -104,6 +104,7 @@ import {
   tunePickOf,
   tunePreviewOf,
   tuneSelectOf,
+  tuneWroteAtOf,
 } from "@cawco/core/stage-tune";
 import { readDraft } from "@cawco/core/unsent-words";
 import { commentWords } from "@cawco/core/words/comments";
@@ -3021,8 +3022,8 @@ function tuneAsks(): Record<string, (message: HostMessage) => void> {
         tune.kept(said.id, said.changes, said.ask, said.by, said.since);
       }
     },
-    [TUNE_WRITTEN]: () => {
-      tune.written();
+    [TUNE_WRITTEN]: (message) => {
+      tune.written(tuneWroteAtOf(message)?.wrote ?? []);
     },
   };
 }
