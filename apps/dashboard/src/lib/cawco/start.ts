@@ -30,12 +30,15 @@ import { startNewSession } from "./spawn/new-session.svelte";
 import { startParked } from "./spawn/parked.svelte";
 import { stopWork } from "./stop-work.svelte";
 import { startMinute } from "./stores/clock.svelte";
+import { startTabs } from "./tabs";
 import { startConnectSignIns } from "./transcript/connect-sign-ins.svelte";
 import { startWorkspace } from "./workspace/workspace.svelte";
 
 /** Starts every store once, in order; returns the stop, which stops them in the reverse order. */
 export function startApp(): () => void {
   const stops = [
+    // This tab named and the others asked for, before any draft is read.
+    startTabs(),
     // The person's hand on the page, heard for the idle reload.
     startReload(),
     // The minute caps and ages turn on.

@@ -550,6 +550,17 @@ const DelegateTypeFieldsShape = /* @__PURE__ */ builtOnUse(() =>
 export const DelegateTypeFieldsSchema = DelegateTypeFieldsShape;
 export type DelegateTypeFieldsOutput = z.output<typeof DelegateTypeFieldsShape>;
 
+const KeptRecordShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    box: z.string().optional(),
+    tab: z.string().optional(),
+    taken: z.boolean().optional(),
+    took: z.string().optional(),
+    updatedAt: z.number(),
+  })
+);
+export type KeptRecordOutput = z.output<typeof KeptRecordShape>;
+
 const DraftCanvasShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
     folded: z.boolean(),
@@ -591,7 +602,7 @@ const PendingTextShape = /* @__PURE__ */ builtOnUse(() =>
 export type PendingTextOutput = z.output<typeof PendingTextShape>;
 
 const DraftRecordShape = /* @__PURE__ */ builtOnUse(() =>
-  z.object({
+  KeptRecordShape.unwrap().extend({
     canvas: DraftCanvasShape.unwrap().nullable().optional(),
     files: z.array(StoredFileShape.unwrap()).optional(),
     images: z.array(
@@ -605,7 +616,6 @@ const DraftRecordShape = /* @__PURE__ */ builtOnUse(() =>
     size: z.number(),
     text: z.string(),
     texts: z.array(PendingTextShape.unwrap()),
-    updatedAt: z.number(),
   })
 );
 export const DraftRecordSchema = DraftRecordShape;
