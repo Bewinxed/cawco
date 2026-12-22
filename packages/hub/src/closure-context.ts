@@ -223,8 +223,8 @@ import type { createRuleRows } from "./rule-rows";
 import type { RuleEngine } from "./rules";
 import type { SessionCallsDeps } from "./session-calls";
 import type { SessionIdentities } from "./session-identity";
+import type { SessionItems } from "./session-items";
 import type { createSessionLifecycle } from "./session-lifecycle";
-import type { SessionPulls } from "./session-pulls";
 import type { SettingPick } from "./setting-pick-shapes";
 import type { SshTunnels } from "./ssh-tunnels";
 import type { createStartModelMoves } from "./start-model-moves";
@@ -1232,9 +1232,9 @@ export interface ClosureContext {
   sentFrame: (arg0: SendPayload) => SentMessage;
   sessionAsleep: (instanceId: string) => void;
   sessionIdle: (row: { id: string; machineId: string }) => Promise<boolean>;
+  /** Who owns a pull request, a merge request or an issue: the session that opened it (session-items.ts). */
+  sessionItems: SessionItems;
   sessionName: WorkItemCallsDeps["sessionName"];
-  /** Who owns a pull or merge request: the session that opened it (session-pulls.ts). */
-  sessionPulls: SessionPulls;
   sessionStartOf: (
     where: SessionLocation,
     signal: AbortSignal

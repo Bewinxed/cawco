@@ -77,8 +77,8 @@ export interface TriggerEvent {
   /**
    * The name a fresh session started for it takes, in plain words, when its
    * kind's own (core words/triggers.ts `title`: the thing's name and what
-   * happened to it) says less than its caller knows: what arrived and on
-   * what, the stuck session fleet watch is on.
+   * happened to it) says less than its caller knows: the stuck session
+   * fleet watch is on.
    */
   title?: string;
   /** What happened, one line with the thing's link. */

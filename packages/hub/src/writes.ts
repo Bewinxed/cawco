@@ -37,7 +37,7 @@ import {
 } from "@cawco/core/git-post";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { isOneOf } from "@cawco/core/one-of";
-import { createsItem } from "@cawco/core/session-pulls";
+import { createsItem } from "@cawco/core/session-items";
 import { secondsOf } from "@cawco/core/time";
 import { externalItemWords } from "@cawco/core/words/external-items";
 import { changeRequestWords } from "@cawco/core/words/forge";

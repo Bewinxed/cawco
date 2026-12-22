@@ -50,7 +50,7 @@ import {
   type ProjectDelegateTypes,
 } from "./project-delegate-types";
 import type { continueBody } from "./routes/session-bodies";
-import type { SessionPulls } from "./session-pulls";
+import type { SessionItems } from "./session-items";
 import type { Tasks } from "./tasks";
 import { unreachable } from "./unreachable";
 import { titleProblem } from "./work-items";
@@ -110,10 +110,10 @@ export interface SessionCallsDeps {
   ) => Promise<
     { tokens: number; readAt: number } | { reason: string } | Unanswered
   >;
+  /** Who owns a request or an issue: the session whose `git_post` opens one owns it (session-items.ts). */
+  readonly sessionItems: Pick<SessionItems, "own">;
   /** A session as its notes name it. */
   readonly sessionName: (row: InstanceRow) => string;
-  /** Who owns a pull or merge request: a session's `git_post` that opens one owns it (session-pulls.ts). */
-  readonly sessionPulls: Pick<SessionPulls, "own">;
   readonly sessionWorkspace: (row: InstanceRow) => WorkspaceRef | undefined;
   readonly settledContinuation: (
     id: string
@@ -412,7 +412,7 @@ export const mediaCalls = ({
   db,
   lifetime,
   machineCalls: { callAgent },
-  sessionPulls,
+  sessionItems,
   sessionWorkspace,
   writes,
 }: Pick<
@@ -420,7 +420,7 @@ export const mediaCalls = ({
   | "db"
   | "lifetime"
   | "machineCalls"
-  | "sessionPulls"
+  | "sessionItems"
   | "sessionWorkspace"
   | "writes"
 >) => {
@@ -439,14 +439,14 @@ export const mediaCalls = ({
       })
     );
   };
-  /** A request a session's `git_post` opened is its own: its updates come to it. */
+  /** A request or an issue a session's `git_post` opened is its own: its updates come to it. */
   const ownOpened = (
     row: InstanceRow,
     op: { op: string },
     item: { url: string } | null
   ): void => {
-    if (op.op === "change-request.open" && item) {
-      sessionPulls.own(row.id, item.url, "git_post");
+    if (item && (op.op === "change-request.open" || op.op === "issue.create")) {
+      sessionItems.own(row.id, item.url, "git_post");
     }
   };
   /** The task a session's attempt is on, when it is its project's. */

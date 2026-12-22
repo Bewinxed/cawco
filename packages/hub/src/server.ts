@@ -198,7 +198,6 @@ import type {
   PermissionResult,
   SentMessage,
 } from "@cawco/core/session-messages";
-import { createsPull } from "@cawco/core/session-pulls";
 import { keyTail, shortId } from "@cawco/core/short-id";
 import {
   isEmbedShape,
@@ -787,11 +786,11 @@ import {
 } from "./session-attachments";
 import { sessionCalls } from "./session-calls";
 import { SessionIdentities } from "./session-identity";
+import { createSessionItems } from "./session-items";
 import { createSessionLifecycle } from "./session-lifecycle";
 import { sessionLimitRoutes } from "./session-limits";
 import { sessionReads } from "./session-list";
 import { createSessionNotes } from "./session-notes";
-import { createSessionPulls } from "./session-pulls";
 import { SessionRuntime } from "./session-runtime";
 import { sessionWord } from "./session-word";
 import type { SettingPick } from "./setting-pick-shapes";
@@ -1834,7 +1833,7 @@ export const createServer = (
     touched: () => touched,
     usageCounter: () => usageCounter,
     awayNotes: () => awayNotes,
-    sessionPulls: () => sessionPulls,
+    sessionItems: () => sessionItems,
     pullOwnersBackfill: () => pullOwnersBackfill,
     summarisers: () => summarisers,
     embedKeyOf: () => embedKeyOf,
@@ -3549,7 +3548,28 @@ export const createServer = (
   const meaningJudge = new MeaningJudge(db);
   /** Counts skill, tool and MCP server uses for suggestion ranking. */
   const usageCounter = new UsageCounter(db);
-  const sessionPulls = createSessionPulls({ db });
+  /** What a session's own call wrote on an outside service, recorded as its own (writes.ts): for its project and its attempt's task. Answers how many it recorded. */
+  const recordWritten = (
+    actor: InstanceRow,
+    text: string,
+    tool: string
+  ): number => {
+    const projectId = actor.projectId ?? null;
+    const item = actor.workItemId ? db.workItem(actor.workItemId) : undefined;
+    return writeDoor.recordAnswer({
+      projectId,
+      sessionId: actor.id,
+      taskId: item?.projectId === projectId ? (item?.taskId ?? null) : null,
+      text,
+      tool,
+    });
+  };
+  const sessionItems = createSessionItems({
+    db,
+    commented: (row, url) => {
+      recordWritten(row, url, "shell");
+    },
+  });
   /**
    * The fleet's real spend ({@link UsageSpend}): opencode's recorded cost
    * since local midnight, since this Monday and in all, its days reckoned in
@@ -10215,7 +10235,7 @@ export const createServer = (
     caps,
     db,
     continuationNow,
-    pullOwners: (projectId, url) => db.sessionPulls.owners(projectId, url),
+    itemOwners: (projectId, url) => db.sessionItems.owners(projectId, url),
     // An owner over its token cap goes on from a summary as the same
     // session, the trigger riding its opening (the owner's pick "When the
     // owner of a thing has gone quiet"). One already going on from a
@@ -11535,22 +11555,12 @@ export const createServer = (
     db: db.connections,
     lifetime,
     // A session's write through a connection's tool, recorded as its own
-    // (writes.ts): for its project and its attempt's task.
-    wrote: (actor, answer, tool) => {
-      // A request a tool that creates one answered is the session's own:
-      // its updates come to it (session-pulls.ts).
-      if (createsPull(tool)) {
-        sessionPulls.ownNamed(actor, answer, "connection");
-      }
-      const projectId = actor.projectId ?? null;
-      const item = actor.workItemId ? db.workItem(actor.workItemId) : undefined;
-      const recorded = writeDoor.recordAnswer({
-        projectId,
-        sessionId: actor.id,
-        taskId: item?.projectId === projectId ? (item?.taskId ?? null) : null,
-        text: answer,
-        tool,
-      });
+    // (writes.ts).
+    wrote: (actor, answer, tool, input) => {
+      // What a tool that opens a request or an issue answered is the
+      // session's own: its updates come to it (session-items.ts).
+      sessionItems.ownAnswered(actor, { input, text: answer, tool });
+      const recorded = recordWritten(actor, answer, tool);
       if (recorded > 0) {
         console.info(
           `[writes] ${actor.id}'s connection call wrote ${recorded} item${recorded === 1 ? "" : "s"} or comment${recorded === 1 ? "" : "s"}, recorded`

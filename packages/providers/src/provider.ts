@@ -125,6 +125,8 @@ interface ItemSnapshot {
   body?: string | null;
   /** A pull request's head branch, for an event a revision raises; never stored in the mirror. */
   branch?: string | null;
+  /** When it was closed, ms, on a forge whose items have no follow (reopen.ts `endedBy` keys its close by it); null while open; never stored in the mirror. */
+  closedAt?: number | null;
   /** When it was opened, ms: the tracker sync files an issue opened after it began syncing (hub sync.ts). */
   createdAt?: number;
   /** A generic record, as the tool answered it. */
@@ -394,11 +396,12 @@ export type ChecksState = "pending" | "green" | "red";
 export type ReviewDecision = "none" | "required" | "changes" | "approved";
 
 /**
- * Where the follow of a pull request a session owns stands between reads
- * (the hub keeps it): the ETag of its last read, the version the mirror
- * holds (its updated-at, ms; null before it was first read, whose events
- * are then a baseline and none is raised), and the head commit, checks and
- * review decision the last read found.
+ * Where the follow of an item a session owns stands between reads (the hub
+ * keeps it): the ETag of its last read, the time its events are read from
+ * (its updated-at as the mirror holds it, ms; an issue's opening before it
+ * was read; null for a request before it was first read, whose events are
+ * then a baseline and none is raised), and the head commit, checks and
+ * review decision the last read found, a request's alone.
  */
 export interface FollowMark {
   checks: ChecksState | null;
@@ -413,7 +416,7 @@ export interface FollowMark {
   snapshot: Pick<ItemSnapshot, "labels" | "state" | "title">;
 }
 
-/** What one follow of a pull request found: the request read as any item is, the events on it since its mark, and its head, checks and review decision now. */
+/** What one follow of an item found: it read as any item is, the events on it since its mark, and a request's head, checks and review decision now. */
 export interface Followed {
   checks: ChecksState | null;
   checksEtag: string | null;
@@ -426,10 +429,10 @@ export interface Followed {
 /** Single-item reads: a link's item, or a tracker's issue, read now. */
 export interface Items<Client> {
   /**
-   * A pull request a session owns, followed: read as {@link read} reads
-   * it, and what happened on it since `mark` (a person's comment or review,
-   * a merge or close, its checks ending) as events. Absent: the provider's
-   * requests are read alone.
+   * A pull request or an issue a session owns, followed: read as
+   * {@link read} reads it, and what happened on it since `mark` (a person's
+   * comment, its close; a request's review, merge and checks ending) as
+   * events. Absent: the provider's items are read alone.
    */
   follow?: (
     client: Client,

@@ -347,7 +347,7 @@ const make = ({
    */
   const asBoard = (rows: BoardInstanceRow[]): BoardRow[] => {
     const keeper = keepersNow().rows;
-    const pulls = db.sessionPulls.ofSessions(rows.map((row) => row.id));
+    const pulls = db.sessionItems.ofSessions(rows.map((row) => row.id));
     return damagedRecords
       .overlay(withSessionPresence(rows))
       .flatMap(({ workLive: _workLive, workDone, ...row }) => {

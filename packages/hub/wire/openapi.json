@@ -52618,7 +52618,7 @@
             "type": "string"
           },
           "pulls": {
-            "description": "The pull and merge requests it opened, which it owns, oldest first\n(hub session-pulls.ts): each one's state and checks as the hub last\nread them. Absent while it owns none.",
+            "description": "The pull and merge requests it opened, which it owns, oldest first\n(hub session-items.ts): each one's state and checks as the hub last\nread them. Absent while it owns none.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SessionPull"
@@ -97796,7 +97796,7 @@
               "type": "string"
             },
             "pulls": {
-              "description": "The pull and merge requests it opened, which it owns, oldest first\n(hub session-pulls.ts): each one's state and checks as the hub last\nread them. Absent while it owns none.",
+              "description": "The pull and merge requests it opened, which it owns, oldest first\n(hub session-items.ts): each one's state and checks as the hub last\nread them. Absent while it owns none.",
               "type": "array",
               "items": {
                 "$ref": "#/components/schemas/SessionPull"

@@ -1,17 +1,18 @@
 /**
- * The pull and merge requests each session owns (schema `session_pulls`,
- * hub session-pulls.ts): written once as the session opens one, read by the
+ * The pull requests, merge requests and issues each session owns (schema
+ * `session_pulls`, hub session-items.ts): written once as the session opens one, read by the
  * poll that follows it (links.ts `readLinks`), by the router that hands an
  * update on it to its owner (event-routes.ts), and by the board, which lays
- * them on their session's row.
+ * the requests on their session's row.
  *
- * A request is followed while it is open and a session that owns it is not
+ * An item is followed while it is open and a session that owns it is not
  * archived (its status `discarded`): an archived session hears nothing, and
  * nothing is read for it.
  */
 
 import { isOneOf } from "@cawco/core/one-of";
-import type { PullVia, SessionPull } from "@cawco/core/session-pulls";
+import type { OpenedVia } from "@cawco/core/session-items";
+import type { SessionPull } from "@cawco/core/session-pulls";
 import { unhandled } from "@cawco/core/unhandled";
 import {
   type ChecksState,
@@ -27,8 +28,8 @@ import { itemFor } from "./intake";
 import { externalItems, instances, sessionPulls } from "./schema";
 import type { ForgeOfProject } from "./task-links";
 
-/** Where the follow of a request stands, as the poll keeps it between reads. */
-export interface PullMark {
+/** Where the follow of an item stands, as the poll keeps it between reads: its head, checks and review are a request's alone, null on an issue. */
+export interface ItemMark {
   checks: ChecksState | null;
   checksEtag: string | null;
   head: string | null;
@@ -55,23 +56,25 @@ const pullState = (state: ItemRow["state"]): SessionPull["state"] => {
   }
 };
 
-export interface SessionPullsDb {
+export interface SessionItemsDb {
   /**
-   * The project's requests on `forge` a session owns and is not archived:
+   * The project's items on `forge` a session owns and is not archived:
    * the items the poll follows there.
    */
   readonly followed: (
     projectId: string,
     forge: { host: string; provider: ProviderId }
   ) => ItemRow[];
-  /** Each project and forge a session that is not archived owns a request on: where the poll's follows go. */
+  /** Each project and forge a session that is not archived owns an item on: where the poll's follows go. */
   readonly forges: () => ForgeOfProject[];
-  /** Where the follow of item `itemId` stands; undefined when no session owns it. */
-  readonly markOf: (itemId: string) => PullMark | undefined;
+  /** Where the follow of item `itemId` stands, and when it was opened (ms); undefined when no session owns it. */
+  readonly markOf: (
+    itemId: string
+  ) => (ItemMark & { ownedAt: number }) | undefined;
   /** The requests each session owns, oldest first, by session; a session that owns none is left out. */
   readonly ofSessions: (ids: readonly string[]) => Map<string, SessionPull[]>;
   /**
-   * `instanceId` owns the request `ref` names, kept under `projectId`;
+   * `instanceId` owns the item `ref` names, kept under `projectId`;
    * answers whether it is new (a session that owns it already writes
    * nothing).
    */
@@ -79,18 +82,18 @@ export interface SessionPullsDb {
     instanceId: string;
     projectId: string;
     ref: ItemRef;
-    via: PullVia;
+    via: OpenedVia;
   }) => boolean;
   /** The sessions that own the project's item at `url`, none of them archived, the first owner first. */
   readonly owners: (projectId: string, url: string) => string[];
   /** The follow of item `itemId` moved to `mark`; `moved`: what its owners' rows show of it changed, so their rows are laid again. */
-  readonly setMark: (itemId: string, mark: PullMark, moved: boolean) => void;
+  readonly setMark: (itemId: string, mark: ItemMark, moved: boolean) => void;
 }
 
 /** A session that is not archived. */
 const notArchived = ne(instances.status, "discarded");
 
-export const sessionPullsDb = (db: BunSQLiteDatabase): SessionPullsDb => ({
+export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
   ofSessions: (ids) => {
     const by = new Map<string, SessionPull[]>();
     if (ids.length === 0) {
@@ -100,7 +103,12 @@ export const sessionPullsDb = (db: BunSQLiteDatabase): SessionPullsDb => ({
       .select({ pull: sessionPulls, item: externalItems })
       .from(sessionPulls)
       .innerJoin(externalItems, eq(externalItems.id, sessionPulls.itemId))
-      .where(inArray(sessionPulls.instanceId, [...ids]))
+      .where(
+        and(
+          inArray(sessionPulls.instanceId, [...ids]),
+          eq(externalItems.kind, "pr")
+        )
+      )
       .orderBy(sessionPulls.ownedAt)
       .all();
     for (const { pull, item } of rows) {
@@ -155,9 +163,10 @@ export const sessionPullsDb = (db: BunSQLiteDatabase): SessionPullsDb => ({
           ? [{ ...row, provider: row.provider }]
           : []
       ),
-  markOf: (itemId) =>
-    db
+  markOf: (itemId) => {
+    const kept = db
       .select({
+        ownedAt: sessionPulls.ownedAt,
         head: sessionPulls.head,
         checks: sessionPulls.checks,
         checksEtag: sessionPulls.checksEtag,
@@ -165,7 +174,10 @@ export const sessionPullsDb = (db: BunSQLiteDatabase): SessionPullsDb => ({
       })
       .from(sessionPulls)
       .where(eq(sessionPulls.itemId, itemId))
-      .get(),
+      .orderBy(sessionPulls.ownedAt)
+      .get();
+    return kept && { ...kept, ownedAt: kept.ownedAt.getTime() };
+  },
   owners: (projectId, url) =>
     db
       .select({ id: sessionPulls.instanceId })

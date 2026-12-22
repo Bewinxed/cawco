@@ -33,13 +33,13 @@
  *   its ETag where the forge has them): a draft marked ready shows within a
  *   poll (no event says so). A run is read again every poll until it is
  *   green.
- * - **A request a session owns** (db session-pulls.ts) is read as a link's
- *   item is, through the same poll, while it is open and its session is not
- *   archived: followed, where its forge's items have a follow (providers
- *   `Items.follow`), so what happened on it since (a person's comment or
- *   review, its merge or close, its checks ending) goes through the door as
- *   events; else read alone, its merge or close read off the revision
- *   (providers reopen.ts `endedBy`). Its last read goes through the door
+ * - **An item a session owns** (db session-items.ts: a request or an issue
+ *   it opened) is read as a link's item is, through the same poll, while it
+ *   is open and its session is not archived: followed, where its forge's
+ *   items have a follow (providers `Items.follow`), so what happened on it
+ *   since (a person's comment or review, its merge or close, its checks
+ *   ending) goes through the door as events; else read alone, its merge or
+ *   close read off the revision (providers reopen.ts `endedBy`). Its last read goes through the door
  *   with them, so once it is merged or closed nothing reads it again.
  * - **A wait on a pull or merge request or run** reads its item's mirror
  *   row ({@link Links.linkWait}), so it survives a restart.
@@ -69,7 +69,7 @@ import { endedBy } from "@cawco/providers/reopen";
 import { Effect, Result } from "effect";
 import { ElysiaStatus } from "elysia";
 import type { ItemRow } from "./db/external-items";
-import type { PullMark, SessionPullsDb } from "./db/session-pulls";
+import type { ItemMark, SessionItemsDb } from "./db/session-items";
 import type { ItemState } from "./db/stored-types";
 import {
   type ExternalCommentRow,
@@ -101,8 +101,8 @@ const COMMENTS: ReadonlySet<string> = new Set([
 
 export interface LinksDeps {
   readonly db: {
-    readonly sessionPulls: Pick<
-      SessionPullsDb,
+    readonly sessionItems: Pick<
+      SessionItemsDb,
       "followed" | "forges" | "markOf" | "setMark"
     >;
     readonly taskLinks: TaskLinksDb;
@@ -172,11 +172,13 @@ const WAIT_STATES: Readonly<Record<ItemState, LinkWaitState>> = {
 
 /**
  * Whether the poll reads an item again though its last read went through:
- * a pull request while open (a draft may be marked ready), an Actions run
- * until it is green (a red one may be run again).
+ * a pull request while open (a draft may be marked ready), an issue a
+ * session owns while open, an Actions run until it is green (a red one may
+ * be run again).
  */
-const readAgain = (item: ItemRow): boolean =>
-  (item.kind === "pr" && (item.state === "open" || item.state === "draft")) ||
+const readAgain = (item: ItemRow, owned: boolean): boolean =>
+  ((item.kind === "pr" || (item.kind === "issue" && owned)) &&
+    (item.state === "open" || item.state === "draft")) ||
   (item.kind === "run" && item.state !== "green");
 
 /** What a read of a linked item that brought no revision keeps on its mirror row: when it was read, or why it was not. */
@@ -213,7 +215,19 @@ const versionOf = (item: ItemRow): number | null =>
     ? Number(item.version)
     : null;
 
-/** A followed request's merge or close off its revision, on a forge whose items have no follow, its source as that forge's lists name it. */
+/** Where an owned item's follow reads its events from: the version its mirror holds; an issue's before any read, when its session opened it; null for a request whose head no follow read, a baseline. */
+const sinceOf = (
+  item: ItemRow,
+  mark: ItemMark,
+  ownedAt: number
+): number | null => {
+  if (item.kind === "issue") {
+    return versionOf(item) ?? ownedAt;
+  }
+  return mark.head === null ? null : versionOf(item);
+};
+
+/** An owned item's merge or close off its revision, on a forge whose items have no follow, its source as that forge's lists name it. */
 const endedOf = endedBy((item: MirroredRef) => {
   switch (item.provider) {
     case "gitlab":
@@ -427,10 +441,10 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
 
   /**
    * The project's items on a forge due a read (those its tasks and plans
-   * link, and the requests its sessions own and follow): first the ones not read yet
-   * or whose last read stopped short, then every open pull request and
-   * every Actions run not yet green, the longest since read first, read
-   * again each poll (no event says a draft was marked ready or a run
+   * link, and the ones its sessions own): first the ones not read yet
+   * or whose last read stopped short, then every open pull request, every
+   * open issue a session owns and every Actions run not yet green, the
+   * longest since read first, read again each poll (no event says a draft was marked ready or a run
    * completed). A synced issue is one of them like any other: what a read
    * finds goes through the door to the sync.
    */
@@ -447,17 +461,16 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
       );
     const linked = itemsOf(rows);
     const known = new Set(linked.map((item) => item.id));
-    const items = [
-      ...linked,
-      ...db.sessionPulls
-        .followed(projectId, forge)
-        .filter((item) => !known.has(item.id)),
-    ];
+    const followed = db.sessionItems.followed(projectId, forge);
+    const owned = new Set(followed.map((item) => item.id));
+    const items = [...linked, ...followed.filter(({ id }) => !known.has(id))];
     const unread = items.filter(
       (item) => item.readAt === null || item.problem !== null
     );
     const open = items
-      .filter((item) => readAgain(item) && !unread.includes(item))
+      .filter(
+        (item) => readAgain(item, owned.has(item.id)) && !unread.includes(item)
+      )
       .sort((a, b) => (a.readAt?.getTime() ?? 0) - (b.readAt?.getTime() ?? 0));
     return [...unread, ...open];
   };
@@ -469,7 +482,7 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
    */
   const forges = (): ForgeOfProject[] => [
     ...new Map(
-      [...db.taskLinks.forges(), ...db.sessionPulls.forges()].map((forge) => [
+      [...db.taskLinks.forges(), ...db.sessionItems.forges()].map((forge) => [
         `${forge.provider}\0${forge.projectId}\0${forge.host}`,
         forge,
       ])
@@ -483,22 +496,23 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
   ): boolean => dueItems(projectId, forge).length > 0;
 
   /**
-   * One owned request's follow, where its forge has one: the request read
-   * as any item is, what happened on it since its mark as events, and its
-   * mark now, with whether what its owners' rows show of it moved. A mark
+   * One owned item's follow, where its forge has one: the item read as any
+   * is, what happened on it since its mark as events, and its mark now,
+   * with whether what its owners' rows show of it moved. A request's mark
    * that never read a head is a first follow, a baseline (no version), even
    * on an item the mirror read before for a task's link: a session that
-   * owns a request is told what happens on it from then on.
+   * owns a request is told what happens on it from then on. An issue's
+   * first follow reads from when the session opened it.
    */
   const followOne = async <Client>(
     item: ItemRow,
-    mark: PullMark,
+    { ownedAt, ...mark }: ItemMark & { ownedAt: number },
     follow: NonNullable<Items<Client>["follow"]>,
     client: Client,
     requestMs: number
   ): Promise<{
     events: SourceEvent[];
-    marked?: { mark: PullMark; moved: boolean };
+    marked?: { mark: ItemMark; moved: boolean };
     outcome: Result.Result<ItemRead, ProviderFailure>;
   }> => {
     const followed = await Effect.runPromise(
@@ -509,7 +523,7 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
           {
             ...mark,
             etag: item.etag,
-            since: mark.head === null ? null : versionOf(item),
+            since: sinceOf(item, mark, ownedAt),
             snapshot: {
               labels: item.labels,
               state: item.state,
@@ -538,7 +552,7 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
   };
 
   /**
-   * One item due a read: a request a session owns followed where its forge
+   * One item due a read: one a session owns followed where its forge
    * has a follow, else read; what it brought (its revision, its events, a
    * follow's mark), or the outcome of a read that brought no revision.
    */
@@ -549,12 +563,11 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
     requestMs: number
   ): Promise<{
     events: SourceEvent[];
-    marked?: { mark: PullMark; moved: boolean };
+    marked?: { mark: ItemMark; moved: boolean };
     outcome: Result.Result<ItemRead, ProviderFailure>;
     revision?: ItemRevision;
   }> => {
-    const mark =
-      item.kind === "pr" ? db.sessionPulls.markOf(item.id) : undefined;
+    const mark = db.sessionItems.markOf(item.id);
     const read =
       mark && items.follow
         ? await followOne(item, mark, items.follow, client, requestMs)
@@ -569,7 +582,7 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
       return read;
     }
     const { revision } = outcome.success;
-    // A request with no follow of its forge's: its merge or close is read
+    // An owned item with no follow of its forge's: its merge or close is read
     // off the revision.
     const ended = mark && !items.follow ? endedOf(revision, item.state) : [];
     return { ...read, events: [...read.events, ...ended], revision };
@@ -577,8 +590,8 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
 
   /**
    * The project's items on `forge` due a read ({@link dueItems}), each read
-   * once with the poll's client by the forge's provider (`items`), a
-   * request a session owns followed: what the forge said goes in through
+   * once with the poll's client by the forge's provider (`items`), an
+   * item a session owns followed: what the forge said goes in through
    * the door (`store`), revisions and events together, and a read that
    * stopped short keeps the forge's words as the item's problem.
    */
@@ -592,7 +605,7 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
   ): Promise<void> => {
     const revisions: ItemRevision[] = [];
     const events: SourceEvent[] = [];
-    const marks: { itemId: string; mark: PullMark; moved: boolean }[] = [];
+    const marks: { itemId: string; mark: ItemMark; moved: boolean }[] = [];
     let changed = false;
     const due = dueItems(projectId, forge);
     if (due.length > READS_PER_POLL) {
@@ -620,7 +633,7 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
     // Kept once the door holds what was read: a request's row on the board
     // is laid again from the mirror as it stands after.
     for (const kept of marks) {
-      db.sessionPulls.setMark(kept.itemId, kept.mark, kept.moved);
+      db.sessionItems.setMark(kept.itemId, kept.mark, kept.moved);
     }
     if (changed) {
       linksMoved(projectId);

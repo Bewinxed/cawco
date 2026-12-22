@@ -5,8 +5,6 @@
  * lines about it.
  */
 
-import { externalItemWords } from "./external-items";
-
 /** A markdown link, its label kept. */
 const MARKDOWN_LINK = /\[([^\]]*)\]\([^)]*\)/gu;
 
@@ -94,22 +92,6 @@ const DID = {
   "held-triggers": "held items",
 } as const;
 
-/** The senders an inbound event's source names that are no service, as a title says them (hub event-routes.ts): a connector poll whose service is unknown, a relay. */
-const SENDERS: Readonly<Record<string, string>> = {
-  conn: "Connection",
-  hook: "Relay",
-};
-
-/** An inbound event's sender, by its source (`github:<repo>`, `conn:<service>:…`, `hook:<name>`): the service it names, else what sent it. */
-const senderOf = (provider: string, where: readonly string[]): string => {
-  const services: Readonly<Record<string, string>> = externalItemWords.source;
-  const service = provider === "conn" ? (where[0] ?? "") : provider;
-  return services[service] ?? SENDERS[provider] ?? provider;
-};
-
-/** An event kind's item, as a title says it: `pull_request` → "pull request". */
-const itemOf = (noun: string): string => noun.replaceAll("_", " ");
-
 /** One held trigger in the held list. */
 interface HeldLine {
   at: string;
@@ -139,21 +121,6 @@ export const triggerWords = {
   title: (thing: string, kind: keyof typeof DID) => {
     const plain = plainOf(thing);
     return `${plain.charAt(0).toUpperCase()}${plain.slice(1)}: ${DID[kind]}`;
-  },
-  /**
-   * An inbound event's session's title: what arrived and on what ("GitHub
-   * issue #35 opened", "GitHub comment on #35", "Linear item created"),
-   * from its source, its kind (`issue.opened`) and its item's number.
-   */
-  inboundTitle: (source: string, kind: string, number?: number) => {
-    const [provider = "", ...where] = source.split(":");
-    const from = senderOf(provider, where);
-    const [noun = kind, verb = ""] = kind.split(".");
-    const on = number === undefined ? "" : ` #${number}`;
-    if (noun === "comment" || noun.endsWith("_comment")) {
-      return `${from} ${itemOf(noun)}${on ? ` on${on}` : ""}`;
-    }
-    return `${from} ${itemOf(noun)}${on}${verb ? ` ${verb}` : ""}`;
   },
   /**
    * A fresh session's brief, after CawCo's notice of what happened (hub

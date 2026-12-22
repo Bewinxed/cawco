@@ -211,6 +211,7 @@ export const gitlabIssueRevision = (
       author: gitlabActorOf(one.author, host),
       labels: labelsOf(one.labels),
       body: one.description ?? null,
+      closedAt: one.closed_at ? gitlabMs(one.closed_at) : null,
       createdAt: gitlabMs(one.created_at),
     },
   };
@@ -233,6 +234,7 @@ export const gitlabMergeRequestRevision = (
     labels: labelsOf(one.labels),
     body: one.description ?? null,
     branch: one.source_branch ?? null,
+    closedAt: one.closed_at ? gitlabMs(one.closed_at) : null,
     createdAt: gitlabMs(one.created_at),
   },
 });

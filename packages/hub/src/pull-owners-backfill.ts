@@ -14,7 +14,7 @@
  * - **What it reads.** The stored transcript back from each candidate
  *   (history.ts `storedWindow`), a window at a time, until the window holds
  *   the call of every result the candidate carries; then the same reader
- *   the live stream uses reads it (session-pulls.ts `pullReader`), every
+ *   the live stream uses reads it (session-items.ts `itemReader`), every
  *   way: an opening call, then its result naming the requests. A candidate
  *   that reads a background run's output (`cat …/tasks/<id>.output`) is
  *   read back further, to the call whose result started that run.
@@ -24,19 +24,19 @@
  *   answered. A machine offline, or one whose index is still catching up,
  *   is passed over and asked again the next time it registers.
  *
- * Each request is recorded as the live path records it (session-pulls.ts
+ * Each request is recorded as the live path records it (session-items.ts
  * `own`): with no mark, so the poll's first follow of it is a baseline.
  */
+import {
+  backgroundRunOf,
+  OPENED_VIA,
+  type OpenedVia,
+} from "@cawco/core/session-items";
 import {
   isNeutralMessage,
   type NeutralMessage,
   type SessionMessage,
 } from "@cawco/core/session-messages";
-import {
-  backgroundRunOf,
-  PULL_VIA,
-  type PullVia,
-} from "@cawco/core/session-pulls";
 import { shortId } from "@cawco/core/short-id";
 import type {
   TranscriptWhere,
@@ -49,14 +49,14 @@ import { PULL_OWNERS_TRANSCRIPTS } from "./db/migration-names";
 import type { Find } from "./find";
 import type { HubLifetimeShape } from "./lifetime";
 import {
-  pullReader,
+  itemReader,
   resultText,
-  type SessionPulls,
+  type SessionItems,
   toolResultOf,
-} from "./session-pulls";
+} from "./session-items";
 
 /** Every way a call opens a request. */
-const EVERY_WAY: ReadonlySet<PullVia> = new Set(PULL_VIA);
+const EVERY_WAY: ReadonlySet<OpenedVia> = new Set(OPENED_VIA);
 
 /**
  * The words a result naming a request holds, one find each (a find's words
@@ -166,7 +166,7 @@ export interface PullOwnersBackfillDeps {
   readonly find: Pick<Find, "logQuery">;
   readonly lifetime: Pick<HubLifetimeShape, "fork" | "signal">;
   readonly machineName: (machineId: string) => string;
-  readonly sessionPulls: Pick<SessionPulls, "own">;
+  readonly sessionItems: Pick<SessionItems, "own">;
   /** A window of a stored conversation, or why it could not be read (history.ts `storedWindow`). */
   readonly storedWindow: (
     where: TranscriptWhere,
@@ -361,11 +361,12 @@ export const createPullOwnersBackfill = (ctx: PullOwnersBackfillDeps) => {
       if (!entries) {
         return null;
       }
-      const reader = pullReader(EVERY_WAY);
+      const reader = itemReader(EVERY_WAY);
       let made = 0;
       for (const entry of entries) {
-        for (const { url, via } of reader.read(entry)) {
-          made += ctx.sessionPulls.own(row.id, url, via) ? 1 : 0;
+        for (const { act, url, via } of reader.read(entry)) {
+          made +=
+            act === "opened" && ctx.sessionItems.own(row.id, url, via) ? 1 : 0;
         }
       }
       return made;
@@ -386,13 +387,13 @@ export const createPullOwnersBackfill = (ctx: PullOwnersBackfillDeps) => {
       }
       ctx.db.markDataMigrated(name);
       console.info(
-        `[session-pulls] ${ctx.machineName(machineId)}'s transcripts read for the requests its sessions opened: ${candidates.length} result(s) read, ${made} request(s) recorded on the sessions that opened them, ${unread} result(s) whose transcript the machine could not read`
+        `[session-items] ${ctx.machineName(machineId)}'s transcripts read for the requests its sessions opened: ${candidates.length} result(s) read, ${made} request(s) recorded on the sessions that opened them, ${unread} result(s) whose transcript the machine could not read`
       );
     }).pipe(
       Effect.catchTag("PassedOver", (over) =>
         Effect.sync(() =>
           console.info(
-            `[session-pulls] ${ctx.machineName(machineId)}'s transcripts not read for the requests its sessions opened: ${over.why}; asked again when it next registers`
+            `[session-items] ${ctx.machineName(machineId)}'s transcripts not read for the requests its sessions opened: ${over.why}; asked again when it next registers`
           )
         )
       ),
