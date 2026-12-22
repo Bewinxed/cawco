@@ -7,7 +7,7 @@
 
 import { lstat, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 import { fetchLive, QUIET_MS } from "@cawco/core/bounded";
 import { projectClaudeRelative } from "@cawco/core/claude-dirs";
@@ -86,7 +86,8 @@ export interface UnresolvedSkill {
 /*
  * A skill carries no media its instructions never name: an image or video
  * (gif, jpg, jpeg, png, webp, svg, mp4, mov, webm, avif) rides along only when
- * a markdown file in the skill other than README.md names its path or basename.
+ * a markdown file in the skill other than README.md names its path, its
+ * basename or a folder it is under ("study every image in `avoid/`").
  * README demo renders are for people browsing the repo, not for the agent.
  * There is no size or file-count cap: a machine already holding a skill's hash
  * is sent the skill without its files, so the bytes cross once per machine per
@@ -139,6 +140,13 @@ const MD_PATH_RE = /\.md$/iu;
 const ARCHIVE_PATH_RE = /\.(zip|tgz|tar\.gz)$/iu;
 const MEDIA_PATH_RE = /\.(gif|jpe?g|png|webp|svg|mp4|mov|webm|avif)$/iu;
 const README_NAME_RE = /^readme\.md$/iu;
+/**
+ * A folder named as one: a path ending in its slash, with no file name after
+ * it (`avoid/`, `shots/*.png`). `avoid/one.png` names the file alone.
+ */
+const FOLDER_NAMED_RE = /(?:[\w.@-]+\/)+(?![\w.@-])/gu;
+/** What an installed skill's own path puts before a folder of it: `.claude/skills/<name>/`. */
+const SKILL_HOME_RE = /^.*?\bskills\/[^/]+\/(?=.)/u;
 const FILE_URL_RE = /^file:\/\//iu;
 const FILE_SCHEME_RE = /^file:/iu;
 
@@ -689,9 +697,26 @@ const walk = async (dir: string, prefix = ""): Promise<Found[]> => {
 };
 
 /**
+ * The folders a markdown file at `rel` names, as paths from the skill's root:
+ * each as written, and as read from the folder the file itself is in.
+ */
+const foldersNamed = (rel: string, text: string): string[] =>
+  [...text.matchAll(FOLDER_NAMED_RE)].flatMap(([named]) => [
+    posix.join(named),
+    posix.join(named.replace(SKILL_HOME_RE, "")),
+    posix.join(dirname(rel), named),
+  ]);
+
+/** Every folder a file is under, as paths ending in a slash: `a/b/c.png` is under `a/` and `a/b/`. */
+const foldersOver = (rel: string): string[] => {
+  const parts = rel.split("/").slice(0, -1);
+  return parts.map((_, at) => `${parts.slice(0, at + 1).join("/")}/`);
+};
+
+/**
  * The walk's files less the media the skill's own instructions never name: a
  * gif or jpg is kept only when a markdown file other than README.md mentions
- * its relative path or its basename.
+ * its relative path, its basename or a folder it is under.
  */
 const namedMedia = async (found: Found[]): Promise<Found[]> => {
   const instructions = await Promise.all(
@@ -700,14 +725,21 @@ const namedMedia = async (found: Found[]): Promise<Found[]> => {
         (file) =>
           MD_PATH_RE.test(file.rel) && !README_NAME_RE.test(basename(file.rel))
       )
-      .map((file) => Bun.file(file.path).text())
+      .map(async (file) => ({
+        rel: file.rel,
+        text: await Bun.file(file.path).text(),
+      }))
   );
-  const text = instructions.join("\n");
+  const text = instructions.map((one) => one.text).join("\n");
+  const folders = new Set(
+    instructions.flatMap((one) => foldersNamed(one.rel, one.text))
+  );
   return found.filter(
     (file) =>
       !MEDIA_PATH_RE.test(file.rel) ||
       text.includes(file.rel) ||
-      text.includes(basename(file.rel))
+      text.includes(basename(file.rel)) ||
+      foldersOver(file.rel).some((folder) => folders.has(folder))
   );
 };
 
