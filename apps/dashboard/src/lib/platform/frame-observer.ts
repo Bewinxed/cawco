@@ -489,8 +489,32 @@ const isSkipped = (target: Element) => {
   return false;
 };
 
-/** Observes `target` for its holds, on the border box if any asks for it: a new hold's first report comes in the next delivery. Skipped, its holds wait for it to be shown. */
+/** A frame callback is asked for that observes the page's root (`observeFor`). */
+let rootWaits = false;
+
+/**
+ * Observes `target` for its holds, on the border box if any asks for it: a
+ * new hold's first report comes in the next delivery. Skipped, its holds
+ * wait for it to be shown. The page's root, asked for once a delivery has
+ * come in this frame's rendering, is observed from the next frame's
+ * callbacks: nothing is shallower, so its report could only be held back
+ * as a loop (a comment's thread opening on a phone: its sheet mounts in the
+ * flush after the delivery that measured its room, and the reply's composer
+ * in it observes the root, transcript/dock-foot `measureEnd`).
+ */
 const observeFor = (target: Element) => {
+  if (target === document.documentElement && rendering()) {
+    if (!rootWaits) {
+      rootWaits = true;
+      requestAnimationFrame(() => {
+        rootWaits = false;
+        if (holds.has(target)) {
+          observeFor(target);
+        }
+      });
+    }
+    return;
+  }
   const boxes = [...(holds.get(target)?.values() ?? [])].map(
     (hold) => hold.box
   );
