@@ -299,7 +299,7 @@ aimFaults();
 // Before any listener that stops a press: a morph waits for every pointer up.
 watchPointers();
 
-// The history watch (boot.ts) tells the host of each in-place navigation.
+// The history patch (boot.ts) tells the host of each in-place navigation.
 here.navigated = () => navigated();
 
 const host = document.createElement("cawco-overlay");
@@ -5023,6 +5023,6 @@ answerEmbedder({
   read: remoteOf,
 });
 
+// A hash change fires it too, before its own `hashchange`: heard once here.
 window.addEventListener("popstate", navigated);
-window.addEventListener("hashchange", navigated);
 ready();
