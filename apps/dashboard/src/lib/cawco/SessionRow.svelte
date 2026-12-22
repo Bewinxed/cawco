@@ -119,7 +119,8 @@
    * and under it the project and what it is doing now; at the end the age,
    * on the title's line. Under a project in the rail it is `compact`: one
    * line, where the name has the least room, its age in a column as wide as
-   * the longest ("59m") so the ages line up down the tree.
+   * the longest ("59m") so the ages line up down the tree. One that wants
+   * something of the person grows in its place, at either size (`want`).
    *
    * The row is the session menu's trigger (right-click, long-press, the menu
    * key); a pointer can drag it onto a pane's edge to split, or into a
@@ -184,6 +185,7 @@
     onarchive,
     mark,
     word,
+    want,
     quiet = false,
     regroup,
   }: {
@@ -223,6 +225,12 @@
     mark?: MarkStatus;
     /** Its status word, where the list says it ("Your turn"). */
     word?: string;
+    /**
+     * What it wants of the person (its ask, or why it failed): the row
+     * grows where it stands, its name whole on up to two lines and this
+     * under it in its status's ink.
+     */
+    want?: string;
     /**
      * Nothing about it wants the reader: its name at 400, one weight step
      * under a row that needs them or holds a reply they have not read
@@ -372,6 +380,11 @@
     }
   }
 
+  /** Drawn grown (`want`): not while its name is a field, or while its line says what is on its way or that it stopped at a limit. */
+  const grown = $derived(
+    want !== undefined && draft === null && !(pending || stopped)
+  );
+
   // Named: the field gives way to the name it sent.
   $effect.pre(() => {
     if (renaming !== null && title === renaming) {
@@ -438,7 +451,15 @@
         {title}</span
       >
     {/if}
-    {#if !compact}
+    {#if grown}
+      <span
+        data-slot="want"
+        class={[
+          "session-row-line",
+          status === "fail" ? "text-danger" : "text-needs",
+        ]}>{want}</span
+      >
+    {:else if !compact}
       <!-- mark-text: a line of text, trimmed by the words. -->
       <span class="session-row-line">
         {#if pending || renaming !== null}
@@ -529,6 +550,7 @@
     data-context={context || undefined}
     data-current={active || undefined}
     data-flip
+    data-grown={grown || undefined}
     data-peek={showPeek || undefined}
     data-stale={stale || undefined}
     data-regroup={regroup}
