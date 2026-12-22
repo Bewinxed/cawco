@@ -16,8 +16,8 @@
  * Every connection through a forward reaches the hub from this host's
  * loopback, so its own address names no machine. Each add's listener says
  * the host of the SSH target the person gave it instead
- * ({@link CLIENT_ADDRESS_HEADER}, the relay's word the gate already reads,
- * hub-auth.ts `clientAddress`): the machine waiting to be admitted, a log
+ * (core `CLIENT_ADDRESS_HEADER`, which the hub reads beside the door's mark,
+ * hub-auth.ts `clientAddressOf`): the machine waiting to be admitted, a log
  * line, a pairing asked from it all name that host, never 127.0.0.1.
  *
  * The machine's agent carries its loopback's dashboard and preview ports
@@ -36,6 +36,10 @@
  * answer's bytes untouched: the agent's hub loopback carries the hub the
  * same way (agent hub-loopback.ts).
  */
+import {
+  CLIENT_ADDRESS_HEADER,
+  DASHBOARD_RELAY_HEADER,
+} from "@cawco/core/dashboard-relay";
 import { HUB_PORT_HEADER } from "@cawco/core/ports";
 import {
   causeOf,
@@ -54,12 +58,6 @@ import type { HubLifetimeShape } from "./lifetime";
 
 /** The header that says a request came in through a machine's SSH forward. */
 export const SSH_FORWARD_HEADER = "x-cawco-ssh-forward";
-
-/**
- * Where a request came from, as a relay that knows says it: the door's word
- * for a forward's machine, set here and never taken from the machine.
- */
-export const CLIENT_ADDRESS_HEADER = "x-cawco-client-address";
 
 /**
  * Which SSH add's forward a request came through: the record's id
@@ -99,6 +97,7 @@ const HTTP_SCHEME = /^http/u;
 /** The door's own headers: set only on what it carries to the hub. */
 const DOOR_HEADERS = [
   CLIENT_ADDRESS_HEADER,
+  DASHBOARD_RELAY_HEADER,
   SSH_RECORD_HEADER,
   SSH_FORWARD_HEADER,
   HUB_PORT_HEADER,

@@ -56,6 +56,11 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import { ARTIFACT_SESSION_PATH } from "@cawco/core/artifact-session";
 import { pageOrigin } from "@cawco/core/browser-gate";
 import {
+  CLIENT_ADDRESS_HEADER,
+  DASHBOARD_RELAY_HEADER,
+  dashboardRelayToken,
+} from "@cawco/core/dashboard-relay";
+import {
   BROWSER_PASS_SCHEME,
   type CallerKind,
   type DeviceKind,
@@ -65,7 +70,6 @@ import {
   type HubListens,
   MACHINE_PROOF_HEADER,
   MACHINE_PROOF_SKEW_MS,
-  OWNER_SCHEME,
   type OwnerDevice,
   ownerCookie,
   ownerTokenOf,
@@ -92,6 +96,8 @@ import {
   fleetSettingWrite,
   personActOf,
 } from "./person-acts";
+import { hubSecrets } from "./secret-box";
+import { SSH_FORWARD_HEADER, viaSshForward } from "./ssh-door";
 
 /** A machine's own row, which its join wait reads (cli await-joined.ts). */
 const AGENT_ROW = /^\/api\/agents\/([^/]+)$/u;
@@ -468,6 +474,34 @@ export const addressOf = (
   request: Request
 ): string | null => server?.requestIP(request)?.address ?? null;
 
+let relayToken: string | undefined;
+
+/** Whether a request carries the dashboard's server's proof (core dashboard-relay.ts). */
+const fromDashboard = (header: Headers): boolean => {
+  const said = header(DASHBOARD_RELAY_HEADER);
+  if (!said) {
+    return false;
+  }
+  relayToken ??= dashboardRelayToken(hubSecrets().derive);
+  return sameMac(relayToken, said);
+};
+
+/**
+ * The address a request came from: `address`, the connection's own, or, on a
+ * request the dashboard's server or the SSH door proves it relayed, the one
+ * it names. Any program on this computer reaches the hub from loopback, so
+ * an address named without that proof is not read.
+ */
+export const clientAddressOf = (
+  header: Headers,
+  address: string | null
+): string | null =>
+  (address !== null &&
+  isLoopbackHost(address) &&
+  (viaSshForward(header(SSH_FORWARD_HEADER)) || fromDashboard(header))
+    ? header(CLIENT_ADDRESS_HEADER)
+    : undefined) ?? address;
+
 export const createHubAuth = ({
   alwaysPairs,
   browserPass,
@@ -838,33 +872,16 @@ export const createHubAuth = ({
     });
   };
 
-  /**
-   * A browser socket cannot set `Authorization`: the dashboard socket's
-   * upgrade may carry the owner's token as `?token=` (the Chrome extension's).
-   */
-  const withQueryToken = (header: Headers, url: URL): Headers => {
-    const token =
-      url.pathname === "/ws/dashboard" ? url.searchParams.get("token") : null;
-    return token
-      ? (name) =>
-          name === "authorization" && !header(name)
-            ? `${OWNER_SCHEME} ${token}`
-            : header(name)
-      : header;
-  };
-
   /** Each request's caller as the gate classified it, for its handler ({@link callerOf}). */
   const gated = new WeakMap<Request, Caller>();
 
   /**
    * The gate every request passes once it is no cross-site one: undefined to
-   * go on, or the refusal. The address is the one the request came from, or
-   * the one a dashboard relay says its page came from.
+   * go on, or the refusal. Its address is {@link clientAddressOf}'s.
    */
   const gate = (request: Request, address: string | null, set: RouteSet) => {
-    const url = new URL(request.url);
-    const path = url.pathname;
-    const header = withQueryToken((name) => request.headers.get(name), url);
+    const path = new URL(request.url).pathname;
+    const header: Headers = (name) => request.headers.get(name);
     // A command route's join wait asks after its own row with its install's
     // code, admitted or not: the code is heard before anything is refused.
     const code = request.method === "GET" ? header(INSTALL_CODE_HEADER) : null;
@@ -876,7 +893,7 @@ export const createHubAuth = ({
       header,
       request.method,
       path,
-      clientAddress(header, address)
+      clientAddressOf(header, address)
     );
     gated.set(request, caller);
     if (allows(caller, request.method, path)) {
@@ -894,12 +911,6 @@ export const createHubAuth = ({
     });
     return gateRefusal(caller, request.method, path, set);
   };
-
-  /** The address a request came from: a relay on this computer's word for its client (the dashboard's server, the SSH door), and nobody else's. */
-  const clientAddress = (header: Headers, address: string | null) =>
-    (address !== null && isLoopbackHost(address)
-      ? header("x-cawco-client-address")
-      : undefined) ?? address;
 
   const state = (caller: Caller): HubAuthState => ({
     alwaysPairs,
@@ -1211,13 +1222,12 @@ export const createHubAuth = ({
     if (known) {
       return known;
     }
-    const url = new URL(request.url);
-    const header = withQueryToken((name) => request.headers.get(name), url);
+    const header: Headers = (name) => request.headers.get(name);
     return classify(
       header,
       request.method,
-      url.pathname,
-      clientAddress(header, address)
+      new URL(request.url).pathname,
+      clientAddressOf(header, address)
     );
   };
 
@@ -1264,7 +1274,7 @@ export const createHubAuth = ({
                 "This hub trusts its network, so there is nothing to pair: every device on it reaches the fleet.",
             });
           }
-          const address = clientAddress(
+          const address = clientAddressOf(
             (header) => request.headers.get(header),
             addressOf(server, request)
           );
@@ -1312,7 +1322,7 @@ export const createHubAuth = ({
           const made = addDevice(
             browserName(request.headers.get("user-agent")),
             "browser",
-            clientAddress(
+            clientAddressOf(
               (name) => request.headers.get(name),
               addressOf(server, request)
             )
@@ -1400,7 +1410,7 @@ export const createHubAuth = ({
             return state(caller);
           }
           const kind = body.kind ?? "browser";
-          const address = clientAddress(
+          const address = clientAddressOf(
             (name) => request.headers.get(name),
             addressOf(server, request)
           );

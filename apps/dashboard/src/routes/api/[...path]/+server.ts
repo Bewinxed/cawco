@@ -1,5 +1,6 @@
 import { PAGE_ORIGIN_HEADER, PRESENCE_HEADER } from "@cawco/core/browser-gate";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
+import { clientAddressHeaders } from "@cawco/core/dashboard-relay";
 import { hubCookiesOf } from "@cawco/core/hub-auth";
 import { nullBodyStatus } from "@cawco/core/null-body";
 import { devServerWords } from "@cawco/core/words/dev-server";
@@ -165,10 +166,7 @@ function relayed(response: Response): Response {
 /**
  * Proxy all API requests to the hub server
  */
-async function proxyToHub(
-  event: RequestEvent,
-  clientAddress?: string
-): Promise<Response> {
+async function proxyToHub(event: RequestEvent): Promise<Response> {
   const {
     request,
     params: { path },
@@ -219,7 +217,7 @@ async function proxyToHub(
         // The page's own origin, which the gate (hooks.server.ts) found
         // ours: an https one gets its cookie with `__Host-` and `Secure`.
         [PAGE_ORIGIN_HEADER]: ownOrigin(event),
-        ...(clientAddress && { "X-Cawco-Client-Address": clientAddress }),
+        ...clientAddressHeaders(event.getClientAddress()),
         // A proxy in front's own words (a TLS terminator's scheme, Cloudflare's
         // client address and ray): the hub reads from them that the page
         // came through a domain, and the address it asked from (hub
@@ -264,14 +262,11 @@ async function proxyToHub(
   }
 }
 
-export const GET: RequestHandler = async (event) =>
-  proxyToHub(event, event.getClientAddress());
+export const GET: RequestHandler = async (event) => proxyToHub(event);
 
-export const POST: RequestHandler = async (event) =>
-  proxyToHub(event, event.getClientAddress());
+export const POST: RequestHandler = async (event) => proxyToHub(event);
 
-export const PUT: RequestHandler = async (event) =>
-  proxyToHub(event, event.getClientAddress());
+export const PUT: RequestHandler = async (event) => proxyToHub(event);
 
 export const PATCH: RequestHandler = async (event) => proxyToHub(event);
 

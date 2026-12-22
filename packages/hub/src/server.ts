@@ -508,7 +508,13 @@ import { handleId, isHandle } from "./handles";
 import { HandoverState } from "./handover-state";
 import type { HarnessConfigBody } from "./harness-config-body";
 import { createHistory, custodyLine, userTurnText } from "./history";
-import { addressOf, browserName, type Caller, HubAuth } from "./hub-auth";
+import {
+  addressOf,
+  browserName,
+  type Caller,
+  clientAddressOf,
+  HubAuth,
+} from "./hub-auth";
 import { type HubContext, hubContextOf } from "./hub-context";
 import { hubId } from "./hub-id";
 import { HubLayer } from "./hub-layer";
@@ -813,7 +819,6 @@ import {
 } from "./spawns";
 import { speaksContract } from "./speaks-contract";
 import {
-  CLIENT_ADDRESS_HEADER,
   createSshDoor,
   SSH_FORWARD_HEADER,
   SSH_RECORD_HEADER,
@@ -4698,7 +4703,10 @@ export const createServer = (
         caller.kind === "owner" && caller.device
           ? caller.device
           : { id: browserKey(agent), name: browserName(agent) },
-      address: askedFrom(request.headers, socket),
+      address: askedFrom(
+        request.headers,
+        clientAddressOf((name) => request.headers.get(name), socket)
+      ),
       domain,
     };
   };
@@ -7494,15 +7502,11 @@ export const createServer = (
   const sshAddHeard = new Map<string, string>();
   /**
    * Where a machine's socket came from, as the hub names it: through an SSH
-   * add's forward, the address the person gave that add (ssh-door.ts sets
-   * it, and only the door's mark makes it read), else the socket's own.
+   * add's forward, the address the person gave that add, else the socket's
+   * own (hub-auth.ts `clientAddressOf`).
    */
   const socketAddress = (ws: AuthSocket): string | null =>
-    (viaSshForward(ws.headers?.[SSH_FORWARD_HEADER])
-      ? ws.headers?.[CLIENT_ADDRESS_HEADER]
-      : undefined) ??
-    ws.remoteAddress ??
-    null;
+    clientAddressOf((name) => ws.headers?.[name], ws.remoteAddress ?? null);
   /** Each dashboard socket's paired device; null for one the hub trusted by its network. */
   const dashboardDevices = new Map<AuthSocket<ClientSocket>, string | null>();
   /**
@@ -15719,12 +15723,7 @@ export const createServer = (
           // nothing. The person's device is kept, so removing the device
           // closes it.
           const caller = hubAuth.classify(
-            (name) =>
-              name === "authorization" &&
-              !ws.headers[name] &&
-              typeof ws.query.token === "string"
-                ? `Owner ${ws.query.token}`
-                : ws.headers[name],
+            (name) => ws.headers[name],
             "GET",
             "/ws/dashboard",
             ws.remoteAddress ?? null

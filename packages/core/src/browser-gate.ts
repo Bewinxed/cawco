@@ -7,7 +7,9 @@
  * - `Sec-Fetch-Site` same-origin or none passes; same-site and cross-site
  *   are refused. A client that is no browser (the Apple app's URLSession,
  *   the CLI, a machine's agent) sends none and passes.
- * - An `Origin`, when present, must be the server's own, port included.
+ * - An `Origin`, when present, must be the server's own, port included. A
+ *   browser extension's is no exception, CawCo's own included, which speaks
+ *   to the dashboard's page alone (apps/chrome-extension content.ts).
  * - A navigation (`navigate`, GET or HEAD, never into an object or embed)
  *   passes from anywhere: a link from elsewhere, a sign-in coming back, a
  *   previewed copy of the dashboard loading in a pane. It cannot read what
@@ -21,11 +23,6 @@ export function crossSiteRefusal(
   header: (name: string) => string | null | undefined,
   ownOrigin: string
 ): string | null {
-  // The Chrome extension is a trusted local client (it holds the owner's
-  // token); its requests carry its own origin and a cross-site fetch mode.
-  if (header("origin")?.startsWith("chrome-extension://")) {
-    return null;
-  }
   const site = header("sec-fetch-site");
   const dest = header("sec-fetch-dest");
   const navigation =

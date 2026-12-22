@@ -1403,16 +1403,15 @@ export const domainOf = (
   return bare;
 };
 
-/** The public address a request came from: Cloudflare's word for it through a proxy, the first forwarded hop, else the socket's. */
+/** The public address a request came from: Cloudflare's word for it through a proxy, the first forwarded hop, else `address`, the hub's own reading (hub-auth.ts `clientAddressOf`). */
 export const askedFrom = (
   headers: Headers,
-  socket: string | null
+  address: string | null
 ): string | null => {
   const through =
     headers.get("cf-connecting-ip") ??
     headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    headers.get("x-cawco-client-address") ??
-    socket;
+    address;
   return through ? plainAddress(through) : null;
 };
 
