@@ -403,7 +403,9 @@
       data-flip="box"
       data-line-open={isOpen(node) || undefined}
       data-recent-group={node.kind === "group" ? node.group.path : undefined}
-      data-row-box={(node.kind === "older" && isOpen(node)) || undefined}
+      data-row-box={((node.kind === "older" || node.kind === "rest") &&
+        isOpen(node)) ||
+        undefined}
       data-row-lit={selected(node) || undefined}
       data-session-row={node.kind === "session" ? node.row.id : undefined}
       data-stored-row={node.kind === "stored" ? node.entry.key : undefined}

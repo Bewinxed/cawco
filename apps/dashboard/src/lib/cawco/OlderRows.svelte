@@ -258,7 +258,6 @@
     style:--fade-above={"linear-gradient(transparent, var(--color-tx) var(--fade))"}
     style:--fade-below={"linear-gradient(var(--color-tx) calc(100% - var(--fade)), transparent)"}
     style:--fade-both={"linear-gradient(transparent, var(--color-tx) var(--fade), var(--color-tx) calc(100% - var(--fade)), transparent)"}
-    style:--line-root-gap="var(--spacing-older-rows-line-root-gap)"
     data-tall={tall || undefined}
     data-keep-scroll="{list}:{id}"
     bind:this={box}

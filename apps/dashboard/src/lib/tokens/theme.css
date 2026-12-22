@@ -3546,8 +3546,6 @@
     calc(var(--spacing) * 142.25),
     100vw - var(--spacing-sections) * 1.5
   );
-  /* cawco/OlderRows.svelte */
-  --spacing-older-rows-line-root-gap: calc(var(--spacing-inside) / 2);
   /* cawco/workspace/PaneTabs.svelte */
   --spacing-pane-tabs-pop-max-h: min(calc(var(--spacing) * 190), 85vh);
   /* cawco/workspace/PaneTabs.svelte */
