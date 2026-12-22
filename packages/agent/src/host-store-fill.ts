@@ -719,8 +719,12 @@ export const fillLanded = async (
     return;
   }
   const env = isHubRemote(origin) ? hubGitEnv(origin) : hostEnvironment();
-  const tip = await fetchIntoPool(pool, branch, gitLive(poolGitEnv(env)));
-  if (tip) {
+  const there = await fetchIntoPool(
+    pool,
+    [`+refs/heads/${branch}:refs/remotes/origin/${branch}`],
+    gitLive(poolGitEnv(env))
+  );
+  if (there) {
     await fillFromPool(pool, `refs/remotes/origin/${branch}`);
   }
 };

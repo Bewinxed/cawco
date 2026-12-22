@@ -179,6 +179,7 @@ import { watchEveryWorkspace } from "./lockfile-watch";
 import {
   borrowFromPool,
   conversionOf,
+  poolFirst,
   poolGitEnv,
   reclaimPools,
 } from "./object-pool";
@@ -622,8 +623,8 @@ const clearInterrupted = async (id: string): Promise<void> => {
 
 /**
  * At this agent's start, once {@link clearUnfinished}'s pass is done: each
- * repository workspace's clone cut before object pools, with nothing running
- * in it, made to borrow from its origin's pool and keep only its own objects
+ * repository workspace's clone that holds objects its origin's pool has, with
+ * nothing running in it, made to borrow them and keep only its own
  * (object-pool.ts `borrowFromPool`). One that something runs in, whose
  * boundary is starting or closing, or that an archive is closing, is left
  * for its boundary's next cold start (boundary/ensure.ts). Begun, not
@@ -651,7 +652,7 @@ export const poolHeldClones = async (): Promise<void> => {
     }
   } catch (error) {
     console.warn(
-      `[workspace] the clones cut before object pools could not all be looked at: ${error instanceof Error ? error.message : String(error)}`
+      `[workspace] the clones that hold what their object pool has could not all be looked at: ${error instanceof Error ? error.message : String(error)}`
     );
   }
 };
@@ -1633,6 +1634,8 @@ const strayEntries = async (path: string): Promise<string[]> =>
  * matched by its patch only once the clone has that base. A clone is cut
  * with its base alone fetched, so a branch another workspace pushed its
  * commits to (origin's cawco/design-line, 2026-12-07) was on no ref of it.
+ * The branches come into the pool the clone borrows from first (object-pool.ts
+ * `poolFirst`), so the clone stores none of them.
  * Git on this host once its boundary is closed ({@link closedCloneGit}'s
  * checks first), from the URL the cut recorded ({@link CreateRecord}),
  * never one the clone's config names now, with the credential the cut
@@ -1660,11 +1663,9 @@ const refreshOrigin = async (
     return;
   }
   await closedCloneGit(workspace, access);
-  const git = gitLive(
-    isHubRemote(origin) ? hubGitEnv(origin) : hostEnvironment(),
-    access
-  );
-  await git(
+  const env = isHubRemote(origin) ? hubGitEnv(origin) : hostEnvironment();
+  await poolFirst(workspace.id, origin, [FETCH_ORIGIN_BRANCHES], env);
+  await gitLive(env, access)(
     workspace.path,
     "fetch",
     "--quiet",
