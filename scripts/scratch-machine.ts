@@ -154,6 +154,13 @@ const descendants = async (): Promise<number[]> => {
  * and what the agent starts inherits it, a sessiond it detaches among them.
  */
 const MARK = "SCRATCH_STACK_DIR";
+/** What a session's boundary gives a process to reach the network and keep packages with. */
+const WAY_OUT = [
+  "HTTPS_PROXY",
+  "HTTP_PROXY",
+  "NO_PROXY",
+  "BUN_INSTALL_CACHE_DIR",
+] as const;
 
 /**
  * Every living process, this one aside, whose environment names `stack` in
@@ -425,6 +432,16 @@ switch (verb) {
           CAWCO_KEEP_TOOLS: "1",
           DISABLE_UPDATES: "1",
           BUN_CONFIG_MAX_HTTP_REQUESTS: "65535",
+          // Run inside a session's boundary, the one way out is its proxy
+          // and the one bun store it can write is the one named: without
+          // them a workspace's install fails ("DNSResolveFailed downloading
+          // tarball"). Outside one none is set, and none is passed.
+          ...Object.fromEntries(
+            WAY_OUT.flatMap((name) => {
+              const value = process.env[name];
+              return value ? [[name, value]] : [];
+            })
+          ),
           ...(process.env[MARK] ? { [MARK]: process.env[MARK] } : {}),
         },
       }
