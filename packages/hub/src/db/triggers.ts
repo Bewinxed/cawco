@@ -5,7 +5,7 @@ import {
   type TriggerSetting,
   UNSET_TRIGGER_SETTING,
 } from "@cawco/core/triggers";
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import {
   fleetTriggerSettings,
@@ -40,6 +40,8 @@ export interface TriggersDb {
   readonly heldProjects: () => string[];
   /** Holds one trigger on its project: nothing started for it. */
   readonly hold: (projectId: string, held: HeldTrigger) => void;
+  /** Lets go of held triggers by id: in the transaction that records who has them, or once their thing is gone. */
+  readonly letGo: (ids: readonly string[]) => void;
   /** The project's own setting for each kind; unset fields null. */
   readonly projectSettings: (
     projectId: string
@@ -52,11 +54,6 @@ export interface TriggersDb {
     kind: TriggerKind,
     setting: TriggerSetting
   ) => void;
-  /** The reports held on the project ({@link HELD_REPORT}), or every other trigger held there, oldest first, taken: the rows go in the same step. */
-  readonly takeHeld: (
-    projectId: string,
-    which: "reports" | "triggers"
-  ) => HeldTriggerRow[];
 }
 
 const settingOf = (row: TriggerSetting | undefined): TriggerSetting =>
@@ -143,34 +140,9 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
       })
       .run();
   },
-  takeHeld: (projectId, which) =>
-    db.transaction((tx) => {
-      const rows = tx
-        .select()
-        .from(heldTriggers)
-        .where(
-          and(
-            eq(heldTriggers.projectId, projectId),
-            which === "reports"
-              ? eq(heldTriggers.kind, HELD_REPORT)
-              : ne(heldTriggers.kind, HELD_REPORT)
-          )
-        )
-        .orderBy(asc(heldTriggers.at))
-        .all();
-      if (rows.length > 0) {
-        tx.delete(heldTriggers)
-          .where(
-            and(
-              eq(heldTriggers.projectId, projectId),
-              inArray(
-                heldTriggers.id,
-                rows.map((row) => row.id)
-              )
-            )
-          )
-          .run();
-      }
-      return rows;
-    }),
+  letGo: (ids) => {
+    db.delete(heldTriggers)
+      .where(inArray(heldTriggers.id, [...ids]))
+      .run();
+  },
 });

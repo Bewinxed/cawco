@@ -2882,6 +2882,7 @@ export const createServer = (
   const hubAsks = createAsks({
     answerRead: (uuid) => db.sendRecord(uuid)?.state === "read",
     asks: db.asks,
+    atomically: db.atomically,
     ended: endedForGood,
     instance: (instanceId) => db.getInstancesByIds([instanceId])[0],
     declined: (name, input, asker) => {

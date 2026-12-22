@@ -80,7 +80,7 @@ import { isProjectConversation, type PersonsSend } from "./caw";
 import type { DbShape } from "./db";
 import type { ProjectRow } from "./db/projects";
 import type { SendHold } from "./db/stored-types";
-import type { HeldTriggerRow } from "./db/triggers";
+import { HELD_REPORT, type HeldTriggerRow } from "./db/triggers";
 import { ROUTINE_ORIGIN } from "./hub-words";
 import type { HubLifetimeShape } from "./lifetime";
 import type { Caps } from "./project-caps";
@@ -190,6 +190,7 @@ export interface TriggersDeps {
   readonly db: Pick<
     DbShape,
     | "artifacts"
+    | "atomically"
     | "connections"
     | "getInstancesByIds"
     | "liveWorkItems"
@@ -543,7 +544,8 @@ export const createTriggers = (deps: TriggersDeps) => {
    * A fresh session for `thing` at `place`, on the settings its kind takes,
    * named for it (its trigger's `title`, else its thing's name and what
    * happened), its brief opening with `notice`, why it was started, as
-   * CawCo's notice, then `prompt`.
+   * CawCo's notice, then `prompt`. `briefed` runs in the transaction that
+   * records that brief as sent to it (work-items.ts `WorkItemRequest`).
    */
   const startFresh = async (
     project: ProjectRow,
@@ -555,7 +557,8 @@ export const createTriggers = (deps: TriggersDeps) => {
       "carried" | "kind" | "route" | "routine" | "title"
     >,
     notice: string,
-    prompt: (folder: string) => string
+    prompt: (folder: string) => string,
+    briefed?: (instanceId: string) => void
   ): Promise<Routed> => {
     const set = deps.settings.forEvent(project, kind, event);
     const title = event.title ?? triggerWords.title(thing.name, event.kind);
@@ -577,6 +580,7 @@ export const createTriggers = (deps: TriggersDeps) => {
         title,
         notice,
         prompt: prompt(place.cwd),
+        ...(briefed ? { briefed } : {}),
         host: true,
         cwd: place.cwd,
         machineId: place.machineId,
@@ -950,17 +954,6 @@ export const createTriggers = (deps: TriggersDeps) => {
       ? await taskGone(project.id, thing.id)
       : rowGone(thing);
 
-  /** A held row back on its project, as it was held. */
-  const holdAgain = (projectId: string, one: HeldTriggerRow): void =>
-    db.triggers.hold(projectId, {
-      at: one.at,
-      delta: one.delta,
-      kind: one.kind,
-      thing: { kind: one.thingKind, id: one.thingId, name: one.thingName },
-      what: one.what,
-      who: one.who,
-    });
-
   /** Where the project's held list starts a session now ({@link startNow}); nothing while something bars one, which every artifact it holds a send of then says. */
   const rerunPlace = async (
     project: ProjectRow
@@ -978,7 +971,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     sayAllWait(db.triggers.heldOn(project.id), start.bar);
   };
 
-  /** The held rows whose thing still stands, an inbound event's aside; each other is closed, its reason logged. */
+  /** The held rows whose thing still stands, an inbound event's aside; each other is closed and let go of, its reason logged. */
   const standing = async (
     project: ProjectRow,
     held: HeldTriggerRow[]
@@ -994,6 +987,7 @@ export const createTriggers = (deps: TriggersDeps) => {
         kept.push(one);
         continue;
       }
+      db.triggers.letGo([one.id]);
       console.log(
         `[triggers] ${project.name}: ${one.kind} on ${one.thingKind} ${one.thingId}, held since ${one.at.toISOString()}, is closed: ${gone}`
       );
@@ -1020,18 +1014,26 @@ export const createTriggers = (deps: TriggersDeps) => {
 
   /** {@link rerunHeld} in the project's turn. */
   const rerunNow = async (projectId: string): Promise<Routed | undefined> => {
-    for (const report of db.triggers.takeHeld(projectId, "reports")) {
-      deps.reportHeld(report);
+    for (const report of db.triggers.heldOn(projectId)) {
+      if (report.kind === HELD_REPORT) {
+        // Told to him, or held again, in the step that lets go of it.
+        db.atomically(() => {
+          db.triggers.letGo([report.id]);
+          deps.reportHeld(report);
+        });
+      }
     }
     const project = db.project(projectId);
     const place = project && (await rerunPlace(project));
     if (!(project && place)) {
       return;
     }
-    const taken = db.triggers.takeHeld(projectId, "triggers");
-    const kept = await standing(project, taken);
-    deps.placeHeldMoved();
+    const kept = await standing(
+      project,
+      db.triggers.heldOn(projectId).filter((one) => one.kind !== HELD_REPORT)
+    );
     if (kept.length === 0) {
+      deps.placeHeldMoved();
       return;
     }
     const skill = EVENT_SKILLS["held-triggers"];
@@ -1056,22 +1058,21 @@ export const createTriggers = (deps: TriggersDeps) => {
           idleMinutes,
           skill,
           heldThings(kept)
-        )
+        ),
+      () => {
+        db.triggers.letGo(kept.map((one) => one.id));
+        sayTaken(kept);
+      }
     ).catch((error: unknown): Routed => ({
       to: "lost",
       why: errorWords(error),
     }));
+    deps.placeHeldMoved();
     if (started.to === "lost") {
-      for (const one of kept) {
-        holdAgain(projectId, one);
-      }
       sayAllWait(kept, "session", started.why);
       console.warn(
-        `[triggers] ${project.name}: what was held did not reach a session, and is held again: ${started.why}`
+        `[triggers] ${project.name}: what was held did not reach a session, and stays held: ${started.why}`
       );
-    }
-    if (started.to !== "lost") {
-      sayTaken(taken);
     }
     return started;
   };
@@ -1082,10 +1083,14 @@ export const createTriggers = (deps: TriggersDeps) => {
    * triggers on, under its spend cap, a machine of its online, one fresh
    * session reads every held trigger whose thing still stands,
    * grouped by thing, and decides what to act on; a trigger whose thing is
-   * gone is closed, its reason logged. Nothing held, nothing starts. Taking
-   * the list empties it, and one run at a time per project takes it, so a
-   * trigger reaches one session; a start that does not go gives the list
-   * back to the project.
+   * gone is closed, its reason logged. Nothing held, nothing starts. A held
+   * row goes in the transaction that records that session's brief as sent to
+   * it, and one run at a time per project reads the list: a hub that dies
+   * before that has it held still, and hands it on when it is back; one that
+   * dies after owes it to that session as any send. The one moment it can't
+   * tell apart is between the brief leaving for the machine and that
+   * transaction's end: the machine's session has read it, the hub has no
+   * record of it, and a second session reads it too.
    */
   const rerunHeld = (projectId: string): Promise<Routed | undefined> =>
     heldTurns.run(projectId, () => rerunNow(projectId));

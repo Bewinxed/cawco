@@ -178,6 +178,8 @@ export interface AsksDeps {
    */
   readonly askedAt: (asker: InstanceRow) => { step?: string; task?: string };
   readonly asks: DbShape["asks"];
+  /** Runs its writes in one transaction (db `atomically`). */
+  readonly atomically: DbShape["atomically"];
   /**
    * A call's input with the caller's place bound in, as it is asked
    * (delegation-mcp.ts `bindAdminInput`): asking again after what was shown
@@ -606,26 +608,30 @@ export const createAsks = (deps: AsksDeps) => {
     } else {
       kept = { behavior: "deny", message: result.message };
     }
-    const taken = deps.asks.answer(id, {
-      at: Date.now(),
-      by: { ...from, behavior: result.behavior },
-      result: kept,
+    // Closed and told in one step: a hub that dies in it has the ask open
+    // still, never an answer its session was not told.
+    return deps.atomically(() => {
+      const taken = deps.asks.answer(id, {
+        at: Date.now(),
+        by: { ...from, behavior: result.behavior },
+        result: kept,
+      });
+      if (!taken) {
+        return false;
+      }
+      if (taken.kind === "closed") {
+        throw new Error(askClosedWords(taken.ask));
+      }
+      deps.settle(id, { answer: { ...from, behavior: result.behavior } });
+      // A question runs nothing, nor does a permit, whose session makes the
+      // call itself: either is told the answer.
+      if (taken.ask.asked.kind === "approve") {
+        detach(carryOut(taken.ask, taken.ask.asked), `ask ${id}`);
+      } else {
+        tellAnswered(taken.ask);
+      }
+      return true;
     });
-    if (!taken) {
-      return false;
-    }
-    if (taken.kind === "closed") {
-      throw new Error(askClosedWords(taken.ask));
-    }
-    deps.settle(id, { answer: { ...from, behavior: result.behavior } });
-    // A question runs nothing, nor does a permit, whose session makes the
-    // call itself: either is told the answer.
-    if (taken.ask.asked.kind === "approve") {
-      detach(carryOut(taken.ask, taken.ask.asked), `ask ${id}`);
-    } else {
-      tellAnswered(taken.ask);
-    }
-    return true;
   };
 
   /**

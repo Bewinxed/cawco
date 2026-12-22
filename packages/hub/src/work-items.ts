@@ -532,6 +532,14 @@ export interface CloneRef {
  */
 export interface WorkItemRequest extends DelegateCall {
   /**
+   * Called as the session's first message is recorded, in the transaction
+   * that files the item, opens the session's row and records that message:
+   * what the caller kept for this session is let go there, so a hub that
+   * dies at any point has all of it or none (triggers.ts). Set by the hub
+   * alone.
+   */
+  briefed?: (instanceId: string) => void;
+  /**
    * The brief, written from the item's clone once it is cut or reused and
    * before the item is filed: what the clone holds that the brief carries
    * (an attempt's design system, dispatch.ts). Its answer is the brief the
@@ -4629,6 +4637,14 @@ export const createWorkItems = ({
     }
   };
 
+  /** {@link spawnNow}, in one transaction when the caller lets go of something with it ({@link WorkItemRequest.briefed}). */
+  const spawnIn = (...spawned: Parameters<typeof spawnNow>) => {
+    const [, , , { briefed }] = spawned;
+    return briefed
+      ? db.atomically(() => spawnNow(...spawned))
+      : spawnNow(...spawned);
+  };
+
   /**
    * A new session in `workspace`, running a new item from the request's
    * brief; `inputs` are put in for it once it stands, after the item is
@@ -4636,7 +4652,7 @@ export const createWorkItems = ({
    * account, placed before a new workspace was cut ({@link ItemPlacement});
    * absent, it is placed as it spawns.
    */
-  const spawnIn = (
+  const spawnNow = (
     workspace: WorkspaceRow,
     settings: Settings,
     parent: Parent,
@@ -4717,15 +4733,26 @@ export const createWorkItems = ({
             workspace.base,
             landingOf(item, db.workItemOutputs(item.id))
           );
-      send(
-        messageOf(
-          instanceId,
-          workspace.machineId,
-          parent,
-          notice ? `${notice}\n\n${placed}` : placed,
-          notice
-        )
+      const message = messageOf(
+        instanceId,
+        workspace.machineId,
+        parent,
+        notice ? `${notice}\n\n${placed}` : placed,
+        notice
       );
+      const { briefed } = request;
+      if (!briefed) {
+        send(message);
+        return;
+      }
+      db.atomically(() => {
+        const sent = send(message);
+        // Not taken: nothing is let go for it, and nothing it was filed with stays.
+        if (sent.state === "failed") {
+          throw new Error(sent.reason ?? `could not reach ${instanceId}`);
+        }
+        briefed(instanceId);
+      });
     };
     if (inputs.files.length > 0) {
       // The caller is answered now, with its workspace, item and session:
