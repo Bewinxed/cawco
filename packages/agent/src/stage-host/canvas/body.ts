@@ -95,6 +95,70 @@ export function bodyGroundIn(sheets: Iterable<CSSStyleSheet>): BodyGround {
   return { background: background || "Canvas", color: color || "CanvasText" };
 }
 
+/** The properties of text and of pointing that an element takes from what holds it, but its line height ({@link standInBody}) and its ink and scheme ({@link wearScheme}). */
+const TAKEN = [
+  "accent-color",
+  "caret-color",
+  "cursor",
+  "direction",
+  "font-family",
+  "font-feature-settings",
+  "font-kerning",
+  "font-optical-sizing",
+  "font-size",
+  "font-stretch",
+  "font-style",
+  "font-variant",
+  "font-variation-settings",
+  "font-weight",
+  "hyphens",
+  "letter-spacing",
+  "line-break",
+  "list-style-position",
+  "list-style-type",
+  "overflow-wrap",
+  "pointer-events",
+  "quotes",
+  "scrollbar-color",
+  "tab-size",
+  "text-align",
+  "text-indent",
+  "text-rendering",
+  "text-shadow",
+  "text-transform",
+  "text-wrap",
+  "white-space",
+  "word-break",
+  "word-spacing",
+  "-webkit-font-smoothing",
+  "-webkit-tap-highlight-color",
+  "-webkit-text-size-adjust",
+];
+
+/**
+ * Element `el`, slotted into a tree of its page's (a decision page's card),
+ * given what an element standing in the page's body takes from it: a slot
+ * hands it the card's text instead. A line height written as a number is
+ * kept as one, told by the height a text twice the size stands at.
+ */
+export function standInBody(el: HTMLElement): void {
+  const doc = el.ownerDocument;
+  const probe = doc.createElement("div");
+  doc.body.append(probe);
+  const style = getComputedStyle(probe);
+  for (const name of TAKEN) {
+    el.style.setProperty(name, style.getPropertyValue(name));
+  }
+  const { lineHeight } = style;
+  const size = Number.parseFloat(style.fontSize);
+  const tall = Number.parseFloat(lineHeight);
+  probe.style.fontSize = `${size * 2}px`;
+  const ofItsText =
+    Math.abs(Number.parseFloat(style.lineHeight) - tall * 2) < 1;
+  el.style.lineHeight = ofItsText ? String(tall / size) : lineHeight;
+  probe.remove();
+}
+
 /** Body `body` drawn in `scheme`, on the project's own `ground`. */
 export function wearScheme(
   body: HTMLElement,

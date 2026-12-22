@@ -367,13 +367,13 @@ interface ShapeHeard {
   at: number;
   /** It said it can't draw its story: it never says a shape. */
   failed: boolean;
-  shape: { height: number; width: number | null } | null;
+  shape: { floats: boolean; height: number; width: number | null } | null;
 }
 
 /**
  * Run before a build's own Preview page loads, opened on its own to be
  * measured: what it tells the page holding it (itself, here) of its shape at
- * rest, kept with when (`size`, core `CANVAS_EMBED_SIZE`), and that it can't
+ * rest, and whether its window places something of it, kept with when (`size`, core `CANVAS_EMBED_SIZE`), and that it can't
  * draw its story (`failed`, core `CANVAS_EMBED_FAILED`).
  */
 export function hearShapes(said: { failed: string; size: string }): void {
@@ -383,7 +383,11 @@ export function hearShapes(said: { failed: string; size: string }): void {
     if (data?.type === said.failed) {
       heard.failed = true;
     } else if (data?.type === said.size && data.stands === "rest") {
-      heard.shape = { height: data.height, width: data.width };
+      heard.shape = {
+        floats: data.floats === true,
+        height: data.height,
+        width: data.width,
+      };
       heard.at = performance.now();
     }
   });

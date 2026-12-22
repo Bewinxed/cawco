@@ -9,14 +9,8 @@
  * under the one `dials` key, each panel's by name and path, and stand again
  * on a reload or a revision.
  *
- * The panels draw in a shadow root of their own, as the preview overlay
- * does in every page (preview overlay/page.ts): its host takes none
- * of the page's styles (`all: initial`), the house's sheet stands inside it
- * alone (`dials.css`, hub page-css.ts `shadowSheet`), and the page's own
- * elements take none of it, so a page draws the same with `{{DIALS}}` and
- * without. Nor do the dials take the page's root: their rem is the
- * browser's font size (core dials-root.ts `DIALS_REM`), and script reads
- * the house's tokens off their own root (motion curves `tokensOn`).
+ * The panels draw in a shadow root of their own (house-root.svelte.ts), so a page
+ * draws the same with `{{DIALS}}` and without.
  *
  * The page's own script calls `cawcoDials` before this module has loaded
  * (it is a module, deferred): `{{DIALS}}` sets a stand-in first that holds
@@ -28,14 +22,11 @@
  * reaches the agent's `artifact_read`: the page's config is its own
  * script's, which the hub can't read from the page as a program's.
  */
-import { DIALS_REM, DIALS_ROOT } from "@cawco/core/dials-root";
 import { PAGE_FAULT_EVENT, type PageFault } from "@cawco/core/page-faults";
 import { KEEPS_ATTRIBUTE } from "@cawco/core/page-writes";
-import { mount } from "svelte";
-import { tokensOn } from "#lib/platform/motion/curves.svelte.js";
-import { watchEdgeFades } from "#lib/platform/motion/fade-runs.svelte.js";
 import { type DialValues, dialsOfConfig } from "../../graph/dials";
 import DialsRoot, { type Panel, shown } from "./DialsRoot.svelte";
+import { drawInHouse } from "./house-root.svelte.js";
 import { bridge, picks } from "./page.svelte.js";
 
 type Listener = (values: DialValues) => void;
@@ -65,42 +56,23 @@ bridge()?.on("picks", (next) => {
   picks.now = next;
 });
 
-/** The host's dials sheet, beside this module. */
-const SHEET = new URL("dials.css", import.meta.url).href;
-
 /**
  * The dials' shadow root, made on the page's first panel: in the page's own
  * dock, else fixed over the page out of its flow (a page laid out as a grid
- * gives it no track); drawn once its sheet has loaded, so no panel shows
- * unstyled.
+ * gives it no track).
  */
 async function makeRoot(): Promise<void> {
   const dock = document.querySelector<HTMLElement>("[data-cawco-dials]");
   const host = document.createElement("cawco-dials");
-  host.style.cssText = `all: initial; ${dock ? "display: block" : "position: fixed"};`;
   // A press on its dials keeps `dials`, the one key they write (core page-writes.ts).
   host.setAttribute(KEEPS_ATTRIBUTE, "dials");
-  const shadow = host.attachShadow({ mode: "open" });
-  const sheet = document.createElement("link");
-  sheet.rel = "stylesheet";
-  sheet.href = SHEET;
-  const target = document.createElement("div");
-  shadow.append(sheet, target);
   (dock ?? document.body).append(host);
-  // A rem in the dials is the browser's own font size, the host's under `all: initial`, never the page's root's.
-  host.style.setProperty(DIALS_REM, getComputedStyle(host).fontSize);
-  await new Promise<void>((done) => {
-    sheet.addEventListener("load", () => done(), { once: true });
-    sheet.addEventListener("error", () => done(), { once: true });
-  });
-  mount(DialsRoot, { target, props: { docked: dock !== null } });
-  // The house's tokens stand on the dials' own root: script reads its motion and its spaces there.
-  const root = shadow.querySelector(`[${DIALS_ROOT}]`);
-  if (root) {
-    tokensOn(root);
-  }
-  // Each edge fade stands only on a scroller that runs past its box.
-  watchEdgeFades(shadow);
+  shown.docked = dock !== null;
+  await drawInHouse(
+    host,
+    dock ? "display: block" : "position: fixed",
+    DialsRoot
+  );
 }
 
 /** Whether the root is made, or being made: once a page. */

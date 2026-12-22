@@ -16,15 +16,17 @@
  * it on first request, on a thread of its own (host-build.ts).
  *
  * Paths, on every preview origin: `/__cawco/decision/<file>`, the bundle's
- * entry (`host.js`, `host.css`), its chunks (Pele's diagram types, each
+ * entry (`host.js`); `cards.css`, the sheet made for the shadow root the
+ * cards stand in (page-css.ts `shadowSheet`), and `host.css`, the little a
+ * program's own document carries (core house-root.ts `pageSheet`), the rest
+ * of it being the project's whose components the cards show; its chunks (Pele's diagram types, each
  * loaded when a page first draws one) and its files (Caw's stills);
  * `faces.css`, the house faces' rules (house-faces.ts), each face's woff2
  * pieces beside it as `face-<hash>.woff2`, linked by a program's page and
  * imported by an HTML page's `{{KIT_CSS}}`; `dials.js`, the entry an HTML
  * page's `{{DIALS}}` loads (the host's `dials.ts`: `cawcoDials` on the
- * design graph's own dial controls, drawn in a shadow root of their own),
- * and `dials.css`, `host.css` made for that shadow root (page-css.ts
- * `shadowSheet`), which the page's own document never loads; `icon.png`, the
+ * design graph's own dial controls, drawn in a shadow root of their own on
+ * `cards.css`); `icon.png`, the
  * plain CawCo icon the dashboard's tab wears (`tab-icon-working.png`), which
  * every decision page names, so a page in a tab of its own asks the origin
  * for no `/favicon.ico` it doesn't serve.
@@ -35,8 +37,8 @@ import { readBuildInfo } from "@cawco/core/build-info";
 import { refuseSchemeLowering } from "@cawco/core/bundle-css-guard";
 import { bundled } from "@cawco/core/bundled";
 import { unlayeredRules } from "@cawco/core/css-layers";
-import { DIALS_REM, DIALS_ROOT } from "@cawco/core/dials-root";
 import { houseFaceSheet } from "@cawco/core/house-faces";
+import { HOUSE_REM, HOUSE_ROOT, pageSheet } from "@cawco/core/house-root";
 import { ladderStepsKeyed } from "@cawco/core/ladder-steps";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { themeNamesModule } from "@cawco/core/theme-names";
@@ -605,7 +607,7 @@ async function tailwindHostSheet(): Promise<string> {
 
 /**
  * Builds the host's files, by name: Bun's bundle of its JS, Svelte
- * compiled for the browser in production mode, and `host.css`: the house's
+ * compiled for the browser in production mode, and `cards.css`: the house's
  * sheet, then the libraries' component styles in their layer. Every style
  * rule in it stands in a layer, or the build fails.
  */
@@ -660,13 +662,13 @@ async function buildDecisionHost(): Promise<Map<string, Blob>> {
     );
   }
   console.log("css layers: host.css, 0 unlayered rules");
-  const files = pageFiles("The decision host", result.outputs, css);
-  files.set(
-    "dials.css",
-    new Blob([await shadowSheet(css, DIALS_ROOT, DIALS_REM)], {
-      type: "text/css",
-    })
+  const cards = await shadowSheet(css, HOUSE_ROOT, HOUSE_REM);
+  const files = pageFiles(
+    "The decision host",
+    result.outputs,
+    pageSheet(cards)
   );
+  files.set("cards.css", new Blob([cards], { type: "text/css" }));
   return files;
 }
 

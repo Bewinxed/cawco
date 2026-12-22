@@ -75,11 +75,13 @@
     hearWidths,
     MEDIA_WIDTHS,
     type MediaWidths,
+    PIECE_HOLDER,
     PIECE_NAME,
     type PieceNames,
     pressedIn,
     refusal,
   } from "./page.svelte.js";
+  import { fromProject } from "./project-code.js";
   import Words from "./Words.svelte";
   import { plainOf } from "./words";
 
@@ -169,6 +171,7 @@
   setContext("decision-id", () => id);
   /** Its media name themselves by its question where nothing nearer names them (page.svelte.ts `pieceName`). */
   setContext<PieceNames>(PIECE_NAME, () => plainOf(question));
+  setContext(PIECE_HOLDER, () => `decision-${id}`);
   /**
    * The rows every option of the card stands on (its name, its line, its
    * cost, its builds, then one per piece of media): one track each that any
@@ -410,6 +413,7 @@
     }
     const pointed = (event: Event) => {
       if (
+        !fromProject(event) &&
         event.target instanceof Element &&
         event.target.closest("[data-option]")
       ) {
@@ -423,6 +427,7 @@
         event.altKey ||
         event.ctrlKey ||
         event.metaKey ||
+        fromProject(event) ||
         !(
           event.target instanceof Element &&
           event.target.closest("[data-option]")

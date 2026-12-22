@@ -44,6 +44,7 @@ import {
   contentBox,
   type FrameElement,
   frameDocument,
+  framesIn,
   framesOf,
   frameWindows,
   isFrame,
@@ -51,6 +52,7 @@ import {
   rectOf,
 } from "./frames";
 import { STAND_INS } from "./own-nodes";
+import { oneIn } from "./trees";
 
 /** The attribute a frame showing an artifact carries (decisions host Preview.svelte): its id. */
 export const EMBED_ARTIFACT = "data-cawco-artifact";
@@ -217,7 +219,7 @@ export function startEmbeds(deps: EmbedsDeps): Embeds {
       document,
       ...frameWindows(document).map((view) => view.document),
     ]) {
-      for (const frame of doc.querySelectorAll<FrameElement>("iframe, frame")) {
+      for (const frame of framesIn(doc)) {
         if (frame.contentWindow === source && !frameDocument(frame)) {
           return frame;
         }
@@ -496,7 +498,7 @@ export function startEmbeds(deps: EmbedsDeps): Embeds {
     for (const [i, selector] of frames.entries()) {
       let found: Element | null = null;
       try {
-        found = within.querySelector(selector);
+        found = oneIn(within, selector);
       } catch {
         return null;
       }

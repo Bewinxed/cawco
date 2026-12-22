@@ -14,6 +14,7 @@ import {
   type RemoteTarget,
   stable,
 } from "./embeds";
+import { hearTrees, watchTrees } from "./trees";
 
 /** The most anchors an embed keeps watching for the page. Our call: every pin a page may hold, and a hover's chain. */
 const WATCHED_MOST = 256;
@@ -198,17 +199,18 @@ export function answerAsks(deps: AnswersDeps): (event: MessageEvent) => void {
   };
   /** Everything that may move an element: watched only once a parent asks, so a page nothing frames pays for none of it. */
   function watchMoves() {
-    addEventListener("scroll", moved, { capture: true, passive: true });
+    hearTrees("scroll", moved);
     addEventListener("resize", moved);
-    addEventListener("transitionend", moved, { capture: true });
-    addEventListener("animationend", moved, { capture: true });
+    hearTrees("transitionend", moved);
+    hearTrees("animationend", moved);
     document.fonts?.addEventListener("loadingdone", moved);
     new ResizeObserver(moved).observe(document.documentElement);
-    new MutationObserver((records) => {
+    const changed = new MutationObserver((records) => {
       if (records.some(deps.changes)) {
         moved();
       }
-    }).observe(document, {
+    });
+    watchTrees(changed, document, {
       attributes: true,
       characterData: true,
       childList: true,

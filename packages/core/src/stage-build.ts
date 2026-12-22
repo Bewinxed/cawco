@@ -50,12 +50,14 @@ export interface CanvasBuildAsk {
 export interface CanvasBuildOutput {
   /** The canvas page, its scripts and sheets at their built addresses. */
   document: string;
-  /** Every file the page loads before any states file: the entry and what it imports, statically. */
-  entry: string[];
   /** Every file the build wrote but the page, from its output folder. */
   files: string[];
   /** Every file the build read (absolute): a build whose inputs moved is made again. */
   inputs: string[];
+  /** What a page draws the stories in itself by. */
+  page: BuiltForPage;
+  /** Every file all its stories stand on, whichever one is drawn: the framework's adapter, the app's global styles and its preview file. */
+  shared: string[];
   /** Each states file's stories, by their export names, each with its own files: its chunk, what it imports statically, and their sheets. */
   stories: Record<string, Record<string, string[]>>;
   /** The window each states file's stories are laid out in (stage.ts `storyWindow`). */
@@ -87,6 +89,8 @@ export interface StageBuilt {
   key: string;
   /** How long the build took, ms. */
   ms: number;
+  /** What a page draws its stories in itself by; none in a build kept from before it was written, whose stories stand in frames. */
+  page?: BuiltForPage;
   /** Each story read at rest, as its build draws it ({@link BuiltSizes}): the stories a view was asked to show, read by name after the build is answered ({@link StageBuild} `read`). A story with none is unread, or `unsized`. */
   sizes?: BuiltSizes;
   /** Each states file's stories ({@link BuiltStories}). */
@@ -107,8 +111,24 @@ export interface StageBuilt {
  */
 export type BuiltSizes = Record<string, Record<string, BuiltSize>>;
 
+/**
+ * What a page needs of a build to draw its stories in its own document
+ * (agent canvas/mount.ts `mountStory`), and what its states files say of a
+ * story that keeps one in a window of its own.
+ */
+export interface BuiltForPage {
+  /** The file that exports `mountStory`, by its path under {@link builtFilesBase}. */
+  mount: string;
+  /** Each story whose `parameters` name a viewport, as `file:Story`: a whole screen, or a layout judged at a width. */
+  screens: string[];
+  /** Each states file that seeds state (`beforeEach`, `loaders`): two of its stories in one document write over each other's. */
+  seeds: string[];
+}
+
 /** A story's drawn size, CSS px, laid out in its own window ({@link BuiltWidths}). */
 export interface BuiltSize {
+  /** Whether something of it at rest is placed by its window, not where it stands: in the top layer, fixed, or portalled out of it (agent canvas/layers.ts `layersOf`), as an open menu's, sheet's or dialog's layer is. None in a size read before this was written: unknown, never "no". */
+  floats?: boolean;
   h: number;
   w: number | null;
 }
@@ -122,8 +142,8 @@ export type BuiltWidths = Record<string, Record<string, number | null>>;
 
 /**
  * Each states file of a build (from the toolchain root), each of its
- * stories by its export name with its key: the content of the page, the
- * entry's files and the story's own. A Preview loads its stories at their
+ * stories by its export name with its key: the stage host that made it, the
+ * files every story stands on and the story's own. A Preview loads its stories at their
  * keys, so it loads again only when one of them was built anew.
  */
 export type BuiltStories = Record<string, Record<string, string>>;
@@ -192,6 +212,7 @@ export const builtFilesBase = (artifact: string): string =>
  */
 export type MediaBuild =
   | {
+      page?: BuiltForPage;
       sizes?: BuiltSizes;
       state: "built";
       stories: BuiltStories;

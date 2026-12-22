@@ -2086,13 +2086,13 @@ export const createServer = (
     folderText,
     frameKey,
     frameOrigin,
-    htmlPage,
     keepPage,
     buildArtifactPage,
     openPreview,
     originKeyOf,
     pageProject,
     publishPreview,
+    runsCode,
     shownFrame,
   } = createArtifactPages(ctx);
   const {
@@ -5920,17 +5920,21 @@ export const createServer = (
   const artifactListener: PreviewOriginDeps = {
     servedOn: (artifactId, key) => {
       // A machine's preview's own origin serves its doc's socket and
-      // actions, which the page's overlay joins there; an HTML page's own
-      // origin is the one that serves it (artifact-pages.ts `htmlPage`),
-      // and each load's own origin of it (db/previews.ts `loadOrigin`).
+      // actions, which the page's overlay joins there; the own origin of a
+      // page that runs code is the one that serves it (artifact-pages.ts
+      // `runsCode`), and each load's own origin of it (db/previews.ts
+      // `loadOrigin`), which serve what the page's pieces show too.
+      const origin = originOfKey(key);
+      const own = origin === null ? undefined : db.artifacts.byOrigin(origin);
       if (
         originKeyOf(artifactId) === key ||
         embedKeyOf(artifactId) === key ||
-        originOfKey(key) === db.artifacts.get(artifactId)?.origin
+        own?.id === artifactId ||
+        (own && artifacts.pageShows(own.id, artifactId))
       ) {
         return true;
       }
-      if (htmlPage(artifactId)) {
+      if (runsCode(artifactId)) {
         return false;
       }
       // Another session's artifact its delegation tree's session shows in
@@ -6155,7 +6159,7 @@ export const createServer = (
     // A session's origin served whatever its panel may show, which its panel has moved on from since.
     served: (id, key) =>
       artifactListener.servedOn(id, key) ||
-      (!htmlPage(id) && artifacts.panelSees(key, id)),
+      (!runsCode(id) && artifacts.panelSees(key, id)),
   });
   /**
    * Every preview origin's port and the fleet's mode (preview.ts), which the
@@ -8177,8 +8181,8 @@ export const createServer = (
    * The origin artifact `id`'s newest version is served on (a next one held
    * for its owner's panel included), as artifact_browse and a decision
    * page's Preview take it: the version the owner's panel opened last may
-   * be older. An HTML page and a folder preview, whose own script runs in
-   * them, on an origin of this load's own (db/previews.ts `loadOrigin`):
+   * be older. A page that runs code (artifact-pages.ts `runsCode`) and a
+   * folder preview, on an origin of this load's own (db/previews.ts `loadOrigin`):
    * another frame of the same page, or its own tab, is another origin, and
    * reaches nothing of this one. Named once its listener stands there
    * (preview.ts `ready`): a frame or a tab sent to it at once finds it
@@ -8190,7 +8194,7 @@ export const createServer = (
     if (!(row && owner)) {
       return;
     }
-    if (htmlPage(row.id) || isFolderRow(row)) {
+    if (runsCode(row.id) || isFolderRow(row)) {
       return await loadAddress(row);
     }
     const target = { artifact: shownArtifact(row), revision: "", show: "" };

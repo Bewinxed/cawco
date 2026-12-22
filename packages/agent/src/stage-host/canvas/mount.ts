@@ -5,27 +5,35 @@
  * many stories as it asks in one document. None of the canvas page is in it:
  * no stage, no rig, no width's document.
  *
+ * A page that draws other things beside the stories (`beside`: a decision
+ * page) keeps its window and its own floats: a story's frame there grows
+ * round what it paints in place, and a menu, a popover or a sheet it opens
+ * stands over the page, as it stands over the app.
+ *
  * A story mounts by the canvas page's own rules (story-ready.ts, body.ts):
  * its args over its meta's, inside its decorators, its meta's and the
  * project's preview file's, its loaders and its `beforeEach` run first, by
  * the project's framework's adapter; its body as wide as the width asked,
- * whatever the window, and cut to its crop.
+ * whatever the window, and cut to its crop. Two stories of one states file
+ * share its modules in one document: a page never draws two there that seed
+ * them (hub artifacts/drawn-in-page.ts).
  */
 
 import { type Scheme, type StoryCrop, storyRefOf } from "@cawco/core/stage";
-import { stageRenderWords } from "@cawco/core/words/stage-render";
+import { holdAway } from "./away";
 import {
   type BodyGround,
   bodyGroundIn,
   heightless,
   markBody,
   STORY_CSS,
+  standInBody,
   wearScheme,
 } from "./body";
 import { holdCrop } from "./ink";
 import { CUT_FRAME, type Holding, holdLayers } from "./layers";
 import type { Adapter, SectionModule, StoryStands } from "./page";
-import { csfOf, StoryPreparer, storySpec, writtenArgs } from "./story-ready";
+import { StoryPreparer, storySpec, writtenArgs } from "./story-ready";
 
 /** What a build hands its mount: its framework's adapter, what every story stands in, and each story's own code, by its states file then its name. */
 export interface BuiltLoads {
@@ -39,6 +47,8 @@ export interface BuiltLoads {
 interface StoryAsk {
   /** The args a direction sets, over the story's own. */
   args?: Readonly<Record<string, unknown>> | undefined;
+  /** The page draws other things beside it: no layer it opens grows its frame. */
+  beside?: boolean;
   /** Hears what the story throws once it stands (an effect, a press); one thrown as it mounts refuses the mount. */
   failed?: (error: unknown) => void;
   /** Hears its drawing measured again, and whether it has come to rest once (layers.ts `Holding`). */
@@ -75,9 +85,9 @@ export type MountStory = (
   ask: StoryAsk
 ) => Promise<MountedStory>;
 
-/** Its code didn't load (`load`), it would share seeded state with another that stands (`shared`), or it threw as it was made ready or mounted (`threw`, the error its `cause`). */
+/** Its code didn't load (`load`), or it threw as it was made ready or mounted (`threw`, the error its `cause`). */
 export class StoryRefused extends Error {
-  readonly kind: "load" | "shared" | "threw";
+  readonly kind: "load" | "threw";
   constructor(
     message: string,
     { cause, kind }: { cause?: unknown; kind: StoryRefused["kind"] }
@@ -104,24 +114,18 @@ function madeFrame(): Pick<MountedStory, "body" | "frame"> {
 /** The mount a build exports: one per document, whatever it is asked. */
 export function storyMounter(loads: BuiltLoads): MountStory {
   const preparer = new StoryPreparer((error) => console.error(error));
+  // The document's own part, as the build's file loads: the bodies' rules, ahead of the project's sheets, and what every story stands on on its way.
+  const style = document.createElement("style");
+  style.dataset.cawcoCanvas = "";
+  style.textContent = STORY_CSS;
+  document.head.prepend(style);
+  const ground = Promise.all([loads.adapter(), loads.shared()]);
+  // Its failure is each story's that asks for it.
+  ground.catch(() => undefined);
+  let framesHeld = false;
   /** Each mount, after the one asked before it: a story is made ready on what its own `beforeEach` left. */
   let turn: Promise<unknown> = Promise.resolve();
-  let started: Promise<[Adapter, StoryStands]> | undefined;
-  let ground: BodyGround | undefined;
-  /** The one story of each states file that seeds module state now, and how many of it stand. */
-  const seeding = new Map<string, { mounts: number; story: string }>();
-
-  /** The document's own part, once: the bodies' rules, ahead of the project's sheets, and the build's loads begun. */
-  const start = (): Promise<[Adapter, StoryStands]> => {
-    if (!started) {
-      const style = document.createElement("style");
-      style.dataset.cawcoCanvas = "";
-      style.textContent = STORY_CSS;
-      document.head.prepend(style);
-      started = Promise.all([loads.adapter(), loads.shared()]);
-    }
-    return started;
-  };
+  let bodies: BodyGround | undefined;
 
   /** The states file and name `ref` names in this build. */
   const found = (ref: string): { file: string; name: string } => {
@@ -138,27 +142,6 @@ export function storyMounter(loads: BuiltLoads): MountStory {
     return { file: holder, name };
   };
 
-  /**
-   * Story `story` of `file` taken as the one that seeds its modules: two
-   * stories of one states file share its modules in one document, so a
-   * second that seeds them would write over what the first drew, and is
-   * refused while the first stands. Answers the hold's end.
-   */
-  const seeds = (file: string, story: string): (() => void) => {
-    const held = seeding.get(file) ?? { mounts: 0, story };
-    if (held.story !== story) {
-      throw new StoryRefused(stageRenderWords.seedShared, { kind: "shared" });
-    }
-    held.mounts += 1;
-    seeding.set(file, held);
-    return () => {
-      held.mounts -= 1;
-      if (held.mounts === 0) {
-        seeding.delete(file);
-      }
-    };
-  };
-
   const mountNow = async (
     into: HTMLElement,
     ask: StoryAsk,
@@ -170,14 +153,11 @@ export function storyMounter(loads: BuiltLoads): MountStory {
     if (!story) {
       throw new StoryRefused(`${file} has no story ${name}.`, { kind: "load" });
     }
-    const unseed = csfOf(mod, name)?.beforeEach?.length
-      ? seeds(file, name)
-      : undefined;
     const given: (() => unknown)[] = [];
     const cleanup = preparer.cleanupOf(given);
     const { frame, body } = madeFrame();
     /** What stands so far, taken down in turn, the last first. */
-    const undo: (() => unknown)[] = [() => unseed?.(), cleanup];
+    const undo: (() => unknown)[] = [cleanup];
     const down = async () => {
       for (const one of undo.splice(0).toReversed()) {
         await one();
@@ -188,12 +168,12 @@ export function storyMounter(loads: BuiltLoads): MountStory {
       const args = { ...writtenArgs(mod, name), ...ask.args };
       const spec = storySpec(file, mod, name, args, stands);
       await preparer.prepare(mod, name, spec, {}, given);
-      ground ??= bodyGroundIn([
+      bodies ??= bodyGroundIn([
         ...document.styleSheets,
         ...document.adoptedStyleSheets,
       ]);
-      const { args: over, width } = ask;
-      const on = ground;
+      const { args: over, beside = false, width } = ask;
+      const on = bodies;
       const wear = (scheme: Scheme) => {
         wearScheme(body, scheme, on);
         markBody(body, {
@@ -206,6 +186,14 @@ export function storyMounter(loads: BuiltLoads): MountStory {
         });
       };
       wear(ask.scheme);
+      if (beside) {
+        standInBody(frame);
+        if (!framesHeld) {
+          // Its page's frames are held while its pane is away, as a build's own page holds its own.
+          framesHeld = true;
+          holdAway(window);
+        }
+      }
       body.style.inlineSize = `${width}px`;
       into.append(frame);
       undo.push(() => frame.remove());
@@ -226,9 +214,9 @@ export function storyMounter(loads: BuiltLoads): MountStory {
       }
       const { crop } = story;
       if (crop) {
-        undo.push(holdCrop(frame, body, crop));
+        undo.push(holdCrop(frame, body, crop, beside));
       }
-      const held = holdLayers(frame, body, ask.holding);
+      const held = holdLayers(frame, body, ask.holding, beside);
       undo.push(held.release);
       return {
         across: () =>
@@ -253,7 +241,7 @@ export function storyMounter(loads: BuiltLoads): MountStory {
     name: string;
   }): Promise<[SectionModule, [Adapter, StoryStands]]> => {
     try {
-      const shared = await start();
+      const shared = await ground;
       const section = await loads.stories[at.file]?.[at.name]?.();
       if (section) {
         return [section, shared];

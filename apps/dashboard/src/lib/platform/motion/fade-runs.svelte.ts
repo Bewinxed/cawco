@@ -39,6 +39,7 @@
  * up its ancestors (`closest`), a fling through find's 2,009 places spent
  * 86ms there at 4x.
  */
+import { lengthOf } from "../css-px";
 import { frameObserver } from "../frame-observer";
 
 const FADES = ".kit-edge-fade, .kit-edge-fade-block";
@@ -60,10 +61,7 @@ const readRun = (node: Element): { at: number; run: Run } => {
       span: block
         ? node.scrollHeight - node.clientHeight
         : node.scrollWidth - node.clientWidth,
-      len:
-        Number.parseFloat(
-          getComputedStyle(node).getPropertyValue("--fade-len")
-        ) || 0,
+      len: lengthOf(node, "--fade-len"),
     },
   };
 };

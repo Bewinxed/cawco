@@ -15,9 +15,12 @@
  * marked `data-cawco-unkept`: one whose words reach the artifact another
  * way (a decision card's note, through `cawco.note`), or a field that is
  * no answer at all (a text field's measuring twin, dashboard autosize),
- * each named by its id all the same, as every field of a page is.
+ * each named by its id all the same, as every field of a page is. Nor is any
+ * on a decision page: its cards keep their own (`cawco.note`,
+ * `cawco.words`), and the rest are a project's components' fields.
  */
 import type { ChoiceEntry } from "@cawco/core/choices";
+import { cardsOf } from "./trees";
 
 const FIELDS = "input, select, textarea, [contenteditable]";
 
@@ -47,7 +50,11 @@ const isText = (el: Element): boolean =>
 
 /** The key a field is kept under, or null when it is not kept. */
 function keyOf(el: Element): string | null {
-  if (!el.matches(FIELDS) || el.hasAttribute("data-cawco-unkept")) {
+  if (
+    !el.matches(FIELDS) ||
+    el.hasAttribute("data-cawco-unkept") ||
+    cardsOf(document)
+  ) {
     return null;
   }
   if (el instanceof HTMLInputElement && UNKEPT.has(el.type)) {

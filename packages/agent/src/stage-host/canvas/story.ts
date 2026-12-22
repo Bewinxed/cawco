@@ -4,6 +4,7 @@
  * the mount any page of its origin calls (mount.ts), and the build's own
  * page, which draws a Preview with it (preview-page.ts).
  */
+import type { MountInPage } from "@cawco/core/stage-mount";
 import { type BuiltLoads, type MountStory, storyMounter } from "./mount";
 import { drawPreview } from "./preview-page";
 
@@ -11,7 +12,7 @@ import { drawPreview } from "./preview-page";
 export function builtStories(loads: BuiltLoads): {
   /** Draws what this page's address asks. */
   drawPage: () => Promise<void>;
-  mountStory: MountStory;
+  mountStory: MountInPage & MountStory;
 } {
   const mountStory = storyMounter(loads);
   return { mountStory, drawPage: () => drawPreview(mountStory) };

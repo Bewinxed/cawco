@@ -56,6 +56,7 @@ import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { createAttachmentKey } from "svelte/attachments";
 import type { HTMLAttributes } from "svelte/elements";
+import { lengthOf } from "#lib/platform/css-px.js";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import {
   dur,
@@ -443,13 +444,11 @@ function reseat(box: HTMLElement): void {
 function seatStale(seat: HTMLElement, at: DOMRect, gutter: number): boolean {
   const drawn = seat.getBoundingClientRect();
   const room = document.documentElement;
-  const style = getComputedStyle(seat);
-  const px = (value: string) => Number.parseFloat(value) || 0;
   const insets: Record<LayerSide, number> = {
-    top: px(style.getPropertyValue("--kit-safe-top")),
-    right: px(style.getPropertyValue("--kit-safe-right")),
-    bottom: px(style.getPropertyValue("--kit-safe-bottom")),
-    left: px(style.getPropertyValue("--kit-safe-left")),
+    top: lengthOf(seat, "--kit-safe-top"),
+    right: lengthOf(seat, "--kit-safe-right"),
+    bottom: lengthOf(seat, "--kit-safe-bottom"),
+    left: lengthOf(seat, "--kit-safe-left"),
   };
   const inset = (side: LayerSide) => insets[side];
   const keep = (v: number, size: number, start: LayerSide, end: LayerSide) =>

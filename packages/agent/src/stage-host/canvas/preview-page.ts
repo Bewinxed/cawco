@@ -44,7 +44,7 @@ import {
 import { holdFocus } from "./held-focus";
 import { holdPageScroll } from "./held-scroll";
 import { cropHeld } from "./ink";
-import { keepShell } from "./layers";
+import { keepShell, layersOf } from "./layers";
 import { type MountedStory, type MountStory, StoryRefused } from "./mount";
 import { arriving, atEnd, SETTLE_MOST_MS } from "./page";
 import { holdScreen, pinScreen, screenOf } from "./screen";
@@ -91,10 +91,10 @@ const sheetsComing = (): Promise<unknown>[] =>
 /** Why story `ref` isn't drawn, in plain words, for the view that says it. */
 function whyNot(ref: string, error: unknown): string {
   const { file, story } = storyRefOf(ref);
-  if (error instanceof StoryRefused && error.kind !== "threw") {
-    return error.kind === "shared"
-      ? error.message
-      : graphWords.sectionFailed.page(sectionName(null, null, file ?? story));
+  if (error instanceof StoryRefused && error.kind === "load") {
+    return graphWords.sectionFailed.page(
+      sectionName(null, null, file ?? story)
+    );
   }
   const said = quote(
     (error instanceof Error ? error.message : String(error)).trim()
@@ -278,7 +278,12 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
     if (news || now.height !== said.height || now.width !== said.width) {
       said = now;
       saidStands = stands;
-      say({ type: CANVAS_EMBED_SIZE, ...now, stands });
+      say({
+        type: CANVAS_EMBED_SIZE,
+        ...now,
+        floats: drawn.some(({ story }) => layersOf(story.body).length > 0),
+        stands,
+      });
     }
   };
   /** The drawings measured now, their frames grown round what they show. */

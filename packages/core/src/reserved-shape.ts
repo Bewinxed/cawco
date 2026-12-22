@@ -21,6 +21,7 @@ import {
   viewerSays,
 } from "./stage";
 import {
+  type BuiltForPage,
   type BuiltStories,
   type BuiltWidths,
   builtKeys,
@@ -152,8 +153,10 @@ const drawnShape = (
   return parts.length > 0 ? stacked(parts) : null;
 };
 
-/** Stories a view draws at one width, one under another: a document of a build each (stage-build.ts `builtUrl`). */
+/** Stories a view draws at one width, one under another, in a document of a build (stage-build.ts `builtUrl`); or one story, drawn in the page itself. */
 export interface StoryRun {
+  /** Drawn in the page's own document. */
+  inPage: boolean;
   /** Each story's key in the build: the run is drawn anew when one moves. */
   keys: string[];
   /** Each as `file:Story`. */
@@ -168,12 +171,16 @@ export interface StoryRun {
  * shows, so a story cut to one element (core stage.ts `StoryCrop`) lays out
  * as in its graph, its floating parts placed against that window. It is the
  * width the view names (`width`), else the window the build holds for the
- * story, the graph's own (stage.ts `storyWindow`).
+ * story, the graph's own (stage.ts `storyWindow`). A story of a states file
+ * that seeds state has a document of its own: two there would share what
+ * they seed. So has one the page draws in itself (`inPage`, each as
+ * `file:Story`), whose run is itself.
  */
 export function storyRuns(
-  build: { stories: BuiltStories; widths?: BuiltWidths },
+  build: { page?: BuiltForPage; stories: BuiltStories; widths?: BuiltWidths },
   stories: readonly string[],
-  width: number | null
+  width: number | null,
+  inPage: readonly string[] = []
 ): StoryRun[] {
   const held = storiesHeld(build.stories, stories);
   const files = [...new Set(held.map((one) => one.file))];
@@ -188,15 +195,22 @@ export function storyRuns(
           )
         );
   const runs: StoryRun[] = [];
+  /** The run the next story may join. */
+  let run: StoryRun | undefined;
   for (const { file, key, story } of new Set(drawn)) {
     const across = width ?? storyWindow(build.widths?.[file]?.[story]);
-    let run = runs.at(-1);
-    if (run?.width !== across) {
-      run = { keys: [], stories: [], width: across };
+    const ref = fileStoryRef(file, story);
+    const here = inPage.includes(ref);
+    const alone = here || !!build.page?.seeds.includes(file);
+    if (alone || run?.width !== across) {
+      run = { inPage: here, keys: [], stories: [], width: across };
       runs.push(run);
     }
     run.keys.push(key);
-    run.stories.push(fileStoryRef(file, story));
+    run.stories.push(ref);
+    if (alone) {
+      run = undefined;
+    }
   }
   return runs;
 }

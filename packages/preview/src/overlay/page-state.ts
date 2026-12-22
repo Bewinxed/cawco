@@ -23,6 +23,7 @@ import { artifact } from "./artifact";
 import { type State, standBridge } from "./bridge";
 import { fillFields, trackFields } from "./fields";
 import { choiceOf, listenForPicks } from "./pick";
+import { asksIn } from "./trees";
 import { NOT_PRESSED } from "./witness";
 
 /** What the document gives its state. */
@@ -120,7 +121,7 @@ export function startPageState(deps: PageStateDeps): PageState {
       return;
     }
     const picks = artifact.state();
-    for (const option of document.querySelectorAll("[data-option]")) {
+    for (const option of asksIn(document).querySelectorAll("[data-option]")) {
       const choice = choiceOf(option)?.getAttribute("data-cawco-choice");
       const on =
         !!choice &&

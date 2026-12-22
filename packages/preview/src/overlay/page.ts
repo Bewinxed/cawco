@@ -46,6 +46,7 @@ import {
   VIEW_SCREENS,
 } from "@cawco/core/page-wire";
 import { pinName } from "@cawco/core/pin-name";
+import { drawnBy } from "@cawco/core/realm";
 import { REFERENCE_FACES } from "@cawco/core/reference-faces";
 import { OPEN_REFERENCE_ASK } from "@cawco/core/reference-href";
 import { paneKeyOf, shellShortcutOf } from "@cawco/core/shell-shortcuts";
@@ -166,6 +167,14 @@ import { scrollsContent } from "./scrollers";
 import { setResizing, steadyFrame } from "./steady-frame";
 import { overlayTop } from "./top-layer";
 import { hearTouches, tellTouched } from "./touch";
+import {
+  beganOn,
+  focusedIn,
+  hearTrees,
+  hitsAt,
+  isWhole,
+  watchTrees,
+} from "./trees";
 import { startTune } from "./tune";
 import { witness } from "./witness";
 
@@ -443,8 +452,7 @@ function lookOf(el: Element, rect: DOMRect): NonNullable<typeof looked> {
   if (looked?.el === el) {
     return looked;
   }
-  const doc = el.ownerDocument;
-  const root = el === doc.body || el === doc.documentElement;
+  const root = isWhole(el);
   looked = {
     el,
     bare: !(root || drawsBox(el)),
@@ -490,8 +498,7 @@ function paint() {
   const anchored = anchorable(target);
   // Writes. The anchor first: a new anchor reads its own names (anchor-names.ts) before any write of this paint.
   anchorTarget(anchored ? target : null);
-  const doc = target.ownerDocument;
-  const root = target === doc.body || target === doc.documentElement;
+  const root = isWhole(target);
   highlight.hidden = false;
   highlight.toggleAttribute("data-root", root);
   highlight.toggleAttribute("data-bare", look.bare);
@@ -757,15 +764,11 @@ const marksStayInView = () => {
   positionsNow();
   return [...ink.standingOn()].some((el) => !!el && staysInView(el));
 };
-addEventListener(
-  "scroll",
-  (event) => {
-    if (event.target !== document || marksStayInView()) {
-      placeMarks(false);
-    }
-  },
-  { capture: true, passive: true }
-);
+hearTrees("scroll", (event) => {
+  if (event.target !== document || marksStayInView()) {
+    placeMarks(false);
+  }
+});
 // A frame inside, whose own overlay stood down, says when its history moved it in place.
 mark.frameChanged = framesChanged;
 
@@ -1422,10 +1425,10 @@ function mode(next: PreviewMode, again: string | null = null) {
  * the overlay's. The overlay's own tools keep it.
  */
 function letGoOfPage() {
-  const active = document.activeElement;
+  const active = focusedIn(document);
   if (
     active instanceof HTMLElement &&
-    active !== host &&
+    active.getRootNode() !== shadow &&
     active !== document.body
   ) {
     active.blur();
@@ -1444,7 +1447,7 @@ const CANVAS_WIDTH_MAX = 3840;
 /** The deepest element at the viewport's `x`, `y`: inside every same-origin frame it lands on (frames.ts). */
 function elementAt(x: number, y: number): Element | null {
   layer.style.pointerEvents = "none";
-  const element = document.elementFromPoint(x, y);
+  const [element = null] = hitsAt(document, x, y);
   layer.style.removeProperty("pointer-events");
   return element === host ? null : markable(deepElementAt(element, x, y));
 }
@@ -1496,14 +1499,14 @@ const restyledNow = (records: MutationRecord[]) => {
  * viewport's size (a media query), change it too.
  */
 const restyled = new MutationObserver(restyledNow);
-restyled.observe(document, {
+watchTrees(restyled, document, {
   attributes: true,
   characterData: true,
   childList: true,
   subtree: true,
 });
 addEventListener("resize", forgetPositions);
-addEventListener("load", forgetPositions, { capture: true });
+hearTrees("load", forgetPositions);
 /** The kept positions as the page's style stands now: a write this very task taken first. */
 const positionsNow = () => restyledNow(restyled.takeRecords());
 
@@ -1523,7 +1526,7 @@ function pageFootNow(): number {
   let top = innerHeight;
   const readOff = new Set<Element>();
   for (const share of [0.25, 0.5, 0.75]) {
-    for (const el of document.elementsFromPoint(innerWidth * share, y)) {
+    for (const el of hitsAt(document, innerWidth * share, y)) {
       if (ownNode(el)) {
         continue;
       }
@@ -1581,7 +1584,10 @@ function hearFootBoxes(now: ReadonlySet<Element>) {
  */
 function footBarOver(el: Element): { by: Element | null; top: number } {
   let bar: { by: Element; top: number } | null = null;
-  for (let at: Element | null = el; at; at = at.parentElement) {
+  for (let at: Element | null = el; at; at = drawnBy(at)) {
+    if (isWhole(at)) {
+      break;
+    }
     const box = at.getBoundingClientRect();
     if (pinnedToView(at)) {
       return { by: at, top: barAtFoot(box) ? box.top : innerHeight };
@@ -1632,11 +1638,10 @@ function tellPageFoot() {
  * sticky one sticks or comes free by where the page is scrolled, read once
  * the scroll, the page's or any scroller's, has come to rest.
  */
-addEventListener("scrollend", tellPageFoot, { passive: true, capture: true });
+for (const type of ["scrollend", "load", "transitionend", "animationend"]) {
+  hearTrees(type, tellPageFoot);
+}
 addEventListener("resize", tellPageFoot);
-addEventListener("load", tellPageFoot, { capture: true });
-addEventListener("transitionend", tellPageFoot, { capture: true });
-addEventListener("animationend", tellPageFoot, { capture: true });
 
 /**
  * The pixels of the page's thumbnail (the pane's `cawco:capture`, drawn in
@@ -1681,7 +1686,7 @@ async function pageDrawn(
         moved();
       }
     });
-    seen.observe(document.documentElement, {
+    watchTrees(seen, document, {
       attributes: true,
       characterData: true,
       childList: true,
@@ -2511,6 +2516,12 @@ function escapeToHost(event: KeyboardEvent) {
 }
 
 /** Whether `target` takes typing: the page's own keys stay its own there. */
+/** Whether `event` began on a control of the page's. */
+const onControl = (event: Event): boolean => {
+  const at = beganOn(event);
+  return at instanceof Element && !!at.closest(PAGE_CONTROL);
+};
+
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable ||
@@ -2540,10 +2551,8 @@ window.addEventListener(
       event.metaKey ||
       event.ctrlKey ||
       event.altKey ||
-      typing(event.target) ||
-      (key === "Enter" &&
-        event.target instanceof Element &&
-        !!event.target.closest(PAGE_CONTROL)) ||
+      typing(beganOn(event)) ||
+      (key === "Enter" && onControl(event)) ||
       !artifact.keeps() ||
       artifact.kind() === "canvas"
     ) {
@@ -2585,7 +2594,7 @@ const APPLE = /Mac|iPhone|iPad/u.test(navigator.platform);
 
 /** Whether `event` is a field's own text key rather than a shell combo. */
 const fieldKeeps = (event: KeyboardEvent): boolean =>
-  APPLE && event.ctrlKey && !event.metaKey && typing(event.target);
+  APPLE && event.ctrlKey && !event.metaKey && typing(beganOn(event));
 
 function leftToShell(event: KeyboardEvent) {
   window.removeEventListener("keydown", leftToShell);
@@ -2663,8 +2672,7 @@ for (const type of [
       event.stopImmediatePropagation();
       if (
         !(event instanceof KeyboardEvent && event.key === "Tab") &&
-        event.target instanceof Element &&
-        event.target.closest(PAGE_CONTROL)
+        onControl(event)
       ) {
         event.preventDefault();
       }
@@ -2678,7 +2686,7 @@ for (const type of [
 window.addEventListener("blur", () => {
   if (
     modeNow !== "interact" &&
-    document.activeElement instanceof HTMLIFrameElement
+    focusedIn(document) instanceof HTMLIFrameElement
   ) {
     letGoOfPage();
   }

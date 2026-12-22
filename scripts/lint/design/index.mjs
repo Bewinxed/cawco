@@ -276,6 +276,11 @@ const INLINE_STYLES = {
     "block-size",
     "inline-size",
   ],
+  // The place an option drawn in the page takes until it stands, and its width.
+  "src/lib/cawco/decisions/host/StoryInPage.svelte": [
+    "inline-size",
+    "min-block-size",
+  ],
 };
 
 /**

@@ -93,6 +93,13 @@ export function* childElements(parent: ParentNode): Generator<Element> {
   }
 }
 
+/** What `node` is drawn inside, as the browser composes it (css-scoping-1, "flattened element tree"): the slot it is given to, its parent, or its shadow root's host; null at its document's root. */
+export const drawnBy = (node: Node): Element | null =>
+  (node as Partial<Element>).assignedSlot ??
+  node.parentElement ??
+  (node.parentNode as Partial<ShadowRoot> | null)?.host ??
+  null;
+
 /** `el`'s computed style, read by its own window. */
 export const styleOf = (el: Element, pseudo?: string): CSSStyleDeclaration =>
   viewOf(el).getComputedStyle(el, pseudo);

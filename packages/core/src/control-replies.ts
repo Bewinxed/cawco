@@ -476,12 +476,19 @@ import {
 const reply = <T>(schema: z.ZodType<T>): z.ZodType<T> => schema;
 
 /** A design graph's build as the daemon answers it (core stage-build.ts `StageBuilt`). */
-const StageBuiltSchema = z.object({
+export const StageBuiltSchema = z.object({
   at: z.number(),
   document: z.string(),
   files: z.record(z.string(), z.object({ hash: z.string(), size: z.number() })),
   key: z.string(),
   ms: z.number(),
+  page: z
+    .object({
+      mount: z.string(),
+      screens: z.array(z.string()),
+      seeds: z.array(z.string()),
+    })
+    .optional(),
   stories: z.record(z.string(), z.record(z.string(), z.string())),
   sizes: z
     .record(
@@ -489,6 +496,7 @@ const StageBuiltSchema = z.object({
       z.record(
         z.string(),
         z.object({
+          floats: z.boolean().optional(),
           h: z.number(),
           w: z.number().nullable(),
         })

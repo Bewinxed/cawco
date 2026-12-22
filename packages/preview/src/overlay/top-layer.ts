@@ -1,6 +1,8 @@
 /**
- * The overlay's place over the page: one box per document, `cawco-top`,
- * that holds every layer the overlay draws there (its host, the ink, the
+ * The overlay's place over the page: one box per document, `cawco-top`, and
+ * one in a decision page's cards' shadow root (trees.ts), whose elements a
+ * mark anchors to only from the same tree. It
+ * holds every layer the overlay draws there (its host, the ink, the
  * pins and their room, the changes' rings) and stands in that document's
  * top layer, shown there as a manual popover (the HTML `popover`
  * attribute) and shown again over each box the page puts there after it.
@@ -26,7 +28,8 @@
  * at the document since it bubbles from neither), and an element going
  * fullscreen by `fullscreenchange`; before the next frame paints, the
  * overlay's box is shown again over it. A `beforetoggle` is not
- * composed, so a float shown inside a shadow root of the page is not heard.
+ * composed: it is heard in the cards' root too, and in no other shadow root
+ * of the page.
  *
  * Over the page's floats, a mark of the overlay's on an element a float
  * covers would draw over what the float shows: a pin's pill, a change's
@@ -46,6 +49,9 @@
  * `:popover-open` or `::backdrop` reaches it or what it holds.
  */
 
+import type { Tree } from "@cawco/core/anchor-names";
+import { allIn, focusedIn, holds, onCards } from "./trees";
+
 /** The box's tag: the overlay's own (own-nodes.ts `OVERLAY_OWN`). */
 export const TOP_TAG = "cawco-top";
 
@@ -55,8 +61,8 @@ const TOP_SHEET = `${TOP_TAG}::backdrop { all: initial !important; }`;
 const TOP_STYLE =
   "all:initial!important;display:block!important;position:absolute!important;inset:0 auto auto 0!important;width:0!important;height:0!important;overflow:visible!important;color-scheme:light dark!important";
 
-/** Each document's box, made the first time a layer of the overlay stands there. */
-const tops = new WeakMap<Document, HTMLElement>();
+/** Each tree's box, made the first time a layer of the overlay stands there. */
+const tops = new Map<Tree, HTMLElement>();
 
 /**
  * The page's floats each document has shown in its top layer, in the order
@@ -115,17 +121,6 @@ function floatsIn(doc: Document): Element[] {
   return full && !open.includes(full) ? [...open, full] : open;
 }
 
-/** Whether `holder` holds `node`, through the shadow roots between them. */
-function holds(holder: Element, node: Node): boolean {
-  for (let at: Node | null = node; at;) {
-    if (at === holder) {
-      return true;
-    }
-    at = at instanceof ShadowRoot ? at.host : at.parentNode;
-  }
-  return false;
-}
-
 /**
  * Whether a float of the page covers `el` where `hits` says: a float
  * standing over the one `el` stands in, or over the page where it stands in
@@ -175,15 +170,6 @@ function keepFloat(doc: Document, float: Element, open: boolean): void {
   }
 }
 
-/** The element focus stands on now in `doc`, through every open shadow root. */
-function focusedIn(doc: Document): Element | null {
-  let at: Element | null = doc.activeElement;
-  while (at?.shadowRoot?.activeElement) {
-    at = at.shadowRoot.activeElement;
-  }
-  return at;
-}
-
 /**
  * `top` shown over every box in its document's top layer: taken out and
  * shown again, last. Focus inside it stays where it stood: a popover taken
@@ -209,15 +195,15 @@ function raise(top: HTMLElement): void {
 }
 
 /**
- * `top` in its document's root, after the body (a fixed box anchors only to
- * what comes before it in the tree, css-anchor-position-1 §3.2), and shown
- * in the top layer: moved, a popover leaves the top layer, so it is shown
- * again. Where it stands so already, nothing is done.
+ * `top` at the end of `tree`: in its document's root, after the body, or
+ * last in its shadow root (a fixed box anchors only to what comes before it
+ * in the tree, css-anchor-position-1 §3.2), and shown in the top layer:
+ * moved, a popover leaves the top layer, so it is shown again. Where it
+ * stands so already, nothing is done.
  */
-function place(top: HTMLElement): void {
-  const doc = top.ownerDocument;
-  const root = doc.documentElement;
-  const { body } = doc;
+function place(top: HTMLElement, tree: Tree): void {
+  const { body } = top.ownerDocument;
+  const root = tree === top.ownerDocument ? tree.documentElement : tree;
   if (
     top.parentNode !== root ||
     (body?.parentNode === root &&
@@ -232,14 +218,14 @@ function place(top: HTMLElement): void {
 }
 
 /**
- * The page's boxes heard as each comes into `top`'s document's top layer,
- * and `top` raised over them before the next frame paints: by then the
+ * The page's boxes heard as each comes into `doc`'s top layer, and the
+ * overlay's own raised over them before the next frame paints: by then the
  * page has shown the box, whether its script called for it or a button's
  * `popovertarget` did with no script of the page's running (a microtask
  * would run before that box's own show, as the event's listener returns).
  */
-function hearTopLayer(top: HTMLElement): void {
-  const doc = top.ownerDocument;
+function hearTopLayer(doc: Document): void {
+  const own = () => [...tops].filter(([, top]) => top.ownerDocument === doc);
   const view = doc.defaultView ?? window;
   watched.set(doc, {
     moved: new view.MutationObserver(() => floatsChanged(view)),
@@ -247,8 +233,8 @@ function hearTopLayer(top: HTMLElement): void {
   });
   shown.set(doc, []);
   // The floats open before the overlay heard: their order is the tree's.
-  for (const float of doc.querySelectorAll(":popover-open, dialog:modal")) {
-    if (float !== top) {
+  for (const float of allIn(doc, ":popover-open, dialog:modal")) {
+    if (float.localName !== TOP_TAG) {
       keepFloat(doc, float, true);
     }
   }
@@ -260,25 +246,33 @@ function hearTopLayer(top: HTMLElement): void {
     due = true;
     view.requestAnimationFrame(() => {
       due = false;
-      raise(top);
+      for (const [, top] of own()) {
+        raise(top);
+      }
     });
   };
-  doc.addEventListener(
-    "beforetoggle",
-    (event) => {
-      const target = event.target as Element | null;
-      if (target === top || target?.nodeType !== Node.ELEMENT_NODE) {
-        return;
-      }
-      const opens = (event as ToggleEvent).newState === "open";
-      keepFloat(doc, target, opens);
-      floatsChanged(view);
-      if (opens) {
-        later();
-      }
-    },
-    { capture: true }
-  );
+  const toggled = (event: Event) => {
+    const target = event.target as Element | null;
+    if (
+      target?.nodeType !== Node.ELEMENT_NODE ||
+      target.localName === TOP_TAG
+    ) {
+      return;
+    }
+    const opens = (event as ToggleEvent).newState === "open";
+    keepFloat(doc, target, opens);
+    floatsChanged(view);
+    if (opens) {
+      later();
+    }
+  };
+  // Its event never leaves its tree.
+  doc.addEventListener("beforetoggle", toggled, { capture: true });
+  if (doc === document) {
+    onCards((cards) =>
+      cards.addEventListener("beforetoggle", toggled, { capture: true })
+    );
+  }
   doc.addEventListener("fullscreenchange", () => {
     later();
     floatsChanged(view);
@@ -294,14 +288,22 @@ function hearTopLayer(top: HTMLElement): void {
 }
 
 /**
- * The overlay's box in `doc`'s top layer, that its layers there are put in,
- * after the body and shown: made and heard the first time it is asked for,
- * and placed again each time (a morph may have made the body again).
+ * The overlay's box in `tree`'s top layer, that its layers there are put in,
+ * after all it holds and shown: made the first time it is asked for, its
+ * document's boxes heard from the first on, and placed again each time (a
+ * morph may have made the body again).
  */
-export function overlayTop(doc: Document): HTMLElement {
-  const held = tops.get(doc);
+export function overlayTop(tree: Tree): HTMLElement {
+  const doc = tree.ownerDocument ?? (tree as Document);
+  for (const kept of tops.keys()) {
+    // Its frame went, or went on to another page.
+    if (!(kept.ownerDocument ?? (kept as Document)).defaultView) {
+      tops.delete(kept);
+    }
+  }
+  const held = tops.get(tree);
   if (held) {
-    place(held);
+    place(held, tree);
     return held;
   }
   const top = doc.createElement(TOP_TAG);
@@ -310,11 +312,13 @@ export function overlayTop(doc: Document): HTMLElement {
   const sheet = doc.createElement("style");
   sheet.textContent = TOP_SHEET;
   top.append(sheet);
-  tops.set(doc, top);
-  place(top);
-  hearTopLayer(top);
+  tops.set(tree, top);
+  place(top, tree);
+  if (!watched.has(doc)) {
+    hearTopLayer(doc);
+  }
   if (doc.readyState === "loading") {
-    doc.addEventListener("DOMContentLoaded", () => place(top), {
+    doc.addEventListener("DOMContentLoaded", () => place(top, tree), {
       once: true,
     });
   }

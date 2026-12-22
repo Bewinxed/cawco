@@ -30,9 +30,6 @@ export const stageRenderWords = {
   /** An error met where a Preview shows a design's build, in the frame that draws `stories`. */
   storyThrewPreviewed: (stories: readonly string[], message: string) =>
     `Threw in the preview of ${stories.join(", ")}: ${message}`,
-  /** A story a built page doesn't draw: its `beforeEach` would write the modules another story drawn there reads (stage-host canvas mount.ts `storyMounter`). */
-  seedShared:
-    "This story seeds state of its own, and a preview drawing it beside another story that seeds its own can't keep the two apart. Show it in a preview of its own.",
   /** Why a design of a project on `toolchain` has no build: only Vite's own config has a build route (stage-host host.ts `buildCanvas`). */
   routeless: (toolchain: string) =>
     `${toolchain} projects have no build for a decision page or a reply yet, only a live design graph.`,
@@ -107,7 +104,7 @@ export const stageRenderWords = {
     `${running} ${running === 1 ? "animation was" : "animations were"} still running when this move's wait for them ended: its read and its picture were taken mid-motion.`,
   /** Stories that differ in nothing but their width (core `RenderReport.widthOnly`): one state, drawn at each width by the design graph's View. */
   widthOnly: (stories: readonly string[]) =>
-    `${stories.join(", ")} differ in nothing but their width: they are one state. Keep one story and let the design graph draw it at each width the person picks; a piece with one production width names it once, on the meta's parameters.viewport.`,
+    `${stories.join(", ")} differ in nothing but their width: they are one state. Keep one story and let the design graph draw it at each width the person picks; a whole screen or a layout with one production width names it once, on the meta's parameters.viewport.`,
   /** A label holding a word of code (core `RenderReport.codeNamed`). */
   codeNamed: (story: string, word: string) =>
     `${story}'s label says ${word}, a word of code: write it as the sentence the person would say about the situation.`,

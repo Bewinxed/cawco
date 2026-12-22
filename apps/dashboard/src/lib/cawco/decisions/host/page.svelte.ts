@@ -60,6 +60,9 @@ export function pieceName(
   };
 }
 
+/** The context a card's and an option's id on the page is found under (Decision and Option set it): a component drawn in it is named after it, so a comment on it is found again across revisions. */
+export const PIECE_HOLDER = "decision-piece-holder";
+
 /** Who hears a picture's width over its height (Image.svelte), by the picture's own key, null once it is gone: the Row it stands in. */
 export type PictureRatios = (key: object, ratio: number | null) => void;
 /** The context a picture finds its Row's ear under (Row sets it; Column clears it). */

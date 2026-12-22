@@ -12,6 +12,8 @@
  * gone through.
  */
 
+import { drawnBy } from "./realm";
+
 /** A stretch of the viewport's height. */
 export interface Band {
   bottom: number;
@@ -123,7 +125,7 @@ function containersFrom(
   for (
     let one = at;
     one && one !== doc.body && one !== doc.documentElement;
-    one = one.parentElement
+    one = drawnBy(one)
   ) {
     const style = view.getComputedStyle(one);
     if (

@@ -106,24 +106,23 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
   };
 
   /**
-   * Whether artifact `id` is an HTML page: its own script runs in it, so it
-   * stands on an origin of its own ({@link embedKeyOf}), as a machine's
+   * Whether page `id` runs code that isn't CawCo's (artifacts service
+   * `runsCode`): an HTML page, or a decision page that shows a design graph.
+   * It stands on an origin of its own ({@link embedKeyOf}), as a machine's
    * preview does, and no other page of its project or session shares its
    * origin, so none reaches its window before its overlay runs (core
-   * page-writes.ts). A decision page's program runs CawCo's host alone, and
+   * page-writes.ts). Any other decision page runs CawCo's host alone, and
    * stays on its project's origin, or its session's.
    */
-  const htmlPage = (id: string): boolean =>
-    ctx.db.artifacts.get(id)?.kind === "page" &&
-    ctx.artifacts.program(id) === undefined;
+  const runsCode = (id: string): boolean => ctx.artifacts.runsCode(id);
 
   /** Whether artifact `id` is a decision page: a page whose document is CawCo's host, drawing its program. */
   const decisionPage = (id: string): boolean =>
-    ctx.db.artifacts.get(id)?.kind === "page" && !htmlPage(id);
+    ctx.artifacts.program(id) !== undefined;
 
-  /** The key of the origin that serves artifact `id` (preview.ts `originOf`): an HTML page's own, a project's page its project's, else its session's. */
+  /** The key of the origin that serves artifact `id` (preview.ts `originOf`): its own where it runs code ({@link runsCode}), a project's page its project's, else its session's. */
   const originKeyOf = (id: string): string | undefined => {
-    if (htmlPage(id)) {
+    if (runsCode(id)) {
       return embedKeyOf(id);
     }
     const project = pageProject(id);
@@ -134,12 +133,12 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
 
   /**
    * The key of the origin a frame of what the hub itself serves (a page, a
-   * canvas, a browser's) loads in session `instanceId`'s panel: an HTML
-   * page's own, a project's page its project's, anything else the panel's
-   * session's.
+   * canvas, a browser's) loads in session `instanceId`'s panel: a page's own
+   * where it runs code ({@link runsCode}), a project's page its project's,
+   * anything else the panel's session's.
    */
   const hubKeyOf = (instanceId: string, id: string): string | undefined => {
-    if (htmlPage(id)) {
+    if (runsCode(id)) {
       return embedKeyOf(id);
     }
     const project = pageProject(id);
@@ -175,9 +174,9 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
    * The origin a frame of `target` loads, its listener started when it has
    * none: a machine's preview (a dev server, a folder, a sheet) on its
    * artifact's own origin ({@link embedKeyOf}), whichever panel, tab or
-   * decision card shows it, so no two artifacts ever share one; an HTML
-   * page on its own too ({@link htmlPage}); a project's decision page on its
-   * project's; anything else the hub serves on session `instanceId`'s, by
+   * decision card shows it, so no two artifacts ever share one; a page that
+   * runs code on its own too ({@link runsCode}); a project's other decision
+   * pages on its project's; anything else the hub serves on session `instanceId`'s, by
    * its id. Null only when every port of the range is
    * taken, which the open that showed it already said.
    */
@@ -864,7 +863,7 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
 
   return {
     pageProject,
-    htmlPage,
+    runsCode,
     originKeyOf,
     browserKeyOf,
     frameOrigin,

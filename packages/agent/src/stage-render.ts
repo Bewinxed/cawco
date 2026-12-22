@@ -70,7 +70,7 @@ import {
   sectionPlansOf,
   viewAskedKey,
 } from "@cawco/core/stage";
-import { BUILT_PATH, builtUrl } from "@cawco/core/stage-build";
+import { BUILT_PATH, type BuiltSize, builtUrl } from "@cawco/core/stage-build";
 import type { MeasureRead } from "@cawco/core/stage-measure";
 import { ReportAnswerSchema } from "@cawco/core/stored-shapes";
 import { measureWords } from "@cawco/core/words/stage-measure";
@@ -1064,8 +1064,8 @@ export async function measureBuilt(
   build: BuildToMeasure,
   stories: StoryToMeasure[],
   sandbox = chromiumSandboxed()
-): Promise<Map<string, { h: number; w: number | null }>> {
-  const sizes = new Map<string, { h: number; w: number | null }>();
+): Promise<Map<string, BuiltSize>> {
+  const sizes = new Map<string, BuiltSize>();
   if (stories.length === 0) {
     return sizes;
   }
@@ -1116,12 +1116,12 @@ export async function measureBuilt(
   return sizes;
 }
 
-/** One story's size at rest, as its own Preview page says it; null where it can't draw, or says none in time. */
+/** One story's size at rest, as its own Preview page says it, and whether its window places something of it; null where it can't draw, or says none in time. */
 async function measureOne(
   context: BrowserContext,
   port: number,
   { file, story, width }: StoryToMeasure
-): Promise<{ h: number; w: number | null } | null> {
+): Promise<BuiltSize | null> {
   const page = await context.newPage();
   try {
     let tall = screenHeight(width);
@@ -1150,7 +1150,11 @@ async function measureOne(
       }
       // Taller than its screen, its Preview's window is as tall as it: read again as it stands in that.
       if (shape.height <= tall) {
-        return { h: shape.height, w: shape.width };
+        return {
+          floats: shape.floats,
+          h: shape.height,
+          w: shape.width,
+        };
       }
       tall = shape.height;
       await page.setViewportSize({ width, height: tall });

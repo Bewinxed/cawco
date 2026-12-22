@@ -100,8 +100,11 @@ export async function compileSheets(
 /** A selector's component, as Lightning CSS's visitor hands it over. */
 type SelectorPart = import("lightningcss").Selector[number];
 
-/** `part`, and every selector inside it (`:is()`, `:where()`, `:not()`, `:has()`), with each `:root` made `[root]`. */
+/** `part`, and every selector inside it (`:is()`, `:where()`, `:not()`, `:has()`), with each `:root`, `html` and `body` made `[root]`. */
 function rootedPart(part: SelectorPart, root: string): SelectorPart {
+  if (part.type === "type" && (part.name === "html" || part.name === "body")) {
+    return { type: "attribute", name: root };
+  }
   if (part.type !== "pseudo-class") {
     return part;
   }
@@ -135,9 +138,9 @@ const REM_LENGTH = /(?<=[:\s,(*/+])(-?(?:\d+\.?\d*|\.\d+))rem(?![\w-])/gu;
 
 /**
  * Compiled sheet `css` for a shadow root whose document root is the element
- * carrying attribute `root` (the decision host's dials, core dials-root.ts):
- * every `:root` in its selectors becomes `[root]`, so the house's tokens,
- * scheme and `dark`/`light` variants stand on that element and none on the
+ * carrying attribute `root` (core house-root.ts `HOUSE_ROOT`):
+ * every `:root`, `html` and `body` in its selectors becomes `[root]`, so the
+ * house's tokens, its base type, its scheme and `dark`/`light` variants stand on that element and none on the
  * page's own root; and its registered properties' initial values stand as
  * declarations, Tailwind's own fallback for a browser without `@property`
  * (its `properties` layer's `@supports`) taken unconditionally, as a shadow
@@ -146,8 +149,8 @@ const REM_LENGTH = /(?<=[:\s,(*/+])(-?(?:\d+\.?\d*|\.\d+))rem(?![\w-])/gu;
  * #15005, open, "@property isn't supported in shadow roots"). The
  * `@property` rules themselves are dropped. A `rem` is the page's root's
  * font size, which no shadow root has its own of: each length in rem
- * becomes that many of custom property `rem` (core dials-root.ts
- * `DIALS_REM`), which the shadow's host sets.
+ * becomes that many of custom property `rem` (core house-root.ts
+ * `HOUSE_REM`), which the shadow's host sets.
  */
 export async function shadowSheet(
   css: string,

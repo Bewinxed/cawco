@@ -1212,8 +1212,21 @@ const CanvasShapesShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type CanvasShapesOutput = z.output<typeof CanvasShapesShape>;
 
+const BuiltForPageShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    mount: z.string(),
+    screens: z.array(z.string()),
+    seeds: z.array(z.string()),
+  })
+);
+export type BuiltForPageOutput = z.output<typeof BuiltForPageShape>;
+
 const BuiltSizeShape = /* @__PURE__ */ builtOnUse(() =>
-  z.object({ h: z.number(), w: z.number().nullable() })
+  z.object({
+    floats: z.boolean().optional(),
+    h: z.number(),
+    w: z.number().nullable(),
+  })
 );
 export type BuiltSizeOutput = z.output<typeof BuiltSizeShape>;
 
@@ -1235,6 +1248,7 @@ export type BuiltWidthsOutput = z.output<typeof BuiltWidthsShape>;
 const MediaBuildShape = /* @__PURE__ */ builtOnUse(() =>
   z.union([
     z.object({
+      page: BuiltForPageShape.unwrap().optional(),
       sizes: BuiltSizesShape.unwrap().optional(),
       state: z.literal("built"),
       stories: BuiltStoriesShape.unwrap(),
@@ -1256,6 +1270,7 @@ const DecisionMediaShape = /* @__PURE__ */ builtOnUse(() =>
       revision: z.number(),
       shapes: CanvasShapesShape.unwrap().optional(),
       build: MediaBuildShape.unwrap().optional(),
+      inPage: z.array(z.string()).optional(),
       unavailable: PreviewUnavailableShape.unwrap().optional(),
     })
     .nullable()

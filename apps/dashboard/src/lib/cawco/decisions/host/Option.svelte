@@ -35,6 +35,7 @@
   import {
     MEDIA_WIDTHS,
     type MediaWidths,
+    PIECE_HOLDER,
     PIECE_NAME,
     type PieceNames,
   } from "./page.svelte.js";
@@ -86,6 +87,7 @@
   const decision = getContext<(() => string) | undefined>("decision-id");
   /** Its parts' ids, from its decision's id and its own: a pin or ink anchored to one holds across revisions. */
   const uid = $derived(`option-${decision?.() ?? ""}--${id}`);
+  setContext(PIECE_HOLDER, () => uid);
   const described = $derived(
     [
       props.line ? `${uid}-line` : "",

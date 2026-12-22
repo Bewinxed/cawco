@@ -21,6 +21,7 @@ import {
 import { readFileSpot } from "@cawco/core/file-spot";
 import { UNSHOWN_ELEMENTS } from "@cawco/core/pin-name";
 import type { PreviewElement } from "@cawco/core/preview/protocol";
+import { childElements, drawnBy } from "@cawco/core/realm";
 import { interactionOf } from "@cawco/core/stage";
 import { quote } from "@cawco/providers/quote";
 import {
@@ -51,6 +52,18 @@ import { changesPage, contentNearIn, OVERLAY_OWN, ownNode } from "./own-nodes";
 import { reactStackPlaces } from "./react-stack";
 import { scrollerRound } from "./scrollers";
 import { spotName } from "./spot-name";
+import {
+  allIn,
+  hitsAt,
+  holds,
+  isWhole,
+  oneIn,
+  pageOrder,
+  textsIn,
+  treesOf,
+  watchTrees,
+  wholeOf,
+} from "./trees";
 
 /** What a document gives the reading of its elements. */
 export interface ReadingDeps {
@@ -376,7 +389,7 @@ const DEPENDENCY_FILE = /(?:^|\/)node_modules\//u;
  */
 function sourceOf(element: Element): PreviewElement["source"] {
   let fallback: Source | null = null;
-  for (let el: DevElement | null = element; el; el = el.parentElement) {
+  for (let el: DevElement | null = element; el; el = drawnBy(el)) {
     const of = el === element ? "self" : (`ancestor:${el.localName}` as const);
     const found = sourceAt(el, of);
     if (!found) {
@@ -396,7 +409,7 @@ function sourceOf(element: Element): PreviewElement["source"] {
 /** Whether `selector` names exactly one element of `doc`. */
 const namesOne = (doc: Document, selector: string): boolean => {
   try {
-    return doc.querySelectorAll(selector).length === 1;
+    return allIn(doc, selector).length === 1;
   } catch {
     return false;
   }
@@ -440,7 +453,15 @@ function identityOf(el: Element): string | null {
 export function selectorOf(element: Element): string {
   const doc = element.ownerDocument;
   const path: string[] = [];
-  for (let el: Element | null = element; el; el = el.parentElement) {
+  for (
+    let el: Element | null = element;
+    el;
+    // The cards' root and its element are named by their host (namedBy).
+    el =
+      el.parentElement && isWhole(el.parentElement)
+        ? wholeOf(doc)
+        : el.parentElement
+  ) {
     const identity = identityOf(el);
     if (identity) {
       path.unshift(identity);
@@ -477,9 +498,7 @@ export function elementsAt(
 ): (Element | null)[] {
   return points.map(([x, y]) => {
     const element =
-      document
-        .elementsFromPoint(x, y)
-        .find((hit) => !hit.closest(OVERLAY_OWN)) ?? null;
+      hitsAt(document, x, y).find((hit) => !hit.closest(OVERLAY_OWN)) ?? null;
     // In the file viewer, the spot holding the hit: a PDF's page, never a word its text layer draws.
     return markable(deepElementAt(element, x, y));
   });
@@ -503,13 +522,13 @@ const PAGE_SHARE = 0.9;
  */
 export function pageSized(el: Element): boolean {
   const doc = el.ownerDocument;
-  if (el === doc.documentElement || el === doc.body || !doc.body) {
+  if (isWhole(el) || !doc.body) {
     return true;
   }
   if (isContent(el)) {
     return false;
   }
-  const page = doc.body.getBoundingClientRect();
+  const page = wholeOf(doc).getBoundingClientRect();
   const { width, height } = el.getBoundingClientRect();
   return (
     width >=
@@ -527,7 +546,7 @@ function pageSizedBox(doc: Document, box: { h: number; w: number }): boolean {
   if (!doc.body) {
     return false;
   }
-  const page = doc.body.getBoundingClientRect();
+  const page = wholeOf(doc).getBoundingClientRect();
   return (
     page.width > 0 &&
     page.height > 0 &&
@@ -714,14 +733,15 @@ export function anchorOf(
   const { x, y, width, height } = rectOf(el);
   const frames = frameSelectors(el);
   const doc = el.ownerDocument;
-  const whole = el === doc.body || el === doc.documentElement;
+  const whole = isWhole(el);
   const selector = whole ? el.localName : selectorOf(el);
   const hash = documentHash(doc);
   // On a sheet its frame says the view it was made in; off one, the window does.
   const onSheet = sheetChain(el) ?? designSheet(doc);
-  // The artifact the nearest frame showing one shows: the one it stands in, or the frame itself.
-  const shown = [...framesOf(el), ...(isFrame(el) ? [el] : [])]
-    .findLast((frame) => frame.hasAttribute(EMBED_ARTIFACT))
+  // The artifact it stands in: the nearest frame showing one, itself among them, or the component of one drawn in the page.
+  const shown = [...framesOf(el), el]
+    .findLast((one) => one.closest(`[${EMBED_ARTIFACT}]`))
+    ?.closest(`[${EMBED_ARTIFACT}]`)
     ?.getAttribute(EMBED_ARTIFACT);
   return {
     ...(frames.length > 0 ? { frames } : {}),
@@ -755,7 +775,7 @@ function fileOf(
 function frameIn(within: Document, selector: string): Document | null {
   let frame: Element | null = null;
   try {
-    frame = within.querySelector(selector);
+    frame = oneIn(within, selector);
   } catch {
     return null;
   }
@@ -774,8 +794,8 @@ function embedToCome(anchor: PageAnchor): boolean {
   }
   const named = `"${CSS.escape(shown)}"`;
   return (
-    !document.querySelector(`iframe[${EMBED_ARTIFACT}=${named}]`) &&
-    !!document.querySelector(`[${EMBED_PLACE}=${named}]`)
+    !oneIn(document, `[${EMBED_ARTIFACT}=${named}]`) &&
+    !!oneIn(document, `[${EMBED_PLACE}=${named}]`)
   );
 }
 
@@ -799,7 +819,7 @@ export function waiting(anchor: PageAnchor): boolean {
   for (const selector of anchor.frames ?? []) {
     let frame: Element | null = null;
     try {
-      frame = within.querySelector(selector);
+      frame = oneIn(within, selector);
     } catch {
       return false;
     }
@@ -872,7 +892,7 @@ addEventListener("resize", () => {
 function tallyNow(doc: Document) {
   if (!readDocs.has(doc)) {
     readDocs.add(doc);
-    anchorReads.observe(doc, ANCHOR_READS);
+    watchTrees(anchorReads, doc, ANCHOR_READS);
   }
   tally(anchorReads.takeRecords());
 }
@@ -948,13 +968,7 @@ function stillThere(
   if (!(el?.isConnected && el.ownerDocument === doc)) {
     return null;
   }
-  let named: Element | null = null;
-  try {
-    named = el.ownerDocument.querySelector(anchor.selector);
-  } catch {
-    return null;
-  }
-  return named === el ? { by: "place", el } : null;
+  return namedBy(doc, anchor.selector) === el ? { by: "place", el } : null;
 }
 
 /**
@@ -1030,7 +1044,7 @@ const holdsWords = (now: string, text: string): boolean =>
 /** Whether `el` is one `selector` names; false for a selector the browser cannot read. */
 function matchesSelector(el: Element, selector: string): boolean {
   try {
-    return el.matches(selector);
+    return el.matches(selector) || namedBy(el.ownerDocument, selector) === el;
   } catch {
     return false;
   }
@@ -1133,8 +1147,10 @@ function sourcesOf(doc: Document): SourcesRead {
   }
   const read: SourcesRead = { by: new Map(), keyOf: new WeakMap() };
   sourcesRead.set(doc, read);
-  for (const el of doc.body?.children ?? []) {
-    eachPageElement(el, (one) => indexSource(read, one));
+  for (const tree of treesOf(doc)) {
+    for (const el of (tree === doc ? doc.body : tree)?.children ?? []) {
+      eachPageElement(el, (one) => indexSource(read, one));
+    }
   }
   return read;
 }
@@ -1179,12 +1195,7 @@ function dropSource(read: SourcesRead, el: Element, key: string) {
 
 /** `els` in the order the page holds them. */
 function inPageOrder(els: Element[]): Element[] {
-  return els.length < 2
-    ? els
-    : els.sort((a, b) =>
-        // biome-ignore lint/suspicious/noBitwiseOperators: compareDocumentPosition answers a bitmask
-        a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
-      );
+  return els.length < 2 ? els : els.sort(pageOrder);
 }
 
 /** The elements of `doc`'s body whose own source is `file` at `line`, in page order. */
@@ -1193,7 +1204,7 @@ function writtenAt(doc: Document, file: string, line: number): Element[] {
   return same
     ? inPageOrder(
         [...same].filter(
-          (el) => el.ownerDocument === doc && !!doc.body?.contains(el)
+          (el) => el.ownerDocument === doc && !!doc.body && holds(doc.body, el)
         )
       )
     : [];
@@ -1215,15 +1226,12 @@ function textsOf(doc: Document): [Text, string][] {
     return held.texts;
   }
   const texts: [Text, string][] = [];
-  if (doc.body) {
-    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const words = UNSHOWN.has(node.parentElement?.localName ?? "")
-        ? ""
-        : (node.textContent ?? "").replace(/\s+/gu, " ").trim();
-      if (words) {
-        texts.push([node as Text, words]);
-      }
+  for (const node of textsIn(doc)) {
+    const words = UNSHOWN.has(node.parentElement?.localName ?? "")
+      ? ""
+      : node.data.replace(/\s+/gu, " ").trim();
+    if (words) {
+      texts.push([node, words]);
     }
   }
   textsRead.set(doc, { seen, texts });
@@ -1243,11 +1251,7 @@ function wordsUp(
   read: Set<Element>,
   matches: Element[]
 ) {
-  for (
-    let el = from;
-    el && el !== el.ownerDocument.body;
-    el = el.parentElement
-  ) {
+  for (let el = from; el && !isWhole(el); el = drawnBy(el)) {
     if (read.has(el)) {
       return;
     }
@@ -1277,17 +1281,33 @@ function readingAs(doc: Document, text: string): Element | null {
       wordsUp(node.parentElement, text, read, matches);
     }
   }
-  for (const el of doc.body?.querySelectorAll(NAMED_ANY) ?? []) {
-    if (givenName(el) === text && !ownNode(el) && readWords(el, 0) === "") {
+  for (const el of allIn(doc, NAMED_ANY)) {
+    if (
+      !el.closest("head") &&
+      givenName(el) === text &&
+      !ownNode(el) &&
+      readWords(el, 0) === ""
+    ) {
       matches.push(el);
     }
   }
   const ordered = inPageOrder(matches);
   return (
     ordered.find(
-      (el) => !ordered.some((other) => other !== el && el.contains(other))
+      (el) => !ordered.some((other) => other !== el && holds(el, other))
     ) ?? null
   );
+}
+
+/** The children a step of places counts from `at` ({@link selectorOf}): its own, and where it holds a page's cards, the cards root's after them. */
+function* childrenNamed(at: Element): Generator<Element> {
+  yield* childElements(at);
+  const root = at === wholeOf(at.ownerDocument) && at.shadowRoot;
+  for (const top of root ? childElements(root) : []) {
+    if (isWhole(top)) {
+      yield* childElements(top);
+    }
+  }
 }
 
 /** A step of a selector of places ({@link selectorOf}): a tag and its place among its kind. */
@@ -1296,7 +1316,7 @@ const PLACE_STEP = /^(.+):nth-of-type\((\d+)\)$/u;
 /** The first element `selector` names in `doc`; null for none, or a selector the browser cannot read. */
 function firstNamed(doc: Document, selector: string): Element | null {
   try {
-    return doc.querySelector(selector);
+    return oneIn(doc, selector);
   } catch {
     return null;
   }
@@ -1328,14 +1348,13 @@ export function namedBy(doc: Document, selector: string): Element | null {
     }
     let left = Number(place[2]);
     let next: Element | null = null;
-    for (
-      let child = at?.firstElementChild ?? null;
-      child && !next;
-      child = child.nextElementSibling
-    ) {
+    for (const child of at ? childrenNamed(at) : []) {
       if (CSS.escape(child.localName) === place[1]) {
         left -= 1;
-        next = left === 0 ? child : null;
+        if (left === 0) {
+          next = child;
+          break;
+        }
       }
     }
     at = next;
@@ -1463,7 +1482,7 @@ function mayFind(entry: Kept, changed: Changed): boolean {
         matchesSelector(el, anchor.selector) ||
         (text !== "" && givenName(el) === text)
     ) ||
-    (namedThen && changed.worded.some((el) => namedThen.contains(el))) ||
+    (namedThen && changed.worded.some((el) => holds(namedThen, el))) ||
     (changed.shaped && namedBy(doc, anchor.selector) !== namedThen)
   ) {
     return true;
@@ -1581,8 +1600,7 @@ export function labelOf(el: Element): string {
   if (standIn) {
     return standIn.remote.label;
   }
-  const doc = el.ownerDocument;
-  if (el === doc.body || el === doc.documentElement) {
+  if (isWhole(el)) {
     return WHOLE_PAGE;
   }
   const story = el.getAttribute("data-cawco-story");
@@ -1620,18 +1638,15 @@ export function chainOf(el: Element): Element[] {
   }
   const doc = el.ownerDocument;
   const root = doc.body ?? doc.documentElement;
-  if (el === root || el === doc.documentElement) {
+  if (isWhole(el)) {
     return [root];
   }
   const chain: Element[] = [el];
   let last = rectOf(el);
   for (
-    let at = el.parentElement;
-    at &&
-    at !== root &&
-    at !== doc.documentElement &&
-    chain.length <= CHAIN_MOST;
-    at = at.parentElement
+    let at = drawnBy(el);
+    at && !isWhole(at) && chain.length <= CHAIN_MOST;
+    at = drawnBy(at)
   ) {
     const box = rectOf(at);
     const same =

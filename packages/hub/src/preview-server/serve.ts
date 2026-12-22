@@ -350,8 +350,9 @@ const noServiceWorker = (): Response =>
   new Response("A page's files register no service worker.", { status: 403 });
 
 /**
- * Whether `request` may be ticketed on origin `key` for a page whose own
- * script runs in it (an HTML page, a folder preview): a top-level load, or
+ * Whether `request` may be ticketed on origin `key` for a page that runs
+ * code that isn't CawCo's (store.ts `runsCode`, a folder preview): a
+ * top-level load, or
  * a frame on an origin of that load's own (db/previews.ts `loadOrigin`,
  * which the dashboard frames each one on), never on an origin another
  * frame of the same page could stand on in the same window, nor once its
@@ -360,17 +361,6 @@ const noServiceWorker = (): Response =>
 const ownLoad = (request: Request, key: string): boolean =>
   request.headers.get("sec-fetch-dest") !== "iframe" ||
   (isLoadOrigin(key) && !wasKeyed(key));
-
-/**
- * {@link ownLoad} for a page: an HTML page's own script runs in it; a
- * decision page's program (`programHash`) runs CawCo's host alone, on its
- * project's origin.
- */
-const pageOwnsLoad = (
-  request: Request,
-  key: string,
-  programHash: string | null
-): boolean => programHash !== null || ownLoad(request, key);
 
 /** How a document is loaded. */
 interface LoadedAs {
@@ -976,7 +966,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         headers: { "retry-after": "1" },
       });
     }
-    const keyed = ticketed && pageOwnsLoad(request, owner, row.programHash);
+    const keyed =
+      ticketed && (!env.store.runsCode(artifactId) || ownLoad(request, owner));
     const ports = await embedPorts(row);
     const overlayAt = await keyedScriptPath(scriptOf(framed), env.parents());
     const shown = shownAt(artifactId, framed);

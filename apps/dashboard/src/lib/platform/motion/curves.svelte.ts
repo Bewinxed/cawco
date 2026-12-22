@@ -16,6 +16,7 @@ import type {
   EaseToken,
   NumberToken,
 } from "#lib/tokens/token-names.js";
+import { pxOf } from "../css-px";
 import { msOf } from "./time";
 
 export const motionOk = new MediaQuery(
@@ -138,6 +139,10 @@ export const tokensOn = (root: Element): void => {
   tokens.clear();
 };
 
+/** Where the house's own layers stand over the page: its root in a shadow root ({@link tokensOn}), else the page's body. */
+export const houseRoot = (): HTMLElement =>
+  tokenRoot instanceof HTMLElement ? tokenRoot : document.body;
+
 const rootToken = (name: RootToken): string => {
   const held = tokens.get(name);
   if (held !== undefined) {
@@ -170,8 +175,7 @@ export const staggered = (n: number): string =>
 /** An `--ease-*` token on the root, as CSS. @browser */
 export const ease = (name: EaseToken): string => rootToken(name);
 /** A unitless or px token as its number (`--echo-scale`). @browser */
-export const numberOf = (name: NumberToken): number =>
-  Number.parseFloat(rootToken(name));
+export const numberOf = (name: NumberToken): number => pxOf(rootToken(name));
 
 const curves = new Map<string, (t: number) => number>();
 const CUBIC_BEZIER = /cubic-bezier\(([^)]*)\)/u;
@@ -215,7 +219,7 @@ export const CURVE = {
 } as const;
 
 /** A `--space-*` token in px. */
-const space = (name: NumberToken) => Number.parseFloat(rootToken(name)) || 0;
+const space = (name: NumberToken) => pxOf(rootToken(name));
 
 /**
  * The speed (px a ms) to glide `distance` px past `stops` evenly spaced
