@@ -7,8 +7,9 @@
  * piece draws its own.
  */
 import type { Component } from "svelte";
-import { createContext, untrack } from "svelte";
+import { createContext } from "svelte";
 import type { SVGAttributes } from "svelte/elements";
+import { SvelteSet } from "svelte/reactivity";
 
 /** One act a piece of the block hands up: its symbol, its name and what it does. */
 export interface BlockAct {
@@ -19,13 +20,13 @@ export interface BlockAct {
 
 /** The acts a block's pieces have handed up, in the order they came. */
 export class BlockActs {
-  list = $state.raw<BlockAct[]>([]);
+  readonly list = new SvelteSet<BlockAct>();
 
-  /** Hands `act` up; the returned call takes it back. Read untracked, so the effect that hands it up never hears its own write. */
+  /** Hands `act` up; the returned call takes it, and it alone, back. */
   add(act: BlockAct): () => void {
-    this.list = [...untrack(() => this.list), act];
+    this.list.add(act);
     return () => {
-      this.list = untrack(() => this.list).filter((one) => one !== act);
+      this.list.delete(act);
     };
   }
 }

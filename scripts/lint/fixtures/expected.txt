@@ -81,6 +81,10 @@ scripts/lint/fixtures/design/planted-typed-read.ts:9:4 house/typed-property-read
 scripts/lint/fixtures/design/planted-typed-read.ts:12:17 house/typed-property-read
 scripts/lint/fixtures/design/planted-typed-read.ts:19:23 house/typed-property-read
 scripts/lint/fixtures/design/planted-typed-read.ts:24:19 house/typed-property-read
+scripts/lint/fixtures/design/planted-teardown-state.svelte.ts:19:7 house/teardown-own-state
+scripts/lint/fixtures/design/planted-teardown-state.svelte.ts:27:9 house/teardown-own-state
+scripts/lint/fixtures/design/planted-teardown-state.svelte.ts:58:5 house/teardown-own-state
+scripts/lint/fixtures/design/planted-teardown-state.svelte.ts:59:5 house/teardown-own-state
 scripts/lint/fixtures/design/planted.svelte:20:23 house/typed-property-read
 scripts/lint/fixtures/design/planted-render-dom.svelte:14:29 house/typed-property-read
 scripts/lint/fixtures/design/planted-render-dom.svelte:25:10 house/typed-property-read
