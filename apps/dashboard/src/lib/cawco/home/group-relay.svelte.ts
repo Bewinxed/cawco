@@ -11,7 +11,7 @@ import { flushSync } from "svelte";
 import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { inMs, ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
 import {
-  boxHeights,
+  boxRooms,
   driveHeights,
   onScreen,
   waitForBoxes,
@@ -124,9 +124,7 @@ export class GroupRelay<
    */
   relay(dir: number, change: Change<R, G, L, X>): void {
     const { list } = this;
-    const before = list
-      ? boxHeights(list, this.#boxes)
-      : new Map<string, number>();
+    const before = list ? boxRooms(list, this.#boxes) : new Map();
     // Mid-change, only what is on screen this frame is drawn: a line not
     // yet arrived, or still below its opening box, has nothing to leave.
     const seen = this.plan && list ? onScreen(list, this.#screen) : null;
