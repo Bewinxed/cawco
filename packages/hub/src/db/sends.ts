@@ -166,6 +166,12 @@ export interface SendsDb {
   /** Records that a session started again fresh, now. */
   readonly noteFreshStart: (id: string, at: number) => void;
   /**
+   * What the turn that ended at `at` left running of `id`'s only serves, so
+   * nothing wakes it ({@link noteTurnEnded} `wakesItself`): nothing when a
+   * turn has ended or begun since.
+   */
+  readonly noteOnlyServes: (id: string, at: Date) => void;
+  /**
    * The session's turn ended at `at`, on the hub's clock (`turnEndedAt`). A
    * `silent` turn (it ended on no_reply_needed, saying nothing) leaves
    * nothing unseen: when the owner had seen it through its last end, they
@@ -517,6 +523,18 @@ export const sendsDb = (core: DbCore): SendsDb => {
           ...(seenThrough ? { seenAt: at } : {}),
         })
         .where(eq(instances.id, id))
+        .run();
+    },
+    noteOnlyServes: (id, at) => {
+      db.update(instances)
+        .set({ wakesItself: false })
+        .where(
+          and(
+            eq(instances.id, id),
+            eq(instances.turnEndedAt, at),
+            isNull(instances.turnOpenAt)
+          )
+        )
         .run();
     },
     noteAnswered: (id, at) => {

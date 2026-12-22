@@ -137,6 +137,8 @@ export interface DecisionsList {
 
 /** One card of a decided page's record. */
 export interface RecordCard {
+  /** When its answer last moved (its pick, his note, or who settled it), ISO, off the page's own entry (core choices.ts `ChoiceEntry.at`); null for one nobody answered, and for one whose time nothing kept. */
+  at: string | null;
   /** Options picked, by id; empty when it was left open. */
   chosen: string[];
   /** Its dials' values, in order: a panel named as the card. */
@@ -163,7 +165,7 @@ export interface DecisionRecord {
   /** The session asked to make its tasks; null when none was (Make tasks not pressed). */
   askedOf: string | null;
   cards: RecordCard[];
-  /** When its picks were recorded: the Send that decided it, or the pick since that moved them, ISO. */
+  /** When it was decided, ISO: its newest answer ({@link RecordCard.at}), never when its files were written. */
   madeAt: string;
   name: string;
   title: string;
@@ -199,6 +201,8 @@ const RECORD = z.looseObject({
   askedOf: z.string().nullable(),
   cards: z.array(
     z.looseObject({
+      // A record written before its cards carried their times has none.
+      at: z.string().nullable().default(null),
       chosen: z.array(z.string()),
       dials: z.array(z.tuple([z.string(), z.string()])),
       id: z.string(),
@@ -589,9 +593,21 @@ const chosenLines = (card: RecordCard, id: string): string[] => {
   ];
 };
 
+/** The day of `at`, as `log.md` writes it. */
+// @limit external: RFC 3339 section 5.6: full-date is YYYY-MM-DD, a timestamp's first 10 characters
+const dayOf = (at: string): string => at.slice(0, 10);
+
+/** Whether a card stands open, and the day its answer last moved. */
+const standsLine = (card: RecordCard): string[] => {
+  if (card.chosen.length === 0) {
+    return [card.at ? `Left open, answered ${dayOf(card.at)}.` : "Left open."];
+  }
+  return card.at ? [`Decided ${dayOf(card.at)}.`, ""] : [];
+};
+
 /**
  * The record in words (`log.md`), for sessions to read why: each card's
- * question, what was chosen with its line, what it costs and what it
+ * question, the day it was answered, what was chosen with its line, what it costs and what it
  * builds, the note, the tasks it made, and
  * the options turned down, the writer's recommendation marked.
  */
@@ -602,14 +618,10 @@ export const logOf = (
   const lines = [
     `# ${record.title}`,
     "",
-    // @limit external: RFC 3339 section 5.6: full-date is YYYY-MM-DD, a timestamp's first 10 characters
-    `Decided ${record.madeAt.slice(0, 10)}, from the picks and notes on decisions/${record.name}/.`,
+    `Decided ${dayOf(record.madeAt)}, from the picks and notes on decisions/${record.name}/.`,
   ];
   for (const card of record.cards) {
-    lines.push("", `## ${card.question}`, "");
-    if (card.chosen.length === 0) {
-      lines.push("Left open.");
-    }
+    lines.push("", `## ${card.question}`, "", ...standsLine(card));
     for (const id of card.chosen) {
       lines.push(...chosenLines(card, id));
     }

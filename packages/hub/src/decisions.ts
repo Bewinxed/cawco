@@ -26,6 +26,8 @@
  * - **The record follows the picks**: a pick or note on a decided page
  *   writes its record and log again from the picks as they stand, once his
  *   changes stand quiet (server.ts); so does a move of its cards' tasks.
+ *   Each card carries when its own answer moved, off the page's entry, and
+ *   the page the newest of those: writing it again dates nothing.
  * - **Make tasks** is a next step a decided page may take: it writes the
  *   record from the picks with the session it asks, then asks that session
  *   (or Caw) to run to-tasks over it, each task carrying
@@ -78,12 +80,18 @@ import type { Artifacts } from "./artifacts/service";
 import type { ArtifactTaker } from "./artifacts/taker";
 import type { PersonsSend } from "./caw";
 import type { ArtifactRow } from "./db/artifacts";
+import { DECISION_TIMES } from "./db/migration-names";
 import type { FolderProblem } from "./decision-page";
 import type { DecisionLinks, DecisionProblem } from "./decision-problems";
 import { PROGRAM_FILE, readKept } from "./decision-program";
 import { boardTitle } from "./labels";
 import type { HubLifetimeShape } from "./lifetime";
-import type { changeFolderFiles, folderFileNames } from "./project-folder";
+import type {
+  changeFolderFiles,
+  folderFileNames,
+  folderHistory,
+  readFolderFileAt,
+} from "./project-folder";
 import type { ProblemsOf } from "./refusal";
 import type { Tasks } from "./tasks";
 import type { TriggerEvent } from "./trigger-event";
@@ -364,6 +372,14 @@ export interface DecisionsDeps {
     },
     message: string
   ) => Promise<ProblemsOf<ReturnType<typeof changeFolderFiles>> | undefined>;
+  /** Whether a once-step has run, and that it did (db `data_migrations`): {@link Decisions.datePicksOnce}. */
+  dataMigrated: (name: string) => boolean;
+  /** One page of the commits that changed a file of the project's folder, newest first, past `skip` of them. */
+  folderHistory: (
+    projectId: string,
+    path: string,
+    skip: number
+  ) => ReturnType<typeof folderHistory>;
   /** The names of the entries in one folder of the project's; the folder's problem when it does not list. */
   folderNames: (
     projectId: string,
@@ -374,9 +390,12 @@ export interface DecisionsDeps {
     projectId: string,
     path: string
   ) => Promise<string | undefined | FolderProblem>;
+  /** A file of the project's folder as one commit held it; undefined when it had none. */
+  folderTextAt: typeof readFolderFileAt;
   instance: (id: string) => InstanceRow | undefined;
   /** The hub's lifetime: record writes run on it, and a record followed is forked on it. */
   lifetime: HubLifetimeShape;
+  markDataMigrated: (name: string) => void;
   /** An artifact's doc as the page reads it: its picks and its last send. */
   page: (artifactId: string) => {
     meta: PageArtifact["meta"];
@@ -413,6 +432,11 @@ export interface DecisionsDeps {
   /** A trigger on a page whose session takes no input now, to the router (triggers.ts `route`): who took it, or why none did. */
   trigger: (projectId: string, event: TriggerEvent) => Promise<Routed>;
 }
+
+/** Why a project's folder does not say what a file of it held at some commit. */
+type HistoryProblem =
+  | ProblemsOf<ReturnType<typeof folderHistory>>
+  | ProblemsOf<ReturnType<typeof readFolderFileAt>>;
 
 /** The record as written: what the hub reads back, with who it asked. */
 interface StoredRecord extends DecisionRecord {
@@ -475,16 +499,19 @@ const recordCardsOf = (
 ): RecordCard[] =>
   cards.map((card) => {
     const entry = state[card.id];
+    const chosen = (entry?.options ?? []).filter((id) =>
+      card.options.some((option) => option.id === id)
+    );
+    const note = entry?.note?.trim() ?? "";
     return {
       id: card.id,
       question: card.question,
       why: card.why,
       options: card.options,
-      chosen: (entry?.options ?? []).filter((id) =>
-        card.options.some((option) => option.id === id)
-      ),
+      chosen,
       dials: dialsOf(state, card.id),
-      note: entry?.note?.trim() ?? "",
+      note,
+      at: entry && answered({ chosen, note }) ? entry.at : null,
       ...(entry?.settled ? { settled: entry.settled } : {}),
       ...(entry?.from ? { from: entry.from } : {}),
       tasks: tasks
@@ -495,9 +522,20 @@ const recordCardsOf = (
     };
   });
 
-/** What a record's picks are, its tasks aside: what moving them dates the record anew by. */
-const picksIn = (cards: RecordCard[]): string =>
-  JSON.stringify(cards.map((card) => ({ ...card, tasks: [] })));
+/** Whether a card was answered: picked, or left open with his note. */
+const answered = (card: Pick<RecordCard, "chosen" | "note">): boolean =>
+  card.chosen.length > 0 || card.note !== "";
+
+/** When `cards` were last answered: the newest of their own times; undefined where none has one. */
+const decidedAt = (cards: readonly RecordCard[]): string | undefined =>
+  cards
+    .flatMap((card) => (card.at ? [card.at] : []))
+    .toSorted()
+    .at(-1);
+
+/** Whether two readings of a card hold the same answer. */
+const sameAnswer = (a: RecordCard, b: RecordCard): boolean =>
+  Bun.deepEquals([a.chosen, a.note], [b.chosen, b.note]);
 
 /** Its record and log as files, the log naming each task by its title. */
 const recordFiles = (
@@ -929,9 +967,9 @@ export const createDecisions = (deps: DecisionsDeps) => {
   /**
    * Page `name`'s record as it stands now: its cards from its own file,
    * with the picks of `artifactId` as they are and its tasks as filed, after
-   * the cards of `prior` a revision took off the page, kept as they were. Dated
-   * now when its picks moved since `prior`, else as `prior` was; who was
-   * asked to make its tasks kept. Without its artifact or its cards, `prior`
+   * the cards of `prior` a revision took off the page, kept as they were.
+   * Dated by its cards' own answers ({@link decidedAt}), as `prior` was where
+   * none has a time; who was asked to make its tasks kept. Without its artifact or its cards, `prior`
    * with its tasks moved; null when there is no `prior` either.
    */
   const recordNow = async (
@@ -949,24 +987,25 @@ export const createDecisions = (deps: DecisionsDeps) => {
     if (!artifactId || page.cards.length === 0) {
       return prior ? { ...prior, ...withTasks(prior, own) } : null;
     }
-    const onPage = recordCardsOf(
-      name,
-      page.cards,
-      deps.page(artifactId).state,
-      own
-    );
-    // A card a revision took off the page stays in the record as it was decided.
-    const taken = (prior ? withTasks(prior, own).cards : []).filter(
-      (card) => !onPage.some((each) => each.id === card.id)
-    );
+    const { meta, state } = deps.page(artifactId);
+    const onPage = recordCardsOf(name, page.cards, state, own);
+    // A card a revision took off the page stays in the record as it was
+    // decided; its entry, which the page's doc keeps, still says when.
+    const taken = (prior ? withTasks(prior, own).cards : [])
+      .filter((card) => !onPage.some((each) => each.id === card.id))
+      .map((card) => ({
+        ...card,
+        at: card.at ?? (answered(card) ? (state[card.id]?.at ?? null) : null),
+      }));
     const cards = [...taken, ...onPage];
     return {
       name,
       title: page.title || name,
       madeAt:
-        prior && picksIn(prior.cards) === picksIn(cards)
-          ? prior.madeAt
-          : new Date().toISOString(),
+        decidedAt(cards) ??
+        meta.sentAt ??
+        prior?.madeAt ??
+        new Date().toISOString(),
       askedOf: prior?.askedOf ?? null,
       ...(prior?.askedSend ? { askedSend: prior.askedSend } : {}),
       cards,
@@ -1020,19 +1059,116 @@ export const createDecisions = (deps: DecisionsDeps) => {
     if (next instanceof ElysiaStatus) {
       return next;
     }
-    return next && recordText(next) !== recordText(prior)
+    return next && !Bun.deepEquals(next, prior)
       ? recordFiles(next, titlesOf(tasks))
       : [];
   };
 
+  /** Page `name`'s record as each commit that changed it left it, newest first; ends on the problem of one that does not read. */
+  const recordVersions = async function* (
+    projectId: string,
+    name: string
+  ): AsyncGenerator<
+    { at: string; record: DecisionRecord | null } | HistoryProblem
+  > {
+    for (let skip = 0, more = true; more;) {
+      const page = await deps.folderHistory(projectId, recordPath(name), skip);
+      if (page instanceof ElysiaStatus) {
+        yield page;
+        return;
+      }
+      for (const { date, sha } of page.commits) {
+        const text = await deps.folderTextAt(projectId, sha, recordPath(name));
+        if (text instanceof ElysiaStatus) {
+          yield text;
+          return;
+        }
+        yield {
+          at: new Date(date).toISOString(),
+          record: text === undefined ? null : recordOf(text),
+        };
+      }
+      ({ more } = page);
+      skip += page.commits.length;
+    }
+  };
+
+  /**
+   * When each of `undated`, cards of page `name`'s record whose page no
+   * longer holds their entries, was answered as it stands: the oldest of the
+   * record's commits, newest back, that hold the same answer, by its id.
+   */
+  const answeredInHistory = async (
+    projectId: string,
+    name: string,
+    undated: readonly RecordCard[]
+  ): Promise<Map<string, string> | HistoryProblem> => {
+    const found = new Map<string, string>();
+    let open = [...undated];
+    if (open.length === 0) {
+      return found;
+    }
+    for await (const version of recordVersions(projectId, name)) {
+      if (version instanceof ElysiaStatus) {
+        return version;
+      }
+      open = open.filter((card) => {
+        const was = version.record?.cards.find((each) => each.id === card.id);
+        return was !== undefined && sameAnswer(was, card);
+      });
+      for (const card of open) {
+        found.set(card.id, version.at);
+      }
+      if (open.length === 0) {
+        break;
+      }
+    }
+    return found;
+  };
+
+  /** {@link recordNow} of page `name`, each answered card with no time of its own given its commit's ({@link answeredInHistory}): its files; none when it has no record. */
+  const datedFiles = async (
+    projectId: string,
+    name: string,
+    artifactId: string | null,
+    tasks: DecidedTask[]
+  ): Promise<
+    { content: string; path: string }[] | DecisionProblem | HistoryProblem
+  > => {
+    const prior = await readRecord(projectId, name);
+    if (prior instanceof ElysiaStatus || !prior) {
+      return prior ?? [];
+    }
+    const next = await recordNow(projectId, name, artifactId, prior, tasks);
+    if (next instanceof ElysiaStatus || !next) {
+      return next ?? [];
+    }
+    const undated = next.cards.filter((card) => !card.at && answered(card));
+    const found = await answeredInHistory(projectId, name, undated);
+    if (found instanceof ElysiaStatus) {
+      return found;
+    }
+    const cards = next.cards.map((card) => ({
+      ...card,
+      at: card.at ?? found.get(card.id) ?? null,
+    }));
+    return recordFiles(
+      { ...next, cards, madeAt: decidedAt(cards) ?? next.madeAt },
+      titlesOf(tasks)
+    );
+  };
+
   /**
    * Records written again where their picks or tasks moved (and their
-   * logs): every decided page of the project's, or `only` that one.
+   * logs): every decided page of the project's, or `only` that one; `files`
+   * says what each one's write is, in one commit under `message`.
    */
   const followRecords = async (
     projectId: string,
-    only?: string
-  ): Promise<DecisionProblem | undefined> => {
+    only?: string,
+    files: typeof datedFiles = followedFiles,
+    message = "decisions: the record follows its picks and tasks"
+  ): Promise<DecisionProblem | HistoryProblem | undefined> => {
     const tasks = await deps.tasks(projectId);
     if (tasks instanceof ElysiaStatus) {
       return tasks;
@@ -1049,22 +1185,22 @@ export const createDecisions = (deps: DecisionsDeps) => {
       if (!NAME.test(name)) {
         continue;
       }
-      const files = await followedFiles(
+      const read = await files(
         projectId,
         name,
         artifacts.get(name) ?? null,
         tasks
       );
-      if (files instanceof ElysiaStatus) {
-        return files;
+      if (read instanceof ElysiaStatus) {
+        return read;
       }
-      writes.push(...files);
+      writes.push(...read);
     }
     if (writes.length > 0) {
       const committed = await deps.commit(
         projectId,
         { writes, deletes: [] },
-        "decisions: the record follows its picks and tasks"
+        message
       );
       if (committed) {
         return committed;
@@ -1176,7 +1312,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
         return record;
       }
       const { tasks, prior, next } = record;
-      if (!next || (prior && recordText(next) === recordText(prior))) {
+      if (!next || (prior && Bun.deepEquals(next, prior))) {
         return;
       }
       const committed = await deps.commit(
@@ -1630,6 +1766,36 @@ export const createDecisions = (deps: DecisionsDeps) => {
           );
         }
       }
+    },
+
+    /**
+     * Every record's cards given the time of their own answer, once a
+     * project, as the hub starts. From 2026-11-16 a record read back from
+     * its file held its keys in its schema's order, and was compared as text
+     * with one made in another, so every task's move wrote every record
+     * again and dated it that moment. One that could not be read or written
+     * is tried at the next start.
+     */
+    async datePicksOnce(projectId: string): Promise<void> {
+      const step = `${DECISION_TIMES}:${projectId}`;
+      if (deps.dataMigrated(step)) {
+        return;
+      }
+      const unread = await serially(projectId, () =>
+        followRecords(
+          projectId,
+          undefined,
+          datedFiles,
+          "decisions: each pick carries its own time"
+        )
+      );
+      if (unread) {
+        console.warn(
+          `[decisions] ${projectId}: its records' picks were not dated: ${unread.response.detail}`
+        );
+        return;
+      }
+      deps.markDataMigrated(step);
     },
 
     /** A pick or note on page `name` stood quiet: its record, when it is decided, follows it. */

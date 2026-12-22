@@ -303,6 +303,7 @@ import {
   CONTROL_INPUTS_ADMIT,
   CONTROL_INPUTS_READ,
   CONTROL_REPO_ROOT,
+  CONTROL_SESSION_SERVERS,
   CONTROL_WORKSPACE_BOUNDARY,
 } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
@@ -662,12 +663,14 @@ import {
   YOU as FOLDER_YOU,
   folderFileNames,
   folderFilePaths,
+  folderHistory,
   guardFolderFile,
   hasProjectFolder,
   listFolder,
   onFolderCommits,
   projectFolderRoutes,
   readFolderFile,
+  readFolderFileAt,
   writeFolderFile,
 } from "./project-folder";
 import { createProjectJoining } from "./project-joining";
@@ -2591,6 +2594,16 @@ export const createServer = (
       registry.broadcast({ verb: "frames", machineId: "hub", payload: frame }),
     lifetime,
     notifications,
+    // Its machine away or not answering: every background task counts as work.
+    serving: ({ id, machineId }) =>
+      callMachine(machineId, CONTROL_SESSION_SERVERS, [id]).catch(
+        (error: unknown) => {
+          console.warn(
+            `[notify] ${id}: its servers were not read, so its background work holds its push: ${error instanceof Error ? error.message : String(error)}`
+          );
+          return 0;
+        }
+      ),
     // A task the folder does not read is none to push about.
     task: async (projectId, id) => {
       const task = await tasks.get(projectId, id);
@@ -8994,7 +9007,8 @@ export const createServer = (
     const answer =
       method === CONTROL_INPUTS_ADMIT ||
       method === CONTROL_INPUTS_READ ||
-      method === CONTROL_REPO_ROOT
+      method === CONTROL_REPO_ROOT ||
+      method === CONTROL_SESSION_SERVERS
         ? await hubRead(machineId, method, args, `the hub's ${method}`)
         : await callAgent(machineId, method, args);
     switch (answer.kind) {
@@ -10641,7 +10655,12 @@ export const createServer = (
         return changed;
       }
     },
+    dataMigrated: db.dataMigrated,
+    markDataMigrated: db.markDataMigrated,
+    folderHistory: (projectId, path, skip) =>
+      folderHistory(projectId, path, undefined, skip),
     folderText,
+    folderTextAt: readFolderFileAt,
     folderNames: folderFileNames,
     instance: (id) => db.getInstancesByIds([id])[0],
     lifetime,
@@ -13850,12 +13869,18 @@ export const createServer = (
               detach(proposalsParked, "memory and type proposals");
             },
           },
-          // Pages sent before a Send decided them are decided once, from their sent picks.
+          // Pages sent before a Send decided them are decided once, from
+          // their sent picks; then each record's picks are dated once.
           {
             name: "decisions sent",
             run: () => {
               for (const project of db.listProjects()) {
-                detach(decisions.decideSent(project.id), "sent pages decided");
+                detach(
+                  decisions
+                    .decideSent(project.id)
+                    .then(() => decisions.datePicksOnce(project.id)),
+                  "sent pages decided"
+                );
               }
             },
           },

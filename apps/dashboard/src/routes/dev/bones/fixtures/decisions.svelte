@@ -130,6 +130,7 @@
   const card = (id: string, task: boolean): RecordCard => ({
     id,
     question: "Where do the release notes live once a version ships?",
+    at: "2026-10-12T09:30:00.000Z",
     chosen: ["site"],
     options: [
       {

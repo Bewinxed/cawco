@@ -78,6 +78,7 @@ import { SHELL_TOOLS } from "@cawco/core/delegate-types";
 import { boundedWhileLive } from "@cawco/core/effect/bounded";
 import type { FleetWatchNotice } from "@cawco/core/fleet-watch";
 import type { ArrivingAsk, PermissionRequestFrame } from "@cawco/core/frames";
+import { byPerson } from "@cawco/core/harness";
 import { harnessName } from "@cawco/core/harness/kinds";
 import type { PairingRequest } from "@cawco/core/hub-auth";
 import { type Install, installName } from "@cawco/core/install";
@@ -699,6 +700,10 @@ export interface PushServices {
   readonly lifetime: HubLifetimeShape;
   /** The one gate every push about a session goes through. */
   readonly notifications: Notifications;
+  /** How many of the session's commands still running are servers, as its machine reads them now (core `CONTROL_SESSION_SERVERS`); 0 when it can't say. */
+  readonly serving: (
+    row: Pick<InstanceRow, "id" | "machineId">
+  ) => Promise<number>;
   /** A task as a read shows it; undefined when it cannot be read. */
   readonly task: (
     projectId: string,
@@ -918,6 +923,7 @@ export const createPush = ({
   desk,
   lifetime,
   notifications,
+  serving,
   task,
 }: PushServices) => {
   /**
@@ -930,6 +936,8 @@ export const createPush = ({
   const recent = new Map<string, number>();
   /** Sessions whose running turn the operator interrupted: its end pushes nothing. */
   const stopped = new Set<string>();
+  /** By session: when its last turn ended, and how many of the background tasks it left running may end by themselves ({@link leftRunning}). */
+  const leftAt = new Map<string, { at: number; tasks: number }>();
   /** By pairing: the clear count the device was last handed the whole cleared set at. */
   const told = new Map<string, number>();
   /** By pairing: when its last background push went. */
@@ -1538,14 +1546,11 @@ export const createPush = ({
    * What the session's turn leaves it waiting on that is its own, in words,
    * or undefined when it waits on the person alone: the work items it
    * delegated still starting or running (a declared wait is a running
-   * item's) or queued for a machine, what its harness said will wake it
-   * (`wakes`: its background work still running), and the open waits on
-   * the steps of its plan, whose end wakes it (step-waits.ts).
+   * item's) or queued for a machine, and the open waits on the steps of its
+   * plan, whose end wakes it (step-waits.ts). Its background tasks are
+   * {@link leftRunning}'s.
    */
-  const ownWork = (
-    instanceId: string,
-    wakes: TurnWakes | undefined
-  ): string | undefined => {
+  const ownWork = (instanceId: string): string | undefined => {
     const delegates =
       db.liveWorkItemsOf(instanceId).length +
       // A held queued delegate is not at work: it waits on its parent.
@@ -1558,13 +1563,63 @@ export const createPush = ({
         ).length;
     const parts = [
       [delegates, "delegate(s) at work"],
-      [wakes?.background ?? 0, "background task(s) running"],
       [db.planWaitsOpen(instanceId), "wait(s) on its plan"],
     ] as const;
     const said = parts
       .filter(([count]) => count > 0)
       .map(([count, what]) => `${count} ${what}`);
     return said.length > 0 ? said.join(", ") : undefined;
+  };
+
+  /**
+   * The background tasks its harness counts (`wakes`) as the turn that ended
+   * at `endedAt` left them: `running`, and how many of those the turn does
+   * not wait on (`older`): in a turn the person's own send started, what
+   * the turn before left running (a watcher, a long build), since that turn
+   * answered them and they wait on the answer.
+   */
+  const leftRunning = (
+    instanceId: string,
+    wakes: TurnWakes | undefined,
+    endedAt: Date
+  ): { older: number; running: number } => {
+    const running = wakes?.background ?? 0;
+    const before = leftAt.get(instanceId);
+    leftAt.set(instanceId, { at: endedAt.getTime(), tasks: running });
+    if (running === 0 || !before) {
+      return { older: 0, running };
+    }
+    const { read } = db.latestSends(instanceId);
+    const answersThem =
+      !!read?.body.origin &&
+      byPerson(read.body.origin) &&
+      (read.readAt?.getTime() ?? 0) >= before.at;
+    return { older: answersThem ? before.tasks : 0, running };
+  };
+
+  /**
+   * How many of the tasks `left` ({@link leftRunning}) by `row`'s turn that
+   * ended at `endedAt` it waits on: never one that only serves, which its
+   * machine names now. A session left with servers alone is not at work on
+   * any list either (db `noteOnlyServes`).
+   */
+  const tasksWaitedOn = async (
+    row: InstanceRow,
+    left: { older: number; running: number },
+    endedAt: Date
+  ): Promise<number> => {
+    if (left.running === 0) {
+      return 0;
+    }
+    const tasks = Math.max(0, left.running - (await serving(row)));
+    const last = leftAt.get(row.id);
+    if (last?.at === endedAt.getTime()) {
+      leftAt.set(row.id, { ...last, tasks });
+    }
+    if (tasks === 0 && db.planWaitsOpen(row.id) === 0) {
+      db.noteOnlyServes(row.id, endedAt);
+    }
+    return Math.max(0, tasks - left.older);
   };
 
   /**
@@ -1795,8 +1850,9 @@ export const createPush = ({
      * no result and never comes here). Pushes when the session is one the
      * person's own that talks with them (core `personsOwn`, roles.ts
      * `talksWithPerson`: no work item, no triage); not stopped by them; and
-     * waiting on them, not on work of its own ({@link ownWork}, read as the
-     * turn ends): that work's end starts its next turn, and the end of the
+     * waiting on them, not on work of its own ({@link ownWork} and
+     * {@link leftRunning}, read as the turn ends, its servers aside, which
+     * its machine names once the wait below is over): that work's end starts its next turn, and the end of the
      * turn that leaves it waiting on nothing pushes. A delegate's and a
      * triage run's turns end all day with nothing for them, and an
      * orchestrator's end each time it waits on its delegates: pushed, each
@@ -1822,24 +1878,26 @@ export const createPush = ({
       silent: boolean,
       left?: ArtifactNeed
     ): void {
+      const running = leftRunning(instanceId, wakes, endedAt);
       if (stopped.delete(instanceId) || silent) {
         return;
       }
-      const own = ownWork(instanceId, wakes);
-      lifetime.after("push look grace", LOOK_GRACE_MS, () => {
+      const own = ownWork(instanceId);
+      const finished = async (): Promise<void> => {
         const [row] = db.getInstancesByIds([instanceId]);
         if (!(row && personsOwn(row) && talksWithPerson(row))) {
           return;
         }
+        const tasks = await tasksWaitedOn(row, running, endedAt);
         if (left && artifactLeft(row, left, endedAt)) {
           return;
         }
         if (!unseenSince(instanceId, endedAt)) {
           return;
         }
-        if (own) {
+        if (own || tasks > 0) {
           console.log(
-            `[notify] push ${turnCollapseId(instanceId)}: not sent, it waits on its own work (${own})`
+            `[notify] push ${turnCollapseId(instanceId)}: not sent, it waits on its own work (${[own, tasks > 0 ? `${tasks} background task(s) running` : ""].filter(Boolean).join(", ")})`
           );
           return;
         }
@@ -1863,6 +1921,9 @@ export const createPush = ({
 
           false
         );
+      };
+      lifetime.after("push look grace", LOOK_GRACE_MS, () => {
+        lifetime.fork("turn push", Effect.tryPromise(finished));
       });
     },
 

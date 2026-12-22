@@ -202,6 +202,7 @@ import {
   CONTROL_REMOVE_FOLDER,
   CONTROL_REMOVE_FOLDER_REFUSAL,
   CONTROL_REPO_ROOT,
+  CONTROL_SESSION_SERVERS,
   CONTROL_WORKSPACE_APPLY,
   CONTROL_WORKSPACE_ARCHIVE,
   CONTROL_WORKSPACE_AT,
@@ -417,6 +418,7 @@ import {
 import { TranscriptSearch } from "./search";
 import { folderStands, foldersStand, sameFolderAs } from "./seen-folders";
 import { type SessionSupervisor, Supervisor } from "./session";
+import { sessionServers } from "./session-servers";
 import { setSessionLimits } from "./sessiond-client";
 import {
   buildStage,
@@ -3620,6 +3622,8 @@ const startDaemon = (rediscover = false) =>
     // The hub's sweep: which folders under ~/.worktrees stand, so an
     // archived workspace whose clone is still there is closed again.
     supervisor.declareControl(CONTROL_WORKSPACE_CLONES, worktreeFolders);
+    // A finished turn's push: which of the session's commands only serve.
+    supervisor.declareControl(CONTROL_SESSION_SERVERS, sessionServers);
     // An archive whose unlanded work a person let go: a carry first.
     supervisor.declareControl(
       CONTROL_WORKSPACE_DISCARD,

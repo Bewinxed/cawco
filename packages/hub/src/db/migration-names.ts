@@ -14,6 +14,8 @@ export const SHEET_NOTICES = "sheet_notices_component";
 export const SPLIT_CONTINUATIONS = "split_continuations:2026-11-05";
 /** settled-names.ts `nameSettledOnce`. */
 export const SETTLED_NAMES = "settled_member_names";
+/** decisions.ts `datePicksOnce`, once a project: this, `:`, the project's id. */
+export const DECISION_TIMES = "decision_pick_times";
 /** settling.ts `takeBackPickedOnce`. */
 export const PICKED_TAKEN_BACK = "picked_cards_taken_back";
 /** settling.ts `releaseWithdrawnOnce`. */
