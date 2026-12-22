@@ -202,7 +202,6 @@ import { createsPull } from "@cawco/core/session-pulls";
 import { keyTail, shortId } from "@cawco/core/short-id";
 import {
   isEmbedShape,
-  isEngine,
   STAGE_COMPONENTS,
   STAGE_DESIGN,
   STAGE_ENSURE,
@@ -218,6 +217,7 @@ import {
   type StageFrame,
   type StageStatus,
   saidKey,
+  VIEWER_MOST,
 } from "@cawco/core/stage";
 import {
   STAGE_BUILD,
@@ -5953,14 +5953,16 @@ export const createServer = (
         Array.isArray(stories) &&
         stories.every((one): one is string => typeof one === "string") &&
         typeof built === "string" &&
-        isEngine(by) &&
+        typeof by === "string" &&
+        by.length > 0 &&
+        by.length <= VIEWER_MOST &&
         isEmbedShape(shape)
       )) {
         return problemResponse({
           status: 400,
           code: "shape-artifact-id-stories",
           detail:
-            "A shape is { artifact: id, stories: string[], width: the Preview's px or null, args?: the direction's args, by: the engine that drew it, built: its stories' keys in the build, h: px, w: px or null }.",
+            "A shape is { artifact: id, stories: string[], width: the Preview's px or null, args?: the direction's args, by: who drew it, built: its stories' keys in the build, h: px, w: px or null }.",
         });
       }
       if (!artifacts.pageShows(pageId, canvas)) {

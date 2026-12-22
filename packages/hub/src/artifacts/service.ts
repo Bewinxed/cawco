@@ -1091,9 +1091,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * The shape an embed of design graph `id` said at rest for the
    * stories a Preview names at the width it names (core `saidKey`), as
    * a decision page's Preview heard it, kept in the canvas's doc
-   * (`meta.viewShapes`) with the engine and the build that drew it: the
-   * page's media carries it from then on, so the next Preview of it in that
-   * engine stands at that shape from its first paint. Changed only
+   * (`meta.viewShapes`) with who drew it and the build it drew: the
+   * page's media carries it from then on, so the next Preview of it in a
+   * browser like it waits at that shape from its first paint. Changed only
    * when it differs. False for an artifact that is no design graph.
    */
   const keepSaidShape = (
@@ -4629,7 +4629,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           { shapes: shapesOf(row), ...(build ? { build } : {}) },
           {
             args: one.args,
-            engine: null,
+            by: null,
             stories: [fileStoryRef(one.file, story)],
             width: null,
           }
@@ -6957,7 +6957,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     /**
      * The shape a reply's block heard a design graph of the session's say
      * at rest (core `CANVAS_EMBED_SIZE`), kept as a decision page's Preview
-     * keeps it ({@link keepSaidShape}), by the engine that drew it, the
+     * keeps it ({@link keepSaidShape}), by who drew it, the
      * stories it names, the width and the args it sets (core `saidKey`).
      */
     drawnShape: (

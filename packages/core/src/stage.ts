@@ -106,8 +106,8 @@ export const CANVAS_EMBED_SIZE = "cawco:embed-size";
 /**
  * How a build's stories stand as their page says its shape. Until they rest
  * it is the shape their entrance ends at, whatever it passes through:
- * - `mounted`: mounted and laid out with their fonts. A Preview that knows
- *   their size in its engine shows them from here;
+ * - `mounted`: mounted and laid out with their fonts. A Preview shows them
+ *   from here where that is the size it remembers;
  * - `steady`: their pictures in, and a frame drawn in which nothing moved
  *   that shape: they rest at it, their entrance still to play or playing;
  * - `arriving`: whether they rest at it can't be told: the browser draws no
@@ -205,21 +205,42 @@ export interface EmbedShape {
   w: number | null;
 }
 
-/** The browser engines, each of which draws a story at a size of its own: its faces' metrics, its form controls. */
-export const ENGINES = ["chromium", "gecko", "webkit"] as const;
-export type Engine = (typeof ENGINES)[number];
+/**
+ * What draws a view, as far as it changes how big a story is, each part
+ * after the one that changes it more ({@link viewerSays}):
+ * - `pointer`: a finger's rules, larger text and controls among them, are
+ *   asked by `pointer: coarse` (this dashboard's own body is 17px under
+ *   one and 16px on a desk);
+ * - `text`: the browser's own text size, px, and iOS's where the person set
+ *   it (Dynamic Type), which a page set in `rem` or the system's face follows;
+ * - `engine`: its faces' metrics and its form controls;
+ * - `ratio`: device pixels a CSS px, which a hairline is rounded to.
+ *
+ * What it leaves out (the machine's own faces, a browser's own setting) is
+ * found when the story says its size, which stands over any remembered.
+ */
+export interface Viewer {
+  engine: string;
+  pointer: "coarse" | "fine";
+  ratio: number;
+  text: string;
+}
 
-/** A shape a view heard its stories say at rest: the engine that drew them, and the build it drew them from, by their keys in it ({@link CanvasShapes}). */
+/** Viewer `of` as a shape names who drew it. */
+export const viewerSays = ({ engine, pointer, ratio, text }: Viewer): string =>
+  `${pointer} ${text} ${engine} ${ratio}`;
+
+/** A shape a view heard its stories say at rest: who drew them ({@link viewerSays}), and the build it drew them from, by their keys in it ({@link CanvasShapes}). */
 export interface SaidShape extends EmbedShape {
   built: string;
-  by: Engine;
+  by: string;
 }
 
 /**
  * A design graph's shapes as a decision page's media carries them, so a
  * Preview's skeleton stands at its picture's own shape from its first paint
  * (dashboard decisions host Preview.svelte):
- * - `said`: what an embed of it said at rest, by the engine that drew it, the
+ * - `said`: what an embed of it said at rest, by who drew it, the
  *   stories its Preview names and the width it names ({@link saidKey}), as a
  *   Preview heard it and told beside its page
  *   (`/__cawco/page/<page>/shape`);
@@ -273,9 +294,9 @@ export const storiesKey = (
 ): string =>
   `${stories.join("|")}${width === null ? "" : `@${width}`}${args && Object.keys(args).length > 0 ? `#${JSON.stringify(args)}` : ""}`;
 
-/** The key a shape engine `by` drew is kept by ({@link CanvasShapes}). */
+/** The key a shape viewer `by` drew is kept by ({@link CanvasShapes}). */
 export const saidKey = (
-  by: Engine,
+  by: string,
   ...of: Parameters<typeof storiesKey>
 ): string => `${by} ${storiesKey(...of)}`;
 
@@ -293,9 +314,8 @@ export const isEmbedShape = (value: unknown): value is EmbedShape => {
   );
 };
 
-/** Whether `value` names an engine. */
-export const isEngine = (value: unknown): value is Engine =>
-  ENGINES.some((one) => one === value);
+/** The most a viewer's name takes ({@link viewerSays}). Our call: past any browser's. */
+export const VIEWER_MOST = 64;
 
 /**
  * Where a design folder's page stands on its origin (`embed`, as the hub

@@ -10,16 +10,14 @@
 
   It loads on its turn among the page's frames (embed-boot.svelte.ts), and
   once booted stays until the page is left. The box holds the shape it is
-  known by (`known`) from its first paint, under its skeleton. Where this
-  browser's own engine drew that shape, its stories are shown as soon as
-  their page says they have mounted and laid out with their fonts; where
-  another did, whose sizes are some px off, once it says the shape they rest
-  at (core `EMBED_STANDS`), so the box takes that before they show. Its
-  page says where an entrance ends, never what it passes through, so one
-  plays in view and moves nothing. From when they show until the person acts
-  in them the box only grows, for what it holds is never cut and what
-  stands under it never jumps; from then on it follows them. Its address
-  names its stories' keys: one built anew loads beside
+  known by (`known`) from its first paint, under its skeleton: a remembered
+  size fills that wait alone. Its stories are shown once their page says the
+  shape they rest at (core `EMBED_STANDS`), at once where that is the size
+  remembered, so the box takes it before they show; its page says where an
+  entrance ends, never what it passes through, so one plays in view and
+  moves nothing. At rest the box is exactly as big as they say, smaller or
+  larger than what was remembered, and follows them from then on. Its
+  address names its stories' keys: one built anew loads beside
   the drawing that stands, which stays until the new one has drawn.
 -->
 <script lang="ts">
@@ -88,9 +86,10 @@
 
   /** The box its frame and its wait stand in: where its picture is on the page. */
   let box = $state<HTMLDivElement>();
-  /** The size its box stands at, px: no shorter than the height it was known by as it was first shown (`reserved`, as CSS writes it), where that holds it. */
-  interface Stood extends EmbedShape {
-    reserved: string | null;
+  /** The size its box stands at: its height as CSS writes it, its width, px. */
+  interface Stood {
+    tall: string;
+    w: number | null;
   }
   /** The frame that stands drawn, and the size its box stands at for it. */
   let drawn = $state.raw<({ at: string; boot: number } & Stood) | null>(null);
@@ -126,34 +125,37 @@
   /** The next frame to stand takes its skeleton's place, so it comes in the skeleton's reveal; one that takes another's stands at once. */
   let unveils = true;
 
+  /** The boot whose shape at rest was last heard: said once a boot, as it comes to rest. */
+  let rested: number | null = null;
+
+  /** Whether `said` is the size its box is known by: its stories one under another are read as one where it knows several, so only one alone is compared. */
+  const remembered = ({ h, w }: EmbedShape): boolean =>
+    known?.parts.length === 1 && known.parts[0]?.h === h && known.w === w;
+
   /**
    * The size the box stands at once its page says shape `said`, `was` where
-   * it stood for it: exactly that once the person has acted in it, or where
-   * it says before it shows that it rests at it; else no smaller than it
-   * stood, or than the shape it was known by. What it says before it can
-   * tell where it rests moves no box whose rest its own engine has said.
+   * it stood for it: exactly that, but where they can't tell yet that they
+   * rest there (out of view, still laying themselves out). Until they can,
+   * the size a browser like this one remembers is the better word; one
+   * another remembers may be too small for them, and nothing is cut.
    */
   const stoodAt = (
     { h, w }: EmbedShape,
     stands: EmbedStands,
     was: Stood | null
   ): Stood => {
-    const own = known?.own === true;
-    if (
-      stands === "moved" ||
-      (was === null && (known === null || (stands === "steady" && !own)))
-    ) {
-      return { h, w, reserved: null };
+    const before =
+      was ??
+      (known && knownTall !== null ? { tall: knownTall, w: known.w } : null);
+    if (!before || (stands !== "mounted" && stands !== "arriving")) {
+      return { tall: `${h}px`, w };
     }
-    const floor = was ?? { h: 0, w: known?.w ?? null, reserved: knownTall };
-    if (own && (stands === "mounted" || stands === "arriving")) {
-      return floor;
-    }
-    return {
-      h: Math.max(h, floor.h),
-      w: w === null ? floor.w : Math.max(w, floor.w ?? 0),
-      reserved: floor.reserved,
-    };
+    return was || known?.own
+      ? before
+      : {
+          tall: `max(${before.tall}, ${h}px)`,
+          w: w === null ? before.w : Math.max(w, before.w ?? 0),
+        };
   };
 
   /** The page's words from frame `from`. */
@@ -191,13 +193,14 @@
     }
     const was = drawn?.boot === from ? drawn : null;
     if (was === null) {
-      if (stands === "mounted" && !known?.own) {
+      if (stands === "mounted" && !remembered({ h, w })) {
         return;
       }
       unveils = drawn === null;
     }
     drawn = { at: src, boot: from, ...stoodAt({ h, w }, stands, was) };
-    if (stands === "rest") {
+    if (stands === "rest" && rested !== from) {
+      rested = from;
       onrest({ h, w });
     }
   };
@@ -224,14 +227,7 @@
   });
 
   /** Its picture's height; null for one never drawn, which holds the kit picture's 16:10. */
-  const tall = $derived.by(() => {
-    if (drawn === null) {
-      return knownTall;
-    }
-    return drawn.reserved === null
-      ? `${drawn.h}px`
-      : `max(${drawn.reserved}, ${drawn.h}px)`;
-  });
+  const tall = $derived(drawn === null ? knownTall : drawn.tall);
   /** Its picture's width, px; null for one never drawn, which takes its well's. */
   const across = $derived.by(() => {
     const own = drawn === null ? known?.w : drawn.w;

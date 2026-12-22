@@ -219,7 +219,7 @@ export interface DocMeta {
   stage: StageState;
   /** Its title, as the session last named it. */
   title: string;
-  /** A design graph's shapes as the views of it said them at rest, by the engine that drew them and what they show (core stage.ts `CanvasShapes`). */
+  /** A design graph's shapes as the views of it said them at rest, by who drew them and what they show (core stage.ts `CanvasShapes`). */
   viewShapes: CanvasShapes["said"];
   /**
    * Each session that wrote it (a create of its kind and name, an update, a
