@@ -98,7 +98,10 @@ export function morphPage(
       before.set(key, (before.get(key) ?? 0) + 1);
     }
   }
-  Idiomorph.morph(document.documentElement, html, {
+  // Parsed whole, as the browser parsed the page: idiomorph takes text that
+  // closes no html tag for a fragment, and has no html element to morph into.
+  const next = new DOMParser().parseFromString(html, "text/html");
+  Idiomorph.morph(document.documentElement, next.documentElement, {
     morphStyle: "outerHTML",
     head: { style: "morph" },
     restoreFocus: true,
