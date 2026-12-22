@@ -4,6 +4,7 @@
 
   import { deleteMcpServer } from "#lib/cawco/config/deletes.js";
   import FleetEmpty from "#lib/cawco/config/FleetEmpty.svelte";
+  import { hubDown } from "#lib/cawco/config/hub.svelte.js";
   import McpSignIn from "#lib/cawco/config/McpSignIn.svelte";
   import RolloutChip from "#lib/cawco/config/RolloutChip.svelte";
   import RowActFaults from "#lib/cawco/config/RowActFaults.svelte";
@@ -130,6 +131,7 @@
   {/snippet}
   {#snippet toolbar()}
     <Button
+      disabled={hubDown() !== null}
       failed={syncFailed}
       icon={IconRefresh}
       label={words.syncAll}
@@ -169,7 +171,7 @@
           name={row.name}
           note={noteOf(row)}
           ontoggle={(next) => acts.toggle(row, next)}
-          toggling={acts.busy[row.name] === true}
+          toggling={hubDown() !== null || acts.busy[row.name] === true}
           whole
         >
           {#snippet badge()}
