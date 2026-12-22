@@ -261,6 +261,25 @@ const refspecOf = (line: string): { dst: string; src: string } => {
   return { src, dst };
 };
 
+/** What a push may name: `[+]<src>:<dst>`, the source none (a delete) or anything git reads as a revision but an option, the destination a ref ({@link REMOTE_REF}'s characters). */
+const PUSH_SPEC = /^\+?(?:[^-+:][^:]*)?:refs\/[^\s:*?[\\^~]+$/u;
+
+/**
+ * Why a push batch does not run, or nothing. Its names are the sandbox's
+ * words, and the git and git-lfs that take them as arguments are the host's:
+ * read as an option, one names a program to run (`--receive-pack=<command>`,
+ * `git grep --open-files-in-pager=<command>`) or a file to write (`git log
+ * --output=<file>`).
+ */
+const unpushable = (lines: readonly string[]): string | undefined => {
+  const other = lines
+    .map((line) => line.slice("push ".length))
+    .find((spec) => !PUSH_SPEC.test(spec));
+  return other === undefined
+    ? undefined
+    : `"${other}" is no refspec a push can name`;
+};
+
 /** `env` with `pairs` after the git config it already carries (`GIT_CONFIG_COUNT`, git-config(1) "ENVIRONMENT"). */
 const withGitConfig = (
   env: Record<string, string>,
@@ -794,11 +813,13 @@ const protocolFeed = (
       write(`${lines.join("\n")}\n\n`);
       return;
     }
-    const refused = await pushOriginLfs(
-      ref,
-      lines.map((line) => refspecOf(line).src).filter(Boolean),
-      side
-    );
+    const refused =
+      unpushable(lines) ??
+      (await pushOriginLfs(
+        ref,
+        lines.map((line) => refspecOf(line).src).filter(Boolean),
+        side
+      ));
     if (refused) {
       channel.write(
         `${lines.map((line) => `error ${refspecOf(line).dst} ${refused}\n`).join("")}\n`
@@ -876,8 +897,13 @@ const SSH_SCHEMES: ReadonlySet<string> = new Set([
  * opens: an `http(s)://` or ssh URL (`ssh://`, scp-like), on any host. A
  * local path or `file://` holds no credential: git inside the boundary
  * reaches it under the boundary's own file rules, never through the door.
+ * Nor is a word git on the host would read as an option, which the scp-like
+ * form otherwise lets in (`--upload-pack=<command>:x`).
  */
 const isNetworkRemote = (url: string): boolean => {
+  if (url.startsWith("-")) {
+    return false;
+  }
   if (!SCHEME_URL.test(url)) {
     return SCP_LIKE.test(url);
   }
@@ -1105,7 +1131,7 @@ const hostBackend = (
   list: async (forPush) => {
     const listed = await runOnHost(
       ref,
-      ["ls-remote", ...(forPush ? [] : ["--symref"]), url],
+      ["ls-remote", ...(forPush ? [] : ["--symref"]), "--", url],
       env
     );
     if (listed.code !== 0) {
@@ -1141,6 +1167,7 @@ const hostBackend = (
         "--progress",
         "--no-tags",
         "--no-write-fetch-head",
+        "--",
         url,
         ...names,
       ],
@@ -1156,8 +1183,8 @@ const hostBackend = (
     const specs = lines.map((line) => line.slice("push ".length));
     // A dry run sends no large file: the remote's own `--dry-run` answers it.
     const sources = lines.map((line) => refspecOf(line).src).filter(Boolean);
-    let refused: string | undefined;
-    if (!dryRun) {
+    let refused = unpushable(lines);
+    if (!(refused || dryRun)) {
       refused = origin
         ? await pushOriginLfs(ref, sources, origin)
         : await pushLfs(ref, sources, env, url);
@@ -1173,6 +1200,7 @@ const hostBackend = (
         "--progress",
         ...(dryRun ? ["--dry-run"] : []),
         ...leases.map((lease) => `--force-with-lease=${lease}`),
+        "--",
         url,
         ...specs,
       ],
