@@ -106,6 +106,7 @@ import {
   learnHost,
   nameConnectionHosts,
   sameForge,
+  servedByServer,
   unlearned,
 } from "./forge-hosts";
 import type { ForgePollView, IngressView } from "./ingress-views";
@@ -1106,25 +1107,7 @@ export const createClock = ({
   ): void => {
     const found = connections.get(connection);
     if (unlearned(found)) {
-      lifetime.fork(
-        "clock learn gitea",
-        learn(connection).pipe(
-          Effect.andThen(
-            Effect.sync(() => {
-              if (!unlearned(connections.get(connection))) {
-                followConnection(connection, dropped);
-              }
-            })
-          ),
-          Effect.catchCause((cause) =>
-            Effect.sync(() =>
-              console.warn(
-                `[clock] ${connection}: ${wordsOf(Cause.squash(cause))}`
-              )
-            )
-          )
-        )
-      );
+      lifetime.fork("clock learn gitea", learnThenFollow(connection, dropped));
       return;
     }
     nameHosts();
@@ -1153,9 +1136,42 @@ export const createClock = ({
     }
   };
 
+  /**
+   * A connection answers signed in where it did not before (connections.ts
+   * `signedIn`): a Gitea over HTTP is asked which Gitea it serves now, and
+   * followed there ({@link followConnection}). Until it answers, what it
+   * said before stands. Every other connection names its forge itself.
+   */
+  const connectionSignedIn = (connection: string): void => {
+    if (!servedByServer(connections.get(connection))) {
+      return;
+    }
+    lifetime.fork("clock learn gitea", learnThenFollow(connection, []));
+  };
+
   /** The self-managed forges' hosts named (forge-hosts.ts), so their URLs read as their items. */
   const nameHosts = (): void =>
     nameConnectionHosts(connections.list(), store.polledWatches());
+
+  /** The Gitea a connection serves asked of its server ({@link learn}), then followed once it is known. */
+  const learnThenFollow = (
+    connection: string,
+    dropped: readonly string[]
+  ): Effect.Effect<void> =>
+    learn(connection).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          if (!unlearned(connections.get(connection))) {
+            followConnection(connection, dropped);
+          }
+        })
+      ),
+      Effect.catchCause((cause) =>
+        Effect.sync(() =>
+          console.warn(`[clock] ${connection}: ${wordsOf(Cause.squash(cause))}`)
+        )
+      )
+    );
 
   /** The Gitea a `gitea` connection over HTTP serves, as its server says (`get_me`'s `html_url`), learned (forge-hosts.ts). */
   const learn = (connection: string): Effect.Effect<void> =>
@@ -1183,6 +1199,7 @@ export const createClock = ({
     );
 
   return {
+    connectionSignedIn,
     followConnection,
     nameHosts,
     forgeViews,

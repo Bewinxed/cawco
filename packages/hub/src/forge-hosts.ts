@@ -8,8 +8,9 @@
  * gitea-mcp's `--host` argument). A `gitea` connection over HTTP does not:
  * its server says which Gitea it serves when asked (`get_me`, whose
  * `html_url` is on that Gitea), and the hub keeps what it said here,
- * learned by the poll loop ({@link learnHost}) at start and whenever the
- * connection's projects are written. Until then it follows nothing.
+ * learned by the poll loop ({@link learnHost}) at start, whenever the
+ * connection's projects are written, and each time it comes to answer signed
+ * in. Until then it follows nothing.
  */
 
 import type { ConnectionView } from "@cawco/core/connections";
@@ -45,11 +46,13 @@ export const learnHost = (name: string, origin: string | undefined): void => {
   learned.set(name, origin);
 };
 
+/** Whether a connection's forge is its server's to say. */
+export const servedByServer = (connection: ForgeNamed): boolean =>
+  connectionApi(connection)?.origin === null;
+
 /** Whether a connection's forge is asked of its server, and not yet known. */
-export const unlearned = (connection: ForgeNamed): boolean => {
-  const api = connectionApi(connection);
-  return api?.origin === null && !learned.has(connection.name);
-};
+export const unlearned = (connection: ForgeNamed): boolean =>
+  servedByServer(connection) && !learned.has(connection.name);
 
 /** The forge a connection reads; undefined for one that reads none, or a Gitea whose server has not said which. */
 export const forgeOf = (connection: ForgeNamed): Forge | undefined => {
