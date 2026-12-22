@@ -1,8 +1,7 @@
 <!--
   One option: a cell of its card's options on the rows they share (a
   subgrid), so every name, line, cost and media starts on one line across
-  the columns. A pictured option left alone on its card's last row spans it
-  (Decision.svelte `lone`), on the first column's edge. Its words are the
+  the columns. Its words are the
   kit's option tile (ui/option-group `tiles`, the tile the reply's Pick
   draws): its first row its keycap (its place in its decision, drawn only
   where there is a keyboard to press it, as Send's keys are), its name and
@@ -139,7 +138,7 @@
 {/snippet}
 
 <div
-  class="grid min-w-0 row-span-(--span) grid-rows-subgrid gap-y-items group-data-lone/options:last:col-span-full"
+  class="grid min-w-0 row-span-(--span) grid-rows-subgrid gap-y-items"
   data-slot="option-cell"
   style:--span={at.span}
 >
@@ -189,6 +188,7 @@
     <!-- Each piece on its own row, shared with every option's piece at the same place (Decision.svelte `rows`): a state beside the same state. -->
     <div
       class="row-start-(--row) flex min-w-0 flex-col"
+      data-fits
       data-slot="option-media"
       style:--row={at.media + place}
     >

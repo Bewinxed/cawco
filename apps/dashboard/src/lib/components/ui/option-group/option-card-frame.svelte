@@ -10,7 +10,7 @@
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import LiveDotFrame from "#lib/components/ui/live-dot/live-dot-frame.svelte";
-  import { OptionCard, OptionShown, tileTracks } from "./index.js";
+  import { OptionCard, OptionShown } from "./index.js";
 
   const ROWS = [
     { status: "working", words: "Release notes on build-box" },
@@ -38,16 +38,13 @@
     /** Each option's picture opens large, from its open act. */
     opens?: boolean;
   } = $props();
-
-  const tracks = tileTracks(2, "var(--spacing-tile-picture)");
-  const compact = tileTracks(2, "var(--spacing-tile-picture-compact)");
 </script>
 
 <div class="w-phone max-w-full">
   <OptionCard
-    {compact}
+    compact
+    count={OPTIONS.length}
     question="Which size for the status marks in Sessions' rows?"
-    {tracks}
   >
     {#each OPTIONS as option (option.name)}
       <OptionShown

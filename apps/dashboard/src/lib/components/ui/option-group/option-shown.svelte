@@ -72,6 +72,7 @@
        the open act shares its cell. -->
   <div
     class="pointer-events-none col-start-1 row-start-1 mb-inside grid min-w-0 grid-cols-1 *:col-start-1 *:row-start-1"
+    data-fits
     data-slot="option-picture-cell"
   >
     <div class="grid min-w-0 grid-cols-1">

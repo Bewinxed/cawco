@@ -7,8 +7,9 @@
    * option card (OptionCard): its question heading the card, each direction
    * its live drawing (`drawing`, from the design's build through the
    * Preview, DirectionDrawing, in the product) over its bare name and the agent's line
-   * on where it shows. As many across as hold the narrowest drawing worth
-   * comparing, one under another below (tiles.ts).
+   * on where it shows. They stand beside each other while each drawing
+   * reads, in even rows past that (OptionCard `widest`, the widest of them
+   * as their wells say it).
    *
    * A press, Space or the digit picks, handing the direction's key to
    * `onpick`, which writes the graph's `picked` as the graph head's Pick
@@ -31,14 +32,15 @@
    */
   import type { ParkedArtifact, ParkedDirection } from "@cawco/core/parked";
   import { commonWords } from "@cawco/core/words/common";
-  import type { Snippet } from "svelte";
+  import { type Snippet, setContext } from "svelte";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import {
     OptionCard,
     OptionGroupItem,
     OptionShown,
-    tileTracks,
   } from "#lib/components/ui/option-group/index.js";
+
+  import { hearWidths, MEDIA_WIDTHS } from "../decisions/host/page.svelte.js";
 
   const primary = claimPrimary();
 
@@ -82,12 +84,9 @@
 
   const uid = $props.id();
   const id = $derived(`${uid}-${artifact.id}`);
-  /** As many across as there are, each at least the narrowest drawing worth comparing (tiles.ts), or a compact one's where the card's room holds no two of those (OptionCard). */
-  const across = $derived(Math.max(directions.length, 1));
-  const tracks = $derived(tileTracks(across, "var(--spacing-tile-picture)"));
-  const compact = $derived(
-    tileTracks(across, "var(--spacing-tile-picture-compact)")
-  );
+  /** Each drawing's own width, as its well says it (Well.svelte `picture`). */
+  const drawn = hearWidths();
+  setContext(MEDIA_WIDTHS, drawn.hear);
   const first = $derived(directions[0]);
 </script>
 
@@ -97,7 +96,7 @@
     foot={decideFoot}
     {question}
     readonly
-    tracks={tileTracks(1, "var(--spacing-tile-picture)")}
+    count={1}
     value={picked ? [picked] : []}
   >
     {#each directions as direction (direction.key)}
@@ -114,7 +113,8 @@
   </OptionCard>
 {:else}
   <OptionCard
-    {compact}
+    compact
+    count={directions.length}
     data-slot="direction-pick"
     {foot}
     ondecide={acts && onopen && onpick && !still && first
@@ -122,7 +122,7 @@
       : undefined}
     {question}
     readonly={still || !onpick}
-    {tracks}
+    widest={drawn.widest()}
     bind:value={
       () => (picked && !still ? [picked] : []),
       (next) => {
