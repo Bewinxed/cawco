@@ -13,13 +13,15 @@
  * more, and its tasks stood under 50 ms without it. Where the page has
  * changed, a settle goes on in the next frame's rendering step, once the
  * browser has styled and laid the page out (laid-out.ts): a style read
- * anywhere else pays what the page left due, and the page leaves it due
- * with no change a mutation tells too: the rail's hover card, which a
- * pick's press opens, loads its mono's fallback face (Tune never pressed
- * alike), and a face landing lays all the page's text out anew. A first
+ * anywhere else pays what the page left due. Hovering a link, as a pick's
+ * press does, has SvelteKit fetch its route ahead, and in dev Vite puts
+ * that route's sheets in the middle of the head: a sheet with an `@layer`
+ * rule put in ahead of another makes Chromium build its font faces again
+ * and lay all the page's text out anew (23,470 layout invalidations,
+ * "Fonts changed", 1.3 to 1.6 s at 4x with 400 rows more, Tune never
+ * pressed; none in a build, whose sheets are in as it loads). A first
  * pick's read of its chain's animations paid it in its task, 350 to 2,426
- * ms at 4x in dev (313 to 1,913 ms of it layout, 23,488 layout
- * invalidations, "Fonts changed"). With Tune never pressed, the page's own
+ * ms. With Tune never pressed, the page's own
  * frame paid the same layout over the 8 s after the press, 385 to 446 ms,
  * and 1,494 to 1,724 with 400 rows more (4 loads each). Every settle
  * there, changed or not, made each slice of a pick's reads wait for a frame
@@ -91,8 +93,8 @@ const laidOut = (own: Node): Promise<void> =>
  * The pointer and focus moves that change a state rules test (`:hover`,
  * `:active`, `:focus`), and what lays the page out anew (an image, a sheet
  * or a frame loaded, the window resized): the page restyles or lays out for
- * each, with no change to its elements a mutation would tell. Its fonts are
- * looked at as they stand ({@link PageFrames.looked}).
+ * each, with no change to its elements a mutation would tell. A font face
+ * that lands does too, told by the font set (`loadingdone`).
  */
 const STATES = [
   "pointerover",
@@ -130,7 +132,6 @@ export class PageFrames {
   /** `own`: what Tune draws its marks in. */
   constructor(own: Node) {
     this.own = own;
-    this.fontsLoading = false;
     if (this.settles) {
       // There from the start: a node added to the marks' own costs a walk by itself.
       this.touched.hidden = true;
@@ -151,17 +152,7 @@ export class PageFrames {
         passive: true,
       });
     }
-    if (engine === "blink") {
-      document.fonts.addEventListener("loading", () => {
-        this.fontsLoading = true;
-      });
-      for (const type of ["loadingdone", "loadingerror"] as const) {
-        document.fonts.addEventListener(type, () => {
-          this.fontsLoading = false;
-          this.stir();
-        });
-      }
-    }
+    document.fonts.addEventListener("loadingdone", this.stir);
   }
 
   /** The page changed, or may have (by Tune's hand too: its probe sheets adopted, tune-cascade.ts): the next settle lets its frame come first. */
@@ -196,7 +187,7 @@ export class PageFrames {
   /**
    * The page's turn, then a look at what the page did meanwhile: its own
    * tasks run between a turn and the task after it (a hover card's timer
-   * that opens it, a font face it loads), and a read in that task pays
+   * that opens it, a route's sheets put in), and a read in that task pays
    * what they left due, so where the page changed, the turn is taken again,
    * a frame. In WebKit, what is due is also settled in tasks of their own
    * until a settle finds nothing and one after it in its task, with layout
@@ -207,8 +198,8 @@ export class PageFrames {
    * change left in the browser's own rendering: a settle that paid it was a
    * task of Tune's of 13 to 30 ms on a first pick in the rail with 400 rows
    * more. In Chromium, a first pick's read in the task after a turn that
-   * had heard nothing paid 1,913 ms of layout at 4x with 400 rows more: the
-   * hover card had loaded a face meanwhile.
+   * had heard nothing paid 1,913 ms of layout at 4x with 400 rows more: a
+   * route's sheets had come in meanwhile (above).
    */
   readonly settled = async (): Promise<void> => {
     await this.turn();
@@ -225,29 +216,11 @@ export class PageFrames {
     return this.settle() >= SETTLED_MS || this.settle() >= SETTLED_MS;
   }
 
-  /**
-   * Whether the page has changed since it was last given a frame (the
-   * changes heard so far taken in), or may change before the next: while a
-   * font face of its loads, as one landing lays all its text out anew with
-   * no change a mutation tells. The dashboard's hover card loads its mono's
-   * fallback face as it first opens under a pick's press, Tune never
-   * pressed alike, and a read of Tune's in the task after it paid 1,690 ms
-   * of layout at 4x in Chromium with 400 rows more (23,488 layout
-   * invalidations, "Fonts changed"). In Chromium, told by the font set's
-   * events: asking the set for its faces made WebKit restyle the page, 11
-   * ms in a task of Tune's with 400 rows more, and WebKit's set said
-   * `loading` with no `loadingdone` after it, so every settle took its
-   * turns over and a context menu's padding removal on 76 chips was drawn
-   * after 30 s where it had been in 18. WebKit's settles pay what a face
-   * leaves due in tasks of their own (above).
-   */
+  /** Whether the page has changed since it was last given a frame, the changes heard so far taken in. */
   private looked(): boolean {
     this.hear(this.heard.takeRecords());
-    return this.fontsLoading || this.moved;
+    return this.moved;
   }
-
-  /** In Chromium, whether the page's font set is loading a face, from its `loading` event to its `loadingdone` or `loadingerror`. */
-  private fontsLoading: boolean;
 
   /** The page's turn: where the page has changed, its next frame drawn (in Chromium laid out, the read going on in its rendering step); else a task. */
   private turn(): Promise<void> {
