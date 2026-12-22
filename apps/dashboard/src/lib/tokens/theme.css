@@ -2145,7 +2145,7 @@
    by nothing, and it glides from one element to the next as one thing
    (AskedRing), growing from its top start. */
 /* A card on the composer's stack (composer-stack.svelte.ts) as tall as the
-   person sized its kind by its top edge (`--stack-h`, StackCard), within
+   person sized its kind by its handle (`--stack-h`, StackCard), within
    its least (`--stack-floor`, which it measures) and the room its stack
    gives it (`--stack-room`, StackCard's body), else as tall as it lays
    out, up to its own cap where it has one, the spacing token named:
@@ -2182,7 +2182,7 @@
    both the card's tracks (subgrid), so what is read runs beside the foot
    too. The card is as tall as the answer needs, at least its share where
    there is that much to read (`--spacing-ask-room-wide`), or as tall as the
-   person sized it by its top edge (`--stack-h`, StackCard). What is read's
+   person sized it by its handle (`--stack-h`, StackCard). What is read's
    share of the width is theirs too, by the divider between the columns
    (`--ask-read-share`, 2 to 3 by default, AskDivider). Narrower, the card
    stands in one column, what is read over the question in the body's one
