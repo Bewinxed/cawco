@@ -123413,6 +123413,17 @@
           "projectId": {
             "type": "string"
           },
+          "providerAgainAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "providerDeadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "providerSaid": {
+            "type": "string"
+          },
           "spendBaseUsd": {
             "type": "number"
           },
@@ -124023,6 +124034,17 @@
                     "type": "string"
                   },
                   "projectId": {
+                    "type": "string"
+                  },
+                  "providerAgainAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "providerDeadline": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "providerSaid": {
                     "type": "string"
                   },
                   "spendBaseUsd": {

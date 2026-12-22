@@ -188,6 +188,7 @@ import { awayProblem, MachineProblem, thrownAgain } from "./machine-answers";
 import { machineName } from "./machine-name";
 import { signedInOn } from "./placement";
 import { folderPath } from "./project-folder";
+import { PROVIDER_ANSWERED } from "./provider-retries";
 import type { ProblemsOf } from "./refusal";
 import { chatPointer, chatPointerRefusal } from "./report-pointer";
 import { sessionWord } from "./session-word";
@@ -832,6 +833,8 @@ interface WorkItemDeps extends Pick<
    * rows it holds in the clone as it cuts it, before the boundary starts.
    */
   readonly projectReached: (machineId: string) => void;
+  /** Tells each session whose provider failed its turn to carry on, once its next try has come (provider-retries.ts `look`). From the sweep. */
+  readonly providersLook: () => void;
   readonly publish: (item: WorkItemSummary) => void;
   /**
    * The session called `finish_item`, and its turn ends with that call: each
@@ -1492,6 +1495,7 @@ export const createWorkItems = ({
   online,
   personWait,
   placeHeldMoved,
+  providersLook,
   stalled,
   stopsLook,
   send,
@@ -2538,6 +2542,7 @@ export const createWorkItems = ({
     followSessions();
     unblockReady();
     wakeAsleep();
+    providersLook();
     // A held item is the stops' to settle: one whose end was taken back
     // is stopped again (tree-stops.ts `look`).
     stopsLook();
@@ -5118,6 +5123,7 @@ export const createWorkItems = ({
         stoppedBy: null,
         endedAt: null,
         heldAt: null,
+        ...PROVIDER_ANSWERED,
       }) ?? item
     );
   };
@@ -5996,7 +6002,7 @@ export const createWorkItems = ({
       quiet.delete(item.id);
       toldWhileWaiting.delete(item.id);
       if (LIVE.has(item.state)) {
-        update(item.id, { heldAt: null });
+        update(item.id, { heldAt: null, ...PROVIDER_ANSWERED });
       } else {
         rerun(item);
       }

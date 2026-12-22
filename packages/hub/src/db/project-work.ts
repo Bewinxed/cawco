@@ -262,6 +262,9 @@ export type WorkItemChange = Partial<
       | "origin"
       | "stoppedBy"
       | "taskResult"
+      | "providerAgainAt"
+      | "providerDeadline"
+      | "providerSaid"
     >
   > & { landed?: WorkLanding };
 

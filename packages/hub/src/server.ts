@@ -3534,6 +3534,11 @@ export const createServer = (
   );
   /** The stops' look (tree-stops.ts `look`), for the work items' sweep. Bound once the stops exist below. */
   const stopsLookPort = portOf<() => void>("stopsLook", (): void => undefined);
+  /** Provider retries' look at the tries that are due (provider-retries.ts). Set once it is made. */
+  const providersLookPort = portOf<() => void>(
+    "providersLook",
+    (): void => undefined
+  );
 
   /**
    * Standing instructions, enforced on the frame stream this server already
@@ -9333,6 +9338,7 @@ export const createServer = (
     // The stops, made below: a held item's stop whose end was taken back
     // is asked again (tree-stops.ts `look`).
     stopsLook: () => stopsLookPort.now()(),
+    providersLook: () => providersLookPort.now()(),
     // The sweep's wake of work asleep asks the same gate every sender does,
     // and leaves a session to the send already on its way to it.
     inputRefusal,
@@ -9491,6 +9497,7 @@ export const createServer = (
       );
     },
   });
+  providersLookPort.fill(() => providerRetries.look());
   // A project's tasks: files in its hub folder, indexed here (tasks.ts).
   // One repository is one project: duplicates fold into the oldest
   // (project-merge.ts), at start and when a project learns its remote.
