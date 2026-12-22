@@ -140,7 +140,7 @@ export const decidedCollapseId = (artifactId: string, card: string): string =>
 /** A session's message to the person (`send_to_user`): one per session, a newer replaces the older. */
 export const messageCollapseId = (instanceId: string): string =>
   collapseOf("message", instanceId);
-/** A task waiting on the owner: its move and its failed attempt are one notification. */
+/** A task waiting on the owner: one per task, a newer replaces the older. */
 export const taskCollapseId = (projectId: string, taskId: string): string =>
   collapseOf("task", `${projectId}:${taskId}`);
 /** A task's wait on a pull request or run that can no longer settle (wait-flags.ts): one per wait, beside its task's own. */

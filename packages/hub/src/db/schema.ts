@@ -2009,8 +2009,8 @@ export const workItems = sqliteTable(
     /**
      * A person started it himself: an attempt at a task he started or
      * retried from the dashboard, or that his own move into a `runs:` stage
-     * started (dispatch.ts). Only such an attempt's failure reaches his
-     * phone (push.ts); any other's is its starter's business.
+     * started (dispatch.ts). Sent with the item (`GET /api/work-items/:id`),
+     * where installed apps require it.
      */
     byPerson: integer("by_person", { mode: "boolean" })
       .notNull()
@@ -7645,7 +7645,9 @@ export const projectTriggerSettings = sqliteTable(
  * A trigger held on its project (hub triggers.ts): it arrived while the
  * project's trigger switch was off, or past its spend cap, so nothing
  * started for it. When the switch turns on, one fresh session reads them
- * all, grouped by thing, and the rows go.
+ * all, grouped by thing, and the rows go. A report the project's Caw could
+ * not be told (kind `delegate-report`, ask-routing.ts `holdReport`) waits
+ * here too, and goes on to him instead.
  */
 export const heldTriggers = sqliteTable(
   "held_triggers",

@@ -16,11 +16,11 @@
  *   from any session of the project that orchestrates (`parentProblem`: a
  *   worker, or a delegate that may start any type) makes that session the
  *   parent. An attempt nobody named a session for (the hub's own, your
- *   dashboard start) runs under its task (`taskParentOf`, core
- *   `thingParentId`): it reports to no session. Its report is kept on its
- *   task by code ({@link keepReport}), and its task moves by how it ended
- *   ({@link settle}); no session is started to read it. With the
- *   project's triggers off the hub starts none.
+ *   dashboard start) is the project's Caw's delegate, as one Caw's own
+ *   task_start makes ({@link DispatchDeps.lead}): its report, its questions
+ *   and its asks reach Caw the way every delegate's reach its parent
+ *   (ask-routing.ts), and its task moves by how it ended ({@link settle}).
+ *   With the project's triggers off the hub starts none.
  * - **The frontier** (tasks.ts `onFrontier`): the ready tasks (in a `todo`
  *   stage, every wait of theirs and their `part_of` chain settled, no live
  *   attempt, no coordinator holding them; task-waits.ts settles each) that
@@ -37,12 +37,9 @@
  *   own and its chain's, with the value it settled with
  *   (`work_items.waited_on`): a card answered differently since tells its
  *   live session once, and a done task shows it was built on it. A failed or
- *   stopped attempt is its starter's business: its report goes to the
- *   session that started it (work-items `reportees`), who retries it or
- *   moves on. One no session hears is kept on its task as a comment; one of
- *   those that ended blocked waits for you in the first `you` stage
- *   ({@link blockedUnheard}). Only a person's own start's failure reaches
- *   his phone besides (push.ts).
+ *   stopped attempt is its parent's business: its report goes to it
+ *   (work-items `reportees`), which starts it again or moves its task to
+ *   you, and only that move reaches your phone (push.ts `taskChanged`).
  * - **Dispatch** starts the frontier on its own, only for a project with
  *   dispatch and Caw on, up to `max_attempts` live attempts, and not while
  *   `review_limit` tasks or more wait in `you` stages.
@@ -52,9 +49,9 @@
  *   back the issues of openers the tracker does not vouch for), or filed
  *   straight into one, starts an
  *   attempt (of the task's own type when it names one, else that type),
- *   reporting to the session that moved it or else the project's conversation. A start that
- *   cannot go, the conversation's own start among them, is remembered on the task
- *   and shown on its card. A hook obeys `max_attempts`: at the cap its start is queued
+ *   reporting to the session that moved it, else to the project's Caw. A
+ *   start that cannot go, Caw's own start among them, is remembered on the
+ *   task and shown on its card. A hook obeys `max_attempts`: at the cap its start is queued
  *   (`queued_task_starts`) and runs, oldest first and before the frontier,
  *   as a slot frees. A start you or a session ask for is not capped.
  * - **Nothing on it.** No task sits in an `active` stage with nothing
@@ -137,12 +134,7 @@ import type {
   TaskSummary,
   WaitWitness,
 } from "@cawco/core/task-views";
-import {
-  isHubParent,
-  isRoutineParent,
-  isThingParent,
-  thingParentId,
-} from "@cawco/core/triggers";
+import { isRoutineParent } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import type { StageKind, TaskMover } from "@cawco/core/views";
 import { withoutUndefined } from "@cawco/core/without-undefined";
@@ -153,6 +145,7 @@ import type { HeldForPlace } from "@cawco/core/work-place";
 import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { AcceptanceCheck } from "./acceptance-check";
+import type { Caw } from "./caw";
 import type { DbShape } from "./db";
 import type { WorkItemRow } from "./db/project-work";
 import type { ProjectRow } from "./db/projects";
@@ -246,6 +239,13 @@ export interface DispatchDeps {
   readonly designSection: (
     clone: CloneRef
   ) => Promise<string | ProblemsOf<ReturnType<typeof designSectionOf>>>;
+  /**
+   * The project's Caw, the parent of an attempt nobody named a session for:
+   * its conversation, started now, `why` its first words, when it has none
+   * (caw.ts `lead`). Undefined for the hub's own start while the project's
+   * triggers are off.
+   */
+  readonly lead: Caw["lead"];
   /** Runs the safety net until the hub closes. */
   readonly lifetime: HubLifetimeShape;
   /** A machine's name as the person reads it. */
@@ -264,9 +264,8 @@ export interface DispatchDeps {
     readonly acceptanceBy: (projectId: string) => Promise<Member>;
   };
   /**
-   * Whether a session hears `item`'s report now (ask-routing.ts
-   * `reportHeard`): its starter, while it takes input. Never for an attempt
-   * under its task, which reports to no session.
+   * Whether `item`'s parent hears its report now (ask-routing.ts
+   * `reportHeard`), rather than once Caw can be told, or never.
    */
   readonly reportHeard: (item: WorkItemRow) => boolean;
   /** Files and spawns a work item (work-items.ts `start`). */
@@ -318,7 +317,7 @@ const HOOK_ORIGIN: Record<TaskMover, Origin | undefined> = {
 const READY_FIELD = "ready";
 
 const NO_LEAD =
-  "Turn the project's triggers on so the attempt's report goes to a session of Caw's, name a session of the project that orchestrates, or start it with task_start from one.";
+  "Turn the project's triggers on so the attempt's report goes to Caw, name a session of the project that orchestrates, or start it with task_start from one.";
 
 /** How often the dispatcher looks again with no event: a safety net, not a loop. */
 const SAFETY_MS = 5 * 60_000;
@@ -816,6 +815,7 @@ export const createDispatcher = ({
   context,
   db,
   designSection,
+  lead,
   lifetime,
   machineName,
   pauses,
@@ -863,34 +863,37 @@ export const createDispatcher = ({
     db.getInstancesByIds([id])[0];
 
   /**
-   * The parent of an attempt nobody named a session for: its task (core
-   * `thingParentId`), which no session's row has. The attempt reports to
-   * no session; its report is kept on the task ({@link keepReport}).
-   * Placed where the project's work runs. Undefined for the hub's own
-   * start (`event`) while the project's triggers are off.
+   * The parent of an attempt at `task`: the session `chosen`, else the
+   * project's Caw ({@link DispatchDeps.lead}); refused, and remembered on
+   * the task, when there is none to take its report.
    */
-  const taskParentOf = (
+  const parentFor = async (
     project: ProjectRow,
-    taskId: string,
-    by: Origin = "event"
-  ): Parent | undefined => {
-    if (by !== "you" && !project.eventsOn) {
-      return;
+    task: TaskView,
+    chosen: Parent | undefined,
+    by: Origin
+  ) => {
+    const parent =
+      chosen ??
+      (await lead(
+        project.id,
+        by,
+        `${by === "you" ? "the person" : "the hub"} started an attempt at ${taskLink(project.id, task.id, task.title)}`
+      ));
+    if (parent instanceof ElysiaStatus) {
+      const { detail } = parent.response;
+      note(project.id, task, detail);
+      return problem(409, { code: "dispatch-no-reporter", detail });
     }
-    const place = workPlaces.now(project);
-    return {
-      id: thingParentId({ kind: "task", id: taskId }),
-      projectId: project.id,
-      machineId: place.kind === "held" ? "" : place.machineId,
-      cwd: place.kind === "held" ? "" : place.cwd,
-      title: taskId,
-      launchDir: "unknown",
-      harness: null,
-      model: null,
-      sessionId: null,
-      delegateType: null,
-      mayStart: [ANY_TYPE],
-    };
+    if (!parent) {
+      const detail = `Nobody can take this attempt's report. ${NO_LEAD}`;
+      note(project.id, task, detail);
+      return problem(409, { code: "dispatch-no-reporter", detail });
+    }
+    const unfit = parentProblem(instance(parent.id), project.id, parent.id);
+    return unfit
+      ? problem(403, { code: "dispatch-parent-unfit", detail: unfit })
+      : parent;
   };
 
   /** The machines `runsOn` names (runs-on.ts), online or not. */
@@ -936,23 +939,19 @@ export const createDispatcher = ({
 
   /**
    * Where an attempt's work item is cut, as its request says it: the folder
-   * picked for it ({@link placeOf}), the starting session's own told to the
-   * pick when a session started it; and for a retry the last workspace,
+   * picked for it ({@link placeOf}), `near` the session that started it,
+   * when one did; and for a retry the last workspace,
    * kept only on a machine runs_on names. Held when no folder can take it
    * and there is no workspace to go on in: the person is asked.
    */
   const placementOf = async (
     project: ProjectRow,
     task: TaskView,
-    parent: Parent,
+    near: Parent | undefined,
     previous: WorkItemRow | undefined
   ) => {
     const runsOn = task.runsOn ?? project.runsOn;
-    const place = await placeOf(
-      project,
-      task,
-      isHubParent(parent.id) ? undefined : parent
-    );
+    const place = await placeOf(project, task, near);
     const reused = previous && reusedBy(project, previous);
     if (place.kind === "held" && (runsOn || !reused)) {
       return place;
@@ -1214,7 +1213,13 @@ export const createDispatcher = ({
       previous,
     }: { asked?: AttemptAsk; origin?: Origin; previous?: WorkItemRow }
   ) => {
-    const place = await placementOf(project, task, parent, previous);
+    // No origin: a session asked, so its own folder is near.
+    const place = await placementOf(
+      project,
+      task,
+      origin === undefined ? parent : undefined,
+      previous
+    );
     if (place.kind === "held") {
       return place;
     }
@@ -1316,10 +1321,6 @@ export const createDispatcher = ({
     }
     if (guide) {
       return problem(409, { code: "dispatch-guidance-first", detail: guide });
-    }
-    if (isHubParent(parent.id)) {
-      const { parentInstanceId: _parent, ...own } = request;
-      return await startForHub(own, parent);
     }
     return await start(request);
   };
@@ -1437,10 +1438,10 @@ export const createDispatcher = ({
   };
 
   /**
-   * Starts an attempt at a task, reporting to `parent`: task_start's, a
-   * `delegate` naming the task's (`asked`), a hook's and the dispatcher's
-   * one path. `stage` is the active stage a hook started it from; without
-   * one the task moves to the stage it is active in, or the first of kind
+   * Starts an attempt at a task, reporting to `chosen`, else to the
+   * project's Caw ({@link parentFor}): task_start's, a `delegate` naming the
+   * task's (`asked`), a hook's and the dispatcher's one path. `stage` is
+   * the active stage a hook started it from; without one the task moves to the stage it is active in, or the first of kind
    * `active`. Refused while the task has a live attempt, is done or dropped,
    * a session's (no `origin`) when the project's moves do not let a session
    * make that move, or no checkout is online; a start the machine or the fleet turns down is
@@ -1456,23 +1457,9 @@ export const createDispatcher = ({
     if (project instanceof ElysiaStatus) {
       return project;
     }
-    const unfit =
-      chosen && !isHubParent(chosen.id)
-        ? parentProblem(instance(chosen.id), projectId, chosen.id)
-        : undefined;
-    if (unfit) {
-      return problem(403, { code: "dispatch-parent-unfit", detail: unfit });
-    }
     const task = await tasks.get(projectId, ref);
     if (task instanceof ElysiaStatus) {
       return task;
-    }
-    const reportsTo = chosen ?? taskParentOf(project, task.id, how.origin);
-    if (!reportsTo) {
-      return problem(409, {
-        code: "dispatch-no-reporter",
-        detail: `Nobody can take this attempt's report. ${NO_LEAD}`,
-      });
     }
     const key = keyOf(projectId, task.id);
     if (starting.has(key)) {
@@ -1484,20 +1471,18 @@ export const createDispatcher = ({
     // From here to its work item being filed, the start holds the task.
     starting.add(key);
     try {
-      return await startHeld(project, task, reportsTo, how);
+      return await startHeld(project, task, chosen, how);
     } finally {
       starting.delete(key);
     }
   };
 
-  /** {@link startAttempt} once the start holds the task: checked, launched, and its task moved in. */
-  const startHeld = async (
-    project: ProjectRow,
+  /** The last attempt a retry follows and the stage a start of `task` moves it into, or why it may not start now ({@link startAttempt}). */
+  const clearedFor = async (
+    projectId: string,
     task: TaskView,
-    parent: Parent,
-    { stage, retry = false, origin, asked }: AttemptHow
+    { stage, retry, origin }: AttemptHow
   ) => {
-    const projectId = project.id;
     // A routine's runs are its trigger's (routines.ts): one by hand is its
     // run now, never an attempt of its own.
     if (task.routine) {
@@ -1523,8 +1508,26 @@ export const createDispatcher = ({
       origin === undefined
         ? await refuseSessionMove(projectId, task, active)
         : undefined;
-    if (moveRefused) {
-      return moveRefused;
+    return moveRefused ?? { active, previous };
+  };
+
+  /** {@link startAttempt} once the start holds the task: checked, launched, and its task moved in. */
+  const startHeld = async (
+    project: ProjectRow,
+    task: TaskView,
+    chosen: Parent | undefined,
+    how: AttemptHow
+  ) => {
+    const projectId = project.id;
+    const { stage, retry = false, origin, asked } = how;
+    const cleared = await clearedFor(projectId, task, how);
+    if (cleared instanceof ElysiaStatus) {
+      return cleared;
+    }
+    const { active, previous } = cleared;
+    const parent = await parentFor(project, task, chosen, origin ?? "event");
+    if (parent instanceof ElysiaStatus) {
+      return parent;
     }
     const started = await launchOrQueue(project, task, parent, active, {
       asked,
@@ -1617,8 +1620,9 @@ export const createDispatcher = ({
    * in (a hook's own), to start once it can ({@link drainQueued}) while it
    * is still there; the task stays put. A retry stays a retry: it starts as
    * one, in the last attempt's workspace; a start keeps whose it is
-   * (`origin`), so yours that waited is yours; and a `delegate`'s keeps
-   * what it asked.
+   * (`origin`), so yours that waited is yours; one no session asked for
+   * finds Caw again as it starts ({@link parentFor}), under the project's
+   * triggers as they stand then; and a `delegate`'s keeps what it asked.
    */
   const queuedFor = (
     project: ProjectRow,
@@ -1641,11 +1645,14 @@ export const createDispatcher = ({
       why: "owns" | "place";
     }
   ): AttemptStart => {
+    const caws =
+      origin !== undefined &&
+      parent.id === db.project(project.id)?.conversationInstanceId;
     db.queueTaskStart({
       projectId: project.id,
       taskId: task.id,
       stage: task.stage,
-      parentInstanceId: parent.id,
+      parentInstanceId: caws ? null : parent.id,
       why: wait.why,
       retry,
       origin: origin ?? null,
@@ -1759,10 +1766,6 @@ export const createDispatcher = ({
   };
 
   /**
-   * One look at a project: starts the frontier's first tasks up to the cap,
-   * unless paused, reporting to its Caw (started for the first one).
-   */
-  /**
    * What one look would start: the project, how many attempts are live, and
    * its ready frontier in order; undefined for a project that does not
    * dispatch now, or has nothing ready. Judged before the project's conversation is started:
@@ -1797,7 +1800,7 @@ export const createDispatcher = ({
     await startReady(project, ready, slots);
   };
 
-  /** A look's ready tasks started in order, each under its task ({@link taskParentOf}), until its `slots` are taken; one that does not start says why in the log. */
+  /** A look's ready tasks started in order, each reporting to Caw ({@link parentFor}), until its `slots` are taken; one that does not start says why in the log. */
   const startReady = async (
     project: ProjectRow,
     ready: string[],
@@ -1830,34 +1833,13 @@ export const createDispatcher = ({
   const liveIn = (projectId: string): number =>
     liveAttempts(projectId).length + startingIn(projectId);
 
-  /**
-   * The parent of a hook's attempt: the session that moved the task in
-   * when it can take reports, else its task ({@link taskParentOf}). With
-   * neither (the project's triggers off), the reason is remembered on the
-   * task, so its card says why it did not start; `how` opens that sentence
-   * ("tsk-3 entered extract, which runs brand"). `by` is whose a start that
-   * waited was: yours goes on with the triggers off, as it would have at once.
-   */
-  const hookParent = (
+  /** The session that moved a task in, when it can take the attempt's report; without one it is Caw's ({@link parentFor}). */
+  const moverOf = (
     project: ProjectRow,
-    task: TaskView,
-    moverId: string | null | undefined,
-    how: string,
-    by?: Origin
-  ): Parent | undefined => {
+    moverId: string | null | undefined
+  ): InstanceRow | undefined => {
     const mover = moverId ? instance(moverId) : undefined;
-    if (mover && !parentProblem(mover, project.id)) {
-      return mover;
-    }
-    const own = taskParentOf(project, task.id, by);
-    if (!own) {
-      note(
-        project.id,
-        task,
-        `${how}, but no session can take the attempt's report. ${NO_LEAD}`
-      );
-    }
-    return own;
+    return parentProblem(mover, project.id) ? undefined : mover;
   };
 
   /**
@@ -1865,8 +1847,8 @@ export const createDispatcher = ({
    * project has slots; one for owned files; one for a folder, which stays
    * queued until a folder can take it ({@link stillPlaceless}). Each runs
    * when its task is still in the stage that asked, with no live attempt,
-   * and someone to report to. Each leaves the queue as it is
-   * tried; a start that fails is remembered on the task, as any start is. A
+   * reporting to the session that asked, else to Caw. Each leaves the queue
+   * as it is tried; a start that fails is remembered on the task, as any start is. A
    * held one, whose ask as kept did not read (`askedUnread`), stays and is
    * not tried: none of its ask is read as what it asked, so it never starts
    * with its limits, its may-start, its outputs or its owned files read as
@@ -1954,7 +1936,7 @@ export const createDispatcher = ({
 
   /**
    * One queued start, taken off the queue: run when its task is still in the
-   * stage it waited in, with no live attempt, and someone to report to — a
+   * stage it waited in, with no live attempt — a
    * hook's from its `runs:` stage, one that waited for owned files or a
    * folder from wherever it was asked, a retry as a retry, and each as whose it was
    * (`origin`). Still overlapping, it queues again.
@@ -1976,16 +1958,7 @@ export const createDispatcher = ({
       );
       return;
     }
-    const parent = hookParent(
-      project,
-      task,
-      queued.parentInstanceId,
-      `It waited in ${queued.stage} for ${{ cap: "a slot", owns: "owned files", place: "a folder" }[queued.why]}`,
-      queued.origin ?? undefined
-    );
-    if (!parent) {
-      return;
-    }
+    const parent = moverOf(project, queued.parentInstanceId);
     return await startAttempt(project.id, task.id, parent, {
       ...(stage?.kind === "active" ? { stage } : {}),
       retry: queued.retry,
@@ -2092,8 +2065,8 @@ export const createDispatcher = ({
   };
 
   /**
-   * A hook's start, once it is asked for: reporting to the mover or the
-   * project's conversation; a `runs:` start, while the project runs `max_attempts` already,
+   * A hook's start, once it is asked for: reporting to the mover, else to
+   * Caw while the project's triggers are on; a `runs:` start, while the project runs `max_attempts` already,
    * queued for a slot. Answers why it did not start; nothing when it
    * started or was queued.
    */
@@ -2105,8 +2078,13 @@ export const createDispatcher = ({
     how: string
   ): Promise<string | undefined> => {
     const { runs } = stage.hooks;
-    const parent = hookParent(project, task, actor.instanceId, how);
-    if (!parent) {
+    const parent = moverOf(project, actor.instanceId);
+    if (!(parent || project.eventsOn)) {
+      note(
+        project.id,
+        task,
+        `${how}, but no session can take the attempt's report. ${NO_LEAD}`
+      );
       return "no session can take its report";
     }
     const live = liveIn(project.id);
@@ -2115,7 +2093,7 @@ export const createDispatcher = ({
         projectId: project.id,
         taskId: task.id,
         stage: stage.name,
-        parentInstanceId: parent.id === actor.instanceId ? parent.id : null,
+        parentInstanceId: parent?.id ?? null,
         origin: HOOK_ORIGIN[actor.mover] ?? null,
       });
       console.log(
@@ -2214,64 +2192,6 @@ export const createDispatcher = ({
       return "todo";
     }
     return item.error || (item.lands === "pr" && item.prUrl) ? "you" : "done";
-  };
-
-  /**
-   * An attempt that ended blocked (finish_item's `blocked`: something
-   * outside its control stopped it) and whose report no session hears: its
-   * task waits for you in the first `you` stage, which is how you hear it
-   * (Needs you, the push), instead of going back to todo unread. Without a
-   * `you` stage it goes back to todo as any failure does.
-   */
-  const blockedUnheard = (
-    item: WorkItemRow,
-    stages: { stages: readonly Stage[] }
-  ): boolean =>
-    item.endedBlocked &&
-    item.state !== "done" &&
-    stages.stages.some((each) => each.kind === "you") &&
-    !reportHeard(item);
-
-  /**
-   * The report of an attempt at a task that no session hears (one under
-   * its task, which reports to no session; one whose starter has ended or
-   * takes no input), kept on the task as one hub comment: its headline,
-   * then its report as finish_item made it (what it did, how it landed,
-   * what blocked it, its findings). Nobody is started to read it (owner,
-   * 2026-12-07, of a fresh session for an orphan report: "it shouldn't
-   * exist to begin with"); the task's move ({@link settle}) is the rest.
-   */
-  const keepReport = async (item: WorkItemRow) => {
-    const { projectId, taskId, parentInstanceId } = item;
-    const attempt =
-      isThingParent(parentInstanceId) || !isHubParent(parentInstanceId);
-    if (!(projectId && taskId && attempt) || reportHeard(item)) {
-      return;
-    }
-    const texts = db.workItemTexts(item.id);
-    const report = (
-      texts.result ??
-      texts.summary ??
-      texts.digest ??
-      item.error ??
-      ""
-    ).trim();
-    const text = [item.headline?.trim() ?? "", report]
-      .filter(Boolean)
-      .join("\n\n");
-    if (!text) {
-      return;
-    }
-    const kept = await tasks.comment(
-      projectId,
-      taskId,
-      text,
-      hubActor(
-        `attempt ${shortId(item.id)} ${item.state}; no session hears its report`
-      ),
-      `attempt-report:${item.id}`
-    );
-    return kept instanceof ElysiaStatus ? kept : undefined;
   };
 
   /**
@@ -2374,7 +2294,7 @@ export const createDispatcher = ({
     if (judged.kind === "stay") {
       return;
     }
-    const { kind, why } = heldBack(judged, item, stages);
+    const { kind, why } = heldBack(judged, stages);
     const target = stages.stages.find((each) => each.kind === kind);
     // Only an approved action enters a `by: action` stage (§5.2): the task stays.
     if (target?.hooks.by === "action") {
@@ -2410,19 +2330,14 @@ export const createDispatcher = ({
   };
 
   /**
-   * Where a settled attempt's task goes once the stages have their say:
-   * to you when it ended blocked with no session hearing it
-   * ({@link blockedUnheard}), or when it is done in a project that reviews
-   * before done ({@link reviewsFirst}); else where it was settled.
+   * Where a settled attempt's task goes once the stages have their say: to
+   * you when it is done in a project that reviews before done
+   * ({@link reviewsFirst}); else where it was settled.
    */
   const heldBack = (
     judged: { kind: AttemptLanding; why: string },
-    item: WorkItemRow,
     stages: { stages: readonly Stage[] }
   ): { kind: AttemptLanding; why: string } => {
-    if (blockedUnheard(item, stages)) {
-      return { kind: "you", why: judgedWords.moved.blockedUnheard };
-    }
     if (judged.kind === "done" && reviewsFirst(stages)) {
       return { kind: "you", why: judgedWords.moved.review };
     }
@@ -2556,15 +2471,12 @@ export const createDispatcher = ({
   /**
    * Marking tasks done on The agent: the session that started the attempt,
    * while it hears the attempt's report, is told the task is its to mark,
-   * and the task stays where it is until it does. With that session gone,
-   * or none (Dispatch, a stage rule: the attempt is its own responsible
-   * session), the attempt's statement settles it: every criterion met marks
-   * it done; one not shown yet, or not stated, sends it to you.
+   * and the task stays where it is until it does. With that session not
+   * hearing it now, the attempt's statement settles it: every criterion met
+   * marks it done; one not shown yet, or not stated, sends it to you.
    */
   const byAsker = (item: WorkItemRow, criteria: readonly string[]): Settled => {
-    const asker = isHubParent(item.parentInstanceId)
-      ? undefined
-      : instance(item.parentInstanceId);
+    const asker = instance(item.parentInstanceId);
     if (asker && reportHeard(item)) {
       tell(
         asker.id,
@@ -2591,8 +2503,8 @@ export const createDispatcher = ({
 
   /**
    * Who an attempt you start from the dashboard reports to: the session
-   * named, or the project's Caw, started for it on or off (it is your work);
-   * refused when neither can take reports.
+   * named, refused when it can take no reports, else undefined: the
+   * project's Caw, on or off, as it is your work ({@link parentFor}).
    */
   const reporter = (
     projectId: string,
@@ -2603,7 +2515,6 @@ export const createDispatcher = ({
       return project;
     }
     if (!parentInstanceId) {
-      // Its task's own: the attempt's report is a trigger on it (startAttempt).
       return;
     }
     const parent = instance(parentInstanceId);
@@ -2620,8 +2531,7 @@ export const createDispatcher = ({
   };
 
   /**
-   * A work item ended: its report is kept on its task when no session hears
-   * it ({@link keepReport}), its task moves, and its project is looked at again.
+   * A work item ended: its task moves, and its project is looked at again.
    * One that is no attempt may still have held files a queued start waits
    * for, so its project is looked at when it has queued starts.
    */
@@ -2641,24 +2551,10 @@ export const createDispatcher = ({
       console.warn(
         `[dispatch] ${item.taskId}'s attempt ${item.id} ended ${item.state}, and the task did not move: ${why}`
       );
-    const unkept = (why: string) =>
-      console.warn(
-        `[dispatch] ${item.taskId}'s attempt ${item.id} ended ${item.state}; its report was not kept on the task: ${why}`
-      );
     lifetime.fork(
       "dispatch attempt ended",
       Effect.tryPromise(() =>
-        keepReport(item)
-          .then(
-            (refused) => {
-              if (refused) {
-                unkept(refused.response.detail);
-              }
-            },
-            (error: unknown) =>
-              unkept(error instanceof Error ? error.message : String(error))
-          )
-          .then(() => settle(item))
+        settle(item)
           .then(
             (refused) => {
               if (refused) {

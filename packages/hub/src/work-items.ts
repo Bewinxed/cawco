@@ -1908,8 +1908,9 @@ export const createWorkItems = ({
    * project's conversation hears only the work he started himself, never another
    * session's work in his project because it is in his project. While a
    * project's Caw is off, an item he started whose work is not yours
-   * reaches him not at all: off, only your words wake him (caw.ts). Your
-   * work reaches him on or off.
+   * waits: off, only your words wake him (caw.ts), so its report is held
+   * on the project (ask-routing.ts `holdReport`) and its asks are yours.
+   * Your work reaches him on or off.
    */
   const reportees = (
     row: Pick<InstanceRow, "parentInstanceId" | "workItemId">
@@ -2510,7 +2511,8 @@ export const createWorkItems = ({
   /**
    * Whether someone will hear how an item ends, so waking its work is worth
    * it: its routine (which reads its run's end, routines.ts), its project's
-   * conversation while events are off (a project note says the end), or a
+   * conversation while events are off (its report is held on the project
+   * until they are on, ask-routing.ts `holdReport`), or a
    * reportee that can still take a turn: running, starting, or asleep on a
    * conversation of its own.
    */
@@ -5338,10 +5340,9 @@ export const createWorkItems = ({
     /**
      * The hub's own work: a routine's run (routines.ts, work-item-state.ts `routineParent`),
      * a design check's verifier (design-verify.ts, work-item-state.ts `verifierParent`),
-     * a fresh session for a trigger or an attempt nobody named a session for
-     * (triggers.ts, dispatch.ts; core `thingParentId`). A fresh session in a
-     * new workspace cut from `parent.cwd` on `parent.machineId`, or a retry's
-     * last one (`reuse`). It reports to no session, the project's conversation
+     * a fresh session for a trigger (triggers.ts; core `thingParentId`). A
+     * fresh session in a new workspace cut from `parent.cwd` on
+     * `parent.machineId`. It reports to no session, the project's conversation
      * included: its owner reads how it ended from {@link WorkItemDeps.itemEnded}.
      */
     startForHub: (
@@ -6130,8 +6131,6 @@ export const createWorkItems = ({
         await lastTurn(item);
         const error = `Blocked: ${request.blocked.command}${fenced(request.blocked.error)}`;
         const body = `${request.summary}\n\n${error}${acceptanceBlock(request.acceptance)}${findingsBlock(request.findings)}`;
-        // Its report is kept on the item, for whoever reads it there when no
-        // session hears it (dispatch.ts `keepReport`).
         const ended = finish(item, {
           state: "failed",
           error,

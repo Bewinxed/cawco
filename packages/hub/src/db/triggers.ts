@@ -5,7 +5,7 @@ import {
   type TriggerSetting,
   UNSET_TRIGGER_SETTING,
 } from "@cawco/core/triggers";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import {
   fleetTriggerSettings,
@@ -14,6 +14,9 @@ import {
 } from "./schema";
 
 export type HeldTriggerRow = typeof heldTriggers.$inferSelect;
+
+/** The kind of a held row that is a delegate's report to the project's Caw (ask-routing.ts `holdReport`): it goes to him, never to the session that reads the rest. */
+export const HELD_REPORT = "delegate-report";
 
 /** A trigger held on its project, as the router holds it (hub triggers.ts). */
 export interface HeldTrigger {
@@ -47,8 +50,11 @@ export interface TriggersDb {
     kind: TriggerKind,
     setting: TriggerSetting
   ) => void;
-  /** Every trigger held on the project, oldest first, taken: the rows go in the same step. */
-  readonly takeHeld: (projectId: string) => HeldTriggerRow[];
+  /** The reports held on the project ({@link HELD_REPORT}), or every other trigger held there, oldest first, taken: the rows go in the same step. */
+  readonly takeHeld: (
+    projectId: string,
+    which: "reports" | "triggers"
+  ) => HeldTriggerRow[];
 }
 
 const settingOf = (row: TriggerSetting | undefined): TriggerSetting =>
@@ -122,12 +128,19 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
       })
       .run();
   },
-  takeHeld: (projectId) =>
+  takeHeld: (projectId, which) =>
     db.transaction((tx) => {
       const rows = tx
         .select()
         .from(heldTriggers)
-        .where(eq(heldTriggers.projectId, projectId))
+        .where(
+          and(
+            eq(heldTriggers.projectId, projectId),
+            which === "reports"
+              ? eq(heldTriggers.kind, HELD_REPORT)
+              : ne(heldTriggers.kind, HELD_REPORT)
+          )
+        )
         .orderBy(asc(heldTriggers.at))
         .all();
       if (rows.length > 0) {
