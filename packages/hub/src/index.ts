@@ -1,4 +1,5 @@
 import "@cawco/core/no-huge-pages";
+import "@cawco/core/runtime-dir";
 import { rm } from "node:fs/promises";
 import { readBuildInfo } from "@cawco/core/build-info";
 import { DatabaseHeld, lockDatabase } from "@cawco/core/db-lock";

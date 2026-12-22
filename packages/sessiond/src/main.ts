@@ -10,6 +10,7 @@
  */
 
 import "@cawco/core/no-huge-pages";
+import "@cawco/core/runtime-dir";
 import { basename, dirname, join } from "node:path";
 import { readKeeperVersion } from "@cawco/core/binary-installation";
 import { detach } from "@cawco/core/detach";

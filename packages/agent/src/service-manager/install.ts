@@ -49,19 +49,9 @@ export class ServiceError extends Schema.TaggedError<ServiceError>()(
 }
 
 export const run = async (argv: string[]) =>
-  Bun.$`${argv}`
-    .env({
-      ...hostEnvironment(),
-      // logind owns this directory; su shells need not inherit its location.
-      ...(platform() === "linux"
-        ? {
-            XDG_RUNTIME_DIR:
-              process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid?.()}`,
-          }
-        : {}),
-    })
-    .quiet()
-    .nothrow();
+  // XDG_RUNTIME_DIR, which systemctl --user needs to find its manager, is
+  // settled for the whole process at its entry (core runtime-dir.ts).
+  Bun.$`${argv}`.env(hostEnvironment()).quiet().nothrow();
 
 export const failed = (
   what: string,
