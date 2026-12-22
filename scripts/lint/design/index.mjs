@@ -262,12 +262,17 @@ const INLINE_STYLES = {
   ],
   "src/lib/components/ui/section-header/section-header.svelte": ["color"],
   // A decision page's media measure their own box while mounted: Preview's
-  // frame takes the height its page or design graph says it stands at,
-  // and Canvas's frame the box its drawing's shape gives it in its well
-  // (decisions/host Preview.svelte, Canvas.svelte), so each is written
-  // inline as the standard property, as the files above.
+  // frame takes the height its page says it stands at, StoryFrame's box the
+  // shape its design graph's stories do and its frame their screen, and
+  // Canvas's frame the box its drawing's shape gives it in its well
+  // (decisions/host Preview.svelte, StoryFrame.svelte, Canvas.svelte), so
+  // each is written inline as the standard property, as the files above.
   "src/lib/cawco/decisions/host/Canvas.svelte": ["block-size", "inline-size"],
   "src/lib/cawco/decisions/host/Preview.svelte": ["block-size", "inline-size"],
+  "src/lib/cawco/decisions/host/StoryFrame.svelte": [
+    "block-size",
+    "inline-size",
+  ],
 };
 
 /**

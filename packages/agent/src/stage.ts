@@ -126,6 +126,7 @@ import {
   type StageToolchain,
   type StageWarm,
   type StageWritten,
+  storyWindow,
   WEIGHT_PATH,
   WRITE_PATH,
 } from "@cawco/core/stage";
@@ -249,6 +250,7 @@ import {
   measureBuilt,
   type Rendered,
   renderCanvas,
+  type StoryToMeasure,
 } from "./stage-render";
 import { userBun } from "./user-bun";
 import { keepPlace, workspaceRefs } from "./workspace-records";
@@ -2625,7 +2627,7 @@ async function sizesOf(
   before: Awaited<ReturnType<typeof buildRecord>>
 ): Promise<BuiltSizes> {
   const sizes: BuiltSizes = {};
-  const unmeasured: { file: string; story: string }[] = [];
+  const unmeasured: StoryToMeasure[] = [];
   for (const [file, own] of Object.entries(built.stories)) {
     const kept: Record<string, BuiltSize> = {};
     sizes[file] = kept;
@@ -2637,7 +2639,8 @@ async function sizesOf(
       if (was) {
         kept[story] = was;
       } else {
-        unmeasured.push({ file, story });
+        const width = storyWindow(built.widths?.[file]?.[story]);
+        unmeasured.push({ file, story, width });
       }
     }
   }

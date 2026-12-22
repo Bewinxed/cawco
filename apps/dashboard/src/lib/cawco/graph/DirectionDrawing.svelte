@@ -23,6 +23,7 @@
   import { BUILT_PATH } from "@cawco/core/stage-build";
   import { setContext } from "svelte";
   import { track } from "#lib/platform/track.js";
+  import { theme } from "#lib/theme.svelte.js";
   import Preview from "../decisions/host/Preview.svelte";
   import {
     type MediaArtifact,
@@ -147,6 +148,7 @@
       drawn && "media" in drawn && id === drawn.media.id
         ? { ...drawn.media, ...(embed ? { embed } : {}) }
         : undefined,
+    scheme: () => theme.resolved,
     tellShape: (_id, told) => tell(told),
   };
   setContext(PREVIEW_SOURCE, source);

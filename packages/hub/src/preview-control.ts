@@ -15,7 +15,6 @@ import {
   PREVIEW_ERRORS_PATH,
 } from "@cawco/core/preview/routes";
 import type { Upstream } from "@cawco/core/preview/upstream";
-import type { BuiltStories } from "@cawco/core/stage-build";
 import { TUNE_TRACE_ACTION } from "@cawco/core/stage-tune";
 import { unhandled } from "@cawco/core/unhandled";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
@@ -52,7 +51,7 @@ import { HOP } from "./preview-origin";
 import { PAGE_SHAPE_PATH } from "./preview-paths";
 import {
   AGENT_VIEWER,
-  BUILT_FRESH_PATH,
+  BUILT_CURRENT_PATH,
   CONTROL_PATH,
   DOCUMENT_PATH,
   type HubSays,
@@ -116,7 +115,7 @@ export interface PreviewOriginDeps {
 
 export interface PreviewControlDeps {
   /** Design graph `id`'s build made current (stage-builds.ts `fresh`): its stories' keys, null where the hub holds none. */
-  built: (id: string) => Promise<BuiltStories | null>;
+  built: (id: string) => Promise<void>;
   documents: ArtifactDocuments;
   listeners: PreviewListeners;
   origin: PreviewOriginDeps;
@@ -674,19 +673,18 @@ export const previewControlRoutes = (
       }
     )
     .post(
-      `${BUILT_FRESH_PATH}:id`,
+      `${BUILT_CURRENT_PATH}:id`,
       hidden,
       async ({
         params,
         request,
         server,
-      }): Promise<
-        { stories: BuiltStories | null } | ReturnType<typeof notServer>
-      > => {
+      }): Promise<{ current: true } | ReturnType<typeof notServer>> => {
         if (!requestFromServer(request, server)) {
           return notServer();
         }
-        return { stories: await deps.built(params.id) };
+        await deps.built(params.id);
+        return { current: true };
       }
     )
     .post(`${OPEN_PATH}:key`, hidden, ({ params, request, server }) => {

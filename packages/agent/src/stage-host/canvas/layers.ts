@@ -379,7 +379,7 @@ export const CUT_FRAME = "cawcoCut";
  * Frame `frame` grown at its foot and its end to hold every layer drawing
  * `body` opened ({@link layersOf}) below it and past its end, as far as
  * its width's document's viewport shows each: the page scrolls to it, a
- * picture holds it, and a Preview's holder sizes to it. Measured now and
+ * picture holds it, and the view holding a build's page sizes to it. Measured now and
  * again in the next animation frame after a layer comes or goes, moves,
  * resizes or ends its motion, the drawing resizes, or its viewport does
  * ({@link watchLayers}); and as its holder lays the frame out anew (`now`).

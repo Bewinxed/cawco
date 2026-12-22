@@ -13,7 +13,7 @@
  * element scrolled out of view; PaneLeaf, on a pane put away
  * (`.pane-hidden`), whose skipped subtree would otherwise run its loops on
  * ({@link holdSkipped} carries the hold into it); and a canvas frame's own
- * runtime (agent canvas runtime `holdWhileAway`), on its root while its
+ * runtime (agent canvas away.ts `holdAway`), on its root while its
  * pane is away or none of it stands in view: a frame is a document of its
  * own, which neither of the others reaches.
  */

@@ -28,6 +28,8 @@
  * states files an agent names, with or without an artifact to key a build.
  */
 
+import { isRecord } from "./is-record";
+
 /**
  * The stage's own route that builds a canvas (`POST`, a
  * {@link CanvasBuildAsk}), answered with a {@link CanvasBuildOutput}: asked
@@ -190,25 +192,6 @@ export type MediaBuild =
   | { state: "building" }
   | { state: "failed"; why: string };
 
-/**
- * The query a canvas embed (`by=embed`) takes a direction's args in, JSON:
- * every story it draws is drawn with them over its own (agent canvas
- * stage.ts `bootColumn`), as the graph draws a direction set by its args.
- */
-export const EMBED_ARGS_PARAM = "args";
-
-/** `url` carrying the args a direction sets over the stories it draws ({@link EMBED_ARGS_PARAM}); none where it sets none. */
-export const withArgs = (
-  url: URL,
-  args: Readonly<Record<string, unknown>> | undefined
-): void => {
-  if (args && Object.keys(args).length > 0) {
-    url.searchParams.set(EMBED_ARGS_PARAM, JSON.stringify(args));
-  } else {
-    url.searchParams.delete(EMBED_ARGS_PARAM);
-  }
-};
-
 /** Each story `stories` names (`Story` or `file:Story`; none: every one) as the build holds it, by its states file, in the build's order. */
 export const storiesHeld = (
   built: BuiltStories,
@@ -217,53 +200,79 @@ export const storiesHeld = (
   Object.entries(built).flatMap(([file, own]) =>
     Object.entries(own).flatMap(([story, key]) =>
       stories.length === 0 ||
-      stories.some((name) => {
-        const cut = name.lastIndexOf(":");
-        return cut > 0
-          ? name.slice(0, cut) === file && name.slice(cut + 1) === story
-          : name === story;
-      })
+      stories.some((name) => namesStory(name, file, story))
         ? [{ file, key, story }]
         : []
     )
   );
 
+/** Whether `name` (`Story`, or `file:Story`) names story `story` of states file `file`. */
+export const namesStory = (
+  name: string,
+  file: string,
+  story: string
+): boolean => {
+  const cut = name.lastIndexOf(":");
+  return cut > 0
+    ? name.slice(0, cut) === file && name.slice(cut + 1) === story
+    : name === story;
+};
+
+/** What one document of a build draws: stories one under another, laid out `width` px wide, with the args a direction sets over each. */
+export interface BuiltDrawing {
+  args?: Readonly<Record<string, unknown>> | undefined;
+  /** Each as `file:Story`, in order. */
+  stories: readonly string[];
+  width: number;
+}
+
 /**
- * A Preview's page of a build: on its artifact's origin (`embed`, as the
- * page's media answers it, whose query keeps its `spec`), at the keys of
- * the stories it shows, so it loads again only when one of them was built
- * anew; `by=embed`, the states files that hold them, a `story` per name,
- * the width it names and the args a direction sets over them. Null where
- * the build holds no story it names.
+ * The address of a build's page drawing `drawing`: on its artifact's origin
+ * (`embed`, as a view's media answers it), at the keys of the stories it
+ * draws (`keys`), so a frame loads again only when one of them was built
+ * anew.
+ *
+ * `by=embed` and each states file (`file`) are read by the builds the hub
+ * keeps from before 2026-12-22 alone, whose page is the canvas page's: a
+ * design keeps showing its last build once its workspace has retired, and
+ * that one is never made again. They go once the hub keeps none.
  */
 export const builtUrl = (
   embed: string,
   artifact: string,
-  built: BuiltStories,
-  stories: readonly string[],
-  width: number | null,
-  args?: Readonly<Record<string, unknown>>
-): string | null => {
-  const held = storiesHeld(built, stories);
-  if (held.length === 0) {
-    return null;
-  }
-  const url = new URL(embed);
-  url.pathname = `${BUILT_PATH}${artifact}/${held.map((one) => one.key).join(".")}/`;
-  url.searchParams.set("by", "embed");
-  url.searchParams.delete("file");
-  for (const file of new Set(held.map((one) => one.file))) {
-    url.searchParams.append("file", file);
-  }
-  url.searchParams.delete("story");
+  keys: readonly string[],
+  { args, stories, width }: BuiltDrawing
+): string => {
+  const url = new URL(`${BUILT_PATH}${artifact}/${keys.join(".")}/`, embed);
   for (const one of stories) {
     url.searchParams.append("story", one);
   }
-  if (width === null) {
-    url.searchParams.delete("width");
-  } else {
-    url.searchParams.set("width", String(width));
+  url.searchParams.set("width", String(width));
+  url.searchParams.set("by", "embed");
+  for (const file of new Set(
+    stories.map((one) => one.slice(0, one.lastIndexOf(":")))
+  )) {
+    url.searchParams.append("file", file);
   }
-  withArgs(url, args);
+  if (args && Object.keys(args).length > 0) {
+    url.searchParams.set("args", JSON.stringify(args));
+  }
   return url.href;
 };
+
+/** What a build's page is asked to draw, read back off its address's query ({@link builtUrl}); null where it names no story or no width. */
+export function drawingAsked(search: string): BuiltDrawing | null {
+  const query = new URLSearchParams(search);
+  const stories = query.getAll("story");
+  const width = Number(query.get("width"));
+  if (stories.length === 0 || !(width > 0)) {
+    return null;
+  }
+  let args: unknown;
+  try {
+    args = JSON.parse(query.get("args") ?? "null");
+  } catch {
+    // Args that don't read set none.
+  }
+  return { stories, width, ...(isRecord(args) ? { args } : {}) };
+}

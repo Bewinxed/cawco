@@ -29,8 +29,9 @@ import { PREVIEW_LOCKED_MESSAGE } from "./preview/routes";
 import {
   CANVAS_AWAY,
   CANVAS_EMBED_FAILED,
-  CANVAS_EMBED_SEEN,
   CANVAS_EMBED_SIZE,
+  EMBED_STANDS,
+  type EmbedStands,
   PAGE_EMBED_LAID,
   PAGE_EMBED_MEASURE,
   type Scheme,
@@ -97,13 +98,16 @@ export interface FrameInset {
  * whether its head names the page (`headed`), whether it draws no
  * scrollbar beside it (`bareScroll`), its floating head's room over the
  * page's top, px (`headRoom`), and what its chrome takes of the page's
- * edges (`inset`).
+ * edges (`inset`); and in a frame's name alone, the scheme it draws in from
+ * its first paint (`theme`, a build's page: agent canvas/preview-page.ts),
+ * which a hello says beside it.
  */
 export interface FramePlace {
   bareScroll?: boolean;
   headed?: boolean;
   headRoom?: number;
   inset?: FrameInset;
+  theme?: Scheme;
 }
 
 /** What marks a frame's name as the place its host stands it in. */
@@ -199,11 +203,11 @@ export interface PageSaysBodies {
   "cawco:snap": { id: string };
   "cawco:undock": Bare;
   [CANVAS_EMBED_FAILED]: { why: string };
-  /** A canvas embed's shape; `margin` is a drawn canvas's, `rest` a design graph's. */
+  /** A canvas embed's shape; `margin` is a drawn canvas's, `stands` a design graph's. */
   [CANVAS_EMBED_SIZE]: {
     height: number;
     margin?: number;
-    rest?: boolean;
+    stands?: EmbedStands;
     width: number | null;
   };
   /** A framed page's layout: its document's height, px, and whether more of it stands above or below its frame. */
@@ -258,8 +262,6 @@ export interface FrameSaysBodies {
   "cawco:theme": { theme: Scheme };
   /** The pane's pane is away, or back: a canvas holds its animation frames while away. */
   [CANVAS_AWAY]: { away: boolean };
-  /** An embed's box has stood in the page's view. */
-  [CANVAS_EMBED_SEEN]: Bare;
   /** A framed page is asked its layout, told back as {@link PAGE_EMBED_LAID} as it moves. */
   [PAGE_EMBED_MEASURE]: Bare;
   [STAGE_COMPARE]: StageCompare;
@@ -306,7 +308,6 @@ export type FrameHeard = Extract<
   {
     type:
       | typeof CANVAS_AWAY
-      | typeof CANVAS_EMBED_SEEN
       | "cawco:hello"
       | "cawco:pencil-double-tap"
       | "cawco:picture"
@@ -327,8 +328,6 @@ export function frameSaid(value: unknown): FrameHeard | null {
   switch (value.type) {
     case CANVAS_AWAY:
       return { type: CANVAS_AWAY, away: value.away === true };
-    case CANVAS_EMBED_SEEN:
-      return { type: CANVAS_EMBED_SEEN };
     case "cawco:hello": {
       const theme = schemeOf(value.theme);
       return theme ? { type: "cawco:hello", theme } : null;
@@ -390,6 +389,24 @@ const laidSaid = (
       }
     : null;
 
+/** A canvas embed's shape ({@link CANVAS_EMBED_SIZE}), read: null without a height. */
+const sizeSaid = (
+  value: Record<string, unknown>
+):
+  | (PageBody<typeof CANVAS_EMBED_SIZE> & { type: typeof CANVAS_EMBED_SIZE })
+  | null => {
+  if (typeof value.height !== "number") {
+    return null;
+  }
+  const stands = EMBED_STANDS.find((one) => one === value.stands);
+  return {
+    type: CANVAS_EMBED_SIZE,
+    height: value.height,
+    width: typeof value.width === "number" ? value.width : null,
+    ...(stands ? { stands } : {}),
+  };
+};
+
 /** What a page said, read: the message with its fields checked, or null for any other value. */
 export function pageSaid(value: unknown): PageHeard | null {
   if (!isRecord(value)) {
@@ -401,14 +418,7 @@ export function pageSaid(value: unknown): PageHeard | null {
         ? { type: CANVAS_EMBED_FAILED, why: value.why }
         : null;
     case CANVAS_EMBED_SIZE:
-      return typeof value.height === "number"
-        ? {
-            type: CANVAS_EMBED_SIZE,
-            height: value.height,
-            width: typeof value.width === "number" ? value.width : null,
-            rest: value.rest === true,
-          }
-        : null;
+      return sizeSaid(value);
     case PAGE_EMBED_LAID:
       return laidSaid(value);
     case PREVIEW_LOCKED_MESSAGE:
