@@ -1802,12 +1802,32 @@ function lookWherePointed() {
   });
 }
 
+/** A composer closed and the pointer has not moved since ({@link unhover}). */
+let pointerRests = false;
+
+/** Nothing under the pointer: what it was last asked to name, and an embed's answer on its way, let go with it. */
+function unhover() {
+  pointerAt = null;
+  pointing += 1;
+  hover(null);
+}
+
+// The pointer gone from the page (onto the composer or the rest of the
+// host) names nothing here: no move tells it, so the target it left stood
+// drawn, and its label came back over the new pin as the comment was sent.
+document.documentElement.addEventListener("mouseleave", unhover);
+
 window.addEventListener(
   "mousemove",
   (event) => {
     if (!commenting()) {
       return;
     }
+    // The browser's own move, sent as the composer over the page goes, not the hand's.
+    if (pointerRests && event.movementX === 0 && event.movementY === 0) {
+      return;
+    }
+    pointerRests = false;
     if (!pointerAt) {
       requestAnimationFrame(lookWherePointed);
     }
@@ -2063,6 +2083,13 @@ function endDraft() {
   }
   drafting = null;
   pins.draft(null);
+  composerClosed();
+}
+
+/** The composer is gone: the page and its pill stand with no target drawn until the pointer next moves over them. */
+function composerClosed() {
+  pointerRests = true;
+  unhover();
   paint();
 }
 
@@ -2867,7 +2894,7 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
       if (drafting) {
         drafting.parked = true;
         pins.draft(draftTarget());
-        paint();
+        composerClosed();
       }
     },
     // A draft the host kept across a reload: brought back at its target.

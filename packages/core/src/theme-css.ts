@@ -3,8 +3,9 @@
  * palette (the raw steps theme.css declares in its `@layer theme` block
  * before `@theme`, which the roles point at), the variables declared in
  * `apps/dashboard/src/lib/tokens/theme.css`'s `@theme static` block on
- * `:root`, the surface ladder's page rung (tokens.css), and its scheme
- * and pointer override blocks after them. Tailwind's `@theme` is no CSS a browser reads, so a build
+ * `:root`, the surface ladder's page rung (tokens.css), and every
+ * `@layer theme` block after them (a surface's inset, the edges, the body
+ * size the type scale is worked from, the scheme and pointer overrides). Tailwind's `@theme` is no CSS a browser reads, so a build
  * or a check that wants the values as a stylesheet takes them from here.
  */
 // A text import: the bundler embeds theme.css, so this works where the
@@ -33,19 +34,46 @@ function bodyAt(css: string, open: number): string {
   throw new Error("theme.css: a block is never closed");
 }
 
+/** Every `@layer theme` block of `css` from `from` on, in order. */
+function overridesFrom(css: string, from: number): string[] {
+  const blocks: string[] = [];
+  for (
+    let at = css.indexOf(OVERRIDES, from);
+    at >= 0;
+    at = css.indexOf(OVERRIDES, at + 1)
+  ) {
+    blocks.push(bodyAt(css, at + OVERRIDES.length - 1));
+  }
+  return blocks;
+}
+
+/** A token's own value in Tailwind's words, `--theme(--text-sm inline)`: a function no browser knows. */
+const INLINE = /--theme\((--[\w-]+) inline\)/gu;
+
+/** `css` with each {@link INLINE} written out as the value `variables` declares for it. */
+function inlined(css: string, variables: string): string {
+  return css.replace(INLINE, (_, name: string) => {
+    const value = variables.match(new RegExp(`^\\s*${name}:([^;]*);`, "mu"));
+    if (!value?.[1]) {
+      throw new Error(`theme.css: ${name} is read and never declared`);
+    }
+    return inlined(value[1].trim(), variables);
+  });
+}
+
 export function themeVariablesCss(): string {
   const css = theme;
   const tokens = css.indexOf(STATIC);
   const palette = css.lastIndexOf(OVERRIDES, tokens);
-  const overrides = css.indexOf(OVERRIDES, tokens);
-  if (tokens < 0 || palette < 0 || overrides < 0) {
+  const overrides = overridesFrom(css, tokens);
+  if (tokens < 0 || palette < 0 || overrides.length === 0) {
     throw new Error(
       "theme.css: no palette, @theme static block or override block"
     );
   }
   const steps = bodyAt(css, palette + OVERRIDES.length - 1);
   const variables = bodyAt(css, tokens + STATIC.length - 1).replace(RESET, "");
-  const after = bodyAt(css, overrides + OVERRIDES.length - 1);
+  const after = inlined(overrides.join("\n"), variables);
   // The surface ladder's page rung (tokens.css, generated from theme.css):
   // a page outside the dashboard stands at the page's level, so its grounds
   // and the ladder's shadows (`--lift-shadow`, `--float-shadow`) are the
