@@ -369,6 +369,20 @@ export const unroutedTools = (): string[] => [
 ];
 
 /**
+ * The names the hub routes to a group that no tool of the group defines: each
+ * has a handler no session is ever listed, so none can call it (`orchestrate`,
+ * until 2026-12-23). Empty when every routed name is listed; `roles:check`
+ * fails otherwise.
+ */
+export const unlistedTools = (): string[] =>
+  [...GROUPS_DEFINED, [TASK_TOOLS, taskTools(undefined)] as const].flatMap(
+    ([names, listed]) => {
+      const defined = new Set(listed.map((tool) => tool.name));
+      return [...names].filter((name) => !defined.has(name));
+    }
+  );
+
+/**
  * Every tool a session may be listed, before its role and its scope narrow it
  * ({@link listedTools}): the hand-off tools in `view`'s harness's words, the
  * admin tools, and each module's own tools as their definitions alone, which

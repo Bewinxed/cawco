@@ -1,13 +1,15 @@
 /**
  * `bun run roles:check`: prints each role's listed tools and token count
  * (src/role-budgets.ts), checks every tool a group lists against the names the
- * hub routes to it (delegation-mcp.ts `unrouted`), and checks the decision-page
- * skill's refusal table (src/skill-refusals.ts). Exits 1 when a listed tool
- * routes nowhere or the table lacks a refusal. `--tools <role>` lists that
+ * hub routes to it and every such name against the tools listed
+ * (delegation-mcp.ts `unroutedTools`, `unlistedTools`), and checks the
+ * decision-page skill's refusal table (src/skill-refusals.ts). Exits 1 when a
+ * listed tool routes nowhere, a routed one is never listed, or the table lacks
+ * a refusal. `--tools <role>` lists that
  * role's tools by their own tokens too, largest first.
  */
 
-import { unroutedTools } from "../src/delegation-mcp";
+import { unlistedTools, unroutedTools } from "../src/delegation-mcp";
 import { measureRoles } from "../src/role-budgets";
 import { missingRefusals, REFUSALS } from "../src/skill-refusals";
 
@@ -33,6 +35,12 @@ console.log(
     ? "every listed tool routes to the group that lists it"
     : `listed but routed nowhere: ${unrouted.join(", ")}`
 );
+const unlisted = unlistedTools();
+console.log(
+  unlisted.length === 0
+    ? "every tool the hub routes is listed"
+    : `routed but listed nowhere: ${unlisted.join(", ")}`
+);
 const missing = await missingRefusals();
 console.log(
   `decision-page refuses ${REFUSALS.length - missing.length} of ${REFUSALS.length} in Before you show it`
@@ -42,11 +50,16 @@ if (unrouted.length > 0) {
     `Listed and refused at the call: ${unrouted.join(", ")}. Add each to the names its group routes (caw.ts's to roles.ts CAW_PROJECT_TOOLS).`
   );
 }
+if (unlisted.length > 0) {
+  console.error(
+    `Routed and never listed, so no session can call it: ${unlisted.join(", ")}. Add each one's definition to its group's list (hub-tools.ts HUB_DEFINITIONS and its like).`
+  );
+}
 if (missing.length > 0) {
   console.error(
     `decision-page's Before you show it table lacks: ${missing.join("; ")}.`
   );
 }
-if (unrouted.length > 0 || missing.length > 0) {
+if (unrouted.length > 0 || unlisted.length > 0 || missing.length > 0) {
   process.exit(1);
 }

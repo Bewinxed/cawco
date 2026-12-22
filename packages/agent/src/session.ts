@@ -2283,9 +2283,14 @@ export class SessionSupervisor {
    * `CONTROL_PAUSE_FOR_MOVE`), between turns: as a sleep ends it, with what
    * it holds for later (a background command, a monitor) ended too and answered, for it is tied to the folder that
    * moves (claude-carry.ts `#stopForCarry` ends the same for an account
-   * move). A reply under way (a turn, an ask waiting, a subagent) or
-   * something sent to it on its way keeps it, and the move waits; the
-   * person can interrupt it. A session with no process here is paused.
+   * move). A reply under way (a turn, an ask waiting, a subagent) keeps it,
+   * and the move waits; the person can interrupt it. A session with no
+   * process here is paused.
+   *
+   * Run on the session's own queue, as {@link sleep} is: what was sent
+   * before it has been handed over and counts as a turn, and a send behind it
+   * finds no process and goes back to the hub, which holds it until the move
+   * has started the session again.
    */
   async pauseForMove(instanceId: string): Promise<PausedForMove> {
     const session = this.#live.sessions.get(instanceId);
@@ -2295,13 +2300,6 @@ export class SessionSupervisor {
     const awake = await this.#awakeForMove(instanceId, session);
     if (awake && !awake.later) {
       return { paused: false, replying: true, why: awake.why };
-    }
-    if (this.#queues.isBusy(instanceId)) {
-      return {
-        paused: false,
-        replying: true,
-        why: "something sent to it is still on its way",
-      };
     }
     const ended = awake?.later ? await session.endedForMove() : undefined;
     const left = await this.#endAtRest(instanceId, session);
