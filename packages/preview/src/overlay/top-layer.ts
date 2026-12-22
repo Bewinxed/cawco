@@ -71,7 +71,7 @@
  */
 
 import type { Tree } from "@cawco/core/anchor-names";
-import { styleOf } from "@cawco/core/realm";
+import { observersOf, styleOf } from "@cawco/core/realm";
 import { OWN_REM } from "./own-rem";
 import { allIn, focusedIn, hitAt, holds, onCards } from "./trees";
 
@@ -282,8 +282,8 @@ function place(top: HTMLElement, tree: Tree): void {
 function hearTopLayer(doc: Document): void {
   const view = doc.defaultView ?? window;
   watched.set(doc, {
-    moved: new MutationWatch(() => floatsChanged(view)),
-    sized: new view.ResizeObserver(() => floatsChanged(view)),
+    moved: new (observersOf(view).MutationObserver)(() => floatsChanged(view)),
+    sized: new (observersOf(view).ResizeObserver)(() => floatsChanged(view)),
   });
   shown.set(doc, []);
   // The floats open before the overlay heard: their order is the tree's.
@@ -365,7 +365,7 @@ export const overlayTopsIn = (doc: Document): ShadowRoot[] =>
  */
 function undoZoom(top: HTMLElement, span: HTMLElement, view: Window): void {
   const { documentElement } = top.ownerDocument;
-  const { ResizeObserver: Observer } = view as Window & typeof globalThis;
+  const { ResizeObserver: Observer } = observersOf(view);
   new Observer(() => {
     const zoom = Number.parseFloat(styleOf(documentElement).zoom) || 1;
     const undone = String(1 / zoom);

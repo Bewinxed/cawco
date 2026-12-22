@@ -12,7 +12,7 @@
  * policy): it stays one element, named by its origin.
  */
 
-import { drawnBy, isA, MutationWatch } from "@cawco/core/realm";
+import { drawnBy, isA, MutationWatch, observersOf } from "@cawco/core/realm";
 import { Clips, cut, type Edges, UNCUT } from "./clips";
 import { hitIn } from "./top-layer";
 import { allIn, watchTrees } from "./trees";
@@ -418,7 +418,7 @@ export function sizesIn(
   if (known) {
     return known;
   }
-  const made = new view.ResizeObserver(() => changed());
+  const made = new (observersOf(view).ResizeObserver)(() => changed());
   own.set(changed, made);
   return made;
 }
@@ -453,7 +453,7 @@ export function seenIn(
   if (known) {
     return known;
   }
-  const made = new view.IntersectionObserver(() => changed());
+  const made = new (observersOf(view).IntersectionObserver)(() => changed());
   own.set(changed, made);
   return made;
 }
@@ -530,7 +530,7 @@ export function watchFrames(
       doc.fonts?.addEventListener("loadingdone", changed);
     }
     // A frame added after load (a route that mounts one) is watched as it comes.
-    const comes = new MutationWatch((records) => {
+    const comes = new (observersOf(window).MutationObserver)((records) => {
       if (records.some((record) => [...record.addedNodes].some(hasFrame))) {
         watchDoc(doc);
         changed();

@@ -16,6 +16,7 @@
  * set it ({@link Drawings.pageStyle}).
  */
 
+import { observersOf } from "@cawco/core/realm";
 import { withInline } from "./tune-inline";
 
 /** How many times one element's drawing is put back after the page writes over it before it is let go. */
@@ -181,7 +182,7 @@ export class Drawings {
       return;
     }
     const again = () => this.restate(doc);
-    const heard = new view.MutationObserver(again);
+    const heard = new (observersOf(view).MutationObserver)(again);
     heard.observe(doc, { attributes: true, subtree: true });
     for (const type of STATE_EVENTS) {
       doc.addEventListener(type, again, { capture: true, passive: true });
@@ -295,7 +296,9 @@ export class Drawings {
     }
     let observer = this.observers.get(view);
     if (!observer) {
-      observer = new view.MutationObserver((records) => this.heard(records));
+      observer = new (observersOf(view).MutationObserver)((records) =>
+        this.heard(records)
+      );
       this.observers.set(view, observer);
     }
     observer.observe(el, { attributes: true, attributeFilter: ["style"] });
