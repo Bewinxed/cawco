@@ -10,7 +10,7 @@
   import { machineLabel } from "@cawco/core/machine-names";
   import { shortId } from "@cawco/core/short-id";
   import { memoryWords as words } from "@cawco/core/words/memory";
-  import { untrack } from "svelte";
+  import { settled, untrack } from "svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import DiffView from "#lib/components/features/DiffView.svelte";
   import MarkdownEditor from "#lib/components/features/MarkdownEditor.svelte";
@@ -43,6 +43,7 @@
   import { orderMachines } from "../../rail.svelte";
   import { boardStore, type Machine } from "../../stores/board.svelte";
   import { projectsStore } from "../../stores/projects.svelte";
+  import ConflictBox from "../ConflictBox.svelte";
   import { deleteMemory } from "../deletes";
   import { drafts, keepDraft } from "../drafts.svelte";
   import EditorFrame from "../EditorFrame.svelte";
@@ -177,6 +178,16 @@
     conflict && (conflict.content !== text || clashScope) ? conflict : null
   );
 
+  let box = $state<ConflictBox | null>(null);
+  /** The hub has `latest` instead: the box opens on it and comes into view, once its diff's library is in and it is drawn. */
+  function refused(latest: FleetMemoryRow) {
+    conflict = latest;
+    detach(
+      settled().then(() => box?.reveal()),
+      "reveal"
+    );
+  }
+
   /** Puts a row the hub answered with where the section reads it. */
   function stored(row: FleetMemoryRow) {
     if (!fleet) {
@@ -198,7 +209,7 @@
         stored(result.memory);
         return true;
       }
-      conflict = result.latest;
+      refused(result.latest);
       return false;
     }
     const result = await saveMemoryDoc(
@@ -213,7 +224,7 @@
       stored(result.doc);
       return true;
     }
-    conflict = result.latest;
+    refused(result.latest);
     return false;
   }
 
@@ -531,53 +542,37 @@
 
   <EditorSection hue={HUE} icon={IconDocument} label={words.contents}>
     {#if clash}
-      <Unfold
-        ><div class="flex flex-col gap-items">
-          <p class="type-meta text-caution">{words.changedElsewhere}</p>
-          {#key clash.hash}
-            {#if clashScope}
-              <DiffView
-                acts={false}
-                filePath={path}
-                named={false}
-                newContent={words.loadedInto(
-                  loadedInto(scope, projectsStore.projects)
-                )}
-                oldContent={words.loadedInto(
-                  loadedInto(clashScope, projectsStore.projects)
-                )}
-              />
-            {/if}
-            {#if clash.content !== text}
-              <DiffView
-                filePath={path}
-                newContent={text}
-                oldContent={clash.content}
-              />
-            {/if}
-          {/key}
-          <div data-slot="acts" class="flex flex-wrap gap-items">
-            <Button
-              disabled={busy}
-              onclick={takeLatest}
-              size="sm"
-              variant="neutral"
-            >
-              {words.takeLatest}
-            </Button>
-            <Button
-              disabled={busy && !forcing}
-              failed={saveFailed}
-              label={words.saveMine}
-              onclick={() => save(clash)}
-              pending={busy && forcing}
-              pendingLabel={words.saving}
-              size="sm"
-              variant="neutral"
-            />
-          </div>
-        </div></Unfold
+      <ConflictBox
+        {busy}
+        failed={saveFailed}
+        {forcing}
+        onlatest={takeLatest}
+        onmine={() => save(clash)}
+        bind:this={box}
       >
+        {#key clash.hash}
+          {#if clashScope}
+            <DiffView
+              acts={false}
+              filePath={path}
+              named={false}
+              newContent={words.loadedInto(
+                loadedInto(scope, projectsStore.projects)
+              )}
+              oldContent={words.loadedInto(
+                loadedInto(clashScope, projectsStore.projects)
+              )}
+            />
+          {/if}
+          {#if clash.content !== text}
+            <DiffView
+              filePath={path}
+              newContent={text}
+              oldContent={clash.content}
+            />
+          {/if}
+        {/key}
+      </ConflictBox>
     {/if}
     <!-- The editor is a field (DESIGN.md, Inputs and fields, Field frame):
          the input's raised surface, control edge and extra-small shadow,
