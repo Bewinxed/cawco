@@ -11,7 +11,7 @@ import type { PageSays } from "@cawco/core/page-wire";
 import {
   isReferenceHref,
   OPEN_REFERENCE_ASK,
-} from "@cawco/core/reference-faces";
+} from "@cawco/core/reference-href";
 import {
   type PaneKey,
   paneKeyOf,

@@ -1,0 +1,147 @@
+/**
+ * What the page's own script asks of CawCo: `window.cawco`, stood before
+ * any script of the page's runs. What each call does is its document's
+ * (`BridgeDeps`): a page that keeps its artifact's doc writes and hears it
+ * (page-state.ts); a framed preview of anything else keeps none (framed.ts).
+ */
+
+import type { ChoiceChange, ChoiceEntry } from "@cawco/core/choices";
+import {
+  isReferenceHref,
+  OPEN_REFERENCE_ASK,
+} from "@cawco/core/reference-href";
+
+/** A page's stored picks, by the choice each answers. */
+export type State = Record<string, ChoiceEntry>;
+
+/** What a write is refused with where the page is no artifact, or keeps no doc. */
+export const NO_ARTIFACT = "This page has no artifact to keep its state in.";
+
+declare global {
+  interface Window {
+    cawco: {
+      choose: (
+        choice: string,
+        option: string | string[] | null
+      ) => Promise<void>;
+      note: (choice: string, text: string) => Promise<void>;
+      /** His answer to card `choice` in his own words, with no pick (its Other line). */
+      words: (choice: string, text: string) => Promise<void>;
+      set: (key: string, value: unknown) => Promise<void>;
+      /** The person's Send: the session hears it has new responses to read; `text` is kept with them; `control` names what was pressed (core `SEND_CONTROLS`). */
+      send: (text?: string, control?: string) => Promise<void>;
+      on: {
+        (event: "picks", listener: (picks: State) => void): () => void;
+        /** When the person last pressed Send, ISO, as the hub keeps it (null before), told now and as it changes. */
+        (event: "sent", listener: (sentAt: string | null) => void): () => void;
+        /** Why a write of the person's was refused, in the bounds' or the hub's words, as each is refused; the picks heard next are the ones kept. */
+        (event: "refused", listener: (reason: string) => void): () => void;
+      };
+      /**
+       * Asks the person for a machine and a folder on it, with CawCo's own
+       * machine list and folder browser; the pick is stored under `place`
+       * like a `set`, and answered, or null when they cancel.
+       */
+      pickPlace: () => Promise<PlacePick | null>;
+      /**
+       * Opens an artifact for the person where a chip of it opens: the
+       * panel the page stands in, or the session holding it as a tab beside
+       * it. Answers the refusal's words, or null once it opened.
+       */
+      open: (artifact: string) => Promise<string | null>;
+      /**
+       * Opens what a `cawco:` reference in the page's words names, where a
+       * chip of it opens in the dashboard (core reference-faces.ts): only a
+       * reference the page's program names; the host refuses any other.
+       * Answers the refusal's words, or null once it opened.
+       */
+      follow: (href: string) => Promise<string | null>;
+    };
+  }
+}
+
+/**
+ * A machine and a folder on it, as `cawco.pickPlace` answers: the machine's
+ * id, its label (the name the dashboard shows it by, core `machineLabel`)
+ * and the folder's full path.
+ */
+interface PlacePick {
+  label: string;
+  machineId: string;
+  path: string;
+}
+
+const placeOf = (value: unknown): PlacePick | null => {
+  const raw = value as Partial<Record<keyof PlacePick, unknown>> | null;
+  return typeof raw?.machineId === "string" &&
+    typeof raw.label === "string" &&
+    typeof raw.path === "string"
+    ? { label: raw.label, machineId: raw.machineId, path: raw.path }
+    : null;
+};
+
+/** What `window.cawco` does in this document. */
+export interface BridgeDeps {
+  /** Asks the page's host; its answer, null for none. */
+  ask: (method: string, params: object) => Promise<unknown>;
+  /** One change of the page's state kept, or refused with why. */
+  change: (entry: ChoiceChange) => Promise<void>;
+  on: Window["cawco"]["on"];
+  pageHash: () => string;
+  /** The person's Send. */
+  send: (text: string, control?: string) => Promise<void>;
+}
+
+/** Stands `window.cawco`: once, before any script of the page's. Answers its `choose`, for a press the overlay hears itself (pick.ts). */
+export function standBridge(deps: BridgeDeps): Window["cawco"]["choose"] {
+  const { ask, change, pageHash } = deps;
+  function choose(
+    choice: string,
+    option: string | string[] | null
+  ): Promise<void> {
+    let options: string[] = [];
+    if (Array.isArray(option)) {
+      options = option;
+    } else if (option !== null) {
+      options = [option];
+    }
+    return change({ choice, pageHash: pageHash(), options });
+  }
+
+  Object.defineProperty(window, "cawco", {
+    value: Object.freeze({
+      choose,
+      note: (choice: string, text: string) =>
+        change({ choice, pageHash: pageHash(), note: text }),
+      words: (choice: string, text: string) =>
+        change({ choice, pageHash: pageHash(), words: text }),
+      set: (key: string, value: unknown) =>
+        change({ choice: key, pageHash: pageHash(), value }),
+      send: (text = "", control?: string) => deps.send(text.trim(), control),
+      on: deps.on,
+      pickPlace: async () => {
+        const picked = placeOf(
+          await ask("cawco/pick-place", { pageHash: pageHash() })
+        );
+        if (!picked) {
+          return null;
+        }
+        // Picked by the person in the host's own picker, whose answer the witness heard from the host alone.
+        await change({ choice: "place", pageHash: pageHash(), value: picked });
+        return picked;
+      },
+      open: async (id: string) => {
+        const refused = await ask("cawco/open-artifact", { artifact: id });
+        return typeof refused === "string" ? refused : null;
+      },
+      follow: async (href: string) => {
+        if (!isReferenceHref(href)) {
+          return null;
+        }
+        const refused = await ask(OPEN_REFERENCE_ASK, { href });
+        return typeof refused === "string" ? refused : null;
+      },
+    }),
+  });
+  return choose;
+}

@@ -1,6 +1,7 @@
 /**
- * The overlay's entry, in every document the preview proxy serves (core
- * `injectOverlay`, which puts it before every script of the page's). It
+ * The overlay's entry, in every document the preview proxy serves but one
+ * a page frames only to show it (framed.ts); core `injectOverlay` puts
+ * it before every script of the page's. It
  * puts the page's frames and timers through the hold (hold.ts), applies the
  * proxy's address patches and sets this window's mark (boot.ts), then
  * decides whether the overlay runs here:
@@ -30,6 +31,7 @@ import {
   here,
   mark,
   parentMark,
+  setMark,
   takeOwnAddress,
   watchHistory,
   watchMedia,
@@ -38,7 +40,8 @@ import { faultThrown, watchFaults } from "./faults";
 import { hold, installHold } from "./hold";
 import { witness } from "./witness";
 
-// First, before any script of the page's asks for a frame or a timer.
+setMark();
+// Before any script of the page's asks for a frame or a timer.
 installHold();
 here.tag = document.currentScript as HTMLScriptElement | null;
 // Before the history watch and any script of the page's: the page never reads them as its own.

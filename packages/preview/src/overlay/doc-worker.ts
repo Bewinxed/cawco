@@ -24,7 +24,7 @@
  * page's IndexedDB, never a seal.
  *
  * Built into the overlay's bundle as text (preview proxy.ts
- * `bundleOverlay`), and started from it as a blob (artifact.ts).
+ * `bundleScript`), and started from it as a blob (artifact.ts).
  */
 
 import { bytesToBase64 } from "@cawco/core/base64";

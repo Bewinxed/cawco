@@ -1,0 +1,241 @@
+/**
+ * The page's state (Projects spec §5.10), kept in its artifact's document,
+ * which the overlay holds itself (artifact.ts). A page marks a choice in
+ * markup — `data-cawco-choice="hero"` on the element (or a container),
+ * `data-option="b"` on each option, `data-cawco-multiple` on the choice to
+ * allow several — or calls `cawco.choose`, `cawco.note`, `cawco.set` and
+ * `cawco.on("picks", …)`, hears the person's last Send as the hub
+ * keeps it with `cawco.on("sent", …)`, and hears why a write of the
+ * person's was refused, by the bridge's bounds or the hub, with
+ * `cawco.on("refused", …)`; every named field of a page is kept too
+ * (fields.ts). All of them read and write the doc's `state` directly; the
+ * host relays nothing. The one thing the page asks its host is
+ * `cawco.pickPlace`, which needs the host's own pickers. Each write and Send
+ * is the person's alone (core page-writes.ts): one no press of theirs on
+ * its control made just now is refused to the page's script (witness.ts),
+ * here and again in the doc's worker, which holds the key the hub keeps
+ * them by; and a press a script dispatched picks and types nothing
+ * (pick.ts, fields.ts).
+ */
+
+import type { ChoiceChange } from "@cawco/core/choices";
+import { artifact } from "./artifact";
+import { type State, standBridge } from "./bridge";
+import { fillFields, trackFields } from "./fields";
+import { choiceOf, listenForPicks } from "./pick";
+import { NOT_PRESSED } from "./witness";
+
+/** What the document gives its state. */
+export interface PageStateDeps {
+  /** Asks the page's host; its answer, null for none. */
+  ask: (method: string, params: object) => Promise<unknown>;
+  /** The host hears something went wrong, `of` naming what. */
+  failed: (of: "field" | "send" | "state", message: string) => void;
+  /** Whether a press on an option picks: not while the overlay takes the page's presses. */
+  interacting: () => boolean;
+  /** The page as it was served, or morphed to since. */
+  pageHash: () => string;
+  /** What `failed` said of `of` is over. */
+  resolved: (of: "field" | "send") => void;
+  /** The person's Send; throws why it didn't go. */
+  send: (text: string, control?: string) => Promise<void>;
+}
+
+/** The page's state shown and heard from now on. */
+export interface PageState {
+  /** Its options marked and its fields filled from the doc: `keys` alone, or all of it. */
+  fill: (keys?: Set<string> | null) => void;
+  /** Whether this page's fields are kept: a page's are; a dev server's app is its own. */
+  keepsFields: () => boolean;
+  /** Writes the pick a press on an option makes: Comment mode's, which the page never hears. */
+  pick: (option: Element) => void;
+  /** Marks each option in the page as picked or not. */
+  reflect: () => void;
+  /** A write of the person's the page's bounds or the hub refused. */
+  refused: (reason: string) => void;
+  /** The page's own listeners hear the state as it stands. */
+  told: () => void;
+  /** Tells the page when the person last pressed Send, once it changes. */
+  toldSent: () => void;
+}
+
+/** Starts the page's state over the doc the overlay holds: once, before any script of the page's. */
+export function startPageState(deps: PageStateDeps): PageState {
+  const { failed, pageHash, resolved } = deps;
+  const listeners = new Set<(current: State) => void>();
+  /** Who hears the hub's record of the person's last Send (`cawco.on("sent")`). */
+  const sentListeners = new Set<(sentAt: string | null) => void>();
+  /** Who hears why a write of the person's was refused (`cawco.on("refused")`). */
+  const refusedListeners = new Set<(reason: string) => void>();
+  /** The last Send each of them heard, so a meta change that is no send tells none. */
+  let sentHeard: string | null | undefined;
+
+  /** Tells the page when the person last pressed Send, as the hub keeps it, once it changes. */
+  function toldSent() {
+    const { sentAt } = artifact.meta();
+    if (sentAt === sentHeard) {
+      return;
+    }
+    sentHeard = sentAt;
+    for (const listener of sentListeners) {
+      listener(sentAt);
+    }
+  }
+
+  /**
+   * A write of the person's the page's bounds or the hub refused: the host
+   * hears it, and so does the page (`cawco.on("refused")`), which shows the
+   * picks the hub kept and says why where the person pressed.
+   */
+  function refusedWrite(reason: string) {
+    failed("state", reason);
+    for (const listener of refusedListeners) {
+      listener(reason);
+    }
+  }
+
+  /** Writes one change into the doc; refused with the bound's sentence, which the host and the page also hear. */
+  function change(entry: ChoiceChange): Promise<void> {
+    const problem = artifact.write(entry);
+    if (problem) {
+      // A write no press of the person's made is refused to the page's script alone: the person did nothing to hear about.
+      if (problem !== NOT_PRESSED) {
+        refusedWrite(problem);
+      }
+      return Promise.reject(new Error(problem));
+    }
+    return Promise.resolve();
+  }
+
+  /**
+   * Marks each option in the page as picked or not, from the stored picks. A
+   * plain button option (an HTML page's toggle) says it with `aria-pressed`;
+   * one with a role of its own (a decision program's radio or checkbox, whose
+   * option group says `aria-checked`) keeps its role's state alone.
+   */
+  function reflect() {
+    const picks = artifact.state();
+    for (const option of document.querySelectorAll("[data-option]")) {
+      const choice = choiceOf(option)?.getAttribute("data-cawco-choice");
+      const on =
+        !!choice &&
+        (picks[choice]?.options ?? []).includes(
+          option.getAttribute("data-option") ?? ""
+        );
+      option.toggleAttribute("data-cawco-picked", on);
+      if (option.localName === "button" && !option.hasAttribute("role")) {
+        option.setAttribute("aria-pressed", String(on));
+      }
+    }
+  }
+
+  /** The page's own listeners hear the state as it stands. */
+  function told() {
+    const current = artifact.state();
+    for (const listener of listeners) {
+      listener(current);
+    }
+  }
+
+  /** Whether this page's fields are kept: a page's are; a dev server's app is its own. */
+  const keepsFields = () => artifact.kind() === "page";
+
+  /** Fields whose last write the hub's bounds refused, so a later good one clears the host's word. */
+  const refusedFields = new Set<string>();
+
+  trackFields((key, holds, el) => {
+    if (!keepsFields()) {
+      return;
+    }
+    const problem = artifact.write({
+      choice: key,
+      pageHash: pageHash(),
+      ...holds,
+    });
+    if (problem === NOT_PRESSED) {
+      return;
+    }
+    // Said under the field itself, as the browser says any field's problem.
+    if ("setCustomValidity" in el) {
+      (el as HTMLInputElement).setCustomValidity(problem ?? "");
+    }
+    if (problem) {
+      refusedFields.add(key);
+      (el as HTMLInputElement).reportValidity?.();
+      failed("field", `${key}: ${problem}`);
+    } else if (refusedFields.delete(key)) {
+      resolved("field");
+    }
+  });
+
+  const on = ((
+    event: "picks" | "sent" | "refused",
+    listener:
+      | ((current: State) => void)
+      | ((sentAt: string | null) => void)
+      | ((reason: string) => void)
+  ) => {
+    if (event === "refused") {
+      const heard = listener as (reason: string) => void;
+      refusedListeners.add(heard);
+      return () => refusedListeners.delete(heard);
+    }
+    if (event === "sent") {
+      const heard = listener as (sentAt: string | null) => void;
+      sentListeners.add(heard);
+      if (artifact.known()) {
+        heard(artifact.meta().sentAt);
+      }
+      return () => sentListeners.delete(heard);
+    }
+    if (event !== "picks") {
+      throw new Error(`cawco.on: unknown event ${event}`);
+    }
+    const heard = listener as (current: State) => void;
+    listeners.add(heard);
+    if (artifact.known()) {
+      heard(artifact.state());
+    }
+    return () => listeners.delete(heard);
+  }) as Window["cawco"]["on"];
+
+  const send = async (text: string, control?: string) => {
+    try {
+      await deps.send(text, control);
+      // A Send that went takes down the host's line for one that didn't.
+      resolved("send");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message !== NOT_PRESSED) {
+        failed("send", message);
+      }
+      throw error;
+    }
+  };
+
+  /** A refusal the host and the page were already told of (`refusedWrite`); the page stays as stored. */
+  const toldHost = () => undefined;
+
+  /** Writes the pick a press on an option makes: Comment mode's, which the page never hears. */
+  const pick = listenForPicks(window, {
+    choose: standBridge({ ask: deps.ask, change, on, pageHash, send }),
+    interacting: deps.interacting,
+    picked: (choice) => artifact.state()[choice]?.options ?? [],
+    refused: toldHost,
+  });
+
+  return {
+    fill: (keys) => {
+      reflect();
+      if (keepsFields()) {
+        fillFields(artifact.state(), keys);
+      }
+    },
+    keepsFields,
+    pick,
+    reflect,
+    refused: refusedWrite,
+    told,
+    toldSent,
+  };
+}

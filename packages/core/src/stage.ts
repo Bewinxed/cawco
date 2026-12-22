@@ -21,6 +21,7 @@ import type {
   PreviewSource,
   PreviewUnavailable,
 } from "./preview/protocol";
+import { FRAMED_PARAM } from "./preview/routes";
 import type { MediaBuild } from "./stage-build";
 import type { PartRead } from "./stage-graph";
 import type { MeasureAsk, MeasureRead } from "./stage-measure";
@@ -278,7 +279,12 @@ export const designPageUrl = (
   const { files } = canvasOf(embed);
   const named = stories.map((one) => storyRefOf(one).file);
   const file = files.find((one) => named.includes(one)) ?? files[0] ?? "";
-  return new URL(designPagePath(file), embed).href;
+  const page = new URL(designPagePath(file), embed);
+  const framed = new URL(embed).searchParams.get(FRAMED_PARAM);
+  if (framed !== null) {
+    page.searchParams.set(FRAMED_PARAM, framed);
+  }
+  return page.href;
 };
 
 /** The id of the canvas page's `<script type="application/json">` holding each states file's {@link SectionPlan}, by file. */

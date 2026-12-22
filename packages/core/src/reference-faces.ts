@@ -27,12 +27,10 @@
  */
 import { Lexer } from "marked";
 import { ARTIFACT_KINDS, type ArtifactKind } from "./artifact-kinds";
+import { isReferenceHref } from "./reference-href";
 
 /** The host's faces of them, to the page. */
 export const REFERENCE_FACES = "cawco:reference-faces";
-/** The page's ask to open one. */
-export const OPEN_REFERENCE_ASK = "cawco/open-reference";
-
 /** What a session's mark plays (the dashboard's AgentMark states). */
 const SESSION_MARK_STATES = [
   "idle",
@@ -186,10 +184,6 @@ function faceOf(value: unknown): ReferenceFace | null {
     ? null
     : { words, standing, mark, title };
 }
-
-/** Whether `href` is a destination a page may ask a face of, or to open. */
-export const isReferenceHref = (href: unknown): href is string =>
-  typeof href === "string" && href.startsWith("cawco:");
 
 /** The faces a host said, each one whole; any other entry left out. */
 export function referenceFacesOf(

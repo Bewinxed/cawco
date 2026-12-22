@@ -119,7 +119,7 @@ const preloads = (html: string): string => {
  * Page `artifactId`'s document from its own HTML `html`, served at
  * `pathname` under `mount` (`/`, or `/__cawco/page/<id>/`), with its row's
  * state and its overlay's tag at the overlay's key now (`overlayAt`, core
- * `keyedOverlayPath`): the body, and the `Link` header naming the overlay
+ * `keyedScriptPath`): the body, and the `Link` header naming the overlay
  * and the page's own sheets and scripts. `writeTicket`: the load's one-time
  * ticket for the page's write key (core page-writes.ts), whose key script
  * follows the overlay's tag.
@@ -133,6 +133,8 @@ export const composePage = (
     mount: string;
     overlayAt: string;
     pathname: string;
+    /** The page is only shown in another's frame (core `FRAMED_PARAM`): `overlayAt` is a framed preview's script, which joins no doc, and hears the revision its faults are of. */
+    framed: { revision: number } | null;
     /** What the person calls the session that made it (store.ts `sessionName`): a tab of its own names its replies by it. */
     session: string | null;
     versioned: boolean;
@@ -144,11 +146,13 @@ export const composePage = (
     {
       artifact: artifactId,
       maps: row.seedMaps,
-      state: row.seedState,
+      ...(at.framed
+        ? { revision: String(at.framed.revision) }
+        : { state: row.seedState }),
       ...(at.session === null ? {} : { session: at.session }),
     },
     row.programHash ?? pageHash(html),
-    at.writeTicket ?? undefined
+    { ticket: at.writeTicket ?? undefined }
   ).replace(`<script src="${OVERLAY_PATH}"`, `<script src="${at.overlayAt}"`);
   const head = programHead(row, at.embedAt);
   const page = head ? injected.replace("</head>", `${head}</head>`) : injected;

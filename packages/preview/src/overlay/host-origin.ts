@@ -15,7 +15,7 @@ const WAITING_MAX = 50;
 /**
  * Whether `origin` may host this page: a dashboard the hub is reached from
  * (`__cawcoParents`, which the hub freezes on the window ahead of the
- * overlay, core `overlayResponse`), or the page's own origin, where the
+ * overlay, core `scriptText`), or the page's own origin, where the
  * app's host script stands in for the dashboard in the page itself.
  */
 const mayHost = (origin: string): boolean =>

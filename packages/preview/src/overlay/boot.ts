@@ -1,6 +1,7 @@
 /**
- * What every document the preview proxy serves runs first, the overlay's
- * own or not: its history watch, and this window's mark.
+ * What every document the preview proxy serves runs first, its entry the
+ * overlay's or a framed preview's (framed.ts): its history watch, and this
+ * window's mark.
  *
  * The overlay runs once per preview, in the outermost previewed document,
  * and reaches every same-origin frame inside it (frames.ts). The proxy
@@ -12,7 +13,7 @@
  * document holds any frame, so a frame never misses its parent's.
  */
 
-import { LOAD_MARK_PARAM } from "@cawco/core/preview/routes";
+import { FRAMED_PARAM, LOAD_MARK_PARAM } from "@cawco/core/preview/routes";
 import { hold, isHeld } from "./hold";
 
 /** What a document's overlay answers its frames' overlays, under {@link MARK}. */
@@ -42,7 +43,11 @@ export const mark: OverlayMark = {
   hold,
   media: asked,
 };
-Object.defineProperty(window, MARK, { value: mark });
+
+/** Sets this window's {@link mark}: the entry's, before the document holds any frame. */
+export function setMark(): void {
+  Object.defineProperty(window, MARK, { value: mark });
+}
 
 /** A same-origin window's mark; null for another origin's, or one no overlay loaded in. */
 export function markOf(view: Window): OverlayMark | null {
@@ -130,14 +135,18 @@ const placeOf = (hash: string): LinkedPlace | null => {
  * What CawCo put on this document's address for itself, taken off it
  * before any script of the page's runs (overlay.ts), so the page never
  * reads it as its own: the person's load mark (core `LOAD_MARK_PARAM`),
- * which the preview server spent as it served the document, in any
+ * which the preview server spent as it served the document, and its word
+ * that a page frames it only to show it (core `FRAMED_PARAM`), in any
  * document; and in a page's own tab the place its link named, which is
  * answered.
  */
 export function takeOwnAddress(): LinkedPlace | null {
   const url = new URL(location.href);
-  const marked = url.searchParams.has(LOAD_MARK_PARAM);
-  url.searchParams.delete(LOAD_MARK_PARAM);
+  const own = [LOAD_MARK_PARAM, FRAMED_PARAM];
+  const marked = own.some((name) => url.searchParams.has(name));
+  for (const name of own) {
+    url.searchParams.delete(name);
+  }
   const alone = window.top === window && window.parent === window;
   const place = alone ? placeOf(url.hash) : null;
   if (place) {

@@ -46,7 +46,7 @@
  * `:popover-open` or `::backdrop` reaches it or what it holds.
  */
 
-/** The box's tag: the overlay's own (ink.ts `OVERLAY_OWN`). */
+/** The box's tag: the overlay's own (own-nodes.ts `OVERLAY_OWN`). */
 export const TOP_TAG = "cawco-top";
 
 /** No backdrop of the box's own, whatever a rule of the page's on `::backdrop` draws for the page's floats. */

@@ -2,7 +2,7 @@
  * The page's side of the questions an agent asks on its elements (core
  * element-asks.ts, `artifact_ask`). The pane draws each question over the
  * page, beside a stand-in it holds where the asked element stands; this
- * finds each element by its anchor (as a pin's: page.ts `locate`), tells
+ * finds each element by its anchor (as a pin's: reading.ts `locate`), tells
  * the pane where it stands as the page scrolls, resizes or is drawn again,
  * puts an option's values on the real element as he moves to it, scrolls
  * the page for the pane, and draws each option's picture: the element

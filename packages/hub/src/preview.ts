@@ -93,7 +93,7 @@ export const shownArtifact = (
  * artifact's tab opened its socket from (server.ts, from the origin the
  * dashboard's relay gated), and the operator's dashboard address. Only these
  * may frame a preview (`frame-ancestors`), and only these may hello its
- * overlay (`overlayResponse`): a page of another site that frames a preview
+ * overlay (`scriptText`): a page of another site that frames a preview
  * port it can reach is refused by the browser and ignored by the overlay.
  */
 const parents = new Set<string>();
