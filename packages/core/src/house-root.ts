@@ -35,6 +35,9 @@ export const PAGE_INSETS = {
 /** The id of the element whose shadow root holds a decision page's cards (hub decision-program.ts `programHost`). Its children in the page's own document are the options' components, each slotted into its card. */
 export const CARDS_HOST = "decision-root";
 
+/** The tag of the box that holds the overlay's layers in a page's document (preview overlay/top-layer.ts). */
+export const OVERLAY_TOP = "cawco-top";
+
 /** The attribute of the element a page's document draws one of its options in, in its card's slot. */
 export const PAGE_OPTION = "data-cawco-option";
 

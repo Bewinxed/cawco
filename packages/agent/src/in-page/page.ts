@@ -14,6 +14,13 @@ import type {
   TraceFrame,
 } from "@cawco/core/stage-measure";
 
+/** The field a build's page stands beside its story, as that page answers it (stage-host canvas/typed-beside.ts `FieldBeside`). */
+interface FieldBeside {
+  at: { x: number; y: number };
+  clips: () => boolean;
+  holds: () => string | null;
+}
+
 declare global {
   interface Window {
     /** What the stage page answers for its sweep and its pictures (stage-host canvas runtime.ts `CanvasState`). */
@@ -24,6 +31,9 @@ declare global {
     __cawcoDeliver: (data: unknown) => void;
     /** The down page the proxy served, as the stand-in heard it. */
     __cawcoDown?: { down?: unknown; why?: unknown } | undefined;
+    /** Stands a field beside a build's story, and what the page last stood (stage-host canvas/typed-beside.ts). */
+    __cawcoField?: (() => FieldBeside) | undefined;
+    __cawcoFieldBeside?: FieldBeside | undefined;
     /** What the page says to its host, as the stand-in hears it. */
     __cawcoHeard?: ((data: unknown) => void) | undefined;
     /** Whether the page's origin lock turned it away. */
@@ -415,4 +425,18 @@ export function shapeStill({
     performance.now() - heard.at >= stillMs
     ? heard.shape
     : null;
+}
+
+/** A field stood beside the story of a build's page, and where to press it; null on a page that stands none. */
+export function fieldBeside(): { x: number; y: number } | null {
+  window.__cawcoFieldBeside = window.__cawcoField?.();
+  return window.__cawcoFieldBeside?.at ?? null;
+}
+
+/** What the field {@link fieldBeside} stood holds, the focus still on it, and whether what the clipboard does reaches it. */
+export function fieldHolds(): { clips: boolean; text: string | null } {
+  const field = window.__cawcoFieldBeside;
+  // Read first: what is told of the clipboard may move the focus itself.
+  const text = field?.holds() ?? null;
+  return { clips: field?.clips() ?? false, text };
 }

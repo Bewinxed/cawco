@@ -13,6 +13,8 @@
  * document holds any frame, so a frame never misses its parent's.
  */
 
+import { pageElementOf } from "@cawco/core/house-edge";
+import { CARDS_HOST } from "@cawco/core/house-root";
 import { OPENED_PARAM } from "@cawco/core/page-writes";
 import { FRAMED_PARAM, LOAD_MARK_PARAM } from "@cawco/core/preview/routes";
 import { hold, isHeld } from "./hold";
@@ -98,10 +100,108 @@ export function watchHistory(): void {
   for (const method of ["pushState", "replaceState"] as const) {
     const original = history[method];
     history[method] = function (...args: Parameters<History[typeof method]>) {
-      original.apply(this, args);
-      here.navigated();
+      if (!decides()) {
+        original.apply(this, args);
+        here.navigated();
+      }
     };
   }
+}
+
+/** Whether this document is a decision page (core house-root.ts), whose place is the person's: they are deciding on it. */
+const decides = (): boolean => document.getElementById(CARDS_HOST) !== null;
+
+/** Whether `el`, which a navigation began on, is one of the cards' own, a link in them: the element itself, or the host its shadow root is told by. */
+function inCards(el: Element | null): boolean {
+  let at = el;
+  for (
+    let root = at?.getRootNode();
+    root instanceof ShadowRoot;
+    root = at.getRootNode()
+  ) {
+    at = root.host;
+  }
+  return at?.id === CARDS_HOST;
+}
+
+/** CawCo itself is taking this document elsewhere ({@link leavePage}). */
+let leaving = false;
+/** `go`, a navigation of CawCo's own, let through {@link holdPlace}. */
+export function leavePage(go: () => void): void {
+  leaving = true;
+  go();
+  leaving = false;
+}
+
+/**
+ * A decision page stays where it is, whatever the project's components on it
+ * call: a router's, a Back button's or a form's navigation would take the
+ * person's page, and what they have typed on it, away.
+ *
+ * The Navigation API tells every navigation a script or a link here asks
+ * for, before it goes, and each is refused but CawCo's own: one it says
+ * ({@link leavePage}), one made while the person's press in the cards is on
+ * its way (a fault's Reload page), and a link's in the cards. What the
+ * browser's own controls and the page holding this one ask for is told by no
+ * such event for a new document (HTML, "The navigate event"), and a move
+ * through the history that is, the person's Back, is let go. `userInitiated`
+ * says none of it: WebKit answers true for a script's (27.2).
+ *
+ * A script's own move through the history can be refused in no frame (HTML,
+ * "traverseCanBeCanceled": a top-level traversable's alone), where it moves
+ * the page holding this one, so `history`'s methods do nothing here. A
+ * browser with no Navigation API (Safari before 26.2) refuses those alone:
+ * there `location` still goes.
+ *
+ * And no component asks the person whether to leave as they do: its
+ * `beforeunload` is never heard past this one, the first on the window.
+ */
+export function holdPlace(): void {
+  /** The person's last press or key in the cards. */
+  let pressed: Event | null = null;
+  for (const type of ["click", "keydown"] as const) {
+    addEventListener(
+      type,
+      (event) => {
+        pressed =
+          event.isTrusted && pageElementOf(event)?.id === CARDS_HOST
+            ? event
+            : null;
+      },
+      { capture: true, passive: true }
+    );
+  }
+  for (const method of ["back", "forward", "go"] as const) {
+    const original = history[method];
+    history[method] = function (...args: [delta?: number]) {
+      if (!decides()) {
+        original.apply(this, args);
+      }
+    };
+  }
+  window.navigation?.addEventListener("navigate", (event) => {
+    if (
+      decides() &&
+      event.navigationType !== "traverse" &&
+      !(
+        leaving ||
+        (pressed && pressed.eventPhase !== Event.NONE) ||
+        inCards(event.sourceElement)
+      )
+    ) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  });
+  addEventListener(
+    "beforeunload",
+    (event) => {
+      if (decides()) {
+        event.stopImmediatePropagation();
+      }
+    },
+    true
+  );
 }
 
 /**

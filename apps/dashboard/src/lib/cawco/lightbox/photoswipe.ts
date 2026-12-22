@@ -105,8 +105,9 @@ export async function loadPhotoSwipe(): Promise<
     import("photoswipe"),
     import("photoswipe/style.css"),
   ]);
-  return (options) =>
-    new PhotoSwipeCore({
+  return (options) => {
+    const root = houseRoot();
+    const gallery = new PhotoSwipeCore({
       mainClass: "cawco-pswp",
       bgOpacity: 1,
       showHideAnimationType: motionOk.current ? "zoom" : "none",
@@ -119,9 +120,25 @@ export async function loadPhotoSwipe(): Promise<
       arrowNextSVG: markup(IconChevronRight),
       zoomSVG: markup(IconZoomIn),
       paddingFn: () => ({ top: roomOver(), bottom: 0, left: 0, right: 0 }),
-      appendToEl: houseRoot(),
+      appendToEl: root,
       ...options,
     });
+    if (root.getRootNode() !== document) {
+      hearInside(gallery, root);
+    }
+    return gallery;
+  };
+}
+
+/** The viewer's keys and its hold on the focus, which PhotoSwipe hears on the document, heard on `root` too: in a decision page's cards neither goes past their edge (core house-edge.ts). */
+function hearInside({ events }: PhotoSwipe, root: HTMLElement): void {
+  const add = events.add.bind(events);
+  events.add = (target, type, listener, passive) => {
+    add(target, type, listener, passive);
+    if (target === document) {
+      add(root, type, listener, passive);
+    }
+  };
 }
 
 /** A viewer made of `shots` (its `dataSource`, `slideOf` each) draws each one's description bar under it. */

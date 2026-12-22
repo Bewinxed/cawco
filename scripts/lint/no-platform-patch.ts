@@ -95,7 +95,7 @@ const ALLOWED: { file: string; text: string; why: string }[] = [
   {
     file: "packages/preview/src/overlay/boot.ts",
     text: "history[method] =",
-    why: "Safari 26.0–26.1 lack Navigation API currententrychange (MDN: Safari 26.2); swap to the event when PRODUCT.md's floor reaches 26.2",
+    why: "pushState and replaceState: Safari 26.0–26.1 lack Navigation API currententrychange (MDN: Safari 26.2); swap to the event when PRODUCT.md's floor reaches 26.2. back, forward and go, on a decision page: HTML's traverseCanBeCanceled is true in a top-level traversable alone, so in the panel's frame a component's Back button moves the dashboard and no event refuses it",
   },
 ];
 

@@ -37,7 +37,8 @@ import {
 } from "@cawco/core/comments/model";
 import { isPin } from "@cawco/core/comments/validate";
 import type { DocMap } from "@cawco/core/doc-maps";
-import { PAGE_INSETS } from "@cawco/core/house-root";
+import { keepIn, pageElementOf } from "@cawco/core/house-edge";
+import { CARDS_HOST, PAGE_INSETS } from "@cawco/core/house-root";
 import type { InkGroup } from "@cawco/core/ink";
 import {
   type FramePlace,
@@ -104,7 +105,7 @@ import { cutShort } from "@cawco/core/words/helpers";
 import { answerAsks } from "./answers";
 import { artifact, type Link } from "./artifact";
 import { startAsks } from "./asks";
-import { here, mark, markOf } from "./boot";
+import { here, leavePage, mark, markOf } from "./boot";
 import { NO_ARTIFACT } from "./bridge";
 import { type Changes, startChanges } from "./changes";
 import { startDesignMarks } from "./design-marks";
@@ -307,6 +308,8 @@ label.hidden = true;
 shadow.append(sheet, layer, highlight, label);
 // A press on the overlay's own layer (Comment mode's) names what stands under it.
 witness.own(host);
+// What is typed in the overlay's own tools stays in them.
+keepIn(host);
 /**
  * The One Target's anchor: the target of this page's document takes it,
  * and the highlight stands on it (core anchor-names.ts), through the document's
@@ -1348,7 +1351,7 @@ function filesMoved() {
   ) {
     whenPointersUp(() => {
       if (window.parent === window) {
-        location.reload();
+        leavePage(() => location.reload());
       } else {
         post("cawco:files-moved", { key: now });
       }
@@ -2529,6 +2532,44 @@ const PAGE_CONTROL =
   "a[href], button, input, select, textarea, summary, [contenteditable], [role=button], [role=checkbox], [role=link], [role=menuitem], [role=option], [role=radio], [role=switch], [role=tab]";
 
 /**
+ * `heard` told a key once everything it reaches has heard it: the last of
+ * the bubbling listeners where it ends. That is on the window; or, for one
+ * pressed in CawCo's own part of the page, on the element it goes no further
+ * than (core house-edge.ts `keepIn`, which lets Escape alone go on), so a
+ * component of the project's has no say in it. A key whose propagation
+ * something stopped on the way is never told.
+ */
+function lastOfKey(heard: (event: KeyboardEvent) => void): {
+  drop: () => void;
+  wait: (event: KeyboardEvent) => void;
+} {
+  let at: EventTarget = window;
+  let press: KeyboardEvent | null = null;
+  const last = (event: Event) => {
+    at.removeEventListener("keydown", last);
+    if (event === press) {
+      press = null;
+      heard(event as KeyboardEvent);
+    }
+  };
+  const drop = () => {
+    at.removeEventListener("keydown", last);
+    press = null;
+  };
+  return {
+    drop,
+    wait: (event) => {
+      drop();
+      const began = pageElementOf(event);
+      const ours = began === host || began?.id === CARDS_HOST;
+      at = began && ours && event.key !== "Escape" ? began : window;
+      press = event;
+      at.addEventListener("keydown", last);
+    },
+  };
+}
+
+/**
  * Esc pressed in the page that the page left unhandled is the host's
  * (`cawco:key`), from a field too: with the focus in this frame the host's
  * document hears no key, so its open layers (a design graph's popover over
@@ -2539,22 +2580,14 @@ const PAGE_CONTROL =
  * popover closed) or whose propagation it stopped stays its own. A key a
  * script dispatched (a story's play on the stage) is never the person's.
  */
-let escapePress: KeyboardEvent | null = null;
-
-function escapeLeft(event: KeyboardEvent) {
-  window.removeEventListener("keydown", escapeLeft);
-  if (event !== escapePress) {
-    return;
-  }
-  escapePress = null;
+const escapeLeft = lastOfKey((event) => {
   if (!event.defaultPrevented) {
     post("cawco:key", { key: "Escape" });
   }
-}
+});
 
 function escapeToHost(event: KeyboardEvent) {
-  window.removeEventListener("keydown", escapeLeft);
-  escapePress = null;
+  escapeLeft.drop();
   if (
     !event.isTrusted ||
     event.metaKey ||
@@ -2565,8 +2598,7 @@ function escapeToHost(event: KeyboardEvent) {
   ) {
     return;
   }
-  escapePress = event;
-  window.addEventListener("keydown", escapeLeft);
+  escapeLeft.wait(event);
 }
 
 /** Whether `target` takes typing: the page's own keys stay its own there. */
@@ -2624,24 +2656,32 @@ window.addEventListener(
  * That is decided at the very end of the event's dispatch, after every
  * listener the page has: the capture listener here (the first thing on the
  * window to hear it) puts `leftToShell` at the end of the window's own
- * bubbling listeners, which run last. "Let listeners be a clone of event's
- * currentTarget attribute value's event listener list. This avoids event
- * listeners added after this point from being run." (DOM Standard, invoke,
+ * bubbling listeners, which run last ({@link lastOfKey}). "Let listeners be a
+ * clone of event's currentTarget attribute value's event listener list. This
+ * avoids event listeners added after this point from being run." (DOM
+ * Standard, invoke,
  * https://dom.spec.whatwg.org/#concept-event-listener-invoke): the window's
- * bubbling list is cloned when that phase starts, after this capture, so
- * the listener added here is in it, last. Unhandled (not
- * `defaultPrevented`), the overlay takes it: it prevents the default there
- * and then, so the browser's own Ctrl+K (Chrome's "Search from anywhere on
- * the page") does not run beside Jump, and tells the host. A page that
- * handles the combo keeps it: one that prevents its default, stops its
- * propagation (`leftToShell` never runs), or adds a bubbling listener of
- * its own on the window in this same dispatch. A text field in the page is
- * no exception: what the page does with the combo decides, as anywhere in
- * it. The one exception is a ⌃ combo in a field on Apple's systems, which
- * is the text system's own key there (⌃K deletes to the line's end, with
- * no listener to prevent it); ⌘ is the shell's in that field.
+ * bubbling list is cloned when that phase starts, after this capture, so the
+ * listener added here is in it, last. Unhandled (not `defaultPrevented`), the
+ * overlay takes it: it prevents the default there and then, so the browser's
+ * own Ctrl+K (Chrome's "Search from anywhere on the page") does not run
+ * beside Jump, and tells the host. A page that handles the combo keeps it:
+ * one that prevents its default, stops its propagation (`leftToShell` never
+ * runs), or adds a bubbling listener of its own on the window in this same
+ * dispatch. A text field in the page is no exception: what the page does with
+ * the combo decides, as anywhere in it. The one exception is a ⌃ combo in a
+ * field on Apple's systems, which is the text system's own key there (⌃K
+ * deletes to the line's end, with no listener to prevent it); ⌘ is the
+ * shell's in that field.
  */
-let shortcutPress: KeyboardEvent | null = null;
+const leftToShell = lastOfKey((event) => {
+  const name = shellShortcutOf(event);
+  if (!name || event.defaultPrevented) {
+    return;
+  }
+  event.preventDefault();
+  post("cawco:shortcut", { name });
+});
 
 /** Apple's systems, where ⌃ letters in a field are text keys and ⌘ is the command key. */
 const APPLE = /Mac|iPhone|iPad/u.test(navigator.platform);
@@ -2650,25 +2690,10 @@ const APPLE = /Mac|iPhone|iPad/u.test(navigator.platform);
 const fieldKeeps = (event: KeyboardEvent): boolean =>
   APPLE && event.ctrlKey && !event.metaKey && typing(beganOn(event));
 
-function leftToShell(event: KeyboardEvent) {
-  window.removeEventListener("keydown", leftToShell);
-  if (event !== shortcutPress) {
-    return;
-  }
-  shortcutPress = null;
-  const name = shellShortcutOf(event);
-  if (!name || event.defaultPrevented) {
-    return;
-  }
-  event.preventDefault();
-  post("cawco:shortcut", { name });
-}
-
 window.addEventListener(
   "keydown",
   (event) => {
-    window.removeEventListener("keydown", leftToShell);
-    shortcutPress = null;
+    leftToShell.drop();
     const name = shellShortcutOf(event);
     if (!name || fieldKeeps(event)) {
       return;
@@ -2679,8 +2704,7 @@ window.addEventListener(
       post("cawco:shortcut", { name });
       return;
     }
-    shortcutPress = event;
-    window.addEventListener("keydown", leftToShell);
+    leftToShell.wait(event);
   },
   true
 );

@@ -6,6 +6,9 @@
  *   places something of it at rest (an open menu's layer, a dialog), which
  *   in the page would stand by the page's window, over other options. One
  *   whose read at rest doesn't say is taken for such a one;
+ * - one that keeps from a field beside it what the person types there (core
+ *   `BuiltSize.typable`): it hears the whole page's keys ahead of the cards
+ *   and cancels them. One whose read doesn't say is taken for such a one;
  * - one of a states file that seeds state, where the page draws another of
  *   that file: they share its modules in one document, and the later would
  *   write over what the first drew;
@@ -39,7 +42,9 @@ export function drawnInPage(
     return storiesHeld(build.stories, stories).flatMap(({ file, story }) => {
       const ref = fileStoryRef(file, story);
       const rests = build.sizes?.[file]?.[story];
-      return rests?.floats !== false || screens.includes(ref)
+      return rests?.floats !== false ||
+        rests.typable !== true ||
+        screens.includes(ref)
         ? []
         : [{ file, id, ref, seeds: seeds.includes(file) }];
     });

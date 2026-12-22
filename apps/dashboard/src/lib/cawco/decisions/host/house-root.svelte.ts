@@ -11,6 +11,7 @@
  * ({@link MARKS}). Its rem is the browser's font size ({@link HOUSE_REM}),
  * and script reads the house's tokens off it (motion curves `tokensOn`).
  */
+import { keepIn } from "@cawco/core/house-edge";
 import { HOUSE_REM, HOUSE_ROOT } from "@cawco/core/house-root";
 import { type Component, flushSync, mount } from "svelte";
 import { tokensOn } from "#lib/platform/motion/curves.svelte.js";
@@ -48,7 +49,8 @@ function markAsPage(root: HTMLElement): void {
 
 /**
  * `content` drawn in a shadow root of `host`'s, `host` styled by `place`
- * alone, once the house's sheet has loaded, so nothing shows unstyled.
+ * alone, once the house's sheet has loaded, so nothing shows unstyled. What
+ * is typed in it stays in it (core house-edge.ts).
  */
 export async function drawInHouse(
   host: HTMLElement,
@@ -58,6 +60,7 @@ export async function drawInHouse(
   host.style.cssText = `all: initial; ${place}`;
   host.style.setProperty(HOUSE_REM, getComputedStyle(host).fontSize);
   const shadow = host.attachShadow({ mode: "open" });
+  keepIn(host);
   const sheet = document.createElement("link");
   sheet.rel = "stylesheet";
   // It may stand on another origin than the page (hub decision-host.ts `decisionHostFile`), and its rules are read.

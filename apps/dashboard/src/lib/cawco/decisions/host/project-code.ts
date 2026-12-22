@@ -2,27 +2,67 @@
  * The project's code on a decision page, whose components stand in the
  * page's own document beside the cards (StoryInPage.svelte): what of it is
  * the page's to keep. A key pressed in it is its own, never a card's; its
- * links and forms lead nowhere, for the page is the decision; and until the
- * person's hand is on it, it takes no focus as it comes.
+ * links and forms lead nowhere, for the page is the decision (the overlay
+ * holds every other way it could leave, preview overlay/boot.ts
+ * `holdPlace`); a component that locks its own page while it is open neither
+ * hides the cards nor turns them off, and names the tab nothing; and until
+ * the person's hand is on it, it takes no focus as it comes.
  */
-import { CARDS_HOST } from "@cawco/core/house-root";
+import { pageElementOf } from "@cawco/core/house-edge";
+import { CARDS_HOST, OVERLAY_TOP } from "@cawco/core/house-root";
 
 const cards = () => document.getElementById(CARDS_HOST)?.shadowRoot ?? null;
 
-/** Whether `node` stands in the project's part of the page: anywhere in its document but the root and the body, where a key with no focus lands, and the cards' host. */
-const projects = (node: unknown): boolean =>
-  node instanceof Element &&
-  node.getRootNode() === document &&
-  node !== document.body &&
-  node !== document.documentElement &&
-  node.id !== CARDS_HOST;
+/** Whether `el`, of the page's own document, is the project's: any but the root and the body, where a key with no focus lands, the cards' host, and the overlay's own. */
+const projects = (el: Element | null): boolean =>
+  el !== null &&
+  el !== document.body &&
+  el !== document.documentElement &&
+  el.id !== CARDS_HOST &&
+  !el.closest(OVERLAY_TOP);
 
 /** Whether `event` began in the project's code; never on a page with no cards of its own (the composer). */
 export const fromProject = (event: Event): boolean =>
-  cards() !== null && projects(event.composedPath()[0]);
+  cards() !== null && projects(pageElementOf(event));
 
 /** Whether the person's last press was in the project's code, or a Tab may be on its way into it. */
 let inHand = false;
+
+/** What a modal component sets on the rest of the page while it is open, the cards among it. */
+const HIDES = ["inert", "aria-hidden"];
+
+/** The cards, and what holds them, stay on whatever a component turns off round itself: the page is the person's while it is open. */
+function keepShown(): void {
+  const holders = [
+    document.documentElement,
+    document.body,
+    document.getElementById(CARDS_HOST),
+  ].filter((one) => one !== null);
+  const watch = new MutationObserver((changes) => {
+    for (const { attributeName, target } of changes) {
+      if (attributeName && target instanceof Element) {
+        target.removeAttribute(attributeName);
+      }
+    }
+  });
+  for (const one of holders) {
+    watch.observe(one, { attributeFilter: HIDES });
+  }
+}
+
+/** The tab keeps the decision's name, whatever a component that names its own page writes. */
+function keepTitle(): void {
+  const { title } = document;
+  new MutationObserver(() => {
+    if (document.title !== title) {
+      document.title = title;
+    }
+  }).observe(document.head, {
+    characterData: true,
+    childList: true,
+    subtree: true,
+  });
+}
 
 let kept = false;
 /** The page kept as said above, from its first component on. */
@@ -31,6 +71,8 @@ export function keepPage(): void {
     return;
   }
   kept = true;
+  keepShown();
+  keepTitle();
   for (const type of ["pointerdown", "keydown"] as const) {
     addEventListener(
       type,
