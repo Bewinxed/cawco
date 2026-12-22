@@ -84,27 +84,17 @@ async function readNeeds(
   fetch: typeof globalThis.fetch
 ): Promise<ServedNeeds | null> {
   const hub = hubThrough(fetch);
-  const [
-    pending,
-    rows,
-    actions,
-    watch,
-    offers,
-    tailnet,
-    relay,
-    pairings,
-    admissions,
-  ] = await Promise.all([
-    hubRead(hub.api.pending.get()),
-    hubRead(hub.api["needs-rows"].get()),
-    hubRead(hub.api.actions.waiting.get()),
-    hubRead(hub.api["fleet-watch"].notices.get()),
-    hubRead(hub.api.offers.waiting.get()),
-    hubRead(hub.api["tailnet-https"].get()),
-    hubRead(hub.api["stream-relay"].get()),
-    hubRead(hub.api.pair.requests.get()),
-    hubRead(hub.api.machines.waiting.get()),
-  ]);
+  const [pending, rows, actions, watch, offers, tailnet, relay, admissions] =
+    await Promise.all([
+      hubRead(hub.api.pending.get()),
+      hubRead(hub.api["needs-rows"].get()),
+      hubRead(hub.api.actions.waiting.get()),
+      hubRead(hub.api["fleet-watch"].notices.get()),
+      hubRead(hub.api.offers.waiting.get()),
+      hubRead(hub.api["tailnet-https"].get()),
+      hubRead(hub.api["stream-relay"].get()),
+      hubRead(hub.api.machines.waiting.get()),
+    ]);
   if (!(
     pending.ok &&
     rows.ok &&
@@ -113,7 +103,6 @@ async function readNeeds(
     offers.ok &&
     tailnet.ok &&
     relay.ok &&
-    pairings.ok &&
     admissions.ok
   )) {
     return null;
@@ -126,7 +115,6 @@ async function readNeeds(
     offers: offers.value.offers,
     tailnet: tailnet.value,
     relay: relay.value,
-    pairings: pairings.value,
     admissions: admissions.value,
   };
 }

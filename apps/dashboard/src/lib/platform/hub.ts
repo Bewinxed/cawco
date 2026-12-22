@@ -4,7 +4,8 @@
  *
  * Relative to this page (its domain kept as `""`): the dashboard's `/api`
  * proxy reaches the hub. Sent through `through` when given (a load's own
- * `fetch`), else the page's `fetch`, and held while the page is leaving
+ * `fetch`, which has the browser's cookies and no key: it reads), else as
+ * this page, with its key (page-key.ts), and held while the page is leaving
  * (leaving.ts `heldWhileLeaving`), the answer's JSON read with it; each
  * answer handed to Eden as it may read it ({@link readable}), a file's as
  * its Blob ({@link fileOf}).
@@ -12,12 +13,13 @@
 import { type HubClient, hubClient } from "@cawco/hub/client";
 import { fileOf, readable } from "./hub-read";
 import { heldWhileLeaving } from "./leaving";
+import { keyedFetch } from "./page-key";
 
 export const hubThrough = (through?: typeof fetch): HubClient =>
   hubClient(
     "",
     (url, init) =>
-      heldWhileLeaving(() => (through ?? fetch)(url, init).then(readable)),
+      heldWhileLeaving(() => (through ?? keyedFetch)(url, init).then(readable)),
     // A file answer is its Blob (hub-read.ts `fileOf`), not what Eden reads
     // by its type.
     { onResponse: fileOf }

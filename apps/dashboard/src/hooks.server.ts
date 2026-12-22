@@ -152,7 +152,8 @@ export const handle: Handle = async ({ event, resolve }) => {
   // A policy that restricts images keeps `data:` allowed: the read gate asks
   // the browser whether the page is going by loading a data image
   // (lib/platform/leaving.ts, `loadsRefused`), and a refused ask holds the read.
-  response.headers.set("content-security-policy", "frame-ancestors 'self'");
+  // Beside whatever policy the hub gave a file it serves: both hold.
+  response.headers.append("content-security-policy", "frame-ancestors 'self'");
   // A route that keeps no opener at all (an artifact's link, routes/artifact) says so itself.
   if (!response.headers.has("cross-origin-opener-policy")) {
     const policy = openerPolicyFor(event.request.headers.get("sec-fetch-site"));

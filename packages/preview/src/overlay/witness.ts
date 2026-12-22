@@ -177,11 +177,28 @@ const near = (el: Element, selector: string): Element | null =>
 const tag = asElement(call(currentScriptOf, doc));
 /** The artifact the page's key is for, as the hub named it on the tag. */
 const keyedArtifact = tag ? attr(tag, "data-artifact") : null;
-/** The load's key script follows the tag (core `injectOverlay`, `data-keyed`): a key is coming. */
-const keyComing =
+/** The load's key script follows the tag (core `injectOverlay`, `data-keyed`). */
+const keyScripted =
   keyedArtifact !== null &&
   !!tag &&
   call<boolean>(hasAttribute, tag, `data-${KEYED_DATA}`);
+/** A plain http address, where any script of the page's may write the person's comments, so its key writes those alone (hub preview-server/serve.ts `personsLoad`). */
+const plain = vouchesNone(`${here.protocol}//${here.host}`);
+/** Where a tab on plain http keeps that key, for its own reloads: its port's own storage, which no other port reads. */
+const KEPT_WORDS_KEY = `cawco:words-key:${keyedArtifact}`;
+/** The key an earlier load of this page kept, on plain http with none on its way. */
+const keptKey = ((): string | null => {
+  if (!plain || keyScripted || keyedArtifact === null) {
+    return null;
+  }
+  try {
+    return win.localStorage.getItem(KEPT_WORDS_KEY);
+  } catch {
+    return null;
+  }
+})();
+/** A key is coming: its script's, or the one kept. */
+const keyComing = keyScripted || keptKey !== null;
 /** The overlay stands down in this document (overlay.ts): a key that comes is let go. */
 let stoodDown = false;
 /** The key, or word that none came, went to the worker: nothing more is handed. */
@@ -773,6 +790,13 @@ const handKey = (key: string | null) => {
   if (worker && keyComing && !stoodDown) {
     toWorker({ key });
     keyHeld = key !== null;
+    if (plain && key !== null) {
+      try {
+        win.localStorage.setItem(KEPT_WORDS_KEY, key);
+      } catch {
+        // No storage: a reload asks to be opened from CawCo again.
+      }
+    }
   }
 };
 defineProperty(win, WRITE_KEY_GLOBAL, {
@@ -790,6 +814,9 @@ export const witness = {
   begin: (): void => {
     if (keyComing) {
       startWorker();
+    }
+    if (keptKey !== null) {
+      handKey(keptKey);
     }
   },
   /** The overlay stands down here (overlay.ts): a key that comes is let go. */
@@ -813,8 +840,7 @@ export const witness = {
   /** The Apple app hosts this page. */
   app: inApp,
   /** Whether the hub keeps the person's words from this page (core page-writes.ts). */
-  vouches: (): boolean =>
-    inApp || keyHeld || vouchesNone(`${here.protocol}//${here.host}`),
+  vouches: (): boolean => inApp || keyHeld || plain,
   /** `area`, a field of the overlay's comment tools with its `send`: what the person types and sends there is their word `about` it. */
   said: (
     area: HTMLTextAreaElement,

@@ -29,10 +29,13 @@ export interface PreviewAddress {
  * Where a frame loads an artifact, as the hub names it for that load:
  * `once`, the address is the load's alone (an HTML page's, a folder
  * preview's: core page-writes.ts), so another load of it asks for another;
- * and the key of a folder preview's files as it was named (`folderKey`).
+ * the key of a folder preview's files as it was named (`folderKey`); and,
+ * for a paired browser's page, the `mark` that makes this one load the
+ * person's ({@link LOAD_MARK_PARAM}), which another load asks for afresh.
  */
 export interface ArtifactAddress extends PreviewAddress {
   folderKey?: string;
+  mark?: string;
   once?: true;
 }
 
@@ -161,6 +164,19 @@ export const PREVIEW_ENTER_PATH = "/__cawco/enter";
  * boot.ts `takeLoadMark`).
  */
 export const LOAD_MARK_PARAM = "__cawco_load";
+
+/** `place` (a path on a preview origin) with `mark` on it, where the hub gave one ({@link LOAD_MARK_PARAM}). */
+export const markedPlace = (
+  place: string,
+  mark: string | undefined
+): string => {
+  if (mark === undefined) {
+    return place;
+  }
+  const at = new URL(place, "http://place.invalid");
+  at.searchParams.set(LOAD_MARK_PARAM, mark);
+  return `${at.pathname}${at.search}${at.hash}`;
+};
 
 /**
  * The query parameter on the address of a page another page only shows: a

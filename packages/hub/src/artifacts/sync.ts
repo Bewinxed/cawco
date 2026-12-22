@@ -71,7 +71,7 @@ import type { ArtifactClient, ArtifactDocs } from "./docs";
 import { type Refuses, UNKEYED_REFUSES } from "./gate";
 import { picturePath } from "./page-store";
 import type { PageStoresShape, StoreClient } from "./page-stores";
-import { sentWritesOf } from "./write-key";
+import { sentWritesOf, type WriteKeyring } from "./write-key";
 
 /** y-websocket's sync message type (its server's `messageSync`). */
 const MESSAGE_SYNC = 0;
@@ -446,9 +446,10 @@ const writerOf = ({ agent, at }: ArtifactSocket): string => {
 export const takeSentWrites = (
   docs: ArtifactDocs,
   artifactId: string,
-  writes: string
+  writes: string,
+  keyring: WriteKeyring
 ): string | null => {
-  for (const { sealed, update } of sentWritesOf(artifactId, writes)) {
+  for (const { sealed, update } of sentWritesOf(artifactId, writes, keyring)) {
     const why = takeUpdate(docs, artifactId, update, {
       client: {
         beat: () => undefined,

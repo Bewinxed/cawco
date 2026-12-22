@@ -78,6 +78,7 @@ import { Effect, Predicate } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { Artifacts } from "./artifacts/service";
 import type { ArtifactTaker } from "./artifacts/taker";
+import type { WriteKeyring } from "./artifacts/write-key";
 import type { PersonsSend } from "./caw";
 import type { ArtifactRow } from "./db/artifacts";
 import { DECISION_TIMES } from "./db/migration-names";
@@ -422,7 +423,11 @@ export interface DecisionsDeps {
    */
   taker: (artifact: ArtifactRow) => ArtifactTaker;
   /** A Send's carried writes (core `SendBody.writes`) applied to the artifact's doc (artifacts/sync.ts `takeSentWrites`): why not, or null. */
-  takeWrites: (artifactId: string, writes: string) => string | null;
+  takeWrites: (
+    artifactId: string,
+    writes: string,
+    keyring: WriteKeyring
+  ) => string | null;
   /** The project's tasks that name a card ({@link DECIDED_FIELD}). */
   tasks: (
     projectId: string
@@ -1578,7 +1583,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
       projectId: string,
       name: string,
       text: string | undefined,
-      writes?: string
+      writes?: { keyring: WriteKeyring; sent: string }
     ) {
       const found = await find(projectId, name);
       if (found instanceof ElysiaStatus) {
@@ -1594,7 +1599,11 @@ export const createDecisions = (deps: DecisionsDeps) => {
       // What the page open in the person's tab shows goes in first, so the
       // picks read are the ones they see (open-pages.ts).
       if (writes) {
-        const refused = deps.takeWrites(read.artifactId, writes);
+        const refused = deps.takeWrites(
+          read.artifactId,
+          writes.sent,
+          writes.keyring
+        );
         if (refused) {
           return problem(422, {
             code: "decision-writes-refused",
@@ -1824,7 +1833,11 @@ export const decidedTasks = (
 export type Decisions = ReturnType<typeof createDecisions>;
 
 /** The Decisions tab's routes, under `/api/projects/:id/decisions`. */
-export const decisionRoutes = (decisions: Decisions) =>
+export const decisionRoutes = (
+  decisions: Decisions,
+  /** The page keys that the writes of the browser that asks are sealed on (hub-auth.ts). */
+  keyringOf: (request: Request) => WriteKeyring
+) =>
   new Elysia()
     .get("/api/projects/:id/decisions", ({ params }) =>
       decisions.list(params.id)
@@ -1846,8 +1859,15 @@ export const decisionRoutes = (decisions: Decisions) =>
           ),
         }),
       },
-      ({ params, body }) =>
-        decisions.send(params.id, params.name, body.text, body.writes)
+      ({ params, body, request }) =>
+        decisions.send(
+          params.id,
+          params.name,
+          body.text,
+          body.writes === undefined
+            ? undefined
+            : { sent: body.writes, keyring: keyringOf(request) }
+        )
     )
     .post("/api/projects/:id/decisions/:name/tasks", ({ params }) =>
       decisions.makeTasks(params.id, params.name)

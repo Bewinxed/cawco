@@ -15,6 +15,7 @@
   import { PREFETCHES as CAW_PREFETCHES } from "#lib/cawco/home/Caw.svelte";
   import {
     hubAuth,
+    lacksKey,
     mustPair,
     pairsFirst,
     readAuth,
@@ -103,14 +104,16 @@
   // the page's own read, which one lost connection could leave waiting for
   // good with no socket asked for. Where the two differ the page's read has
   // the last word: it opens the socket the server's held, and a socket the
-  // hub refuses stops trying on it (hub/socket.svelte.ts `socketClosed`).
+  // hub refuses stops trying on it (hub/socket.svelte.ts `socketClosed`). A
+  // paired browser whose page holds no key waits for that read, which
+  // brings the key the socket is opened with.
   onMount(() => {
     // A link that let this browser in before, opened again: the pairing
     // screen takes its own (PairingScreen), so what is left here is spent.
     takeWayIn();
     let connected = false;
     const connect = () => {
-      if (connected || pairing) {
+      if (connected || pairing || (!hubAuth.known && lacksKey(data.auth))) {
         return;
       }
       connected = true;

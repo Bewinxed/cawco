@@ -26,6 +26,7 @@ import {
   type TakeoverTouchPoint,
 } from "@cawco/core/browser";
 import { z } from "zod";
+import { socketProtocols } from "#lib/platform/page-key.js";
 import type { Typed } from "./keyboard-sink";
 
 /** Where the stream stands, for the well to say. */
@@ -319,7 +320,7 @@ export const nekoStream = (
   const open = () => {
     refusedWhy = null;
     events.state({ kind: "connecting" });
-    const at = new WebSocket(url);
+    const at = new WebSocket(url, socketProtocols());
     socket = at;
     at.onmessage = (event) => {
       try {
@@ -646,7 +647,7 @@ export const cdpStream = (
 
   const open = () => {
     events.state({ kind: "connecting" });
-    const at = new WebSocket(url);
+    const at = new WebSocket(url, socketProtocols());
     at.binaryType = "arraybuffer";
     socket = at;
     let first = true;

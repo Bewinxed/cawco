@@ -80,6 +80,9 @@ export const agentMediaRoutes = ({
         // server that answers a range with the whole file: Elysia answers a
         // Blob's `Range` itself (200, 206, 416).
         set.headers["Content-Type"] = answer.mediaType;
+        // On the dashboard's own origin: an SVG opened on its own runs nothing.
+        set.headers["Content-Security-Policy"] = "sandbox; default-src 'none'";
+        set.headers["X-Content-Type-Options"] = "nosniff";
         set.headers["Cache-Control"] = "no-store";
         return new Blob([answer.bytes]);
       }

@@ -9,8 +9,10 @@
  * A browser that must pair shows the pairing screen instead of the app: it
  * asks the hub for a code (RFC 8628 §3.1), shows it, and polls (§3.4). The
  * person approves it on a paired device; the answer sets this
- * browser's cookie (HttpOnly, so no script here ever holds the token), and
- * the app opens.
+ * browser's cookie (HttpOnly, so no script here ever holds the token) and
+ * binds the key this page asked with (page-key.ts), and the app opens. A
+ * paired browser whose page lost its key is let in again the same way, and
+ * stays the device it was.
  */
 import { QUIET_MS, readWithin } from "@cawco/core/bounded";
 import type {
@@ -35,6 +37,7 @@ import {
   hubRefusal,
 } from "#lib/platform/hub-read.js";
 import { leaveThePage } from "#lib/platform/leaving.js";
+import { bringPageKey, makePageKey, pageKey } from "#lib/platform/page-key.js";
 import { readJson, unstore, writeJson } from "#lib/platform/storage.js";
 import { heardFrame, heardSince, readLeaves } from "./heard";
 import { servedNeeds } from "./served-needs";
@@ -86,18 +89,29 @@ export const hubAuth = $state<{
 });
 
 /**
- * Whether a browser the hub reads so must pair before the app opens: neither
- * the person's paired device nor a project's browser an agent drives, which
- * its machine's dashboard door signs in (core `BROWSER_PASS_SCHEME`).
+ * Whether a browser whose page's server asked the hub so must pair before
+ * the app opens: neither the person's paired device nor a project's browser
+ * an agent drives, which its machine's dashboard door signs in (core
+ * `BROWSER_PASS_SCHEME`). The server has the browser's cookies alone, so a
+ * paired browser is a `reader` to it, and the app is drawn: whether its page
+ * holds its key is the page's to say ({@link mustPair}).
  */
 export const pairsFirst = ({
   mode,
   caller,
 }: Pick<HubAuthState, "caller" | "mode">): boolean =>
-  mode === "pairing" && caller !== "owner" && caller !== "browser";
+  mode === "pairing" &&
+  caller !== "owner" &&
+  caller !== "reader" &&
+  caller !== "browser";
 
-/** This browser must pair before the app opens, by the hub's word to this page. */
-export const mustPair = (): boolean => hubAuth.known && pairsFirst(hubAuth);
+/** This browser must pair before the app opens, by the hub's word to this page, which showed it its key (page-key.ts). */
+export const mustPair = (): boolean =>
+  hubAuth.known && (hubAuth.caller === "reader" || pairsFirst(hubAuth));
+
+/** Whether the app's socket would be refused as the server drew it: a paired browser whose page holds no key yet, which {@link readAuth} settles first. */
+export const lacksKey = (auth: HubAuthState | null): boolean =>
+  auth?.caller === "reader" && pageKey() === null;
 
 /**
  * What the hub said this request is, read when `mark` was heard: the mode
@@ -125,17 +139,22 @@ export function takeAuthFrame(frame: HubAuthFrame): void {
   hubAuth.listed = true;
 }
 
-/** The pairings other devices ask for, as drawn: the hub's frame's, else the first paint's read (served-needs.ts). */
-export const pairingRequests = (): PairingRequest[] =>
-  hubAuth.listed
-    ? hubAuth.requests
-    : (servedNeeds()?.pairings ?? hubAuth.requests);
+/** The pairings other devices ask for, by the hub's frame: their codes are read by no cookie alone, so the first paint has none. */
+export const pairingRequests = (): PairingRequest[] => hubAuth.requests;
 
 /** The machines waiting to be admitted, as drawn: the hub's frame's, else the first paint's read. */
 export const waitingMachines = (): WaitingMachine[] =>
   hubAuth.listed
     ? hubAuth.waiting
     : (servedNeeds()?.admissions ?? hubAuth.waiting);
+
+/** `/api/auth`'s answer to this page; null for none within {@link QUIET_MS}. */
+async function askAuth(): Promise<HubAuthState | null> {
+  const read = await readWithin(QUIET_MS, (signal) =>
+    hubAsk(hub.api.auth.get({ fetch: { signal } }))
+  );
+  return read.kind === "answered" && read.value.ok ? read.value.value : null;
+}
 
 let reading: Promise<void> | null = null;
 
@@ -148,11 +167,18 @@ export function readAuth(): Promise<void> {
   reading ??= (async () => {
     try {
       const mark = readLeaves();
-      const read = await readWithin(QUIET_MS, (signal) =>
-        hubAsk(hub.api.auth.get({ fetch: { signal } }))
-      );
-      if (read.kind === "answered" && read.value.ok) {
-        takeAuth(read.value.value, mark);
+      let read = await askAuth();
+      // A paired browser whose page's key the hub does not know: it may bring
+      // it, once, or another tab just did (page-key.ts).
+      if (
+        read?.caller === "reader" &&
+        (read.claimable || pageKey() !== null) &&
+        (await bringPageKey())
+      ) {
+        read = (await askAuth()) ?? read;
+      }
+      if (read) {
+        takeAuth(read, mark);
       }
     } catch {
       // The hub out of reach: the connection band says so, and the next close reads again.
@@ -273,6 +299,7 @@ const WAY_IN_GONE = 410;
 /** Hands the hub the way in this page was opened with: this browser is paired and the app opens, or the link is said to be spent. */
 export async function enterByLink(token: string): Promise<void> {
   stageTo({ kind: "entering" });
+  makePageKey();
   try {
     const answer = await hubAsk(hub.api.pair.enter.post({ token }));
     if (answer.ok) {
@@ -298,6 +325,7 @@ export async function enterByLink(token: string): Promise<void> {
 export async function startPairing(): Promise<void> {
   clearTimeout(polling);
   stageTo({ kind: "asking" });
+  makePageKey();
   let started: PairingStart;
   try {
     started = await hubData(hub.api.pair.post({ kind: "browser" }));
@@ -381,6 +409,9 @@ export const answerMachine = (machineId: string, admit: boolean) =>
  * trusts, this tab's among them, which opens again as this device.
  */
 export async function setPairingRequired(required: boolean): Promise<void> {
+  if (required) {
+    makePageKey();
+  }
   await hubDone(hub.api.auth.pairing.put({ required, kind: "browser" }));
   await readAuth();
 }

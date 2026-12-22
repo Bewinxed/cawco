@@ -13,7 +13,8 @@ import {
   hubData,
   refusedOrUnreached,
 } from "#lib/platform/hub-read.js";
-import { heldFetch } from "#lib/platform/leaving.js";
+import { heldWhileLeaving } from "#lib/platform/leaving.js";
+import { keyedFetch } from "#lib/platform/page-key.js";
 
 /** A project's views: kept ones, then Caw's drafts. */
 export const viewsOf = (projectId: string) =>
@@ -47,13 +48,15 @@ export const viewTool = async (
   tool: ViewToolName,
   args: Record<string, unknown>
 ): Promise<unknown> => {
-  const response = await heldFetch(
-    hubPath(hub.api.projects({ id: projectId })["view-tools"][tool]),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(args),
-    }
+  const response = await heldWhileLeaving(() =>
+    keyedFetch(
+      hubPath(hub.api.projects({ id: projectId })["view-tools"][tool]),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(args),
+      }
+    )
   );
   return await hubData(answerOf(response), refusedOrUnreached);
 };

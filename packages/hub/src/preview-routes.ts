@@ -11,6 +11,7 @@
 import type { PreviewNames } from "@cawco/core/browser";
 import { dashboardOriginOf } from "@cawco/core/browser-gate";
 import { SEND_CONTROL_NAMES } from "@cawco/core/comments/model";
+import { PAIRING_REQUIRED } from "@cawco/core/hub-auth";
 import type {
   ArtifactAddress,
   PreviewAddress,
@@ -19,11 +20,18 @@ import { Elysia, problem, t } from "elysia";
 import type { Static } from "typebox";
 import { AGENT_REFUSES } from "./artifacts/gate";
 import type { ArtifactSocketEnd } from "./artifacts/sync";
+import { roundOf, type WriteKeyring } from "./artifacts/write-key";
 import type { PreviewPassesDb } from "./db/preview-passes";
 import { projectOrigin } from "./db/previews";
 import { hidden } from "./hidden";
+import type { Caller, HubAuthShape } from "./hub-auth";
 import { noteParent, type PreviewListeners } from "./preview";
-import { mintTicket, presentedPasses } from "./preview-access";
+import {
+  type Asker,
+  mintLoadMark,
+  mintTicket,
+  presentedPasses,
+} from "./preview-access";
 import type { PreviewOriginDeps } from "./preview-control";
 import { type AnyProblem, isProblem } from "./refusal";
 import type { UnsentOrigins } from "./unsent-origins";
@@ -61,10 +69,13 @@ export const previewSettings = (deps: {
 });
 
 export const previewRoutes = (deps: {
-  /** Whether a socket's headers are an agent's browser's (hub-auth.ts, a `browser` caller): its doc link writes no pick. */
-  agentAsks: (headers: Record<string, string | undefined>) => boolean;
-  /** The paired device a request comes from (hub-auth.ts); null on a trusted hub, which pairs none. */
-  deviceOf: (request: Request) => string | null;
+  /** A socket's caller at its open, or a request's by its headers (hub-auth.ts `classify`): an agent's browser's doc link writes no pick. */
+  callerOfSocket: (headers: Record<string, string | undefined>) => Caller;
+  /** Who asks, for a ticket or a load of theirs: the paired device a request comes from and the page key it showed (hub-auth.ts), each null on a trusted hub, which pairs none. */
+  askerOf: (request: Request) => Asker;
+  /** The person's socket held by their device and page key, whose end closes it (hub-auth.ts). */
+  holdSocket: HubAuthShape["holdSocket"];
+  releaseSocket: HubAuthShape["releaseSocket"];
   /** Whether the hub knows session `id`. */
   hasInstance: (id: string) => boolean;
   /** Whether the hub keeps project `id`. */
@@ -97,6 +108,8 @@ export const previewRoutes = (deps: {
   panelSees: (instanceId: string, artifactId: string) => boolean;
   listener: Pick<PreviewOriginDeps, "ownerOf" | "send" | "socket">;
   listeners: PreviewListeners;
+  /** The page keys that the writes of the browser that asks are sealed on (hub-auth.ts). */
+  keyringOf: (request: Request) => WriteKeyring;
   passes: PreviewPassesDb;
   /** Port mode's names: the host the hub's links name, which every session's port stands on; null for an IP. */
   portNames: () => PreviewNames["names"];
@@ -146,14 +159,14 @@ export const previewRoutes = (deps: {
       // browser-gate.ts refuses a page of any other origin, a preview's above
       // all).
       .post("/api/preview-ticket", ({ request }) =>
-        mintTicket(deps.deviceOf(request))
+        mintTicket(deps.askerOf(request))
       )
       // The person's own sign-out of previews: every pass of the device that
       // asks, or (a trusted hub's browser, which has no device) the pass its
       // relay presents. Every frame of theirs is locked at its next request.
       // No screen calls it yet, so the apps' document leaves it out.
       .delete("/api/preview-pass", hidden, ({ request }) => {
-        const deviceId = deps.deviceOf(request);
+        const { deviceId } = deps.askerOf(request);
         let revoked = deviceId ? deps.passes.revoke({ deviceId }) : 0;
         for (const tokenHash of presentedPasses(request)) {
           revoked += deps.passes.revoke({ tokenHash });
@@ -170,22 +183,46 @@ export const previewRoutes = (deps: {
       .post(
         "/api/artifacts/:artifact/preview-address",
         hidden,
-        async ({ params }) =>
-          (await deps.artifactAddress(params.artifact)) ??
-          problem(404, {
-            code: "no-session-project-holds",
-            detail: "No session or project holds that artifact.",
-          })
+        async ({ params, request }) => {
+          const address = await deps.artifactAddress(params.artifact);
+          if (address === undefined) {
+            return problem(404, {
+              code: "no-session-project-holds",
+              detail: "No session or project holds that artifact.",
+            });
+          }
+          const asker = deps.askerOf(request);
+          return isProblem(address) || asker.page === null
+            ? address
+            : {
+                ...address,
+                mark: mintLoadMark(asker, { artifact: params.artifact }),
+              };
+        }
       )
       // An artifact's own tab (the dashboard's `/artifact/<id>`, which sends
       // the browser on): where it opens and a ticket that enters its origin
       // there, bound to the device that asks, as the panel's frame enters
       // it (preview-access.ts). The dashboard names the route its own host
       // reaches (core `previewRoute`), so the apps' document leaves it out.
-      .get(
+      // `back`: a tab already there, sent round to be marked the person's
+      // (preview-server/serve.ts `sentRound`), goes back where it was.
+      .post(
         "/api/artifacts/:artifact/tab",
-        hidden,
-        async ({ params, request }) => {
+        { ...hidden, body: t.Object({ back: t.Optional(t.String()) }) },
+        async ({ body, params, request }) => {
+          if (body.back !== undefined) {
+            const back = roundOf(body.back);
+            return back
+              ? {
+                  back: back.address,
+                  ticket: mintTicket(deps.askerOf(request)).ticket,
+                }
+              : problem(410, {
+                  code: "tab-round-lapsed",
+                  detail: "This address leads nowhere now.",
+                });
+          }
           const at = await deps.artifactTab(params.artifact);
           if (at === undefined) {
             return problem(404, {
@@ -195,14 +232,14 @@ export const previewRoutes = (deps: {
           }
           return isProblem(at)
             ? at
-            : { ...at, ticket: mintTicket(deps.deviceOf(request)).ticket };
+            : { ...at, ticket: mintTicket(deps.askerOf(request)).ticket };
         }
       )
       // The one-time move of what pages kept unsent (core unsent-words.ts):
       // the origins to read, and which artifacts' words one may hold.
       .get("/api/unsent-origins", hidden, ({ headers }) => {
         // They hear the dashboard that asks, before its socket has said where it stands.
-        if (!deps.agentAsks(headers)) {
+        if (deps.callerOfSocket(headers).kind !== "browser") {
           noteParent(dashboardOriginOf(headers));
         }
         return deps.unsentOrigins.standing(deps.listeners.bound);
@@ -254,7 +291,8 @@ export const previewRoutes = (deps: {
                 owner,
                 params.artifact,
                 JSON.stringify(body),
-                `POST ${new URL(request.url).pathname}`
+                `POST ${new URL(request.url).pathname}`,
+                deps.keyringOf(request)
               )
             : problem(404, {
                 code: "no-such-artifact",
@@ -266,6 +304,11 @@ export const previewRoutes = (deps: {
       .ws("/ws/artifact/:instance/:artifact", {
         open(ws) {
           const { instance, artifact } = ws.params;
+          const caller = deps.callerOfSocket(ws.headers);
+          if (!(caller.kind === "owner" || caller.kind === "browser")) {
+            ws.close(4401, PAIRING_REQUIRED);
+            return;
+          }
           if (!deps.panelSees(instance, artifact)) {
             ws.close(4404, NO_SUCH_ARTIFACT);
             return;
@@ -274,7 +317,7 @@ export const previewRoutes = (deps: {
             data: {
               artifactId: artifact,
               screen: false,
-              ...(deps.agentAsks(ws.headers)
+              ...(caller.kind === "browser"
                 ? { agent: true as const, refuses: AGENT_REFUSES }
                 : {}),
             },
@@ -282,6 +325,11 @@ export const previewRoutes = (deps: {
             close: (code, reason) => ws.close(code, reason),
           };
           panes.set(ws.id, pane);
+          if (caller.kind === "owner") {
+            deps.holdSocket(ws.id, caller, () =>
+              ws.close(4401, PAIRING_REQUIRED)
+            );
+          }
           deps.listener.socket.open(pane);
         },
         message(ws, message) {
@@ -295,6 +343,7 @@ export const previewRoutes = (deps: {
         close(ws) {
           const pane = panes.get(ws.id);
           panes.delete(ws.id);
+          deps.releaseSocket(ws.id);
           if (pane) {
             deps.listener.socket.close(pane);
           }

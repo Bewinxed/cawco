@@ -2,8 +2,11 @@
  * Who may call the hub (core hub-auth.ts names the two modes).
  *
  * Every request is one class: a **session**
- * (`Authorization: Bearer <its credential>`), the **owner** (a paired
- * device's token, `Authorization: Owner <token>` or the browser's cookie), a
+ * (`Authorization: Bearer <its credential>`), the **owner** (a paired app's
+ * or command's token, `Authorization: Owner <token>`, or a paired browser's
+ * cookie with its page's key, core page-key.ts), a **reader** (a paired
+ * device's cookie with no key, which any port of the browser's host is sent:
+ * it reads what cookie-reads.ts lists and does nothing), a
  * **machine** (its key's proof, core machine-key.ts), or **anonymous**.
  * Every route is the owner's unless it is listed below ({@link RULES}), or is
  * a session's read of its artifact, which is that session's alone
@@ -72,6 +75,7 @@ import {
   MACHINE_PROOF_SKEW_MS,
   type OwnerDevice,
   ownerCookie,
+  ownerCookieTokens,
   ownerTokenOf,
   PAIRING_REQUIRED,
   type PairingPoll,
@@ -83,12 +87,20 @@ import {
 import { isLoopbackHost } from "@cawco/core/hub-listens";
 import { INSTALL_CODE_HEADER } from "@cawco/core/install";
 import { httpProof, sameMac, socketProof } from "@cawco/core/machine-key";
+import { pageKeyOf } from "@cawco/core/page-key";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { connectWords } from "@cawco/core/words/connect";
-import { listensWords, WAY_IN_SPENT } from "@cawco/core/words/listens";
+import {
+  listensWords,
+  PAGE_OLDER,
+  WAY_IN_SPENT,
+} from "@cawco/core/words/listens";
 import { Context } from "effect";
 import { Elysia, problem, t } from "elysia";
+import type { WriteKeyring } from "./artifacts/write-key";
+import { cookieReads } from "./cookie-reads";
 import type { HubAuthDb } from "./db/hub-auth";
+import { hidden } from "./hidden";
 import type { RecordHubEvent } from "./hub-record";
 import type { RouteSet } from "./machine-answers";
 import {
@@ -104,7 +116,18 @@ const AGENT_ROW = /^\/api\/agents\/([^/]+)$/u;
 
 /** What a request is, once its credential is read. */
 export type Caller =
-  | { kind: "owner"; device: { id: string; name: string } | null }
+  | {
+      kind: "owner";
+      device: { id: string; name: string } | null;
+      /** The sha256 of the page key it proved itself with; null for one that has none (the app, the command, a trusted hub's browser). */
+      key: string | null;
+    }
+  /** A paired device's cookie alone; `claimable`: its first page may still bring a key with it. */
+  | {
+      kind: "reader";
+      device: { id: string; name: string };
+      claimable: boolean;
+    }
   /** `instanceId` null: a Bearer that names no session. Still a session: never the owner. */
   | { kind: "session"; instanceId: string | null }
   | { kind: "machine"; machineId: string }
@@ -149,6 +172,9 @@ const RULES: readonly [string, RegExp, Access][] = [
   ["GET", /^\/api\/auth$/u, "open"],
   ["POST", /^\/api\/pair$/u, "open"],
   ["POST", /^\/api\/pair\/poll$/u, "open"],
+  // A browser paired before pages had keys brings its page's, once: the
+  // handler takes it from a claimable reader alone.
+  ["POST", /^\/api\/auth\/page-key$/u, "open"],
   // A one-time way in is its own credential (`cawco open`).
   ["POST", /^\/api\/pair\/enter$/u, "open"],
   ["GET", /^\/ws$/u, "open"],
@@ -313,10 +339,10 @@ const accessOf = (method: string, path: string): Access | "owner" => {
   return "owner";
 };
 
-/** Who reaches each access, a project's browser aside ({@link browserReaches}). */
+/** Who reaches each access, a project's browser ({@link browserReaches}) and a reader ({@link cookieReads}) aside. */
 const ALLOWED: Record<
   Access | "owner",
-  ReadonlySet<Exclude<CallerKind, "browser">>
+  ReadonlySet<Exclude<CallerKind, "browser" | "reader">>
 > = {
   open: new Set(["owner", "session", "machine", "anonymous"]),
   tool: new Set(["owner", "session", "machine"]),
@@ -335,6 +361,8 @@ const PAIRING_TTL_MS = 10 * 60_000;
 const POLL_INTERVAL_S = 5;
 /** Pairings held at once; the oldest goes past it, so a flood of asks buries no real one for long. */
 const PAIRINGS_HELD = 20;
+/** How long the asks of one browser's older pages count together: longer than the dashboard takes to serve the hub's build. */
+const OLDER_PAGES_MS = 60_000;
 /** How often a device's last use is written, at most. */
 const TOUCH_EVERY_MS = 60_000;
 /** How long one approved CLI run may act as the person. */
@@ -382,9 +410,11 @@ const cleanName = (name: string | undefined, fallback: string): string =>
 
 interface Pairing extends PairingRequest {
   /** Set once approved: the device made, and its token until the client takes it. */
-  approved?: { device: { id: string; name: string }; token: string };
+  approved?: { device: { id: string; name: string }; token?: string };
   denied?: true;
   deviceCode: string;
+  /** The paired browser that asks, by its cookie: its page lost its key, or stands at another origin of its host. Approved, it stays that device. */
+  deviceId?: string;
   expiresAt: number;
   polledAt: number;
 }
@@ -414,8 +444,6 @@ export interface HubAuthHooks {
   readonly asked: (request: PairingRequest) => void;
   /** Whatever every paired screen shows changed: the mode, a pairing, a waiting machine. */
   readonly changed: (frame: HubAuthFrame) => void;
-  /** A device was removed: its open sockets close. */
-  readonly deviceRemoved: (deviceId: string) => void;
   /**
    * A machine's join wait named an install's one-time code (cli
    * await-joined.ts): the install hears it, ties the machine to itself and
@@ -424,8 +452,7 @@ export interface HubAuthHooks {
   readonly installCode: (code: string, machineId: string) => void;
   /**
    * Pairing was just turned on: every machine connected now is admitted and
-   * handed its key, and every dashboard socket without a device closes, so
-   * it opens again as what it is.
+   * handed its key.
    */
   readonly pairingOn: () => void;
   /**
@@ -462,6 +489,14 @@ export interface HubAuthDeps {
     readonly pending: () => { id: string; key: string }[];
   };
 }
+
+/** The refusal of a page that shows no key where one would be bound: it is from before pages had them. */
+const pageOlder = () =>
+  problem(412, { code: "page-older-than-hub", detail: PAGE_OLDER });
+
+/** The refusal of a page's key brought with a cookie that may bring none. */
+const keyHeld = () =>
+  problem(409, { code: "page-key-held", detail: PAIRING_REQUIRED });
 
 /** A header reader: a Request's, or a socket's plain record. */
 type Headers = (name: string) => string | null | undefined;
@@ -533,6 +568,15 @@ export const createHubAuth = ({
   >();
   /** The ways in not used yet, by their token's sha256, until each lapses. */
   const ways = new Map<string, number>();
+  /** Every open socket of the person's, by its id: whose it is, and how it closes. */
+  const sockets = new Map<
+    string,
+    { close: () => void; deviceId: string | null; key: string | null }
+  >();
+  /** The asks answered so that their page loads again ({@link olderPage}), by who asked: how many, since when. */
+  const reloads = new Map<string, { asks: number; since: number }>();
+  /** Their device codes, each polled once. */
+  const reloading = new Set<string>();
   /** Machine proofs taken within the skew window: each is taken once. */
   const spent = new Map<string, number>();
 
@@ -563,6 +607,42 @@ export const createHubAuth = ({
     for (const [hash, until] of ways) {
       if (until <= now) {
         ways.delete(hash);
+      }
+    }
+    for (const [who, { since }] of reloads) {
+      if (since + OLDER_PAGES_MS <= now) {
+        reloads.delete(who);
+      }
+    }
+  };
+
+  /**
+   * An open socket of the person's: held from its open to its end, so that
+   * what lets it stand going (its device removed, its page's key replaced,
+   * pairing turned on) closes it. Every route that opens one holds it here
+   * and lets it go as it closes ({@link releaseSocket}).
+   */
+  const holdSocket = (
+    id: string,
+    caller: Extract<Caller, { kind: "owner" }>,
+    close: () => void
+  ): void => {
+    sockets.set(id, {
+      close,
+      deviceId: caller.device?.id ?? null,
+      key: caller.key,
+    });
+  };
+  const releaseSocket = (id: string): void => {
+    sockets.delete(id);
+  };
+  const closeSockets = (
+    ended: (socket: { deviceId: string | null; key: string | null }) => boolean
+  ): void => {
+    for (const [id, socket] of sockets) {
+      if (ended(socket)) {
+        sockets.delete(id);
+        socket.close();
       }
     }
   };
@@ -719,15 +799,16 @@ export const createHubAuth = ({
     return machineId;
   };
 
-  const deviceOf = (
-    token: string,
-    address: string | null
-  ): { id: string; name: string } | undefined => {
+  const deviceOf = (token: string, address: string | null) => {
     const hash = sha256(token);
     const run = runs.get(hash);
     if (run) {
       if (run.expiresAt > Date.now()) {
-        return { id: run.id, name: run.name };
+        return {
+          claimable: false,
+          device: { id: run.id, name: run.name },
+          kind: "cli" as const,
+        };
       }
       runs.delete(hash);
     }
@@ -740,15 +821,70 @@ export const createHubAuth = ({
       touched.set(row.id, now);
       db.touchDevice(row.id, new Date(now), address);
     }
-    return { id: row.id, name: row.name };
+    return {
+      claimable: row.claimable,
+      device: { id: row.id, name: row.name },
+      kind: row.kind,
+    };
+  };
+
+  /** The paired browser whose cookie a request carries, key or none. */
+  const browserOf = (header: Headers, address: string | null) =>
+    ownerCookieTokens(header("cookie"))
+      .map((token) => deviceOf(token, address))
+      .find((one) => one?.kind === "browser")?.device;
+
+  /**
+   * The person's device behind a request: whole, or a reader. The app's and
+   * the command's token is whole in the header they send it in. In a cookie
+   * any device's is sent to every port of its host, and a browser's token is
+   * that cookie wherever it is presented: it is whole only beside a key of
+   * that device's.
+   */
+  const personOf = (
+    header: Headers,
+    address: string | null
+  ): Extract<Caller, { kind: "owner" | "reader" }> | undefined => {
+    const token = ownerTokenOf(header("authorization"));
+    const sent = token ? deviceOf(token, address) : undefined;
+    if (sent && sent.kind !== "browser") {
+      return { kind: "owner", device: sent.device, key: null };
+    }
+    const said = pageKeyOf(header);
+    const key = said ? sha256(said) : null;
+    let reader: Extract<Caller, { kind: "reader" }> | undefined;
+    for (const one of [
+      sent,
+      ...ownerCookieTokens(header("cookie")).map((cookie) =>
+        deviceOf(cookie, address)
+      ),
+    ]) {
+      if (!one) {
+        continue;
+      }
+      const { claimable, device, kind } = one;
+      if (
+        key !== null &&
+        kind === "browser" &&
+        db.pageKeys(device.id).includes(key)
+      ) {
+        return { kind: "owner", device, key };
+      }
+      reader ??= {
+        kind: "reader",
+        device,
+        claimable: claimable && kind === "browser",
+      };
+    }
+    return reader;
   };
 
   /**
    * What a request is, by what it presents, in this order: the hub's own
    * secret; a browser's pass (whatever else it carries); a session's
-   * Bearer (whatever else it carries); a paired device's token; a machine's
-   * proof; nothing. In trusted mode, nothing (and a token no device holds)
-   * is the owner.
+   * Bearer (whatever else it carries); a paired device ({@link personOf}); a
+   * machine's proof; nothing. In trusted mode, nothing (and a token no
+   * device holds, and a cookie with no key) is the owner.
    */
   const classify = (
     header: Headers,
@@ -775,10 +911,9 @@ export const createHubAuth = ({
         return { kind: "session", instanceId: named ?? null };
       }
     }
-    const token = ownerTokenOf(authorization, header("cookie"));
-    const device = token ? deviceOf(token, address) : undefined;
-    if (device) {
-      return { kind: "owner", device };
+    const person = personOf(header, address);
+    if (person?.kind === "owner") {
+      return person;
     }
     const proof = header(MACHINE_PROOF_HEADER);
     const machineId = proof ? machineOf(proof, method, path) : undefined;
@@ -786,12 +921,17 @@ export const createHubAuth = ({
       return { kind: "machine", machineId };
     }
     return mode() === "trusted"
-      ? { kind: "owner", device: null }
-      : { kind: "anonymous" };
+      ? { kind: "owner", device: person?.device ?? null, key: null }
+      : (person ?? { kind: "anonymous" });
   };
 
   /** Whether `caller` may reach `method path` in the hub's mode. */
   const allows = (caller: Caller, method: string, path: string): boolean => {
+    // A cookie alone reaches what anyone does, and the reads listed for it:
+    // never a write, never a socket, never a route nobody listed.
+    if (caller.kind === "reader") {
+      return accessOf(method, path) === "open" || cookieReads(method, path);
+    }
     // The person's own acts are theirs alone, whoever else asks.
     if (caller.kind !== "owner" && personActOf(method, path)) {
       return false;
@@ -829,8 +969,17 @@ export const createHubAuth = ({
     if (caller.kind === "browser" && !caller.pass) {
       return browserRefusal(false);
     }
-    const personAct =
-      caller.kind === "anonymous" ? undefined : personActOf(method, path);
+    // Neither is anyone the person let act. An MCP client told 401 starts
+    // OAuth discovery against the hub (fleet-mcp.ts): a refused one is told
+    // the hub is unavailable to it instead.
+    if (caller.kind === "anonymous" || caller.kind === "reader") {
+      set.headers["x-cawco-pairing"] = "required";
+      return problem(path.startsWith("/mcp/") ? 503 : 401, {
+        code: "pairing-required",
+        detail: PAIRING_REQUIRED,
+      });
+    }
+    const personAct = personActOf(method, path);
     if (personAct) {
       return problem(403, { code: "person-act", detail: personAct });
     }
@@ -838,8 +987,7 @@ export const createHubAuth = ({
       return browserRefusal(true);
     }
     const read = sessionReadOf(method, path);
-    // An unpaired client is told to pair, as on any route.
-    if (read !== null && caller.kind !== "anonymous") {
+    if (read !== null) {
       return problem(403, {
         code: "session-read-refused",
         detail: sessionReadRefused(caller, path, read),
@@ -857,18 +1005,9 @@ export const createHubAuth = ({
         detail: `A machine's proof reaches what machines read and report, never the person's routes: ${method} ${path} is the person's.`,
       });
     }
-    if (caller.kind === "owner") {
-      return problem(403, {
-        code: "machine-route",
-        detail: `${method} ${path} needs a machine's proof of its key: an admitted machine's agent makes this call.`,
-      });
-    }
-    // An MCP client told 401 starts OAuth discovery against the hub (fleet-mcp.ts):
-    // a refused one is told the hub is unavailable to it instead.
-    set.headers["x-cawco-pairing"] = "required";
-    return problem(path.startsWith("/mcp/") ? 503 : 401, {
-      code: "pairing-required",
-      detail: PAIRING_REQUIRED,
+    return problem(403, {
+      code: "machine-route",
+      detail: `${method} ${path} needs a machine's proof of its key: an admitted machine's agent makes this call.`,
     });
   };
 
@@ -917,7 +1056,11 @@ export const createHubAuth = ({
     mode: mode(),
     listens,
     caller: caller.kind,
-    device: caller.kind === "owner" ? caller.device : null,
+    claimable: caller.kind === "reader" && caller.claimable,
+    device:
+      caller.kind === "owner" || caller.kind === "reader"
+        ? caller.device
+        : null,
   });
 
   const listDevices = (): OwnerDevice[] =>
@@ -960,9 +1103,60 @@ export const createHubAuth = ({
       createdAt: now,
       lastUsedAt: now,
       lastAddress: address,
+      claimable: false,
     });
     console.log(`[hub-auth] paired ${kind} "${name}" (${id})`);
     return { device: { id, name }, token };
+  };
+
+  /**
+   * `key` is device `deviceId`'s page's from now on, at the dashboard origin
+   * `request` came from; a key it takes the place of ends, and every socket
+   * opened with it closes.
+   */
+  const bind = (
+    request: Request,
+    deviceId: string,
+    key: string,
+    claimed: boolean
+  ): void => {
+    const gone = db.bindPageKey({
+      deviceId,
+      origin:
+        pageOrigin(Object.fromEntries(request.headers)) ??
+        new URL(request.url).origin,
+      keyHash: sha256(key),
+      claimed,
+      createdAt: new Date(),
+    });
+    closeSockets((one) => one.key !== null && gone.includes(one.key));
+  };
+
+  /**
+   * An ask to pair with no key beside it is a page's from before pages had
+   * keys, still open as the hub was updated. It holds no key to be let in
+   * with, and the build the dashboard serves now has one or makes one: its
+   * ask is answered `approved`, which is what has such a page load itself
+   * again. Nothing is granted by it: no device, no cookie, no token, no card.
+   * Each further ask of the same browser waits a second more: its other tabs,
+   * or one tab going round while the dashboard still serves the older build.
+   */
+  const olderPage = (who: string): PairingStart => {
+    sweep();
+    const before = reloads.get(who) ?? { asks: 0, since: Date.now() };
+    reloads.set(who, { ...before, asks: before.asks + 1 });
+    const deviceCode = newToken();
+    reloading.add(deviceCode);
+    const { href } = new URL("/config/devices", dashboard());
+    return {
+      deviceCode,
+      userCode: "",
+      interval: before.asks,
+      expiresIn: OLDER_PAGES_MS / 1000,
+      hubId: hubId(),
+      verificationUri: href,
+      verificationUriComplete: href,
+    };
   };
 
   /**
@@ -990,7 +1184,8 @@ export const createHubAuth = ({
   const start = (
     kind: DeviceKind,
     name: string,
-    address: string | null
+    address: string | null,
+    deviceId?: string
   ): PairingStart => {
     sweep();
     while (pairings.size >= PAIRINGS_HELD) {
@@ -1008,6 +1203,7 @@ export const createHubAuth = ({
     const now = Date.now();
     const pairing: Pairing = {
       deviceCode,
+      deviceId,
       userCode: code,
       kind,
       name,
@@ -1047,7 +1243,10 @@ export const createHubAuth = ({
       return false;
     }
     if (approve) {
-      pairing.approved = addDevice(pairing.name, pairing.kind, pairing.address);
+      const known = db.devices().find((row) => row.id === pairing.deviceId);
+      pairing.approved = known
+        ? { device: { id: known.id, name: known.name } }
+        : addDevice(pairing.name, pairing.kind, pairing.address);
     } else {
       pairing.denied = true;
     }
@@ -1060,6 +1259,9 @@ export const createHubAuth = ({
     deviceCode: string
   ): { answer: PairingPoll; token?: string; kind?: DeviceKind } => {
     sweep();
+    if (reloading.delete(deviceCode)) {
+      return { answer: { status: "approved", device: { id: "", name: "" } } };
+    }
     const pairing = pairings.get(deviceCode);
     if (!pairing) {
       return { answer: { status: "expired_token" } };
@@ -1231,6 +1433,46 @@ export const createHubAuth = ({
     );
   };
 
+  /**
+   * Paired devices required from now on: the device that asks is the first,
+   * a browser with its page's `key`; every machine connected now is
+   * admitted, and every page the hub trusted by its network opens its
+   * sockets again as what it is, a paired device or one that must pair.
+   */
+  const requirePairing = (
+    request: Request,
+    socket: string | null,
+    device: { kind: "app" | "browser"; name: string | undefined },
+    key: string | null
+  ) => {
+    const made = addDevice(
+      device.kind === "browser"
+        ? browserName(request.headers.get("user-agent"))
+        : cleanName(device.name, "The CawCo app"),
+      device.kind,
+      clientAddressOf((name) => request.headers.get(name), socket)
+    );
+    if (key) {
+      bind(request, made.device.id, key, false);
+    }
+    db.setPairingRequired(true);
+    console.log(
+      `[hub-auth] paired devices are required now; "${made.device.name}" is the first`
+    );
+    hooks?.pairingOn();
+    closeSockets((one) => one.deviceId === null);
+    changed();
+    return made;
+  };
+
+  /** The page keys that the writes a paired browser's page seals stand on (artifacts/write-key.ts); null for a caller whose pages' stand on none. */
+  const keyringOf = (request: Request): WriteKeyring => {
+    const caller = callerOf(request, null);
+    return caller.kind === "owner" && caller.key !== null && caller.device
+      ? db.pageKeys(caller.device.id)
+      : null;
+  };
+
   /** Whether a page reached the hub over https: its cookie then carries `__Host-` and `Secure`. */
   const secureFor = (request: Request): boolean =>
     (
@@ -1246,12 +1488,37 @@ export const createHubAuth = ({
       // again, so its pairing lasts from its latest visit (core `ownerCookie`).
       .get("/api/auth", ({ request, server, set }): HubAuthState => {
         const now = state(callerOf(request, addressOf(server, request)));
-        const token = ownerTokenOf(null, request.headers.get("cookie"));
+        const token = ownerCookieTokens(request.headers.get("cookie")).find(
+          (one) => deviceOf(one, null)?.device.id === now.device?.id
+        );
         if (now.device && token) {
           set.headers["set-cookie"] = ownerCookie(token, secureFor(request));
         }
         return now;
       })
+      // A browser paired before pages had keys: its first page brings one with
+      // the cookie alone, once (db schema.ts `claimable`). The same key again
+      // is an answer that was lost, or another tab; any other is refused, and
+      // the person lets that browser in again.
+      .post(
+        "/api/auth/page-key",
+        hidden,
+        ({ request, server }): { ok: true } | ReturnType<typeof keyHeld> => {
+          const caller = callerOf(request, addressOf(server, request));
+          if (caller.kind === "owner") {
+            return { ok: true };
+          }
+          const key = pageKeyOf((name) => request.headers.get(name));
+          if (!(caller.kind === "reader" && caller.claimable && key)) {
+            return keyHeld();
+          }
+          bind(request, caller.device.id, key, true);
+          console.log(
+            `[hub-auth] browser "${caller.device.name}" (${caller.device.id}) brought its page's key`
+          );
+          return { ok: true };
+        }
+      )
       // A client asks to be paired. Only in pairing mode: a trusted hub has
       // nothing to pair.
       .post(
@@ -1274,10 +1541,13 @@ export const createHubAuth = ({
                 "This hub trusts its network, so there is nothing to pair: every device on it reaches the fleet.",
             });
           }
-          const address = clientAddressOf(
-            (header) => request.headers.get(header),
-            addressOf(server, request)
-          );
+          const header: Headers = (named) => request.headers.get(named);
+          const address = clientAddressOf(header, addressOf(server, request));
+          const known =
+            body.kind === "browser" ? browserOf(header, address) : undefined;
+          if (body.kind === "browser" && !pageKeyOf(header)) {
+            return olderPage(known?.id ?? address ?? "");
+          }
           const name =
             body.kind === "browser"
               ? browserName(request.headers.get("user-agent"))
@@ -1285,21 +1555,31 @@ export const createHubAuth = ({
                   body.name,
                   body.kind === "app" ? "The CawCo app" : "The cawco command"
                 );
-          return start(body.kind, name, address);
+          return start(body.kind, name, address, known?.id);
         }
       )
       // RFC 8628 §3.4: the client polls with its device code. Approved, a
-      // browser gets its cookie on this answer and never sees the token.
+      // browser gets its cookie on this answer and never sees the token, and
+      // the key its page polls with is that device's.
       .post(
         "/api/pair/poll",
         { body: t.Object({ deviceCode: t.String({ minLength: 1 }) }) },
         ({ body, request, set }) => {
           const polled = poll(body.deviceCode);
-          if (polled.token && polled.kind === "browser") {
-            set.headers["set-cookie"] = ownerCookie(
-              polled.token,
-              secureFor(request)
-            );
+          if (
+            polled.answer.status === "approved" &&
+            polled.kind === "browser"
+          ) {
+            const key = pageKeyOf((name) => request.headers.get(name));
+            if (key) {
+              bind(request, polled.answer.device.id, key, false);
+            }
+            if (polled.token) {
+              set.headers["set-cookie"] = ownerCookie(
+                polled.token,
+                secureFor(request)
+              );
+            }
             return polled.answer;
           }
           return polled.token && polled.answer.status === "approved"
@@ -1313,20 +1593,30 @@ export const createHubAuth = ({
         "/api/pair/enter",
         { body: t.Object({ token: t.String({ minLength: 1 }) }) },
         ({ body, request, server, set }) => {
+          const header: Headers = (name) => request.headers.get(name);
+          const key = pageKeyOf(header);
+          if (!key) {
+            // The link stays good: the page that is loaded again takes it.
+            return pageOlder();
+          }
           if (!spendWayIn(body.token)) {
             return problem(410, {
               code: "way-in-spent",
               detail: WAY_IN_SPENT,
             });
           }
+          const address = clientAddressOf(header, addressOf(server, request));
+          const known = browserOf(header, address);
+          if (known) {
+            bind(request, known.id, key, false);
+            return { device: known };
+          }
           const made = addDevice(
             browserName(request.headers.get("user-agent")),
             "browser",
-            clientAddressOf(
-              (name) => request.headers.get(name),
-              addressOf(server, request)
-            )
+            address
           );
+          bind(request, made.device.id, key, false);
           set.headers["set-cookie"] = ownerCookie(
             made.token,
             secureFor(request)
@@ -1377,7 +1667,7 @@ export const createHubAuth = ({
         }
         db.removeDevice(params.id);
         touched.delete(params.id);
-        hooks?.deviceRemoved(params.id);
+        closeSockets((one) => one.deviceId === params.id);
         console.log(`[hub-auth] device ${params.id} removed`);
         return { ok: true };
       })
@@ -1410,23 +1700,20 @@ export const createHubAuth = ({
             return state(caller);
           }
           const kind = body.kind ?? "browser";
-          const address = clientAddressOf(
-            (name) => request.headers.get(name),
-            addressOf(server, request)
-          );
-          const made = addDevice(
+          const key =
             kind === "browser"
-              ? browserName(request.headers.get("user-agent"))
-              : cleanName(body.name, "The CawCo app"),
-            kind,
-            address
+              ? pageKeyOf((name) => request.headers.get(name))
+              : null;
+          if (key === undefined) {
+            // Its cookie alone would only read, and it would be the one device.
+            return pageOlder();
+          }
+          const made = requirePairing(
+            request,
+            addressOf(server, request),
+            { kind, name: body.name },
+            key
           );
-          db.setPairingRequired(true);
-          console.log(
-            `[hub-auth] paired devices are required now; "${made.device.name}" is the first`
-          );
-          hooks?.pairingOn();
-          changed();
           if (kind === "browser") {
             set.headers["set-cookie"] = ownerCookie(
               made.token,
@@ -1465,7 +1752,9 @@ export const createHubAuth = ({
     frame,
     gate,
     hold,
+    holdSocket,
     holdsMachine,
+    keyringOf,
     mintMachineKey,
     mode,
     pairingOff,
@@ -1473,6 +1762,7 @@ export const createHubAuth = ({
     proveSocket,
     refusalOf,
     released,
+    releaseSocket,
     routes,
     /** The server's side of a mode change or a device's removal, set once at start. */
     setHooks(next: HubAuthHooks) {

@@ -3118,6 +3118,8 @@ export const createServer = (
     callerOf: (request) => hubAuth.callerOf(request, null),
     classify: (header, method, path, address) =>
       hubAuth.classify(header, method, path, address),
+    holdSocket: (...held) => hubAuth.holdSocket(...held),
+    releaseSocket: (id) => hubAuth.releaseSocket(id),
     keysOf: (machineId) =>
       db.browsers
         .list()
@@ -7507,8 +7509,6 @@ export const createServer = (
    */
   const socketAddress = (ws: AuthSocket): string | null =>
     clientAddressOf((name) => ws.headers?.[name], ws.remoteAddress ?? null);
-  /** Each dashboard socket's paired device; null for one the hub trusted by its network. */
-  const dashboardDevices = new Map<AuthSocket<ClientSocket>, string | null>();
   /**
    * Each dashboard or artifact tab socket a project's browser an agent
    * drives opened, by its id (hub-auth.ts, a `browser` caller): an agent of
@@ -7517,19 +7517,10 @@ export const createServer = (
   const browserSockets = new Set<string>();
   /**
    * Each artifact tab's socket the hub admitted (`ARTIFACT_SESSION_PATH`),
-   * by its id, and its paired device as {@link dashboardDevices} keeps a
-   * dashboard's: a pairing removed, or pairing turned on, closes it too
-   * ({@link reopenArtifactTab}).
+   * by its id, and the tab's artifact: the questions on its elements are the
+   * ones it answers.
    */
-  const artifactDevices = new Map<
-    string,
-    {
-      /** The tab's artifact, by id: the questions on its elements are the ones it answers. */
-      artifact: string;
-      device: string | null;
-      socket: AuthSocket<ClientSocket>;
-    }
-  >();
+  const artifactTabs = new Map<string, string>();
   /**
    * Closes an artifact tab's socket for it to open again as what its device
    * is now, as a dashboard's does: its open admits it, or refuses it with
@@ -7888,18 +7879,6 @@ export const createServer = (
         machineId: "hub",
         payload: frame,
       } satisfies HubEnvelope<"frames">),
-    deviceRemoved: (deviceId) => {
-      for (const [socket, device] of dashboardDevices) {
-        if (device === deviceId) {
-          socket.close(4401, PAIRING_REQUIRED);
-        }
-      }
-      for (const { socket, device } of artifactDevices.values()) {
-        if (device === deviceId) {
-          reopenArtifactTab(socket);
-        }
-      }
-    },
     pairingOn: () => {
       // Every machine connected now is admitted: handed its key on its own
       // socket, kept connected. The hub's own machine's key is written for
@@ -7924,18 +7903,6 @@ export const createServer = (
         })(),
         "pairing on: admit connected machines"
       );
-      // Every dashboard the hub trusted by its network opens again as what
-      // it is: a paired device, or one that must pair.
-      for (const [socket, device] of dashboardDevices) {
-        if (device === null) {
-          socket.close(4401, PAIRING_REQUIRED);
-        }
-      }
-      for (const { socket, device } of artifactDevices.values()) {
-        if (device === null) {
-          reopenArtifactTab(socket);
-        }
-      }
     },
   });
   // A hub that requires paired devices keys its own machine at every start,
@@ -8830,6 +8797,8 @@ export const createServer = (
         return caller.device
           ? `owner:${JSON.stringify(caller.device.name)}`
           : "owner";
+      case "reader":
+        return `reader:${JSON.stringify(caller.device.name)}`;
       case "session":
         return `session:${caller.instanceId ?? "unknown"}`;
       case "machine":
@@ -10842,8 +10811,8 @@ export const createServer = (
     projectExists: (projectId) => db.project(projectId) !== undefined,
     // The artifact's refusal ("Nothing new to send…") passes up as the tab's route's.
     send: (artifactId, route, to) => artifacts.sendPage(artifactId, route, to),
-    takeWrites: (artifactId, writes) =>
-      takeSentWrites(artifactDocs, artifactId, writes),
+    takeWrites: (artifactId, writes, keyring) =>
+      takeSentWrites(artifactDocs, artifactId, writes, keyring),
     tasks: async (projectId) => {
       const list = await tasks.list(projectId);
       return list instanceof ElysiaStatus ? list : decidedTasks(list.tasks);
@@ -15298,6 +15267,7 @@ export const createServer = (
           documents: artifactDocuments,
           listeners: previewListeners,
           origin: artifactListener,
+          pageKeys: db.hubAuth.pageKeys,
           passes: db.previewPasses,
           previews: db.previews,
           reach: (key) => {
@@ -15323,17 +15293,22 @@ export const createServer = (
       )
       .use(
         previewRoutes({
-          agentAsks: (headers) =>
+          callerOfSocket: (headers) =>
             hubAuth.classify(
               (name) => headers[name],
               "GET",
               "/ws/artifact",
               null
-            ).kind === "browser",
-          deviceOf: (request) => {
+            ),
+          holdSocket: hubAuth.holdSocket,
+          releaseSocket: hubAuth.releaseSocket,
+          askerOf: (request) => {
             const caller = hubAuth.callerOf(request, null);
-            return caller.kind === "owner" ? (caller.device?.id ?? null) : null;
+            return caller.kind === "owner"
+              ? { deviceId: caller.device?.id ?? null, page: caller.key }
+              : { deviceId: null, page: null };
           },
+          keyringOf: hubAuth.keyringOf,
           hasInstance: (id) => db.getInstancesByIds([id]).length > 0,
           hasProject: (id) => db.project(id) !== undefined,
           artifactAddress,
@@ -15464,7 +15439,7 @@ export const createServer = (
         }),
         taskRoutes(tasks),
         artifactRoutes(artifacts, blockPicks),
-        decisionRoutes(decisions),
+        decisionRoutes(decisions, hubAuth.keyringOf),
         pushRoutes(db, push),
         notificationRoutes(db, notifications),
         // The hub as a git remote and LFS server, for fleet machines and
@@ -15635,12 +15610,10 @@ export const createServer = (
             ws.close(ARTIFACT_SESSION_REFUSED.gone, ARTIFACT_GONE);
             return;
           }
-          artifactDevices.set(ws.id, {
-            artifact,
-            socket: ws,
-            device:
-              caller.kind === "owner" ? (caller.device?.id ?? null) : null,
-          });
+          artifactTabs.set(ws.id, artifact);
+          if (caller.kind === "owner") {
+            hubAuth.holdSocket(ws.id, caller, () => reopenArtifactTab(ws));
+          }
           // A presented artifact's stage frames its preview from this origin; a
           // tab the preview listener relayed names none (`dashboardOriginOf`),
           // nor does an agent's browser: what may frame a preview is the
@@ -15658,7 +15631,7 @@ export const createServer = (
         }),
         message: guardedDashboardMessage((ws, message) => {
           // A socket refused at its open is closing: it is answered nothing.
-          if (!artifactDevices.has(ws.id)) {
+          if (!artifactTabs.has(ws.id)) {
             return;
           }
           // Answered at once: a tab that hears nothing within its deadline
@@ -15682,7 +15655,7 @@ export const createServer = (
             message.type === ARTIFACT_ANSWER &&
             !browserSockets.has(ws.id)
           ) {
-            answerFromTab(ws, artifactDevices.get(ws.id)?.artifact, message);
+            answerFromTab(ws, artifactTabs.get(ws.id), message);
             return;
           }
           const addressed = addressedOf(message);
@@ -15699,7 +15672,8 @@ export const createServer = (
         close(handed) {
           const ws = clientSocket(handed);
           closeLine(ws);
-          artifactDevices.delete(ws.id);
+          artifactTabs.delete(ws.id);
+          hubAuth.releaseSocket(ws.id);
           browserSockets.delete(ws.id);
           artifactSessions.close(ws);
         },
@@ -15720,8 +15694,8 @@ export const createServer = (
           // The person's (the gate refused anyone else at the upgrade; read
           // again here, so nothing else ever holds one), or a project's
           // browser an agent drives, which reads the board and sends
-          // nothing. The person's device is kept, so removing the device
-          // closes it.
+          // nothing. It is held by the person's device and its page's key,
+          // so either's end closes it.
           const caller = hubAuth.classify(
             (name) => ws.headers[name],
             "GET",
@@ -15749,7 +15723,9 @@ export const createServer = (
             ws.close(4401, PAIRING_REQUIRED);
             return;
           }
-          dashboardDevices.set(ws, caller.device?.id ?? null);
+          hubAuth.holdSocket(ws.id, caller, () =>
+            ws.close(4401, PAIRING_REQUIRED)
+          );
           if (hubAuth.mode() === "pairing") {
             sendToClient(ws, {
               verb: "frames",
@@ -15811,7 +15787,7 @@ export const createServer = (
         close(handed) {
           const ws = clientSocket(handed);
           closeLine(ws);
-          dashboardDevices.delete(ws);
+          hubAuth.releaseSocket(ws.id);
           dashboardClients.delete(ws.id);
           browserSockets.delete(ws.id);
           registry.dropDashboard(ws);

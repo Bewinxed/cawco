@@ -1844,6 +1844,7 @@ public enum OpenEnums {
         case browser
         case machine
         case owner
+        case reader
         case session
         /// A value this app does not know: a newer hub's.
         case unrecognized(String)
@@ -1854,6 +1855,7 @@ public enum OpenEnums {
             case "browser": self = .browser
             case "machine": self = .machine
             case "owner": self = .owner
+            case "reader": self = .reader
             case "session": self = .session
             default: self = .unrecognized(rawValue)
             }
@@ -1865,6 +1867,7 @@ public enum OpenEnums {
             case .browser: "browser"
             case .machine: "machine"
             case .owner: "owner"
+            case .reader: "reader"
             case .session: "session"
             case let .unrecognized(rawValue): rawValue
             }
@@ -1874,7 +1877,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.anonymous, .browser, .machine, .owner, .session]
+        public static let allCases: [Self] = [.anonymous, .browser, .machine, .owner, .reader, .session]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

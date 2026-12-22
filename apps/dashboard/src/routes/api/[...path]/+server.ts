@@ -3,6 +3,7 @@ import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { clientAddressHeaders } from "@cawco/core/dashboard-relay";
 import { hubCookiesOf } from "@cawco/core/hub-auth";
 import { nullBodyStatus } from "@cawco/core/null-body";
+import { PAGE_KEY_HEADER } from "@cawco/core/page-key";
 import { devServerWords } from "@cawco/core/words/dev-server";
 import { ownOrigin } from "#lib/cawco/own-origin.js";
 import {
@@ -21,6 +22,17 @@ const CAWCO_HEADER = "x-cawco-";
  * hop. The length only on a 206, whose bytes the hub never compresses: on
  * any other answer it may be the encoded size of a body fetch has decoded.
  */
+/**
+ * What the hub says of how a browser may take a file it serves, kept across
+ * the hop: a stored page or drawing opened on this origin is shown and never
+ * run (hub project-folder.ts), or its script would hold the dashboard's own
+ * storage, the page's key in it (core page-key.ts).
+ */
+const SHOWN_HEADERS = [
+  "content-security-policy",
+  "content-disposition",
+  "x-content-type-options",
+];
 const RANGE_HEADERS = ["accept-ranges", "content-range", "content-length"];
 const PARTIAL_CONTENT = 206;
 /** What a proxy in front adds to the browser's request, carried to the hub as it came. */
@@ -30,8 +42,8 @@ const PROXY_HEADERS = [
   "cf-connecting-ip",
   "cf-ray",
 ];
-/** What the page itself says of the request, carried as it came: its tab's presence, which the hub's journal names who asked by. */
-const PAGE_HEADERS = [PRESENCE_HEADER];
+/** What the page itself says of the request, carried as it came: its tab's presence, which the hub's journal names who asked by, and its key, which with the cookie is the person (core page-key.ts). */
+const PAGE_HEADERS = [PRESENCE_HEADER, PAGE_KEY_HEADER];
 
 /**
  * The hub's HTTP origin, derived from CAWCO_HUB_URL. That variable is a
@@ -145,10 +157,12 @@ function relayed(response: Response): Response {
       // The hub requires paired devices and this browser is none.
       ...(pairing !== null && { "X-Cawco-Pairing": pairing }),
       ...Object.fromEntries(
-        (response.status === PARTIAL_CONTENT
-          ? RANGE_HEADERS
-          : ["accept-ranges"]
-        ).flatMap((name) => {
+        [
+          ...SHOWN_HEADERS,
+          ...(response.status === PARTIAL_CONTENT
+            ? RANGE_HEADERS
+            : ["accept-ranges"]),
+        ].flatMap((name) => {
           const value = response.headers.get(name);
           return value === null ? [] : [[name, value]];
         })

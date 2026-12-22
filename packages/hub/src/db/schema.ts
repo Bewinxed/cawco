@@ -5281,7 +5281,36 @@ export const ownerDevices = sqliteTable("owner_devices", {
   lastUsedAt: timestamp("last_used_at"),
   /** The address it was last seen at. */
   lastAddress: text("last_address"),
+  /**
+   * A browser paired before pages had keys, whose first page may bring one
+   * with the cookie alone, once (hub-auth.ts, `POST /api/auth/page-key`).
+   * Set by the migration that made this column and never after: a browser
+   * paired since brings its key as it is let in.
+   */
+  claimable: integer("claimable", { mode: "boolean" }).notNull().default(false),
 });
+
+/**
+ * The key each paired browser's page holds in its own storage, by the
+ * dashboard origin it was let in at (core page-key.ts): with the browser's
+ * cookie it is the person, and the cookie alone reads. Its sha256 only.
+ */
+export const ownerPageKeys = sqliteTable(
+  "owner_page_keys",
+  {
+    deviceId: text("device_id")
+      .notNull()
+      .references(() => ownerDevices.id, { onDelete: "cascade" }),
+    /** The dashboard's origin, as its relay read it: `https://box.tail1234.ts.net:3455`. */
+    origin: text("origin").notNull(),
+    /** sha256 of the key, hex. */
+    keyHash: text("key_hash").notNull(),
+    /** Brought by the browser's one claim and approved by no one: it goes as the person lets the browser in again. */
+    claimed: integer("claimed", { mode: "boolean" }).notNull(),
+    createdAt: timestamp("created_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.deviceId, table.origin] })]
+);
 
 /**
  * Host mode's preview passes (preview-access.ts): one per browser that

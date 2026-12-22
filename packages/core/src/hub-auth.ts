@@ -36,12 +36,15 @@ export type HubListens = "here" | "network";
 export type HubAuthMode = "trusted" | "pairing";
 
 /**
- * What a request is to the hub. `browser`: a page in a project's browser an
+ * What a request is to the hub. `reader`: a paired browser's cookie with no
+ * page key beside it (page-key.ts), which reads what a browser asks for with
+ * no script (hub cookie-reads.ts) and does nothing: every port of the
+ * browser's host is sent that cookie. `browser`: a page in a project's browser an
  * agent drives, which acts as an agent of its project and never does the
  * person's own acts (hub hub-auth.ts `browserReaches`, person-acts.ts).
  */
 export type CallerKind =
-  "owner" | "session" | "machine" | "browser" | "anonymous";
+  "owner" | "reader" | "session" | "machine" | "browser" | "anonymous";
 
 /**
  * The `Authorization` scheme of a browser pass: what the agent's dashboard
@@ -73,6 +76,8 @@ export interface HubAuthState {
   /** The hub requires paired devices, and nothing turns that off: one made with a record of where it answers (core hub-listens.ts). A hub from before keeps its switch. */
   alwaysPairs: boolean;
   caller: CallerKind;
+  /** Whether this browser, a `reader` paired before pages had keys, may bring its page's key with the cookie alone, once (`POST /api/auth/page-key`). */
+  claimable: boolean;
   /** The paired device this request came from; null for anything else. */
   device: { id: string; name: string } | null;
   /** Whether other devices can reach this hub at all. */
@@ -226,31 +231,28 @@ export const WAY_IN_FRAGMENT = "enter";
 /** How long a way in stands before it is used. Our choice: the walk from a terminal to a browser, on another computer at most. */
 export const WAY_IN_MS = 15 * 60_000;
 
-/** The token, from `Authorization: Owner <token>` or the browser's cookie. */
+/** The token in `Authorization: Owner <token>`. */
 export const ownerTokenOf = (
-  authorization: string | null | undefined,
+  authorization: string | null | undefined
+): string | undefined =>
+  authorization?.startsWith(`${OWNER_SCHEME} `)
+    ? authorization.slice(OWNER_SCHEME.length + 1).trim() || undefined
+    : undefined;
+
+/** The tokens in a browser's cookies: one, or two on a host it was let in at over http and https both. */
+export const ownerCookieTokens = (
   cookie: string | null | undefined
-): string | undefined => {
-  if (authorization?.startsWith(`${OWNER_SCHEME} `)) {
-    return authorization.slice(OWNER_SCHEME.length + 1).trim() || undefined;
-  }
-  if (!cookie) {
-    return;
-  }
-  for (const part of cookie.split(";")) {
+): string[] =>
+  (cookie ?? "").split(";").flatMap((part) => {
     const at = part.indexOf("=");
-    if (at === -1) {
-      continue;
-    }
     const name = part.slice(0, at).trim();
-    if (name === OWNER_COOKIE_SECURE || name === OWNER_COOKIE) {
-      const value = part.slice(at + 1).trim();
-      if (value) {
-        return value;
-      }
-    }
-  }
-};
+    const value = part.slice(at + 1).trim();
+    return at > 0 &&
+      value &&
+      (name === OWNER_COOKIE_SECURE || name === OWNER_COOKIE)
+      ? [value]
+      : [];
+  });
 
 /**
  * How long a browser keeps its pairing between visits, in seconds: 400 days,
@@ -264,14 +266,12 @@ const OWNER_COOKIE_S = 400 * 24 * 60 * 60;
 /**
  * The owner cookie as one `Set-Cookie` value, for a page on `origin`.
  *
- * A browser sends a cookie to every port of its host (RFC 6265 §8.5), so
- * every other server the person's browser visits on this name, `localhost`
- * above all, is handed this one and could act with it. One run by the
- * hub's own user gains nothing: that user has `cawco open`. A preview's never
- * gets it (preview/routes.ts strips it). One run by another account on the
- * computer, or in a container, would. What closes that is a second secret
- * in the page's own storage, which no other port reads, asked of every
- * write and socket; the cookie alone stands until that is built.
+ * This cookie says which paired browser is asking and lets it read, never
+ * act: a browser sends a cookie to every port of its host (RFC 6265 §8.5),
+ * so every other server the person's browser visits on this name,
+ * `localhost` above all, is handed this one. What acts is the page's key
+ * beside it (page-key.ts), in this origin's own storage, which no other port
+ * reads. A preview never gets the cookie (preview/routes.ts strips it).
  */
 export const ownerCookie = (token: string, secure: boolean): string =>
   secure

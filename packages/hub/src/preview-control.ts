@@ -27,7 +27,7 @@ import { Context, Deferred, Effect, Layer } from "effect";
 import { Elysia, ElysiaStatus, problem } from "elysia";
 import { problemResponse } from "elysia/error";
 import type { ArtifactDocuments } from "./artifact-documents";
-import { AGENT_REFUSES, UNKEYED_REFUSES } from "./artifacts/gate";
+import { AGENT_REFUSES, type Refuses, UNKEYED_REFUSES } from "./artifacts/gate";
 import type { artifactPictures, artifactSend } from "./artifacts/page-posts";
 import {
   ARTIFACT_PATH,
@@ -38,7 +38,7 @@ import {
   type StoreSocketEnd,
   type storeSocket,
 } from "./artifacts/sync";
-import { isWriteKey } from "./artifacts/write-key";
+import { type WriteKeyring, writesWith } from "./artifacts/write-key";
 import { takeErrorReport } from "./dashboard-errors";
 import type { StoreKey } from "./db/page-stores";
 import type { PreviewPassesDb } from "./db/preview-passes";
@@ -55,6 +55,7 @@ import { HOP } from "./preview-origin";
 import { PAGE_SHAPE_PATH } from "./preview-paths";
 import {
   AGENT_VIEWER,
+  BROWSER_HEADER,
   BUILT_CURRENT_PATH,
   CONTROL_PATH,
   DOCUMENT_PATH,
@@ -117,12 +118,20 @@ export interface PreviewOriginDeps {
   tune: (artifactId: string, request: Request) => Promise<Response>;
 }
 
+/** Who has a page open, by the pass the preview server read: an agent's session, or the person's browser with what its write keys stand on. */
+interface PageViewer {
+  agent: boolean;
+  keyring: WriteKeyring;
+}
+
 export interface PreviewControlDeps {
   /** Design graph `id`'s build made current (stage-builds.ts `fresh`): its stories' keys, null where the hub holds none. */
   built: (id: string) => Promise<void>;
   documents: ArtifactDocuments;
   listeners: PreviewListeners;
   origin: PreviewOriginDeps;
+  /** The page keys of a paired browser, by its device (db hub-auth.ts). */
+  pageKeys: (deviceId: string) => string[];
   passes: PreviewPassesDb;
   previews: Pick<PreviewsDb, "used">;
   /** Where machine origin `key`'s preview is served now, its listener started when none serves it (preview-service.ts `reach`); undefined for an origin no machine serves. */
@@ -262,7 +271,8 @@ export type PreviewLinkShape = ReturnType<typeof make>;
 const sendRefused = (
   sent: Request,
   artifactId: string,
-  agent: boolean
+  agent: boolean,
+  keyring: WriteKeyring
 ): Response | null => {
   if (agent) {
     return problemResponse({
@@ -271,7 +281,8 @@ const sendRefused = (
       detail: PICK_WORDS,
     });
   }
-  return isWriteKey(artifactId, sent.headers.get(WRITE_KEY_HEADER))
+  return writesWith(artifactId, sent.headers.get(WRITE_KEY_HEADER), keyring) ===
+    "all"
     ? null
     : problemResponse({
         status: 403,
@@ -280,10 +291,39 @@ const sendRefused = (
       });
 };
 
+/**
+ * What the doc socket of a page of artifact `artifactId` may not write, by
+ * the write key it carries. Where a browser vouches for no load (core
+ * `vouchesNone`, read off the address the preview server was reached at,
+ * never the client's own `Origin`), the app's page and a trusted hub's write
+ * comments with none; a paired browser's need a key there too, for its pass
+ * is sent to every port of its host.
+ */
+const unkeyed = (
+  written: "all" | "words" | null,
+  reached: string | undefined,
+  keyring: WriteKeyring
+): { refuses?: Refuses } => {
+  if (written === "all") {
+    return {};
+  }
+  const words =
+    written === "words" ||
+    (keyring === null && !!reached && vouchesNone(new URL(reached).origin));
+  return {
+    refuses: words ? { ...UNKEYED_REFUSES, words: null } : UNKEYED_REFUSES,
+  };
+};
+
 /** A relayed request as the browser sent it: its address restored, and the lock it met. */
 const asSent = (
   request: Request
-): { agent: boolean; sent: Request; lockDomain: string | null } | null => {
+): {
+  agent: boolean;
+  browser: string | null;
+  sent: Request;
+  lockDomain: string | null;
+} | null => {
   const reached = request.headers.get(REACHED_HEADER);
   if (!reached) {
     return null;
@@ -295,6 +335,8 @@ const asSent = (
   headers.delete(LOCK_HEADER);
   const agent = headers.get(VIEWER_HEADER) === AGENT_VIEWER;
   headers.delete(VIEWER_HEADER);
+  const browser = headers.get(BROWSER_HEADER);
+  headers.delete(BROWSER_HEADER);
   const hasBody = !(request.method === "GET" || request.method === "HEAD");
   return {
     sent: new Request(reached, {
@@ -304,6 +346,7 @@ const asSent = (
     }),
     lockDomain: lock === null || lock === "port" ? null : lock,
     agent,
+    browser,
   };
 };
 
@@ -311,6 +354,9 @@ export const previewControlRoutes = (
   link: PreviewLinkShape,
   deps: PreviewControlDeps
 ) => {
+  /** The page keys that paired browser `device`'s write keys stand on; null for a pass that is no paired browser's. */
+  const keyringOf = (device: string | null | undefined): WriteKeyring =>
+    device ? deps.pageKeys(device) : null;
   /** Each origin's doc sockets the server relays, by the hub's socket id. */
   const synced = new Map<string, ArtifactSocketEnd>();
   /** Each page's store socket the preview server relays, by Elysia's socket id. */
@@ -355,7 +401,7 @@ export const previewControlRoutes = (
     sent: Request,
     pathname: string,
     key: string,
-    agent: boolean
+    { agent, keyring }: PageViewer
   ): Promise<Response> => {
     const { origin } = deps;
     const [, artifactId, action] = pathname.match(ARTIFACT_PATH) ?? [];
@@ -377,7 +423,7 @@ export const previewControlRoutes = (
     }
     switch (action) {
       case "/send": {
-        const refused = sendRefused(sent, artifactId, agent);
+        const refused = sendRefused(sent, artifactId, agent, keyring);
         if (refused) {
           return refused;
         }
@@ -391,7 +437,8 @@ export const previewControlRoutes = (
           instanceId,
           artifactId,
           await sent.text(),
-          `POST ${pathname}`
+          `POST ${pathname}`,
+          keyring
         );
         return answered instanceof ElysiaStatus
           ? problemResponse({
@@ -446,7 +493,7 @@ export const previewControlRoutes = (
     sent: Request,
     key: string | undefined,
     lockDomain: string | null,
-    agent: boolean
+    viewer: PageViewer
   ): Promise<Response> | Response => {
     const url = new URL(sent.url);
     const { pathname } = url;
@@ -471,7 +518,7 @@ export const previewControlRoutes = (
         ? origin.keepShape(sent, shaped)
         : new Response("This origin serves no such page.", { status: 404 });
     }
-    return onArtifact(sent, pathname, key, agent);
+    return onArtifact(sent, pathname, key, viewer);
   };
 
   return new Elysia()
@@ -531,12 +578,10 @@ export const previewControlRoutes = (
         }
         const key = params.key === "-" ? undefined : params.key;
         try {
-          return await onOrigin(
-            relayed.sent,
-            key,
-            relayed.lockDomain,
-            relayed.agent
-          );
+          return await onOrigin(relayed.sent, key, relayed.lockDomain, {
+            agent: relayed.agent,
+            keyring: keyringOf(relayed.browser),
+          });
         } catch (error) {
           previewFailed(
             HOP,
@@ -558,6 +603,7 @@ export const previewControlRoutes = (
           ws.close(4404, "This origin serves no such artifact.");
           return;
         }
+        const keyring = keyringOf(ws.headers[BROWSER_HEADER]);
         const end: ArtifactSocketEnd = {
           data: {
             artifactId: artifact,
@@ -572,14 +618,13 @@ export const previewControlRoutes = (
             // A page's socket writes the person's picks and words only with
             // its write key, which its overlay's worker alone holds (core
             // page-writes.ts).
-            ...(ws.query[VIEWER_PARAM] !== AGENT_VIEWER &&
-            !isWriteKey(artifact, ws.query[WRITE_KEY_PARAM])
-              ? {
-                  refuses: vouchesNone(ws.headers.origin)
-                    ? { ...UNKEYED_REFUSES, words: null }
-                    : UNKEYED_REFUSES,
-                }
-              : {}),
+            ...(ws.query[VIEWER_PARAM] === AGENT_VIEWER
+              ? {}
+              : unkeyed(
+                  writesWith(artifact, ws.query[WRITE_KEY_PARAM], keyring),
+                  ws.headers[REACHED_HEADER],
+                  keyring
+                )),
           },
           send: (message) => ws.send(message),
           close: (code, reason) => ws.close(code, reason),

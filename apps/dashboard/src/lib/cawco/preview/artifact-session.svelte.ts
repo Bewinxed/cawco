@@ -23,6 +23,7 @@ import {
 import { type BackoffPolicy, backoffWait } from "@cawco/core/backoff";
 import type { Bounded } from "@cawco/core/bounded";
 import type { ListedBrowser } from "@cawco/core/browser";
+import { detach } from "@cawco/core/detach";
 import type { ArtifactSessionFrame } from "@cawco/core/frames";
 import type { FsEntry, FsPayload } from "@cawco/core/protocol";
 import { artifactSessionWords } from "@cawco/core/words/artifact-session";
@@ -30,6 +31,7 @@ import { z } from "zod";
 import { ArtifactSessionHeardSchema } from "#lib/cawco/stored-shapes.js";
 import type { FolderReader } from "#lib/components/features/DirectoryPicker.svelte";
 import { newId } from "../../platform/id";
+import { bringPageKey, socketProtocols } from "../../platform/page-key";
 import { rowHref } from "../links";
 import { TRY_AGAIN, unansweredWords } from "../unanswered";
 import type {
@@ -129,6 +131,8 @@ export class ArtifactSession implements PaneFleet {
   #socket: WebSocket | null = null;
   #ended = false;
   #tries = 0;
+  /** This tab brought its page's key, once: a refusal after it stands. */
+  #keyBrought = false;
   #beat: ReturnType<typeof setInterval> | undefined;
   #retry: ReturnType<typeof setTimeout> | undefined;
   #lastHeard = 0;
@@ -154,6 +158,9 @@ export class ArtifactSession implements PaneFleet {
   get refused(): string | null {
     return this.#refused;
   }
+
+  /** Whether the host stopped following, asked again after a wait. */
+  readonly #over = (): boolean => this.#ended;
 
   /** Stops following: the socket closes, and nothing opens it again. */
   end(): void {
@@ -229,7 +236,8 @@ export class ArtifactSession implements PaneFleet {
   #open(path: string): void {
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
     const socket = new WebSocket(
-      `${scheme}//${location.host}${ARTIFACT_SESSION_PATH}${path}`
+      `${scheme}//${location.host}${ARTIFACT_SESSION_PATH}${path}`,
+      socketProtocols()
     );
     this.#socket = socket;
     // Watched from its first moment: a handshake nobody answers is held for
@@ -271,7 +279,29 @@ export class ArtifactSession implements PaneFleet {
       }
       // A refusal stays true until the person acts: opening again would be
       // refused again, and the tab would never say why.
+      // But for a browser whose page may still bring its key (page-key.ts).
       if (REFUSALS.has(event.code)) {
+        if (
+          event.code === ARTIFACT_SESSION_REFUSED.unpaired &&
+          !this.#keyBrought
+        ) {
+          this.#keyBrought = true;
+          detach(
+            bringPageKey().then((brought) => {
+              if (this.#over() || this.#socket) {
+                return;
+              }
+              if (brought) {
+                this.#open(path);
+                return;
+              }
+              this.#refused = event.reason;
+              this.end();
+            }),
+            "bringPageKey"
+          );
+          return;
+        }
         this.#refused = event.reason;
         this.end();
         return;

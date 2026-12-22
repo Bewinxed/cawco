@@ -5,6 +5,7 @@
  * because only it says how far an upload has gone.
  */
 import type { FileAttachment } from "@cawco/core/attachments";
+import { PAGE_KEY_HEADER } from "@cawco/core/page-key";
 import { hubPath } from "@cawco/hub/client";
 import { z } from "zod";
 import { hub } from "#lib/platform/hub.js";
@@ -16,6 +17,7 @@ import {
   hubData,
   refusedOrUnreached,
 } from "#lib/platform/hub-read.js";
+import { pageKey } from "#lib/platform/page-key.js";
 
 export function uploadFile(
   blob: Blob,
@@ -32,6 +34,10 @@ export function uploadFile(
       blob.type || "application/octet-stream"
     );
     request.setRequestHeader("X-File-Name", encodeURIComponent(name));
+    const key = pageKey();
+    if (key !== null) {
+      request.setRequestHeader(PAGE_KEY_HEADER, key);
+    }
     // Text, so a refusal keeps the hub's own words ("Files up to 100 MB.").
     request.responseType = "text";
     request.upload.onprogress = (event) => {

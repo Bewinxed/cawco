@@ -282,8 +282,11 @@ its connection result.
 CawCo is a single-operator fleet reachable over a tailnet (or a trusted LAN). Every
 request to the hub is one class, read from the credential it presents
 (`packages/hub/src/hub-auth.ts`): a **session** (`Authorization: Bearer <its credential>`), the
-**owner** (a paired device's token, `Authorization: Owner <token>` or the browser's
-`cawco-owner` cookie), a **machine** (its key's proof), or **anonymous**. Every route is the
+**owner** (the app's or the command's token, `Authorization: Owner <token>`, or a paired
+browser's `cawco-owner` cookie with its page's key), a **reader** (that cookie alone, which
+every port of the browser's host is sent: it reads what `cookie-reads.ts` lists and does
+nothing), a **machine** (its key's proof), or **anonymous**. A page keeps its key in its own
+origin's storage and shows it on every request and socket (`packages/core/src/page-key.ts`). Every route is the
 owner's unless `hub-auth.ts` `RULES` lists it for sessions, machines or anyone: a route
 that is added starts closed. The hub runs in one of two modes, the person's one fleet
 setting, "Require paired devices" (Configure › Devices):

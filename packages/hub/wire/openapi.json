@@ -4031,6 +4031,16 @@
               }
             }
           },
+          "412": {
+            "description": "putApiAuthPairing 412",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiAuthPairing412"
+                }
+              }
+            }
+          },
           "422": {
             "description": "putApiAuthPairing 422",
             "content": {
@@ -20814,6 +20824,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/postApiPairEnter410"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "postApiPairEnter 412",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiPairEnter412"
                 }
               }
             }
@@ -41728,13 +41748,14 @@
         "type": "object"
       },
       "CallerKind": {
-        "description": "What a request is to the hub. `browser`: a page in a project's browser an\nagent drives, which acts as an agent of its project and never does the\nperson's own acts (hub hub-auth.ts `browserReaches`, person-acts.ts).",
+        "description": "What a request is to the hub. `reader`: a paired browser's cookie with no\npage key beside it (page-key.ts), which reads what a browser asks for with\nno script (hub cookie-reads.ts) and does nothing: every port of the\nbrowser's host is sent that cookie. `browser`: a page in a project's browser an\nagent drives, which acts as an agent of its project and never does the\nperson's own acts (hub hub-auth.ts `browserReaches`, person-acts.ts).",
         "type": "string",
         "enum": [
           "anonymous",
           "browser",
           "machine",
           "owner",
+          "reader",
           "session"
         ]
       },
@@ -51682,6 +51703,10 @@
           "caller": {
             "$ref": "#/components/schemas/CallerKind"
           },
+          "claimable": {
+            "description": "Whether this browser, a `reader` paired before pages had keys, may bring its page's key with the cookie alone, once (`POST /api/auth/page-key`).",
+            "type": "boolean"
+          },
           "device": {
             "description": "The paired device this request came from; null for anything else.",
             "type": "object",
@@ -51709,6 +51734,7 @@
         "required": [
           "alwaysPairs",
           "caller",
+          "claimable",
           "listens",
           "mode"
         ]
@@ -174788,6 +174814,42 @@
           "type"
         ]
       },
+      "postApiPairEnter412": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "page-older-than-hub"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              412
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
       "postApiPairEnter422": {
         "anyOf": [
           {
@@ -239136,6 +239198,42 @@
             "type": "number",
             "enum": [
               409
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "putApiAuthPairing412": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "page-older-than-hub"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              412
             ]
           },
           "title": {

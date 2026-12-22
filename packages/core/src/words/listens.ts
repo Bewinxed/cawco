@@ -8,6 +8,9 @@
 export const WAY_IN_SPENT =
   "That link was used already, or it expired. Run cawco open on the hub's computer for a new one.";
 
+/** What a page still open from before an update is told when it asks to be let in, and its own reload brought it the same build. */
+export const PAGE_OLDER = "This page is from before an update. Reload it.";
+
 export const listensWords = {
   /** The section's name in Configure › Devices. */
   group: "Other devices",

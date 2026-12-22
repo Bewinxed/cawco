@@ -57,7 +57,7 @@ import { z } from "zod";
 import { answered } from "./browser-answered";
 import type { ArtifactRow } from "./db/artifacts";
 import { hidden } from "./hidden";
-import type { Caller } from "./hub-auth";
+import type { Caller, HubAuthShape } from "./hub-auth";
 import type { HubLifetimeShape } from "./lifetime";
 import type { AgentAsk, AgentCall, AwayProblem } from "./machine-answers";
 
@@ -87,6 +87,8 @@ export interface BrowserStreamDeps {
     path: string,
     address: string | null
   ) => Caller;
+  /** The person's socket held by their device and page key, whose end closes it (hub-auth.ts). */
+  holdSocket: HubAuthShape["holdSocket"];
   /** The browsers a machine has reported (db browsers). */
   keysOf: (machineId: string) => BrowserKey[];
   /** The hub's lifetime: a daemon told its views is told on it. */
@@ -99,6 +101,7 @@ export interface BrowserStreamDeps {
     machineId: string,
     port: number
   ) => Promise<{ address: string; port: number } | AwayProblem>;
+  releaseSocket: HubAuthShape["releaseSocket"];
 }
 
 /** The browser an artifact shows, and the machine it runs on. */
@@ -469,6 +472,9 @@ export const createBrowserStream = (deps: BrowserStreamDeps) => {
       shut(socket, 4401, PAIRING_REQUIRED);
       return;
     }
+    deps.holdSocket(socket.id, caller, () =>
+      shut(socket, 4401, PAIRING_REQUIRED)
+    );
     try {
       const relayed = await relay(socket, kind, caller, entry);
       // A refusal closes the view with its status, in its words.
@@ -544,6 +550,7 @@ export const createBrowserStream = (deps: BrowserStreamDeps) => {
   const close = (socket: ViewSocket, code: number, reason: string): void => {
     const entry = sockets.get(socket.id);
     sockets.delete(socket.id);
+    deps.releaseSocket(socket.id);
     if (!entry) {
       return;
     }

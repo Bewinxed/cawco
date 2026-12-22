@@ -125,17 +125,21 @@ export class PreviewReach {
   /** The key of a folder preview's files as the hub named this load's address: another in the doc is files that moved since. */
   readonly filesAt = $derived(this.#named?.folderKey ?? null);
 
+  /** What makes this frame's load the person's, one load alone (hub preview-access.ts); undefined where the hub gave none. */
+  readonly mark = $derived(this.#named?.mark);
+
   /** The window this load's address stands in: another is the frame made again. */
   #heldBy: { origin: string; window: Window | null } | null = null;
 
   /**
    * Another address for the page's next load, where each is one load's
    * alone (core page-writes.ts): its key is handed out once at each, and a
-   * window the page opened reaches none but the one it stood at. False
-   * where the page keeps one address, which a load goes to again.
+   * window the page opened reaches none but the one it stood at; or another
+   * mark at the same address ({@link mark}). False where the page keeps one
+   * address and no mark, which a load goes to again.
    */
   renew = (): boolean => {
-    if (!this.#named?.once) {
+    if (!(this.#named?.once || this.mark)) {
       return false;
     }
     if (!this.addressAsking) {

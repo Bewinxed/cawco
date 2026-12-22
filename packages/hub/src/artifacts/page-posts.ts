@@ -21,6 +21,7 @@ import type { AnyProblem } from "../refusal";
 import type { ArtifactDocs } from "./docs";
 import type { Artifacts } from "./service";
 import { takeSentWrites } from "./sync";
+import type { WriteKeyring } from "./write-key";
 
 /** The longest page address a post names. */
 // @limit external: RFC 9110 section 4.1 recommends senders and recipients support URIs of at least 8,000 octets (https://www.rfc-editor.org/rfc/rfc9110#section-4.1)
@@ -184,7 +185,9 @@ export const artifactSend =
     instanceId: string,
     artifactId: string,
     raw: string,
-    route: string
+    route: string,
+    /** The page keys of the browser that sends, which its page's writes are sealed on. */
+    keyring: WriteKeyring
   ) => {
     if (raw.length > SEND_BODY_MAX) {
       return problem(413, {
@@ -204,7 +207,7 @@ export const artifactSend =
     }
     const { writes } = read;
     if (writes) {
-      const refused = takeSentWrites(docs, artifactId, writes);
+      const refused = takeSentWrites(docs, artifactId, writes, keyring);
       if (refused) {
         return problem(422, { code: "refused", detail: refused });
       }

@@ -2841,11 +2841,15 @@ export const projectFolderRoutes = (
         }
         const body = Bun.file(file.real);
         // Served on the dashboard's own origin: a page or a drawing in the
-        // folder is shown, never run (no script, no frame, no form).
+        // folder is shown, never run (no script, no frame, no form). A PDF
+        // runs nothing there, and Chrome's viewer draws none in a sandbox.
         set.headers["Content-Type"] = body.type || "application/octet-stream";
         set.headers["Content-Length"] = String(file.size);
         set.headers["Content-Disposition"] = "inline";
-        set.headers["Content-Security-Policy"] = "sandbox; default-src 'none'";
+        if (body.type !== "application/pdf") {
+          set.headers["Content-Security-Policy"] =
+            "sandbox; default-src 'none'";
+        }
         set.headers["X-Content-Type-Options"] = "nosniff";
         set.headers["Cache-Control"] = "no-cache";
         return body;
