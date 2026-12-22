@@ -1146,6 +1146,7 @@
     <CommentsCard
       label={commentWords.comments}
       onOpenChange={(open) => paneMode.showList(open)}
+      onescape={paneKeys.escape}
       open={paneMode.listOpen && paneLayout.listShown}
       thread={pinThread.hungPin && commentKit.kit && commentKit.drafts
         ? hungThread
@@ -1773,6 +1774,7 @@
         ? commentWords.numbered(pinThread.cardPin.number)
         : commentWords.comments}
       onclose={() => paneMode.showList(false)}
+      onescape={paneKeys.escape}
       onclosed={() => {
         if (!pinThread.railSheetOpen) {
           pinThread.railSheetDrawn = false;

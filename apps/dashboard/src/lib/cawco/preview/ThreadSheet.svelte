@@ -31,6 +31,7 @@
     open,
     label,
     onclose,
+    onescape = onclose,
     onclosed,
     onmoved,
     surface = $bindable(),
@@ -44,6 +45,8 @@
     label: string;
     /** Close, Escape, or the sheet dragged below its lower stop. */
     onclose: () => void;
+    /** Escape: what it puts away, where that is not the whole sheet. */
+    onescape?: () => void;
     /** Closed and done sliding down: its holder may stop drawing it. */
     onclosed?: () => void;
     /** It came to rest (risen, settled on a stop, or gone): it is moved by a transform, which no size observer hears. */
@@ -189,7 +192,7 @@
       onCloseAutoFocus={(event) => event.preventDefault()}
       onEscapeKeydown={(event) => {
         event.preventDefault();
-        onclose();
+        onescape();
       }}
       ondrawn={drawn}
       onstood={onmoved}

@@ -105,6 +105,9 @@
           onOpenChange={(next) => {
             open = next;
           }}
+          onescape={() => {
+            open = false;
+          }}
           {open}
           thread={threaded ? thread : null}
           threadKey="first"
