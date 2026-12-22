@@ -660,13 +660,20 @@ export function readerOf(page: Page): Reader {
   /** The sections the daemon asked to be read again that are loading first ({@link readAgain}). */
   const reloading = new Set<string>();
 
+  /** The last read asked for: the next begins once it has ended. */
+  let turn: Promise<void> = Promise.resolve();
+
   /**
    * A section read for the report: its stories in the rig, each with its
-   * probe, then its moves; one pass at a time. A report says it as drawing
-   * from the read's start to its end, then posts it.
+   * probe, then its moves; one pass at a time on the page, whatever its
+   * section, for what a story's `beforeEach` stands (a mock hub, an address)
+   * is the page's, and a save swaps several sections at once: read side by
+   * side, one story's hub hung up on the socket another was opening. A
+   * report says it as drawing from the read's start to its end, then posts
+   * it.
    */
   function readSection(section: Section): Promise<void> {
-    const before = section.settling ?? Promise.resolve();
+    const before = turn;
     reading.add(section);
     later();
     const settling: Promise<void> = before
@@ -686,6 +693,7 @@ export function readerOf(page: Page): Reader {
         }
       });
     section.settling = settling;
+    turn = settling;
     return settling;
   }
 
