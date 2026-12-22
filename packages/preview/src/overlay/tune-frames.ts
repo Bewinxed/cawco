@@ -130,6 +130,7 @@ export class PageFrames {
   /** `own`: what Tune draws its marks in. */
   constructor(own: Node) {
     this.own = own;
+    this.fontsLoading = false;
     if (this.settles) {
       // There from the start: a node added to the marks' own costs a walk by itself.
       this.touched.hidden = true;
@@ -148,6 +149,15 @@ export class PageFrames {
       addEventListener(type, () => this.stir(), {
         capture: true,
         passive: true,
+      });
+    }
+    document.fonts.addEventListener("loading", () => {
+      this.fontsLoading = true;
+    });
+    for (const type of ["loadingdone", "loadingerror"] as const) {
+      document.fonts.addEventListener(type, () => {
+        this.fontsLoading = false;
+        this.stir();
       });
     }
   }
@@ -215,35 +225,23 @@ export class PageFrames {
 
   /**
    * Whether the page has changed since it was last given a frame (the
-   * changes heard so far taken in), or may change before the next: a font
-   * face of its loading, or landed since the last turn, lays all its text
-   * out anew with no change a mutation tells. The dashboard's hover card
-   * loads its mono's fallback face as it first opens under a pick's press,
-   * Tune never pressed alike, and a read of Tune's in the task after it
-   * paid 1,690 ms of layout at 4x in Chromium with 400 rows more (23,488
-   * layout invalidations, "Fonts changed").
+   * changes heard so far taken in), or may change before the next: while a
+   * font face of its loads, as one landing lays all its text out anew with
+   * no change a mutation tells. The dashboard's hover card loads its mono's
+   * fallback face as it first opens under a pick's press, Tune never
+   * pressed alike, and a read of Tune's in the task after it paid 1,690 ms
+   * of layout at 4x in Chromium with 400 rows more (23,488 layout
+   * invalidations, "Fonts changed"). Told by the font set's events: asking
+   * the set for its faces made WebKit restyle the page, 11 ms in a task of
+   * Tune's with 400 rows more.
    */
   private looked(): boolean {
     this.hear(this.heard.takeRecords());
-    const landed = this.facesLanded();
-    return document.fonts.status === "loading" || landed || this.moved;
+    return this.fontsLoading || this.moved;
   }
 
-  /** How many of the document's font faces had loaded at the last look. */
-  private faces = 0;
-
-  /** Whether a font face has loaded since the last look. */
-  private facesLanded(): boolean {
-    let loaded = 0;
-    for (const face of document.fonts) {
-      if (face.status === "loaded") {
-        loaded += 1;
-      }
-    }
-    const landed = loaded !== this.faces;
-    this.faces = loaded;
-    return landed;
-  }
+  /** Whether the page's font set is loading a face, from its `loading` event to its `loadingdone` or `loadingerror`. */
+  private fontsLoading: boolean;
 
   /** The page's turn: where the page has changed, its next frame drawn (in Chromium laid out, the read going on in its rendering step); else a task. */
   private turn(): Promise<void> {
