@@ -33,10 +33,12 @@
   `well-bleed`), its words kept on the page's text edge. A picture
   (Image.svelte) says no width: it fits its room, and says its shape
   instead (`ratio`), by which a Row grows it beside the others so they
-  stand at one height (`picture-row`). In an option's tile (`data-fits`,
-  OptionShown and a decision page's Option) a piece of a known width is
-  drawn whole, shrunk to the tile where that is narrower (`well-fits`), so
-  the options stand beside each other to be compared.
+  stand at one height (`picture-row`). On a decision page a piece is never
+  scaled. In the tile of an option in the composer or a reply (`data-fits`,
+  OptionShown) it stands at its real size too where the tile holds it;
+  where the tile is narrower the piece is drawn whole, at three quarters of
+  its size or more (`well-fits`), so the options stand beside each other to
+  be compared.
 -->
 <script lang="ts">
   import { getContext, type Snippet } from "svelte";

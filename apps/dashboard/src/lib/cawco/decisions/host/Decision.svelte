@@ -206,8 +206,8 @@
    * px per px), each passed on to the page: the card's own media, and its
    * options' (Option.svelte hands its media this ear). The options stand
    * by the widest of theirs, as every pick between drawings does (theme.css
-   * `picture-tiles`): side by side while each reads, in even rows past
-   * that, one a row last.
+   * `picture-tiles`), each at its real size, never shrunk (`tiles-real`):
+   * as many side by side as the card holds, in even rows past that.
    */
   const pageWidths = getContext<MediaWidths | undefined>(MEDIA_WIDTHS);
   const cardMedia = hearWidths(pageWidths);
@@ -239,7 +239,7 @@
   /** The options' columns: by their widest piece, one equal column each when comparing pictures, else as many words as fit. */
   const optionColumns = $derived.by(() => {
     if (storyWidth > 0) {
-      return "picture-tiles tiles-bare grid-cols-(--tiles-cols) has-data-fills:max-w-none";
+      return "picture-tiles tiles-real grid-cols-(--tiles-cols) has-data-fills:max-w-none";
     }
     return comparing
       ? "grid-cols-1 @phone:grid-cols-options"
@@ -576,12 +576,13 @@
       rows="own"
       style="--tiles-cols: minmax(0, 1fr); --tiles-cols-phone: minmax(0, 1fr)"
     >
-      <!-- Options whose every one carries pictures (Image, which fits its slot) stand in one equal column each where the body holds them (`@phone`), one under another below. Options with a piece of a real width (a Preview's, a drawing's, a diagram's) stand side by side while each reads, drawn smaller where its column is narrower, in even rows past that and one a row last, no option wider than its picture (`picture-tiles`). Options of words stand at least 190px each. An option holding a page-sized Preview that names no width (a whole screen that lays itself out to its frame, `data-fills`) stands its card's options one to a row, so it has the card's whole width. -->
+      <!-- Options whose every one carries pictures (Image, which fits its slot) stand in one equal column each where the body holds them (`@phone`), one under another below. Options with a piece of a real width (a Preview's, a drawing's, a diagram's) stand at that width, never shrunk, as many side by side as the card holds and in even rows past that, no option wider than its picture; one wider than the card stands at the card's full width and scrolls sideways in its well (`picture-tiles`, `tiles-real`), and under the phone's line a well reaches the screen's edges as far as its picture does (`data-bleeds`, Well.svelte). Options of words stand at least 190px each. An option holding a page-sized Preview that names no width (a whole screen that lays itself out to its frame, `data-fills`) stands its card's options one to a row, so it has the card's whole width. -->
       <div
         class={[
           "grid w-full min-w-0 grid-flow-row-dense gap-items has-data-fills:grid-cols-1",
           optionColumns,
         ]}
+        data-bleeds={storyWidth > 0 ? "" : undefined}
         data-slot="options"
         style:--options={comparing ? options.length : undefined}
         style:--picture-most={storyWidth > 0 ? `${storyWidth}px` : undefined}

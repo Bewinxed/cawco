@@ -14,9 +14,9 @@
    * edge of what stands under them (DESIGN.md, Alignment).
    *
    * How many stand across follows what they draw (`widest`; tiles.ts
-   * `pictureShares`, theme.css `picture-tiles`): side by side while each
-   * drawing reads, in even rows past that, one a row last; a tile no wider
-   * than its drawing needs.
+   * `pictureShares`, theme.css `picture-tiles`): side by side at their real
+   * size where the card has the room, smaller down to three quarters where it
+   * hasn't, in even rows past that; a tile no wider than its drawing needs.
    *
    * Compact (`compact`): where the card's
    * room holds no two pictures at the width they are read at
