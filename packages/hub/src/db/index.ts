@@ -34,6 +34,7 @@ import { type BrowsersDb, browsersDb } from "./browsers";
 import { type CapabilityCallsDb, capabilityCallsDb } from "./capability-calls";
 import { type ConnectionsDb, connectionsDb } from "./connections";
 import { type ContinuationsDb, continuationsDb } from "./continuations";
+import { type ControlDb, controlDb } from "./control";
 import { type DbCore, dbCore } from "./core";
 import { type DecidesDb, decidesDb } from "./decides";
 import { type DelegateEventsDb, delegateEventsDb } from "./delegate-events";
@@ -146,6 +147,8 @@ interface HubStore {
   readonly close: () => void;
   /** Connections and the projects that grant them (connections.ts). */
   readonly connections: ConnectionsDb;
+  /** Who directs each session, and the one write that hands it to another (control.ts). */
+  readonly control: ControlDb;
   /** Who decides: the fleet's table, its members and kinds, and where every card went (decides.ts). */
   readonly decides: DecidesDb;
   /** The fleet's delegate types (db/delegate-types.ts), on this connection. */
@@ -428,6 +431,7 @@ const make = async (path: string): Promise<DbShape> => {
     decides: decidesDb(db, delegateTypes),
     routines: taskTriggersDb(db),
     connections: connectionsDb(db),
+    control: controlDb(db),
     ingress: ingressDb(db),
     intake: intakeDb(db),
     writes: writesDb(db),

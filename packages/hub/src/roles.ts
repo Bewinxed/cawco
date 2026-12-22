@@ -60,6 +60,7 @@ import {
 import type { MemoryRole } from "@cawco/core/fleet";
 import { NO_REPLY_TOOL } from "@cawco/core/no-reply";
 import type { InstanceRow } from "@cawco/core/protocol";
+import { ORCHESTRATE } from "@cawco/core/session-control";
 import { ARTIFACT_TOOLS } from "./artifacts/tools";
 import type { TASK_TOOL_NAMES } from "./task-tool-names";
 
@@ -289,6 +290,11 @@ export const allows = (row: InstanceRow, name: string): boolean => {
     return talksWithPerson(row);
   }
   const role = roleOf(row);
+  // Directing sessions the person started is a session's that talks with
+  // them, and that may start and steer others at all.
+  if (name === ORCHESTRATE) {
+    return talksWithPerson(row) && listed(role, "delegate");
+  }
   if (PROJECT_TOOLS.has(name) && !closed(role)) {
     return !!row.projectId;
   }
@@ -348,6 +354,9 @@ export const refusal = (row: InstanceRow, name: string): string => {
   }
   if (name === AWAY_NOTE_TOOL && row.workItemId) {
     return `${name} isn't available on a work item: its report, which its parent reads, says what it did.`;
+  }
+  if (name === ORCHESTRATE && row.workItemId) {
+    return `${name} isn't available on a work item: only a session that talks with the person takes charge of others.`;
   }
   const role = roleOf(row);
   if (PROJECT_TOOLS.has(name) && !closed(role)) {

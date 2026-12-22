@@ -9,6 +9,7 @@ import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { StopRequest } from "@cawco/core/protocol";
 import { unhandled } from "@cawco/core/unhandled";
 import { accountsWords } from "@cawco/core/words/accounts";
+import { controlWords } from "@cawco/core/words/control";
 import { sidebarWords } from "@cawco/core/words/sidebar";
 import { hub } from "#lib/platform/hub.js";
 import { hubDone, hubRefusal } from "#lib/platform/hub-read.js";
@@ -136,6 +137,17 @@ export async function moveInstanceAccount(
   await hubDone(
     hub.api.instances({ id: instanceId }).account.post({ accountId }),
     (refused) => hubRefusal(refused, accountsWords.notMovedThen(stays))
+  );
+}
+
+/** Hands a session to another, which directs it from here, or takes it back (null). Its row moves with the board's next word. */
+export async function directSession(
+  instanceId: string,
+  to: string | null
+): Promise<void> {
+  await hubDone(
+    hub.api.control.put({ sessions: [instanceId], to }),
+    (refused) => hubRefusal(refused, controlWords.notMovedThen)
   );
 }
 

@@ -131,6 +131,8 @@ export const OWNED_ROWS = [
     fold: "move",
     drop: "null",
   },
+  // Who directs it: the session its controller goes on in, else the person.
+  { column: instances.controlledBy, fold: "move", drop: "null" },
   { column: instances.continuedInto, fold: "move" },
   { column: workItems.instanceId, fold: "move" },
   { column: workItems.parentInstanceId, fold: "move" },

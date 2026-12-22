@@ -61,6 +61,8 @@ export const ROW_KEYS = [
   // `isStarted`): without it the first paint drew a delegate twice in its
   // parent's tray, once for its work item and once as a started session.
   "workItemId",
+  // Who directs it: its row's menu and its card's head.
+  "controlledBy",
   "continuedInto",
   "createdAt",
   "updatedAt",

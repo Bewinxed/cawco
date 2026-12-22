@@ -45,7 +45,7 @@ import {
   type MoveTrigger,
   runsShort,
 } from "./decide";
-import { sessionsUnder } from "./delegation-tree";
+import { startedUnder } from "./delegation-tree";
 import type { handMoveOf } from "./hand-move";
 import { byId } from "./handles";
 import { sessionLabel } from "./labels";
@@ -312,12 +312,12 @@ export const createAccountTools = (deps: AccountToolsDeps) => {
 
   /**
    * The live sessions under `caller`: its delegates, theirs, and so on
-   * (delegation-tree.ts `sessionsUnder`), each still running and its work
+   * (delegation-tree.ts `startedUnder`), each still running and its work
    * item not ended (limit-decision.ts `endedWorkOf`: one that reported
    * waits for a send, and a forecast moves it nowhere).
    */
   const delegatesOf = (caller: InstanceRow): LimitRow[] => {
-    const under = sessionsUnder(db, caller.id);
+    const under = startedUnder(db, caller.id);
     under.delete(caller.id);
     return db
       .getInstancesByIds([...under])

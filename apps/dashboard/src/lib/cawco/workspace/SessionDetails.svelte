@@ -7,6 +7,7 @@
 
 <script lang="ts">
   import { accountProvidersOf, scopeBears } from "@cawco/core/accounts";
+  import { controllerOf } from "@cawco/core/controller";
   import { detach } from "@cawco/core/detach";
   import {
     EFFORT_NONE,
@@ -17,6 +18,7 @@
   } from "@cawco/core/harness/kinds";
   import type { PermissionMode } from "@cawco/core/harness/modes";
   import { commonWords } from "@cawco/core/words/common";
+  import { controlWords } from "@cawco/core/words/control";
   import { limitPickWords } from "@cawco/core/words/limit-picks";
   import { sessionStatWords } from "@cawco/core/words/session-stats";
   import { spawnWords } from "@cawco/core/words/spawn";
@@ -61,6 +63,7 @@
   import { bypasses, permissionModesFor } from "../permission-modes";
   import RowFault from "../RowFault.svelte";
   import { refusals } from "../refusals.svelte";
+  import SessionReference from "../SessionReference.svelte";
   import ModelSection from "../spawn/ModelSection.svelte";
   import NsPopover from "../spawn/NsPopover.svelte";
   import { provideKeptHost } from "../spawn/popover-group.svelte";
@@ -156,6 +159,7 @@
   const uid = $props.id();
   const session = $derived(sessionsStore.session(sessionId));
   const row = $derived(boardStore.instanceIndex.byId.get(sessionId));
+  const controller = $derived(row ? controllerOf(row) : null);
   const context = $derived(contextOf(sessionId));
   const machineId = $derived(
     session?.machineId || row?.machineId || context?.machine
@@ -960,6 +964,21 @@
           <span data-slot="clean">{spawnWords.context.mark}</span>
         {/if}
       </p>
+      <!-- The session that directs it, on the head's text column as the
+           context under it is; none while the person does. -->
+      {#if controller}
+        <p
+          data-slot="directed-by"
+          class={[
+            "motion-safe:travels travels-as-nudge m-0 flex min-w-0 items-baseline gap-items px-inset type-meta text-tx-2",
+            contextRead ? "pt-inside pb-0" : "pb-items",
+          ]}
+          data-arriving={nudge}
+        >
+          <span class="flex-none">{controlWords.directedBy}</span>
+          <span class="min-w-0"><SessionReference id={controller} /></span>
+        </p>
+      {/if}
       <!-- The conversation's context, under what the conversation is, on
            the head's text column: the head's in-group step (`inside`, as
            title to meta) above it, the head's foot (`items`) under it. -->

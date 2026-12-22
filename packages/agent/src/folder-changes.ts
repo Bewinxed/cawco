@@ -2,9 +2,10 @@
  * What a session's working folder holds that its base does not, for the
  * session's own pane (its Changes): `folderPatch` reads the whole change,
  * each file with its own patch, `folderFileSides` one file's whole text on
- * either side, for the lines the patch leaves out, and `folderChanged` only
- * whether there is any (core session/controls.ts `CONTROL_FOLDER_PATCH`,
- * `CONTROL_FOLDER_FILE_SIDES`, `CONTROL_FOLDER_CHANGED`). Git in the folder,
+ * either side, for the lines the patch leaves out, `folderFiles` its files'
+ * names alone, and `folderChanged` only whether there is any (core
+ * session/controls.ts `CONTROL_FOLDER_PATCH`, `CONTROL_FOLDER_FILE_SIDES`,
+ * `CONTROL_FOLDER_FILES`, `CONTROL_FOLDER_CHANGED`). Git in the folder,
  * which writes nothing there, as `gitChanges` runs it (session.ts): in a
  * workspace's clone inside its boundary, whose config and hooks are the
  * workspace's to write; in a person's own folder on the host.
@@ -16,6 +17,7 @@ import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import type {
   FolderChangedFile,
   FolderFileSides,
+  FolderFiles,
   FolderPatch,
 } from "@cawco/core/session/controls";
 import { shellQuote } from "@cawco/core/shell-quote";
@@ -144,7 +146,7 @@ async function rangeOf(
 async function innerRepos(git: Git): Promise<{
   exitCode: number;
   repos: string[];
-  untracked: number;
+  untracked: string[];
 }> {
   const listed = await git(
     "ls-files --others --exclude-standard -z --full-name ':/'"
@@ -154,7 +156,7 @@ async function innerRepos(git: Git): Promise<{
   return {
     exitCode: listed.exitCode,
     repos,
-    untracked: all.length - repos.length,
+    untracked: all.filter((path) => !path.endsWith("/")),
   };
 }
 
@@ -342,7 +344,32 @@ export async function folderChanged(dir: string): Promise<boolean | null> {
     return true;
   }
   const { exitCode, untracked } = await innerRepos(git);
-  return tracked.exitCode === 0 && exitCode === 0 ? untracked > 0 : null;
+  return tracked.exitCode === 0 && exitCode === 0 ? untracked.length > 0 : null;
+}
+
+/** `CONTROL_FOLDER_FILES`: the files folder `dir` changed against its base, by path. */
+export async function folderFiles(dir: string): Promise<FolderFiles> {
+  const git = await gitIn(dir);
+  const range = await rangeOf(git);
+  if (!range.ok) {
+    return range.exitCode === GIT_NOT_A_REPO
+      ? { repo: false }
+      : { repo: "unread", exitCode: range.exitCode };
+  }
+  const tracked = await git(
+    `diff --name-only -z --no-ext-diff --no-relative ${shellQuote(range.base)} --`
+  );
+  const { exitCode, untracked } = await innerRepos(git);
+  if (tracked.exitCode !== 0 || exitCode !== 0) {
+    return { repo: "unread", exitCode: tracked.exitCode || exitCode };
+  }
+  const origin = await git("remote get-url origin");
+  return {
+    repo: true,
+    root: range.root,
+    origin: origin.exitCode === 0 ? origin.stdout.trim() || null : null,
+    files: [...fields(tracked.stdout), ...untracked],
+  };
 }
 
 /** `CONTROL_FOLDER_FILE_SIDES`: file `path`'s text at `base` (as `from` where it was renamed) and in the working tree. */

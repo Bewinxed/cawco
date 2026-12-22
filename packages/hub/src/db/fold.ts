@@ -271,6 +271,9 @@ export const foldDb = (core: DbCore): FoldDb => {
     const parent = members
       .map((member) => member.parentInstanceId)
       .find((id) => id !== null && !ids.includes(id));
+    const controller = members
+      .map((member) => member.controlledBy)
+      .find((id) => id !== null && !ids.includes(id));
     // The person's marks on it, each its newest on any member: one session
     // to them, so their last word to it, their Done and their last look
     // carry on. Left on the survivor's own, a project's Caw continued at its
@@ -299,6 +302,7 @@ export const foldDb = (core: DbCore): FoldDb => {
       .set({
         createdAt: root.createdAt,
         parentInstanceId: parent ?? null,
+        controlledBy: controller ?? null,
         workItemId: first("workItemId"),
         projectId: first("projectId"),
         role: first("role"),
@@ -337,6 +341,7 @@ export const foldDb = (core: DbCore): FoldDb => {
           status: "stopping",
           workItemId: null,
           parentInstanceId: null,
+          controlledBy: null,
         })
         .where(inArray(instances.id, ending))
         .run();

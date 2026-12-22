@@ -93,7 +93,10 @@ export interface ReportTold {
  * (work-items.ts `standIn`), with these alone.
  */
 export type ReportingSession = LabelledRow &
-  Pick<InstanceRow, "machineId" | "parentInstanceId" | "workItemId"> & {
+  Pick<
+    InstanceRow,
+    "controlledBy" | "machineId" | "parentInstanceId" | "workItemId"
+  > & {
     derivedTitle?: string | null;
   };
 

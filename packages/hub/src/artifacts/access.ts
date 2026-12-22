@@ -3,6 +3,7 @@ import {
   artifactStopHref,
 } from "@cawco/core/artifact-needs";
 import { readPins } from "@cawco/core/comments/model";
+import { controllerOf } from "@cawco/core/controller";
 import { getMeta } from "@cawco/core/doc-meta";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { sessionLink } from "@cawco/core/references";
@@ -510,7 +511,7 @@ export const createAccess = (ctx: AccessContext) => {
     // Its delegates' that have ended: their marks come to it (server.ts
     // `deliverArtifactMarks`). Only a delegate holding an artifact is asked.
     ...holders.flatMap(({ row, artifacts }) =>
-      row.parentInstanceId === instance.id && deps.ended(row) ? artifacts : []
+      controllerOf(row) === instance.id && deps.ended(row) ? artifacts : []
     ),
     ...deps
       .ledProjects(instance)

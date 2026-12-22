@@ -123,6 +123,7 @@ import type {
   FleetMcpChange,
   FleetMcpTakeAnswer,
   FolderFileSides,
+  FolderFiles,
   FolderPatch,
   GitChanges,
   MessagesAsk,
@@ -345,6 +346,7 @@ interface ControlTable {
     [dir: string, base: string, path: string, from: string | null],
     FolderFileSides
   >;
+  folderFiles: Entry<[dir: string], FolderFiles>;
   folderLook: Entry<[asked: FolderLookAsk], FolderLook>;
   folderMoveCopy: Entry<[ask: FolderMoveCopyAsk], FolderMoveCopied>;
   folderMoveDrop: Entry<[ask: FolderMoveDropAsk], { dropped: boolean }>;

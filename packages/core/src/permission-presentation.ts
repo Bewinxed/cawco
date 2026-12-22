@@ -37,10 +37,12 @@ import { commonEnds, editScript, linesOf } from "./line-diff";
 import type { OutsiderRule } from "./outsiders";
 import { questionsOf } from "./question";
 import { isSecretName, looksSecret } from "./secret-shapes";
+import { ControlAskSchema, ORCHESTRATE_TOOL } from "./session-control";
 import { DAY_MS } from "./time";
 import type { TriggerKind } from "./triggers";
 import { areaWords } from "./words/areas";
 import { askStanceLine } from "./words/ask-lines";
+import { controlWords } from "./words/control";
 import { deniedToolWords } from "./words/denied-tools";
 import { scopeWords } from "./words/memory-scope";
 import { projectAccountWords } from "./words/project-account";
@@ -2078,6 +2080,28 @@ const stanceOf = (
   };
 };
 
+/** `orchestrate`, asked for sessions another directs: each by its title, and who directs it now; undefined for any other call. */
+const controlTaken = (
+  toolName: string,
+  input: Record<string, unknown>
+): Presented | undefined => {
+  const asked =
+    toolName === ORCHESTRATE_TOOL
+      ? ControlAskSchema.safeParse(input).data
+      : undefined;
+  return (
+    asked && {
+      summary: controlWords.approval(asked.sessions.length),
+      changes: [],
+      fields: asked.sessions.map(({ from, title }) => ({
+        key: title,
+        kind: "words",
+        value: controlWords.approvalFrom(from),
+      })),
+    }
+  );
+};
+
 /**
  * What a parked tool call will do, for every surface that shows the ask. A
  * question names itself (its questions, joined); an admin write says the
@@ -2141,6 +2165,7 @@ export function presentPermission(
   const presented =
     (admin ? adminWrite(admin[1], input, context) : undefined) ??
     (MCP_NAME.test(toolName) ? undefined : builtIn(toolName, input)) ??
+    controlTaken(toolName, input) ??
     anyTool(toolName, input);
   return { ...who, ...presented };
 }

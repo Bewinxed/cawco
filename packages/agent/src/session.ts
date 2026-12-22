@@ -116,6 +116,7 @@ import {
   CONTROL_CARRY_SESSIONS,
   CONTROL_FOLDER_CHANGED,
   CONTROL_FOLDER_FILE_SIDES,
+  CONTROL_FOLDER_FILES,
   CONTROL_FOLDER_PATCH,
   CONTROL_GET_SESSION_INFO,
   CONTROL_GET_SESSION_MESSAGES,
@@ -215,7 +216,12 @@ import { every, runPromise, runSync } from "./daemon-runtime";
 import { reportDamaged } from "./damaged-records";
 import { forgetFirstSession } from "./first-session";
 import { FleetConverger } from "./fleet-converger";
-import { folderChanged, folderFileSides, folderPatch } from "./folder-changes";
+import {
+  folderChanged,
+  folderFileSides,
+  folderFiles,
+  folderPatch,
+} from "./folder-changes";
 import type { FrameSink } from "./frame-sink";
 import { runFs } from "./fs";
 import { hostGit } from "./git/run";
@@ -1243,6 +1249,7 @@ export class SessionSupervisor {
       call: (dir, since) => gitChanges(dir, since),
     },
     [CONTROL_FOLDER_CHANGED]: { call: (dir) => folderChanged(dir) },
+    [CONTROL_FOLDER_FILES]: { call: (dir) => folderFiles(dir) },
     [CONTROL_FOLDER_PATCH]: { call: (dir) => folderPatch(dir) },
     [CONTROL_FOLDER_FILE_SIDES]: {
       call: (dir, base, path, from) => folderFileSides(dir, base, path, from),

@@ -9,6 +9,7 @@ import {
   namedAccount,
   routesOnePlan,
 } from "@cawco/core/accounts";
+import { controllerOf } from "@cawco/core/controller";
 import { CODEX } from "@cawco/core/harness/codex";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { COMPACTION_ORIGIN } from "@cawco/core/harness/kinds";
@@ -2188,7 +2189,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     const why = `it couldn't go on from a summary: ${reason}`;
     ctx.atLimit.moveFailed(source.id, asker.to, why, asker.stopped);
     const [listed] = ctx.db.listedInstancesByIds([source.id]);
-    if (listed?.parentInstanceId) {
+    if (listed && controllerOf(listed)) {
       ctx.reportToParent(
         listed,
         `${ctx.sessionName(source)} wasn't moved to ${ctx.accountWords(asker.to)}: ${why}. It stays where it is${asker.stopped ? ", held at its limit" : ""}.`,

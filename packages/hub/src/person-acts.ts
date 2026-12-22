@@ -10,6 +10,7 @@
  *   the dashboard's socket (relay-control.ts `relayPermissionAnswer`, which
  *   answers only on a person's dashboard) and an approved action's approval;
  * - a delegate's reach ask answered from its card (reach-calls.ts `answer`);
+ * - a session handed to another, or taken back, from its menu (control.ts);
  * - a session's away note put away (away-notes.ts `putAway`): nothing takes
  *   the card down but their press or their words to the session;
  * - picks on decision cards and pages: their Send, and a write of a page's
@@ -49,6 +50,8 @@ const PERMISSION =
 const REACH =
   "Answering a delegate's reach ask from its card is the person's alone.";
 export const PICK_WORDS = "A pick on a decision card is the person's alone.";
+const CONTROL =
+  "Handing a session to another from its menu is the person's alone: a session takes charge of others with orchestrate.";
 const PUT_AWAY = "Putting away a session's away note is the person's alone.";
 const REACHABLE = "Opening CawCo to the network is the person's alone.";
 const PAIRING = "Pairing and the person's devices are the person's alone.";
@@ -100,6 +103,7 @@ const PERSON_ACTS: readonly PersonAct[] = [
     path: /^\/api\/projects\/[^/]+\/decisions\/[^/]+\/send$/u,
     words: PICK_WORDS,
   },
+  { method: "PUT", path: /^\/api\/control$/u, words: CONTROL },
   { method: "PUT", path: /^\/api\/auth\/pairing$/u, words: PAIRING },
   { method: "POST", path: /^\/api\/listens\/open$/u, words: REACHABLE },
   { method: "*", path: /^\/api\/pair\/requests(?:\/.*)?$/u, words: PAIRING },

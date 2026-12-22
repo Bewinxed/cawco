@@ -54,6 +54,7 @@ import type {
   ControlArgs,
   ControlName,
 } from "@cawco/core/control-table";
+import { type ControlledRow, controllerOf } from "@cawco/core/controller";
 import {
   BUILT_IN,
   DEFAULT_ROUTES,
@@ -180,6 +181,7 @@ import {
 } from "@cawco/core/relaunch";
 import {
   CONTROL_ACKNOWLEDGE_ADDRESS,
+  CONTROL_FOLDER_FILES,
   CONTROL_GET_SESSION_INFO,
   CONTROL_INTERRUPT,
   CONTROL_LIST_SESSIONS,
@@ -190,6 +192,7 @@ import {
   CONTROL_TRANSCRIPT_TURNS,
   DELETE_SESSION,
 } from "@cawco/core/session/controls";
+import { ORCHESTRATE } from "@cawco/core/session-control";
 import type {
   ModeAsk,
   NeutralMessage,
@@ -415,6 +418,7 @@ import { createConnectAsks, type FleetMcpTook } from "./connect-asks";
 import { connectionRoutes, createConnections } from "./connections";
 import { createContextReads } from "./context-reads";
 import { createContinuations } from "./continuations";
+import { type Control, createControl } from "./control";
 import { createCutTurns } from "./cut-turns";
 import { DamagedRecords } from "./damaged-rows";
 import { dashboardErrorsRoutes } from "./dashboard-errors";
@@ -708,6 +712,7 @@ import {
   suggestionRoutes,
 } from "./project-suggestions";
 import { projectTrash } from "./project-trash";
+import { normaliseRemote } from "./projects";
 import { createProviderRetries } from "./provider-retries";
 import { createPullOwnersBackfill } from "./pull-owners-backfill";
 import { createPush, pushRoutes } from "./push";
@@ -734,6 +739,7 @@ import { agentControlRoutes, agentUpdate } from "./routes/agent-control";
 import { agentListRoutes, agentMediaRoutes } from "./routes/agents";
 import { awayNoteRoutes } from "./routes/away-notes";
 import { continuationRoutes } from "./routes/continuations";
+import { controlRoutes } from "./routes/control";
 import { delegateEventRoutes } from "./routes/delegate-events";
 import { delegationRoutes } from "./routes/delegation";
 import { deniedToolRoutes } from "./routes/denied-tools";
@@ -1703,6 +1709,7 @@ export const createServer = (
     refusalMoved: () => refusalMoved,
     refusedFailures: () => refusedFailures,
     reportToParent: () => reportToParent,
+    tellPersonAsked: () => tellPersonAsked,
     resolvedModel: () => resolvedModel,
     resumeSpawn: () => resumeSpawn,
     rowsLeave: () => rowsLeave,
@@ -2294,8 +2301,10 @@ export const createServer = (
       }),
   });
   const {
+    askAgain,
     askParent,
     askRefusal,
+    asksReturn,
     delegateAskParent,
     deliverDelegateAsk,
     escalateRoutedAsks,
@@ -2309,6 +2318,7 @@ export const createServer = (
     settleRefusal,
     tellLiveReportees,
     tellParentOfWait,
+    tellPersonAsked,
   } = createAskRouting(ctx);
   const {
     askersOf,
@@ -2746,6 +2756,9 @@ export const createServer = (
   // The relay (relay.ts), made further down with ingress; an approved
   // `relay_create` kept across a restart reaches it through this.
   const relayPort = portOf<Relay | undefined>("relay", undefined);
+  // Who directs each session (control.ts), made further down; an approved
+  // `orchestrate` reaches it through this.
+  const controlPort = portOf<Control | undefined>("control", undefined);
   // A session's questions (`ask`) and admin writes from any door are the
   // person's asks (asks.ts): each a row, answered at once, an approved write
   // run by the hub. Made before the settlement listener below, which hears
@@ -2840,6 +2853,14 @@ export const createServer = (
       return done instanceof ElysiaStatus
         ? done
         : `Changed ${routine.taskId ?? asked.id}: its command, as the owner approved it.`;
+    },
+    // Sessions another session directs, taken charge of (control.ts).
+    [ORCHESTRATE]: async (input, asker) => {
+      const control = controlPort.now();
+      if (!control) {
+        throw new Error("The hub's control of sessions isn't made yet.");
+      }
+      return await control.runApproved(input, asker);
     },
     // An install the hub asked about while it requires paired devices (hub-tools.ts).
     update_machines: async (input) => {
@@ -3719,25 +3740,27 @@ export const createServer = (
       row.status === "stopping" ||
       row.status === "stopped");
   /**
-   * Whether `origin` is a person's word (core `byPerson`) or `row`'s own
-   * parent's: the two that wake any session, and the only ones that carry
-   * on a stale hold at its limit (at-limit.ts `goneStale`).
+   * Whether `origin` is a person's word (core `byPerson`) or the word of the
+   * session that directs `row` (core `controllerOf`): the two that wake any
+   * session, and the only ones that carry on a stale hold at its limit
+   * (at-limit.ts `goneStale`).
    */
-  const fromItsOwn = (
-    row: { parentInstanceId?: string | null },
-    origin: NeutralOrigin
-  ): boolean =>
-    byPerson(origin) ||
-    (origin.kind === "peer" &&
-      !!row.parentInstanceId &&
-      origin.fromSession === row.parentInstanceId);
+  const fromItsOwn = (row: ControlledRow, origin: NeutralOrigin): boolean => {
+    const controller = controllerOf(row);
+    return (
+      byPerson(origin) ||
+      (origin.kind === "peer" &&
+        controller !== null &&
+        origin.fromSession === controller)
+    );
+  };
   /**
    * Who of those that carry on a stale hold at its limit `origin` is
-   * (at-limit.ts `TakenUpBy`): a person or `row`'s parent, or a Continue's
+   * (at-limit.ts `TakenUpBy`): a person or the session that directs `row`, or a Continue's
    * filing turn; undefined for anyone else.
    */
   const takenUpBy = (
-    row: { parentInstanceId?: string | null } | undefined,
+    row: ControlledRow | undefined,
     origin: NeutralOrigin
   ): TakenUpBy | undefined => {
     if (row && fromItsOwn(row, origin)) {
@@ -3777,7 +3800,7 @@ export const createServer = (
    * at the hub the same way, its next send's wake carrying it.
    */
   const startsTurnIn = (
-    row: { id: string; status: string; parentInstanceId?: string | null },
+    row: ControlledRow & { id: string; status: string },
     { origin, shouldQuery }: { origin: NeutralOrigin; shouldQuery?: boolean }
   ): boolean => {
     if (origin.kind === "system" && shouldQuery === false) {
@@ -3802,11 +3825,9 @@ export const createServer = (
     }
   };
   /** Whether the sends owed to `instanceId` include one that may wake it ({@link startsTurnIn}). */
-  const owedWakes = (row: {
-    id: string;
-    status: string;
-    parentInstanceId?: string | null;
-  }): boolean =>
+  const owedWakes = (
+    row: ControlledRow & { id: string; status: string }
+  ): boolean =>
     db
       .owedSends({ instanceId: row.id })
       .some(
@@ -3819,10 +3840,7 @@ export const createServer = (
    * wake it: those sends stay kept until something that may wake it writes.
    */
   const keptAsleep = (
-    row: Parameters<typeof wakesForSend>[0] & {
-      id: string;
-      parentInstanceId?: string | null;
-    }
+    row: Parameters<typeof wakesForSend>[0] & ControlledRow & { id: string }
   ): boolean => wakesForSend(row) && !owedWakes(row);
   /**
    * The provider whose account a session on `machineId` runs on, if any:
@@ -11381,6 +11399,46 @@ export const createServer = (
     stalled: (instanceId) => stallOfPort.now()(instanceId),
     startHeld: startHeldWords,
     unlanded: (instanceId) => workItems.unlanded(instanceId),
+    busy: (row) => row.status === "running" && !!pulses.get(row.id)?.busy,
+    changed: async (row) => {
+      if (!row.cwd) {
+        return;
+      }
+      const answer = await machineCalls.readStoppable(
+        row.machineId,
+        CONTROL_FOLDER_FILES,
+        [row.cwd],
+        {
+          caller: "what the sessions a session directs changed",
+          signal: lifetime.signal,
+          whileAway: "answer",
+        }
+      );
+      if (answer.kind === "unanswered") {
+        return { unread: silentWords(row.machineId, answer) };
+      }
+      const { value } = answer;
+      if (!value.ok) {
+        return { unread: value.error ?? "its machine gave no reason" };
+      }
+      const read = value.result;
+      switch (read.repo) {
+        case false:
+          return;
+        case "unread":
+          return { unread: `git exited ${read.exitCode}` };
+        case true: {
+          const tree = `${row.machineId}:${read.root}`;
+          return {
+            files: read.files,
+            repo: (read.origin && normaliseRemote(read.origin)) || tree,
+            tree,
+          };
+        }
+        default:
+          throw unreachable(read);
+      }
+    },
     pages: async (instanceId, enough, most) => {
       const read = await pagesUntil(instanceId, enough, most);
       if ("gone" in read) {
@@ -11432,6 +11490,20 @@ export const createServer = (
       };
     },
   });
+  // Who directs each session, and its changing hands (control.ts).
+  const control = createControl({
+    askAgain,
+    askPerson: (actor, name, input) => hubAsks.ask(actor, name, input),
+    asksReturn,
+    db,
+    instancesByPrefix: (prefix) =>
+      db.getInstancesByIds(db.find.idsByPrefix(prefix)),
+    overForGood,
+    publishItems: (delegates) => workItems.handedOver(delegates),
+    table: delegationTree.table,
+    tell: tellSession,
+  });
+  controlPort.fill(control);
   // Routines made before routines were tasks: their tasks filed once each
   // project is set up (routine-carry.ts).
   const routinesCarried = carryRoutines({
@@ -12394,6 +12466,7 @@ export const createServer = (
         name: project.name,
       })),
     trimPropose: (actor, toolUseId) => trim.propose(actor, toolUseId),
+    orchestrate: control.orchestrate,
     projectCreate: createProjectCreate({
       instance: (id) => db.getInstancesByIds([id])[0],
       machines: board.machines,
@@ -13202,7 +13275,7 @@ export const createServer = (
     // A delegate's parent hears of it as a notice, the line its transcript has.
     refusedMove: (row, move) => {
       const [listed] = db.listedInstancesByIds([row.id]);
-      if (listed?.parentInstanceId) {
+      if (listed && controllerOf(listed)) {
         reportToParent(listed, accountMoveSentence(move, Date.now()), false, {
           notice: true,
         });
@@ -14211,6 +14284,7 @@ export const createServer = (
   const sessionFamilies = new Elysia().use([
     instanceEditRoutes(ctx),
     sessionChangesRoutes(ctx),
+    controlRoutes(control),
   ]);
   // How another machine or device comes in, a statement of its own for its
   // depth allowance.

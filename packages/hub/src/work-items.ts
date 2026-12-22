@@ -42,6 +42,7 @@ import {
   AGENT_RESTARTING,
 } from "@cawco/core/binary-updates";
 import { cawcoToolOf } from "@cawco/core/cawco-tools";
+import { type ControlledRow, controllerOf } from "@cawco/core/controller";
 import type { DelegateType, SessionRole } from "@cawco/core/delegate-types";
 import {
   DEFAULT_DELEGATE_TYPE,
@@ -1752,7 +1753,7 @@ export const createWorkItems = ({
   /**
    * Whether files may go with a handoff from `sender` to `receiver`, whose
    * work item is `item` (none for a session with none): where handoff's own
-   * relations reach, both ways. Down to a session it delegated or started,
+   * relations reach, both ways. Down to a session it directs or started,
    * or to an item whose project's conversation it is; up to its parent, or
    * to its project's conversation.
    */
@@ -1762,6 +1763,8 @@ export const createWorkItems = ({
     item: WorkItemRow | undefined
   ): boolean =>
     receiver.parentInstanceId === sender.id ||
+    controllerOf(receiver) === sender.id ||
+    controllerOf(sender) === receiver.id ||
     item?.parentInstanceId === sender.id ||
     (item !== undefined && leadFor(item)?.id === sender.id) ||
     receiver.id === sender.parentInstanceId ||
@@ -1899,21 +1902,23 @@ export const createWorkItems = ({
   };
 
   /**
-   * Whether a session's reports and asks go up to its parent at all: only
-   * delegated work's do (a work item). A session another session started with `start_session`
-   * nests under it and reports to no one, its asks the person's. A
+   * Whether a session's reports and asks go to another at all: to the one
+   * that directs it (core `controllerOf`), a delegate's parent or the
+   * session that took charge of it. One another session started with
+   * `start_session` nests under it and reports to no one, its asks the
+   * person's, until a session takes charge of it. A
    * routine's run has no parent row: routines.ts reads how it ended and
    * routes its result as a trigger on the routine (triggers.ts) or says it
    * on the routine's thread, so a run that answers NO_REPLY wakes no model
    * and nothing reaches the project's Caw chat.
    */
-  const reportsBack = (
-    row: Pick<InstanceRow, "parentInstanceId" | "workItemId">
-  ): boolean => !isHubParent(row.parentInstanceId) && !!row.workItemId;
+  const reportsBack = (row: ControlledRow): boolean =>
+    controllerOf(row) !== null;
 
   /**
-   * Who hears a delegated session's reports and asks: the session that
-   * started its work, by the id its row records, and no one else. A
+   * Who hears a session's reports and asks: the session that directs it as
+   * its row reads now, so one handed over while its turn or its landing ran
+   * reports to the session it was handed to, and no one else. A
    * project's conversation hears only the work he started himself, never another
    * session's work in his project because it is in his project. While a
    * project's Caw is off, an item he started whose work is not yours
@@ -1921,15 +1926,14 @@ export const createWorkItems = ({
    * on the project (ask-routing.ts `holdReport`) and its asks are yours.
    * Your work reaches him on or off.
    */
-  const reportees = (
-    row: Pick<InstanceRow, "parentInstanceId" | "workItemId">
-  ): InstanceRow[] => {
-    if (!reportsBack(row)) {
+  const reportees = (asked: ControlledRow & { id: string }): InstanceRow[] => {
+    // A delegate that never started has no row: it is as it was handed here.
+    const row = db.getInstancesByIds([asked.id])[0] ?? asked;
+    const controller = controllerOf(row);
+    if (!controller) {
       return [];
     }
-    const [parent] = row.parentInstanceId
-      ? db.getInstancesByIds([row.parentInstanceId])
-      : [];
+    const [parent] = db.getInstancesByIds([controller]);
     const item = itemOf(row);
     const sleeping = item ? cawOff(item) : null;
     return parent && parent.id !== sleeping ? [parent] : [];
@@ -6533,6 +6537,29 @@ export const createWorkItems = ({
       const item = row ? itemOf(row) : undefined;
       if (item && LIVE.has(item.state)) {
         publish(summaryOf(item));
+      }
+    },
+
+    /** Delegates handed to another session (control.ts): each one's items and queued follow-ups go out again, to its new parent's tray and off the old one's. */
+    handedOver(delegates: readonly string[]): void {
+      const moved = new Set(delegates);
+      const parents = new Set<string>();
+      for (const row of db.getInstancesByIds([...delegates])) {
+        const item = itemOf(row);
+        if (item) {
+          parents.add(item.parentInstanceId);
+          publish(summaryOf(item));
+        }
+      }
+      for (const item of db.workItemsOfParents([...parents])) {
+        if (moved.has(item.instanceId)) {
+          publish(summaryOf(item));
+        }
+      }
+      for (const queued of db.queuedWorkItems()) {
+        if (parents.has(queued.parentInstanceId)) {
+          publish(queuedSummaryOf(queued));
+        }
       }
     },
 

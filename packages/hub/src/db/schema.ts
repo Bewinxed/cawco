@@ -1316,6 +1316,13 @@ export const instances = sqliteTable(
      */
     parentInstanceId: sessionColumn("parent_instance_id"),
     /**
+     * The session that took charge of this one, which runs no work item
+     * (core `controllerOf`): written by a handover alone (db/control.ts) and
+     * null again once that session ends. Null: the person directs it. A
+     * delegate's is its {@link parentInstanceId}, and this stays null.
+     */
+    controlledBy: sessionColumn("controlled_by"),
+    /**
      * Who started it (core `SessionOrigin`), stamped once as its row opens
      * from who asked for the start, never from the start's payload: `person`,
      * `delegate`, `project` or `check`. Only a person's sessions stand at the top
@@ -1541,6 +1548,10 @@ export const instances = sqliteTable(
     index("instances_project")
       .on(table.projectId)
       .where(sql`${table.projectId} is not null`),
+    // What a session directs, read and freed by it (db/control.ts).
+    index("instances_controlled_by")
+      .on(table.controlledBy)
+      .where(sql`${table.controlledBy} is not null`),
   ]
 );
 
