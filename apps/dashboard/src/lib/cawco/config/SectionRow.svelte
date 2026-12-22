@@ -118,7 +118,7 @@
     </IconTile>
     <span
       data-slot="text"
-      class="col-start-4 lead-words min-w-0 @max-xs/rows:col-span-2"
+      class="col-start-4 lead-words min-w-0 @max-xs/rows:col-end-6"
     >
       <!-- The name and its badge: where both don't fit, the badge goes
            under the name, so the name never truncates to nothing. -->
@@ -181,7 +181,7 @@
     >
       <span
         data-slot="controls"
-        class="flex items-center gap-items ghost-rest-fill hit-gap-x-items not-empty:ms-items @max-xs/rows:ms-0 coarse:gap-groups coarse:hit-gap-x-groups"
+        class="flex items-center gap-items ghost-rest-fill hit-gap-x-items not-empty:ms-items @max-xs/rows:not-empty:ms-0 coarse:gap-groups coarse:hit-gap-x-groups"
       >
         {#if rollout}
           {@render rollout()}
