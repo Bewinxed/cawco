@@ -204,13 +204,7 @@ import { scrollsContent } from "./scrollers";
 import { setResizing, steadyFrame } from "./steady-frame";
 import { hitIn, overlayTop, TOP_TAG, treeRule } from "./top-layer";
 import { hearMouse, hearTouches, tellTouched } from "./touch";
-import {
-  beganOn,
-  focusedIn,
-  hearTrees,
-  isWhole,
-  watchTrees,
-} from "./trees";
+import { beganOn, focusedIn, hearTrees, isWhole, watchTrees } from "./trees";
 import { startTune } from "./tune";
 import { witness } from "./witness";
 import { onWriting, watchWriting, writesOver } from "./writing";
