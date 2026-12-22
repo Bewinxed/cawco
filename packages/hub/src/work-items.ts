@@ -2514,7 +2514,7 @@ export const createWorkItems = ({
    * it: its routine (which reads its run's end, routines.ts), its project's
    * conversation while events are off (its report is held on the project
    * until they are on, ask-routing.ts `holdReport`), its task when it is an
-   * attempt (dispatch.ts `keepReport`, `attemptFailed`), or a
+   * attempt (dispatch.ts `keepReport`), or a
    * reportee that can still take a turn: running, starting, or asleep on a
    * conversation of its own.
    */

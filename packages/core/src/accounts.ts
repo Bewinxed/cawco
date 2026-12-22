@@ -1325,6 +1325,30 @@ export const atProviderLimit = (refusal: ProviderRefusal): boolean =>
     (refusal.type !== undefined && LIMIT_TYPES.has(refusal.type)));
 
 /**
+ * The harnesses' sorts of a provider failing on its own side, or never
+ * answering: Claude Code's assistant message `error` (agent SDK 0.3.337
+ * `SDKAssistantMessageError`: `server_error`, a 5xx, a dropped connection
+ * or a timeout alike, and `overloaded`), and `connection`, a request pi's
+ * fetch never got an answer to (agent pi-runtime.ts `ProviderAnswers`).
+ */
+const FAULT_TYPES: ReadonlySet<string> = new Set([
+  "server_error",
+  "overloaded",
+  "connection",
+]);
+
+/**
+ * Whether a provider failed a request on its own side (a 5xx, a request
+ * timeout) or could not be reached: nothing of the account, the model or
+ * the request, so the same request may be answered later. Its words are
+ * never read.
+ */
+export const providerFault = ({ status, type }: ProviderRefusal): boolean =>
+  status === 408 ||
+  (status !== undefined && status >= 500 && status < 600) ||
+  (type !== undefined && FAULT_TYPES.has(type));
+
+/**
  * One reading of an account's windows on a machine, made by its agent from
  * the provider's own usage endpoint with the account's credential: Claude's
  * `api/oauth/usage`, ChatGPT's `wham/usage`, OpenCode Go's

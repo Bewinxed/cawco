@@ -16,12 +16,14 @@
  * dirs.
  */
 
+import { providerFault } from "@cawco/core/accounts";
 import type { RestartHold } from "@cawco/core/binary-updates";
 import { askToolOn, cawcoToolOf } from "@cawco/core/cawco-tools";
 import { deniedToolsOn } from "@cawco/core/delegate-types";
 import type { SessionCredentialInstall } from "@cawco/core/harness";
 import { CODEX } from "@cawco/core/harness/codex";
 import { type SharedMode, sharedModeNamed } from "@cawco/core/harness/modes";
+import { isRecord } from "@cawco/core/is-record";
 import { makeLock } from "@cawco/core/keyed-lock";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import {
@@ -198,6 +200,39 @@ interface CodexLaunch {
   /** `<provider>/<id>`, or none for Codex's own default. */
   readonly model: string | undefined;
 }
+
+/** Codex's own sorts of a provider that failed on its side or refused for a moment, its retries spent (protocol `CodexErrorInfo`). */
+const CODEX_FAULTS: ReadonlySet<string> = new Set([
+  "internalServerError",
+  "rateLimitExceeded",
+  "serverOverloaded",
+]);
+
+/** Codex's sorts of a request that lost its provider, each with the HTTP status it got, if any. */
+const CODEX_LOST = [
+  "httpConnectionFailed",
+  "responseStreamConnectionFailed",
+  "responseStreamDisconnected",
+  "responseTooManyFailedAttempts",
+] as const;
+
+/** Whether a turn's error is the provider's own fault (core `providerFault`): one of its sorts, or a request lost with no status that says otherwise. */
+const codexFault = (info: V2.CodexErrorInfo): boolean => {
+  if (typeof info === "string") {
+    return CODEX_FAULTS.has(info);
+  }
+  const said: Record<string, unknown> = info;
+  return CODEX_LOST.some((sort) => {
+    const lost = said[sort];
+    if (!isRecord(lost)) {
+      return false;
+    }
+    const { httpStatusCode: status } = lost;
+    return (
+      typeof status !== "number" || status < 400 || providerFault({ status })
+    );
+  });
+};
 
 class CodexSession implements HarnessSession {
   readonly harness = "codex" as const;
@@ -746,6 +781,7 @@ class CodexSession implements HarnessSession {
       ...(failed && error ? { errors: [error.message] } : {}),
       ...(failed && info === "usageLimitExceeded" ? { atLimit: true } : {}),
       ...(failed && info === "modelNotFound" ? { modelRefused: true } : {}),
+      ...(failed && info && codexFault(info) ? { providerFault: true } : {}),
       ...(last ? { contextTokens: last.inputTokens } : {}),
       ...(turn.status === "interrupted" ? { stop_reason: "interrupted" } : {}),
       wakes: { background: 0 },

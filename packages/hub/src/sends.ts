@@ -466,6 +466,7 @@ export type SendsContext = Pick<
   | "sessionName"
   | "silentWords"
   | "startHold"
+  | "providerRetries"
   | "startModelMoves"
   | "startsTurnIn"
   | "stepUuids"
@@ -1501,11 +1502,13 @@ export const createSends = (ctx: SendsContext) => {
     // does one its credential ended that the hub sends again or carries on
     // elsewhere ({@link credentialTurns}), nor a first turn its provider
     // refused on a model the hub chose, which answers it on the hub's next
-    // pick (start-model-moves.ts).
+    // pick (start-model-moves.ts), nor a work item's turn its provider failed
+    // on its own side, which carries on later (provider-retries.ts).
     if (
       limitRefusesTurn(instanceId, neutral) ||
       ctx.credentialTurns.has(instanceId) ||
-      ctx.startModelMoves.moving(instanceId)
+      ctx.startModelMoves.moving(instanceId) ||
+      ctx.providerRetries.faults(instanceId, neutral)
     ) {
       unanswered.delete(instanceId);
       return;

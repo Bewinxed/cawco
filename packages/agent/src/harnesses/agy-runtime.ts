@@ -1426,6 +1426,9 @@ class AgySession {
       ),
       ...(fault ? { errors: [fault.words] } : {}),
       ...(fault?.atLimit ? { atLimit: true } : {}),
+      ...(fault && !fault.atLimit && fault.providerFault
+        ? { providerFault: true }
+        : {}),
       ...(this.#context ? { contextTokens: this.#context.used } : {}),
       ...(stopReason === "cancelled" ? { stop_reason: "interrupted" } : {}),
       wakes: this.#wakes(),

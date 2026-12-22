@@ -1290,8 +1290,9 @@ const rowsById = (rows: TaskIndexRow[]): Map<string, TaskIndexRow> =>
  * frontier): it is ready ({@link TaskFlags.ready}), it has no parts (a
  * whole is never dispatched as a plain worker: a coordinator you or a
  * session start runs it), its last attempt neither failed nor was stopped
- * (so a failure is never restarted on its own, and a stop is never undone),
- * and the hub's last try to start one did not fail on the task as it stands.
+ * (so a failure is never restarted on its own, and a stop is never undone).
+ * Whether a start that failed is tried again is the dispatcher's to say
+ * (dispatch.ts `viewOf`).
  */
 export const onFrontier = (task: TaskSummary): boolean =>
   task.ready &&
@@ -1299,8 +1300,7 @@ export const onFrontier = (task: TaskSummary): boolean =>
   !task.routine &&
   task.parts.length === 0 &&
   !task.lastAttemptFailed &&
-  !task.lastAttemptStopped &&
-  task.startProblem === null;
+  !task.lastAttemptStopped;
 
 /**
  * Why no attempt at a task starts while a line of its file does not read

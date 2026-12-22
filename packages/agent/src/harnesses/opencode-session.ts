@@ -31,6 +31,7 @@ import {
   modelNotEnabled,
   outOfCredit,
   providerErrorOf,
+  providerFault,
 } from "@cawco/core/accounts";
 import { ASK_USER_QUESTION, CODE_MODE_TOOL } from "@cawco/core/ask-tools";
 import { type AskAnswer, FULL_SEND_ANSWER } from "@cawco/core/asks";
@@ -731,7 +732,8 @@ const missedTurnEnd = (
  * How a turn closes when not as `success`: its subtype and errors, and
  * `atLimit` when the provider refused it at the account's limit,
  * `outOfCredit` when for want of credit, `modelRefused` when the account
- * may not use the turn's model.
+ * may not use the turn's model, `providerFault` when the provider failed it
+ * on its own side (core `providerFault`).
  */
 interface TurnClosing {
   atLimit?: true;
@@ -739,6 +741,7 @@ interface TurnClosing {
   is_error: boolean;
   modelRefused?: true;
   outOfCredit?: true;
+  providerFault?: true;
   serverStopped?: true;
   subtype: string;
 }
@@ -760,7 +763,7 @@ const REFUSAL_LINES: Record<AccountRefusal, string> = {
 /** A refusal's flags on a turn's result. */
 type RefusalFlags = Pick<
   TurnClosing,
-  "atLimit" | "modelRefused" | "outOfCredit"
+  "atLimit" | "modelRefused" | "outOfCredit" | "providerFault"
 >;
 
 /** Each refusal's flag on the turn's result. */
@@ -812,6 +815,7 @@ const refusalFlagsOn = (closing: TurnClosing | undefined): RefusalFlags => ({
   ...(closing?.atLimit ? { atLimit: true } : {}),
   ...(closing?.outOfCredit ? { outOfCredit: true } : {}),
   ...(closing?.modelRefused ? { modelRefused: true } : {}),
+  ...(closing?.providerFault ? { providerFault: true } : {}),
 });
 
 /** The flags a turn's result carries for the provider's refusal of it. */
@@ -1829,6 +1833,9 @@ export class OpencodeSession implements HarnessSession {
           is_error: true,
           errors: [errorText(event.data.error)],
           ...refusalFlags(refused),
+          ...(providerFault(providerRefusal(event.data.error))
+            ? { providerFault: true }
+            : {}),
         });
         break;
       }

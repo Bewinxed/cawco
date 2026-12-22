@@ -21,7 +21,6 @@ export const EVENT_SKILLS = {
   "routine-run": "project-routine-run",
   "delegate-report": "project-delegate-report",
   "task-move": "project-task-move",
-  "attempt-report": "project-attempt-report",
   "inbound-event": "project-inbound-event",
   "person-request": "project-person-request",
   "task-input": "project-task-input",
