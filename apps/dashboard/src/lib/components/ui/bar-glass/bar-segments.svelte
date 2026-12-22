@@ -66,6 +66,7 @@
     onValueChange,
     onpreview,
     label,
+    fill = false,
   }: {
     /** The segments, in the order they stand. */
     segments: readonly Segment[];
@@ -77,6 +78,8 @@
     onpreview?: (value: T | null) => void;
     /** The switch's name, for the screen reader. */
     label: string;
+    /** It takes its row's whole width, its segments sharing what their words leave. */
+    fill?: boolean;
   } = $props();
 
   /** One pair of handlers for every segment, each reading which it stands on. */
@@ -111,6 +114,7 @@
       <BarGlass
         {...props}
         form="segments"
+        data-fill={fill || undefined}
         onpointerleave={onpreview ? leave : undefined}
       >
         {#each segments as segment (segment.value)}
