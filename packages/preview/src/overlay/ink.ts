@@ -51,6 +51,7 @@
  * layer stays off; the canvas's page tells the overlay where a stroke ended
  * (`cawco:stroke-end`) and the icon and its picks run on that element.
  */
+
 import {
   type AnchorFound,
   anchorRereader,
@@ -61,6 +62,7 @@ import {
 import { buryPin, newId, readPins } from "@cawco/core/comments/model";
 import type { DocMap } from "@cawco/core/doc-maps";
 import type { InkGroup, InkPoint } from "@cawco/core/ink";
+import { drawnBy } from "@cawco/core/realm";
 import { boxOf } from "@cawco/core/shapes";
 import { getStroke } from "perfect-freehand";
 import { absences } from "./absent";
@@ -85,6 +87,13 @@ import type { InkChrome, Pick } from "./radial";
 import { scrollerRound, scrollsContent } from "./scrollers";
 import { steadyFrame } from "./steady-frame";
 import { overlayTop } from "./top-layer";
+import {
+  holds as drawnIn,
+  hearTrees,
+  isWhole,
+  pageOrder,
+  watchTrees,
+} from "./trees";
 import { witness } from "./witness";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -245,7 +254,7 @@ export interface Ink {
 
 /** `el`'s parent, out of its frame's document into the frame itself at the frame's root. */
 const outward = (el: Element): Element | null =>
-  el.parentElement ?? framesOf(el).at(-1) ?? null;
+  drawnBy(el) ?? framesOf(el).at(-1) ?? null;
 
 /** The box around a stroke's points, at least 1 px each way. */
 const strokeBox = (points: Point[]): Box => {
@@ -340,11 +349,7 @@ const samplesOf = (
   return inside;
 };
 
-const inOrder = (els: Element[]) =>
-  els.sort((a, b) =>
-    // biome-ignore lint/suspicious/noBitwiseOperators: compareDocumentPosition answers a bitmask
-    a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
-  );
+const inOrder = (els: Element[]) => els.sort(pageOrder);
 
 /**
  * A run of words (a bold word, a code span, an icon's inline svg) as the
@@ -555,7 +560,7 @@ export function startInk(deps: InkDeps): Ink {
   };
   /** Whether `holder` holds `el`, a stand-in held by what its embed names too. */
   const holds = (holder: Element, el: Element) =>
-    holder !== el && (holder.contains(el) || deps.inEmbed(el).includes(holder));
+    holder !== el && (drawnIn(holder, el) || deps.inEmbed(el).includes(holder));
   /** The elements none of the others holds, in document order. */
   const outermost = (els: Element[]) =>
     inOrder(els.filter((el) => !els.some((o) => holds(o, el))));
@@ -567,7 +572,7 @@ export function startInk(deps: InkDeps): Ink {
     (first ? [first, ...holdersOf(first)] : []).find((holder) =>
       rest.every(
         (el) =>
-          holder === el || holder.contains(el) || holdersOf(el).includes(holder)
+          holder === el || drawnIn(holder, el) || holdersOf(el).includes(holder)
       )
     ) ?? null;
   const contentNear = (el: Element, x: number, y: number) =>
@@ -697,7 +702,7 @@ export function startInk(deps: InkDeps): Ink {
       return;
     }
     for (const el of drawnKnown.keys()) {
-      if (records.some((record) => record.target.contains(el))) {
+      if (records.some((record) => drawnIn(record.target, el))) {
         drawnKnown.delete(el);
       }
     }
@@ -731,7 +736,7 @@ export function startInk(deps: InkDeps): Ink {
       document,
       ...frameWindows(document).map((view) => view.document),
     ]) {
-      moves.observe(doc, MOVES);
+      watchTrees(moves, doc, MOVES);
     }
     watchingMoves = true;
   };
@@ -741,8 +746,8 @@ export function startInk(deps: InkDeps): Ink {
       later();
     }
   };
-  document.addEventListener("transitionend", placeAgainSoon, { capture: true });
-  document.addEventListener("animationend", placeAgainSoon, { capture: true });
+  hearTrees("transitionend", placeAgainSoon);
+  hearTrees("animationend", placeAgainSoon);
 
   // --- drawing --------------------------------------------------------------
 
@@ -1106,7 +1111,7 @@ export function startInk(deps: InkDeps): Ink {
     const scroller = scrollerRound(el);
     return (
       holder.ownerDocument === el.ownerDocument &&
-      (!scroller || (holder !== scroller && scroller.contains(holder)))
+      (!scroller || (holder !== scroller && drawnIn(scroller, holder)))
     );
   };
 
@@ -1367,14 +1372,14 @@ export function startInk(deps: InkDeps): Ink {
     const up = (el: Element, untilDrawn: boolean) => {
       let at: Element | null = el;
       for (let depth = 0; at && depth < BOXES_UP; depth += 1) {
-        if (at === at.ownerDocument.body) {
+        if (isWhole(at)) {
           return;
         }
         boxes.add(at);
         if (untilDrawn && at !== el && drawnHere(at)) {
           return;
         }
-        at = at.parentElement;
+        at = drawnBy(at);
       }
     };
     for (const el of [...standing, ...deps.pins().standingOn()]) {

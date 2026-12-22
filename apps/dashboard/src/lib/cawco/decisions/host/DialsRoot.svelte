@@ -1,13 +1,9 @@
 <!--
-  An HTML page's dials, drawn in a shadow root of their own (dials.ts): the
-  element that stands where the dashboard's document root stands (core
-  dials-root.ts), on which the host's dials sheet stands every rule the
-  house writes on `:root`, named the page's scheme and dark while it draws
-  dark as the dashboard's root is (`data-theme`, the `dark` class), with the
-  type and ink the dashboard's body carries; in it each panel the page's script
-  called for, in the page's own dock, else in a column at the page's
-  bottom-right. The kit's selects, menus and tips open where they open,
-  inside the same root (ui/top-layer), so none of them lands on the page.
+  An HTML page's dials, drawn in a shadow root of their own (dials.ts,
+  house-root.svelte.ts): each panel the page's script called for, in the page's own
+  dock, else in a column at the page's bottom-right. The kit's selects,
+  menus and tips open where they open, inside the same root (ui/top-layer),
+  so none of them lands on the page.
 -->
 <script lang="ts" module>
   import type { DialValues } from "../../graph/dials";
@@ -21,57 +17,40 @@
 
   /** The page's panels, in the order its script called for them. */
   class Shown {
+    /** The page has a dock of its own (`[data-cawco-dials]`): the panels stand in its flow. */
+    docked = $state(false);
     list = $state.raw<Panel[]>([]);
   }
   export const shown = new Shown();
 </script>
 
 <script lang="ts">
-  import { DIALS_ROOT } from "@cawco/core/dials-root";
-  import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
   import Dials from "./Dials.svelte";
-  import { scheme } from "./scheme.svelte.js";
-
-  let {
-    docked,
-  }: {
-    /** The page has a dock of its own (`[data-cawco-dials]`): the panels stand in its flow. */
-    docked: boolean;
-  } = $props();
 </script>
 
-<!-- This mount's one tooltip provider, at its root: a dial's segments and
-     reset draw tips. -->
-<TooltipProvider>
+<!-- Undocked, a box over the page inset by 16px that takes no pointer, the
+     column at its bottom-right: the room's width at most, scrolling inside
+     the box past the window's height. -->
+<div
+  class={[
+    "type-body",
+    !shown.docked &&
+      "pointer-events-none fixed inset-inset flex flex-col items-end justify-end",
+  ]}
+>
   <div
-    {...{ [DIALS_ROOT]: "" }}
-    data-theme={scheme.now}
-    class={["type-body text-tx antialiased", scheme.now === "dark" && "dark"]}
+    class={[
+      "flex flex-col gap-items",
+      !shown.docked &&
+        "pointer-events-auto max-h-full w-100 max-w-full min-h-0 overflow-y-auto fold-room-0",
+    ]}
+    data-slot="dials-column"
   >
-    <!-- Undocked, a box over the page inset by 16px that takes no
-           pointer, the column at its bottom-right: the room's width at most,
-           scrolling inside the box past the window's height. -->
-    <div
-      class={[
-        !docked &&
-          "pointer-events-none fixed inset-inset flex flex-col items-end justify-end",
-      ]}
-    >
-      <div
-        class={[
-          "flex flex-col gap-items",
-          !docked &&
-            "pointer-events-auto max-h-full w-100 max-w-full min-h-0 overflow-y-auto fold-room-0",
-        ]}
-        data-slot="dials-column"
-      >
-        {#each shown.list as panel (panel)}
-          <Dials
-            onvalues={panel.onvalues}
-            props={{ name: panel.name, config: panel.config }}
-          />
-        {/each}
-      </div>
-    </div>
+    {#each shown.list as panel (panel)}
+      <Dials
+        onvalues={panel.onvalues}
+        props={{ name: panel.name, config: panel.config }}
+      />
+    {/each}
   </div>
-</TooltipProvider>
+</div>

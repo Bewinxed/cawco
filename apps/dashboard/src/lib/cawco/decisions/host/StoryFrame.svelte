@@ -46,22 +46,14 @@
   import EmbedFault from "./EmbedFault.svelte";
   import { DRAW_MS, EmbedBoot, UNSHOWN } from "./embed-boot.svelte.js";
 
-  /** How it stands, for the Preview that holds it. */
-  export interface StoryStanding {
-    /** Its picture's width, px; null until any is known. */
-    across: number | null;
-    /** What it waits on: its turn, or its page; null once it stands or can't. */
-    waits: "opening" | "turn" | null;
-  }
-
   let {
     address,
     artifact,
     known,
     least,
     name,
+    onacross,
     onrest,
-    onstanding,
     scheme,
     width,
   }: {
@@ -75,9 +67,10 @@
     least: number | null;
     /** What the page calls it. */
     name: string;
+    /** Hears its picture's width, px; null until any is known. */
+    onacross: (across: number | null) => void;
     /** Hears its stories' shape at rest. */
     onrest: (shape: EmbedShape) => void;
-    onstanding: (now: StoryStanding) => void;
     /** The scheme the view draws in: its stories' too. */
     scheme: Scheme;
     /** Its window's width, px: the one its stories lay out at. */
@@ -239,14 +232,8 @@
       ? least
       : Math.max(own, least ?? 0);
   });
-  const waits = $derived.by(() => {
-    if (drawn !== null || boot.failed) {
-      return null;
-    }
-    return boot.turn === "waiting" ? "turn" : "opening";
-  });
   $effect(() => {
-    onstanding({ across, waits });
+    onacross(across);
   });
 </script>
 

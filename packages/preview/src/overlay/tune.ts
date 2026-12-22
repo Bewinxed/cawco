@@ -65,6 +65,7 @@ import {
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { deepElementAt, frameWindows } from "./frames";
 import { traceTuned } from "./page-hub";
+import { hitsAt } from "./trees";
 import {
   type Candidate,
   candidatesOf,
@@ -1393,7 +1394,7 @@ export function startTune(deps: TuneDeps) {
   /** The deepest element at the viewport's `x`, `y`: inside every same-origin frame it lands on (frames.ts), a width's document on a design graph. */
   const elementAt = (x: number, y: number): Element | null =>
     deepElementAt(
-      document.elementsFromPoint(x, y).find((one) => !deps.own(one)) ?? null,
+      hitsAt(document, x, y).find((one) => !deps.own(one)) ?? null,
       x,
       y
     );

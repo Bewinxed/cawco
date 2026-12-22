@@ -4,7 +4,9 @@
  * on the page hears it, and written at once: a one-pick choice takes the
  * option, and a press on the option it holds lets it go (the choice is
  * written with no option: cleared); a several-pick choice
- * (`data-cawco-multiple`) toggles it among its picks. A press that leaves
+ * (`data-cawco-multiple`) toggles it among its picks. On a decision page
+ * only its cards hold choices: an element of the project's components in
+ * them that carries `data-option` for its own ends picks nothing. A press that leaves
  * words selected in the choice (a drag over an option's line, a double or
  * triple click on its words) is the person reading them, never a pick. Only
  * a press of the person's own picks: a click a script dispatches is not
@@ -27,15 +29,20 @@
  */
 
 import { rectOf } from "./frames";
+import { asksIn, cardsOf, treeOf } from "./trees";
 
 /** The choice an option belongs to. */
 export const choiceOf = (option: Element): Element | null =>
   option.closest("[data-cawco-choice]");
 
-/** The option `el` stands in, when that option is a choice's: its pick control. */
+/** The option `el` stands in, when that option is a choice's of the page's: its pick control. */
 const optionOf = (el: Element): Element | null => {
   const option = el.closest("[data-option]");
-  return option && choiceOf(option) ? option : null;
+  return option &&
+    choiceOf(option) &&
+    treeOf(option) === asksIn(el.ownerDocument)
+    ? option
+    : null;
 };
 
 /** The option whose own pick mark is drawn at the viewport's `x`, `y`, `el` standing there: within the mark's edge, no room round it. */
@@ -70,10 +77,19 @@ export interface PickWiring {
 /** The words selected in `at`'s document, and the range they stand in; none when nothing is. */
 function selected(at: Window): { range: Range; words: string } | null {
   const selection = at.getSelection();
-  if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
-    return null;
+  const cards = cardsOf(at.document);
+  // A selection in the cards' root is told of it by name alone.
+  const [composed] =
+    (cards && selection?.getComposedRanges?.({ shadowRoots: [cards] })) || [];
+  const range = at.document.createRange();
+  if (composed) {
+    range.setStart(composed.startContainer, composed.startOffset);
+    range.setEnd(composed.endContainer, composed.endOffset);
+  } else if (selection && selection.rangeCount > 0) {
+    const own = selection.getRangeAt(0);
+    range.setStart(own.startContainer, own.startOffset);
+    range.setEnd(own.endContainer, own.endOffset);
   }
-  const range = selection.getRangeAt(0);
   const words = range.toString().trim();
   return words ? { range, words } : null;
 }

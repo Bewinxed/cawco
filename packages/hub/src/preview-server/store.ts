@@ -10,7 +10,7 @@ import { Database } from "bun:sqlite";
 import { machineLabel } from "@cawco/core/machine-names";
 import { resolveSessionTitle } from "@cawco/core/title";
 import { previewWords } from "@cawco/core/words/preview";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, or, type SQL, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { DB_PATH } from "../config";
 import {
@@ -59,11 +59,8 @@ export const openPreviewStore = (path = DB_PATH) => {
     return row && artifactOf(row);
   };
 
-  /** Whether one of the pages `owner` names (a session's, a project's) shows piece `piece` (its document's `shows`). */
-  const pageOfShows = (
-    owner: { instanceId: string } | { projectId: string },
-    piece: string
-  ): boolean =>
+  /** Whether a page `of` picks out (a session's, a project's, the one its own origin serves) shows piece `piece` (its document's `shows`). */
+  const pageOfShows = (of: SQL, piece: string): boolean =>
     db
       .select({ id: artifacts.id })
       .from(artifacts)
@@ -73,9 +70,7 @@ export const openPreviewStore = (path = DB_PATH) => {
       )
       .where(
         and(
-          "instanceId" in owner
-            ? eq(artifacts.instanceId, owner.instanceId)
-            : eq(artifacts.projectId, owner.projectId),
+          of,
           eq(artifacts.kind, "page"),
           sql`EXISTS (SELECT 1 FROM json_each(${artifactDocuments.shows}) WHERE json_each.value = ${piece})`
         )
@@ -89,13 +84,27 @@ export const openPreviewStore = (path = DB_PATH) => {
       : undefined;
 
   /**
-   * Whether `row` is an HTML page, its document built with no program (hub
-   * artifact-pages.ts `htmlPage`): it stands on its own origin alone. Until
-   * its document is built it reads as none, and is answered as not built
-   * yet wherever it is asked (serve.ts `servePage`).
+   * Whether `row` is a page that runs code that isn't CawCo's (hub artifacts
+   * service `runsCode`): its document built with no program, an HTML page's,
+   * or showing a design graph. It stands on its own origin alone. Until its
+   * document is built it reads as none, and is answered as not built yet
+   * wherever it is asked (serve.ts `servePage`).
    */
-  const htmlPage = (row: ArtifactRow): boolean =>
-    row.kind === "page" && documentOf(db, row.id)?.programHash === null;
+  const runsCode = (row: ArtifactRow): boolean =>
+    row.kind === "page" &&
+    db
+      .select({ id: artifactDocuments.artifactId })
+      .from(artifactDocuments)
+      .where(
+        and(
+          eq(artifactDocuments.artifactId, row.id),
+          or(
+            isNull(artifactDocuments.programHash),
+            sql`EXISTS (SELECT 1 FROM json_each(${artifactDocuments.shows}) JOIN ${artifacts} ON ${artifacts.id} = json_each.value WHERE ${artifacts.kind} = 'component')`
+          )
+        )
+      )
+      .get() !== undefined;
 
   /** The artifact session `instanceId`'s panel shows; undefined while it shows none. */
   const shownBy = (instanceId: string): string | undefined =>
@@ -114,11 +123,16 @@ export const openPreviewStore = (path = DB_PATH) => {
     artifact,
     document: (id: string): ArtifactDocumentRow | undefined =>
       documentOf(db, id),
+    /** Whether page `id` runs code that isn't CawCo's. */
+    runsCode: (id: string): boolean => {
+      const row = artifact(id);
+      return !!row && runsCode(row);
+    },
     /** Whether document `row` stands: each doc it was read from still at the seq it read (db/artifact-documents.ts `documentStands`). */
     stands: (row: ArtifactDocumentRow): boolean => documentStands(db, row),
     /** The key of the origin that serves artifact `row` (hub artifact-pages.ts `originKeyOf`). */
     originOf: (row: ArtifactRow): string | undefined => {
-      if (htmlPage(row)) {
+      if (runsCode(row)) {
         return artifactOrigin(row.origin);
       }
       const project = pageProject(row);
@@ -139,8 +153,9 @@ export const openPreviewStore = (path = DB_PATH) => {
     },
     /**
      * Whether origin `key` serves artifact `id` by its id (hub server.ts
-     * `servedOn`): the origin that serves it or its own (an HTML page's own
-     * alone); a session's origin
+     * `servedOn`): the origin that serves it or its own (a page's own alone,
+     * where it runs code); a page's own also what its pieces show; a
+     * session's origin
      * also what its panel shows, or what one of its pages' pieces shows, a
      * project's page excepted; a project's origin also its canvases, and
      * what one of its pages' pieces shows.
@@ -150,10 +165,11 @@ export const openPreviewStore = (path = DB_PATH) => {
       if (!row) {
         return false;
       }
-      // An HTML page on its own origin alone: no other page shares it.
+      // A page that runs code on its own origin alone: no other page shares it.
       // Its own origin is its artifact's, or one load's of it (db/previews.ts `loadOrigin`).
-      const ownOrigin = originOfKey(key) === row.origin;
-      if (htmlPage(row)) {
+      const origin = originOfKey(key);
+      const ownOrigin = origin === row.origin;
+      if (runsCode(row)) {
         return ownOrigin;
       }
       const project = pageProject(row);
@@ -164,17 +180,20 @@ export const openPreviewStore = (path = DB_PATH) => {
         return true;
       }
       const piece = row.heldFor ?? id;
+      if (origin !== null) {
+        return pageOfShows(eq(artifacts.origin, origin), piece);
+      }
       const ofProject = projectOfOrigin(key);
       if (ofProject !== null) {
         return (
           (row.kind === "canvas" && row.projectId === ofProject) ||
-          pageOfShows({ projectId: ofProject }, piece)
+          pageOfShows(eq(artifacts.projectId, ofProject), piece)
         );
       }
       return (
         !project &&
-        originOfKey(key) === null &&
-        (shownBy(key) === id || pageOfShows({ instanceId: key }, piece))
+        (shownBy(key) === id ||
+          pageOfShows(eq(artifacts.instanceId, key), piece))
       );
     },
     /** Whether folder preview `id`'s files are still on its machine, to be moved in as it registers (db artifacts.ts `foldersToMove`). */

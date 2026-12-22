@@ -43,21 +43,25 @@ const STYLED = new Set([
   "http://www.w3.org/1998/Math/MathML",
 ]);
 
+/** The tree an element stands in, whose names it gives and reads: its document, or a shadow root in it. */
+export type Tree = Document | ShadowRoot;
+
 /**
- * Whether `el` is an element of `doc` that takes an inline style: what a box
- * of `doc`'s can anchor to. A name is its document's, so a box anchors only
- * in its own document: one of this page's never to a same-origin frame's
- * element; the pins put a frame's pills in that frame's document (pins.ts).
+ * Whether `el` is an element of `tree` that takes an inline style: what a box
+ * of `tree`'s can anchor to. A name is its tree's, so a box anchors only
+ * in its own: one of this page's never to a same-origin frame's element, nor
+ * to one in a shadow root; the pins put a frame's pills in that frame's
+ * document, and a card's in its cards' root (pins.ts).
  * Judged by its namespace, never by `instanceof`: Chromium gives a frame's
  * element a wrapper of whichever window's realm reached it first, so it is
  * an instance of the page's classes on one load and the frame's on another.
  */
 export const anchorable = (
   el: Element | null,
-  doc: Document = document
+  tree: Tree = document
 ): el is Anchorable =>
   !!el &&
-  el.ownerDocument === doc &&
+  el.getRootNode() === tree &&
   STYLED.has(el.namespaceURI ?? "") &&
   "style" in el;
 

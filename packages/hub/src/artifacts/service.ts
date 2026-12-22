@@ -227,6 +227,7 @@ import {
 import type { ArtifactServiceDeps, HandedArtifactFile } from "./deps";
 import type { FolderReader } from "./design-files";
 import type { DesignFile } from "./design-folder";
+import { drawnInPage } from "./drawn-in-page";
 import {
   createFacts,
   directionsOf,
@@ -6687,7 +6688,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         return null;
       }
       const media: Record<string, ServedMedia | null> = {};
-      for (const { id: shown } of readKept(program).artifacts) {
+      const { artifacts: pieces } = readKept(program);
+      for (const { id: shown } of pieces) {
         const shownRow = row && mediaSeen(row, shown);
         if (!shownRow) {
           media[shown] = null;
@@ -6704,6 +6706,17 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
               }
             : {}),
         };
+      }
+      const inPage = drawnInPage(pieces, (shown) => {
+        const piece = media[shown];
+        const seen = piece ? db.get(piece.id) : undefined;
+        return {
+          build: piece?.build,
+          workspace: seen && sheetOf(seen)?.workspace,
+        };
+      });
+      for (const [shown, stories] of inPage) {
+        Object.assign(media[shown] ?? {}, { inPage: stories });
       }
       return {
         hash: pageHash(program),
@@ -6741,6 +6754,20 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       const piece = db.get(id)?.heldFor ?? id;
       return (
         !!page && mediaOf(page).includes(piece) && !!mediaSeen(page, piece)
+      );
+    },
+
+    /**
+     * Whether page `id`'s document runs code that isn't CawCo's: an HTML
+     * page's own script, or the stories of a design graph a decision page
+     * draws in itself (drawn-in-page.ts).
+     */
+    runsCode: (id: string): boolean => {
+      const row = db.get(id);
+      return (
+        row?.kind === "page" &&
+        (programOf(row) === undefined ||
+          mediaOf(row).some((shown) => db.get(shown)?.kind === "component"))
       );
     },
 

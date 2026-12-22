@@ -1,4 +1,5 @@
 import type { Attachment } from "svelte/attachments";
+import { lengthOf } from "#lib/platform/css-px.js";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 
 /**
@@ -31,10 +32,7 @@ export const scrollFoot: Attachment<HTMLElement> = (node) => {
     read: () => {
       span = node.scrollHeight - node.clientHeight;
       at = node.scrollTop;
-      run =
-        Number.parseFloat(
-          getComputedStyle(node).getPropertyValue("--foot-run-len")
-        ) || 0;
+      run = lengthOf(node, "--foot-run-len");
     },
   });
   sizes.observe(node);

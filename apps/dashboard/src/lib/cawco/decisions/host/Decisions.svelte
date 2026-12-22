@@ -65,6 +65,7 @@
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import { Progress } from "#lib/components/ui/progress/index.js";
   import { IconSend, IconTick } from "#lib/icons.js";
+  import { lengthOf } from "#lib/platform/css-px.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import cawDark from "../../../../../../../packages/hub/skills/decision-page/kit/caw/dark-ready.webp";
@@ -79,6 +80,7 @@
     refusal,
     sent,
   } from "./page.svelte.js";
+  import { fromProject } from "./project-code.js";
   import SetupTitle from "./SetupTitle.svelte";
   import { scheme } from "./scheme.svelte.js";
   import { setupName } from "./setup-name.svelte.js";
@@ -139,9 +141,7 @@
       return;
     }
     const read = () => {
-      const style = getComputedStyle(box);
-      const px = (name: string) =>
-        Number.parseFloat(style.getPropertyValue(name)) || 0;
+      const px = (name: string) => lengthOf(box, name);
       const gap = px("--spacing-items");
       const insets = 2 * (px("--page-in") + px("--card-in"));
       const abreast = Math.floor(
@@ -214,13 +214,14 @@
       ? "⌘"
       : "Ctrl";
 
-  /** ⌘/Ctrl+Enter sends, wherever focus is on the page. */
+  /** ⌘/Ctrl+Enter sends, wherever focus is on the page but in a component an option shows. */
   function sendKey(event: KeyboardEvent) {
     if (
       event.key === "Enter" &&
       (event.metaKey || event.ctrlKey) &&
       !event.altKey &&
-      !event.defaultPrevented
+      !event.defaultPrevented &&
+      !fromProject(event)
     ) {
       event.preventDefault();
       send("page-key");
@@ -247,7 +248,7 @@
 
 <!-- The page is the panel's height: its cards scroll in the first row and the foot stands in the second, the panel's full width, its parts on the column's edges, so the foot never stands over a card. A host's docked composer is the page's own bottom padding (its inset). The column and the foot's row stand at one width (`--column-w`, design.css `decision-page-insets`) and the scroller and the foot keep the same gutter for a scrollbar, so the column and the foot's parts share their edges. The column clips sideways (`overflow-x-clip`, which no script can scroll), so the scroller has nothing to scroll sideways: a frame wider than its well for the frame before its well clips it (a window narrowed), with anything scrolled into view meanwhile, scrolled the column off the foot's edges, the foot standing outside the scroller; under the phone's line, and in the artifact panel (overlay `data-cawco-bare-scroll`, whose page and rail draw no scrollbar beside the glass), neither keeps one and its bar is drawn by nothing (`no-scrollbar`), as a phone draws none in the page's room: a window's scrollbar took 20px of it, so a 390 story stood in a 370 well and lost its last 20px. -->
 <main
-  class="group/page decision-page-insets grid h-dvh min-w-0 grid-rows-page-foot pb-page-inset-bottom"
+  class="group/page decision-page-insets ground-below grid h-dvh min-w-0 grid-rows-page-foot pb-page-inset-bottom"
   data-pictured={storyWidth > 0 ? "" : undefined}
   data-slot="decision-page"
   style:--page-w={pageWidth === null ? undefined : `${pageWidth}px`}

@@ -39,6 +39,7 @@ import {
   nameOff,
   nameOn,
   onAnchor,
+  type Tree,
 } from "@cawco/core/anchor-names";
 import { bringIntoView } from "@cawco/core/bring-into-view";
 import type { PageAnchor } from "@cawco/core/comments/anchor";
@@ -47,6 +48,7 @@ import { artifact } from "./artifact";
 import type { InkChrome } from "./radial";
 import { steadyFrame } from "./steady-frame";
 import { coveredByFloat, onFloats, overlayTop } from "./top-layer";
+import { beganOn, holds, oneIn, pageOrder, treeOf } from "./trees";
 
 /** A ring's ping, as `getAnimations()` names it. */
 const PING = "cawco-change-ping";
@@ -88,70 +90,33 @@ interface Stop {
   pin: string | null;
 }
 
-/** What holds `el`'s tree in the one round it: its shadow root's host, else its document's frame; null in the page's own document. */
-const holderOf = (el: Element): Element | null => {
-  const root = el.getRootNode();
-  // Read by name, not `instanceof`: a frame's document has its own ShadowRoot.
-  return "host" in root
-    ? (root as ShadowRoot).host
-    : (el.ownerDocument.defaultView?.frameElement ?? null);
-};
-
-/**
- * The trees from this page's document down to `el`, outermost first: each
- * frame or shadow host that holds the next, then `el`.
- */
-function treesTo(el: Element): Element[] {
-  const path = [el];
-  let up = holderOf(el);
-  while (up) {
-    path.unshift(up);
-    up = holderOf(up);
-  }
-  return path;
-}
-
-/**
- * `a` before `b` in the page's document order, through the frames and
- * shadow roots that hold either: the order a reader and the keyboard meet
- * them in. Read off the tree, it lays nothing out: ordered by their boxes,
- * each draw laid out every section `content-visibility: auto` skipped off
- * screen to read a box there, on every release of a split's drag.
- */
-function pageOrder(a: Element, b: Element): number {
-  const from = treesTo(a);
-  const to = treesTo(b);
-  for (let at = 0; at < Math.min(from.length, to.length); at += 1) {
-    const one = from[at] as Element;
-    const other = to[at] as Element;
-    if (one !== other) {
-      // An element inside `one` follows it; one holding it precedes it.
-      // biome-ignore lint/suspicious/noBitwiseOperators: compareDocumentPosition answers a bitmask
-      return one.compareDocumentPosition(other) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-        ? -1
-        : 1;
-    }
-  }
-  return from.length - to.length;
-}
-
 /** The element an anchor names in the page; null when it names none, or names it wrongly. */
 const elementOf = (anchor: string): Element | null => {
   try {
-    return document.querySelector(anchor);
+    return oneIn(document, anchor);
   } catch {
     return null;
   }
 };
 
 export function startChanges(deps: ChangesDeps): Changes {
-  const layer = document.createElement("div");
-  layer.setAttribute("data-cawco-changes", "");
-  layer.setAttribute("aria-hidden", "true");
-  // No box of its own: each ring is fixed, its containing block the viewport (core anchor-names.ts).
-  layer.style.cssText = "display:contents";
-  overlayTop(document).append(layer);
+  const layers = new Map<Tree, HTMLDivElement>();
+  /** The layer of rings in `tree`, made as the first stands there; this page's document's now. */
+  const layerIn = (tree: Tree): HTMLDivElement => {
+    const held = layers.get(tree);
+    if (held) {
+      return held;
+    }
+    const made = document.createElement("div");
+    made.setAttribute("data-cawco-changes", "");
+    made.setAttribute("aria-hidden", "true");
+    // No box of its own: each ring is fixed, its containing block the viewport (core anchor-names.ts).
+    made.style.cssText = "display:contents";
+    overlayTop(tree).append(made);
+    layers.set(tree, made);
+    return made;
+  };
+  const layer = layerIn(document);
 
   let anchors: string[] = [];
   let pinIds: string[] = [];
@@ -262,7 +227,6 @@ export function startChanges(deps: ChangesDeps): Changes {
     const halo = document.createElement("div");
     halo.setAttribute("data-ping", "");
     ring.box.append(halo);
-    layer.append(ring.box);
     drawn.set(anchor, ring);
     return { ring, fresh: true };
   }
@@ -296,7 +260,7 @@ export function startChanges(deps: ChangesDeps): Changes {
     { colour, line, out }: { colour: string; line: number; out: number }
   ): Anchorable | null {
     const found = elementOf(anchor);
-    const el = anchorable(found) ? found : null;
+    const el = found && anchorable(found, treeOf(found)) ? found : null;
     const box = el?.getBoundingClientRect();
     if (!(el && box && box.width > 0 && box.height > 0)) {
       const gone = drawn.get(anchor);
@@ -313,6 +277,8 @@ export function startChanges(deps: ChangesDeps): Changes {
       }
       ring.el = el;
       nameOn(el, ring.name);
+      // Its anchor's name is its tree's: the ring stands in the same one.
+      layerIn(treeOf(el)).append(ring.box);
     }
     const radius = radiusOf(el) + out;
     // Its edges are its element's, `out` beyond them; it hides while its element is scrolled out of its scroller.
@@ -381,7 +347,7 @@ export function startChanges(deps: ChangesDeps): Changes {
   onFloats(cover);
 
   /** Whether `a` and `b` are one stop: one is the other, holds it or is inside it. */
-  const together = (a: Element, b: Element) => a.contains(b) || b.contains(a);
+  const together = (a: Element, b: Element) => holds(a, b) || holds(b, a);
 
   /**
    * The pin `id`'s element: where the pins' last draw placed it, on an
@@ -475,10 +441,10 @@ export function startChanges(deps: ChangesDeps): Changes {
       if (!deps.interacting() || anchors.length === 0) {
         return;
       }
-      const target = event.target instanceof Element ? event.target : null;
+      const target = beganOn(event);
       const hit = anchors.find((anchor) => {
         const el = elementOf(anchor);
-        return !!(el && target && el.contains(target));
+        return !!(el && target instanceof Node && holds(el, target));
       });
       if (hit) {
         deps.post("cawco:change-pressed", { anchor: hit });

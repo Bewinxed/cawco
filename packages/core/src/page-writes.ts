@@ -25,13 +25,14 @@
  * address, and only as a script, it hands the key to that setter.
  *
  * A load is given a ticket only where no other script of the page's origin
- * can reach its window before the overlay runs: an HTML page stands on an
- * origin of its own (hub artifact-pages.ts `htmlPage`); a load the page's
+ * can reach its window before the overlay runs: a page that runs code that
+ * isn't CawCo's (an HTML page, a decision page that shows a design graph)
+ * stands on an origin of its own (hub artifact-pages.ts `runsCode`); a load the page's
  * own origin started (a frame of itself, a popup, its own reload) gets none,
  * nor a top-level load but the person's own or a dashboard's; a ticketed
  * document may be framed by the dashboards alone; and a page's document,
  * like the dashboard's, is no window of an opener of another origin
- * (preview-server/serve.ts `ticketedLoad`, `framedBy`). In a panel an HTML
+ * (preview-server/serve.ts `ticketedLoad`, `framedBy`). In a panel such a
  * page's and a folder preview's address is one load's: its key is handed out
  * there once, whichever way the page comes back to it (preview-server/
  * keyed-loads.ts), and each load the dashboard makes of it stands at a new

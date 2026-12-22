@@ -68,6 +68,7 @@ import {
   nameOff,
   nameOn,
   shiftTranslate,
+  type Tree,
   transformShifts,
 } from "@cawco/core/anchor-names";
 import { breathPhase } from "@cawco/core/breath";
@@ -118,6 +119,7 @@ import {
 } from "./scrollers";
 import { steadyFrame } from "./steady-frame";
 import { coveredByFloat, onFloats, overlayTop } from "./top-layer";
+import { hearTrees, isWhole, treeOf } from "./trees";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -431,7 +433,7 @@ const anchorFor = (
   ) {
     outer = up;
   }
-  if (!anchorable(outer, outer.ownerDocument)) {
+  if (!anchorable(outer, treeOf(outer))) {
     return null;
   }
   if (outer === el) {
@@ -493,6 +495,10 @@ export interface PinsDeps {
   waiting: (anchor: PageAnchor) => boolean;
 }
 
+/** The document `tree` is in. */
+const docOf = (tree: Tree): Document =>
+  tree.ownerDocument ?? (tree as Document);
+
 export function startPins(deps: PinsDeps): Pins {
   const { chrome } = deps;
   /**
@@ -507,32 +513,33 @@ export function startPins(deps: PinsDeps): Pins {
   room.style.cssText = OVERLAY_LAYER_STYLE;
   overlayTop(document).append(room);
 
-  /** Each document's layer of pills, made the first time a pill stands there ({@link layerIn}); this page's made now. */
-  const layers = new Map<Document, HTMLElement>();
+  /** Each tree's layer of pills, made the first time a pill stands there ({@link layerIn}); this page's document's made now. */
+  const layers = new Map<Tree, HTMLElement>();
   /** Whether the pins are shown (⇧C hides them): a layer made later takes it too. */
   let shown = true;
   /**
-   * The layer of pills in `doc`: its styles, then its rows. It stands in the
-   * overlay's box in that document's top layer (top-layer.ts), after the
-   * body and over every float the page shows, since a fixed box anchors
+   * The layer of pills in `tree`: its styles, then its rows. It stands in the
+   * overlay's box in that tree's top layer (top-layer.ts), after all it
+   * holds and over every float the page shows, since a fixed box anchors
    * only to what comes before it ("acceptable anchor element",
    * css-anchor-position-1 §3.2), and is the overlay's own (ink.ts
    * `OVERLAY_OWN`), so what it writes is never read as the page changing.
    */
-  const layerIn = (doc: Document): HTMLElement => {
-    let held = layers.get(doc);
+  const layerIn = (tree: Tree): HTMLElement => {
+    let held = layers.get(tree);
     if (!held) {
+      const doc = docOf(tree);
       held = doc.createElement("cawco-pins");
       held.setAttribute("aria-hidden", "true");
       const sheet = doc.createElement("style");
       sheet.textContent = PILL_SHEET;
       held.append(sheet);
       held.hidden = !shown;
-      layers.set(doc, held);
+      layers.set(tree, held);
     }
-    // In the overlay's box in that document's top layer, which stands after
-    // its body and over every float its page shows (top-layer.ts).
-    const top = overlayTop(doc);
+    // In the overlay's box in that tree's top layer, which stands after all
+    // it holds and over every float its page shows (top-layer.ts).
+    const top = overlayTop(tree);
     if (held.parentNode !== top) {
       top.append(held);
     }
@@ -648,9 +655,7 @@ export function startPins(deps: PinsDeps): Pins {
     "selector" in pin.anchor ? (deps.locate(pin.anchor)?.el ?? null) : null;
 
   /** Whether `el` is its document's page as a whole. */
-  const isPage = (el: Element | null) =>
-    !!el &&
-    (el === el.ownerDocument.body || el === el.ownerDocument.documentElement);
+  const isPage = (el: Element | null) => !!el && isWhole(el);
 
   /** Where a pin at `point` on `el` (fractions of its box) stands; its top-right corner where it names none. */
   const spotOn = (
@@ -1320,7 +1325,7 @@ export function startPins(deps: PinsDeps): Pins {
         : [];
     });
     const shifts = transformShifts(standing, (anchor) =>
-      layerIn(anchor.ownerDocument)
+      layerIn(treeOf(anchor))
     );
     for (const [i, { box }] of standing.entries()) {
       const by = shiftTranslate(shifts[i]);
@@ -1488,15 +1493,15 @@ export function startPins(deps: PinsDeps): Pins {
     paint: Paint | null
   ) => {
     const byLayer = new Map<HTMLElement, Element[]>();
-    for (const doc of [...layers.keys()]) {
-      if (doc.defaultView) {
-        byLayer.set(layerIn(doc), []);
+    for (const tree of [...layers.keys()]) {
+      if (docOf(tree).defaultView) {
+        byLayer.set(layerIn(tree), []);
       } else {
-        layers.delete(doc);
+        layers.delete(tree);
       }
     }
     for (const row of drawn) {
-      const held = layerIn(row.anchor.ownerDocument);
+      const held = layerIn(treeOf(row.anchor));
       byLayer.set(held, [...(byLayer.get(held) ?? []), rowBox(row)]);
     }
     holdIn(pageRow, onPageAsWhole);
@@ -1598,7 +1603,7 @@ export function startPins(deps: PinsDeps): Pins {
       });
     }
   };
-  addEventListener("scroll", onScroll, { capture: true, passive: true });
+  hearTrees("scroll", onScroll);
   // A press ends keyboard focus: the focused pin's ring is taken off its
   // pill, every pill kept as it stands. Drawn again here, each pill was a
   // new node by the press's pointerup, so the browser sent its click to the

@@ -5,6 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { StageBuiltSchema } from "@cawco/core/control-replies";
 import type { StageBuilt } from "@cawco/core/stage-build";
 import { z } from "zod";
 import { ARTIFACTS_ROOT } from "./config";
@@ -35,33 +36,7 @@ const BuiltAtSchema: z.ZodType<BuiltAt> = z.object({
 
 const HeldBuildSchema: z.ZodType<HeldBuild> = z.object({
   at: BuiltAtSchema.optional(),
-  built: z.object({
-    at: z.number(),
-    document: z.string(),
-    files: z.record(
-      z.string(),
-      z.object({ hash: z.string(), size: z.number() })
-    ),
-    key: z.string(),
-    ms: z.number(),
-    stories: z.record(z.string(), z.record(z.string(), z.string())),
-    sizes: z
-      .record(
-        z.string(),
-        z.record(
-          z.string(),
-          z.object({
-            h: z.number(),
-            w: z.number().nullable(),
-          })
-        )
-      )
-      .optional(),
-    unsized: z.array(z.string()).optional(),
-    widths: z
-      .record(z.string(), z.record(z.string(), z.number().nullable()))
-      .optional(),
-  }),
+  built: StageBuiltSchema,
   names: z.record(z.string(), z.string()),
 });
 

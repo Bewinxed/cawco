@@ -26,7 +26,13 @@ import {
   IconClose,
   IconZoomIn,
 } from "#lib/icons.js";
-import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+import { lengthOf } from "#lib/platform/css-px.js";
+import {
+  dur,
+  ease,
+  houseRoot,
+  motionOk,
+} from "#lib/platform/motion/curves.svelte.js";
 import ViewerPick from "./ViewerPick.svelte";
 
 /** One slide: a picture, or a drawing shown as it stands; with its words and, where it answers, its press. */
@@ -83,13 +89,9 @@ export const slideOf = (shot: ViewerShot): SlideData =>
         thumbCropped: shot.cropped,
       };
 
-/** The room what floats over the page's top takes (host.css `--page-inset-top`, px): a picture stands under it, as the page does. */
+/** The room what floats over the page's top takes (`--page-inset-top`, px): a picture stands under it, as the page does. */
 const roomOver = (): number =>
-  Number.parseFloat(
-    getComputedStyle(document.documentElement).getPropertyValue(
-      "--page-inset-top"
-    )
-  ) || 0;
+  lengthOf(document.documentElement, "--page-inset-top");
 
 /**
  * PhotoSwipe, loaded: a maker of a viewer on the house's look, `options`
@@ -117,6 +119,7 @@ export async function loadPhotoSwipe(): Promise<
       arrowNextSVG: markup(IconChevronRight),
       zoomSVG: markup(IconZoomIn),
       paddingFn: () => ({ top: roomOver(), bottom: 0, left: 0, right: 0 }),
+      appendToEl: houseRoot(),
       ...options,
     });
 }

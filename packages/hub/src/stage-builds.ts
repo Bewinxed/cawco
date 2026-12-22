@@ -645,6 +645,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       return {
         state: "built",
         stories: held.built.stories,
+        ...(held.built.page ? { page: held.built.page } : {}),
         ...(held.built.sizes ? { sizes: held.built.sizes } : {}),
         ...(held.built.widths ? { widths: held.built.widths } : {}),
       };

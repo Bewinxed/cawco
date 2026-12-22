@@ -118,20 +118,22 @@ function cutTo(frame: HTMLElement, body: HTMLElement, box: DrawnBox | null) {
  * opens upward from it): the box every reading of it says
  * ({@link drawnBox}). Measured now and again in the next animation frame
  * after the drawing or a layer moves ({@link watchLayers}), so a crop of
- * an element that arrives or moves after the mount follows it. The release
- * puts the whole drawing back.
+ * an element that arrives or moves after the mount follows it. `beside`: no
+ * layer grows it (layers.ts `watchLayers`). The release puts the whole
+ * drawing back.
  */
 export function holdCrop(
   frame: HTMLElement,
   body: HTMLElement,
-  crop: StoryCrop
+  crop: StoryCrop,
+  beside = false
 ): () => void {
   let asked = 0;
   const cut = () => {
     asked = 0;
     watch.moving();
     const box = cropBoxOf(body, crop)
-      ? drawnBox(body, crop, layersOf(body))
+      ? drawnBox(body, crop, beside ? [] : layersOf(body))
       : null;
     const was = cutBoxes.get(body);
     if (
@@ -146,7 +148,7 @@ export function holdCrop(
   const soon = () => {
     asked ||= requestAnimationFrame(cut);
   };
-  const watch = watchLayers(body, soon);
+  const watch = watchLayers(body, soon, beside);
   cut();
   return () => {
     cancelAnimationFrame(asked);

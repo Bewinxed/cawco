@@ -29,15 +29,15 @@ const KIT = "src/lib/components/ui/";
 
 /**
  * The root component of each Svelte tree, from apps/dashboard: the app's
- * routes, a decision page (host.ts), an HTML page's dials (dials.ts), the
+ * routes, a decision page's cards and an HTML page's dials
+ * (house-root.svelte.ts), the
  * word address's preview (address/preview/flow/main.ts) and the picture viewer's
  * Pick this (lightbox/photoswipe.ts); and the planted roots the
  * rule's fixtures stand for (scripts/lint/fixtures/expected.txt).
  */
 const ROOTS = new Set([
   "src/routes/+layout.svelte",
-  "src/lib/cawco/decisions/host/Host.svelte",
-  "src/lib/cawco/decisions/host/DialsRoot.svelte",
+  "src/lib/cawco/decisions/host/HouseRoot.svelte",
   "src/lib/cawco/address/preview/flow/Page.svelte",
   "src/lib/cawco/lightbox/ViewerPick.svelte",
   "../../scripts/lint/fixtures/design/planted-tooltip-root.svelte",

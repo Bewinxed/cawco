@@ -12,6 +12,9 @@
  * policy): it stays one element, named by its origin.
  */
 
+import { drawnBy } from "@cawco/core/realm";
+import { allIn, hitsAt, watchTrees } from "./trees";
+
 const FRAME_TAGS = new Set(["iframe", "frame"]);
 
 export type FrameElement = HTMLIFrameElement | HTMLFrameElement;
@@ -19,16 +22,18 @@ export type FrameElement = HTMLIFrameElement | HTMLFrameElement;
 export const isFrame = (el: Element | null): el is FrameElement =>
   !!el && FRAME_TAGS.has(el.localName);
 
+/** The frames in `doc`. */
+export const framesIn = (doc: Document): FrameElement[] =>
+  allIn<FrameElement>(doc, "iframe, frame");
+
 /** The windows of every same-origin frame inside `doc`, at any depth. */
 export function frameWindows(doc: Document): Window[] {
-  return [...doc.querySelectorAll<FrameElement>("iframe, frame")].flatMap(
-    (frame) => {
-      const inner = frameDocument(frame);
-      return inner?.defaultView
-        ? [inner.defaultView, ...frameWindows(inner)]
-        : [];
-    }
-  );
+  return framesIn(doc).flatMap((frame) => {
+    const inner = frameDocument(frame);
+    return inner?.defaultView
+      ? [inner.defaultView, ...frameWindows(inner)]
+      : [];
+  });
 }
 
 /**
@@ -269,9 +274,9 @@ const clipsIn = (el: Element, own = false): DOMRect[] => {
   const boxes: DOMRect[] = [];
   let style = view.getComputedStyle(el);
   for (
-    let up = own ? el : el.parentElement;
+    let up = own ? el : drawnBy(el);
     up && up !== root && (up === el || style.position !== "fixed");
-    up = up.parentElement
+    up = drawnBy(up)
   ) {
     style = view.getComputedStyle(up);
     if (!(up === doc.body && bodyIsViewport) && clips(style)) {
@@ -364,11 +369,7 @@ export const pinnedToView = (el: Element): boolean => {
  * box moves with the frame.
  */
 export const staysInView = (el: Element): boolean => {
-  for (
-    let at: Element | null = framesOf(el)[0] ?? el;
-    at;
-    at = at.parentElement
-  ) {
+  for (let at: Element | null = framesOf(el)[0] ?? el; at; at = drawnBy(at)) {
     if (pinnedToView(at)) {
       return true;
     }
@@ -398,7 +399,7 @@ export const deepElementAt = (
     const box = contentBox(el);
     px = (px - box.x) / box.sx;
     py = (py - box.y) / box.sy;
-    const inner = doc.elementFromPoint(px, py);
+    const [inner] = hitsAt(doc, px, py);
     if (!inner || inner.closest("cawco-overlay")) {
       return el;
     }
@@ -518,7 +519,7 @@ export function watchFrames(
     (isFrame(node) || !!node.querySelector("iframe, frame"));
 
   function watchDoc(doc: Document) {
-    for (const frame of doc.querySelectorAll<FrameElement>("iframe, frame")) {
+    for (const frame of framesIn(doc)) {
       watchFrame(frame);
     }
     const view = doc.defaultView;
@@ -546,12 +547,13 @@ export function watchFrames(
       doc.fonts?.addEventListener("loadingdone", changed);
     }
     // A frame added after load (a route that mounts one) is watched as it comes.
-    new MutationObserver((records) => {
+    const comes = new MutationObserver((records) => {
       if (records.some((record) => [...record.addedNodes].some(hasFrame))) {
         watchDoc(doc);
         changed();
       }
-    }).observe(doc, { childList: true, subtree: true });
+    });
+    watchTrees(comes, doc, { childList: true, subtree: true });
   }
 
   watchDoc(document);

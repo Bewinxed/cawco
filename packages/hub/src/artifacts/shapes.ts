@@ -75,6 +75,8 @@ export interface ServedMedia {
   build?: MediaBuild;
   /** The version the page draws: the artifact's newest, a next version held for its owner's panel included (service `newestVersion`). */
   id: string;
+  /** The stories of a design graph the page draws in its own document (core `DecisionMedia.inPage`). */
+  inPage?: string[];
   kind: ArtifactKind;
   /** That version's revision: a Preview of a server loads again when it moves (a server made again on another port). */
   revision: number;

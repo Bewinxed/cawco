@@ -42,6 +42,8 @@
  * change: words it put in a field are no words the person typed, and are
  * credited to no one.
  */
+
+import { CARDS_HOST } from "@cawco/core/house-root";
 import {
   KEEPS_ATTRIBUTE,
   KEYED_DATA,
@@ -110,7 +112,12 @@ const {
   querySelector: queryIn,
 } = Element.prototype;
 const { contains } = Node.prototype;
-const { elementsFromPoint, querySelector } = Document.prototype;
+const { elementsFromPoint, getElementById } = Document.prototype;
+const { querySelector: queryRoot } = DocumentFragment.prototype;
+const { querySelector: queryDoc } = Document.prototype;
+const { elementsFromPoint: hitsInRoot } = ShadowRoot.prototype;
+const { getRootNode } = Node.prototype;
+const shadowOf = getterOf(Element.prototype, "shadowRoot");
 const { addEventListener } = EventTarget.prototype;
 const { postMessage: portPost, start: portStart } = MessagePort.prototype;
 const { postMessage: workerPost } = Worker.prototype;
@@ -265,14 +272,28 @@ const isOwn = (el: Element): boolean =>
     call<boolean>(contains, mine, el)
   );
 
-/** What a pointer at the viewport's `x`, `y` lands on, under the overlay's own layer. */
-const underPoint = (x: number, y: number): Element | null =>
-  asElement(
-    call<unknown>(find, call(elementsFromPoint, doc, x, y), (hit: unknown) => {
-      const at = asElement(hit);
-      return at !== null && !isOwn(at);
-    })
-  );
+/** What a pointer at the viewport's `x`, `y` lands on, under the overlay's own layer: in a decision page's cards, what stands there in their shadow root. */
+const underPoint = (x: number, y: number): Element | null => {
+  const under = (hits: unknown) =>
+    asElement(
+      call<unknown>(find, hits, (hit: unknown) => {
+        const at = asElement(hit);
+        return at !== null && !isOwn(at);
+      })
+    );
+  const at = under(call(elementsFromPoint, doc, x, y));
+  const cards =
+    at && at === call(getElementById, doc, CARDS_HOST)
+      ? call<unknown>(shadowOf, at)
+      : null;
+  return cards ? under(call(hitsInRoot, cards, x, y)) : at;
+};
+
+/** The first element of `el`'s own tree that `selector` names. */
+const inTreeOf = (el: Element, selector: string): Element | null => {
+  const root = call<Node>(getRootNode, el);
+  return asElement(call(root === doc ? queryDoc : queryRoot, root, selector));
+};
 
 /** One entry of a press's JSON: `key`, and its credit's JSON (credit.ts `Credit`). */
 const entry = (key: string, creditJson: string): string =>
@@ -327,12 +348,9 @@ const keysOf = (from: Element, hops: number): string => {
     for (let at: Element | null = el; at && at !== names;) {
       const id = call<string>(idOf, at);
       if (id && hops < HOPS_MOST) {
-        const control = asElement(
-          call(
-            querySelector,
-            doc,
-            `[aria-controls~="${call<string>(cssEscape, CSS, id)}"]`
-          )
+        const control = inTreeOf(
+          at,
+          `[aria-controls~="${call<string>(cssEscape, CSS, id)}"]`
         );
         if (control && control !== at) {
           out = and(out, keysOf(control, hops + 1));

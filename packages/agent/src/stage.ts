@@ -2539,9 +2539,14 @@ const buildRoom = Semaphore.makeUnsafe(
 /** What a stage's build answers (core `CanvasBuildOutput`), read as the stage wrote it. */
 const CanvasBuildOutputSchema = z.object({
   document: z.string(),
-  entry: z.array(z.string()),
   files: z.array(z.string()),
   inputs: z.array(z.string()),
+  page: z.object({
+    mount: z.string(),
+    screens: z.array(z.string()),
+    seeds: z.array(z.string()),
+  }),
+  shared: z.array(z.string()),
   stories: z.record(z.string(), z.record(z.string(), z.array(z.string()))),
   widths: z.record(z.string(), z.record(z.string(), z.number())),
 });

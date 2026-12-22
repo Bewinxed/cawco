@@ -1,7 +1,8 @@
 /* The house's PhotoSwipe chrome (lightbox/photoswipe.ts), imported by the
    dashboard's sheet (app.css) and the decision host's (host.css). */
 
-/* The room a host's floating head takes over a page's top (host.css), as a
+/* The room a host's floating head takes over a page's top (preview
+   overlay/page.ts `takeHeadRoom`), as a
    length wherever a viewer opens: photoswipe.ts reads it in px. */
 @property --page-inset-top {
   syntax: "<length>";
@@ -21,11 +22,11 @@
     color: var(--color-tx);
 
     /* Under what floats over the page's top: the artifact panel's head, whose
-       buttons stood over these (host.css `--page-inset-top`), or a phone's
+       buttons stood over these (`--page-inset-top`), or a phone's
        status bar. */
     & .pswp__top-bar {
       inset-block-start: max(
-        var(--page-inset-top),
+        var(--page-inset-top, 0px),
         env(safe-area-inset-top, 0px)
       );
       gap: var(--spacing-items);

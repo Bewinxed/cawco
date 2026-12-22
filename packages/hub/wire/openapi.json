@@ -41654,6 +41654,35 @@
           "version"
         ]
       },
+      "BuiltForPage": {
+        "description": "What a page needs of a build to draw its stories in its own document\n(agent canvas/mount.ts `mountStory`), and what its states files say of a\nstory that keeps one in a window of its own.",
+        "type": "object",
+        "properties": {
+          "mount": {
+            "description": "The file that exports `mountStory`, by its path under {@link builtFilesBase}.",
+            "type": "string"
+          },
+          "screens": {
+            "description": "Each story whose `parameters` name a viewport, as `file:Story`: a whole screen, or a layout judged at a width.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "seeds": {
+            "description": "Each states file that seeds state (`beforeEach`, `loaders`): two of its stories in one document write over each other's.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "mount",
+          "screens",
+          "seeds"
+        ]
+      },
       "BuiltOn": {
         "description": "A card or pin a done task's attempt was dispatched on whose value moved\nsince: answered differently, or reopened; or, its attempt's record of\nwhat it was dispatched on not reading, one that record does not name,\nmaybe decided differently. Nothing reopens on its own.",
         "type": "object",
@@ -41691,7 +41720,7 @@
         "type": "object"
       },
       "BuiltStories": {
-        "description": "Each states file of a build (from the toolchain root), each of its\nstories by its export name with its key: the content of the page, the\nentry's files and the story's own. A Preview loads its stories at their\nkeys, so it loads again only when one of them was built anew.",
+        "description": "Each states file of a build (from the toolchain root), each of its\nstories by its export name with its key: the stage host that made it, the\nfiles every story stands on and the story's own. A Preview loads its stories at their\nkeys, so it loads again only when one of them was built anew.",
         "type": "object"
       },
       "BuiltWidths": {
@@ -65364,6 +65393,10 @@
               {
                 "type": "object",
                 "properties": {
+                  "page": {
+                    "$ref": "#/components/schemas/BuiltForPage",
+                    "description": "What a page needs of a build to draw its stories in its own document\n(agent canvas/mount.ts `mountStory`), and what its states files say of a\nstory that keeps one in a window of its own."
+                  },
                   "sizes": {
                     "$ref": "#/components/schemas/BuiltSizes",
                     "description": "Each story's size as its build draws it in its own window, cropped\n(core stage.ts `StoryCrop`), measured once on its machine: by states file,\nthen story. What every view of the story stands at from its first paint\n(reserved-shape.ts `reservedShape`): a page, a quick pick and a reply's\ndesign are the person's only once the stories they show are read (hub\nstage-builds.ts `standing`), so none changes in front of them."
@@ -65410,6 +65443,13 @@
           "id": {
             "description": "The version the page draws: the artifact's newest, a next version held for its owner's panel included (service `newestVersion`).",
             "type": "string"
+          },
+          "inPage": {
+            "description": "The stories of a design graph the page draws in its own document (core `DecisionMedia.inPage`).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "kind": {
             "$ref": "#/components/schemas/ArtifactKind"

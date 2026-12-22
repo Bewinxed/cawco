@@ -14,6 +14,7 @@
  *
  * With reduced motion every move is instant.
  */
+import { lengthOf } from "../css-px";
 import { dur, motionOk } from "./curves.svelte";
 
 /** A line's worth of wheel, px: a wheel that counts in lines (Firefox's). */
@@ -39,9 +40,7 @@ export function clearOfFades(
   if (row.scrollWidth <= row.clientWidth) {
     return null;
   }
-  const fade =
-    Number.parseFloat(getComputedStyle(row).getPropertyValue("--fade-len")) ||
-    0;
+  const fade = lengthOf(row, "--fade-len");
   const box = item.getBoundingClientRect();
   const at = box.left - row.getBoundingClientRect().left + row.scrollLeft;
   const start = at - fade;

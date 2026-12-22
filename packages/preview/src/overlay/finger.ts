@@ -21,8 +21,9 @@
  * `pointer-events` on the frame keeps nothing out there.
  */
 
-import { type FrameElement, frameDocument, layOver } from "./frames";
+import { type FrameElement, frameDocument, framesIn, layOver } from "./frames";
 import { COVER_TAG } from "./own-nodes";
+import { treesOf } from "./trees";
 
 /**
  * What a finger meets in Comment mode, in each document it reaches: every
@@ -71,7 +72,7 @@ export function startFinger(): Finger {
     if (!doc.defaultView?.matchMedia("(hover: none)").matches) {
       return;
     }
-    for (const frame of doc.querySelectorAll<FrameElement>("iframe, frame")) {
+    for (const frame of framesIn(doc)) {
       if (frameDocument(frame) || covers.has(frame)) {
         continue;
       }
@@ -103,16 +104,20 @@ export function startFinger(): Finger {
       sheet.replaceSync(SHEET);
       sheets.set(doc, sheet);
     }
-    if (!doc.adoptedStyleSheets.includes(sheet)) {
-      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+    for (const tree of treesOf(doc)) {
+      if (!tree.adoptedStyleSheets.includes(sheet)) {
+        tree.adoptedStyleSheets = [...tree.adoptedStyleSheets, sheet];
+      }
     }
   };
 
   const take = (doc: Document, sheet: CSSStyleSheet | null) => {
     if (sheet) {
-      doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter(
-        (one) => one !== sheet
-      );
+      for (const tree of treesOf(doc)) {
+        tree.adoptedStyleSheets = tree.adoptedStyleSheets.filter(
+          (one) => one !== sheet
+        );
+      }
       sheets.set(doc, null);
     }
   };

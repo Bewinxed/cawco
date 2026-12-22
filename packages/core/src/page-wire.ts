@@ -204,8 +204,9 @@ export interface PageSaysBodies {
   "cawco:snap": { id: string };
   "cawco:undock": Bare;
   [CANVAS_EMBED_FAILED]: { why: string };
-  /** A canvas embed's shape; `margin` is a drawn canvas's, `stands` a design graph's. */
+  /** A canvas embed's shape; `margin` is a drawn canvas's, `stands` a design graph's, and `floats` whether its window places something of its stories. */
   [CANVAS_EMBED_SIZE]: {
+    floats?: boolean;
     height: number;
     margin?: number;
     stands?: EmbedStands;

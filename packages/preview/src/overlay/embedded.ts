@@ -16,6 +16,7 @@ import {
   PAGE_EMBED_MEASURE,
 } from "@cawco/core/stage";
 import { thrownBeforeLoad } from "./faults";
+import { allIn, textsIn, watchTrees } from "./trees";
 
 /** The page asks the element at a point of the embed's viewport; answered as {@link TARGET}. */
 export const AT = "cawco:embed-at";
@@ -140,13 +141,12 @@ function showsAny(own: (node: Node) => boolean): boolean {
       visibilityProperty: true,
       contentVisibilityAuto: true,
     });
-  const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let node = words.nextNode(); node; node = words.nextNode()) {
-    if (node.textContent?.trim() && seen(node.parentElement, node)) {
+  for (const node of textsIn(document)) {
+    if (node.data.trim() && seen(node.parentElement, node)) {
       return true;
     }
   }
-  return [...document.body.querySelectorAll(DRAWS)].some((el) => seen(el, el));
+  return allIn(document, DRAWS).some((el) => seen(el, el));
 }
 
 /** What the page threw before a load at which it showed nothing ({@link tellDrawn}); null while it hasn't broken so. */
@@ -202,7 +202,7 @@ function tellDrawn({ changes, own }: GreetingDeps): void {
         drawing.disconnect();
       }
     });
-    drawing.observe(document.documentElement, {
+    watchTrees(drawing, document, {
       attributes: true,
       characterData: true,
       childList: true,

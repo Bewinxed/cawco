@@ -24,6 +24,7 @@
  */
 
 import { FORM_CONTROLS } from "@cawco/core/pin-name";
+import { drawnBy } from "@cawco/core/realm";
 import {
   type Box,
   type FrameElement,
@@ -35,6 +36,7 @@ import {
   mappingOf,
   meets,
 } from "./frames";
+import { drawnIn, insides } from "./trees";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -134,36 +136,6 @@ const inPage = (map: Mapping, rect: DOMRect): Box => {
   const at = mapped(map, rect);
   return { x: at.x + scrollX, y: at.y + scrollY, w: at.width, h: at.height };
 };
-
-/** What `el` draws inside it, as the browser composes it (css-scoping-1, "flattened element tree"): its shadow tree in place of its children, and what a slot is given in the slot's place. */
-export const insides = (el: Element): Iterable<Node> => {
-  if (el.shadowRoot) {
-    return el.shadowRoot.childNodes;
-  }
-  if (el.localName === "slot") {
-    const given = (el as HTMLSlotElement).assignedNodes();
-    return given.length > 0 ? given : el.childNodes;
-  }
-  return el.childNodes;
-};
-
-/** The elements of {@link insides}. */
-const drawnIn = (el: Element): Element[] => {
-  const found: Element[] = [];
-  for (const node of insides(el)) {
-    if (node.nodeType === Node.ELEMENT_NODE) {
-      found.push(node as Element);
-    }
-  }
-  return found;
-};
-
-/** What `el` is drawn inside: {@link insides}, the other way. */
-const drawnBy = (el: Element): Element | null =>
-  el.assignedSlot ??
-  el.parentElement ??
-  (el.parentNode as ShadowRoot | null)?.host ??
-  null;
 
 /** Whether `el` holds words of its own, beside its child elements: drawn whole, so its text is. */
 export const ownText = (el: Element) => {

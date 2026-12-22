@@ -5,6 +5,7 @@
  */
 import { rectOf } from "./frames";
 import { TOP_TAG } from "./top-layer";
+import { drawnIn } from "./trees";
 
 /** The layer of stand-ins over a frame (embeds.ts): the overlay's own, never the page's. */
 export const STAND_INS = "data-cawco-stand-ins";
@@ -86,7 +87,7 @@ export const contentNearIn = (
 const nearestChild = (el: Element, x: number, y: number): Element | null => {
   let nearest: Element | null = null;
   let least = Number.POSITIVE_INFINITY;
-  for (const child of el.children) {
+  for (const child of drawnIn(el)) {
     const r = rectOf(child);
     if (r.width > 0 && r.height > 0 && !child.closest(OVERLAY_OWN)) {
       const far = distanceTo(r, x, y);

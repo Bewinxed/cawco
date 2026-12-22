@@ -461,19 +461,22 @@ interface LayersWatched {
  * went, or its viewport resized; one of {@link MOVES}; its faces came; or a
  * motion ended that a measurement read ({@link LayersWatched.moving}).
  * `itself` where the drawing did it: a size or a viewport heard alone may be
- * its window's doing.
+ * its window's doing. `beside`: its page draws other things beside it, whose
+ * floats and moves are none of its own, so the drawing alone is watched.
  */
 export function watchLayers(
   body: HTMLElement,
-  heard: (itself: boolean) => void
+  heard: (itself: boolean) => void,
+  beside = false
 ): LayersWatched {
   const doc = body.ownerDocument;
+  const layers = () => (beside ? [] : layersOnPage(doc));
   const view = viewOf(body);
   const resized = () => heard(false);
   const moved = () => heard(true);
   /** One of {@link MOVES}, where the page's body holds what it happened to: a sheet's load, in its head, moves no drawing of itself. */
   const happened = ({ target }: Event) => {
-    if (doc.body.contains(target as Node | null)) {
+    if ((beside ? body : doc.body).contains(target as Node | null)) {
       moved();
     }
   };
@@ -490,7 +493,7 @@ export function watchLayers(
   function watch(): void {
     sizes.disconnect();
     changes.disconnect();
-    for (const one of [body, ...layersOnPage(doc)]) {
+    for (const one of [body, ...layers()]) {
       sizes.observe(one);
       changes.observe(one, {
         attributes: true,
@@ -501,7 +504,9 @@ export function watchLayers(
     }
   }
   watch();
-  comings.observe(doc.body, { childList: true });
+  if (!beside) {
+    comings.observe(doc.body, { childList: true });
+  }
   view.addEventListener("resize", resized);
   view.addEventListener(WINDOW_GREW, resized);
   doc.fonts.addEventListener("loadingdone", moved);
@@ -519,7 +524,7 @@ export function watchLayers(
       return came || itsOwn(records);
     },
     moving: () => {
-      const runs = [body, ...layersOnPage(doc)]
+      const runs = [body, ...layers()]
         .flatMap((one) => one.getAnimations({ subtree: true }))
         .filter(arriving);
       for (const run of runs) {
@@ -610,12 +615,15 @@ export interface Holding {
  * there; a frame cut to
  * its crop holds its layers in its cut (ink.ts `holdCrop`) and is not grown
  * here. A frame scaled on screen (Fit's zoom) is grown
- * in its own px. The release lets it go.
+ * in its own px. `beside`: its page draws other things beside it, and the
+ * layers it opens stand over them: the frame holds what it paints in place
+ * alone ({@link watchLayers}). The release lets it go.
  */
 export function holdLayers(
   frame: HTMLElement,
   body: HTMLElement,
-  { measured, moved: stoodElsewhere, rested, room }: Holding = {}
+  { measured, moved: stoodElsewhere, rested, room }: Holding = {},
+  beside = false
 ): LayersHeld {
   let asked = 0;
   let across = 0;
@@ -741,7 +749,9 @@ export function holdLayers(
     };
     const painted = paintedIn(body);
     const ink = inkWidth(body, painted);
-    const shown = layersBox(layersWith(body, painted.floats), windowOf(body));
+    const shown = beside
+      ? null
+      : layersBox(layersWith(body, painted.floats), windowOf(body));
     const reach = reachPast(box, shown);
     const px = (page: number) => (page > 0.5 ? Math.ceil(page / scale) : 0);
     const past = pastShown(body, painted, {
@@ -862,14 +872,14 @@ export function holdLayers(
     if (
       !moved &&
       seen === sizeNow() &&
-      layersOnPage(body.ownerDocument).length === 0
+      (beside || layersOnPage(body.ownerDocument).length === 0)
     ) {
       return;
     }
     itself ||= moved;
     asked ||= requestAnimationFrame(now);
   }
-  const watch = watchLayers(body, soon);
+  const watch = watchLayers(body, soon, beside);
   now();
   return {
     across: () => across,

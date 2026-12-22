@@ -35,12 +35,14 @@
 
   A design graph's Preview draws the stories its `stories` names (every one
   when it names none) from the design's build (core stage-build.ts): files
-  the hub keeps and serves `immutable`, so every frame after a page's first
-  takes them from the browser's cache, its machine asked nothing, and the
-  build held shown while its machine is away or a newer one is made. Stories
-  laid out at one width share one document, and each width has its own, one
-  under another (core `storyRuns`, StoryFrame.svelte). While its first build is
-  made it waits; one that can't be made says why.
+  the hub keeps and serves `immutable`, its machine asked nothing, and the
+  build held shown while its machine is away or a newer one is made. On a
+  decision page each is the project's component in the page itself
+  (StoryInPage.svelte), but one that needs a window of its own (hub
+  artifacts/drawn-in-page.ts). Those, and every one in a reply's block or
+  the composer, stand in frames: stories laid out at one width share one
+  document, one under another (core `storyRuns`, StoryFrame.svelte). While
+  its first build is made it waits; one that can't be made says why.
 
   Every frame takes its turn as the page opens, wherever it stands: a few
   boot at once, the nearest the view first (embed-turns.ts), so the page
@@ -48,8 +50,9 @@
   frame stays until the page is left, so what was done in it survives a
   scroll and a scroll back finds it drawn. Each stands in its well, which
   hugs it and scrolls it sideways where it is wider (Well.svelte), and holds
-  its shape as a skeleton for the whole wait. Every one not yet drawn says so
-  past the wait grace, one muted line after the live dot at its box's top
+  its shape as a skeleton for the whole wait. A page or a screen not yet
+  drawn, and a design whose first build isn't made, says so past the wait
+  grace, one muted line after the live dot at its box's top
   (BrowserView.svelte's wait; DESIGN.md, Skeleton; The Claim Of Nothing
   Rule): waiting its turn, or opening. One that can't stand says why in its
   place and shape, with Try again (EmbedFault.svelte). One the hub knows can't
@@ -81,7 +84,7 @@
     saidKey,
     screenHeight,
   } from "@cawco/core/stage";
-  import { builtKeys, builtUrl } from "@cawco/core/stage-build";
+  import { builtFilesBase, builtKeys, builtUrl } from "@cawco/core/stage-build";
   import { commonWords } from "@cawco/core/words/common";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { graphWords } from "@cawco/core/words/graph";
@@ -104,7 +107,8 @@
     UNSHOWN,
   } from "./embed-boot.svelte.js";
   import { bridge, pieceName, previewSourceHere } from "./page.svelte.js";
-  import StoryFrame, { type StoryStanding } from "./StoryFrame.svelte";
+  import StoryFrame from "./StoryFrame.svelte";
+  import StoryInPage from "./StoryInPage.svelte";
   import { viewerHere } from "./viewer.js";
   import Well from "./Well.svelte";
 
@@ -137,19 +141,21 @@
 
   /** A design graph's build; none for a design folder, whose stage serves its pages itself, or any other kind. */
   const build = $derived(held?.kind === "component" ? held.build : undefined);
-  /** Each document its stories draw in: the address of it in the build, and the stories it draws as this view names them. */
+  /** Each document its stories draw in, or each story the page draws in itself: its address in the build, and the stories it draws as this view names them. */
   const drawings = $derived.by(() => {
     const embed = held?.embed;
     if (!(held && embed && build?.state === "built")) {
       return [];
     }
-    const runs = storyRuns(build, stories, namedWidth);
+    const runs = storyRuns(build, stories, namedWidth, held.inPage);
     return runs.map((run) => {
       // The names its shape is kept by: this view's own where it is one document.
       const drew = runs.length === 1 ? stories : run.stories;
       return {
         address: builtUrl(embed, held.id, run.keys, { ...run, args }),
         built: builtKeys(build.stories, drew),
+        inPage: run.inPage,
+        key: run.keys.join("."),
         known: reservedShape(held, {
           args,
           by: viewerHere(),
@@ -186,8 +192,8 @@
         width: namedWidth,
       })
   );
-  /** How each document stands, by its place. */
-  const standings = new SvelteMap<number, StoryStanding>();
+  /** How wide each drawing's picture is, px, by its place; null until that is known. */
+  const widths = new SvelteMap<number, number | null>();
   /**
    * The shape its stories stood at at rest, told beside the page's own
    * address (hub preview.ts `PAGE_SHAPE_PATH`) where the media knew another:
@@ -264,7 +270,7 @@
    */
   const picture = $derived.by(() => {
     const across = drawings.map(
-      (one, at) => standings.get(at)?.across ?? one.known?.w ?? 0
+      (one, at) => widths.get(at) ?? one.known?.w ?? 0
     );
     const widest = Math.max(
       namedWidth ?? 0,
@@ -403,8 +409,8 @@
       opening = false;
     }
   }
-  /** What it still waits on: a turn among the page's frames, or what it frames opening; null once it stands drawn or says why it can't. */
-  const waits = $derived.by((): StoryStanding["waits"] => {
+  /** What it still waits on: a turn among the page's frames, what it frames opening, or a design's first build; null once it stands drawn or says why it can't, and for a design whose build is in, which needs no words. */
+  const waits = $derived.by((): "opening" | "turn" | null => {
     if (pageAddress !== null) {
       return pageLoaded === pageAddress ? null : "opening";
     }
@@ -414,14 +420,7 @@
       }
       return boot.turn === "waiting" ? "turn" : "opening";
     }
-    if (drawings.length === 0) {
-      return unbuilt === null ? "opening" : null;
-    }
-    const each = drawings.map((_, at) => {
-      const now = standings.get(at);
-      return now ? now.waits : "turn";
-    });
-    return each.find((one) => one === "opening") ?? each.find(Boolean) ?? null;
+    return drawings.length === 0 && unbuilt === null ? "opening" : null;
   });
   /**
    * What its status says while it isn't drawn. Its line arrives after
@@ -596,17 +595,33 @@
         </p>
       {/if}
       {#each drawings as one, at (at)}
-        <StoryFrame
-          address={one.address}
-          artifact={id}
-          known={one.known}
-          least={namedWidth}
-          name={named()}
-          onrest={(shape) => tellShape(one, shape)}
-          onstanding={(now) => standings.set(at, now)}
-          scheme={source.scheme()}
-          width={one.width}
-        />
+        {#if one.inPage && build.state === "built" && build.page}
+          <StoryInPage
+            {args}
+            artifact={id}
+            known={one.known}
+            least={namedWidth}
+            mount={`${builtFilesBase(held.id)}${build.page.mount}`}
+            name={named()}
+            onacross={(across) => widths.set(at, across)}
+            scheme={source.scheme()}
+            story={one.stories[0] ?? ""}
+            storyKey={one.key}
+            width={one.width}
+          />
+        {:else}
+          <StoryFrame
+            address={one.address}
+            artifact={id}
+            known={one.known}
+            least={namedWidth}
+            name={named()}
+            onrest={(shape) => tellShape(one, shape)}
+            onacross={(across) => widths.set(at, across)}
+            scheme={source.scheme()}
+            width={one.width}
+          />
+        {/if}
       {:else}
         <!-- Its first build is being made, or can't be: at the shape its media knows, else the kit picture's. -->
         <div

@@ -1,6 +1,7 @@
 /* The decision host's stylesheet (hub decision-host.ts compiles it with
    Tailwind 4.3.3 through PostCSS, then Lightning CSS, and serves it as
-   /__cawco/decision/host.css): the house design layer the dashboard is built
+   /__cawco/decision/cards.css, made for the shadow root the cards stand
+   in): the house design layer the dashboard is built
    on, its utilities generated only for the host's own markup and the kit
    parts it draws. Automatic detection is off (`source(none)`, "useful in
    projects that have multiple Tailwind stylesheets where you want to make
@@ -84,9 +85,7 @@
 @source "../../../components/ui/table/";
 
 @layer base {
-  /* The page is its own document: it follows the reader's scheme until the
-     overlay names the host's (`data-theme` and `color-scheme` on the root),
-     and its scroller (Decisions.svelte's first row) moves only where a fold
+  /* The page's scroller (Decisions.svelte's first row) moves only where a fold
      rides it (Decision.svelte), never by the browser's
      scroll anchoring as a card folds above the reader's view (the
      transcript's precedent). Media is no reason for it: every picture's
@@ -94,33 +93,7 @@
      picture loading moves nothing; a card's own height tween (a note
      opening) still would be fought by
      anchoring frame by frame. */
-  :root,
   [data-slot="page-scroll"] {
     overflow-anchor: none;
-  }
-  :root {
-    /* The page never scrolls, its scroller does: its root keeps no gutter of
-       its own (core `GUTTER_FLOOR`, which a page's own word outranks), or a
-       window's scrollbar width of it stands empty beside the page. */
-    scrollbar-gutter: auto;
-    /* What a host's docked composer covers of the page's foot (the
-       project's Decisions tab says it, preview overlay/page.ts): none until
-       it says. */
-    --page-inset-bottom: 0px;
-    /* What a host's floating head covers of the page's top (the artifact
-       panel's, preview overlay/page.ts `takeHeadRoom`, heard because the
-       page's root says `data-cawco-head-room`): the scroller pads its top
-       by it, so the cards scroll beneath the head. None until it says. */
-    --page-inset-top: 0px;
-
-    &:not([data-theme]) {
-      color-scheme: light dark;
-    }
-  }
-
-  /* The frame recesses and content stands raised on it (DESIGN.md, The
-     Frame Recesses Rule). */
-  body {
-    background-color: var(--ground-down);
   }
 }

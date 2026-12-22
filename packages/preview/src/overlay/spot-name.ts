@@ -17,6 +17,7 @@
  */
 
 import { derivedName } from "@cawco/providers/derived-name";
+import { treeOf } from "./trees";
 
 /** What an element is, by its role or tag, in a person's word. */
 const KIND: Record<string, string> = {
@@ -105,12 +106,12 @@ const wordsOf = (el: Element): string =>
 
 /** Its label: the accessible name's own sources, or "" when it has none. */
 function labelOf(el: Element): string {
-  const doc = el.ownerDocument;
+  const tree = treeOf(el);
   const by = el.getAttribute("aria-labelledby");
   if (by) {
     const named = by
       .split(SPACES)
-      .map((id) => doc.getElementById(id))
+      .map((id) => tree.getElementById(id))
       .filter((one): one is HTMLElement => one !== null)
       .map(wordsOf)
       .join(" ");
@@ -123,7 +124,7 @@ function labelOf(el: Element): string {
     return own;
   }
   if (el.id) {
-    const label = doc.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+    const label = tree.querySelector(`label[for="${CSS.escape(el.id)}"]`);
     if (label && wordsOf(label).trim()) {
       return wordsOf(label);
     }

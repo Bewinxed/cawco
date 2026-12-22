@@ -12,6 +12,7 @@
 import { PICTURES_TAG } from "@cawco/core/decisions-library";
 import type { PreviewUnavailable } from "@cawco/core/preview/protocol";
 import { OVERLAY_PATH } from "@cawco/core/preview/routes";
+import { builtFilesBase } from "@cawco/core/stage-build";
 import {
   causeOf,
   injectOverlay,
@@ -21,7 +22,7 @@ import {
 import { z } from "zod";
 import type { ServedMedia } from "../artifacts/shapes";
 import type { ArtifactDocumentRow } from "../db/artifact-documents";
-import { FACE_PRELOADS, scriptJson } from "../decision-program";
+import { PAGE_PRELOADS, scriptJson } from "../decision-program";
 
 /**
  * A piece of a decision page's media as its document row keeps it (the
@@ -43,8 +44,15 @@ const StoredMediaSchema = z.record(
   z.string(),
   z
     .looseObject({
+      build: z
+        .looseObject({
+          page: z.looseObject({ mount: z.string() }).optional(),
+        })
+        .optional(),
       embedKey: z.string().optional(),
       embedPath: z.string().optional(),
+      id: z.string().optional(),
+      inPage: z.array(z.string()).optional(),
     })
     .nullable()
 );
@@ -55,7 +63,7 @@ export type EmbedAt = (
   path: string
 ) => { embed: string } | { unopened: string };
 
-/** A decision page's head: its faces' preloads, its media as the page reached at `embedAt` names them, and its pictures' sizes. */
+/** A decision page's head: its faces' and its cards' sheet's preloads, the builds' files it mounts its options by, its media as the page reached at `embedAt` names them, and its pictures' sizes. */
 const programHead = (
   row: ArtifactDocumentRow,
   embedAt: EmbedAt
@@ -70,7 +78,14 @@ const programHead = (
     stored = {};
   }
   const media: Record<string, unknown> = {};
+  /** The build's file each design the page draws itself is mounted by: run as it comes, beside the cards' own, it brings the app's styles meanwhile. */
+  const mounts: string[] = [];
   for (const [id, piece] of Object.entries(stored)) {
+    if (piece?.inPage && piece.build?.page) {
+      mounts.push(
+        `<script type="module" async src="${builtFilesBase(piece.id ?? id)}${piece.build.page.mount}"></script>`
+      );
+    }
     if (!piece?.embedKey) {
       media[id] = piece;
       continue;
@@ -87,7 +102,7 @@ const programHead = (
       `[preview] ${row.artifactId}'s pictures don't read: ${causeOf(error)}`
     );
   }
-  return `${FACE_PRELOADS}${scriptJson("cawco-media", media)}${scriptJson(PICTURES_TAG, pictures)}`;
+  return `${PAGE_PRELOADS}${mounts.join("")}${scriptJson("cawco-media", media)}${scriptJson(PICTURES_TAG, pictures)}`;
 };
 
 /** What the browser is told to fetch with the document: each of its own sheets and scripts, as `Link` header values. */

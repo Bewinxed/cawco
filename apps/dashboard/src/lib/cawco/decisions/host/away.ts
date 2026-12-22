@@ -1,14 +1,15 @@
 /**
  * A decision page's pane put away or brought back, as the dashboard says
  * it (core `CANVAS_AWAY`, from motion/rest.ts `holdSkipped`), passed on to
- * every Preview's canvas, one that loads while the pane is away too: the
- * canvas holds its stories' animation-frame callbacks while away (agent
- * canvas runtime).
+ * every Preview's frame, one that loads while the pane is away too: its
+ * page holds its stories' animation-frame callbacks while away (agent canvas
+ * away.ts), as this page's own are held for those it draws itself.
  */
 import { awaySaid, type FrameSays } from "@cawco/core/page-wire";
 import { CANVAS_AWAY } from "@cawco/core/stage";
 
-export function relayAway(): void {
+/** `cards`: the shadow root the page's frames stand in. */
+export function relayAway(cards: ShadowRoot): void {
   let away = false;
   const tell = (frame: HTMLIFrameElement) =>
     frame.contentWindow?.postMessage(
@@ -22,12 +23,12 @@ export function relayAway(): void {
       return;
     }
     away = said;
-    for (const frame of document.querySelectorAll("iframe")) {
+    for (const frame of cards.querySelectorAll("iframe")) {
       tell(frame);
     }
   });
   // `load` reaches no ancestor of a frame but in its capture phase.
-  document.addEventListener(
+  cards.addEventListener(
     "load",
     (event) => {
       if (away && event.target instanceof HTMLIFrameElement) {

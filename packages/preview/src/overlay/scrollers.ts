@@ -8,11 +8,13 @@
  * can, room is given under the foot of what the person scrolls
  * ({@link liftUnder}, {@link padFoot}; pins.ts `giveRoom`).
  */
+
 import {
   type Band,
   CLEAR_GAP,
   type Scroller,
 } from "@cawco/core/bring-into-view";
+import { drawnBy } from "@cawco/core/realm";
 
 /** A box in the viewport, px. */
 export interface ViewBox {
@@ -104,10 +106,10 @@ export function scrollsContent(el: Element): boolean {
   return SCROLLED.test(overflowX) || SCROLLED.test(overflowY);
 }
 
-/** The innermost element scrolling `el` in its own document, `el` itself among them; null where none does, or a fixed box stops them short. */
+/** The innermost element scrolling `el` in its own document, as it is drawn, `el` itself among them; null where none does, or a fixed box stops them short. */
 export function scrollerRound(el: Element): Element | null {
   const view = el.ownerDocument.defaultView ?? window;
-  for (let at: Element | null = el; at; at = at.parentElement) {
+  for (let at: Element | null = el; at; at = drawnBy(at)) {
     if (scrollsContent(at)) {
       return at;
     }

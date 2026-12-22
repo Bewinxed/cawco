@@ -106,9 +106,6 @@ export async function recordStands(
   return now.every(Boolean);
 }
 
-/** The import map a page carries (Vite's `chunkImportMap`): each chunk's name by its own, which a story's key leaves out ({@link keepBuild}). */
-const IMPORT_MAP = /<script type="importmap"[^>]*>[\s\S]*?<\/script>/u;
-
 /** sha256 of `parts`, hex: the first 16 characters name a key, enough for a build's files. */
 const hashOf = (...parts: string[]): string => {
   const hash = createHash("sha256");
@@ -142,9 +139,10 @@ const sizesKept = (
 /**
  * The build its stage, of host `host`, answered (`output`, written into
  * `folder`'s `out/` since `startedAt`), keyed by content and kept with what it read: the
- * whole build's key, and each story's (the page's but its import map, the
- * entry's files' and its own files' content), so a story whose code didn't
- * change keeps its key and its Previews stay as they are.
+ * whole build's key, and each story's (the host, the content of the files
+ * every story stands on and of its own), so a story whose code didn't
+ * change keeps its key and its Previews stay as they are. The page's own
+ * entry names every story's file, so it is in the whole build's key alone.
  */
 export async function keepBuild(
   root: string,
@@ -174,18 +172,14 @@ export async function keepBuild(
   );
   const contentOf = (names: string[]): string[] =>
     names.map((name) => `${name} ${hashed[name]?.hash ?? ""}`);
-  // The page less its import map, which names every chunk of the build: a story's key moves with its own chunks' content, never another's.
-  const page = hashOf(
-    output.document.replace(IMPORT_MAP, ""),
-    ...contentOf(output.entry)
-  );
+  const ground = hashOf(host, ...contentOf(output.shared));
   const stories: BuiltStories = Object.fromEntries(
     Object.entries(output.stories).map(([file, own]) => [
       file,
       Object.fromEntries(
         Object.entries(own).map(([story, names]) => [
           story,
-          hashOf(page, file, story, ...contentOf(names)).slice(0, 16),
+          hashOf(ground, file, story, ...contentOf(names)).slice(0, 16),
         ])
       ),
     ])
@@ -194,9 +188,10 @@ export async function keepBuild(
     at: Date.now(),
     document: output.document,
     files: hashed,
-    key: hashOf(page, ...contentOf(output.files)).slice(0, 16),
+    key: hashOf(output.document, ...contentOf(output.files)).slice(0, 16),
     ms,
     sizes: sizesKept(stories, before),
+    page: output.page,
     stories,
     widths: output.widths,
   };

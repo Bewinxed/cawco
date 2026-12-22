@@ -26,6 +26,7 @@ import {
 } from "@cawco/core/element-asks";
 import { z } from "zod";
 import { elementPicture } from "./picture";
+import { hearTrees } from "./trees";
 
 /** What the questions need of the page's overlay. */
 export interface AsksDeps {
@@ -259,7 +260,7 @@ export function startAsks(deps: AsksDeps) {
       });
     }
   };
-  addEventListener("scroll", soon, { capture: true, passive: true });
+  hearTrees("scroll", soon);
   addEventListener("resize", soon, { passive: true });
   // The page drew itself again (a rebuild, a list that streamed): each
   // element is found again and told where it stands.

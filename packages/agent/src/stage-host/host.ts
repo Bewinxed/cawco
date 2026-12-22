@@ -69,6 +69,7 @@ import {
   CANVAS_PLAN_ID,
   type ComponentDoc,
   canvasOf,
+  fileStoryRef,
   GENERATION_PARAM,
   HEALTH_PATH,
   MODULES_PATH,
@@ -2418,9 +2419,9 @@ function builtPlugin(ask: CanvasBuildAsk, page: string, out: BuiltRead) {
 /** What the stage reads of a build's output (Rolldown's `OutputChunk` and `OutputAsset`, and Vite's metadata on a chunk). */
 type BuiltOutput =
   | {
+      dynamicImports: string[];
       facadeModuleId: string | null;
       imports: string[];
-      isEntry: boolean;
       type: "chunk";
       viteMetadata?: { importedAssets: Set<string>; importedCss: Set<string> };
     }
@@ -2433,10 +2434,11 @@ interface BuiltRead {
   inputs: Set<string>;
 }
 
-/** The files `from` needs as it loads: itself, every chunk it imports statically, and their sheets and assets. */
+/** The files `from` needs as it loads: itself, every chunk it imports statically (`later`: and those it may import later on), and their sheets and assets. */
 function closureIn(
   bundle: Record<string, BuiltOutput>,
-  from: string
+  from: string,
+  later = false
 ): string[] {
   const seen = new Set<string>();
   const walk = (name: string) => {
@@ -2451,7 +2453,10 @@ function closureIn(
     for (const asset of output.viteMetadata?.importedAssets ?? []) {
       seen.add(asset);
     }
-    for (const next of output.imports) {
+    for (const next of [
+      ...output.imports,
+      ...(later ? output.dynamicImports : []),
+    ]) {
       walk(next);
     }
   };
@@ -2503,14 +2508,13 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
   rmSync(source, { recursive: true, force: true });
   mkdirSync(source, { recursive: true });
   // A states file that doesn't read fails the build here, so the last one stands: built with none of its stories, it took the place of one that drew them.
-  const plans = Object.fromEntries(
-    files.map((file) => [file, planRead(file)] as const)
-  );
+  const read = files.map((file) => {
+    const path = resolve(root, file);
+    const text = readFileSync(path, "utf8");
+    return { file, seeds: SEEDS.test(text), ...readStoryFile(path, text) };
+  });
   const stories = Object.fromEntries(
-    Object.entries(plans).map(([file, plan]) => [
-      file,
-      plan.stories.map((story) => story.name),
-    ])
+    read.map((one) => [one.file, one.stories.map((story) => story.name)])
   );
   writeFileSync(join(source, "mount.js"), mountModule(stories));
   writeFileSync(join(source, "page.js"), pageModule);
@@ -2540,7 +2544,7 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
   const own = (await flatPlugins(config.plugins)).filter(
     (one) => !(typeof one.name === "string" && KIT_APP_BUILD.has(one.name))
   );
-  const read: BuiltRead = { bundle: {}, document: null, inputs: new Set() };
+  const out: BuiltRead = { bundle: {}, document: null, inputs: new Set() };
   const userBuild = (config.build ?? {}) as Record<string, unknown>;
   await vite.build({
     ...config,
@@ -2555,7 +2559,7 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
       ...own,
       ...(framework === "svelte" ? [svelteKept()] : []),
       cawcoStandIns(),
-      builtPlugin(ask, "page.html", read),
+      builtPlugin(ask, "page.html", out),
     ],
     build: {
       ...userBuild,
@@ -2567,14 +2571,6 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
       reportCompressedSize: false,
       watch: null,
       modulePreload: { polyfill: false },
-      // Chunks import one another by name through the page's import map
-      // (Vite 8's `chunkImportMap`, "to optimize chunk caching
-      // efficiency"): a chunk's name moves only with its own content, so
-      // an edit gives new names to the chunks it reached alone, and the
-      // Previews of every other story keep theirs. An older Vite takes no
-      // such option, and an edit moves every chunk that imports one it
-      // reached.
-      chunkImportMap: true,
       [bundlerOptions]: {
         // "avoids compiling unused re-export modules in side-effect-free barrel modules" (rolldown.rs/in-depth/lazy-barrel-optimization): a story of one tooltip compiled every component of bits-ui, 427 of its 742 modules. A barrel not marked so is loaded whole, its side effects run. Rolldown's alone, from 1.0.0-rc.3: every released Vite 8 has it (8.0.0 came with rc.9), and a prerelease may hold an older one, which warns of a key it doesn't know.
         ...(bundlerOptions === "rolldownOptions" && !version.includes("-")
@@ -2584,33 +2580,50 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
           mount: join(source, "mount.js"),
           page: join(source, "page.html"),
         },
-        // `mountStory` stays exported under its name (`assets/mount-<hash>.js`), for a page beside the build's own to import.
+        // `mountStory` stays exported under its name, for a page beside the build's own to import. Its chunks import one another by their hashed names, so a page that stays open through an edit evaluates again what the edit reached and what imports it, and shares the rest.
         preserveEntrySignatures: "exports-only",
       },
     },
   });
   // The config and every file it loads: a build of another config is another build.
   for (const file of loaded ? [loaded.path, ...loaded.dependencies] : []) {
-    read.inputs.add(resolve(root, file));
+    out.inputs.add(resolve(root, file));
   }
+  const { mount, ...built } = builtOf(out, stories);
   return {
-    ...builtOf(read, stories),
+    ...built,
+    page: {
+      mount,
+      // One whose viewport the reader can't follow names one all the same.
+      screens: read.flatMap((one) =>
+        one.stories
+          .filter((story) => story.form ?? story.formUnread)
+          .map((story) => fileStoryRef(one.file, story.name))
+      ),
+      seeds: read.filter((one) => one.seeds).map((one) => one.file),
+    },
     widths: Object.fromEntries(
-      Object.entries(plans).map(([file, plan]) => [
-        file,
+      read.map((one) => [
+        one.file,
         Object.fromEntries(
-          plan.stories.map((story) => [story.name, story.width])
+          one.stories.map((story) => [
+            story.name,
+            storyWindow(story.form?.width),
+          ])
         ),
       ])
     ),
   };
 }
 
-/** What a build wrote, as the daemon reads it ({@link CanvasBuildOutput}): its page, its files, each story's own files and what it read. */
+/** A states file that seeds state: a story of it, or its meta, runs a `beforeEach` or a loader before it mounts. */
+const SEEDS = /\b(?:beforeEach|loaders)\b/u;
+
+/** What a build wrote, as the daemon reads it ({@link CanvasBuildOutput}): its page, its files, the one that exports its mount, each story's own files, those every story stands on and what it read. */
 function builtOf(
   read: BuiltRead,
   stories: Record<string, string[]>
-): Omit<CanvasBuildOutput, "widths"> {
+): Omit<CanvasBuildOutput, "page" | "widths"> & { mount: string } {
   if (read.document === null) {
     throw new Error("The build wrote no canvas page.");
   }
@@ -2623,17 +2636,34 @@ function builtOf(
       return named ? [[`${named.file}\n${named.story}`, name] as const] : [];
     })
   );
-  const entry = Object.entries(read.bundle).find(
-    ([, output]) =>
-      output.type === "chunk" &&
-      output.isEntry &&
-      output.facadeModuleId?.endsWith(".html")
-  )?.[0];
+  /** The chunk made of the build's own source file `name`. */
+  const madeOf = (name: string) =>
+    Object.entries(read.bundle).find(
+      ([, output]) =>
+        output.type === "chunk" &&
+        output.facadeModuleId?.startsWith(`${BUILDS_DIR}${sep}`) &&
+        output.facadeModuleId.endsWith(`${sep}${name}`)
+    )?.[0];
+  const mount = madeOf("mount.js");
+  if (!mount) {
+    throw new Error("The build wrote no mount.");
+  }
+  const files = Object.keys(read.bundle).sort();
+  // The two entries, and the chunk of what both hold, are the stage's own code, which the host's key says, and name every story's file, so any story's edit renames them. What else no story reaches, every story stands on.
+  const apart = new Set([
+    ...[mount, madeOf("page.html") ?? mount].flatMap((one) =>
+      closureIn(read.bundle, one)
+    ),
+    ...[...chunkOf.values()].flatMap((one) =>
+      closureIn(read.bundle, one, true)
+    ),
+  ]);
   return {
     document: read.document,
-    entry: entry ? closureIn(read.bundle, entry) : [],
-    files: Object.keys(read.bundle).sort(),
+    files,
     inputs: [...read.inputs].sort(),
+    mount,
+    shared: files.filter((one) => !apart.has(one)),
     stories: Object.fromEntries(
       Object.entries(stories).map(([file, names]) => [
         file,

@@ -10,7 +10,8 @@
  * the copy, and the copy breaks nowhere else.
  */
 
-import { insides, WHOLE } from "./parts";
+import { WHOLE } from "./parts";
+import { insides } from "./trees";
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 

@@ -164,6 +164,7 @@ import type {
   StageToolchain as StageToolchainType,
 } from "@cawco/core/stage";
 import type {
+  BuiltForPage as BuiltForPageType,
   BuiltSizes as BuiltSizesType,
   BuiltSize as BuiltSizeType,
   BuiltStories as BuiltStoriesType,
@@ -279,6 +280,7 @@ import type {
   BrowserHostKindOutput,
   BrowserKeyOutput,
   BrowserStateOutput,
+  BuiltForPageOutput,
   BuiltOnOutput,
   BuiltSizeOutput,
   BuiltSizesOutput,
@@ -596,6 +598,7 @@ prove<
     Same<EmbedShapeOutput, EmbedShapeType>,
     Same<SaidShapeOutput, SaidShapeType>,
     Same<CanvasShapesOutput, CanvasShapesType>,
+    Same<BuiltForPageOutput, BuiltForPageType>,
     Same<BuiltSizeOutput, BuiltSizeType>,
     Same<BuiltSizesOutput, BuiltSizesType>,
     Same<BuiltStoriesOutput, BuiltStoriesType>,

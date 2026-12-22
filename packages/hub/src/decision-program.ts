@@ -54,6 +54,7 @@ import {
   SANS_FAMILY,
   undrawn,
 } from "@cawco/core/house-faces";
+import { CARDS_HOST } from "@cawco/core/house-root";
 import { blockFile, programLibraryOf } from "@cawco/core/inline-blocks";
 import { listWithin, TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
 import { type PageLinks, programReferences } from "@cawco/core/reference-faces";
@@ -1139,11 +1140,12 @@ export const FACES_SHEET = `${DECISION_ASSETS}faces.css`;
 /**
  * The faces a decision page's first paint sets, preloaded from its head as
  * the hub serves it (core house-faces.ts `facePreloads`), every page alike,
- * whenever it was written: found only once the faces' sheet was applied and
+ * whenever it was written, with the sheet its cards stand on (decision-host.ts
+ * `cards.css`): found only once the faces' sheet was applied and
  * the page's text laid out, they arrived after its first paint, and the
  * page's words moved 41px as they swapped in.
  */
-export const FACE_PRELOADS = facePreloads(DECISION_ASSETS);
+export const PAGE_PRELOADS = `${facePreloads(DECISION_ASSETS)}<link rel="preload" as="style" href="${DECISION_ASSETS}cards.css">`;
 /** The plain CawCo icon every decision page names (hub decision-host.ts `icon.png`): a page in a tab of its own asks for no `/favicon.ico`, which its origin doesn't serve. */
 export const PAGE_ICON = `${DECISION_ASSETS}icon.png`;
 /**
@@ -1157,7 +1159,7 @@ export const PAGE_ICON = `${DECISION_ASSETS}icon.png`;
 export const PAGE_DIALS = `<script>window.cawcoDialsHeld=[];window.cawcoDials=function(name,config){var controller={values:{},listeners:[],subscribe:function(listener){controller.listeners.push(listener);return function(){};},destroy:function(){}};window.cawcoDialsHeld.push({name:name,config:config,controller:controller});return controller;};</script>
 <script type="module" src="${DECISION_ASSETS}dials.js"></script>`;
 
-/** The page the hub serves for a program: the house faces, its host bundle, the program and its files' addresses in script tags, nothing else. */
+/** The page the hub serves for a program: the house faces, its host bundle, the element its cards stand in (core house-root.ts), the program and its files' addresses in script tags, nothing else. */
 const programHost = (
   program: string,
   title: string,
@@ -1176,7 +1178,7 @@ const programHost = (
 <script type="module" src="${DECISION_ASSETS}host.js"></script>
 </head>
 <body>
-<div id="decision-root"></div>
+<div id="${CARDS_HOST}"></div>
 <script type="text/openui" id="cawco-program">${program.replaceAll("</", "<\\/")}</script>
 ${scriptJson("cawco-files", files)}
 </body>
