@@ -11,6 +11,10 @@
  * next comment's holds where it stands on the page too, so its words never
  * come back on what another tab was writing about.
  *
+ * A tab holds one draft a box, whoever draws it: a thread open in the pane
+ * and from its chip in the conversation (CommentChip) is one reply, the same
+ * words in both as they are typed.
+ *
  * Loaded on demand with the composer and the thread (PreviewPane's comment
  * kit), so an artifact's own tab loads none of the composer's code at first
  * paint.
@@ -19,57 +23,116 @@
 import { DraftKeeping } from "../draft-keeping";
 import { ComposerDraft } from "../transcript/composer-draft.svelte";
 
+/** A box's draft in this tab, and those who hold it, each with what it does when the words leave for the tab they were taken from. */
+interface Kept {
+  draft: ComposerDraft;
+  holders: Set<() => void>;
+  keeping: DraftKeeping;
+}
+
+const boxes = new Map<string, Kept>();
+
+/** One holder's hold on a box's draft. */
+export interface HeldDraft {
+  readonly draft: ComposerDraft;
+  readonly keeping: DraftKeeping;
+  /** The holder goes: the last one to writes what waits, and the keeping ends. */
+  release: () => void;
+}
+
+/** The draft of artifact `artifact`'s `key` (the next comment's, or a pin's reply), held until released. */
+export function holdDraft(
+  artifact: string,
+  key: string,
+  onback: () => void = () => undefined
+): HeldDraft {
+  const box = `comment:${artifact}:${key}`;
+  let kept = boxes.get(box);
+  if (!kept) {
+    const draft = new ComposerDraft({ byReference: true });
+    const holders = new Set<() => void>();
+    const keeping = new DraftKeeping(draft, box, {
+      onback: () => {
+        for (const back of holders) {
+          back();
+        }
+      },
+    });
+    kept = { draft, holders, keeping };
+    boxes.set(box, kept);
+  }
+  const { draft, holders, keeping } = kept;
+  // Each hold is its own entry, whoever shares a callback.
+  const back = () => onback();
+  holders.add(back);
+  return {
+    draft,
+    keeping,
+    release: () => {
+      if (holders.delete(back) && holders.size === 0) {
+        boxes.delete(box);
+        keeping.stop();
+      }
+    },
+  };
+}
+
 export function commentDrafts(
   artifact: () => string | null | undefined,
   /** The words of `key`'s draft left for the tab they were taken from, open after all. */
   onback: (key: string) => void
 ) {
-  /** Each draft, by `<artifact>:<key>`, and what keeps it; nothing does while no artifact is known. */
-  const held = new Map<
-    string,
-    { draft: ComposerDraft; keeping: DraftKeeping | null }
-  >();
+  /** Each draft held, by `<artifact>:<key>`. */
+  const held = new Map<string, HeldDraft>();
+  /** What a draft asked for while no artifact is known is, kept nowhere. */
+  const loose = new Map<string, ComposerDraft>();
 
-  const of = (key: string) => {
+  const of = (key: string): HeldDraft | undefined => {
     const id = artifact();
-    const slot = `${id ?? ""}:${key}`;
+    if (!id) {
+      return;
+    }
+    const slot = `${id}:${key}`;
     const had = held.get(slot);
     if (had) {
       return had;
     }
-    const draft = new ComposerDraft({ byReference: true });
-    const keeping = id
-      ? new DraftKeeping(draft, `comment:${slot}`, {
-          onback: () => {
-            if (artifact() === id) {
-              onback(key);
-            }
-          },
-        })
-      : null;
-    const made = { draft, keeping };
+    const made = holdDraft(id, key, () => {
+      if (artifact() === id) {
+        onback(key);
+      }
+    });
     held.set(slot, made);
     return made;
   };
 
   return {
     /** The draft for `key` (the next comment's, or a pin's reply), its stored copy read back the first time. */
-    draft: (key: string): ComposerDraft => of(key).draft,
+    draft: (key: string): ComposerDraft => {
+      const kept = of(key)?.draft ?? loose.get(key);
+      if (kept) {
+        return kept;
+      }
+      const draft = new ComposerDraft({ byReference: true });
+      loose.set(key, draft);
+      return draft;
+    },
     /** What keeps the draft for `key`; null while no artifact is known. */
-    keeping: (key: string): DraftKeeping | null => of(key).keeping,
+    keeping: (key: string): DraftKeeping | null => of(key)?.keeping ?? null,
     /** The draft for `key` changed: written soon. */
-    changed: (key: string) => of(key).keeping?.changed(),
+    changed: (key: string) => of(key)?.keeping.changed(),
     /** The draft for `key` is said (or its pin is gone): its stored copy goes now. */
     discard: (key: string) => {
-      const { draft, keeping } = of(key);
-      draft.settle();
-      keeping?.end();
+      const kept = of(key);
+      kept?.draft.settle();
+      kept?.keeping.end();
     },
-    /** The pane goes: what waits is written, and the keeping ends. */
+    /** The pane goes: its hold on each draft with it. */
     release: () => {
-      for (const { keeping } of held.values()) {
-        keeping?.stop();
+      for (const { release } of held.values()) {
+        release();
       }
+      held.clear();
     },
   };
 }
