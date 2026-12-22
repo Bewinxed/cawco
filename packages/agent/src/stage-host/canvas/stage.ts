@@ -609,11 +609,6 @@ function ownRoot(body: HTMLElement): Element | null {
   return el;
 }
 
-/** Every outermost element of a story, as {@link ownRoot} reads its first: a story may draw several, one under another. */
-const ownRoots = (body: HTMLElement): Element[] => [
-  ...(ownRoot(body)?.parentElement?.children ?? []),
-];
-
 /** What stands for the drawings until the first mounts, seen only past the wait's grace (DESIGN.md's Real Wait Rule). */
 function waitingFor(name: string): HTMLElement {
   const waiting = document.createElement("div");
@@ -1102,6 +1097,12 @@ export function bootStage(
     moved: () => {
       ringLit();
       reread();
+    },
+    // It draws wider or narrower: what its frame stands at is read again.
+    measured: () => {
+      if (layerHolds.get(drawing)?.wide() !== widthRead) {
+        layoutSoon();
+      }
     },
     room: roomGiven,
   };
@@ -1648,6 +1649,9 @@ export function bootStage(
     return known !== undefined && width <= known.at ? known.fit : null;
   };
 
+  /** How wide the drawing drew itself as {@link fitAt} last read it (layers.ts `LayersHeld.wide`). */
+  let widthRead: number | null | undefined;
+
   /**
    * The drawing's own width where it stands narrower than `width`, kept
    * by `key` (`fitKey`); null where it fills the width. Laid out narrowed
@@ -1660,21 +1664,11 @@ export function bootStage(
    * has just done.
    */
   function fitAt(key: string, width: number): number | null {
-    const roots = ownRoots(drawing);
-    // Read at 1:1: a box on screen stands at the frame's zoom.
-    const zoomed = Number(frame.style.zoom) || 1;
-    if (roots.length > 0) {
-      const read = Math.ceil(
-        Math.max(
-          ...roots.map((own) =>
-            Math.max(
-              rectOf(own).width / zoomed,
-              // What overflows it is measured to the nearest px, so as much as half of one may stand past that.
-              own.scrollWidth > own.clientWidth ? own.scrollWidth + 1 : 0
-            )
-          )
-        )
-      );
+    // As wide as it draws, by the one rule its Preview stands at (paint.ts `inkWidth`); one that fills its width stands at all of it.
+    const held = layerHolds.get(drawing);
+    if (held) {
+      const read = held.wide() ?? width;
+      widthRead = held.wide();
       const known = fitOf.get(key);
       if (known !== undefined && width <= known.at) {
         if (read > known.fit) {

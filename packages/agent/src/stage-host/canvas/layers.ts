@@ -429,6 +429,8 @@ export interface LayersHeld {
   /** Measured and grown now, as a reading of the frame wants it whole (a picture, the room it lacks). */
   now: () => void;
   release: () => void;
+  /** How wide the drawing itself draws, px from its body's start, as last measured (paint.ts `inkWidth`), no layer nor what it paints past its body with it; null where it fills its width. */
+  wide: () => number | null;
 }
 
 /** What else may move what a drawing shows, each heard as it is captured in its document: a popover shown or hidden and a disclosure (`toggle`), a picture's size come, what CSS alone opens under the pointer, the focus or a checked box, and a motion that starts, which writes nothing to the tree. */
@@ -568,8 +570,10 @@ interface Measured extends Reach {
   across: number;
   /** How much of what it grows by at its end the drawing paints there in place: its body gives that way where its width is its window's ({@link atWindow}). */
   ends: number;
+  /** How wide the drawing itself is ({@link LayersHeld.wide}). */
+  ink: number | null;
 }
-const AT_REST: Measured = { ...NONE, across: 0, ends: 0 };
+const AT_REST: Measured = { ...NONE, across: 0, ends: 0, ink: null };
 
 /** What the holder of a frame hears and says of its drawing ({@link holdLayers}). */
 export interface Holding {
@@ -615,6 +619,7 @@ export function holdLayers(
 ): LayersHeld {
   let asked = 0;
   let across = 0;
+  let inkWide: number | null = null;
   /** What holds the body in from its frame's corner: the frame itself, or where it stands in its width's document (body.ts). */
   const within = frame.contains(body) ? frame : body.parentElement;
   /** What a picture laid over it stands in by ({@link LayersHeld.inset}). */
@@ -752,6 +757,7 @@ export function holdLayers(
       ),
       bottom: Math.max(px(reach.bottom), past.bottom),
       ends,
+      ink: ink < body.offsetWidth ? ink : null,
       left: Math.max(past.left, least.left),
       right: Math.max(px(reach.right), ends),
       top: Math.max(past.top, least.top),
@@ -772,6 +778,10 @@ export function holdLayers(
       across: Math.max(end.across, shown.across),
       bottom: Math.max(end.bottom, shown.bottom),
       ends: Math.max(end.ends, shown.ends),
+      ink:
+        end.ink === null || shown.ink === null
+          ? null
+          : Math.max(end.ink, shown.ink),
       left: Math.max(end.left, shown.left),
       right: Math.max(end.right, shown.right),
       top: Math.max(end.top, shown.top),
@@ -837,6 +847,7 @@ export function holdLayers(
     const runs = watch.moving();
     const next = held(runs);
     across = next.left + next.across;
+    inkWide = next.ink;
     itself ||= runs.length > 0;
     windowAdds(body.offsetHeight + next.bottom);
     write(next);
@@ -879,5 +890,6 @@ export function holdLayers(
         letScreen(viewOf(body));
       }
     },
+    wide: () => inkWide,
   };
 }
