@@ -1426,6 +1426,11 @@
       min-inline-size: var(--spacing-control-lg);
     }
   }
+  /* A switch that fills its row (BarSegments `fill`): its segments share
+     what their words leave of it. */
+  &[data-fill] > [data-bar-item] {
+    flex: 1 1 auto;
+  }
   /* A glass holding one item is that item: no inset, the item the glass's
      whole box, so its hover, press and focus fill the glass as a glass
      button's do (HIG, Buttons: a Liquid Glass button is one shape), where

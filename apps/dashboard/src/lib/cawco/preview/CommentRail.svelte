@@ -17,10 +17,11 @@
    * Its bar is one row (The Title Bars Follow Liquid Glass Rule; HIG,
    * Toolbars, Item groupings): leading, on the phone's sheet only, Close in
    * its own glass (HIG, Sheets: a single-view sheet's Cancel leads), then
-   * the lists as a glass switch, Open and Resolved (and Held while he
-   * holds any), each with its count after its name; no title, the card
-   * opened by its icon. Each list stands in the order its menu names and
-   * no other: Newest is by last activity alone, so what waits on him shows
+   * the lists as a glass switch, Open and Resolved, each with its count
+   * after its name; no title, the card opened by its icon. While he holds
+   * comments Send trails the bar and the rest of it folds into More, and
+   * the lists, Held among them, stand under the bar at the rail's width.
+   * Each list stands in the order its menu names and no other: Newest is by last activity alone, so what waits on him shows
    * by its row's dot where its time puts it (the owner, 2026-12-01: the
    * rail "shows Now at the end … seems ur not sorting by timestamp"), and
    * what changed since he looked is the page's to show, not the list's
@@ -580,6 +581,27 @@
   </DropdownMenu.RadioGroup>
 {/snippet}
 
+<!-- The lists as one switch: in the bar at its own width, or under it at the rail's. -->
+{#snippet listSwitch(fill: boolean)}
+  <BarSegments
+    {fill}
+    label={said.whichComments}
+    onValueChange={(next) => {
+      const order = lists.map((one) => one.value);
+      listSwap.swap([], order.indexOf(next) > order.indexOf(filter) ? 1 : -1, {
+        scroller: rowsBox,
+      });
+      filter = next;
+    }}
+    segments={lists.map((one) => ({
+      value: one.value,
+      label: one.name,
+      count: counted(one.count),
+    }))}
+    value={filter}
+  />
+{/snippet}
+
 <aside
   data-slot="comment-rail"
   aria-label={said.comments}
@@ -615,7 +637,7 @@
     <header
       data-slot="head"
       data-searching={searching || undefined}
-      class="relative grid h-control-lg flex-none grid-cols-1 items-center px-items hit-gap-x-inside data-[layout=beside]:mt-items coarse:hit-gap-x-groups [&>*]:col-start-1 [&>*]:row-start-1"
+      class="relative grid min-h-control-lg flex-none grid-cols-1 items-center px-items hit-gap-x-inside data-[layout=beside]:mt-items coarse:hit-gap-x-groups [&>*]:col-start-1 [&>*]:row-start-1"
       data-layout={layout}
     >
       {#if searching}
@@ -677,21 +699,21 @@
           </BarGlass>
         </div>
       {:else}
+        <!-- Where the lists' counts and the glass outgrow the row (a narrow
+             phone, three figures), the glass takes a row of its own. -->
         <div
-          class="flex min-w-0 flex-1 items-center gap-inside coarse:gap-groups"
+          class="flex min-w-0 flex-1 flex-wrap items-center gap-y-inside py-inside coarse:gap-x-inside"
           data-slot="bar-row"
           in:barIn
           out:barOut
         >
           <!-- Leading: Close, on the phone's sheet (HIG, Sheets: a sheet's
-             Cancel or Close leads its bar); a cell as wide as the trailing
-             one, so the title stands in the bar's centre. While Send all
-             stands, Search, + and Sort fold into More here: Send beside them
-             left no room either side of a centred title (320px on a desk,
-             368 on a phone), and the title gave way (HIG, Toolbars: "an
-             overflow menu" for what doesn't fit). -->
+             Cancel or Close leads its bar), then the lists. While Send all
+             stands, Search, + and Sort fold into More here (HIG, Toolbars:
+             "an overflow menu" for what doesn't fit) and the lists stand
+             under the bar: beside Send they ran beneath it. -->
           <div
-            class="flex min-w-0 flex-1 basis-0 items-center gap-inside coarse:gap-groups"
+            class="flex min-w-0 flex-auto items-center gap-inside coarse:gap-groups"
             data-slot="lead"
           >
             {#if layout === "sheet"}
@@ -705,29 +727,11 @@
               </BarGlass>
             {/if}
             <!-- The lists as a glass switch, leading (the owner's pin on the
-               Working area: "open/resolved as a glass switch top left"): Open
-               and Resolved, and Held while he holds any, each with its
-               count. Opened by its icon,
-               the card needs no title. -->
-            <BarSegments
-              label={said.whichComments}
-              onValueChange={(next) => {
-                const order = lists.map((one) => one.value);
-                listSwap.swap(
-                  [],
-                  order.indexOf(next) > order.indexOf(filter) ? 1 : -1,
-                  { scroller: rowsBox }
-                );
-                filter = next;
-              }}
-              segments={lists.map((one) => ({
-                value: one.value,
-                label: one.name,
-                count: counted(one.count),
-              }))}
-              value={filter}
-            />
-            {#if sending}
+               Working area: "open/resolved as a glass switch top left"), each
+               with its count. Opened by its icon, the card needs no title. -->
+            {#if !sending}
+              {@render listSwitch(false)}
+            {:else}
               <BarGlass form="group">
                 <DropdownMenu.Root>
                   <DropdownMenu.Trigger>
@@ -893,6 +897,15 @@
               size="sm">{said.sendHeldCount(held)}</Button
             >
           </div>
+        </div></Unfold
+      >
+    {/if}
+    {#if sending && !searching}
+      <!-- The lists while Send all holds the bar's end: a row of their own,
+           each an even share of what the counts leave. -->
+      <Unfold class="flex-none"
+        ><div class="px-items pb-inside coarse:pt-items" data-slot="lists">
+          {@render listSwitch(true)}
         </div></Unfold
       >
     {/if}
