@@ -961,7 +961,9 @@ export interface TuneChange {
  * container query the judge leaves undecided there); or the page was
  * loaded anew since the element was chosen, and holds no element of the
  * pick's to read (`anew`: a page served as written reloads for the keep's
- * write before the agent's part of it reaches the page).
+ * write before the agent's part of it reaches the page); or the update the
+ * write's files began on the page still hadn't landed when the check had to
+ * answer (`late`).
  */
 export const TUNE_UNREAD = [
   "left",
@@ -969,6 +971,7 @@ export const TUNE_UNREAD = [
   "state",
   "undecided",
   "anew",
+  "late",
 ] as const;
 export type TuneUnread = (typeof TUNE_UNREAD)[number];
 

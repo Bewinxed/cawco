@@ -246,6 +246,8 @@ const AGENT_WAIT_MS = 10 * 60 * 1000;
 const KEPT_SETTLE_MS = 3000;
 /** How often they are read meanwhile. Ours: a few frames. */
 const KEPT_READ_MS = 100;
+/** The longest a written change's check goes unanswered, ms: an update begun and landed ({@link KEPT_WAIT_MS}), an old drawing its update takes out gone (as long again), and the settle after the last update ({@link KEPT_SETTLE_MS}). Past it, the check answers from what it has: a sweep's keeps went unanswered past 25 s on a machine loaded to 250. */
+const KEPT_ANSWER_MS = 2 * KEPT_WAIT_MS + KEPT_SETTLE_MS;
 /** How long after a reloaded page's load its saved check reads the elements. Ours: past the stage's first draw. */
 const KEPT_RELOAD_MS = 500;
 /** Where a kept change's check waits out a full reload of the page. */
@@ -6969,15 +6971,19 @@ export function startTune(deps: TuneDeps) {
   /**
    * A keep's check read once no element read stands only as an old drawing
    * its update is about to take out ({@link keptNow}); null while one does,
-   * till a whole wait after the update last heard (`from`) has passed with
-   * it standing, which makes it the page's own and reads it.
+   * unless `standing` says one that stood this long is the page's own (an
+   * agent's check, a whole wait after the update last heard), which reads it.
+   * A write's check waits for it till its deadline ({@link KEPT_ANSWER_MS}).
    */
-  const settledRead = (check: KeptCheck, from: number): KeptRead[] | null => {
+  const settledRead = (
+    check: KeptCheck,
+    standing: boolean
+  ): KeptRead[] | null => {
     const now = checkKept(check);
     if (!now.some((each) => each.settling)) {
       return now;
     }
-    return Date.now() - from > KEPT_WAIT_MS ? checkKept(check, true) : null;
+    return standing ? checkKept(check, true) : null;
   };
 
   /** What the page puts in is heard for each check from its start till its answer ({@link holdDrawn}), each let go as it is answered. */
@@ -7388,32 +7394,56 @@ export function startTune(deps: TuneDeps) {
     if (!agent) {
       sessionStorage.setItem(KEPT_KEY, JSON.stringify(check));
     }
-    // No update heard by the wait's end (a dev server whose updates the page can't hear, Next's in place): read all the same, and unseen only where nothing carries the change. An update the server began since the keep ends the wait when it lands, however long its modules take on a loaded machine: the clock only waits for one to begin.
-    const waited = () => {
-      if (!agent && updating && lastBegun >= since) {
+    let unseen: ReturnType<typeof setTimeout> | undefined;
+    let reading: ReturnType<typeof setInterval> | undefined;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    let done = false;
+    /** The check answered once, every wait of it let go first. */
+    const answer = (post: () => void) => {
+      if (done) {
+        return;
+      }
+      done = true;
+      clearTimeout(unseen);
+      clearTimeout(deadline);
+      clearInterval(reading);
+      landed.delete(heard);
+      post();
+    };
+    /** A wait's read guarded: one that throws answers as a keep that fails does (`kept`'s caller), so no check stays unanswered. */
+    const guarded = (read: () => void) => (): void => {
+      try {
+        read();
+      } catch {
+        answer(() => answered(check, [], true));
+      }
+    };
+    /** The check answered from the page as it reads now, an old drawing still standing read as the page's own: what it read where every element read carries the change or can't tell, else unseen (an element that doesn't carry it may be waiting on files that never came). */
+    const answerNow = () => {
+      const now = checkKept(check, true);
+      answer(() => {
+        if (now.length > 0 && now.every((each) => each.held !== false)) {
+          answerRead(check, now);
+        } else {
+          answerKept(check, !agent);
+        }
+      });
+    };
+    /** An update the server began since the keep, still on its way (a component's module behind its stylesheet's): nothing read meanwhile counts for a write until it lands, or the deadline says late. */
+    const updateDue = () => updating && lastBegun >= since;
+    // No update heard by the wait's end (a dev server whose updates the page can't hear, Next's in place): read all the same. An update the server began since the keep ends the wait when it lands, and an old drawing its update is about to take out once it has gone, each by the write's deadline at most.
+    const waited = guarded(() => {
+      const late =
+        !agent &&
+        (updateDue() || checkKept(check).some((each) => each.settling));
+      if (late) {
         unseen = setTimeout(waited, KEPT_READ_MS);
         return;
       }
-      let now = checkKept(check);
-      // An old drawing its update is about to take out stands: read once it has, or once a wait as long again is over.
-      if (now.some((each) => each.settling)) {
-        if (Date.now() - asked < 2 * KEPT_WAIT_MS) {
-          unseen = setTimeout(waited, KEPT_READ_MS);
-          return;
-        }
-        now = checkKept(check, true);
-      }
-      landed.delete(heard);
-      // An element read that doesn't carry the change may be waiting on files that never came: only that is unseen.
-      if (now.length > 0 && now.every((each) => each.held !== false)) {
-        answerRead(check, now);
-      } else {
-        answerKept(check, !agent);
-      }
-    };
-    let unseen = setTimeout(waited, agent ? AGENT_WAIT_MS : KEPT_WAIT_MS);
+      answerNow();
+    });
+    unseen = setTimeout(waited, agent ? AGENT_WAIT_MS : KEPT_WAIT_MS);
     const asked = Date.now();
-    let reading: ReturnType<typeof setInterval> | undefined;
     let readFrom = asked;
     function heard() {
       readFrom = Date.now();
@@ -7423,30 +7453,60 @@ export function startTune(deps: TuneDeps) {
       if (!agent) {
         clearTimeout(unseen);
       }
-      reading = setInterval(() => {
-        const now = settledRead(check, readFrom);
-        if (!now) {
-          return;
-        }
-        // An element gone from the page may be drawn again by the update still on its way (a lazy part, a route): read till the wait is over.
-        const carried = now.every((each) => each.held === true);
-        // Every change of the page's sheets is heard, and one may be another part's that mounts while the write is on its way: a write has missed only once its whole wait is over.
-        const over =
-          Date.now() - readFrom > KEPT_SETTLE_MS &&
-          (agent || Date.now() - asked > KEPT_WAIT_MS);
-        if (!(carried || over)) {
-          return;
-        }
+      reading = setInterval(guarded(readLanded), KEPT_READ_MS);
+    }
+    /** The elements read again while updates land: answered once each carries the change, or once the wait is over. */
+    function readLanded() {
+      if (!agent && updateDue()) {
+        return;
+      }
+      const now = settledRead(
+        check,
+        agent && Date.now() - readFrom > KEPT_WAIT_MS
+      );
+      if (!now) {
+        return;
+      }
+      // An element gone from the page may be drawn again by the update still on its way (a lazy part, a route): read till the wait is over.
+      const carried = now.every((each) => each.held === true);
+      // Every change of the page's sheets is heard, and one may be another part's that mounts while the write is on its way: a write has missed only once its whole wait is over.
+      const over =
+        Date.now() - readFrom > KEPT_SETTLE_MS &&
+        (agent || Date.now() - asked > KEPT_WAIT_MS);
+      if (!(carried || over)) {
+        return;
+      }
+      if (agent && !carried) {
+        // An agent's edit lands in several updates: this one didn't carry it yet, so the next is read.
         clearInterval(reading);
-        if (agent && !carried) {
-          // An agent's edit lands in several updates: this one didn't carry it yet, so the next is read.
-          reading = undefined;
-          return;
-        }
-        clearTimeout(unseen);
-        landed.delete(heard);
-        answerRead(check, now);
-      }, KEPT_READ_MS);
+        reading = undefined;
+        return;
+      }
+      answer(() => answerRead(check, now));
+    }
+    // A write's check answers by its deadline whatever the page does meanwhile (updates landing one after another keep the reads above waiting): unchecked where the update its files began still hasn't landed, which proves the write neither way; else from the page as it reads then.
+    if (!agent) {
+      deadline = setTimeout(
+        guarded(() => {
+          if (updateDue()) {
+            answer(() =>
+              answered(
+                check,
+                check.changes.map(({ change }) => ({
+                  change,
+                  held: null,
+                  missed: 0,
+                  unread: "late",
+                })),
+                false
+              )
+            );
+            return;
+          }
+          answerNow();
+        }),
+        KEPT_ANSWER_MS
+      );
     }
     landed.add(heard);
     // The write's update landed before its word reached the page: read it now.
@@ -7463,7 +7523,15 @@ export function startTune(deps: TuneDeps) {
     const readKept = () => {
       const started = Date.now();
       const reading = setInterval(() => {
-        const now = checkKept(pending);
+        let now: KeptRead[];
+        try {
+          now = checkKept(pending);
+        } catch {
+          // A read that throws answers as a keep that fails does: no check stays unanswered.
+          clearInterval(reading);
+          answered(pending, [], true);
+          return;
+        }
         const carried = now.every((each) => each.held === true);
         if (!(carried || Date.now() - started > KEPT_SETTLE_MS)) {
           return;
