@@ -130,7 +130,7 @@ import {
   RuleMatchKindSchema,
   RuleTimingSchema,
   RuleWatchSchema,
-  ScratchWorktreeSchema,
+  ScratchWorktreeShape,
   SectionRenderSchema,
   SendModeSchema,
   SendPayloadShape,
@@ -1199,7 +1199,8 @@ export const instances = sqliteTable(
     machineRemoved: integer("machine_removed", { mode: "boolean" })
       .notNull()
       .default(false),
-    scratchWorktree: storedJson(ScratchWorktreeSchema)("scratch_worktree"),
+    /** The folder of its own the session runs in, cut from the repository it was started in (core `ScratchWorktree`); null: it runs in its spawn's folder. */
+    scratchWorktree: storedJson(ScratchWorktreeShape)("scratch_worktree"),
     endReason: text("end_reason"),
     endRetryAt: timestamp("end_retry_at"),
     endAttempts: integer("end_attempts").notNull().default(0),
@@ -1335,9 +1336,10 @@ export const instances = sqliteTable(
     /** The delegating tool call, so the parent transcript can render the round trip. */
     parentToolUseId: text("parent_tool_use_id"),
     /**
-     * The directory the session was launched in: its spawn's, or, for a scratch
-     * session, the worktree its machine made for it, as its first `init` names
-     * it resolved (`~` expanded). Set at its first spawn and never changed:
+     * The directory the session was launched in: the folder of its own its
+     * machine cut for it ({@link instances.scratchWorktree}), else its
+     * spawn's, as its first `init` names it resolved (`~` expanded). Set at
+     * its first spawn and never changed:
      * every resume, revive, restore, relaunch, fork and move spawns here, since
      * a harness keeps the conversation under the directory it was launched in.
      * Where the CLI later wanders (`cd`) is not recorded at all, so a folder it

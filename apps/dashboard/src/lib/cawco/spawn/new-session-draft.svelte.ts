@@ -745,7 +745,7 @@ export class NewSessionDraft {
       model: this.model,
       usedModel: this.model,
       effort: this.effortSent,
-      scratch: this.spinOff ? { worktree: false, baseCwd: workdir } : undefined,
+      scratch: this.spinOff ? {} : undefined,
       // A fork or a continuation carries its conversation: never clean.
       clean: this.clean && !this.fork && !continuation ? true : undefined,
       repo: this.repo?.trim(),

@@ -6,6 +6,15 @@
  * folder-move.ts). Nothing of the old folder is removed before its copy has
  * been read back and matched.
  *
+ * To another computer the folder goes with the folders of their own its
+ * sessions work in (agent own-folders.ts): each a git worktree of it in
+ * CawCo's `~/.worktrees`, holding that session's unsaved work. Each is a
+ * folder of the same move, copied, placed and removed by the same steps
+ * under a job id of its own ({@link folderMovePart}), and the moved
+ * repository is pointed at all of them once it is in place. On one computer
+ * they stay where they are, and the repository is pointed at them from its
+ * new place.
+ *
  * Its steps, in order, each only when it applies:
  * `quiet` (the agents working in the folder pause between turns) →
  * `rename` (one disk: the folder renamed in one step) or `copy` (another
@@ -43,6 +52,15 @@ export type FolderMoveStage = FolderMoveStep | "done" | "failed" | "calledOff";
 /** The name of a move's copy beside its destination, until it is put in place: never the destination's own. */
 export const folderMoveStaging = (jobId: string): string =>
   `.cawco-move-${jobId}`;
+
+/** The job id a session's own folder is copied under, within move `jobId`: `n`, its place among them. */
+export const folderMovePart = (jobId: string, n: number): string =>
+  `${jobId}-own${n}`;
+
+const OWN_PART = /-own\d+$/u;
+/** The move a job id on a machine belongs to: itself, or the one {@link folderMovePart} made it of. */
+export const folderMoveOf = (jobId: string): string =>
+  jobId.replace(OWN_PART, "");
 
 // ── What a machine says of the two folders ─────────────────────────────────
 
@@ -96,6 +114,8 @@ export interface FolderWalk {
  */
 export interface FolderMoveReadAsk {
   destination?: string;
+  /** The folders are a session's own, in CawCo's `~/.worktrees`: the one kind of CawCo's folders that moves. */
+  own?: true;
   source?: string;
   walk: boolean;
 }
@@ -122,6 +142,8 @@ export interface FolderMoveDestinationReading {
   block?: FolderMoveBlock;
   /** The disk the destination is on takes two names that differ only by case as one. */
   caseBlind: boolean;
+  /** The disk it goes on, by the machine's own id of it: two destinations of one id share its room. */
+  disk?: string;
   /** The destination read, absolute. */
   path: string;
   /** Free bytes on the disk the destination goes on; null when it can't be read. */
@@ -174,6 +196,8 @@ export interface FolderMoveCopyAsk {
   /** The destination, on a `take` side or one machine. */
   destination?: string;
   jobId: string;
+  /** A session's own folder: its repository is the project's, copied beside it, so the copy has no git state of its own to match. */
+  own?: true;
   relay?: FolderMoveRelay;
   /** The folder, on a `send` side or one machine. */
   source?: string;
@@ -195,6 +219,8 @@ export interface FolderMovePlaceAsk {
   jobId: string;
   /** CawCo made the folder: the copy is recorded as made, in its place. */
   made: boolean;
+  /** The sessions' own folders, in place on this machine: the repository, once in its own, is pointed at each, and each at it. */
+  worktrees?: string[];
 }
 
 /** {@link CONTROL_FOLDER_MOVE_REMOVE}'s ask: the folder removed by its copy's list, and the conversations carried away from it. */
@@ -202,6 +228,8 @@ export interface FolderMoveRemoveAsk {
   jobId: string;
   /** CawCo made the folder: its record of the folder goes with it. */
   made: boolean;
+  /** A session's own folder: this machine's record of it goes with it. */
+  own?: true;
   /** Conversations carried to another machine: their copies here go. */
   sessions: FolderCarrySession[];
   source: string;
@@ -226,6 +254,8 @@ export interface FolderMoveDropAsk {
   /** Where the destination goes: its staging folder beside it is removed. */
   destination?: string;
   jobId: string;
+  /** A session's own folder, put in place before the project's: the copy this job placed is removed too. */
+  own?: true;
 }
 
 // ── Conversations ──────────────────────────────────────────────────────────

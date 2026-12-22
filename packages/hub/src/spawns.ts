@@ -24,12 +24,13 @@ import { type ModelListing, modelListingOn } from "@cawco/core/model-names";
 import type {
   InstanceRow,
   NamedSpawn,
+  ScratchWorktree,
   SendPayload,
   SessionOrigin,
   SpawnPayload,
   TabNamed,
 } from "@cawco/core/protocol";
-import { resumedKey } from "@cawco/core/protocol";
+import { resumedKey, startedInOf } from "@cawco/core/protocol";
 import { CONTROL_GET_SESSION_INFO } from "@cawco/core/session/controls";
 import type { SentMessage } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
@@ -283,7 +284,7 @@ export type SpawnsContext = Pick<
   | "startingSetOf"
   | "startsOnHomeLogin"
 > &
-  Pick<ReturnType<typeof createLaunches>, "bounded"> &
+  Pick<ReturnType<typeof createLaunches>, "bounded" | "startFolderOf"> &
   Pick<ReturnType<typeof createSends>, "deliverSend"> &
   Pick<ReturnType<typeof createStartHolds>, "sendSpawn">;
 
@@ -1719,7 +1720,8 @@ export const createSpawns = (ctx: SpawnsContext) => {
    * folder would otherwise hold it; else a delegate workspace's clone,
    * whose project is its work's, none included, for the same reason; else
    * the project whose place on the machine holds it most closely (core
-   * `projectAt`). `~` is the machine's home, as a spawn's own folder is
+   * `projectAt`), a session's own folder read as the checkout it was cut
+   * from. `~` is the machine's home, as a spawn's own folder is
    * settled (launches.ts `spawnPaths`). Undefined: none holds it.
    */
   const projectAtFolder = (
@@ -1729,6 +1731,11 @@ export const createSpawns = (ctx: SpawnsContext) => {
     const path = ctx.db.machinePathOn(machineId, cwd);
     if (path instanceof MachinePathRefused) {
       return undefined;
+    }
+    // A session's own folder is its checkout's project's.
+    const source = ctx.db.sourceOfOwnFolder(machineId, path);
+    if (source) {
+      return ctx.db.projectHolding(machineId, source);
     }
     const hubHeld =
       machineId === ctx.ownMachineIdRead ? projectOfHubFolder(path) : undefined;
@@ -1794,15 +1801,19 @@ export const createSpawns = (ctx: SpawnsContext) => {
       });
     }
     const { parentInstanceId } = peekParent(settled.payload);
+    const cwd = workItemId
+      ? settled.payload.cwd
+      : ctx.startFolderOf(machineId, settled.payload);
     // Its machine is handed the project its row opens in, as every revive
     // hands it the row's (`revivePayloadOf`).
     const payload = {
       ...settled.payload,
+      cwd,
       projectId: projectOfStart(
         parentInstanceId,
         settled.payload.projectId,
         machineId,
-        settled.payload.cwd
+        cwd
       ),
     };
     const placed = spawnPlacement(
@@ -1982,7 +1993,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
   /**
    * Shared by session tools and the hub's own starts; never an HTTP
    * door. Answers the folder the session runs in, as its row was filed
-   * ({@link settleMode}'s settled cwd, a spin-off's worktree once made).
+   * ({@link settleMode}'s settled cwd, its own folder once its machine cut it).
    */
   const spawnSession = async (
     machineId: string,
@@ -2037,11 +2048,15 @@ export const createSpawns = (ctx: SpawnsContext) => {
   /** What a session goes on from, as {@link carriedFrom} reads it. */
   type CarriedSource = Pick<
     InstanceRow,
+    | "cwd"
     | "delegateType"
     | "delegateTypeProject"
     | "harness"
+    | "id"
+    | "machineId"
     | "mayStart"
     | "role"
+    | "startedIn"
     | "startingSet"
   >;
   /**
@@ -2102,6 +2117,43 @@ export const createSpawns = (ctx: SpawnsContext) => {
   };
 
   /**
+   * The folder a start goes on in from `continues`, never one cut anew: the
+   * one that session runs in, when the start names it or the one it was
+   * started in, on its machine; or the one its project's move took that to
+   * (folder-moves.ts). Its uncommitted work is there, and the source never
+   * runs again, so the folder passes to the new session: the source's own
+   * (`own`), or the person's checkout for a session that ran in it before
+   * every session was cut a folder. Undefined for a start that goes on from
+   * none, or elsewhere.
+   */
+  const goesOnIn = (
+    machineId: string,
+    cwd: MachinePath,
+    continues: CarriedSource | undefined
+  ): { cwd: MachinePath; own: ScratchWorktree | undefined } | undefined => {
+    if (!continues) {
+      return;
+    }
+    const { id } = continues;
+    if (continues.machineId !== machineId) {
+      const moved = ctx.db.folderMoves
+        .rows()
+        .filter((row) => row.targetMachineId === machineId)
+        .flatMap((row) => row.state.sessions)
+        .find((one) => one.instanceId === id && one.to === cwd);
+      return moved && { cwd, own: moved.own };
+    }
+    if (!(cwd === continues.cwd || cwd === startedInOf(continues))) {
+      return;
+    }
+    const folder = ctx.db.machinePathOn(machineId, continues.cwd);
+    if (folder instanceof MachinePathRefused) {
+      throw folder;
+    }
+    return { cwd: folder, own: ctx.db.ownFolderOf(id) };
+  };
+
+  /**
    * Spawns a session from the hub itself — a continuation's summarisers and
    * its target — recorded exactly like a dashboard's spawn, and resolved once
    * the machine says the session is in place. A refusal is the machine's own
@@ -2135,17 +2187,25 @@ export const createSpawns = (ctx: SpawnsContext) => {
     if ("refusal" in settled) {
       throw new Error(settled.refusal);
     }
+    const goesOn = goesOnIn(machineId, settled.payload.cwd, continues);
+    // The summariser reads where its source runs.
+    const cwd =
+      goesOn?.cwd ??
+      (kind === "summariser"
+        ? settled.payload.cwd
+        : ctx.startFolderOf(machineId, settled.payload));
     // Its machine is handed the project its row opens in, as every revive
     // hands it the row's (`revivePayloadOf`).
     const carried = carriedFrom(continues, settled.payload.harness);
     const projected = {
       ...settled.payload,
       ...carried.spawn,
+      cwd,
       projectId: projectOfStart(
         peekParent(settled.payload).parentInstanceId,
         settled.payload.projectId,
         machineId,
-        settled.payload.cwd
+        cwd
       ),
     };
     const placed = placedOrProblem(machineId, projected, undefined, own);
@@ -2176,8 +2236,15 @@ export const createSpawns = (ctx: SpawnsContext) => {
       ...openedAccount(payload, placed),
       ...ctx.forkedFromOf(payload),
     });
+    if (goesOn?.own) {
+      ctx.db.recordScratchWorktree(payload.instanceId, goesOn.own, payload.cwd);
+    }
     // Bound in the step that starts the wait: a launch that may run on no account goes nowhere.
-    const bound = ctx.bounded({ ...payload, requestId });
+    const bound = ctx.bounded(
+      { ...payload, requestId },
+      undefined,
+      goesOn !== undefined
+    );
     if (bound instanceof ElysiaStatus) {
       return bound;
     }

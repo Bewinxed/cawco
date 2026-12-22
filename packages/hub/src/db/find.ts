@@ -11,6 +11,7 @@ import {
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type { DbCore } from "./core";
 import { findable } from "./instances";
+import { startedInColumn } from "./own-folder";
 import {
   artifactChanges,
   artifacts,
@@ -50,6 +51,7 @@ const findColumns = {
   parentInstanceId: instances.parentInstanceId,
   cwd: instances.cwd,
   launchDir: instances.launchDir,
+  startedIn: startedInColumn,
   title: instances.title,
   derivedTitle: instances.derivedTitle,
   kind: instances.kind,
@@ -63,8 +65,12 @@ const findColumns = {
 };
 
 export type FindInstanceRow = {
-  [Key in keyof typeof findColumns]: (typeof instances.$inferSelect)[Key];
+  [
+    Key in Exclude<keyof typeof findColumns, "startedIn">
+  ]: (typeof instances.$inferSelect)[Key];
 } & {
+  /** The folder it was started in, which names it (core `InstanceRow.startedIn`). */
+  startedIn: string;
   /** The harness session ids of the conversations it went on from (`instance_conversations`). */
   priorSessionIds: string[];
 };

@@ -97,6 +97,7 @@ export interface HubContext
     Pick<
       ReturnType<typeof createLaunches>,
       | "bounded"
+      | "startFolderOf"
       | "effortUnasked"
       | "launchSettled"
       | "launchingOn"

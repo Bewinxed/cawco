@@ -113,7 +113,7 @@ export interface SessionDraft {
   projectId?: string;
   prompt: string;
   repo?: string;
-  scratch?: { baseCwd: string; worktree: boolean };
+  scratch?: Record<string, unknown>;
   summarizer: { harness: HarnessKind; model: string };
   usedModel: string;
 }

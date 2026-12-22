@@ -11,6 +11,7 @@
    * edge in the tray's panel.
    */
   import type { StallOffer } from "@cawco/core/protocol";
+  import { startedInOf } from "@cawco/core/protocol";
   import { chatgptPlanWords } from "@cawco/core/words/chatgpt-plan";
   import { Button } from "#lib/components/ui/button/index.js";
   import { continueInNewSession } from "../continue.svelte";
@@ -39,10 +40,10 @@
     return {
       instanceId: instance.id,
       machineId: instance.machineId,
-      cwd: instance.cwd,
+      cwd: startedInOf(instance),
       harness,
       model: instance.model ?? undefined,
-      title: sessionName(instance.id, {}, instance.cwd).label,
+      title: sessionName(instance.id, {}, startedInOf(instance)).label,
     };
   });
 

@@ -1,7 +1,7 @@
 /** Which frames reach their session at all: the frames that gate on the session this machine holds. */
 
 import { CONTAINERS_ENDED, CONTAINERS_UNTRACKED } from "@cawco/core/harness";
-import { ScratchWorktreeSchema } from "@cawco/core/stored-shapes";
+import { ScratchWorktreeShape } from "@cawco/core/stored-shapes";
 import type { HubContext } from "../hub-context";
 import { keptAs } from "../stored-json";
 import type { FrameAnswer, FrameRun } from "./frame-run";
@@ -33,7 +33,7 @@ export const sessionGateStagesOf = (ctx: SessionGateContext) => {
         ctx.db.recordScratchWorktree(
           row.id,
           keptAs(
-            ScratchWorktreeSchema,
+            ScratchWorktreeShape,
             frame.worktree,
             "a machine's scratch worktree frame"
           ),

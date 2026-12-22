@@ -8,6 +8,7 @@
 
 <script lang="ts">
   import { machineLabel } from "@cawco/core/machine-names";
+  import { startedInOf } from "@cawco/core/protocol";
   import { resolveSessionTitle } from "@cawco/core/title";
   import { machineWords } from "@cawco/core/words/machine";
   import type { Snippet } from "svelte";
@@ -68,7 +69,7 @@
           parentId: row.parentInstanceId ?? null,
           title: resolveSessionTitle({
             title: row.title,
-            cwd: row.cwd,
+            cwd: startedInOf(row),
             id: row.id,
           }),
           lead: {

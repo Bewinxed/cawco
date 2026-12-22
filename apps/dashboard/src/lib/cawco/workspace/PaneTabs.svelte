@@ -27,6 +27,7 @@
 <script lang="ts">
   import type { Activity } from "@cawco/core/activity";
   import { bringIntoStrip } from "@cawco/core/bring-into-view";
+  import { startedInOf } from "@cawco/core/protocol";
   import { commonWords } from "@cawco/core/words/common";
   import { spawnWords } from "@cawco/core/words/spawn";
   import { transcriptWords } from "@cawco/core/words/transcript";
@@ -746,15 +747,14 @@
     const here = leaf.active;
     const ctx = here ? contextOf(here) : null;
     // A project's tab in front starts the session in that project.
+    const row = here ? boardStore.instanceIndex.byId.get(here) : undefined;
     const projectId =
-      projectOfTab(here) ??
-      (here && ctx?.cwd
-        ? boardStore.instanceIndex.byId.get(here)?.projectId
-        : undefined);
+      projectOfTab(here) ?? (ctx?.cwd ? row?.projectId : undefined);
+    const cwd = (row && startedInOf(row)) || ctx?.cwd;
     openNewSession(
       {
         ...(ctx?.machine ? { machineId: ctx.machine } : {}),
-        ...(ctx?.machine && ctx.cwd ? { cwd: ctx.cwd } : {}),
+        ...(ctx?.machine && cwd ? { cwd } : {}),
         ...(projectId ? { projectId } : {}),
       },
       plus

@@ -2,13 +2,14 @@
  * A project's rows at its places on this machine. The hub sends each
  * project-bound row once, bound to no folder (core `FleetProjectRows`), with
  * the project's checkouts here; the clone of every workspace of the project
- * this agent cut is a place it knows itself. Placing is one pure step,
+ * this agent cut, and the folder of its own of every session started in it
+ * (own-folders.ts), are places it knows itself. Placing is one pure step,
  * {@link place}: a project's rows as the copies one folder takes. It runs
  *
- * - as a workspace is cut, after its copy and before its boundary and its
- *   first session (workspace.ts `createWorkspace`, session.ts
- *   `placeClone`), over that copy alone, from the rows this agent holds: a
- *   copy of its own, never a Linux view of the person's folder;
+ * - as a workspace or a session's own folder is cut, after its copy and
+ *   before its first session (workspace.ts `createWorkspace`, own-folders.ts
+ *   `cut`, session.ts `placeClone`), over that copy alone, from the rows this
+ *   agent holds: a copy of its own, never a Linux view of the person's folder;
  * - as a project-bound item moves, over every place of the project the
  *   agent has at that moment ({@link placedConfig}, the converge).
  *
@@ -35,6 +36,7 @@ import { readRecord } from "@cawco/core/state-file";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { z } from "zod";
 import { ownFolderSync } from "./layer";
+import { ownFolders } from "./own-folder-records";
 import { workspaceRefs } from "./workspace-records";
 
 /** One place of a project on this machine: a checkout the hub named, or a clone this agent cut. */
@@ -80,7 +82,8 @@ const isFolder = async (path: string): Promise<boolean> =>
  * Every place of the projects in `projects` on this machine now: each
  * checkout the hub named, and the clone of each workspace of one of them
  * this agent cut that is still here (an archive takes the clone and its
- * records away; a held one keeps both). Stage clones and places
+ * records away; a held one keeps both), and each folder of its own a session
+ * of one of them runs in. Stage clones and places
  * (core workspace-id.ts `place`) are none: no project's rows were ever placed there. Nor
  * is a Linux view (layer.ts `ownFolderSync`): its path is the person's
  * folder, which shows through it with what its own place holds, and which
@@ -111,8 +114,16 @@ export const placesNow = async (
           : undefined;
       })
   );
+  const own = await Promise.all(
+    (await ownFolders()).map(
+      async ({ path, projectId }): Promise<FleetPlace | undefined> =>
+        projectId && projects[projectId] && (await isFolder(path))
+          ? { path, projectId }
+          : undefined
+    )
+  );
   const seen = new Set<string>();
-  return [...checkouts, ...clones].filter((one): one is FleetPlace => {
+  return [...checkouts, ...clones, ...own].filter((one): one is FleetPlace => {
     if (!one || seen.has(one.path)) {
       return false;
     }

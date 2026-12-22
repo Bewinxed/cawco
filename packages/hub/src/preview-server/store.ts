@@ -20,6 +20,7 @@ import {
 } from "../db/artifact-documents";
 import { type ArtifactRow, artifactOf } from "../db/artifacts";
 import { pageKeysOf } from "../db/hub-auth";
+import { startedInColumn } from "../db/own-folder";
 import { previewPassesDb } from "../db/preview-passes";
 import {
   artifactOrigin,
@@ -235,7 +236,7 @@ export const openPreviewStore = (path = DB_PATH) => {
           id: instances.id,
           title: instances.title,
           derivedTitle: instances.derivedTitle,
-          cwd: instances.cwd,
+          startedIn: startedInColumn,
         })
         .from(artifacts)
         .innerJoin(instances, eq(instances.id, artifacts.instanceId))
@@ -244,7 +245,7 @@ export const openPreviewStore = (path = DB_PATH) => {
       return row
         ? resolveSessionTitle({
             title: row.title ?? row.derivedTitle,
-            cwd: row.cwd,
+            cwd: row.startedIn,
             id: row.id,
           })
         : null;

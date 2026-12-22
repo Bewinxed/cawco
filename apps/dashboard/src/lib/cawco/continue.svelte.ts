@@ -11,6 +11,7 @@
  */
 
 import type { ContinuationJob } from "@cawco/core/protocol";
+import { startedInOf } from "@cawco/core/protocol";
 import { ContinueSourceSchema } from "#lib/cawco/stored-shapes.js";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, hubDone } from "#lib/platform/hub-read.js";
@@ -106,7 +107,7 @@ export function continueSourceOf(
   return {
     instanceId: sessionId,
     machineId,
-    cwd: session?.cwd || row?.cwd || context?.cwd || "",
+    cwd: (row && startedInOf(row)) || session?.cwd || context?.cwd || "",
     harness,
     model: session?.model ?? undefined,
     title,

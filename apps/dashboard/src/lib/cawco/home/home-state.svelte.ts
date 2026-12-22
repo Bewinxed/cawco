@@ -32,6 +32,7 @@ import {
   railParentOf,
   topsIn,
 } from "@cawco/core/project-membership";
+import { startedInOf } from "@cawco/core/protocol";
 import { questionsOf } from "@cawco/core/question";
 import type { RelayJourneyView } from "@cawco/core/stream-relay";
 import type { TailnetHttps } from "@cawco/core/tailnet-https";
@@ -772,7 +773,7 @@ const askView = (item: AskItem): string =>
 /* ── Naming ────────────────────────────────────────────────────────── */
 
 export const instanceTitle = (row: BoardRow): string =>
-  resolveSessionTitle({ title: row.title, cwd: row.cwd, id: row.id });
+  resolveSessionTitle({ title: row.title, cwd: startedInOf(row), id: row.id });
 
 export const machineName = (machineId: string): string => {
   const machine = boardStore.machines.find((m) => m.machineId === machineId);
@@ -780,7 +781,7 @@ export const machineName = (machineId: string): string => {
 };
 
 /**
- * A workspace checkout is named `<project>-<8 hex>`: the hex is an id and
+ * A workspace, or a folder of a session's own, is named `<project>-<8 hex>`: the hex is an id and
  * nobody reads ids, so the project's own name is what shows.
  */
 const WORKSPACE_ID = /-[0-9a-f]{8}$/u;
@@ -830,7 +831,7 @@ export function projectOfRow(row: BoardRow): string {
     return project.name;
   }
   const top = topsIn(boardStore.instanceIndex.byId)(row);
-  return projectOf(top.machineId, top.cwd);
+  return projectOf(top.machineId, startedInOf(top));
 }
 
 /** A project as a row names it: its name and the hue its mark wears in the rail. */
@@ -866,7 +867,7 @@ function projectMarkOfRow(row: BoardRow): ProjectMarking | null {
     return { name: project.name, hue: markHue(folderOf(project)) };
   }
   const top = topsIn(boardStore.instanceIndex.byId)(row);
-  return projectAt(top.machineId, top.cwd);
+  return projectAt(top.machineId, startedInOf(top));
 }
 
 /** "project on machine". */

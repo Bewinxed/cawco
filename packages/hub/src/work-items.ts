@@ -78,6 +78,7 @@ import type {
   SpawnPayload,
   WorkItemSummary,
 } from "@cawco/core/protocol";
+import { startedInOf } from "@cawco/core/protocol";
 import { sessionLink, todoLink } from "@cawco/core/references";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import type { NeutralOrigin, SendRefusal } from "@cawco/core/session-messages";
@@ -1107,7 +1108,8 @@ const boundaryOf = (workspace: WorkspaceRow): WorkspaceRef | undefined =>
  * checkout, every shell command inside the workspace's boundary, and its
  * parent's project's, as the workspace is one of that project's places. A
  * host-scope item's session names no workspace: the machine starts it in
- * its folder on the host, unbounded (agent session.ts `#sessionContext`),
+ * its folder on the host (a run the hub started, in a folder of its own cut
+ * from that: launches.ts `ownFolderOf`), unbounded (agent session.ts `#sessionContext`),
  * with its host workspace's scratch dir as its `TMPDIR` (`hostScratch`).
  */
 const spawnOf = (
@@ -1959,6 +1961,21 @@ export const createWorkItems = ({
       : undefined;
   };
 
+  /**
+   * The folder a request's work is cut from: the one it names, else the one
+   * its parent was started in. One inside a session's own folder is the
+   * checkout that folder was cut from, which outlives the session.
+   */
+  const cutFrom = (
+    request: Pick<WorkItemRequest, "cwd" | "machineId">,
+    parent: Parent
+  ): string => {
+    const cwd = request.cwd ?? startedInOf(parent);
+    return (
+      db.sourceOfOwnFolder(request.machineId ?? parent.machineId, cwd) ?? cwd
+    );
+  };
+
   /** The repository a request would work in: the workspace it names, else its machine and folder. */
   const repoOfRequest = (
     request: WorkItemRequest,
@@ -1972,7 +1989,7 @@ export const createWorkItems = ({
       : {
           projectId,
           machineId: request.machineId ?? parent.machineId,
-          path: request.cwd ?? parent.cwd,
+          path: cutFrom(request, parent),
         };
   };
 
@@ -2939,7 +2956,7 @@ export const createWorkItems = ({
     return workPlaces.isHome(
       projectId,
       workspace?.machineId ?? parent.machineId,
-      workspace?.repoRoot ?? parent.cwd
+      workspace?.repoRoot ?? startedInOf(parent)
     );
   };
 
@@ -2993,7 +3010,7 @@ export const createWorkItems = ({
       project,
       {
         runsOn: project.runsOn,
-        near: { machineId: parent.machineId, cwd: parent.cwd },
+        near: { machineId: parent.machineId, cwd: startedInOf(parent) },
       },
       { kept: null, title: request.title, text: request.prompt }
     );
@@ -4246,7 +4263,7 @@ export const createWorkItems = ({
   ) => {
     const cwd = workspaces.cwdOn(
       machineId,
-      source?.repoRoot ?? request.cwd ?? parent.cwd
+      source?.repoRoot ?? cutFrom(request, parent)
     );
     if (cwd instanceof ElysiaStatus) {
       return cwd;
@@ -4692,7 +4709,7 @@ export const createWorkItems = ({
             content,
             {
               ...workspace,
-              ...workspaces.askedIn(workspace, request.cwd ?? parent.cwd),
+              ...workspaces.askedIn(workspace, cutFrom(request, parent)),
             },
             workspace.base,
             landingOf(item, db.workItemOutputs(item.id))
@@ -5366,7 +5383,7 @@ export const createWorkItems = ({
      * a design check's verifier (design-verify.ts, work-item-state.ts `verifierParent`),
      * a fresh session for a trigger or an attempt nobody named a session for
      * (triggers.ts, dispatch.ts; core `thingParentId`). A fresh session in a
-     * new workspace cut from `parent.cwd` on `parent.machineId`, or a retry's
+     * new workspace cut from the parent's folder on `parent.machineId`, or a retry's
      * last one (`reuse`). It reports to no session, the project's conversation
      * included: its owner reads how it ended from {@link WorkItemDeps.itemEnded}.
      */
@@ -6603,6 +6620,26 @@ export const createWorkItems = ({
       return isHostFolder(workspace)
         ? { hostScratch: workspace.id }
         : { workspace: refOf(workspace) };
+    },
+
+    /**
+     * Whether a session runs where its work item placed it: a delegate, in
+     * its workspace, or, asked for `host`, in the folder its brief names. Not
+     * a run the hub itself started on the host (an orchestrator routine's, a
+     * project event's: triggers.ts, dispatch.ts), which works on the
+     * project's repository as any session does, in a folder of its own.
+     */
+    delegatedPlace(row: InstanceRow): boolean {
+      const item = itemOf(row);
+      const [workspace] = item ? db.workspacesNamed(item.workspaceId) : [];
+      return (
+        !!item &&
+        !(
+          workspace &&
+          isHostFolder(workspace) &&
+          isHubParent(item.parentInstanceId)
+        )
+      );
     },
 
     /** {@link holdsProjectOn}: whether a machine holds a delegate workspace of a project, one of its places. */

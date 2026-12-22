@@ -196,7 +196,12 @@ export const createSessionLifecycle = (ports: {
             stopSequence: sequence,
             instanceId: row.id,
             ...(row.scratchWorktree
-              ? { scratchWorktree: row.scratchWorktree }
+              ? {
+                  scratchWorktree: row.scratchWorktree,
+                  ...(ports.db.ownFolderInUse(row.id)
+                    ? { folderInUse: true as const }
+                    : {}),
+                }
               : {}),
             processGeneration: generation(row),
             harness: row.harness,

@@ -5388,14 +5388,10 @@
           },
           "scratch": {
             "type": "object",
-            "properties": {
-              "worktree": {
-                "type": "boolean"
-              },
-              "baseCwd": {
-                "type": "string"
-              }
-            }
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
           }
         },
         "required": [
@@ -7194,6 +7190,24 @@
       "made": {
         "type": "boolean"
       },
+      "own": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "x-code": "custom"
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ]
+        }
+      },
       "places": {
         "type": "array",
         "items": {
@@ -7331,6 +7345,28 @@
             },
             "name": {
               "type": "string"
+            },
+            "own": {
+              "type": "object",
+              "properties": {
+                "dir": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "root": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "dir",
+                "path",
+                "root"
+              ]
             },
             "paused": {
               "type": "boolean"
@@ -7846,6 +7882,14 @@
             "type": "string"
           },
           "options": {},
+          "ownFolder": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              }
+            }
+          },
           "parent": {
             "type": "object",
             "properties": {
@@ -7935,19 +7979,18 @@
           },
           "scratch": {
             "type": "object",
-            "properties": {
-              "worktree": {
-                "type": "boolean"
-              },
-              "baseCwd": {
-                "type": "string"
-              }
-            }
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
           },
           "scratchWorktree": {
             "type": "object",
             "properties": {
               "dir": {
+                "type": "string"
+              },
+              "from": {
                 "type": "string"
               },
               "path": {
@@ -8074,6 +8117,9 @@
     "type": "object",
     "properties": {
       "dir": {
+        "type": "string"
+      },
+      "from": {
         "type": "string"
       },
       "path": {

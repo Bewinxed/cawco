@@ -46,9 +46,11 @@ import {
 } from "drizzle-orm";
 import { z } from "zod";
 import { nextTurn } from "../lifetime";
+import { movedOwnFolder, repositoryOf } from "../own-folder";
 import type { BoardChange } from "./board-log";
 import { freeControlled } from "./control";
 import type { DbCore } from "./core";
+import { ownFolder, startedInColumn } from "./own-folder";
 import type { FoldMoved } from "./owned-rows";
 import { projectHoldingOf } from "./projects";
 import {
@@ -134,6 +136,8 @@ type StoredInstanceRow = Omit<
   mayStart: MayStart;
   /** The skills and MCP servers it starts with (core `StartingSet`); null: everything installed. */
   startingSet: StartingSet | null;
+  /** The folder it was started in ({@link startedInColumn}). */
+  startedIn: MachinePath;
 };
 
 const NAMES = z.array(z.string());
@@ -304,8 +308,13 @@ const sessionEfforts = {
   ),
 };
 
-/** A {@link StoredInstanceRow}'s columns: every one, its lists read whole in place of their flags, its efforts narrowed. */
-const wholeColumns = { ...storedColumns, ...sessionLists, ...sessionEfforts };
+/** A {@link StoredInstanceRow}'s columns: every one, its lists read whole in place of their flags, its efforts narrowed, and the folder it was started in. */
+const wholeColumns = {
+  ...storedColumns,
+  ...sessionLists,
+  ...sessionEfforts,
+  startedIn: startedInColumn,
+};
 
 const {
   endRetryAt: _endRetryAt,
@@ -766,12 +775,14 @@ export interface InstancesDb {
   /**
    * A session's folder moved with its project's (folder-moves.ts): it runs
    * in `cwd` on `machineId` from its next launch, its launch directory known
-   * there. Bookkeeping, as {@link patchInstance} is: its activity stays.
+   * there. `ownFolder` is its own folder where the move put it, for one that
+   * has one. Bookkeeping, as {@link patchInstance} is: its activity stays.
    */
   readonly moveInstanceFolder: (
     id: string,
     machineId: string,
-    cwd: MachinePath
+    cwd: MachinePath,
+    ownFolder?: import("@cawco/core/protocol").ScratchWorktree
   ) => void;
   /**
    * Gives the session its name. The owner's always lands; the session's own
@@ -949,6 +960,17 @@ export interface InstancesDb {
     machineId: string,
     named: readonly string[]
   ) => OwnedInstanceRow[];
+  /** Files a send's record as the hub accepted it: pending, or failed at once. */
+  /**
+   * Whether another session goes on in `id`'s own folder: the one a Continue
+   * of it started, or the one it continues while that has not been retired.
+   * A session that was continued never runs again, so it holds none.
+   */
+  readonly ownFolderInUse: (id: string) => boolean;
+  /** Session `id`'s own folder; undefined for one that has none. */
+  readonly ownFolderOf: (
+    id: string
+  ) => import("@cawco/core/protocol").ScratchWorktree | undefined;
   readonly patchInstance: (
     id: string,
     patch: {
@@ -990,8 +1012,7 @@ export interface InstancesDb {
    * whether they outlived it. An empty list means the machine runs nothing.
    */
   readonly reconcileInstances: (machineId: string, liveIds: string[]) => void;
-  /** Files a send's record as the hub accepted it: pending, or failed at once. */
-  /** A scratch session's worktree as its machine made it; `dir` is where it now launches. */
+  /** A session's own folder as its machine made it; `dir` is where it now launches. */
   readonly recordScratchWorktree: (
     id: string,
     worktree: import("@cawco/core/protocol").ScratchWorktree,
@@ -999,6 +1020,17 @@ export interface InstancesDb {
   ) => void;
   /** `machineId`'s rows for sessions removed with a machine (`machineRemoved`). */
   readonly removedOn: (machineId: string) => OwnedInstanceRow[];
+  /**
+   * The repository of every own folder on `machineId` cut from `from`, or a
+   * folder inside it, is under `to` from now on: its checkout moved on the
+   * machine, and the folders stay where they are. Their machine points each
+   * at it again before its next launch (agent own-folders.ts `recorded`).
+   */
+  readonly repointOwnFolders: (
+    machineId: string,
+    from: string,
+    to: string
+  ) => void;
   /**
    * Every session of `projectId` on `machineId` launched in folder `from`, or
    * a folder inside it, launches from now on in the same folder under `to`
@@ -1075,6 +1107,16 @@ export interface InstancesDb {
    * to wake from.
    */
   readonly sleepInstance: (id: string) => boolean;
+  /**
+   * The folder `path` on `machineId` stands for when it is inside a session's
+   * own folder: the same folder of the checkout that one was cut from. What a
+   * start there is cut from, and whose project it is. Undefined for a path in
+   * no session's own folder.
+   */
+  readonly sourceOfOwnFolder: (
+    machineId: string,
+    path: string
+  ) => string | undefined;
   /**
    * Folds every former session ({@link instanceAliases}) not yet folded into
    * the session it is now, one transaction each: what answered to it, what
@@ -2171,9 +2213,94 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         row.turnOpenAt >= Number(row.spawnedAt ?? 0)
       );
     },
-    moveInstanceFolder: (id, machineId, cwd) => {
+    ownFolderInUse: (id) => {
+      const row = db
+        .select({
+          machineId: instances.machineId,
+          path: sql<string | null>`${ownFolder("path")}`,
+        })
+        .from(instances)
+        .where(eq(instances.id, id))
+        .get();
+      return (
+        !!row?.path &&
+        !!db
+          .select({ id: instances.id })
+          .from(instances)
+          .where(
+            and(
+              eq(instances.machineId, row.machineId),
+              ne(instances.id, id),
+              keptInstances(),
+              isNull(instances.continuedInto),
+              sql`${ownFolder("path")} = ${row.path}`
+            )
+          )
+          .get()
+      );
+    },
+    sourceOfOwnFolder: (machineId, path) => {
+      const top = sql`${ownFolder("path")}`;
+      const own = db
+        .select({ folder: instances.scratchWorktree })
+        .from(instances)
+        .where(
+          and(
+            eq(instances.machineId, machineId),
+            isNotNull(instances.scratchWorktree),
+            or(
+              sql`${top} = ${path}`,
+              sql`substr(${path}, 1, length(${top}) + 1) = ${top} || '/'`
+            )
+          )
+        )
+        .get()?.folder;
+      if (!own) {
+        return;
+      }
+      const { dir, from, path: under, root } = own;
+      return from && (path === dir || path.startsWith(`${dir}/`))
+        ? `${from}${path.slice(dir.length)}`
+        : `${root}${path.slice(under.length)}`;
+    },
+    ownFolderOf: (id) =>
+      db
+        .select({ folder: instances.scratchWorktree })
+        .from(instances)
+        .where(eq(instances.id, id))
+        .get()?.folder ?? undefined,
+    repointOwnFolders: (machineId, from, to) => {
+      const moved = (path: string): string =>
+        path === from || path.startsWith(from.endsWith("/") ? from : `${from}/`)
+          ? `${to}${path.slice(from.length)}`
+          : path;
+      for (const { id, folder } of db
+        .select({ id: instances.id, folder: instances.scratchWorktree })
+        .from(instances)
+        .where(
+          and(
+            eq(instances.machineId, machineId),
+            isNotNull(instances.scratchWorktree)
+          )
+        )
+        .all()) {
+        const repository = folder && repositoryOf(folder);
+        if (folder && repository && moved(repository) !== repository) {
+          db.update(instances)
+            .set({ scratchWorktree: movedOwnFolder(folder, moved) })
+            .where(eq(instances.id, id))
+            .run();
+        }
+      }
+    },
+    moveInstanceFolder: (id, machineId, cwd, ownFolderThere) => {
       db.update(instances)
-        .set({ machineId, cwd, launchDir: "known" })
+        .set({
+          machineId,
+          cwd,
+          launchDir: "known",
+          ...(ownFolderThere ? { scratchWorktree: ownFolderThere } : {}),
+        })
         .where(eq(instances.id, id))
         .run();
     },

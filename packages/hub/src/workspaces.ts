@@ -210,7 +210,8 @@ const folderCopyOf = (workspace: WorkspaceRow): FolderCopy | undefined =>
  * - `hostFolder`: a host-scope delegate's own folder on the host
  *   (schema.ts `workspaces.host`): no clone, no boundary, nothing landed or
  *   held; settled, its scratch dir goes and its row is archived
- *   ({@link settleHost}), its folder untouched.
+ *   ({@link settleHost}), its folder untouched. A run the hub started works
+ *   in a folder of its own cut from it (launches.ts `ownFolderOf`).
  * - `stageClone`: the clone a place's stage runs in (core
  *   `StageCloneFrame`): no work item, settled once that stage sleeps.
  *
@@ -1654,6 +1655,23 @@ export const createWorkspaces = ({
     return await closeOrFail(workspace, items);
   };
   /**
+   * The sessions of `items` whose own folders their machine lets go of as
+   * their work is over ({@link settleHost}), each only while nothing in it
+   * would be lost: not one another session goes on in, nor one an artifact
+   * was made from, which opening it again stages from.
+   */
+  const foldersOver = (items: readonly WorkItemRow[]): string[] => [
+    ...new Set(
+      items
+        .map((item) => item.instanceId)
+        .filter(
+          (id) =>
+            !db.ownFolderInUse(id) &&
+            db.artifacts.idsOfInstance(id).length === 0
+        )
+    ),
+  ];
+  /**
    * A host-scope workspace settled ({@link settle}): it has no clone, so
    * nothing of it closes on its machine but its scratch dir (agent
    * host-scratch.ts). Once its items have all ended and nothing holds it (a
@@ -1663,7 +1681,8 @@ export const createWorkspaces = ({
    * its `$TMPDIR/outputs/` is kept in its project's folder
    * ({@link keepScratchOutputs}), its machine removes the scratch dir, and
    * its row is archived, as a repository's is once its work is over. The
-   * folder it ran in is the machine's own and stays. A handoff, a follow-up
+   * folder it ran in is the machine's own and stays; a run the hub started
+   * lets go of the one it was cut ({@link foldersOver}). A handoff, a follow-up
    * or a continuation to its session files it active again ({@link recut});
    * that session's next spawn makes its scratch dir again. On 2026-11-22,
    * 666 host-scope rows on one machine were still active, their 722 items
@@ -1699,7 +1718,7 @@ export const createWorkspaces = ({
       await onHostScratch(
         workspace,
         CONTROL_HOST_SCRATCH_REMOVE,
-        [{ id: workspace.id }],
+        [{ id: workspace.id, sessions: foldersOver(items) }],
         undefined
       );
     } catch (error) {

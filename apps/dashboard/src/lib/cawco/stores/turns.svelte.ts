@@ -8,6 +8,7 @@ import type { Bounded } from "@cawco/core/bounded";
 import { detach } from "@cawco/core/detach";
 import type { PermissionMode } from "@cawco/core/harness/modes";
 import { traitsOf } from "@cawco/core/harness/traits";
+import { startedInOf } from "@cawco/core/protocol";
 import { relaunchOf } from "@cawco/core/relaunch";
 import { unhandled } from "@cawco/core/unhandled";
 import { createContext } from "svelte";
@@ -307,9 +308,10 @@ export async function forkPointOf(
       "There is no answered turn behind this message to branch from."
     );
   }
+  const row = instanceIndex.byId.get(instanceId);
   return {
     machineId: target.machineId,
-    cwd: target.cwd,
+    cwd: row ? startedInOf(row) : target.cwd,
     sessionId: sessionKey,
     harness: harnessOfSession(instanceId),
     at: point,

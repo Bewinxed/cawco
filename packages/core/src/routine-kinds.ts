@@ -10,7 +10,8 @@ export const ROUTINE_TARGETS = [
 ] as const;
 /**
  * What a run starts: a fresh delegate, a fresh orchestrator (a session that
- * may delegate, in the project's checkout: routines.ts `fireOrchestrator`),
+ * may delegate, in a folder of its own cut from the project's repository:
+ * routines.ts `fireOrchestrator`),
  * a message to the project's conversation, Caw, the unused skills and
  * servers routine (hub unused-trim.ts), a delegate in the `trimmer` role,
  * or the project's session review (hub routines.ts `fireReview`), a

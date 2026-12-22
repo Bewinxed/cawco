@@ -28,7 +28,8 @@
  *   (event-routes.ts) and no fresh session is started.
  * - **Else a fresh session** takes it: an ordinary hub-started session, a
  *   work item whose parent id names the thing (core `thingParentId`), host
- *   scope in the project's checkout, on its kind's settings
+ *   scope in a folder of its own cut from the project's repository
+ *   (launches.ts `ownFolderOf`), on its kind's settings
  *   (trigger-settings.ts), briefed with the trigger. Triggers on one thing
  *   at once share its start. It writes its result on the thing, asks the
  *   person for what it needs, and ends once idle {@link idleMs} with nothing

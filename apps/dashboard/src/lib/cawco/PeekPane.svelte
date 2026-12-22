@@ -13,6 +13,7 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
   import { machineLabel } from "@cawco/core/machine-names";
+  import { startedInOf } from "@cawco/core/protocol";
   import { questionsOf } from "@cawco/core/question";
   import { humanize, mcpParts } from "@cawco/core/tool-presentation";
   import { getToolGlance } from "@cawco/core/transcript-rules";
@@ -216,7 +217,7 @@
     // and so does no answer, in the machine's.
     const forked = await startFork({
       machineId: machine.machineId,
-      cwd,
+      cwd: (row && startedInOf(row)) || cwd,
       sessionId: forkable,
       harness: forkHarness,
     });

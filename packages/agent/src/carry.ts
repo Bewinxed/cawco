@@ -1,21 +1,19 @@
 /**
  * A carry: work that is nowhere else, saved before the checkout holding it
- * is deleted because a person chose to let it go. Two checkouts take one:
- * a workspace's clone archived with `discard` (workspace.ts
- * `discardWorkspace`, git on this host once its boundary is closed) and a
- * spin-off's worktree discarded (session.ts, git on this host, where the
- * spin-off ran). Each is
+ * is deleted because a person chose to let it go: a workspace's clone
+ * archived with `discard` (workspace.ts `discardWorkspace`, git on this host
+ * once its boundary is closed). A session's own folder takes none: it stays
+ * while it holds work (own-folders.ts `letGo`, {@link worktreeHeld}). Each is
  * a folder in `~/.cawco/carries` (core paths `workspaceCarriesDir`), named
- * by the workspace or session id and the time, holding, each only when
- * there is something to put there:
+ * by the workspace id and the time, holding, each only when there is
+ * something to put there:
  * - `commits.bundle`: the commits the checkout alone had, with its refs
  *   (`git fetch`);
  * - `commits/`: those on HEAD as a patch series (`git am`);
  * - `uncommitted.patch`: every changed, deleted and untracked file against
  *   HEAD (`git apply`), read through a copy of the index so the checkout's
  *   own is untouched;
- * - `stashes/<n>.patch`: each stash entry with its untracked files (a
- *   clone's; a worktree shares its repository's stash, which outlives it);
+ * - `stashes/<n>.patch`: each stash entry with its untracked files;
  * - `excluded/`: a clone's files kept out of git only by its own excludes
  *   (core harness.ts `WorkspaceHolding` `excluded`), each at its path in it,
  *   copied as they are ({@link copyStrays});
@@ -38,18 +36,15 @@ import {
   readdir,
   readFile,
   readlink,
-  rm,
   stat,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import { workspaceCarriesDir } from "@cawco/core/paths/workspace";
-import { SAFE_GIT_ENV, SAFE_GIT_SHELL } from "@cawco/core/safe-git";
-import { hostEnvironment } from "@cawco/core/session-env";
+import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { carryWords, type FolderCopy } from "@cawco/core/words/carry";
-import { holdingWords } from "@cawco/core/words/workspace-holding";
 import { hostGit } from "./git/run";
 
 /** What a checkout holds that is nowhere else. */
@@ -60,23 +55,14 @@ export interface CarryHeld {
 }
 
 /**
- * Which commits a checkout takes with it when it goes. A clone takes its
- * local branches too; a worktree leaves them in its repository, so only
- * what HEAD has past every branch and remote is lost.
- */
-export type CarryCheckout = "clone" | "worktree";
-
-/**
- * What a carry was saved from: a checkout; a workspace's folder that is no
+ * What a carry was saved from: a clone; a workspace's folder that is no
  * git clone any more (stand-ins.ts `noRepositoryAt`), whose own entries are
  * copied as they are ({@link copyStrays}); or a folder workspace's view or
  * copy of its folder (layer.ts), whose change set is copied
  * (workspace.ts `carryChanged`) and whose folder is left as it was.
  */
 export type CarrySource =
-  | CarryCheckout
-  | "folder"
-  | (FolderCopy & { /** The workspace's id. */ id: string });
+  "clone" | "folder" | (FolderCopy & { /** The workspace's id. */ id: string });
 
 /**
  * Copies `entries` (paths in the folder `from`: one that is no git clone, or
@@ -136,13 +122,10 @@ export const copyStrays = async (
   return left;
 };
 
-/** The rev-list arguments naming the commits a checkout alone has. */
-const LOST_COMMITS: Record<CarryCheckout, string> = {
-  clone: "HEAD --branches --not --remotes",
-  worktree: "HEAD --not --remotes --branches",
-};
+/** The rev-list arguments naming the commits a clone alone has: it takes its local branches with it. */
+const LOST_COMMITS = "HEAD --branches --not --remotes";
 
-/** A new carry's folder for the workspace or session `id`. */
+/** A new carry's folder for the workspace `id`. */
 export const carryFolder = (id: string): string =>
   join(
     workspaceCarriesDir(),
@@ -157,8 +140,7 @@ export const carryFolder = (id: string): string =>
 export const carrySteps = (
   folder: string,
   held: CarryHeld,
-  skip: readonly string[],
-  checkout: CarryCheckout
+  skip: readonly string[]
 ): string => {
   const excluded = skip
     .map((path) => shellQuote(`:(exclude,literal)${path}`))
@@ -172,8 +154,8 @@ export const carrySteps = (
   ];
   if (held.ahead > 0) {
     steps.push(
-      `git bundle create --quiet "$d"/commits.bundle ${LOST_COMMITS[checkout]}`,
-      `git format-patch --quiet --binary -o "$d"/commits HEAD --not --remotes${checkout === "worktree" ? " --branches" : ""}`
+      `git bundle create --quiet "$d"/commits.bundle ${LOST_COMMITS}`,
+      'git format-patch --quiet --binary -o "$d"/commits HEAD --not --remotes'
     );
   }
   if (held.dirty > 0) {
@@ -286,7 +268,7 @@ export const carryReadme = async ({
     `Its ${checkout} ${path} held ${words} when it went, on ${new Date().toISOString()}, on ${branch || "no branch"} at ${head || "an unread commit"}. This folder is that work; the ${checkout} is gone.`,
     "",
     bundle &&
-      `- \`commits.bundle\`: the commits only the ${checkout} had (\`${LOST_COMMITS[checkout]}\`). In a clone of the repository: \`git fetch ${folder}/commits.bundle 'HEAD:refs/heads/carry'\`.`,
+      `- \`commits.bundle\`: the commits only the ${checkout} had (\`${LOST_COMMITS}\`). In a clone of the repository: \`git fetch ${folder}/commits.bundle 'HEAD:refs/heads/carry'\`.`,
     commits &&
       `- \`commits/\`: the commits on HEAD among them, as patches: \`git am ${folder}/commits/*.patch\`.`,
     uncommitted &&
@@ -305,10 +287,11 @@ export const carryReadme = async ({
 };
 
 /**
- * What a spin-off's worktree would take with it: the commits on its HEAD
- * that no branch or remote of its repository has, and its `git status`
- * entries (untracked files included). Its stash is its repository's and
- * stays.
+ * What would be lost with a session's own folder, the worktree at `path`:
+ * the commits on its HEAD that no branch or remote of its repository has,
+ * and its `git status` entries (untracked files included, whatever the
+ * person's config shows). Its branches and its stash are its repository's
+ * and stay.
  */
 export const worktreeHeld = async (path: string): Promise<CarryHeld> => {
   const run = async (args: string[]): Promise<string> => {
@@ -321,57 +304,12 @@ export const worktreeHeld = async (path: string): Promise<CarryHeld> => {
     return ran.text();
   };
   const [ahead, status] = await Promise.all([
-    run(["rev-list", "--count", ...LOST_COMMITS.worktree.split(" ")]),
-    run(["status", "--porcelain"]),
+    run(["rev-list", "--count", "HEAD", "--not", "--remotes", "--branches"]),
+    run(["status", "--porcelain", "--untracked-files=normal"]),
   ]);
   return {
     ahead: Number(ahead.trim()),
     dirty: status.split("\n").filter(Boolean).length,
     stashes: 0,
   };
-};
-
-/**
- * Saves what a spin-off's worktree holds that is nowhere else to a carry,
- * git running on this host as the spin-off did; answers the carry's folder,
- * or null when it holds nothing. Throws, with nothing written, when the
- * carry cannot be made whole: the worktree is then not removed.
- */
-export const carryWorktree = async (
-  sessionId: string,
-  path: string
-): Promise<string | null> => {
-  const held = await worktreeHeld(path);
-  if (held.ahead === 0 && held.dirty === 0) {
-    return null;
-  }
-  const folder = carryFolder(sessionId);
-  await makeFolder(workspaceCarriesDir(), { mode: 0o700 });
-  const ran =
-    await Bun.$`sh -c ${`${SAFE_GIT_SHELL}${carrySteps(shellQuote(folder), held, [], "worktree")}`}`
-      .cwd(path)
-      .env({ ...hostEnvironment(), ...SAFE_GIT_ENV })
-      .quiet()
-      .nothrow();
-  if (ran.exitCode !== 0) {
-    await rm(folder, { recursive: true, force: true });
-    throw new Error(
-      `The spin-off's worktree ${path} was not removed: its carry could not be written. ${ran.stderr.toString().trim() || `exit ${ran.exitCode}`}`
-    );
-  }
-  const words = holdingWords({ ...held, bytes: 0 });
-  await Bun.write(
-    join(folder, "README.md"),
-    await carryReadme({
-      title: `Spin-off ${sessionId}, saved before it was discarded`,
-      checkout: "worktree",
-      path,
-      words,
-      folder,
-    })
-  );
-  console.info(
-    `[agent] spin-off ${sessionId}: ${words} in ${path} saved to the carry ${folder}`
-  );
-  return folder;
 };

@@ -102,6 +102,13 @@ export const folderMoveWords = {
     `Copies ${walk.whole ? "" : "at least "}${count(walk.files, "file", "files")} (${moveSize(walk.bytes)}) to ${destination}${machine ? ` on ${machine}` : ""}, checks every one, then removes the old folder.`,
   everything:
     "Everything goes: password files, unsaved work, and files left out of the code's history.",
+  /** To another computer: the folders of their own the project's agents work in go too. */
+  ownFolders: (n: number) =>
+    n === 1
+      ? "Also moves the folder one agent works in, with its unsaved work."
+      : `Also moves the ${n.toLocaleString("en")} folders agents work in, with their unsaved work.`,
+  /** What to do about a folder standing where an agent's own goes. */
+  ownTaken: "Move or delete it there, then try again.",
   inner: (name: string) =>
     `Also moves ${name}, a project whose folder is inside this one.`,
   outer: (name: string) =>
@@ -215,6 +222,9 @@ export const folderMoveWords = {
   /** What the session reads first, in its new folder. */
   movedLine: (from: string, to: string) =>
     `This project's folder moved from ${from} to ${to}. Paths in this conversation that start with ${from} are now under ${to}.`,
+  /** And, for one in a folder of its own that went with it. */
+  ownMovedLine: (from: string, to: string) =>
+    `Your own folder went with it: ${from} is now ${to}.`,
 } as const;
 
 /** A machine's words when a step of a move fails, for the card's stage line. */

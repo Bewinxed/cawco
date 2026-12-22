@@ -45,6 +45,7 @@
     suggestionsAt,
     suggestionsShown,
   } from "@cawco/core/project-suggestions";
+  import { startedInOf } from "@cawco/core/protocol";
   import { resolveSessionTitle } from "@cawco/core/title";
   import { commonWords } from "@cawco/core/words/common";
   import { cawPanelWords } from "@cawco/core/words/onboarding";
@@ -217,7 +218,11 @@
   const leftTitle = $derived.by(() => {
     const row = left ? rowById(left) : undefined;
     return row
-      ? resolveSessionTitle({ title: row.title, cwd: row.cwd, id: row.id })
+      ? resolveSessionTitle({
+          title: row.title,
+          cwd: startedInOf(row),
+          id: row.id,
+        })
       : conversationWords.lastConversation;
   });
   // Ask Caw and the views bar's "+": his conversation as it stands, or the

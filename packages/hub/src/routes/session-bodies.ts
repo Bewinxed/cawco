@@ -44,12 +44,7 @@ export const continueBody = t.Object({
     // and with neither nothing starts; one with none (pi) records none and
     // refuses one asked of it. The hub's `settleMode` decides.
     permissionMode: t.Optional(permissionModeSchema),
-    scratch: t.Optional(
-      t.Object({
-        worktree: t.Optional(t.Boolean()),
-        baseCwd: t.Optional(t.String()),
-      })
-    ),
+    scratch: t.Optional(t.Record(t.String(), t.Unknown())),
     bootstrap: t.Optional(t.Object({ repo: t.String(), baseDir: t.String() })),
     projectId: t.Optional(t.String()),
   }),

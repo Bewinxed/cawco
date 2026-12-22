@@ -53,6 +53,7 @@ import { runCaptured } from "@cawco/core/run-captured";
 import { GIT_LOCALE } from "@cawco/core/safe-git";
 import { writeStateFile } from "@cawco/core/state-file";
 import { blockWords, folderStepWords } from "@cawco/core/words/folder-move";
+import { dropPlaceSet } from "./fleet-place-set";
 import { dropCarried } from "./folder-carry";
 import { relayStream, relayTaken } from "./folder-relay";
 import {
@@ -67,6 +68,7 @@ import {
   walkTree,
 } from "./folder-tree";
 import { forgetMade, moveMade, recordMade } from "./made-folders";
+import { forgetFoldersAt } from "./own-folder-records";
 import { machineFloor, within } from "./remove-folder";
 import { removeTree } from "./remove-tree";
 import { TreeEntrySchema } from "./stored-shapes";
@@ -150,6 +152,10 @@ const ownDirs = (): string[] => {
   const floor = machineFloor();
   return [...floor.own, join(floor.home, ".worktrees")];
 };
+
+/** Whether `path` is where a session's own folder stands (own-folders.ts): directly in this home's `~/.worktrees`. */
+const isOwnFolder = (path: string): boolean =>
+  dirname(path) === join(homedir(), ".worktrees");
 
 /** Why the folder at `path` can't move from here, by what stands in the way. */
 const floorBlock = (path: string): FolderMoveBlock | undefined => {
@@ -237,7 +243,7 @@ const caseBlind = async (path: string): Promise<boolean> => {
 
 const readSource = async (
   path: string,
-  walk: boolean,
+  { own, walk }: Pick<FolderMoveReadAsk, "own" | "walk">,
   mounts: ReadonlySet<string>
 ): Promise<FolderMoveSourceReading> => {
   const info = await lstat(path).catch(() => undefined);
@@ -248,7 +254,7 @@ const readSource = async (
   if (!info.isDirectory()) {
     return { ...plain, block: { kind: "source-not-folder" } };
   }
-  const block = floorBlock(path);
+  const block = own && isOwnFolder(path) ? undefined : floorBlock(path);
   if (block) {
     return { ...plain, block };
   }
@@ -276,18 +282,29 @@ const readSource = async (
 
 const readDestination = async (
   path: string,
-  source: string | undefined
+  source: string | undefined,
+  isOwn: boolean,
+  table: readonly { id: string; at: string }[]
 ): Promise<FolderMoveDestinationReading> => {
   const above = await standingAbove(path);
   const room = await statfs(above).then(
     (fs) => fs.bavail * fs.bsize,
     () => null
   );
-  const reading = { path, room, caseBlind: await caseBlind(path) };
+  const disk = mountOf(table, above);
+  const reading = {
+    path,
+    room,
+    caseBlind: await caseBlind(path),
+    ...(disk === undefined ? {} : { disk }),
+  };
   if (source && within(path, source)) {
     return { ...reading, block: { kind: "into-itself" } };
   }
-  const own = ownDirs().find((dir) => within(path, dir));
+  const own =
+    isOwn && isOwnFolder(path)
+      ? undefined
+      : ownDirs().find((dir) => within(path, dir));
   if (own) {
     return { ...reading, block: { kind: "destination-cawco", dir: own } };
   }
@@ -322,8 +339,10 @@ export const folderMoveRead = async (
     }
   }
   const [sourceReading, destinationReading] = await Promise.all([
-    source ? readSource(source, ask.walk, mounts) : undefined,
-    destination ? readDestination(destination, source) : undefined,
+    source ? readSource(source, ask, mounts) : undefined,
+    destination
+      ? readDestination(destination, source, ask.own === true, table)
+      : undefined,
   ]);
   let sameDisk: boolean | undefined;
   if (source && destination) {
@@ -462,15 +481,27 @@ const renameOnto = async (from: string, to: string): Promise<boolean> => {
   }
 };
 
-/** A repository's linked worktrees pointed at it again, as git's own fix for a main worktree moved by hand. */
-const repairWorktrees = async (dir: string): Promise<void> => {
+/**
+ * A repository's linked worktrees pointed at it again, as git's own fix for a
+ * main worktree moved by hand; `moved`, the new paths of those that moved
+ * with it: "If both the main worktree and linked worktrees have been moved
+ * or copied manually, then running repair in the main worktree and
+ * specifying the new <path> of each linked worktree will reestablish all
+ * connections in both directions" (git-worktree(1)). One git could not
+ * repair is said, and repaired as its session next starts (own-folders.ts).
+ */
+const repairWorktrees = async (
+  dir: string,
+  moved: readonly string[] = []
+): Promise<void> => {
   const linked = await readdir(join(dir, ".git", "worktrees")).catch(() => []);
   if (linked.length === 0) {
     return;
   }
-  const ran = await runCaptured(["git", "-C", dir, "worktree", "repair"], {
-    env: { ...process.env, ...GIT_LOCALE },
-  });
+  const ran = await runCaptured(
+    ["git", "-C", dir, "worktree", "repair", ...moved],
+    { env: { ...process.env, ...GIT_LOCALE } }
+  );
   if (ran.code !== 0) {
     console.warn(
       `[folder-move] git worktree repair in ${dir} failed: ${ran.stderr.trim()}`
@@ -581,6 +612,7 @@ const sendSide = async (
   jobId: string,
   source: string,
   destination: string,
+  own: boolean,
   signal: AbortSignal
 ): Promise<ReadableStream<Uint8Array>> => {
   const busy = programsIn(source);
@@ -592,6 +624,7 @@ const sendSide = async (
   const mounts = new Set((await mountTable()).map((one) => one.at));
   return sendTree([{ from: source, name: "" }], {
     recheck: true,
+    ...(own ? { repositoryElsewhere: true as const } : {}),
     mounts,
     signal,
     blocked: blockSaid(source, destination),
@@ -659,6 +692,7 @@ export const folderMoveCopy = async (
         ask.jobId,
         source,
         destination,
+        ask.own === true,
         stop.signal
       );
       return await takeSide(
@@ -673,7 +707,13 @@ export const folderMoveCopy = async (
       if (!source) {
         throw new Error("The sending side of a copy names its folder.");
       }
-      const stream = await sendSide(ask.jobId, source, "", stop.signal);
+      const stream = await sendSide(
+        ask.jobId,
+        source,
+        "",
+        ask.own === true,
+        stop.signal
+      );
       await relayStream(ask.relay.token, stream, stop.signal);
       return { files: 0, bytes: 0, dirs: 0, links: 0, head: null };
     }
@@ -692,7 +732,8 @@ export const folderMoveCopy = async (
 /**
  * The checked copy renamed to the destination, whole or not at all. Its
  * identity is kept first, so a step run again after a restart that finds
- * the copy gone and its identity at the destination answers it done.
+ * the copy gone and its identity at the destination answers it done, its
+ * worktrees pointed at it again all the same.
  */
 export const folderMovePlace = async (
   ask: FolderMovePlaceAsk
@@ -707,6 +748,7 @@ export const folderMovePlace = async (
         await identityAt(destination)
       )
     ) {
+      await repairWorktrees(destination, ask.worktrees);
       return { placed: true };
     }
     throw new TreeRefused(folderStepWords.stagingGone(destination));
@@ -715,7 +757,7 @@ export const folderMovePlace = async (
   if (!(await renameOnto(staging, destination))) {
     throw new Error(`${staging} and ${destination} are on two disks.`);
   }
-  await repairWorktrees(destination);
+  await repairWorktrees(destination, ask.worktrees);
   if (ask.made) {
     await recordMade(destination);
   }
@@ -866,6 +908,10 @@ export const folderMoveRemove = async (
   if (ask.made) {
     await forgetMade(source);
   }
+  if (ask.own) {
+    await forgetFoldersAt(source);
+    await dropPlaceSet(source);
+  }
   if (ask.sessions.length > 0) {
     await dropCarried(ask.sessions);
   }
@@ -888,7 +934,20 @@ export const folderMoveDrop = async (
 ): Promise<{ dropped: boolean }> => {
   running.get(ask.jobId)?.abort();
   if (ask.destination) {
-    await removeTree(stagingOf(normalize(ask.destination), ask.jobId));
+    const destination = normalize(ask.destination);
+    await removeTree(stagingOf(destination, ask.jobId));
+    // Placed before the project's folder was: the job's own copy, known by
+    // its identity on disk, and nothing of anyone's that stands there since.
+    if (
+      ask.own &&
+      isOwnFolder(destination) &&
+      sameIdentity(
+        await keptIdentity(ask.jobId, "staging"),
+        await identityAt(destination)
+      )
+    ) {
+      await removeTree(destination);
+    }
   }
   await forgetJob(ask.jobId);
   return { dropped: true };

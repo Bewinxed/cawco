@@ -3065,6 +3065,7 @@ const FolderMoveDestinationReadingShape = /* @__PURE__ */ builtOnUse(() =>
     z.object({
       block: FolderMoveBlockShape.unwrap().optional(),
       caseBlind: z.boolean(),
+      disk: z.string().optional(),
       path: z.string(),
       room: z.number().nullable(),
     }),
@@ -3215,6 +3216,20 @@ export const FolderMoveProgressFrameShape = /* @__PURE__ */ builtOnUse(() =>
 export type FolderMoveProgressFrameOutput = z.output<
   typeof FolderMoveProgressFrameShape
 >;
+
+export const ScratchWorktreeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      dir: z.string(),
+      from: z.string().optional(),
+      path: z.string(),
+      root: z.string(),
+    }),
+    "ScratchWorktree",
+    "packages/core/src/protocol.ts"
+  )
+);
+export type ScratchWorktreeOutput = z.output<typeof ScratchWorktreeShape>;
 
 const FolderChangedFileShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
@@ -4218,16 +4233,6 @@ const SessionRoleShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type SessionRoleOutput = z.output<typeof SessionRoleShape>;
 
-const ScratchWorktreeShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({ dir: z.string(), path: z.string(), root: z.string() }),
-    "ScratchWorktree",
-    "packages/core/src/protocol.ts"
-  )
-);
-export const ScratchWorktreeSchema = ScratchWorktreeShape;
-export type ScratchWorktreeOutput = z.output<typeof ScratchWorktreeShape>;
-
 const StartingSetShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({ servers: z.array(z.string()), skills: z.array(z.string()) }),
@@ -4271,6 +4276,7 @@ const SpawnPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       mayStart: MayStartShape.unwrap().optional(),
       model: z.string().optional(),
       options: z.unknown().optional(),
+      ownFolder: z.object({ from: z.string().optional() }).optional(),
       parent: z
         .object({ instanceId: z.string(), toolUseId: z.string().optional() })
         .optional(),
@@ -4292,12 +4298,7 @@ const SpawnPayloadShape = /* @__PURE__ */ builtOnUse(() =>
         })
         .optional(),
       role: SessionRoleShape.unwrap().optional(),
-      scratch: z
-        .object({
-          worktree: z.boolean().optional(),
-          baseCwd: z.string().optional(),
-        })
-        .optional(),
+      scratch: z.record(z.string(), z.unknown()).optional(),
       scratchWorktree: ScratchWorktreeShape.unwrap().optional(),
       skills: z.array(z.string()).optional(),
       spawnedBy: z.object({ instanceId: z.string() }).optional(),
@@ -4782,6 +4783,22 @@ const OwedMoveWaitShape = /* @__PURE__ */ builtOnUse(() =>
 export const OwedMoveWaitSchema: z.ZodLazy<z.ZodType<OwedMoveWaitType>> =
   OwedMoveWaitShape;
 export type OwedMoveWaitOutput = z.output<typeof OwedMoveWaitShape>;
+
+export const FolderCutShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      again: z.literal(true).optional(),
+      at: z.object({ commit: z.string(), date: z.string() }).optional(),
+      base: z.string().optional(),
+      cwd: z.string(),
+      forkOf: z.string().optional(),
+      stale: z.literal(true).optional(),
+    }),
+    "FolderCut",
+    "packages/core/src/injected.ts"
+  )
+);
+export type FolderCutOutput = z.output<typeof FolderCutShape>;
 
 const PageErrorShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
@@ -7093,6 +7110,7 @@ const StopPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       claimedSessionIds: z.array(z.string()).optional(),
       cwd: z.string().optional(),
       discard: z.boolean().optional(),
+      folderInUse: z.literal(true).optional(),
       forget: z.literal(true).optional(),
       from: z.string().optional(),
       harness: HarnessKindShape.unwrap().optional(),

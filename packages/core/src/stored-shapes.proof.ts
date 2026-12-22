@@ -269,6 +269,7 @@ import type {
 } from "./image-generation";
 import type {
   CheckoutMove as CheckoutMoveType,
+  FolderCut as FolderCutType,
   LandsMode as LandsModeType,
 } from "./injected";
 import type {
@@ -649,6 +650,7 @@ import type {
   FleetVersionedOutput,
   FolderCarriedOutput,
   FolderChangedFileOutput,
+  FolderCutOutput,
   FolderFileSidesOutput,
   FolderFilesOutput,
   FolderLookOutput,
@@ -1284,6 +1286,7 @@ prove<
     Same<FolderMoveStageOutput, FolderMoveStageType>,
     Same<MachinePathOutput, MachinePathType>,
     Same<FolderMoveProgressFrameOutput, FolderMoveProgressFrameType>,
+    Same<ScratchWorktreeOutput, ScratchWorktreeType>,
     Same<FolderChangedFileOutput, FolderChangedFileType>,
     Same<FolderPatchOutput, FolderPatchType>,
     Same<FolderRemovedOutput, FolderRemovedType>,
@@ -1350,7 +1353,6 @@ prove<
     Same<IngestMarkOutput, IngestMarkType>,
     Same<SessionInstructionOutput, SessionInstructionType>,
     Same<SessionRoleOutput, SessionRoleType>,
-    Same<ScratchWorktreeOutput, ScratchWorktreeType>,
     Same<StartingSetOutput, StartingSetType>,
     Same<WorkspaceRefOutput, WorkspaceRefType>,
     Same<SpawnPayloadOutput, SpawnPayloadType>,
@@ -1385,6 +1387,7 @@ prove<
     Same<LimitWindowOutput, LimitWindowType>,
     Same<OpenCodeGoLimitsOutput, OpenCodeGoLimitsType>,
     Same<OwedMoveWaitOutput, OwedMoveWaitType>,
+    Same<FolderCutOutput, FolderCutType>,
     Same<PageErrorOutput, PageErrorType>,
     Same<PagesLookedOutput, PagesLookedType>,
     Same<BrowserAskFrameOutput, BrowserAskFrameType>,

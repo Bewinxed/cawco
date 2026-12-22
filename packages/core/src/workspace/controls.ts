@@ -459,15 +459,18 @@ export type HostOutputs = WorkspaceOutputs | HostOutputsListed;
  * A host-scope delegate's scratch dir removed, `outputs/` with it, once its
  * outputs are in the project's folder and no session of it is attached (hub
  * workspaces.ts `settleHost`): a later spawn of its session makes it again.
- * Args `[{ id }]`, the host workspace's id; answers nothing. Only the hub
- * sends it.
+ * With it go the folders of their own its `sessions` ran in (agent
+ * own-folders.ts `letGo`), each only while nothing in it would be lost: a
+ * run the hub started is over for good, and nobody discards it. Args
+ * `[{ id, sessions }]`; answers nothing. Only the hub sends it.
  */
 export const CONTROL_HOST_SCRATCH_REMOVE = "hostScratchRemove";
 
-/** What {@link CONTROL_HOST_OUTPUTS} and {@link CONTROL_HOST_SCRATCH_REMOVE} are asked: the host workspace's id; an outputs read with `read`, each file's bytes. */
+/** What {@link CONTROL_HOST_OUTPUTS} and {@link CONTROL_HOST_SCRATCH_REMOVE} are asked: the host workspace's id; an outputs read with `read`, each file's bytes; a removal, the `sessions` whose own folders go too. */
 export interface HostScratchAsk {
   id: string;
   read?: boolean;
+  sessions?: string[];
 }
 
 /** What {@link CONTROL_WORKSPACE_OUTPUTS} answers: each regular file, by its path under `outputs/`, with base64 of its bytes. */

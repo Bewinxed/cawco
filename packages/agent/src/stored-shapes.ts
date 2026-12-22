@@ -14,6 +14,7 @@ import {
   FleetItemStateShape,
   FleetMcpConfigSchema,
   FleetScopeSchema,
+  FolderCutShape,
   HarnessConfigKindShape,
   HookEventShape,
   HookHandlerSchema,
@@ -21,6 +22,7 @@ import {
   MediaPathShape,
   ModelInfoSchema,
   OwnToolsShape,
+  ScratchWorktreeShape,
 } from "@cawco/core/stored-shapes";
 import { declared } from "@cawco/core/stored-types";
 import { z } from "zod";
@@ -378,6 +380,19 @@ export type OpencodeServerRecordOutput = z.output<
   typeof OpencodeServerRecordShape
 >;
 
+const OwnFolderShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    ScratchWorktreeShape.unwrap().extend({
+      announce: FolderCutShape.unwrap().optional(),
+      projectId: z.string().optional(),
+    }),
+    "OwnFolder",
+    "packages/agent/src/own-folder-records.ts"
+  )
+);
+export const OwnFolderSchema = OwnFolderShape;
+export type OwnFolderOutput = z.output<typeof OwnFolderShape>;
+
 const SeenFolderShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -537,20 +552,3 @@ const TreeSumShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export const TreeSumSchema = TreeSumShape;
 export type TreeSumOutput = z.output<typeof TreeSumShape>;
-
-const WorktreeShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({
-      announce: z
-        .object({ cwd: z.string(), base: z.string().optional() })
-        .optional(),
-      dir: z.string(),
-      path: z.string(),
-      root: z.string(),
-    }),
-    "Worktree",
-    "packages/agent/src/spin-offs.ts"
-  )
-);
-export const WorktreeSchema = WorktreeShape;
-export type WorktreeOutput = z.output<typeof WorktreeShape>;

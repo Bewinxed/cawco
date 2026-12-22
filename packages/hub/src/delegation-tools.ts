@@ -686,7 +686,7 @@ export function handoffTools(view: ToolView) {
         cwd: z
           .string()
           .describe(
-            "An absolute path on its machine: the repository or folder the user named, else this session's."
+            "An absolute path on its machine: the repository or folder the user named, else this session's. In a repository it gets its own folder, cut from the remote's default branch: uncommitted changes aren't in it."
           ),
         machine: z
           .string()

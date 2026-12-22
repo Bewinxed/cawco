@@ -1,6 +1,7 @@
 <script lang="ts">
   import { machineLabel } from "@cawco/core/machine-names";
   import type { InstanceRow } from "@cawco/core/protocol";
+  import { startedInOf } from "@cawco/core/protocol";
   /**
    * Right-click (long-press on touch, the menu key on a focused row) on a
    * session, wherever one is listed: the rail, a project's page, the Fleet
@@ -19,7 +20,6 @@
    * and spreads them on its own root element, so a table row stays a `<tr>`.
    */
   import { CONTROL_SPIN_OFF_HELD } from "@cawco/core/session/controls";
-  import { unhandled } from "@cawco/core/unhandled";
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { holdsNothing } from "@cawco/core/workspace/controls";
   import type { Snippet } from "svelte";
@@ -47,7 +47,7 @@
     home,
     unarchive,
   } from "./home/home-state.svelte";
-  import { answeredOr, didntAnswer } from "./hub/control";
+  import { answeredOr } from "./hub/control";
   import { conversationHref } from "./links";
   import { heldByMove } from "./move.svelte";
   import { stopOnRow } from "./session-acts.svelte";
@@ -65,7 +65,6 @@
   } from "./stores/machines";
   import { discardSession, keepSession } from "./stores/row-acts.svelte";
   import { sessionsStore } from "./stores/sessions.svelte";
-  import { TRY_AGAIN } from "./unanswered";
   import OpenItems from "./workspace/OpenItems.svelte";
   import { focusAfterMenu } from "./workspace/open-beside.svelte";
 
@@ -135,7 +134,7 @@
     }
     const forked = await startFork({
       machineId: machine.machineId,
-      cwd: session?.cwd || instance.cwd,
+      cwd: startedInOf(instance),
       sessionId: forkable,
       harness: instance.harness,
     });
@@ -178,15 +177,47 @@
       instance.status !== "starting"
   );
 
+  /**
+   * What becomes of the folder of its own the session worked in, read on its
+   * machine before the question is asked: it goes with the session while
+   * nothing in it would be lost, and stays when something would, named.
+   * Undefined for a session with none, or one whose continuation works there.
+   */
+  async function folderLine(): Promise<string | undefined> {
+    if (startedInOf(instance) === instance.cwd || instance.continuedInto) {
+      return;
+    }
+    const where = machine ? machineLabel(machine.hostname) : "its machine";
+    const read = await machineControl(
+      instance.machineId,
+      CONTROL_SPIN_OFF_HELD,
+      [instance.id]
+    ).catch(() => undefined);
+    if (read?.kind !== "answered") {
+      return sidebarWords.folderUnread(instance.cwd, where);
+    }
+    const held = read.value;
+    if (!held) {
+      return;
+    }
+    return held.ahead > 0 || held.dirty > 0
+      ? sidebarWords.folderStays(held.path, where, held.holds)
+      : sidebarWords.folderGoes(held.path, where);
+  }
+
   async function askDeleteTranscript() {
     const { sessionId } = instance;
     if (!sessionId) {
       return;
     }
+    const folder = await folderLine();
     await asker.ask({
       at: instance.id,
       title: "Delete this transcript?",
-      body: `“${sessionName(instance.id, {}, instance.cwd).label}” is removed from ${instance.cwd || "this machine"}, for good. Nothing else on the machine is touched.`,
+      body: [
+        `“${sessionName(instance.id, {}, startedInOf(instance)).label}” is removed from ${machine ? machineLabel(machine.hostname) : "this machine"}, for good.`,
+        folder ?? "Nothing else on the machine is touched.",
+      ],
       confirmLabel: "Delete transcript",
       destructive: true,
       pendingLabel: "Deleting…",
@@ -298,54 +329,16 @@
     });
   }
 
-  /**
-   * A spin-off may or may not have a worktree of its own (`scratch.worktree`
-   * at its spawn): its machine reads what that worktree holds that is
-   * nowhere else, and the question names it and that a discard keeps it as
-   * a carry. A read that fails, or no worktree, asks in words naming what
-   * the spawn made, whichever it was; the machine saves a carry either way.
-   */
+  /** A spin-off thrown away: what goes with it, its folder's fate read first ({@link folderLine}). */
   async function askDiscard() {
-    const read = await machineControl(
-      instance.machineId,
-      CONTROL_SPIN_OFF_HELD,
-      [instance.id]
-    ).catch(() => null);
-    const where = machine ? machineLabel(machine.hostname) : "its machine";
-    let body: string | string[];
-    switch (read?.kind) {
-      case undefined:
-        body =
-          "The session stops, and whatever the spawn created for it, such as its worktree and its transcript, goes with it for good.";
-        break;
-      case "unanswered":
-        body = [
-          didntAnswer(instance.machineId, read, {
-            missed: "the read of its worktree didn't come back",
-            outcome: "what it holds is not known",
-            again: TRY_AGAIN,
-          }),
-          `A discard stops the session and the worktree and transcript go. Any work in it is saved first, as a carry on ${where} (in ~/.cawco/carries).`,
-        ];
-        break;
-      case "answered": {
-        const held = read.value;
-        body =
-          held && (held.ahead > 0 || held.dirty > 0)
-            ? [
-                `Its worktree ${held.path} holds work that is nowhere else: ${held.holds}.`,
-                `The session stops and the worktree and transcript go. That work is saved first, as a carry on ${where} (in ~/.cawco/carries).`,
-              ]
-            : "The session stops, and whatever the spawn created for it, such as its worktree and its transcript, goes with it for good.";
-        break;
-      }
-      default:
-        unhandled("read", read);
-    }
+    const folder = await folderLine();
     await asker.ask({
       at: instance.id,
       title: "Discard this spin-off?",
-      body,
+      body: [
+        "The session stops, and its transcript is deleted for good.",
+        ...(folder ? [folder] : []),
+      ],
       confirmLabel: "Discard spin-off",
       destructive: true,
       pendingLabel: "Discarding…",
@@ -380,10 +373,10 @@
         continueInNewSession({
           instanceId: instance.id,
           machineId: instance.machineId,
-          cwd: instance.cwd,
+          cwd: startedInOf(instance),
           harness: instance.harness,
           model: instance.model ?? undefined,
-          title: sessionName(instance.id, {}, instance.cwd).label,
+          title: sessionName(instance.id, {}, startedInOf(instance)).label,
         })}
     >
       <IconArrowRight />

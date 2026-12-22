@@ -11,7 +11,8 @@ import type { WorkItemRow } from "./db/project-work";
 /**
  * Who an item is started for: the session that delegated it, or, for a
  * routine's run, the routine ({@link routineParent}). What starting an item
- * reads of its parent and no more. A routine or a design check runs on no
+ * reads of its parent and no more: `startedIn` is the folder its work is cut
+ * from by default, never a session's own folder, which goes with it. A routine or a design check runs on no
  * harness: its `harness` is null.
  */
 export type Parent = Pick<
@@ -25,6 +26,7 @@ export type Parent = Pick<
   | "model"
   | "projectId"
   | "sessionId"
+  | "startedIn"
   | "title"
 > & { harness: HarnessKind | null };
 

@@ -18,6 +18,7 @@
  */
 
 import { type HarnessKind, harnessName } from "@cawco/core/harness/kinds";
+import { startedInOf } from "@cawco/core/protocol";
 import type { EmptyAct } from "#lib/components/ui/empty/index.js";
 import { signedOutOn } from "./harness-offer.svelte";
 import { newSession } from "./spawn/new-session.svelte";
@@ -147,16 +148,18 @@ export function askFirst(
   anchor: HTMLElement | null
 ): void {
   const row = sessionsStore.session(instanceId);
-  const words = firstAskWords(row?.cwd ?? "");
+  const listed = boardStore.instanceIndex.byId.get(instanceId);
+  const cwd = (listed && startedInOf(listed)) || row?.cwd;
+  const words = firstAskWords(cwd ?? "");
   const draft = paneDrafts.get(instanceId);
   if (draft && writable) {
     draft.ask(words);
     return;
   }
-  const projectId = boardStore.instanceIndex.byId.get(instanceId)?.projectId;
+  const projectId = listed?.projectId;
   askNewSession(words, anchor, {
     ...(row?.machineId ? { machineId: row.machineId } : {}),
-    ...(row?.cwd ? { cwd: row.cwd } : {}),
+    ...(cwd ? { cwd } : {}),
     ...(projectId ? { projectId } : {}),
   });
 }
