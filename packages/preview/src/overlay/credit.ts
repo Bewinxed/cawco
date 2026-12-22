@@ -14,8 +14,8 @@
  *   never which options are picked, except that words of his own clear them;
  * - `options`, a key pressed on an option (Space, a digit, an arrow), or a
  *   change to a radio, a checkbox or a select: which options are picked too;
- * - `option`, a click or tap on one option: that option taken, let go or
- *   toggled, and nothing else;
+ * - `option`, a click or tap on one option, or its digit pressed on its
+ *   choice's Other: that option taken, let go or toggled, and nothing else;
  * - `value`, the text a field holds as he typed it, or the place the
  *   host's picker answered: that value alone.
  *
