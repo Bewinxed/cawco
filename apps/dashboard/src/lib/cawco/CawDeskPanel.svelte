@@ -20,7 +20,7 @@
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { IconFolder } from "#lib/icons.js";
   import CawPanel from "./home/CawPanel.svelte";
-  import { liveFeed, noticeCountOf } from "./home/caw-feed.svelte";
+  import { liveFeed } from "./home/caw-feed.svelte";
   import { liveAnswers } from "./home/chat-asks.svelte";
   import { cawQuiet } from "./NeedsCaw.svelte";
   import { startConversation } from "./project/conversation";
@@ -37,8 +37,8 @@
     onchoose,
   }: {
     /**
-     * Home is in front (Shell): it leads with what needs him, so the panel
-     * holds Caw and the notices and lists none of it a second time.
+     * A Home that draws what needs him is in front (Shell `homePage`): the
+     * panel lists none of it a second time.
      */
     homeInFront?: boolean;
     /** A row was chosen: the panel closes as it opens. */
@@ -57,14 +57,6 @@
   const project = $derived(
     projectId && !homeInFront ? projectsStore.project(projectId) : null
   );
-  /**
-   * Whether the panel has anything to say: with Home in front it lists
-   * none of what needs him (Home leads with it) and has no project to ask
-   * Caw about, so it speaks only for a notice; with none it is empty, and Ask
-   * Caw's count still says what waits.
-   */
-  const speaks = $derived(!homeInFront || noticeCountOf(liveFeed) > 0);
-
   const draft = new ComposerDraft();
   let sending = $state(false);
   let refused = $state<string | undefined>(undefined);
@@ -102,38 +94,36 @@
   {/if}
 {/snippet}
 
-{#if speaks}
-  <aside
-    aria-label="Caw"
-    class="flex max-h-160 min-h-0 w-full flex-col"
-    data-slot="caw-desk-panel"
-  >
-    <!-- What needs you and the notices: the panel's list, scrolling in it. -->
-    <div class="mt-inside min-h-0 flex-1 overflow-y-auto fold-room-0">
-      <CawPanel
-        answers={liveAnswers}
-        feed={liveFeed}
-        needsShown={!homeInFront}
-        {onchoose}
-        quiet={cawQuiet()}
+<aside
+  aria-label="Caw"
+  class="flex max-h-160 min-h-0 w-full flex-col"
+  data-slot="caw-desk-panel"
+>
+  <!-- What needs you and the notices: the panel's list, scrolling in it. -->
+  <div class="mt-inside min-h-0 flex-1 overflow-y-auto fold-room-0">
+    <CawPanel
+      answers={liveAnswers}
+      feed={liveFeed}
+      needsShown={!homeInFront}
+      {onchoose}
+      quiet={cawQuiet()}
+    />
+  </div>
+  {#if project}
+    <div class="flex-none p-inset" data-slot="caw-ask">
+      <Composer
+        agentName="Caw"
+        attach={false}
+        {draft}
+        fleet={composerFleet}
+        flush
+        lead={scope}
+        mentionsFrom={null}
+        onstop={() => undefined}
+        onsubmit={(text) => detach(ask(text), "askCaw")}
+        sendError={refused}
+        {sending}
       />
     </div>
-    {#if project}
-      <div class="flex-none p-inset" data-slot="caw-ask">
-        <Composer
-          agentName="Caw"
-          attach={false}
-          {draft}
-          fleet={composerFleet}
-          flush
-          lead={scope}
-          mentionsFrom={null}
-          onstop={() => undefined}
-          onsubmit={(text) => detach(ask(text), "askCaw")}
-          sendError={refused}
-          {sending}
-        />
-      </div>
-    {/if}
-  </aside>
-{/if}
+  {/if}
+</aside>

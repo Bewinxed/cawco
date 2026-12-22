@@ -4,6 +4,7 @@
     type ShellShortcut,
     shellShortcutOf,
   } from "@cawco/core/shell-shortcuts";
+  import { commonWords } from "@cawco/core/words/common";
   import { configureWords } from "@cawco/core/words/configure";
   import { sessionSideWords } from "@cawco/core/words/session-side";
   import { shellWords } from "@cawco/core/words/shell";
@@ -72,7 +73,7 @@
   import { store, stored } from "../platform/storage";
   import { barGlass, focusedOpener, type ShellCard } from "./bar-glass.svelte";
   import CawDeskPanel from "./CawDeskPanel.svelte";
-  import { cawPanel } from "./caw-panel.svelte";
+  import { cawPanel, toQuiet } from "./caw-panel.svelte";
   import { SECTIONS } from "./config/sections";
   import ConnectWindow from "./connect/ConnectWindow.svelte";
   import { connect } from "./connect/installs.svelte";
@@ -159,11 +160,14 @@
     railHidden?: boolean;
     /**
      * Home stands in front as the page the Shell holds (its `children`), as
-     * a states file of Home draws it: what the board's route says in the
-     * app (`onSession`, no tab in front).
+     * a states file of Home draws it, listing what needs him: Caw's panel
+     * then lists none of it (CawDeskPanel).
      */
     homePage?: boolean;
   } = $props();
+
+  /** Caw's panel on a desk, while it stands open. */
+  let cawDeskPanel = $state<HTMLElement | null>(null);
 
   // Seeded once from the server's reading; dragging owns it after that.
   let railWidth = $state<number | null>(
@@ -2214,6 +2218,9 @@
               <Popover.Content
                 id="caw-desk-panel"
                 align="end"
+                aria-label={commonWords.needsYou}
+                bind:ref={cawDeskPanel}
+                onOpenAutoFocus={toQuiet(() => cawDeskPanel)}
                 customAnchor={'[aria-controls="caw-desk-panel"]'}
                 height="available"
                 pad="none"
@@ -2221,8 +2228,7 @@
               >
                 <RegionBoundary face="line" part="caw">
                   <CawDeskPanel
-                    homeInFront={homePage ||
-                      (onSession && workspace.activeTab === null)}
+                    homeInFront={homePage}
                     onchoose={() => {
                       cawPanel.open = false;
                     }}

@@ -23,8 +23,10 @@
    * and the popover tweens to its new height (`morph`). What it lists and
    * where its acts land is its `feed` (caw-feed): NeedsCaw's live fleet.
    */
+  import { cawHeadWords } from "@cawco/core/words/caw-head";
   import { commonWords } from "@cawco/core/words/common";
   import { damagedHubRecordWords } from "@cawco/core/words/damaged";
+  import { needs as needCount } from "@cawco/core/words/helpers";
   import { Button } from "#lib/components/ui/button/index.js";
   import { IconNeedsYou, IconNotices } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -62,9 +64,9 @@
     /** A row was chosen: the panel closes as it opens. */
     onchoose: () => void;
     /**
-     * Whether it lists what needs him: not while Home is in front on a
-     * desk, which leads with the same work (CawDeskPanel), so the panel holds
-     * Caw and the notices alone.
+     * Whether it lists what needs him: not beside a Home that draws the
+     * same work (CawDeskPanel), so the panel holds the notices alone, or
+     * says how many need him.
      */
     needsShown?: boolean;
   } = $props();
@@ -127,9 +129,10 @@
       : null
   );
   const stale = $derived(!feed.live);
-  const needs = $derived(feed.needs);
+  /** What it lists of what needs him. */
+  const needs = $derived(needsShown ? feed.needs : []);
   /** What waits on him, as its head counts it (home-state `askCount`). */
-  const asking = $derived(askCount(needs));
+  const asking = $derived(askCount(feed.needs));
   const updated = $derived(feed.updated);
   const moved = $derived(feed.moved);
   const rebalanced = $derived(feed.rebalanced);
@@ -216,7 +219,7 @@
   {...reflow()}
   {@attach measured}
 >
-  {#if needsShown && needs.length > 0}
+  {#if needs.length > 0}
     <section data-slot="section" aria-labelledby="caw-needs" data-flip="box">
       <div
         data-slot="head"
@@ -281,7 +284,7 @@
                taller. -->
           <Button
             data-clear
-            aria-label="Clear all {noticeCount} notices"
+            aria-label="Clear all, {cawHeadWords.notices(noticeCount)}"
             data-box
             class="ms-auto -my-inside self-center"
             margin="hang-end"
@@ -329,7 +332,7 @@
             <UpdateCard
               {alone}
               {notice}
-              outranked={needs.length > 0}
+              outranked={feed.needs.length > 0}
               onaction={(action) => feed.actOnUpdate(notice, action)}
               ondismiss={() => dismissUpdate(notice)}
             />
@@ -370,8 +373,8 @@
     </section>
   {/if}
 
-  <!-- Caught up only when nothing needs him at all: with Home leading the
-       work (`needsShown` off) the list stands empty rather than saying so. -->
+  <!-- Caught up only when nothing needs him at all: with Home drawing the
+       work (`needsShown` off), it says how many need him. -->
   {#if needs.length === 0 && noticeCount === 0}
     <!-- mark-line: Caw stands above the words, not beside them -->
     <div
@@ -384,7 +387,7 @@
       {#if feed.connected}
         <CawFace size={48} status="ready" />
       {/if}
-      <span>{quiet}</span>
+      <span>{asking > 0 ? needCount(asking, "you") : quiet}</span>
     </div>
   {/if}
 </div>
