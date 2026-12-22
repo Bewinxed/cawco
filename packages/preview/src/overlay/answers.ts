@@ -6,6 +6,7 @@
  */
 
 import type { AnchorFound, PageAnchor } from "@cawco/core/comments/anchor";
+import { observersOf } from "@cawco/core/realm";
 import { AT, FIND, FOUND, PICTURE, PICTURED, TARGET } from "./embedded";
 import {
   type Box,
@@ -203,8 +204,8 @@ export function answerAsks(deps: AnswersDeps): (event: MessageEvent) => void {
     addEventListener("transitionend", moved, { capture: true });
     addEventListener("animationend", moved, { capture: true });
     document.fonts?.addEventListener("loadingdone", moved);
-    new ResizeObserver(moved).observe(document.documentElement);
-    new MutationObserver((records) => {
+    new (observersOf(window).ResizeObserver)(moved).observe(document.documentElement);
+    new (observersOf(window).MutationObserver)((records) => {
       if (records.some(deps.changes)) {
         moved();
       }

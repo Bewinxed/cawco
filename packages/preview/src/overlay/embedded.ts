@@ -8,6 +8,7 @@
  * answers.ts. A document at the top has no parent and says nothing.
  */
 
+import { observersOf } from "@cawco/core/realm";
 import {
   EMBED_ARRIVING,
   EMBED_DRAWN,
@@ -119,7 +120,7 @@ function tellLaid(origin: string): void {
   laidSaid = "";
   laidNow();
   if (!watching) {
-    const resized = new ResizeObserver(laidNow);
+    const resized = new (observersOf(window).ResizeObserver)(laidNow);
     resized.observe(document.documentElement);
     if (document.body) {
       resized.observe(document.body);
@@ -197,7 +198,7 @@ function tellDrawn({ changes, own }: GreetingDeps): void {
     }
     broke = thrownBeforeLoad();
     tellBroken();
-    const drawing = new MutationObserver((records) => {
+    const drawing = new (observersOf(window).MutationObserver)((records) => {
       if (records.some(changes) && tell()) {
         drawing.disconnect();
       }

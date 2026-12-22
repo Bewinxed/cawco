@@ -1,0 +1,18 @@
+language js
+
+// The overlay makes every observer from its window's own classes, kept as
+// its script ran before any of the page's (core realm.ts `keepObservers`,
+// `observersOf`): a page may put a class of its own in their place, and an
+// observer made from it is the page's (the dashboard's
+// `ForeignResizeObserver` delivered Tune's size notices inside its own,
+// and counted its own delivery Tune's).
+`new $class($args)` as $hit where {
+  $filename <: or {
+    includes "packages/preview/src/overlay/",
+    includes "packages/core/src/realm.ts",
+    includes "packages/core/src/anchor-names.ts"
+  },
+  $class <: r"[\s\S]*(?:Resize|Intersection|Mutation)Observer\)?",
+  $class <: not includes "observersOf(",
+  register_diagnostic(span=$hit, message="Make the observer from observersOf(view) (core realm.ts): the class on the window may be the page's own.")
+}

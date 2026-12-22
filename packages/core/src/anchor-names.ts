@@ -36,6 +36,8 @@
  * (`exportparts`), Firefox 162 leaves the box unanchored.
  */
 
+import { observersOf } from "./realm";
+
 /** An element that takes an inline style: what a box can anchor to. */
 export type Anchorable = Element & ElementCSSInlineStyle;
 
@@ -110,7 +112,7 @@ function give(el: Anchorable, hold: Hold) {
 let restyled: MutationObserver | undefined;
 function restyledWatch(): MutationObserver {
   if (!restyled) {
-    restyled = new MutationObserver((records) => {
+    restyled = new (observersOf(window).MutationObserver)((records) => {
       for (const { target } of records) {
         const el = target as Anchorable;
         const hold = held.get(el);

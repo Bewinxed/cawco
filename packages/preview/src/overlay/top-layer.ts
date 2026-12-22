@@ -67,7 +67,7 @@
  * ({@link documentRule}).
  */
 
-import { styleOf } from "@cawco/core/realm";
+import { observersOf, styleOf } from "@cawco/core/realm";
 import { OWN_REM } from "./own-rem";
 
 /** The box's tag: the overlay's own (own-nodes.ts `OVERLAY_OWN`). */
@@ -298,8 +298,8 @@ function hearTopLayer(top: HTMLElement): void {
   const doc = top.ownerDocument;
   const view = doc.defaultView ?? window;
   watched.set(doc, {
-    moved: new view.MutationObserver(() => floatsChanged(view)),
-    sized: new view.ResizeObserver(() => floatsChanged(view)),
+    moved: new (observersOf(view).MutationObserver)(() => floatsChanged(view)),
+    sized: new (observersOf(view).ResizeObserver)(() => floatsChanged(view)),
   });
   shown.set(doc, []);
   // The floats open before the overlay heard: their order is the tree's.
@@ -367,7 +367,7 @@ export function overlayTop(doc: Document): ShadowRoot {
  */
 function undoZoom(top: HTMLElement, span: HTMLElement, view: Window): void {
   const { documentElement } = top.ownerDocument;
-  const { ResizeObserver: Observer } = view as Window & typeof globalThis;
+  const { ResizeObserver: Observer } = observersOf(view);
   new Observer(() => {
     const zoom = Number.parseFloat(styleOf(documentElement).zoom) || 1;
     const undone = String(1 / zoom);

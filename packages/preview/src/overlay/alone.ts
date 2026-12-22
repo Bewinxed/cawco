@@ -23,7 +23,9 @@
  * panel. A press on any of this is the tools' own, never the page's
  * (page.ts `taken`), and a key typed in its fields never reaches the page.
  */
+
 import type { Pin, PreviewMode, ThreadEntry } from "@cawco/core/comments/model";
+import { observersOf } from "@cawco/core/realm";
 import { UNSENT_ASKED } from "@cawco/core/unsent-words";
 import { commentWords } from "@cawco/core/words/comments";
 import { previewWords } from "@cawco/core/words/preview";
@@ -473,7 +475,7 @@ export function startAlone(deps: AloneDeps): Alone {
   };
   // The page's height moves as it draws (an app rendering after its load): the room follows it.
   if (document.body) {
-    new ResizeObserver(() => requestAnimationFrame(tellRoom)).observe(
+    new (observersOf(window).ResizeObserver)(() => requestAnimationFrame(tellRoom)).observe(
       document.body
     );
   }
