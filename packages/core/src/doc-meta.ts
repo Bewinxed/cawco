@@ -221,6 +221,13 @@ export interface DocMeta {
   stage: StageState;
   /** Its title, as the session last named it. */
   title: string;
+  /**
+   * A design graph not the person's yet, no build of it held (hub
+   * artifacts/unbuilt.ts): why its last build failed, once one has, and
+   * whether its session heard so from the call that waited on it. Gone as
+   * its build is held.
+   */
+  unbuilt: { heard?: true; why?: string };
   /** A design graph's shapes as the views of it said them at rest, by who drew them and what they show (core stage.ts `CanvasShapes`). */
   viewShapes: CanvasShapes["said"];
   /**
@@ -287,6 +294,7 @@ export const META_WRITERS = {
   stage: "hub",
   session: "hub",
   title: "hub",
+  unbuilt: "hub",
   viewShapes: "hub",
   wroteAt: "hub",
   writers: "hub",

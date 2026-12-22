@@ -19,11 +19,14 @@
  * Preview's page is asked for; the machine answers that the build the hub
  * holds stands (its inputs as they were) without waking a stage, or builds
  * anew. No view waits for it: a Preview is served the build held at once
- * (preview-server/serve.ts `builtById`), and only a design with none yet
- * waits for its first. The files the hub doesn't hold yet are read off the
+ * (preview-server/serve.ts `builtById`), and a design with none yet is not
+ * the person's until its first is held ({@link StageBuilds.standing}, which
+ * the artifacts service waits on: a page that shows it, a pick between its
+ * directions). The files the hub doesn't hold yet are read off the
  * machine ({@link pull}); then the pages showing it take their media again,
  * and each Preview whose stories' keys moved changes to the new build, the
- * old drawn until the new has.
+ * old drawn until the new has. Its stories' sizes are measured after it is
+ * held ({@link sized}): no one waits on them.
  *
  * A build's files go once nothing can show them: as its artifact is deleted
  * ({@link remove}) the hub lets go of its record and every kept file no
@@ -47,7 +50,9 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { makeJoin } from "@cawco/core/effect/join";
+import { storiesMissing } from "@cawco/core/reserved-shape";
 import { shortId } from "@cawco/core/short-id";
+import { fileStoryRef } from "@cawco/core/stage";
 import type {
   MediaBuild,
   StageBuild,
@@ -58,6 +63,7 @@ import type {
   StageBuildFilesAsk,
   StageBuilt,
 } from "@cawco/core/stage-build";
+import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { Effect, Option } from "effect";
 import { sheetOf } from "./artifacts/served";
@@ -129,6 +135,24 @@ function keepFile(
   renameSync(`${kept}.part`, kept);
 }
 
+/** What one ask of a build came to: why none was made, null where one stands; `routeless` as core `StageBuildAnswer` says it. */
+interface BuildRan {
+  /** Its machine was away, or its workspace is gone: nothing was asked of its code. */
+  away?: true;
+  fault: string | null;
+  routeless?: true;
+}
+
+/**
+ * How a design stands for a view that shows its build: `built`, one held
+ * that has every story asked of it; else why none is, `routeless` where its
+ * toolchain never makes one, `away` where its machine or workspace couldn't
+ * be asked.
+ */
+export type BuildStanding =
+  | { built: true }
+  | { away?: true; built: false; routeless?: true; why: string };
+
 export interface StageBuildsDeps {
   /** The build asked of the artifact's machine (agent stage.ts `buildStage`), or the hub's refusal to reach it. */
   build: (
@@ -157,7 +181,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   mkdirSync(BLOBS, { recursive: true });
   mkdirSync(DROPPING, { recursive: true });
   /** Each build asked and not answered yet, by its artifact: an ask meanwhile joins it. */
-  const running = makeJoin<string, HeldBuild | null>();
+  const running = makeJoin<string, BuildRan>();
   /** When each artifact's build was last looked at and found standing or made: a look within {@link LOOK_MS} of it asks nothing. */
   const lookedAt = new Map<string, number>();
   /** Why each artifact's last build failed, while it has none held. */
@@ -309,16 +333,100 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     }
   };
 
-  /** Artifact `id`'s build asked of its machine now, and what the hub holds after. */
-  const buildNow = async (
+  /**
+   * The sizes of build `now` of artifact `id`, held without them, asked of
+   * its machine (agent stage.ts `sizedNow`) and kept with it, the pages
+   * showing it told; none where another build is held by then. One that
+   * can't be measured leaves each view the size its drawing says.
+   */
+  const sized = async (
     id: string,
-    why: string
-  ): Promise<HeldBuild | null> => {
-    const row = deps.row(id);
-    const sheet = builtSheet(row);
+    at: BuiltAt,
+    now: HeldBuild
+  ): Promise<void> => {
+    const { key } = now.built;
+    const said = await deps.build(at.workspace, {
+      artifact: id,
+      files: at.files,
+      have: key,
+      sizes: true,
+    });
+    const why =
+      ("refused" in said && said.refused) || ("failed" in said && said.failed);
+    if (why) {
+      console.warn(
+        `[stage-builds] ${shortId(id)}'s stories weren't measured: ${why}`
+      );
+      return;
+    }
+    const held = heldBuild(id);
+    if (
+      "built" in said &&
+      said.built.key === key &&
+      held?.built.key === key &&
+      deps.row(id)
+    ) {
+      keep(id, said.built, at);
+      deps.moved(id);
+    }
+  };
+
+  /** What an ask of artifact `id`'s build came to, kept: `fault`, why none was made, stands as its media's word only while it has no build `after` it; the pages showing it told where that moved. */
+  const settled = (
+    id: string,
+    fault: string | null,
+    after: HeldBuild | null
+  ): BuildRan => {
+    const was = failed.get(id) ?? null;
+    const wasFirst = first.delete(id);
+    if (fault === null || after) {
+      failed.delete(id);
+    } else {
+      failed.set(id, fault);
+    }
+    if (wasFirst || was !== (failed.get(id) ?? null)) {
+      deps.moved(id);
+    }
+    return { fault };
+  };
+
+  /** Build `built` of artifact `id`, made at `at`, taken as the one held: its files pulled, the pages showing it told, its stories' sizes asked after ({@link sized}). */
+  const taken = async (
+    id: string,
+    why: string,
+    at: BuiltAt,
+    built: StageBuilt
+  ): Promise<BuildRan> => {
+    const held = heldBuild(id);
+    await pull(at.workspace, id, at.files, built);
+    // Deleted while it built: nothing shows it, so nothing of it is kept (the sweep lets go of what was pulled).
+    if (!deps.row(id)) {
+      return { fault: null };
+    }
+    const now = keep(id, built, at);
+    console.info(
+      `[stage-builds] ${shortId(id)} built in ${built.ms} ms (${why}): ${Object.keys(built.files).length} files, key ${built.key}`
+    );
+    sweep();
+    const ran = settled(id, null, now);
+    if (held?.built.key !== now.built.key) {
+      deps.moved(id);
+    }
+    if (!now.built.sizes) {
+      deps.lifetime.fork(
+        "stage build's stories measured",
+        Effect.promise(() => sized(id, at, now))
+      );
+    }
+    return ran;
+  };
+
+  /** Artifact `id`'s build asked of its machine now, and what came of it. */
+  const buildNow = async (id: string, why: string): Promise<BuildRan> => {
+    const sheet = builtSheet(deps.row(id));
     const held = heldBuild(id);
     if (!sheet) {
-      return held;
+      return { fault: null };
     }
     if (!(held || first.has(id))) {
       first.add(id);
@@ -329,78 +437,112 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       files: sheet.files,
       ...(held ? { have: held.built.key } : {}),
     });
-    const settled = (fault: string | null, after: HeldBuild | null) => {
-      const was = failed.get(id) ?? null;
-      const wasFirst = first.delete(id);
-      if (fault === null || after) {
-        failed.delete(id);
-      } else {
-        failed.set(id, fault);
-      }
-      if (wasFirst || was !== (failed.get(id) ?? null)) {
-        deps.moved(id);
-      }
-      return after;
-    };
     if ("refused" in said) {
       // Its machine away or its workspace gone: the build held stands, as the owner picked.
-      return settled(said.refused, held);
+      return { ...settled(id, said.refused, held), away: true };
     }
     if ("gone" in said) {
       // Its tree retired on the machine, never cut again for a look: the build held stands.
-      return settled(said.gone, held);
+      return { ...settled(id, said.gone, held), away: true };
     }
     if ("failed" in said) {
       console.warn(`[stage-builds] ${shortId(id)} (${why}): ${said.failed}`);
-      return settled(said.failed, held);
+      return {
+        ...settled(id, said.failed, held),
+        ...(said.routeless ? { routeless: true } : {}),
+      };
     }
     lookedAt.set(id, Date.now());
-    if ("fresh" in said) {
-      return settled(null, held);
-    }
-    await pull(sheet.workspace, id, sheet.files, said.built);
-    // Deleted while it built: nothing shows it, so nothing of it is kept (the sweep lets go of what was pulled).
-    if (!deps.row(id)) {
-      return null;
-    }
-    const now = keep(id, said.built, {
-      workspace: sheet.workspace,
-      files: sheet.files,
-    });
-    console.info(
-      `[stage-builds] ${shortId(id)} built in ${said.built.ms} ms (${why}): ${Object.keys(said.built.files).length} files, key ${said.built.key}`
-    );
-    sweep();
-    settled(null, now);
-    if (held?.built.key !== now.built.key) {
-      deps.moved(id);
-    }
-    return now;
+    return "fresh" in said
+      ? settled(id, null, held)
+      : await taken(
+          id,
+          why,
+          { workspace: sheet.workspace, files: sheet.files },
+          said.built
+        );
   };
 
   /**
    * Artifact `id`'s build made current: joined with one running, and asked
    * of its machine unless it was looked at within {@link LOOK_MS}
-   * (`force`: asked whatever). What the hub holds after; a build that
-   * fails leaves the one held.
+   * (`force`: asked whatever). What came of it; a build that fails leaves
+   * the one held.
    */
   const ensure = (
     id: string,
     why: string,
     force = false
-  ): Promise<HeldBuild | null> => {
+  ): Promise<BuildRan> => {
     if (!force && Date.now() - (lookedAt.get(id) ?? 0) < LOOK_MS) {
-      return Promise.resolve(heldBuild(id));
+      return Promise.resolve({ fault: null });
     }
     return running.runPromise(id, () =>
-      buildNow(id, why).catch((error: unknown) => {
+      buildNow(id, why).catch((error: unknown): BuildRan => {
         const words = error instanceof Error ? error.message : String(error);
         console.warn(`[stage-builds] ${shortId(id)} (${why}): ${words}`);
         failed.set(id, words);
         deps.moved(id);
-        return heldBuild(id);
+        return { fault: words };
       })
     );
+  };
+
+  /**
+   * The stories a view needs of artifact `id`'s build that the one held
+   * lacks: those its graph names, a story of each states file it was given
+   * since, and `stories` (as a Preview names them); null where it holds no
+   * build at all, none for an artifact the hub builds nothing of.
+   */
+  const lacking = (id: string, stories: readonly string[]): string[] | null => {
+    const sheet = builtSheet(deps.row(id));
+    if (!sheet) {
+      return [];
+    }
+    const held = heldBuild(id);
+    if (!held) {
+      return null;
+    }
+    const named = Object.entries(sheet.spec.named ?? {}).flatMap(
+      ([file, own]) => own.map((story) => fileStoryRef(file, story))
+    );
+    const files = sheet.files.filter(
+      (file) => held.at && !held.at.files.includes(file)
+    );
+    return [...files, ...storiesMissing(held.built, [...named, ...stories])];
+  };
+
+  /**
+   * How artifact `id` stands for a view of `stories`, once it is known: at
+   * once where the build held has them, a newer one being made or not; else
+   * after the build asked now. One under way as it was asked may have read
+   * the files before their last write, so where it leaves something out, one
+   * begun after it is waited on too. Ends as a build does: made, failed, or
+   * its machine or workspace gone.
+   */
+  const standing = async (
+    id: string,
+    why: string,
+    stories: readonly string[] = []
+  ): Promise<BuildStanding> => {
+    if (lacking(id, stories)?.length === 0) {
+      return { built: true };
+    }
+    const underWay = running.isRunning(id);
+    let ran = await ensure(id, why, true);
+    if (underWay && lacking(id, stories)?.length !== 0) {
+      ran = await ensure(id, why, true);
+    }
+    const left = lacking(id, stories);
+    if (left?.length === 0) {
+      return { built: true };
+    }
+    return {
+      built: false,
+      why: ran.fault ?? artifactToolWords.buildLacks(left ?? []),
+      ...(ran.away ? { away: true } : {}),
+      ...(ran.routeless ? { routeless: true } : {}),
+    };
   };
 
   /** Deleted artifacts' builds left on the hub and on away machines let go, as the hub starts and every {@link DROP_MS}. */
@@ -443,6 +585,9 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
 
   return {
     ensure,
+    standing,
+    /** Whether the build held of artifact `id` has every story its graph shows ({@link standing}), asked of no machine. */
+    stands: (id: string): boolean => lacking(id, [])?.length === 0,
     /**
      * Artifact `row`'s build let go as the artifact is deleted: its record
      * and every kept file no other build names at once, and its machine's

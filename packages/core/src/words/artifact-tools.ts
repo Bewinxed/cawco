@@ -4,6 +4,14 @@ import { shortId } from "../short-id";
 import { storyRefOf } from "../stage";
 import { cutShort } from "./helpers";
 
+/** What a sentence ends on. */
+const ENDED = /[.!?…]$/u;
+/** `why`, another's words, as a sentence of its own. */
+const stopped = (why: string): string => {
+  const said = why.trim();
+  return ENDED.test(said) ? said : `${said}.`;
+};
+
 /**
  * What the hub's artifact tools answer a session (artifact_create,
  * artifact_update, artifact_show, artifact_delete, comment_read): a hand-off
@@ -101,6 +109,21 @@ export const artifactToolWords = {
   /** A create of a quick pick (hub artifacts/versions.ts `ownShown`): it waits in the person's composer, and the panel stays as it was. */
   inComposer:
     "Waiting on the person in their composer, where a quick pick is made; their panel stays as it was.",
+  /** A design whose build failed, so nothing put it before anyone (hub artifacts/unbuilt.ts): `why` in its stage's words. */
+  unbuilt: (why: string) =>
+    `its build failed, so its stories can't be drawn, and nobody has been shown it. ${stopped(why)} Fix that, then call artifact_show: it opens once its build is done.`,
+  /** The same, told to its session when no call of its waited on the build (hub artifacts/marks.ts `errorsOwed`). */
+  unbuiltTold: (why: string) =>
+    `Its build failed, so it hasn't been shown to anyone. ${stopped(why)} It opens by itself once a build of it succeeds: fix that, then read it with artifact_read.`,
+  /** A page, a block or an ask refused for a design it shows with no build: `what` it is (hub access.ts `named`), `why` in its stage's words. */
+  mediaUnbuilt: (what: string, why: string) =>
+    `There is no finished build to draw ${what} from: ${stopped(why)}`,
+  /** `artifact_ask` on a screen `name` that can't be shown yet, refused with nothing asked: `why` it can't. */
+  askUnbuilt: (name: string, why: string) =>
+    `Nothing was asked, since ${name} can't be shown to the person yet: ${stopped(why)}`,
+  /** Why a build that was made doesn't do: the stories asked of it that it holds none of. */
+  buildLacks: (stories: readonly string[]) =>
+    `its states files export no ${new Intl.ListFormat("en", { type: "disjunction" }).format(stories.map((ref) => storyRefOf(ref).story))}.`,
   /** A create into the panel of the session its maker reports to, refused: `what` there (core `named`) is the maker of another delegation tree, still at work, `by` its link (hub artifacts/service.ts `nameTaken`). */
   nameTaken: (what: string, by: string) =>
     `The panel this goes to already holds ${what}, made by ${by}, which is outside your line and still at work: create yours under another name.`,

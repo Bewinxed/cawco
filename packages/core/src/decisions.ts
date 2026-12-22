@@ -397,12 +397,13 @@ export const CANVAS_DIAGRAMS = [
 
 /** What a program says of itself: its title and intro, its cards and Sections, and the media it names. */
 export interface ProgramRead {
-  /** The artifacts its Canvas and Preview pieces show, by id; a Preview's `width` its stories' own, px, when it says it. */
+  /** The artifacts its Canvas and Preview pieces show, by id; a Preview's `stories` those it names, and `width` theirs, px, when it says them. */
   artifacts: {
     /** The card it is a picture of (the Decision's or one of its Options' media); absent outside a card. */
     card?: string;
     component: Extract<DecisionComponentName, "Canvas" | "Preview">;
     id: string;
+    stories?: string[];
     width?: number;
   }[];
   cards: DecisionCard[];
@@ -477,17 +478,19 @@ const cardOf = (
   section,
 });
 
-/** A Canvas or Preview as the artifact it shows; a Preview's `width` its stories' own, px, when it says one. */
+/** A Canvas or Preview as the artifact it shows; a Preview's `stories` and their own `width`, px, when it says them. */
 const artifactOf = (
   component: Extract<DecisionComponentName, "Canvas" | "Preview">,
   props: Record<string, unknown>,
   card: string | undefined
 ): ProgramRead["artifacts"][number] => {
   const { width } = props;
+  const stories = component === "Preview" ? strings(props.stories) : [];
   const piece = {
     component,
     id: text(props.artifact),
     ...(card ? { card } : {}),
+    ...(stories.length > 0 ? { stories } : {}),
   };
   return component === "Preview" && typeof width === "number" && width > 0
     ? { ...piece, width }

@@ -69,7 +69,8 @@ export const createVersions = (ctx: VersionsContext) => {
    * The session's newest artifact the panel can show: a draft canvas still
    * in the composer is not one, nor one a delegate handed up that the
    * session hasn't shown ({@link isHanded}): that is its parent's to put in
-   * front of the person, never the panel's by itself; nor a project's setup
+   * front of the person, never the panel's by itself; nor a design that
+   * waits for its build (unbuilt.ts); nor a project's setup
    * page, which its board draws ({@link boardOf}).
    */
   const nextNewest = (instance: InstanceRow): ArtifactRow | undefined =>
@@ -78,6 +79,7 @@ export const createVersions = (ctx: VersionsContext) => {
       return (
         meta.get("draft") !== true &&
         meta.get("handed") !== true &&
+        !meta.has("unbuilt") &&
         boardOf(other) === null
       );
     });

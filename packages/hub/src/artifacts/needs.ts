@@ -84,7 +84,7 @@ export interface ArtifactFacts {
   firstOpen: string | null;
   /** Why a folder preview's files can't be shown again (doc `meta.sourceGone`, folder-move.ts); null while they can. */
   gone: string | null;
-  /** Handed up to a parent session that hasn't opened it, or a maker's change held for it: not the person's yet. */
+  /** Handed up to a parent session that hasn't opened it, a maker's change held for it, or a design with no build yet: not the person's yet. */
   handed: boolean;
   /** A design graph's pick has its answer: a value, pick or note set on it (never a dial or a tuned move alone, core `answersIn`), or the agent took or withdrew it. */
   judged: boolean;
@@ -98,6 +98,8 @@ export interface ArtifactFacts {
   reading: boolean;
   /** When its session last published or changed it (`meta.revisedAt`), ISO. */
   revisedAt: string | null;
+  /** A design graph that waits for its build (unbuilt.ts): it may be the person's as that comes. */
+  unbuilt: boolean;
   /** What Send sends now: picks, notes and values since the last Send, dials too. */
   unsent: number;
   /** Of those, his answers (core `answersIn`): what may send the page by itself ({@link answeredWhole}). */
@@ -168,7 +170,9 @@ const undelivered = (row: ArtifactRow, facts: ArtifactFacts): boolean =>
  * check's verifier made never does: it is the hub's helper's working
  * material, and Needs you holds only what the session he works with put
  * there (the owner's page-route pick, 2026-11-15). Nor does one its maker
- * made for its own reading (`facts.reading`). Read from the row and
+ * made for its own reading (`facts.reading`). A design waiting for its
+ * build may, whatever it asks, so its rows are found as its machine comes
+ * back (unbuilt.ts `asked`). Read from the row and
  * doc alone (no held version, no other page's media), it is what the
  * artifact's row keeps as `may_wait` (schema.ts `artifacts.mayWait`), so
  * the lane reads only those that may.
@@ -177,7 +181,8 @@ export const mayWait = (row: ArtifactRow, facts: ArtifactFacts): boolean =>
   !(facts.verifier || facts.reading || facts.draft) &&
   row.heldFor === null &&
   row.does !== "try" &&
-  ((asks(row, facts) && unanswered(facts)) ||
+  (facts.unbuilt ||
+    (asks(row, facts) && unanswered(facts)) ||
     undelivered(row, facts) ||
     facts.closed.length > 0 ||
     (facts.changes !== null &&

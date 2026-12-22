@@ -41547,7 +41547,7 @@
         ]
       },
       "BuiltSizes": {
-        "description": "Each story's size as its build draws it in its own window, cropped\n(core stage.ts `StoryCrop`), measured once on its machine as the build is\nmade: by states file, then story. What every view of the story stands at\nfrom its first paint (reserved-shape.ts `reservedShape`).",
+        "description": "Each story's size as its build draws it in its own window, cropped\n(core stage.ts `StoryCrop`), measured once on its machine after the build\nis made: by states file, then story. What every view of the story stands at\nfrom its first paint (reserved-shape.ts `reservedShape`); a view drawn\nbefore they are in takes the size its drawing says.",
         "type": "object"
       },
       "BuiltStories": {
@@ -65120,7 +65120,7 @@
                 "properties": {
                   "sizes": {
                     "$ref": "#/components/schemas/BuiltSizes",
-                    "description": "Each story's size as its build draws it in its own window, cropped\n(core stage.ts `StoryCrop`), measured once on its machine as the build is\nmade: by states file, then story. What every view of the story stands at\nfrom its first paint (reserved-shape.ts `reservedShape`)."
+                    "description": "Each story's size as its build draws it in its own window, cropped\n(core stage.ts `StoryCrop`), measured once on its machine after the build\nis made: by states file, then story. What every view of the story stands at\nfrom its first paint (reserved-shape.ts `reservedShape`); a view drawn\nbefore they are in takes the size its drawing says."
                   },
                   "state": {
                     "type": "string",
@@ -128876,6 +128876,78 @@
               "code": {
                 "type": "string",
                 "enum": [
+                  "artifact-media-unbuilt"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-media-unfit"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
                   "artifact-patch-entry-unfit"
                 ]
               },
@@ -154653,6 +154725,42 @@
               "code": {
                 "type": "string",
                 "enum": [
+                  "artifact-media-unbuilt"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
                   "artifact-media-unfit"
                 ]
               },
@@ -165251,6 +165359,42 @@
                   "type"
                 ]
               }
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-media-unbuilt"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
             ]
           },
           {

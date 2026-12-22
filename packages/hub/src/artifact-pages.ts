@@ -822,13 +822,13 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     return page;
   };
 
-  /** A page built from `from`, its project's folder untouched ({@link keptArtifactPage} keeps it there). */
+  /** A page built from `from` (artifacts/service.ts `ArtifactServiceDeps.page`), its project's folder untouched ({@link keepPage} keeps it there). */
   const buildArtifactPage = async (
     row: InstanceRow,
     name: string,
     from: PageFrom,
     artifact: ArtifactNamed
-  ) => {
+  ): Promise<PageBuilt> => {
     const folder = `decisions/${name}`;
     const work =
       "work" in from && from.work ? await workFiles(from.work) : undefined;
@@ -862,29 +862,6 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     return page;
   };
 
-  /**
-   * A page built (artifacts/service.ts `ArtifactServiceDeps.page`), kept in
-   * its project's folder when `keep`: a maker's next version held for its
-   * parent is kept there when the parent opens it.
-   */
-  const keptArtifactPage = async (
-    row: InstanceRow,
-    name: string,
-    from: PageFrom,
-    keep: boolean,
-    artifact: ArtifactNamed
-  ): Promise<PageBuilt> => {
-    const built = await buildArtifactPage(row, name, from, artifact);
-    if (built instanceof ElysiaStatus || !keep) {
-      return built;
-    }
-    const refused = await keepPage(row, name, {
-      html: built.html,
-      ...(built.program ? { program: built.program.program } : {}),
-    });
-    return refused ?? built;
-  };
-
   return {
     pageProject,
     htmlPage,
@@ -901,6 +878,6 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     folderText,
     keepPage,
     dropPage,
-    keptArtifactPage,
+    buildArtifactPage,
   };
 };

@@ -26,10 +26,20 @@ type PageSourceProblem =
   | AwayProblem
   | SilentProblem;
 
-/** A page built, its project's folder kept as it was or written, or why not (artifact-pages.ts `keptArtifactPage`): the source's, the folder's, the program's, or the page's own. */
+/** Why a page can't show what its Canvas and Preview pieces name (artifacts/service.ts `mediaHeld`, `mediaBuilt`): one its session may not draw, or a design with no build. */
+export type PageMediaProblem =
+  | ReturnType<
+      typeof problem<422, { code: "artifact-media-unfit"; detail: string }>
+    >
+  | ReturnType<
+      typeof problem<422, { code: "artifact-media-unbuilt"; detail: string }>
+    >;
+
+/** A page built, or why not (artifact-pages.ts `buildArtifactPage`): the source's, the folder's, the program's, or the page's own. */
 export type PageBuilt =
   | { html: string; program?: BuiltProgram }
   | PageFolderProblem
   | PageSourceProblem
   | ProblemsOf<ReturnType<typeof buildProgram>>
-  | ReturnType<typeof problem<422, { code: "page-unbuilt"; detail: string }>>;
+  | ReturnType<typeof problem<422, { code: "page-unbuilt"; detail: string }>>
+  | PageMediaProblem;

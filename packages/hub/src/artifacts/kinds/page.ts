@@ -39,6 +39,7 @@ import {
   readKept,
   type StatementChange,
 } from "../../decision-program";
+import type { PageBuilt } from "../../page-problems";
 
 import { metaOf, stateOf, stillThere } from "../facts";
 import { testedKeys } from "../overwrite";
@@ -178,6 +179,7 @@ export type PageKindContext = Pick<
   | "docs"
   | "holder"
   | "holdsChange"
+  | "mediaBuilt"
   | "mediaHeld"
   | "namedFor"
   | "read"
@@ -603,12 +605,8 @@ export const createPageKind = (ctx: PageKindContext) => {
     if (source instanceof ElysiaStatus) {
       return source;
     }
-    const page = await built(instance, input.name, source.from, keep);
-    if (page instanceof ElysiaStatus) {
-      return page;
-    }
-    const unheld = page.program && ctx.mediaHeld(owner, page.program);
-    return unheld ?? { ...page, work: source.work };
+    const page = await built(instance, input.name, source.from, owner, keep);
+    return page instanceof ElysiaStatus ? page : { ...page, work: source.work };
   };
   /** Refuses new HTML for what takes none: an artifact that is no page, or a decision page written as a program. */
   const takesHtml = (row: ArtifactRow) => {
@@ -663,16 +661,42 @@ export const createPageKind = (ctx: PageKindContext) => {
     return made;
   };
   /**
-   * `deps.page`'s build, or its refusal (a program's among them); kept in
-   * the project's folder unless it is a held next version's (`keep` false),
-   * which ../versions.ts `promote` keeps there.
+   * `deps.page`'s build, or its refusal: a program's, an artifact its media
+   * show that `owner`'s panel may not draw (service `mediaHeld`), or a
+   * design among them with no build to draw it from, waited on here
+   * (service `mediaBuilt`), so no page is ever written with a hole where a
+   * design stands. Then kept in the project's folder, unless it is a held
+   * next version's (`keep` false), which ../versions.ts `promote` keeps
+   * there.
    */
-  const built = (
+  const built = async (
     instance: InstanceRow,
     name: string,
     from: PageFrom,
-    keep = true
-  ) => deps.page(instance, name, from, keep, (asked) => whole(instance, asked));
+    owner: InstanceRow,
+    keep: boolean
+  ): Promise<PageBuilt> => {
+    const page = await deps.page(instance, name, from, (asked) =>
+      whole(instance, asked)
+    );
+    if (page instanceof ElysiaStatus) {
+      return page;
+    }
+    const unshown =
+      page.program &&
+      (ctx.mediaHeld(owner, page.program) ??
+        (await ctx.mediaBuilt(page.program.read)));
+    if (unshown) {
+      return unshown;
+    }
+    const refused = keep
+      ? await deps.keepPage(instance, name, {
+          html: page.html,
+          ...(page.program ? { program: page.program.program } : {}),
+        })
+      : undefined;
+    return refused ?? page;
+  };
   /**
    * Page or preview `row` as `artifact_read` reads it: the person's picks,
    * notes and Sends on the version they have before them, the server and
@@ -713,6 +737,7 @@ export const createPageKind = (ctx: PageKindContext) => {
       instance,
       row.name,
       { html: given },
+      holder(row) ?? instance,
       row.heldFor === null
     );
     if (page instanceof ElysiaStatus) {
@@ -799,7 +824,7 @@ export const createPageKind = (ctx: PageKindContext) => {
     });
     return ctx.read(stillThere(db.get(row.id), row.id), undefined, ownersRead);
   };
-  /** Decision page `row`'s program `existing` revised as `merged`, built on the folder and machines its pictures were read from, its media checked against its holder's panel. */
+  /** Decision page `row`'s program `existing` revised as `merged`, built on the folder and machines its pictures were read from, its media checked against its holder's panel ({@link built}). */
   const revisionBuilt = async (
     instance: InstanceRow,
     row: ArtifactRow,
@@ -817,6 +842,7 @@ export const createPageKind = (ctx: PageKindContext) => {
         shown,
         readOn,
       },
+      holder(row) ?? instance,
       row.heldFor === null
     );
     if (page instanceof ElysiaStatus) {
@@ -829,8 +855,7 @@ export const createPageKind = (ctx: PageKindContext) => {
         detail: "A program is required.",
       });
     }
-    const unheld = ctx.mediaHeld(holder(row) ?? instance, program);
-    return unheld ?? { html: page.html, program, readOn };
+    return { html: page.html, program, readOn };
   };
   /** Decision page `row`'s program `existing` revised as `merged`, built, checked and written; what changed. */
   const programRevised = async (

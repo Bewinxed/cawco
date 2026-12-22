@@ -2083,7 +2083,7 @@ export const createServer = (
     frameOrigin,
     htmlPage,
     keepPage,
-    keptArtifactPage,
+    buildArtifactPage,
     openPreview,
     originKeyOf,
     pageProject,
@@ -5221,6 +5221,7 @@ export const createServer = (
       const row = db.artifacts.get(id);
       if (row) {
         artifacts.versionMoved(row);
+        artifacts.designBuilt(id);
       }
     },
     row: (id) => db.artifacts.get(id),
@@ -5387,7 +5388,7 @@ export const createServer = (
       }
       return { ok: true, revision: opened.frame.revision };
     },
-    page: keptArtifactPage,
+    page: buildArtifactPage,
     afterLinks: (projectId, name, cards) =>
       decisions.linksOf(projectId, name, cards),
     keepPage,
@@ -5541,6 +5542,8 @@ export const createServer = (
       );
     },
     builtMedia: (id) => stageBuilds.media(id),
+    buildStanding: (id, why, stories) => stageBuilds.standing(id, why, stories),
+    buildStands: (id) => stageBuilds.stands(id),
     removeBuild: (row) => stageBuilds.remove(row),
     lookBuild: (id, why) => stageBuilds.looked(id, why),
     // A waiting design graph's stage kept up; the machine answers before the warm-up runs.
@@ -6200,6 +6203,7 @@ export const createServer = (
     artifacts.versionsMoved(
       [...moved].flatMap((id) => db.artifacts.get(id) ?? [])
     );
+    artifacts.designsAsked(moved);
   };
   /** What machine `machineId` serves (its previews and folder previews), told again ({@link previewsMoved}): it came, went, or its pause moved. */
   const previewsOnMachineMoved = (machineId: string): void => {

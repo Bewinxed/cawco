@@ -130,6 +130,7 @@ export type ComponentKindContext = Pick<
   | "holder"
   | "inPanel"
   | "marked"
+  | "onceBuilt"
   | "openedOf"
   | "openNextFirst"
   | "read"
@@ -1006,8 +1007,9 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
   };
   /**
    * Makes a design graph in `owner`'s panel (or opens the one of that
-   * name) on the stage of its maker's workspace, shows it, and answers what
-   * a browser drew of it: the panel's draw, else the daemon's.
+   * name) on the stage of its maker's workspace, shows it once its build is
+   * held (unbuilt.ts), and answers what a browser drew of it: the panel's
+   * draw, else the daemon's.
    */
   const createSheet = async (making: Making, input: ArtifactInput) => {
     const { maker } = making;
@@ -1077,20 +1079,29 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     );
     stampMeta(row, null);
     writeStage(row, opened.state, opened.sheet);
-    const shown = await handOver(making, before, row);
+    const owned = sheetOf(row);
+    // A create's own render, whose call has no signal here: the hub holds it.
+    let drawing: ReturnType<typeof readerReport> | undefined;
+    const draw = () => {
+      drawing ??= readerReport(
+        row,
+        workspace,
+        owned?.files ?? asked,
+        staged.opened,
+        deps.lifetime.signal
+      );
+      return drawing;
+    };
+    // Its maker's own reading is nobody else's to be handed; any other is handed over once it is built, beside the draw that warms its stage.
+    const hand = () => handOver(making, before, row);
+    const [shown, drawn] = await Promise.all([
+      making.reading ? hand() : ctx.onceBuilt(row, hand, draw),
+      draw(),
+    ]);
     if (!(shown.started || before)) {
       discard(row);
       return openProblem(shown.stop, "artifact-sheet-unshown", shown.why);
     }
-    const owned = sheetOf(row);
-    // A create's own render, whose call has no signal here: the hub holds it.
-    const drawn = await readerReport(
-      row,
-      workspace,
-      owned?.files ?? asked,
-      staged.opened,
-      deps.lifetime.signal
-    );
     if (drawn instanceof ElysiaStatus) {
       return drawn;
     }

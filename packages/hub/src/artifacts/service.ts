@@ -304,6 +304,7 @@ import {
 import { heldFaults, storyThrew } from "./story-errors";
 import { routeOf } from "./sync";
 import { type ElementAskInput, LIST_PAGE } from "./tools";
+import { createUnbuilt } from "./unbuilt";
 import { createVersions } from "./versions";
 import { warned } from "./warned";
 
@@ -1584,6 +1585,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     docs,
     holder,
     holdsChange,
+    get mediaBuilt() {
+      return mediaBuilt;
+    },
     get mediaHeld() {
       return mediaHeld;
     },
@@ -1704,6 +1708,60 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   };
 
   /**
+   * Why a page of `read` can't show a design its Previews name from that
+   * design's build, once each one's build is held or failed (unbuilt.ts
+   * `shownBuilt`): refused, every reason at once. Undefined when it can.
+   */
+  const mediaBuilt = async ({ artifacts }: Pick<ProgramRead, "artifacts">) => {
+    const stories = new Map<string, string[]>();
+    for (const one of artifacts) {
+      stories.set(one.id, [
+        ...(stories.get(one.id) ?? []),
+        ...(one.stories ?? []),
+      ]);
+    }
+    const designs = [...stories].flatMap(([id, asked]) => {
+      const shown = db.get(id);
+      const row = shown && newestVersion(shown);
+      return row?.kind === "component" ? [{ row, stories: asked }] : [];
+    });
+    const problems = await unbuilt.shownBuilt(designs);
+    return problems.length > 0
+      ? problem(422, {
+          code: "artifact-media-unbuilt",
+          detail: problems.join("\n"),
+        })
+      : undefined;
+  };
+
+  /** Why `row`'s pick can't go to the composer, which draws a design from its build alone, once that is known; undefined when it can. */
+  const composerUnbuilt = async (row: ArtifactRow) => {
+    const standing = await deps.buildStanding(
+      row.id,
+      "its pick goes to the composer"
+    );
+    return standing.built
+      ? undefined
+      : problem(409, {
+          code: "artifact-pick-unbuilt",
+          detail: artifactToolWords.mediaUnbuilt(named(row), standing.why),
+        });
+  };
+
+  /**
+   * Why artifact `row` can't be put before the person yet for a design it
+   * shows with no build (a page made before pages waited on them, a design
+   * whose build failed), once that is known; null when it can. A page alone:
+   * a design's own hand-over waits itself ({@link unbuilt}).
+   */
+  const pageUnbuilt = async (row: ArtifactRow): Promise<string | null> => {
+    const program = programOf(row);
+    const refused =
+      program === undefined ? undefined : await mediaBuilt(readKept(program));
+    return refused ? refused.response.detail : null;
+  };
+
+  /**
    * Artifact `id` as decision page `page` draws it now, at its newest
    * version ({@link newestVersion}): one its session may draw
    * ({@link embeds}), as {@link mediaHeld} let it in; a project's page
@@ -1752,6 +1810,15 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       }
     });
   };
+  /** The designs that wait for their build before anyone is handed them (unbuilt.ts). */
+  const unbuilt = createUnbuilt({
+    db,
+    deps,
+    docs,
+    handOver,
+    holder,
+    marked: (id) => marked(id),
+  });
   const {
     argDialsRefused,
     askVerify,
@@ -1782,6 +1849,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     get marked() {
       return marked;
     },
+    onceBuilt: unbuilt.onceBuilt,
     get openedOf() {
       return openedOf;
     },
@@ -4084,9 +4152,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     const shown = inPanel(row);
     const opened = row.openedRevision === row.revision;
     const draft = getMeta(doc, "draft") === true;
-    // Handed up and not opened, or a maker's change held for the parent to open.
-    const handed =
-      getMeta(doc, "handed") === true || db.heldOf(row.id) !== undefined;
+    // Handed up and not opened, a maker's change held for the parent to open, or a design whose build its session has to mend.
+    const { handed } = factsOf(row);
     const waitingOn: ArtifactStatus["waitingOn"] = [];
     // The person's move: what Needs you lists it for (needs.ts), its asks retired by their rules.
     if (pendingFor(row)) {
@@ -4662,16 +4729,34 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     return { nearOf };
   };
 
-  /** `artifact_show`'s show ({@link show}): a quick pick waits in the composer alone, so the agent's show of one leaves the panel as it is. */
+  /** `artifact_show`'s show ({@link show}), the agent's once every design it shows is built: a quick pick waits in the composer alone, so the agent's show of one leaves the panel as it is. */
   const shownOrParked = async (
     row: ArtifactRow,
     panel: string,
     card: string | null,
     by: PanelHand
-  ): ReturnType<typeof show> =>
-    by === "agent" && parkedOn(row).length > 0
-      ? { opened: false, started: true, why: artifactToolWords.inComposer }
-      : await show(row, panel, card);
+  ): ReturnType<typeof show> => {
+    if (by === "person") {
+      return await show(row, panel, card);
+    }
+    // Another session's in this panel is still that session's to be handed, once.
+    const why =
+      (await pageUnbuilt(row)) ??
+      (row.instanceId === panel
+        ? null
+        : await unbuilt.changedOnceBuilt(row, () => Promise.resolve()));
+    return why === null
+      ? await unbuilt.onceBuilt(row, async () =>
+          parkedOn(row).length > 0
+            ? {
+                opened: false,
+                started: true,
+                why: artifactToolWords.inComposer,
+              }
+            : await show(row, panel, card)
+        )
+      : { opened: false, started: true, why };
+  };
 
   /** Whether `row` is put to the person (needs.ts `asks`): not a draft, handed up or held, an option's media or gone, a pick or a judgement with its ask. */
   const putToPerson = (row: ArtifactRow): boolean => {
@@ -5131,7 +5216,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
   /**
    * Design graph `target` at its new canvas address (`at`): its next
-   * revision, shown again where the panel shows it. An update of what the
+   * revision, shown again where the panel shows it once its build draws
+   * what it names, or why it isn't (`unbuilt`). An update of what the
    * panel shows, not a show of it: a tab that closed it stays closed
    * (dashboard preview/closed-here.ts).
    */
@@ -5148,10 +5234,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       target.id
     );
     stampMeta(next, null);
-    if (inPanel(next)) {
-      await show(next, next.instanceId, null, true);
-    }
-    return next;
+    // Its new address may draw states files its build has none of.
+    const why = await unbuilt.changedOnceBuilt(next, async () => {
+      if (inPanel(next)) {
+        await show(next, next.instanceId, null, true);
+      }
+    });
+    return { next, ...(why === null ? {} : { unbuilt: why }) };
   };
 
   /**
@@ -5181,12 +5270,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       if (changed instanceof ElysiaStatus) {
         return changed;
       }
-      const next = changed.moved
+      const { next } = changed.moved
         ? await canvasMoved(target, {
             machineId: changed.machineId,
             source: changed.source,
           })
-        : target;
+        : { next: target };
       const written: DesignChanged = {
         ...heldId(next),
         revision: next.revision,
@@ -5204,6 +5293,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   };
 
   return {
+    /** Artifact `id`'s build moved (stage-builds.ts): a design that waited on it is handed over (unbuilt.ts). */
+    designBuilt: unbuilt.built,
+    /** Artifacts `ids`' machine or workspace came or went: the designs among them that wait on a build are asked it again (unbuilt.ts). */
+    designsAsked: unbuilt.asked,
     /** Every decision page showing artifact `row` takes its media again when what it draws moved ({@link versionMoved}). */
     versionMoved,
     /** {@link versionMoved} of many rows at once, the decision pages read once ({@link versionsMoved}). */
@@ -6530,12 +6623,22 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         if (existing === undefined) {
           throw new Error(`${row.name}'s next version holds no program.`);
         }
-        const merged = merging(existing, statements);
+        const asked = merging(existing, statements);
         // A program's refusal passes up as the revision's.
+        if (asked instanceof ElysiaStatus) {
+          return asked;
+        }
+        // The designs it shows built first: that may take a build's time, in which another session may have revised the page, so the statements are merged into the program as it stands after.
+        const unshown = await mediaBuilt(readKept(asked.merged));
+        if (unshown) {
+          return unshown;
+        }
+        const now = programOf(row) ?? existing;
+        const merged = now === existing ? asked : merging(now, statements);
         if (merged instanceof ElysiaStatus) {
           return merged;
         }
-        return await programRevised(instance, row, existing, merged);
+        return await programRevised(instance, row, now, merged);
       };
       const revised = peer
         ? await revisedOn(db.heldOf(peer.id) ?? peer)
@@ -6840,7 +6943,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       const { files, spec } = asked;
       // Its new address on the same live stage (served.ts `sheetOf`).
       const answer = await changedBy(instance, row, async (target) => {
-        const next = await canvasMoved(target, {
+        const { next, ...unshown } = await canvasMoved(target, {
           machineId: target.machineId,
           source: { ...target.source, path: canvasPath(files, spec) },
         });
@@ -6849,10 +6952,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           id: string;
           revision: number;
           spec: CanvasSpec;
+          /** Why the person isn't shown it as it is now: its build failed. */
+          unbuilt?: string;
         } = {
           ...heldId(next),
           revision: next.revision,
           spec,
+          ...unshown,
         };
         return changed;
       });
@@ -6953,6 +7059,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           code: "artifact-pick-none",
           detail: artifactToolWords.pickNoPick(row.name, row.kind),
         });
+      }
+      const undrawn = pick === "quick" ? await composerUnbuilt(row) : undefined;
+      if (undrawn) {
+        return undrawn;
       }
       const now = new Date();
       db.update(row.id, { pick, updatedAt: now });
@@ -7789,6 +7899,16 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       const checked = await elementsChecked(instance, row, asked);
       if (checked instanceof ElysiaStatus) {
         return checked;
+      }
+      // Asked of the person only on a screen that can be shown to them.
+      const unshown =
+        (await pageUnbuilt(row)) ??
+        (await unbuilt.changedOnceBuilt(row, () => Promise.resolve()));
+      if (unshown !== null) {
+        return problem(409, {
+          code: "artifact-ask-unbuilt",
+          detail: artifactToolWords.askUnbuilt(row.name, unshown),
+        });
       }
       const { nearOf } = checked;
       const { blocks, meanwhile, task } = asked;

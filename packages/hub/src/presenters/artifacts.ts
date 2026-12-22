@@ -75,7 +75,7 @@ export interface HeadChanged {
 export type ComponentChanged =
   | ComponentWritten
   | DesignChanged
-  | { id: string; revision: number; spec: CanvasSpec };
+  | { id: string; revision: number; spec: CanvasSpec; unbuilt?: string };
 
 /** `artifact_update`'s answer, by the change it made. */
 export type Updated =
@@ -750,7 +750,7 @@ const componentChangedWords = (changed: ComponentChanged): string => {
     );
   }
   if ("spec" in changed) {
-    return `The design graph is at revision ${changed.revision}: ${count(changed.spec.edges?.length ?? 0, "edge")}, ${count(Object.keys(changed.spec.group ?? {}).length, "group")}, ${count(changed.spec.dials?.length ?? 0, "dial")}, ${count(changed.spec.directions?.length ?? 0, "direction")}.`;
+    return `The design graph is at revision ${changed.revision}: ${count(changed.spec.edges?.length ?? 0, "edge")}, ${count(Object.keys(changed.spec.group ?? {}).length, "group")}, ${count(changed.spec.dials?.length ?? 0, "dial")}, ${count(changed.spec.directions?.length ?? 0, "direction")}.${changed.unbuilt ? ` ${openedWords({ opened: false, why: changed.unbuilt })}` : ""}`;
   }
   return lines(
     `Wrote ${changed.file}:${changed.lines.from}-${changed.lines.to}${changed.formatted ? `, formatted by ${changed.formatted}` : ""}.`,
