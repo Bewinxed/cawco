@@ -1,8 +1,10 @@
 <script lang="ts">
   /**
    * A project's end (ProjectEndTray) under a row of the rail that stands
-   * for the project: its row in Projects, its group in Recent. The tray's
-   * insets are the rail row's.
+   * for the project: its row in Projects, its group in Recent. A line there
+   * (a fault, the read, a parked stop) starts and ends where the row's words
+   * do; the tray, a card, steps in with the row and stands a notch off the
+   * rail's edges (theme.css `project-end-under`).
    */
   import ProjectEndTray from "./ProjectEndTray.svelte";
   import { notesRow } from "./row-noted";
@@ -25,11 +27,7 @@
 
 <div
   data-slot="sidebar-end"
-  class="contents"
-  style:--ask-indent="var(--spacing-inside)"
-  style:--ask-end="var(--spacing-inside)"
-  style:--fault-indent="var(--spacing-items)"
-  style:--fault-end="var(--spacing-items)"
+  class="contents project-end-under"
   {@attach notesRow}
 >
   <ProjectEndTray {at} {opener} {parks} {projectId} />

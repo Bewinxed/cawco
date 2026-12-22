@@ -130,11 +130,11 @@
   <!-- The forget was pressed: said here while what runs is read, so the
        press is answered before the tray can be. -->
   {#if reading}
-    <!-- Where the tray will stand, in its host's indent: the meta line, a
-         spinner at its start. -->
+    <!-- In the host's indent for a line: the meta line, a spinner at its
+         start. -->
     <p
       class={cn(
-        "mark-line type-meta m-0 flex items-center mark-inside py-inside ps-ask-indent pe-ask-end text-tx-2",
+        "mark-line type-meta m-0 flex items-center mark-inside py-inside ps-fault-indent pe-fault-end text-tx-2",
         className
       )}
       role="status"

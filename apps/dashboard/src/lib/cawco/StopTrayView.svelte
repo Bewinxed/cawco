@@ -728,6 +728,7 @@
       <div
         data-slot="rin"
         class="col-span-full grid min-w-0 grid-cols-subgrid"
+        style:--fault-indent="var(--spacing-items)"
         style:--fault-end="var(--spacing-items)"
       >
         <!-- The row's three cells stand on the list's columns (subgrid): its
