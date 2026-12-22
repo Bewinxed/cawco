@@ -22,6 +22,7 @@ import { AGY } from "@cawco/core/harness/agy";
 import { isEffortLevel } from "@cawco/core/harness/kinds";
 import { agyFleetRoot } from "@cawco/core/paths/harnesses";
 import type { SpawnPayload } from "@cawco/core/protocol";
+import { CONTROL_FOLDER_COMMANDS } from "@cawco/core/session/controls";
 import type {
   AuthState,
   NeutralSessionInfo,
@@ -49,6 +50,7 @@ import { withAccountReads } from "../provider-usage";
 import { procEpoch } from "../sessiond-client";
 import { resolveBin, toolGate } from "../tools";
 import {
+  agyFleetCommands,
   agyFleetHoldings,
   agyFleetHooks,
   agyFleetStatus,
@@ -203,8 +205,9 @@ class AgyHarness implements Harness<"agy"> {
     "Antigravity's models are agy's own, listed per account."
   );
 
-  /** The hub's probe of an Antigravity account: the models agy lists in its home (agy-signin.ts). */
+  /** The hub's probe of an Antigravity account, the models agy lists in its home (agy-signin.ts); and a session's `/` menu before one exists (agy-fleet.ts). */
   readonly machineControls: SomeControls = {
+    [CONTROL_FOLDER_COMMANDS]: () => agyFleetCommands(),
     [CONTROL_PROBE_ACCOUNT]: (account) => probeAgyAccount(account),
   };
 

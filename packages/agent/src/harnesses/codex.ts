@@ -23,6 +23,7 @@ import { CODEX } from "@cawco/core/harness/codex";
 import type { ModelInfo } from "@cawco/core/harness/kinds";
 import { codexFleetRoot, harnessRecordsDir } from "@cawco/core/paths/harnesses";
 import type { SpawnPayload } from "@cawco/core/protocol";
+import { CONTROL_FOLDER_COMMANDS } from "@cawco/core/session/controls";
 import type {
   AuthState,
   NeutralSessionInfo,
@@ -41,6 +42,7 @@ import type {
   HarnessSession,
   KeeperCustody,
   SessionCarry,
+  SomeControls,
   TranscriptSpan,
 } from "../harness";
 import { cannot, noCarry } from "../harness";
@@ -53,6 +55,7 @@ import { FULL_CAPABILITIES } from "./capabilities";
 import { codexFolderCarry } from "./codex-folder";
 import {
   codexEntries,
+  codexFolderCommands,
   codexThreadRan,
   deleteCodexThread,
   inStore,
@@ -240,7 +243,10 @@ class CodexHarness implements Harness<"codex"> {
     "Codex's providers are a ChatGPT plan's and an OpenAI key's, CawCo's own account providers."
   );
 
-  readonly machineControls = {};
+  /** The machine-scoped controls Codex's harness answers. */
+  readonly machineControls: SomeControls = {
+    [CONTROL_FOLDER_COMMANDS]: (cwd) => codexFolderCommands(cwd),
+  };
 
   /**
    * The fleet's baseline and every session's own-list, subagent and

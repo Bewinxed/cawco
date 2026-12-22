@@ -17,18 +17,19 @@ import type {
   NeutralContentBlock,
   NeutralSessionInfo,
   SessionMessage,
+  SlashCommand,
 } from "@cawco/core/session-messages";
 import { withoutSkillMarkers } from "@cawco/core/skill-words";
 import { writeStateFile } from "@cawco/core/state-file";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { nativeEnv } from "../codex-native";
 import { toolPath } from "../tools";
-import { codexToStart } from "./codex-home";
+import { codexToStart, linkFleetSkills } from "./codex-home";
 import { toolResultOf, toolUseOf } from "./codex-items";
 import type * as V2 from "./codex-protocol/v2.gen";
 import { type CodexPeer, withAppServer } from "./codex-rpc";
 
-/** The home a read runs in: the shared store, no sign-in. */
+/** The home a read runs in: the shared store and the fleet's skills, no sign-in. */
 const readerHome = (): string => join(codexStoreDir(), "reader");
 
 /** `work` against a one-off app-server over the shared store. */
@@ -45,6 +46,7 @@ export const inStore = async <T>(
   if (!(await lstat(link).catch(() => undefined))) {
     await symlink(join(store, "sessions"), link);
   }
+  await linkFleetSkills(home);
   await writeStateFile(
     join(home, "config.toml"),
     Bun.TOML.stringify({
@@ -64,6 +66,43 @@ export const inStore = async <T>(
     work
   );
 };
+
+/** The skills Codex lists for folder `cwd`, those switched on, each name once: the first of it. */
+export const codexSkills = async (
+  peer: CodexPeer,
+  cwd: string
+): Promise<V2.SkillMetadata[]> => {
+  const listed = await peer.request("skills/list", { cwds: [cwd] });
+  const byName = new Map<string, V2.SkillMetadata>();
+  for (const skill of listed.data.flatMap((folder) => folder.skills)) {
+    if (skill.enabled && !byName.has(skill.name)) {
+      byName.set(skill.name, skill);
+    }
+  }
+  return [...byName.values()];
+};
+
+/** Codex's `/` menu: `/compact`, which CawCo runs, and `skills`. */
+export const codexCommandsOf = (
+  skills: readonly V2.SkillMetadata[]
+): SlashCommand[] => [
+  {
+    name: "compact",
+    description: "Compact the conversation",
+    argumentHint: "",
+    kind: "builtin",
+  },
+  ...skills.map((skill): SlashCommand => ({
+    name: skill.name,
+    description: skill.description,
+    argumentHint: "",
+    kind: "skill",
+  })),
+];
+
+/** The `/` menu a Codex session in `cwd` opens with, read before one exists. */
+export const codexFolderCommands = (cwd: string): Promise<SlashCommand[]> =>
+  inStore(async (peer) => codexCommandsOf(await codexSkills(peer, cwd)));
 
 /** A thread as CawCo's catalog lists a stored session. */
 const sessionInfoOf = (thread: V2.Thread): NeutralSessionInfo => ({

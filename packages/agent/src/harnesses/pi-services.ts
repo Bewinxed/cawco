@@ -43,6 +43,7 @@ import type {
   NeutralContentBlock,
   NeutralSessionInfo,
   SessionMessage,
+  SlashCommand,
   StoredRun,
 } from "@cawco/core/session-messages";
 import { withoutSkillMarkers } from "@cawco/core/skill-words";
@@ -65,18 +66,26 @@ import {
   type AgentSessionServices,
   CURRENT_SESSION_VERSION,
   createAgentSessionServices,
+  DefaultPackageManager,
   getAgentDir,
+  loadSkills,
   type McpServerConfig,
   type ModelRuntime,
   resolveCliModel,
   SessionManager,
   SettingsManager,
+  type Skill,
 } from "@earendil-works/pi-coding-agent";
 import { heldSkills, memoryState, syncMemory, syncSkillFiles } from "../fleet";
 import { hookStatesInSet, readFleetHarnessSet } from "../fleet-harness-set";
 import { apartSignedOut, readFleetMcpSet } from "../fleet-mcp-set";
 import type { FleetPart } from "../fleet-parts";
-import { placedMcpKeys, placeSets } from "../fleet-place-set";
+import {
+  type FleetPlaceSet,
+  placedMcpKeys,
+  placeSetAt,
+  placeSets,
+} from "../fleet-place-set";
 import type { SomeControls, TranscriptSpan } from "../harness";
 import { writeJson } from "../json-file";
 import { readSettledOnce } from "../mcp-status";
@@ -110,6 +119,57 @@ export const PI_SPEC: ToolSpec = PI_TOOL;
 
 /** The fleet's skills for pi, in CawCo's own dir, which each session's loader takes (pi-runtime.ts `loaderSources`). */
 const PI_SKILLS = piFleetSkillsDir();
+
+/** The skills CawCo gives a pi session in `placed`'s folder, beside those pi finds: the project's placed there, then the fleet's. */
+export const piSkillPaths = (placed: FleetPlaceSet | undefined): string[] => [
+  ...Object.values(placed?.skills ?? {}),
+  PI_SKILLS,
+];
+
+/** pi's `/` menu: `/compact`, which CawCo runs, and `skills`, each loaded where a message names it. */
+export const piCommandsOf = (skills: readonly Skill[]): SlashCommand[] => [
+  {
+    name: "compact",
+    description: "Compact the conversation",
+    argumentHint: "",
+    kind: "builtin",
+  },
+  ...skills.map(piSkillCommand),
+];
+
+/** One of pi's skills as the `/` menu's. */
+export const piSkillCommand = (skill: Skill): SlashCommand => ({
+  name: skill.name,
+  description: skill.description,
+  argumentHint: "",
+  kind: "skill",
+});
+
+/**
+ * The `/` menu a pi session in `cwd` opens with, read before one exists: the
+ * skills its resource loader would load (resource-loader.js `reload`: those
+ * pi's package manager resolves, then the added paths), without running an
+ * extension or installing a package the folder names and lacks.
+ */
+const folderCommands = async (cwd: string): Promise<SlashCommand[]> => {
+  const agentDir = getAgentDir();
+  const found = await new DefaultPackageManager({
+    cwd,
+    agentDir,
+    settingsManager: SettingsManager.create(cwd, agentDir),
+  }).resolve(() => Promise.resolve("skip"));
+  const { skills } = loadSkills({
+    cwd,
+    agentDir,
+    skillPaths: [
+      ...found.skills.flatMap((one) => (one.enabled ? [one.path] : [])),
+      ...piSkillPaths(await placeSetAt(cwd)),
+    ],
+    includeDefaults: false,
+  });
+  return piCommandsOf(skills);
+};
+
 /** The fleet's memory, in CawCo's own file, which each session takes as a context file (pi-runtime.ts `loaderSources`). */
 const PI_MEMORY = fleetMemoryFile();
 const PI_SIDECAR = piFleetSidecarFile();
@@ -1359,8 +1419,7 @@ export class PiProfile {
   /** The machine-scoped controls pi's harness answers. */
   readonly machineControls: SomeControls = {
     [CONTROL_PI_DEFAULT_MODEL]: (cwd) => piDefaultModel(cwd),
-    // pi has no slash commands: its sessions answer the same empty list.
-    [CONTROL_FOLDER_COMMANDS]: () => Promise.resolve([]),
+    [CONTROL_FOLDER_COMMANDS]: (cwd) => folderCommands(cwd),
     [CONTROL_MODEL_CATALOG]: () => modelCatalog(),
   };
 
