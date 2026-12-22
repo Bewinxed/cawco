@@ -5,7 +5,7 @@
  * project's PostCSS for a stylesheet and a component's style block), and a
  * stylesheet's rules read for what its parser lets by and its build does
  * not: a rule with no selector, an `@apply` with no class or with one
- * Tailwind doesn't make. Only what the edit brings is its own: a problem
+ * Tailwind doesn't make, an `@utility` with nothing in it. Only what the edit brings is its own: a problem
  * the file had before is not counted against it.
  */
 
@@ -45,6 +45,14 @@ const readersOf = (root: string) => {
 function nodeProblem(node: CssNode, tw: Tailwind | null): string | null {
   if (node.type === "rule" && !node.selector?.trim()) {
     return "a rule with no selector";
+  }
+  // Tailwind refuses a utility with nothing in it (`@utility row-corners` is empty): a removal of every declaration a utility holds left one, and the page kept its old styles until the keep was put back.
+  if (
+    node.type === "atrule" &&
+    node.name === "utility" &&
+    (node.nodes ?? []).every((one) => one.type === "comment")
+  ) {
+    return `an @utility ${node.params ?? ""} with nothing in it`;
   }
   if (node.type !== "atrule" || node.name !== "apply") {
     return null;
