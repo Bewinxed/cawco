@@ -365,19 +365,24 @@ export const findElements = (
 /** What a build's measured page said of its shape at rest (agent stage-render.ts `measureBuilt`), and when. */
 interface ShapeHeard {
   at: number;
+  /** It said it can't draw its story: it never says a shape. */
+  failed: boolean;
   shape: { height: number; width: number | null } | null;
 }
 
 /**
  * Run before a build's own Preview page loads, opened on its own to be
  * measured: what it tells the page holding it (itself, here) of its shape at
- * rest, kept with when (`size`, core `CANVAS_EMBED_SIZE`).
+ * rest, kept with when (`size`, core `CANVAS_EMBED_SIZE`), and that it can't
+ * draw its story (`failed`, core `CANVAS_EMBED_FAILED`).
  */
-export function hearShapes(size: string): void {
-  const heard: ShapeHeard = { at: 0, shape: null };
+export function hearShapes(said: { failed: string; size: string }): void {
+  const heard: ShapeHeard = { at: 0, failed: false, shape: null };
   Object.assign(window, { __cawcoShape: heard });
   addEventListener("message", ({ data }) => {
-    if (data?.type === size && data.stands === "rest") {
+    if (data?.type === said.failed) {
+      heard.failed = true;
+    } else if (data?.type === said.size && data.stands === "rest") {
       heard.shape = { height: data.height, width: data.width };
       heard.at = performance.now();
     }
@@ -388,16 +393,19 @@ export function hearShapes(size: string): void {
   });
 }
 
-/** The shape a measured page said, once it has stood unchanged `stillMs` in a window `tall` px tall; null until then. */
+/** The shape a measured page said, once it has stood unchanged `stillMs` in a window `tall` px tall; "failed" once it said it can't draw; null until then. */
 export function shapeStill({
   stillMs,
   tall,
 }: {
   stillMs: number;
   tall: number;
-}): ShapeHeard["shape"] {
+}): ShapeHeard["shape"] | "failed" {
   const heard = (window as unknown as { __cawcoShape?: ShapeHeard })
     .__cawcoShape;
+  if (heard?.failed) {
+    return "failed";
+  }
   return heard?.shape &&
     innerHeight === tall &&
     performance.now() - heard.at >= stillMs
