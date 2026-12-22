@@ -65,6 +65,7 @@
     align="end"
     aria-label={label}
     height="available"
+    morphs={{ keeps: true }}
     pad="none"
     width="wide"
     bind:ref={list}

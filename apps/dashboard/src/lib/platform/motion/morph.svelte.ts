@@ -148,6 +148,14 @@ function measure() {
 }
 
 export interface Morph {
+  /**
+   * Getting shorter, what it holds stays as tall as it was until the box
+   * lands, so its edge passes over what is leaving a list that scrolls in
+   * it (the Comments card's Open and Resolved). Held at the new list's
+   * height, that list cut the rows leaving it on the first frame, over a box
+   * still standing tall.
+   */
+  keeps?: boolean;
   ms?: number;
   /**
    * The attributes inside it that carry a state its size follows (on it, or
@@ -173,6 +181,7 @@ export interface Morph {
 }
 
 export function morph({
+  keeps = false,
   width = false,
   ms,
   on = [],
@@ -418,13 +427,14 @@ export function morph({
         // value it read at the start, and a box resized during the tween
         // kept its old size (New project's field, 96px over a 50px folded
         // composer).
+        const over = keeps ? Math.max(0, from.h - to.h) : 0;
         const held = children.map(({ child, blockSize, inlineSize }) =>
           animate(
             child,
             [
               {
                 flexShrink: "0",
-                blockSize: `${blockSize}px`,
+                blockSize: `${blockSize + over}px`,
                 ...(width ? { inlineSize: `${inlineSize}px` } : {}),
               },
             ],
