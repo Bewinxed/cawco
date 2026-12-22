@@ -80,6 +80,7 @@
     BarItem,
   } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
   import {
     TabItem,
@@ -96,7 +97,6 @@
   } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { crossIn } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { barGlass } from "../bar-glass.svelte";
   import { dropStart } from "../spawn/parked.svelte";
   import CawAtWork from "./CawAtWork.svelte";
@@ -809,20 +809,22 @@
 
 {#snippet atWorkTail()}
   {#if atWork}
-    <!-- He folds shut as he goes (motion/fold `unfold`, out only): at the
+    <!-- He folds shut as he goes (`Unfold`, out only): at the
          end, the reply that streamed in above him glides down into his
          place as the browser keeps the view at the end, instead of every
          row dropping his 120px in one frame. He arrives with the sent
          message, in the same frame the pin lifts the rows for it. The box
          is its own formatting context (`flow-root`), so his top margin is
          inside the height the fold closes, at rest as in flight. -->
-    <div class="flow-root" out:unfold>
-      <CawAtWork
-        {doing}
-        label={conversationWords.atWork}
-        status={heldOnYou ? "needs-you" : "working"}
-      />
-    </div>
+    <Unfold comesIn={false}
+      ><div class="flow-root">
+        <CawAtWork
+          {doing}
+          label={conversationWords.atWork}
+          status={heldOnYou ? "needs-you" : "working"}
+        />
+      </div></Unfold
+    >
   {/if}
 {/snippet}
 

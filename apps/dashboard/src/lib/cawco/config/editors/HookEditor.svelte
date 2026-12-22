@@ -11,6 +11,7 @@
   import { machineLabel } from "@cawco/core/machine-names";
   import { hookSentence } from "@cawco/core/words/hooks";
   import { untrack } from "svelte";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import {
@@ -28,7 +29,6 @@
     crossOut,
     dur,
   } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { page } from "$app/state";
 
@@ -464,39 +464,36 @@
     {/if}
     {#if hookTakesMatcher(draft.event)}
       <!-- The matcher comes and goes with the event: it folds (240 / 160). -->
-      <div
-        data-slot="fold"
-        class="flex flex-col gap-items"
-        in:unfold
-        out:unfold
-      >
-        <Field
-          id="hook-matcher"
-          label="Matcher for {eventInfo?.filters}"
-          problem={shown("matcher")}
-        >
-          {#snippet hint()}
-            Empty or <span class="type-code">*</span> matches every value. The tester
-            below shows what this one actually does.
-          {/snippet}
-          <Input
-            aria-invalid={shown("matcher") ? "true" : undefined}
-            autocomplete="off"
+      <Unfold
+        ><div data-slot="fold" class="flex flex-col gap-items">
+          <Field
             id="hook-matcher"
-            onblur={() => {
-              form.touched.matcher = true;
-            }}
-            placeholder={eventInfo?.suggests?.[0] ?? "*"}
-            spellcheck="false"
-            bind:value={draft.matcher}
+            label="Matcher for {eventInfo?.filters}"
+            problem={shown("matcher")}
+          >
+            {#snippet hint()}
+              Empty or <span class="type-code">*</span> matches every value. The tester
+              below shows what this one actually does.
+            {/snippet}
+            <Input
+              aria-invalid={shown("matcher") ? "true" : undefined}
+              autocomplete="off"
+              id="hook-matcher"
+              onblur={() => {
+                form.touched.matcher = true;
+              }}
+              placeholder={eventInfo?.suggests?.[0] ?? "*"}
+              spellcheck="false"
+              bind:value={draft.matcher}
+            />
+          </Field>
+          <HookTester
+            event={draft.event}
+            bind:matcher={draft.matcher}
+            bind:sample
           />
-        </Field>
-        <HookTester
-          event={draft.event}
-          bind:matcher={draft.matcher}
-          bind:sample
-        />
-      </div>
+        </div></Unfold
+      >
     {/if}
   </EditorSection>
 

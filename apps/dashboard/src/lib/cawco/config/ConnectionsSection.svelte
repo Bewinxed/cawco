@@ -45,28 +45,12 @@
 </script>
 
 <script lang="ts">
-  /**
-   * Connections (a signed-in outside service whose key the hub
-   * holds; connections.ts on the hub): one row each, led by the service's
-   * mark, with the account it signs in as and its state, both the hub's
-   * word, and which projects may use it. A row that is not signed in carries
-   * its way in: Sign in (OAuth, a Linear app, or a GitHub App's registration,
-   * in a tab of its own, the row turning signed in when the hub says so; a
-   * code sign-in shows its code on the row), Set key (a field under the row,
-   * emptied the moment the hub has the key) or Set app (a Linear app's
-   * client, under the row). Signing in to a service that has more than one
-   * way asks which first; GitHub's first is the gh a fleet machine is signed
-   * in with, one press per account, and where no machine has one, a code.
-   * ⋯ holds Projects… (a checklist) and Remove, which goes through at once
-   * with Undo in its toast (JOURNEY.md Flow 5).
-   */
   import type { ConnectionView } from "@cawco/core/connections";
   import { detach } from "@cawco/core/detach";
   import { configureWords } from "@cawco/core/words/configure";
   import { connectionsWords as words } from "@cawco/core/words/connections";
   import { onMount } from "svelte";
   import { z } from "zod";
-
   import RowList from "#lib/cawco/config/RowList.svelte";
   import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
   import SectionRow, {
@@ -83,6 +67,22 @@
     type PrimaryClaim,
   } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+  /**
+   * Connections (a signed-in outside service whose key the hub
+   * holds; connections.ts on the hub): one row each, led by the service's
+   * mark, with the account it signs in as and its state, both the hub's
+   * word, and which projects may use it. A row that is not signed in carries
+   * its way in: Sign in (OAuth, a Linear app, or a GitHub App's registration,
+   * in a tab of its own, the row turning signed in when the hub says so; a
+   * code sign-in shows its code on the row), Set key (a field under the row,
+   * emptied the moment the hub has the key) or Set app (a Linear app's
+   * client, under the row). Signing in to a service that has more than one
+   * way asks which first; GitHub's first is the gh a fleet machine is signed
+   * in with, one press per account, and where no machine has one, a code.
+   * ⋯ holds Projects… (a checklist) and Remove, which goes through at once
+   * with Undo in its toast (JOURNEY.md Flow 5).
+   */
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -96,7 +96,6 @@
     IconTrash,
   } from "#lib/icons.js";
   import { failureClause, failureWords } from "#lib/platform/hub-read.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import AddConnectionForm from "./AddConnectionForm.svelte";
   import AppFields from "./AppFields.svelte";
 
@@ -1007,82 +1006,84 @@
               </p>
             {/if}
             {#if appFor === row.id}
-              <form
-                data-slot="row-app"
-                aria-label={words.appOf(labelOf(row))}
-                class="flex min-w-0 max-w-measure flex-col gap-items py-items"
-                onsubmit={(event) => {
-                  event.preventDefault();
-                  saveApp(row);
-                }}
-                transition:unfold
+              <Unfold
+                ><form
+                  data-slot="row-app"
+                  aria-label={words.appOf(labelOf(row))}
+                  class="flex min-w-0 max-w-measure flex-col gap-items py-items"
+                  onsubmit={(event) => {
+                    event.preventDefault();
+                    saveApp(row);
+                  }}
+                >
+                  <AppFields
+                    at="app-{row.name}"
+                    {callbackUrl}
+                    bind:draft={rowApp}
+                  />
+                  <div class="flex justify-end gap-items">
+                    <Button
+                      disabled={appPending}
+                      label={words.cancel}
+                      onclick={() => {
+                        appFor = null;
+                        rowApp = emptyApp();
+                      }}
+                      size="xs"
+                      variant="ghost"
+                    />
+                    <Button
+                      primary={formAct === "app" ? claim : undefined}
+                      label={words.saveApp}
+                      pending={appPending}
+                      pendingLabel={words.saving}
+                      size="xs"
+                      type="submit"
+                    />
+                  </div>
+                </form></Unfold
               >
-                <AppFields
-                  at="app-{row.name}"
-                  {callbackUrl}
-                  bind:draft={rowApp}
-                />
-                <div class="flex justify-end gap-items">
-                  <Button
-                    disabled={appPending}
-                    label={words.cancel}
-                    onclick={() => {
-                      appFor = null;
-                      rowApp = emptyApp();
-                    }}
-                    size="xs"
-                    variant="ghost"
+            {/if}
+            {#if keying === row.id}
+              <Unfold
+                ><form
+                  data-slot="row-ask"
+                  aria-label={words.key(labelOf(row))}
+                  class="flex min-w-0 flex-wrap items-center gap-x-items gap-y-inside type-meta text-tx"
+                  onsubmit={(event) => {
+                    event.preventDefault();
+                    saveKey(row);
+                  }}
+                >
+                  <Input
+                    aria-label={words.rowKey(labelOf(row), row.account)}
+                    autocomplete="off"
+                    class="max-w-96 grow basis-56"
+                    measure="shrink"
+                    required
+                    type="password"
+                    {@attach focusOnOpen}
+                    bind:value={key}
                   />
                   <Button
-                    primary={formAct === "app" ? claim : undefined}
-                    label={words.saveApp}
-                    pending={appPending}
+                    primary={formAct === "key" ? claim : undefined}
+                    label={words.saveKey}
+                    pending={keyPending}
                     pendingLabel={words.saving}
                     size="xs"
                     type="submit"
                   />
-                </div>
-              </form>
-            {/if}
-            {#if keying === row.id}
-              <form
-                data-slot="row-ask"
-                aria-label={words.key(labelOf(row))}
-                class="flex min-w-0 flex-wrap items-center gap-x-items gap-y-inside type-meta text-tx"
-                onsubmit={(event) => {
-                  event.preventDefault();
-                  saveKey(row);
-                }}
-                transition:unfold
+                  <Button
+                    label={words.cancel}
+                    onclick={() => {
+                      keying = null;
+                      key = "";
+                    }}
+                    size="xs"
+                    variant="ghost"
+                  />
+                </form></Unfold
               >
-                <Input
-                  aria-label={words.rowKey(labelOf(row), row.account)}
-                  autocomplete="off"
-                  class="max-w-96 grow basis-56"
-                  measure="shrink"
-                  required
-                  type="password"
-                  {@attach focusOnOpen}
-                  bind:value={key}
-                />
-                <Button
-                  primary={formAct === "key" ? claim : undefined}
-                  label={words.saveKey}
-                  pending={keyPending}
-                  pendingLabel={words.saving}
-                  size="xs"
-                  type="submit"
-                />
-                <Button
-                  label={words.cancel}
-                  onclick={() => {
-                    keying = null;
-                    key = "";
-                  }}
-                  size="xs"
-                  variant="ghost"
-                />
-              </form>
             {/if}
           {/snippet}
           {#snippet badge()}

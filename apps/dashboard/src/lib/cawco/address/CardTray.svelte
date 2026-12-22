@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
@@ -18,7 +19,6 @@
    * meta line only ever says what it waits on. Caw never moves; a failure
    * keeps him at the top in his needs-you pose. × only, never ‹.
    */
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import Confetti from "./Confetti.svelte";
   import { arrive, depart } from "./motion";
@@ -94,19 +94,20 @@
         {/key}
       </div>
       {#if slot}
-        <div
-          class={wellVariants({ class: "w-full min-w-0 text-start" })}
-          data-slot="slot"
-          transition:unfold
+        <Unfold class="w-full"
+          ><div
+            class={wellVariants({ class: "min-w-0 text-start" })}
+            data-slot="slot"
+          >
+            <div class="relative grid min-w-0">
+              {#key body}
+                <div class="grid min-w-0" in:arrive out:depart>
+                  <StateObject {form} {tray} />
+                </div>
+              {/key}
+            </div>
+          </div></Unfold
         >
-          <div class="relative grid min-w-0">
-            {#key body}
-              <div class="grid min-w-0" in:arrive out:depart>
-                <StateObject {form} {tray} />
-              </div>
-            {/key}
-          </div>
-        </div>
       {/if}
       {#if words.meta}
         <!-- What it waits on, alone on its line: a status, never an action. -->

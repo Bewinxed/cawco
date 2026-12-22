@@ -1,4 +1,9 @@
 <script lang="ts">
+  import type { ToolUpdateState } from "@cawco/core/tool-updates";
+  import type { ToolSpec } from "@cawco/core/tools";
+  import { toolUpdateWords as words } from "@cawco/core/words/tool-updates";
+  import type { Snippet } from "svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
   /**
    * Where one machine's copy of one tool stands against the version CawCo
    * runs (core tool-updates.ts `ToolUpdateState`), as a ledger's State cell
@@ -26,11 +31,7 @@
    * forwarded as the person's (hub relay-control.ts), runs now, so it stays. A refused press is said
    * under the row by its host, and this row's press is the way on.
    */
-  import type { ToolUpdateState } from "@cawco/core/tool-updates";
-  import type { ToolSpec } from "@cawco/core/tools";
-  import { toolUpdateWords as words } from "@cawco/core/words/tool-updates";
-  import type { Snippet } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
@@ -40,7 +41,6 @@
     IconNotYet,
     IconWarningTriangle,
   } from "#lib/icons.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { span } from "./span";
   import { minute } from "./stores/clock.svelte";
   import {
@@ -228,13 +228,14 @@
               >{outputShown ? words.hideOutput : words.showOutput}</button
             >
             {#if outputShown}
-              <pre
-                id="tool-output-{machineId}-{spec.id}"
-                class={wellVariants({
-                  look: "code",
-                  class: "flex-none whitespace-pre-wrap wrap-anywhere",
-                })}
-                transition:unfold>{update.output}</pre>
+              <Unfold class="flex-none"
+                ><pre
+                  id="tool-output-{machineId}-{spec.id}"
+                  class={wellVariants({
+                    look: "code",
+                    class: "whitespace-pre-wrap wrap-anywhere",
+                  })}>{update.output}</pre></Unfold
+              >
             {/if}
           {/if}
         {/if}

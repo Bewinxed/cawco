@@ -367,7 +367,8 @@
        so the State stays as narrow as its act. The row's own press is the
        way on, so the fault offers none of its own. -->
   <RowFault
-    class="@max-phone/table:col-span-full @max-phone/table:ps-inset"
+    class="@max-phone/table:col-span-full"
+    room="@max-phone/table:ps-inset"
     reason={pressRefused(machine.machineId, spec.id)}
   />
 {/snippet}

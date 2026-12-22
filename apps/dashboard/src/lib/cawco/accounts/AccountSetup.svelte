@@ -1,4 +1,42 @@
 <script lang="ts">
+  import {
+    type Account,
+    type AccountJoined,
+    CHATGPT_PROVIDER,
+    CLAUDE_PROVIDER,
+    choiceKey,
+    DEFAULT_AT_LIMIT,
+    defaultRouting,
+    type ProviderChoice,
+    routesOnePlan,
+    type StrategyChoice,
+  } from "@cawco/core/accounts";
+  import type { AccountHue } from "@cawco/core/accounts/kinds";
+  import { detach } from "@cawco/core/detach";
+  import type { HarnessKind } from "@cawco/core/harness/kinds";
+  import { harnessName } from "@cawco/core/harness/kinds";
+  import { signsInApart } from "@cawco/core/harness/traits";
+  import { accountsWords } from "@cawco/core/words/accounts";
+  import { configureWords } from "@cawco/core/words/configure";
+  import { onMount, untrack } from "svelte";
+  import type { TransitionConfig } from "svelte/transition";
+  import { z } from "zod";
+  import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
+  import StickyFoot from "#lib/cawco/config/StickyFoot.svelte";
+  import {
+    AtLimitSchema,
+    StrategyChoiceSchema,
+  } from "#lib/cawco/stored-shapes.js";
+  import {
+    accountsStore,
+    createAccount,
+    deleteAccount,
+    patchAccount,
+    putRouting,
+  } from "#lib/cawco/stores/accounts.svelte.js";
+  import { boardStore } from "#lib/cawco/stores/board.svelte.js";
+  import * as Alert from "#lib/components/ui/alert/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   /**
    * Adding an account, in steps beside a rail of them. Provider first: the
    * picker's rows (a provider and how it signs in), and choosing one moves
@@ -28,45 +66,7 @@
    * are the shared flows (flows.svelte.ts): a link or code shown stays
    * shown, and a device code's wait goes on while the page is away.
    */
-  import {
-    type Account,
-    type AccountJoined,
-    CHATGPT_PROVIDER,
-    CLAUDE_PROVIDER,
-    choiceKey,
-    DEFAULT_AT_LIMIT,
-    defaultRouting,
-    type ProviderChoice,
-    routesOnePlan,
-    type StrategyChoice,
-  } from "@cawco/core/accounts";
-  import type { AccountHue } from "@cawco/core/accounts/kinds";
-  import { detach } from "@cawco/core/detach";
-  import type { HarnessKind } from "@cawco/core/harness/kinds";
-  import { harnessName } from "@cawco/core/harness/kinds";
-  import { signsInApart } from "@cawco/core/harness/traits";
-  import { accountsWords } from "@cawco/core/words/accounts";
-  import { configureWords } from "@cawco/core/words/configure";
-  import { onMount, untrack } from "svelte";
-  import type { TransitionConfig } from "svelte/transition";
-  import { z } from "zod";
-
-  import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
-  import StickyFoot from "#lib/cawco/config/StickyFoot.svelte";
-  import {
-    AtLimitSchema,
-    StrategyChoiceSchema,
-  } from "#lib/cawco/stored-shapes.js";
-  import {
-    accountsStore,
-    createAccount,
-    deleteAccount,
-    patchAccount,
-    putRouting,
-  } from "#lib/cawco/stores/accounts.svelte.js";
-  import { boardStore } from "#lib/cawco/stores/board.svelte.js";
-  import * as Alert from "#lib/components/ui/alert/index.js";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -84,7 +84,6 @@
     motionOk,
     pinned,
   } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { depart, land } from "#lib/platform/motion/share.svelte.js";
   import { goto } from "$app/navigation";
@@ -990,24 +989,28 @@
       </h2>
     {/if}
     {#if joined || (signedIn > 0 && choice?.signin !== "device-code")}
-      <div class="mb-groups" in:unfold out:unfold>
-        <Alert.Root data-slot="signed-as" role="status" variant="success">
-          <Alert.Description>
-            {#if joined}
-              <span class="wrap-anywhere" data-slot="joined"
-                >{words.joined(email ?? accountsWords.signin.theAccount)}</span
-              >
-            {:else}
-              <span class="wrap-anywhere" data-slot="signed-in"
-                >{accountsWords.signin.signedInAs}
-                <b class="font-medium"
-                  >{email ?? accountsWords.signin.theAccount}</b
-                ></span
-              >
-            {/if}
-          </Alert.Description>
-        </Alert.Root>
-      </div>
+      <Unfold
+        ><div class="mb-groups">
+          <Alert.Root data-slot="signed-as" role="status" variant="success">
+            <Alert.Description>
+              {#if joined}
+                <span class="wrap-anywhere" data-slot="joined"
+                  >{words.joined(
+                    email ?? accountsWords.signin.theAccount
+                  )}</span
+                >
+              {:else}
+                <span class="wrap-anywhere" data-slot="signed-in"
+                  >{accountsWords.signin.signedInAs}
+                  <b class="font-medium"
+                    >{email ?? accountsWords.signin.theAccount}</b
+                  ></span
+                >
+              {/if}
+            </Alert.Description>
+          </Alert.Root>
+        </div></Unfold
+      >
     {/if}
     {#if needsPlace}
       <GcpPlaceFields
@@ -1182,77 +1185,85 @@
               {#if block && !done && online}
                 <!-- No sign-in that can't succeed: why, and Update Claude
                      Code, in its place (HarnessBlock). -->
-                <div
-                  data-slot="controls"
-                  class="col-(--area) row-(--area) min-w-0 group-data-paste:pt-items @max-phone/setup:pt-items"
-                  in:unfold
-                  style:--area="controls"
+                <Unfold
+                  class="col-(--area) row-(--area)"
+                  style="--area: controls"
+                  goesOut={false}
+                  ><div
+                    data-slot="controls"
+                    class="min-w-0 group-data-paste:pt-items @max-phone/setup:pt-items"
+                  >
+                    <HarnessBlock
+                      {block}
+                      machineId={machine.machineId}
+                      {online}
+                    />
+                  </div></Unfold
                 >
-                  <HarnessBlock
-                    {block}
-                    machineId={machine.machineId}
-                    {online}
-                  />
-                </div>
               {:else if paste && asked && !done}
-                <div
-                  data-slot="controls"
-                  class="col-(--area) row-(--area) flex min-w-0 flex-wrap items-center gap-x-items gap-y-items group-data-paste:pt-items @max-phone/setup:pt-items"
-                  in:unfold
-                  style:--area="controls"
-                  style:--code-flex="1 1 calc(var(--spacing) * 35)"
+                <Unfold
+                  class="col-(--area) row-(--area)"
+                  style="--area: controls"
+                  goesOut={false}
+                  ><div
+                    data-slot="controls"
+                    class="flex min-w-0 flex-wrap items-center gap-x-items gap-y-items group-data-paste:pt-items @max-phone/setup:pt-items"
+                    style:--code-flex="1 1 calc(var(--spacing) * 35)"
+                  >
+                    {#if paste.url}
+                      <Button
+                        href={paste.url}
+                        icon={IconArrowUpRight}
+                        label={accountsWords.signin.openLink}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                        variant="neutral"
+                      />
+                    {:else}
+                      <Button
+                        disabled
+                        icon={IconArrowUpRight}
+                        label={accountsWords.signin.openLink}
+                        pending={paste.phase === "opening"}
+                        pendingLabel={accountsWords.signin.opening}
+                        variant="neutral"
+                      />
+                    {/if}
+                    <Input
+                      data-account-setup-code
+                      aria-invalid={paste.problem ? "true" : undefined}
+                      aria-label={address
+                        ? words.addressFor(name)
+                        : words.codeFor(name)}
+                      autocomplete="off"
+                      flex="code"
+                      measure="shrink"
+                      disabled={paste.url === null}
+                      onkeydown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          paste.done();
+                        }
+                      }}
+                      placeholder={address
+                        ? words.pasteAddress
+                        : words.pasteCode}
+                      spellcheck="false"
+                      bind:value={paste.code}
+                    />
+                    <Button
+                      primary={signingIn && machine.machineId === actingMachine
+                        ? primary
+                        : undefined}
+                      disabled={paste.url === null || paste.code.trim() === ""}
+                      failed={paste.problem !== null}
+                      label={accountsWords.signin.done}
+                      onclick={() => paste.done()}
+                      pending={paste.phase === "checking"}
+                      pendingLabel={accountsWords.signin.checking}
+                    />
+                  </div></Unfold
                 >
-                  {#if paste.url}
-                    <Button
-                      href={paste.url}
-                      icon={IconArrowUpRight}
-                      label={accountsWords.signin.openLink}
-                      rel="noopener noreferrer"
-                      target="_blank"
-                      variant="neutral"
-                    />
-                  {:else}
-                    <Button
-                      disabled
-                      icon={IconArrowUpRight}
-                      label={accountsWords.signin.openLink}
-                      pending={paste.phase === "opening"}
-                      pendingLabel={accountsWords.signin.opening}
-                      variant="neutral"
-                    />
-                  {/if}
-                  <Input
-                    data-account-setup-code
-                    aria-invalid={paste.problem ? "true" : undefined}
-                    aria-label={address
-                      ? words.addressFor(name)
-                      : words.codeFor(name)}
-                    autocomplete="off"
-                    flex="code"
-                    measure="shrink"
-                    disabled={paste.url === null}
-                    onkeydown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        paste.done();
-                      }
-                    }}
-                    placeholder={address ? words.pasteAddress : words.pasteCode}
-                    spellcheck="false"
-                    bind:value={paste.code}
-                  />
-                  <Button
-                    primary={signingIn && machine.machineId === actingMachine
-                      ? primary
-                      : undefined}
-                    disabled={paste.url === null || paste.code.trim() === ""}
-                    failed={paste.problem !== null}
-                    label={accountsWords.signin.done}
-                    onclick={() => paste.done()}
-                    pending={paste.phase === "checking"}
-                    pendingLabel={accountsWords.signin.checking}
-                  />
-                </div>
               {/if}
               {#if paste?.problem}
                 <p

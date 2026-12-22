@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { configureWords } from "@cawco/core/words/configure";
+  import { shellWords } from "@cawco/core/words/shell";
+  import type { Component, Snippet } from "svelte";
+  import type { SVGAttributes } from "svelte/elements";
+  import { Button } from "#lib/components/ui/button/index.js";
   /**
    * What became of an action on one row, when it did not go: the reason,
    * in the words of whatever refused it, unfolding under the row that asked
@@ -24,7 +29,7 @@
    * in its own well with Copy (`copyLabel` names it), whole and wrapped,
    * so it is read and copied as it is, never followed by a sentence's stop.
    *
-   * It unfolds and folds on its own `{#if}` (motion/fold, `unfold`): mounted
+   * It unfolds and folds on its own `{#if}` (ui/collapsible `Unfold`): mounted
    * already holding a fault (a list row arriving), it stands still and the
    * list's own motion carries it.
    *
@@ -36,17 +41,11 @@
    * (a popover's own alert, put away onto its row): the line stands, said
    * once.
    */
-  import { configureWords } from "@cawco/core/words/configure";
-  import { shellWords } from "@cawco/core/words/shell";
-  import type { Component, Snippet } from "svelte";
-  import type { SVGAttributes } from "svelte/elements";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import CopyButton from "#lib/components/ui/copy-button/copy-button.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconRefresh } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
-  import { cn } from "#lib/utils.js";
 
   let {
     reason,
@@ -56,6 +55,8 @@
     againIcon = IconRefresh,
     againPending = "Trying again…",
     class: className,
+    room,
+    inline = false,
     children,
     details,
     command,
@@ -65,6 +66,10 @@
     live = true,
     ...rest
   }: {
+    /** The room round it, as classes: its padding, which folds with it. */
+    room?: string;
+    /** It stands in a line of words. */
+    inline?: boolean;
     /** Why it did not go; nothing is drawn while it is empty. */
     reason?: string | null;
     /** What refused it, word for word, folded under Show details. */
@@ -130,102 +135,106 @@
 </script>
 
 {#if said || children}
-  <div
-    data-slot="row-fault"
-    data-row-fault
-    class={cn("min-w-0", className)}
-    style:--fault-indent={indent}
-    style:--fault-end={end}
-    {...rest}
-    transition:unfold
-  >
-    {#if children}
-      {@render children()}
-    {:else}
-      <div
-        class="flex min-w-0 flex-wrap items-baseline gap-x-items gap-y-inside ps-fault-indent pe-fault-end py-inside"
-      >
-        <p
-          data-slot="reason"
-          class="m-0 min-w-0 flex-initial type-meta text-(--reason-ink) wrap-anywhere"
-          role={live ? "alert" : undefined}
-          style:--reason-ink="var(--fault-ink, var(--color-danger))"
-        >
-          {said}
-        </p>
-        {#if details || again || goTo}
-          <!-- One cluster at the trailing edge, beside the reason or on the line under it, so Show details and Retry never part and every row's stand in the same place. -->
-          <span data-slot="actions" class="ms-auto flex flex-none gap-items">
-            {#if details}
-              <Button
-                data-details
-                aria-controls={detailsId}
-                aria-expanded={shown}
-                label={shown ? shellWords.hideDetails : shellWords.showDetails}
-                onclick={() => {
-                  shown = !shown;
-                }}
-                size="xs"
-                variant="ghost"
-              />
-            {/if}
-            {#if again}
-              <Button
-                data-again
-                icon={againIcon}
-                label={againLabel}
-                onclick={tryAgain}
-                pending={trying}
-                pendingLabel={againPending}
-                size="xs"
-                variant="ghost"
-              />
-            {/if}
-            {#if goTo}
-              <Button
-                data-go-to
-                href={goTo.href}
-                icon={goTo.icon}
-                label={goTo.label}
-                size="xs"
-                variant="ghost"
-              />
-            {/if}
-          </span>
-        {/if}
-      </div>
-      {#if command}
+  <Unfold class={className} {inline}
+    ><div
+      data-slot="row-fault"
+      data-row-fault
+      class={["min-w-0", room]}
+      style:--fault-indent={indent}
+      style:--fault-end={end}
+      {...rest}
+    >
+      {#if children}
+        {@render children()}
+      {:else}
         <div
-          class={wellVariants({
-            pad: "line",
-            class:
-              "ms-fault-indent me-fault-end mb-inside flex min-w-0 items-start gap-items",
-          })}
-          data-slot="command"
+          class="flex min-w-0 flex-wrap items-baseline gap-x-items gap-y-inside ps-fault-indent pe-fault-end py-inside"
         >
-          <code
-            class="min-w-0 flex-1 py-inside type-code text-tx whitespace-pre-wrap wrap-anywhere"
-            >{command}</code
+          <p
+            data-slot="reason"
+            class="m-0 min-w-0 flex-initial type-meta text-(--reason-ink) wrap-anywhere"
+            role={live ? "alert" : undefined}
+            style:--reason-ink="var(--fault-ink, var(--color-danger))"
           >
-          <CopyButton
-            aria-label={copyLabel}
-            class="flex-none"
-            size="xs"
-            text={command}
-            variant="ghost">Copy</CopyButton
-          >
+            {said}
+          </p>
+          {#if details || again || goTo}
+            <!-- One cluster at the trailing edge, beside the reason or on the line under it, so Show details and Retry never part and every row's stand in the same place. -->
+            <span data-slot="actions" class="ms-auto flex flex-none gap-items">
+              {#if details}
+                <Button
+                  data-details
+                  aria-controls={detailsId}
+                  aria-expanded={shown}
+                  label={shown
+                    ? shellWords.hideDetails
+                    : shellWords.showDetails}
+                  onclick={() => {
+                    shown = !shown;
+                  }}
+                  size="xs"
+                  variant="ghost"
+                />
+              {/if}
+              {#if again}
+                <Button
+                  data-again
+                  icon={againIcon}
+                  label={againLabel}
+                  onclick={tryAgain}
+                  pending={trying}
+                  pendingLabel={againPending}
+                  size="xs"
+                  variant="ghost"
+                />
+              {/if}
+              {#if goTo}
+                <Button
+                  data-go-to
+                  href={goTo.href}
+                  icon={goTo.icon}
+                  label={goTo.label}
+                  size="xs"
+                  variant="ghost"
+                />
+              {/if}
+            </span>
+          {/if}
         </div>
+        {#if command}
+          <div
+            class={wellVariants({
+              pad: "line",
+              class:
+                "ms-fault-indent me-fault-end mb-inside flex min-w-0 items-start gap-items",
+            })}
+            data-slot="command"
+          >
+            <code
+              class="min-w-0 flex-1 py-inside type-code text-tx whitespace-pre-wrap wrap-anywhere"
+              >{command}</code
+            >
+            <CopyButton
+              aria-label={copyLabel}
+              class="flex-none"
+              size="xs"
+              text={command}
+              variant="ghost">Copy</CopyButton
+            >
+          </div>
+        {/if}
+        {#if details && shown}
+          <Unfold
+            ><p
+              id={detailsId}
+              data-slot="details"
+              class="m-0 ps-fault-indent pe-fault-end pb-inside type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
+            >
+              {details}
+            </p></Unfold
+          >
+        {/if}
       {/if}
-      {#if details && shown}
-        <p
-          id={detailsId}
-          data-slot="details"
-          class="m-0 ps-fault-indent pe-fault-end pb-inside type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
-          transition:unfold
-        >
-          {details}
-        </p>
-      {/if}
-    {/if}
-  </div>
+    </div></Unfold
+  >
 {/if}

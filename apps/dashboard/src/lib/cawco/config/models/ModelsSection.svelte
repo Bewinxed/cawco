@@ -26,6 +26,7 @@
     suggestions,
   } from "#lib/cawco/suggest.svelte.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
@@ -47,7 +48,6 @@
   } from "#lib/platform/hub-read.js";
   import { leaveThePage } from "#lib/platform/leaving.js";
   import { crossIn } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -516,13 +516,14 @@
       </div>
     </div>
     {#if openrouterError}
-      <p
-        class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
-        role="alert"
-        transition:unfold
+      <Unfold
+        ><p
+          class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
+          role="alert"
+        >
+          {openrouterError}
+        </p></Unfold
       >
-        {openrouterError}
-      </p>
     {/if}
   </div>
 
@@ -574,48 +575,46 @@
       <span>{routeLine}</span>
     </p>
     {#if trouble}
-      <div
-        data-slot="trouble"
-        class="flex flex-wrap items-center gap-items"
-        transition:unfold
+      <Unfold
+        ><div data-slot="trouble" class="flex flex-wrap items-center gap-items">
+          <p
+            class="type-meta max-w-measure text-caution"
+            data-testid="jev-trouble"
+            role="status"
+          >
+            {trouble.said}
+            {#if !trouble.href}
+              {trouble.fix}
+            {/if}
+          </p>
+          <div data-slot="actions" class="flex items-center gap-items">
+            {#if trouble.href}
+              <a
+                class="mark-line hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area inline-flex items-center gap-inside type-meta whitespace-nowrap text-accent no-underline transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
+                href={trouble.href}
+                rel="noreferrer"
+                target="_blank"
+              >
+                <span>{trouble.fix}</span>
+                <IconChevronRight
+                  aria-hidden="true"
+                  class="size-icon-16"
+                  data-box
+                />
+              </a>
+            {/if}
+            <Button
+              disabled={savingKey || removingKey}
+              label="Try again"
+              onclick={tryAgain}
+              pending={tryingAgain}
+              pendingLabel="Trying again…"
+              size="sm"
+              variant="neutral"
+            />
+          </div>
+        </div></Unfold
       >
-        <p
-          class="type-meta max-w-measure text-caution"
-          data-testid="jev-trouble"
-          role="status"
-        >
-          {trouble.said}
-          {#if !trouble.href}
-            {trouble.fix}
-          {/if}
-        </p>
-        <div data-slot="actions" class="flex items-center gap-items">
-          {#if trouble.href}
-            <a
-              class="mark-line hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area inline-flex items-center gap-inside type-meta whitespace-nowrap text-accent no-underline transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
-              href={trouble.href}
-              rel="noreferrer"
-              target="_blank"
-            >
-              <span>{trouble.fix}</span>
-              <IconChevronRight
-                aria-hidden="true"
-                class="size-icon-16"
-                data-box
-              />
-            </a>
-          {/if}
-          <Button
-            disabled={savingKey || removingKey}
-            label="Try again"
-            onclick={tryAgain}
-            pending={tryingAgain}
-            pendingLabel="Trying again…"
-            size="sm"
-            variant="neutral"
-          />
-        </div>
-      </div>
     {/if}
     <Field id="typesafe-key" label="TypeSafe key">
       <Input
@@ -664,13 +663,14 @@
       onchange={setSuggest}
     />
     {#if jevError}
-      <p
-        class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
-        role="alert"
-        transition:unfold
+      <Unfold
+        ><p
+          class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
+          role="alert"
+        >
+          {jevError}
+        </p></Unfold
       >
-        {jevError}
-      </p>
     {/if}
   </form>
 
@@ -703,13 +703,14 @@
       </ul>
     {/if}
     {#if watchError}
-      <p
-        class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
-        role="alert"
-        transition:unfold
+      <Unfold
+        ><p
+          class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
+          role="alert"
+        >
+          {watchError}
+        </p></Unfold
       >
-        {watchError}
-      </p>
     {/if}
   </div>
 

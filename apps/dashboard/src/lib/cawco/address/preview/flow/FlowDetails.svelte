@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import CopyButton from "#lib/components/ui/copy-button/copy-button.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   /**
@@ -13,7 +14,6 @@
    * `part`: the link alone (it stands in the actions' row on a desk), the
    * fold alone (under that row), or both, the link over its fold.
    */
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import FactList from "../../FactList.svelte";
   import { hasClipboard } from "./FlowObject.svelte";
   import type { AddressFlow } from "./flow.svelte";
@@ -41,77 +41,79 @@
   );
 </script>
 
-<!-- The fold opens and closes on the house's unfold (fold.svelte), the tray's
-     box following it frame by frame (morph followUnfolds). -->
+<!-- The fold opens and closes on the house's fold (`Unfold`), the tray's
+     box following it frame by frame (motion/morph). -->
 {#snippet foldOut()}
   {#if open}
-    <div
-      id={foldId}
-      class="grid min-w-0 gap-items pt-items text-start"
-      transition:unfold
-    >
-      <FactList cell="w-icon-16" facts={factsFor(flow)} />
-      {#if failed}
-        <div class="grid min-w-0 gap-inside">
-          <span class="type-label text-tx-2">What came back</span>
-          <pre
-            class={wellVariants({
-              look: "code",
-              class:
-                "focus-inset max-h-48 overflow-auto wrap-anywhere whitespace-pre-wrap select-all",
-            })}
-            data-slot="raw">{rawFor(flow)}</pre>
-          {#if clipboard}
-            <span class="flex justify-end">
-              <CopyButton size="xs" text={rawFor(flow)} variant="ghost"
-                >Copy</CopyButton
+    <Unfold
+      ><div id={foldId} class="grid min-w-0 gap-items pt-items text-start">
+        <FactList cell="w-icon-16" facts={factsFor(flow)} />
+        {#if failed}
+          <div class="grid min-w-0 gap-inside">
+            <span class="type-label text-tx-2">What came back</span>
+            <pre
+              class={wellVariants({
+                look: "code",
+                class:
+                  "focus-inset max-h-48 overflow-auto wrap-anywhere whitespace-pre-wrap select-all",
+              })}
+              data-slot="raw">{rawFor(flow)}</pre>
+            {#if clipboard}
+              <span class="flex justify-end">
+                <CopyButton size="xs" text={rawFor(flow)} variant="ghost"
+                  >Copy</CopyButton
+                >
+              </span>
+            {/if}
+          </div>
+        {/if}
+        {#if !(failed && flow.cause === "unsupported")}
+          <div class="grid gap-items border-t border-t-ui pt-items">
+            {#if flow.stopping}
+              <Unfold
+                ><p class="m-0 type-body text-pretty text-tx">
+                  {cost}
+                </p></Unfold
               >
-            </span>
-          {/if}
-        </div>
-      {/if}
-      {#if !(failed && flow.cause === "unsupported")}
-        <div class="grid gap-items border-t border-t-ui pt-items">
-          {#if flow.stopping}
-            <p class="m-0 type-body text-pretty text-tx" transition:unfold>
-              {cost}
-            </p>
-            <span class="flex flex-wrap justify-end gap-items">
-              <Button
-                label="Cancel"
-                onclick={() => {
-                  flow.stopping = false;
-                }}
-                size="sm"
-                variant="neutral"
-              />
-              <Button
-                data-stop="confirm"
-                label={removing
-                  ? "Remove the word address"
-                  : "Stop and sign out"}
-                onclick={() => flow.stop()}
-                size="sm"
-                variant="destructive"
-              />
-            </span>
-          {:else}
-            <span class="flex justify-start">
-              <Button
-                data-stop="ask"
-                label={removing ? "Remove the word address" : "Stop setting up"}
-                onclick={() => {
-                  flow.stopping = true;
-                }}
-                size="xs"
-                tone="muted"
-                variant="ghost"
-              />
-            </span>
-          {/if}
-        </div>
-      {/if}
-    </div>
+              <span class="flex flex-wrap justify-end gap-items">
+                <Button
+                  label="Cancel"
+                  onclick={() => {
+                    flow.stopping = false;
+                  }}
+                  size="sm"
+                  variant="neutral"
+                />
+                <Button
+                  data-stop="confirm"
+                  label={removing
+                    ? "Remove the word address"
+                    : "Stop and sign out"}
+                  onclick={() => flow.stop()}
+                  size="sm"
+                  variant="destructive"
+                />
+              </span>
+            {:else}
+              <span class="flex justify-start">
+                <Button
+                  data-stop="ask"
+                  label={removing
+                    ? "Remove the word address"
+                    : "Stop setting up"}
+                  onclick={() => {
+                    flow.stopping = true;
+                  }}
+                  size="xs"
+                  tone="muted"
+                  variant="ghost"
+                />
+              </span>
+            {/if}
+          </div>
+        {/if}
+      </div></Unfold
+    >
   {/if}
 {/snippet}
 

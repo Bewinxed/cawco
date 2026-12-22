@@ -6,6 +6,7 @@
   import SwitchField from "#lib/cawco/config/SwitchField.svelte";
   import { sectionOf } from "#lib/cawco/config/sections.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
@@ -17,7 +18,6 @@
     hubData,
     hubRefusal,
   } from "#lib/platform/hub-read.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
 
   /**
@@ -134,19 +134,20 @@
       over your tailnet.
     </p>
     {#each testLines as line, index (index)}
-      <p
-        data-slot="num"
-        class="num mark-line type-body flex items-center mark-inside text-tx-2 tone-ok:text-tx"
-        data-tone={line.tone}
-        transition:unfold
+      <Unfold
+        ><p
+          data-slot="num"
+          class="num mark-line type-body flex items-center mark-inside text-tx-2 tone-ok:text-tx"
+          data-tone={line.tone}
+        >
+          <LiveDot
+            data-slot="dot"
+            size="row"
+            status={line.tone === "ok" ? "done" : "failed"}
+          />
+          <span>{line.text}</span>
+        </p></Unfold
       >
-        <LiveDot
-          data-slot="dot"
-          size="row"
-          status={line.tone === "ok" ? "done" : "failed"}
-        />
-        <span>{line.text}</span>
-      </p>
     {/each}
     {#if devices.length === 0}
       <!-- Where Caw can't start it, the way by hand (DESIGN.md, The Empty
@@ -217,13 +218,14 @@
       </ul>
     {/if}
     {#if deviceError}
-      <p
-        class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
-        role="alert"
-        transition:unfold
+      <Unfold
+        ><p
+          class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
+          role="alert"
+        >
+          {deviceError}
+        </p></Unfold
       >
-        {deviceError}
-      </p>
     {/if}
   </div>
 </SectionFrame>

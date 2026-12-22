@@ -198,7 +198,8 @@
     <AskHere
       asker={asks}
       at="stop-output"
-      class="flex-none py-items"
+      class="flex-none"
+      room="py-items"
       end="var(--inset)"
       indent="var(--inset)"
     />

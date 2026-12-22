@@ -1,12 +1,4 @@
 <script lang="ts">
-  /**
-   * The New Session form: its prompt, the chips that say where it runs, the
-   * model and its run, and Start. Its frame (NewSessionPopover, the sheet
-   * under 640px) makes a new form for each opening. Start parks the start
-   * (start-session.svelte.ts), which outlives the form; only Cancel drops
-   * what the form holds. Its picks and prompt are kept in the tab as they
-   * change, so a reload opens it again as it was.
-   */
   import { detach } from "@cawco/core/detach";
   import { descriptorOf } from "@cawco/core/harness/kinds";
   import { configurePage } from "@cawco/core/words/configure";
@@ -19,6 +11,15 @@
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
+  /**
+   * The New Session form: its prompt, the chips that say where it runs, the
+   * model and its run, and Start. Its frame (NewSessionPopover, the sheet
+   * under 640px) makes a new form for each opening. Start parks the start
+   * (start-session.svelte.ts), which outlives the form; only Cancel drops
+   * what the form holds. Its picks and prompt are kept in the tab as they
+   * change, so a reload opens it again as it was.
+   */
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { sheetHeadVariants } from "#lib/components/ui/drawer/sheet-head.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
@@ -29,7 +30,6 @@
   import { failureWords } from "#lib/platform/hub-read.js";
   import { newId } from "#lib/platform/id.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { handOver } from "#lib/platform/motion/share.svelte.js";
   import {
@@ -592,22 +592,24 @@
         class="mt-groups grid gap-groups border-t border-ui pt-groups group-data-stepped:hidden"
       >
         {#if move.choice.length > 0 && move.from}
-          <div in:unfold|global out:unfold>
-            <Choice
-              label={spawnWords.form.moveFrom}
-              onchange={(next) => {
-                move.fromPick = next;
-              }}
-              options={move.choice.map((place) => ({
-                value: place.id,
-                label: spawnWords.form.moveFromFolder(
-                  tilde(place.path),
-                  hostOf(place.machineId)
-                ),
-              }))}
-              value={move.from.id}
-            />
-          </div>
+          <Unfold enters
+            ><div>
+              <Choice
+                label={spawnWords.form.moveFrom}
+                onchange={(next) => {
+                  move.fromPick = next;
+                }}
+                options={move.choice.map((place) => ({
+                  value: place.id,
+                  label: spawnWords.form.moveFromFolder(
+                    tilde(place.path),
+                    hostOf(place.machineId)
+                  ),
+                }))}
+                value={move.from.id}
+              />
+            </div></Unfold
+          >
         {/if}
         <ContinueSection
           going={draft.continuation}
@@ -668,30 +670,26 @@
     </NsPopoverGroup>
   </div>
   {#each notices as notice (notice.title)}
-    <div
-      class="flex-none pt-items"
-      data-slot="start-notice"
-      data-own-drag
-      in:unfold|global
-      out:unfold
+    <Unfold class="flex-none" enters
+      ><div class="pt-items" data-slot="start-notice" data-own-drag>
+        <A.Alert icon={notice.icon} role="status" variant="warning">
+          <A.AlertTitle>{notice.title}</A.AlertTitle>
+          {#if notice.fix}
+            <A.AlertDescription>
+              <a
+                class="rounded-xs text-accent no-underline hover:text-accent"
+                href={notice.fix.href}
+                onclick={onclose}
+              >
+                Open {configurePage(notice.fix.slug)}
+              </a>
+            </A.AlertDescription>
+          {:else if notice.line}
+            <A.AlertDescription>{notice.line}</A.AlertDescription>
+          {/if}
+        </A.Alert>
+      </div></Unfold
     >
-      <A.Alert icon={notice.icon} role="status" variant="warning">
-        <A.AlertTitle>{notice.title}</A.AlertTitle>
-        {#if notice.fix}
-          <A.AlertDescription>
-            <a
-              class="rounded-xs text-accent no-underline hover:text-accent"
-              href={notice.fix.href}
-              onclick={onclose}
-            >
-              Open {configurePage(notice.fix.slug)}
-            </a>
-          </A.AlertDescription>
-        {:else if notice.line}
-          <A.AlertDescription>{notice.line}</A.AlertDescription>
-        {/if}
-      </A.Alert>
-    </div>
   {/each}
   <SessionFooter
     {busy}

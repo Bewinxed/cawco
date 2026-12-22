@@ -10,9 +10,9 @@
     chipsVariants,
     chipVariants,
   } from "#lib/components/ui/chip/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
 
   /**
    * The part of the editor that tells the truth about a matcher.
@@ -69,22 +69,24 @@
   </div>
 
   {#if info?.suggests && info.suggests.length > 0}
-    <div class="flex flex-col gap-items" in:unfold out:unfold>
-      <span class="type-label text-tx-2">Real values</span>
-      <div class={chipsVariants()}>
-        {#each info.suggests as suggestion (suggestion)}
-          <button
-            class={chipVariants({ class: "select-none" })}
-            onclick={() => {
-              matcher = suggestion;
-            }}
-            type="button"
-          >
-            <span>{suggestion}</span>
-          </button>
-        {/each}
-      </div>
-    </div>
+    <Unfold
+      ><div class="flex flex-col gap-items">
+        <span class="type-label text-tx-2">Real values</span>
+        <div class={chipsVariants()}>
+          {#each info.suggests as suggestion (suggestion)}
+            <button
+              class={chipVariants({ class: "select-none" })}
+              onclick={() => {
+                matcher = suggestion;
+              }}
+              type="button"
+            >
+              <span>{suggestion}</span>
+            </button>
+          {/each}
+        </div>
+      </div></Unfold
+    >
   {/if}
 
   <label class="flex flex-col gap-items type-label text-tx-2">
@@ -100,20 +102,23 @@
   <!-- The verdict appears with the first sample and its two readings
        cross-fade over --duration-fast in one line box. -->
   {#if sample.trim()}
-    <p
-      aria-live="polite"
-      class="relative flex flex-col type-label"
-      role="status"
-      in:unfold
-      out:unfold
+    <Unfold
+      ><p
+        aria-live="polite"
+        class="relative flex flex-col type-label"
+        role="status"
+      >
+        {#key hit}
+          <span
+            class={hit ? "text-success" : "text-tx-2"}
+            in:crossIn
+            out:crossOut
+            >{hit
+              ? "Matches, so this hook would fire."
+              : "No match, so this hook would stay quiet for this value."}</span
+          >
+        {/key}
+      </p></Unfold
     >
-      {#key hit}
-        <span class={hit ? "text-success" : "text-tx-2"} in:crossIn out:crossOut
-          >{hit
-            ? "Matches, so this hook would fire."
-            : "No match, so this hook would stay quiet for this value."}</span
-        >
-      {/key}
-    </p>
   {/if}
 </div>

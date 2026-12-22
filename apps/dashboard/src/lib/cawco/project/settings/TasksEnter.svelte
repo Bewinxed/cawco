@@ -31,6 +31,7 @@
    */
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import projectsTieBoardsBones from "#lib/components/ui/skeleton/bones/projects-tie-boards.bones.json";
   import projectsTieConnectionsBones from "#lib/components/ui/skeleton/bones/projects-tie-connections.bones.json";
@@ -46,7 +47,6 @@
     IconShield,
     IconTransfer,
   } from "#lib/icons.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
   import { cn } from "#lib/utils.js";
@@ -472,309 +472,315 @@
   {#if leaving && tie}
     <!-- Leaving the tie for the project's own files: the house's opened
          form says what it does and the tie it stops before the press. -->
-    <div transition:unfold>
-      <section
-        class={elevatedVariants({ look: "inset", class: cn(OPENED_FORM) })}
-        aria-labelledby="{uid}-leave"
-        data-slot="leave-tie"
-      >
-        <div class="flex min-w-0 flex-col gap-inside">
-          <p class="m-0 text-tx type-label" id="{uid}-leave">
-            {words.tasks.leaveTie.says(words.tasks.homes[tie.home].name)}
-          </p>
-          <p class="m-0 text-pretty text-tx-2 type-meta">
-            {words.tasks.leaveTie.keeps(words.tasks.site[tie.home])}
-          </p>
-        </div>
-        <p class="m-0 flex min-w-0 items-center gap-items mark-line type-meta">
-          <ProviderLogo class="flex-none" provider={tie.home} />
-          <span class="min-w-0 wrap-anywhere text-tx type-code"
-            >{tie.target.label}</span
+    <Unfold
+      ><div>
+        <section
+          class={elevatedVariants({ look: "inset", class: cn(OPENED_FORM) })}
+          aria-labelledby="{uid}-leave"
+          data-slot="leave-tie"
+        >
+          <div class="flex min-w-0 flex-col gap-inside">
+            <p class="m-0 text-tx type-label" id="{uid}-leave">
+              {words.tasks.leaveTie.says(words.tasks.homes[tie.home].name)}
+            </p>
+            <p class="m-0 text-pretty text-tx-2 type-meta">
+              {words.tasks.leaveTie.keeps(words.tasks.site[tie.home])}
+            </p>
+          </div>
+          <p
+            class="m-0 flex min-w-0 items-center gap-items mark-line type-meta"
           >
-          <span class="flex-none text-tx-2 num"
-            >{words.tasks.linkedCount(tie.linked)}</span
-          >
-        </p>
-        <div class="flex justify-end gap-items">
-          <Button
-            label={words.cancel}
-            onclick={() => {
-              leaving = false;
-            }}
-            size="sm"
-            variant="ghost"
-          />
-          <Button
-            {primary}
-            {disabled}
-            label={words.tasks.leaveTie.act}
-            onclick={leaveTie}
-            size="sm"
-          />
-        </div>
-      </section>
-    </div>
+            <ProviderLogo class="flex-none" provider={tie.home} />
+            <span class="min-w-0 wrap-anywhere text-tx type-code"
+              >{tie.target.label}</span
+            >
+            <span class="flex-none text-tx-2 num"
+              >{words.tasks.linkedCount(tie.linked)}</span
+            >
+          </p>
+          <div class="flex justify-end gap-items">
+            <Button
+              label={words.cancel}
+              onclick={() => {
+                leaving = false;
+              }}
+              size="sm"
+              variant="ghost"
+            />
+            <Button
+              {primary}
+              {disabled}
+              label={words.tasks.leaveTie.act}
+              onclick={leaveTie}
+              size="sm"
+            />
+          </div>
+        </section>
+      </div></Unfold
+    >
   {:else if setupHome !== null}
     <!-- Leaving the tie closes its setup, and opening the setup puts the
          leave away: one form stands, holding the primary. The tie's setup,
          unfolding from its tile: the house's opened form
          (opened-form.ts), its head the service it ties to. -->
-    <div transition:unfold>
-      <section
-        class={elevatedVariants({ look: "inset", class: cn(OPENED_FORM) })}
-        aria-labelledby="{uid}-setup"
-        data-slot="setup-asks"
-      >
-        <!-- GitHub's setup and Linear's swap as a conversation's tabs do: the
+    <Unfold
+      ><div>
+        <section
+          class={elevatedVariants({ look: "inset", class: cn(OPENED_FORM) })}
+          aria-labelledby="{uid}-setup"
+          data-slot="setup-asks"
+        >
+          <!-- GitHub's setup and Linear's swap as a conversation's tabs do: the
              new one glides in from the side of the tile picked (`setupDir`),
              the one it replaces goes at once, and the form's height follows it
              (motion/morph). -->
-        <div class="relative min-w-0" {@attach morph()}>
-          {#key setupHome}
-            <div
-              class="motion-safe:travels travels-from-side flex min-w-0 flex-col gap-groups"
-              data-arriving={setupDir !== 0 || undefined}
-              style:--from={setupDir}
-            >
-              <div class="flex min-w-0 flex-col gap-inside">
-                <p
-                  class="m-0 flex items-center mark-inside mark-line text-tx type-label"
-                  id="{uid}-setup"
-                >
-                  <ProviderLogo class="flex-none" provider={setupHome} />
-                  <span>{words.tasks.setupTitle(setupHome)}</span>
-                </p>
-                <p class="m-0 text-pretty text-tx-2 type-meta">
-                  {words.tasks.setupFieldsNote}
-                </p>
-              </div>
-
-              <!-- Sign-in: its label's row holds the way to manage them, trailing. -->
-              <div class={FORM_FIELD}>
-                <div
-                  class="flex min-w-0 items-center justify-between gap-items"
-                >
-                  <p class={FORM_LABEL} id="{uid}-connection">
-                    {words.tasks.connectionLabel}
+          <div class="relative min-w-0" {@attach morph()}>
+            {#key setupHome}
+              <div
+                class="motion-safe:travels travels-from-side flex min-w-0 flex-col gap-groups"
+                data-arriving={setupDir !== 0 || undefined}
+                style:--from={setupDir}
+              >
+                <div class="flex min-w-0 flex-col gap-inside">
+                  <p
+                    class="m-0 flex items-center mark-inside mark-line text-tx type-label"
+                    id="{uid}-setup"
+                  >
+                    <ProviderLogo class="flex-none" provider={setupHome} />
+                    <span>{words.tasks.setupTitle(setupHome)}</span>
                   </p>
-                  {#if setupConnections.length > 0}
-                    <Button
-                      class="-my-inside"
-                      href={hrefOf("connections")}
-                      label={words.tasks.openConnections}
-                      size="xs"
-                      tone="quiet"
-                      variant="ghost"
+                  <p class="m-0 text-pretty text-tx-2 type-meta">
+                    {words.tasks.setupFieldsNote}
+                  </p>
+                </div>
+
+                <!-- Sign-in: its label's row holds the way to manage them, trailing. -->
+                <div class={FORM_FIELD}>
+                  <div
+                    class="flex min-w-0 items-center justify-between gap-items"
+                  >
+                    <p class={FORM_LABEL} id="{uid}-connection">
+                      {words.tasks.connectionLabel}
+                    </p>
+                    {#if setupConnections.length > 0}
+                      <Button
+                        class="-my-inside"
+                        href={hrefOf("connections")}
+                        label={words.tasks.openConnections}
+                        size="xs"
+                        tone="quiet"
+                        variant="ghost"
+                      />
+                    {/if}
+                  </div>
+                  {#if connectionsRead?.state === "failed"}
+                    <RowFault
+                      again={() =>
+                        setupHome &&
+                        setup.read({ kind: "connections", home: setupHome })}
+                      reason={connectionsRead.reason}
                     />
+                  {:else}
+                    <SkeletonOf
+                      label={waitWords.connections}
+                      loading={connectionsRead?.state !== "read"}
+                      bones={projectsTieConnectionsBones}
+                      place="projects:tie-connections:{setupHome}"
+                    >
+                      {#if setupConnections.length === 0}
+                        <!-- Said on the form's own ground, the way on beside it. -->
+                        <div
+                          class="flex min-w-0 flex-wrap items-center gap-items"
+                        >
+                          <p
+                            class="m-0 min-w-0 flex-auto text-pretty text-tx-2 type-meta"
+                          >
+                            {words.tasks.noConnection(setupHome)}
+                          </p>
+                          <Button
+                            href={hrefOf("connections")}
+                            label={words.tasks.openConnections}
+                            size="sm"
+                            variant="neutral"
+                          />
+                        </div>
+                      {:else}
+                        <TieOptions
+                          {disabled}
+                          labelledby="{uid}-connection"
+                          onpick={(id) => {
+                            connectionPick = id;
+                          }}
+                          options={setupConnections.map((conn) => ({
+                            id: conn.name,
+                            name: conn.name,
+                            account: conn.account,
+                          }))}
+                          value={activeConnectionId}
+                        />
+                      {/if}
+                    </SkeletonOf>
                   {/if}
                 </div>
-                {#if connectionsRead?.state === "failed"}
-                  <RowFault
-                    again={() =>
-                      setupHome &&
-                      setup.read({ kind: "connections", home: setupHome })}
-                    reason={connectionsRead.reason}
-                  />
-                {:else}
-                  <SkeletonOf
-                    label={waitWords.connections}
-                    loading={connectionsRead?.state !== "read"}
-                    bones={projectsTieConnectionsBones}
-                    place="projects:tie-connections:{setupHome}"
-                  >
-                    {#if setupConnections.length === 0}
-                      <!-- Said on the form's own ground, the way on beside it. -->
-                      <div
-                        class="flex min-w-0 flex-wrap items-center gap-items"
-                      >
-                        <p
-                          class="m-0 min-w-0 flex-auto text-pretty text-tx-2 type-meta"
-                        >
-                          {words.tasks.noConnection(setupHome)}
-                        </p>
-                        <Button
-                          href={hrefOf("connections")}
-                          label={words.tasks.openConnections}
-                          size="sm"
-                          variant="neutral"
-                        />
-                      </div>
-                    {:else}
-                      <TieOptions
-                        {disabled}
-                        labelledby="{uid}-connection"
-                        onpick={(id) => {
-                          connectionPick = id;
-                        }}
-                        options={setupConnections.map((conn) => ({
-                          id: conn.name,
-                          name: conn.name,
-                          account: conn.account,
-                        }))}
-                        value={activeConnectionId}
-                      />
-                    {/if}
-                  </SkeletonOf>
-                {/if}
-              </div>
 
-              <!-- Repository (GitHub): the New session form's repository picker, on
+                <!-- Repository (GitHub): the New session form's repository picker, on
            the connection's account; Team (Linear): its few teams as one pick. -->
-              {#if setupConnections.length > 0}
-                {#if setupHome === "github" && activeConnection}
-                  <div class={FORM_FIELD} inert={disabled}>
-                    <p class={FORM_LABEL}>{words.tasks.repoLabel}</p>
-                    <!-- The house's repository picker, on the sign-in's own
+                {#if setupConnections.length > 0}
+                  {#if setupHome === "github" && activeConnection}
+                    <div class={FORM_FIELD} inert={disabled}>
+                      <p class={FORM_LABEL}>{words.tasks.repoLabel}</p>
+                      <!-- The house's repository picker, on the sign-in's own
                        repositories (its `source`), never a machine's. -->
-                    <RepoPicker
-                      machineId="connection:{activeConnection.name}"
-                      machineName={activeConnection.name}
-                      mark={markOwn}
-                      onrepo={(url) => {
-                        repoPick = url;
-                        githubProjectPick = null;
+                      <RepoPicker
+                        machineId="connection:{activeConnection.name}"
+                        machineName={activeConnection.name}
+                        mark={markOwn}
+                        onrepo={(url) => {
+                          repoPick = url;
+                          githubProjectPick = null;
+                        }}
+                        repo={activeRepo}
+                        source={setup.repos}
+                      />
+                    </div>
+                  {:else if setupHome === "linear"}
+                    <div class={FORM_FIELD}>
+                      <p class={FORM_LABEL} id="{uid}-team">
+                        {words.tasks.teamLabel}
+                      </p>
+                      {#if teamsRead?.state === "failed"}
+                        <RowFault
+                          again={() =>
+                            activeConnectionId &&
+                            setup.read({
+                              kind: "teams",
+                              connection: activeConnectionId,
+                            })}
+                          reason={teamsRead.reason}
+                        />
+                      {:else}
+                        <SkeletonOf
+                          label={waitWords.teams}
+                          loading={teamsRead?.state !== "read"}
+                          bones={projectsTieTeamsBones}
+                          place="projects:tie-teams"
+                        >
+                          <TieOptions
+                            {disabled}
+                            labelledby="{uid}-team"
+                            onpick={(id) => {
+                              teamPick = id;
+                            }}
+                            options={teams.map((team) => ({
+                              id: team.id,
+                              name: team.label,
+                            }))}
+                            value={activeTeamId}
+                          />
+                        </SkeletonOf>
+                      {/if}
+                    </div>
+                  {/if}
+
+                  <!-- Which way it syncs: each way says what it sends to the
+                   site, so both stand side by side (PickTiles). -->
+                  <div class={FORM_FIELD}>
+                    <p class={FORM_LABEL} id="{uid}-direction">
+                      {words.tasks.directionLabel}
+                    </p>
+                    <PickTiles
+                      cols={2}
+                      {disabled}
+                      glyph={directionGlyph}
+                      label={words.tasks.directionLabel}
+                      onpick={(next) => {
+                        directionPick = next;
                       }}
-                      repo={activeRepo}
-                      source={setup.repos}
+                      options={TRACKER_DIRECTIONS.map((direction) => ({
+                        id: direction,
+                        name: words.tasks.directions[direction].name,
+                        note: words.tasks.directions[direction].note(
+                          words.tasks.site[setupHome ?? "github"]
+                        ),
+                      }))}
+                      value={activeDirection}
                     />
                   </div>
-                {:else if setupHome === "linear"}
-                  <div class={FORM_FIELD}>
-                    <p class={FORM_LABEL} id="{uid}-team">
-                      {words.tasks.teamLabel}
-                    </p>
-                    {#if teamsRead?.state === "failed"}
-                      <RowFault
-                        again={() =>
-                          activeConnectionId &&
-                          setup.read({
-                            kind: "teams",
-                            connection: activeConnectionId,
-                          })}
-                        reason={teamsRead.reason}
-                      />
-                    {:else}
-                      <SkeletonOf
-                        label={waitWords.teams}
-                        loading={teamsRead?.state !== "read"}
-                        bones={projectsTieTeamsBones}
-                        place="projects:tie-teams"
-                      >
-                        <TieOptions
-                          {disabled}
-                          labelledby="{uid}-team"
-                          onpick={(id) => {
-                            teamPick = id;
-                          }}
-                          options={teams.map((team) => ({
-                            id: team.id,
-                            name: team.label,
-                          }))}
-                          value={activeTeamId}
+
+                  <!-- The GitHub Project its columns come from (GitHub only): linked,
+             the hub matches the board's columns to the Project's statuses. -->
+                  {#if setupHome === "github"}
+                    <div class={FORM_FIELD}>
+                      <p class={FORM_LABEL} id="{uid}-board">
+                        {words.tasks.githubProjectLabel}
+                      </p>
+                      {#if projectsRead?.state === "failed"}
+                        <RowFault
+                          again={() =>
+                            activeConnectionId &&
+                            setup.read({
+                              kind: "projects",
+                              connection: activeConnectionId,
+                              repo: activeRepoName,
+                            })}
+                          reason={projectsRead.reason}
                         />
-                      </SkeletonOf>
-                    {/if}
-                  </div>
+                      {:else if projectsRead?.state === "read" && projectsRead.value.refused}
+                        <p class="m-0 text-pretty text-tx-2 type-meta">
+                          {projectsRead.value.refused}
+                        </p>
+                      {:else}
+                        <SkeletonOf
+                          label={waitWords.boards}
+                          loading={projectsRead?.state !== "read"}
+                          bones={projectsTieBoardsBones}
+                          place="projects:tie-boards"
+                        >
+                          <TieOptions
+                            {disabled}
+                            labelledby="{uid}-board"
+                            onpick={(id) => {
+                              githubProjectPick = id;
+                            }}
+                            options={[
+                              {
+                                id: NONE_PROJECT,
+                                name: words.tasks.githubProjectNone,
+                              },
+                              ...githubProjects.map((proj) => ({
+                                id: proj.id,
+                                name: proj.name,
+                              })),
+                            ]}
+                            value={activeProject}
+                          />
+                        </SkeletonOf>
+                      {/if}
+                    </div>
+                  {/if}
                 {/if}
 
-                <!-- Which way it syncs: each way says what it sends to the
-                   site, so both stand side by side (PickTiles). -->
-                <div class={FORM_FIELD}>
-                  <p class={FORM_LABEL} id="{uid}-direction">
-                    {words.tasks.directionLabel}
-                  </p>
-                  <PickTiles
-                    cols={2}
-                    {disabled}
-                    glyph={directionGlyph}
-                    label={words.tasks.directionLabel}
-                    onpick={(next) => {
-                      directionPick = next;
-                    }}
-                    options={TRACKER_DIRECTIONS.map((direction) => ({
-                      id: direction,
-                      name: words.tasks.directions[direction].name,
-                      note: words.tasks.directions[direction].note(
-                        words.tasks.site[setupHome ?? "github"]
-                      ),
-                    }))}
-                    value={activeDirection}
+                <div class="flex justify-end gap-items">
+                  <Button
+                    label={words.cancel}
+                    onclick={closeSetup}
+                    size="sm"
+                    variant="ghost"
+                  />
+                  <Button
+                    {primary}
+                    disabled={!canSaveTie}
+                    label={words.tasks.saveTie}
+                    onclick={saveTie}
+                    size="sm"
                   />
                 </div>
-
-                <!-- The GitHub Project its columns come from (GitHub only): linked,
-             the hub matches the board's columns to the Project's statuses. -->
-                {#if setupHome === "github"}
-                  <div class={FORM_FIELD}>
-                    <p class={FORM_LABEL} id="{uid}-board">
-                      {words.tasks.githubProjectLabel}
-                    </p>
-                    {#if projectsRead?.state === "failed"}
-                      <RowFault
-                        again={() =>
-                          activeConnectionId &&
-                          setup.read({
-                            kind: "projects",
-                            connection: activeConnectionId,
-                            repo: activeRepoName,
-                          })}
-                        reason={projectsRead.reason}
-                      />
-                    {:else if projectsRead?.state === "read" && projectsRead.value.refused}
-                      <p class="m-0 text-pretty text-tx-2 type-meta">
-                        {projectsRead.value.refused}
-                      </p>
-                    {:else}
-                      <SkeletonOf
-                        label={waitWords.boards}
-                        loading={projectsRead?.state !== "read"}
-                        bones={projectsTieBoardsBones}
-                        place="projects:tie-boards"
-                      >
-                        <TieOptions
-                          {disabled}
-                          labelledby="{uid}-board"
-                          onpick={(id) => {
-                            githubProjectPick = id;
-                          }}
-                          options={[
-                            {
-                              id: NONE_PROJECT,
-                              name: words.tasks.githubProjectNone,
-                            },
-                            ...githubProjects.map((proj) => ({
-                              id: proj.id,
-                              name: proj.name,
-                            })),
-                          ]}
-                          value={activeProject}
-                        />
-                      </SkeletonOf>
-                    {/if}
-                  </div>
-                {/if}
-              {/if}
-
-              <div class="flex justify-end gap-items">
-                <Button
-                  label={words.cancel}
-                  onclick={closeSetup}
-                  size="sm"
-                  variant="ghost"
-                />
-                <Button
-                  {primary}
-                  disabled={!canSaveTie}
-                  label={words.tasks.saveTie}
-                  onclick={saveTie}
-                  size="sm"
-                />
               </div>
-            </div>
-          {/key}
-        </div>
-      </section>
-    </div>
+            {/key}
+          </div>
+        </section>
+      </div></Unfold
+    >
   {/if}
 
   <!-- Outsiders' issues and comments: held in Needs you, or a session started (the project's `outsiders`). -->

@@ -12,7 +12,7 @@
   import { ruleSentence } from "@cawco/core/words/rule-lines";
   import { rulesWords } from "@cawco/core/words/rules";
   import { onMount, untrack } from "svelte";
-  import { Fold } from "#lib/components/ui/collapsible/index.js";
+  import { Fold, Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import {
@@ -25,7 +25,6 @@
   import { hub } from "#lib/platform/hub.js";
   import { hubData } from "#lib/platform/hub-read.js";
   import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { page } from "$app/state";
   import RuleActivity from "../../RuleActivity.svelte";
@@ -319,13 +318,15 @@
             bind:checked={draft.caseSensitive}
           />
           {#if draft.matchKind === "phrase"}
-            <div in:unfold out:unfold>
-              <SwitchField
-                id="rule-whole"
-                label="Whole words only"
-                bind:checked={draft.wholeWord}
-              />
-            </div>
+            <Unfold
+              ><div>
+                <SwitchField
+                  id="rule-whole"
+                  label="Whole words only"
+                  bind:checked={draft.wholeWord}
+                />
+              </div></Unfold
+            >
           {/if}
         </div></Fold
       >
@@ -338,10 +339,12 @@
         value={draft.watch}
       />
       {#if draft.watch !== "text" && draft.timing === "turn"}
-        <p class="type-meta text-caution" in:unfold out:unfold>
-          Reasoning is not kept once a turn is over. To watch thinking, fire on
-          the message or the moment instead.
-        </p>
+        <Unfold
+          ><p class="type-meta text-caution">
+            Reasoning is not kept once a turn is over. To watch thinking, fire
+            on the message or the moment instead.
+          </p></Unfold
+        >
       {/if}
       <Fold clock="drawer" gap="items" open={draft.matchKind !== "meaning"}
         ><div class="flex flex-col gap-items">

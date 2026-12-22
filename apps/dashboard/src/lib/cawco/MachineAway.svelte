@@ -7,8 +7,8 @@
   Nothing while no ask waits.
 -->
 <script lang="ts">
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import type { MachineAwayError } from "#lib/platform/hub-read.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { awayWords } from "./machine-wait.svelte";
 
   let { away }: { away: MachineAwayError | null } = $props();
@@ -31,13 +31,13 @@
 </script>
 
 {#if away}
-  <p
-    data-slot="machine-away"
-    class="type-meta max-w-measure text-pretty wrap-anywhere text-tx-2"
-    role="status"
-    in:unfold
-    out:unfold
+  <Unfold
+    ><p
+      data-slot="machine-away"
+      class="type-meta max-w-measure text-pretty wrap-anywhere text-tx-2"
+      role="status"
+    >
+      {awayWords(away, now)}
+    </p></Unfold
   >
-    {awayWords(away, now)}
-  </p>
 {/if}

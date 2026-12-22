@@ -1,4 +1,10 @@
 <script lang="ts">
+  import type { AccountMove } from "@cawco/core/accounts";
+  import type { StallOffer } from "@cawco/core/protocol";
+  import {
+    accountMoveWords,
+    accountRunWords,
+  } from "@cawco/core/words/account-lines";
   /**
    * Where the session's account reached its limit, and what the hub did: a
    * hairline across the column in the compaction divider's place, with one
@@ -38,16 +44,10 @@
    * per session by the row (`disclosureAt`), so a row the list builds again
    * comes back open.
    */
-  import type { AccountMove } from "@cawco/core/accounts";
-  import type { StallOffer } from "@cawco/core/protocol";
-  import {
-    accountMoveWords,
-    accountRunWords,
-  } from "@cawco/core/words/account-lines";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   // The chevron in Solar's linear cut, a glyph and not a mark (DESIGN.md,
   // The Solar Duotone Rule).
   import { IconChevronRight as IconChevron, IconTransfer } from "#lib/icons.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import ChatgptOffer from "../accounts/ChatgptOffer.svelte";
   import type { BoardRow } from "../links";
   import MessageBody from "../MessageBody.svelte";
@@ -234,53 +234,53 @@
     {/if}
   {/if}
   {#if open && row.brief !== null}
-    <div
-      data-slot="transcript-brief"
-      class="ms-x-text pt-inside"
-      data-state="open"
-      onintrostart={opening}
-      transition:unfold
+    <Unfold onintrostart={opening}
+      ><div
+        data-slot="transcript-brief"
+        class="ms-x-text pt-inside"
+        data-state="open"
+      >
+        <MessageBody source={row.brief} />
+      </div></Unfold
     >
-      <MessageBody source={row.brief} />
-    </div>
   {:else if open && moves.length > 1}
     <!-- Every line of the run, in order, at the text column where a brief
          opens: each in its own words, its account's dot before it, its
          second line under it. -->
-    <div
-      data-slot="transcript-brief"
-      class="ms-x-text pt-inside"
-      data-state="open"
-      onintrostart={opening}
-      transition:unfold
+    <Unfold onintrostart={opening}
+      ><div
+        data-slot="transcript-brief"
+        class="ms-x-text pt-inside"
+        data-state="open"
+      >
+        <ol data-slot="account-run" class="grid gap-items">
+          {#each moves as one, at (row.messages[at]?.id ?? at)}
+            {const said = $derived(accountMoveWords(one, now))}
+            {const tint = $derived(hueOf(one))}
+            <li
+              data-slot="account-run-line"
+              class="type-meta"
+              style:--account={tint
+                ? markColour(accountMark(tint))
+                : "var(--color-tx-2)"}
+            >
+              <span
+                data-slot="words"
+                class="block text-tx-2 wrap-anywhere text-pretty num"
+                ><span
+                  aria-hidden="true"
+                  class="inline-block size-2 me-items align-middle rounded-pill bg-(--account)"
+                ></span>{said.line}</span
+              >
+              <span
+                data-slot="detail"
+                class="block text-tx-2 wrap-anywhere text-pretty"
+                >{said.detail}</span
+              >
+            </li>
+          {/each}
+        </ol>
+      </div></Unfold
     >
-      <ol data-slot="account-run" class="grid gap-items">
-        {#each moves as one, at (row.messages[at]?.id ?? at)}
-          {const said = $derived(accountMoveWords(one, now))}
-          {const tint = $derived(hueOf(one))}
-          <li
-            data-slot="account-run-line"
-            class="type-meta"
-            style:--account={tint
-              ? markColour(accountMark(tint))
-              : "var(--color-tx-2)"}
-          >
-            <span
-              data-slot="words"
-              class="block text-tx-2 wrap-anywhere text-pretty num"
-              ><span
-                aria-hidden="true"
-                class="inline-block size-2 me-items align-middle rounded-pill bg-(--account)"
-              ></span>{said.line}</span
-            >
-            <span
-              data-slot="detail"
-              class="block text-tx-2 wrap-anywhere text-pretty"
-              >{said.detail}</span
-            >
-          </li>
-        {/each}
-      </ol>
-    </div>
   {/if}
 </div>

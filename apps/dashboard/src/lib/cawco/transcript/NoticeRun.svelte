@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { noticeWords } from "@cawco/core/words/notices";
   /**
    * CawCo's notices to the agent (core `CAWCO_NOTICE`: a leak, a carry-on,
    * a wake, a restart), drawn as CawCo's and never as the person's message:
@@ -15,9 +16,8 @@
    * list builds again comes back open. A notice the session has not read
    * yet stands at the queued presence, as a waiting send does.
    */
-  import { noticeWords } from "@cawco/core/words/notices";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { IconChevronRight as IconChevron, IconInfo } from "#lib/icons.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import MessageBody from "../MessageBody.svelte";
   import { disclosureAt } from "./disclosure.svelte";
   import type { Row } from "./rows";
@@ -85,36 +85,36 @@
     <!-- What the agent read, at the text column where a brief opens: one
          notice's text, or every notice of the run in order, each by its
          line with its text under it. -->
-    <div
-      data-slot="transcript-brief"
-      class="ms-x-text pt-inside"
-      data-state="open"
-      onintrostart={opening}
-      transition:unfold
+    <Unfold onintrostart={opening}
+      ><div
+        data-slot="transcript-brief"
+        class="ms-x-text pt-inside"
+        data-state="open"
+      >
+        <p data-slot="sent" class="mb-inside type-meta text-tx-2">
+          {noticeWords.sent}
+        </p>
+        {#if row.messages.length === 1}
+          <div data-slot="notice-text" class="min-w-0 wrap-anywhere">
+            <MessageBody source={newest?.content ?? ""} />
+          </div>
+        {:else}
+          <ol data-slot="notice-list" class="grid gap-items">
+            {#each row.messages as one (one.id)}
+              <li data-slot="notice" class="min-w-0">
+                <span
+                  data-slot="words"
+                  class="block type-meta text-tx-2 wrap-anywhere text-pretty num"
+                  >{one.metadata?.noteTitle ?? noticeWords.fallback}</span
+                >
+                <div data-slot="notice-text" class="min-w-0 wrap-anywhere">
+                  <MessageBody source={one.content} />
+                </div>
+              </li>
+            {/each}
+          </ol>
+        {/if}
+      </div></Unfold
     >
-      <p data-slot="sent" class="mb-inside type-meta text-tx-2">
-        {noticeWords.sent}
-      </p>
-      {#if row.messages.length === 1}
-        <div data-slot="notice-text" class="min-w-0 wrap-anywhere">
-          <MessageBody source={newest?.content ?? ""} />
-        </div>
-      {:else}
-        <ol data-slot="notice-list" class="grid gap-items">
-          {#each row.messages as one (one.id)}
-            <li data-slot="notice" class="min-w-0">
-              <span
-                data-slot="words"
-                class="block type-meta text-tx-2 wrap-anywhere text-pretty num"
-                >{one.metadata?.noteTitle ?? noticeWords.fallback}</span
-              >
-              <div data-slot="notice-text" class="min-w-0 wrap-anywhere">
-                <MessageBody source={one.content} />
-              </div>
-            </li>
-          {/each}
-        </ol>
-      {/if}
-    </div>
   {/if}
 </div>

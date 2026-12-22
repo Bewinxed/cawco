@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { bringIntoView } from "@cawco/core/bring-into-view";
+  import { graphWords } from "@cawco/core/words/graph";
+  import { Button } from "#lib/components/ui/button/index.js";
   /**
    * One control of the Dials face, a subgrid row of its inspector grid
    * (Dials, DialsProps): its name in the leading column, its control from
@@ -10,15 +13,12 @@
    * `changed-mark`). On a phone a colour's picker unfolds under its row,
    * across the face, as a second item of the grid.
    */
-  import { bringIntoView } from "@cawco/core/bring-into-view";
-  import { graphWords } from "@cawco/core/words/graph";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Switch } from "#lib/components/ui/switch/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconReset } from "#lib/icons.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import ColourPicker from "./ColourPicker.svelte";
   import DialChoice, { optionSaid, paint } from "./DialChoice.svelte";
   import DialColour from "./DialColour.svelte";
@@ -88,6 +88,8 @@
   const atEnd = $derived(dial.kind === "number");
   /** Presses of an action so far: what its arg is set to. */
   let presses = $state(0);
+  /** The phone's picker, under the row. */
+  let picker = $state<HTMLElement>();
   const layer = $derived({ open, onOpenChange: onopenchange });
 </script>
 
@@ -253,17 +255,16 @@
 {#if phone && dial.kind === "color" && open}
   <!-- On a phone the picker unfolds under its row across the
        face, and is brought into view once it stands. -->
-  <div
-    class="col-span-full min-w-0 scroll-mb-inset"
-    data-own-drag
-    onintroend={(event) => bringIntoView(event.currentTarget)}
-    transition:unfold
+  <Unfold
+    class="col-span-full"
+    onintroend={() => picker && bringIntoView(picker)}
+    ><div bind:this={picker} class="min-w-0 scroll-mb-inset" data-own-drag>
+      <ColourPicker
+        onchange={(next) => onchange(next)}
+        onclose={() => onopenchange(false)}
+        value={String(value ?? "")}
+        wide
+      />
+    </div></Unfold
   >
-    <ColourPicker
-      onchange={(next) => onchange(next)}
-      onclose={() => onopenchange(false)}
-      value={String(value ?? "")}
-      wide
-    />
-  </div>
 {/if}

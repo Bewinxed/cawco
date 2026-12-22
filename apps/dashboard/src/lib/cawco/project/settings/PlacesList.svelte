@@ -18,6 +18,7 @@
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { machineIcon } from "#lib/components/ui/machine-row/index.js";
@@ -31,7 +32,6 @@
     IconTransfer,
     IconWorking,
   } from "#lib/icons.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { cn } from "#lib/utils.js";
   import type { FlowAct, PlacesProps } from "./changes";
   import MachinePick from "./MachinePick.svelte";
@@ -242,35 +242,37 @@
             reason={refused[`drop.${place.id}`]}
           />
           {#if dropping === place.id}
-            <div class="flex min-w-0 flex-col gap-items" transition:unfold>
-              <p class="m-0 text-pretty text-tx type-meta">
-                {words.places.dropSays(
-                  place.path,
-                  machine ? machine.name : words.places.hub
-                )}
-                <span class="text-tx-2">{words.places.dropKeeps}</span>
-              </p>
-              <div class="flex justify-end gap-items">
-                <Button
-                  label={words.cancel}
-                  onclick={() => {
-                    dropping = null;
-                  }}
-                  size="sm"
-                  variant="ghost"
-                />
-                <Button
-                  variant="destructive"
-                  {disabled}
-                  label={words.places.drop}
-                  onclick={() => {
-                    dropping = null;
-                    onplace("drop", place.id);
-                  }}
-                  size="sm"
-                />
-              </div>
-            </div>
+            <Unfold
+              ><div class="flex min-w-0 flex-col gap-items">
+                <p class="m-0 text-pretty text-tx type-meta">
+                  {words.places.dropSays(
+                    place.path,
+                    machine ? machine.name : words.places.hub
+                  )}
+                  <span class="text-tx-2">{words.places.dropKeeps}</span>
+                </p>
+                <div class="flex justify-end gap-items">
+                  <Button
+                    label={words.cancel}
+                    onclick={() => {
+                      dropping = null;
+                    }}
+                    size="sm"
+                    variant="ghost"
+                  />
+                  <Button
+                    variant="destructive"
+                    {disabled}
+                    label={words.places.drop}
+                    onclick={() => {
+                      dropping = null;
+                      onplace("drop", place.id);
+                    }}
+                    size="sm"
+                  />
+                </div>
+              </div></Unfold
+            >
           {/if}
         {/snippet}
       </SectionRow>
@@ -291,75 +293,80 @@
   </RowList>
 
   {#if adding}
-    <div transition:unfold>
-      <form
-        class={elevatedVariants({ look: "inset", class: cn(OPENED_FORM) })}
-        aria-label={words.places.addPlace}
-        data-slot="add"
-        onsubmit={submitAddPlace}
-      >
-        <p class="m-0 text-tx type-label">
-          {words.places.addPlace}
-        </p>
-        <div class={FORM_FIELD}>
-          <p class={FORM_LABEL} id="{uid}-machine">
-            {words.places.machineLabel}
-          </p>
-          <MachinePick
-            {disabled}
-            labelledby="{uid}-machine"
-            machines={record.machines}
-            onpick={(next) => {
-              machinePick = next;
-            }}
-            value={activeMachineId}
-          />
-        </div>
-        <Field
-          hint={activeMachine && !activeMachine.online
-            ? words.places.offlineNote
-            : undefined}
-          id="{uid}-path"
-          label={words.places.folderPath}
+    <Unfold
+      ><div>
+        <form
+          class={elevatedVariants({ look: "inset", class: cn(OPENED_FORM) })}
+          aria-label={words.places.addPlace}
+          data-slot="add"
+          onsubmit={submitAddPlace}
         >
-          <Input
+          <p class="m-0 text-tx type-label">
+            {words.places.addPlace}
+          </p>
+          <div class={FORM_FIELD}>
+            <p class={FORM_LABEL} id="{uid}-machine">
+              {words.places.machineLabel}
+            </p>
+            <MachinePick
+              {disabled}
+              labelledby="{uid}-machine"
+              machines={record.machines}
+              onpick={(next) => {
+                machinePick = next;
+              }}
+              value={activeMachineId}
+            />
+          </div>
+          <Field
+            hint={activeMachine && !activeMachine.online
+              ? words.places.offlineNote
+              : undefined}
             id="{uid}-path"
-            aria-invalid={Boolean(scratchRefusal || refused.addPlace) ||
-              undefined}
-            autocomplete="off"
-            {disabled}
-            face="mono"
-            oninput={() => {
-              scratchRefusal = null;
-            }}
-            placeholder={activeMachine ? `${activeMachine.home}/` : "/"}
-            spellcheck="false"
-            bind:value={pathDraft}
+            label={words.places.folderPath}
+          >
+            <Input
+              id="{uid}-path"
+              aria-invalid={Boolean(scratchRefusal || refused.addPlace) ||
+                undefined}
+              autocomplete="off"
+              {disabled}
+              face="mono"
+              oninput={() => {
+                scratchRefusal = null;
+              }}
+              placeholder={activeMachine ? `${activeMachine.home}/` : "/"}
+              spellcheck="false"
+              bind:value={pathDraft}
+            />
+          </Field>
+          <RowFault reason={scratchRefusal} />
+          <RowFault
+            again={() => onretry("addPlace")}
+            reason={refused.addPlace}
           />
-        </Field>
-        <RowFault reason={scratchRefusal} />
-        <RowFault again={() => onretry("addPlace")} reason={refused.addPlace} />
-        <div class="flex justify-end gap-items">
-          <Button
-            label={words.cancel}
-            onclick={stopAdding}
-            size="sm"
-            type="button"
-            variant="ghost"
-          />
-          <Button
-            {primary}
-            disabled={disabled ||
-              !activeMachineId ||
-              pathDraft.trim().length === 0}
-            label={words.places.add}
-            pending={pending.includes("addPlace")}
-            pendingLabel={words.places.adding}
-            size="sm"
-            type="submit"
-          />
-        </div>
-      </form>
-    </div>
+          <div class="flex justify-end gap-items">
+            <Button
+              label={words.cancel}
+              onclick={stopAdding}
+              size="sm"
+              type="button"
+              variant="ghost"
+            />
+            <Button
+              {primary}
+              disabled={disabled ||
+                !activeMachineId ||
+                pathDraft.trim().length === 0}
+              label={words.places.add}
+              pending={pending.includes("addPlace")}
+              pendingLabel={words.places.adding}
+              size="sm"
+              type="submit"
+            />
+          </div>
+        </form>
+      </div></Unfold
+    >
   {/if}
 </div>

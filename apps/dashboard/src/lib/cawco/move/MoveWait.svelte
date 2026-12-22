@@ -1,19 +1,4 @@
 <script lang="ts">
-  /**
-   * A session whose project is moving to its machine (its row on the board
-   * as `moving` from the move's start), before its process exists, and the
-   * moment it hands over to it (design §2, the staged wait;
-   * the owner's picks B "Bar + MB" and C: a move nobody said yes to in New
-   * session asks for it here, as its first step). Drawn from the hub's job
-   * as it stands now and never replayed: a step done before the pane opened
-   * is simply done.
-   *
-   * Caw stands in for the wait under the Real Wait Rule: nothing for the
-   * first --duration-loop, then his `loading`, the steps landing after his
-   * enter. An ask is not a wait: it shows at once, with no Caw. A failure
-   * keeps him over the steps (the owner's pick), in `needs-you` until his
-   * failed phase is drawn.
-   */
   import {
     MOVE_JOB_STEPS,
     type MoveJob,
@@ -32,6 +17,22 @@
     AlertTitle,
   } from "#lib/components/ui/alert/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  /**
+   * A session whose project is moving to its machine (its row on the board
+   * as `moving` from the move's start), before its process exists, and the
+   * moment it hands over to it (design §2, the staged wait;
+   * the owner's picks B "Bar + MB" and C: a move nobody said yes to in New
+   * session asks for it here, as its first step). Drawn from the hub's job
+   * as it stands now and never replayed: a step done before the pane opened
+   * is simply done.
+   *
+   * Caw stands in for the wait under the Real Wait Rule: nothing for the
+   * first --duration-loop, then his `loading`, the steps landing after his
+   * enter. An ask is not a wait: it shows at once, with no Caw. A failure
+   * keeps him over the steps (the owner's pick), in `needs-you` until his
+   * failed phase is drawn.
+   */
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { Progress } from "#lib/components/ui/progress/index.js";
@@ -56,7 +57,6 @@
     crossOut,
     dur,
   } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { msOf } from "#lib/platform/motion/time.js";
   import { browser } from "$app/env";
   import ErrorText from "../ErrorText.svelte";
@@ -483,179 +483,185 @@
     <div data-slot="column" class="grid gap-items w-full max-w-140" in:crossIn>
       <ThinkingSteps>
         {#each rows as row, index (row.step)}
-          <div
-            data-slot="row"
-            class="min-w-0"
-            data-phase={row.phase}
-            out:unfold
-          >
-            <ThinkingStep
-              icon={GLYPHS[row.phase]}
-              ink={INK[row.phase]}
-              isLast={index === rows.length - 1}
-              label={row.label}
-              status={STATUS[row.phase]}
-            >
-              {#if row.step === "snapshot" && job.snapshot?.branch && row.phase !== "ahead"}
-                <code data-slot="sub" class="type-code text-tx-2 wrap-anywhere"
-                  >{job.snapshot.branch}</code
-                >
-              {/if}
-              {#if (row.step === "clone" || row.step === "lfs") && row.phase === "active" && job.progress}
-                {const progress = $derived(job.progress)}
-                <div class="grid gap-inside pbs-inside" in:unfold out:unfold>
-                  <Progress
-                    aria-label={row.label}
-                    value={share(progress.bytes, progress.total)}
-                  />
-                  <Facts
-                    data-num
-                    data-slot="meta"
-                    facts={[
-                      `${share(progress.bytes, progress.total)}%`,
-                      partWords(progress.bytes, progress.total),
-                      left,
-                    ]}
-                    figures="tabular"
-                  />
-                </div>
-              {/if}
-              <!-- The file in flight, when it is one of several: alone, it is
-                   the stage, and its row would repeat the bar above. -->
-              {#if row.step === "lfs" && row.phase === "active" && job.lfsFile && (job.lfs?.files ?? 0) > 1}
-                {const file = $derived(job.lfsFile)}
-                <div
-                  class="grid grid-cols-(--file-cols) items-center gap-items"
-                  style:--file-cols={"minmax(0, 1fr) calc(var(--spacing) * 24) auto"}
-                  in:unfold
-                  out:unfold
-                >
-                  {#key file.file}
-                    <!-- The large file in flight: its path cut from the start
-                         (rtl), read from the left like every line above it. -->
-                    <span
-                      data-slot="path"
-                      class="row-start-1 col-start-1 truncate text-left type-code text-tx-2 dir-rtl"
-                      title={file.file}
-                      in:crossIn
-                      out:crossOut><bdi>{file.file}</bdi></span
-                    >
-                  {/key}
-                  <Progress value={share(file.bytes, file.total)} />
-                  <span
-                    data-num
-                    data-slot="meta"
-                    class="type-meta text-tx-2 num"
-                    >{partWords(file.bytes, file.total)}</span
+          <Unfold comesIn={false}
+            ><div data-slot="row" class="min-w-0" data-phase={row.phase}>
+              <ThinkingStep
+                icon={GLYPHS[row.phase]}
+                ink={INK[row.phase]}
+                isLast={index === rows.length - 1}
+                label={row.label}
+                status={STATUS[row.phase]}
+              >
+                {#if row.step === "snapshot" && job.snapshot?.branch && row.phase !== "ahead"}
+                  <code
+                    data-slot="sub"
+                    class="type-code text-tx-2 wrap-anywhere"
+                    >{job.snapshot.branch}</code
                   >
-                </div>
-              {/if}
-              {#if row.phase === "asking" && job.ask}
-                <!-- Under a finger its rows open to 16px, so the Details
+                {/if}
+                {#if (row.step === "clone" || row.step === "lfs") && row.phase === "active" && job.progress}
+                  {const progress = $derived(job.progress)}
+                  <Unfold
+                    ><div class="grid gap-inside pbs-inside">
+                      <Progress
+                        aria-label={row.label}
+                        value={share(progress.bytes, progress.total)}
+                      />
+                      <Facts
+                        data-num
+                        data-slot="meta"
+                        facts={[
+                          `${share(progress.bytes, progress.total)}%`,
+                          partWords(progress.bytes, progress.total),
+                          left,
+                        ]}
+                        figures="tabular"
+                      />
+                    </div></Unfold
+                  >
+                {/if}
+                <!-- The file in flight, when it is one of several: alone, it is
+                   the stage, and its row would repeat the bar above. -->
+                {#if row.step === "lfs" && row.phase === "active" && job.lfsFile && (job.lfs?.files ?? 0) > 1}
+                  {const file = $derived(job.lfsFile)}
+                  <Unfold
+                    ><div
+                      class="grid grid-cols-(--file-cols) items-center gap-items"
+                      style:--file-cols={"minmax(0, 1fr) calc(var(--spacing) * 24) auto"}
+                    >
+                      {#key file.file}
+                        <!-- The large file in flight: its path cut from the start
+                         (rtl), read from the left like every line above it. -->
+                        <span
+                          data-slot="path"
+                          class="row-start-1 col-start-1 truncate text-left type-code text-tx-2 dir-rtl"
+                          title={file.file}
+                          in:crossIn
+                          out:crossOut><bdi>{file.file}</bdi></span
+                        >
+                      {/key}
+                      <Progress value={share(file.bytes, file.total)} />
+                      <span
+                        data-num
+                        data-slot="meta"
+                        class="type-meta text-tx-2 num"
+                        >{partWords(file.bytes, file.total)}</span
+                      >
+                    </div></Unfold
+                  >
+                {/if}
+                {#if row.phase === "asking" && job.ask}
+                  <!-- Under a finger its rows open to 16px, so the Details
                      fold's 44px area and the answers' under it both stand
                      whole (DESIGN.md, The 44 Touch Rule: "clusters open their
                      gap on touch"). -->
-                <div class="mbs-inside" in:unfold out:unfold>
-                  <div
-                    class={elevatedVariants({
-                      look: "panel",
-                      class: "grid gap-items coarse:gap-groups",
-                    })}
-                    data-slot="move-wait-card"
-                  >
-                    <p class="m-0 type-label text-tx">{job.ask.title}</p>
-                    <MoveAskBody ask={job.ask} />
-                    <div class="flex justify-between gap-groups">
-                      <Button
-                        disabled={answered}
-                        failed={answerRefused !== null && pressed === DONT_MOVE}
-                        onclick={() => answer(DONT_MOVE)}
-                        size="sm"
-                        variant="neutral"
+                  <Unfold
+                    ><div class="mbs-inside">
+                      <div
+                        class={elevatedVariants({
+                          look: "panel",
+                          class: "grid gap-items coarse:gap-groups",
+                        })}
+                        data-slot="move-wait-card"
                       >
-                        <IconClose data-slot="deny" class="text-tx-2" />
-                        <span>{DONT_MOVE}</span>
-                      </Button>
-                      <!-- The yes is the action, coral as in New session's step 2. -->
-                      <Button
-                        primary={row.step === actingStep ? claim : undefined}
-                        disabled={answered}
-                        failed={answerRefused !== null && pressed === MOVE_IT}
-                        onclick={() => answer(MOVE_IT)}
-                        size="sm"
-                      >
-                        <IconTick />
-                        <span>{MOVE_IT}</span>
-                      </Button>
-                    </div>
-                    {#if answerRefused}
-                      <div data-slot="move-wait-refused">
-                        <ErrorText
-                          message={answerRefused}
-                          title="The hub refused that answer"
-                        />
+                        <p class="m-0 type-label text-tx">{job.ask.title}</p>
+                        <MoveAskBody ask={job.ask} />
+                        <div class="flex justify-between gap-groups">
+                          <Button
+                            disabled={answered}
+                            failed={answerRefused !== null &&
+                              pressed === DONT_MOVE}
+                            onclick={() => answer(DONT_MOVE)}
+                            size="sm"
+                            variant="neutral"
+                          >
+                            <IconClose data-slot="deny" class="text-tx-2" />
+                            <span>{DONT_MOVE}</span>
+                          </Button>
+                          <!-- The yes is the action, coral as in New session's step 2. -->
+                          <Button
+                            primary={row.step === actingStep
+                              ? claim
+                              : undefined}
+                            disabled={answered}
+                            failed={answerRefused !== null &&
+                              pressed === MOVE_IT}
+                            onclick={() => answer(MOVE_IT)}
+                            size="sm"
+                          >
+                            <IconTick />
+                            <span>{MOVE_IT}</span>
+                          </Button>
+                        </div>
+                        {#if answerRefused}
+                          <div data-slot="move-wait-refused">
+                            <ErrorText
+                              message={answerRefused}
+                              title="The hub refused that answer"
+                            />
+                          </div>
+                        {/if}
                       </div>
-                    {/if}
-                  </div>
-                </div>
-              {/if}
-              {#if row.phase === "failed" && job.error}
-                <div
-                  data-slot="failure"
-                  class="mbs-inside"
-                  in:unfold
-                  out:unfold
-                >
-                  <Alert role="alert" variant="destructive">
-                    <!-- The machine's words, unless they only repeat the step's. -->
-                    {#if job.error.message !== row.label}
-                      <AlertTitle>{job.error.message}</AlertTitle>
-                    {/if}
-                    <AlertDescription>
-                      {#if job.error.detail}
-                        <code
-                          data-slot="detail"
-                          class="block type-code whitespace-pre-wrap wrap-anywhere"
-                          >{job.error.detail}</code
-                        >
-                      {/if}
-                      {#if job.error.stage === "clone"}
-                        <span>The partial clone is removed first.</span>
-                      {/if}
-                      <span
-                        data-slot="alert-actions"
-                        class="flex flex-wrap justify-end gap-items mbs-items"
-                      >
-                        <Button
-                          disabled={retrying}
-                          failed={refused?.by === "cancel"}
-                          label="Cancel"
-                          onclick={cancel}
-                          pending={stopping}
-                          pendingLabel="Stopping…"
-                          size="sm"
-                          variant="neutral"
-                        />
-                        <Button
-                          disabled={stopping}
-                          failed={refused?.by === "retry"}
-                          label={commonWords.tryAgain}
-                          onclick={retry}
-                          pending={retrying}
-                          pendingLabel="Retrying…"
-                          size="sm"
-                          primary={row.step === actingStep ? claim : undefined}
-                        />
-                      </span>
-                      <RowFault
-                        reason={refusedBy("cancel") ?? refusedBy("retry")}
-                      />
-                    </AlertDescription>
-                  </Alert>
-                </div>
-              {/if}
-            </ThinkingStep>
-          </div>
+                    </div></Unfold
+                  >
+                {/if}
+                {#if row.phase === "failed" && job.error}
+                  <Unfold
+                    ><div data-slot="failure" class="mbs-inside">
+                      <Alert role="alert" variant="destructive">
+                        <!-- The machine's words, unless they only repeat the step's. -->
+                        {#if job.error.message !== row.label}
+                          <AlertTitle>{job.error.message}</AlertTitle>
+                        {/if}
+                        <AlertDescription>
+                          {#if job.error.detail}
+                            <code
+                              data-slot="detail"
+                              class="block type-code whitespace-pre-wrap wrap-anywhere"
+                              >{job.error.detail}</code
+                            >
+                          {/if}
+                          {#if job.error.stage === "clone"}
+                            <span>The partial clone is removed first.</span>
+                          {/if}
+                          <span
+                            data-slot="alert-actions"
+                            class="flex flex-wrap justify-end gap-items mbs-items"
+                          >
+                            <Button
+                              disabled={retrying}
+                              failed={refused?.by === "cancel"}
+                              label="Cancel"
+                              onclick={cancel}
+                              pending={stopping}
+                              pendingLabel="Stopping…"
+                              size="sm"
+                              variant="neutral"
+                            />
+                            <Button
+                              disabled={stopping}
+                              failed={refused?.by === "retry"}
+                              label={commonWords.tryAgain}
+                              onclick={retry}
+                              pending={retrying}
+                              pendingLabel="Retrying…"
+                              size="sm"
+                              primary={row.step === actingStep
+                                ? claim
+                                : undefined}
+                            />
+                          </span>
+                          <RowFault
+                            reason={refusedBy("cancel") ?? refusedBy("retry")}
+                          />
+                        </AlertDescription>
+                      </Alert>
+                    </div></Unfold
+                  >
+                {/if}
+              </ThinkingStep>
+            </div></Unfold
+          >
         {/each}
       </ThinkingSteps>
       {#if job.stage === "cancelled"}

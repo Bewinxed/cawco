@@ -9,6 +9,8 @@
 </script>
 
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { fade } from "svelte/transition";
   /**
    * A compaction in the transcript: a wavy vermillion line across the column
    * with "Compacted" set in the middle of it. The whole divider is the button
@@ -31,14 +33,12 @@
    * from it. One that failed says so in one line where the divider would
    * be, with no line and no Caw: he is never in an error.
    */
-  import { untrack } from "svelte";
-  import { fade } from "svelte/transition";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   // The chevron in Solar's linear cut, a glyph and not a mark (DESIGN.md,
   // The Solar Duotone Rule).
   import { IconChevronRight as IconChevron, IconError } from "#lib/icons.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import Caw from "../home/Caw.svelte";
   import CawMark from "../home/CawMark.svelte";
@@ -338,18 +338,18 @@
 {/if}
 {#if open && row.brief !== null}
   <!-- The brief, at the text column, where a note's body opens. -->
-  <div
-    data-slot="transcript-brief"
-    class="ms-x-text pt-inside"
-    data-state="open"
-    onintrostart={opening}
-    transition:unfold
+  <Unfold onintrostart={opening}
+    ><div
+      data-slot="transcript-brief"
+      class="ms-x-text pt-inside"
+      data-state="open"
+    >
+      <div data-slot="body" {@attach morph()}>
+        {#if facts}
+          <p class="mb-items text-tx-2 type-meta">{facts}</p>
+        {/if}
+        <MessageBody source={row.brief} />
+      </div>
+    </div></Unfold
   >
-    <div data-slot="body" {@attach morph()}>
-      {#if facts}
-        <p class="mb-items text-tx-2 type-meta">{facts}</p>
-      {/if}
-      <MessageBody source={row.brief} />
-    </div>
-  </div>
 {/if}

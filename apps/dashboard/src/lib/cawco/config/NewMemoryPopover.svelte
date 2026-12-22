@@ -13,11 +13,11 @@
     claimPrimary,
     type PrimaryClaim,
   } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { IconPlus } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { goto } from "$app/navigation";
   import { type FleetMemoryDocRow, saveMemoryDoc } from "../fleet";
   import Field from "./Field.svelte";
@@ -119,9 +119,11 @@
         />
       </Field>
       {#if failed}
-        <p class="type-meta text-danger" role="alert" transition:unfold>
-          {failed}
-        </p>
+        <Unfold
+          ><p class="type-meta text-danger" role="alert">
+            {failed}
+          </p></Unfold
+        >
       {/if}
       <Button
         primary={popoverPrimary}

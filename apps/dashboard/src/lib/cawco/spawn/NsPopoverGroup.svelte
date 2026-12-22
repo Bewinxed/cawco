@@ -251,7 +251,6 @@
               {@attach markMenuEnds}
               {@attach morph({
                 ms: dur("--duration-slow"),
-                followUnfolds: true,
                 placed: true,
                 width: true,
               })}

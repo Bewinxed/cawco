@@ -35,6 +35,7 @@
   import Field from "#lib/cawco/config/Field.svelte";
   import { Badge, type BadgeVariant } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -42,7 +43,6 @@
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
   import { IconMonitor } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
 
   const primary = claimPrimary();
 
@@ -592,20 +592,22 @@
       {@render skipName()}
     </div>
     {#if step.state !== "checking" && zone && tokenOpen}
-      <div class="flex min-w-0 flex-col gap-items" in:unfold out:unfold>
-        {@render tokenField(zone, step.tokenWhy)}
-        <div class={CONTROLS}>
-          <Button
-            {primary}
-            disabled={token.trim() === "" || pending !== null}
-            label={words.addRecord}
-            onclick={() => run({ act: "add-record", token: token.trim() })}
-            pending={pending === "add-record"}
-            pendingLabel={words.addingRecord}
-            size="sm"
-          />
-        </div>
-      </div>
+      <Unfold
+        ><div class="flex min-w-0 flex-col gap-items">
+          {@render tokenField(zone, step.tokenWhy)}
+          <div class={CONTROLS}>
+            <Button
+              {primary}
+              disabled={token.trim() === "" || pending !== null}
+              label={words.addRecord}
+              onclick={() => run({ act: "add-record", token: token.trim() })}
+              pending={pending === "add-record"}
+              pendingLabel={words.addingRecord}
+              size="sm"
+            />
+          </div>
+        </div></Unfold
+      >
     {/if}
   {/if}
 {/snippet}

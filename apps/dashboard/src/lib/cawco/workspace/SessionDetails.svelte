@@ -981,7 +981,7 @@
       <!-- A copy pressed in the head that the browser refused, under it. -->
       <RowFault
         again={() => (copyFault ? copy(copyFault.what, copyFault.text) : null)}
-        class="pb-items"
+        room="pb-items"
         data-copy-refused
         details={copyFault?.text}
         end="var(--inset)"

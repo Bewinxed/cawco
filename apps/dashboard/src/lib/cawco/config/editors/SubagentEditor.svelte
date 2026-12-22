@@ -11,11 +11,11 @@
   import { untrack } from "svelte";
   import DiffView from "#lib/components/features/DiffView.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { IconDocument } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { saveAgent } from "../../fleet";
@@ -219,37 +219,39 @@ You are a <role>, working in one repository at a time.
       />
     {/snippet}
     {#if conflict}
-      <div class="flex flex-col gap-items" in:unfold out:unfold>
-        <p class="type-meta text-caution">
-          {memoryWords.changedElsewhere}
-        </p>
-        {#key conflict.hash}
-          <DiffView
-            filePath="{conflict.name}.md"
-            newContent={draft}
-            oldContent={conflict.content}
-          />
-        {/key}
-        <div data-slot="acts" class="flex flex-wrap gap-items">
-          <Button
-            disabled={saving}
-            onclick={takeLatest}
-            size="sm"
-            variant="neutral"
-          >
-            {memoryWords.takeLatest}
-          </Button>
-          <Button
-            disabled={saving && !forcing}
-            label={memoryWords.saveMine}
-            onclick={() => save(conflict?.hash)}
-            pending={saving && forcing}
-            pendingLabel={memoryWords.saving}
-            size="sm"
-            variant="neutral"
-          />
-        </div>
-      </div>
+      <Unfold
+        ><div class="flex flex-col gap-items">
+          <p class="type-meta text-caution">
+            {memoryWords.changedElsewhere}
+          </p>
+          {#key conflict.hash}
+            <DiffView
+              filePath="{conflict.name}.md"
+              newContent={draft}
+              oldContent={conflict.content}
+            />
+          {/key}
+          <div data-slot="acts" class="flex flex-wrap gap-items">
+            <Button
+              disabled={saving}
+              onclick={takeLatest}
+              size="sm"
+              variant="neutral"
+            >
+              {memoryWords.takeLatest}
+            </Button>
+            <Button
+              disabled={saving && !forcing}
+              label={memoryWords.saveMine}
+              onclick={() => save(conflict?.hash)}
+              pending={saving && forcing}
+              pendingLabel={memoryWords.saving}
+              size="sm"
+              variant="neutral"
+            />
+          </div>
+        </div></Unfold
+      >
     {/if}
     {#if problem}
       <p class="type-meta text-caution">

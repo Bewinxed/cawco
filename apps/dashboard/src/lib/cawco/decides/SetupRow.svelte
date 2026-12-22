@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { decidesWords } from "@cawco/core/words/decides";
+  import type { Snippet } from "svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
   /**
    * One row of a member's settings (build spec §3.3), or a step of Add a
    * kind (§3.6); its host is the `member-setup` container. Folded: its label in
@@ -7,10 +10,7 @@
    * value and Change spans both. Open: the label strong over its fields,
    * which unfold. A read-only row shows what is and has no Change.
    */
-  import { decidesWords } from "@cawco/core/words/decides";
-  import type { Snippet } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
 
   let {
     id,
@@ -57,9 +57,11 @@
       >
         {label}
       </h3>
-      <div class="flex min-w-0 flex-col gap-items" transition:unfold>
-        {@render children()}
-      </div>
+      <Unfold
+        ><div class="flex min-w-0 flex-col gap-items">
+          {@render children()}
+        </div></Unfold
+      >
     </div>
   {:else}
     <div

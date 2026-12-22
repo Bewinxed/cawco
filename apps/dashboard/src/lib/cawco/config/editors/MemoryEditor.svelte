@@ -15,12 +15,12 @@
   import DiffView from "#lib/components/features/DiffView.svelte";
   import MarkdownEditor from "#lib/components/features/MarkdownEditor.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconDocument, IconHistory, IconLaptop } from "#lib/icons.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
   import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
@@ -488,36 +488,38 @@
 
   <EditorSection hue={HUE} icon={IconDocument} label={words.contents}>
     {#if conflict}
-      <div class="flex flex-col gap-items" in:unfold out:unfold>
-        <p class="type-meta text-caution">{words.changedElsewhere}</p>
-        {#key conflict.hash}
-          <DiffView
-            filePath={path}
-            newContent={text}
-            oldContent={conflict.content}
-          />
-        {/key}
-        <div data-slot="acts" class="flex flex-wrap gap-items">
-          <Button
-            disabled={busy}
-            onclick={takeLatest}
-            size="sm"
-            variant="neutral"
-          >
-            {words.takeLatest}
-          </Button>
-          <Button
-            disabled={busy && !forcing}
-            failed={saveFailed}
-            label={words.saveMine}
-            onclick={() => save(conflict?.hash)}
-            pending={busy && forcing}
-            pendingLabel={words.saving}
-            size="sm"
-            variant="neutral"
-          />
-        </div>
-      </div>
+      <Unfold
+        ><div class="flex flex-col gap-items">
+          <p class="type-meta text-caution">{words.changedElsewhere}</p>
+          {#key conflict.hash}
+            <DiffView
+              filePath={path}
+              newContent={text}
+              oldContent={conflict.content}
+            />
+          {/key}
+          <div data-slot="acts" class="flex flex-wrap gap-items">
+            <Button
+              disabled={busy}
+              onclick={takeLatest}
+              size="sm"
+              variant="neutral"
+            >
+              {words.takeLatest}
+            </Button>
+            <Button
+              disabled={busy && !forcing}
+              failed={saveFailed}
+              label={words.saveMine}
+              onclick={() => save(conflict?.hash)}
+              pending={busy && forcing}
+              pendingLabel={words.saving}
+              size="sm"
+              variant="neutral"
+            />
+          </div>
+        </div></Unfold
+      >
     {/if}
     <!-- The editor is a field (DESIGN.md, Inputs and fields, Field frame):
          the input's raised surface, control edge and extra-small shadow,
@@ -594,56 +596,58 @@
               {#if shown === row.id}
                 <!-- The compare folds open (240 / 160); inside, reading
                    cross-fades to the diff as the box follows its height. -->
-                <div class="flex flex-col gap-items" in:unfold out:unfold>
-                  <div
-                    data-slot="swap"
-                    class="relative flex flex-col"
-                    {@attach morph()}
-                  >
-                    {#if reading[row.id]}
-                      <p
-                        data-slot="note"
-                        class="mark-line flex items-center mark-inside type-meta max-w-measure text-tx-2"
-                        role="status"
-                        in:crossIn
-                        out:crossOut
-                      >
-                        <LiveDot status="loading" /><span
-                          >{words.readingVersion}</span
+                <Unfold
+                  ><div class="flex flex-col gap-items">
+                    <div
+                      data-slot="swap"
+                      class="relative flex flex-col"
+                      {@attach morph()}
+                    >
+                      {#if reading[row.id]}
+                        <p
+                          data-slot="note"
+                          class="mark-line flex items-center mark-inside type-meta max-w-measure text-tx-2"
+                          role="status"
+                          in:crossIn
+                          out:crossOut
                         >
-                      </p>
-                    {:else if contents[row.id] !== undefined}
-                      <div
-                        class="flex flex-col gap-items"
-                        in:crossIn
-                        out:crossOut
-                      >
-                        {#key `${row.id}:${saved?.hash ?? ""}`}
-                          <DiffView
-                            filePath={path}
-                            newContent={saved?.content ?? ""}
-                            oldContent={contents[row.id]}
+                          <LiveDot status="loading" /><span
+                            >{words.readingVersion}</span
+                          >
+                        </p>
+                      {:else if contents[row.id] !== undefined}
+                        <div
+                          class="flex flex-col gap-items"
+                          in:crossIn
+                          out:crossOut
+                        >
+                          {#key `${row.id}:${saved?.hash ?? ""}`}
+                            <DiffView
+                              filePath={path}
+                              newContent={saved?.content ?? ""}
+                              oldContent={contents[row.id]}
+                            />
+                          {/key}
+                          <Button
+                            class="self-start"
+                            failed={restoreFailed?.id === row.id}
+                            label={words.restore}
+                            onclick={() => restore(row)}
+                            pending={restoring === row.id}
+                            pendingLabel={words.restoring}
+                            size="sm"
+                            variant="neutral"
                           />
-                        {/key}
-                        <Button
-                          class="self-start"
-                          failed={restoreFailed?.id === row.id}
-                          label={words.restore}
-                          onclick={() => restore(row)}
-                          pending={restoring === row.id}
-                          pendingLabel={words.restoring}
-                          size="sm"
-                          variant="neutral"
-                        />
-                        <RowFault
-                          reason={restoreFailed?.id === row.id
-                            ? restoreFailed.reason
-                            : null}
-                        />
-                      </div>
-                    {/if}
-                  </div>
-                </div>
+                          <RowFault
+                            reason={restoreFailed?.id === row.id
+                              ? restoreFailed.reason
+                              : null}
+                          />
+                        </div>
+                      {/if}
+                    </div>
+                  </div></Unfold
+                >
               {/if}
               <RowFault
                 again={() => openVersion(row)}

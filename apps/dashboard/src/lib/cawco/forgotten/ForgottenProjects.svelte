@@ -513,7 +513,8 @@
                 <AskHere
                   {asker}
                   at={item.key}
-                  class="col-span-full pb-items"
+                  class="col-span-full"
+                  room="pb-items"
                   indent="var(--spacing-row-text)"
                 />
               </li>
@@ -665,7 +666,8 @@
                 <AskHere
                   {asker}
                   at={keyOf(one)}
-                  class="col-span-full pb-items"
+                  class="col-span-full"
+                  room="pb-items"
                   indent="var(--spacing-row-text)"
                 >
                   <!-- The same choice as a live project's delete, said the same:

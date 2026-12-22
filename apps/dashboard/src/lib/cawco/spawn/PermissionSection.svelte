@@ -148,4 +148,4 @@
      content's width (glide-popover, the permission rows' `w-max`), its
      paragraphs' unwrapped length would otherwise stretch the surface across
      the window. -->
-<AskHere asker={asks} at="fullSend" class="contain-inline-size" />
+<AskHere asker={asks} at="fullSend" room="contain-inline-size" />

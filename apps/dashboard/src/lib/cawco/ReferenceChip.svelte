@@ -92,7 +92,8 @@
        stands in, with Try again. -->
   <RowFault
     again={press}
-    class="inline-block max-w-full align-baseline"
+    inline
+    class="max-w-full"
     data-reference-refused
     reason={refusals.reason(refKey)}
   />
