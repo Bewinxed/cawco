@@ -76,6 +76,14 @@
   initial-value: 0px;
 }
 
+/* The anchor name a kit trigger renders on its element (ui/trigger-anchor),
+   which the rule on `[data-kit-trigger]` below makes its `anchor-name`. Not
+   inherited: a trigger inside another never takes the outer one's name. */
+@property --kit-trigger {
+  syntax: "*";
+  inherits: false;
+}
+
 /* How much of the window's foot a software keyboard covers past the room
    the platform made, written on the boxes that hold the field being typed
    in (platform/keyboard.svelte.ts): not inherited, so a keyboard settling
@@ -5085,6 +5093,14 @@
     list-style: none;
     cursor: auto;
     pointer-events: auto;
+  }
+
+  /* A kit trigger goes by the name it renders, which the layers it opens
+     stand on (ui/trigger-anchor). */
+  @supports (anchor-name: --kit) {
+    [data-kit-trigger] {
+      anchor-name: var(--kit-trigger);
+    }
   }
 
   /* The box paints nothing, so it takes no press: what is pressed is its

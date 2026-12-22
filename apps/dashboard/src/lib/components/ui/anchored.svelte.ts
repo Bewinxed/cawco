@@ -8,10 +8,12 @@
  * outside, nesting and ARIA, and places nothing.
  *
  * The layer is a fixed box round the surface (`data-kit-layer`), its anchor
- * the element named for it: the site's (`customAnchor`), the pointer's
- * point for a context menu (`atPointer`), else the control bits-ui points
- * at the surface while it is open (`aria-controls`, a tooltip's
- * `aria-describedby`). It stands on that anchor's part inside its room
+ * the site's element (`customAnchor`), the pointer's point for a context
+ * menu (`atPointer`), else the control bits-ui points at the surface while
+ * it is open (`aria-controls`, a tooltip's `aria-describedby`). A kit
+ * trigger renders its own name (trigger-anchor.ts), which the layer reads;
+ * any other element is given one while the layer stands on it (core
+ * `nameOn`). It stands on that anchor's part inside its room
  * (`makeSeat`), so an anchor half out of the viewport never carries the
  * layer out with it. It stands on its preferred side
  * (`position-area`), `sideOffset` off its anchor and `collisionPadding`
@@ -45,7 +47,6 @@ import {
   anchorName,
   nameOff,
   nameOn,
-  readOwnNames,
   scrollGaps,
   shiftTranslate,
   transformShifts,
@@ -66,6 +67,7 @@ import {
 import { browser } from "$app/env";
 import { lastInput } from "./fluid-tabs/last-input.js";
 import { held, ownPresses, raise, seatUnder, topLayer } from "./top-layer.js";
+import { triggerName } from "./trigger-anchor.js";
 
 type LayerSide = "top" | "right" | "bottom" | "left";
 type LayerAlign = "start" | "center" | "end";
@@ -155,7 +157,7 @@ export type LayerPlacement = Pick<
   | "spans"
 >;
 
-/** Every layer's anchor names are its own kind's (core anchor-names `anchorName`). */
+/** The names a layer gives, its own kind's (core anchor-names `anchorName`). */
 const KIND = "kit-anchor";
 
 /** A surface's `data-state` while it is open (a tooltip's says how it opened). */
@@ -330,9 +332,9 @@ const still: SeatMove = { gap: { x: 0, y: 0 }, shift: { x: 0, y: 0 } };
 /**
  * The box a layer stands on: its anchor's part inside the layer's room (the
  * viewport, or the frame that holds it), `gutter` in from each edge, by
- * anchor positioning on the anchor named `of`; named `name` itself, for the
- * layer to stand on. It is put just before its layer as the layer mounts,
- * and stays there; it stands in the top layer just under its layer
+ * anchor positioning on the anchor `keep` is told the name of (`of`); named
+ * `name` itself, for the layer to stand on. It is put just before its layer
+ * as the layer mounts, and stays there; it stands in the top layer just under its layer
  * (top-layer.ts `seatUnder`), unless a frame holds the layer in the page
  * (top-layer.ts `held`, a states file's frame), where it stands in the
  * frame's room, clamped to it.
@@ -375,17 +377,21 @@ const still: SeatMove = { gap: { x: 0, y: 0 }, shift: { x: 0, y: 0 } };
  */
 function makeSeat(
   layer: HTMLElement,
-  of: string,
   name: string
 ): {
   box: HTMLElement;
-  keep: (gutter: number, shift: AnchorShift, gap: AnchorShift) => void;
+  keep: (
+    of: string,
+    gutter: number,
+    shift: AnchorShift,
+    gap: AnchorShift
+  ) => void;
 } {
   const box = layer.ownerDocument.createElement("div");
   box.dataset.kitPoint = "";
   return {
     box,
-    keep: (gutter, shift, gap) => {
+    keep: (of, gutter, shift, gap) => {
       // Each edge's anchor, moved by its transforms (`shift`), kept
       // `gutter` inside the room; the bounds moved by `gap` where the engine
       // clamps the anchor where its scrollers stand unscrolled (core
@@ -900,20 +906,6 @@ function letGoOnceStyled(layer: HTMLElement, surface: HTMLElement): void {
   }
 }
 
-/** The name moved from one anchor to the next. */
-function rename(
-  from: Anchorable | null,
-  to: Anchorable | null,
-  name: string
-): void {
-  if (from) {
-    nameOff(from, name);
-  }
-  if (to) {
-    nameOn(to, name);
-  }
-}
-
 /** An element a site names: a selector is looked up. */
 const found = (at: Element | string): Element | null =>
   typeof at === "string" ? document.querySelector(at) : at;
@@ -923,7 +915,29 @@ const aimOf = (place: Placement, anchor: DOMRect): DOMRect =>
   (place.pointsAt && found(place.pointsAt)?.getBoundingClientRect()) || anchor;
 
 /**
- * The layer's attachment, on its fixed box round the surface: names its
+ * The name `to` goes by, once a layer stands on it and no more on `from`:
+ * the one a kit trigger renders on it (trigger-anchor.ts), else `given`, the
+ * layer's own, put on it for as long as the layer stands there (core
+ * `nameOn`). What it is put on is what the kit does not render: an element
+ * a site names, and the boxes made here (a point, a spot's, a pair's).
+ */
+function nameFrom(
+  from: Anchorable | null,
+  to: Anchorable | null,
+  given: string
+): string {
+  if (from) {
+    nameOff(from, given);
+  }
+  const rendered = to ? triggerName(to) : "";
+  if (to && !rendered) {
+    nameOn(to, given);
+  }
+  return rendered || given;
+}
+
+/**
+ * The layer's attachment, on its fixed box round the surface: finds its
  * anchor, writes where it stands, and reads the side it took at each open.
  * A layer that glides between anchors while open (`data-anchor-glide` on
  * the box, the session card between tabs) moves to the new one from where
@@ -931,8 +945,8 @@ const aimOf = (place: Placement, anchor: DOMRect): DOMRect =>
  */
 function anchored(placement: () => Placement): Attachment<HTMLElement> {
   return (layer) => {
-    // Its anchor's name, and the name of the box it stands on: its
-    // anchor's part inside its room (`makeSeat`).
+    // The name it gives an anchor that renders none, and the name of the
+    // box it stands on: its anchor's part inside its room (`makeSeat`).
     const name = anchorName(KIND);
     const seated = anchorName(KIND);
     layer.style.setProperty("position-anchor", seated);
@@ -955,6 +969,8 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       };
     });
     let anchor: Anchorable | null = null;
+    /** Its anchor's name: the one its trigger renders, else `name`, given it. */
+    let of = name;
     let point: HTMLElement | null = null;
     let proxy: {
       box: HTMLElement;
@@ -975,11 +991,11 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     // Its seat, made as it mounts, just before it, so it stands in the top
     // layer under the layer from the layer's first show (top-layer.ts
     // `seatUnder`).
-    const seat = makeSeat(layer, name, seated);
+    const seat = makeSeat(layer, seated);
     /** How far its seat is moved by its anchor's transforms, and its clamp by its anchor's scroll (`measure`). */
     let seatShift = still.shift;
     let seatGap = still.gap;
-    seat.keep(gutter, seatShift, seatGap);
+    seat.keep(of, gutter, seatShift, seatGap);
     layer.before(seat.box);
     const unseat = held(layer) ? null : seatUnder(layer, seat.box);
     let wasOpen = false;
@@ -1119,8 +1135,9 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         glide && anchor && motionOk.current
           ? layer.getBoundingClientRect()
           : null;
-      rename(anchor, el, name);
+      of = nameFrom(anchor, el, name);
       anchor = el;
+      seat.keep(of, gutter, seatShift, seatGap);
       // A new anchor taken while open: its sight watched.
       if (wasOpen || isOpen(surfaceOf(layer))) {
         inSight();
@@ -1173,7 +1190,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       return "within" in at ? onSpot(at) : onPair(at);
     };
 
-    /** Its anchor named, now: the pointer's point, the site's element, or its trigger. */
+    /** Its anchor found, now: the pointer's point, the site's element, or its trigger. */
     const seek = () => {
       const place = untrack(placement);
       const surface = surfaceOf(layer);
@@ -1199,8 +1216,8 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     let due: { entering: boolean } | null = null;
 
     /**
-     * What a placing must first write on the layer itself (its anchor's
-     * name, its anchor's size, its fallbacks, its shift), written in the
+     * What a placing must first write on the layer itself (its seat put on
+     * its anchor, its anchor's size, its fallbacks, its shift), written in the
      * next frame's callbacks and read in that frame's delivery. Written
      * inside the delivery that read it, it resized the layer that delivery
      * had just reported, at a depth it had passed: "ResizeObserver loop
@@ -1210,37 +1227,23 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     let placeNext: (() => void) | null = null;
 
     /**
-     * A layer open with no anchor named (its trigger may name it only once
-     * the open has flushed, or it opened as it mounted): its trigger's own
-     * names read in the delivery, and the anchor named in the next frame's
-     * callbacks, then read on that frame's layout. Named among the
-     * delivery's writes, the layer was first anchored inside the delivery,
+     * A layer open with no anchor found (its trigger may point at it only
+     * once the open has flushed, or it opened as it mounted): it is found in
+     * the next frame's callbacks, then read on that frame's layout. Put on
+     * its anchor among the delivery's writes, the layer was first anchored
+     * inside the delivery,
      * and Chromium chose its place again (its last successful position
      * option, `position-try-fallbacks`) after the delivery had reported it:
      * its size changed at a depth the delivery had passed, "ResizeObserver
      * loop completed with undelivered notifications" (MemberSetup's member
-     * sheet posed at 680, 576 to 640). The trigger it stands on is known
-     * here, and its own names are read with the delivery's reads, so naming
-     * it in the next frame reads nothing.
+     * sheet posed at 680, 576 to 640).
      */
-    const nameNext = (
-      place: Placement,
-      surface: HTMLElement | null
-    ): (() => void) => {
-      const trigger =
-        surface && !place.atPointer && (place.customAnchor ?? null) === null
-          ? triggerOf(surface)
-          : null;
-      if (trigger && anchorable(trigger)) {
-        readOwnNames(trigger);
+    const seekNext = () => {
+      seek();
+      if (!(anchor && surfaceOf(layer))) {
+        due = null;
+        delete layer.dataset.placing;
       }
-      return () => {
-        seek();
-        if (!(anchor && surface)) {
-          due = null;
-          delete layer.dataset.placing;
-        }
-      };
     };
 
     /**
@@ -1268,17 +1271,17 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       }
       const into = () => seat.box;
       const [shift] = transformShifts(
-        [{ anchor: on, name, point: facing[wanted] }],
+        [{ anchor: on, name: of, point: facing[wanted] }],
         into
       );
-      const [gap] = scrollGaps([{ anchor: on, name }], into);
+      const [gap] = scrollGaps([{ anchor: on, name: of }], into);
       return { shift, gap };
     };
     /** Its seat moved by `move`, none of it under half a pixel. */
     const moveSeat = (move: SeatMove) => {
       seatShift = shiftTranslate(move.shift) === "" ? still.shift : move.shift;
       seatGap = shiftTranslate(move.gap) === "" ? still.gap : move.gap;
-      seat.keep(gutter, seatShift, seatGap);
+      seat.keep(of, gutter, seatShift, seatGap);
     };
     /** Whether `move` would move its seat, by half a pixel or more. */
     const movesSeat = (move: SeatMove): boolean =>
@@ -1300,7 +1303,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       const place = untrack(placement);
       const surface = surfaceOf(layer);
       if (!anchor) {
-        placeNext = nameNext(place, surface);
+        placeNext = seekNext;
         sized.request();
         return;
       }
@@ -1368,12 +1371,11 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     };
 
     /**
-     * `mounting`: open as it mounts, its trigger's names are read in its
-     * first delivery and it is named in the next frame (`nameNext`), never
-     * in the task that mounts it: naming an anchor reads its own
-     * `anchor-name` (core `nameOn`), and read there it laid the whole page
-     * out mid-mount. It waits unseen (`data-placing`), and no press opened
-     * it.
+     * `mounting`: open as it mounts, its anchor is found in the next frame
+     * (`seekNext`), never in the task that mounts it: giving an anchor a
+     * name reads its own `anchor-name` (core `nameOn`), and read there it
+     * laid the whole page out mid-mount. It waits unseen (`data-placing`),
+     * and no press opened it.
      */
     const ask = (entering: boolean, mounting = false) => {
       if (entering) {
@@ -1383,11 +1385,11 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         // browser choose afresh): Chromium keeps the last fallback that
         // held (its last successful position option) for as long as it
         // still holds, and one chosen while the seat stood at the
-        // viewport's corner, its anchor not yet named, held on. A top
+        // viewport's corner, its anchor not yet found, held on. A top
         // popover at the screen's foot so opened below its trigger with
         // the screen's room above it (Chromium 159, 2026-12-17).
         put("position-try-fallbacks", "none");
-        // Named as it opens, so it stands on its anchor from its first
+        // Found as it opens, so it stands on its anchor from its first
         // frame, never where a fixed box with no anchor falls (under the
         // pointer that opened it, which then pressed outside it).
         if (!mounting) {
@@ -1414,14 +1416,14 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         }
       }
       gutter = gutterOf(place);
-      seat.keep(gutter, seatShift, seatGap);
+      seat.keep(of, gutter, seatShift, seatGap);
     });
 
     // The anchor the site names, again whenever it names another: a layer
     // standing open moves to it (gliding where its box asks) and reads its
-    // side there. Shut, it names none: its anchor is named as it opens
-    // (`seek`), and one open with none named yet (open as it mounted) is
-    // named in its next delivery (`measure`), so no mount reads its anchor.
+    // side there. Shut, it seeks none: its anchor is found as it opens
+    // (`seek`), and one open with none found yet (open as it mounted) finds
+    // it after its next delivery (`measure`), so no mount reads its anchor.
     $effect(() => {
       const place = placement();
       const named = untrack(() => wasOpen && anchor !== null);
