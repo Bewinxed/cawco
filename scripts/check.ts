@@ -589,6 +589,8 @@ const gated: Gated[] = [
   // bun.lock pins the Tailwind that judges it.
   bun("scripts/tailwind-draws-check.ts"),
   inDashboard("scripts/role-order.ts"),
+  // The sheet the hub and the design board read the theme from loads by itself.
+  inDashboard("scripts/theme-alone.ts"),
   // A house `@utility` named as a Tailwind utility over a house token sets
   // nothing that utility sets: Tailwind writes both into one rule.
   inDashboard("scripts/utility-names-check.ts"),
