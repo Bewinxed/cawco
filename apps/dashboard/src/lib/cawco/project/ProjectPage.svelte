@@ -85,6 +85,7 @@
   import SetUpBar from "#lib/cawco/project/SetUpBar.svelte";
   import SetupBoard from "#lib/cawco/project/SetupBoard.svelte";
   import SetupScene from "#lib/cawco/project/SetupScene.svelte";
+  import StartWays from "#lib/cawco/project/StartWays.svelte";
   import { SetupDraftSource } from "#lib/cawco/project/setup-draft.svelte.js";
   import {
     handedOver,
@@ -2203,12 +2204,7 @@
                 <AlertDescription>{lead.problem}</AlertDescription>
                 {#if lead.problemWay}
                   <AlertAction>
-                    <Button
-                      href={lead.problemWay.href}
-                      label={lead.problemWay.label}
-                      size="sm"
-                      variant="neutral"
-                    />
+                    <StartWays {lead} onfree={() => lead.startFree()} />
                   </AlertAction>
                 {/if}
               </Alert>

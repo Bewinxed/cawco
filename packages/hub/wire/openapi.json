@@ -23045,6 +23045,16 @@
               }
             }
           },
+          "412": {
+            "description": "postApiProjectsByIdCawPlace 412",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdCawPlace412"
+                }
+              }
+            }
+          },
           "422": {
             "description": "postApiProjectsByIdCawPlace 422",
             "content": {
@@ -41971,6 +41981,25 @@
         },
         "required": [
           "harness"
+        ]
+      },
+      "CawFreeWay": {
+        "description": "OpenCode's free model, offered where a start was refused because nobody is\nsigned in on its machine: the person's to choose, never taken for them\n(hub caw-runs-on.ts `createCawFreeWay`), since it sends their words and\ncode to OpenCode's service.",
+        "type": "object",
+        "properties": {
+          "harness": {
+            "type": "string",
+            "enum": [
+              "opencode"
+            ]
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "harness",
+          "model"
         ]
       },
       "CawModeInEffect": {
@@ -60933,6 +60962,10 @@
           "firstWords": {
             "description": "The words the person made the project with, while they have not reached\nits conversation (its start refused, or still on its way): his panel\nholds them to send again (`POST /api/projects/:id/caw/setup`). Null once\nthey went, or for a project made with none.",
             "type": "string"
+          },
+          "freeWay": {
+            "description": "The way on beside signing in, while {@link problem} is that sign-in; null otherwise.",
+            "$ref": "#/components/schemas/CawFreeWay"
           },
           "harness": {
             "$ref": "#/components/schemas/HarnessKind",
@@ -177197,6 +177230,42 @@
               "type"
             ]
           }
+        ]
+      },
+      "postApiProjectsByIdCawPlace412": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "caw-start-refused"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              412
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
         ]
       },
       "postApiProjectsByIdCawPlace422": {

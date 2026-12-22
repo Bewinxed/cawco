@@ -332,6 +332,39 @@ export class CawLead {
     }
   }
 
+  /** The person chose OpenCode's free model: the project's harness and model from here on. Throws the hub's refusal. */
+  async chooseFree(): Promise<void> {
+    const free = this.view?.freeWay;
+    if (free) {
+      this.view = await configureCaw(this.#projectId(), free);
+    }
+  }
+
+  /**
+   * {@link chooseFree} from the page, his panel put away: the words that set
+   * the project up start on it at once; any others stand in his composer,
+   * brought up, for the person to send.
+   */
+  async startFree(): Promise<void> {
+    await this.chooseFree();
+    const words = this.view?.firstWords;
+    if (
+      this.draft.uploading ||
+      !(this.setsUp && (words || this.draft.hasContent))
+    ) {
+      this.#compose();
+      return;
+    }
+    const { text, extras } = this.draft.hasContent
+      ? this.draft.take()
+      : { text: words ?? "", extras: {} };
+    try {
+      await this.sendSetUp(text, extras);
+    } catch {
+      // Refused: his view says why, where this press stood.
+    }
+  }
+
   /**
    * The first words the hub still holds, in his composer while it is empty
    * and no start is carrying them: a start refused gives them back, on this

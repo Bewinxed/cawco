@@ -70,6 +70,7 @@ import type { MachinePath } from "@cawco/core/machine-path";
 import type { OutsiderRule } from "@cawco/core/outsiders";
 import {
   CAW_NO_MACHINE,
+  type CawFreeWay,
   type CawInitiated,
   type CawModeInEffect,
   type CawRunning,
@@ -492,6 +493,8 @@ export interface CawDeps {
   readonly end: (instanceId: string) => void;
   /** The project's folder changed under its tasks (stages.md, a task file). */
   readonly folderChanged: (projectId: string) => void;
+  /** OpenCode's free model on a machine where nobody is signed in (caw-runs-on.ts). */
+  readonly freeWay: (machineId: string) => CawFreeWay | null;
   /**
    * Where the conversation starts while no folder of the project is online:
    * one of its own (lead-home.ts); undefined while no machine is.
@@ -632,6 +635,7 @@ export const createCaw = ({
   discard,
   end,
   folderChanged,
+  freeWay,
   leadHome,
   machines,
   noted,
@@ -1255,6 +1259,7 @@ export const createCaw = ({
       mode: project.cawMode,
       modeInEffect: modeInEffect(project, machineId),
       firstWords: project.firstWords,
+      freeWay: held?.fix === "sign-in" && machineId ? freeWay(machineId) : null,
       instanceId: project.conversationInstanceId,
       problem: held?.why ?? null,
       problemFix: held?.fix ?? null,
@@ -1777,12 +1782,30 @@ export const createCaw = ({
      * How the person's start of the project's conversation goes (his
      * panel's first words, project/conversation.ts on the dashboard): as
      * every start of it does ({@link startOf}), in the project's mode.
+     * Refused where the hub's check refuses it, which stands as the
+     * project's problem as a start of the hub's own does.
      */
-    start(projectId: string) {
+    async start(projectId: string) {
       const project = projectOf(projectId);
-      return project instanceof ElysiaStatus
-        ? project
-        : startOf(project, modeFor(project, undefined));
+      if (project instanceof ElysiaStatus) {
+        return project;
+      }
+      startProblems.delete(projectId);
+      const how = await startOf(project, modeFor(project, undefined));
+      if (how instanceof ElysiaStatus) {
+        return how;
+      }
+      const refused = await startRefusal(how, projectId);
+      if (refused) {
+        startProblems.set(projectId, checkedProblem(refused));
+        projectsChanged();
+        // Its own status: the shipped apps read one 409 and one 422 here.
+        return problem(412, {
+          code: "caw-start-refused",
+          detail: refused.words,
+        });
+      }
+      return how;
     },
 
     /**

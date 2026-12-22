@@ -113,10 +113,7 @@ import {
   permissionModeNamed,
   WIRE_PERMISSION_MODES,
 } from "@cawco/core/harness/modes";
-import {
-  CREDENTIAL_STORE_HARNESSES,
-  traitsOf,
-} from "@cawco/core/harness/traits";
+import { traitsOf } from "@cawco/core/harness/traits";
 import {
   type FleetHarnessConfig,
   type HarnessConfigKind,
@@ -397,7 +394,7 @@ import {
   stagePlaceRef,
 } from "./caw";
 import { cawAskRoutes, createCawAsk } from "./caw-ask";
-import { createCawRunsOn } from "./caw-runs-on";
+import { createCawFreeWay, createCawRunsOn } from "./caw-runs-on";
 import { stallOffer } from "./chatgpt-offer";
 import { watchClaudeReleases } from "./claude-releases";
 import { createClock } from "./clock";
@@ -2350,6 +2347,11 @@ export const createServer = (
   } = Context.get(services, MachineRuntime);
   const { createOrJoinProject, leadHome, newProject, workPlaces } =
     createProjectJoining(ctx);
+  /** Whether a start of `harness` on `machineId` has an account to run on there, its CLI taking starts. */
+  const signedInToRun = (machineId: string, harness: HarnessKind): boolean =>
+    harnessReportOf(machineId, harness) !== undefined &&
+    refusedHarness(machineId, harness) === undefined &&
+    hasAccountToRun(machineId, harness);
   // What a project's Caw runs on: the harness it was given, else one that
   // can run on the machine he would start on, by who is signed in there and
   // what each harness reports of itself (caw-runs-on.ts).
@@ -2360,23 +2362,25 @@ export const createServer = (
         ? place.machineId
         : leadHome.machine(project.id);
     },
-    signedIn: (machineId, harness) =>
-      harnessReportOf(machineId, harness) !== undefined &&
-      refusedHarness(machineId, harness) === undefined &&
-      hasAccountToRun(machineId, harness),
-    unaccounted: (machineId, harness) => {
+    signedIn: signedInToRun,
+  });
+  // OpenCode's keyless tier (its `opencode` provider), where OpenCode says
+  // nobody is signed in to it: then all it lists of that provider is free.
+  const cawFreeWay = createCawFreeWay({
+    signedIn: signedInToRun,
+    freeModel: (machineId) => {
+      const report = harnessReportOf(machineId, "opencode");
       if (
-        !CREDENTIAL_STORE_HARNESSES.some((one) => one === harness) ||
-        harnessReportOf(machineId, harness) === undefined ||
-        refusedHarness(machineId, harness) !== undefined
+        report?.auth !== "unauthenticated" ||
+        refusedHarness(machineId, "opencode") !== undefined
       ) {
         return;
       }
-      const { models, own } = startCandidates(
-        modelListing(machineId, harness),
+      const { models } = startCandidates(
+        modelListing(machineId, "opencode"),
         undefined
       );
-      return own ?? models[0];
+      return models.find((model) => model.startsWith("opencode/"));
     },
   });
   const { learnCheckout, runOnMachine, stopCommands } =
@@ -10151,6 +10155,7 @@ export const createServer = (
     // when it names none.
     spawn: (machineId, payload) => spawnSession(machineId, payload, "project"),
     runsOn: cawRunsOn,
+    freeWay: cawFreeWay,
     startRefusal: async (
       { machineId, cwd, harness, model, permissionMode },
       projectId
