@@ -199,8 +199,8 @@ const cutBoxes = new WeakMap<HTMLElement, DrawnBox>();
  * the whole drawing where `box` is null. Where the frame holds the body's
  * width's document (the stage's drawing), that document is moved and the
  * story keeps the layout it has in the app's window, so a layer it opens
- * above or before the box has the room the app gives it; in a column's
- * cut, inside that document, the body is moved. Whatever is placed from
+ * above or before the box has the room the app gives it; in a build's
+ * cut (mount.ts), inside that document, the body is moved. Whatever is placed from
  * the frame's corner reads where things stand off their own boxes, so the
  * move is carried to it.
  */
@@ -295,7 +295,7 @@ function grownBox(
   if (layers.length === 0) {
     return box;
   }
-  // Read in the page's viewport (layers.ts), where the drawing may stand scaled (a map card's column): its own px are the page's over that scale.
+  // Read in the page's viewport (layers.ts), where the drawing may stand scaled (Fit's zoom): its own px are the page's over that scale.
   const at = rectOf(body);
   const scale = body.offsetWidth > 0 ? at.width / body.offsetWidth : 1;
   const left = at.left + box.x * scale;

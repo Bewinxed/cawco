@@ -2,8 +2,7 @@
  * The canvas page's own style (design graph §2): the page drawn on
  * CawCo's tokens (DESIGN.md), scoped to its own root so the project's CSS
  * never reaches it, its rules on classes no project writes: the stage
- * (stage.ts) and its rings, the column of drawings a map's card draws
- * (stage.ts `bootColumn`), a section that didn't load, the
+ * (stage.ts) and its rings, a section that didn't load, the
  * skeleton while one is on its way, the rig. The design graph's controls (the Animation face, the
  * agent's dials) are the panel's, never this page's.
  */
@@ -179,17 +178,6 @@ html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0;
 .cawco-guides rect[data-kind="finding-back"] { fill: var(--color-bg); stroke: var(--color-danger); stroke-width: 1px; }
 .cawco-guides [data-kind="finding"] text { font-family: var(--font-mono); font-variant-numeric: tabular-nums; fill: var(--color-danger);
   dominant-baseline: central; }
-/* A map's card (by=map), drawn by the stage (stage.ts bootColumn): each story a drawing, one under another, each in its
-   width's document, 1 CSS px per px. */
-html.cawco-column-page, html.cawco-column-page body { margin: 0; }
-.cawco-column { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-items); }
-/* A run of a column's stories at one width: its width's document shown as tall and as wide as its drawings stand. */
-.cawco-column-run { overflow: clip; overflow-clip-margin: calc(2 * var(--spacing-sections)); }
-/* A map's card: the column on the well, fitted to the card by one transform (stage.ts fit). */
-html.cawco-map, html.cawco-map body { block-size: 100%; overflow: hidden; background: var(--color-bg-2); }
-html.cawco-map .cawco-canvas { position: fixed; inset: 0; overflow: hidden; }
-html.cawco-map .cawco-column { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: max-content;
-  transform-origin: 0 0; }
 .cawco-stage-waiting { display: grid; gap: var(--spacing-items); }
 .cawco-stage-waiting > .cawco-stand-in-body { inline-size: min(var(--frame-w), 100%); }
 .cawco-stage-failed { justify-items: start; }

@@ -1293,15 +1293,13 @@ export function mountStory(target, s, failed) {
   };
 }`,
   solid: `import { createComponent } from "solid-js";
-import { createMutable } from "solid-js/store";
-import { render } from "solid-js/web";
-export function mountStory(target, s) {
-  const args = createMutable({ ...s.args });
+import { heldArgs, mountSolid } from "${VIRTUAL_STAGE}solid.js";
+export function mountStory(target, s, failed) {
+  const { args, update } = heldArgs({ ...s.args });
   s.context.args = args;
   let story = () => s.render ? s.render(args, s.context) : createComponent(s.component, args);
   for (const decorator of s.decorators) { const inner = story; story = () => decorator(inner, s.context); }
-  const dispose = render(story, target);
-  return { unmount: dispose, update(next) { Object.assign(args, next); } };
+  return { unmount: mountSolid(() => createComponent(story, {}), target, failed), update };
 }`,
   preact: `import { h, render } from "preact";
 export function mountStory(target, s) {
@@ -1317,6 +1315,45 @@ export function mountStory(target, s) {
   };
 }`,
 };
+
+/**
+ * What each major of Solid gives the one adapter: the story's args held
+ * reactive, and its mount inside Solid's own error boundary, so what the
+ * story throws, as it mounts or later, is its frame's alone (in Solid 2 a
+ * throw no boundary catches "halts the reactive system", `render`'s docs).
+ * Solid 2 (stable since 17 November 2026) moved `render` to `@solidjs/web`
+ * and the stores into `solid-js`, and its store is written through its
+ * setter and read once flushed (its MIGRATION.md).
+ */
+const SOLID_1 = `import { createComponent, ErrorBoundary } from "solid-js";
+import { createMutable } from "solid-js/store";
+import { render } from "solid-js/web";
+export function heldArgs(own) {
+  const args = createMutable(own);
+  return { args, update(next) { Object.assign(args, next); } };
+}
+export const mountSolid = (story, target, failed) => render(() => createComponent(ErrorBoundary, {
+  fallback: (error) => { failed(error); return null; },
+  get children() { return story(); },
+}), target);
+`;
+const SOLID_2 = `import { createComponent, createStore, Errored, flush } from "solid-js";
+import { render } from "@solidjs/web";
+export function heldArgs(own) {
+  const [args, setArgs] = createStore(own);
+  return { args, update(next) { setArgs((draft) => { Object.assign(draft, next); }); flush(); } };
+}
+export const mountSolid = (story, target, failed) => render(() => createComponent(Errored, {
+  fallback: (error) => { failed(error()); return null; },
+  get children() { return story(); },
+}), target);
+`;
+
+/** The adapter's Solid half, by the major the project has installed. */
+const solidParts = (): string =>
+  Number.parseInt(projectPackage("solid-js").version, 10) < 2
+    ? SOLID_1
+    : SOLID_2;
 
 /**
  * The boundary each Svelte story is mounted in: what the story throws once
@@ -4583,6 +4620,8 @@ function stageModule(
       return CANVAS_STORY;
     case "adapter.js":
       return framework ? ADAPTERS[framework] : null;
+    case "solid.js":
+      return solidParts();
     case "svelte-props.js":
       return svelteProps(dev);
     case "svelte-boundary.js":

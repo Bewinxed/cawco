@@ -409,11 +409,11 @@ function amongWritten<E, D>(
  * the anchor says: another selector, frames, embed, source, component
  * chain, states file or story, or a revision of the page (`page`). Each of
  * these reads the same in every view of one revision of the page, at any
- * width, in either scheme, in a tab, on a phone or in a map's card, so two
+ * width, in either scheme, in a tab or on a phone, so two
  * views never write an anchor back and forth (the pins' first loop was
  * their live words, the next an id bits-ui minted per page). A selector and
  * frames a view reads otherwise (an id that names one element where one
- * story is drawn and several where a map draws them all) are compared only
+ * story is drawn and several where a Preview draws several) are compared only
  * once the anchor's own no longer name the element ({@link heldPlace}).
  * What a view reads of its own is never compared: the element's box, its
  * spot's name, the frame's state (its interaction, scheme and width) and its
@@ -467,7 +467,7 @@ const madeAs = (was: PageAnchor, now: PageAnchor): PageAnchor => {
  * `now` with the frames and selector of `was`, the anchor as kept, while
  * those still name the element in this view (`named`): a view reads its
  * own selector (an author's id names its element alone where one story is
- * drawn, and a path from the root where a map draws the story several
+ * drawn, and a path from the root where a page draws the story several
  * times), and one that still finds the element is the mark's in every view.
  */
 const heldPlace = (

@@ -344,16 +344,13 @@ export interface RenderAsk {
 
 /**
  * Which page a canvas page is, by its `by` query: a person's panel (the
- * default), the stage's render (the stage's one drawing), or the map's live
- * card (its column of drawings).
+ * default), or the stage's render (the stage's one drawing).
  */
-export type PageBy = "panel" | "stage" | "map";
+export type PageBy = "panel" | "stage";
 
 /** The page a canvas page's query says it is ({@link PageBy}): a person's panel unless it names another. */
-export const pageByOf = (params: URLSearchParams): PageBy => {
-  const by = params.get("by");
-  return by === "stage" || by === "map" ? by : "panel";
-};
+export const pageByOf = (params: URLSearchParams): PageBy =>
+  params.get("by") === "stage" ? "stage" : "panel";
 
 /** The canvas page's query that opens it to measure a move (core stage-measure.ts): the state's section loaded alone, nothing read in the rig or played for the report. */
 export const MEASURE_PARAM = "measure";

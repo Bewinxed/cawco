@@ -12,9 +12,8 @@
  * What a page draws, the stage draws (stage.ts), every story as a
  * drawing: for a person's panel and the stage's own render (`by=panel`,
  * the default, and `by=stage`) the one live instance of the state the
- * panel keeps, the design graph's stage; for the panel map's live card
- * (`by=map`) each story of its canvas, a drawing in a column. A Preview
- * draws from a build with none of this (mount.ts).
+ * panel keeps, the design graph's stage. A Preview draws from a build with
+ * none of this (mount.ts).
  *
  * Every drawing is live DOM that the browser itself draws, in a width's
  * document (frame-doc.ts): an iframe of the page's own origin as wide as
@@ -24,8 +23,7 @@
  * document; the app's styles and the story's modules load in that
  * document alone. Each {@link Page} is one width's document's: its
  * sections, their modules, its rewritten CSS and its HMR. The page holds
- * one per drawing it stands at its own width (the stage's, the rig's, each
- * width of a column). At the tens of drawings a states file holds, drawing
+ * one per drawing it stands at its own width (the stage's, the rig's). At the tens of drawings a states file holds, drawing
  * them costs nothing; measured on 2026-11-14, a page's cost is loading and
  * compiling its modules, and each width's document loads its own (measured
  * on 2026-12-13: 25 MB of heap and 0.55 s warm for a sheet of 658 modules,
@@ -126,7 +124,7 @@ import {
   rewriteSheet,
 } from "./pseudo";
 import { onPageScheme, pageScheme } from "./scheme";
-import { bootColumn, bootStage } from "./stage";
+import { bootStage } from "./stage";
 import { csfOf, StoryPreparer, storySpec, writtenArgs } from "./story-ready";
 import "./window-events";
 
@@ -219,10 +217,10 @@ const sweepsOf = (
     return sweptFiles(files, plans, state);
   }
   // The panel's page, framed by its design graph, which asks for each file it needs; a page on its own sweeps them all.
-  return by === "panel" && window.top !== window ? [] : files;
+  return window.top === window ? files : [];
 };
 
-/** A page a person uses (the panel, a map's card): it draws, and reads nothing for the report. */
+/** A page a person uses (the panel): it draws, and reads nothing for the report. */
 export function boot(options: BootOptions): void {
   bootPage(options, null);
 }
@@ -320,7 +318,7 @@ export function bootPage(
     // design graph has in front, or reaches or compares into (stage.ts
     // `loadOne`). A whole screen is some 1,264 modules, so three directions
     // loaded as it opens tripled the first wait. The stage's own page
-    // sweeps the files it is asked for; a map card loads every one.
+    // sweeps the files it is asked for.
     sweeps: sweepsOf(by, files, plans, params.get(RENDER_STATE_PARAM)),
     sweepAt: null,
     drawn: [],
@@ -514,10 +512,6 @@ export function bootPage(
   };
 
   window.__cawcoCanvas = state;
-  if (by === "map") {
-    bootColumn(open, { files, plans, view });
-    return;
-  }
   if (by === "stage" && readerOf && params.get(MEASURE_PARAM) === "1") {
     // A page opened to measure a move sweeps its sections into the drawing's own width's document, where the move plays, and posts what it reads nothing for (stage.ts `shown`): the stage's render waits on that sweep (stage-render.ts `sweepUntil`).
     bootStage(open, null, (page) => {
@@ -597,8 +591,7 @@ function framePage(
    * The width's document, opened the first time a section is loaded into
    * it: a document loads its whole graph as it opens, so the stage's own
    * page opens its drawing's only once a picture asks for it, after the
-   * rig's has read its states files, and a column's runs open one after
-   * another: each evaluates a graph of its own.
+   * rig's has read its states files.
    */
   const frameOpened = Promise.withResolvers<WidthFrame>();
   const ready = frameOpened.promise;
@@ -1228,11 +1221,11 @@ function framePage(
    * The section's whole sheet, its components' props too, read from the
    * stage (core `SHEET_PATH`) once it has drawn, and told the pane (the
    * inspector, the design graph's model): its module carries none, so no
-   * draw waits on docgen. A page no pane reads (a map's card) asks for none. An answer older than the section's newest ask is
+   * draw waits on docgen. The stage's own page, which no pane reads, asks for none. An answer older than the section's newest ask is
    * let go.
    */
   async function said(section: Section): Promise<void> {
-    // No pane reads a stage's render or a map's card: neither asks for the sheet's docgen.
+    // No pane reads a stage's render: it asks for no sheet's docgen.
     if (!section.mod || by !== "panel") {
       return;
     }

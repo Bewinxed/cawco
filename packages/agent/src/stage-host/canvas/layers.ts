@@ -28,7 +28,7 @@ import {
 } from "@cawco/core/realm";
 import { inTop, rectOf } from "@cawco/preview/overlay/frames";
 
-/** What a drawing mounts into: the stage's, a column's and the rig's bodies alike. */
+/** What a drawing mounts into: the stage's, a build's and the rig's bodies alike. */
 const BODY = ".cawco-frame-body";
 /** A width's document's own children of its body, none of them a layer: where its drawings stand, the app's empty page beside it, scripts and styles. */
 const PAGE_OWN =
@@ -390,7 +390,7 @@ export const CUT_FRAME = "cawcoCut";
  * read again where it lands. An uncut drawing stands at its viewport's
  * start, so no layer stands above it or before its start; a frame cut to
  * its crop holds its layers in its cut (ink.ts `holdCrop`) and is not grown
- * here. A frame scaled on screen (Fit's zoom, a map card's column) is grown
+ * here. A frame scaled on screen (Fit's zoom) is grown
  * in its own px. The release lets it go.
  */
 export function holdLayers(frame: HTMLElement, body: HTMLElement): LayersHeld {
@@ -425,7 +425,7 @@ export function holdLayers(frame: HTMLElement, body: HTMLElement): LayersHeld {
       return;
     }
     const rect = rectOf(frame);
-    // Page px to the drawing's own: its frame's zoom, or its column's transform.
+    // Page px to the drawing's own: its frame's zoom.
     const scale =
       body.offsetWidth > 0 ? rectOf(body).width / body.offsetWidth || 1 : 1;
     const was = grownBy(frame);

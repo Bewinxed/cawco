@@ -96,8 +96,8 @@ const PLACER = newId();
 /**
  * Whether this page is a main view of a `kind` artifact: a person's own
  * page or panel, never a copy that only shows it (an artifact embedded in a
- * decision page, a sheet's Preview, the map's live card, the stage's
- * render: a canvas page's `by`, core `pageByOf`).
+ * decision page, a sheet's Preview, the stage's render: a canvas page's
+ * `by`, core `pageByOf`).
  */
 const mainView = (kind: MadeArtifactKind): boolean =>
   here.tag?.dataset.embed === undefined &&
