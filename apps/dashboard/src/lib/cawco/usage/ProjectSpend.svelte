@@ -2,6 +2,7 @@
   import type { CapPeriod, OnCap } from "@cawco/core/areas";
   import type { ProjectSpend } from "@cawco/core/project-conversation";
   import { waitWords } from "@cawco/core/words/waits";
+  import { hubDown } from "#lib/cawco/config/hub.svelte.js";
   import {
     projectSpend,
     projectsStore,
@@ -289,6 +290,7 @@
         <div class="flex justify-end gap-items">
           {#if cap}
             <Button
+              disabled={hubDown() !== null}
               label="Remove"
               onclick={() => saveCap(true)}
               size="sm"
@@ -298,6 +300,7 @@
           {/if}
           <Button
             {primary}
+            disabled={hubDown() !== null}
             label="Save"
             pending={capSaving}
             pendingLabel="Saving…"
@@ -378,6 +381,7 @@
         <Button
           {primary}
           class="self-end"
+          disabled={hubDown() !== null}
           label="Save"
           pending={saving}
           pendingLabel="Saving…"

@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { hubDown } from "#lib/cawco/config/hub.svelte.js";
   import { cawOffAt, stopWork } from "#lib/cawco/stop-work.svelte.js";
   import type { CawLead } from "./caw-lead.svelte";
 
@@ -138,7 +139,10 @@
   >
     <Switch
       data-caw-lead-switch
-      disabled={disabled || lead.moving || lead.on === null}
+      disabled={disabled ||
+        hubDown() !== null ||
+        lead.moving ||
+        lead.on === null}
       bind:checked={
         () => on,
         (next) => flipCaw(lead, { id: projectId, name: projectName }, next, at)

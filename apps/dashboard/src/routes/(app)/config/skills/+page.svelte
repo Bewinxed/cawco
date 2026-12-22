@@ -695,7 +695,7 @@
                   )
                 )}
             ontoggle={(next) => toggleSkill(row, next)}
-            toggling={busy[row.name] === true}
+            toggling={hubDown() !== null || busy[row.name] === true}
             whole
           >
             {#snippet rollout()}
@@ -968,7 +968,7 @@
                   )
                 )}
             ontoggle={(next) => togglePlugin(row.id, next)}
-            toggling={busy[row.id] === true}
+            toggling={hubDown() !== null || busy[row.id] === true}
             whole
           >
             {#snippet rollout()}
