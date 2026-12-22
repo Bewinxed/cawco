@@ -907,7 +907,11 @@
          1px `seam` inside its box (the artifact panel's surface brief, The
          mode: it only says the page hears nothing; the cue is the cursor and
          the pressed segment), the edge easing in and out except while the
-         split slides, and points a crosshair. -->
+         split slides, and points a crosshair. The slide takes the ease off
+         this box by name (`in-`): said the other way round, eased wherever
+         no split slides (`not-in-`), the rule could be any element's, and
+         Chromium restyled everything under the split each time a slide
+         began or ended. -->
     <div
       class={wellVariants({
         flush: true,
@@ -920,7 +924,7 @@
         data-side-well
         data-mode={mode && mode !== "interact" ? mode : undefined}
         data-ringed={mode ? "" : undefined}
-        class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden fold-flat data-ringed:outline-1 data-ringed:outline-solid data-ringed:not-data-mode:outline-transparent data-ringed:-outline-offset-1 data-ringed:not-in-data-split-sliding:transition-[outline-color] data-ringed:not-in-data-split-sliding:duration-(--duration-fast) data-ringed:not-in-data-split-sliding:ease-in-out data-mode:cursor-crosshair data-mode:outline-accent-halo"
+        class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden fold-flat data-ringed:outline-1 data-ringed:outline-solid data-ringed:not-data-mode:outline-transparent data-ringed:-outline-offset-1 data-ringed:transition-[outline-color] data-ringed:duration-(--duration-fast) data-ringed:ease-in-out data-ringed:in-data-split-sliding:transition-off data-mode:cursor-crosshair data-mode:outline-accent-halo"
         bind:this={well}
       >
         {@render children()}

@@ -119,10 +119,12 @@
      * While it slides, the width the page's content keeps, in px: the one the
      * slide lands it at, or the one it had where it lands at nothing
      * (`holdPanes`). It is laid out there once, as the slide starts, and only
-     * the panes' boxes move under it (app.css `[data-page-held]`). Laid out at
+     * the panes' boxes move under it. Laid out at
      * the page pane's width on every frame instead, a long conversation's
      * lines rewrapped through the whole slide (SplitSlide.stories.ts at 4x: a
-     * frame dropped each way, layout in every frame). 0: held at nothing.
+     * frame dropped each way, layout in every frame). While the surface has
+     * the whole split it stays held at the width it goes back to, so neither
+     * going nor coming back lays it out. 0: held at nothing.
      */
     pageHold?: number;
     root?: HTMLDivElement;
@@ -351,6 +353,9 @@
     const room = laidWidth - DIVIDER;
     return room - Math.floor(((room * (100 - share)) / 100) * 64) / 64;
   };
+  /** The page's width beside the surface at `share` percent, in px. */
+  const pageAt = (share: number): number =>
+    laidWidth - DIVIDER - widthAt(share);
   /** A width beside the page, in percent, held to the surface's floor and the page's narrowest. */
   const heldShare = (share: number): number =>
     Math.min(SIDE_MAX, Math.max(share, sideMin ?? 0));
@@ -404,6 +409,9 @@
   let glides: Animation[] = [];
   /** The panes' shares as they were last laid out, [page, surface], in percent. */
   let laid: number[] = [];
+  /** The surface's share when it, and when the page, was last laid out with any room at all. */
+  let surfaceStood = 0;
+  let pageStood = 0;
   /** A pane's share as it is drawn this moment, mid-motion or at rest. */
   const drawnShare = (box: HTMLElement): number =>
     Number(getComputedStyle(box).flexGrow);
@@ -415,25 +423,28 @@
   /**
    * The page's words and the surface each keep one width while their boxes
    * move over them, on every slide and glide: the one they land at, or,
-   * landing at nothing, the one they are drawn at now. `pageShare` is the
-   * page's share there, in percent. The surface stands on its pane's far
-   * end (design.css `w-surface-held`), so the pane's edge moves over it.
+   * landing at nothing, the one they were last laid out at: reckoned, never
+   * measured, since a box read here laid the conversation out for the
+   * reading alone. `share` is the surface's there, in percent. The surface
+   * stands on its pane's far end (design.css `w-surface-held`), so the
+   * pane's edge moves over it. Shut, the divider goes too, and the page has
+   * its pixel.
    * Laid out at the pane's width as it moved, every frame of a slide laid
    * out the whole surface: Library's cards changed columns, and its "N more"
    * counted again, at each of them.
    */
-  function holdPanes(pageShare: number): void {
-    const room = laidWidth - DIVIDER;
+  function holdPanes(share: number): void {
     pageHold =
-      (room * pageShare) / 100 ||
-      (mainBox?.firstElementChild?.getBoundingClientRect().width ?? 0);
-    surfaceHold =
-      (room * (100 - pageShare)) / 100 ||
-      (sideBox?.firstElementChild?.getBoundingClientRect().width ?? 0);
+      share === 0 && !open ? laidWidth : pageAt(share) || pageAt(pageStood);
+    surfaceHold = widthAt(share) || widthAt(surfaceStood);
   }
-  /** Both panes take their boxes' widths again. */
+  /** The width the page keeps at rest: the one it goes back to while the surface has the whole split; 0, its pane's own, beside it. */
+  const pageRest = $derived(
+    expanded && measured ? pageAt(heldShare(untrack(() => savedWidth))) : 0
+  );
+  /** Both panes take the widths they rest at again. */
   function letPanesGo(): void {
-    pageHold = 0;
+    pageHold = pageRest;
     surfaceHold = 0;
   }
   function endGlide(): void {
@@ -463,8 +474,8 @@
       box,
       drawn: drawnShare(box),
     }));
-    const [pageShare, surfaceShare] = laid;
-    holdPanes(pageShare);
+    const [, surfaceShare] = laid;
+    holdPanes(surfaceShare);
     for (const run of glides) {
       run.cancel();
     }
@@ -493,6 +504,13 @@
   function laidOut(sizes: number[]): void {
     const was = laid;
     laid = sizes;
+    const [page, surface] = sizes;
+    if (page > 0) {
+      pageStood = surface;
+    }
+    if (surface > 0) {
+      surfaceStood = surface;
+    }
     if (!resizing) {
       return;
     }
@@ -501,9 +519,9 @@
     if (shutBefore !== shutNow && motionOk.current) {
       glide();
     } else if (gliding && sizes[0] > 0) {
-      pageHold = ((laidWidth - DIVIDER) * sizes[0]) / 100;
-      if (sizes[1] > 0) {
-        surfaceHold = ((laidWidth - DIVIDER) * sizes[1]) / 100;
+      pageHold = pageAt(surface);
+      if (surface > 0) {
+        surfaceHold = widthAt(surface);
       }
     }
   }
@@ -722,7 +740,7 @@
     sliding = seen;
     if (seen) {
       // `sideSize` is the surface's share it slides to: 0 shut, 100 expanded.
-      untrack(() => holdPanes(100 - sideSize));
+      untrack(() => holdPanes(sideSize));
     } else {
       letPanesGo();
     }
@@ -802,6 +820,15 @@
     };
   });
 
+  // At rest the page keeps the width it rests at. After the sizing above,
+  // whose teardown lets the panes go as they stood before the change.
+  $effect(() => {
+    const rest = pageRest;
+    if (!untrack(() => moving)) {
+      pageHold = rest;
+    }
+  });
+
   /**
    * The surface mounting already open slides 8px in from the edge it opens
    * against and fades up (--duration-slow, --ease-out), the same move its class
@@ -854,9 +881,8 @@
     <Resizable.Pane
       data-main-pane
       data-opening={(sliding && open) || undefined}
-      data-page-held={pageHold > 0 || undefined}
       data-sliding={sliding || undefined}
-      style={`--page: ${pageAnchor ?? "none"}; --page-hold: ${pageHold}px`}
+      style={`--page: ${pageAnchor ?? "none"}`}
       collapsedSize={0}
       collapsible
       defaultSize={100 - layoutSize}
@@ -866,7 +892,17 @@
       minSize={MAIN_MIN}
       bind:ref={mainBox}
     >
-      {@render main()}
+      <!-- While the split slides, the page keeps one width (`pageHold`), laid
+           out once as the slide starts, and its pane, which clips, moves its
+           box over it: a long conversation is never laid out again frame by
+           frame. -->
+      <div
+        class="flex min-h-0 min-w-0 flex-1 data-page-held:flex-none data-page-held:w-page-held"
+        data-page-held={pageHold > 0 || undefined}
+        style:--page-hold={pageHold > 0 ? `${pageHold}px` : undefined}
+      >
+        {@render main()}
+      </div>
     </Resizable.Pane>
     <!-- Expanded, the handle stays on the far edge: it is how the page is
          dragged back out. Expanded, the handle stands on the page area's
@@ -879,7 +915,8 @@
       class="z-2"
       data-expanded={(expanded && !gliding) || undefined}
       data-side-divider={open || !open || undefined}
-      data-hidden={!open || undefined}
+      data-hidden={!(open || moving || shutting !== null) || undefined}
+      data-leaving={!open || undefined}
       drawerAway={drawerFirst}
       {flush}
       look="split"

@@ -58,7 +58,7 @@
 
 <script lang="ts">
   import { Pane, type PaneProps } from "paneforge";
-  import { cn } from "#lib/utils.js";
+  import { cn, type WithoutChild } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),
@@ -70,8 +70,9 @@
     turns,
     deck,
     rooted,
+    children,
     ...restProps
-  }: PaneProps & ResizablePaneLooks = $props();
+  }: WithoutChild<PaneProps> & ResizablePaneLooks = $props();
 
   let pane = $state<ReturnType<typeof Pane>>();
 
@@ -102,4 +103,14 @@
   bind:ref
   bind:this={pane}
   {...restProps}
-/>
+>
+  {#snippet child({ props })}
+    <!-- paneforge's element less the two attributes nothing here reads: a
+         toast's sheet (svelte-sonner) styles every child of a
+         `data-expanded` box, so a pane marked with it restyled all it holds
+         each time it collapsed or came back. -->
+    <div {...props} data-collapsed={undefined} data-expanded={undefined}>
+      {@render children?.()}
+    </div>
+  {/snippet}
+</Pane>

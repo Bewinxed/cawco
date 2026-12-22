@@ -29,6 +29,19 @@ export class SwitchHome {
   get at(): string | null {
     return this.#at;
   }
+  /** Where it stands before the update in hand moves it (`leaves`). */
+  #stood: DOMRect | null = null;
+  /**
+   * Its box is read, for the glide across the corner: called before the
+   * update that moves it writes anything (`$effect.pre`), while the page is
+   * laid out as it is drawn. Read as it moved, in the middle of that update,
+   * the reading laid the conversation out for itself.
+   */
+  leaves(): void {
+    const { box } = this;
+    this.#stood =
+      box && untrack(() => this.#at) ? box.getBoundingClientRect() : null;
+  }
   /** Counts the slots that took it, so a slot letting go parks it only while no slot took it since. */
   #claims = 0;
 
@@ -61,9 +74,12 @@ export class SwitchHome {
         typeof from === "string" && (from === "corner") !== (at === "corner");
       let rect: DOMRect | undefined;
       if (across) {
-        rect = parked ? this.#left?.rect : box.getBoundingClientRect();
+        rect = parked
+          ? this.#left?.rect
+          : (this.#stood ?? box.getBoundingClientRect());
       }
       this.#left = null;
+      this.#stood = null;
       this.#claims += 1;
       moveInto(slot, box);
       this.#at = at;

@@ -34,6 +34,7 @@
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { IconLayersMinimal } from "#lib/icons.js";
   import { moveInto } from "#lib/platform/move-node.js";
+  import { track } from "#lib/platform/track.js";
   import type PreviewPaneView from "../preview/PreviewPane.svelte";
   import { previewPaneModule } from "../preview/preview-pane-module";
   import SessionSide from "../session-side/SessionSide.svelte";
@@ -446,6 +447,13 @@
       return shown;
     }
     return phone === false && tabs.length > 0 ? "corner" : null;
+  });
+  // The switch crosses between the corner and a head as the pane opens or
+  // closes: where it stands is read before anything of that is drawn.
+  const inCorner = $derived(holder === "corner");
+  $effect.pre(() => {
+    track(inCorner);
+    home.leaves();
   });
   /**
    * The tab in front: the one on show, once the switch has moved to its
