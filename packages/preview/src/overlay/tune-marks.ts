@@ -2236,6 +2236,21 @@ export function tuneMarks(
     });
   };
 
+  /**
+   * The root's fades ended ({@link fadesEnded}), read in the next frame's
+   * rendering step (laid-out.ts), where the browser has styled and laid out
+   * the page: reading the root's animations asks the document's style and
+   * layout, and in a task, in Chromium, paid what the page had left due as
+   * Tune turned on, a page still hydrating: 118 and 1,369 ms at 4x in dev.
+   * At once where the root isn't drawn.
+   */
+  const fadesLaidOut = (): Promise<unknown> =>
+    new Promise((done) => {
+      if (!inLaidOutFrame(shadow, () => done(fadesEnded(root)), true)) {
+        done(fadesEnded(root));
+      }
+    });
+
   /** The warm-up under way ({@link warm}), with the element of Tune's own it draws round; null while none is. */
   let warming: { target: HTMLElement } | null = null;
   let warmed = false;
@@ -3185,7 +3200,7 @@ export function tuneMarks(
       }
       markNow(null);
       await drawnNow();
-      await fadesEnded(root);
+      await fadesLaidOut();
       if (warming !== run) {
         return;
       }
