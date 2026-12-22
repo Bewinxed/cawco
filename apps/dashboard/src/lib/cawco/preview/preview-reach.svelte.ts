@@ -94,6 +94,15 @@ export class PreviewReach {
 
   addressAsking = $state(false);
 
+  /**
+   * The pane has been on screen: its frame loads from then on, hidden again
+   * or not, and only then is its address asked for. The hub gives back one
+   * no page took (hub preview.ts `LOAD_IDLE_MS`), so one asked for by a pane
+   * not shown yet (a project's Preview behind its Assistant) could be gone
+   * by its first show.
+   */
+  #seen = $state(false);
+
   readonly unnamedId = $derived.by(() =>
     this.#deps.paneSubject.preview?.state === "open" &&
     !this.#deps.paneSubject.opening &&
@@ -286,11 +295,19 @@ export class PreviewReach {
   portsRead: Promise<PreviewSettings | null> | null = null;
   constructor(deps: PreviewReachDeps) {
     this.#deps = deps;
+    $effect.pre(() => {
+      if (this.#deps.onScreen()) {
+        this.#seen = true;
+      }
+    });
     $effect(() => {
       const id = this.unnamedId;
       track(this.addressTries);
       if (!id) {
         this.hubSaid = null;
+        return;
+      }
+      if (!this.#seen) {
         return;
       }
       let live = true;
