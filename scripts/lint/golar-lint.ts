@@ -73,18 +73,31 @@ const expected: Expected[] = (
     };
   });
 
-// Golar holds every program and each thread's types until it exits: over
-// every file, about 8.1 GiB at its peak, some of it garbage Go has yet to
-// collect.
-// Collecting at a quarter over what lives instead of Go's double brings that
-// to about 7.5 GiB in the same time (measured 2026-12-22, 4,420 files).
-const golar = Bun.spawnSync([node as string, GOLAR, "lint"], {
-  cwd: ROOT,
-  env: { ...process.env, GOGC: "25" },
-  stdout: "pipe",
-  stderr: "pipe",
-});
-const output = `${golar.stdout}${golar.stderr}`.trim();
+/**
+ * The parts Golar lints one after the other, each in a process of its own
+ * (golar.config.ts `CAWCO_GOLAR_PART`): the dashboard's files, then every
+ * other. One run over every file held the programs and type caches of all
+ * 27 projects at once to its end: 8.2 to 9.1 GiB resident, past the leak
+ * threshold the machine watches. Apart, 6.0 GiB and 5.5, in the same time
+ * (34 s and 19 s against 50). Each part lints the fixtures too, so a
+ * finding is counted once. Go collects at a quarter over what each holds
+ * instead of at double, which took the one run's peak from 8.1 GiB to 7.5.
+ */
+const PARTS = ["dashboard", "rest"] as const;
+
+const runs = PARTS.map((part) =>
+  Bun.spawnSync([node as string, GOLAR, "lint"], {
+    cwd: ROOT,
+    env: { ...process.env, CAWCO_GOLAR_PART: part, GOGC: "25" },
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+);
+const output = [
+  ...new Set(
+    runs.flatMap((run) => `${run.stdout}${run.stderr}`.trim().split("\n"))
+  ),
+].join("\n");
 const findings = output.split("\n").flatMap((line) => {
   const m = FINDING.exec(line);
   return m
@@ -100,13 +113,15 @@ const findings = output.split("\n").flatMap((line) => {
     : [];
 });
 
-if (golar.exitCode !== 1) {
-  fail(
-    golar.exitCode === 0
-      ? "Golar exited 0, which it does only with no finding at all, so its rules found nothing they must find"
-      : `Golar ended with exit ${golar.exitCode ?? `signal ${golar.signalCode}`}`,
-    output
-  );
+for (const [at, run] of runs.entries()) {
+  if (run.exitCode !== 1) {
+    fail(
+      run.exitCode === 0
+        ? `Golar exited 0 on the ${PARTS[at]} part, which it does only with no finding at all, so its rules found nothing they must find`
+        : `Golar ended the ${PARTS[at]} part with exit ${run.exitCode ?? `signal ${run.signalCode}`}`,
+      output
+    );
+  }
 }
 
 const proof = findings.filter((f) => f.file.startsWith(FIXTURES));
