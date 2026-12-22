@@ -248,7 +248,6 @@ export type StackSizeKind = StackSurface["kind"];
 /** Where this device keeps them; the first paint reads them too (first-measure.ts). */
 const SIZES_KEY = STACK_SIZES_KEY;
 const KEPT_SIZES = z.object({
-  ask: z.number().positive().optional(),
   note: z.number().positive().optional(),
   offer: z.number().positive().optional(),
   plan: z.number().positive().optional(),
@@ -257,11 +256,13 @@ const KEPT_SIZES = z.object({
 type KeptSizes = z.output<typeof KEPT_SIZES>;
 
 /**
- * The height the person gave each kind of card by its handle (StackCard's),
- * px: none until they drag it, and then the card stands at it, every
- * card of that kind alike. Kept on this device; the card clamps it to its
- * least and its room each time it stands, so a window grown again gets it
- * back.
+ * The height the person gave a card by its handle (StackCard's), px: none
+ * until they drag it, and then the card stands at it. A question is sized
+ * for itself alone and only while the page stands: each ask opens as tall
+ * as it needs (theme.css `--spacing-ask-room-reads`), so one dragged small
+ * cuts no later one's options. Every other kind keeps its height on this
+ * device, every card of that kind alike. The card clamps it to its least
+ * and its room each time it stands, so a window grown again gets it back.
  */
 class StackSizes {
   /**
@@ -270,28 +271,47 @@ class StackSizes {
    * drew it at from the same keep (first-measure.ts).
    */
   heights = $state<KeptSizes>(readJson(SIZES_KEY, KEPT_SIZES, {}));
+  /** Each question's, by its card's key; `*` every question's (a states file's story). */
+  asks = $state<Record<string, number>>({});
   /** A hand is sizing a card: every move of the stack lands at once, the card's top under the hand. */
   dragging = $state(false);
 
-  /** Stands at `heights` as though this device had kept them (a states file's story). */
-  hold(heights: KeptSizes): void {
+  /** Stands at `heights` as though this device had kept them, `ask` for every question (a states file's story). */
+  hold({ ask, ...heights }: KeptSizes & { ask?: number }): void {
     this.heights = heights;
+    this.asks = ask === undefined ? {} : { "*": ask };
   }
 
-  /** Kind `kind` at `px`; `done` once the drag or the key lets go, when it is kept. */
-  set(kind: StackSizeKind, px: number, done: boolean): void {
-    this.heights = { ...this.heights, [kind]: px };
+  /** The height `card` was given, px; none for its own. */
+  of(card: SizedCard): number | undefined {
+    return card.kind === "ask"
+      ? (this.asks[card.key] ?? this.asks["*"])
+      : this.heights[card.kind];
+  }
+
+  /** `card` at `px`; `done` once the drag or the key lets go, when a kind's is kept. */
+  set(card: SizedCard, px: number, done: boolean): void {
     this.dragging = !done;
+    if (card.kind === "ask") {
+      this.asks = { ...this.asks, [card.key]: px };
+      return;
+    }
+    this.heights = { ...this.heights, [card.kind]: px };
     if (done) {
       this.#keep();
     }
   }
 
-  /** Kind `kind` back to its own height. */
-  reset(kind: StackSizeKind): void {
-    const { [kind]: _gone, ...rest } = this.heights;
-    this.heights = rest;
+  /** `card` back to its own height. */
+  reset(card: SizedCard): void {
     this.dragging = false;
+    if (card.kind === "ask") {
+      const { [card.key]: _gone, ...rest } = this.asks;
+      this.asks = rest;
+      return;
+    }
+    const { [card.kind]: _gone, ...rest } = this.heights;
+    this.heights = rest;
     this.#keep();
   }
 
@@ -304,12 +324,18 @@ class StackSizes {
   }
 }
 
-/** Every card's on the stack, by kind, on this device. */
+/** What a card is sized by: its kind, and for a question its own key. */
+interface SizedCard {
+  readonly key: string;
+  readonly kind: StackSizeKind;
+}
+
+/** Every card's on the stack: a question's for itself, every other kind's on this device. */
 export const stackSizes = new StackSizes();
 
 /**
  * What a card on the stack is told of its height, and tells it back
- * (StackCard's context): the height the person gave its kind, which the
+ * (StackCard's context): the height the person gave it (`stackSizes`), which the
  * card clamps to its least and its room (theme.css `stack-held`), none for
  * its own; its least, the smallest state it stands whole in, which the card
  * measures (stack-floors.ts) and a hand sizes it down to; and how it is put
@@ -321,7 +347,7 @@ export interface StackHold {
   floor: number;
   /** Its least as `--stack-floor`, a length; none until measured. */
   readonly floorLength?: string;
-  /** As `--stack-h`, a length: the height the person gave its kind; none for its own height. */
+  /** As `--stack-h`, a length: the height the person gave it; none for its own height. */
   readonly height: string | undefined;
   /** The card's own Close, for the hand that pulls it down (the note, the project joined); whether it went. */
   putAway?: PutAway;
@@ -2417,9 +2443,9 @@ export class ComposerStack {
    */
   size(card: StackEntry, px: number | null, done = true): void {
     if (px === null) {
-      stackSizes.reset(card.kind);
+      stackSizes.reset(card);
     } else {
-      stackSizes.set(card.kind, px, done);
+      stackSizes.set(card, px, done);
     }
     flushSync();
     card.readHeight();
@@ -2743,7 +2769,7 @@ export class ComposerStack {
           height: () => card.height ?? 0,
           range: () => [card.floor, most()],
           size: (px, kept) => {
-            was ??= { px: stackSizes.heights[card.kind] ?? null };
+            was ??= { px: stackSizes.of(card) ?? null };
             card.sized = !kept;
             this.size(card, px, kept);
             if (kept) {

@@ -74,7 +74,7 @@ function write(node: HTMLElement, name: string, value: string | null): boolean {
   return true;
 }
 
-/** Each kind's kept height, px, as the page reads it (composer-stack.svelte.ts `stackSizes`). */
+/** Each kind's kept height, px, as the page reads it (composer-stack.svelte.ts `stackSizes`); a question's is never kept, whatever an older page stored. */
 function keptHeights(): Partial<Record<FloorKind, number>> {
   const heights = kept(STACK_SIZES_KEY);
   if (!heights || typeof heights !== "object") {
@@ -82,7 +82,12 @@ function keptHeights(): Partial<Record<FloorKind, number>> {
   }
   const out: Partial<Record<FloorKind, number>> = {};
   for (const [kind, value] of Object.entries(heights)) {
-    if (kind in FLOORS && typeof value === "number" && value > 0) {
+    if (
+      kind !== "ask" &&
+      kind in FLOORS &&
+      typeof value === "number" &&
+      value > 0
+    ) {
       out[kind as FloorKind] = value;
     }
   }
