@@ -7,11 +7,8 @@
     parseAgentFrontMatter,
   } from "@cawco/core/fleet";
   import { commonWords } from "@cawco/core/words/common";
-  import { memoryWords } from "@cawco/core/words/memory";
-  import { untrack } from "svelte";
+  import { settled, untrack } from "svelte";
   import DiffView from "#lib/components/features/DiffView.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { IconDocument } from "#lib/icons.js";
@@ -19,6 +16,7 @@
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { saveAgent } from "../../fleet";
+  import ConflictBox from "../ConflictBox.svelte";
   import { deleteAgent } from "../deletes";
   import { keepDraft } from "../drafts.svelte";
   import { savedShown } from "../EditorFooter.svelte";
@@ -61,6 +59,8 @@ You are a <role>, working in one repository at a time.
   const clash = $derived(
     conflict && conflict.content !== draft ? conflict : null
   );
+
+  let box = $state<ConflictBox | null>(null);
 
   const front = $derived(parseAgentFrontMatter(draft));
   const problem = $derived(agentProblem(front, agent?.name));
@@ -118,6 +118,11 @@ You are a <role>, working in one repository at a time.
       const written = await saveAgent(target, draft, expectedHash);
       if (!written.ok) {
         conflict = written.latest;
+        // Once its diff's library is in and it is drawn.
+        detach(
+          settled().then(() => box?.reveal()),
+          "reveal"
+        );
         return;
       }
       conflict = null;
@@ -223,39 +228,21 @@ You are a <role>, working in one repository at a time.
       />
     {/snippet}
     {#if clash}
-      <Unfold
-        ><div class="flex flex-col gap-items">
-          <p class="type-meta text-caution">
-            {memoryWords.changedElsewhere}
-          </p>
-          {#key clash.hash}
-            <DiffView
-              filePath="{clash.name}.md"
-              newContent={draft}
-              oldContent={clash.content}
-            />
-          {/key}
-          <div data-slot="acts" class="flex flex-wrap gap-items">
-            <Button
-              disabled={saving}
-              onclick={takeLatest}
-              size="sm"
-              variant="neutral"
-            >
-              {memoryWords.takeLatest}
-            </Button>
-            <Button
-              disabled={saving && !forcing}
-              label={memoryWords.saveMine}
-              onclick={() => save(clash?.hash)}
-              pending={saving && forcing}
-              pendingLabel={memoryWords.saving}
-              size="sm"
-              variant="neutral"
-            />
-          </div>
-        </div></Unfold
+      <ConflictBox
+        busy={saving}
+        {forcing}
+        onlatest={takeLatest}
+        onmine={() => save(clash?.hash)}
+        bind:this={box}
       >
+        {#key clash.hash}
+          <DiffView
+            filePath="{clash.name}.md"
+            newContent={draft}
+            oldContent={clash.content}
+          />
+        {/key}
+      </ConflictBox>
     {/if}
     {#if problem}
       <p class="type-meta text-caution">
