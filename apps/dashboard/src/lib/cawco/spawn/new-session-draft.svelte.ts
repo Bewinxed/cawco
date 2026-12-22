@@ -22,7 +22,11 @@ import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
 import { EFFORT_OPTIONS } from "../effort-levels";
 import { harnessBlockOf } from "../harness-block.svelte";
-import { harnessOffer, installedOn } from "../harness-offer.svelte";
+import {
+  harnessOffer,
+  installedOn,
+  signedOutOn,
+} from "../harness-offer.svelte";
 import { connectionStore } from "../hub/socket.svelte";
 
 import { ASK_SETTLE_MS, identity, KeyedRead } from "../keyed-read.svelte";
@@ -529,12 +533,25 @@ export class NewSessionDraft {
     const { machineIds, machineName } = this;
     return {
       installed,
-      unsigned: this.offer.unsigned,
+      // A harness that can run on the machine's own login too (Claude Code)
+      // is offered there signed out, and says so.
+      unsigned: machine
+        ? installed.filter((kind) => signedOutOn(kind, [machine]))
+        : [],
       machineIds,
       machineName,
       refusal,
     };
   });
+  /** The refusal is the chosen harness signed out on the machine the model list is of, which says so in its place with the sign-in (ModelSection). */
+  get signedOutInList(): boolean {
+    return (
+      !this.fork &&
+      this.refusal?.fix === "sign-in" &&
+      this.#refused?.machineId === this.machine?.machineId &&
+      this.runsOn.unsigned.includes(this.harness)
+    );
+  }
   // A model, effort or account picked holds for the harness (or model) it
   // was picked on; another opens on its defaults.
   model = $derived.by(() =>
