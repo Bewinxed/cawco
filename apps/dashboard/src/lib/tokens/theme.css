@@ -3160,9 +3160,12 @@
   --spacing-body-top: calc(var(--spacing-control-lg) + var(--spacing-items));
   /* cawco/Shell.svelte */
   --spacing-brand-w: calc(
-    var(--brand-rail, var(--rail-w, var(--spacing-rail))) +
-      env(safe-area-inset-left, 0px) -
+    var(--brand-rail, var(--rail-w, var(--spacing-rail))) -
       calc(calc(var(--spacing-control-xs) + 2 * var(--spacing-items)))
+  );
+  /* cawco/Shell.svelte: the brand over the rail starts past the toggle, inside a landscape notch's inset */
+  --spacing-brand-in: calc(
+    var(--spacing) * 10 + env(safe-area-inset-left, 0px)
   );
   /* cawco/transcript/MessageRow.svelte, components/ui/button/pending-content.svelte, components/ui/icon-toggle/icon-toggle.svelte */
   --spacing-btn-icon: var(--btn-icon);
@@ -3207,9 +3210,8 @@
   --spacing-content-start: env(safe-area-inset-left, 0px);
   /* cawco/Shell.svelte */
   --spacing-crumb-in: calc(
-    var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) -
-      var(--spacing-control-xs) - 2 * var(--spacing-items) +
-      var(--spacing-groups)
+    var(--rail-w, var(--spacing-rail)) - var(--spacing-control-xs) - 2 *
+      var(--spacing-items) + var(--spacing-groups)
   );
   /* cawco/tasks/TaskReview.svelte */
   --spacing-decide-end: max(var(--inset), env(safe-area-inset-bottom));
@@ -3296,8 +3298,8 @@
   );
   /* cawco/Shell.svelte */
   --spacing-lone-start: calc(
-    var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) -
-      var(--spacing-glass-item) - 2 * var(--spacing-items)
+    var(--rail-w, var(--spacing-rail)) - var(--spacing-glass-item) - 2 *
+      var(--spacing-items)
   );
   /* components/ui/button/button.svelte, components/ui/option-group/option-tiles.svelte */
   --spacing-mark-gap: var(--mark-gap);
