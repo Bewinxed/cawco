@@ -1,6 +1,13 @@
-/** What what the person sent waits for while no session has it (core held-sends.ts): said after "Not sent". */
+/** What the person sent and no session has: that it isn't sent, and what it waits for (core held-sends.ts) or what refused it. */
 
 import type { HeldSends, HoldCause } from "../held-sends";
+
+/** A reason's own full stop, which the line that says it puts back. */
+const FINAL_STOP = /\.$/u;
+
+/** Said wherever a send no session has is shown: `why`, in sentences of its own. */
+export const notSent = (why: string): string =>
+  `Not sent. ${why.replace(FINAL_STOP, "")}.`;
 
 const GOES: Record<HoldCause, string> = {
   asleep: "It goes once Caw wakes.",

@@ -6,9 +6,8 @@
  */
 
 import type { DecisionPageSummary } from "@cawco/core/decisions";
-import { artifactWords } from "@cawco/core/words/artifacts";
 import { decisionsWords as words } from "@cawco/core/words/decisions";
-import { goesOnce } from "@cawco/core/words/held-sends";
+import { goesOnce, notSent } from "@cawco/core/words/held-sends";
 import { formatAgeShort } from "#lib/utils/time.js";
 
 /** Whether a page shows its record: his Send of its picks wrote it. */
@@ -73,7 +72,7 @@ export function pillOf(
       tone: "attn",
       word: words.notSent,
       who: short ? null : who,
-      title: artifactWords.notSent(who),
+      title: notSent(who),
     };
   }
   if (page.state === "picking") {

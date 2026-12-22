@@ -39,9 +39,8 @@
    * decided page with no tasks, takes the age's place while a resting
    * pointer is on the row; on a phone it is the page's own.
    */
-  import { artifactWords } from "@cawco/core/words/artifacts";
   import { decisionsWords as words } from "@cawco/core/words/decisions";
-  import { goesOnce } from "@cawco/core/words/held-sends";
+  import { goesOnce, notSent } from "@cawco/core/words/held-sends";
   import { asksStore } from "#lib/cawco/stores/asks.svelte.js";
   import TaskRing from "#lib/cawco/TaskRing.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -187,7 +186,7 @@
 {#snippet fact(page: DecisionPageSummary)}
   {const open = $derived(page.cards - page.picked)}
   {#if page.waits}
-    <span class="text-tx">{artifactWords.notSent(goesOnce(page.waits))}</span>
+    <span class="text-tx">{notSent(goesOnce(page.waits))}</span>
   {:else if page.state === "picking"}
     {#if open > 0}
       <span class="whitespace-nowrap text-tx" data-open={open}

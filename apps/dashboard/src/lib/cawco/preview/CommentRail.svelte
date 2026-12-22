@@ -43,7 +43,7 @@
    * back in meta, after its speaker's glyph (the agent's ghost in the line's
    * ink, the person's in the brand ink), in the strong ink while unread
    * (while the agent works on it, the pill's live dot says so and the line
-   * keeps what was said last: The Row Dress Rule), "Not sent: why" in the
+   * keeps what was said last: The Row Dress Rule), "Not sent. Why." in the
    * fail ink when its delivery reached no one or it stands only on the page,
    * and nothing for a comment sent and unanswered (its filled pill says so).
    * A comment goes to the session by itself once written; one not sent has

@@ -57,8 +57,8 @@
 <script lang="ts">
   import { unsentChoices } from "@cawco/core/choices";
   import { answerMade, readProgram } from "@cawco/core/decisions";
-  import { artifactWords } from "@cawco/core/words/artifacts";
   import { decisionsWords } from "@cawco/core/words/decisions";
+  import { notSent } from "@cawco/core/words/held-sends";
   import { setupPageWords } from "@cawco/core/words/onboarding";
   import { setContext } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
@@ -340,7 +340,7 @@
           <span
             class="min-w-0 text-pretty text-tx"
             data-slot="waits"
-            role="status">{artifactWords.notSent(waits)}</span
+            role="status">{notSent(waits)}</span
           >
         {:else}
           <span class="shrink-0"

@@ -2691,11 +2691,6 @@ public enum Words {
 
         public static let sending = "Sending…"
 
-        /// A Send no one took: why, in the hub's words, its own sentence.
-        public static func notSent(why: String) -> String {
-            "Not sent. \(why)"
-        }
-
         public static func openNamed(ask: String) -> String {
             "Open \(ask)"
         }

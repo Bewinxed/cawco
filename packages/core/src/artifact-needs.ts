@@ -24,6 +24,7 @@ import type { HarnessKind } from "./harness/kinds";
 import type { HoldCause } from "./held-sends";
 import { artifactWords } from "./words/artifacts";
 import { decisionsWords } from "./words/decisions";
+import { notSent } from "./words/held-sends";
 
 /**
  * Why an artifact is in Needs you: its questions, `answered` of
@@ -246,7 +247,7 @@ export const notSentOf = (pending: readonly ArtifactReason[]): string | null =>
 export const reasonWords = (reason: ArtifactReason): string =>
   reason.notSent === undefined
     ? artifactWords.answered(reason.answered, reason.asked)
-    : artifactWords.notSent(reason.notSent);
+    : notSent(reason.notSent);
 
 /** The reason as a Files card's meta line says it ("3 of 9"). */
 export const reasonShort = (reason: ArtifactReason): string =>
