@@ -442,7 +442,7 @@
     {/if}
   {/snippet}
   {#snippet header()}
-    <div class="flex">
+    <div class="flex flex-wrap gap-items">
       <PickerChip
         label={words.file}
         onpick={(next) => goto(fileHref(next))}
