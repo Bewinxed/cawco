@@ -1274,13 +1274,40 @@
     return left;
   };
 
+  /** A column, its start and width, and where its group's side pane starts in it (none while it is shut). */
+  type Place = [HTMLElement, string, string, string | null];
+
   const followPanes: Attachment<HTMLElement> = (slot) => {
     const written = new WeakMap<HTMLElement, string>();
+    /** The side panes observed, each from the measure that first finds it. */
+    const watched = new WeakSet<HTMLElement>();
+    /**
+     * Where `group`'s own side pane starts in its column (whose start is
+     * `left`), its divider's edge, while it stands beside the conversation;
+     * null while it is shut. No tab opens into a pane that is not its
+     * conversation's, so the bar's seam runs whole from there (`side-seam`).
+     * Its side pane is observed from the reading that first finds it, so a
+     * drag of its divider places the seam again.
+     */
+    const sideStart = (group: HTMLElement, left: number): string | null => {
+      const divider = group.querySelector<HTMLElement>("[data-side-divider]");
+      const side = divider?.nextElementSibling;
+      if (!(divider && side instanceof HTMLElement)) {
+        return null;
+      }
+      if (!watched.has(side)) {
+        watched.add(side);
+        sizes.observe(side);
+      }
+      return divider.hasAttribute("data-hidden") || !divider.offsetParent
+        ? null
+        : `${Math.max(0, layoutLeft(divider) - left)}px`;
+    };
     /** Where each column goes, read off the groups as they are laid out. */
-    const measure = (): [HTMLElement, string, string][] => {
+    const measure = (): Place[] => {
       const areaLeft = layoutLeft(slot);
       const areaRight = areaLeft + slot.offsetWidth;
-      const places: [HTMLElement, string, string][] = [];
+      const places: Place[] = [];
       for (const col of slot.querySelectorAll<HTMLElement>(
         ':scope > [data-slot="col"]'
       )) {
@@ -1304,22 +1331,30 @@
           col,
           `${left - areaLeft}px`,
           `${Math.max(0, right - left)}px`,
+          sideStart(group, left),
         ]);
       }
       return places;
     };
-    const write = (places: [HTMLElement, string, string][]) => {
-      for (const [col, x, w] of places) {
-        if (written.get(col) === `${x} ${w}`) {
+    const write = (places: Place[]) => {
+      for (const [col, x, w, sideAt] of places) {
+        if (written.get(col) === `${x} ${w} ${sideAt}`) {
           continue;
         }
-        written.set(col, `${x} ${w}`);
+        written.set(col, `${x} ${w} ${sideAt}`);
         // The box's own start and width, not custom properties: one of
         // those, inherited by every tab in the column, restyled them all
         // when it changed (a rail drag on nightly 7148, 151 elements a
         // frame, laid out again under the swipe's read).
         col.style.insetInlineStart = x;
         col.style.width = w;
+        const seam = col.querySelector<HTMLElement>(
+          ':scope > [data-slot="side-seam"]'
+        );
+        if (seam) {
+          seam.hidden = sideAt === null;
+          seam.style.insetInlineStart = sideAt ?? "";
+        }
       }
     };
     const place = () => write(measure());
@@ -1831,6 +1866,16 @@
                 <RegionBoundary face="strip" part="tabs">
                   <PaneTabs hosted {leaf} />
                 </RegionBoundary>
+                <!-- The bar's seam whole over the group's side pane
+                     (followPanes writes its start): a tab standing over
+                     the side pane belongs to the conversation beside it,
+                     and opens into no pane but its own. -->
+                <span
+                  aria-hidden="true"
+                  data-slot="side-seam"
+                  class="pointer-events-none absolute end-0 bottom-0 z-1 h-px bg-seam"
+                  hidden
+                ></span>
               </div>
             {/each}
           </div>
