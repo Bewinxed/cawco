@@ -29,6 +29,22 @@ const TASK_MS = 10;
 const FIRST_RUN_MS = 6;
 /** The kinds of work (a generator function's steps) run to their end on this page: a kind not yet run has no measured step. */
 const measured = new WeakSet<object>();
+/**
+ * How long a step's items may run before the step ends at the next item,
+ * ms ({@link stepSpent}): items cost unevenly, and a slice predicts its
+ * next step from the one before. A probe build's step of eight rules ran
+ * 0.3 to 15 ms in Nightly as Tune turned on (machine load 41 to 119): one
+ * of a theme's rule of 103 declarations and 33 selectors, or of a rule
+ * whose selectors nest `:is()` and `:not()`, after a slice of cheap ones
+ * made a task of 12.7 to 13.4 ms. Cut by the clock too, its steps over 2
+ * ms were 2 to 5 a load where they had been 5 to 14 (4 loads each, machine
+ * load 36 to 50).
+ */
+const STEP_MS = 1;
+/** When the step of a slice that runs now began, ms. */
+let stepAt = 0;
+/** Whether the step that runs now has run its time ({@link STEP_MS}): a loop's next item starts a step of its own. */
+export const stepSpent = (): boolean => performance.now() - stepAt >= STEP_MS;
 
 /**
  * How long after the start of the page's last frame Tune's turns may begin
@@ -144,6 +160,7 @@ export async function sliced<T>(
   let start = performance.now();
   for (;;) {
     const began = performance.now();
+    stepAt = began;
     const step = steps.next();
     if (step.done) {
       measured.add(kind);
