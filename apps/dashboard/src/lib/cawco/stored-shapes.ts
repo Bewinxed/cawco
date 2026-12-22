@@ -1337,7 +1337,7 @@ const ParkedStartShape = /* @__PURE__ */ builtOnUse(() =>
     stage: z.string(),
     state: z.enum(["running", "failed", "started"]),
     target: z.string().optional(),
-    title: z.string(),
+    told: z.boolean().optional(),
   })
 );
 export const ParkedStartSchema = ParkedStartShape;

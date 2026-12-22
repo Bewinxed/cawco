@@ -124,7 +124,7 @@
   import SessionRow from "./SessionRow.svelte";
   import SidebarHead from "./SidebarHead.svelte";
   import SidebarPart from "./SidebarPart.svelte";
-  import { newSession } from "./spawn/new-session.svelte";
+  import { newSession, openNewSession } from "./spawn/new-session.svelte";
   import { asksStore } from "./stores/asks.svelte";
   import { boardStore } from "./stores/board.svelte";
   import { projectsStore } from "./stores/projects.svelte";
@@ -912,7 +912,7 @@
             icon={IconPlus}
             keys="⇧⌘N"
             label="Start session"
-            onclick={(event) => newSession(undefined, event.currentTarget)}
+            onclick={(event) => openNewSession(undefined, event.currentTarget)}
           />
         </BarGlass>
         <!-- The phone's sheet names itself by this row, so its Close is the

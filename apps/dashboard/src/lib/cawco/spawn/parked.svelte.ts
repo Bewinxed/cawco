@@ -12,24 +12,24 @@
  * reload that lands while the hub answers finds them on the board and sends
  * the first prompt that never went; one the board never lists, or one whose
  * answer the reload lost, is said as failed in the error formula (DESIGN.md, Voice),
- * with Reopen. A conversation Caw's panel or Ask Caw starts parks here too
- * (project/conversation.ts), marked `caw`: his panel says how it ended.
+ * with Reopen: a toast wherever the person is, unless the form shows it, and
+ * New Session opens on it (parked-list `leftStart`). A conversation Caw's
+ * panel or Ask Caw starts parks here too (project/conversation.ts), marked
+ * `caw`: his panel says how it ended.
  */
 
 import { QUIET_MS } from "@cawco/core/bounded";
 import { detach } from "@cawco/core/detach";
 import type { ContinuationJob } from "@cawco/core/protocol";
-import { commonWords } from "@cawco/core/words/common";
 import { spawnWords } from "@cawco/core/words/spawn";
-import { z } from "zod";
-import { ParkedStartSchema } from "#lib/cawco/stored-shapes.js";
-import { readJson, writeJson } from "#lib/platform/storage.js";
+import { quote } from "@cawco/providers/quote";
+import { untrack } from "svelte";
+import { writeJson } from "#lib/platform/storage.js";
+import { toast } from "#lib/platform/toasts.js";
 import { track } from "#lib/platform/track.js";
 import {
-  type ContinueSource,
   continuationRunning,
   continuationStageWords,
-  type SessionDraft,
 } from "../continue.svelte";
 import { loadDraft, saveDraft } from "../draft-store";
 import { boardStore } from "../stores/board.svelte";
@@ -42,50 +42,15 @@ import {
   ComposerDraft,
   type DraftContent,
 } from "../transcript/composer-draft.svelte";
-import { type SpawnPrefill, spawning } from "./new-session.svelte";
-
-/** One session a spawn asks for: its id, minted first, and how far its ask came. */
-export interface ParkedAsk {
-  /** The spawn went to the hub. */
-  asked: boolean;
-  instanceId: string;
-  machineId: string;
-  /** Its first prompt went (or it had none). */
-  sent: boolean;
-}
-
-export interface ParkedStart {
-  /** When its ask left for the hub (ms since the epoch); 0 before it did. */
-  askedAt: number;
-  /** Its sessions, by machine: a spawn's alone (a fork, a move and a continuation are the hub's to name). */
-  asks: ParkedAsk[];
-  /**
-   * The project whose Caw it starts a conversation for (project/conversation.ts):
-   * his panel says how it ended, and lets it go.
-   */
-  caw?: string;
-  /** The session it continues: the form opens continuing it. */
-  continueFrom?: ContinueSource;
-  /** The picks and prompt it was started with: the form opens on them again. */
-  draft: SessionDraft;
-  /** Why it did not start, in the error formula; "" unless failed. */
-  error: string;
-  id: string;
-  /** The hub's job, for a continuation. */
-  job?: string;
-  /** What the form was opened with (its machine, folder, project, a fork). */
-  prefill?: SpawnPrefill;
-  /** What it is doing now, while it runs. */
-  stage: string;
-  state: "running" | "failed" | "started";
-  /** The session it started, to open. */
-  target?: string;
-  /** The row's name: the prompt's first words, or what it starts. */
-  title: string;
-}
-
-/** Where the tab keeps its parked starts. */
-const KEY = "cawco:parked-starts";
+import { showStart, spawning } from "./new-session.svelte";
+import type {
+  ContinueSource,
+  ParkedAsk,
+  ParkedStart,
+  SessionDraft,
+  SpawnPrefill,
+} from "./ns-types";
+import { PARKED_KEY, parked, parkedStart } from "./parked-list.svelte";
 
 /** The draft store's key for a parked start's prompt. */
 export const parkKey = (id: string): string => `new-session:park:${id}`;
@@ -107,29 +72,6 @@ const kept = (start: ParkedStart): ParkedStart => {
 
 /** The starts this page runs itself: the rest, read back after a reload, are recovered. */
 const running = new Set<string>();
-
-export const parked = $state<{ list: ParkedStart[] }>({
-  list: readJson(KEY, z.array(ParkedStartSchema), [], "session"),
-});
-
-/** The parked start `id`, as the store holds it (reactive). */
-export function parkedStart(id: string | null): ParkedStart | undefined {
-  return id ? parked.list.find((one) => one.id === id) : undefined;
-}
-
-/**
- * The row's name for a start: its prompt's first line (the row's own
- * ellipsis cuts it where the row ends), or what it starts.
- */
-function titleOf(draft: SessionDraft, continueFrom?: ContinueSource): string {
-  const first = draft.prompt.trim().split("\n")[0]?.trim() ?? "";
-  if (first) {
-    return first;
-  }
-  return continueFrom
-    ? spawnWords.starting.continueTitle(continueFrom.title)
-    : commonWords.newSession;
-}
 
 /**
  * Parks a start as it begins, in place of `replacing` (the failed start the
@@ -162,7 +104,6 @@ export function beginStart(options: {
     ...(continueFrom ? { continueFrom } : {}),
     ...(prefill ? { prefill } : {}),
     draft,
-    title: titleOf(draft, continueFrom),
     state: "running",
     stage,
     error: "",
@@ -223,18 +164,29 @@ export function followJob(id: string, job: string): void {
   }
 }
 
+/** The machines a start that failed part-way still owes a session; none where it owes them all. */
+export function machinesLeft(id: string): string[] | undefined {
+  const asks = parkedStart(id)?.asks ?? [];
+  const left = asks.filter((ask) => !ask.sent);
+  return left.length > 0 && left.length < asks.length
+    ? left.map((ask) => ask.machineId)
+    : undefined;
+}
+
 /** `id` did not start: why, in the error formula, until the reader acts on it. */
 export function failStart(id: string, error: string): void {
   running.delete(id);
   const start = parkedStart(id);
   if (start && start.state !== "started") {
+    // Started again, it starts only what did not.
+    start.draft.machineIds = machinesLeft(id) ?? start.draft.machineIds;
     start.state = "failed";
     start.error = error;
     start.stage = "";
   }
 }
 
-/** `id` started `target`: the form opens it, or its row says so until pressed. */
+/** `id` started `target`: the form showing it opens it; with none, its work is done and it goes ({@link startParked}). */
 export function startedStart(id: string, target: string): void {
   running.delete(id);
   const start = parkedStart(id);
@@ -252,6 +204,7 @@ export function startedStart(id: string, target: string): void {
  */
 export function dropStart(id: string): void {
   running.delete(id);
+  toast.dismiss(toastOf(id));
   const at = parked.list.findIndex((one) => one.id === id);
   if (at !== -1) {
     parked.list.splice(at, 1);
@@ -268,6 +221,58 @@ export function dropStart(id: string): void {
   );
 }
 
+/** The toast a failed start is told by. */
+const toastOf = (id: string): string => `start:${id}`;
+
+/**
+ * Tells how each start failed, once: the form showing it has said it; else a
+ * toast stands, wherever the person is and over a reload, until they reopen
+ * it or put it away. Caw's are his panel's to say.
+ */
+function tellFailed(): void {
+  for (const start of parked.list) {
+    const { id, caw, continueFrom, draft, error, state, told } = start;
+    if (caw || state !== "failed") {
+      continue;
+    }
+    const seen = () => {
+      const now = parkedStart(id);
+      if (now) {
+        now.told = true;
+      }
+    };
+    if (spawning.shown === id) {
+      seen();
+      untrack(() => toast.dismiss(toastOf(id)));
+    } else if (!told) {
+      const { couldntContinue, couldntStart, dismiss, reopen } =
+        spawnWords.starting;
+      untrack(() =>
+        toast.error(
+          continueFrom
+            ? couldntContinue(quote(continueFrom.title))
+            : couldntStart(quote(draft.prompt)),
+          {
+            id: toastOf(id),
+            description: error,
+            duration: Number.POSITIVE_INFINITY,
+            // Its words fill the first line, its two acts the next, at the
+            // trailing edge (the update toast's layout).
+            classes: {
+              toast: "gap-y-groups",
+              content: "toast-words-line",
+              actionButton: "toast-act-flush",
+            },
+            action: { label: reopen, onClick: () => showStart(id) },
+            cancel: { label: dismiss, onClick: seen },
+            onDismiss: seen,
+          }
+        )
+      );
+    }
+  }
+}
+
 /** The picks and prompt the reader left the form on, on a failed start: kept for its Reopen. */
 export function keepDraftOf(id: string, draft: SessionDraft): void {
   const start = parkedStart(id);
@@ -278,9 +283,7 @@ export function keepDraftOf(id: string, draft: SessionDraft): void {
 
 /** What a continuation's failure says, in the hub's words. */
 const continueFailure = (error: string | undefined): string =>
-  error
-    ? spawnWords.starting.couldntContinueWhy(error)
-    : spawnWords.starting.couldntContinueAgain;
+  error || spawnWords.starting.noReason;
 
 /** The continuation table has been read since this page loaded. */
 let tableRead = false;
@@ -394,8 +397,9 @@ function recover(start: ParkedStart): void {
  * The parked starts, started: the form opens on none when the start it
  * showed is no longer kept, the list is written to the tab's storage as it
  * changes, each continuation this tab started is settled as the hub's table
- * moves, and a start the reload left running is recovered (again when its
- * wait runs out). The app starts it once (start.ts `startApp`); importing
+ * moves, a start the reload left running is recovered (again when its
+ * wait runs out), one that failed is told ({@link tellFailed}), and one that
+ * started with no form showing it goes. The app starts it once (start.ts `startApp`); importing
  * this module only reads what the tab kept, and until the start a parked
  * start stands as the tab kept it. Returns its stop.
  */
@@ -410,7 +414,7 @@ export function startParked(): () => void {
   });
   const stopEffects = $effect.root(() => {
     $effect(() => {
-      writeJson(KEY, parked.list.map(kept), "session");
+      writeJson(PARKED_KEY, parked.list.map(kept), "session");
     });
     $effect(() => {
       track(tick);
@@ -419,6 +423,18 @@ export function startParked(): () => void {
           recover(start);
         }
       }
+    });
+    $effect(tellFailed);
+    $effect(() => {
+      const done = parked.list.filter(
+        (one) =>
+          one.state === "started" && !one.caw && spawning.shown !== one.id
+      );
+      untrack(() => {
+        for (const { id } of done) {
+          dropStart(id);
+        }
+      });
     });
   });
   return () => {

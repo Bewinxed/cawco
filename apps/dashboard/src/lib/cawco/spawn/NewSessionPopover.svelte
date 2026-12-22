@@ -22,15 +22,10 @@
     PHONE_HELD_QUERY,
     PHONE_QUERY,
   } from "#lib/hooks/is-mobile.svelte.js";
-
-  import type { ContinueSource } from "../continue.svelte";
   import NewSessionDialog from "./NewSessionDialog.svelte";
   import NewSessionForm from "./NewSessionForm.svelte";
-  import {
-    FORM_SIZES,
-    type SpawnPrefill,
-    spawning,
-  } from "./new-session.svelte";
+  import { FORM_SIZES, spawning } from "./new-session.svelte";
+  import type { ContinueSource, SpawnPrefill } from "./ns-types";
 
   let {
     open,

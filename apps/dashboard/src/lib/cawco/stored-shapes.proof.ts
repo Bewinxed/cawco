@@ -211,10 +211,6 @@ import type {
   MemoryFields as MemoryFieldsType,
   SubagentFields as SubagentFieldsType,
 } from "./config/editors/editor-fields";
-import type {
-  ContinueSource as ContinueSourceType,
-  SessionDraft as SessionDraftType,
-} from "./continue.svelte";
 import type { MediaArtifact as MediaArtifactType } from "./decisions/host/page.svelte";
 import type {
   DraftRecord as DraftRecordType,
@@ -244,14 +240,14 @@ import type {
   SendExtras as SendExtrasType,
 } from "./send-store";
 import type { ModelUse as ModelUseType } from "./spawn/model-entries";
+import type { KeptForm as KeptFormType } from "./spawn/new-session.svelte";
 import type {
-  KeptForm as KeptFormType,
-  SpawnPrefill as SpawnPrefillType,
-} from "./spawn/new-session.svelte";
-import type {
+  ContinueSource as ContinueSourceType,
   ParkedAsk as ParkedAskType,
   ParkedStart as ParkedStartType,
-} from "./spawn/parked.svelte";
+  SessionDraft as SessionDraftType,
+  SpawnPrefill as SpawnPrefillType,
+} from "./spawn/ns-types";
 import type { SpawnPrefs as SpawnPrefsType } from "./spawnPrefs.svelte";
 import type {
   StopJob as StopJobType,

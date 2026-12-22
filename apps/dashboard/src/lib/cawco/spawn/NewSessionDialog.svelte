@@ -11,9 +11,9 @@
   import { Drawer, DrawerContent } from "#lib/components/ui/drawer/index.js";
   import { keysAhead } from "#lib/platform/keys-ahead.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
-  import type { ContinueSource } from "../continue.svelte";
   import NewSessionForm from "./NewSessionForm.svelte";
-  import { type SpawnPrefill, spawning } from "./new-session.svelte";
+  import { spawning } from "./new-session.svelte";
+  import type { ContinueSource, SpawnPrefill } from "./ns-types";
 
   let {
     open,

@@ -27,7 +27,7 @@
   import MachinesEmpty from "../MachinesEmpty.svelte";
   import MachinesList from "../MachinesList.svelte";
   import { ScreenRows, setScreenRows } from "../rail-build.svelte";
-  import { newSession } from "../spawn/new-session.svelte";
+  import { openNewSession } from "../spawn/new-session.svelte";
   import Runway from "../usage/Runway.svelte";
   import { workspace } from "../workspace/workspace.svelte";
   import Caw from "./Caw.svelte";
@@ -320,7 +320,7 @@
         primary={firstRunning ? undefined : claim}
         class="w-full"
         onclick={(event: MouseEvent & { currentTarget: HTMLElement }) =>
-          newSession(undefined, event.currentTarget)}
+          openNewSession(undefined, event.currentTarget)}
         size="lg"
       >
         <IconPlus />

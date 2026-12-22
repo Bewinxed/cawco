@@ -20,7 +20,9 @@ import type { ComposerDraft, DraftContent } from "./composer-draft.svelte";
 
 export function keepDraft(
   draft: ComposerDraft,
-  key: () => string | null
+  key: () => string | null,
+  /** The words the draft opens with where the store holds none (dropped for room, or no database). */
+  words: () => string = () => ""
 ): {
   /** The draft is done with (sent, or dismissed): its stored copy goes now. */
   discard: () => void;
@@ -49,6 +51,11 @@ export function keepDraft(
       return;
     }
     let live = true;
+    const orWords = () => {
+      if (!draft.hasContent) {
+        draft.text = words();
+      }
+    };
     untrack(() => {
       detach(
         loadDraft(id).then(
@@ -59,10 +66,14 @@ export function keepDraft(
             if (stored && !draft.hasContent) {
               draft.fill(stored);
             }
+            orWords();
             kept = id;
           },
           () => {
             // No database: drafts do not start, so nothing is ever written.
+            if (live) {
+              orWords();
+            }
           }
         ),
         "loadDraft"

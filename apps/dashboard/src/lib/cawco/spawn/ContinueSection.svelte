@@ -8,12 +8,12 @@
   import { spawnWords } from "@cawco/core/words/spawn";
   import { hub } from "#lib/platform/hub.js";
   import { awayOf, hubData, hubRefusal } from "#lib/platform/hub-read.js";
-  import type { ContinueSource, SessionDraft } from "../continue.svelte";
   import { KeyedRead } from "../keyed-read.svelte";
   import { loadModelWindows } from "../models.svelte";
   import { spawnPrefs } from "../spawnPrefs.svelte";
   import type { ModelEntry } from "./model-entries";
   import { pickedModel } from "./modelUse.svelte";
+  import type { ContinueSource, SessionDraft } from "./ns-types";
 
   /** A continuation: what the new session opens on, sized by the hub, and who summarises it. */
   export class Continuation {

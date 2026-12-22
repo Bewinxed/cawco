@@ -3,6 +3,7 @@
   import { descriptorOf } from "@cawco/core/harness/kinds";
   import { configurePage } from "@cawco/core/words/configure";
   import { spawnWords } from "@cawco/core/words/spawn";
+  import { quote } from "@cawco/providers/quote";
   import { type Component, tick, untrack } from "svelte";
   import { on } from "svelte/events";
   import { z } from "zod";
@@ -41,10 +42,10 @@
   } from "#lib/platform/storage.js";
   import { goto } from "$app/navigation";
   import Choice from "../config/Choice.svelte";
-  import type { ContinueSource } from "../continue.svelte";
   import {
     cancelContinuation,
     continuationStageWords,
+    continuing,
   } from "../continue.svelte";
   import { conversationHref } from "../links";
   import { markColour, markHue } from "../mark";
@@ -61,17 +62,13 @@
   import MoveStep from "./MoveStep.svelte";
   import { hostOf, tilde } from "./machine-rows";
   import NsPopoverGroup from "./NsPopoverGroup.svelte";
-  import { placeOf, type SpawnPrefill, spawning } from "./new-session.svelte";
+  import { placeOf, spawning } from "./new-session.svelte";
   import { type Chip, NewSessionDraft } from "./new-session-draft.svelte";
-  import type { MenuItem } from "./ns-types";
+  import type { ContinueSource, MenuItem, SpawnPrefill } from "./ns-types";
   import ProjectChip from "./ProjectChip.svelte";
   import PromptEditor from "./PromptEditor.svelte";
-  import {
-    dropStart,
-    keepDraftOf,
-    parkedStart,
-    parkKey,
-  } from "./parked.svelte";
+  import { dropStart, keepDraftOf, parkKey } from "./parked.svelte";
+  import { parkedStart } from "./parked-list.svelte";
   import SessionFooter from "./SessionFooter.svelte";
   import StartSettings from "./StartSettings.svelte";
   import { startSession } from "./start-session.svelte";
@@ -134,7 +131,11 @@
     }
     return `new-session:${id}`;
   };
-  const keptPrompt = keepDraft(message, () => (open ? promptKey() : null));
+  const keptPrompt = keepDraft(
+    message,
+    () => (open ? promptKey() : null),
+    () => reopened?.prompt ?? ""
+  );
   $effect(() => {
     if (!open) {
       return;
@@ -150,19 +151,20 @@
   /** The parked start the form shows: its stage, its failure, what it started. */
   const showing = $derived(open ? parkedStart(spawning.shown) : undefined);
   const busy = $derived(showing?.state === "running");
-  let error = $state("");
-  const failure = $derived(
-    error || (showing?.state === "failed" ? showing.error : "")
-  );
+  /** The start the form shows failed: why, over the footer, with what to do with it. */
+  const failed = $derived(showing?.state === "failed" ? showing : undefined);
+  /** A Cancel the hub refused. */
+  let uncancelled = $state("");
+  const { couldntContinue, couldntStart, discard } = spawnWords.starting;
   const holdAt = (at: string) => draft.holds.find((one) => one.at === at);
   const lineHold = $derived(holdAt("line"));
   const reading = $derived(
-    failure ||
+    uncancelled ||
       lineHold?.words ||
       (move.to ? move.reading : draft.folderNote) ||
       (draft.check.pending && !draft.checked ? spawnWords.form.reading : "")
   );
-  const informational = $derived(!(failure || lineHold));
+  const informational = $derived(!(uncancelled || lineHold));
   /** Beside Start: why the hub won't take it here and the page that fixes it, Auto as Bypass, Full Send. */
   const notices = $derived.by(() => {
     const list: Notice[] = [];
@@ -241,7 +243,7 @@
   }
   function back(): void {
     move.asked = false;
-    error = "";
+    uncancelled = "";
     focusPrompt();
   }
   function forget(): void {
@@ -249,14 +251,20 @@
     message.dropAttachments();
     keptPrompt.discard();
   }
-  /** Cancel: the prompt, the picks and the failed start the form shows go. */
+  /** The start the form shows goes, its prompt and picks with it. */
   function cancel(): void {
     forget();
-    unstore("session", FORM_KEY);
     if (spawning.shown) {
       dropStart(spawning.shown);
     }
     onclose();
+  }
+  /** A form of its own, the start this one shows left as it is. */
+  function another(): void {
+    continuing.source = null;
+    spawning.shown = null;
+    spawning.opening += 1;
+    spawning.open = true;
   }
   /** Cancel while a continuation runs: the hub stops it, and the form closes. */
   async function cancelContinue(): Promise<void> {
@@ -264,7 +272,7 @@
       await cancelContinuation(showing?.job ?? "");
       cancel();
     } catch (cause) {
-      error = failureWords(cause);
+      uncancelled = failureWords(cause);
     }
   }
   /** The new tab rises from Start while the form's exit plays over it. */
@@ -410,8 +418,8 @@
   {:else}
     <!-- A dialog keeps its one Close last on the head's line (DESIGN.md,
          the kit's LayerClose); in step 2 Back leads it. -->
-    <div data-slot="head" class={head} inert={busy}>
-      <div class="flex min-w-0 items-center gap-items">
+    <div data-slot="head" class={head}>
+      <div class="flex min-w-0 items-center gap-items" inert={busy}>
         {#if move.step}
           {@render glass(I.IconChevronLeft, spawnWords.form.back, back, "Esc")}
         {/if}
@@ -481,7 +489,7 @@
                 bind:this={editor}
                 bind:value={message.text}
               />
-              <AttachmentChips draft={message} />
+              <div class="px-inset"><AttachmentChips draft={message} /></div>
             </div>
             <div
               data-slot="chips"
@@ -567,7 +575,7 @@
         <!-- One line that never changes the card's height; a move's takes two. -->
         <p
           data-slot="reading"
-          data-why={Boolean(failure || lineHold) || undefined}
+          data-why={Boolean(uncancelled || lineHold) || undefined}
           aria-live="polite"
           class="type-meta m-0 truncate text-danger group-data-stepped:not-data-why:hidden data-informational:text-tx-2 data-two:line-clamp-2 data-two:text-pretty data-two:whitespace-normal"
           data-informational={informational || undefined}
@@ -669,20 +677,42 @@
       </div>
     </NsPopoverGroup>
   </div>
-  {#each notices as notice (notice.title)}
+  {#if failed}
+    {const fix = $derived(
+      notices.find((one) => one.title === failed.error)?.fix
+    )}
+    <Unfold class="flex-none" enters
+      ><div class="pt-items" data-slot="start-failed" data-own-drag>
+        <A.Alert variant="destructive">
+          <A.AlertTitle
+            >{failed.continueFrom
+              ? couldntContinue(quote(failed.continueFrom.title))
+              : couldntStart()}</A.AlertTitle
+          >
+          <A.AlertDescription>
+            {failed.error}
+            {#if fix}
+              {@render fixLink(fix)}
+            {/if}
+          </A.AlertDescription>
+          <A.AlertAction>
+            <Button onclick={cancel} size="sm" variant="ghost">
+              {discard}
+            </Button>
+            {@render anotherOne()}
+          </A.AlertAction>
+        </A.Alert>
+      </div></Unfold
+    >
+  {/if}
+  {#each notices.filter((one) => one.title !== failed?.error) as notice (notice.title)}
     <Unfold class="flex-none" enters
       ><div class="pt-items" data-slot="start-notice" data-own-drag>
         <A.Alert icon={notice.icon} role="status" variant="warning">
           <A.AlertTitle>{notice.title}</A.AlertTitle>
           {#if notice.fix}
             <A.AlertDescription>
-              <a
-                class="rounded-xs text-accent no-underline hover:text-accent"
-                href={notice.fix.href}
-                onclick={onclose}
-              >
-                Open {configurePage(notice.fix.slug)}
-              </a>
+              {@render fixLink(notice.fix)}
             </A.AlertDescription>
           {:else if notice.line}
             <A.AlertDescription>{notice.line}</A.AlertDescription>
@@ -696,30 +726,49 @@
     busyLabel={showing?.stage || continuationStageWords.starting}
     cancellable={busy && Boolean(showing?.job)}
     disabled={draft.holds.length > 0}
-    failed={failure !== ""}
+    failed={uncancelled !== "" || failed !== undefined}
     held={busy ? "" : (holdAt("foot")?.words ?? "")}
-    oncancel={busy && showing?.job ? cancelContinue : cancel}
+    oncancel={cancelContinue}
     onstart={start}
     startLabel={draft.startLabel}
   >
     {#snippet settings()}
-      <!-- A fork carries its lifetime, a fork or a continuation its
-           context: neither is offered there. -->
-      <StartSettings
-        clean={draft.clean}
-        context={!(draft.fork || continueFrom)}
-        ephemeral={draft.spinOff}
-        lifetime={!draft.fork}
-        onclean={(value) => {
-          draft.clean = value;
-        }}
-        onlifetime={(value) => {
-          draft.spinOff = value;
-        }}
-      />
+      {#if busy}
+        {@render anotherOne()}
+      {:else}
+        <!-- A fork carries its lifetime, a fork or a continuation its
+             context: neither is offered there. -->
+        <StartSettings
+          clean={draft.clean}
+          context={!(draft.fork || continueFrom)}
+          ephemeral={draft.spinOff}
+          lifetime={!draft.fork}
+          onclean={(value) => {
+            draft.clean = value;
+          }}
+          onlifetime={(value) => {
+            draft.spinOff = value;
+          }}
+        />
+      {/if}
     {/snippet}
   </SessionFooter>
 </div>
+
+{#snippet anotherOne()}
+  <Button onclick={another} size={busy ? "default" : "sm"} variant="neutral">
+    {spawnWords.starting.another}
+  </Button>
+{/snippet}
+{#snippet fixLink(fix: NonNullable<Notice["fix"]>)}
+  <a
+    class="rounded-xs text-accent no-underline hover:text-accent"
+    href={fix.href}
+    onclick={onclose}
+  >
+    Open {configurePage(fix.slug)}
+  </a>
+{/snippet}
 
 {#snippet glass(
   icon: Component,
