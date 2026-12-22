@@ -24,7 +24,7 @@ import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
 
 /** The attribute of a box that holds its floats inside it (a states file's frame). */
-const LAYER_FRAME = "data-layer-frame";
+export const LAYER_FRAME = "data-layer-frame";
 /** A float a node may open inside: a kit layer's box, a dialog's or a sheet's card. */
 export const FLOAT = '[data-kit-layer], [role="dialog"], [role="alertdialog"]';
 

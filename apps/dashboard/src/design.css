@@ -76,6 +76,13 @@
   initial-value: 0px;
 }
 
+/* The room a kit layer is held to (anchored.svelte.ts `capNow`), its alone:
+   what it holds, a layer opened in it too, is never held to it. */
+@property --kit-room {
+  syntax: "*";
+  inherits: false;
+}
+
 /* The anchor name a kit trigger renders on its element (ui/trigger-anchor),
    which the rule on `[data-kit-trigger]` below makes its `anchor-name`. Not
    inherited: a trigger inside another never takes the outer one's name. */
@@ -5869,6 +5876,11 @@
        `placed`), as its style, so it is placed for that size. */
     inline-size: var(--kit-held-inline, auto);
     block-size: var(--kit-held-block, auto);
+    /* Its room, while the room holds it to one (anchored.svelte.ts
+       `capNow`): as tall in its own place, and in each fallback, as it comes
+       to stand, so what scrolls in it keeps its scroll through the passes an
+       engine lays it out in before it settles. */
+    max-block-size: var(--kit-room, none);
     /* How far it keeps off its room's edges on each axis: its gutter
        (`--kit-gutter`, anchored.svelte.ts) and the screen's safe-area
        inset, so no layer stands under the notch, the Dynamic Island or
@@ -5947,13 +5959,19 @@
 @position-try --kit-span-block {
   position-area: bottom span-all;
   margin: var(--kit-offset) var(--kit-edge-inline) var(--kit-edge-block);
-  max-block-size: calc(100% - var(--kit-offset) - var(--kit-edge-block));
+  max-block-size: min(
+    100% - var(--kit-offset) - var(--kit-edge-block),
+    var(--kit-room, 100vmax)
+  );
 }
 @position-try --kit-span-inline {
   position-area: right span-all;
   margin: var(--kit-edge-block) var(--kit-edge-inline) var(--kit-edge-block)
     var(--kit-offset);
-  max-block-size: calc(100% - 2 * var(--kit-edge-block));
+  max-block-size: min(
+    100% - 2 * var(--kit-edge-block),
+    var(--kit-room, 100vmax)
+  );
 }
 /* Beside what the layer points at (anchored.svelte.ts `beside`): at its end
    side, its top on that element's, spanning down; where the room below
@@ -5984,7 +6002,10 @@
 @position-try --kit-below {
   position-area: bottom span-all;
   margin: var(--kit-offset) var(--kit-edge-inline) var(--kit-edge-block);
-  max-block-size: calc(100% - var(--kit-offset) - var(--kit-edge-block));
+  max-block-size: min(
+    100% - var(--kit-offset) - var(--kit-edge-block),
+    var(--kit-room, 100vmax)
+  );
 }
 
 /* Zero-token house utilities for removed single-use theme tokens. */

@@ -103,7 +103,7 @@ const RISE = "data-keyboard-rise";
 const UNREAD = "env(safe-area-inset-bottom)";
 
 /** A soft keyboard can rise: a touch screen is among the pointers. */
-const softKeysRise = new MediaQuery("(any-pointer: coarse)");
+export const softKeysRise = new MediaQuery("(any-pointer: coarse)");
 
 /** The events a person's press ends in, any of which can bring a field the focus. */
 const ENDS = ["click", "pointerup", "touchend"] as const;

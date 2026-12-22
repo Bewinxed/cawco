@@ -22,7 +22,6 @@ export function glidePlacement(at: {
   align: "start" | "end" | "center";
   anchor?: HTMLElement | AnchorSpot | null;
   inset: number;
-  roomed?: boolean;
 }): Placement {
   return {
     side: "bottom",
@@ -30,7 +29,6 @@ export function glidePlacement(at: {
     align: phone.current ? "center" : at.align,
     collisionPadding: at.inset,
     customAnchor: at.anchor ?? undefined,
-    roomed: at.roomed,
   };
 }
 

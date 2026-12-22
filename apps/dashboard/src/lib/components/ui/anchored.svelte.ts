@@ -58,15 +58,24 @@ import { createAttachmentKey } from "svelte/attachments";
 import type { HTMLAttributes } from "svelte/elements";
 import { lengthOf } from "#lib/platform/css-px.js";
 import { frameObserver } from "#lib/platform/frame-observer.js";
+import { softKeysRise } from "#lib/platform/keyboard.svelte.js";
 import {
   dur,
   ease,
   motionOk,
   numberOf,
 } from "#lib/platform/motion/curves.svelte.js";
+import { raisesKeyboard } from "#lib/platform/raises-keyboard.js";
 import { browser } from "$app/env";
 import { lastInput } from "./fluid-tabs/last-input.js";
-import { held, ownPresses, raise, seatUnder, topLayer } from "./top-layer.js";
+import {
+  held,
+  LAYER_FRAME,
+  ownPresses,
+  raise,
+  seatUnder,
+  topLayer,
+} from "./top-layer.js";
 import { triggerName } from "./trigger-anchor.js";
 
 type LayerSide = "top" | "right" | "bottom" | "left";
@@ -129,16 +138,6 @@ export interface Placement {
    * float stands clear of), by element or selector.
    */
   pointsAt?: Element | string;
-  /**
-   * It is never taller than the room on the side of its anchor with more of
-   * it, as a length of its own (read at each placing; above or
-   * below its anchor): for a surface that hands its cap to a scroller inside
-   * it (NsPopover `fit`). Capped by its last fallback alone, WebKit lays the
-   * layer out whole before it caps it, at every layout, and cuts what
-   * scrolls in it back to the scroll it had whole: the list's last rows went
-   * out of reach.
-   */
-  roomed?: boolean;
   /** The side of its anchor it would stand on. */
   side?: LayerSide;
   /** How far off its anchor it stands. */
@@ -641,14 +640,21 @@ function placeStyle(given: Placement): Record<string, string> {
 /* ------------------------------------------------------- read at an open */
 
 /**
- * The field a layer holds with the focus, brought into sight inside it (its
- * surface scrolls what it holds) once it is placed: placed again on less
- * room, its height capped, the field the person types in stayed under the
- * cap.
+ * What a layer holds with the focus, brought into sight inside it (its
+ * surface scrolls what it holds) once it is placed: at its open (`entering`)
+ * whatever it is, the picked row of a long list; placed again, only a field
+ * a software keyboard is up for, since the keyboard's room is what it lost
+ * and the field the person types in stayed under the cap. Anything else
+ * stays where the person scrolled: brought back at every resize, a menu
+ * scrolled to its end jumped to its first item.
  */
-function focusInSight(layer: HTMLElement): void {
+function focusInSight(layer: HTMLElement, entering: boolean): void {
   const focused = document.activeElement;
-  if (focused instanceof HTMLElement && layer.contains(focused)) {
+  if (
+    focused instanceof HTMLElement &&
+    layer.contains(focused) &&
+    (entering || (softKeysRise.current && raisesKeyboard(focused)))
+  ) {
     bringIntoView(focused);
   }
 }
@@ -797,6 +803,56 @@ function sideOf(layer: DOMRect, anchor: DOMRect, wanted: LayerSide): LayerSide {
   return order.find((one) => clear[one]) ?? wanted;
 }
 
+/**
+ * How tall a layer may stand, now (`now`, its own layout's pixels) and as
+ * the length that says so (`length`): the room on the side of its anchor
+ * with more of it (its one side, `fixedSide`), less its margins (`style`,
+ * the layer's own); standing beside its anchor, its room's whole height less
+ * its edges. Its anchor is its seat's box, the part of the anchor inside the
+ * room, which is what the fallbacks measure from. The length is of the
+ * window, so it holds through a resize with nothing written: in pixels it
+ * was the last window's for a frame, and the fallback's cap stood in for it.
+ */
+function roomFor(
+  layer: HTMLElement,
+  style: CSSStyleDeclaration,
+  place: Placement,
+  on: { anchor: DOMRect; seat: DOMRect }
+): { length: string; now: number } {
+  const px = (value: string) => Number.parseFloat(value) || 0;
+  const margins = [px(style.marginTop), px(style.marginBottom)] as const;
+  const box = landedBox(layer);
+  const frame = held(layer) && layer.closest(`[${LAYER_FRAME}]`);
+  // A frame's stage may draw it scaled: its rects are, its lengths are not.
+  const scale = frame && box.height > 0 ? layer.offsetHeight / box.height : 1;
+  const { top, bottom } = frame
+    ? frame.getBoundingClientRect()
+    : { top: 0, bottom: document.documentElement.clientHeight };
+  const tall = frame ? `${(bottom - top) * scale}px` : "100dvh";
+  const wanted = place.side ?? "bottom";
+  if (!(BLOCK.has(wanted) || BLOCK.has(sideOf(box, on.anchor, wanted)))) {
+    const edges = 2 * Math.max(...margins);
+    return {
+      now: (bottom - top) * scale - edges,
+      length: `calc(${tall} - ${edges}px)`,
+    };
+  }
+  const above = (on.seat.top - top) * scale;
+  const past = (on.seat.bottom - top) * scale;
+  const below = (bottom - top) * scale - past;
+  const gaps = margins[0] + margins[1];
+  const over = `${above}px`;
+  const under = `${tall} - ${past}px`;
+  if (place.fixedSide) {
+    const [now, length] = wanted === "top" ? [above, over] : [below, under];
+    return { now: now - gaps, length: `calc(${length} - ${gaps}px)` };
+  }
+  return {
+    now: Math.max(above, below) - gaps,
+    length: `calc(max(${over}, ${under}) - ${gaps}px)`,
+  };
+}
+
 /** Which of its ends the drawn layer lines up with its anchor's, along the side it stands on. */
 function alignOf(layer: DOMRect, anchor: DOMRect, side: LayerSide): LayerAlign {
   const near = 1;
@@ -846,6 +902,9 @@ const facing: Record<LayerSide, { x: number; y: number }> = {
   right: { x: 1, y: 0.5 },
   left: { x: 0, y: 0.5 },
 };
+
+/** A layer's own cap (`capNow`), which design.css holds it to in its own place and in each fallback. */
+const CAP = "--kit-room";
 
 /** A layer's glide to a new anchor, by its animation's id. */
 const GLIDE = "kit-anchor-glide";
@@ -1307,6 +1366,36 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       shiftTranslate(move.gap) !== shiftTranslate(seatGap);
 
     /**
+     * Its cap, where the room holds it to one, as a length of its own
+     * (`roomFor`); null where it stands whole and none was ever written.
+     * Once written it is kept, read again at each placing: it is no lower
+     * than the room, so a layer that fits stands whole under it.
+     *
+     * The fallbacks cap it too (design.css `--kit-span-block`), and alone
+     * they lose its scroll. An engine lays a box out in its base style
+     * before the fallback it settles on, and there the layer was whole: what
+     * scrolls in it was cut back to the scroll it had whole, none for a list
+     * that fits. WebKit did so at every layout of the page, Chromium at each
+     * one of the scroller's own (27.2 and 161: a list scrolled to 272 of 274
+     * fell to 189, or 0). WebKit also tries a fallback's `100%` against the
+     * whole window before it places it. Under one length in its own place
+     * and in every fallback, it is as tall in each pass.
+     */
+    const capNow = (place: Placement, at: DOMRect): string | null => {
+      // Beside what it points at, no try caps it (`placeStyle`).
+      if (place.beside && (place.side ?? "bottom") === "bottom") {
+        return null;
+      }
+      const style = getComputedStyle(layer);
+      const capped = style.maxBlockSize.includes("%") || wrote.get(CAP);
+      const room = roomFor(layer, style, place, {
+        anchor: at,
+        seat: seat.box.getBoundingClientRect(),
+      });
+      return capped || layer.offsetHeight > room.now ? room.length : null;
+    };
+
+    /**
      * Where the browser placed it, read: where it stands of its anchor,
      * and, entering, the surface let go of its closed look into its open
      * one from there. A placing that must first write what the browser
@@ -1341,12 +1430,9 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       // the screen with more room: read here, at each placing, the keyboard
       // or a turn of the phone having moved the room since the last.
       roomAbove = at.top + at.height / 2 > innerHeight / 2;
-      if (place.roomed) {
-        // The room its area is measured in, as its seat's is (`seatStale`).
-        const { clientHeight } = document.documentElement;
-        const room = Math.max(at.top, clientHeight - at.bottom);
-        set["max-block-size"] =
-          `calc(${room}px - var(--kit-offset) - var(--kit-edge-block))`;
+      const cap = capNow(place, at);
+      if (cap) {
+        set[CAP] = cap;
       }
       set["position-try-fallbacks"] = placeStyle({
         ...place,
@@ -1387,7 +1473,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         surface.dataset.side = side;
         surface.dataset.align = align;
         meetAt(surface, meet);
-        focusInSight(layer);
+        focusInSight(layer, job.entering);
         if (job.entering) {
           surface.toggleAttribute("data-keyed", keyed);
           letGoOnceStyled(layer, surface);
@@ -1575,7 +1661,13 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
           const side = sideOf(box, aimed, place.side ?? "bottom");
           const align = alignOf(box, at, side);
           const meet = meetOf(box, aimed, side);
+          const cap = capNow(place, at);
           return () => {
+            // What it holds grew past the room, or the window shrank under
+            // it: a fallback holds it, and its placing writes its cap.
+            if (cap !== null && cap !== wrote.get(CAP)) {
+              ask(false);
+            }
             if (side !== took) {
               took = side;
               surface.dataset.side = side;
