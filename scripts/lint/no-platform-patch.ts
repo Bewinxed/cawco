@@ -87,6 +87,17 @@ const ALLOWED: { file: string; text: string; why: string }[] = [
     text: `window.${name} =`,
     why: "A preview in a tab off screen is paused, and its page's code is not ours to call another function: no platform call pauses another document's timers.",
   })),
+  ...[
+    "proto.addEventListener =",
+    "proto.removeEventListener =",
+    "element.setAttribute =",
+    "element.toggleAttribute =",
+    "element.removeAttribute =",
+  ].map((text) => ({
+    file: "packages/preview/src/overlay/listener-debts.ts",
+    text,
+    why: "WebKit keeps a framed element's listener-region types stale when a touch, pointer or gesture listener comes after it was styled (Document::didAddTouchEventHandler returns before it invalidates the element in a document with a parent; StyleAdjuster.cpp computeEventListenerRegionTypes), and its next restyle resolves its whole subtree: no platform call says which elements hold that, so Tune hears each listener of those kinds as it comes, in WebKit frames alone.",
+  })),
   {
     file: "packages/preview/src/overlay/boot.ts",
     text: "window.matchMedia =",
