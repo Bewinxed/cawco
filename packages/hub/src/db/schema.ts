@@ -5254,7 +5254,8 @@ export const PAIRING_ID = "pairing";
 /**
  * Whether the hub requires paired devices (hub-auth.ts) — one row, keyed
  * `'pairing'`, following the {@link spendSettings} precedent. No row reads as
- * off: the hub trusts its network until the person turns it on.
+ * off: a hub from before new ones began paired (hub-layer.ts writes theirs at
+ * their first start) trusts its network until the person turns it on.
  */
 export const pairingSettings = sqliteTable("pairing_settings", {
   /** Always `'pairing'`. */

@@ -18,7 +18,7 @@
     "continuations-moves-relay": "bun scripts/continuations-moves-relay.ts",
     "db:generate": "NODE_PATH=$PWD/node_modules bun node_modules/drizzle-kit/bin.cjs generate",
     "db:push": "NODE_PATH=$PWD/node_modules CAWCO_DB_PATH=${CAWCO_DB_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/cawco-dev/cawco.db} bun node_modules/drizzle-kit/bin.cjs push",
-    "dev": "CAWCO_NO_MDNS=1 CAWCO_DB_PATH=${CAWCO_DB_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/cawco-dev/cawco.db} bun --watch src/index.ts",
+    "dev": "HOST=${HOST:-127.0.0.1} CAWCO_NO_MDNS=1 CAWCO_DB_PATH=${CAWCO_DB_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/cawco-dev/cawco.db} bun --watch src/index.ts",
     "fixture-db": "bun scripts/fixture-db.ts",
     "fleet-machine-columns": "bun scripts/fleet-machine-columns.ts",
     "fmt": "bun ../../scripts/fmt.ts .",
@@ -36,7 +36,7 @@
     "sealed-facts": "bun scripts/sealed-facts.ts",
     "session-plans": "bun scripts/session-plans.ts",
     "skills:check": "bun scripts/skills-check.ts",
-    "start": "CAWCO_NO_MDNS=1 CAWCO_DB_PATH=${CAWCO_DB_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/cawco-dev/cawco.db} bun src/index.ts",
+    "start": "HOST=${HOST:-127.0.0.1} CAWCO_NO_MDNS=1 CAWCO_DB_PATH=${CAWCO_DB_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/cawco-dev/cawco.db} bun src/index.ts",
     "stored-shapes": "bun scripts/stored-shapes.ts && bun scripts/stored-shapes.ts --dashboard && bun scripts/stored-compat.ts",
     "stored-shapes:check": "bun scripts/stored-shapes.ts --check && bun scripts/stored-shapes.ts --check --dashboard && bun scripts/stored-compat.ts --check",
     "tracker-baselines": "bun scripts/tracker-baselines.ts"

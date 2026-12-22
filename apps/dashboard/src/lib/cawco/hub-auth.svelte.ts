@@ -18,11 +18,13 @@ import type {
   HubAuthFrame,
   HubAuthMode,
   HubAuthState,
+  HubListens,
   PairingPoll,
   PairingRequest,
   PairingStart,
   WaitingMachine,
 } from "@cawco/core/hub-auth";
+import { WAY_IN_FRAGMENT } from "@cawco/core/hub-auth";
 import { KeptPairingSchema } from "#lib/cawco/stored-shapes.js";
 import { hub } from "#lib/platform/hub.js";
 import {
@@ -30,6 +32,7 @@ import {
   hubAsk,
   hubData,
   hubDone,
+  hubRefusal,
 } from "#lib/platform/hub-read.js";
 import { leaveThePage } from "#lib/platform/leaving.js";
 import { readJson, unstore, writeJson } from "#lib/platform/storage.js";
@@ -40,6 +43,10 @@ import { servedNeeds } from "./served-needs";
 export type PairingStage =
   | { kind: "idle" }
   | { kind: "asking" }
+  /** Opened by a one-time link (`cawco open`), which the hub is being handed. */
+  | { kind: "entering" }
+  /** That link had been used, or had lapsed. */
+  | { kind: "spent" }
   | {
       kind: "waiting";
       expiresAt: number;
@@ -51,10 +58,14 @@ export type PairingStage =
   | { kind: "failed"; message: string };
 
 export const hubAuth = $state<{
+  /** The hub requires paired devices, and offers no switch for it. */
+  alwaysPairs: boolean;
   caller: CallerKind;
   device: { id: string; name: string } | null;
   /** Whether `/api/auth` has answered this page once. */
   known: boolean;
+  /** Whether other devices can reach the hub at all. */
+  listens: HubListens;
   mode: HubAuthMode;
   pairing: PairingStage;
   requests: PairingRequest[];
@@ -62,9 +73,11 @@ export const hubAuth = $state<{
   /** A `hub_auth` frame came: `requests` and `waiting` are the hub's word, not the first paint's read. */
   listed: boolean;
 }>({
+  alwaysPairs: false,
   caller: "owner",
   device: null,
   known: false,
+  listens: "network",
   mode: "trusted",
   pairing: { kind: "idle" },
   requests: [],
@@ -93,6 +106,8 @@ export const mustPair = (): boolean => hubAuth.known && pairsFirst(hubAuth);
 function takeAuth(state: HubAuthState, mark: number): void {
   if (!heardSince("hub_auth", mark)) {
     hubAuth.mode = state.mode;
+    hubAuth.alwaysPairs = state.alwaysPairs;
+    hubAuth.listens = state.listens;
   }
   hubAuth.caller = state.caller;
   hubAuth.device = state.device;
@@ -103,6 +118,8 @@ function takeAuth(state: HubAuthState, mark: number): void {
 export function takeAuthFrame(frame: HubAuthFrame): void {
   heardFrame("hub_auth");
   hubAuth.mode = frame.mode;
+  hubAuth.alwaysPairs = frame.alwaysPairs;
+  hubAuth.listens = frame.listens;
   hubAuth.requests = frame.requests;
   hubAuth.waiting = frame.waiting;
   hubAuth.listed = true;
@@ -175,7 +192,11 @@ function stageTo(
   poll?: { deviceCode: string; interval: number }
 ): void {
   hubAuth.pairing = stage;
-  keep(stage.kind === "asking" ? null : { stage, ...poll });
+  keep(
+    stage.kind === "asking" || stage.kind === "entering"
+      ? null
+      : { stage, ...poll }
+  );
 }
 
 /**
@@ -185,7 +206,12 @@ function stageTo(
  */
 export function resumePairing(): boolean {
   const kept = readJson(KEPT, KeptPairingSchema.nullable(), null, "session");
-  if (!kept || kept.stage.kind === "idle" || kept.stage.kind === "asking") {
+  if (
+    !kept ||
+    kept.stage.kind === "idle" ||
+    kept.stage.kind === "asking" ||
+    kept.stage.kind === "entering"
+  ) {
     return false;
   }
   const { stage } = kept;
@@ -219,6 +245,53 @@ async function pairingOver(): Promise<boolean> {
   }
   openApp();
   return true;
+}
+
+/**
+ * The one-time way in this page was opened with (`cawco open`, the
+ * installer's link), taken out of its address: a used link left there would
+ * be copied, kept and opened again. Null for a page opened without one.
+ */
+export function takeWayIn(): string | null {
+  const token = new URLSearchParams(location.hash.slice(1)).get(
+    WAY_IN_FRAGMENT
+  );
+  if (token === null) {
+    return null;
+  }
+  history.replaceState(
+    history.state,
+    "",
+    `${location.pathname}${location.search}`
+  );
+  return token;
+}
+
+/** The hub's status for a way in that was used, or lapsed (hub hub-auth.ts, `way-in-spent`). */
+const WAY_IN_GONE = 410;
+
+/** Hands the hub the way in this page was opened with: this browser is paired and the app opens, or the link is said to be spent. */
+export async function enterByLink(token: string): Promise<void> {
+  stageTo({ kind: "entering" });
+  try {
+    const answer = await hubAsk(hub.api.pair.enter.post({ token }));
+    if (answer.ok) {
+      openApp();
+      return;
+    }
+    if (!(await pairingOver())) {
+      stageTo(
+        answer.refused.response?.status === WAY_IN_GONE
+          ? { kind: "spent" }
+          : {
+              kind: "failed",
+              message: hubRefusal(answer.refused).message,
+            }
+      );
+    }
+  } catch (error) {
+    stageTo({ kind: "failed", message: failureWords(error) });
+  }
 }
 
 /** Asks the hub for a code and waits for the person's answer. */

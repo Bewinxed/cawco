@@ -4021,6 +4021,16 @@
               }
             }
           },
+          "409": {
+            "description": "putApiAuthPairing 409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiAuthPairing409"
+                }
+              }
+            }
+          },
           "422": {
             "description": "putApiAuthPairing 422",
             "content": {
@@ -19485,6 +19495,70 @@
         }
       }
     },
+    "/api/listens": {
+      "get": {
+        "operationId": "getApiListens",
+        "responses": {
+          "200": {
+            "description": "getApiListens 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListensRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiListens 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiListens422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/listens/open": {
+      "post": {
+        "operationId": "postApiListensOpen",
+        "responses": {
+          "200": {
+            "description": "postApiListensOpen 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiListensOpen200"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "postApiListensOpen 409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiListensOpen409"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiListensOpen 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiListensOpen422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/local-name": {
       "get": {
         "operationId": "getApiLocalName",
@@ -20694,6 +20768,62 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/postApiPair422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pair/enter": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "postApiPairEnter",
+        "responses": {
+          "200": {
+            "description": "postApiPairEnter 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiPairEnter200"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "postApiPairEnter 410",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiPairEnter410"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiPairEnter 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiPairEnter422"
                 }
               }
             }
@@ -51466,11 +51596,18 @@
         "description": "What every paired screen keeps current (`verb: \"frames\"` from the hub):\nthe mode, the pairings waiting on the person, and the machines waiting to\nbe admitted. Sent whenever any of them changes.",
         "type": "object",
         "properties": {
+          "alwaysPairs": {
+            "description": "As {@link HubAuthState}'s.",
+            "type": "boolean"
+          },
           "kind": {
             "type": "string",
             "enum": [
               "hub_auth"
             ]
+          },
+          "listens": {
+            "$ref": "#/components/schemas/HubListens"
           },
           "mode": {
             "$ref": "#/components/schemas/HubAuthMode"
@@ -51489,7 +51626,9 @@
           }
         },
         "required": [
+          "alwaysPairs",
           "kind",
+          "listens",
           "mode",
           "requests",
           "waiting"
@@ -51507,6 +51646,10 @@
         "description": "What `GET /api/auth` answers: the mode, what this request is, and, for a\npaired device, which one. Any client reads it to know whether it must pair.",
         "type": "object",
         "properties": {
+          "alwaysPairs": {
+            "description": "The hub requires paired devices, and nothing turns that off: one made with a record of where it answers (core hub-listens.ts). A hub from before keeps its switch.",
+            "type": "boolean"
+          },
           "caller": {
             "$ref": "#/components/schemas/CallerKind"
           },
@@ -51526,12 +51669,18 @@
               "name"
             ]
           },
+          "listens": {
+            "$ref": "#/components/schemas/HubListens",
+            "description": "Whether other devices can reach this hub at all."
+          },
           "mode": {
             "$ref": "#/components/schemas/HubAuthMode"
           }
         },
         "required": [
+          "alwaysPairs",
           "caller",
+          "listens",
           "mode"
         ]
       },
@@ -51542,6 +51691,14 @@
           "gone",
           "machine",
           "workspace"
+        ]
+      },
+      "HubListens": {
+        "description": "Where the hub answers: this computer alone (`here`), or the networks it is\non. The hub's own record of it is hub-listens.ts's; the type is here because\na page imports this file and that one reads the disk.",
+        "type": "string",
+        "enum": [
+          "here",
+          "network"
         ]
       },
       "HubReach": {
@@ -53506,6 +53663,40 @@
           "machineName",
           "name",
           "state"
+        ]
+      },
+      "ListensRead": {
+        "description": "What `GET /api/listens` answers.",
+        "type": "object",
+        "properties": {
+          "addresses": {
+            "description": "The dashboard on each network this computer is on: where other devices open it, or would once it is opened.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JoinAddress"
+            }
+          },
+          "alwaysPairs": {
+            "description": "A hub made with a record of where it answers, which always pairs (config.ts `HUB_ALWAYS_PAIRS`); one from before, whose `network` is wherever its HOST put it, does not.",
+            "type": "boolean"
+          },
+          "listens": {
+            "$ref": "#/components/schemas/HubListens"
+          },
+          "opening": {
+            "description": "It is being opened now.",
+            "type": "boolean"
+          },
+          "problem": {
+            "description": "Why the last opening did not happen; null when none failed.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "addresses",
+          "alwaysPairs",
+          "listens",
+          "opening"
         ]
       },
       "LocalName": {
@@ -104406,6 +104597,42 @@
         ]
       },
       "getApiJoin422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiListens422": {
         "type": "object",
         "properties": {
           "code": {
@@ -172800,6 +173027,89 @@
           }
         ]
       },
+      "postApiListensOpen200": {
+        "type": "object",
+        "properties": {
+          "opening": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "opening"
+        ]
+      },
+      "postApiListensOpen409": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "listens-set-by-host"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              409
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiListensOpen422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
       "postApiMachinesByMachineIdPause400": {
         "anyOf": [
           {
@@ -174280,6 +174590,165 @@
         ]
       },
       "postApiPair422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "postApiPairEnter200": {
+        "type": "object",
+        "properties": {
+          "device": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          }
+        },
+        "required": [
+          "device"
+        ]
+      },
+      "postApiPairEnter410": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "way-in-spent"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              410
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiPairEnter422": {
         "anyOf": [
           {
             "type": "object",
@@ -238606,6 +239075,42 @@
               "mode"
             ]
           }
+        ]
+      },
+      "putApiAuthPairing409": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "pairing-stays"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              409
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
         ]
       },
       "putApiAuthPairing422": {

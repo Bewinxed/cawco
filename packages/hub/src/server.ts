@@ -513,6 +513,7 @@ import { type HubContext, hubContextOf } from "./hub-context";
 import { hubId } from "./hub-id";
 import { HubLayer } from "./hub-layer";
 import { HubRecord } from "./hub-record";
+import { watchHubRequests } from "./hub-requests";
 import { hubRestarts } from "./hub-restart";
 import { hubHttpUrl } from "./hub-self";
 import type { AccountUse, AuthSocket, Forwarded } from "./hub-shapes";
@@ -604,8 +605,8 @@ import {
 import { createOffersWaiting, offersWaitingRoutes } from "./offers-waiting";
 import { createOpenAsks } from "./open-asks";
 import { createOpenItems } from "./open-items";
+import { openNetworkRoutes } from "./open-network";
 import { createOutsiders, outsiderRoutes } from "./outsiders";
-import { watchPairingRequests } from "./pairing-requests";
 import { createPasskeyRelay } from "./passkey-relay";
 import {
   type AnswerFrom,
@@ -13938,14 +13939,21 @@ export const createServer = (
               lifetime.every("due refusals", REFUSAL_LOOK_MS, checkDueRefusals);
             },
           },
-          // `cawco pairing off` while this hub runs: its request, taken and answered
-          // here, so the hub stays its database's one writer (pairing-requests.ts).
+          // `cawco pairing off` and `cawco open` while this hub runs: each
+          // request taken and answered here, so the hub stays its database's
+          // one writer (hub-requests.ts).
           {
-            name: "pairing requests watch",
+            name: "requests from this machine's commands",
             run: () =>
-              watchPairingRequests(
+              watchHubRequests(
                 DB_PATH,
-                () => hubAuth.pairingOff(true),
+                {
+                  "pairing-off": () => {
+                    hubAuth.pairingOff(true);
+                    return {};
+                  },
+                  "way-in": hubAuth.wayIn,
+                },
                 lifetime
               ),
           },
@@ -14223,6 +14231,12 @@ export const createServer = (
   const sessionFamilies = new Elysia().use([
     instanceEditRoutes(ctx),
     sessionChangesRoutes(ctx),
+  ]);
+  // How another machine or device comes in, a statement of its own for its
+  // depth allowance.
+  const comingInRoutes = new Elysia().use([
+    joinRoutes({ installs, offered: () => binaryUpdates.offered() }),
+    openNetworkRoutes(hubAuth),
   ]);
   // What is asked of a machine itself, a statement of its own for its depth
   // allowance.
@@ -15485,7 +15499,7 @@ export const createServer = (
         viewRoutes(views, blocks),
         blockRoutes(blocks),
         noticesSeen.routes,
-        joinRoutes({ installs, offered: () => binaryUpdates.offered() }),
+        comingInRoutes,
         binaryUpdates.routes,
       ])
       .ws("/ws", {

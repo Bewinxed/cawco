@@ -18,6 +18,7 @@
     mustPair,
     pairsFirst,
     readAuth,
+    takeWayIn,
   } from "#lib/cawco/hub-auth.svelte.js";
   import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
   import { liveMarkdown } from "#lib/cawco/markdown-live.js";
@@ -104,6 +105,9 @@
   // the last word: it opens the socket the server's held, and a socket the
   // hub refuses stops trying on it (hub/socket.svelte.ts `socketClosed`).
   onMount(() => {
+    // A link that let this browser in before, opened again: the pairing
+    // screen takes its own (PairingScreen), so what is left here is spent.
+    takeWayIn();
     let connected = false;
     const connect = () => {
       if (connected || pairing) {

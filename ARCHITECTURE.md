@@ -307,9 +307,17 @@ setting, "Require paired devices" (Configure › Devices):
   each token's sha256. The CLI's owner commands ask for one approval per run and keep the
   token in memory. Sessions keep their tools: their harnesses reach the hub through their
   machine's loopback gateway, which signs each call with the machine's key. The last paired
-  device cannot be removed; with none left that can turn it off, `cawco pairing off` on
-  the hub's own machine, as the hub's user, writes the
-  setting into its database, which the hub reads on every request.
+  device cannot be removed. The hub's own user lets a browser in with `cawco open`, which
+  asks the hub, through a folder beside its database that only that user reaches
+  (`packages/hub/src/hub-requests.ts`), for a link that works once; the installer opens the
+  first browser with one. `cawco pairing off`, the same way, turns the requirement off.
+- **Where it answers**: a new hub's `listens.json`, beside its database
+  (`packages/core/src/hub-listens.ts`), says `here` (this computer alone, no mDNS, no
+  tailnet HTTPS) or `network`. The installer writes `here` where the person is at the
+  computer's screen and `network` over SSH or with none, and Configure › Devices moves it to
+  `network` (`packages/hub/src/open-network.ts`). Both require pairing from the first start,
+  and `here` can't turn it off. A hub with no record is older: it answers every address, as
+  it always did.
 
 What a session once did on the person's routes is its own tool now: `update_machines`,
 which asks the person first in pairing mode. No session archives a workspace: a landed

@@ -14,6 +14,9 @@
    * shaking once. A second Add machine for a machine mid-install opens that
    * install.
    *
+   * By a command, on a hub that answers its own computer alone: the way to
+   * open it to the network (OpenNetwork), and once it is open, the rest.
+   *
    * By a command: the hub's addresses one per kind with where each works,
    * the one line with its one-time code, what it may ask, what it does on
    * a machine that has CawCo, what the installer needs. Copy command is the
@@ -24,6 +27,7 @@
    */
   import { commonWords } from "@cawco/core/words/common";
   import { connectWords } from "@cawco/core/words/connect";
+  import { listensWords } from "@cawco/core/words/listens";
   import { flushSync } from "svelte";
   import {
     Button,
@@ -47,6 +51,8 @@
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { loopInStep } from "#lib/platform/motion/in-step.svelte.js";
   import { departBox } from "#lib/platform/motion/share.svelte.js";
+  import { hubAuth } from "../hub-auth.svelte";
+  import OpenNetwork from "../OpenNetwork.svelte";
   import Checklist, { departChecks } from "./Checklist.svelte";
   import Choice from "./Choice.svelte";
   import { connect, phone } from "./installs.svelte";
@@ -553,6 +559,8 @@
               {primary}
             />
           </div>
+        {:else if hubAuth.listens === "here"}
+          <OpenNetwork line={listensWords.commandNeedsIt} />
         {:else}
           <div class="flex flex-col gap-items">
             <p id="connect-reaches" class="m-0 type-body text-tx">

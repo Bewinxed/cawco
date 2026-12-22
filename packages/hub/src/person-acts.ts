@@ -14,7 +14,8 @@
  *   the card down but their press or their words to the session;
  * - picks on decision cards and pages: their Send, and a write of a page's
  *   picks into its doc (artifacts/gate.ts, `agent` writers);
- * - pairing and the person's devices;
+ * - pairing and the person's devices, and opening the hub to its networks
+ *   (open-network.ts);
  * - sign-ins: accounts, connections, MCP servers, tools, OpenRouter,
  *   GitHub's CLI, and the keys they keep;
  * - where a project's work lives: a folder made, copied or pointed at for
@@ -49,6 +50,7 @@ const REACH =
   "Answering a delegate's reach ask from its card is the person's alone.";
 export const PICK_WORDS = "A pick on a decision card is the person's alone.";
 const PUT_AWAY = "Putting away a session's away note is the person's alone.";
+const REACHABLE = "Opening CawCo to the network is the person's alone.";
 const PAIRING = "Pairing and the person's devices are the person's alone.";
 const SIGN_IN = "A sign-in, and the keys it keeps, is the person's alone.";
 const PASSKEY = "Passkeys are the person's alone.";
@@ -99,6 +101,7 @@ const PERSON_ACTS: readonly PersonAct[] = [
     words: PICK_WORDS,
   },
   { method: "PUT", path: /^\/api\/auth\/pairing$/u, words: PAIRING },
+  { method: "POST", path: /^\/api\/listens\/open$/u, words: REACHABLE },
   { method: "*", path: /^\/api\/pair\/requests(?:\/.*)?$/u, words: PAIRING },
   { method: "*", path: /^\/api\/devices(?:\/.*)?$/u, words: PAIRING },
   { method: "*", path: /^\/api\/push\/devices(?:\/.*)?$/u, words: PAIRING },

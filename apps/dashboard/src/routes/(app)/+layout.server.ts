@@ -1,10 +1,17 @@
 import { sessionChain } from "@cawco/core/activity";
 import { harnessNamed } from "@cawco/core/harness/kinds";
+import {
+  type HubAuthState,
+  OWNER_COOKIE,
+  OWNER_COOKIE_SECURE,
+} from "@cawco/core/hub-auth";
 import type { MoveJob } from "@cawco/core/move";
 import type { InstanceRow, SessionPulse } from "@cawco/core/protocol";
 import { resolveSessionTitle } from "@cawco/core/title";
 import { isHubParent } from "@cawco/core/triggers";
+import { redirect } from "@sveltejs/kit";
 import { servedBoardOf } from "#lib/cawco/first-paint.js";
+import { pairsFirst } from "#lib/cawco/hub-auth.svelte.js";
 import { askOpens, landingOf, type Wait } from "#lib/cawco/landing.js";
 import type { ProjectRow } from "#lib/cawco/projects.js";
 import type { ServedBoard } from "#lib/cawco/served-board.js";
@@ -48,6 +55,23 @@ import {
   WORKSPACE_PREF,
 } from "#lib/platform/prefs.js";
 import type { LayoutServerLoad } from "./$types";
+
+/** This computer's loopback as a URL's `hostname` says each address of it. */
+const LOOPBACK_ADDRESSES: ReadonlySet<string> = new Set(["127.0.0.1", "[::1]"]);
+
+/**
+ * A browser that must pair, at an address of this computer's loopback, sent
+ * to the one name CawCo opens at: a browser keeps its pairing by host, and
+ * loopback has three. The browser carries the fragment over with it, a
+ * one-time way in included (RFC 9110 §10.2.2).
+ */
+function toOneName(auth: HubAuthState, href: string): void {
+  const to = new URL(href);
+  if (pairsFirst(auth) && LOOPBACK_ADDRESSES.has(to.hostname)) {
+    to.hostname = "localhost";
+    redirect(307, to.href, { external: [to.origin] });
+  }
+}
 
 /**
  * What waits on the person, read once for the page's first paint on every
@@ -255,6 +279,34 @@ export const load: LayoutServerLoad = async ({
   // on the socket. All of it or none: a part the hub would not give leaves
   // the store to read it all itself.
   const hub = hubThrough(fetch);
+  // A browser that holds no pairing is asked who it is first: one that must
+  // pair is drawn the pairing screen alone, and the board's reads, each of
+  // which the hub would refuse and log, are never made.
+  const holdsPairing =
+    cookies.get(OWNER_COOKIE) !== undefined ||
+    cookies.get(OWNER_COOKIE_SECURE) !== undefined;
+  const asked = holdsPairing ? null : await hubRead(hub.api.auth.get());
+  if (asked?.ok && pairsFirst(asked.value)) {
+    toOneName(
+      asked.value,
+      untrack(() => url.href)
+    );
+    return {
+      railWidth: null,
+      railHidden: false,
+      presenceSettled: false,
+      workspace: null,
+      names: {},
+      resolved: [],
+      firstScreens: {},
+      auth: asked.value,
+      board: null,
+      usage: null,
+      kept: {},
+      landed: [],
+      needs: null,
+    };
+  }
   const [
     authRead,
     rowsRead,
@@ -270,7 +322,7 @@ export const load: LayoutServerLoad = async ({
     accountsRead,
     limitsRead,
   ] = await Promise.all([
-    hubRead(hub.api.auth.get()),
+    asked ?? hubRead(hub.api.auth.get()),
     hubRead(hub.api.instances.get()),
     hubRead(hub.api.pulses.get()),
     hubRead(hub.api.agents.get()),
@@ -299,6 +351,12 @@ export const load: LayoutServerLoad = async ({
         }
       : null;
   const auth = authRead.ok ? authRead.value : null;
+  if (auth) {
+    toOneName(
+      auth,
+      untrack(() => url.href)
+    );
+  }
   const board: ServedBoard<ProjectRow> | null =
     rowsRead.ok &&
     pulsesRead.ok &&

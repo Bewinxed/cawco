@@ -12,19 +12,33 @@
    * valid (a reload): that code is shown again and polled, never replaced
    * (hub-auth.svelte.ts `resumePairing`). Approved, the page reloads as this
    * device; denied or expired, it says so, through a reload too, and offers
-   * to start again. With no paired device left to approve it, the way in is
-   * `cawco pairing off` on the hub's machine (cli pairing.ts), said under the
-   * code and once it expired; the app opens by itself after it.
+   * to start again.
+   *
+   * Opened by a one-time link (`cawco open`, cli open.ts, and the
+   * installer's), it hands the hub the link instead and the app opens; a link
+   * used or lapsed says so. On `localhost` that command is the first way in it
+   * names, since whoever reads it there is most likely at the computer CawCo
+   * is on, in a browser that lost its cookie or never had one: no other
+   * device is needed. Anywhere else it is the way out with no paired device
+   * left.
    */
   import { onMount } from "svelte";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { crossIn, crossOut } from "#lib/platform/arrives.js";
+  import { page } from "$app/state";
+  import MonoWell from "./connect/MonoWell.svelte";
   import ErrorText from "./ErrorText.svelte";
   import Caw from "./home/Caw.svelte";
   import { clock } from "./home/home-state.svelte";
-  import { hubAuth, resumePairing, startPairing } from "./hub-auth.svelte";
+  import {
+    enterByLink,
+    hubAuth,
+    resumePairing,
+    startPairing,
+    takeWayIn,
+  } from "./hub-auth.svelte";
 
   const primary = claimPrimary();
 
@@ -32,12 +46,19 @@
   const CAW_SIZE = 80;
 
   onMount(() => {
+    const token = takeWayIn();
+    if (token !== null) {
+      detach(enterByLink(token), "enterByLink");
+      return;
+    }
     if (hubAuth.pairing.kind === "idle" && !resumePairing()) {
       detach(startPairing(), "startPairing");
     }
   });
 
   const stage = $derived(hubAuth.pairing);
+  /** This computer's own address, on the hub's computer and any that carries it (agent hub-loopback.ts). */
+  const local = $derived(page.url.hostname === "localhost");
   /** Rounded where it is said: the clock ticks every 15 s, so what it reads can be that far behind. */
   const left = $derived(
     stage.kind === "waiting" ? Math.max(0, stage.expiresAt - clock.now) : 0
@@ -46,10 +67,23 @@
 
 {#snippet noneLeft()}
   <p class="m-0 max-w-104 type-meta text-center text-pretty text-tx-2">
-    No paired device left? Run <code class="type-code text-tx"
-      >cawco pairing off</code
-    > on the hub's machine to stop requiring them.
+    No paired device left? Run <code class="type-code text-tx">cawco open</code>
+    on the computer CawCo is on, and approve this one there.
   </p>
+{/snippet}
+
+{#snippet openHere()}
+  <p class="m-0 max-w-104 type-body text-center text-pretty text-tx-2">
+    On the computer CawCo is on, run this in a terminal:
+  </p>
+  <div class="w-full max-w-xs">
+    <MonoWell
+      copy="cawco open"
+      copyLabel="Copy cawco open"
+      label="The command that opens CawCo"
+      lines={["cawco open"]}
+    />
+  </div>
 {/snippet}
 
 <main
@@ -74,9 +108,12 @@
           >
             Pair this browser
           </h1>
+          {#if local}
+            {@render openHere()}
+          {/if}
           <p class="m-0 max-w-104 type-body text-center text-pretty text-tx-2">
-            This hub requires paired devices. Approve this code on a paired
-            device, in Needs you or Configure › Devices.
+            {local ? "Or approve this code" : "Approve this code"} on a paired device,
+            in Needs you or Configure › Devices.
           </p>
           <p
             class={wellVariants({
@@ -99,7 +136,24 @@
                 : `in ${Math.round(left / 60_000)} min`}.</span
             >
           </p>
-          {@render noneLeft()}
+          {#if !local}
+            {@render noneLeft()}
+          {/if}
+        {:else if stage.kind === "spent"}
+          <h1
+            data-slot="title"
+            class="m-0 type-title text-center text-balance text-tx"
+          >
+            That link was used or has expired
+          </h1>
+          <p class="m-0 max-w-104 type-body text-center text-pretty text-tx-2">
+            Each one lets in one browser. If it wasn't yours that used it, look
+            in Configure › Devices and remove it.
+          </p>
+          {@render openHere()}
+          <Button onclick={startPairing} variant="neutral"
+            >Pair with a code</Button
+          >
         {:else if stage.kind === "denied"}
           <h1
             data-slot="title"
@@ -123,7 +177,9 @@
             Nobody approved it within 10 minutes. Start again for a new code.
           </p>
           <Button {primary} onclick={startPairing}>Start pairing</Button>
-          {@render noneLeft()}
+          {#if !local}
+            {@render noneLeft()}
+          {/if}
         {:else if stage.kind === "failed"}
           <h1
             data-slot="title"
@@ -148,7 +204,9 @@
             class="mark-line m-0 flex max-w-104 items-start justify-center gap-items type-body text-center text-pretty text-tx-2"
           >
             <span class="mark-cell"><LiveDot /></span><span
-              >Asking the hub for a code…</span
+              >{stage.kind === "entering"
+                ? "Letting this browser in…"
+                : "Asking the hub for a code…"}</span
             >
           </p>
         {/if}

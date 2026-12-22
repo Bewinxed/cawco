@@ -1,5 +1,6 @@
 import { dirname, resolve } from "node:path";
 import { CAWCO_ENV, type CawcoEnvVar, readEnv } from "@cawco/core/cawco-env";
+import { HERE_HOST, hubListens, NETWORK_HOST } from "@cawco/core/hub-listens";
 import { hubDbPath } from "@cawco/core/paths/hub";
 import {
   CAWCO_HUB_PORT,
@@ -21,8 +22,24 @@ export const HUB_DEBUG = readEnv(CAWCO_ENV.debug) === "1";
 export const FEEDBACK_REPO_AT =
   readEnv(CAWCO_ENV.feedbackRepo)?.trim() || FEEDBACK_REPO;
 
-/** The address the hub and its preview listeners bind (`HOST`): every interface unless set. */
-export const BIND_HOST = process.env.HOST ?? "0.0.0.0";
+/**
+ * Where this hub answers, by the record beside its database (core
+ * hub-listens.ts): this computer alone, or its networks. Null where no record
+ * says: a hub from before it, and one whose `HOST` stands over it. Read once,
+ * at start: a hub that is opened starts again (open-network.ts).
+ */
+export const HUB_LISTENS = process.env.HOST === undefined ? hubListens() : null;
+
+/**
+ * The hub requires paired devices, and nothing turns that off: one made with
+ * a record of where it answers, `HOST` or not. A hub from before keeps the
+ * person's switch. Its way in for a browser is `cawco open`.
+ */
+export const HUB_ALWAYS_PAIRS = hubListens() !== null;
+
+/** The address the hub and its preview listeners bind: `HOST`, else this computer alone while {@link HUB_LISTENS} says so, else every interface. */
+export const BIND_HOST =
+  process.env.HOST ?? (HUB_LISTENS === "here" ? HERE_HOST : NETWORK_HOST);
 
 const PORT_RANGE = /^(\d+)-(\d+)$/u;
 

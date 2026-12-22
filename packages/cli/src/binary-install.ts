@@ -1,13 +1,14 @@
 /**
  * First setup of a binary install. The installer script has already verified
  * the release signature and the archive's checksum and placed the executable;
- * this registers it with the service manager, brings the machine up, and tells
- * the person what is missing and offers to install it.
+ * this registers it with the service manager and brings the machine up. That
+ * is the whole of the install: the script takes back what it made when this
+ * fails, and nothing after it (welcome.ts) can undo it.
  */
 
-import { mkdtemp, rm } from "node:fs/promises";
-import { platform, tmpdir } from "node:os";
-import { join } from "node:path";
+import { appendFileSync, existsSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { platform } from "node:os";
 import {
   requireLinger,
   systemdActive,
@@ -31,34 +32,38 @@ import type {
   BinaryUpdateState,
 } from "@cawco/core/binary-updates";
 import { writeWrapper } from "@cawco/core/binary-wrapper";
-import type { MachineCapability } from "@cawco/core/capabilities";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
-import { HARNESS_PLUGINS, HARNESS_TOOLS } from "@cawco/core/harness/kinds";
+import { hubKept, isLoopbackHost, keepListens } from "@cawco/core/hub-listens";
 import { INSTALL_JOINED, INSTALL_STEP_PREFIX } from "@cawco/core/join";
 import { machineId } from "@cawco/core/machine-id";
 import { unknownMigrations } from "@cawco/core/migration-state";
-import { hubDbPath } from "@cawco/core/paths/hub";
+import { hubDbPath, hubUpdatePolicyPath } from "@cawco/core/paths/hub";
 import { runtimeVersion } from "@cawco/core/runtime";
-import { secondsOf } from "@cawco/core/time";
-import { unhandled } from "@cawco/core/unhandled";
-import { systemProgram } from "@cawco/core/workspace-needs";
-import { hubClient, refusalText, unwrap } from "@cawco/hub/client";
-import { askYes, closeAsking } from "./ask";
+import { readRecord, writeStateFile } from "@cawco/core/state-file";
+import { BinaryUpdatePolicySchema } from "@cawco/core/stored-shapes";
 import { awaitJoined } from "./await-joined";
 import { keepJoinedHub } from "./joined-hub";
+import { hasScreen } from "./screen";
 import { awaitFirstMachineReady, dashboardUrl, service } from "./service";
 
 /**
- * Tools offered at install, by the ids the capability report names them by
- * (each harness's is its descriptor's `tool`): what CawCo uses, none of it
- * required to start.
+ * What setup says as it goes: into the install's log when it has one, else to
+ * the terminal, each step marked for the hub that reads them (core join.ts).
  */
-const OFFERED: readonly string[] = ["git", ...HARNESS_TOOLS];
+export const noteTo =
+  (log: string | undefined) =>
+  (line: string): void => {
+    if (log) {
+      appendFileSync(log, `${line}\n`);
+      return;
+    }
+    console.log(line.endsWith("…") ? `${INSTALL_STEP_PREFIX}${line}` : line);
+  };
 
 export interface BinaryInstallOptions {
-  /** Ask in this terminal before installing a missing tool. */
-  ask: boolean;
   hubUrl: string;
+  /** The install's log, which takes every line but what the person needs. */
+  log?: string;
   policy: BinaryUpdatePolicy;
   releaseHost?: string;
   role: BinaryInstallation["role"];
@@ -72,107 +77,60 @@ export const binaryLayout = (keeper: string) => ({
   keeper: { version: keeper, executable: versionExecutable(keeper) },
 });
 
-/** Asks whether to run `id`'s install command: a yes runs it; a no, no answer, or no terminal says it was skipped. */
-async function runAllowed(id: string): Promise<boolean> {
-  const yes = await askYes("Run that command now? [y/N] ");
-  switch (yes.kind) {
-    case "answered":
-      if (yes.value) {
-        return true;
-      }
-      console.log(`${id}: skipped.`);
-      return false;
-    case "unanswered":
-      console.log(
-        yes.reason === "timeout"
-          ? `${id}: skipped, nobody answered within ${secondsOf(yes.after)}s.`
-          : `${id}: skipped, the terminal's input ended.`
-      );
-      return false;
-    case "not asked":
-      console.log(`${id}: skipped.`);
-      return false;
-    default:
-      unhandled("read", yes);
+/**
+ * What a new hub on this machine answers, written before any of its services
+ * starts, since each binds by it (core hub-listens.ts): `HOST` as the person
+ * gave it, else this computer alone where they are at its screen, and its
+ * networks where they are not (over SSH, or no screen): `localhost` there is
+ * no use to them, and every browser pairs. A machine that keeps a hub already
+ * keeps what it answers, with a record or from before there was one.
+ */
+const settleListens = (): void => {
+  if (hubKept()) {
+    return;
   }
-}
-
-/** What a machine with no harness at all is told: that it needs one, and each one's install command. */
-const noHarnessWords = (items: readonly MachineCapability[]): string => {
-  const commands = items.flatMap((item) => {
-    const plugin = HARNESS_PLUGINS.find((one) => one.tool === item.id);
-    return plugin && item.installCommand
-      ? [`  ${plugin.words.name}: ${item.installCommand}`]
-      : [];
-  });
-  return [
-    "No agent is installed on this machine. CawCo needs at least one to run anything.",
-    ...(commands.length > 0
-      ? ["To add one, run its command here:", ...commands]
-      : []),
-  ].join("\n");
+  const host = process.env.HOST;
+  const here = host === undefined ? hasScreen() : isLoopbackHost(host);
+  keepListens(here ? "here" : "network");
 };
 
 /**
- * Says what is missing and offers each fix; a no, or no terminal, installs
- * nothing. A machine left with no harness at all is told so
- * ({@link noHarnessWords}).
+ * The fleet's update policy as a hub made now starts with it: on unless the
+ * person said no (`CAWCO_AUTO_UPDATE=0`). Written before the hub starts, as
+ * a hub that requires paired devices takes it from nobody else. A hub this
+ * machine kept keeps its own, unless the person says otherwise now.
  */
-async function offerTools(ask: boolean): Promise<boolean> {
-  let installed = false;
-  try {
-    const { anyHarnessInstalled, probeMachineCapabilities } =
-      await import("@cawco/agent/machine-capabilities");
-    const { items } = await probeMachineCapabilities();
-    for (const item of items) {
-      if (item.available) {
-        console.log(
-          `${item.id}: found${item.version ? ` ${item.version}` : ""}`
-        );
-        continue;
-      }
-      const command = item.installCommand;
-      console.log(
-        `${item.id}: not installed. ${item.reason ?? ""}${command && !item.reason?.includes(command) ? `\n  To install it: ${command}` : ""}`
-      );
-      if (!(command && ask && OFFERED.includes(item.id))) {
-        continue;
-      }
-      if (!(await runAllowed(item.id))) {
-        continue;
-      }
-      // A folder of its own, for the installer script the command downloads
-      // before it runs it (core ToolInstallMethod `command`), gone after.
-      const dir = await mkdtemp(join(tmpdir(), "cawco-install-"));
-      const child = Bun.spawn([systemProgram("sh"), "-c", command], {
-        env: process.env,
-        cwd: dir,
-        stdio: ["inherit", "inherit", "inherit"],
-      });
-      const exited = await child.exited;
-      await rm(dir, { recursive: true, force: true });
-      if (exited === 0) {
-        installed = true;
-      } else {
-        console.error(
-          `${item.id}: the install command failed. CawCo is installed.`
-        );
-      }
-    }
-    if (!(await anyHarnessInstalled())) {
-      console.log(noHarnessWords(items));
-    }
-  } finally {
-    closeAsking();
+const settleUpdates = async (
+  policy: BinaryUpdatePolicy,
+  kept: boolean
+): Promise<void> => {
+  const path = hubUpdatePolicyPath();
+  const said = process.env[CAWCO_ENV.autoUpdate];
+  const before = await readRecord(path, BinaryUpdatePolicySchema);
+  if (kept && said === undefined && before !== undefined) {
+    return;
   }
-  return installed;
-}
+  await writeStateFile(
+    path,
+    `${JSON.stringify({
+      channel: before?.channel ?? policy.channel,
+      autoUpdate:
+        said === undefined ? policy.autoUpdate && !kept : said === "1",
+    } satisfies BinaryUpdatePolicy)}\n`,
+    { mode: 0o600 }
+  );
+};
 
 async function bringUp(options: BinaryInstallOptions): Promise<void> {
-  const note = (line: string) =>
-    console.log(line.endsWith("…") ? `${INSTALL_STEP_PREFIX}${line}` : line);
+  const note = noteTo(options.log);
   if (platform() === "linux") {
     await requireLinger(note);
+  }
+  if (options.role === "hub") {
+    // Its database is what tells a hub this machine kept from one made now.
+    const kept = existsSync(hubDbPath());
+    settleListens();
+    await settleUpdates(options.policy, kept);
   }
   // The wrapper every unit starts through; afterwards only a confirmed build replaces it.
   await writeWrapper(binaryRoot());
@@ -231,31 +189,10 @@ async function bringUp(options: BinaryInstallOptions): Promise<void> {
   }
   if (options.role === "hub") {
     await awaitFirstMachineReady(options.hubUrl, note);
-    unwrap(
-      await hubClient(options.hubUrl, fetch).api["binary-updates"].settings.put(
-        options.policy
-      ),
-      (refusal) =>
-        new Error(
-          `The hub did not save the update settings: ${refusalText(refusal)}`
-        )
-    );
   } else {
     await awaitJoined(options.hubUrl);
   }
-  if (await offerTools(options.ask)) {
-    // Nothing runs a session yet, so the agent is restarted to report the new tools.
-    await service("restart", {
-      ids: ["agent"],
-      mode: "prod",
-      follow: false,
-      force: true,
-      whenIdle: false,
-      note,
-      binaryLayout: binaryLayout(runtimeVersion),
-    });
-  }
-  console.log(`CawCo ${runtimeVersion} is installed.`);
+  note(`CawCo ${runtimeVersion} is installed.`);
   if (options.role === "agent") {
     console.log(`${INSTALL_JOINED}${await machineId()}`);
   }
@@ -287,8 +224,7 @@ export async function rejoinBinary(hubUrl: string): Promise<void> {
   if (!installed) {
     throw new Error("This machine has no binary installation");
   }
-  const note = (line: string) =>
-    console.log(line.endsWith("…") ? `${INSTALL_STEP_PREFIX}${line}` : line);
+  const note = noteTo(undefined);
   await writeJsonAtomic(installationPath(), { ...installed, hubUrl });
   await keepJoinedHub(hubUrl);
   // The agent's unit names its hub, so the unit is rewritten before the agent restarts.

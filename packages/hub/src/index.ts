@@ -6,13 +6,20 @@ import { DatabaseHeld, lockDatabase } from "@cawco/core/db-lock";
 import { detach } from "@cawco/core/detach";
 import { sayFetchCap } from "@cawco/core/fetch-cap";
 import { keepFoldersPrivate } from "@cawco/core/folders";
+import { hubKept, keepListens } from "@cawco/core/hub-listens";
 import { phase } from "@cawco/core/loop-watch";
 import { unknownMigrations } from "@cawco/core/migration-state";
 import { hubStoppedPath } from "@cawco/core/paths/hub";
 import { writeStateFile } from "@cawco/core/state-file";
 import { loopWords } from "@cawco/core/words/loop";
 import { Effect, Layer } from "effect";
-import { BIND_HOST, DB_PATH, HUB_PORT, HUB_VERSION } from "./config";
+import {
+  BIND_HOST,
+  DB_PATH,
+  HUB_LISTENS,
+  HUB_PORT,
+  HUB_VERSION,
+} from "./config";
 import { Db, DbLayer } from "./db";
 import { loopRecord, watchHubLoop } from "./hub-loop";
 import { HubLifetime, HubLifetimeLayer } from "./lifetime";
@@ -83,8 +90,12 @@ const main = Effect.gen(function* () {
   // a broken law (db/statement-plans.ts).
   db.statementPlans.arm();
   server.previews.start();
-  // HTTPS on the machine's tailnet name, once its preview listeners stand.
-  server.tailnet.start();
+  // HTTPS on the machine's tailnet name, once its preview listeners stand: a
+  // tailnet is a network like any other, and a hub that answers here alone
+  // opens nothing on it.
+  if (HUB_LISTENS !== "here") {
+    server.tailnet.start();
+  }
   yield* Effect.log(`cawco hub ${HUB_VERSION} listening on :${HUB_PORT}`);
   startPhase("listening, its start's work beginning");
   // Its loop watched from here on: a hold that never ends ends the hub, and
@@ -135,6 +146,12 @@ export const startHub = async (): Promise<void> => {
     process.exit(1);
   }
   await rm(hubStoppedPath(DB_PATH), { force: true });
+  // A hub made by this start answers on this computer alone, and keeps that
+  // before it makes its database: a database with no record is an older hub's,
+  // which answers where it always did (core hub-listens.ts).
+  if (HUB_LISTENS === "here" && !hubKept()) {
+    keepListens("here");
+  }
   await Effect.runPromise(
     Effect.provide(
       main,

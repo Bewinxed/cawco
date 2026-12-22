@@ -51,7 +51,7 @@ import { output, sshPublicKey } from "./ssh-add";
 const TRAILING_DOT = /\.$/u;
 
 /**
- * Every address a machine could reach this hub on: Tailscale first, because a
+ * Every address a machine could reach this hub on, at `port`: Tailscale first, because a
  * tailnet address works from anywhere the machine is, then every non-internal
  * IPv4 labelled with its interface, then the `.local` name the hub holds on
  * its networks (mdns.ts), which keeps working when the hub's address changes
@@ -61,8 +61,8 @@ const TRAILING_DOT = /\.$/u;
  * never listed (core reachable-links.ts). A machine without the `tailscale` binary simply has no Tailscale
  * rows, and a hub with mDNS off has no `.local` row.
  */
-const joinAddresses = async (): Promise<JoinAddress[]> => {
-  const url = (host: string): string => `http://${host}:${HUB_PORT}`;
+export const joinAddresses = async (port: number): Promise<JoinAddress[]> => {
+  const url = (host: string): string => `http://${host}:${port}`;
   const [ip, status] = await Promise.all([
     Bun.which("tailscale") ? output(["tailscale", "ip", "-4"]) : undefined,
     Bun.which("tailscale")
@@ -231,7 +231,7 @@ export const joinRoutes = ({
       );
     })
     .get("/api/join", async (): Promise<JoinInfo> => ({
-      addresses: await joinAddresses(),
+      addresses: await joinAddresses(HUB_PORT),
       sshPublicKey: sshPublicKey(),
       hubHostname: hostname(),
     }))

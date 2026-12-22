@@ -1,7 +1,7 @@
 import { isIP } from "node:net";
 import { hostname } from "node:os";
 // Where the hub listens and the dashboard's port, for the composed fallback below.
-import { BIND_HOST, DASHBOARD_PORT } from "./config";
+import { BIND_HOST, DASHBOARD_PORT, HUB_LISTENS } from "./config";
 import type { RegistryShape } from "./registry";
 
 /**
@@ -34,9 +34,15 @@ const WILDCARD_BINDS = new Set(["0.0.0.0", "::"]);
  * name of the machine's: on a Debian-style host that name is 127.0.1.1,
  * where nothing listens, and inside a workspace's boundary srt's proxy
  * refuses it outright ("Connection to <host> blocked: resolved to a
- * loopback address"), while loopback itself goes direct (`no_proxy`).
+ * loopback address"), while loopback itself goes direct (`no_proxy`). A hub
+ * its record keeps on this computer is `localhost`, the name the installer
+ * opened it at: a browser's cookie is its host's own, so the same page at
+ * 127.0.0.1 would ask a paired browser to pair again.
  */
 const composedHost = (): string => {
+  if (HUB_LISTENS === "here") {
+    return "localhost";
+  }
   const bound = BIND_HOST.trim().replace(IPV6_BRACKETS, "");
   if (bound === "" || WILDCARD_BINDS.has(bound)) {
     return hostname();

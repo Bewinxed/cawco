@@ -45,6 +45,13 @@ import {
   readWhileLive,
 } from "@cawco/core/bounded";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
+import {
+  HERE_HOST,
+  hubListens,
+  isLoopbackHost,
+  keptListens,
+  NETWORK_HOST,
+} from "@cawco/core/hub-listens";
 import { keeperEndpoint, keeperService } from "@cawco/core/keepers";
 import {
   launchdEnded,
@@ -304,14 +311,20 @@ const installedDashboardHost = (): string | undefined => {
 /**
  * Where the dashboard listens: its port is the dashboard's everywhere (core
  * `localDashboardPort`, 3455, which the hub's unit records, so an update
- * keeps it), and its host is the installing shell's HOST, then the socket
- * already installed's, then every interface. Read as each unit is written: an
- * update's refresh clears HOST (`asInstalled`), so the socket keeps the host
- * it has.
+ * keeps it), and its host is the installing shell's HOST, then this computer
+ * alone while the hub here answers nobody else (core hub-listens.ts), then
+ * the socket already installed's, then this computer alone for a hub not made
+ * yet, and every interface for one from before its record. Read as each unit is
+ * written: an update's refresh clears HOST (`asInstalled`), so the socket
+ * keeps the host it has.
  */
 const dashboardAddress = (): { host: string; port: string } => ({
   port: String(localDashboardPort()),
-  host: process.env.HOST ?? installedDashboardHost() ?? "0.0.0.0",
+  host:
+    process.env.HOST ??
+    (keptListens() === "here" ? HERE_HOST : undefined) ??
+    installedDashboardHost() ??
+    (hubListens() === "here" ? HERE_HOST : NETWORK_HOST),
 });
 
 /**
@@ -506,9 +519,17 @@ const probeHub = async (): Promise<string> => {
   }
 };
 
+/**
+ * What a probe of the dashboard asks for: a file it serves as it is, which
+ * proves its server answers. A page would be drawn for a browser that is not
+ * paired, and the hub refuses, and logs, every read of that page's first
+ * paint, once a second while an install waits.
+ */
+const DASHBOARD_PROBE = "/robots.txt";
+
 const probeDashboard = async (): Promise<string> => {
   const { host, port } = dashboardAddress();
-  const url = `http://${host}:${port}/`;
+  const url = `http://${host}:${port}${DASHBOARD_PROBE}`;
   const answer = await probeStatus(url);
   switch (answer.kind) {
     case "unanswered":
@@ -620,7 +641,7 @@ const probePreview = async (): Promise<string | undefined> => {
     : `stale socket at ${endpoint}: nothing is listening`;
 };
 
-/** The browser address of a socket listening at `address`. */
+/** The browser address of a socket listening at `address`: `localhost` for one this computer's loopback answers, by either family (`dashboardSockets`). */
 const browserUrl = ({
   host: listening,
   port,
@@ -629,7 +650,9 @@ const browserUrl = ({
   port: string;
 }): string => {
   const host =
-    listening === "0.0.0.0" || listening === "::" ? "localhost" : listening;
+    listening === "0.0.0.0" || listening === "::" || isLoopbackHost(listening)
+      ? "localhost"
+      : listening;
   return `http://${host.includes(":") ? `[${host}]` : host}:${port}`;
 };
 
@@ -638,6 +661,15 @@ export const dashboardUrl = (): string => browserUrl(dashboardAddress());
 
 // @limit measured: an update's swap to a healthy hub, migrations included, p99 40.6 s, longest 168 s over 547 updates on build-box (apply.log, 2026-10-06 to 2026-11-26); three times the longest
 const READY_TIMEOUT_MS = 504_000;
+// @limit measured: the same updates' p99, 40.6 s, rounded up: past it the person is told what is still awaited, as the installer prints nothing else while it waits
+const READY_SAYS_MS = 45_000;
+
+/** Where `serviceId`'s own log is read. */
+const logsCommand = (serviceId: ServiceId): string =>
+  // A build's keeper is `sessiond-<version>`: the pattern names it too.
+  platform() === "darwin"
+    ? `tail -n 50 "${join(launchdLogsDir(), `cawco-${serviceId}`)}"*.log`
+    : `journalctl --user -u 'cawco-${serviceId}*' -n 50`;
 
 /** A first machine is ready only when its complete local stack is usable. */
 export const awaitFirstMachineReady = async (
@@ -699,7 +731,7 @@ export const awaitFirstMachineReady = async (
     [
       "dashboard",
       async () => {
-        const url = dashboardUrl();
+        const url = `${dashboardUrl()}${DASHBOARD_PROBE}`;
         const answer = await probeStatus(url);
         switch (answer.kind) {
           case "unanswered":
@@ -717,23 +749,27 @@ export const awaitFirstMachineReady = async (
   note(
     "waiting for hub, preview server, sessiond, this machine's agent and dashboard…"
   );
-  const deadline = Date.now() + READY_TIMEOUT_MS;
+  const began = Date.now();
+  let told = false;
   for (;;) {
     const standing = await Promise.all(checks.map(([, check]) => check()));
     const index = standing.findIndex((said) => said !== undefined);
     if (index === -1) {
       return;
     }
-    if (Date.now() >= deadline) {
-      const [serviceId] = checks[index] as (typeof checks)[number];
-      const last = standing[index];
-      // A build's keeper is `sessiond-<version>`: the pattern names it too.
-      const logs =
-        platform() === "darwin"
-          ? `tail -n 50 "${join(launchdLogsDir(), `cawco-${serviceId}`)}"*.log`
-          : `journalctl --user -u 'cawco-${serviceId}*' -n 50`;
+    const [serviceId] = checks[index] as (typeof checks)[number];
+    const last = standing[index];
+    const waited = Date.now() - began;
+    if (waited >= READY_TIMEOUT_MS) {
       throw new ServiceError(
-        `${serviceId} did not become ready within ${READY_TIMEOUT_MS / 1000}s (${last}). Read why with: ${logs}`
+        `${serviceId} did not become ready within ${READY_TIMEOUT_MS / 1000}s (${last}). Read why with: ${logsCommand(serviceId)}`
+      );
+    }
+    if (waited >= READY_SAYS_MS && !told) {
+      told = true;
+      const running = (await servicePid(serviceId)) !== undefined;
+      console.error(
+        `Still waiting for ${serviceId}${running ? ", which is running" : ""}: ${last}. Read why with: ${logsCommand(serviceId)}`
       );
     }
     await Bun.sleep(1000);
@@ -1443,6 +1479,25 @@ const clearToRestart = async (
   }
 };
 
+/** The process the service manager runs service `id` as now; undefined while it runs none. */
+export const servicePid = async (
+  id: ServiceId
+): Promise<number | undefined> => {
+  if (platform() === "darwin") {
+    return (await launchdJob(label(id)))?.pid;
+  }
+  const shown = await run([
+    "systemctl",
+    "--user",
+    "show",
+    "-p",
+    "MainPID",
+    "--value",
+    unitName(id),
+  ]);
+  return Number(shown.stdout.toString().trim()) || undefined;
+};
+
 /**
  * The mode a service was installed in, read back from the unit it was installed
  * as — nothing else remembers it.
@@ -1756,25 +1811,45 @@ const asInstalled = <T>(
 };
 
 /**
+ * What the hub's unit records that the dashboard's sockets are written from:
+ * the port they listen on, and the database beside which the hub keeps where
+ * it answers (core hub-listens.ts).
+ */
+const HUB_RECORDS = [CAWCO_ENV.localDashboardPort, CAWCO_ENV.dbPath] as const;
+
+/** {@link HUB_RECORDS}, as the hub's installed unit `text` says each. */
+const recordedForDashboard = (
+  text: string,
+  mac: boolean
+): Record<string, string> => {
+  const recorded = recordedEnvironment(text, mac);
+  return Object.fromEntries(
+    HUB_RECORDS.flatMap((name) => {
+      const value = recorded[name];
+      return value === undefined ? [] : [[name, value]];
+    })
+  );
+};
+
+/**
  * Service `id`'s unit (or plist) as this build writes it on a machine whose
  * installed one reads `installed`: from the environment that unit recorded,
- * the dashboard's with the loopback port the hub's unit records (`local`).
+ * the dashboard's with what it reads of the hub's ({@link HUB_RECORDS}).
  */
 const renderInstalled = (
   id: ServiceId,
   installed: string,
   at: {
     binaryLayout: NonNullable<ServiceOptions["binaryLayout"]>;
-    local: string | undefined;
+    /** What the hub's unit records that the dashboard's reads: {@link HUB_RECORDS}. */
+    hub: Record<string, string>;
     mac: boolean;
   }
 ): { spec: ServiceSpec; text: string } =>
   asInstalled(
     {
       ...recordedEnvironment(installed, at.mac),
-      ...(id === "dashboard" && at.local
-        ? { [CAWCO_ENV.localDashboardPort]: at.local }
-        : {}),
+      ...(id === "dashboard" ? at.hub : {}),
     },
     () => {
       const [spec] = specsOf([id], "prod", at.binaryLayout);
@@ -1923,9 +1998,7 @@ export const refreshServices = async (
     }
   }
   const hub = installed.get("hub");
-  const local = hub
-    ? recordedEnvironment(hub, mac)[CAWCO_ENV.localDashboardPort]
-    : undefined;
+  const hubRecords = hub ? recordedForDashboard(hub, mac) : {};
   // Every unit systemd may hold as it read it before this refresh, for the
   // one reload ({@link reloadHeldAsBefore}).
   const units: string[] = [];
@@ -1933,7 +2006,7 @@ export const refreshServices = async (
   for (const [id, before] of installed) {
     const { spec, text } = renderInstalled(id, before, {
       mac,
-      local,
+      hub: hubRecords,
       binaryLayout,
     });
     rendered.push(spec);
@@ -1960,7 +2033,7 @@ export const refreshServices = async (
   rewrote.push(
     ...(await installPreviewBeside(
       { hub, ids, installed },
-      { mac, local, binaryLayout },
+      { mac, hub: hubRecords, binaryLayout },
       note
     ))
   );
