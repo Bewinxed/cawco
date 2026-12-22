@@ -119,11 +119,12 @@ const themeNamesImports: Bun.BunPlugin = {
 
 /**
  * The sheets a kit part imports beside its code (the agent mark's strips,
- * ui/agent-mark): host.css `@import`s each, so it is compiled with the rest
+ * ui/agent-mark; PhotoSwipe's own, lightbox/photoswipe.ts): host.css `@import`s each, so it is compiled with the rest
  * of the page's sheet (page-css.ts), and Bun gets an empty module in its
  * place, its CSS bundler never reached.
  */
-const PART_SHEETS = /^#lib\/tokens\/agent-mark\.css$/u;
+const PART_SHEETS =
+  /^(?:#lib\/tokens\/agent-mark\.css|photoswipe\/style\.css)$/u;
 const partSheets: Bun.BunPlugin = {
   name: "part sheets in host.css",
   setup(build) {
