@@ -30,13 +30,14 @@
    */
   import { Tabs } from "bits-ui";
   import type { Component } from "svelte";
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import BarGlass from "./bar-glass.svelte";
   import BarItem from "./bar-item.svelte";
 
   interface Segment {
     /**
      * What it counts, said after its words in the muted ink on their line,
-     * only above 0: a segment carries no badge (SwiftUI badge: "Badges appear
+     * only above 0: a segment wears no count badge (SwiftUI badge: "Badges appear
      * in list rows, tab bars, toolbar items, and menus", never segments),
      * which its glass would clip.
      */
@@ -47,6 +48,13 @@
     keys?: string;
     /** Its name, for the screen reader and in its tooltip. */
     label: string;
+    /**
+     * What sets it apart from the others, one word in the kit's badge after
+     * its name (Recommended): on its line, inside the segment, so the glass
+     * never clips it as it would a badge hung on a corner, and there whichever
+     * segment is chosen, so choosing moves nothing.
+     */
+    tag?: string;
     /** Its tooltip's words, where they say more than its name. */
     tip?: string;
     value: T;
@@ -125,9 +133,9 @@
                   aria-keyshortcuts={segment.keys}
                   form="words"
                   keys={segment.keys}
-                  label={segment.count
-                    ? `${segment.label}, ${segment.count}`
-                    : segment.label}
+                  label={[segment.label, segment.count, segment.tag]
+                    .filter(Boolean)
+                    .join(", ")}
                   marked={segment.value === value}
                   data-segment={segment.value}
                   onpointerenter={onpreview ? enter : undefined}
@@ -136,6 +144,10 @@
                   >{segment.label}{#if segment.count}<span
                       class="ms-inside text-tx-2"
                       data-slot="segment-count">{segment.count}</span
+                    >{/if}{#if segment.tag}<Badge
+                      class="ms-items flex-none"
+                      data-slot="segment-tag"
+                      variant="brand"><span>{segment.tag}</span></Badge
                     >{/if}</BarItem
                 >
               {/if}

@@ -60,7 +60,7 @@ const ONE_FILE_EXAMPLE =
   'file: "src/lib/Tray.stories.ts:Live", directions: [{ name: "Family tray", line: "One thing per tray, replaced in place", args: { look: "family" } }, { name: "Status card", line: "One card whose words change", args: { look: "card" } }]';
 
 /** What `artifact_create` takes, said whole when a body is malformed or names no `title`, `does` or `ask`. */
-export const CREATE_SHAPE = `artifact_create takes kind, name (a slug, for tools and URLs), title (a few plain words that name it to the person), does (pick | judge | try | draw), ask (one line, what the person does here) and that kind's fields. A design graph: { kind: "component", name, title, does: "judge", ask, file, edges?, group?, dials?, directions?, pick? }; directions [{ name, line, args }], two or more, with pick ("quick" | "enlarged"): each direction the args it sets over every story of the one states file in file, so the graph flips between them in place (${ONE_FILE_EXAMPLE}); a direction that differs in code is a states file of its own instead, [{ file, name, line }], file then left out; a design folder, for work with no project behind it, a stack with no stage or a throwaway idea: { kind: "component", name, title, does: "judge", ask, html (one page) or dir (a folder: index.html at its top and anything it loads, React, Svelte or TypeScript with a package.json for its npm imports), content? ("document" | "chart" | "deck", each shown at its own size; a screen where it names none), directions? }, each direction { html or dir, name, line }, artifact_update with html, dir or directions changing it in place; edges [{ from: "Waiting", to: "Approved", label? }]; dials [{ name, kind: "number" | "color" | "select" | "toggle" | "text" | "action", label?, group?, min?, max?, step?, unit?, options?, target: { arg: "size" } }], each a bounded value a prop of the component takes or an action that replays the story; a product state is a story in file, a choice a direction, and a CSS value (a padding, a corner, a type size) is the person's to set with Tune. Example: ${COMPONENT_EXAMPLE}.`;
+export const CREATE_SHAPE = `artifact_create takes kind, name (a slug, for tools and URLs), title (a few plain words that name it to the person), does (pick | judge | try | draw), ask (one line, what the person does here) and that kind's fields. A design graph: { kind: "component", name, title, does: "judge", ask, file, edges?, group?, dials?, directions?, pick? }; directions [{ name, line, args, recommended? }], two or more, recommended true on one at most, with pick ("quick" | "enlarged"): each direction the args it sets over every story of the one states file in file, so the graph flips between them in place (${ONE_FILE_EXAMPLE}); a direction that differs in code is a states file of its own instead, [{ file, name, line }], file then left out; a design folder, for work with no project behind it, a stack with no stage or a throwaway idea: { kind: "component", name, title, does: "judge", ask, html (one page) or dir (a folder: index.html at its top and anything it loads, React, Svelte or TypeScript with a package.json for its npm imports), content? ("document" | "chart" | "deck", each shown at its own size; a screen where it names none), directions? }, each direction { html or dir, name, line }, artifact_update with html, dir or directions changing it in place; edges [{ from: "Waiting", to: "Approved", label? }]; dials [{ name, kind: "number" | "color" | "select" | "toggle" | "text" | "action", label?, group?, min?, max?, step?, unit?, options?, target: { arg: "size" } }], each a bounded value a prop of the component takes or an action that replays the story; a product state is a story in file, a choice a direction, and a CSS value (a padding, a corner, a type size) is the person's to set with Tune. Example: ${COMPONENT_EXAMPLE}.`;
 
 /** An example of the person's graph's named stories, quoted by their refusals. */
 const NAMED_EXAMPLE =
@@ -182,6 +182,16 @@ export function namedReport(
 const DIRECTIONS_EXAMPLE =
   'directions: [{ file: "src/lib/TrayFamily.stories.ts:Live", name: "Family tray", line: "One thing per tray, replaced in place" }, { file: "src/lib/TrayCard.stories.ts:Live", name: "Status card", line: "One card whose words change" }]';
 
+/** Why more than one of `directions` can't be recommended, naming them; null while one at most is. */
+function recommendedTwice(
+  directions: readonly Pick<CanvasDirection, "name" | "recommended">[]
+): string | null {
+  const named = directions.filter((one) => one.recommended);
+  return named.length > 1
+    ? `${named.map((one) => `“${one.name}”`).join(" and ")} are each recommended, and a design recommends one direction at most: keep \`recommended: true\` on the one you recommend, leave it off the others, and send the call again.`
+    : null;
+}
+
 /** Why a design's directions can't be taken, among the canvas's states files `files` (as the agent named them, each without its story); null when they can. */
 function directionsProblem(
   directions: readonly CanvasDirection[],
@@ -193,6 +203,10 @@ function directionsProblem(
   const names = new Set(directions.map((one) => one.name.trim()));
   if (names.size < directions.length) {
     return `Each direction has a name of its own. Example: ${ONE_FILE_EXAMPLE}.`;
+  }
+  const twice = recommendedTwice(directions);
+  if (twice) {
+    return twice;
   }
   const shared = directions.filter(
     (one) =>
@@ -369,6 +383,7 @@ export interface DirectionInput {
   html?: string | undefined;
   line: string;
   name: string;
+  recommended?: boolean | undefined;
 }
 
 /** A design graph's edges, groups, dials or directions as `artifact_update` names them: each direction as the agent wrote it ({@link storyDirectionsOf}). */
@@ -401,6 +416,7 @@ export interface DesignPartAsked {
   from: { html: string } | { dir: string };
   line?: string;
   name?: string;
+  recommended?: boolean;
 }
 
 /** Why a design folder can't take `dials`: a dial sets an arg, and a page has none; null when it names none. */
@@ -465,6 +481,7 @@ export function designPartsOf(input: {
     from: one.html === undefined ? { dir: one.dir ?? "" } : { html: one.html },
     name: one.name,
     line: one.line,
+    ...(one.recommended ? { recommended: true } : {}),
   }));
 }
 
@@ -522,6 +539,7 @@ export function storyDirectionsOf(
       name: one.name,
       line: one.line,
       ...(one.args ? { args: one.args } : {}),
+      ...(one.recommended ? { recommended: true } : {}),
     });
   }
   return taken;

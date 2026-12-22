@@ -171,6 +171,12 @@ const designDirections = z
       dir: z.string().optional(),
       name: z.string(),
       line: z.string(),
+      recommended: z
+        .boolean()
+        .optional()
+        .describe(
+          "true on the one direction you recommend, drawn as its badge; its name and line never say so."
+        ),
     })
   )
   .optional();

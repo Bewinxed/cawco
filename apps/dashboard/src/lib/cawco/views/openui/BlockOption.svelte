@@ -14,10 +14,9 @@
 -->
 <script lang="ts">
   import { commonWords } from "@cawco/core/words/common";
-  import { decisionsWords } from "@cawco/core/words/decisions";
-  import { Badge } from "#lib/components/ui/badge/index.js";
   import {
     OptionGroupItem,
+    OptionName,
     OptionShown,
   } from "#lib/components/ui/option-group/index.js";
   import { pickHere, provideOption } from "./block-pick";
@@ -62,16 +61,7 @@
 </script>
 
 {#snippet words()}
-  <span
-    class="flex w-full min-w-0 flex-wrap items-start justify-between gap-x-items gap-y-inside justify-self-stretch"
-  >
-    <!-- The label's line and the badge are one 20px step tall, so standing
-         from the top they share the first line. -->
-    <span class="min-w-0 text-pretty wrap-anywhere type-label">{label}</span>
-    {#if recommended}
-      <Badge variant="brand"><span>{decisionsWords.recommended}</span></Badge>
-    {/if}
-  </span>
+  <OptionName name={label} {recommended} />
   <span
     class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
     data-slot="option-line">{line}</span

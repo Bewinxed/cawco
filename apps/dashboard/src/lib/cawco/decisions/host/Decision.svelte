@@ -606,14 +606,17 @@
               onclick={other.press}
               value={OTHER}
             >
-              {#if options.length < 9}<Kbd
-                  aria-hidden="true"
-                  data-box
-                  look="keycap"
-                  reach="keyboard">{options.length + 1}</Kbd
-                >{/if}<span class="min-w-0 wrap-anywhere text-pretty"
-                >{parkedWords.other}</span
-              >
+              <!-- One line, as every option's keycap and name (Option.svelte): a tile's parts stand in its rows, one under another. -->
+              <span class="flex min-w-0 items-center gap-x-items">
+                {#if options.length < 9}<Kbd
+                    aria-hidden="true"
+                    data-box
+                    look="keycap"
+                    reach="keyboard">{options.length + 1}</Kbd
+                  >{/if}<span class="min-w-0 wrap-anywhere text-pretty"
+                  >{parkedWords.other}</span
+                >
+              </span>
             </OptionGroupItem>
           </div>
         {/if}

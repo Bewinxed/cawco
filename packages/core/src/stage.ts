@@ -1007,6 +1007,8 @@ export interface CanvasDirection {
   /** What it tries, in one line. */
   line: string;
   name: string;
+  /** The agent recommends it, the one of its design: drawn as the Recommended badge beside its name, never said in its words. */
+  recommended?: boolean;
 }
 
 /** `directions` each once by its key ({@link directionKey}), the first kept: a spec written before keys named two stories of one file as two directions (tsk-613). */
@@ -1167,6 +1169,7 @@ const directionOf = (value: unknown): CanvasDirection | undefined => {
         name,
         line: textOf(value.line) ?? "",
         ...(isRecord(value.args) ? { args: value.args } : {}),
+        ...(value.recommended === true ? { recommended: true } : {}),
       }
     : undefined;
 };

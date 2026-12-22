@@ -38,7 +38,8 @@
   OptionShown) it stands at its real size too where the tile holds it;
   where the tile is narrower the piece is drawn whole, at seven tenths of
   its size or more (`well-fits`), so the options stand beside each other to
-  be compared.
+  be compared. Its action stands down there: the tile has
+  its own way to open what it shows (OptionShown `open`).
 -->
 <script lang="ts">
   import { getContext, type Snippet } from "svelte";
@@ -131,6 +132,7 @@
     <figcaption
       class={[
         "flex flex-wrap items-center justify-between gap-items",
+        !caption && "in-data-fits:hidden",
         picture !== undefined && "max-phone:in-data-bleeds:well-bleed-words",
       ]}
       data-slot="media-foot"
@@ -138,7 +140,7 @@
       <span
         class="type-meta min-w-0 text-tx-2 wrap-anywhere"
         data-slot="media-caption">{caption ?? ""}</span
-      >{@render action?.()}
+      ><span class="contents in-data-fits:hidden">{@render action?.()}</span>
     </figcaption>
   {/if}
   {#if said}

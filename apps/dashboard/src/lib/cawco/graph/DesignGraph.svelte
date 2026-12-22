@@ -64,9 +64,11 @@
   } from "@cawco/core/stage";
   import { type StateRef, storyWords } from "@cawco/core/stage-graph";
   import type { TunedRecord } from "@cawco/core/tuned";
+  import { decisionsWords } from "@cawco/core/words/decisions";
   import { graphWords as words } from "@cawco/core/words/graph";
   import { previewWords } from "@cawco/core/words/preview";
   import { onMount, type Snippet, untrack } from "svelte";
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import {
     BarGlass,
     BarItem,
@@ -1809,7 +1811,8 @@
 
 <!-- A design's directions, in the panel head's centre (graph-head.ts): a
      segmented control of their names (HIG, Segmented controls: text,
-     never mixed with symbols), each one's tooltip what it tries and
+     never mixed with symbols), the one its agent recommends tagged so,
+     each one's tooltip what it tries and
      whether it is picked; listed from the spec, before any has loaded. A
      press brings that direction in front, the state, width, scheme and
      dials as they stand; while comparing, it compares with it, the one in
@@ -1821,6 +1824,7 @@
     segments={directions.map((one) => ({
       value: directionKey(one),
       label: one.name,
+      ...(one.recommended ? { tag: decisionsWords.recommended } : {}),
       tip: words.directionTip(one.line, directionKey(one) === pickedKey),
     }))}
   />
@@ -1835,9 +1839,19 @@
       {#each directions as one (directionKey(one))}
         <DropdownMenu.RadioItem row="described" value={directionKey(one)}>
           <span class="flex min-w-0 flex-1 flex-col gap-inside" data-box>
-            <span class="truncate type-label font-medium text-tx"
-              >{one.name}</span
+            <!-- The badge after the name, under it where the two don't share a line. -->
+            <span
+              class="flex min-w-0 flex-wrap items-center gap-x-items gap-y-inside"
             >
+              <span class="max-w-full truncate type-label font-medium text-tx"
+                >{one.name}</span
+              >
+              {#if one.recommended}
+                <Badge variant="brand"
+                  ><span>{decisionsWords.recommended}</span></Badge
+                >
+              {/if}
+            </span>
             {#if one.line}
               <span class="line-clamp-2 type-meta text-tx-2">{one.line}</span>
             {/if}
