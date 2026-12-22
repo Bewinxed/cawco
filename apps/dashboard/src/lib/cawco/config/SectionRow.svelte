@@ -160,7 +160,7 @@
           data-slot="meta"
           data-whole={whole || undefined}
           data-code={code || undefined}
-          class="mt-inside line-clip text-tx-2 transition-opacity duration-(--duration-slow) ease-out type-meta group-data-off/row:opacity-55 data-code:type-code data-whole:overflow-visible data-whole:wrap-anywhere data-whole:whitespace-normal"
+          class="mt-inside line-clip text-tx-2 transition-opacity duration-(--duration-slow) ease-out type-meta group-data-off/row:opacity-55 data-code:type-code data-whole:grid data-whole:overflow-visible data-whole:wrap-anywhere data-whole:whitespace-normal"
           title={whole ? undefined : metaFacts.filter(Boolean).join(", ")}
           ><Facts
             facts={metaFacts}
