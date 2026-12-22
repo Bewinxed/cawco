@@ -7430,7 +7430,7 @@ export const externalWrites = sqliteTable(
       table.key
     ),
     uniqueIndex("external_writes_comment")
-      .on(table.provider, table.commentId)
+      .on(table.provider, table.host, table.commentId)
       .where(sql`${table.commentId} is not null`),
     index("external_writes_task").on(table.projectId, table.taskId),
   ]

@@ -360,7 +360,11 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
     // A comment CawCo posted: one the sync carried out from this task is
     // its entry already; any other (a session's, a repeat usability
     // report) is filed as CawCo's own.
-    const posted = db.writes.comment(comment.source, comment.externalId);
+    const posted = db.writes.comment({
+      provider: comment.source,
+      host: item.host,
+      commentId: comment.externalId,
+    });
     if (posted?.by.startsWith("sync:") && posted.taskId === link.taskId) {
       return link.taskId;
     }
