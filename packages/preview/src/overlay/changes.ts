@@ -81,8 +81,8 @@ export interface Changes {
 interface Ring {
   box: HTMLDivElement;
   el: Anchorable | null;
-  /** Lets go of its anchor's rule (top-layer.ts `standOn`). */
-  letGo: () => void;
+  /** Lets go of its anchor's rule (top-layer.ts `standOn`); null until it stands on one. */
+  letGo: (() => void) | null;
   name: string;
   /** The tree its element stands in, whose layer holds it; null until it has one. */
   tree: Tree | null;
@@ -132,7 +132,7 @@ export function startChanges(deps: ChangesDeps): Changes {
   /** Ring `ring` taken off the page at once. */
   function drop(ring: Ring) {
     ring.box.remove();
-    ring.letGo();
+    ring.letGo?.();
     if (ring.el) {
       nameOff(ring.el, ring.name);
     }
@@ -228,7 +228,7 @@ export function startChanges(deps: ChangesDeps): Changes {
     }
     const box = document.createElement("div");
     const name = anchorName();
-    const ring: Ring = { box, el: null, letGo: () => {}, name, tree: null };
+    const ring: Ring = { box, el: null, letGo: null, name, tree: null };
     ring.box.setAttribute("data-change", anchor);
     const halo = document.createElement("div");
     halo.setAttribute("data-ping", "");
@@ -286,7 +286,7 @@ export function startChanges(deps: ChangesDeps): Changes {
       // Its anchor's name is its tree's: the ring stands in the same one.
       const tree = treeOf(el);
       if (ring.tree !== tree) {
-        ring.letGo();
+        ring.letGo?.();
         ring.letGo = standOn(ring.box, tree, ring.name);
         ring.tree = tree;
         layerIn(tree).append(ring.box);

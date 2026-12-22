@@ -238,8 +238,7 @@ function raise(top: HTMLElement): void {
   }
   const doc = top.ownerDocument;
   const focused = focusedIn(doc);
-  const kept =
-    focused && holds(top, focused) ? (focused as HTMLElement) : null;
+  const kept = focused && holds(top, focused) ? (focused as HTMLElement) : null;
   if (top.matches(":popover-open")) {
     top.hidePopover();
   }
