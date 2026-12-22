@@ -27,7 +27,10 @@
  * of the work failed: its item stays open, and its session is told to carry
  * on {@link PROVIDER_AGAIN_MS} later, again and again until the model
  * answers or the stretch's deadline comes, when the last fault fails the
- * item as any failed turn does.
+ * item as any failed turn does. That wait is the item's row's
+ * (`provider_again_at`, `provider_deadline`), read by the work items' sweep
+ * ({@link createProviderRetries} `look`): it holds no timer, so a hub that
+ * restarts in the middle carries on on time.
  */
 
 import { atProviderLimit, providerFault } from "@cawco/core/accounts";
@@ -55,15 +58,19 @@ export interface ProviderRetry {
   nextAttemptAt?: number;
 }
 
+/** A session's harness in its provider's retry, its turn still running. */
 interface Stretch {
-  /** The session's next try after a turn the provider failed ({@link createProviderRetries} `takesEnd`). */
-  again?: HubTimer;
   deadline: number;
   last: ProviderRetry;
-  /** When the provider's retry began. */
-  since: number;
   timer: HubTimer;
 }
+
+/** A work item's columns once its provider answers, or it runs anew: no fault of its provider stands. */
+export const PROVIDER_ANSWERED = {
+  providerAgainAt: null,
+  providerDeadline: null,
+  providerSaid: null,
+} as const;
 
 /** What a frame says of a provider that failed the session's turn, its harness's retries spent: its words; none for any other frame. */
 const faultOf = (neutral: NeutralMessage): string | undefined => {
@@ -97,7 +104,10 @@ export const createProviderRetries = ({
 }: {
   /** Tells `instanceId`'s session, whose turn its provider failed, to carry on (work-items.ts `tellSession`). */
   again: (instanceId: string, words: string) => void;
-  db: Pick<DbShape, "getInstancesByIds" | "workItem">;
+  db: Pick<
+    DbShape,
+    "getInstancesByIds" | "liveWorkItems" | "updateWorkItem" | "workItem"
+  >;
   lifetime: HubLifetimeShape;
   /** The item of `instanceId` ends with `why`, its turn halted and its parent told (server.ts). */
   ended: (instanceId: string, why: string) => void;
@@ -106,8 +116,14 @@ export const createProviderRetries = ({
 }) => {
   /** Each session sitting in a provider's retry now, by id. */
   const stretches = new Map<string, Stretch>();
-  /** The sessions whose running turn its provider failed: that turn's end is this module's to answer ({@link takesEnd}). */
+  /** The sessions whose running turn its provider failed: that turn's end is this module's to answer (`takesEnd`). */
   const faulted = new Set<string>();
+  /** The sessions whose item's row says a fault of its provider stands, so a frame of any other reads no row. */
+  const refused = new Set(
+    db
+      .liveWorkItems()
+      .flatMap((item) => (item.providerDeadline ? [item.instanceId] : []))
+  );
 
   /** The live item `instanceId` runs that a stop or a landing does not hold. */
   const itemOf = (instanceId: string): WorkItemRow | undefined => {
@@ -118,22 +134,33 @@ export const createProviderRetries = ({
       : undefined;
   };
 
-  /** The deadline a stretch begun at `since` has: the hub's, or the item's minutes budget when that ends sooner. */
-  const deadlineOf = (item: WorkItemRow, since: number): number => {
+  /** The deadline a stretch begun now has: the hub's, or the item's minutes budget when that ends sooner; one that stands for the item already is kept. */
+  const deadlineOf = (item: WorkItemRow): number => {
+    const stands =
+      item.providerDeadline?.getTime() ??
+      stretches.get(item.instanceId)?.deadline;
+    if (stands !== undefined) {
+      return stands;
+    }
     const minutes = item.budgetMinutes;
     const budgeted =
       minutes === null
         ? Number.POSITIVE_INFINITY
         : item.createdAt.getTime() + minutes * 60_000;
-    return Math.min(since + PROVIDER_RETRY_DEADLINE_MS, budgeted);
+    return Math.min(Date.now() + PROVIDER_RETRY_DEADLINE_MS, budgeted);
   };
 
   const forget = (instanceId: string): void => {
     const stretch = stretches.get(instanceId);
     if (stretch) {
-      lifetime.cancel(stretch.again);
       lifetime.cancel(stretch.timer);
       stretches.delete(instanceId);
+    }
+    if (refused.delete(instanceId)) {
+      const [row] = db.getInstancesByIds([instanceId]);
+      if (row?.workItemId) {
+        db.updateWorkItem(row.workItemId, PROVIDER_ANSWERED);
+      }
     }
   };
 
@@ -165,9 +192,8 @@ export const createProviderRetries = ({
     item: WorkItemRow,
     retry: ProviderRetry
   ): Stretch => {
-    const since = stretches.get(instanceId)?.since ?? Date.now();
     const deadline = Math.max(
-      stretches.get(instanceId)?.deadline ?? deadlineOf(item, since),
+      deadlineOf(item),
       retry.atLimit && retry.nextAttemptAt !== undefined
         ? retry.nextAttemptAt + PROVIDER_RETRY_DEADLINE_MS
         : 0
@@ -177,10 +203,9 @@ export const createProviderRetries = ({
       stands.last = retry;
       return stands;
     }
-    forget(instanceId);
+    lifetime.cancel(stands?.timer);
     const stretch: Stretch = {
       deadline,
-      since,
       last: retry,
       timer: lifetime.after(
         "provider retries ended",
@@ -229,37 +254,45 @@ export const createProviderRetries = ({
       if (message === undefined || !item) {
         return false;
       }
-      const { deadline } = stretchOf(instanceId, item, { message });
-      if (Date.now() + PROVIDER_AGAIN_MS > deadline) {
-        forget(instanceId);
+      const deadline = deadlineOf(item);
+      const againAt = Date.now() + PROVIDER_AGAIN_MS;
+      forget(instanceId);
+      if (againAt > deadline) {
         return false;
       }
       faulted.add(instanceId);
+      refused.add(instanceId);
+      db.updateWorkItem(item.id, {
+        providerAgainAt: new Date(againAt),
+        providerDeadline: new Date(deadline),
+        providerSaid: message,
+      });
+      console.log(
+        `[provider-retries] ${instanceId}: its provider failed its turn; it tries again in ${PROVIDER_AGAIN_MS / 60_000} minutes: ${message}`
+      );
       return true;
     },
 
     /** Whether the turn that just ended was one its provider failed ({@link faults}): nothing ended, and its session tries again later. */
-    takesEnd(instanceId: string): boolean {
-      if (!faulted.delete(instanceId)) {
-        return false;
+    takesEnd: (instanceId: string): boolean => faulted.delete(instanceId),
+
+    /**
+     * Each session whose next try has come, told to carry on: the work
+     * items' sweep reads it (work-items.ts `providersLook`). One whose
+     * machine is away is told once it is back.
+     */
+    look(): void {
+      for (const item of db.liveWorkItems()) {
+        const { instanceId, providerAgainAt, providerSaid } = item;
+        const [row] =
+          providerAgainAt && providerAgainAt.getTime() <= Date.now()
+            ? db.getInstancesByIds([instanceId])
+            : [];
+        if (row && online(row.machineId) && itemOf(instanceId)) {
+          db.updateWorkItem(item.id, { providerAgainAt: null });
+          again(instanceId, workWords.providerAgain(providerSaid ?? ""));
+        }
       }
-      const stretch = stretches.get(instanceId);
-      if (stretch) {
-        lifetime.cancel(stretch.again);
-        stretch.again = lifetime.after(
-          "provider tried again",
-          PROVIDER_AGAIN_MS,
-          () => {
-            if (itemOf(instanceId)) {
-              again(instanceId, workWords.providerAgain(stretch.last.message));
-            }
-          }
-        );
-        console.log(
-          `[provider-retries] ${instanceId}: its provider failed its turn; it tries again in ${PROVIDER_AGAIN_MS / 60_000} minutes: ${stretch.last.message}`
-        );
-      }
-      return true;
     },
 
     /** The session's model said something, or its turn ended: the retry is over. */

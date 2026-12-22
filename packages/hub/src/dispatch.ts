@@ -171,6 +171,7 @@ import type {
 import { TRIAGE_FIELD } from "./jev-placement";
 import { statementOf } from "./landing-run";
 import type { HubLifetimeShape } from "./lifetime";
+import { MachineProblem } from "./machine-answers";
 import type { Memory } from "./memory";
 import type { ProblemsOf } from "./refusal";
 import { orchestrates } from "./roles";
@@ -336,16 +337,58 @@ const NO_ATTEMPT: ReadonlySet<string> = new Set([
   "task-missing",
 ]);
 
-/** A start nobody waits on the answer of that did not go: why, and whether an attempt failed by it ({@link NO_ATTEMPT}). */
+/**
+ * A start nobody waits on the answer of that did not go: why, whether an
+ * attempt failed by it ({@link NO_ATTEMPT}), and its `kind`, what two failures
+ * are compared by, never their words: the refusal's code, or the step that
+ * threw ({@link StartFault}).
+ */
 interface Unstarted {
   failed: boolean;
+  kind: string;
   why: string;
 }
+
+/** The steps of a start that may throw with no code of their own: the task and its stage read, the folder picked, the brief written, the workspace cut and its session started. */
+type StartStep = "read" | "place" | "brief" | "start";
+
+/** What a step of a start threw that names no kind of its own: the step, in the thrown error's words. */
+class StartFault extends Error {
+  readonly step: StartStep;
+  constructor(step: StartStep, cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "StartFault";
+    this.step = step;
+  }
+}
+
+/** `run`, a step of a start, what it throws carrying a kind: a machine's cause its code, anything else the step. */
+const atStep = async <T>(
+  step: StartStep,
+  run: () => Promise<T>
+): Promise<T> => {
+  try {
+    return await run();
+  } catch (error) {
+    throw error instanceof MachineProblem || error instanceof StartFault
+      ? error
+      : new StartFault(step, error);
+  }
+};
+
+/** The kind of what a start threw ({@link atStep}). */
+const kindOf = (error: unknown): string => {
+  if (error instanceof MachineProblem) {
+    return error.problem.response.code;
+  }
+  return error instanceof StartFault ? error.step : "read";
+};
 
 const unstartedBy = (refused: {
   response: { code: string; detail: string };
 }): Unstarted => ({
   failed: !NO_ATTEMPT.has(refused.response.code),
+  kind: refused.response.code,
   why: refused.response.detail,
 });
 
@@ -868,12 +911,18 @@ export const createDispatcher = ({
   const starting = new Set<string>();
   /**
    * Why the hub last could not start an attempt at a task, and the file it
-   * read then; `again`: nobody waited on that start, and the next look tries
-   * it once more ({@link unstarted}).
+   * read then. `kinds`: the kinds of failure its starts nobody waited on met
+   * since one last went; `again`: the next look tries it once more
+   * ({@link unstarted}).
    */
   const problems = new Map<
     string,
-    { again?: true; hash: string; message: string }
+    {
+      again: boolean;
+      hash: string;
+      kinds: ReadonlySet<string>;
+      message: string;
+    }
   >();
   /** Projects being looked at now, and the ones to look at again after. */
   const looking = new Set<string>();
@@ -1023,11 +1072,11 @@ export const createDispatcher = ({
     message: string
   ): void => {
     const key = keyOf(projectId, task.id);
-    const before = problems.get(key);
     problems.set(key, {
+      again: false,
       hash: task.hash,
+      kinds: problems.get(key)?.kinds ?? new Set(),
       message,
-      ...(before?.again && before.message === message ? { again: true } : {}),
     });
     console.warn(`[dispatch] ${task.id} in project ${projectId}: ${message}`);
   };
@@ -1262,7 +1311,9 @@ export const createDispatcher = ({
       previous,
     }: { asked?: AttemptAsk; origin?: Origin; previous?: WorkItemRow }
   ) => {
-    const place = await placementOf(project, task, parent, previous);
+    const place = await atStep("place", () =>
+      placementOf(project, task, parent, previous)
+    );
     if (place.kind === "held") {
       return place;
     }
@@ -1324,10 +1375,9 @@ export const createDispatcher = ({
       type: string | undefined;
     }
   ) => {
-    const brief = await briefFor(project, task, lands, {
-      asked: asked?.prompt,
-      previous,
-    });
+    const brief = await atStep("brief", () =>
+      briefFor(project, task, lands, { asked: asked?.prompt, previous })
+    );
     if (brief instanceof ElysiaStatus) {
       return brief;
     }
@@ -1367,9 +1417,9 @@ export const createDispatcher = ({
     }
     if (isHubParent(parent.id)) {
       const { parentInstanceId: _parent, ...own } = request;
-      return await startForHub(own, parent);
+      return await atStep("start", () => startForHub(own, parent));
     }
-    return await start(request);
+    return await atStep("start", () => start(request));
   };
 
   /**
@@ -1553,6 +1603,7 @@ export const createDispatcher = ({
     } catch (error) {
       return {
         failed: true,
+        kind: kindOf(error),
         why: error instanceof Error ? error.message : String(error),
       };
     }
@@ -2186,7 +2237,11 @@ export const createDispatcher = ({
     const { runs } = stage.hooks;
     const parent = hookParent(project, task, actor.instanceId, how);
     if (!parent) {
-      return { failed: false, why: "no session can take its report" };
+      return {
+        failed: false,
+        kind: "dispatch-no-reporter",
+        why: "no session can take its report",
+      };
     }
     const live = liveIn(project.id);
     if (runs && live >= project.maxAttempts) {
@@ -2426,16 +2481,16 @@ export const createDispatcher = ({
 
   /**
    * A start nobody waited on the answer of failed: remembered on its task as
-   * it stands, which shows it, and tried again at the next look. Failed again
-   * for the same reason, or with no look to try it again (a stage rule's in a
-   * project that does not dispatch, a task not marked ready), its task waits
-   * for the person with that reason ({@link needsYou}), so it neither loops
+   * it stands, which shows it, and tried again at the next look. Failed by a
+   * kind it met before, whatever its words, or with no look to try it again
+   * (a stage rule's in a project that does not dispatch, a task not marked
+   * ready), its task waits for the person with that reason ({@link needsYou}), so it neither loops
    * nor stands failed unread. Nothing for one that is no failed start.
    */
   const unstarted = (
     projectId: string,
     taskId: string,
-    { failed, why }: Unstarted
+    { failed, kind, why }: Unstarted
   ): void => {
     if (!failed) {
       return;
@@ -2447,14 +2502,18 @@ export const createDispatcher = ({
       }
       note(projectId, task, why);
       const key = keyOf(projectId, taskId);
-      const noted = problems.get(key);
-      const twice = noted?.again === true;
-      problems.set(key, { hash: task.hash, message: why, again: true });
-      if (!twice && (await looksAgain(projectId, taskId))) {
+      const met = problems.get(key)?.kinds ?? new Set<string>();
+      const problemNow = { hash: task.hash, message: why };
+      problems.set(key, {
+        ...problemNow,
+        again: true,
+        kinds: new Set([...met, kind]),
+      });
+      if (!met.has(kind) && (await looksAgain(projectId, taskId))) {
         return;
       }
       // One no move takes off the board stays off the frontier, its card saying why.
-      problems.set(key, { hash: task.hash, message: why });
+      problems.set(key, { ...problemNow, again: false, kinds: new Set() });
       return await needsYou(
         projectId,
         taskId,

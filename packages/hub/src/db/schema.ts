@@ -2227,6 +2227,17 @@ export const workItems = sqliteTable(
      * session that has history): its spend is the session's past this.
      */
     spendBaseUsd: real("spend_base_usd").notNull().default(0),
+    /**
+     * When its session is told to carry on, after a turn its provider failed
+     * on its own side (provider-retries.ts): the sweep reads it, so a hub
+     * that restarts in between tells it on time. Null while no such wait
+     * stands, and once it is told.
+     */
+    providerAgainAt: timestamp("provider_again_at"),
+    /** Until when a turn its provider failed is carried on; past it the next one fails the item. Null once the model answers. */
+    providerDeadline: timestamp("provider_deadline"),
+    /** What the provider's last fault said; null with its deadline. */
+    providerSaid: text("provider_said"),
   },
   (table) => [
     index("work_items_workspace").on(table.workspaceId, table.state),
