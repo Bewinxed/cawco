@@ -408,6 +408,14 @@ export const CONTROL_WORKSPACE_DISCARD = "workspaceDiscard";
 export const CONTROL_WORKSPACE_OUTPUTS = "workspaceOutputs";
 
 /**
+ * How many of the shell commands a session runs now are servers (agent
+ * session-servers.ts): what the hub leaves out of the background work a
+ * finished turn waits on (hub push.ts `turnEnded`). Args `[instanceId]`;
+ * answers a count. Only the hub sends it.
+ */
+export const CONTROL_SESSION_SERVERS = "sessionServers";
+
+/**
  * The folders directly under the machine's `~/.worktrees`, by absolute path:
  * the hub's settling sweep closes again each archived workspace whose clone
  * one of them still is (hub workspaces.ts `closeLeftClones`), since an

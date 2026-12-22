@@ -44252,7 +44252,7 @@
             }
           },
           "madeAt": {
-            "description": "When its picks were recorded: the Send that decided it, or the pick since that moved them, ISO.",
+            "description": "When it was decided, ISO: its newest answer ({@link RecordCard.at}), never when its files were written.",
             "type": "string"
           },
           "name": {
@@ -61602,6 +61602,10 @@
         "description": "One card of a decided page's record.",
         "type": "object",
         "properties": {
+          "at": {
+            "description": "When its answer last moved (its pick, his note, or who settled it), ISO, off the page's own entry (core choices.ts `ChoiceEntry.at`); null for one nobody answered, and for one whose time nothing kept.",
+            "type": "string"
+          },
           "chosen": {
             "description": "Options picked, by id; empty when it was left open.",
             "type": "array",
@@ -70673,7 +70677,7 @@
         ]
       },
       "TurnWakes": {
-        "description": "The work a session started that will wake it later, counted as a turn\nends: `background`, its own work still running in the background (a shell\ncommand or a monitor, a subagent moved to the background), whose end\nstarts a turn of its own. A wake a session sets for a later time or event\nis never its harness's: it is a wait on a step of its plan, which the hub\nkeeps (hub step-waits.ts), and every harness's own schedule tools are\ndenied (core delegate-types.ts `SCHEDULES_DENIED`).",
+        "description": "The work a session started that will wake it later, counted as a turn\nends: `background`, its own work still running in the background (a shell\ncommand or a monitor, a subagent moved to the background), whose end\nstarts a turn of its own. A wake a session sets for a later time or event\nis never its harness's: it is a wait on a step of its plan, which the hub\nkeeps (hub step-waits.ts), and every harness's own schedule tools are\ndenied (core delegate-types.ts `SCHEDULES_DENIED`). A dev server left\nrunning is counted too, since no harness tells one from a build: which of\nthem only serve, the machine says when asked (agent session-servers.ts).",
         "type": "object",
         "properties": {
           "background": {

@@ -407,9 +407,8 @@ if (TSC) {
 const ENV_STRING_MAX = 32 * 4096 - "CAWCO_CHECK_FILES=".length - 1;
 /** Golar's lint run: the script and what it reads (its config, rules, patches and stylesheets declare theirs). */
 const GOLAR_LINT = "scripts/lint/golar-lint.ts";
-// The files golar.config.ts lints: its globs, as one pattern.
-// The limit rule reads every TypeScript and Svelte file under packages/ and
-// apps/ (but apps/apple), so those stand for the narrower globs there.
+// The files golar.config.ts lints, as one pattern no narrower than its globs:
+// golar.config.ts keeps only those its globs name of the list it is handed.
 const LINTED =
   /^(?:(?:packages\/|apps\/(?!apple\/)).*\.(?:ts|tsx|svelte)|scripts\/.*\.ts|site\/src\/.*\.ts)$/u;
 /** The files the design rules read (golar.config.ts `designed`). */

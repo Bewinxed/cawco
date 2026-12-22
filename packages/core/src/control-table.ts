@@ -526,6 +526,7 @@ interface ControlTable {
     TranscriptAnswer | null
   >;
   sessionCustody: Entry<[], SessionCustodyRead>;
+  sessionServers: Entry<[instanceId: string], number>;
   setEffort: Unread<[effort: EffortLevel]>;
   setModel: Unread<[model: string]>;
   setPermissionMode: Entry<[mode: PermissionMode], PermissionModeSet>;

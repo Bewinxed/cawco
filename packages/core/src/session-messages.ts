@@ -1092,7 +1092,9 @@ export interface NeutralResultMessage {
  * starts a turn of its own. A wake a session sets for a later time or event
  * is never its harness's: it is a wait on a step of its plan, which the hub
  * keeps (hub step-waits.ts), and every harness's own schedule tools are
- * denied (core delegate-types.ts `SCHEDULES_DENIED`).
+ * denied (core delegate-types.ts `SCHEDULES_DENIED`). A dev server left
+ * running is counted too, since no harness tells one from a build: which of
+ * them only serve, the machine says when asked (agent session-servers.ts).
  */
 export interface TurnWakes {
   background: number;

@@ -536,6 +536,7 @@ const SCHEMAS = {
   workspaceDiscard: tuple([WorkspaceArchive]),
   workspaceOutputs: tuple([WorkspaceRef]),
   workspaceClones: tuple([]),
+  sessionServers: tuple([named]),
   hostOutputs: tuple([HostScratchAsk]),
   hostScratchRemove: tuple([HostScratchAsk]),
   workspaceWorkEnd: tuple([
