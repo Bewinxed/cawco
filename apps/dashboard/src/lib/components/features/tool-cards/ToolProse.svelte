@@ -9,12 +9,20 @@
    */
   import Markdown from "#lib/cawco/Markdown.svelte";
 
-  let { source }: { source: string } = $props();
+  let {
+    source,
+    quiet = false,
+  }: {
+    source: string;
+    /** In the second ink: words beside the row's own. */
+    quiet?: boolean;
+  } = $props();
 </script>
 
 <div
   data-slot="tprose"
-  class="type-body text-tx prose-close prose-root:font-normal prose-root:text-tx prose-p:my-0 prose-ul:my-0 prose-ol:my-0 prose-blockquote:my-0 prose-ul:ps-inset prose-ol:ps-inset prose-li:my-0 prose-item:mt-inside prose-heading:type-label prose-heading:text-tx prose-block-heading:mt-groups"
+  data-quiet={quiet || undefined}
+  class="type-body text-tx data-quiet:text-tx-2 prose-close prose-root:font-normal prose-root:text-inherit prose-p:my-0 prose-ul:my-0 prose-ol:my-0 prose-blockquote:my-0 prose-ul:ps-inset prose-ol:ps-inset prose-li:my-0 prose-item:mt-inside prose-heading:type-label prose-heading:text-tx prose-block-heading:mt-groups"
 >
   <Markdown {source} />
 </div>

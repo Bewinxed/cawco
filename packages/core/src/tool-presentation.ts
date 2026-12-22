@@ -253,6 +253,12 @@ const primary: Piece = {
 const leaf = (piece: Piece): Piece => ({ ...piece, as: "path-leaf" });
 const dir = (piece: Piece): Piece => ({ ...piece, as: "path-dir" });
 
+/** What a `handoff` said, by its first line. */
+const HANDED: Pick<Sentence, "object" | "objectMono"> = {
+  object: { from: ["message"], as: "first-line" },
+  objectMono: false,
+};
+
 /** The kind of an MCP tool no other kind names. */
 const MCP_KIND: ToolKind = {
   id: "mcp",
@@ -549,7 +555,7 @@ export const TOOL_KINDS: ToolKind[] = [
   },
   {
     id: "message",
-    names: ["sendmessage"],
+    names: ["sendmessage", "handoff", "cawco_handoff"],
     glyph: "plain-2-bold-duotone",
     ink: "tool-agent",
     one: "message",
@@ -560,6 +566,22 @@ export const TOOL_KINDS: ToolKind[] = [
       object: { from: ["to", "agent_id", "name"] },
       detail: { from: ["prompt", "message", "description"], as: "one-line" },
     },
+    // CawCo's own message to a session: its target is a handle or a link,
+    // which a client draws as the session's chip, never as written here.
+    variants: [
+      {
+        when: { names: ["handoff", "cawco_handoff"], status: "pending" },
+        sentence: { label: "Messaging", ...HANDED },
+      },
+      {
+        when: { names: ["handoff", "cawco_handoff"], status: "error" },
+        sentence: { label: "Not sent to", ...HANDED },
+      },
+      {
+        when: { names: ["handoff", "cawco_handoff"] },
+        sentence: { label: "Messaged", ...HANDED },
+      },
+    ],
   },
   {
     id: "preview",

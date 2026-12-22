@@ -3030,6 +3030,15 @@
 @utility tail-fade {
   mask-image: linear-gradient(to right, transparent, var(--color-tx) 30%);
 }
+/* One line that runs past its box, faded out over its last step: it may hold
+   a chip, which an ellipsis takes out whole but for its mark (FoldedWords). */
+@utility line-end-fade {
+  mask-image: linear-gradient(
+    to right,
+    var(--color-tx) calc(100% - var(--spacing-sections)),
+    transparent
+  );
+}
 
 /* Crepe's inline LaTeX editor (MarkdownEditor) writes `class="container"`,
    which Tailwind's `container` utility reaches: its full width, and at each

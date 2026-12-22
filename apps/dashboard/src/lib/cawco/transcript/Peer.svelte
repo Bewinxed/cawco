@@ -10,7 +10,7 @@
   } from "#lib/icons.js";
   import { conversationHref } from "../links";
   import MessageBody from "../MessageBody.svelte";
-  import { sessionNamed } from "../session-names.svelte";
+  import { sessionNamed, sessionTitle } from "../session-names.svelte";
   import { boardStore } from "../stores/board.svelte";
   /**
    * What cawco put into this session on someone else's behalf: a rule that
@@ -21,6 +21,7 @@
    */
   import type { Message } from "../types";
   import { disclosure } from "./disclosure.svelte";
+  import { askProse, askShort } from "./present";
 
   /** Emphasis, code ticks, heading and quote marks: noise in a one-line glimpse. */
   const MARKUP = /[*_`#>]/gu;
@@ -42,7 +43,7 @@
       return {
         kind: "ask",
         lead: "Ask from",
-        name: meta.askLabel ?? "",
+        name: sessionTitle(meta.peerSession ?? "") ?? "a delegate",
         failed: false,
       };
     }
@@ -63,12 +64,12 @@
   });
 
   /**
-   * A report's delegate or a hand-off's sender, by its full or short id,
+   * A report's or an ask's delegate or a hand-off's sender, by its full or short id,
    * linked wherever it lives (session-names.svelte.ts): on the board, or
    * named by the hub after it aged off it.
    */
   const senderId = $derived(
-    (row.kind === "report" || row.kind === "handoff") && meta.peerSession
+    row.kind !== "rule" && meta.peerSession
       ? sessionNamed(meta.peerSession)
       : null
   );
@@ -78,9 +79,13 @@
   const open = $derived(disclosed.get());
   /** A delegate report's own short outcome, which the folded line shows whole. */
   const headline = $derived(meta.reportHeadline ?? "");
+  /** What it says, as the person reads it: an ask's tool call in words, anything else as sent. */
+  const body = $derived(
+    row.kind === "ask" ? askProse(message.content) : message.content
+  );
   /** What the folded line shows of the body: its first line, bare of markup. */
   const excerpt = $derived(
-    message.content
+    (row.kind === "ask" ? askShort(message.content) : body)
       .split("\n")
       .map((line) => line.replace(MARKUP, "").trim())
       .find(Boolean) ?? ""
@@ -208,7 +213,7 @@
     {/if}
     <Collapsible.Content>
       <div data-slot="body" class="mt-items rail-hang">
-        <MessageBody source={message.content} />
+        <MessageBody source={body} />
       </div>
     </Collapsible.Content>
   </Collapsible.Root>

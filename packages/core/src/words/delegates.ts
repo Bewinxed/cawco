@@ -189,11 +189,11 @@ export const delegateCostWords = {
   },
 };
 
-/** A right as the card's register names the ask for it. */
-const rightAsked: Record<ReachRight, string> = {
-  see: "See",
-  copy: "Copy and run in",
-  message: "Message",
+/** What a delegate asks to do to a thing, before the thing's name: what allowing it lets it do (reach-rights.ts). */
+const asksTo: Record<ReachRight, string> = {
+  see: "asks to read the files, artifacts and report of",
+  copy: "asks to copy files from and run commands in",
+  message: "asks to send messages to",
 };
 
 /**
@@ -201,15 +201,26 @@ const rightAsked: Record<ReachRight, string> = {
  * the person answers there as its parent would: the person-facing words.
  */
 export const delegateReachWords = {
-  /** The ask in the card's register: the right it asks, on the handle it names. */
-  asks: (right: ReachRight, at: string) => `${rightAsked[right]} ${at}`,
-  allow: "Allow",
+  asksTo,
+  /** The ask in one line of text: who asks, what for, and the thing by its name. */
+  asks: (delegate: string, right: ReachRight, thing: string) =>
+    `${delegate} ${asksTo[right]} ${thing}`,
+  /** The same after the asker's name, said already: "Asks to read …". */
+  asked: (right: ReachRight, thing: string) =>
+    `Asks${asksTo[right].slice("asks".length)} ${thing}`,
+  /** The thing it asks for, while its name is read or when none is known. */
+  unnamed: "another session",
+  /** Whose answer it waits on: the session it was asked of can't allow it, or can as well. */
+  onlyYou:
+    "Only you can approve this. This session has no access to it either.",
+  youOrSession: "You or this session can answer.",
+  allow: "Approve",
   deny: "Deny",
-  allowing: "Allowing…",
+  allowing: "Approving…",
   denying: "Denying…",
   /** The button's accessible name: the act and the ask it answers. */
-  allowAsk: (ask: string) => `Allow ${ask}`,
-  denyAsk: (ask: string) => `Deny ${ask}`,
+  allowAsk: (ask: string) => `Approve: ${ask}`,
+  denyAsk: (ask: string) => `Deny: ${ask}`,
   /** The hub refused the person's answer. */
   refused: "Answer rejected",
 };

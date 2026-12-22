@@ -5,6 +5,8 @@
   import type { DelegateAskStatus } from "@cawco/core/protocol";
   import { REACH_ASK_TOOL } from "@cawco/core/reach-rights";
   import { delegateReachWords } from "@cawco/core/words/delegates";
+  import ToolProse from "#lib/components/features/tool-cards/ToolProse.svelte";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
@@ -37,6 +39,8 @@
   import { conversationHref } from "../links";
   import MessageBody from "../MessageBody.svelte";
   import { modelLabel } from "../models.svelte";
+  import NamedThing from "../NamedThing.svelte";
+  import { referenceFace } from "../references";
   import { agentState } from "../session-mark";
   import { sessionAnswer, sessionTitle } from "../session-names.svelte";
   import { asksStore } from "../stores/asks.svelte";
@@ -54,7 +58,8 @@
   import { readTranscript } from "../stores/transcript-reads.svelte";
   import type { Message } from "../types";
   import Self from "./Delegate.svelte";
-  import { disclosure } from "./disclosure.svelte";
+  import { disclosure, disclosureAt } from "./disclosure.svelte";
+  import FoldedWords from "./FoldedWords.svelte";
   import InlineTranscript from "./InlineTranscript.svelte";
   import {
     askDetail,
@@ -63,6 +68,9 @@
     askShortOf,
     headline,
     matchesSession,
+    type ReachAsked,
+    reachAsked,
+    reachAskedIn,
   } from "./present";
   import ReportOutputs from "./ReportOutputs.svelte";
 
@@ -222,8 +230,10 @@
       status: DelegateAskStatus;
       short: string;
       detail: string;
-      /** A reach ask's request, which the person answers here as its parent would; null for any other ask. */
-      reach: string | null;
+      /** What a reach ask asks; null for any other ask. */
+      reach: ReachAsked | null;
+      /** A reach ask's request, which the person answers here as its parent would; null for any other ask, and for one read off the transcript. */
+      request: string | null;
     }> => {
       if (!id || elsewhere) {
         return [];
@@ -232,13 +242,10 @@
         return record.pending.map((ask) => ({
           key: String(ask.id),
           status: ask.status ?? "pending",
-          short: askShortOf(
-            ask.toolName,
-            ask.payload.input ?? {},
-            sessionTitle
-          ),
+          short: askShortOf(ask.toolName, ask.payload.input ?? {}),
           detail: askDetailOf(ask.toolName, ask.payload.input ?? {}),
-          reach: ask.toolName === REACH_ASK_TOOL ? ask.requestId : null,
+          reach: reachAsked(ask.toolName, ask.payload.input ?? {}),
+          request: ask.toolName === REACH_ASK_TOOL ? ask.requestId : null,
         }));
       }
       const parentMessages = parent?.messages ?? [];
@@ -275,7 +282,8 @@
             status,
             short: askShort(ask.content),
             detail: askDetail(ask.content),
-            reach: null,
+            reach: reachAskedIn(ask.content),
+            request: null,
           };
         });
     }
@@ -567,14 +575,18 @@
       {/if}
     </div>
 
-    <!-- The brief: the first line of what it was asked, at the text column.
-         headline() is the whole first line; the wrap is the layout's. -->
+    <!-- The brief: what it was asked, folded to its first lines at the text
+         column. -->
     {#if brief}
-      <p
-        class="rail-hang mt-inside mb-0 type-body text-tx-2 max-w-measure wrap-anywhere"
-      >
-        {headline(brief)}
-      </p>
+      <div class="mt-inside max-w-measure">
+        <div class="rail-hang">
+          <FoldedWords
+            disclosed={disclosureAt(message.instanceId, `${message.id}:brief`)}
+            lines={3}
+            source={brief}
+          />
+        </div>
+      </div>
     {/if}
 
     <!-- The lines under the head: their words at the text column, a live
@@ -626,60 +638,92 @@
       {...reflow()}
     >
       {#each waiting as ask, index (ask.key)}
-        <!-- Below a phone's width the answers take their own row under
-             the words, from the words' edge, so the words keep the line's
-             room. -->
         <li
           data-slot="ask"
-          class="rail-line items-baseline type-body text-tx min-w-0 first:mt-inside max-phone:flex-wrap max-phone:gap-y-items"
+          class="rail-line items-start type-body text-tx min-w-0 first:mt-items"
           data-flip
-          title={ask.detail}
+          title={ask.reach ? undefined : ask.detail}
         >
           <span data-slot="rail-cell" aria-hidden="true" class="rail-cell h-lh"
             ><LiveDot status="needs" /></span
           >
           <span class="sr-only">{ask.status}</span>
-          <span class="min-w-0 wrap-anywhere">{ask.short}</span>
           {#if ask.reach}
-            {const request = $derived(ask.reach)}
+            {const reach = $derived(ask.reach)}
             {const busy = $derived(answering?.key === ask.key)}
-            <span
-              data-slot="peers"
-              class="ms-auto flex flex-none items-center gap-items coarse:gap-groups max-phone:ms-0 max-phone:basis-full max-phone:ps-x-hang"
-            >
-              {#if refusals[ask.key]}
-                <ErrorText
-                  message={refusals[ask.key] ?? ""}
-                  title={delegateReachWords.refused}
-                />
+            {const said = $derived(
+              delegateReachWords.asks(
+                label,
+                reach.right,
+                referenceFace(reach.thing.href)?.words ?? reach.thing.label
+              )
+            )}
+            <!-- Who asks, what approving lets it do and to what, then why in
+                 its own words, and whose answer it waits on. -->
+            <div class="flex min-w-0 flex-1 flex-col gap-inside" data-box>
+              <p class="m-0 wrap-anywhere">
+                <span class="font-medium">{label}</span>
+                {delegateReachWords.asksTo[reach.right]}
+                <NamedThing href={reach.thing.href} label={reach.thing.label} />
+              </p>
+              {#if reach.reason}
+                <div class="wrap-anywhere">
+                  <ToolProse quiet source={reach.reason} />
+                </div>
               {/if}
-              <Button
-                data-approve
-                aria-label={delegateReachWords.allowAsk(ask.short)}
-                hit="always"
-                disabled={busy && answering?.allow === false}
-                icon={IconTick}
-                label={delegateReachWords.allow}
-                onclick={() => answerReach(ask.key, request, true)}
-                pending={busy && answering?.allow === true}
-                pendingLabel={delegateReachWords.allowing}
-                size="sm"
-                primary={index === 0 ? claim : undefined}
-              />
-              <Button
-                data-deny
-                aria-label={delegateReachWords.denyAsk(ask.short)}
-                hit="always"
-                disabled={busy && answering?.allow === true}
-                icon={IconClose}
-                label={delegateReachWords.deny}
-                onclick={() => answerReach(ask.key, request, false)}
-                pending={busy && answering?.allow === false}
-                pendingLabel={delegateReachWords.denying}
-                size="sm"
-                variant="neutral"
-              />
-            </span>
+              {#if ask.request}
+                {const request = $derived(ask.request)}
+                {#if reach.onlyPerson !== null}
+                  <p class="m-0 type-meta text-tx-2">
+                    {reach.onlyPerson
+                      ? delegateReachWords.onlyYou
+                      : delegateReachWords.youOrSession}
+                  </p>
+                {/if}
+                {#if refusals[ask.key]}
+                  <ErrorText
+                    message={refusals[ask.key] ?? ""}
+                    title={delegateReachWords.refused}
+                  />
+                {/if}
+                <div data-slot="peers" class="mt-inside">
+                  <ActRow>
+                    {#snippet back()}
+                      <Button
+                        data-deny
+                        aria-label={delegateReachWords.denyAsk(said)}
+                        hit="always"
+                        disabled={busy && answering?.allow === true}
+                        icon={IconClose}
+                        label={delegateReachWords.deny}
+                        onclick={() => answerReach(ask.key, request, false)}
+                        pending={busy && answering?.allow === false}
+                        pendingLabel={delegateReachWords.denying}
+                        size="sm"
+                        variant="neutral"
+                      />
+                    {/snippet}
+                    {#snippet on()}
+                      <Button
+                        data-approve
+                        aria-label={delegateReachWords.allowAsk(said)}
+                        hit="always"
+                        disabled={busy && answering?.allow === false}
+                        icon={IconTick}
+                        label={delegateReachWords.allow}
+                        onclick={() => answerReach(ask.key, request, true)}
+                        pending={busy && answering?.allow === true}
+                        pendingLabel={delegateReachWords.allowing}
+                        size="sm"
+                        primary={index === 0 ? claim : undefined}
+                      />
+                    {/snippet}
+                  </ActRow>
+                </div>
+              {/if}
+            </div>
+          {:else}
+            <span class="min-w-0 wrap-anywhere">{ask.short}</span>
           {/if}
         </li>
       {/each}

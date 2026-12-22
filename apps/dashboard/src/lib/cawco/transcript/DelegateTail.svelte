@@ -71,6 +71,12 @@
   const argIsCode = (d: ToolDescriptor): boolean =>
     d.object ? !!d.objectIsMono : !!(d.detail && d.detailIsMono);
 
+  /** What a tool row's verb acted on: a message's first line is markdown, any other argument as it was called. */
+  const argOf = (m: Message, d: ToolDescriptor): string =>
+    m.metadata?.handoffKind === "handoff"
+      ? plainMarkdown(d.object ?? "")
+      : (d.object ?? d.detail ?? "");
+
   function rowOf(m: Message, i: number): Row | null {
     const meta = m.metadata ?? {};
     const key = keyOf(m, i);
@@ -90,7 +96,7 @@
           icon: d.icon,
           color: d.color,
           verb: d.label,
-          arg: d.object ?? d.detail ?? "",
+          arg: argOf(m, d),
           code: argIsCode(d),
           live: status === "pending",
         };

@@ -2031,12 +2031,13 @@ const SESSION_LINK = /\[((?:[^\]\\]|\\.)*)\]\((cawco:session\/[^)\s]+)\)/u;
 const ESCAPED = /\\(.)/gu;
 
 /**
- * The session a `delegate` or `start_session` call started, off its result:
- * the first session link in the hub's sentence (hub work-items.ts and
- * delegation-actions.ts name the new session first, by its whole id),
- * its id and title. Undefined for a result that names none (a refusal).
+ * The session a `delegate` or `start_session` call started, or a `handoff`
+ * reached, off its result: the first session link in the hub's sentence (hub
+ * work-items.ts and delegation-actions.ts name that session first, by its
+ * whole id), its id and title. Undefined for a result that names none (a
+ * refusal).
  */
-const spawnedOf = (
+export const sessionOfResult = (
   result: unknown
 ): { id: string; title: string } | undefined => {
   let text: unknown = result;
@@ -2092,7 +2093,7 @@ export function applyToolResult(
     !isError &&
     (target.metadata?.handoffKind === "delegate" ||
       target.metadata?.handoffKind === "start")
-      ? spawnedOf(result)
+      ? sessionOfResult(result)
       : undefined;
 
   target.metadata = {
