@@ -2246,33 +2246,47 @@ export function tuneMarks(
     root.inert = false;
   };
 
-  /** The notice {@link settleLaidOut} waits for; null while none is due. */
-  let settling: IntersectionObserver | null = null;
+  /** What takes back the read {@link settleLaidOut} waits for; null while none is due. */
+  let settling: (() => void) | null = null;
   /**
-   * {@link readSettled} once the browser has styled and laid out what a
-   * paint wrote, in its own rendering, and its writes as the next frame
-   * begins: the recalculation of every mark (7 to 10 ms in WebKit, and a
-   * walk of every layer of the page for a label moved) is the browser's
-   * step both times, never forced in a task of a pick's. A paint meanwhile
-   * waits for its own, with what waits still.
+   * {@link readSettled} in the next frame's rendering step, once the browser
+   * has styled and laid out what a paint wrote (laid-out.ts, a read before
+   * any write there), and its writes as the frame after begins: the
+   * recalculation of every mark (7 to 10 ms in WebKit, and a walk of every
+   * layer of the page for a label moved) is the browser's step both times,
+   * never forced in a task of a pick's. Read in an IntersectionObserver's
+   * notice instead, which comes after the frame is painted, it paid what
+   * the page had changed since (47 to 118 ms in WebKit as Tune turned on
+   * with 400 rows more). A paint meanwhile waits for its own, with what
+   * waits still.
    */
   const settleLaidOut = () => {
-    settling?.disconnect();
+    settling?.();
     const begun = painted;
-    const observer = new IntersectionObserver(() => {
-      observer.disconnect();
-      if (settling === observer) {
-        settling = null;
-        settled = {
-          frame: requestAnimationFrame(writeSettled),
-          write: readSettled(),
-          paint: begun,
-        };
+    const read = () => {
+      if (settling !== takeBack) {
+        return;
       }
-    });
-    settling = observer;
-    observer.observe(edge);
-    holdClock(() => settling === observer);
+      settling = null;
+      settled = {
+        frame: requestAnimationFrame(writeSettled),
+        write: readSettled(),
+        paint: begun,
+      };
+    };
+    const takeBack = inLaidOutFrame(shadow, read, true);
+    if (!takeBack) {
+      // The marks' box out of the document: what waits is read now.
+      settling = null;
+      settled = {
+        frame: requestAnimationFrame(writeSettled),
+        write: readSettled(),
+        paint: begun,
+      };
+      return;
+    }
+    settling = takeBack;
+    holdClock(() => settling === takeBack);
   };
 
   /** How far each label is moved from where it belongs. */

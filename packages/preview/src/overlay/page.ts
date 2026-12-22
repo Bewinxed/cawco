@@ -1596,7 +1596,7 @@ function tellPageFoot() {
   pageFootAsked = true;
   steadyFrame(() => {
     // The overlay's box out of the document (a page that took it out): the next change that can move the foot asks again.
-    if (!inLaidOutFrame(shadow, readFoot)) {
+    if (!inLaidOutFrame(shadow, readFoot, true)) {
       pageFootAsked = false;
     }
   });

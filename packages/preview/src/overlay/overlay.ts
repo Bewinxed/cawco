@@ -41,6 +41,7 @@ import {
 } from "./boot";
 import { faultThrown, watchFaults } from "./faults";
 import { hold, installHold } from "./hold";
+import { watchLaidOut } from "./laid-out";
 import { watchDebts } from "./listener-debts";
 import { registerProbes } from "./tune-cascade-names";
 import { witness } from "./witness";
@@ -50,6 +51,8 @@ setMark();
 watchDebts(window);
 // Then, before any script of the page's asks for a frame or a timer.
 installHold();
+// The overlay's frame-step reads heard before the page's own resize observers (laid-out.ts).
+watchLaidOut();
 // Tune's probe properties, in every document, frames included, before the page is first styled: a registration restyles the whole document in every engine, and here there is nothing to restyle yet (tune-cascade-names.ts).
 registerProbes(window);
 here.tag = document.currentScript as HTMLScriptElement | null;
