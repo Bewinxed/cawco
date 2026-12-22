@@ -214,6 +214,7 @@ import {
   type HeldWork,
   isFolderOverlay,
   isHostFolder,
+  isSessionFolder,
   outputsFolder,
   ownCopy,
   refOf,
@@ -1101,7 +1102,9 @@ const scratchRefOf = (workspace: WorkspaceRow): WorkspaceRef => ({
 
 /** The boundary a session in `workspace` runs inside: none for a host-scope one. */
 const boundaryOf = (workspace: WorkspaceRow): WorkspaceRef | undefined =>
-  isHostFolder(workspace) ? undefined : refOf(workspace);
+  isHostFolder(workspace) || isSessionFolder(workspace)
+    ? undefined
+    : refOf(workspace);
 
 /**
  * The item's session: nested under its parent, working in the workspace's
@@ -4088,7 +4091,7 @@ export const createWorkItems = ({
     const filed = [
       ...db.activeWorkspacesOn(machineId),
       ...db.heldWorkspaces().filter((one) => one.machineId === machineId),
-    ].find((one) => ownCopy(one) && inside(one.path));
+    ].find((one) => ownCopy(one) && !isSessionFolder(one) && inside(one.path));
     const held =
       filed ?? (await call(machineId, CONTROL_CLONE_HOLDING, [path]));
     return held
@@ -6661,7 +6664,7 @@ export const createWorkItems = ({
         ...db.heldWorkspaces().filter((one) => one.machineId === machineId),
       ].find(
         (one) =>
-          !isHostFolder(one) &&
+          !(isHostFolder(one) || isSessionFolder(one)) &&
           ownCopy(one) &&
           (path === one.path || path.startsWith(`${one.path}/`))
       );
@@ -6731,14 +6734,23 @@ export const createWorkItems = ({
 
     /**
      * The workspace of session `instanceId`'s item settled soon
-     * (workspaces.ts `settleSoon`): its session went to sleep, stopped or failed, so
-     * it may hold that workspace no longer.
+     * (workspaces.ts `settleSoon`), and its own folder (own-folder-settle.ts):
+     * it went to sleep, stopped, failed or was deleted, so it may hold
+     * neither any longer.
      */
     settleFor(instanceId: string): void {
       const [row] = db.getInstancesByIds([instanceId]);
       const item = row ? itemOf(row) : undefined;
       if (item) {
         workspaces.settleSoon(item.workspaceId);
+      }
+      if (row) {
+        workspaces.settleFolderOf(row.id);
+      }
+      // Deleted, it left its own folder behind as a workspace of its id.
+      const [left] = db.workspacesNamed(instanceId);
+      if (left?.id === instanceId && isSessionFolder(left)) {
+        workspaces.settleSoon(left.id);
       }
     },
 

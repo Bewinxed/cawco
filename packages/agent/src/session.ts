@@ -178,6 +178,8 @@ import { workWords } from "@cawco/core/words/work";
 import {
   CONTROL_WORKSPACE_WORK_END,
   CutCommitGone,
+  type OwnFolderRetire,
+  type OwnFolderRetired,
   type WorkspaceRef,
 } from "@cawco/core/workspace/controls";
 import { judgeInstructions, readPolicy } from "@cawco/core/workspace-judge";
@@ -763,6 +765,7 @@ type SupervisorPorts = Pick<
   | "browsers"
   | "commandQueue"
   | "emit"
+  | "inOwnFolder"
   | "machineId"
   | "stage"
   | "stageClone"
@@ -1140,6 +1143,8 @@ export class SessionSupervisor {
   readonly #ownFolders = new OwnFolders({
     sink: (frame) => this.sink(frame),
     placeRows: (cwd, projectId) => this.fleet.placeClone(cwd, projectId),
+    runs: (instanceId) =>
+      this.#live.sessions.has(instanceId) || this.#adopting.has(instanceId),
   });
   /** The spin-offs running here and their transcripts (spin-offs.ts). */
   readonly #spinOffs = new SpinOffs({
@@ -1255,7 +1260,10 @@ export class SessionSupervisor {
     },
     [CONTROL_FOLDER_CHANGED]: { call: (dir) => folderChanged(dir) },
     [CONTROL_FOLDER_FILES]: { call: (dir) => folderFiles(dir) },
-    [CONTROL_FOLDER_PATCH]: { call: (dir) => folderPatch(dir) },
+    // The person opened its Changes: a retired folder stands again for it, as for a design.
+    [CONTROL_FOLDER_PATCH]: {
+      call: (dir) => this.#ownFolders.within(dir, () => folderPatch(dir)),
+    },
     [CONTROL_FOLDER_FILE_SIDES]: {
       call: (dir, base, path, from) => folderFileSides(dir, base, path, from),
     },
@@ -2900,8 +2908,11 @@ export class SessionSupervisor {
       if (payload.scratchWorktree) {
         await this.#ownFolders.recorded(instanceId, payload.scratchWorktree, {
           launches: !payload.reattachOnly,
+          processGeneration: payload.processGeneration,
           projectId: payload.projectId,
         });
+      } else if (!(payload.reattachOnly || payload.ownFolder)) {
+        await this.#ownFolders.visited(instanceId, cwd);
       }
       let workdir = await workdirFor(payload, (asked) =>
         this.#ownFolders.cut(instanceId, {
@@ -2910,6 +2921,7 @@ export class SessionSupervisor {
           processGeneration: payload.processGeneration,
           projectId: payload.projectId,
           told: !payload.clean,
+          unsaved: payload.ownFolder?.unsaved === true,
         })
       );
       if (workdir === undefined) {
@@ -4818,15 +4830,14 @@ export class SessionSupervisor {
     ).then(() => undefined);
   }
 
-  /** Sessions whose work is over for good let go of their own folders (own-folders.ts `letGo`), each in its turn. */
-  async letGoOwnFolders(instanceIds: readonly string[]): Promise<void> {
-    await Promise.all(
-      instanceIds.map((instanceId) =>
-        this.#queues.run(instanceId, () =>
-          this.#ownFolders.letGo(instanceId, undefined, false)
-        )
-      )
-    );
+  /** {@link CONTROL_OWN_FOLDER_RETIRE} (own-folders.ts `retire`). */
+  retireOwnFolder(asked: OwnFolderRetire): Promise<OwnFolderRetired> {
+    return this.#ownFolders.retire(asked);
+  }
+
+  /** `work` on what is at `path`, a session's own folder it is in standing for it (own-folders.ts `within`). */
+  inOwnFolder<T>(path: string, work: () => Promise<T>): Promise<T> {
+    return this.#ownFolders.within(path, work);
   }
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one stop settles carried, sessiond-held and discarded custody with the same receipt
@@ -4839,8 +4850,6 @@ export class SessionSupervisor {
     sessionId,
     cwd,
     claimedSessionIds = [],
-    scratchWorktree,
-    folderInUse,
     forget,
   }: StopPayload): Promise<void> {
     const stopStartedAt = Date.now();
@@ -4937,13 +4946,6 @@ export class SessionSupervisor {
       this.#resumable.delete(instanceId);
       this.#handed.delete(instanceId);
       forgetTaken(instanceId);
-      if ((discard || forget) && !sharedConversation) {
-        await this.#ownFolders.letGo(
-          instanceId,
-          scratchWorktree,
-          folderInUse === true
-        );
-      }
       if (
         discard &&
         !sharedConversation &&

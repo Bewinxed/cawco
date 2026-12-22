@@ -197,6 +197,7 @@ import {
   CONTROL_INPUTS_READ,
   CONTROL_INPUTS_ROOM,
   CONTROL_INPUTS_WRITE,
+  CONTROL_OWN_FOLDER_RETIRE,
   CONTROL_PLACE_PUSH,
   CONTROL_PLACE_REPO,
   CONTROL_REMOVE_FOLDER,
@@ -3383,11 +3384,19 @@ const startDaemon = (rediscover = false) =>
     const hubLine = new HubLine();
     const framed = (frame: DaemonFrame): void =>
       hubLine.send({ verb: "frames", machineId: "", payload: frame });
+    // The supervisor, from when its layer makes it until it detaches: what
+    // the gateway and the updater ask what a restart would cut read it
+    // (restart.ts), and so does `cawco service restart` through the gateway.
+    const supervising: DaemonLinks["Service"]["supervising"] = {
+      current: undefined,
+    };
     const ports: AgentPorts = {
       borrowAsk: framed,
       browsers: framed,
       commandQueue: framed,
       emit: (envelope) => hubLine.send(envelope),
+      inOwnFolder: (path, work) =>
+        supervising.current?.inOwnFolder(path, work) ?? work(),
       machineId: machineIdValue,
       moveProgress: framed,
       folderMoveProgress: framed,
@@ -3397,12 +3406,6 @@ const startDaemon = (rediscover = false) =>
       shield: framed,
       stage: framed,
       stageClone: framed,
-    };
-    // The supervisor, from when its layer makes it until it detaches: what
-    // the gateway and the updater ask what a restart would cut read it
-    // (restart.ts), and so does `cawco service restart` through the gateway.
-    const supervising: DaemonLinks["Service"]["supervising"] = {
-      current: undefined,
     };
     // Every service that holds live state, built once in this scope and
     // released as it closes, in the order agent-layer.ts gives: the MCP
@@ -3615,16 +3618,17 @@ const startDaemon = (rediscover = false) =>
       workspaceLane
     );
     // A host-scope delegate's `$TMPDIR/outputs/`, read as it stands, and
-    // its scratch dir removed once those are kept (host-scratch.ts), with
-    // the folders of their own its sessions ran in.
+    // its scratch dir removed once those are kept (host-scratch.ts).
     supervisor.declareControl(CONTROL_HOST_OUTPUTS, hostOutputs, workspaceLane);
     supervisor.declareControl(
       CONTROL_HOST_SCRATCH_REMOVE,
-      async (asked) => {
-        await supervisor.letGoOwnFolders(asked.sessions ?? []);
-        await removeHostScratch(asked);
-      },
+      removeHostScratch,
       workspaceLane
+    );
+    // A session's own folder at rest, holding nothing: removed, and cut
+    // again as its session next starts (own-folders.ts).
+    supervisor.declareControl(CONTROL_OWN_FOLDER_RETIRE, (asked) =>
+      supervisor.retireOwnFolder(asked)
     );
     // The hub's sweep: which folders under ~/.worktrees stand, so an
     // archived workspace whose clone is still there is closed again.

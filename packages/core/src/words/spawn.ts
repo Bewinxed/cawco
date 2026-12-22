@@ -33,6 +33,14 @@ export const spawnWords = {
   placeMissing: (path: string) =>
     `The project's folder ${path} is missing, so the session didn't start. Put the folder back there, or start in another folder.`,
   /**
+   * A start refused on its machine because the session's own folder at
+   * `path` retired and the commit it stood on is in neither its repository
+   * `root` nor that one's remote (agent own-folders.ts): never started in an
+   * empty folder or on another commit.
+   */
+  folderCommitGone: (path: string, commit: string, root: string) =>
+    `The session's folder ${path} can't be made again, so it didn't start: its commit ${commit} is no longer in ${root} or its remote. Bring that commit back there, or continue the session in a new one.`,
+  /**
    * A start refused because its project's starting-set file does not read
    * (hub server.ts `startingSetOf`), to the agent or person who asked: it
    * never starts with everything for a file the hub could not read.

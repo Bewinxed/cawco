@@ -26,10 +26,16 @@ export class DaemonLinks extends Context.Service<
     /**
      * The supervisor, from when its layer makes it until it detaches: what
      * the gateway and the updater ask what a restart would cut read it
-     * (restart.ts). Set by the supervisor's layer alone.
+     * (restart.ts), and what a stage asks for the folder it is cut from
+     * ({@link AgentPorts.inOwnFolder}). Set by the supervisor's layer alone.
      */
     readonly supervising: {
-      current: { readonly restartHolds: () => RestartHold[] } | undefined;
+      current:
+        | {
+            readonly inOwnFolder: AgentPorts["inOwnFolder"];
+            readonly restartHolds: () => RestartHold[];
+          }
+        | undefined;
     };
   }
 >()("DaemonLinks") {}

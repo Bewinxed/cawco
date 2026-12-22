@@ -3,7 +3,7 @@
  * (schema.ts `stagePlaces`), by the place's id.
  */
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
-import { eq } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { stagePlaces } from "./schema";
 
@@ -19,6 +19,8 @@ export interface StagePlacesDb {
   readonly get: (id: string) => StagePlace | undefined;
   /** Place `place.ref` kept, named last by `place.namedBy`. */
   readonly keep: (place: StagePlace) => void;
+  /** The ids of the places on `machineId` whose folder is `path` or inside it. */
+  readonly under: (machineId: string, path: string) => string[];
 }
 
 export const stagePlacesDb = (db: BunSQLiteDatabase): StagePlacesDb => ({
@@ -36,6 +38,21 @@ export const stagePlacesDb = (db: BunSQLiteDatabase): StagePlacesDb => ({
       }
     );
   },
+  under: (machineId, path) =>
+    db
+      .select({ id: stagePlaces.id })
+      .from(stagePlaces)
+      .where(
+        and(
+          eq(stagePlaces.machineId, machineId),
+          or(
+            eq(stagePlaces.path, path),
+            sql`substr(${stagePlaces.path}, 1, length(${path}) + 1) = ${path} || '/'`
+          )
+        )
+      )
+      .all()
+      .map(({ id }) => id),
   keep: ({ machineId, namedBy, ref }) => {
     db.insert(stagePlaces)
       .values({ id: ref.id, machineId, path: ref.path, namedBy })

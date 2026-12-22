@@ -33,6 +33,8 @@ export interface AgentPorts {
   readonly emit: (envelope: MachineSend) => void;
   /** How far a move of a project's folder is on this machine (folder-move.ts). */
   readonly folderMoveProgress: (frame: FolderMoveProgressFrame) => void;
+  /** `work` on what is at `path`, a session's own folder it is in standing while it runs, cut again first when it is retired (own-folders.ts `within`): a stage is cut from it. */
+  readonly inOwnFolder: <T>(path: string, work: () => Promise<T>) => Promise<T>;
   /** The machine this agent is: the browsers' and the relay's frames name it. */
   readonly machineId: string;
   /** A project move's progress (move.ts). */

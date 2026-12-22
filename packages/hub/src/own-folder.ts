@@ -33,4 +33,6 @@ export const movedOwnFolder = (
   path,
   root: moved(repositoryOf(own)),
   ...(own.from ? { from: moved(own.from) } : {}),
+  // Its repository goes along with every commit, so it is cut again there.
+  ...(own.retired ? { retired: own.retired } : {}),
 });

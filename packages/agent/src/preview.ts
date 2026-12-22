@@ -683,7 +683,7 @@ const portSource = (
 
 export function startPreview(
   options: PreviewStartArgs,
-  ports: Pick<AgentPorts, "stage" | "stageClone">
+  ports: Pick<AgentPorts, "inOwnFolder" | "stage" | "stageClone">
 ): Promise<{ port: number }> {
   return inTurn(options.instanceId, () => start(options, ports));
 }
@@ -729,7 +729,7 @@ const servesNow = (held: number): Response =>
 
 async function start(
   options: PreviewStartArgs,
-  ports: Pick<AgentPorts, "stage" | "stageClone">
+  ports: Pick<AgentPorts, "inOwnFolder" | "stage" | "stageClone">
 ): Promise<{ port: number }> {
   const { instanceId, token } = options;
   const relayToken = Buffer.from(token);

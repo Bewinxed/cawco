@@ -2049,7 +2049,7 @@ const writeCarry = async (
     const ran = await runInCopy(access, workspace.path, [
       "sh",
       "-c",
-      `${SAFE_GIT_SHELL}${carrySteps(shellQuote(carry), held, skip)}`,
+      `${SAFE_GIT_SHELL}${carrySteps(shellQuote(carry), held, skip, "clone")}`,
     ]);
     if (ran.exitCode !== 0) {
       throw new Error(ran.stderr.trim() || `exit ${ran.exitCode}`);

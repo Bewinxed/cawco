@@ -393,7 +393,6 @@ import {
   cawRoutes,
   createCaw,
   type PersonsSend,
-  placeRefOf,
   stagePlaceRef,
 } from "./caw";
 import { cawAskRoutes, createCawAsk } from "./caw-ask";
@@ -629,6 +628,7 @@ import {
 import { notPersonsOwn, PERSON_SOCKET_WORDS } from "./person-acts";
 import { removePlaceCardsOnce } from "./place-cards";
 import { createPlaceQuestion } from "./place-question";
+import { placeRefOf } from "./place-ref";
 import { createPlaceRepos } from "./place-repo";
 import { createPlaces } from "./places";
 import {
@@ -9279,6 +9279,7 @@ export const createServer = (
       // made above.
       waitingOnPerson: (served) => artifacts.waitingOnPerson(served),
       makingFrom: (id) => artifacts.makingFrom(id),
+      reading: (instanceId) => notifications.reading(instanceId),
       // A routine's or design check's run, or a parent gone or over for
       // good, never decides the work its clone holds (workspaces.ts
       // `startedByNoOne`): it goes to a carry.
@@ -11403,7 +11404,8 @@ export const createServer = (
     unlanded: (instanceId) => workItems.unlanded(instanceId),
     busy: (row) => row.status === "running" && !!pulses.get(row.id)?.busy,
     changed: async (row) => {
-      if (!row.cwd) {
+      // A retired folder held nothing uncommitted.
+      if (!row.cwd || db.ownFolderOf(row.id)?.retired) {
         return;
       }
       const answer = await machineCalls.readStoppable(

@@ -251,12 +251,15 @@ export interface SpawnPayload {
    * The session starts a conversation of its own, so its machine cuts it a
    * folder of its own from the repository `cwd` is in (agent own-folders.ts),
    * at the remote's default branch as the remote has it then; `from`, for a
-   * fork, is the folder its origin runs in, whose commit it is cut at. A
-   * `cwd` in no repository is run in as it is. Set by the hub alone (hub
-   * launches.ts `bounded`): never on a resume, a delegate's workspace, or a
-   * session that goes on in another's folder.
+   * fork, is the folder its origin runs in, whose commit it is cut at. With
+   * `unsaved`, `from` is a checkout just copied to this machine, and its
+   * uncommitted and untracked changes are laid on top. A `cwd` in no
+   * repository, or one the commit it would be cut at does not hold, is run
+   * in as it is. Set by the hub alone (hub launches.ts `bounded`): never on
+   * a resume, a delegate's workspace, or a session that goes on in
+   * another's folder.
    */
-  ownFolder?: { from?: string };
+  ownFolder?: { from?: string; unsaved?: true };
   /**
    * The session that started this spawn (a delegate's parent, or the caller
    * of `start_session`): the child nests under it in every rail, and
@@ -717,8 +720,6 @@ export interface StopPayload {
   cwd?: string;
   /** Explicitly abort unadopted custody too, then tear down spin-off resources. */
   discard?: boolean;
-  /** Another session runs in the same folder (a Continue of this one): it stays whatever this one's end is. */
-  folderInUse?: true;
   /**
    * The hub forgets the session once this stop is confirmed (its end is a
    * delete or a transcript delete): the machine lets go of what it kept for
@@ -741,12 +742,6 @@ export interface StopPayload {
   processGeneration?: string;
   /** Correlates the `control_result` frame confirming stop/discard or its failure. */
   requestId?: string;
-  /**
-   * The folder of its own the session ran in: a `discard` or a `forget`
-   * removes it while nothing in it would be lost, and leaves it as it is
-   * when {@link folderInUse}.
-   */
-  scratchWorktree?: ScratchWorktree;
   sessionId?: string;
   /** Connection-local hub order, echoed by reads begun after receipt. */
   stopSequence?: number;
@@ -1011,6 +1006,8 @@ export interface ScratchWorktree {
   from?: string;
   /** The worktree's top. */
   path: string;
+  /** Set while the folder is retired: where its session's next launch cuts it again. Absent while it stands. */
+  retired?: import("./workspace/controls").FolderStood;
   /** The checkout it was cut from: the top of the repository `from` is in. */
   root: string;
 }

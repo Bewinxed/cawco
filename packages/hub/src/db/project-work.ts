@@ -386,7 +386,7 @@ export interface WorkRowsDb {
   ) => WorkItemRow[];
   /** Marks when a held queued delegate's parent was told it is held: it is told once. */
   readonly heldToldQueued: (id: string, at: Date) => void;
-  /** Every machine's held workspaces (schema.ts `WorkspaceState`), newest first. */
+  /** Every machine's held workspaces (schema.ts `WorkspaceState`), the folders deleted sessions left behind among them, newest first. */
   readonly heldWorkspaces: () => WorkspaceRow[];
   /** A machine's active host-scope workspaces (schema.ts `workspaces.host`): an item there is live, or the hub has not settled it since. */
   readonly hostWorkspacesOn: (machineId: string) => WorkspaceRow[];
@@ -1115,7 +1115,8 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
           and(
             eq(workspaces.machineId, machineId),
             eq(workspaces.state, "active"),
-            eq(workspaces.host, false)
+            eq(workspaces.host, false),
+            isNull(workspaces.sessionName)
           )
         )
         .all(),
@@ -1130,6 +1131,7 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
                 eq(workspaces.machineId, machineId),
                 eq(workspaces.state, "archived"),
                 eq(workspaces.host, false),
+                isNull(workspaces.sessionName),
                 inArray(workspaces.path, [...paths])
               )
             )

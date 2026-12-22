@@ -505,7 +505,9 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
       const words = folderMoveWords.cloned(
         cloned.map(
           (workspace) =>
-            db.workItemsIn(workspace.id)[0]?.title ?? workspace.branch
+            db.workItemsIn(workspace.id)[0]?.title ??
+            workspace.sessionName ??
+            workspace.branch
         )
       );
       return refused(words.why, words.todo);
@@ -611,8 +613,8 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
   /**
    * The sessions' own folders that go to another computer with the project's
    * (`sessions` as {@link sessionsIn} lists them), each read on both. One
-   * that is gone is left out: its machine cuts its session another when it
-   * next starts.
+   * that is retired is left out: its row goes along with where it stood, and
+   * the other computer cuts it again there as its session next starts.
    */
   const ownMoves = async (
     sourceMachineId: string,

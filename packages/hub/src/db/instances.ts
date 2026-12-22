@@ -16,7 +16,7 @@ import {
   type SessionEffort,
 } from "@cawco/core/harness/kinds";
 import { harnessesWith, traitsOf } from "@cawco/core/harness/traits";
-import type { MachinePath } from "@cawco/core/machine-path";
+import { isMachinePath, type MachinePath } from "@cawco/core/machine-path";
 import type {
   InstanceStatus,
   SessionCommands,
@@ -26,6 +26,7 @@ import type {
 } from "@cawco/core/protocol";
 import type { LastErrorKind } from "@cawco/core/relaunch";
 import { DAY_MS } from "@cawco/core/time";
+import { resolveSessionTitle } from "@cawco/core/title";
 import {
   CONVERSATION_GONE,
   RESTART_LOST,
@@ -68,6 +69,7 @@ import {
   sentMessageBodies,
   sentMessages,
   workItems,
+  workspaces,
 } from "./schema";
 import type { InstanceKind } from "./stored-types";
 import type { Tx } from "./tx";
@@ -365,6 +367,68 @@ export const keptInstances = () =>
     ne(instances.status, "discarded"),
     or(isNull(instances.endIntent), eq(instances.endIntent, "stop"))
   );
+
+/** The folder at `path` on `machineId` a deleted session left behind (schema.ts `workspaces.sessionName`). */
+const leftAt = (machineId: string, path: string) =>
+  and(
+    eq(workspaces.machineId, machineId),
+    isNotNull(workspaces.sessionName),
+    sql`${workspaces.path} = ${path}`
+  );
+
+/**
+ * The own folder of `row`, whose session ends for good, filed as one it left
+ * behind, to be settled and, while it holds work, listed (hub
+ * own-folder-settle.ts): in the same step as the end, so no folder is left
+ * that nothing names. Not one another session comes back to, nor one filed
+ * already.
+ */
+const leaveOwnFolder = (tx: Tx, row: typeof instances.$inferSelect): void => {
+  const folder = row.scratchWorktree;
+  if (!folder) {
+    return;
+  }
+  const { path, root } = folder;
+  const goesOn = tx
+    .select({ id: instances.id })
+    .from(instances)
+    .where(
+      and(
+        eq(instances.machineId, row.machineId),
+        ne(instances.id, row.id),
+        keptInstances(),
+        isNull(instances.continuedInto),
+        sql`${ownFolder("path")} = ${path}`
+      )
+    )
+    .get();
+  const filed = tx
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(leftAt(row.machineId, path))
+    .get();
+  if (goesOn || filed || !(isMachinePath(path) && isMachinePath(root))) {
+    return;
+  }
+  tx.insert(workspaces)
+    .values({
+      id: row.id,
+      machineId: row.machineId,
+      repoRoot: root,
+      path,
+      // On whatever it stands: nothing of it lands.
+      branch: "",
+      base: "",
+      state: "active",
+      createdByInstanceId: row.parentInstanceId ?? row.id,
+      sessionName: resolveSessionTitle({
+        title: row.title ?? row.derivedTitle,
+        cwd: folder.from ?? root,
+        id: row.id,
+      }),
+    })
+    .run();
+};
 
 /** What find's index reads: a kept row, but a summariser's. */
 export const findable = () =>
@@ -961,12 +1025,6 @@ export interface InstancesDb {
     named: readonly string[]
   ) => OwnedInstanceRow[];
   /** Files a send's record as the hub accepted it: pending, or failed at once. */
-  /**
-   * Whether another session goes on in `id`'s own folder: the one a Continue
-   * of it started, or the one it continues while that has not been retired.
-   * A session that was continued never runs again, so it holds none.
-   */
-  readonly ownFolderInUse: (id: string) => boolean;
   /** Session `id`'s own folder; undefined for one that has none. */
   readonly ownFolderOf: (
     id: string
@@ -1012,7 +1070,7 @@ export interface InstancesDb {
    * whether they outlived it. An empty list means the machine runs nothing.
    */
   readonly reconcileInstances: (machineId: string, liveIds: string[]) => void;
-  /** A session's own folder as its machine made it; `dir` is where it now launches. */
+  /** A session's own folder as its machine says it stands; `dir` is where it now launches. One a deleted session left behind there is that session's no more. */
   readonly recordScratchWorktree: (
     id: string,
     worktree: import("@cawco/core/protocol").ScratchWorktree,
@@ -1501,12 +1559,20 @@ export const instancesDb = (core: DbCore): InstancesDb => {
           )
         )
         .get(),
-    recordScratchWorktree: (id, scratchWorktree, dir) => {
-      db.update(instances)
-        .set({ scratchWorktree, cwd: dir })
-        .where(eq(instances.id, id))
-        .run();
-    },
+    recordScratchWorktree: (id, scratchWorktree, dir) =>
+      db.transaction((tx) => {
+        const row = tx
+          .update(instances)
+          .set({ scratchWorktree, cwd: dir })
+          .where(eq(instances.id, id))
+          .returning({ machineId: instances.machineId })
+          .get();
+        if (row) {
+          tx.delete(workspaces)
+            .where(leftAt(row.machineId, scratchWorktree.path))
+            .run();
+        }
+      }),
     noteEndFailure: (id, error) => {
       const row = db.select().from(instances).where(eq(instances.id, id)).get();
       if (!row?.endIntent) {
@@ -1778,6 +1844,9 @@ export const instancesDb = (core: DbCore): InstancesDb => {
           .run();
         // Its process is gone: what it held grants nothing from here.
         revokeIdentities(tx, [id]);
+        if (row.endIntent !== "stop") {
+          leaveOwnFolder(tx, row);
+        }
         if (row.endIntent === "delete") {
           dropInstances(tx, [id]);
         }
@@ -2213,32 +2282,6 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         row.turnOpenAt >= Number(row.spawnedAt ?? 0)
       );
     },
-    ownFolderInUse: (id) => {
-      const row = db
-        .select({
-          machineId: instances.machineId,
-          path: sql<string | null>`${ownFolder("path")}`,
-        })
-        .from(instances)
-        .where(eq(instances.id, id))
-        .get();
-      return (
-        !!row?.path &&
-        !!db
-          .select({ id: instances.id })
-          .from(instances)
-          .where(
-            and(
-              eq(instances.machineId, row.machineId),
-              ne(instances.id, id),
-              keptInstances(),
-              isNull(instances.continuedInto),
-              sql`${ownFolder("path")} = ${row.path}`
-            )
-          )
-          .get()
-      );
-    },
     sourceOfOwnFolder: (machineId, path) => {
       const top = sql`${ownFolder("path")}`;
       const own = db
@@ -2289,6 +2332,25 @@ export const instancesDb = (core: DbCore): InstancesDb => {
           db.update(instances)
             .set({ scratchWorktree: movedOwnFolder(folder, moved) })
             .where(eq(instances.id, id))
+            .run();
+        }
+      }
+      // Those deleted sessions left behind point there too.
+      for (const { id, repoRoot } of db
+        .select({ id: workspaces.id, repoRoot: workspaces.repoRoot })
+        .from(workspaces)
+        .where(
+          and(
+            eq(workspaces.machineId, machineId),
+            isNotNull(workspaces.sessionName)
+          )
+        )
+        .all()) {
+        const there = moved(repoRoot);
+        if (there !== repoRoot && isMachinePath(there)) {
+          db.update(workspaces)
+            .set({ repoRoot: there })
+            .where(eq(workspaces.id, id))
             .run();
         }
       }

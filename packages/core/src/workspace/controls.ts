@@ -459,18 +459,60 @@ export type HostOutputs = WorkspaceOutputs | HostOutputsListed;
  * A host-scope delegate's scratch dir removed, `outputs/` with it, once its
  * outputs are in the project's folder and no session of it is attached (hub
  * workspaces.ts `settleHost`): a later spawn of its session makes it again.
- * With it go the folders of their own its `sessions` ran in (agent
- * own-folders.ts `letGo`), each only while nothing in it would be lost: a
- * run the hub started is over for good, and nobody discards it. Args
- * `[{ id, sessions }]`; answers nothing. Only the hub sends it.
+ * Args `[{ id }]`; answers nothing. Only the hub sends it.
  */
 export const CONTROL_HOST_SCRATCH_REMOVE = "hostScratchRemove";
 
-/** What {@link CONTROL_HOST_OUTPUTS} and {@link CONTROL_HOST_SCRATCH_REMOVE} are asked: the host workspace's id; an outputs read with `read`, each file's bytes; a removal, the `sessions` whose own folders go too. */
+/** What {@link CONTROL_HOST_OUTPUTS} and {@link CONTROL_HOST_SCRATCH_REMOVE} are asked: the host workspace's id; an outputs read with `read`, each file's bytes. */
 export interface HostScratchAsk {
   id: string;
   read?: boolean;
-  sessions?: string[];
+}
+
+/**
+ * A session's own folder retired (agent own-folders.ts `retire`): removed
+ * when nothing in it is nowhere else, its record keeping where it stood, so
+ * the session's next launch cuts it again there. Never while a session runs
+ * in it. The hub sends it once nothing holds the folder (hub
+ * own-folder-settle.ts), and to let go of one its session left behind
+ * (`over`), with `discard` once its work is saved to a carry. Args
+ * `[OwnFolderRetire]`; answers {@link OwnFolderRetired}. Only the hub sends
+ * it.
+ */
+export const CONTROL_OWN_FOLDER_RETIRE = "ownFolderRetire";
+
+/** Where a session's own folder stood as it retired (agent own-folders.ts `retire`). */
+export interface FolderStood {
+  /** The branch it was on; absent for one on none, as a folder is cut. */
+  branch?: string;
+  /** The commit its HEAD was on. */
+  commit: string;
+  /** The paths git ignores it held, a folder ignored whole as one: what a cut again may lack. */
+  ignored?: string[];
+}
+
+/** What {@link CONTROL_OWN_FOLDER_RETIRE} is asked: a session's own folder (core `ScratchWorktree`). */
+export interface OwnFolderRetire {
+  /** A person let its work go: saved to a carry named by this id first. */
+  discard?: string;
+  /** Its session is deleted: no launch comes back to it, so its records go with it, and what it holds is measured. */
+  over?: true;
+  path: string;
+  root: string;
+}
+
+/**
+ * What {@link CONTROL_OWN_FOLDER_RETIRE} answers: `inUse`, a session here
+ * runs in it, and `held`, it holds what is nowhere else, each with nothing
+ * removed; else it is gone, `stood` where it is cut again (absent for one
+ * already gone that no record here says of), with the `carry` a discard
+ * wrote.
+ */
+export interface OwnFolderRetired {
+  carry: string | null;
+  held?: WorkspaceHolding;
+  inUse?: true;
+  stood?: FolderStood;
 }
 
 /** What {@link CONTROL_WORKSPACE_OUTPUTS} answers: each regular file, by its path under `outputs/`, with base64 of its bytes. */

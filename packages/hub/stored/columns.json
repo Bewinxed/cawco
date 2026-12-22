@@ -7358,6 +7358,26 @@
                 "path": {
                   "type": "string"
                 },
+                "retired": {
+                  "type": "object",
+                  "properties": {
+                    "branch": {
+                      "type": "string"
+                    },
+                    "commit": {
+                      "type": "string"
+                    },
+                    "ignored": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "commit"
+                  ]
+                },
                 "root": {
                   "type": "string"
                 }
@@ -7887,6 +7907,10 @@
             "properties": {
               "from": {
                 "type": "string"
+              },
+              "unsaved": {
+                "type": "boolean",
+                "const": true
               }
             }
           },
@@ -7995,6 +8019,26 @@
               },
               "path": {
                 "type": "string"
+              },
+              "retired": {
+                "type": "object",
+                "properties": {
+                  "branch": {
+                    "type": "string"
+                  },
+                  "commit": {
+                    "type": "string"
+                  },
+                  "ignored": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "commit"
+                ]
               },
               "root": {
                 "type": "string"
@@ -8124,6 +8168,26 @@
       },
       "path": {
         "type": "string"
+      },
+      "retired": {
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "ignored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "commit"
+        ]
       },
       "root": {
         "type": "string"

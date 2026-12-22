@@ -412,7 +412,7 @@ type Runs =
   | { readonly command: string; readonly kind: "serve" };
 
 /** Where a stage's changes go (its own, and its clone's when a place has one): the hub, through the daemon. */
-type StagePorts = Pick<AgentPorts, "stage" | "stageClone">;
+type StagePorts = Pick<AgentPorts, "inOwnFolder" | "stage" | "stageClone">;
 
 /**
  * A restart series's next step (`Schedule.toStep` of {@link RESTARTS}'s

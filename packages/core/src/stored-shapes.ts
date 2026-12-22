@@ -3217,12 +3217,26 @@ export type FolderMoveProgressFrameOutput = z.output<
   typeof FolderMoveProgressFrameShape
 >;
 
+const FolderStoodShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      branch: z.string().optional(),
+      commit: z.string(),
+      ignored: z.array(z.string()).optional(),
+    }),
+    "FolderStood",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export type FolderStoodOutput = z.output<typeof FolderStoodShape>;
+
 export const ScratchWorktreeShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       dir: z.string(),
       from: z.string().optional(),
       path: z.string(),
+      retired: FolderStoodShape.unwrap().optional(),
       root: z.string(),
     }),
     "ScratchWorktree",
@@ -4276,7 +4290,12 @@ const SpawnPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       mayStart: MayStartShape.unwrap().optional(),
       model: z.string().optional(),
       options: z.unknown().optional(),
-      ownFolder: z.object({ from: z.string().optional() }).optional(),
+      ownFolder: z
+        .object({
+          from: z.string().optional(),
+          unsaved: z.literal(true).optional(),
+        })
+        .optional(),
       parent: z
         .object({ instanceId: z.string(), toolUseId: z.string().optional() })
         .optional(),
@@ -4784,21 +4803,68 @@ export const OwedMoveWaitSchema: z.ZodLazy<z.ZodType<OwedMoveWaitType>> =
   OwedMoveWaitShape;
 export type OwedMoveWaitOutput = z.output<typeof OwedMoveWaitShape>;
 
+const FolderBackShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      branch: z.string().optional(),
+      missing: z.array(z.string()).optional(),
+    }),
+    "FolderBack",
+    "packages/core/src/injected.ts"
+  )
+);
+export type FolderBackOutput = z.output<typeof FolderBackShape>;
+
 export const FolderCutShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       again: z.literal(true).optional(),
       at: z.object({ commit: z.string(), date: z.string() }).optional(),
+      back: FolderBackShape.unwrap().optional(),
       base: z.string().optional(),
       cwd: z.string(),
       forkOf: z.string().optional(),
       stale: z.literal(true).optional(),
+      unsaved: z.literal(true).optional(),
     }),
     "FolderCut",
     "packages/core/src/injected.ts"
   )
 );
 export type FolderCutOutput = z.output<typeof FolderCutShape>;
+
+const WorkspaceHoldingShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      ahead: z.number(),
+      bytes: z.number(),
+      dirty: z.number(),
+      excluded: z.array(z.string()).optional(),
+      refused: z.string().optional(),
+      stashes: z.number(),
+      strays: z.number().optional(),
+    }),
+    "WorkspaceHolding",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export const WorkspaceHoldingSchema = WorkspaceHoldingShape;
+export type WorkspaceHoldingOutput = z.output<typeof WorkspaceHoldingShape>;
+
+const OwnFolderRetiredShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      carry: z.string().nullable(),
+      held: WorkspaceHoldingShape.unwrap().optional(),
+      inUse: z.literal(true).optional(),
+      stood: FolderStoodShape.unwrap().optional(),
+    }),
+    "OwnFolderRetired",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export const OwnFolderRetiredSchema = OwnFolderRetiredShape;
+export type OwnFolderRetiredOutput = z.output<typeof OwnFolderRetiredShape>;
 
 const PageErrorShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
@@ -7110,14 +7176,12 @@ const StopPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       claimedSessionIds: z.array(z.string()).optional(),
       cwd: z.string().optional(),
       discard: z.boolean().optional(),
-      folderInUse: z.literal(true).optional(),
       forget: z.literal(true).optional(),
       from: z.string().optional(),
       harness: HarnessKindShape.unwrap().optional(),
       instanceId: z.string(),
       processGeneration: z.string().optional(),
       requestId: z.string().optional(),
-      scratchWorktree: ScratchWorktreeShape.unwrap().optional(),
       sessionId: z.string().optional(),
       stopSequence: z.number().optional(),
     }),
@@ -7691,24 +7755,6 @@ const WorkspaceCutShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export const WorkspaceCutSchema = WorkspaceCutShape;
 export type WorkspaceCutOutput = z.output<typeof WorkspaceCutShape>;
-
-const WorkspaceHoldingShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({
-      ahead: z.number(),
-      bytes: z.number(),
-      dirty: z.number(),
-      excluded: z.array(z.string()).optional(),
-      refused: z.string().optional(),
-      stashes: z.number(),
-      strays: z.number().optional(),
-    }),
-    "WorkspaceHolding",
-    "packages/core/src/workspace/controls.ts"
-  )
-);
-export const WorkspaceHoldingSchema = WorkspaceHoldingShape;
-export type WorkspaceHoldingOutput = z.output<typeof WorkspaceHoldingShape>;
 
 const WorkspaceArchivedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

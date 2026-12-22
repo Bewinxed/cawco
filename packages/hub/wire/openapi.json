@@ -49499,6 +49499,30 @@
           }
         ]
       },
+      "FolderStood": {
+        "description": "Where a session's own folder stood as it retired (agent own-folders.ts `retire`).",
+        "type": "object",
+        "properties": {
+          "branch": {
+            "description": "The branch it was on; absent for one on none, as a folder is cut.",
+            "type": "string"
+          },
+          "commit": {
+            "description": "The commit its HEAD was on.",
+            "type": "string"
+          },
+          "ignored": {
+            "description": "The paths git ignores it held, a folder ignored whole as one: what a cut again may lack.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "commit"
+        ]
+      },
       "FolderWeight": {
         "description": "What a folder preview loads at most: its files, their bytes, and of those its JavaScript's and its WebAssembly's; and its start page's desk captures (core `deskCaptures`), weighed by the hub from the files it keeps (hub artifacts/preview-folder.ts `folderWeight`).",
         "type": "object",
@@ -51276,6 +51300,22 @@
           "refused": {
             "description": "Set when CawCo does not run git in the clone, so nothing of it was read\nand `ahead`, `dirty` and `stashes` are 0: why, as agent workspace.ts\n`gitRefusal` says it (its `.git` no folder of its own, or a key its own\nconfig sets past core safe-git.ts's allowlist). Only the person, or a\nsession continuing it, can change that, so the workspace is held until\none does, not tried again each sweep: on 2026-10-25 a clone whose config\nheld git-lfs's `lfs.<url>.access` was archived and refused every minute.",
             "type": "string"
+          },
+          "session": {
+            "description": "For the folder a deleted session left behind (schema.ts `workspaces.sessionName`): that session's name, and its starter's id, or its own when the person started it.",
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "startedBy": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "startedBy"
+            ]
           },
           "size": {
             "description": "The clone's size on disk, in words.",
@@ -65038,6 +65078,10 @@
             "description": "The worktree's top.",
             "type": "string"
           },
+          "retired": {
+            "$ref": "#/components/schemas/FolderStood",
+            "description": "Set while the folder is retired: where its session's next launch cuts it again. Absent while it stands."
+          },
           "root": {
             "description": "The checkout it was cut from: the top of the repository `from` is in.",
             "type": "string"
@@ -66926,11 +66970,15 @@
             "description": "Harness-specific spawn options, passed through verbatim."
           },
           "ownFolder": {
-            "description": "The session starts a conversation of its own, so its machine cuts it a\nfolder of its own from the repository `cwd` is in (agent own-folders.ts),\nat the remote's default branch as the remote has it then; `from`, for a\nfork, is the folder its origin runs in, whose commit it is cut at. A\n`cwd` in no repository is run in as it is. Set by the hub alone (hub\nlaunches.ts `bounded`): never on a resume, a delegate's workspace, or a\nsession that goes on in another's folder.",
+            "description": "The session starts a conversation of its own, so its machine cuts it a\nfolder of its own from the repository `cwd` is in (agent own-folders.ts),\nat the remote's default branch as the remote has it then; `from`, for a\nfork, is the folder its origin runs in, whose commit it is cut at. With\n`unsaved`, `from` is a checkout just copied to this machine, and its\nuncommitted and untracked changes are laid on top. A `cwd` in no\nrepository, or one the commit it would be cut at does not hold, is run\nin as it is. Set by the hub alone (hub launches.ts `bounded`): never on\na resume, a delegate's workspace, or a session that goes on in\nanother's folder.",
             "type": "object",
             "properties": {
               "from": {
                 "type": "string"
+              },
+              "unsaved": {
+                "const": true,
+                "type": "boolean"
               }
             }
           },
@@ -67816,11 +67864,6 @@
             "description": "Explicitly abort unadopted custody too, then tear down spin-off resources.",
             "type": "boolean"
           },
-          "folderInUse": {
-            "description": "Another session runs in the same folder (a Continue of this one): it stays whatever this one's end is.",
-            "const": true,
-            "type": "boolean"
-          },
           "forget": {
             "description": "The hub forgets the session once this stop is confirmed (its end is a\ndelete or a transcript delete): the machine lets go of what it kept for\nthe session to be reattached, its browser door among it.",
             "const": true,
@@ -67851,10 +67894,6 @@
           "requestId": {
             "description": "Correlates the `control_result` frame confirming stop/discard or its failure.",
             "type": "string"
-          },
-          "scratchWorktree": {
-            "$ref": "#/components/schemas/ScratchWorktree",
-            "description": "The folder of its own the session ran in: a `discard` or a `forget`\nremoves it while nothing in it would be lost, and leaves it as it is\nwhen {@link folderInUse}."
           },
           "sessionId": {
             "type": "string"
@@ -236976,6 +237015,9 @@
           },
           "repoRoot": {
             "$ref": "#/components/schemas/MachinePath"
+          },
+          "sessionName": {
+            "type": "string"
           },
           "settleToldAt": {
             "type": "string",

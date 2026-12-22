@@ -18,6 +18,7 @@ import type {
   LaunchAsk,
   LaunchGrant,
   NamedSpawn,
+  ScratchWorktree,
   SessionCustody,
   SpawnPayload,
 } from "@cawco/core/protocol";
@@ -34,6 +35,7 @@ import { cleanSpawn, fencedSpawn } from "./caw";
 import type { ClosureContext } from "./closure-context";
 import type { DbShape } from "./db";
 import type { PublicInstanceRow } from "./db/instances";
+import { headOf } from "./db/project-work";
 import type { StoredSendRefusal } from "./db/stored-types";
 import type { AccountUse, SettledSpawn } from "./hub-shapes";
 import {
@@ -645,6 +647,28 @@ export const createLaunches = (ctx: LaunchesContext) => {
       ? payload
       : { ...payload, requestId: crypto.randomUUID() };
 
+  /** The folder a deleted session left behind that `cwd` on `machineId` is in, as a session resumed there has it. */
+  const leftFolderOf = (
+    machineId: string,
+    cwd: string
+  ): ScratchWorktree | undefined => {
+    const left = ctx.db.ownFolders.leftHolding(machineId, cwd);
+    if (!left) {
+      return;
+    }
+    const folder = { dir: cwd, path: left.path, root: left.repoRoot };
+    const head = left.state === "archived" ? headOf(left) : null;
+    return head
+      ? {
+          ...folder,
+          retired: {
+            commit: head.commit,
+            ...(head.branch ? { branch: head.branch } : {}),
+          },
+        }
+      : folder;
+  };
+
   /**
    * The folder of its own this launch of `row` runs in: the one it has, or
    * one its machine cuts now from the repository `payload.cwd` is in (core
@@ -654,7 +678,11 @@ export const createLaunches = (ctx: LaunchesContext) => {
    * under the folder it has; not a delegate, which has its workspace; not
    * the hub's summariser, which only answers; and not a project's folder on
    * the hub, which is CawCo's own; nor one that goes on in the folder another
-   * ran in (`goesOn`). A fork is cut at the commit its origin's folder is on.
+   * ran in (`goesOn`). A fork is cut at the commit its origin's folder is
+   * on, and the first session of a project copied to another machine
+   * (moves.ts) at the commit of that copy, its unsaved work with it. A
+   * conversation resumed in the folder a deleted session left behind has
+   * that folder again, cut again where it stood when it went.
    */
   const ownFolderOf = (
     payload: SpawnPayload,
@@ -665,10 +693,15 @@ export const createLaunches = (ctx: LaunchesContext) => {
     if (own) {
       return { scratchWorktree: own };
     }
+    if (resumedKey(payload)) {
+      const left = goesOn
+        ? undefined
+        : leftFolderOf(row.machineId, payload.cwd);
+      return left ? { scratchWorktree: left } : {};
+    }
     if (
       goesOn ||
       payload.reattachOnly ||
-      resumedKey(payload) ||
       row.kind === "summariser" ||
       ctx.workItems.delegatedPlace(row) ||
       (row.machineId === ctx.ownMachineIdRead &&
@@ -677,7 +710,9 @@ export const createLaunches = (ctx: LaunchesContext) => {
       return {};
     }
     if (!payload.resume) {
-      return { ownFolder: {} };
+      return ctx.db.moveHolding(row.id) === "move"
+        ? { ownFolder: { from: payload.cwd, unsaved: true } }
+        : { ownFolder: {} };
     }
     const origin = ctx.db.instanceBySessionId(payload.resume.sessionKey);
     return { ownFolder: { from: origin?.cwd ?? payload.cwd } };

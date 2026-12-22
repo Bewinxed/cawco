@@ -1,7 +1,9 @@
 /**
  * This machine's records of the folders of their own its sessions run in
  * (own-folders.ts): one file per session, by a hash of its id, written
- * before the session first starts there and removed as it lets go of it.
+ * before the session first starts there and removed as its folder is let go
+ * of for good. While the folder is retired its record says where it stood
+ * (`retired`), which outlives a restart of the agent.
  */
 
 import { readdir, rm } from "node:fs/promises";
@@ -43,10 +45,6 @@ export const keepOwnFolder = async (
   await writeJson(recordFile(instanceId), folder);
 };
 
-/** Session `instanceId`'s record gone: it let go of its folder, or moved to another machine with it. */
-export const forgetOwnFolder = (instanceId: string): Promise<void> =>
-  rm(recordFile(instanceId), { force: true });
-
 /** Every record this machine keeps, with its file. */
 const records = async (): Promise<{ file: string; folder: OwnFolder }[]> => {
   const names = await readdir(recordsDir()).catch((): string[] => []);
@@ -66,7 +64,23 @@ const records = async (): Promise<{ file: string; folder: OwnFolder }[]> => {
 export const ownFolders = async (): Promise<OwnFolder[]> =>
   (await records()).map(({ folder }) => folder);
 
-/** Every record of the folder at `path` gone: it moved to another machine, whose own records name it. */
+/** Every record of the folder at `path`: a session's, and the one it was continued from. */
+export const foldersAt = async (path: string): Promise<OwnFolder[]> =>
+  (await ownFolders()).filter((folder) => folder.path === path);
+
+/** Every record of the folder at `path` written again as `change` makes it. */
+export const changeFoldersAt = async (
+  path: string,
+  change: (folder: OwnFolder) => OwnFolder
+): Promise<void> => {
+  await Promise.all(
+    (await records())
+      .filter(({ folder }) => folder.path === path)
+      .map(({ file, folder }) => writeJson(file, change(folder)))
+  );
+};
+
+/** Every record of the folder at `path` gone: it was let go of for good, or moved to another machine, whose own records name it. */
 export const forgetFoldersAt = async (path: string): Promise<void> => {
   await Promise.all(
     (await records())

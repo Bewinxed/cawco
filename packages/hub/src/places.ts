@@ -83,7 +83,7 @@ export interface PlacesDeps {
   grants: Pick<ReachGrantsDb, "grant">;
   /**
    * The place over a host-scope delegate's folder (workspaces.ts
-   * `isHostFolder`, caw.ts `placeRefOf`): the place its session's own
+   * `isHostFolder`, place-ref.ts `placeRefOf`): the place its session's own
    * folder is, as {@link PlacesDeps.placeIdOf} names it; none for any other
    * workspace, which is a clone.
    */
