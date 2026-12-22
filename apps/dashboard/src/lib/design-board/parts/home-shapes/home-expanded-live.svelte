@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
    * Home with one press made once it has drawn, for the builder's reading:
-   * the design card's directions opened large together (the open act on a
-   * drawing's corner, NeedPreview), or every thing that needs him laid out
+   * the design card's directions opened large together (the open act beside a
+   * drawing's name, NeedPreview), or every thing that needs him laid out
    * past the first screen (its category's Show more). No state of the
    * product reaches either but the press, so the fixture makes it.
    */

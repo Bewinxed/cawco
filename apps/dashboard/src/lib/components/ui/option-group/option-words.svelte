@@ -88,7 +88,10 @@
 {/snippet}
 
 {#snippet name()}
-  <span class="flex min-w-0 flex-wrap items-baseline gap-x-items gap-y-inside">
+  <span
+    class="flex min-w-0 flex-wrap items-baseline gap-x-items gap-y-inside"
+    data-slot="option-name"
+  >
     <span class="min-w-0 type-label text-pretty wrap-anywhere" id="{id}-label"
       >{label}</span
     >

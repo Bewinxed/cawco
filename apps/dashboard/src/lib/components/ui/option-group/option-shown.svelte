@@ -27,15 +27,17 @@
    *
    * `open`: its picture opens large (the owner's pin 49 on the design
    * system board: "any of these need to be able to opened in an expanded
-   * view"), from one glass symbol floating over the picture's top trailing
-   * corner, the kit's glass as a carded Preview floats Open in panel
-   * (BlockPreview). A finger sees it always; a resting pointer sees it
-   * while it points at the option or focus is in it. It stands in the
-   * picture's own cell, so it takes no room as it shows, and comes after
-   * the option in the tab order. A press on it opens and never picks.
+   * view"), from one symbol at the trailing end of its name's first line,
+   * as tall as that line, a finger's 44px round it. Nothing stands over the
+   * picture: floated on its corner, the symbol hid a small drawing's own
+   * mark there. A finger sees it always; a resting pointer sees it while it
+   * points at the option or focus is in it, its room kept, so nothing moves
+   * as it shows. It comes after the option in the tab order. A press on it
+   * opens and never picks.
    */
   import type { Snippet } from "svelte";
-  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconMaximize } from "#lib/icons.js";
   import OptionGroupItem from "./option-group-item.svelte";
 
@@ -60,40 +62,61 @@
 </script>
 
 <div
-  class="group/shown relative isolate row-span-3 grid min-w-0 grid-cols-1 grid-rows-subgrid gap-y-inside steps-in rounded-sm p-inset option-frame"
+  class={[
+    "group/shown relative isolate row-span-3 grid min-w-0 grid-rows-subgrid gap-x-items gap-y-inside steps-in rounded-sm p-inset option-frame",
+    open ? "grid-cols-fluid-auto" : "grid-cols-1",
+  ]}
   data-slot="option-shown"
 >
   <!-- The option first, so its open act comes after it in the tab order;
-       its words stand in the frame's rows under the picture. -->
-  <OptionGroupItem class="row-start-2" {digit} {id} tile="shown" {value}>
+       its words stand in the frame's rows under the picture, its name
+       (`option-name`) clear of the open act's column. -->
+  <OptionGroupItem
+    class={open
+      ? "col-span-full row-start-2 grid-cols-subgrid *:col-span-full *:data-[slot=option-name]:col-span-1"
+      : "row-start-2"}
+    {digit}
+    {id}
+    tile="shown"
+    {value}
+  >
     {@render children()}
   </OptionGroupItem>
-  <!-- The picture in the frame's first row, the picture gap over the name;
-       the open act shares its cell. -->
+  <!-- The picture in the frame's first row, the picture gap over the name. -->
   <div
-    class="pointer-events-none col-start-1 row-start-1 mb-inside grid min-w-0 grid-cols-1 *:col-start-1 *:row-start-1"
+    class="pointer-events-none col-span-full col-start-1 row-start-1 mb-inside grid min-w-0 grid-cols-1"
     data-fits
     data-slot="option-picture-cell"
   >
-    <div class="grid min-w-0 grid-cols-1">
-      {@render picture()}
-    </div>
-    {#if open}
-      <div
-        class="pointer-events-auto relative z-1 m-inset self-start justify-self-end transition-fade-show can-hover:opacity-0 can-hover:group-hover/shown:opacity-100 can-hover:group-focus-within/shown:opacity-100"
-        data-slot="option-open"
-      >
-        <BarGlass form="group">
-          <BarItem
-            icon={IconMaximize}
-            label={open.label}
+    {@render picture()}
+  </div>
+  {#if open}
+    <!-- A finger's whole 44px is its own: the
+         gap the options share between them (`--hit-gap-x`) cut it to the
+         option under it, where a press beside the symbol picked. -->
+    <div
+      class="relative z-1 col-start-2 row-start-2 self-start transition-fade-show can-hover:opacity-0 can-hover:group-hover/shown:opacity-100 can-hover:group-focus-within/shown:opacity-100"
+      data-slot="option-open"
+      style:--hit-gap-x="initial"
+      style:--hit-gap-y="initial"
+    >
+      <Tip label={open.label}>
+        {#snippet children(tip)}
+          <Button
+            {...tip}
+            aria-label={open.label}
             onclick={(event) => {
               event.stopPropagation();
               open.open();
             }}
-          />
-        </BarGlass>
-      </div>
-    {/if}
-  </div>
+            size="icon-xs"
+            tone="quiet"
+            variant="ghost"
+          >
+            <IconMaximize aria-hidden="true" />
+          </Button>
+        {/snippet}
+      </Tip>
+    </div>
+  {/if}
 </div>
