@@ -2321,12 +2321,17 @@ export const createDispatcher = ({
    * fresh session for an orphan report: "it shouldn't exist to begin with");
    * the task's move ({@link settle}) is the rest. A failure is no part of it
    * (owner, 2026-12-22, "Caw looks first"): a session judges that ({@link
-   * attemptFailed}), unless it ended blocked, which waits for you.
+   * attemptFailed}), unless it ended blocked, which waits for you. Nor is a
+   * follow-up that ended without landing: the landed work's report is kept
+   * already, and {@link noteFollowUp} says why it ended. Each end's report is
+   * a comment of its own, as an attempt reopened ends again.
    */
   const keepReport = async (item: WorkItemRow) => {
     const { projectId, taskId } = item;
-    const judged = item.state === "failed" && !item.endedBlocked;
-    if (!(projectId && taskId) || judged || !unheard(item)) {
+    const saidElsewhere =
+      !item.endedBlocked &&
+      (item.state === "failed" || (item.state === "done" && !!item.error));
+    if (!(projectId && taskId) || saidElsewhere || !unheard(item)) {
       return;
     }
     const texts = db.workItemTexts(item.id);
@@ -2350,7 +2355,7 @@ export const createDispatcher = ({
       hubActor(
         `attempt ${shortId(item.id)} ${item.state}; no session hears its report`
       ),
-      `attempt-report:${item.id}`
+      `attempt-report:${item.id}:${item.endedAt?.getTime() ?? 0}`
     );
     return kept instanceof ElysiaStatus ? kept : undefined;
   };

@@ -5093,8 +5093,9 @@ export const createWorkItems = ({
 
   /**
    * A finished item running again in the same session: its held workspace's
-   * hold ended, its result and end cleared. It ends again the usual way, with
-   * a new report to its parent.
+   * hold ended, its result and end cleared, what it said of that end with
+   * them unless its work landed, which stands as said. It ends again the
+   * usual way, with a new report to its parent.
    */
   const rerun = (item: WorkItemRow): WorkItemRow => {
     const [workspace] = db.workspacesNamed(item.workspaceId);
@@ -5104,6 +5105,9 @@ export const createWorkItems = ({
     return (
       update(item.id, {
         state: "running",
+        ...(landedWork(item)
+          ? {}
+          : { headline: null, summary: null, digest: null }),
         result: null,
         error: null,
         endedBlocked: false,
