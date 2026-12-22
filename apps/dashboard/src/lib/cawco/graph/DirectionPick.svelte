@@ -14,8 +14,8 @@
    *
    * A press, Space or the digit picks, handing the direction's key to
    * `onpick`, which writes the graph's `picked` as the graph head's Pick
-   * does; `picked` marks the one picked wherever it was. The open act over
-   * each drawing (OptionShown `open`) hands the direction to `onopen`,
+   * does; `picked` marks the one picked wherever it was. The open act beside
+   * each name (OptionShown `open`) hands the direction to `onopen`,
    * which opens its design in the panel. Drawn compact where the room is
    * narrow, a pick still asked opens the same way from Open to decide: the
    * design's graph holds every direction with its own Pick. `still`: a

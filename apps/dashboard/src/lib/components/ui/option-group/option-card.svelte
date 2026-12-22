@@ -22,8 +22,8 @@
    * room holds no two pictures at the width they are read at
    * (`--container-tiles-pair`, measured on the card itself, so a pick
    * written for a desk reads on a phone and in a narrow panel alike), each
-   * option shows a smaller picture with its open act on it and keeps its
-   * name, its line left out (`data-slot="option-line"`). A compact card
+   * option shows a smaller picture and keeps its name, its open act beside
+   * it, its line left out (`data-slot="option-line"`). A compact card
    * whose pick is still asked shows one Open to decide (`ondecide`, the
    * kit Button in the primary role) under its options, which opens the
    * pick full size where it is decided. Options in words never go compact:
