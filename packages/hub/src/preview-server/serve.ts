@@ -1407,11 +1407,14 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     if (!held) {
       return notServed(request, "This design graph has no build yet.");
     }
-    // Every view of it only shows it, so its script is a framed preview's: it greets the page holding it and says what the frame does.
-    const { document } = held.built;
-    const page = injectOverlay(document, {}, pageHash(document), {
-      script: FRAMED_PATH,
-    });
+    // Every view of it only shows it, so its script is a framed preview's: it greets the page holding it and says what the frame does; an error a story throws goes to the design, as of this build.
+    const { document, key: build } = held.built;
+    const page = injectOverlay(
+      document,
+      { artifact: id, build, revision: String(revisionOf(id)) },
+      pageHash(document),
+      { script: FRAMED_PATH }
+    );
     return new Response(page, {
       headers: {
         "content-type": "text/html; charset=utf-8",

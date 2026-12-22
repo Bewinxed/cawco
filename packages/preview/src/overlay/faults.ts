@@ -23,11 +23,21 @@ import {
 } from "@cawco/core/page-faults";
 import { PREVIEW_ERRORS_PATH } from "@cawco/core/preview/routes";
 
+/** A design's build as this frame draws it: its key, and the stories (`file:Story`) its address asks for. */
+export interface BuiltHere {
+  build: string;
+  stories: string[];
+}
+
 /** The first frame of a stack that names its place: V8's `at … (url:line:col)` or `at url:line:col`, WebKit's and Gecko's `…@url:line:col`. */
 const FRAME_PLACE = /(?:\(|@|at )((?:https?|blob):[^\s()]+):(\d+):(\d+)\)?/u;
 
-/** What the faults are sent as: the artifact and its revision, null until the page knows both. */
-let to: { artifact: string; revision: number } | null = null;
+/** What the faults are sent as: the artifact and its revision, null until the page knows both; and, in a design's build, which one, and the stories this frame draws of it. */
+let to: {
+  artifact: string;
+  built?: BuiltHere | undefined;
+  revision: number;
+} | null = null;
 /** The faults met before {@link to} was known, and every fault sent: each once. */
 const met: PageFault[] = [];
 let sent = 0;
@@ -73,7 +83,15 @@ function send(fault: PageFault): void {
     sessionId: null,
     version: "overlay",
     userAgent: navigator.userAgent,
-    fault: { artifact: to.artifact, revision: to.revision, fault },
+    fault: {
+      artifact: to.artifact,
+      build: to.built?.build,
+      revision: to.revision,
+      fault:
+        fault.kind === "error"
+          ? { ...fault, stories: to.built?.stories }
+          : fault,
+    },
   };
   fetch(PREVIEW_ERRORS_PATH, {
     method: "POST",
@@ -240,12 +258,16 @@ export function watchFaults(): void {
  * in place) starts anew: what it met before is let go, and what it meets
  * now is sent.
  */
-export function faultsGoTo(artifact: string, revision: number): void {
+export function faultsGoTo(
+  artifact: string,
+  revision: number,
+  built?: BuiltHere
+): void {
   if (to?.artifact === artifact && to.revision === revision) {
     return;
   }
   const moved = to !== null;
-  to = { artifact, revision };
+  to = { artifact, built, revision };
   if (moved) {
     // What the page met at the revision before is not what this one meets.
     met.length = 0;

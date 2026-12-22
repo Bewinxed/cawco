@@ -32,6 +32,8 @@ export type PageFault =
       message: string;
       /** Its line's words, when it was thrown in the page's own document: what to find it by in the page's source. */
       source: string | null;
+      /** The stories (`file:Story`) the frame that met it draws, of a design's build ({@link PageFaultReport} `build`). */
+      stories?: string[] | undefined;
     }
   | {
       /** An element's file that failed to load: the element, and the address it asked for. */
@@ -43,6 +45,8 @@ export type PageFault =
 /** A fault as it reaches the hub: the artifact the page is, at the revision it was served. */
 export interface PageFaultReport {
   artifact: string;
+  /** A design's build its frame drew (core stage-build.ts `StageBuilt` `key`), which a Preview's error is of; none for a page. */
+  build?: string | undefined;
   fault: PageFault;
   revision: number;
 }
@@ -64,6 +68,8 @@ export interface PageErrorReport {
 
 /** Faults as the artifact's doc keeps them (`meta.faults`): the latest revision's alone, the first {@link PAGE_FAULTS_KEPT}. */
 export interface PageFaultsKept {
+  /** The build of a design they were met in: they stand while the hub holds it. */
+  build?: string;
   /** How many new faults came after the first {@link PAGE_FAULTS_KEPT} and were let go. */
   dropped?: number;
   faults: PageFault[];
@@ -135,29 +141,50 @@ export const fitReport = <T extends Fittable>(report: T): T => {
   return fitted;
 };
 
-/** Whether two faults say the same thing: one is kept of each. */
+/** Whether two faults say the same thing: one is kept of each, whichever of a design's stories stood in the frame that met it. */
 export const sameFault = (one: PageFault, other: PageFault): boolean =>
-  JSON.stringify(one) === JSON.stringify(other);
+  JSON.stringify({ ...one, stories: undefined }) ===
+  JSON.stringify({ ...other, stories: undefined });
+
+/** `had` with `fault` kept beside those it holds, each once, the first {@link PAGE_FAULTS_KEPT}, with a count of the ones let go; null when it keeps nothing new. */
+const withFault = (
+  had: PageFaultsKept,
+  fault: PageFault
+): PageFaultsKept | null => {
+  if (had.faults.some((one) => sameFault(one, fault))) {
+    return null;
+  }
+  return had.faults.length >= PAGE_FAULTS_KEPT
+    ? { ...had, dropped: (had.dropped ?? 0) + 1 }
+    : { ...had, faults: [...had.faults, fault] };
+};
 
 /**
  * The faults an artifact keeps once `fault` is met at `revision`, with
- * `had` kept: those of `revision` alone, each once, the first
- * {@link PAGE_FAULTS_KEPT}, with a count of the ones let go; null when it keeps nothing new.
+ * `had` kept: those of `revision` alone; null when it keeps nothing new.
  */
-export function faultsWith(
+export const faultsWith = (
   had: PageFaultsKept | undefined,
   revision: number,
   fault: PageFault
-): PageFaultsKept | null {
-  const faults = had?.revision === revision ? had.faults : [];
-  if (faults.some((one) => sameFault(one, fault))) {
-    return null;
-  }
-  if (faults.length >= PAGE_FAULTS_KEPT) {
-    return { revision, faults, dropped: (had?.dropped ?? 0) + 1 };
-  }
-  return { revision, faults: [...faults, fault] };
-}
+): PageFaultsKept | null =>
+  withFault(had?.revision === revision ? had : { faults: [], revision }, fault);
+
+/**
+ * The faults a design keeps once a Preview's frame met `fault` in build
+ * `build`, with `had` kept: those of that build alone, whatever its
+ * revision; null when it keeps nothing new.
+ */
+export const buildFaultsWith = (
+  had: PageFaultsKept | undefined,
+  build: string,
+  revision: number,
+  fault: PageFault
+): PageFaultsKept | null =>
+  withFault(
+    had?.build === build ? had : { build, faults: [], revision },
+    fault
+  );
 
 /** The faults kept of `revision`: none when what is kept is another revision's. */
 export const faultsAt = (

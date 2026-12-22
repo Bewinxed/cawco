@@ -1,6 +1,7 @@
 import type { PageFault } from "../page-faults";
 import { artifactLink } from "../references";
 import { shortId } from "../short-id";
+import { storyRefOf } from "../stage";
 import { cutShort } from "./helpers";
 
 /**
@@ -64,7 +65,10 @@ export const artifactToolWords = {
     } else if (fault.file) {
       place = ` in ${fault.file}`;
     }
-    return `- Uncaught error${place}: ${fault.message}${fault.source ? `\n  The line: ${fault.source}` : ""}`;
+    const drawn = fault.stories?.length
+      ? ` in the preview of ${fault.stories.map((ref) => storyRefOf(ref).story).join(", ")}`
+      : "";
+    return `- Uncaught error${drawn}${place}: ${fault.message}${fault.source ? `\n  The line: ${fault.source}` : ""}`;
   },
   /** A session's read of an artifact asked by the person, a machine or anyone but that session (hub hub-auth.ts `sessionReadOf`), at `path`. */
   sessionReadRefused: (path: string, session: string) =>

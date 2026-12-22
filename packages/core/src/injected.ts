@@ -767,10 +767,25 @@ const CLOSING_STOP = /\.$/u;
 export const artifactErrorsNotice = (
   { id, kind, name, title }: ArtifactComments,
   sections: string[],
-  /** Another session's sheet, told to its holder because its maker takes no input: that maker, and why. */
-  of?: { maker: string; why: string }
+  {
+    of,
+    previewed = false,
+  }: {
+    /** Another session's sheet, told to its holder because its maker takes no input: that maker, and why. */
+    of?: { maker: string; why: string } | undefined;
+    /** Each was thrown by a story as a Preview showed its build: the sheet compiles. */
+    previewed?: boolean;
+  } = {}
 ): string =>
-  `${markerTag("artifact-errors", { id, kind, name, title })}[CawCo] The ${kind} "${name}" (artifact ${id}) does not compile on its stage; the panel shows the last good render under the error. ${of ? `It is the sheet ${of.maker} made in its workspace, and ${of.maker} takes no input now (${of.why.replace(CLOSING_STOP, "")}): it is yours to fix, in a follow-up of that work. ` : ""}Fix each at its file:line:column; artifact_read lists the errors standing, and none once it compiles.\n\n${sections.join("\n\n")}`;
+  `${markerTag("artifact-errors", { id, kind, name, title })}[CawCo] ${
+    previewed
+      ? `A story of the ${kind} "${name}" (artifact ${id}) threw where a Preview shows it.`
+      : `The ${kind} "${name}" (artifact ${id}) does not compile on its stage; the panel shows the last good render under the error.`
+  } ${of ? `It is the sheet ${of.maker} made in its workspace, and ${of.maker} takes no input now (${of.why.replace(CLOSING_STOP, "")}): it is yours to fix, in a follow-up of that work. ` : ""}${
+    previewed
+      ? "Fix each in what the story mounts; artifact_read lists those of the build standing, and none once a new build stands."
+      : "Fix each at its file:line:column; artifact_read lists the errors standing, and none once it compiles."
+  }\n\n${sections.join("\n\n")}`;
 
 /**
  * What the person saved from a sheet's inspector (live components spec §5),
