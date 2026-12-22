@@ -30,6 +30,7 @@ export type NumberToken =
   | "--breath-floor"
   | "--container-beside"
   | "--container-desk"
+  | "--container-head-row"
   | "--container-phone"
   | "--container-sm"
   | "--container-tiles-pair"

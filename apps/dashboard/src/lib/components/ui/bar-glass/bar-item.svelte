@@ -77,11 +77,13 @@
         compact:
           "@max-desk/shell:h-control-xs @max-desk/shell:min-w-control-xs",
       },
-      /** Drawn only from the phone breakpoint up (`wide`), or only on the desk's glass, gone from the phone's (`desk`: the shell container's desk line). */
+      /** Drawn only from the phone breakpoint up (`wide`), only on the desk's glass, gone from the phone's (`desk`: the shell container's desk line), or by its own head's width (`@container/head`): from the phone line up (`head`), or while the head is not at its narrowest (`head-xs`). */
       layout: {
         all: "",
         wide: "max-phone:hidden",
         desk: "@max-desk/shell:hidden",
+        head: "@max-phone/head:hidden",
+        "head-xs": "@max-xs/head:hidden",
       },
     },
     compoundVariants: [
