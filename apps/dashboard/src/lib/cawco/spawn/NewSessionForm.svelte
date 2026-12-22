@@ -79,6 +79,8 @@
   interface Notice {
     fix?: { label: string; href: string };
     icon: Component;
+    /** The model list says it in its own place, with the same way on. */
+    inList?: boolean;
     line?: string;
     title: string;
   }
@@ -193,6 +195,7 @@
         title: held?.words ?? "",
         icon,
         fix: startFixWay(fix, draft.harness, draft.refusedOn),
+        inList: draft.signedOutInList,
       });
     } else if (held || draft.autoElsewhere) {
       const title =
@@ -726,7 +729,7 @@
       </div></Unfold
     >
   {/if}
-  {#each notices.filter((one) => one.title !== failed?.error) as notice (notice.title)}
+  {#each notices.filter((one) => !one.inList && one.title !== failed?.error) as notice (notice.title)}
     <Unfold class="flex-none" enters
       ><div class="pt-items" data-slot="start-notice" data-own-drag>
         <A.Alert icon={notice.icon} role="status" variant="warning">

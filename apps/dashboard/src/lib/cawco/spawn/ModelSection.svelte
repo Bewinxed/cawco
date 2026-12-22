@@ -43,6 +43,7 @@
   import HarnessBlock from "../HarnessBlock.svelte";
   import HarnessLogo from "../HarnessLogo.svelte";
   import type { HarnessBlock as HarnessBlockData } from "../harness-block.svelte";
+  import { startFixWay } from "../harness-offer.svelte";
   import { models, rememberModel } from "../models.svelte";
 
   import { PICK_ROW_COLS, PICK_ROW_COLS_UNLED } from "../pick/PickList.svelte";
@@ -84,7 +85,8 @@
     /**
      * Of `installed`, those no account is signed in for where the session
      * would run (harness-offer.svelte.ts): no choice, said so on the rail as
-     * one not installed is.
+     * one not installed is, and, of the chosen one, in the list's place
+     * (`onleave`).
      */
     unsigned?: readonly HarnessKind[];
     machineName: string;
@@ -117,8 +119,9 @@
      * (Accounts), and closes as they follow it. Given, a harness that can't
      * be chosen here answers a press, by finger or pointer, with its state
      * in the list's place: not signed in, and that page; not installed, its
-     * Install (`refusal`). Without it, such a harness stays disabled on the
-     * rail.
+     * Install (`refusal`). The chosen harness signed out shows its state with
+     * no press: it lists nothing until it is signed in. Without it, such a
+     * harness stays disabled on the rail.
      */
     onleave?: () => void;
     /**
@@ -184,8 +187,10 @@
    * chosen. It goes as the chosen harness changes, or as it can be chosen.
    */
   let shown = $state<HarnessKind | null>(null);
+  /** Whose state shows: the harness pressed, else the chosen one signed out. */
   const shownOff = $derived(
-    railItems.find((tab) => tab.id === shown && tab.off)
+    railItems.find((tab) => tab.id === shown && tab.off) ??
+      railItems.find((tab) => tab.id === harness && tab.unsigned && onleave)
   );
   $effect(() => {
     // biome-ignore lint/complexity/noVoid: read-only dependency, the chosen harness
@@ -194,7 +199,7 @@
   });
   /**
    * What the shown harness says in the list's place: not signed in, its
-   * way to Accounts; not installed, the machine's refusal of it and its
+   * sign-in; not installed, the machine's refusal of it and its
    * Install press (HarnessBlock), or, with none read, that it isn't there.
    */
   const fix = $derived(
@@ -204,8 +209,8 @@
             harness: shownOff.id,
             title: accountsWords.problem.missingOn(machineName, 0),
             act: {
-              label: accountsWords.setup.openAccounts,
-              href: "/config/accounts",
+              label: accountsWords.setup.signIn,
+              href: startFixWay("sign-in", shownOff.id, machineName).href,
               onclick: () => onleave?.(),
             },
             block: null,
@@ -251,6 +256,10 @@
   /** The search and the list as a view that stays mounted: leaving as a state comes, coming in as it goes. */
   const pickView: Attachment<HTMLElement> = (node) => {
     let was = untrack(() => Boolean(fix));
+    if (was && motionOk.current) {
+      // Built under a state already: away from its first frame.
+      untrack(() => pane.turn(node, true));
+    }
     $effect(() => {
       const away = Boolean(fix);
       if (away !== was && motionOk.current) {
@@ -653,7 +662,7 @@
         </div>
         {#each fix ? [fix] : [] as off (off.harness)}
           <!-- Its state in the list's place: why it can't be chosen on this
-             machine, and its way on: its Install, run here, or Accounts,
+             machine, and its way on: its Install, run here, or its sign-in,
              which the frame closes for. Keyed by its harness, so pressing
              another that can't be chosen swaps it as a view too. -->
           <div
@@ -664,7 +673,7 @@
             <!-- Illustrated, meaningful, recoverable, centred in the list's
                  place: the harness's own mark, what happened, and its way
                  on: the machine's Install (HarnessBlock, its why said by
-                 the title), or Accounts. Its way is neutral: Start stays
+                 the title), or its sign-in. Its way is neutral: Start stays
                  the form's one primary, the chosen harness unchanged. -->
             {#if off.block && refusal}
               {const block = $derived(off.block)}
