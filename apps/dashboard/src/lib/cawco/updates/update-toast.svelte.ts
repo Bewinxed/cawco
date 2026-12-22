@@ -143,19 +143,12 @@ export function offer(
         ? notesOf(release.notes.full)
         : updatesWords.pageUpdatesItself(minutes),
       duration: Number.POSITIVE_INFINITY,
-      // The words fill the toast's first line beside its icon, the two acts the
-      // second at its trailing edge, together: sonner gives each button an auto
-      // leading margin, so the second's is taken back. The acts are the kit's
+      // The acts are the kit's
       // `sm` buttons (the update toast's surface brief, Update toast): Update
       // now its primary, merged over the toaster's neutral (platform/toasts.ts
       // `dressToastButtonsWith`), Update when idle the toaster's neutral.
       classes: {
-        toast: "gap-y-groups",
-        content: "toast-words-line",
-        actionButton: primaryLook(claimPrimary(), {
-          size: "sm",
-          class: "toast-act-flush",
-        }),
+        actionButton: primaryLook(claimPrimary(), { size: "sm" }),
       },
       cancel: {
         label: updatesWords.updateWhenIdle,
