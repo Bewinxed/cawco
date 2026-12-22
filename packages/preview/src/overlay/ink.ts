@@ -62,7 +62,7 @@ import {
 import { buryPin, newId, readPins } from "@cawco/core/comments/model";
 import type { DocMap } from "@cawco/core/doc-maps";
 import type { InkGroup, InkPoint } from "@cawco/core/ink";
-import { drawnBy, MutationWatch } from "@cawco/core/realm";
+import { drawnBy, observersOf } from "@cawco/core/realm";
 import { boxOf } from "@cawco/core/shapes";
 import { getStroke } from "perfect-freehand";
 import { absences } from "./absent";
@@ -514,7 +514,7 @@ const watchPageSize = () => {
     return;
   }
   pageResized?.disconnect();
-  pageResized = new ResizeObserver(() => steadyFrame(sizeHolding));
+  pageResized = new (observersOf(window).ResizeObserver)(() => steadyFrame(sizeHolding));
   pageResized.observe(document.documentElement);
   if (body) {
     pageResized.observe(body);
@@ -735,7 +735,7 @@ export function startInk(deps: InkDeps): Ink {
    * frame's document draws ({@link changesPage}) places the marks again on
    * the next frame; with none, nothing is watched.
    */
-  const moves = new MutationWatch((records) => {
+  const moves = new (observersOf(window).MutationObserver)((records) => {
     const page = records.filter(changesPage);
     if (page.length > 0) {
       forgetDrawnBy(page);
