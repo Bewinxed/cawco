@@ -3560,6 +3560,11 @@
     scale: var(--press-scale);
   }
 }
+@keyframes outgoing {
+  to {
+    animation-timing-function: linear;
+  }
+}
 @keyframes flip-pop-in {
   from {
     opacity: 0;
@@ -3910,6 +3915,12 @@
   }
   :where([data-reflow]) {
     overflow-anchor: none;
+  }
+  /* A sheet a script takes off the screen (motion/drag `data-outgoing`), and
+     its scrim: an animation of nothing, paused, for as long as it says so.
+     bits-ui keeps a closed layer on the page while one is on it. */
+  [data-outgoing] {
+    animation: outgoing var(--duration-loop) paused !important;
   }
   /* What a box tweening to a new size holds (motion/morph): each child at
      its natural size, over whatever its owner writes, until it lands. */
