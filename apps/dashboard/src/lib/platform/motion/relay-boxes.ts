@@ -7,6 +7,11 @@
  * reach its foot, so nothing is ever drawn past a box's edge, and an old line
  * never overflows into the group below while the new ones arrive there.
  *
+ * The list's own `gap` stands between the boxes. One that is gone gives its
+ * share back by a margin as wide (`kind-gone:-mt-*`), which travels with its
+ * height: spaced by which sibling is first, the boxes kept the place of one
+ * still leaving until it left the page.
+ *
  * Boxes carry `data-machine` (their group's id) and `data-kind` ("gone" for
  * one leaving); lines carry `data-key`, and leaving layers `data-leaving`.
  * Shared by the home's Working/Finished and /usage's Where it goes.
@@ -60,14 +65,23 @@ function reached(open: Opening, foot: number): number {
   return hi;
 }
 
-/** Each box's drawn height this frame, by its `data-machine`. */
-export function boxHeights(
-  list: HTMLElement,
-  boxes: string
-): Map<string, number> {
-  const out = new Map<string, number>();
+/** The room a box takes: its height, and how much of the list's gap it gives back, as a margin, px. */
+interface Room {
+  height: number;
+  margin: number;
+}
+
+const marginOf = (el: HTMLElement): number =>
+  Number.parseFloat(getComputedStyle(el).marginTop) || 0;
+
+/** The room each box takes this frame, by its `data-machine`. */
+export function boxRooms(list: HTMLElement, boxes: string): Map<string, Room> {
+  const out = new Map<string, Room>();
   for (const el of list.querySelectorAll<HTMLElement>(boxes)) {
-    out.set(el.dataset.machine ?? "", el.getBoundingClientRect().height);
+    out.set(el.dataset.machine ?? "", {
+      height: el.getBoundingClientRect().height,
+      margin: marginOf(el),
+    });
   }
   return out;
 }
@@ -92,14 +106,14 @@ export function onScreen(list: HTMLElement, box: string): Set<string> {
 }
 
 /**
- * Moves every box from the height it was drawn at (`before`) to its new
+ * Moves every box from the room it was drawn in (`before`) to its new
  * one. Returns the runs (to let go of, each with the shut height it stands
  * a closed box at), the boxes that open, and when the last height lands.
  */
 export function driveHeights(
   list: HTMLElement,
   boxes: string,
-  before: Map<string, number>,
+  before: Map<string, Room>,
   lastOut: Map<string, number>
 ): {
   done: number;
@@ -109,12 +123,19 @@ export function driveHeights(
   const opened = new Map<Element, Opening>();
   const runs: { cancel: () => void }[] = [];
   let done = 0;
+  // A box new to the list comes from none of it: no height, and its gap given back.
+  const none = {
+    height: 0,
+    margin: -(Number.parseFloat(getComputedStyle(list).rowGap) || 0),
+  };
   for (const el of list.querySelectorAll<HTMLElement>(boxes)) {
     const id = el.dataset.machine ?? "";
     const gone = el.dataset.kind === "gone";
-    const from = before.get(id) ?? 0;
+    const was = before.get(id) ?? none;
+    const margin = marginOf(el);
+    const from = was.height;
     const to = gone ? 0 : el.offsetHeight;
-    if (Math.abs(to - from) < 0.5) {
+    if (Math.abs(to - from) < 0.5 && Math.abs(margin - was.margin) < 0.5) {
       continue;
     }
     const ms = tweenMs(to - from);
@@ -126,8 +147,12 @@ export function driveHeights(
     // CSS can't: it runs between two heights read off the page, for as long as the way between them is.
     const run = el.animate(
       [
-        { height: `${from}px`, overflowY: "clip" },
-        { height: `${to}px`, overflowY: "clip" },
+        {
+          height: `${from}px`,
+          marginTop: `${was.margin}px`,
+          overflowY: "clip",
+        },
+        { height: `${to}px`, marginTop: `${margin}px`, overflowY: "clip" },
       ],
       { duration: ms, delay: wait, easing: CURVE.drawer, fill: "backwards" }
     );

@@ -409,7 +409,7 @@
       {:else}
         <div
           data-slot="list"
-          class="flex flex-col overflow-x-clip"
+          class="flex flex-col gap-items overflow-x-clip"
           bind:this={relayed.list}
           {...reflow()}
         >
@@ -417,7 +417,7 @@
             {const id = $derived(entry.group.machineId)}
             <div
               data-slot="group"
-              class="relative flex flex-col not-first:pt-items"
+              class="relative flex flex-col kind-gone:-mt-items"
               data-flip={plan ? undefined : "box"}
               data-kind={entry.kind}
               data-machine={id}
@@ -466,7 +466,7 @@
            the relay like any other line. -->
           <div
             data-slot="more-slot"
-            class="flex flex-col items-start pt-items kind-gone:pt-0"
+            class="flex flex-col items-start kind-gone:-mt-items"
             data-kind={more ? "stay" : "gone"}
             data-machine="more"
           >
