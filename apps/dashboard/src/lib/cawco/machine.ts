@@ -33,7 +33,7 @@ export function machineOs(os: string) {
  * Why a machine cannot start a session, in the words the person looking at the
  * rail needs — which is the remedy, on which machine, and for the macOS case why
  * its existing login does not reach its agent. pi's and OpenCode's are their
- * reports' own words (`authReason`): pi's sign-in, OpenCode's server refusing
+ * reports' own words (`authReason`): pi's sign-in check failed, OpenCode's server refusing
  * to start; then OpenCode's own sign-ins their providers refused, each with
  * its fix (`signInFaults`, core `opencodeSignInFaultWords`). Claude's report
  * says its own words when it is installed and too old to start a session on

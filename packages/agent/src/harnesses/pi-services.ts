@@ -912,6 +912,7 @@ let servicesPromise: Promise<AgentSessionServices> | null = null;
 const PI_AUTH_STATE: Record<PiCredentialState["state"], AuthState> = {
   "signed-in": "authenticated",
   "signed-out": "unauthenticated",
+  unset: "unauthenticated",
   unknown: "unreadable-credentials",
 };
 
@@ -1063,8 +1064,7 @@ export class PiProfile {
     }
     // A pi too old is the machine's word on pi; one not there is no fault.
     const reason =
-      (gate.refused === "version" ? gate.words : undefined) ??
-      credential?.reason;
+      (gate.refused === "version" ? gate.words : undefined) ?? this.authReason;
     return {
       harness: "pi",
       installed,
@@ -1095,14 +1095,19 @@ export class PiProfile {
       const model = asked
         ? resolveCliModel({ cliModel: asked, modelRuntime }).model
         : undefined;
-      const credential: PiCredentialState = model
-        ? await checkPiCredential(modelRuntime, model.provider)
-        : {
-            state: "unknown",
-            reason: asked
-              ? `pi: sign-in status unknown — pi knows no model ${asked}`
-              : "pi: sign-in status unknown — pi has no default model",
-          };
+      let credential: PiCredentialState;
+      if (model) {
+        credential = await checkPiCredential(modelRuntime, model.provider);
+      } else if (asked) {
+        credential = {
+          state: "unknown",
+          reason: `pi: sign-in status unknown — pi knows no model ${asked}`,
+        };
+      } else {
+        // With no default, pi starts on any provider it is signed in to.
+        const available = await modelRuntime.getAvailable();
+        credential = { state: available.length > 0 ? "signed-in" : "unset" };
+      }
       if (
         !modelId ||
         modelId === "default" ||
@@ -1126,9 +1131,16 @@ export class PiProfile {
     }
   }
 
+  /**
+   * pi's word on this machine. Its reason is said only for a check that
+   * failed: a pi nobody signed in to or set up is no fault of the machine's
+   * (core `HarnessReport.authReason`), and a start on it is refused in the
+   * check's own words (pi.ts `spawn`).
+   */
   #setCredential(credential: PiCredentialState | undefined): void {
     this.auth = PI_AUTH_STATE[credential?.state ?? "signed-in"];
-    this.authReason = credential?.reason;
+    this.authReason =
+      credential?.state === "unknown" ? credential.reason : undefined;
   }
 
   /**

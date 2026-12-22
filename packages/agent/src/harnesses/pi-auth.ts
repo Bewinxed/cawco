@@ -19,9 +19,14 @@ export const PI_AUTH_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 /** How long pi's own check of a provider gets: a provider's key check may ask its service. */
 const PI_AUTH_CHECK_MS = 10_000;
 
+/**
+ * Where pi's sign-in stands. `unset`: pi names no default model and no
+ * provider is signed in, so nobody has set pi up here. `unknown`: pi's check
+ * failed, which is a fault of the machine's.
+ */
 export interface PiCredentialState {
   reason?: string;
-  state: "signed-in" | "signed-out" | "unknown";
+  state: "signed-in" | "signed-out" | "unset" | "unknown";
 }
 
 /** pi's answer on whether it can sign `provider`'s requests. */
