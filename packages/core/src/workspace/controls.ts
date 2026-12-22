@@ -471,8 +471,8 @@ export interface HostScratchAsk {
 
 /**
  * A session's own folder retired (agent own-folders.ts `retire`): removed
- * when nothing in it is nowhere else, its record keeping where it stood, so
- * the session's next launch cuts it again there. Never while a session runs
+ * when every entry in it is accounted for, its record keeping where it
+ * stood, so the session's next launch cuts it again there. Never while a session runs
  * in it. The hub sends it once nothing holds the folder (hub
  * own-folder-settle.ts), and to let go of one its session left behind
  * (`over`), with `discard` once its work is saved to a carry. Args
@@ -487,9 +487,9 @@ export interface FolderStood {
   branch?: string;
   /** The commit its HEAD was on. */
   commit: string;
-  /** The folders git ignores whole that it held (`node_modules`, `data`): they went with it. */
+  /** The folders git ignores that a tool makes again (`node_modules`, a cache): they went with it. */
   ignored?: string[];
-  /** The files git ignores that its session wrote, by their paths in it: kept beside its record (core `ownFolderKeptDir`) and put back as it is cut again. */
+  /** Every other file and folder git ignores (a folder ends in `/`), by its path in it: kept beside its record (core `ownFolderKeptDir`) and put back as it is cut again. */
   kept?: string[];
 }
 
@@ -619,10 +619,18 @@ export interface WorkspaceArchived {
  * its items handed over, left out), stash entries, and the files kept out of
  * git only by the clone's own excludes (`excluded`). Files a committed
  * `.gitignore` covers (dependencies, builds, caches) are none of it: they go
- * with the clone. `bytes` is the clone's size on disk.
+ * with the clone. What else git's status does not show is `also`. `bytes` is the clone's size on disk.
  */
 export interface WorkspaceHolding {
   ahead: number;
+  /**
+   * Whatever else keeps it, each in words (core words/workspace-holding.ts
+   * `heldWords`): work `git status` does not show (a stopped rebase, a file
+   * git is told to pass over, a submodule's or another repository of its
+   * own), and for a session's own folder every entry its machine could not
+   * account for, a program running in it among them. Absent when nothing.
+   */
+  also?: string[];
   /** Where it is, when that is not the workspace's own path: the files kept of a deleted session's folder that is gone itself ({@link FolderStood} `kept`). */
   at?: string;
   bytes: number;
@@ -638,7 +646,7 @@ export interface WorkspaceHolding {
    * its landing this way, and retirement deleted it. Absent when none.
    */
   excluded?: string[];
-  /** For a deleted session's own folder, the files git ignores that its session wrote: no launch will put them back. */
+  /** For a deleted session's own folder, the files and folders git ignores that no tool makes again (a folder ends in `/`): no launch will put them back. */
   ignored?: string[];
   /**
    * Set when CawCo does not run git in the clone, so nothing of it was read
@@ -672,6 +680,7 @@ export const holdsNothing = (holding: WorkspaceHolding): boolean =>
   holding.stashes === 0 &&
   !holding.refused &&
   !holding.strays &&
+  !holding.also?.length &&
   !holding.excluded?.length &&
   !holding.ignored?.length;
 

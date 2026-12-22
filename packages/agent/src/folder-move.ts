@@ -13,7 +13,6 @@
  * old folder as a whole.
  */
 import { dlopen, FFIType, ptr, read } from "bun:ffi";
-import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import {
   appendFile,
   lstat,
@@ -48,7 +47,10 @@ import type {
 } from "@cawco/core/folder-move";
 import { folderMoveStaging } from "@cawco/core/folder-move";
 import { makeFolder } from "@cawco/core/folders";
-import { ownFolderKeptDir } from "@cawco/core/paths/own-folder";
+import {
+  ownFolderGitDir,
+  ownFolderKeptDir,
+} from "@cawco/core/paths/own-folder";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
 import { runCaptured } from "@cawco/core/run-captured";
 import { GIT_LOCALE } from "@cawco/core/safe-git";
@@ -68,6 +70,7 @@ import {
   takeTree,
   walkTree,
 } from "./folder-tree";
+import { mountTable, programsIn } from "./folder-use";
 import { forgetMade, moveMade, recordMade } from "./made-folders";
 import { forgetFoldersAt } from "./own-folder-records";
 import { machineFloor, within } from "./remove-folder";
@@ -84,10 +87,6 @@ const running = new Map<string, AbortController>();
 
 /** A move's id as a path segment: a plain token, never `..`. */
 const JOB_ID = /^[A-Za-z0-9-]{1,64}$/u;
-/** A line of macOS's `mount`: where each disk is mounted. */
-const MOUNTED_ON = / on (.+) \(/u;
-/** A process's entry in `/proc`. */
-const PID = /^\d+$/u;
 
 const jobDir = (jobId: string): string => {
   if (!JOB_ID.test(jobId)) {
@@ -154,10 +153,11 @@ const ownDirs = (): string[] => {
   return [...floor.own, join(floor.home, ".worktrees")];
 };
 
-/** Whether `path` is where a session's own folder stands (own-folders.ts), directly in this home's `~/.worktrees`, or where a retired one's kept files are (core `ownFolderKeptDir`). */
+/** Whether `path` is where a session's own folder stands (own-folders.ts), directly in this home's `~/.worktrees`, or where what is kept of a retired one is (core `ownFolderKeptDir`, `ownFolderGitDir`). */
 const isOwnFolder = (path: string): boolean =>
   dirname(path) === join(homedir(), ".worktrees") ||
-  path === ownFolderKeptDir(homedir(), path);
+  path === ownFolderKeptDir(homedir(), path) ||
+  path === ownFolderGitDir(homedir(), path);
 
 /** Why the folder at `path` can't move from here, by what stands in the way. */
 const floorBlock = (path: string): FolderMoveBlock | undefined => {
@@ -167,34 +167,6 @@ const floorBlock = (path: string): FolderMoveBlock | undefined => {
   }
   const own = ownDirs().find((dir) => within(path, dir) || within(dir, path));
   return own ? { kind: "machine-cawco", dir: own } : undefined;
-};
-
-const OCTAL = /\\([0-7]{3})/gu;
-
-/** Each mount on this machine: its id and where it is mounted. */
-const mountTable = async (): Promise<{ id: string; at: string }[]> => {
-  if (process.platform === "linux") {
-    return readFileSync("/proc/self/mountinfo", "utf8")
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => {
-        const fields = line.split(" ");
-        return {
-          id: fields[0] ?? "",
-          at: (fields[4] ?? "").replace(OCTAL, (_, code: string) =>
-            String.fromCharCode(Number.parseInt(code, 8))
-          ),
-        };
-      });
-  }
-  const ran = await runCaptured(["mount"], { env: process.env }).catch(
-    () => undefined
-  );
-  return (ran?.stdout ?? "")
-    .split("\n")
-    .map((line) => MOUNTED_ON.exec(line)?.[1])
-    .filter((at): at is string => !!at)
-    .map((at) => ({ id: at, at }));
 };
 
 /** The mount `path` (a real path) is on: the one mounted deepest above it. */
@@ -547,49 +519,6 @@ export const folderMoveRename = async (
 
 // ── The copy ───────────────────────────────────────────────────────────────
 
-/** What a read of a process's entry in `/proc` meets when it is gone, or another user's. */
-const GONE_OR_THEIRS = new Set(["ENOENT", "ESRCH", "EACCES", "EPERM"]);
-
-/** `read()`, or `otherwise` when what it reads is gone or another user's; any other failure stands. */
-const readOr = <T>(look: () => T, otherwise: T): T => {
-  try {
-    return look();
-  } catch (error) {
-    if (GONE_OR_THEIRS.has(errnoCode(error) ?? "")) {
-      return otherwise;
-    }
-    throw error;
-  }
-};
-
-/** Whether process `pid` works in `root`: its folder or an open file is there. */
-const worksIn = (pid: string, root: string): boolean => {
-  const inside = (link: string): boolean =>
-    readOr(() => within(readlinkSync(link), root), false);
-  return (
-    inside(`/proc/${pid}/cwd`) ||
-    readOr(() => readdirSync(`/proc/${pid}/fd`), []).some((fd) =>
-      inside(`/proc/${pid}/fd/${fd}`)
-    )
-  );
-};
-
-/** Programs other than this agent with their folder or an open file under `root`, by name and pid (Linux). */
-const programsIn = (root: string): string[] => {
-  if (process.platform !== "linux") {
-    return [];
-  }
-  const own = String(process.pid);
-  return readdirSync("/proc")
-    .filter((pid) => PID.test(pid) && pid !== own && worksIn(pid, root))
-    .map((pid) =>
-      readOr(
-        () => `${readFileSync(`/proc/${pid}/comm`, "utf8").trim()} (${pid})`,
-        pid
-      )
-    );
-};
-
 /** The staging folder beside `destination`, the job's own. */
 const stagingOf = (destination: string, jobId: string): string =>
   join(dirname(destination), folderMoveStaging(jobId));
@@ -617,7 +546,7 @@ const sendSide = async (
   own: boolean,
   signal: AbortSignal
 ): Promise<ReadableStream<Uint8Array>> => {
-  const busy = programsIn(source);
+  const busy = await programsIn(source);
   if (busy.length > 0) {
     throw new TreeRefused(folderStepWords.programs(busy));
   }

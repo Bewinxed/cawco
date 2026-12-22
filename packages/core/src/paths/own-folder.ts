@@ -10,6 +10,10 @@ import { posix } from "node:path";
 export const ownFolderRecordsDir = (home: string): string =>
   posix.join(home, ".cawco", "scratch-worktrees");
 
-/** The files a retired folder's session wrote that git ignores, each at its path in the folder: beside the records, by the folder's name, which is its own among them. */
+/** What a retired folder held that its repository does not, each entry at its path in the folder: beside the records, by the folder's name, which is its own among them. */
 export const ownFolderKeptDir = (home: string, folder: string): string =>
   posix.join(ownFolderRecordsDir(home), "kept", posix.basename(folder));
+
+/** What git kept for a retired folder alone (agent own-folder-git.ts): its HEAD's reflog and the commits only that names, by the folder's name as {@link ownFolderKeptDir}. */
+export const ownFolderGitDir = (home: string, folder: string): string =>
+  posix.join(ownFolderRecordsDir(home), "git", posix.basename(folder));

@@ -4807,8 +4807,11 @@ export type OwedMoveWaitOutput = z.output<typeof OwedMoveWaitShape>;
 const FolderBackShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
+      beside: z.string().optional(),
       branch: z.string().optional(),
       changed: z.array(z.string()).optional(),
+      commits: z.string().optional(),
+      gone: z.array(z.string()).optional(),
       missing: z.array(z.string()).optional(),
     }),
     "FolderBack",
@@ -4826,6 +4829,7 @@ export const FolderCutShape = /* @__PURE__ */ builtOnUse(() =>
       base: z.string().optional(),
       cwd: z.string(),
       forkOf: z.string().optional(),
+      saved: z.string().optional(),
       stale: z.literal(true).optional(),
       unsaved: z.literal(true).optional(),
     }),
@@ -4839,6 +4843,7 @@ const WorkspaceHoldingShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       ahead: z.number(),
+      also: z.array(z.string()).optional(),
       at: z.string().optional(),
       bytes: z.number(),
       dirty: z.number(),

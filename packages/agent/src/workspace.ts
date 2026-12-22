@@ -53,7 +53,6 @@ import {
   workspaceTmpDir,
 } from "@cawco/core/paths/workspace";
 import { commandLine, processLineage } from "@cawco/core/process-identity";
-import { runCaptured } from "@cawco/core/run-captured";
 import {
   repositoryConfigProblem,
   SAFE_GIT_ENV,
@@ -70,7 +69,7 @@ import {
   writeStateFile,
 } from "@cawco/core/state-file";
 import { cutShort } from "@cawco/core/words/helpers";
-import { holdingWords } from "@cawco/core/words/workspace-holding";
+import { heldWords, holdingWords } from "@cawco/core/words/workspace-holding";
 import type {
   CarryRestored,
   WorkspaceArchive,
@@ -107,11 +106,14 @@ import { setProject } from "./boundary/looks";
 import { closeUnderWay, isStarting } from "./boundary/state";
 import { closeBoundary, removeWorkspaceDirs } from "./boundary/stop";
 import { heldBy, runsIn } from "./boundary/watch";
+import { type Bytes, bytesOf, pathIn, runBytes, shown } from "./byte-names";
 import {
+  type Apart,
   type CarrySource,
   carryFolder,
   carryReadme,
   carrySteps,
+  copyApart,
   copyStrays,
   ownFilesOnly,
 } from "./carry";
@@ -139,6 +141,13 @@ import {
   hostGit,
 } from "./git/run";
 import { configEnv, useHubCredentialHelper } from "./git-credential";
+import {
+  filledSubmodules,
+  INDEX_LISTING,
+  indexOf,
+  unrestedIn,
+  unrestedWords,
+} from "./git-rest";
 import {
   declaredLfs,
   hostSigns,
@@ -1385,14 +1394,7 @@ export const ownSecretsIn = async (
     ":(glob)**/*.env",
     ":(glob)**/*.env.*"
   );
-  const files = listed
-    .split("\0")
-    .filter(
-      (file) =>
-        file &&
-        isSecretFileName(basename(file)) &&
-        !file.split("/").some((part) => PACKAGE_TREES.has(part))
-    );
+  const files = listed.split("\0").filter(isOwnSecret);
   const stands = await Promise.all(
     files.map(
       async (file) =>
@@ -1402,6 +1404,11 @@ export const ownSecretsIn = async (
   );
   return files.filter((_, at) => stands[at]);
 };
+
+/** Whether `file`, a path in a checkout, is a secret file of the repository's own: none of a package's or a build's. */
+export const isOwnSecret = (file: string): boolean =>
+  isSecretFileName(basename(file)) &&
+  !file.split("/").some((part) => PACKAGE_TREES.has(part));
 
 /** {@link ownSecretsIn} copied into the new clone at the same paths with the same modes. */
 export const copyOwnSecrets = async (
@@ -1699,6 +1706,16 @@ const refreshOrigin = async (
 /** What {@link holding} reads: a {@link WorkspaceHolding} but its size. */
 type Held = Omit<WorkspaceHolding, "bytes">;
 
+/** What a carry of a clone copies as it is, by the bytes of each path, whose words {@link Held} says. */
+interface HeldApart {
+  /** What git's status does not show of it, or shows as one entry (git-rest.ts). */
+  apart: Apart[];
+  /** {@link WorkspaceHolding} `excluded`. */
+  excluded: Bytes[];
+}
+
+const NOTHING_APART: HeldApart = { apart: [], excluded: [] };
+
 const NOTHING_HELD: Held = { ahead: 0, dirty: 0, stashes: 0 };
 
 /**
@@ -1708,14 +1725,17 @@ const NOTHING_HELD: Held = { ahead: 0, dirty: 0, stashes: 0 };
  * microsoft/TypeScript#64431).
  */
 interface GitGiven {
+  /** Its stdout kept as {@link Bytes}, for the paths in it. */
+  bytes?: boolean;
   env?: Readonly<Record<string, string>>;
   exits?: readonly number[];
-  input?: string;
+  input?: Bytes;
 }
 
 /**
  * `argv` run in a workspace's copy as `access` reaches it, in `cwd` there:
- * its exit, stdout and stderr; `input` on its stdin, `env` over the host's.
+ * its exit, its stdout as {@link Bytes} and its stderr; `input` on its
+ * stdin, `env` over the host's.
  */
 const runInCopy = async (
   access: CopyAccess,
@@ -1724,10 +1744,10 @@ const runInCopy = async (
   { env = {}, input }: GitGiven = {}
 ): Promise<{ exitCode: number; stderr: string; stdout: string }> => {
   const run = access.run(cwd, argv);
-  const { code, stderr, stdout } = await runCaptured(run.argv, {
+  const { code, stderr, stdout } = await runBytes(run.argv, {
     cwd: run.cwd,
     env: { ...hostEnvironment(), ...env, ...SAFE_GIT_ENV },
-    input,
+    ...(input === undefined ? {} : { input }),
   });
   return { exitCode: code, stderr, stdout };
 };
@@ -1775,7 +1795,10 @@ const closedCloneGit = async (
       `Workspace ${workspace.id} was not archived: ${refused}, so nothing was deleted.`
     );
   }
-  return async (args, { env = {}, exits = [0], input }: GitGiven = {}) => {
+  return async (
+    args,
+    { bytes = false, env = {}, exits = [0], input }: GitGiven = {}
+  ) => {
     const ran = await runInCopy(
       access,
       workspace.path,
@@ -1787,13 +1810,11 @@ const closedCloneGit = async (
         `git ${args[0]} failed in workspace ${workspace.id}: ${ran.stderr.trim() || `exit ${ran.exitCode}`}`
       );
     }
-    return ran.stdout.trim();
+    return bytes ? ran.stdout : shown(ran.stdout).trim();
   };
 };
 
 type ClosedGit = Awaited<ReturnType<typeof closedCloneGit>>;
-
-const TRAILING_SLASH = /\/$/u;
 
 /**
  * The untracked paths in the clone kept out of git by no `.gitignore` the
@@ -1805,25 +1826,68 @@ const TRAILING_SLASH = /\/$/u;
 const excludedIn = async (
   clone: string,
   git: ClosedGit,
-  pathspec: readonly string[]
-): Promise<string[]> => {
-  const ignored = (await git([...IGNORED_STATUS, ...pathspec]))
-    .split("\0")
+  listed: readonly Bytes[]
+): Promise<Bytes[]> => {
+  const ignored = listed
     .filter((entry) => entry.startsWith("!! "))
     .map((entry) => entry.slice("!! ".length));
   if (ignored.length === 0) {
     return [];
   }
   const [tracked, rules] = await Promise.all([
-    git(["ls-files", "-z", "--", ":(glob)**/.gitignore"]),
+    git(["ls-files", "-z", "--", ":(glob)**/.gitignore"], { bytes: true }),
     // Exit 1: none of them ignored, which a path listed a moment ago and
     // gone since can be.
     git(["check-ignore", "-v", "-z", "--stdin"], {
+      bytes: true,
       input: `${ignored.join("\0")}\0`,
       exits: [0, 1],
     }),
   ]);
   return excludedPaths(clone, tracked, rules);
+};
+
+/**
+ * What the clone at `clone` holds that its status does not show, in words
+ * and by path: an operation under way or a submodule's repository in its git
+ * directory, files git is told to pass over, submodules with something in
+ * them (git-rest.ts). The repositories of their own that `listed`, its
+ * status, names among the untracked are counted there already, as one
+ * change each, and are only copied.
+ */
+const unseenIn = async (
+  clone: string,
+  git: ClosedGit,
+  listed: readonly Bytes[]
+): Promise<{ also: string[]; apart: Apart[] }> => {
+  const top = bytesOf(clone);
+  const [unrested, index] = await Promise.all([
+    unrestedIn(pathIn(top, ".git"), "clone"),
+    git(INDEX_LISTING, { bytes: true }).then(indexOf),
+  ]);
+  const flagged = [...index].flatMap(([path, entry]) =>
+    entry.flagged ? [path] : []
+  );
+  const filled = await filledSubmodules(top, index);
+  const nested = listed.flatMap((entry) =>
+    entry.startsWith("?? ") && entry.endsWith("/")
+      ? [entry.slice("?? ".length, -1)]
+      : []
+  );
+  return {
+    also: [
+      ...unrestedWords(unrested),
+      ...(flagged.length > 0 ? [heldWords.flagged(flagged.map(shown))] : []),
+      ...(filled.length > 0 ? [heldWords.repositories(filled.map(shown))] : []),
+    ],
+    apart: [
+      ...[...flagged, ...filled, ...nested].map((path): Apart => ({
+        from: "folder",
+        path,
+      })),
+      ...unrested.map((path): Apart => ({ from: "git", path })),
+    ],
+  };
 };
 
 /**
@@ -1884,7 +1948,7 @@ const holding = async (
   skip: readonly string[],
   base: string | undefined,
   landed: readonly string[] | undefined
-): Promise<Held> => {
+): Promise<HeldApart & { held: Held }> => {
   if (access.layer.kind === "folder") {
     // A folder's copy already deleted holds nothing of the delegate's: read
     // against its base, every file of the folder would count as deleted, and
@@ -1893,24 +1957,30 @@ const holding = async (
       access.layer.form === "copy" &&
       !(await lstat(access.layer.path).catch(() => undefined))
     ) {
-      return NOTHING_HELD;
+      return { ...NOTHING_APART, held: NOTHING_HELD };
     }
     return {
-      ...NOTHING_HELD,
-      dirty: (await changesOf(workspace.id, access.layer)).length,
+      ...NOTHING_APART,
+      held: {
+        ...NOTHING_HELD,
+        dirty: (await changesOf(workspace.id, access.layer)).length,
+      },
     };
   }
   // A copy already deleted (an archive that died after its removal) holds nothing.
   const there = await lstat(access.at(workspace.path)).catch(() => undefined);
   if (!there) {
-    return NOTHING_HELD;
+    return { ...NOTHING_APART, held: NOTHING_HELD };
   }
   // No git clone any more: what is there besides what CawCo wrote is
   // counted. A husk has nothing besides, holds nothing, and goes.
   if (await noRepositoryAt(access.at(workspace.path))) {
     return {
-      ...NOTHING_HELD,
-      strays: (await strayEntries(workspace.path)).length,
+      ...NOTHING_APART,
+      held: {
+        ...NOTHING_HELD,
+        strays: (await strayEntries(workspace.path)).length,
+      },
     };
   }
   const git = await closedCloneGit(workspace, access);
@@ -1919,17 +1989,29 @@ const holding = async (
       ? ["--", ".", ...skip.map((path) => `:(exclude,literal)${path}`)]
       : [];
   const lines = (out: string): number => out.split("\n").filter(Boolean).length;
-  const [ahead, status, stashes, excluded] = await Promise.all([
+  const [ahead, status, stashes, listed] = await Promise.all([
     ownCommits(workspace, access, base, landed),
-    git(["status", "--porcelain", ...pathspec]),
+    // Whatever a submodule's `ignore` says of changes in it.
+    git(["status", "--porcelain", "--ignore-submodules=none", ...pathspec]),
     git(["stash", "list"]),
-    excludedIn(workspace.path, git, pathspec),
+    git([...IGNORED_STATUS, ...pathspec], { bytes: true }),
+  ]);
+  const entries = listed.split("\0");
+  const clone = access.at(workspace.path);
+  const [excluded, { also, apart }] = await Promise.all([
+    excludedIn(workspace.path, git, entries),
+    unseenIn(clone, git, entries),
   ]);
   return {
-    ahead,
-    dirty: lines(status),
-    stashes: lines(stashes),
-    ...(excluded.length > 0 ? { excluded } : {}),
+    apart,
+    excluded,
+    held: {
+      ahead,
+      dirty: lines(status),
+      stashes: lines(stashes),
+      ...(also.length > 0 ? { also } : {}),
+      ...(excluded.length > 0 ? { excluded: excluded.map(shown) } : {}),
+    },
   };
 };
 
@@ -2057,7 +2139,7 @@ const cacheOfWorkspace = (clone: string, form: LayerForm): string[] => {
 const writeCarry = async (
   workspace: WorkspaceRef,
   access: CopyAccess,
-  held: Held,
+  { apart, excluded, held }: HeldApart & { held: Held },
   skip: readonly string[]
 ): Promise<{ carry: string; left: string[] }> => {
   await closedCloneGit(workspace, access);
@@ -2065,19 +2147,30 @@ const writeCarry = async (
     const ran = await runInCopy(access, workspace.path, [
       "sh",
       "-c",
-      `${SAFE_GIT_SHELL}${carrySteps(shellQuote(carry), held, skip, "clone")}`,
+      // git takes a repository of its own as a commit's name alone, and
+      // fails on one with no commit yet: `copyApart` has each whole.
+      `${SAFE_GIT_SHELL}${carrySteps(
+        shellQuote(carry),
+        held,
+        [
+          ...skip,
+          ...apart.flatMap(({ from, path }) =>
+            from === "folder" ? [shown(path)] : []
+          ),
+        ],
+        "clone"
+      )}`,
     ]);
     if (ran.exitCode !== 0) {
       throw new Error(ran.stderr.trim() || `exit ${ran.exitCode}`);
     }
-    // A folder's entry without its slash: a link named as one is never followed.
-    const left = held.excluded?.length
-      ? await copyStrays(
-          access.at(workspace.path),
-          held.excluded.map((path) => path.replace(TRAILING_SLASH, "")),
-          join(carry, "excluded")
-        )
-      : [];
+    const dir = access.at(workspace.path);
+    const left = [
+      ...(excluded.length > 0
+        ? await copyStrays(dir, excluded, join(carry, "excluded"))
+        : []),
+      ...(await copyApart(apart, { dir, gitDir: join(dir, ".git") }, carry)),
+    ];
     await ownFilesOnly(carry);
     return left;
   });
@@ -2094,7 +2187,7 @@ const carryStrays = (
   path: string
 ): Promise<{ carry: string; left: string[] }> =>
   intoCarry(id, async (carry) =>
-    copyStrays(path, await strayEntries(path), carry)
+    copyStrays(path, (await strayEntries(path)).map(bytesOf), carry)
   );
 
 /**
@@ -2139,7 +2232,11 @@ const carryChanged = (
       layer.form === "overlay"
         ? (layer.mounts?.[0]?.upper ?? layerDir(id))
         : layer.path;
-    const left = await copyStrays(from, written, join(carry, "changes"));
+    const left = await copyStrays(
+      from,
+      written.map(bytesOf),
+      join(carry, "changes")
+    );
     await writeFile(
       join(carry, "deleted.txt"),
       changed
@@ -2396,9 +2493,10 @@ const carryAway = async (
   workspace: WorkspaceRef,
   access: CopyAccess,
   request: WorkspaceArchive,
-  held: Held,
+  read: HeldApart & { held: Held },
   skip: readonly string[]
 ): Promise<{ carry: string; head: WorkspaceCut | undefined }> => {
+  const { held } = read;
   const words = holdingWords({ ...held, bytes: 0 });
   // A folder's carry is its change set; `strays` is read only in a copy that
   // is no git clone any more: no git writes either, their entries are copied.
@@ -2415,7 +2513,7 @@ const carryAway = async (
       path: layer.path,
     };
   } else if (held.strays === undefined) {
-    written = await writeCarry(workspace, access, held, skip);
+    written = await writeCarry(workspace, access, read, skip);
     checkout = "clone";
   } else {
     written = await carryStrays(request.id, workspace.path);
@@ -2588,9 +2686,10 @@ const readAndClose = async (
     }
     await refreshOrigin(workspace, access);
   }
-  const held = access
+  const read = access
     ? await holding(workspace, access, skip, request.base, request.landed)
-    : NOTHING_HELD;
+    : { ...NOTHING_APART, held: NOTHING_HELD };
+  const { held } = read;
   const holds = !holdsNothing({ ...held, bytes: 0 });
   if (access && holds && !carryHeld) {
     return { carry: null, held: await keepHeld(workspace, access, held) };
@@ -2598,7 +2697,7 @@ const readAndClose = async (
   // Read before the copy goes: where it is made again, and what it carries.
   const { carry, head } =
     access && holds
-      ? await carryAway(workspace, access, request, held, skip)
+      ? await carryAway(workspace, access, request, read, skip)
       : {
           carry: null,
           head:

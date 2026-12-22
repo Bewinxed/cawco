@@ -9,6 +9,7 @@
 import { readdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import type { FolderCut } from "@cawco/core/injected";
 import { ownFolderRecordsDir } from "@cawco/core/paths/own-folder";
@@ -50,7 +51,7 @@ export const keepOwnFolder = async (
 
 /** Every record this machine keeps, with its file. */
 const records = async (): Promise<{ file: string; folder: OwnFolder }[]> => {
-  const names = await readdir(recordsDir()).catch((): string[] => []);
+  const names = await readdir(recordsDir()).catch(unlessGone<string[]>([]));
   const read = await Promise.all(
     names
       .filter((name) => name.endsWith(".json"))

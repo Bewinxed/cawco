@@ -287,9 +287,10 @@ export const CONTROL_READ_TRANSCRIPT_WINDOW = "readTranscriptWindow";
 export const CONTROL_READ_SESSION_CONTEXT = "readSessionContext";
 /**
  * What would be lost with a session's own folder (agent own-folders.ts),
- * read on its machine now: the commits on its HEAD that no branch or remote
- * of its repository has, and its `git status` entries (untracked files
- * included). The folder goes with a session discarded or deleted only while
+ * read on its machine now by what its removal reads: the commits on its HEAD
+ * that no branch or remote of its repository has (`ahead`), and as `dirty`
+ * its `git status` entries, the files and folders git ignores that no tool
+ * makes again, and whatever else keeps it. The folder goes with a session discarded or deleted only while
  * that is nothing; else it stays. Args `[instanceId]`; answers {@link
  * SpinOffHeld}, or null for a session with no folder of its own.
  * Machine-scoped.

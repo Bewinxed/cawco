@@ -265,6 +265,8 @@ export interface FolderCut {
   cwd: string;
   /** For a fork, the folder its origin runs in, whose commit it was cut at. */
   forkOf?: string;
+  /** Where the commits only the folder that is gone named were saved. */
+  saved?: string;
   /** The remote's default branch could not be fetched: `at` is what was here already. */
   stale?: true;
   /** `cwd` is a checkout just copied here: it was cut at that one's commit, with its uncommitted changes laid on top. */
@@ -273,11 +275,17 @@ export interface FolderCut {
 
 /** What differs in a session's own folder cut again where it stood (agent own-folders.ts), of which at least one is there. */
 export interface FolderBack {
+  /** Where what was written at its path while it was away is now. */
+  beside?: string;
   /** The branch it was on, which is elsewhere now, so it is on none. */
   branch?: string;
-  /** The checkout's secret files its session never wrote, copied in again and other than they were. */
+  /** The checkout's secret files copied in again, other than its session left them. */
   changed?: string[];
-  /** The folders git ignores that it held and the new one lacks. */
+  /** Where the commits only its reflog named are, when they could not be put back in the repository. */
+  commits?: string;
+  /** The checkout's secret files that were in it and are in the checkout no more. */
+  gone?: string[];
+  /** The folders a tool makes again that it held and the new one lacks. */
   missing?: string[];
 }
 
@@ -311,7 +319,7 @@ const cutFromWords = ({
  * it stood says only what differs ({@link folderBackLine}).
  */
 export const ownFolderLine = (cut: FolderCut): string => {
-  const { again, at, back, base, cwd, forkOf, unsaved } = cut;
+  const { again, at, back, base, cwd, forkOf, saved, unsaved } = cut;
   const came = back ? [folderBackLine(back)] : [];
   // Its cut was said already: only what differs since is.
   if (back && !at) {
@@ -325,11 +333,14 @@ export const ownFolderLine = (cut: FolderCut): string => {
     : ` Uncommitted changes in ${forkOf ?? cwd} are not in it.`;
   return [
     `Your current directory is a folder of your own, a git worktree on no branch, ${again ? "cut again because it was gone, " : "cut "}from ${cutFromWords(cut)}.${lacks}${fresh}`,
+    ...(saved
+      ? [`The commits only the folder that is gone named are in ${saved}.`]
+      : []),
     ...came,
   ].join(" ");
 };
 
-/** Ignored folders by name, every one of them, so one that held data is seen: those of one name in several places once ("node_modules in 12 places"). */
+/** Folders by name, every one of them: those of one name in several places once ("node_modules in 12 places"). */
 const foldersNamed = (folders: readonly string[]): string =>
   andList(
     [...Map.groupBy(folders, leafOf)].map(([leaf, places]) =>
@@ -345,12 +356,15 @@ const leafOf = (path: string): string =>
 
 /** What a session is told of its folder cut again where it stood: only what differs from before. */
 const folderBackLine = ({
+  beside,
   branch,
   changed = [],
+  commits,
+  gone = [],
   missing = [],
 }: FolderBack): string =>
   [
-    "While you slept your folder was put away and cut again at the commit you left it on, with the files you wrote in it.",
+    "While you slept your folder was put away and cut again at the commit you left it on, with what you wrote in it.",
     ...(branch
       ? [
           `Its branch ${branch} has moved or is checked out elsewhere since, so you are on no branch.`,
@@ -358,13 +372,26 @@ const folderBackLine = ({
       : []),
     ...(changed.length > 0
       ? [
-          `${andList(changed)} ${changed.length === 1 ? "is" : "are"} the checkout's as ${changed.length === 1 ? "it is" : "they are"} now, changed since you last ran.`,
+          `${andList(changed)} ${changed.length === 1 ? "is" : "are"} the checkout's as ${changed.length === 1 ? "it is" : "they are"} now, not as you left ${changed.length === 1 ? "it" : "them"}.`,
+        ]
+      : []),
+    ...(gone.length > 0
+      ? [
+          `${andList(gone)} did not come back: the checkout no longer has ${gone.length === 1 ? "it" : "them"}.`,
         ]
       : []),
     ...(missing.length > 0
       ? [
-          `These folders git ignores did not come back: ${foldersNamed(missing)}. ${INSTALL_AGAIN}`,
+          `These folders did not come back, and the tool that made each makes it again: ${foldersNamed(missing)}. ${INSTALL_AGAIN}`,
         ]
+      : []),
+    ...(commits
+      ? [
+          `The commits only your reflog named could not be put back in the repository; they are in ${commits}.`,
+        ]
+      : []),
+    ...(beside
+      ? [`What was written at its path while it was away is in ${beside}.`]
       : []),
   ].join(" ");
 

@@ -3,7 +3,7 @@
  * is deleted because a person chose to let it go: a workspace's clone
  * archived with `discard` (workspace.ts `discardWorkspace`, git on this host
  * once its boundary is closed), or the folder a deleted session left behind
- * (worktree-held.ts `carryWorktree`). Each is a folder in
+ * (worktree-carry.ts `carryWorktree`). Each is a folder in
  * `~/.cawco/carries` (core paths `workspaceCarriesDir`), named by the
  * workspace or session id and the time, holding, each only when there is
  * something to put there:
@@ -18,8 +18,13 @@
  * - `excluded/`: a checkout's files kept out of git only by its own excludes
  *   (core harness.ts `WorkspaceHolding` `excluded`), each at its path in it,
  *   copied as they are ({@link copyStrays});
- * - `ignored/`: the files git ignores that a session wrote in its own
- *   folder, each at its path in it, copied the same way;
+ * - `ignored/`: the files and folders git ignores in a session's own folder
+ *   that no tool makes again, each at its path in it, copied the same way;
+ * - `unseen/`: what `git status` does not show of a checkout, copied the same
+ *   way: the files git was told to pass over, a repository of its own in it;
+ * - `git-folder/`: what the checkout's git directory held of an operation
+ *   under way or a submodule's repository (git-rest.ts), copied the same way;
+ * - `reflog.bundle`: the commits only a worktree's reflog named;
  * - `head` and `branch`: the commit and branch it was on;
  * - `README.md`: what it is and how to take each part back.
  *
@@ -41,13 +46,22 @@ import {
   readlink,
   stat,
 } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import { workspaceCarriesDir } from "@cawco/core/paths/workspace";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { carryWords, type FolderCopy } from "@cawco/core/words/carry";
+import {
+  type Bytes,
+  bytesOf,
+  namesIn,
+  onDisk,
+  pathIn,
+  shown,
+  statAt,
+} from "./byte-names";
 
 /** What a checkout holds that is nowhere else. */
 export interface CarryHeld {
@@ -77,49 +91,55 @@ export type CarrySource =
 
 /**
  * Copies `entries` (paths in the folder `from`: one that is no git clone, or
- * a clone's excluded files, which git does not carry) into the new carry
- * folder `folder`, each at the path it had there, on this host: no git and
- * no boundary run in a folder that is no clone. A dir is walked
- * and a regular file copied; anything else (a link, a socket) is not, being
- * no file of the carry's own ({@link ownFilesOnly}), and is answered by its
- * path and what it is, for the README. An entry gone since it was listed
- * (ENOENT as it is read or copied) is not carried and is no error: nothing
- * of anyone's is there to lose. Any other error fails the copy.
+ * what of a checkout git does not carry) into the new carry folder `folder`,
+ * each at the path it had there, on this host: no git and no boundary run in
+ * a folder that is no clone. A dir is walked and a regular file copied;
+ * anything else (a link, a socket) is not, being no file of the carry's own
+ * ({@link ownFilesOnly}), and is answered by its path and what it is, for
+ * the README, as is a name that is no UTF-8, which is copied under the one
+ * it is read as. An entry gone since it was listed (ENOENT as it is read or
+ * copied) is not carried and is no error: nothing of anyone's is there to
+ * lose. Any other error fails the copy.
  */
 export const copyStrays = async (
   from: string,
-  entries: readonly string[],
+  entries: readonly Bytes[],
   folder: string
 ): Promise<string[]> => {
   const left: string[] = [];
-  const copy = async (entry: string): Promise<void> => {
-    const source = join(from, entry);
-    const target = join(folder, entry);
-    const found = await lstat(source).catch(unlessGone(undefined));
+  const top = bytesOf(from);
+  const copy = async (entry: Bytes): Promise<void> => {
+    const source = pathIn(top, entry);
+    const name = shown(entry);
+    const target = join(folder, name);
+    const found = await statAt(source);
     if (!found) {
       return;
     }
+    if (bytesOf(basename(name)) !== entry.slice(entry.lastIndexOf("/") + 1)) {
+      left.push(`${name}: its name is no UTF-8, and it is here under this one`);
+    }
     if (found.isDirectory()) {
-      const names = await readdir(source).catch(unlessGone(undefined));
+      const names = await namesIn(source).catch(unlessGone(undefined));
       if (!names) {
         return;
       }
       await makeFolder(target, { mode: 0o700 });
-      for (const name of names) {
-        await copy(join(entry, name));
+      for (const each of names) {
+        await copy(pathIn(entry, each));
       }
     } else if (found.isFile()) {
       await makeFolder(dirname(target), { mode: 0o700 });
-      await copyFile(source, target, constants.COPYFILE_EXCL).catch(
+      await copyFile(onDisk(source), target, constants.COPYFILE_EXCL).catch(
         unlessGone(undefined)
       );
     } else if (found.isSymbolicLink()) {
-      const to = await readlink(source).catch(unlessGone(undefined));
+      const to = await readlink(onDisk(source)).catch(unlessGone(undefined));
       if (to !== undefined) {
-        left.push(`${entry}: a link to ${to}`);
+        left.push(`${name}: a link to ${to}`);
       }
     } else {
-      left.push(`${entry}: neither a file nor a folder`);
+      left.push(`${name}: neither a file nor a folder`);
     }
   };
   // The whole path: `folder` may be a part of a carry not yet made (a folder
@@ -128,10 +148,51 @@ export const copyStrays = async (
   // with ENOENT, and its workspace was tried again every minute.
   await makeFolder(folder, { mode: 0o700 });
   for (const entry of entries) {
-    await copy(entry);
+    await copy(entry.replace(TRAILING_SLASH, ""));
   }
   return left;
 };
+
+/** A folder's entry is named without its slash: a link named with one would be followed. */
+const TRAILING_SLASH = /\/$/u;
+
+/** Something of a checkout a carry copies as it is, since neither its commits nor its patch holds it. */
+export interface Apart {
+  /** From the checkout's folder, or from its git directory. */
+  from: "folder" | "git";
+  path: Bytes;
+}
+
+/** `apart` copied into the carry `carry` ({@link APART_DIRS}) from the checkout at `dir` and its git directory; answers what was not ({@link copyStrays}). */
+export const copyApart = async (
+  apart: readonly Apart[],
+  { dir, gitDir }: { dir: string; gitDir: string },
+  carry: string
+): Promise<string[]> => {
+  const left: string[] = [];
+  for (const [from, source] of [
+    ["folder", dir],
+    ["git", gitDir],
+  ] as const) {
+    const paths = apart.flatMap((one) => (one.from === from ? [one.path] : []));
+    // A path inside another is copied with it.
+    const tops = [...new Set(paths)].filter(
+      (path) => !paths.some((other) => path.startsWith(`${other}/`))
+    );
+    if (tops.length > 0) {
+      left.push(
+        ...(await copyStrays(source, tops, join(carry, APART_DIRS[from])))
+      );
+    }
+  }
+  return left;
+};
+
+/** Where a carry holds what it copied {@link Apart}. */
+const APART_DIRS = { folder: "unseen", git: "git-folder" } as const;
+
+/** The commits only a worktree's reflog named, in a carry of it. */
+export const REFLOG_BUNDLE = "reflog.bundle";
 
 /** The rev-list arguments naming the commits a checkout alone has. */
 export const LOST_COMMITS: Record<CarryCheckout, string> = {
@@ -268,17 +329,29 @@ export const carryReadme = async ({
       () => true,
       () => false
     );
-  const [bundle, commits, uncommitted, stashes, excluded, ignored] =
-    await Promise.all(
-      [
-        "commits.bundle",
-        "commits",
-        "uncommitted.patch",
-        "stashes",
-        "excluded",
-        "ignored",
-      ].map(has)
-    );
+  const [
+    bundle,
+    commits,
+    uncommitted,
+    stashes,
+    excluded,
+    ignored,
+    unseen,
+    gitFolder,
+    reflog,
+  ] = await Promise.all(
+    [
+      "commits.bundle",
+      "commits",
+      "uncommitted.patch",
+      "stashes",
+      "excluded",
+      "ignored",
+      APART_DIRS.folder,
+      APART_DIRS.git,
+      REFLOG_BUNDLE,
+    ].map(has)
+  );
   return [
     `# ${title}`,
     "",
@@ -295,7 +368,13 @@ export const carryReadme = async ({
     excluded &&
       `- \`excluded/\`: the files the ${checkout}'s own excludes kept out of git, each at its path in it: \`cp -a ${folder}/excluded/. <a clone>\`.`,
     ignored &&
-      `- \`ignored/\`: the files git ignores that its session wrote, each at its path in it: \`cp -a ${folder}/ignored/. <a checkout>\`.`,
+      `- \`ignored/\`: the files git ignores that no tool makes again, each at its path in it: \`cp -a ${folder}/ignored/. <a checkout>\`.`,
+    unseen &&
+      `- \`${APART_DIRS.folder}/\`: what \`git status\` did not show of the ${checkout} (files git was told to pass over, repositories of their own), each at its path in it.`,
+    gitFolder &&
+      `- \`${APART_DIRS.git}/\`: what the ${checkout}'s git directory held of an operation under way or of its submodules (\`modules/<name>\` is a repository: \`git clone\` it).`,
+    reflog &&
+      `- \`${REFLOG_BUNDLE}\`: the commits only the ${checkout}'s reflog named. In a clone of the repository: \`git fetch ${folder}/${REFLOG_BUNDLE} 'refs/*:refs/carry/*'\`.`,
     ...(left.length > 0
       ? ["", "Not copied:", ...left.map((one) => `- ${one}`)]
       : []),

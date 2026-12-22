@@ -1,79 +1,71 @@
 /**
- * The files git ignores in a session's own folder (own-folders.ts), told
- * apart by who wrote them: the checkout's secret files the cut copied in,
- * each known by the hash of what it copied, and the session's own (an edited
- * `.env`, a `dev.db`), which outlive the folder. As the folder retires the
- * session's are moved beside its record (core `ownFolderKeptDir`), and moved
- * back as it is cut again; each move is one rename, on the one filesystem a
- * home is, so a file is in the folder or beside the record whenever the
- * agent ends, and neither step copies it. What the folder's record lists as
- * kept is the session's wherever it is, so nothing of the checkout's is ever
- * put at its path.
+ * What a session's own folder (own-folders.ts) held that is in no
+ * repository, and that no tool makes again: the files and folders git
+ * ignores that its session wrote (an edited `.env`, a `dev.db`, a `build`
+ * with something written by hand in it), its empty folders, and anything
+ * its removal found on no list. As the folder is removed they are moved
+ * beside its record (core `ownFolderKeptDir`) in one rename, all that is
+ * left of it (own-folder-removal.ts), and moved back as it is cut again: on
+ * the one filesystem a home is, so an entry is in the folder or beside the
+ * record whenever the agent ends, and neither step copies it.
+ *
+ * The checkout's secret files the cut copied in are told from the session's
+ * own by the hash of what it copied: those still so go, and come again from
+ * the checkout.
  */
 
-import { lstat, readdir, readFile, rename, rm } from "node:fs/promises";
+import { lstat, readFile, rename, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
-import { isSecretFileName } from "@cawco/core/paths/host-policy";
 import { ownFolderKeptDir } from "@cawco/core/paths/own-folder";
+import {
+  type Bytes,
+  bytesOf,
+  filesUnder,
+  mergeInto,
+  moveEntry,
+  shown,
+  statAt,
+} from "./byte-names";
 import { gitLive } from "./git/run";
-import { copyWithMode, ownSecretsIn } from "./workspace";
+import { removeTree } from "./remove-tree";
+import { copyWithMode, isOwnSecret, ownSecretsIn } from "./workspace";
 
-/** Where the kept files of the folder at `path` are on this machine. */
+/** Where what was kept of the folder at `path` is on this machine. */
 export const keptDirOf = (path: string): string =>
   ownFolderKeptDir(homedir(), path);
 
-/** Every file and link under `dir`, by its path in it; none when nothing is there. */
-const filesUnder = async (dir: string, at = ""): Promise<string[]> => {
-  const entries = await readdir(join(dir, at), { withFileTypes: true }).catch(
-    unlessGone([])
-  );
-  const found: string[] = [];
-  for (const entry of entries) {
-    const path = join(at, entry.name);
-    if (entry.isDirectory()) {
-      found.push(...(await filesUnder(dir, path)));
-    } else {
-      found.push(path);
-    }
+/** Every file and link kept of the folder at `path`, by its path in it. */
+export const keptOf = (path: string): Promise<Bytes[]> =>
+  filesUnder(bytesOf(keptDirOf(path)));
+
+/** What is left at `left` of the folder at `path` moved beside its record; nothing when nothing is. */
+export const keepLeft = async (path: string, left: Bytes): Promise<void> => {
+  if (!(await statAt(left))) {
+    return;
   }
-  return found;
+  const kept = bytesOf(keptDirOf(path));
+  await makeFolder(dirname(keptDirOf(path)));
+  await ((await statAt(kept)) ? mergeInto(left, kept) : moveEntry(left, kept));
 };
 
-/** The kept files of the folder at `path`, by their paths in it. */
-export const keptOf = (path: string): Promise<string[]> =>
-  filesUnder(keptDirOf(path));
-
-/** Each of `files` moved from its path in the folder `from` to the same in `to`; one gone since it was listed is passed over. */
-const moveFiles = async (
-  files: readonly string[],
-  from: string,
-  to: string
-): Promise<void> => {
-  for (const file of files) {
-    await makeFolder(dirname(join(to, file)));
-    await rename(join(from, file), join(to, file)).catch(unlessGone(undefined));
-  }
+/** Whether what is kept of the folder at `path` can be moved there by a rename: both are on one disk. */
+export const keepsOnOneDisk = async (path: string): Promise<boolean> => {
+  const beside = dirname(keptDirOf(path));
+  await makeFolder(beside);
+  const [from, to] = await Promise.all([lstat(path), lstat(beside)]);
+  return from.dev === to.dev;
 };
 
-/** The session's `files` in the folder at `path` moved beside its record. */
-export const keepAside = (
-  path: string,
-  files: readonly string[]
-): Promise<void> => moveFiles(files, path, keptDirOf(path));
+/** What was kept of the folder at `path` moved back into it. */
+export const putBack = (path: string): Promise<void> =>
+  mergeInto(bytesOf(keptDirOf(path)), bytesOf(path));
 
-/** The kept files of the folder at `path` moved back into it, over what was placed there. */
-export const putBack = async (path: string): Promise<void> => {
-  const kept = keptDirOf(path);
-  await moveFiles(await filesUnder(kept), kept, path);
-  await rm(kept, { recursive: true, force: true });
-};
-
-/** The kept files of the folder at `path` gone with its records. */
+/** What was kept of the folder at `path` gone with its records. */
 export const dropKept = (path: string): Promise<void> =>
-  rm(keptDirOf(path), { recursive: true, force: true });
+  removeTree(keptDirOf(path));
 
 /** The hash of the file at `path`, or that something else stands there, which is no file CawCo placed; undefined when nothing does. */
 const hashAt = async (path: string): Promise<string | undefined> => {
@@ -86,26 +78,22 @@ const hashAt = async (path: string): Promise<string | undefined> => {
     : "no file";
 };
 
-/** What each secret file placed in a folder was, by its path (own-folder-records.ts `placed`). */
+/** What each secret file placed in a folder was, by its path (own-folder-records.ts `placed`): its hash. */
 export type Placed = Readonly<Record<string, string>>;
 
 /**
  * The checkout at `from`'s own secret files in the folder at `path`, at the
  * same paths and modes, each whole or not there; answers the hash of each it
- * placed. Never at a path of `keeps`, whose file is the session's. One that
- * stands there already (a cut the agent did not live to finish) is left:
- * the checkout's own by its hash, else what `before` says of it. `instead`
- * is a folder whose files go in place of the checkout's: the kept ones of a
- * retired folder this one is forked from.
+ * placed. One that stands there already is left: it is the session's, or a
+ * cut's the agent did not live to finish, which is the checkout's own by its
+ * hash, else what `before` says of it. `instead` is a folder whose files go
+ * in place of the checkout's: the kept ones of a retired folder this one is
+ * forked from.
  */
 export const placeSecrets = async (
   from: string,
   path: string,
-  {
-    before,
-    instead,
-    keeps,
-  }: { before?: Placed; instead?: string; keeps: ReadonlySet<string> }
+  { before, instead }: { before?: Placed; instead?: string } = {}
 ): Promise<Record<string, string>> => {
   const sources = new Map(
     (await ownSecretsIn(from, gitLive())).map((file) => [
@@ -113,17 +101,15 @@ export const placeSecrets = async (
       join(from, file),
     ])
   );
-  for (const file of instead ? await filesUnder(instead) : []) {
-    if (instead && isSecretFileName(basename(file))) {
+  for (const found of instead ? await filesUnder(bytesOf(instead)) : []) {
+    const file = shown(found);
+    if (instead && bytesOf(file) === found && isOwnSecret(file)) {
       sources.set(file, join(instead, file));
     }
   }
   const placed: Record<string, string> = {};
   const making = `${path}.cawco-secret`;
   for (const [file, source] of sources) {
-    if (keeps.has(file)) {
-      continue;
-    }
     const target = join(path, file);
     const there = await hashAt(target);
     if (there === undefined) {
@@ -145,15 +131,29 @@ export const placeSecrets = async (
   return placed;
 };
 
-/** Of the secret files `placed` in the folder at `path`, those there that are not as they were placed. */
-export const rewritten = async (
+/**
+ * Of the secret files `placed` in the folder at `path`, those that go with
+ * it: as they were placed, at the permissions the checkout at `root` has
+ * them by, and there still to come from. Any other is the session's to keep.
+ */
+export const stillPlaced = async (
+  root: string,
   path: string,
   placed: Placed
 ): Promise<string[]> => {
   const found = await Promise.all(
     Object.entries(placed).map(async ([file, hash]) => {
-      const now = await hashAt(join(path, file));
-      return now === undefined || now === hash ? [] : [file];
+      const [here, there] = await Promise.all([
+        lstat(join(path, file)).catch(unlessGone(undefined)),
+        // The file a link in the checkout names, as the cut copied it.
+        stat(join(root, file)).catch(unlessGone(undefined)),
+      ]);
+      return here?.isFile() &&
+        there?.isFile() &&
+        here.mode === there.mode &&
+        (await hashAt(join(path, file))) === hash
+        ? [file]
+        : [];
     })
   );
   return found.flat();

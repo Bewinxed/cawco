@@ -1,0 +1,209 @@
+/**
+ * What a checkout's git directory and index say of work `git status` does
+ * not show, read the same for a session's own folder (folder-inventory.ts)
+ * and a delegate's clone (workspace.ts `holding`): each before it is
+ * deleted.
+ *
+ * The git directory is read by what may be there and not by what may not:
+ * a name past {@link RESTING} is an operation under way, a submodule's
+ * repository, a lock, or something this build does not know, and holds the
+ * checkout. So nothing is lost to an operation nobody listed: a rebase
+ * stopped with a clean tree, and a merge whose result is HEAD's own tree,
+ * were (2026-12-23).
+ */
+import { heldWords } from "@cawco/core/words/workspace-holding";
+import { type Bytes, namesIn, pathIn, shown, statAt } from "./byte-names";
+
+/** What a checkout is to its repository: a linked worktree, whose git directory is its own part of one, or a clone, the whole of one. */
+export type Checkout = "clone" | "worktree";
+
+/**
+ * What a git directory may hold with nothing under way in it, by git's own
+ * source (2.56):
+ * - `HEAD`, `index`, `logs`; a worktree's `commondir` and `gitdir`
+ *   (builtin/worktree.c `add_worktree`), a clone's own stores and settings
+ *   (gitrepository-layout(5), path.c `common_list`);
+ * - `ORIG_HEAD`, `FETCH_HEAD`, `COMMIT_EDITMSG`: written by a reset, a fetch
+ *   and a commit, and never taken away;
+ * - `REBASE_HEAD` and `AUTO_MERGE`: written as a rebase stops (sequencer.c
+ *   `write_rebase_head`) and as one picks a commit (merge-ort.c), and left
+ *   when it ends; an operation under way has its own names beside them
+ *   ({@link OPERATIONS});
+ * - `fsmonitor--daemon` and its socket: git's own file watcher's
+ *   (builtin/fsmonitor--daemon.c), which hold nothing of anyone's;
+ * - OpenCode's `opencode`, the project id it keeps in the repository's
+ *   common directory.
+ */
+const RESTING: Record<Checkout, ReadonlySet<Bytes>> = (() => {
+  const both = [
+    "AUTO_MERGE",
+    "COMMIT_EDITMSG",
+    "FETCH_HEAD",
+    "HEAD",
+    "ORIG_HEAD",
+    "REBASE_HEAD",
+    "fsmonitor--daemon",
+    "fsmonitor--daemon.ipc",
+    "index",
+    "logs",
+  ];
+  return {
+    worktree: new Set([...both, "commondir", "gitdir"]),
+    clone: new Set([
+      ...both,
+      "branches",
+      "config",
+      "config.worktree",
+      "description",
+      "gc.log",
+      "gc.pid",
+      "hooks",
+      "info",
+      "lfs",
+      "lost-found",
+      "objects",
+      "opencode",
+      "packed-refs",
+      "refs",
+      "remotes",
+      "rr-cache",
+      "shallow",
+    ]),
+  };
+})();
+
+/** The part of an index split in two that both share (read-cache.c `write_shared_index`). */
+const SHARED_INDEX = /^sharedindex\.[0-9a-f]+$/u;
+
+/** Whether nothing but folders is under `path`: a folder git makes and leaves (a worktree's `refs`, a clone's `modules`). */
+const onlyFolders = async (path: Bytes): Promise<boolean> => {
+  if (!(await statAt(path))?.isDirectory()) {
+    return false;
+  }
+  for (const name of await namesIn(path)) {
+    if (!(await onlyFolders(pathIn(path, name)))) {
+      return false;
+    }
+  }
+  return true;
+};
+
+/** The names in the git directory at `gitDir` that a `checkout` at rest does not have, a worktree's reflogs past its HEAD's among them. */
+export const unrestedIn = async (
+  gitDir: Bytes,
+  checkout: Checkout
+): Promise<Bytes[]> => {
+  const names = (await namesIn(gitDir)).filter(
+    (name) => !(RESTING[checkout].has(name) || SHARED_INDEX.test(name))
+  );
+  if (checkout === "worktree" && (await statAt(pathIn(gitDir, "logs")))) {
+    names.push(
+      ...(await namesIn(pathIn(gitDir, "logs")))
+        .filter((name) => name !== "HEAD")
+        .map((name) => pathIn("logs", name))
+    );
+  }
+  const found: Bytes[] = [];
+  for (const name of names) {
+    const path = pathIn(gitDir, name);
+    // The conflicts rerere watches: written empty by every commit once it is
+    // on (rerere.c `setup_rerere`), and filled while one is open.
+    const settled =
+      name === "MERGE_RR" && (await statAt(path))?.size === BigInt(0);
+    if (!(settled || (await onlyFolders(path)))) {
+      found.push(name);
+    }
+  }
+  return found.sort();
+};
+
+/** The operation a name in a git directory says is under way, by git's own files for it (wt-status.c `wt_status_get_state`). */
+const OPERATIONS: Readonly<Record<string, string>> = {
+  BISECT_LOG: "bisect",
+  BISECT_NAMES: "bisect",
+  BISECT_START: "bisect",
+  CHERRY_PICK_HEAD: "cherry-pick",
+  MERGE_HEAD: "merge",
+  MERGE_MODE: "merge",
+  MERGE_MSG: "merge",
+  REVERT_HEAD: "revert",
+  "rebase-apply": "rebase",
+  "rebase-merge": "rebase",
+};
+
+/** Names of {@link unrestedIn} in words: each operation under way once, and any other by its name. */
+export const unrestedWords = (names: readonly Bytes[]): string[] => {
+  const operations = new Set<string>();
+  const others: string[] = [];
+  for (const name of names) {
+    const operation = OPERATIONS[name];
+    if (operation) {
+      operations.add(operation);
+    } else if (name === "modules") {
+      others.push(heldWords.submodules);
+    } else {
+      others.push(heldWords.gitFile(shown(name)));
+    }
+  }
+  return [...[...operations].map(heldWords.underWay), ...others];
+};
+
+/** One entry of a checkout's index. */
+export interface IndexEntry {
+  /** Whether git was told not to look at the file (`skip-worktree`, `assume-unchanged`), so its status never shows an edit of it. */
+  flagged: boolean;
+  /** Its mode in octal, as git writes it: {@link SUBMODULE}, a link's, a file's. */
+  mode: string;
+  oid: string;
+}
+
+/** The mode of a submodule's entry. */
+export const SUBMODULE = "160000";
+/** The mode of a link's entry. */
+export const SYMLINK = "120000";
+
+/** The arguments {@link indexOf} reads the answer of. */
+export const INDEX_LISTING = ["ls-files", "-v", "-s", "-z"] as const;
+
+/** `H 100644 <oid> 0` before the tab: git-ls-files(1) `-v` over `-s`, its tag lower case for `assume-unchanged` and `S` for `skip-worktree`. */
+const INDEX_LINE = /^(\S) (\d+) ([0-9a-f]+) \d\t([\s\S]+)$/u;
+
+/** The index {@link INDEX_LISTING} listed, by path; an entry it does not know throws. */
+export const indexOf = (listed: Bytes): Map<Bytes, IndexEntry> => {
+  const entries = new Map<Bytes, IndexEntry>();
+  for (const line of listed.split("\0")) {
+    if (!line) {
+      continue;
+    }
+    const read = INDEX_LINE.exec(line);
+    if (!read) {
+      throw new Error(`git ls-files answered ${shown(line)}`);
+    }
+    const [, tag, mode, oid, path] = read;
+    entries.set(path, {
+      flagged: tag === "S" || tag !== tag.toUpperCase(),
+      mode,
+      oid,
+    });
+  }
+  return entries;
+};
+
+/** Of an index's submodules, those of the checkout at `dir` with something in their folder: a checkout leaves each an empty one, and no `git status` of ours looks inside every one that is not (`ignore = all`, one never initialised). */
+export const filledSubmodules = async (
+  dir: Bytes,
+  index: ReadonlyMap<Bytes, IndexEntry>
+): Promise<Bytes[]> => {
+  const filled: Bytes[] = [];
+  for (const [path, { mode }] of index) {
+    if (mode !== SUBMODULE) {
+      continue;
+    }
+    const at = pathIn(dir, path);
+    const found = await statAt(at);
+    if (found && !(found.isDirectory() && (await namesIn(at)).length === 0)) {
+      filled.push(path);
+    }
+  }
+  return filled;
+};

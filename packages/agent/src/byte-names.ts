@@ -1,0 +1,244 @@
+/**
+ * Paths as the bytes they are. A file's name on Linux is any bytes but `/`
+ * and NUL, and git writes them as they are with `-z`; read as UTF-8 text, a
+ * name that is not is another name, at which nothing stands. So whatever
+ * reads a folder to say what is in it (folder-inventory.ts) or moves and
+ * copies what it found keeps each path as {@link Bytes}, and only the words
+ * a person reads are decoded ({@link shown}).
+ */
+import {
+  chmod,
+  lstat,
+  open,
+  readdir,
+  rename,
+  rmdir,
+  unlink,
+} from "node:fs/promises";
+import { errnoCode, unlessGone } from "@cawco/core/absent";
+
+/** A path, one character for each of its bytes (latin1): joined, split and compared as text, and the same bytes again as {@link onDisk}. A path of ASCII alone is itself. */
+export type Bytes = string;
+
+/** The text `path` as its UTF-8 bytes. */
+export const bytesOf = (path: string): Bytes =>
+  Buffer.from(path, "utf8").toString("latin1");
+
+/** `path` as a file call takes it. */
+export const onDisk = (path: Bytes): Buffer => Buffer.from(path, "latin1");
+
+/** `path` as a person reads it: a byte that is no UTF-8 as U+FFFD. */
+export const shown = (path: Bytes): string => onDisk(path).toString("utf8");
+
+/** `name` in the folder `dir`; `dir` itself for no name, and `name` alone for no folder. */
+export const pathIn = (dir: Bytes, name: Bytes): Bytes =>
+  dir && name ? `${dir}/${name}` : dir || name;
+
+/** What stands at `path`, a link as the link itself; undefined when nothing does. Any other failure throws. */
+export const statAt = (path: Bytes) =>
+  lstat(onDisk(path), { bigint: true }).catch(unlessGone(undefined));
+
+/** What {@link statAt} reads of an entry. */
+export type Stat = NonNullable<Awaited<ReturnType<typeof statAt>>>;
+
+/** The names in the folder at `path`. */
+export const namesIn = async (path: Bytes): Promise<Bytes[]> =>
+  (await readdir(onDisk(path), { encoding: "buffer" })).map((name) =>
+    name.toString("latin1")
+  );
+
+/** How much of a file is read at once. */
+const CHUNK_BYTES = 256 * 1024;
+
+/** The hash of the file at `path` by `hasher`, fed what it already holds. */
+export const hashFile = async (
+  path: Bytes,
+  hasher: Bun.CryptoHasher
+): Promise<string> => {
+  const file = await open(onDisk(path), "r");
+  try {
+    const chunk = Buffer.allocUnsafe(CHUNK_BYTES);
+    for (;;) {
+      const { bytesRead } = await file.read(chunk, 0, chunk.length, null);
+      if (bytesRead === 0) {
+        return hasher.digest("hex");
+      }
+      hasher.update(chunk.subarray(0, bytesRead));
+    }
+  } finally {
+    await file.close();
+  }
+};
+
+/** Every entry under the folder at `dir` that is no folder, by its path in it; none when nothing is there. */
+export const filesUnder = async (
+  dir: Bytes,
+  at: Bytes = ""
+): Promise<Bytes[]> => {
+  const names = await namesIn(pathIn(dir, at)).catch(unlessGone([]));
+  const found: Bytes[] = [];
+  for (const name of names) {
+    const path = pathIn(at, name);
+    if ((await statAt(pathIn(dir, path)))?.isDirectory()) {
+      found.push(...(await filesUnder(dir, path)));
+    } else {
+      found.push(path);
+    }
+  }
+  return found;
+};
+
+/** A mode's permission bits, chmod(2)'s whole range. */
+export const permissionsOf = (found: Stat): number =>
+  Number(found.mode % 0o1_0000n);
+
+/** The permission bits `mode` with its owner's read, write and search all set; undefined when its owner may write and search already. */
+const openedMode = (mode: number): number | undefined => {
+  const owner = Math.floor(mode / 0o100) % 0o10;
+  // Write is 2 and search is 1.
+  return owner % 4 === 3 ? undefined : mode + (0o7 - owner) * 0o100;
+};
+
+/** The folder `path` is in. */
+const parentOf = (path: Bytes): Bytes =>
+  path.slice(0, path.lastIndexOf("/")) || "/";
+
+/**
+ * `act`, and when one of `folders` refuses it because its owner may not
+ * write there (EACCES), `act` again with each of them its owner's to write
+ * for that long. A folder's permissions are given back wherever `act` left
+ * it, which `now` says.
+ */
+const whileWritable = async (
+  folders: readonly Bytes[],
+  act: () => Promise<void>,
+  now: (folder: Bytes) => Bytes = (folder) => folder
+): Promise<void> => {
+  try {
+    await act();
+    return;
+  } catch (error) {
+    if (errnoCode(error) !== "EACCES") {
+      throw error;
+    }
+  }
+  const opened: [Bytes, number][] = [];
+  let done = false;
+  try {
+    for (const folder of folders) {
+      const found = await statAt(folder);
+      const mode = found?.isDirectory() ? permissionsOf(found) : undefined;
+      const writable = mode === undefined ? undefined : openedMode(mode);
+      if (mode !== undefined && writable !== undefined) {
+        await chmod(onDisk(folder), writable);
+        opened.push([folder, mode]);
+      }
+    }
+    await act();
+    done = true;
+  } finally {
+    for (const [folder, mode] of opened) {
+      await chmod(onDisk(done ? now(folder) : folder), mode).catch(
+        unlessGone(undefined)
+      );
+    }
+  }
+};
+
+/** What rmdir(2) answers for a folder that holds something: POSIX allows either. */
+const HOLDS_SOMETHING: ReadonlySet<string | undefined> = new Set([
+  "EEXIST",
+  "ENOTEMPTY",
+]);
+
+/** The folder at `path` removed when it is empty; one that holds something, or is gone, is left. */
+export const dropEmpty = (path: Bytes): Promise<void> =>
+  whileWritable([parentOf(path)], () =>
+    rmdir(onDisk(path))
+      .catch(unlessGone(undefined))
+      .catch((error: unknown) => {
+        if (!HOLDS_SOMETHING.has(errnoCode(error))) {
+          throw error;
+        }
+      })
+  );
+
+/** The file or link at `path` removed; one that is gone is no error. */
+export const dropFile = (path: Bytes): Promise<void> =>
+  whileWritable([parentOf(path)], () =>
+    unlink(onDisk(path)).catch(unlessGone(undefined))
+  );
+
+/** What stands at `from` renamed to `to`, whole, over a file standing there. A folder changes parent only while its owner may write it (rename(2), EACCES: "needed to update the .. entry"). */
+export const moveEntry = (from: Bytes, to: Bytes): Promise<void> =>
+  whileWritable(
+    [parentOf(from), parentOf(to), from],
+    () => rename(onDisk(from), onDisk(to)),
+    (folder) => (folder === from ? to : folder)
+  );
+
+/** Every folder under the folder at `dir`, and `dir`, removed where nothing but folders is in it. */
+export const dropFolders = async (dir: Bytes): Promise<void> => {
+  for (const name of await namesIn(dir).catch(unlessGone([]))) {
+    const path = pathIn(dir, name);
+    if ((await statAt(path))?.isDirectory()) {
+      await dropFolders(path);
+    }
+  }
+  await dropEmpty(dir);
+};
+
+/**
+ * Everything in the folder `from` moved into the folder `to`, each at its
+ * path: a folder `to` has too is gone into, and anything else is one rename.
+ * `from` goes with its last entry. Run again after it was cut short, it
+ * moves what is left.
+ */
+export const mergeInto = async (from: Bytes, to: Bytes): Promise<void> => {
+  for (const name of await namesIn(from).catch(unlessGone([]))) {
+    const source = pathIn(from, name);
+    const target = pathIn(to, name);
+    const [moved, there] = await Promise.all([statAt(source), statAt(target)]);
+    if (moved?.isDirectory() && there?.isDirectory()) {
+      await mergeInto(source, target);
+    } else if (moved) {
+      await moveEntry(source, target);
+    }
+  }
+  await dropEmpty(from);
+};
+
+/** A command's end, its stdout one character a byte. */
+export interface ByteRan {
+  code: number;
+  stderr: string;
+  stdout: Bytes;
+}
+
+/** `argv` run to its end in `cwd` with `env`, `input` its stdin, its stdout kept as the bytes it wrote. */
+export const runBytes = async (
+  argv: readonly string[],
+  {
+    cwd,
+    env,
+    input,
+  }: {
+    cwd: string;
+    env: Record<string, string | undefined>;
+    input?: Bytes;
+  }
+): Promise<ByteRan> => {
+  const child = Bun.spawn([...argv], {
+    cwd,
+    env,
+    stdin: input === undefined ? "ignore" : onDisk(input),
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout).arrayBuffer(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { code, stderr, stdout: Buffer.from(stdout).toString("latin1") };
+};

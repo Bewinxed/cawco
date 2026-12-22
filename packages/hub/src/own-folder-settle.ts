@@ -1,10 +1,10 @@
 /**
  * A session's own folder (agent own-folders.ts) at rest retired by the rule
  * a delegate's workspace is (workspaces.ts, workspace-retire.ts): once
- * nothing holds it, its machine removes it when nothing in it is nowhere
- * else, and each session's row that names it keeps where it stood (core
- * `ScratchWorktree` `retired`), so the session's next launch cuts it again
- * there before its harness starts (launches.ts `ownFolderOf`). What holds it
+ * nothing holds it, its machine removes it when everything in it is
+ * accounted for (agent folder-inventory.ts), and each session's row that
+ * names it keeps where it stood (core `ScratchWorktree` `retired`), so the
+ * session's next launch cuts it again there before its harness starts (launches.ts `ownFolderOf`). What holds it
  * is read as a workspace's is ({@link createOwnFolderSettle} `holdOf`), on
  * the same events (its session asleep or ended) and the same sweep. Work in
  * it keeps it for its session, which comes back to it: nobody is asked.
@@ -185,7 +185,7 @@ export const createOwnFolderSettle = ({
     tries.went(key);
     db.ownFolders.retired(machineId, path, stood);
     console.log(
-      `[own-folders] ${path} on ${machineName(db, machineId)}: retired, nothing in it anywhere but in its repository; its session's next launch cuts it again at ${shortSha(stood.commit)}`
+      `[own-folders] ${path} on ${machineName(db, machineId)}: retired, everything in it accounted for; its session's next launch cuts it again at ${shortSha(stood.commit)}`
     );
     return { kind: "retired" };
   };
