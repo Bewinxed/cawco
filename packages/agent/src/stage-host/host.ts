@@ -2514,7 +2514,11 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
   writeFileSync(join(source, "mount.js"), mountModule(stories));
   writeFileSync(join(source, "page.js"), pageModule);
   writeFileSync(join(source, "page.html"), canvasPage("./page.js"));
-  const vite: ViteBuilds = await import(projectPackage("vite").href);
+  const { href, version } = projectPackage("vite");
+  const vite: ViteBuilds = await import(href);
+  // The bundler's own options: Vite 8 names them for Rolldown, an older Vite reads `rollupOptions` alone, and given no input there builds the project's index.html.
+  const bundlerOptions =
+    Number.parseInt(version, 10) < 8 ? "rollupOptions" : "rolldownOptions";
   const configFile = CONFIGS.map((name) => resolve(root, name)).find(
     existsSync
   );
@@ -2570,7 +2574,7 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
       // such option, and an edit moves every chunk that imports one it
       // reached.
       chunkImportMap: true,
-      rolldownOptions: {
+      [bundlerOptions]: {
         input: {
           mount: join(source, "mount.js"),
           page: join(source, "page.html"),
