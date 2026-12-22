@@ -49,6 +49,7 @@
   import { pageIn, pageOut, route } from "#lib/platform/motion/route.svelte.js";
   import { reflow, reflowOn } from "#lib/platform/motion/rows.svelte.js";
   import { sideDrag } from "#lib/platform/motion/side-drag.js";
+  import { styleRan } from "#lib/platform/motion/style-ran.js";
   import {
     clampRail,
     keepPrefs,
@@ -952,17 +953,23 @@
       };
     });
   });
-  /** One of the surface's travels has run: arrived, it stands; gone, it is parked. */
-  const surfaceLanded = (event: AnimationEvent) => {
-    if (event.target !== event.currentTarget) {
+  let surfaceBox = $state<HTMLElement>();
+  /**
+   * The surface's travel has run, been cut short or never started: arrived,
+   * it stands; gone, it is parked. Read off the run (`styleRan`): an
+   * `animationend` that never came would leave it over the page in front.
+   */
+  $effect(() => {
+    const travel = surface;
+    if (!(surfaceBox && (travel.arriving || travel.leaving))) {
       return;
     }
-    if (!surface.leaving) {
-      surface = { parked: false };
-    } else if (event.animationName === "travel-away") {
-      surface = { parked: true };
-    }
-  };
+    styleRan(surfaceBox).then(() => {
+      if (surface === travel) {
+        surface = { parked: travel.leaving !== undefined };
+      }
+    });
+  });
   /** What a page swap is keyed on: every conversation and all of Configure are one page each here. */
   const pageKey = $derived.by(() => {
     const path = page.url.pathname;
@@ -2246,7 +2253,7 @@
                   data-leaving={surface.leaving !== undefined || undefined}
                   data-parked={surface.parked || undefined}
                   in:pageIn
-                  onanimationend={surfaceLanded}
+                  bind:this={surfaceBox}
                   style:--arrive-at={surface.arriving?.at}
                   style:--arrive-fade={surface.arriving?.fade}
                   style:--arrive-over={surface.arriving?.over}
