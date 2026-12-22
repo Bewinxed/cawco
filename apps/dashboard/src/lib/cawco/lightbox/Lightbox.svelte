@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Dialog as DialogPrimitive } from "bits-ui";
   import type PhotoSwipe from "photoswipe";
-  import { onDestroy, tick } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { on } from "svelte/events";
   import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
@@ -32,7 +32,11 @@
   import { topLayer } from "#lib/components/ui/top-layer.js";
   import { IconClose } from "#lib/icons.js";
   import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
-  import { closeInto, land } from "#lib/platform/motion/share.svelte.js";
+  import {
+    cameBack,
+    closeInto,
+    land,
+  } from "#lib/platform/motion/share.svelte.js";
   import { styleRan } from "#lib/platform/motion/style-ran.js";
   import { hold } from "#lib/platform/page-marks.js";
   import { extensionOf } from "./extension";
@@ -128,7 +132,8 @@
     });
 
   function dismiss(): void {
-    if (leaving || !doc || !sheet) {
+    const going = doc;
+    if (leaving || !going || !sheet) {
       return;
     }
     // Back into the thumb it came from; a thumb scrolled away has nowhere to
@@ -147,12 +152,33 @@
       return;
     }
     leaving = true;
-    exit.then(() => {
-      leaving = false;
-      fades = false;
-      lightbox.close();
-    });
+    const left = () => {
+      // Another opened while it left stands, its flight called off.
+      if (lightbox.current === going) {
+        leaving = false;
+        fades = false;
+        lightbox.close();
+      }
+    };
+    exit.then(left, left);
   }
+
+  // Opened again while the last one leaves: the sheet is that one's, back
+  // from where it is drawn.
+  let shown = untrack(() => doc);
+  $effect.pre(() => {
+    const next = doc;
+    untrack(() => {
+      if (leaving && next && next !== shown) {
+        leaving = false;
+        fades = false;
+        if (sheet) {
+          cameBack(sheet);
+        }
+      }
+      shown = next;
+    });
+  });
 </script>
 
 <DialogRoot
@@ -179,7 +205,7 @@
       {#snippet child({ props, open })}
         <div
           {...props}
-          style:pointer-events={pressable(open)}
+          style:pointer-events={pressable(open && !leaving)}
           {@attach topLayer}
           {@attach pressedBeside}
         >

@@ -19,14 +19,17 @@
  *   at 4x CPU on the model list. A caller that knows the places still says
  *   when each new row may start (`rowAnim`'s `notBefore`), from
  *   `handover`.
- * - Swapped again while the old rows are still leaving, the rows the last
- *   swap brought in are already coming in, and they are what leaves: the
- *   rows still leaving from before go at once, faintest by then.
+ * - Swapped again part way, everything goes on from where it is drawn: a
+ *   row still coming in leaves from there, and one still leaving, asked
+ *   back, comes in from there, at once (`starts`).
+ *
+ * A list that is one view (a `{#key}` block) is never copied: it comes and
+ * goes itself, by one transition both ways (`view`).
  *
  * The keyframes are global (app.css): the rows name them from an inline
  * style, which a component's scoped <style> cannot rewrite.
  */
-import type { TransitionConfig } from "svelte/transition";
+import { type Away, turned, turns } from "../arrives";
 import { dur, motionOk } from "./curves.svelte";
 
 /** The leaving rows' beat. */
@@ -41,6 +44,12 @@ const STAGGER_CAP = 9;
 /** How many leaving rows keep animating. A list shows about five. */
 const LEAVING = 8;
 
+/** Where a row was drawn as a swap took it: its opacity and its transform. */
+export interface Drawn {
+  at: string;
+  ink: string;
+}
+
 export class ListSwap<T> {
   /** The rows the last list had, still on screen while the new ones arrive. */
   leaving = $state<T[]>([]);
@@ -51,8 +60,13 @@ export class ListSwap<T> {
   dir = $state(1);
   /** The side the leaving rows go toward: the choice's, as they began to leave. */
   #leaveDir = $state(1);
-  /** How far the list the swap took away was scrolled in its box, px: where its rows are held as they leave (`leaveView`). */
+  /** How far the list the swap took away was scrolled in its box, px: where its rows are held as they leave. */
   leftAt = $state(0);
+  /** The rows a swap found part way (`within`), by their `data-swap-row`: where each sets out from, as `--swap-ink` and `--swap-at`. */
+  starts = $state.raw<ReadonlyMap<string, Drawn>>(new Map());
+  /** The views on their way out, and how far each was scrolled as it left. */
+  readonly #views = new Map<HTMLElement, number>();
+  #scroller: HTMLElement | null = null;
   #clear: ReturnType<typeof setTimeout> | undefined;
   /** The frame the swap is first drawn in, which starts the leaving rows' clock. */
   #drawn = 0;
@@ -82,13 +96,18 @@ export class ListSwap<T> {
    * how long the leaving layer stands.
    *
    * `scroller`: the box the lists scroll in. The new list starts at its own
-   * top, and the view leaving is held where it was drawn (`leaveView`, off
-   * the box's top by how far it was scrolled). Without it, the box kept the
+   * top, and the view leaving is held where it was drawn (`view`, off
+   * the box's top by how far it was scrolled; asked back, it is scrolled
+   * there again). Without it, the box kept the
    * old list's scroll while both stood in it, so the new list came in that
    * far down (out of sight when it was shorter) and jumped to its top as
    * the old one went and the box's scroll was cut to the new list's height
    * (the Comments card's Open and Resolved, the owner: "it layout shifts
    * when swapping").
+   *
+   * `within`: the box the rows stand in, coming and going, each naming
+   * itself (`data-swap-row`): where those on their way are drawn is read
+   * for `starts`.
    */
   swap(
     outgoing: T[],
@@ -97,12 +116,25 @@ export class ListSwap<T> {
       keep = LEAVING,
       hold = outMs(),
       scroller,
-    }: { keep?: number; hold?: number; scroller?: HTMLElement | null } = {}
+      within,
+    }: {
+      keep?: number;
+      hold?: number;
+      scroller?: HTMLElement | null;
+      within?: HTMLElement | null;
+    } = {}
   ): void {
+    this.starts = this.#onTheirWay(within);
+    for (const view of this.#views.keys()) {
+      if (!view.isConnected) {
+        this.#views.delete(view);
+      }
+    }
     this.dir = dir > 0 ? 1 : -1;
     this.gen += 1;
     this.#enter();
     this.leftAt = scroller?.scrollTop ?? 0;
+    this.#scroller = scroller ?? null;
     if (scroller) {
       scroller.scrollTop = 0;
     }
@@ -124,6 +156,24 @@ export class ListSwap<T> {
         motionOk.current ? hold : 0
       );
     });
+  }
+
+  /** Every row under `box` still coming in or leaving, where it is drawn. */
+  #onTheirWay(box: HTMLElement | null | undefined): Map<string, Drawn> {
+    const drawn = new Map<string, Drawn>();
+    if (!(box && motionOk.current)) {
+      return drawn;
+    }
+    if (this.phase === "idle" && this.leaving.length === 0) {
+      return drawn;
+    }
+    for (const row of box.querySelectorAll<HTMLElement>("[data-swap-row]")) {
+      const { opacity, transform } = getComputedStyle(row);
+      if (opacity !== "1" || transform !== "none") {
+        drawn.set(row.dataset.swapRow ?? "", { ink: opacity, at: transform });
+      }
+    }
+    return drawn;
   }
 
   /** The leaving rows' clear, waiting or counting, called off. */
@@ -207,13 +257,14 @@ export class ListSwap<T> {
   /**
    * The `animation` for the i-th incoming row, starting no sooner than
    * `notBefore` ms (`handover`, for a row taking an old row's place); none
-   * for a row past what the box shows (`shows`).
+   * for a row past what the box shows (`shows`). One asked back (`starts`
+   * holds its `key`) waits for no row before it.
    */
-  rowAnim(i: number, notBefore = 0): string {
+  rowAnim(i: number, notBefore = 0, key?: string): string {
     if (this.phase !== "in" || !motionOk.current || i >= this.#shows) {
       return "none";
     }
-    return `${this.dir > 0 ? "ns-in-r" : "ns-in-l"} var(--duration-slow) var(--ease-out) both ${ListSwap.enterAt(i, notBefore)}ms`;
+    return `${this.dir > 0 ? "ns-in-r" : "ns-in-l"} var(--duration-slow) var(--ease-out) both ${ListSwap.enterAt(key !== undefined && this.starts.has(key) ? 0 : i, notBefore)}ms`;
   }
 
   /** The `animation` for a leaving row: every one leaves on the same frame. */
@@ -224,19 +275,73 @@ export class ListSwap<T> {
     return `${this.#leaveDir > 0 ? "ns-out-l" : "ns-out-r"} var(--duration-base) var(--ease-out) both`;
   }
 
+  /** A view's look away: on the side it comes from, or goes toward. */
+  #away(going: boolean, waits?: number): Away {
+    const side = going ? -this.#leaveDir : this.dir;
+    return {
+      over: going ? "--duration-base" : "--duration-slow",
+      translate: `calc(${side} * var(--spacing-rise)) 0`,
+      waits,
+    };
+  }
+
   /**
-   * The outro of a whole view swapped for the next (a project's views, the
-   * decisions list and a page): the view itself, held where it stood over
-   * the pane's top (scrolled as it was, when the swap names its `scroller`),
-   * inert, leaves as the first leaving row does.
+   * A whole view swapped for the next (a project's views, the decisions list
+   * and a page, the Comments card's lists), as its block's `transition:`. It
+   * comes in as the first row does, or as the `at`-th, and leaves as the
+   * leaving rows do, held where it stood over the pane's top, scrolled as it
+   * was. One transition both ways: asked back while it leaves, it stands in
+   * the flow again and goes on from where it is drawn. A view no swap
+   * brought is simply there.
    */
-  leaveView = (node: HTMLElement): TransitionConfig => {
-    node.style.position = "absolute";
-    node.style.inset = `${-this.leftAt}px 0 auto`;
-    node.style.pointerEvents = "none";
-    node.inert = true;
-    node.setAttribute("aria-hidden", "true");
-    node.style.animation = this.leaveAnim();
-    return { duration: motionOk.current ? ListSwap.leaveEnd() : 0 };
+  view = (node: HTMLElement, at?: number | object) => {
+    if (!motionOk.current) {
+      return { duration: 0 };
+    }
+    return turns(node, () => {
+      if (!node.inert) {
+        return this.phase === "in"
+          ? this.#away(
+              false,
+              typeof at === "number" ? ListSwap.enterAt(at) : undefined
+            )
+          : null;
+      }
+      return {
+        ...this.#away(true),
+        lift: () => {
+          this.#views.set(node, this.leftAt);
+          return {
+            position: "absolute",
+            inset: `${this.#heldAt(this.leftAt)}px 0 auto`,
+            "pointer-events": "none",
+          };
+        },
+        back: () => this.#backInFlow(node),
+      };
+    });
   };
+
+  /** Where a view that was scrolled by `left` stands off its box's content now, px, to be drawn where it was: the box is at its top, or where a view asked back has it. */
+  #heldAt(left: number): number {
+    return (this.#scroller?.scrollTop ?? 0) - left;
+  }
+
+  /** A view asked back stands in the flow: its box scrolls to where it was drawn, and what still leaves stays where it is. */
+  #backInFlow(node: HTMLElement): void {
+    const was = this.#views.get(node) ?? 0;
+    this.#views.delete(node);
+    if (!(was && this.#scroller)) {
+      return;
+    }
+    this.#scroller.scrollTop = was;
+    for (const [view, left] of this.#views) {
+      view.style.top = `${this.#heldAt(left)}px`;
+    }
+  }
+
+  /** {@link view} for one that stays mounted, `away` or shown. */
+  turn(node: HTMLElement, away: boolean): void {
+    turned(node, away, this.#away(away));
+  }
 }

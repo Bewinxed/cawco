@@ -428,6 +428,9 @@
                   data-slot="machine"
                   class="mark-line type-label m-0 flex items-center mark-inside py-inside text-tx-2"
                   data-key="head:{id}"
+                  data-swap-row="head:{id}"
+                  style:--swap-at={swap.starts.get(`head:${id}`)?.at}
+                  style:--swap-ink={swap.starts.get(`head:${id}`)?.ink}
                   style:animation={headAnim(entry.kind, id)}
                   style:opacity={headUnseen(entry.kind, id) ? "0" : undefined}
                 >
@@ -445,6 +448,9 @@
                   <div
                     data-flip={plan ? undefined : ""}
                     data-key={item.id}
+                    data-swap-row={item.id}
+                    style:--swap-at={swap.starts.get(item.id)?.at}
+                    style:--swap-ink={swap.starts.get(item.id)?.ink}
                     style:animation={enterAnim(item.id)}
                   >
                     <WhereItGoesRow {item} live={true} />
@@ -465,7 +471,13 @@
             data-machine="more"
           >
             {#if more}
-              <span data-key="more" style:animation={enterAnim("more")}>
+              <span
+                data-key="more"
+                data-swap-row="more"
+                style:--swap-at={swap.starts.get("more")?.at}
+                style:--swap-ink={swap.starts.get("more")?.ink}
+                style:animation={enterAnim("more")}
+              >
                 <Button
                   label={more}
                   onclick={showAll}
@@ -477,6 +489,9 @@
               <span
                 aria-hidden="true"
                 class="type-label text-tx-2"
+                data-swap-row="more"
+                style:--swap-at={swap.starts.get("more")?.at}
+                style:--swap-ink={swap.starts.get("more")?.ink}
                 style:animation={leaveAnim("more")}>{plan.more}</span
               >
             {/if}
@@ -503,7 +518,12 @@
   >
     {#each lines as l (l.key)}
       {#if l.row}
-        <div style:animation={leaveAnim(l.key)}>
+        <div
+          data-swap-row={l.key}
+          style:--swap-at={swap.starts.get(l.key)?.at}
+          style:--swap-ink={swap.starts.get(l.key)?.ink}
+          style:animation={leaveAnim(l.key)}
+        >
           <WhereItGoesRow item={l.row} live={false} />
         </div>
       {/if}

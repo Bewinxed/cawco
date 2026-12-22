@@ -15,6 +15,7 @@
   import { limitPickWords } from "@cawco/core/words/limit-picks";
   import { spawnWords } from "@cawco/core/words/spawn";
   import { untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
   // CSS can't: the chips glide between two rows' boxes, read off the page.
   import { crossfade } from "svelte/transition";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
@@ -247,14 +248,16 @@
    * over the list's place.
    */
   const pane = new ListSwap<never>();
-  /** The search and the list as a view: leaving as a state comes, coming in as it goes. */
-  const viewAnim = $derived(fix ? pane.leaveAnim() : pane.rowAnim(0));
-  /** The state leaving, held where it stood as it goes. */
-  const offOut = (node: HTMLElement) => {
-    node.inert = true;
-    node.style.pointerEvents = "none";
-    node.style.animation = pane.leaveAnim();
-    return { duration: motionOk.current ? ListSwap.leaveEnd() : 0 };
+  /** The search and the list as a view that stays mounted: leaving as a state comes, coming in as it goes. */
+  const pickView: Attachment<HTMLElement> = (node) => {
+    let was = untrack(() => Boolean(fix));
+    $effect(() => {
+      const away = Boolean(fix);
+      if (away !== was && motionOk.current) {
+        untrack(() => pane.turn(node, away));
+      }
+      was = away;
+    });
   };
   const toolsIn = (node: HTMLElement) =>
     motionOk.current ? receive(node, TOOLS) : crossIn(node);
@@ -293,7 +296,7 @@
         // comes in whole as the view does, nothing leaving it.
         if (was.off === null && off === null) {
           leavingUnled = oneMaker;
-          swap.swap(rows, dir);
+          swap.swap(rows, dir, { within: list });
         }
         listHarness = next;
         query = "";
@@ -468,14 +471,14 @@
       <div data-slot="pick" class="relative grid min-w-0">
         <!-- The search and the list stand built and keep the pane's size
            while a harness that can't be chosen shows its state over them:
-           they leave as a view (`pane`), held gone by its fill (`both`);
+           they leave as a view (`pane`), and stand unseen until it goes;
            without motion, nothing leaves and they are hidden. -->
         <div
           data-slot="pick-view"
           class="grid min-w-0 grid-cols-1 data-gone:invisible"
-          data-gone={(fix && viewAnim === "none") || undefined}
+          data-gone={(fix && !motionOk.current) || undefined}
           inert={Boolean(fix)}
-          style:animation={viewAnim}
+          {@attach pickView}
         >
           <label
             data-slot="search"
@@ -642,7 +645,7 @@
                 true,
                 oneMaker,
                 picked && Boolean(tools),
-                swap.rowAnim(i),
+                swap.rowAnim(i, 0, entry.id),
                 picked && swap.phase !== "in"
               )}
             {/each}
@@ -656,8 +659,7 @@
           <div
             data-slot="off"
             class="absolute inset-0 flex flex-col overflow-y-auto fold-room-0 px-inset"
-            out:offOut
-            style:animation={pane.rowAnim(0)}
+            transition:pane.view
           >
             <!-- Illustrated, meaningful, recoverable, centred in the list's
                  place: the harness's own mark, what happened, and its way
@@ -741,6 +743,7 @@
     }}
     picked={live && entry.id === selectedId}
     pilled
+    swapped={{ key: entry.id, from: swap.starts.get(entry.id) }}
     {animation}
     {settled}
     tools={withTools ? chips : undefined}

@@ -996,11 +996,7 @@
                it moved toward; an empty list swaps the same way. -->
             <div class="relative">
               {#key filter}
-                <div
-                  class="animate-(--swap)"
-                  style:--swap={listSwap.rowAnim(0)}
-                  out:listSwap.leaveView
-                >
+                <div transition:listSwap.view>
                   {#if filter === "open" && unsent.size > 1}
                     <!-- Everything unsent from before an update, let go at once. -->
                     <div

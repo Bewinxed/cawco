@@ -33,12 +33,15 @@ export function crossfades(words: () => unknown) {
       for (const name of ["id", "aria-live", "data-slot"]) {
         was.removeAttribute(name);
       }
+      // Still coming in, they leave from where they are drawn.
+      if (node.classList.contains("animate-fade-in")) {
+        was.style.opacity = getComputedStyle(node).opacity;
+      }
       was.classList.remove(...WORDS_IN.split(" "));
       was.setAttribute("aria-hidden", "true");
       for (const [prop, value] of Object.entries(pinned(node)())) {
         was.style.setProperty(prop, value);
       }
-      was.style.setProperty("margin", "0px");
       copy = was;
     });
     $effect(() => {

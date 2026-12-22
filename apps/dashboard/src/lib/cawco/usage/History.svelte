@@ -214,10 +214,7 @@
    * the switches' one relay): the old body leaves over the slot's top and
    * the new one arrives once it has gone; the caption stays.
    */
-  const bodySwap = new ListSwap<{
-    harness: Harness;
-    view: "chart" | "table";
-  }>();
+  const bodySwap = new ListSwap<never>();
 </script>
 
 <section
@@ -241,12 +238,7 @@
           return;
         }
         if (ready) {
-          bodySwap.swap(
-            charts
-              .filter((c) => !c.missing)
-              .map((c) => ({ harness: c.harness, view })),
-            next === "table" ? 1 : -1
-          );
+          bodySwap.swap([], next === "table" ? 1 : -1);
         }
         view = next;
       }}
@@ -280,7 +272,6 @@
               This range follows a 5-hour window, and none is running.
             </p>
           {:else}
-            {const i = $derived(USAGE_HARNESSES.indexOf(chart.harness))}
             <SkeletonOf
               label={waitWords.history}
               loading={!ready}
@@ -290,24 +281,14 @@
               <!-- One slot: the old view leaves over its top while the new one
                  waits for it, and the slot's height morphs to the new. -->
               <div data-slot="body" class="relative" {@attach morph()}>
-                {#each bodySwap.leaving.filter((l) => l.harness === chart.harness) as gone (gone.harness)}
+                {#key view}
                   <div
-                    aria-hidden="true"
-                    class="pointer-events-none absolute inset-x-0 top-0"
-                    inert
-                    style:animation={bodySwap.leaveAnim()}
+                    transition:bodySwap.view={USAGE_HARNESSES.indexOf(
+                      chart.harness
+                    )}
                   >
-                    {#if gone.view === "chart"}
-                      <HistoryPlot {chart} label={periodLabel} live={false} />
-                    {:else}
-                      {@render figures(chart)}
-                    {/if}
-                  </div>
-                {/each}
-                {#key bodySwap.gen}
-                  <div style:animation={bodySwap.rowAnim(i)}>
                     {#if view === "chart"}
-                      <HistoryPlot {chart} label={periodLabel} live={true} />
+                      <HistoryPlot {chart} label={periodLabel} />
                     {:else}
                       {@render figures(chart)}
                     {/if}

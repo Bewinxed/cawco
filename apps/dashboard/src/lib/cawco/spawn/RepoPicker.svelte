@@ -426,14 +426,6 @@
   const swap = new ListSwap<Row>();
   /** The swap's incoming rows, each at its place in the list it brought: the order they come in. */
   let incoming = $state<ReadonlyMap<string, number>>(new Map());
-  /**
-   * Where a row still coming in was drawn as the next swap took it away:
-   * its ink and its offset, which its leave starts from (the leave's
-   * keyframes name only where it ends).
-   */
-  let drawnAt = $state<ReadonlyMap<string, { ink: string; at: string }>>(
-    new Map()
-  );
   /** Where the first of the swap's leaving rows stood in the list, px: the rows in view leave, from there. */
   let leftFrom = $state(0);
 
@@ -883,12 +875,11 @@
     ) {
       handOver(rowsBox);
       if (motionOk.current) {
-        const was = comingIn(rowsBox);
         const view = inView();
         swap.swap(view.rows, ownerAt(login) - ownerAt(owner), {
           scroller: listbox,
+          within: rowsBox.parentElement,
         });
-        drawnAt = was;
         leftFrom = view.from;
         incoming = new Map(next.map((row, i) => [row.key, i]));
       }
@@ -908,30 +899,10 @@
     chooseOwner(login);
   }
 
-  /** Where each row the last swap brought is drawn while it still comes in, by its key. */
-  function comingIn(
-    box: HTMLElement
-  ): Map<string, { ink: string; at: string }> {
-    const coming = new Map<string, { ink: string; at: string }>();
-    if (swap.phase !== "in" || incoming.size === 0) {
-      return coming;
-    }
-    for (const element of box.querySelectorAll<HTMLElement>(
-      ":scope > [data-index]"
-    )) {
-      const row = rows[Number(element.dataset.index)];
-      if (row && incoming.has(row.key)) {
-        const { opacity, transform } = getComputedStyle(element);
-        coming.set(row.key, { ink: opacity, at: transform });
-      }
-    }
-    return coming;
-  }
-
   /** A row's entrance: the swap's, for a row it brought, while it comes in; any other arrives as the list's rows do. */
   function entrance(row: Row): string | undefined {
     const at = incoming.get(row.key);
-    return at === undefined ? undefined : swap.rowAnim(at);
+    return at === undefined ? undefined : swap.rowAnim(at, 0, row.key);
   }
 
   function step(by: number): void {
@@ -1197,10 +1168,11 @@
       >
         {#each swap.leaving as row (row.key)}
           <div
-            class="col-span-full grid transform-(--leave-at) animate-(--leave) grid-cols-subgrid opacity-(--leave-ink)"
+            class="col-span-full grid animate-(--leave) grid-cols-subgrid"
+            data-swap-row={row.key}
             style:--leave={swap.leaveAnim()}
-            style:--leave-ink={drawnAt.get(row.key)?.ink}
-            style:--leave-at={drawnAt.get(row.key)?.at}
+            style:--swap-at={swap.starts.get(row.key)?.at}
+            style:--swap-ink={swap.starts.get(row.key)?.ink}
           >
             {@render face(row, false, -1)}
           </div>
@@ -1229,7 +1201,10 @@
             data-index={item.index}
             data-row-lit={active?.key === row.key ||
               identityOf(row) === pickedId}
+            data-swap-row={row.key}
             style:--enter={entrance(row)}
+            style:--swap-at={swap.starts.get(row.key)?.at}
+            style:--swap-ink={swap.starts.get(row.key)?.ink}
             {@attach measured}
           >
             {@render face(row, true, item.index)}

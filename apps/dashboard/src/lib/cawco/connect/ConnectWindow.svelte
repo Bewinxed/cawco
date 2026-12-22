@@ -26,7 +26,11 @@
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import { appear, pinned, turns } from "#lib/platform/arrives.js";
   import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
-  import { closeInto, land } from "#lib/platform/motion/share.svelte.js";
+  import {
+    cameBack,
+    closeInto,
+    land,
+  } from "#lib/platform/motion/share.svelte.js";
   import { styleRan } from "#lib/platform/motion/style-ran.js";
   import { page } from "$app/state";
   import { connect, INSTALL_PARAM, parkedAt, phone } from "./installs.svelte";
@@ -137,6 +141,10 @@
     const { open } = connect;
     const node = untrack(() => surface);
     if (open || !wasOpen) {
+      // Opened again while it flies into its row: it turns back.
+      if (open && node) {
+        cameBack(node);
+      }
       wasOpen = open;
       return;
     }

@@ -746,7 +746,6 @@
    * or a drawn view leaves as it stood and is torn down once, after.
    */
   const swap = new ListSwap<never>();
-  const leave = swap.leaveView;
   /** What the pane shows: a view, or the wait for one the URL names. */
   const shown = $derived(awaiting ? "awaiting" : current);
   function choose(next: string) {
@@ -2405,7 +2404,7 @@
       >
         <!-- A view the URL names, still read, stands as its skeleton, which
              hands its place to the view in its reveal; one view to the next
-             swaps as the lists do (leave). -->
+             swaps as the lists do (view). -->
         {#if shown === "awaiting"}
           <div class="h-64" out:revealOut>
             <SkeletonOf
@@ -2424,8 +2423,7 @@
             {#key shown}
               <div
                 class="flex min-h-0 flex-col group-view-board:flex-auto group-view-canvas:flex-auto group-view-decisions-page:flex-auto"
-                style:animation={swap.rowAnim(0)}
-                out:leave
+                transition:swap.view
               >
                 {@render pane(shown)}
               </div>

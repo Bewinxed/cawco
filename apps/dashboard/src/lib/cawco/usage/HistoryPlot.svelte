@@ -13,57 +13,37 @@
 
   /**
    * One harness's bars, a bar a period on a floor, the range's first and
-   * last label under them. `live` is the chart as it runs (a tooltip on each
-   * bar); a leaving copy draws plain.
+   * last label under them, a tooltip on each bar.
    */
-  let {
-    chart,
-    live,
-    label,
-  }: { chart: Plot; live: boolean; label: (at: number) => string } = $props();
+  let { chart, label }: { chart: Plot; label: (at: number) => string } =
+    $props();
 </script>
 
 <div class="flex flex-col gap-inside">
   <div class="flex h-24 items-end gap-inside border-b border-b-ui">
     {#each chart.points as point (point.at)}
-      {#if !live}
-        <span
-          data-slot="slot"
-          class="group flex h-full min-w-0 flex-1 items-end"
-          ><span
-            class="h-(--bar-h) min-h-px w-full rounded-t-xs bg-tx-2 group-hover:bg-tx motion-safe:transition-[block-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
-            style:--h={chart.peak > 0 ? point.cost / chart.peak : 0}
-            style:--bar-h="calc(var(--h) * 100%)"
-          ></span></span
-        >
-      {:else}
-        <Tooltip.Root>
-          <Tooltip.Trigger>
-            {#snippet child({ props })}
+      <Tooltip.Root>
+        <Tooltip.Trigger>
+          {#snippet child({ props })}
+            <span
+              data-history-slot
+              {...props}
+              aria-label="{label(point.at)}: {chart.approx}{money(point.cost)}"
+              class="group flex h-full min-w-0 flex-1 items-end"
+              role="img"
+            >
               <span
-                data-history-slot
-                {...props}
-                aria-label="{label(point.at)}: {chart.approx}{money(
-                  point.cost
-                )}"
-                class="group flex h-full min-w-0 flex-1 items-end"
-                role="img"
-              >
-                <span
-                  class="h-(--bar-h) min-h-px w-full rounded-t-xs bg-tx-2 group-hover:bg-tx motion-safe:transition-[block-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
-                  style:--h={chart.peak > 0 ? point.cost / chart.peak : 0}
-                  style:--bar-h="calc(var(--h) * 100%)"
-                ></span>
-              </span>
-            {/snippet}
-          </Tooltip.Trigger>
-          <Tooltip.Content
-            >{label(point.at)}, {chart.approx}{money(
-              point.cost
-            )}</Tooltip.Content
-          >
-        </Tooltip.Root>
-      {/if}
+                class="h-(--bar-h) min-h-px w-full rounded-t-xs bg-tx-2 group-hover:bg-tx motion-safe:transition-[block-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
+                style:--h={chart.peak > 0 ? point.cost / chart.peak : 0}
+                style:--bar-h="calc(var(--h) * 100%)"
+              ></span>
+            </span>
+          {/snippet}
+        </Tooltip.Trigger>
+        <Tooltip.Content
+          >{label(point.at)}, {chart.approx}{money(point.cost)}</Tooltip.Content
+        >
+      </Tooltip.Root>
     {/each}
   </div>
   {#if chart.points.length > 0}

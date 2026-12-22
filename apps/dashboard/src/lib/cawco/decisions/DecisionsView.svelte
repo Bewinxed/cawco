@@ -91,7 +91,6 @@
       was = next;
     }
   });
-  const leave = swap.leaveView;
 </script>
 
 <div
@@ -107,8 +106,7 @@
       <div
         data-slot="dview"
         class="flex min-h-0 flex-col gap-items group-mode-page/decisions:flex-auto"
-        out:leave
-        style:animation={swap.rowAnim(0)}
+        transition:swap.view
       >
         {#if page}
           <DecisionPage
