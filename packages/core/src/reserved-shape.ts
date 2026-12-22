@@ -7,8 +7,19 @@
  * else the shapes views said and the stage drew (stage.ts `CanvasShapes`).
  */
 
-import { type CanvasShapes, storiesKey, storyWindow } from "./stage";
-import { type MediaBuild, storiesHeld } from "./stage-build";
+import {
+  type CanvasShapes,
+  fileStoryRef,
+  storiesKey,
+  storyWindow,
+} from "./stage";
+import {
+  type BuiltStories,
+  type BuiltWidths,
+  type MediaBuild,
+  namesStory,
+  storiesHeld,
+} from "./stage-build";
 
 /** A shape a view reserves: its stories one under another, and its widest's width (null: none of its own, the view's). */
 export interface ReservedShape {
@@ -89,28 +100,58 @@ const drawnShape = (
   return parts.length > 0 ? stacked(parts) : null;
 };
 
+/** Stories a view draws at one width, one under another: a document of a build each (stage-build.ts `builtUrl`). */
+export interface StoryRun {
+  /** Each story's key in the build: the run is drawn anew when one moves. */
+  keys: string[];
+  /** Each as `file:Story`. */
+  stories: string[];
+  width: number;
+}
+
 /**
- * The width a view of `stories` lays them out in (`width`, the view's
- * named one, else the widest of the windows the build holds for them, the
- * graph's own): its frame's window is that wide whatever part of it the
- * frame shows, so a story cut to one element (core stage.ts `StoryCrop`)
- * lays out as in its graph, its floating parts placed against that window.
- * Null for what no build drew (a design folder's page): the frame's window
- * is its picture's.
+ * The documents a view of `stories` (`Story` or `file:Story`; none: every
+ * one) draws from `build`, in the order it names them: a run of stories laid
+ * out in one window shares one, that wide whatever part of it the view
+ * shows, so a story cut to one element (core stage.ts `StoryCrop`) lays out
+ * as in its graph, its floating parts placed against that window. It is the
+ * width the view names (`width`), else the window the build holds for the
+ * story, the graph's own (stage.ts `storyWindow`).
  */
-export const storiesRoom = (
-  media: { build?: MediaBuild } | null | undefined,
+export function storyRuns(
+  build: { stories: BuiltStories; widths?: BuiltWidths },
   stories: readonly string[],
   width: number | null
-): number | null => {
-  if (width !== null) {
-    return width;
+): StoryRun[] {
+  const held = storiesHeld(build.stories, stories);
+  const files = [...new Set(held.map((one) => one.file))];
+  const drawn =
+    stories.length === 0
+      ? held
+      : files.flatMap((file) =>
+          [...new Set(stories)].flatMap((name) =>
+            held.filter(
+              (one) => one.file === file && namesStory(name, file, one.story)
+            )
+          )
+        );
+  const runs: StoryRun[] = [];
+  for (const { file, key, story } of new Set(drawn)) {
+    const across = width ?? storyWindow(build.widths?.[file]?.[story]);
+    let run = runs.at(-1);
+    if (run?.width !== across) {
+      run = { keys: [], stories: [], width: across };
+      runs.push(run);
+    }
+    run.keys.push(key);
+    run.stories.push(fileStoryRef(file, story));
   }
-  const build = media?.build?.state === "built" ? media.build : null;
-  const windows = build
-    ? storiesHeld(build.stories, stories).map((one) =>
-        storyWindow(build.widths?.[one.file]?.[one.story])
-      )
-    : [];
-  return windows.length > 0 ? Math.max(...windows) : null;
-};
+  return runs;
+}
+
+/** The names of `stories` that `build` holds no story by. */
+export const storiesMissing = (
+  build: { stories: BuiltStories },
+  stories: readonly string[]
+): string[] =>
+  stories.filter((name) => storiesHeld(build.stories, [name]).length === 0);

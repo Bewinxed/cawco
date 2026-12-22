@@ -4,7 +4,7 @@
  * and each of its files' content hash) in `stage-builds/<artifact>.json`
  * under the artifacts root, and every file once by its content in
  * `stage-builds/blobs/<sha256>`, which the preview server answers on the
- * artifact's origin as `immutable` (preview-server/serve.ts `serveBuilt`).
+ * artifact's origin as `immutable` (preview-server/serve.ts `builtById`).
  * A view touches the hub alone: no machine is asked for a file, and the
  * last build stands while its machine is away.
  *
@@ -16,12 +16,14 @@
  * A build is asked of the artifact's machine ({@link StageBuilds.ensure})
  * when the artifact is made or changed, when a decision page showing it
  * goes out, every {@link LOOK_MS} while a page showing it is open, and as a
- * Preview's page is asked for after nobody looked; the machine answers
- * that the build the hub holds stands (its inputs as they were) without
- * waking a stage, or builds anew. The files the hub doesn't hold yet are
- * read off the machine ({@link pull}); then the pages showing it take
- * their media again, and each Preview whose stories' keys moved loads the
- * new build.
+ * Preview's page is asked for; the machine answers that the build the hub
+ * holds stands (its inputs as they were) without waking a stage, or builds
+ * anew. No view waits for it: a Preview is served the build held at once
+ * (preview-server/serve.ts `builtById`), and only a design with none yet
+ * waits for its first. The files the hub doesn't hold yet are read off the
+ * machine ({@link pull}); then the pages showing it take their media again,
+ * and each Preview whose stories' keys moved changes to the new build, the
+ * old drawn until the new has.
  *
  * A build's files go once nothing can show them: as its artifact is deleted
  * ({@link remove}) the hub lets go of its record and every kept file no
@@ -47,7 +49,6 @@ import { join } from "node:path";
 import { makeJoin } from "@cawco/core/effect/join";
 import { shortId } from "@cawco/core/short-id";
 import type {
-  BuiltStories,
   MediaBuild,
   StageBuild,
   StageBuildAnswer,
@@ -471,9 +472,10 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       );
       return media(id);
     },
-    /** Artifact `id`'s build made current and its stories as they stand: what a Preview's page is served from. */
-    fresh: async (id: string): Promise<BuiltStories | null> =>
-      (await ensure(id, "a Preview's page asked for"))?.built.stories ?? null,
+    /** Artifact `id`'s build made current as a Preview's page of it is asked for: settled once it is, or can't be. */
+    current: async (id: string): Promise<void> => {
+      await ensure(id, "a Preview's page asked for");
+    },
     media,
   };
 };

@@ -341,6 +341,8 @@ const VIRTUAL_STAGE = "cawco:stage/";
  */
 declare const __CANVAS_RUNTIME__: string;
 declare const __CANVAS_READER__: string;
+/** Bundled in by build.ts: what a build mounts its stories with (canvas/story.ts). */
+declare const __CANVAS_STORY__: string;
 declare const __CANVAS_TOKENS__: string;
 declare const __CANVAS_FACES__: string;
 declare const __CANVAS_FACE_FILES__: Record<string, string>;
@@ -350,6 +352,7 @@ declare const __CANVAS_PACKS__: string;
 declare const __PAGES_STAGE__: string;
 const CANVAS_RUNTIME = __CANVAS_RUNTIME__;
 const CANVAS_READER = __CANVAS_READER__;
+const CANVAS_STORY = __CANVAS_STORY__;
 const CANVAS_PACKS = __CANVAS_PACKS__;
 const PAGES_STAGE = __PAGES_STAGE__;
 const CANVAS_TOKENS = __CANVAS_TOKENS__;
@@ -2131,11 +2134,12 @@ async function serveCanvas(
  * (core stage-build.ts): the project's own Vite's `build` in development
  * mode, from the project's own config with every one of its plugins but
  * SvelteKit's app build ({@link KIT_APP_BUILD}), and the stage's own: the
- * same plugins, stand-ins, adapter and runtime the live stage serves, so a
- * story drawn from the build is the same code the person's panel draws.
- * One entry, the canvas page, which reaches each states file through an
- * `import()`, so the bundler writes a chunk per states file and shares the
- * rest; content-hashed files under `base`, written into the stage's own
+ * same plugins, stand-ins and adapter the live stage serves, and stories
+ * mounted by the canvas page's own rules (canvas/mount.ts), so a story
+ * drawn from the build is the same code the person's panel draws. Two
+ * entries, its page and the mount that page draws with, which reaches each
+ * story through an `import()`, so the bundler writes a chunk per story and
+ * shares the rest; content-hashed files under `base`, written into the stage's own
  * `.cawco/stage/builds/<name>/`, and nothing into the project.
  */
 const BUILDS_DIR = resolve(root, ".cawco/stage/builds");
@@ -2208,61 +2212,36 @@ interface ConfigPlugin {
 }
 
 /**
- * The canvas's entry in a build: the live entry ({@link entryModule}) with
- * each states file's section reached by a literal `import()`, which the
- * bundler makes a chunk of, and no module runner (a story that seeds its
- * own module state seeds the page's, canvas runtime.ts `sharedSeeds`). The house
- * faces' rules name their files under the build's `base`.
+ * What a build exports to the pages that show it (canvas/mount.ts):
+ * `mountStory`, over the framework's adapter, the app's global styles and
+ * preview file, and each story's section reached by a literal `import()`,
+ * which the bundler makes a chunk of.
  */
-function builtEntry(stories: Record<string, string[]>, base: string): string {
+function mountModule(stories: Record<string, string[]>): string {
   const sections = Object.entries(stories)
     .map(([file, names]) => {
       const each = names.map(
         (name) =>
-          `    ${JSON.stringify(name)}: () => import(${JSON.stringify(storySectionId(file, name).slice(1))}),`
+          `      ${JSON.stringify(name)}: () => import(${JSON.stringify(storySectionId(file, name).slice(1))}),`
       );
-      return `  ${JSON.stringify(file)}: {\n${each.join("\n")}\n  },`;
+      return `    ${JSON.stringify(file)}: {\n${each.join("\n")}\n    },`;
     })
     .join("\n");
-  return `if (new URLSearchParams(location.search).has(${JSON.stringify(WIDTH_DOCUMENT_PARAM)})) {
-  const SECTIONS = {
+  return `import { builtStories } from "${VIRTUAL_STAGE}story.js";
+export const { drawPage, mountStory } = builtStories({
+  adapter: () => import("${VIRTUAL_STAGE}adapter.js"),
+  shared: ${sharedLoad()},
+  stories: {
 ${sections}
-  };
-  /** The stories of states file \`file\` the page draws: its \`story\`s (\`Story\` or \`file:Story\`), else every one. */
-  const drawnOf = (file) => {
-    const own = SECTIONS[file] ?? {};
-    const asked = new URLSearchParams(location.search).getAll("story").flatMap((name) => {
-      const cut = name.lastIndexOf(":");
-      const inFile = cut > 0 ? name.slice(0, cut) : file;
-      const story = cut > 0 ? name.slice(cut + 1) : name;
-      return inFile === file && story in own ? [story] : [];
-    });
-    return asked.length > 0 ? asked : Object.keys(own);
-  };
-  window.__cawcoFrame = import("${VIRTUAL_STAGE}adapter.js").then(({ mountStory }) => ({
-    adapter: { mountStory },
-    shared: ${sharedLoad()},
-    load: async (file) => {
-      const own = SECTIONS[file];
-      if (!own) {
-        throw new Error(file + " is not in this build of the design graph.");
-      }
-      const parts = await Promise.all(drawnOf(file).map((name) => own[name]()));
-      if (parts.length === 0) {
-        throw new Error(file + " has no story to draw.");
-      }
-      return { SHEET: parts[0].SHEET, module: Object.assign({}, ...parts.map((part) => part.module)) };
-    },
-  }));
-} else {
-  import("${VIRTUAL_STAGE}runtime.js").then(({ boot }) => boot({
-    root: ${JSON.stringify(root)},
-    tokens: ${JSON.stringify(CANVAS_TOKENS)},
-    faces: ${JSON.stringify(CANVAS_FACES.replaceAll("url(faces/", `url(${base}faces/`))},
-  }));
-}
+  },
+});
 `;
 }
+
+/** A build's own page's entry (canvas/preview-page.ts): what its address names, drawn in it by the build's mount ({@link mountModule}). */
+const pageModule = `import { drawPage } from "./mount.js";
+drawPage();
+`;
 
 /** A story's section in a build: `\0cawco:story/<states file>/<story>.js`, both encoded. */
 const VIRTUAL_STORY = "cawco:story/";
@@ -2320,8 +2299,7 @@ interface BuildContext {
 /**
  * The stage's plugin for a build: its virtual modules (the canvas's own
  * and each states file's section, as {@link cawcoStage} serves them live),
- * the house faces' files beside the build, and what the build wrote and
- * read, gathered into `out` as it ends.
+ * and what the build wrote and read, gathered into `out` as it ends.
  */
 function builtPlugin(ask: CanvasBuildAsk, page: string, out: BuiltRead) {
   return {
@@ -2366,24 +2344,10 @@ function builtPlugin(ask: CanvasBuildAsk, page: string, out: BuiltRead) {
     generateBundle: {
       order: "post" as const,
       handler(
-        this: {
-          emitFile: (file: {
-            fileName: string;
-            source: Uint8Array;
-            type: "asset";
-          }) => string;
-          getModuleIds: () => IterableIterator<string>;
-        },
+        this: { getModuleIds: () => IterableIterator<string> },
         _options: unknown,
         bundle: Record<string, BuiltOutput>
       ) {
-        for (const [name, base64] of Object.entries(__CANVAS_FACE_FILES__)) {
-          this.emitFile({
-            type: "asset",
-            fileName: `faces/${name}`,
-            source: Buffer.from(base64, "base64"),
-          });
-        }
         // What it read of the project's (never the page and entry it writes for itself): one moved, the build is stale.
         for (const id of this.getModuleIds()) {
           const file = pathOfId(id);
@@ -2495,21 +2459,19 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
   const outDir = join(folder, "out");
   rmSync(source, { recursive: true, force: true });
   mkdirSync(source, { recursive: true });
-  const plans = planOf(files);
+  // A states file that doesn't read fails the build here, so the last one stands: built with none of its stories, it took the place of one that drew them.
+  const plans = Object.fromEntries(
+    files.map((file) => [file, planRead(file)] as const)
+  );
   const stories = Object.fromEntries(
-    files.map((file) => [
+    Object.entries(plans).map(([file, plan]) => [
       file,
-      plans[file]?.stories.map((story) => story.name) ?? [],
+      plan.stories.map((story) => story.name),
     ])
   );
-  writeFileSync(join(source, "entry.js"), builtEntry(stories, ask.base));
-  writeFileSync(
-    join(source, "canvas.html"),
-    intoHead(
-      canvasPage("./entry.js"),
-      `<script id="${CANVAS_PLAN_ID}" type="application/json">${JSON.stringify(plans).replaceAll("<", "\\u003c")}</script>`
-    )
-  );
+  writeFileSync(join(source, "mount.js"), mountModule(stories));
+  writeFileSync(join(source, "page.js"), pageModule);
+  writeFileSync(join(source, "page.html"), canvasPage("./page.js"));
   const vite: ViteBuilds = await import(projectPackage("vite").href);
   const configFile = CONFIGS.map((name) => resolve(root, name)).find(
     existsSync
@@ -2546,7 +2508,7 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
       ...own,
       ...(framework === "svelte" ? [svelteKept()] : []),
       cawcoStandIns(),
-      builtPlugin(ask, "canvas.html", read),
+      builtPlugin(ask, "page.html", read),
     ],
     build: {
       ...userBuild,
@@ -2566,7 +2528,14 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
       // such option, and an edit moves every chunk that imports one it
       // reached.
       chunkImportMap: true,
-      rolldownOptions: { input: { canvas: join(source, "canvas.html") } },
+      rolldownOptions: {
+        input: {
+          mount: join(source, "mount.js"),
+          page: join(source, "page.html"),
+        },
+        // `mountStory` stays exported under its name (`assets/mount-<hash>.js`), for a page beside the build's own to import.
+        preserveEntrySignatures: "exports-only",
+      },
     },
   });
   // The config and every file it loads: a build of another config is another build.
@@ -2604,7 +2573,10 @@ function builtOf(
     })
   );
   const entry = Object.entries(read.bundle).find(
-    ([, output]) => output.type === "chunk" && output.isEntry
+    ([, output]) =>
+      output.type === "chunk" &&
+      output.isEntry &&
+      output.facadeModuleId?.endsWith(".html")
   )?.[0];
   return {
     document: read.document,
@@ -3292,9 +3264,22 @@ const CANVAS_RUNTIME_MODULE = `/@id/__x00__${VIRTUAL_STAGE}runtime.js`;
 const CANVAS_READER_RUNTIME = `/@id/__x00__${VIRTUAL_STAGE}reader.js`;
 const VITE_CLIENT = "/@vite/client";
 
+/** States file `file`'s {@link SectionPlan} (from the toolchain root), read from the file as it stands, no transform; throws, in its parser's words, where it doesn't read. */
+function planRead(file: string): SectionPlan {
+  const abs = resolve(root, file);
+  const { meta, stories } = readStoryFile(abs, readFileSync(abs, "utf8"));
+  return {
+    name: sectionName(meta.title, meta.component, file),
+    stories: stories.map((story) => ({
+      name: story.name,
+      label: story.label,
+      width: storyWindow(story.form?.width),
+    })),
+  };
+}
+
 /**
- * Each states file's {@link SectionPlan} (from the toolchain root), read
- * from the file as it stands, no transform: what the canvas page names its
+ * Each states file's plan ({@link planRead}): what the canvas page names its
  * section and stands in place while the module loads. A file outside the
  * root, or one that doesn't read, is named by its file with no stories; its
  * module's load says what is wrong with it.
@@ -3302,27 +3287,14 @@ const VITE_CLIENT = "/@vite/client";
 function planOf(files: string[]): Record<string, SectionPlan> {
   return Object.fromEntries(
     files.map((file): [string, SectionPlan] => {
-      const named = sectionName(null, null, file);
-      const abs = resolve(root, file);
-      if (relative(root, abs).startsWith("..")) {
-        return [file, { name: named, stories: [] }];
+      if (!relative(root, resolve(root, file)).startsWith("..")) {
+        try {
+          return [file, planRead(file)];
+        } catch {
+          // Said by its module's load.
+        }
       }
-      try {
-        const read = readStoryFile(abs, readFileSync(abs, "utf8"));
-        return [
-          file,
-          {
-            name: sectionName(read.meta.title, read.meta.component, file),
-            stories: read.stories.map((story) => ({
-              name: story.name,
-              label: story.label,
-              width: storyWindow(story.form?.width),
-            })),
-          },
-        ];
-      } catch {
-        return [file, { name: named, stories: [] }];
-      }
+      return [file, { name: sectionName(null, null, file), stories: [] }];
     })
   );
 }
@@ -4607,6 +4579,8 @@ function stageModule(
       return CANVAS_RUNTIME;
     case "reader.js":
       return CANVAS_READER;
+    case "story.js":
+      return CANVAS_STORY;
     case "adapter.js":
       return framework ? ADAPTERS[framework] : null;
     case "svelte-props.js":

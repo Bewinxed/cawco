@@ -407,6 +407,9 @@ export const graphWords = {
   /** A Preview's story names a crop (`parameters.crop`) that nothing it draws matches, said in its Preview's place: the selectors, as written. */
   cropFoundNothing: (story: string, selectors: readonly string[]) =>
     `its story ${story} crops to ${selectors.join(", ")}, which it doesn't draw.`,
+  /** A Preview's story threw, as it mounted or since: `said` its error's first line, quoted; none where it said nothing. */
+  storyThrew: (story: string, said: string) =>
+    `its story ${story} threw${said ? `: ${said}` : "."}`,
   tryAgain: "Try again",
   /** A Preview names stories no states file of its canvas holds, said in the Preview's place. */
   storiesMissing: (canvas: string, missing: readonly string[]) =>

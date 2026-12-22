@@ -35,6 +35,7 @@ import {
 import type { PartRead, StageDials } from "@cawco/core/stage-graph";
 import type { StageMeasuring } from "@cawco/core/stage-measure";
 import { shellWords } from "@cawco/core/words/shell";
+import { onPaneAway, paneAway } from "./away";
 import type { deltaOf } from "./measure";
 import type { OwnModules, RunnerModule } from "./own";
 import type { PageStyle } from "./page-style";
@@ -77,7 +78,14 @@ export interface Ready {
   spec: MountSpec;
 }
 
-interface Adapter {
+/** What the project's preview file (Storybook's `.storybook/preview.*`) gives every story to stand in. */
+export interface StoryStands {
+  decorators?: unknown;
+  parameters?: unknown;
+}
+
+/** The project's framework, as it mounts one story (host.ts `ADAPTERS`). */
+export interface Adapter {
   mountStory: (
     target: HTMLElement,
     spec: MountSpec,
@@ -279,10 +287,10 @@ export interface FrameEntry {
   adapter: Adapter;
   /** A section's module in this document; `fresh`, past whatever the browser kept of an import of it that failed. */
   load: (file: string, fresh?: boolean) => Promise<SectionModule>;
-  /** Vite's module runner, from the Vite serving the page: none in a build. */
-  moduleRunner?: () => Promise<RunnerModule>;
+  /** Vite's module runner, from the Vite serving the page. */
+  moduleRunner: () => Promise<RunnerModule>;
   /** The app's global styles and the project's preview file, loaded once into this document. */
-  shared: () => Promise<{ decorators?: unknown; parameters?: unknown }>;
+  shared: () => Promise<StoryStands>;
 }
 
 /** A width's document, open and its entry run (frame-doc.ts `openFrame`). */
@@ -387,12 +395,8 @@ export const nextTask = () =>
     tasks.port2.postMessage(null);
   });
 
-/** The pane says it is away (core `CANVAS_AWAY`): its frames are held (runtime.ts `holdWhileAway`). */
-let away = false;
-/** Whether the pane is away: its frames are held. */
-export const paneAway = () => away;
 /** Whether no frame comes now: the tab is out of sight (the browser draws none), or the pane is away (its frames held). */
-const frameless = () => document.visibilityState === "hidden" || away;
+const frameless = () => document.visibilityState === "hidden" || paneAway();
 /** Each {@link frameTick} waiting on a frame, ended once frames stop coming. */
 const framesAwaited = new Set<() => void>();
 /** Frames stopped coming: whoever waits on one goes on without it. */
@@ -404,11 +408,8 @@ const framesStopped = () => {
   }
 };
 addEventListener("visibilitychange", framesStopped);
-/** The pane said it is away, or back: a pane gone away ends every wait on a frame. */
-export const setPaneAway = (said: boolean) => {
-  away = said;
-  framesStopped();
-};
+// The pane said it is away, or back: a pane gone away ends every wait on a frame.
+onPaneAway(framesStopped);
 
 /**
  * Two frames on: what was mounted has drawn and its first frames' work is
@@ -437,7 +438,7 @@ export const frameTick = () =>
 /* --- Settling: the one rule every read of a drawing waits on ------------- */
 
 /** The longest a drawing is waited on to settle, ms: one whose motion never ends (a script writing it every frame, a chain of arrivals) is read as it stands then. */
-const SETTLE_MOST_MS = 3000;
+export const SETTLE_MOST_MS = 3000;
 
 /** An animation the state runs as its own: a loop, or one on a scroller's timeline. It never ends, so nothing waits on it and nothing lands it. */
 export const statesOwn = (animation: Animation) =>

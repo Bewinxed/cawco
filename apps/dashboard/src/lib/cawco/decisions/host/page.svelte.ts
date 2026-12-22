@@ -8,12 +8,13 @@
 import type { ChoiceEntry } from "@cawco/core/choices";
 import { PICTURES_TAG, type PictureSize } from "@cawco/core/decisions-library";
 import { OVERLAY_PATH } from "@cawco/core/preview/routes";
-import type { DecisionMedia } from "@cawco/core/stage";
+import type { DecisionMedia, Scheme } from "@cawco/core/stage";
 import { decisionsWords } from "@cawco/core/words/decisions";
 import { getContext } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { z } from "zod";
 import { MediaArtifactSchema } from "#lib/cawco/stored-shapes.js";
+import { scheme } from "./scheme.svelte.js";
 
 /**
  * Who hears a media well's real width (Well.svelte `picture`: its piece's
@@ -142,6 +143,8 @@ export interface ToldShape {
 export interface PreviewSource {
   /** Artifact `id` as the view has it: undefined while it isn't known, null when it is gone. */
   media: (id: string) => MediaArtifact | undefined;
+  /** The scheme the view draws in now, read as it is drawn. */
+  scheme: () => Scheme;
   /** The shape heard, kept for the next Preview of the same stories, width and args. */
   tellShape: (artifact: string, told: ToldShape) => void;
 }
@@ -152,6 +155,7 @@ export const PREVIEW_SOURCE = "decision-preview-source";
 /** A decision page's: its served media, and each shape told beside the page's own address (hub preview.ts `PAGE_SHAPE_PATH`). */
 const pageSource: PreviewSource = {
   media: (id) => served.media[id],
+  scheme: () => scheme.now,
   tellShape: (artifact, told) => {
     fetch("shape", {
       method: "POST",

@@ -2,8 +2,8 @@
  * The canvas page's own style (design graph §2): the page drawn on
  * CawCo's tokens (DESIGN.md), scoped to its own root so the project's CSS
  * never reaches it, its rules on classes no project writes: the stage
- * (stage.ts) and its rings, the column of drawings a Preview and a map's
- * card draw (stage.ts `bootColumn`), a section that didn't load, the
+ * (stage.ts) and its rings, the column of drawings a map's card draws
+ * (stage.ts `bootColumn`), a section that didn't load, the
  * skeleton while one is on its way, the rig. The design graph's controls (the Animation face, the
  * agent's dials) are the panel's, never this page's.
  */
@@ -179,17 +179,12 @@ html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0;
 .cawco-guides rect[data-kind="finding-back"] { fill: var(--color-bg); stroke: var(--color-danger); stroke-width: 1px; }
 .cawco-guides [data-kind="finding"] text { font-family: var(--font-mono); font-variant-numeric: tabular-nums; fill: var(--color-danger);
   dominant-baseline: central; }
-/* A decision page's Preview (by=embed) and a map's card (by=map), drawn by the stage (stage.ts bootColumn): each story it
-   names a drawing, one under another, each in its width's document, 1 CSS px per px. */
+/* A map's card (by=map), drawn by the stage (stage.ts bootColumn): each story a drawing, one under another, each in its
+   width's document, 1 CSS px per px. */
 html.cawco-column-page, html.cawco-column-page body { margin: 0; }
 .cawco-column { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-items); }
 /* A run of a column's stories at one width: its width's document shown as tall and as wide as its drawings stand. */
 .cawco-column-run { overflow: clip; overflow-clip-margin: calc(2 * var(--spacing-sections)); }
-/* A Preview stands in the page's own flow on the surface the decision page draws its Preview on; the page holding it makes
-   its frame as tall as the column and as wide as its widest story (CANVAS_EMBED_SIZE) and scrolls it sideways where its
-   room is narrower, and a wheel or a finger on it scrolls that page: a root that holds its overscroll, as the project's own
-   styles may say (CawCo's do), swallows the wheel here. */
-html.cawco-embed, html.cawco-embed body { block-size: auto; overflow-x: hidden; overflow-y: auto; overscroll-behavior: auto; background: var(--color-bg); }
 /* A map's card: the column on the well, fitted to the card by one transform (stage.ts fit). */
 html.cawco-map, html.cawco-map body { block-size: 100%; overflow: hidden; background: var(--color-bg-2); }
 html.cawco-map .cawco-canvas { position: fixed; inset: 0; overflow: hidden; }
@@ -207,32 +202,6 @@ html.cawco-map .cawco-column { position: absolute; inset-block-start: 0; inset-i
   box-shadow: var(--edge-flat-shadow), var(--lift-shadow); font: var(--font-weight-medium) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); cursor: pointer; }
 @media (hover: hover) { .cawco-stage-failed button:hover { background: var(--color-ui); } }
 .cawco-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-`;
-
-/**
- * What the page sets at the head of each width's document (frame-doc.ts),
- * ahead of the project's sheets: the document's own page, no margin, and
- * no scroll of its own (its viewport is as tall as what it draws, stage.ts
- * `laid`); its root and body as tall as the viewport, never as what they
- * hold, so a drawing mounting resizes neither (an app's observer of the
- * root, as the dashboard's `deliverWithRoot` is, delivered it again in the
- * same frame and the browser held it back: "ResizeObserver loop completed
- * with undelivered notifications" at every mount); its drawings one under
- * another from its top; a body's floor;
- * and a probe held still while its values are read (rig.ts `probe`): no
- * keyframes run and no transition starts in it.
- */
-export const FRAME_CSS = `
-html.cawco-frame-page, html.cawco-frame-page body { margin: 0; block-size: 100%; }
-html.cawco-frame-page { overflow: hidden; }
-#cawco-frame { display: flex; flex-direction: column; align-items: flex-start; }
-.cawco-frame-body { position: relative; min-inline-size: 24px; min-block-size: 16px; }
-/* A column's drawing (stage.ts bootColumn): as wide as its body, grown at its foot and its end round the layers its story
-   opened (layers.ts holdLayers), cut to its crop where its story names one (ink.ts holdCrop). */
-.cawco-column-frame { position: relative; box-sizing: content-box; padding-block-end: var(--layers-bottom, 0px);
-  padding-inline-end: var(--layers-right, 0px); }
-.cawco-held, .cawco-held *, .cawco-held *::before, .cawco-held *::after {
-  animation-name: none !important; transition-property: none !important; }
 `;
 
 export interface PageStyleOptions {

@@ -53,17 +53,15 @@
  *
  * Every story the canvas page draws, it draws here, as a drawing (a body
  * of its own in a frame its width, marked with its story): the stage's one
- * live instance, and each story a decision page's Preview (`by=embed`) or
- * a map's card (`by=map`) names, one under another in a column at its own
- * width ({@link bootColumn}). A Preview tells the page holding it its
- * column's shape (embed.ts).
+ * live instance, and each story of a map's card (`by=map`), one under
+ * another in a column at its own width ({@link bootColumn}). A Preview's
+ * stories are a build's (mount.ts), drawn with none of this.
  *
  * The render report is no drawing's: the stage's own page reads it in its
  * rig (rig.ts, `Page.reader`), which no page a person uses holds.
  */
 
 import { readWithin } from "@cawco/core/bounded";
-import { isRecord } from "@cawco/core/is-record";
 import type { LayoutRead } from "@cawco/core/layout-guides";
 import type { PageBody } from "@cawco/core/page-wire";
 import { isA, SizeWatch, styleOf, viewOf } from "@cawco/core/realm";
@@ -82,7 +80,6 @@ import {
   screenHeight,
   storyRefOf,
 } from "@cawco/core/stage";
-import { EMBED_ARGS_PARAM } from "@cawco/core/stage-build";
 import {
   type ClipRead,
   type ComparedStill,
@@ -142,16 +139,15 @@ import { measureWords } from "@cawco/core/words/stage-measure";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { inTop, rectOf } from "@cawco/preview/overlay/frames";
 import { firstNames } from "@cawco/providers/names";
-import { quote } from "@cawco/providers/quote";
+import { markBody } from "./body";
 import { differences, partsRead } from "./diff";
-import { tellHolder } from "./embed";
 import { forcedPlace } from "./forced";
 import { paintedBy } from "./ground";
 import { type Covers, drawGuides, readLayout } from "./guides";
 import { harnessMarked, harnessWork } from "./harness";
 import { focusOfPage } from "./held-focus";
 import { stageScroll, stillPage } from "./held-scroll";
-import { cropHeld, holdCrop, drawnWidth as inkDrawnWidth } from "./ink";
+import { holdCrop, drawnWidth as inkDrawnWidth } from "./ink";
 import {
   floatsOf,
   grownBy,
@@ -173,7 +169,6 @@ import {
 } from "./measure";
 import { nameOf, thingOf } from "./names";
 import {
-  arriving,
   type Column,
   canvasOf,
   detailsOf,
@@ -418,8 +413,8 @@ addEventListener("cawco:after-update", tokensMoved);
  * width, the container its rules answer: runtime `dressBody`), in a frame
  * its width, marked with its story for the overlay's pins
  * (`data-cawco-story`, page.ts `sheetChain`) and the probe kit. The stage
- * draws the one state the panel keeps as a drawing; a Preview and a map's
- * card draw each story they name as one, in a column ({@link bootColumn}).
+ * draws the one state the panel keeps as a drawing; a map's card draws each
+ * story of its canvas as one, in a column ({@link bootColumn}).
  */
 interface Drawing {
   /** The story's body: the element it mounts into. */
@@ -472,31 +467,16 @@ function markDrawing(
   width: number | null,
   interaction: Interaction = "rest"
 ): void {
-  const { section, story } = target;
-  body.dataset.cawcoStory = story.name;
-  body.dataset.cawcoFile = section.file;
-  body.dataset.cawcoSource = `${section.file}:${story.line}:${story.column}`;
-  body.dataset.cawcoInteraction = interaction;
-  body.dataset.cawcoScheme = scheme;
-  if (width === null) {
-    delete body.dataset.cawcoWidth;
-  } else {
-    body.dataset.cawcoWidth = String(width);
-  }
-  if (target.ref.variant) {
-    body.dataset.cawcoVariant = JSON.stringify(target.ref.variant);
-  } else {
-    delete body.dataset.cawcoVariant;
-  }
-  // A design's direction drawn by its args: a pin made on it names that direction.
-  if (target.ref.args) {
-    body.dataset.cawcoDirection = directionKey({
-      file: section.file,
-      args: target.ref.args,
-    });
-  } else {
-    delete body.dataset.cawcoDirection;
-  }
+  const { ref, section, story } = target;
+  markBody(body, {
+    file: section.file,
+    story,
+    scheme,
+    width,
+    interaction,
+    variant: ref.variant,
+    args: ref.args,
+  });
 }
 
 /** `target` made ready to mount in place of `was` (page.ts `Page.readyStory`), and as it then is: its args read off its modules made anew. */
@@ -3267,14 +3247,12 @@ export function bootStage(
   });
 }
 
-/* --- A Preview's column, and a map card's ------------------------------- */
+/* --- A map card's column ------------------------------------------------- */
 
 /** A drawing in a column: its frame and body in its run's width's document, the state it stands at, its live instance, why it threw, and the observer that hears it lay out. */
 interface InColumn extends Drawing {
   fault: HTMLElement | null;
   heard: SizeWatch | null;
-  /** Its observer has heard it lay out since it last mounted: a frame has laid it out, its own observers' first answers in. */
-  laid: boolean;
   live: Live | null;
   target: Target;
 }
@@ -3300,25 +3278,9 @@ interface ColumnRun {
 
 /** What a column is set up from: the page's address and plan. */
 export interface ColumnSetup {
-  by: "embed" | "map";
   files: readonly string[];
-  /** The canvas's name, as its spec names it. */
-  name: string | null;
   plans: Record<string, { stories: { name: string; width: number }[] }>;
   view: View;
-}
-
-/** The args a page's query sets (core stage-build.ts `EMBED_ARGS_PARAM`, JSON of an object); none where it sets none or they don't read. */
-function argsAsked(said: string | null): Record<string, unknown> | undefined {
-  if (!said) {
-    return;
-  }
-  try {
-    const read: unknown = JSON.parse(said);
-    return isRecord(read) ? read : undefined;
-  } catch {
-    // Args that don't read set none.
-  }
 }
 
 /** Where a map card's column stands from the card's corner. */
@@ -3327,32 +3289,21 @@ const CARD_INSET = { x: 24, y: 16 };
 const CARD_ZOOM_MIN = 0.1;
 
 /**
- * A decision page's Preview (`by=embed`) and a map's card (`by=map`): each
- * story the page names (a Preview's `story`s, in the order it names them;
- * a card's every one) drawn as the stage draws its one state, a drawing,
- * one under another in a column, each in its own window (or the one the
- * view names), at rest, 1 CSS px per px. Each run of stories at one width
- * draws in one width's document (`open`, frame-doc.ts), its stories one
- * under another in it, its viewport as wide as that width and as tall as
- * its screen or its drawings, whichever is taller. A Preview's column
- * stands in the page's own flow and tells the page holding it its shape
- * (embed.ts); a card's is fitted to the card by one transform. Neither
- * reads anything for the report: that is the stage's own page's (rig.ts).
+ * A map's card (`by=map`): each story of its canvas drawn as the stage
+ * draws its one state, a drawing, one under another in a column, each in
+ * its own window (or the one the view names), at rest. Each run of stories
+ * at one width draws in one width's document (`open`, frame-doc.ts), its
+ * stories one under another in it, its viewport as wide as that width and
+ * as tall as its screen or its drawings, whichever is taller. The column is
+ * fitted to the card by one transform. It reads nothing for the report:
+ * that is the stage's own page's (rig.ts).
  */
 export function bootColumn(
   open: (holder: Element, title: string) => Page,
   setup: ColumnSetup
 ): void {
   const { view } = setup;
-  const embed = setup.by === "embed";
-  const query = new URLSearchParams(location.search);
-  const named = [...new Set(query.getAll("story"))];
-  /** The args a direction sets over every story it draws (core stage-build.ts `EMBED_ARGS_PARAM`), as the graph draws a direction; none where it sets none. */
-  const args = argsAsked(query.get(EMBED_ARGS_PARAM));
-  document.documentElement.classList.add(
-    "cawco-column-page",
-    embed ? "cawco-embed" : "cawco-map"
-  );
+  document.documentElement.classList.add("cawco-column-page", "cawco-map");
   const canvas = canvasOf();
   const column = document.createElement("div");
   column.className = "cawco-column";
@@ -3361,30 +3312,13 @@ export function bootColumn(
   column.append(waiting);
   canvas.append(column);
 
-  /** Whether name `name` (`Story`, or `file:Story` naming its states file) names `story` of states file `file`. */
-  const names = (name: string, file: string, story: string): boolean => {
-    const ref = storyRefOf(name);
-    return ref.story === story && (ref.file === undefined || ref.file === file);
-  };
-
-  /** The stories of states file `file` (`all`) the page draws: a Preview's the ones it names, in its order; a card's every one, in its file's. */
-  const toDraw = <One extends { name: string }>(
-    file: string,
-    all: readonly One[]
-  ): One[] =>
-    named.length === 0
-      ? [...all]
-      : named.flatMap((name) =>
-          all.filter((one) => names(name, file, one.name))
-        );
-
   /** The window a story of the plan is laid out in: the one the view names, else the plan's (core `storyWindow`), as the graph lays it out. */
   const widthAt = (own: number): number => view.widths?.[0] ?? own;
 
   /** The column's runs: its stories in order, each run of one width drawing in a width's document of its own. */
   const runs: ColumnRun[] = [];
   for (const file of setup.files) {
-    for (const story of toDraw(file, setup.plans[file]?.stories ?? [])) {
+    for (const story of setup.plans[file]?.stories ?? []) {
       const width = widthAt(story.width);
       const last = runs.at(-1);
       if (last && last.width === width) {
@@ -3405,7 +3339,6 @@ export function bootColumn(
       });
     }
   }
-  const drawn = () => runs.flatMap((run) => [...run.drawings.values()]);
   /** Every section a run draws from, as each run's page holds it. */
   const sectionsOf = (run: ColumnRun): Section[] =>
     run.page.sections.filter((section) =>
@@ -3458,7 +3391,6 @@ export function bootColumn(
   function draw(run: ColumnRun, one: InColumn): void {
     one.heard?.disconnect();
     one.heard = null;
-    one.laid = false;
     one.fault?.remove();
     one.fault = null;
     run.drawing = run.drawing
@@ -3496,7 +3428,7 @@ export function bootColumn(
       dress(run, one);
     }
     sized(run);
-    changed();
+    fit();
     // The component's own observers are made in its effects, which its framework runs in a microtask after the mount: this one is made after them, so it hears what their answers lay out.
     queueMicrotask(() => {
       if (one.live === live && !one.fault) {
@@ -3529,16 +3461,16 @@ export function bootColumn(
       if (!("refused" in target)) {
         one.target = target;
         draw(run, one);
-        changed();
+        fit();
       }
     });
     // In the page beside its run: the page's own style draws it.
     run.el.before(card);
     one.fault = card;
-    changed();
+    fit();
   }
 
-  /** A drawing laid out anew: whether it drew, its error if its framework said one since, and the column's shape read again. */
+  /** A drawing laid out anew: whether it drew, its error if its framework said one since, and the column fitted again. */
   function laidOut(run: ColumnRun, one: InColumn): void {
     const error = one.live?.into.error;
     if (error) {
@@ -3546,92 +3478,13 @@ export function bootColumn(
       return;
     }
     one.body.dataset.cawcoState = drew(one.body) ? "drawn" : "empty";
-    one.laid = true;
     sizeSoon(run);
-    changed();
+    fit();
   }
 
-  /**
-   * Each picture's address as its load or error was heard: a picture has
-   * arrived once its event has run, never when it says it is `complete` (a
-   * broken one is complete before its error's handler runs, and what that
-   * handler draws, ReportOutputs' failed thumbnail, laid out a frame after
-   * the shape was said).
-   */
-  const pictured = new WeakMap<HTMLImageElement, string>();
-  const heardPicture = (event: Event) => {
-    if (isA(event.target, "HTMLImageElement")) {
-      pictured.set(event.target, event.target.src);
-    }
-  };
-  /** The width's documents the column draws in, each once it is open. */
-  const docs = () =>
-    runs.flatMap((run) => (run.page.frame ? [run.page.frame.doc] : []));
-
-  /** A Preview's shape, told the page holding it; a card's column, fitted. */
-  const teller = embed
-    ? tellHolder({
-        el: column,
-        docs,
-        ready: () =>
-          runs.every((run) =>
-            sectionsOf(run).every((one) => one.loaded || one.failure)
-          ) && drawn().every((one) => one.laid || one.fault),
-        failure: embedFailure,
-        arriving: () => [
-          ...docs()
-            .flatMap((doc) => doc.getAnimations())
-            .filter(
-              (one) =>
-                arriving(one) &&
-                isA(one.effect, "KeyframeEffect") &&
-                !!one.effect.target &&
-                drawn().some((each) =>
-                  each.body.contains((one.effect as KeyframeEffect).target)
-                )
-            )
-            .map((one) => one.finished),
-          // A lazy picture loads only once its frame is laid out at its height, which waits on this: never waited for.
-          ...drawn()
-            .flatMap((one) => [...one.body.querySelectorAll("img")])
-            .filter(
-              (img) =>
-                img.loading !== "lazy" &&
-                !!img.getAttribute("src") &&
-                pictured.get(img) !== img.src
-            )
-            .map(
-              (img) =>
-                new Promise((done) => {
-                  img.addEventListener("load", done, { once: true });
-                  img.addEventListener("error", done, { once: true });
-                })
-            ),
-        ],
-        stories: () => [
-          ...new Set(drawn().map((one) => one.target.story.name)),
-        ],
-        uncut: () =>
-          drawn().flatMap((one) => {
-            const { crop, name } = one.target.story;
-            return crop && !one.fault && !cropHeld(one.body)
-              ? [{ selector: crop.selector, story: name }]
-              : [];
-          }),
-        // Each drawing as wide as what it draws (ink.ts `drawnWidth`), up to its width.
-        width: () => {
-          const widths = drawn().map((one) =>
-            inkDrawnWidth(one.body, layersOf(one.body))
-          );
-          return widths.length > 0 ? Math.max(...widths) : null;
-        },
-      })
-    : null;
-  const changed = () => (teller ? teller.changed() : fit());
-
-  /** How much a map card's column is scaled to fit the card; 1 for a Preview. */
+  /** How much the column is scaled to fit the card. */
   let zoom = 1;
-  /** A map card's column zoomed to the card's width, never past 1. */
+  /** The column zoomed to the card's width, never past 1. */
   function fit(): void {
     const box = canvas.getBoundingClientRect();
     const width = column.scrollWidth || box.width;
@@ -3640,56 +3493,6 @@ export function bootColumn(
       Math.min(1, (box.width - 2 * CARD_INSET.x) / width)
     );
     column.style.transform = `translate(${CARD_INSET.x}px, ${CARD_INSET.y}px) scale(${zoom})`;
-  }
-
-  /**
-   * Why a Preview can't draw what it names, in plain words; null while it
-   * draws: a story of it that threw as it mounted, or, with no story of it
-   * drawn, a states file that didn't load (its card's line).
-   */
-  function embedFailure(): string | null {
-    const all = drawn();
-    const threw = all.find((one) => one.live?.into.error);
-    const error = threw?.live?.into.error;
-    if (threw && error) {
-      const first = error.message.split("\n")[0]?.trim() ?? "";
-      const said = quote(first);
-      return `its story ${threw.target.story.name} threw as it mounted${said ? `: ${said}` : "."}`;
-    }
-    const failedOne = runs.flatMap(sectionsOf).find((one) => one.failure);
-    if (all.length === 0 && failedOne?.failure) {
-      return words.sectionFailed[failedOne.failure.kind](failedOne.name);
-    }
-    if (all.length === 0 && runs.length === 0 && named.length > 0) {
-      return words.storiesMissing(setup.name ?? "This canvas", named);
-    }
-    return null;
-  }
-
-  /**
-   * A Preview's named stories that no states file holds, said once in the
-   * column's own place: a story is the canvas's, from whichever states
-   * file holds it, as the stage's plan of each file names them.
-   */
-  if (embed) {
-    const missing = named.filter(
-      (name) =>
-        !setup.files.some((file) =>
-          (setup.plans[file]?.stories ?? []).some((story) =>
-            names(name, file, story.name)
-          )
-        )
-    );
-    if (missing.length > 0) {
-      const line = document.createElement("p");
-      line.className = "cawco-section-failed-line cawco-ui";
-      line.setAttribute("role", "alert");
-      line.textContent = words.storiesMissing(
-        setup.name ?? "This canvas",
-        missing
-      );
-      column.prepend(line);
-    }
   }
 
   /** Story `story` of `section` drawn afresh in `run`, in place of what stood for it; none where its module holds no such story. */
@@ -3706,11 +3509,7 @@ export function bootColumn(
     )) {
       return;
     }
-    const target = resolveState(run.page, {
-      file: section.file,
-      story,
-      ...(args ? { args } : {}),
-    });
+    const target = resolveState(run.page, { file: section.file, story });
     if ("refused" in target) {
       return;
     }
@@ -3727,7 +3526,6 @@ export function bootColumn(
       live: null,
       fault: null,
       heard: null,
-      laid: false,
     };
     run.drawings.set(key, drawing);
     draw(run, drawing);
@@ -3742,7 +3540,6 @@ export function bootColumn(
     run.failedCards.get(section.file)?.remove();
     run.failedCards.delete(section.file);
     waiting.remove();
-    teller?.mounted();
     // Its drawings stand one under another as the column's do.
     opened.holder.style.rowGap = getComputedStyle(column).rowGap;
     for (const { file, story } of run.stories) {
@@ -3758,7 +3555,7 @@ export function bootColumn(
       }
     }
     sized(run);
-    changed();
+    fit();
   }
 
   /** A run's states file whose module didn't load says so in its own place, its error and where it threw under Show details. */
@@ -3778,21 +3575,15 @@ export function bootColumn(
     run.failedCards.set(section.file, card);
     run.el.before(card);
     waiting.remove();
-    changed();
+    fit();
   }
 
-  if (!embed) {
-    new ResizeObserver(() => fit()).observe(canvas);
-  }
+  new ResizeObserver(() => fit()).observe(canvas);
 
   for (const run of runs) {
     const { page } = run;
     page.ready.then(
-      ({ doc, holder }) => {
-        for (const type of ["load", "error"] as const) {
-          doc.addEventListener(type, heardPicture, true);
-        }
-        teller?.watch(doc);
+      ({ holder }) => {
         // Its drawings laid out anew: the run's room follows them.
         new SizeWatch(() => sizeSoon(run)).observe(holder);
       },
@@ -3867,7 +3658,7 @@ export function bootColumn(
   loads.catch((error: unknown) => runs[0]?.page.heard(error));
   if (runs.length === 0) {
     waiting.remove();
-    changed();
+    fit();
   }
 }
 

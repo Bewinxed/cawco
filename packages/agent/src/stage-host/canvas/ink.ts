@@ -1,6 +1,6 @@
 /**
  * How big a drawing is, one rule for every reading of it: the design
- * graph's frame, a Preview's (embed.ts), the report's box (rig.ts) and the
+ * graph's frame, a Preview's (preview-page.ts), the report's box (rig.ts) and the
  * picture (stage.ts `picture`). A story that names a crop
  * (`parameters.crop`, core `StoryCrop`) is laid out at its own width and
  * shown cut exactly to its element's border box and pad ({@link holdCrop});
@@ -9,7 +9,7 @@
  * story opened outside it (layers.ts).
  */
 
-import { isA, styleOf } from "@cawco/core/realm";
+import { childElements, isA, styleOf } from "@cawco/core/realm";
 import type { StoryCrop } from "@cawco/core/stage";
 import { rectOf } from "@cawco/preview/overlay/frames";
 import {
@@ -57,11 +57,26 @@ function drawsOwn(el: Element, across: number): boolean {
   );
 }
 
+/** The outermost boxes a story lays out in drawing `body`: its children, past every box-less wrapper a decorator mounts it in (`display: contents`), its fixed layers left out (layers.ts). */
+function* rootsOf(body: Element): Generator<Element> {
+  for (const child of childElements(body)) {
+    const { display, position } = styleOf(child);
+    if (display === "contents") {
+      yield* rootsOf(child);
+    } else if (position !== "fixed") {
+      yield child;
+    }
+  }
+}
+
 /**
  * How far right what a drawing draws reaches from its body's start, px,
  * or its whole width where it stands as far in from its end as from its
  * start (a screen with its padding, a centred one):
- * every box that draws something of its own ({@link drawsOwn}) and every
+ * its outermost boxes narrower than its body ({@link rootsOf}), whatever
+ * they paint, for a row's padding past its last control is part of the row
+ * as it is of one that paints a ground; every box that draws something of
+ * its own ({@link drawsOwn}) and every
  * run of text, each cut where an ancestor clips its overflow. A story laid
  * out at a screen's width that shows one cut of it (the calls page's crop)
  * draws that cut alone, and its Preview stands at that width, not the
@@ -90,6 +105,14 @@ function inkWidth(body: HTMLElement): number {
   };
   let right = 0;
   let start = Number.POSITIVE_INFINITY;
+  // Its own outermost boxes, their padding with them, where they stand narrower than the drawing.
+  for (const root of rootsOf(body)) {
+    const box = root.getBoundingClientRect();
+    if (box.width > 0 && box.height > 0 && box.width < across - 1) {
+      right = Math.max(right, box.right - left);
+      start = Math.min(start, box.left - left);
+    }
+  }
   // Every node: an element or a run of text is read, anything else passed by.
   const walk = body.ownerDocument.createTreeWalker(body, NodeFilter.SHOW_ALL);
   const range = body.ownerDocument.createRange();

@@ -21,7 +21,7 @@ import type {
   PreviewSource,
   PreviewUnavailable,
 } from "./preview/protocol";
-import { type MediaBuild, withArgs } from "./stage-build";
+import type { MediaBuild } from "./stage-build";
 import type { PartRead } from "./stage-graph";
 import type { MeasureAsk, MeasureRead } from "./stage-measure";
 import type { TuneKeep, TuneWritten } from "./stage-tune";
@@ -94,14 +94,25 @@ export const sectionName = (
   (file.split("/").at(-1) ?? file).replace(STORIES_EXT, "");
 
 /**
- * A canvas page embedded in a decision page's Preview (`by=embed`, and a
- * `story` per story it shows): the message it posts to the page holding it,
- * `{ type, height, width, rest }` in CSS px, so its frame is as tall as its
- * frames and as wide as its widest; `rest` when it is its stories' shape at
- * rest (said since they mounted, before any press or key in it; the last kept),
- * the one shape kept for the next Preview's first paint ({@link CanvasShapes}).
+ * A canvas framed by a view that only shows it (a build's page in a
+ * Preview, agent canvas/preview-page.ts; a drawn canvas on a decision page):
+ * the message it posts to the page holding it, `{ type, height, width }` in
+ * CSS px, so its frame is as big as what it draws, with how a build's
+ * stories stand ({@link EmbedStands}).
  */
 export const CANVAS_EMBED_SIZE = "cawco:embed-size";
+
+/**
+ * How a build's stories stand as their page says its shape:
+ * - `arriving`: mounted and laid out with their fonts, their entrance still
+ *   to play or playing. The Preview shows them from here, at the size it
+ *   reserved where it knew one;
+ * - `rest`: settled, before any press or key in them: the one shape kept for
+ *   the next Preview's first paint ({@link CanvasShapes});
+ * - `moved`: as they lay out since the person acted in them.
+ */
+export const EMBED_STANDS = ["arriving", "rest", "moved"] as const;
+export type EmbedStands = (typeof EMBED_STANDS)[number];
 
 /**
  * A whole screen framed by another page (a decision page's Preview of a dev
@@ -164,15 +175,6 @@ export const PAGE_EMBED_LAID = "cawco:page-laid";
  * Preview.svelte).
  */
 export const CANVAS_EMBED_FAILED = "cawco:embed-failed";
-
-/**
- * The page's word that an embed's box has stood in its view, `{ type }`,
- * once its frame has loaded: the embed's own observer can't see it while its
- * frame stands at no height, waiting for the shape it says. From then it
- * waits on its stories' animations only so long before it says its height
- * (agent canvas runtime `settledHeight`).
- */
-export const CANVAS_EMBED_SEEN = "cawco:embed-seen";
 
 /**
  * A canvas frame's pane put away (`away: true`) or brought back
@@ -264,33 +266,19 @@ export const isEmbedShape = (value: unknown): value is EmbedShape => {
 };
 
 /**
- * A design graph's address (`embed`, as the hub answers it in a
- * decision page's media) drawn as a Preview: `by=embed`, a `story` per name
- * in `stories` (none: every story), and the width the Preview names, which
- * every story it draws is laid out at (the canvas's `width`, agent canvas
- * runtime.ts `viewOf`), its own `parameters.viewport` or none: one story
- * shown at a phone's and a desk's width is two Previews of it; and the args
- * a direction sets over them (core stage-build.ts `EMBED_ARGS_PARAM`).
+ * Where a design folder's page stands on its origin (`embed`, as the hub
+ * answers it in a view's media): the document its canvas frames
+ * ({@link designPagePath}), framed bare. The page `stories` names by its file
+ * (`file:Page`, a direction's), else the design's first.
  */
-export const canvasEmbedUrl = (
+export const designPageUrl = (
   embed: string,
-  stories: readonly string[],
-  width: number | null,
-  args?: Readonly<Record<string, unknown>>
+  stories: readonly string[]
 ): string => {
-  const url = new URL(embed);
-  url.searchParams.set("by", "embed");
-  url.searchParams.delete("story");
-  for (const one of stories) {
-    url.searchParams.append("story", one);
-  }
-  if (width === null) {
-    url.searchParams.delete("width");
-  } else {
-    url.searchParams.set("width", String(width));
-  }
-  withArgs(url, args);
-  return url.href;
+  const { files } = canvasOf(embed);
+  const named = stories.map((one) => storyRefOf(one).file);
+  const file = files.find((one) => named.includes(one)) ?? files[0] ?? "";
+  return new URL(designPagePath(file), embed).href;
 };
 
 /** The id of the canvas page's `<script type="application/json">` holding each states file's {@link SectionPlan}, by file. */
@@ -356,15 +344,15 @@ export interface RenderAsk {
 
 /**
  * Which page a canvas page is, by its `by` query: a person's panel (the
- * default), the stage's render (the stage's one drawing), a decision page's
- * Preview or the map's live card (each its column of drawings).
+ * default), the stage's render (the stage's one drawing), or the map's live
+ * card (its column of drawings).
  */
-export type PageBy = "panel" | "stage" | "embed" | "map";
+export type PageBy = "panel" | "stage" | "map";
 
 /** The page a canvas page's query says it is ({@link PageBy}): a person's panel unless it names another. */
 export const pageByOf = (params: URLSearchParams): PageBy => {
   const by = params.get("by");
-  return by === "stage" || by === "embed" || by === "map" ? by : "panel";
+  return by === "stage" || by === "map" ? by : "panel";
 };
 
 /** The canvas page's query that opens it to measure a move (core stage-measure.ts): the state's section loaded alone, nothing read in the rig or played for the report. */

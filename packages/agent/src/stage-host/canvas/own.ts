@@ -63,8 +63,6 @@ export interface OwnModules {
   fresh: (story: string) => Promise<() => Promise<void>>;
   /** The states file of each own story that is mounted, as its runner evaluated it, by the story's export name. */
   modules: Map<string, Record<string, unknown>>;
-  /** Each story a built page draws beside another that seeds the page's modules (runtime.ts `sharedSeeds`), with why it is not drawn. */
-  refused?: Map<string, string>;
 }
 
 /** Where a runner's code names itself ({@link ownPlace}): served by nothing, read back by the page. */

@@ -121,6 +121,7 @@ const svelteShims = async (): Promise<string> =>
 
 const CANVAS = new URL("./canvas/runtime.ts", import.meta.url).pathname;
 const READER = new URL("./canvas/reader.ts", import.meta.url).pathname;
+const STORY = new URL("./canvas/story.ts", import.meta.url).pathname;
 const PAGES = new URL("./canvas/pages.ts", import.meta.url).pathname;
 const PACKS = new URL("./canvas/packs.ts", import.meta.url).pathname;
 const PACKS_WORKER = new URL("./canvas/packs-worker.ts", import.meta.url)
@@ -164,8 +165,9 @@ const outputText = (
  * A canvas page's browser runtime, bundled: an ES module the stage serves
  * as `cawco:stage/<served>`. `canvas/runtime.ts` for every page a person
  * uses (`runtime.js`), `canvas/reader.ts` for the stage's own page, which
- * reads the report (`reader.js`): each bundle carries only what its
- * entry imports, so no page a person uses carries the reader.
+ * reads the report (`reader.js`), `canvas/story.ts` for a build
+ * (`story.js`): each bundle carries only what its entry imports, so no page
+ * a person uses carries the reader, and no build the canvas page.
  */
 async function canvasRuntime(entry: string, what: string): Promise<string> {
   const result = await bundled(what, {
@@ -197,18 +199,20 @@ async function inlineScript(
 
 /** The host, bundled: its text. */
 export async function buildStageHost(): Promise<string> {
-  const [runtime, reader, packs, pages, tokens, faces] = await Promise.all([
-    canvasRuntime(CANVAS, "The canvas runtime"),
-    canvasRuntime(READER, "The stage's reading runtime"),
-    inlineScript(PACKS_WORKER, "The packs' worker").then((worker) =>
-      inlineScript(PACKS, "The packs' loader", {
-        __PACKS_WORKER__: JSON.stringify(worker),
-      })
-    ),
-    inlineScript(PAGES, "A design's canvas"),
-    themeVariablesCss(),
-    canvasFaces(),
-  ]);
+  const [runtime, reader, story, packs, pages, tokens, faces] =
+    await Promise.all([
+      canvasRuntime(CANVAS, "The canvas runtime"),
+      canvasRuntime(READER, "The stage's reading runtime"),
+      canvasRuntime(STORY, "A build's mount"),
+      inlineScript(PACKS_WORKER, "The packs' worker").then((worker) =>
+        inlineScript(PACKS, "The packs' loader", {
+          __PACKS_WORKER__: JSON.stringify(worker),
+        })
+      ),
+      inlineScript(PAGES, "A design's canvas"),
+      themeVariablesCss(),
+      canvasFaces(),
+    ]);
   const result = await bundled("The stage host", {
     entrypoints: [HOST],
     target: "node",
@@ -221,6 +225,7 @@ export async function buildStageHost(): Promise<string> {
       __SVELTE_SHIMS__: JSON.stringify(await svelteShims()),
       __CANVAS_RUNTIME__: JSON.stringify(runtime),
       __CANVAS_READER__: JSON.stringify(reader),
+      __CANVAS_STORY__: JSON.stringify(story),
       __CANVAS_PACKS__: JSON.stringify(packs),
       __PAGES_STAGE__: JSON.stringify(pages),
       __CANVAS_TOKENS__: JSON.stringify(tokens),

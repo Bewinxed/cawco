@@ -12,9 +12,9 @@
  * What a page draws, the stage draws (stage.ts), every story as a
  * drawing: for a person's panel and the stage's own render (`by=panel`,
  * the default, and `by=stage`) the one live instance of the state the
- * panel keeps, the design graph's stage; for a decision page's Preview and
- * the panel map's live card (`by=embed`, `by=map`) each story it names, a
- * drawing in a column.
+ * panel keeps, the design graph's stage; for the panel map's live card
+ * (`by=map`) each story of its canvas, a drawing in a column. A Preview
+ * draws from a build with none of this (mount.ts).
  *
  * Every drawing is live DOM that the browser itself draws, in a width's
  * document (frame-doc.ts): an iframe of the page's own origin as wide as
@@ -49,7 +49,6 @@
  */
 
 import type { CanvasDial } from "@cawco/core/canvas-dial";
-import { awaySaid } from "@cawco/core/page-wire";
 import {
   CANVAS_PLAN_ID,
   type CanvasSpec,
@@ -73,25 +72,31 @@ import {
   type StoryThrew,
   sectionName,
   sectionPlansOf,
-  storyRefOf,
   storyWindow,
   sweptFiles,
 } from "@cawco/core/stage";
 import { dialSetOf, type StageDials } from "@cawco/core/stage-graph";
 import { graphWords } from "@cawco/core/words/graph";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
+import { holdAway } from "./away";
+import {
+  type BodyGround,
+  bodyGroundIn,
+  FRAME_CSS,
+  heightless,
+  wearScheme,
+} from "./body";
 import { openFrame } from "./frame-doc";
 import { holdFocus } from "./held-focus";
 import { holdPageScroll } from "./held-scroll";
 import { fromRoot, pageError } from "./measure";
-import { type OwnModules, ownModulesOf } from "./own";
+import { ownModulesOf } from "./own";
 import {
   type BodyWidth,
   type BootOptions,
   type Bridge,
   type CanvasState,
   type Column,
-  type Csf,
   detailsOf,
   FORCED,
   fixingLine,
@@ -100,21 +105,19 @@ import {
   type MountSpec,
   moduleOf,
   nextTask,
-  objectOf,
   type Page,
-  paneAway,
   type Reader,
   type Ready,
   readCsf,
   type Section,
   type SectionFailure,
   type SectionModule,
-  setPaneAway,
+  type StoryStands,
   type View,
   type WidthFrame,
   type WidthSlot,
 } from "./page";
-import { FRAME_CSS, PageStyle, WINDOW_INSET } from "./page-style";
+import { PageStyle, WINDOW_INSET } from "./page-style";
 import {
   allClass,
   emptyReach,
@@ -124,6 +127,7 @@ import {
 } from "./pseudo";
 import { onPageScheme, pageScheme } from "./scheme";
 import { bootColumn, bootStage } from "./stage";
+import { csfOf, StoryPreparer, storySpec, writtenArgs } from "./story-ready";
 import "./window-events";
 
 /** How long a section's failed import waits for the stage's words. Our call: Vite sends them before it answers the request. */
@@ -204,102 +208,6 @@ const specOf = (params: URLSearchParams): CanvasSpec => {
 
 export const bridge = (): Bridge | undefined => window.cawco;
 
-/**
- * Every animation-frame callback a window of the page asks for (the
- * canvas's own and each story's, in each width's document) held while the
- * page holding it says its pane is away (core `CANVAS_AWAY`), and asked
- * for once it is back: WebKit runs a frame's rAF at full rate under a pane
- * `content-visibility: hidden` puts away, and nothing in the frame can
- * tell it is skipped. A held callback is the one the page asked for, run
- * on the next frame it is seen: what a person sees is the same.
- *
- * And each window's document at rest while nobody can see it: its root
- * marked `data-offscreen` while its pane is away or none of it stands in
- * the top page's view (the implicit root of an observer in a frame), which
- * stops a dashboard canvas's loops as the dashboard stops its own
- * scrolled out of view (its design.css: `:where([data-offscreen]) .loops`
- * carries no animation; motion/rest.ts). WebKit renders every frame of the
- * page it shares a process with, whatever stands in view: a decision page
- * of 33 Previews, untouched, held its web process at 23% of a core, its
- * frames' loops (9 spinners and skeleton pulses, all in frames scrolled
- * away) the only thing running (canvas-cost `page`, its census), and at
- * 2% held here (56,310 ms of CPU over 240 s, then 5,130); Chromium draws
- * no cross-origin frame out of view.
- */
-class AwayHolds {
-  /** Each window's held callbacks again, as its pane comes back. */
-  readonly #backs = new Set<() => void>();
-  /** Each window's root marked again, as its pane goes or comes. */
-  readonly #rests = new Set<() => void>();
-
-  constructor() {
-    addEventListener("message", (event) => {
-      const said =
-        event.source === window.parent ? awaySaid(event.data) : undefined;
-      if (said === undefined) {
-        return;
-      }
-      setPaneAway(said);
-      for (const rest of this.#rests) {
-        rest();
-      }
-      if (!said) {
-        for (const back of this.#backs) {
-          back();
-        }
-      }
-    });
-  }
-
-  /** Window `win`'s frames held while the pane is away, and its root marked at rest. Once per window. */
-  hold(win: Window & typeof globalThis): void {
-    const ask = win.requestAnimationFrame.bind(win);
-    const cancel = win.cancelAnimationFrame.bind(win);
-    let unseen = false;
-    const root = win.document.documentElement;
-    const rest = () =>
-      root.toggleAttribute("data-offscreen", paneAway() || unseen);
-    this.#rests.add(rest);
-    new win.IntersectionObserver(([entry]) => {
-      unseen = !entry?.isIntersecting;
-      rest();
-    }).observe(root);
-    /** Callbacks asked for while away, by the id the page was given (negative: none the browser gives). */
-    const held = new Map<number, FrameRequestCallback>();
-    /** A held callback asked for once back: the browser's id for it, by the page's. */
-    const asked = new Map<number, number>();
-    let last = 0;
-    win.requestAnimationFrame = (callback) => {
-      if (!paneAway()) {
-        return ask(callback);
-      }
-      last -= 1;
-      held.set(last, callback);
-      return last;
-    };
-    win.cancelAnimationFrame = (id) => {
-      if (held.delete(id)) {
-        return;
-      }
-      const real = asked.get(id);
-      asked.delete(id);
-      cancel(real ?? id);
-    };
-    this.#backs.add(() => {
-      for (const [id, callback] of held) {
-        asked.set(
-          id,
-          ask((time) => {
-            asked.delete(id);
-            callback(time);
-          })
-        );
-      }
-      held.clear();
-    });
-  }
-}
-
 /** The states files a page sweeps as it opens, in order (page.ts `sweeps`): none on the panel's page in its frame. */
 const sweepsOf = (
   by: PageBy,
@@ -314,7 +222,7 @@ const sweepsOf = (
   return by === "panel" && window.top !== window ? [] : files;
 };
 
-/** A page a person uses (the panel, a Preview, a map's card): it draws, and reads nothing for the report. */
+/** A page a person uses (the panel, a map's card): it draws, and reads nothing for the report. */
 export function boot(options: BootOptions): void {
   bootPage(options, null);
 }
@@ -361,8 +269,7 @@ export function bootPage(
   options: BootOptions,
   readerOf: ((page: Page) => Reader) | null
 ): void {
-  const away = new AwayHolds();
-  away.hold(window);
+  holdAway(window);
   holdFocus(window);
   holdPageScroll(window);
   const params = new URLSearchParams(location.search);
@@ -413,7 +320,7 @@ export function bootPage(
     // design graph has in front, or reaches or compares into (stage.ts
     // `loadOne`). A whole screen is some 1,264 modules, so three directions
     // loaded as it opens tripled the first wait. The stage's own page
-    // sweeps the files it is asked for; an embed and a map card load every one.
+    // sweeps the files it is asked for; a map card loads every one.
     sweeps: sweepsOf(by, files, plans, params.get(RENDER_STATE_PARAM)),
     sweepAt: null,
     drawn: [],
@@ -596,7 +503,6 @@ export function bootPage(
   const open = (holder: Element, title: string): Page => {
     const one = framePage(shared, holder, title, {
       applyDials,
-      away: (win) => away.hold(win),
       mode: () => entry.mode,
     });
     const entry: Served = { ...one, mode: null };
@@ -608,8 +514,8 @@ export function bootPage(
   };
 
   window.__cawcoCanvas = state;
-  if (by === "embed" || by === "map") {
-    bootColumn(open, { by, files, name: spec.name ?? null, plans, view });
+  if (by === "map") {
+    bootColumn(open, { files, plans, view });
     return;
   }
   if (by === "stage" && readerOf && params.get(MEASURE_PARAM) === "1") {
@@ -655,8 +561,6 @@ const readerMode = (reader: Reader): Mode => ({
 /** What {@link bootPage} hands each page it opens. */
 interface Opening {
   applyDials: (said: StageDials) => void;
-  /** Window `win`'s frames held while the pane is away. */
-  away: (win: Window & typeof globalThis) => void;
   /** The page's mode, once one serves it. */
   mode: () => Mode | null;
 }
@@ -785,7 +689,7 @@ function framePage(
    * Vite reloads the document on the next save that compiles (no module of
    * its graph accepts an edit to them), which draws it again.
    */
-  let preview: { decorators?: unknown; parameters?: unknown } = {};
+  let preview: StoryStands = {};
   const sharedLoaded: Promise<{ failure: SectionFailure } | null> = ready.then(
     async (opened) => {
       const since = performance.now();
@@ -824,11 +728,7 @@ function framePage(
       if (canvasOwned(sheet)) {
         continue;
       }
-      // An embed draws each story at rest only: no state is forced in it,
-      // so its sheets' state rules stay as written.
-      if (by !== "embed") {
-        rewriteSheet(sheet, rewrite);
-      }
+      rewriteSheet(sheet, rewrite);
       // A sheet comes as the browser answers motion: only with motion reduced has it a condition to rewrite (setView rewrites and puts back every sheet's as the motion turns).
       if (view.motion === "reduce") {
         forceMotion(sheet, view.motion);
@@ -836,42 +736,9 @@ function framePage(
     }
   };
   /** The project's page background and ink, as its body's rules write them: each body draws on them under its own scheme. */
-  let pageGround: { background: string; color: string } | null = null;
-  const groundOf = () => {
-    if (pageGround) {
-      return pageGround;
-    }
-    let background = "";
-    let color = "";
-    const visit = (rules: CSSRuleList) => {
-      for (const rule of rules) {
-        if (
-          "selectorText" in rule &&
-          "style" in rule &&
-          BODY_RULE.test(String(rule.selectorText))
-        ) {
-          const { style } = rule as CSSStyleRule;
-          background =
-            style.getPropertyValue("background-color") ||
-            style.getPropertyValue("background") ||
-            background;
-          color = style.getPropertyValue("color") || color;
-        } else if ("cssRules" in rule && !("selectorText" in rule)) {
-          visit((rule as CSSGroupingRule).cssRules);
-        }
-      }
-    };
-    for (const sheet of sheetsNow()) {
-      try {
-        visit(sheet.cssRules);
-      } catch {
-        // cross-origin: not read
-      }
-    }
-    pageGround = {
-      background: background || "Canvas",
-      color: color || "CanvasText",
-    };
+  let pageGround: BodyGround | null = null;
+  const groundOf = (): BodyGround => {
+    pageGround ??= bodyGroundIn(sheetsNow());
     return pageGround;
   };
 
@@ -920,7 +787,7 @@ function framePage(
     doc.documentElement.classList.add("cawco-frame-page");
     holdFocus(win);
     holdPageScroll(win);
-    opening.away(win);
+    holdAway(win);
     for (const one of win.__cawcoErrors ?? []) {
       heard(one.error);
     }
@@ -1018,62 +885,26 @@ function framePage(
   const schemeOf = (column: Column): Scheme =>
     column.scheme === "page" ? pageScheme() : column.scheme;
 
-  /** A story's CSF object (a function story is its `render`). */
-  const csfOf = (mod: Record<string, unknown>, name: string): Csf | null =>
-    readCsf(mod[name]);
-
   /** The args a story mounts with: the meta's, its own, the pane's live ones, then the dials'. */
   const ownArgsOf = (
     section: Section,
     name: string
-  ): Record<string, unknown> => {
-    const mod = moduleOf(section, name);
-    return {
-      ...readCsf(mod.default)?.args,
-      ...csfOf(mod, name)?.args,
-      ...(shared.overrides.get(`${section.file}|${name}`) ?? {}),
-    };
-  };
+  ): Record<string, unknown> => ({
+    ...writtenArgs(moduleOf(section, name), name),
+    ...(shared.overrides.get(`${section.file}|${name}`) ?? {}),
+  });
   const argsOf = (section: Section, name: string): Record<string, unknown> => ({
     ...ownArgsOf(section, name),
     ...shared.dialArgs,
   });
 
   /** What the adapter mounts for story `name` of `section`, with `args`. */
-  function specFor(
+  const specFor = (
     section: Section,
     name: string,
     args: Record<string, unknown>
-  ): MountSpec {
-    const mod = moduleOf(section, name);
-    const meta = readCsf(mod.default) ?? {};
-    const csf = csfOf(mod, name) ?? {};
-    return {
-      args,
-      context: {
-        args,
-        id: name,
-        name: csf.name ?? name,
-        title: meta.title ?? section.file,
-        parameters: {
-          ...objectOf(preview.parameters),
-          ...meta.parameters,
-          ...csf.parameters,
-        },
-        argTypes: {},
-        globals: {},
-        viewMode: "story",
-      },
-      component: csf.component ?? meta.component,
-      render: csf.render ?? meta.render,
-      // The story's innermost, then the meta's, then the preview file's, as Storybook nests them.
-      decorators: [
-        ...(csf.decorators ?? []),
-        ...(meta.decorators ?? []),
-        ...(Array.isArray(preview.decorators) ? preview.decorators : []),
-      ],
-    };
-  }
+  ): MountSpec =>
+    storySpec(section.file, moduleOf(section, name), name, args, preview);
 
   /**
    * Each story whose drawing threw, by `file|story`, until it mounts again:
@@ -1081,28 +912,8 @@ function framePage(
    */
   const thrown = new Map<string, StoryThrew>();
 
-  /** Every clean-up asked for so far, done: one at a time, and before any story is made ready. */
-  let tidying: Promise<void> = Promise.resolve();
-  /** What a story's `beforeEach` gave to clean up (`given`), run once, the last first; one that throws is a page error, and the rest still run. */
-  const cleanupOf = (given: (() => unknown)[]): (() => Promise<void>) => {
-    let done: Promise<void> | undefined;
-    return () => {
-      if (done) {
-        return done;
-      }
-      done = tidying.then(async () => {
-        for (const one of given.toReversed()) {
-          try {
-            await one();
-          } catch (error) {
-            heard(error);
-          }
-        }
-      });
-      tidying = done;
-      return done;
-    };
-  };
+  /** What runs before each story's mount and after it; what a clean-up throws is a page error. */
+  const preparer = new StoryPreparer(heard);
 
   /** A story's failure as its frame and the report say it. */
   const threwIn = (section: Section, name: string, error: unknown) => {
@@ -1123,10 +934,10 @@ function framePage(
     was?: Mounted
   ): Promise<Ready> {
     await was?.cleanup();
-    await tidying;
+    await preparer.tidied();
     thrown.delete(`${section.file}|${name}`);
     const given: (() => unknown)[] = [];
-    const cleanup = cleanupOf(given);
+    const cleanup = preparer.cleanupOf(given);
     let release = () => Promise.resolve();
     const loaded: Record<string, unknown> = {};
     const readied = (error?: PageError): Ready => ({
@@ -1138,37 +949,16 @@ function framePage(
       section,
       spec: specFor(section, name, args()),
     });
-    // A built page can't keep it apart from another it draws.
-    const why = section.own?.refused?.get(name);
-    if (why !== undefined) {
-      return readied({
-        message: why,
-        file: section.file,
-        line: null,
-        column: null,
-      });
-    }
     try {
       release = (await section.own?.fresh(name)) ?? release;
       const made = readied();
-      const { context } = made.spec;
-      const mod = moduleOf(section, name);
-      const told = [readCsf(mod.default), csfOf(mod, name)];
-      for (const csf of told) {
-        Object.assign(
-          loaded,
-          ...(await Promise.all(
-            (csf?.loaders ?? []).map((load) => load(context))
-          ))
-        );
-      }
-      context.loaded = loaded;
-      for (const hook of told.flatMap((csf) => csf?.beforeEach ?? [])) {
-        const after = await hook(context);
-        if (typeof after === "function") {
-          given.push(() => Reflect.apply(after, undefined, []));
-        }
-      }
+      await preparer.prepare(
+        moduleOf(section, name),
+        name,
+        made.spec,
+        loaded,
+        given
+      );
       return made;
     } catch (error) {
       console.error(`[cawco] story ${name} was not made ready:`, error);
@@ -1285,16 +1075,6 @@ function framePage(
    */
   const screenFilled = new Set<string>();
   const fillKey = (file: string, story: string) => `${file}|${story}`;
-  /** Whether a body holds nothing with a height: its content measured with the body's floor let go. */
-  const heightless = (body: HTMLElement): boolean => {
-    const { blockSize, minBlockSize } = body.style;
-    body.style.blockSize = "";
-    body.style.minBlockSize = "0px";
-    const height = body.offsetHeight;
-    body.style.blockSize = blockSize;
-    body.style.minBlockSize = minBlockSize;
-    return height === 0;
-  };
   /** Story `story` drawn as tall as its screen from now on when, drawn in `body`, it has no height of its own; whether it now is. */
   const fillsScreen = (
     section: Section,
@@ -1316,13 +1096,7 @@ function framePage(
     story: Story,
     fills: boolean
   ): void {
-    const scheme = schemeOf(column);
-    const ground = groundOf();
-    body.style.colorScheme = scheme;
-    body.dataset.theme = scheme;
-    body.classList.toggle("dark", scheme === "dark");
-    body.style.backgroundColor = ground.background;
-    body.style.color = ground.color;
+    wearScheme(body, schemeOf(column), groundOf());
     sizeBody(body, widthOf(story, column.width), fills);
     for (const states of Object.values(FORCED)) {
       for (const one of states) {
@@ -1408,42 +1182,6 @@ function framePage(
       .filter((name) => meta || !!csfOf(mod, name)?.beforeEach?.length);
   };
   /**
-   * A built page's own stories (core stage-build.ts): it has no module
-   * runner, so a story that seeds its own module state seeds the page's
-   * modules. Of the stories the page draws (a Preview's `story`s, else
-   * every one) one may: a second, drawn beside it, would share one state
-   * with it, so it is refused in its frame. None where no two do.
-   */
-  function sharedSeeds(section: Section): OwnModules | undefined {
-    const stories = section.mod?.SHEET.stories ?? [];
-    const asked = new URLSearchParams(location.search)
-      .getAll("story")
-      .map(storyRefOf)
-      .filter((one) => one.file === undefined || one.file === section.file)
-      .map((one) => one.story);
-    const drawn = new Set(
-      asked.length === 0 ? stories.map((one) => one.name) : asked
-    );
-    const mod = section.mod?.module ?? {};
-    const seeding = stories.filter(
-      (one) => drawn.has(one.name) && !!csfOf(mod, one.name)?.beforeEach?.length
-    );
-    if (seeding.length < 2) {
-      return;
-    }
-    return {
-      close: () => Promise.resolve(),
-      fresh: () => Promise.resolve(() => Promise.resolve()),
-      modules: new Map(),
-      refused: new Map(
-        seeding
-          .slice(1)
-          .map((one) => [one.name, stageRenderWords.seedShared] as const)
-      ),
-    };
-  }
-
-  /**
    * The modules a section's stories hold of their own, made as it loads: a
    * story that imports a module in its `beforeEach` (or its meta's) is
    * evaluated in a runner of its own (own.ts), and the last load's are
@@ -1453,15 +1191,11 @@ function framePage(
   async function ownMade(section: Section): Promise<void> {
     const was = section.own;
     const runner = frame?.entry.moduleRunner;
-    if (runner) {
-      const stories = seededIn(section);
-      section.own =
-        (stories.length > 0
-          ? await ownModulesOf(section.file, stories, runner)
-          : null) ?? undefined;
-    } else {
-      section.own = sharedSeeds(section);
-    }
+    const stories = seededIn(section);
+    section.own =
+      (runner && stories.length > 0
+        ? await ownModulesOf(section.file, stories, runner)
+        : null) ?? undefined;
     await was?.close();
   }
 
@@ -1494,12 +1228,11 @@ function framePage(
    * The section's whole sheet, its components' props too, read from the
    * stage (core `SHEET_PATH`) once it has drawn, and told the pane (the
    * inspector, the design graph's model): its module carries none, so no
-   * draw waits on docgen. A page no pane reads (a map's card, a Preview's
-   * embed) asks for none. An answer older than the section's newest ask is
+   * draw waits on docgen. A page no pane reads (a map's card) asks for none. An answer older than the section's newest ask is
    * let go.
    */
   async function said(section: Section): Promise<void> {
-    // No pane reads a stage's render, a map's card or a Preview's embed: none asks for the sheet's docgen.
+    // No pane reads a stage's render or a map's card: neither asks for the sheet's docgen.
     if (!section.mod || by !== "panel") {
       return;
     }
@@ -1785,7 +1518,6 @@ function answerMotion(win: Window & typeof globalThis, view: View): void {
   };
 }
 
-const BODY_RULE = /(^|,)\s*(body|html|:root)\s*(,|$)/u;
 const REDUCED_QUERY = /prefers-reduced-motion/u;
 /** A reduced-motion query that asks for reduce. */
 const REDUCE_ASKED = /prefers-reduced-motion\s*:\s*reduce/u;

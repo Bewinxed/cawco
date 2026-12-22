@@ -362,37 +362,45 @@ export const findElements = (
   });
 };
 
-/** What a build's measured page said of its shape (agent stage-render.ts `measureBuilt`), and when. */
+/** What a build's measured page said of its shape at rest (agent stage-render.ts `measureBuilt`), and when. */
 interface ShapeHeard {
   at: number;
-  shape: { height?: unknown; width?: unknown } | null;
+  shape: { height: number; width: number | null } | null;
 }
 
 /**
  * Run before a build's own Preview page loads, opened on its own to be
- * measured: what it tells the page holding it (itself, here) of its shape,
- * kept with when (`size`, core `CANVAS_EMBED_SIZE`), and its box said to
- * stand in the view once it loads (`seen`, core `CANVAS_EMBED_SEEN`).
+ * measured: what it tells the page holding it (itself, here) of its shape at
+ * rest, kept with when (`size`, core `CANVAS_EMBED_SIZE`).
  */
-export function hearShapes([size, seen]: readonly [string, string]): void {
+export function hearShapes(size: string): void {
   const heard: ShapeHeard = { at: 0, shape: null };
   Object.assign(window, { __cawcoShape: heard });
-  addEventListener("message", (event) => {
-    if (event.data?.type === size) {
-      heard.shape = event.data;
+  addEventListener("message", ({ data }) => {
+    if (data?.type === size && data.stands === "rest") {
+      heard.shape = { height: data.height, width: data.width };
       heard.at = performance.now();
     }
   });
-  addEventListener("load", () => postMessage({ type: seen }, "*"));
+  // Its window made as tall as it: what it said before was read in another.
+  addEventListener("resize", () => {
+    heard.at = performance.now();
+  });
 }
 
-/** The shape a measured page said, once it has stood unchanged `stillMs`; null until then. */
-export function shapeStill(
-  stillMs: number
-): { height?: unknown; width?: unknown } | null {
+/** The shape a measured page said, once it has stood unchanged `stillMs` in a window `tall` px tall; null until then. */
+export function shapeStill({
+  stillMs,
+  tall,
+}: {
+  stillMs: number;
+  tall: number;
+}): ShapeHeard["shape"] {
   const heard = (window as unknown as { __cawcoShape?: ShapeHeard })
     .__cawcoShape;
-  return heard?.shape && performance.now() - heard.at >= stillMs
+  return heard?.shape &&
+    innerHeight === tall &&
+    performance.now() - heard.at >= stillMs
     ? heard.shape
     : null;
 }

@@ -48,12 +48,12 @@ import { relative, resolve } from "node:path";
 import { type Bounded, Gone, readWhileLive } from "@cawco/core/bounded";
 import { lookUntil } from "@cawco/core/effect/poll";
 import {
-  CANVAS_EMBED_SEEN,
   CANVAS_EMBED_SIZE,
   CANVAS_PATH,
   CANVAS_PLAN_ID,
   directionsDrawnKey,
   FORMS,
+  fileStoryRef,
   MEASURE_PARAM,
   RENDER_STATE_PARAM,
   REPORT_DIRECTIONS_PARAM,
@@ -69,6 +69,7 @@ import {
   sectionPlansOf,
   viewAskedKey,
 } from "@cawco/core/stage";
+import { BUILT_PATH, builtUrl } from "@cawco/core/stage-build";
 import type { MeasureRead } from "@cawco/core/stage-measure";
 import { ReportAnswerSchema } from "@cawco/core/stored-shapes";
 import { measureWords } from "@cawco/core/words/stage-measure";
@@ -1034,18 +1035,26 @@ export interface BuildToMeasure {
   out: string;
 }
 
+/** A story to measure: named by its states file, laid out `width` px wide. */
+export interface StoryToMeasure {
+  file: string;
+  story: string;
+  width: number;
+}
+
 /**
  * The size each of `stories` draws at in build `build`, in its own window,
  * cropped (core stage-build.ts `BuiltSizes`): its page served on the
- * daemon's loopback for the time it takes, each story's own Preview page
- * opened in the shared Chromium and its shape read as a Preview hears it
- * (core `CANVAS_EMBED_SIZE`), once it has stood still. A story that says
- * no shape within {@link MEASURE_MS} is left unmeasured; no Chromium on
+ * daemon's loopback for the time it takes, each story opened alone at the
+ * address its Preview frames (core `builtUrl`), in a window as wide as it and
+ * as tall as that width's screen, in the shared Chromium, and its shape at
+ * rest read as a Preview hears it (core `CANVAS_EMBED_SIZE`). A story that
+ * says none within {@link MEASURE_MS} is left unmeasured; no Chromium on
  * the machine, none are.
  */
 export async function measureBuilt(
   build: BuildToMeasure,
-  stories: { file: string; story: string }[],
+  stories: StoryToMeasure[],
   sandbox = chromiumSandboxed()
 ): Promise<Map<string, { h: number; w: number | null }>> {
   const sizes = new Map<string, { h: number; w: number | null }>();
@@ -1058,7 +1067,7 @@ export async function measureBuilt(
     port: 0,
     fetch: async (request) => {
       const { pathname } = new URL(request.url);
-      if (pathname === "/m/") {
+      if (pathname.startsWith(BUILT_PATH) && !pathname.startsWith(build.base)) {
         return new Response(build.document, {
           headers: { "content-type": "text/html; charset=utf-8" },
         });
@@ -1081,11 +1090,11 @@ export async function measureBuilt(
     await runPromise(
       Effect.forEach(
         stories,
-        ({ file, story }) =>
+        (one) =>
           Effect.promise(() =>
-            measureOne(context, server.port ?? 0, file, story).then((size) => {
+            measureOne(context, server.port ?? 0, one).then((size) => {
               if (size) {
-                sizes.set(`${file}\n${story}`, size);
+                sizes.set(`${one.file}\n${one.story}`, size);
               }
             })
           ),
@@ -1099,35 +1108,42 @@ export async function measureBuilt(
   return sizes;
 }
 
-/** One story's size, as its own Preview page says it once it stands still; null where it says none in time. */
+/** One story's size at rest, as its own Preview page says it; null where it says none in time. */
 async function measureOne(
   context: BrowserContext,
   port: number,
-  file: string,
-  story: string
+  { file, story, width }: StoryToMeasure
 ): Promise<{ h: number; w: number | null } | null> {
   const page = await context.newPage();
   try {
+    let tall = screenHeight(width);
+    await page.setViewportSize({ width, height: tall });
     // A Preview's page tells the page holding it its shape; opened on its own, that is itself.
-    await page.addInitScript(hearShapes, [
-      CANVAS_EMBED_SIZE,
-      CANVAS_EMBED_SEEN,
-    ] as const);
-    const query = new URLSearchParams({ by: "embed", file, story });
-    await page.goto(`http://127.0.0.1:${port}/m/?${query}`);
-    const said = await page.waitForFunction(shapeStill, STILL_MS, {
-      timeout: MEASURE_MS,
-      polling: 100,
-    });
-    const shape = (await said.jsonValue()) as {
-      height?: unknown;
-      width?: unknown;
-    } | null;
-    const height = shape?.height;
-    const width = shape?.width;
-    return typeof height === "number"
-      ? { h: height, w: typeof width === "number" ? width : null }
-      : null;
+    await page.addInitScript(hearShapes, CANVAS_EMBED_SIZE);
+    await page.goto(
+      builtUrl(`http://127.0.0.1:${port}`, "measured", [story], {
+        stories: [fileStoryRef(file, story)],
+        width,
+      })
+    );
+    const end = performance.now() + MEASURE_MS;
+    for (;;) {
+      const said = await page.waitForFunction(
+        shapeStill,
+        { stillMs: STILL_MS, tall },
+        { timeout: Math.max(1, end - performance.now()), polling: 100 }
+      );
+      const shape = await said.jsonValue();
+      if (!shape) {
+        return null;
+      }
+      // Taller than its screen, its Preview's window is as tall as it: read again as it stands in that.
+      if (shape.height <= tall) {
+        return { h: shape.height, w: shape.width };
+      }
+      tall = shape.height;
+      await page.setViewportSize({ width, height: tall });
+    }
   } catch {
     return null;
   } finally {

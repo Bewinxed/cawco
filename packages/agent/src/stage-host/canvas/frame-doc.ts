@@ -23,7 +23,7 @@ import type { FrameEntry, WidthFrame } from "./page";
 
 declare global {
   interface Window {
-    /** A width's document's entry, once its adapter has loaded: on the live stage the promise stands from the document's head (packs.ts) and the entry module settles it (host.ts `entryModule`); a build's entry sets it. */
+    /** A width's document's entry, once its adapter has loaded: the promise stands from the document's head (packs.ts) and the entry module settles it (host.ts `entryModule`). */
     __cawcoFrame?: Promise<FrameEntry>;
   }
 }
@@ -34,9 +34,8 @@ const WIDTH_FRAME = "cawco-width-frame";
 /**
  * Where a width's document is served: the canvas page's own address with
  * `frame=1`, the rest of its address kept, so the stage hands it its
- * states files' graph in packs (host.ts `packedPage`) and a build's loads
- * the stories the page names (host.ts `builtEntry`); on the live stage, at
- * the page's own module key, which the page's meta carries.
+ * states files' graph in packs (host.ts `packedPage`), at the page's own
+ * module key, which the page's meta carries.
  */
 function frameAddress(): string {
   const query = new URLSearchParams(location.search);
