@@ -2,9 +2,8 @@
   import { isFleetProject } from "@cawco/core/fleet-project";
   import { machineLabel } from "@cawco/core/machine-names";
   /**
-   * The project's head: one row at every width, nothing wraps (DESIGN.md,
-   * The Title Bars Follow Liquid Glass Rule: "One bar, one row"), as tall as
-   * Caw's 48px seat, every control centred on it.
+   * The project's head: one row, as tall as Caw's 48px seat, every control
+   * centred on it, wherever the name keeps its room beside Caw and More.
    *
    * Leading, the name, renamed where it stands, on one line that ends in an
    * ellipsis; then the place, a bare BarItem as the top bar's glass holds
@@ -27,17 +26,23 @@
    * up, Change how it runs once it is: the project-setup skill's one page,
    * through Caw), Project settings (the Settings view), Caw's settings (CawSettings, off More: a popover on a desk, the
    * bottom sheet on a phone, CawSettingsLayer), Spend, then Forget and Delete
-   * (and, under 640px, Spin off, Full size, New task, Filter tasks… and Ask
-   * Caw for a view), each with its glyph. Nothing in the head is on the coral: no view
+   * (and, first, what the bar has no room for; on a phone New task, Filter
+   * tasks… and Ask Caw for a view as well), each with its glyph. Nothing in the head is on the coral: no view
    * of a project is for asking Caw (One prominent action, trailing).
    *
-   * Under 640px the row is the name's: the capsule holds More alone, and
-   * Caw's seat stands without his switch, his face saying awake or asleep.
-   * The switch heads Caw's settings, in More; Ask Caw is the "+" of the
-   * page's views bar (ViewBar), which opens Caw's panel as this one does;
-   * Spin off and Full size are in More (Apple HIG, Toolbars: "Prioritize
-   * only the most important items for inclusion in the main toolbar area …
-   * Create a More menu to include additional items").
+   * The head lays itself out by its own width (`@container/head`), so a
+   * narrow pane of a desk's split folds as a phone does. Under 640px the row
+   * is the name's: the capsule holds More alone, and Caw's seat stands
+   * without his switch, his face saying awake or asleep. The switch heads
+   * Caw's settings, in More; Ask Caw, Spin off and Full size are in More
+   * (Apple HIG, Toolbars: "Prioritize only the most important items for
+   * inclusion in the main toolbar area … Create a More menu to include
+   * additional items"), but on a phone Ask Caw is the "+" of the page's
+   * views bar (ViewBar), which opens Caw's panel as this one does. Under
+   * 320px the place goes too (Project settings, in More). Under 240px,
+   * where the name would keep less than 120px beside Caw and More, it
+   * stands under them on two lines at most, as a large title does (decision
+   * page `project-head-narrow`).
    *
    * With the board empty and events on, Caw stands over the empty board
    * instead (picks.md), and his slot here closes.
@@ -122,7 +127,11 @@
     setup: { label: string; run: () => void } | null;
   } = $props();
 
-  const narrow = new MediaQuery(PHONE_QUERY);
+  /** A phone: the views bar at the page's foot, no strip under the head. */
+  const phone = new MediaQuery(PHONE_QUERY);
+  let fullItem = $state<HTMLElement | null>(null);
+  /** The head's width folded its symbols away, read as More opens: it lists them exactly while the bar draws none. */
+  let folded = $state(false);
   /**
    * Caw's settings stand open: open again after a reload while his off
    * tray stands in them (stop-work.svelte.ts), so it comes back where it was.
@@ -247,227 +256,257 @@
 
 <header
   data-slot="project-head"
-  class="flex min-h-12 flex-none flex-nowrap items-center gap-x-groups p-inset max-desk:pb-items"
+  class="@container/head flex-none p-inset max-desk:pb-items"
 >
-  <!-- Leading: the name, then the place. The pair is as wide as it holds
+  <div
+    data-slot="head-row"
+    class="flex min-h-12 items-center gap-x-groups gap-y-items @max-head-row/head:flex-wrap"
+  >
+    <!-- Leading: the name, then the place. The pair is as wide as it holds
        and gives way first: the name ends in its ellipsis before anything
        trailing moves. While the name is a field the pair takes the row's
        room, so the field has it to type in. -->
-  <div
-    data-slot="who"
-    class="flex min-w-0 shrink items-center gap-items has-data-field:grow"
-  >
-    <!-- The name bleeds `inside` past the page's edge on each side (its tint
+    <div
+      data-slot="who"
+      class="flex min-w-0 shrink items-center gap-items has-data-field:grow @max-head-row/head:order-last @max-head-row/head:basis-full"
+    >
+      <!-- The name bleeds `inside` past the page's edge on each side (its tint
          and field): the title takes both bleeds into its own box, so the
          name fills it whole and nothing stands outside the title. Its ring
          sits inside the name's box, which the title clips to one line. -->
-    <h1
-      data-slot="title"
-      class="-mx-inside min-w-0 shrink grow truncate type-title text-tx"
-    >
-      {#if draft !== null}
-        <RenameField
-          data-slot="name"
-          label="Project name"
-          look="heading"
-          oncancel={stopEditing}
-          onsend={commitName}
-          refused={renameFault !== null}
-          sending={renaming !== null}
-          bind:value={draft}
-        />
-      {:else}
-        <EditTrigger
-          data-slot="name"
-          look="heading"
-          onclick={editName}
-          title="Rename {project.name}"
-        >
-          {project.name}
-        </EditTrigger>
-      {/if}
-    </h1>
-    <!-- The place, a bare BarItem outside the glass: its machine's mark in its linear face, or
+      <h1
+        data-slot="title"
+        class="-mx-inside min-w-0 shrink grow truncate type-title text-tx @max-head-row/head:whitespace-normal"
+      >
+        {#if draft !== null}
+          <RenameField
+            data-slot="name"
+            label="Project name"
+            look="heading"
+            oncancel={stopEditing}
+            onsend={commitName}
+            refused={renameFault !== null}
+            sending={renaming !== null}
+            bind:value={draft}
+          />
+        {:else}
+          <EditTrigger
+            data-slot="name"
+            look="heading"
+            onclick={editName}
+            title="Rename {project.name}"
+          >
+            <span
+              class="@max-head-row/head:line-clamp-2 @max-head-row/head:wrap-anywhere"
+              >{project.name}</span
+            >
+          </EditTrigger>
+        {/if}
+      </h1>
+      <!-- The place, a bare BarItem outside the glass: its machine's mark in its linear face, or
          the hub's folder, named in its tooltip. It opens the project's
          Settings view. -->
-    <BarItem
-      data-place-line
-      label={projectWords.details}
-      onclick={onsettings}
-      tip={placeTip}
-    >
-      {#if primary && machine}
-        <OsMark data-slot="bar-symbol" aria-hidden="true" os={machine.os} />
-      {:else}
-        <IconFolder data-slot="bar-symbol" aria-hidden="true" />
-      {/if}
-    </BarItem>
-  </div>
-  <div data-slot="acts" class="ms-auto flex flex-none items-center gap-items">
-    <!-- He sits at the head's end, by the capsule, so the name's start edge
+      <BarItem
+        data-place-line
+        label={projectWords.details}
+        layout="head-xs"
+        onclick={onsettings}
+        tip={placeTip}
+      >
+        {#if primary && machine}
+          <OsMark data-slot="bar-symbol" aria-hidden="true" os={machine.os} />
+        {:else}
+          <IconFolder data-slot="bar-symbol" aria-hidden="true" />
+        {/if}
+      </BarItem>
+    </div>
+    <div data-slot="acts" class="ms-auto flex flex-none items-center gap-items">
+      <!-- He sits at the head's end, by the capsule, so the name's start edge
          is the same whether he sits here or stands over the empty board.
          His seat holds its place while he is read; a read the hub refused
          draws no one, so no empty seat stands by the capsule. -->
-    {#if seated && !(lead.refused !== null && lead.project === null)}
-      <div data-slot="seat" class="flex-none" transition:slot>
-        <CawSeatSwitch
-          {lead}
-          projectId={project.id}
-          projectName={project.name}
-        />
-      </div>
-    {/if}
-    <!-- One capsule of the panel's glass, the top bar's trailing group its
+      {#if seated && !(lead.refused !== null && lead.project === null)}
+        <div data-slot="seat" class="flex-none" transition:slot>
+          <CawSeatSwitch
+            {lead}
+            projectId={project.id}
+            projectName={project.name}
+          />
+        </div>
+      {/if}
+      <!-- One capsule of the panel's glass, the top bar's trailing group its
          recipe: bare symbols, each named for a screen reader and in its
-         tooltip. Under 640px it holds More alone. -->
-    <BarGlass form="group">
-      <!-- New work starts by telling Caw (PRD §5.6): his panel where the
+         tooltip. In a head under 640px it holds More alone. -->
+      <BarGlass form="group">
+        <!-- New work starts by telling Caw (PRD §5.6): his panel where the
            hub's one decision puts the words (his conversation while warm
            and under its token cap, else on from a summary, else a new one),
            the caret in his composer. -->
-      <BarItem
-        data-new-session
-        icon={IconChatAdd}
-        label={projectWords.askCaw}
-        layout="wide"
-        onclick={() => lead.askCaw()}
-      />
-      {#if primary}
         <BarItem
-          aria-haspopup="dialog"
-          data-spin-off
-          icon={IconFork}
-          label={projectWords.spinOff}
-          layout="wide"
-          onclick={(event) => spinOff(event.currentTarget)}
+          data-new-session
+          icon={IconChatAdd}
+          label={projectWords.askCaw}
+          layout="head"
+          onclick={() => lead.askCaw()}
         />
-      {/if}
-      <!-- Full size: the tab fills the window, the rail and the tabs put
+        {#if primary}
+          <BarItem
+            aria-haspopup="dialog"
+            data-spin-off
+            icon={IconFork}
+            label={projectWords.spinOff}
+            layout="head"
+            onclick={(event) => spinOff(event.currentTarget)}
+          />
+        {/if}
+        <!-- Full size: the tab fills the window, the rail and the tabs put
            away; pressed again, or Escape, they come back (full-size.svelte.ts). -->
-      <BarItem
-        aria-keyshortcuts={fullSize.on ? "Escape" : undefined}
-        data-full-size
-        icon={fullSize.on ? IconMinimize : IconMaximize}
-        label={fullSize.on ? projectWords.exitFullSize : projectWords.fullSize}
-        layout="wide"
-        onclick={() => fullSize.toggle()}
-        pressed={fullSize.on}
-      />
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger>
-          {#snippet child({ props })}
-            <BarItem
-              data-head-more
-              icon={IconMore}
-              label={commonWords.moreFor(project.name)}
-              {props}
-              bind:ref={more}
-            />
-          {/snippet}
-        </DropdownMenu.Trigger>
-        <!-- An end asked here keeps the focus its tray took, and the New
-             Session form a Spin off opened keeps the focus it took: the menu
-             doesn't hand it back to More as it closes. -->
-        <DropdownMenu.Content
-          align="end"
-          aria-label={commonWords.moreFor(project.name)}
-          width="regular"
-          onCloseAutoFocus={(event) => {
-            if (stopWork.asksAt(endAt) || spawning.open) {
-              event.preventDefault();
+        <BarItem
+          aria-keyshortcuts={fullSize.on ? "Escape" : undefined}
+          data-full-size
+          icon={fullSize.on ? IconMinimize : IconMaximize}
+          label={fullSize.on
+            ? projectWords.exitFullSize
+            : projectWords.fullSize}
+          layout="head"
+          onclick={() => fullSize.toggle()}
+          pressed={fullSize.on}
+          bind:ref={fullItem}
+        />
+        <DropdownMenu.Root
+          onOpenChange={(open) => {
+            if (open) {
+              folded = fullItem?.checkVisibility() === false;
             }
           }}
         >
-          {#if narrow.current}
-            {#if primary}
-              <DropdownMenu.Item onSelect={() => spinOff(more)}>
-                <IconFork />
-                <span>{projectWords.spinOff}</span>
-              </DropdownMenu.Item>
-            {/if}
-            <DropdownMenu.Item onSelect={() => fullSize.toggle()}>
-              {#if fullSize.on}
-                <IconMinimize />
-                <span>{projectWords.exitFullSize}</span>
-              {:else}
-                <IconMaximize />
-                <span>{projectWords.fullSize}</span>
+          <DropdownMenu.Trigger>
+            {#snippet child({ props })}
+              <BarItem
+                data-head-more
+                icon={IconMore}
+                label={commonWords.moreFor(project.name)}
+                {props}
+                bind:ref={more}
+              />
+            {/snippet}
+          </DropdownMenu.Trigger>
+          <!-- An end asked here keeps the focus its tray took, and the New
+             Session form a Spin off opened keeps the focus it took: the menu
+             doesn't hand it back to More as it closes. -->
+          <DropdownMenu.Content
+            align="end"
+            aria-label={commonWords.moreFor(project.name)}
+            width="regular"
+            onCloseAutoFocus={(event) => {
+              if (stopWork.asksAt(endAt) || spawning.open) {
+                event.preventDefault();
+              }
+            }}
+          >
+            {#if folded}
+              {#if !phone.current}
+                <DropdownMenu.Item onSelect={() => lead.askCaw()}>
+                  <IconChatAdd />
+                  <span>{projectWords.askCaw}</span>
+                </DropdownMenu.Item>
               {/if}
-            </DropdownMenu.Item>
-            {#if onnewtask}
-              <DropdownMenu.Item onSelect={onnewtask}>
-                <IconPlus />
-                <span>New task</span>
+              {#if primary}
+                <DropdownMenu.Item onSelect={() => spinOff(more)}>
+                  <IconFork />
+                  <span>{projectWords.spinOff}</span>
+                </DropdownMenu.Item>
+              {/if}
+              <DropdownMenu.Item onSelect={() => fullSize.toggle()}>
+                {#if fullSize.on}
+                  <IconMinimize />
+                  <span>{projectWords.exitFullSize}</span>
+                {:else}
+                  <IconMaximize />
+                  <span>{projectWords.fullSize}</span>
+                {/if}
               </DropdownMenu.Item>
             {/if}
-            <DropdownMenu.Item
-              onSelect={() => {
-                if (more) {
-                  onfilter(more);
-                }
-              }}
-            >
-              <IconFilter />
-              <span>Filter tasks…</span>
-            </DropdownMenu.Item>
-            {#if onask}
+            {#if phone.current}
+              {#if onnewtask}
+                <DropdownMenu.Item onSelect={onnewtask}>
+                  <IconPlus />
+                  <span>New task</span>
+                </DropdownMenu.Item>
+              {/if}
               <DropdownMenu.Item
                 onSelect={() => {
                   if (more) {
-                    onask?.(more);
+                    onfilter(more);
                   }
                 }}
               >
-                <IconSparkles />
-                <span>{viewsWords.ask}</span>
+                <IconFilter />
+                <span>Filter tasks…</span>
+              </DropdownMenu.Item>
+              {#if onask}
+                <DropdownMenu.Item
+                  onSelect={() => {
+                    if (more) {
+                      onask?.(more);
+                    }
+                  }}
+                >
+                  <IconSparkles />
+                  <span>{viewsWords.ask}</span>
+                </DropdownMenu.Item>
+              {/if}
+            {/if}
+            {#if folded || phone.current}
+              <DropdownMenu.Separator />
+            {/if}
+            {#if setup}
+              <DropdownMenu.Item onSelect={() => setup?.run()}>
+                <IconColumns />
+                <span>{setup.label}</span>
               </DropdownMenu.Item>
             {/if}
-            <DropdownMenu.Separator />
-          {/if}
-          {#if setup}
-            <DropdownMenu.Item onSelect={() => setup?.run()}>
-              <IconColumns />
-              <span>{setup.label}</span>
+            <DropdownMenu.Item onSelect={onsettings}>
+              <IconInfo />
+              <span>{projectWords.details}</span>
             </DropdownMenu.Item>
-          {/if}
-          <DropdownMenu.Item onSelect={onsettings}>
-            <IconInfo />
-            <span>{projectWords.details}</span>
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            onSelect={() => {
-              cawOpen = true;
-            }}
-          >
-            <IconSettings />
-            <span>{projectWords.cawSettings}</span>
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            onSelect={() =>
-              goto(`/usage?project=${encodeURIComponent(project.id)}`)}
-          >
-            <IconUsage />
-            <span>Spend</span>
-          </DropdownMenu.Item>
-          <!-- The project's two ends, set apart at the end: Forget, which
+            <DropdownMenu.Item
+              onSelect={() => {
+                cawOpen = true;
+              }}
+            >
+              <IconSettings />
+              <span>{projectWords.cawSettings}</span>
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              onSelect={() =>
+                goto(`/usage?project=${encodeURIComponent(project.id)}`)}
+            >
+              <IconUsage />
+              <span>Spend</span>
+            </DropdownMenu.Item>
+            <!-- The project's two ends, set apart at the end: Forget, which
                can be undone, a plain row with the archive glyph; Delete,
                which cannot, the house's destructive item. -->
-          <DropdownMenu.Separator />
-          <!-- Each end unfolds under this head (project-end.svelte.ts). -->
-          <DropdownMenu.Item onSelect={() => askEnd(project, endAt, "forget")}>
-            <IconArchive />
-            <span>{projectEndWords.forgetProject}</span>
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            onSelect={() => askEnd(project, endAt, "delete")}
-            variant="destructive"
-          >
-            <IconDeleteForGood />
-            <span>{projectEndWords.deleteProject}</span>
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Root>
-    </BarGlass>
+            <DropdownMenu.Separator />
+            <!-- Each end unfolds under this head (project-end.svelte.ts). -->
+            <DropdownMenu.Item
+              onSelect={() => askEnd(project, endAt, "forget")}
+            >
+              <IconArchive />
+              <span>{projectEndWords.forgetProject}</span>
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              onSelect={() => askEnd(project, endAt, "delete")}
+              variant="destructive"
+            >
+              <IconDeleteForGood />
+              <span>{projectEndWords.deleteProject}</span>
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
+      </BarGlass>
+    </div>
   </div>
 </header>
 <!-- What the hub refused, under the head as a line of its own, in its

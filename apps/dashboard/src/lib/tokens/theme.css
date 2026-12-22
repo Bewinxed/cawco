@@ -185,6 +185,10 @@
      draws its options compact (OptionCard). Written out, as a container
      query reads no variable. */
   --container-tiles-pair: 520px;
+  /* The room a project's head needs, inside its inset, for the name to keep
+     120px beside Caw and More (ProjectHead); narrower, a split's least pane,
+     the name stands under them (decision page `project-head-narrow`). */
+  --container-head-row: 240px;
   /* The composer field's width that holds its full hint on one line, in the
      field's own face (design.css `hint-fit`): the hint stands some 35ch. */
   --container-hint-full: 36ch;
