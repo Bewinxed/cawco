@@ -1,9 +1,15 @@
 /**
- * A draft across a reload: read back once its key is known, then written as
- * it changes, at most every 250ms, and at once when the page is put away, a
- * reload this tab does itself is about to run (`keepsDrafts`), or the key
- * goes. A session's pane keeps its conversation's draft under the session's
- * id; New session keeps its first prompt under this tab's own key.
+ * A draft across a reload and across tabs: read back once its key is known,
+ * then written as it changes, at most every 250ms, and at once when the page
+ * is put away, a reload this tab does itself is about to run
+ * (`keepsDrafts`), or the key goes. A session's pane keeps its
+ * conversation's draft under the session's id; New session keeps its first
+ * prompt under one of its own.
+ *
+ * Each tab keeps its own (kept-drafts.ts). Where it has none, the draft a
+ * gone tab left there is in the field at once, never waiting to hear from
+ * the other tabs; should its tab be open after all, slow to say so or back
+ * from a reload, the words go back to it, unless they were changed here.
  *
  * Nothing is written until the read has landed: the empty draft a surface
  * starts with must not replace the stored one. Words typed while the read
@@ -14,21 +20,42 @@
 
 import { detach } from "@cawco/core/detach";
 import { untrack } from "svelte";
-import { loadDraft, saveDraft } from "../draft-store";
+import { giveDraftBack, openDraft, saveDraft } from "../draft-store";
 import { keepsDrafts } from "../reload.svelte";
+import { onHere, onTaken } from "../tabs";
 import type { ComposerDraft, DraftContent } from "./composer-draft.svelte";
+
+const EMPTY: DraftContent = {
+  text: "",
+  images: [],
+  texts: [],
+  files: [],
+  canvas: null,
+};
 
 export function keepDraft(
   draft: ComposerDraft,
   key: () => string | null,
-  /** The words the draft opens with where the store holds none (dropped for room, or no database). */
-  words: () => string = () => ""
+  {
+    offers = () => true,
+    was = () => null,
+    words = () => "",
+  }: {
+    /** Whether a draft a gone tab left under the key is one for this surface as it opens. */
+    offers?: () => boolean;
+    /** The key this tab kept the draft under before `key`'s was one for every tab. */
+    was?: () => string | null;
+    /** The words the draft opens with where the store holds none (dropped for room, or no database). */
+    words?: () => string;
+  } = {}
 ): {
   /** The draft is done with (sent, or dismissed): its stored copy goes now. */
   discard: () => void;
 } {
   /** The key the draft is read and written under; null while there is none. */
   let kept = $state<string | null>(null);
+  /** The tab the draft was taken from, and the draft as it came: the same still, it goes back when that tab turns up. */
+  let taken: { as: string; from?: string } | null = null;
   /** The draft as it should be stored, waiting for the next write. */
   let unwritten: DraftContent | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -45,6 +72,27 @@ export function keepDraft(
     return saveDraft(kept, next);
   }
 
+  /** The words under `id` are another tab's after all: they leave the field as they came, `end` ending this tab's copy. Changed here since, they stay. */
+  function letGo(id: string, end: () => Promise<void>): void {
+    const same = taken && JSON.stringify(draft.keep) === taken.as;
+    taken = null;
+    if (!same || (kept && kept !== id)) {
+      return;
+    }
+    draft.fill({ ...EMPTY });
+    clearTimeout(timer);
+    timer = undefined;
+    unwritten = null;
+    detach(end(), "letGo");
+  }
+
+  /** Another tab may have taken them first. */
+  async function letGoUnless(mine: Promise<boolean>, id: string) {
+    if (!(await mine)) {
+      letGo(id, () => saveDraft(id, EMPTY));
+    }
+  }
+
   $effect(() => {
     const id = key();
     if (!id) {
@@ -58,13 +106,17 @@ export function keepDraft(
     };
     untrack(() => {
       detach(
-        loadDraft(id).then(
-          (stored) => {
+        openDraft(id, () => live && offers() && !draft.hasContent, was()).then(
+          (opened) => {
             if (!live) {
               return;
             }
-            if (stored && !draft.hasContent) {
-              draft.fill(stored);
+            taken = null;
+            if (opened && !draft.hasContent) {
+              draft.fill(opened.content);
+              const { from } = opened;
+              taken = { as: JSON.stringify(draft.keep), from };
+              detach(letGoUnless(opened.mine, id), "letGoUnless");
             }
             orWords();
             kept = id;
@@ -76,7 +128,7 @@ export function keepDraft(
             }
           }
         ),
-        "loadDraft"
+        "openDraft"
       );
     });
     return () => {
@@ -113,7 +165,19 @@ export function keepDraft(
     };
     document.addEventListener("visibilitychange", hidden);
     const release = keepsDrafts(write);
+    const offHere = onHere((tab) => {
+      const id = kept;
+      if (id && taken?.from === tab) {
+        letGo(id, () => giveDraftBack(id));
+      }
+    });
+    const offTaken = onTaken(() => {
+      unwritten = draft.keep;
+      detach(write(), "write");
+    });
     return () => {
+      offHere();
+      offTaken();
       document.removeEventListener("visibilitychange", hidden);
       release();
     };
@@ -125,16 +189,7 @@ export function keepDraft(
       timer = undefined;
       unwritten = null;
       if (kept) {
-        detach(
-          saveDraft(kept, {
-            text: "",
-            images: [],
-            texts: [],
-            files: [],
-            canvas: null,
-          }),
-          "saveDraft"
-        );
+        detach(saveDraft(kept, EMPTY), "saveDraft");
       }
     },
   };
