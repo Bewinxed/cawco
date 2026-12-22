@@ -52,7 +52,9 @@
           prose textarea's (DESIGN.md, Inputs and fields, Field frame). Its
           hover fill and edge are its own box, never pulled past it by a
           margin into a neighbour or its row's padding (owner's pin,
-          onboarding-first-minutes #2); its words stand a row's inset in. */
+          onboarding-first-minutes #2); its words stand a row's inset in.
+          Empty, it stands as the kit's field does, its edge the one thing
+          that shows where to write. */
       look: {
         /** Inside a frame that draws the field (an input group): no
             surface of its own. */
@@ -220,6 +222,7 @@
     <input
       class={fieldClasses}
       data-slot={dataSlot}
+      placeholder={look === "inline" ? " " : undefined}
       {type}
       bind:this={ref}
       bind:value

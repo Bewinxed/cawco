@@ -2120,11 +2120,16 @@
 
 /* A field set as words where it stands (a name edited in its row): no
    fill, edge or lift at rest, a fill under the pointer, and while it has
-   the caret the recess a step under its surface and the field's edge. Taken with control-field. */
+   the caret the recess a step under its surface and the field's edge. Taken with control-field.
+   Standing empty with no example (its placeholder one space, input.svelte)
+   it has no words to be found by, so it keeps the field's own fill, edge
+   and lift. */
 @utility control-inline {
-  --control-fill: transparent;
-  --control-default-edge: transparent;
-  --control-lift: 0 0 #0000;
+  &:not([placeholder=" "]:placeholder-shown) {
+    --control-fill: transparent;
+    --control-default-edge: transparent;
+    --control-lift: 0 0 #0000;
+  }
   --control-field-hover: var(--color-ui);
 
   &:focus-within {
