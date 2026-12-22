@@ -48,8 +48,11 @@ import {
   unseen,
 } from "./paint";
 import {
+  letScreen,
   pinned,
   pinScreen,
+  type StoryScreen,
+  sameScreen,
   screenOf,
   standInScreen,
   TOP_LAYER,
@@ -210,9 +213,17 @@ export function standsOver(float: Element, under: Element): boolean {
   );
 }
 
-/** Whether drawing `body` stands at the canvas page's own window (the design graph's Adapt, runtime.ts `sizeBody`), whose height is the room the person gives it and grows for nothing. */
+/** Whether drawing `body` stands at the canvas page's own window (the design graph's Adapt, runtime.ts `sizeBody`), whose width and height are the room the person gives it: its document is that room's own until the drawing stands taller. */
 const atWindow = (body: HTMLElement): boolean =>
   body.style.inlineSize.endsWith("%");
+
+/** The screen drawing `body` is laid out in: at the canvas page's own window ({@link atWindow}), the room the person gives it, which is its document's own window until it is held to it (screen.ts). */
+function screenIn(body: HTMLElement): StoryScreen {
+  const view = viewOf(body);
+  return atWindow(body) && !pinned(view)
+    ? { tall: view.innerHeight, wide: view.innerWidth }
+    : screenOf(view);
+}
 
 /**
  * The window of drawing `body`'s document with nothing painted past a
@@ -222,13 +233,13 @@ const atWindow = (body: HTMLElement): boolean =>
  * counts as far as this one, else it would hold the window at that size once
  * the menu has closed.
  */
-function ownWindow(body: HTMLElement): { tall: number; wide: number } {
+function ownWindow(body: HTMLElement): StoryScreen {
   const view = viewOf(body);
-  const { innerHeight, innerWidth } = view;
-  if (atWindow(body)) {
-    return { tall: innerHeight, wide: innerWidth };
+  const { tall, wide } = screenIn(body);
+  if (atWindow(body) && !pinned(view)) {
+    return { tall, wide };
   }
-  const { tall, wide } = screenOf(view);
+  const { innerHeight, innerWidth } = view;
   const boxes = [...body.ownerDocument.querySelectorAll(BODY)].map((one) =>
     one.getBoundingClientRect()
   );
@@ -263,8 +274,7 @@ export function windowOf(body: HTMLElement): Edges {
  * (`100dvh`), for the app's window ends there. Over its top and past its
  * start and its end none where the drawing covers its screen, both ways: it
  * is a page, whose edges are the app's window's (a skip link parked over
- * it). At the page's own window ({@link atWindow}), as far as that shows.
- * `lead`: how far in from its frame's own corner the body stands already (a
+ * it). `lead`: how far in from its frame's own corner the body stands already (a
  * margin of the story's first box, out through the body).
  */
 export function pastShown(
@@ -273,7 +283,7 @@ export function pastShown(
   lead = { left: 0, top: 0 }
 ): Reach {
   const { past } = painted;
-  const { tall: screenTall } = screenOf(viewOf(body));
+  const { tall: screenTall } = screenIn(body);
   const tall = body.offsetHeight;
   const px = (far: number) => (far > 0.5 ? Math.ceil(far) : 0);
   const page =
@@ -286,13 +296,10 @@ export function pastShown(
         bottom: 0,
         left: px(past.left - lead.left),
       };
-  const bottom = px(past.bottom);
-  if (atWindow(body)) {
-    const room = Math.max(0, viewOf(body).innerHeight - tall);
-    const top = Math.min(sides.top, room);
-    return { ...sides, top, bottom: Math.min(bottom, room - top) };
-  }
-  return { ...sides, bottom: tall === screenTall ? 0 : bottom };
+  return {
+    ...sides,
+    bottom: tall === screenTall ? 0 : px(past.bottom),
+  };
 }
 
 /** Whether box `a` holds all of `b`. */
@@ -439,6 +446,8 @@ const MOVES = [
 
 /** A drawing and its document watched for what may move what it shows ({@link watchLayers}). */
 interface LayersWatched {
+  /** Whether the drawing or a layer changed in the tree since it was last asked, or heard. */
+  changed: () => boolean;
   /** As a measurement starts: the finite animations running in the drawing and its layers now, the end of each heard from here on: its own end is said by the animation alone, one a script started among them. */
   moving: () => Animation[];
   release: () => void;
@@ -468,11 +477,9 @@ export function watchLayers(
   };
   const sizes = new SizeWatch(resized);
   // What marks the drawing's body (its scheme, its state) is the page's writing, not its story's.
-  const changes = new MutationObserver((records) =>
-    heard(
-      records.some((one) => one.target !== body || one.type !== "attributes")
-    )
-  );
+  const itsOwn = (records: MutationRecord[]): boolean =>
+    records.some((one) => one.target !== body || one.type !== "attributes");
+  const changes = new MutationObserver((records) => heard(itsOwn(records)));
   const comings = new MutationObserver(() => {
     watch();
     moved();
@@ -501,12 +508,15 @@ export function watchLayers(
   }
   const followed = new WeakSet<Animation>();
   return {
-    moving: () => {
-      // What changed up to now is in what is measured next: heard after it, it would read as news.
-      changes.takeRecords();
-      if (comings.takeRecords().length > 0) {
+    changed: () => {
+      const records = changes.takeRecords();
+      const came = comings.takeRecords().length > 0;
+      if (came) {
         watch();
       }
+      return came || itsOwn(records);
+    },
+    moving: () => {
       const runs = [body, ...layersOnPage(doc)]
         .flatMap((one) => one.getAnimations({ subtree: true }))
         .filter(arriving);
@@ -547,17 +557,10 @@ function grow(el: HTMLElement, by: Reach): void {
 /** The data attribute a frame cut to its story's crop carries (ink.ts `holdCrop`): its cut holds its layers on every side, so it is never grown for them here. */
 export const CUT_FRAME = "cawcoCut";
 
-/** Each float drawing `body` and its document hold stood in the screen the document is pinned to (screen.ts): each of them, read over the whole tree, for one that adds nothing to the drawing's size (paint.ts passes an empty box over) stands on the window all the same. */
-function standOnScreen(body: HTMLElement): void {
-  const view = viewOf(body);
-  if (pinned(view)) {
-    const layers = layersOnPage(body.ownerDocument);
-    standInScreen(view, [
-      ...floatsUnder(body),
-      ...layers,
-      ...layers.flatMap(floatsUnder),
-    ]);
-  }
+/** Every float drawing `body` and its document hold, read over the whole tree: one that adds nothing to the drawing's size (paint.ts passes an empty box over) stands on the window all the same. */
+function floatsHeld(body: HTMLElement): HTMLElement[] {
+  const layers = layersOnPage(body.ownerDocument);
+  return [...floatsUnder(body), ...layers, ...layers.flatMap(floatsUnder)];
 }
 
 /** What a frame is held at: how far it grows, and how wide its drawing and layers are from the body's start. */
@@ -576,6 +579,8 @@ export interface Holding {
   moved?: () => void;
   /** Whether the drawing has come to rest once; unsaid as true. */
   rested?: () => boolean;
+  /** The room the canvas page's own window gives the drawing, px, where it stands at it ({@link atWindow}). */
+  room?: () => StoryScreen;
 }
 
 /**
@@ -606,7 +611,7 @@ export interface Holding {
 export function holdLayers(
   frame: HTMLElement,
   body: HTMLElement,
-  { measured, moved: stoodElsewhere, rested }: Holding = {}
+  { measured, moved: stoodElsewhere, rested, room }: Holding = {}
 ): LayersHeld {
   let asked = 0;
   let across = 0;
@@ -623,10 +628,10 @@ export function holdLayers(
     Object.assign(drawn, { tall, wide });
     // Its window is to be as big: laid out in its screen from here on.
     const view = viewOf(body);
-    const screen = screenOf(view);
+    const screen = screenIn(body);
     const wider = wide > screen.wide;
     if (tall > screen.tall || wider) {
-      pinScreen(view, screen.wide, wider);
+      pinScreen(view, screen, wider);
     }
     frame.style.setProperty("--drawn-h", tall ? `${tall}px` : "");
     frame.style.setProperty("--drawn-w", wide ? `${wide}px` : "");
@@ -634,8 +639,16 @@ export function holdLayers(
   function write(next: Measured): void {
     const { bottom, left, right, top } = next;
     const past = SIDES.some((side) => next[side] > 0);
-    if (past && !atWindow(body)) {
-      writeDrawn(top + body.offsetHeight + bottom - added, left + next.across);
+    const tall = top + body.offsetHeight + bottom - added;
+    if (atWindow(body)) {
+      // No wider than the room; its document is the room's own again once it fits it.
+      const fits = tall <= screenIn(body).tall;
+      writeDrawn(fits ? 0 : tall, 0);
+      if (fits) {
+        letScreen(viewOf(body));
+      }
+    } else if (past) {
+      writeDrawn(tall, left + next.across);
     } else {
       writeDrawn(0, 0);
     }
@@ -661,23 +674,23 @@ export function holdLayers(
   /** The drawing itself moved since it was last measured: what it stands at now is not its window's doing alone. */
   let itself = true;
   /** How tall the drawing and what it shows stood as last measured, and in what window. */
-  let last = { across: 0, tall: 0, window: 0 };
+  let last: { screen: StoryScreen | null; tall: number; window: number } = {
+    screen: null,
+    tall: 0,
+    window: 0,
+  };
   let added = 0;
-  /** What the window has added ({@link LayersHeld.added}), the drawing standing `tall` px with what it shows: none in a window no taller than its screen, or one the person sizes. */
+  /** What the window has added ({@link LayersHeld.added}), the drawing standing `tall` px with what it shows: none in a window no taller than its screen. */
   function windowAdds(tall: number): void {
     const view = viewOf(body);
     const { innerHeight } = view;
-    const screen = screenOf(view);
-    if (
-      atWindow(body) ||
-      screen.wide !== last.across ||
-      innerHeight <= screen.tall
-    ) {
+    const screen = screenIn(body);
+    if (!sameScreen(screen, last.screen) || innerHeight <= screen.tall) {
       added = 0;
     } else if (innerHeight !== last.window && !itself) {
       added = Math.max(0, added + tall - last.tall);
     }
-    last = { across: screen.wide, tall, window: innerHeight };
+    last = { screen, tall, window: innerHeight };
     itself = false;
   }
 
@@ -745,42 +758,103 @@ export function holdLayers(
     };
   }
 
+  /** What the frame is held at while `runs` move in it: at what they show now and at their end both, or their end alone until it has rested. */
+  function held(runs: readonly Animation[]): Measured {
+    if (runs.length === 0) {
+      return measure();
+    }
+    const end = atEnd(runs, measure);
+    if (rested?.() === false) {
+      return end;
+    }
+    const shown = measure();
+    return {
+      across: Math.max(end.across, shown.across),
+      bottom: Math.max(end.bottom, shown.bottom),
+      ends: Math.max(end.ends, shown.ends),
+      left: Math.max(end.left, shown.left),
+      right: Math.max(end.right, shown.right),
+      top: Math.max(end.top, shown.top),
+    };
+  }
+
+  /** The drawing's floats as last read, the screen they stand in, and the width they were read at: read again once the drawing changes itself, for a walk of its tree costs what a measurement does. */
+  let standing: HTMLElement[] | null = null;
+  let stoodIn: StoryScreen | null = null;
+  /** Each float stood in the screen the document is held to (screen.ts), where it is held to one. */
+  function standFloats(): void {
+    const view = viewOf(body);
+    if (!pinned(view)) {
+      standing = null;
+      stoodIn = null;
+      return;
+    }
+    const screen = screenOf(view);
+    if (itself || !standing || screen.wide !== stoodIn?.wide) {
+      standing = floatsHeld(body);
+    }
+    standInScreen(view, standing);
+    stoodIn = screen;
+    // The marks it stands them by are no change of the story's.
+    watch.changed();
+  }
+
+  /** The size the drawing and its window stood at as last measured. */
+  let seen = "";
+  const sizeNow = (): string => {
+    const { innerHeight, innerWidth } = viewOf(body);
+    return [body.offsetWidth, body.offsetHeight, innerWidth, innerHeight].join(
+      " "
+    );
+  };
+
   function now(): void {
-    cancelAnimationFrame(asked);
-    asked = 0;
-    standOnScreen(body);
+    const view = viewOf(body);
+    if (room && atWindow(body) && pinned(view)) {
+      // Held to the room as it stands now: the person may have given it another.
+      pinScreen(view, room());
+    }
     if (
       !(frame.isConnected && frame.checkVisibility()) ||
       CUT_FRAME in frame.dataset
     ) {
+      cancelAnimationFrame(asked);
+      asked = 0;
+      standFloats();
       added = 0;
       write(AT_REST);
       return;
     }
-    // At a new width it is read in that width's screen first, as it was mounted.
-    if (screenOf(viewOf(body)).wide !== last.across) {
+    if (!atWindow(body) && screenIn(body).wide !== last.screen?.wide) {
+      // At a new width it is read in that width's screen first, as it was mounted.
       writeDrawn(0, 0);
     }
+    // What changed up to now, and what a new screen just told the story, is in what is measured next.
+    itself = watch.changed() || itself;
+    cancelAnimationFrame(asked);
+    asked = 0;
+    standFloats();
     const runs = watch.moving();
-    let next = runs.length > 0 ? atEnd(runs, measure) : measure();
-    if (runs.length > 0 && rested?.() !== false) {
-      const shown = measure();
-      next = {
-        across: Math.max(next.across, shown.across),
-        bottom: Math.max(next.bottom, shown.bottom),
-        ends: Math.max(next.ends, shown.ends),
-        left: Math.max(next.left, shown.left),
-        right: Math.max(next.right, shown.right),
-        top: Math.max(next.top, shown.top),
-      };
-    }
+    const next = held(runs);
     across = next.left + next.across;
     itself ||= runs.length > 0;
     windowAdds(body.offsetHeight + next.bottom);
     write(next);
+    if (pinned(view) && !stoodIn) {
+      standFloats();
+    }
+    seen = sizeNow();
     measured?.();
   }
   function soon(moved: boolean): void {
+    // A size heard of what was measured at it already, with no layer on the page whose own it may be.
+    if (
+      !moved &&
+      seen === sizeNow() &&
+      layersOnPage(body.ownerDocument).length === 0
+    ) {
+      return;
+    }
     itself ||= moved;
     asked ||= requestAnimationFrame(now);
   }
@@ -789,9 +863,9 @@ export function holdLayers(
   return {
     across: () => across,
     added: () => added,
-    inset: (room) => {
-      if (room.left !== least.left || room.top !== least.top) {
-        least = room;
+    inset: (by) => {
+      if (by.left !== least.left || by.top !== least.top) {
+        least = by;
         now();
       }
     },
@@ -800,6 +874,10 @@ export function holdLayers(
       cancelAnimationFrame(asked);
       watch.release();
       write(AT_REST);
+      writeDrawn(0, 0);
+      if (atWindow(body)) {
+        letScreen(viewOf(body));
+      }
     },
   };
 }
