@@ -78,8 +78,6 @@ export class StageLink {
   loads = $state(0);
   /** The drawing's page last scrolled down by the person's hand (`cawco:stage-scrolled`): the tools over its foot step aside; a scroll up, a tap or a new page brings them back. */
   scrolledDown = $state(false);
-  /** Presses the page heard (`cawco:press`): each closes the graph's open layers, a press on the stage being outside them. */
-  presses = $state(0);
   /** The state the graph keeps, as the page names it: the Dials card's props follow its story. Null until the graph has a state. */
   kept = $state<StateRef | null>(null);
   /**

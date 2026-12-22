@@ -148,6 +148,26 @@
 {/snippet}
 <Piece name="files-page">{@render page()}</Piece>
 
+<!-- An artifact on its way in the panel, whatever its kind: a page as most
+     read, its heading, a paragraph, its picture and what follows, so the
+     panel's wait shows a page coming; the dot field alone, a whole panel
+     wide, drew next to nothing at rest. -->
+<Piece name="files-panel-page">
+  <div class="flex flex-col gap-groups p-inset">
+    <h1 class="m-0 type-title text-tx">{CAPTURE_PAGE.title}</h1>
+    <p class="m-0 type-body text-tx">
+      The gate opens at half past seven on Saturdays with two people on it, and
+      the early van leaves before then, so its driver holds the second key until
+      the first of them arrives.
+    </p>
+    <div class={wellVariants({ flush: true })}>{@render page()}</div>
+    <p class="m-0 type-body text-tx">
+      Sundays keep the same hours with one person, who locks the yard at noon
+      and leaves the key in the box by the office door.
+    </p>
+  </div>
+</Piece>
+
 <!-- A task's stage's artifact: the page in the inset well PreviewPane draws
      it in (`inset`). -->
 <Piece name="files-artifact-inset">

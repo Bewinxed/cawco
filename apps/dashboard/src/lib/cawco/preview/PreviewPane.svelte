@@ -22,7 +22,11 @@
     AlertAction,
     AlertTitle,
   } from "#lib/components/ui/alert/index.js";
-  import { BarItem, BarSegments } from "#lib/components/ui/bar-glass/index.js";
+  import {
+    BarGlass,
+    BarItem,
+    BarSegments,
+  } from "#lib/components/ui/bar-glass/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import PendingContent, {
     whileIdle,
@@ -30,7 +34,7 @@
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { type EmptyAct, EmptyState } from "#lib/components/ui/empty/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
-  import pageBones from "#lib/components/ui/skeleton/bones/files-page.bones.json";
+  import pageBones from "#lib/components/ui/skeleton/bones/files-panel-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { topLayer } from "#lib/components/ui/top-layer.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
@@ -431,6 +435,9 @@
    */
   const covered = $derived(well.kind !== "ready");
 
+  /** The title the artifact's agent wrote: the head says it, and the panel's region is named by it. */
+  const artifactName = $derived(paneSubject.artifact?.title ?? "");
+
   /** What brings a stopped server back, for its down state's line: its stage starts it again by itself, or the person starts it. */
   const serverBack = $derived(paneSubject.served ? "restarting" : "start");
   /** A down state's ways back, as the kit's empty state draws them. */
@@ -722,6 +729,34 @@
      (SideSurface `items`, by the head's priority rule): the bare symbols of
      its glass, the mode in its centre, and Send (or a browser's Take over)
      the one prominent action after the glass, on the coral. -->
+<!-- The artifact's title, the words its agent wrote (the panel's surface
+     brief, The title), in a capsule of the head's glass as every other piece
+     of it stands, so it reads over any page and leaves the page round it as
+     it is. One line, cut at its end, its whole name in its tooltip. -->
+{#snippet artifactTitle()}
+  <div class="flex min-w-0 max-w-full [&>[data-slot=tools]]:min-w-0">
+    <BarGlass form="group">
+      <!-- A second coat of the glass under the words: one coat is made for
+           symbols (3:1), and by night over a white page left words at 2.9:1
+           on a phone. Two hold them past 4.5:1 there. -->
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 -z-1 rounded-inherit glass-here"
+      ></div>
+      <BarItem
+        aria-describedby={`${paneId}-line`}
+        form="title"
+        heading
+        label={artifactName}
+        tipPresses={pageWire.presses}
+        ><span
+          class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx type-label"
+          data-slot="name-lead">{artifactName}</span
+        ></BarItem
+      >
+    </BarGlass>
+  </div>
+{/snippet}
 {#snippet sendBar()}
   <!-- What of the page the session hasn't heard, picks and comments alike: one press sends it all. -->
   <Button
@@ -1232,7 +1267,7 @@
       ? undefined
       : paneMode.mode}
     items={headItems}
-    label={paneSubject.artifact?.title || sideWords.preview}
+    label={artifactName || sideWords.preview}
     onclose={cardClose()}
     pageUnder={!!(previewReach.paneOrigin && previewFrame.frame) &&
       !paneSubject.isCanvas}
@@ -1241,6 +1276,7 @@
     subtitleId={`${paneId}-line`}
     {switcher}
     {switcherAt}
+    titleControl={paneSubject.artifact?.title ? artifactTitle : undefined}
     bind:section={paneLayout.section}
     bind:well={paneLayout.well}
   >
@@ -1443,7 +1479,7 @@
       data-ready={well.kind !== "loading" || undefined}
       data-slot="cover"
       aria-hidden={waiting ? undefined : "true"}
-      class="group/cover absolute inset-0 pt-side-room ground-here pointer-events-none transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-0"
+      class="group/cover absolute inset-0 flex flex-col pt-side-room ground-here pointer-events-none transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-0"
       role={waiting ? "status" : undefined}
       {@attach (node) => {
         // Ready, the cover and its skeleton go in the skeleton's reveal and
@@ -1459,12 +1495,17 @@
         }
       }}
     >
-      <!-- The page's bones over the cover, unseen until the wait has lasted
-           --duration-loop, then fading up (The Real Wait Rule); handed over
+      {#if waiting}
+        <!-- Its line on the pane's inset, as the pane's empties stand
+             (EmptyState pad "pane"), the page's bones under it. -->
+        <div class="p-inset pb-0">
+          <CoverState {waiting} />
+        </div>
+      {/if}
+      <!-- The page's bones over the cover from the press, with no grace: an
+           empty panel under the title would say nothing is coming. Handed over
            as the cover goes once it is ready. -->
-      <div
-        class="absolute inset-0 animate-fade-in anim-delay-loop group-data-ready/cover:animation-paused"
-      >
+      <div class="relative min-h-0 flex-1">
         <SkeletonOf
           label={waitWords.preview}
           bones={pageBones}
@@ -1473,13 +1514,6 @@
           place="files:preview-cover"
         />
       </div>
-      {#if waiting}
-        <!-- Its line on the pane's inset, as the pane's empties stand
-             (EmptyState pad "pane"). -->
-        <div class="relative p-inset">
-          <CoverState {waiting} />
-        </div>
-      {/if}
     </div>
   {/if}
   <!-- What occupies the well over the frame, or in its place: one state at a time (well-state.ts). -->
