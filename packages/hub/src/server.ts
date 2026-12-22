@@ -9473,8 +9473,10 @@ export const createServer = (
   // that: the item fails, its parent told, and its turn is halted, which
   // stops the harness retrying too (provider-retries.ts).
   const providerRetries = createProviderRetries({
+    again: (instanceId, words) => workItems.tellSession(instanceId, words),
     db,
     lifetime,
+    online: (machineId) => Boolean(registry.agent(machineId)),
     ended: (instanceId, why) => {
       const [row] = db.getInstancesByIds([instanceId]);
       if (row) {
@@ -10646,8 +10648,6 @@ export const createServer = (
     placeHeldMoved: () => offersWaiting.changed(),
     pauses: (projectId) => caps.pauses(projectId),
     placement: { acceptanceBy },
-    // An attempt's failure no session hears, a trigger on its task.
-    route: (projectId, event) => triggers.route(projectId, event),
     // Whether its starter hears an attempt's report now; one under its
     // task has none (ask-routing.ts).
     reportHeard: (item) => {

@@ -17,6 +17,7 @@
 import { Database } from "bun:sqlite";
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
+import { providerFault } from "@cawco/core/accounts";
 import { AGY_APP_DATA, AGY_OWN_APP_DATA } from "@cawco/core/paths/harnesses";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { agyWords } from "@cawco/core/words/agy";
@@ -186,6 +187,8 @@ export type TurnFault =
        * every later request, so the conversation fails each turn after it.
        */
       invalid?: true;
+      /** Google failed the request on its own side (core `providerFault`). */
+      providerFault?: true;
       /** Google's own words, when the error said them. */
       said?: string;
       words: string;
@@ -226,6 +229,9 @@ export const turnFault = (
     ...(message ? { said: message } : {}),
     ...(http === "400" || name === "INVALID_ARGUMENT"
       ? { invalid: true as const }
+      : {}),
+    ...(http && providerFault({ status: Number(http) })
+      ? { providerFault: true as const }
       : {}),
   };
 };

@@ -55828,6 +55828,11 @@
             "const": true,
             "type": "boolean"
           },
+          "providerFault": {
+            "description": "pi, OpenCode, Codex and agy: the provider failed the turn on its own\nside or could not be reached, once the harness's own retries were spent\n(core `providerFault`). Claude's is its assistant frame's `error`.",
+            "const": true,
+            "type": "boolean"
+          },
           "raw": {},
           "recovered": {
             "description": "Read from stored history during recovery, rather than a newly completed turn.",

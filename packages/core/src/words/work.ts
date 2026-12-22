@@ -461,6 +461,9 @@ export const workWords = {
    */
   providerRetryEnded: (message: string, deadline: string, next?: string) =>
     `Its provider refused the turn and kept retrying ("${message}"), so the item ended at its deadline for a provider's retry, ${deadline}${next ? `: the provider's next attempt was at ${next}, past it` : ""}. Delegate the work again once the provider answers.`,
+  /** What a session is told once its provider may answer again, after a turn the provider failed on its own side (hub provider-retries.ts): the provider's words. */
+  providerAgain: (message: string) =>
+    `Your provider failed your last turn on its own side ("${message}"), so it stopped there. Carry on from where it stopped.`,
   /** The agent's log line on what a dead harness process left running and it ended (agent left-running.ts), before the processes it names. */
   leftRunningEnded:
     "its harness process died, so what it left running was ended",

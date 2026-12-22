@@ -7,6 +7,7 @@ import {
   outOfCredit,
   type ProviderRefusal,
   providerErrorOf,
+  providerFault,
 } from "@cawco/core/accounts";
 import type { RestartHold } from "@cawco/core/binary-updates";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
@@ -1056,7 +1057,13 @@ class ProviderAnswers {
       input: Parameters<typeof globalThis.fetch>[0],
       init?: Parameters<typeof globalThis.fetch>[1]
     ): Promise<Response> => {
-      const response = await globalThis.fetch(input, init);
+      const response = await globalThis
+        .fetch(input, init)
+        .catch((error: unknown) => {
+          // No answer at all; a request its own turn aborted is no fault.
+          this.#answer = init?.signal?.aborted ? {} : { type: "connection" };
+          throw error;
+        });
       const body = response.ok
         ? {}
         : providerErrorOf(
@@ -1569,6 +1576,7 @@ class PiSession implements HarnessSession {
           ...(failed ? { errors } : {}),
           ...(failed && atProviderLimit(answer) ? { atLimit: true } : {}),
           ...(failed && outOfCredit(answer) ? { outOfCredit: true } : {}),
+          ...(failed && providerFault(answer) ? { providerFault: true } : {}),
           ...(failed && modelNotEnabled(answer) ? { modelRefused: true } : {}),
           ...(context === undefined ? {} : { contextTokens: context }),
           ...this.#compactsAt(),

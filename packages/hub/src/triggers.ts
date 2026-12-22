@@ -2,8 +2,7 @@
  * The trigger router (tsk-310; PRD §5.3 D3, D4; the owner's cards "Where
  * triggers go", "What a trigger wakes" and "When the owner of a thing has
  * gone quiet"). Every trigger on a project's thing (a task's comment or
- * the person's approval, the failure of an attempt no session hears, a pin
- * or a page's Send, a card to settle, a
+ * the person's approval, a pin or a page's Send, a card to settle, a
  * routine's run or report, an inbound event, fleet watch's call for an
  * overseer run) is one {@link TriggerEvent} through {@link route}.
  * Callers say what happened; this module alone decides who hears it. The
@@ -145,7 +144,6 @@ const settingKindOf = (event: TriggerEvent): TriggerKind | undefined => {
       return event.thing.kind === "artifact" ? "comments" : undefined;
     case "routine-run":
       return "routine-results";
-    case "attempt-report":
     case "task-move":
       return "task-moves";
     case "inbound-event":
@@ -330,15 +328,13 @@ export const createTriggers = (deps: TriggersDeps) => {
       .filter((one) => one.taskId === taskId && isLive(one.state))
       .flatMap((one) => row(one.instanceId) ?? []);
 
-  /** A task's owners for `event`: its running attempt, which judges no other attempt's end; for a move the person approved with none, its filer. */
+  /** A task's owners for `event`: its running attempt; for a move the person approved with none, its filer. */
   const taskOwners = async (
     project: ProjectRow,
     event: TriggerEvent
   ): Promise<InstanceRow[]> => {
     const taskId = event.thing.id;
-    const deaf =
-      event.kind === "attempt-report" ||
-      (event.kind === "task-input" && !project.attemptsHearComments);
+    const deaf = event.kind === "task-input" && !project.attemptsHearComments;
     const attempts = deaf ? [] : attemptsOf(project, taskId);
     if (attempts.length > 0 || event.kind !== "task-move") {
       return attempts;

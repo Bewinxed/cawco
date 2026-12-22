@@ -1051,6 +1051,12 @@ export interface NeutralResultMessage {
    * Claude's is its assistant frame's `error` (`billing_error`).
    */
   outOfCredit?: true;
+  /**
+   * pi, OpenCode, Codex and agy: the provider failed the turn on its own
+   * side or could not be reached, once the harness's own retries were spent
+   * (core `providerFault`). Claude's is its assistant frame's `error`.
+   */
+  providerFault?: true;
   raw?: unknown;
   /** Read from stored history during recovery, rather than a newly completed turn. */
   recovered?: boolean;

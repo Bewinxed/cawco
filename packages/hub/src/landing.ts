@@ -26,7 +26,7 @@
  * fetch, rebase onto the branch again, push, and, while someone keeps
  * pushing in between, the same again, three tries in all. A fetch, push
  * check or push the remote fails on its own fault, a 5xx or a dropped
- * connection, is tried again as it is, a few times with backoff
+ * connection, is tried again as it is, for about half an hour with backoff
  * ({@link triedOnFault}); one refused for a reason is not. A command in the
  * turn that would wait for its machine's pause does not: the item steps out
  * of the turn (`busy`), rebases again on the newer branch, and queues
@@ -60,6 +60,7 @@ import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { outputTail } from "@cawco/core/output-tail";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortSha } from "@cawco/core/short-id";
+import { MINUTE_MS } from "@cawco/core/time";
 import {
   delegateWaitWords,
   type WaitWords,
@@ -289,14 +290,24 @@ const ATTEMPTS = 3;
 
 /**
  * The waits before each push or fetch tried again after the remote failed
- * it on its own fault ({@link remoteFault}): three more tries, 5 s, 15 s and
- * 45 s apart. On 2026-11-04, between about 12:40 and 13:20, three landings were
+ * it on its own fault ({@link remoteFault}): seven more tries, close
+ * together first and then up to ten minutes apart, about half an hour in
+ * all, as long as a work item waits on its provider (provider-retries.ts).
+ * On 2026-11-04, between about 12:40 and 13:20, three landings were
  * refused `[remote rejected] (Internal Server Error)` and one `(failure)`,
  * GitHub's own report-status for the ref (`ng <ref> <reason>`, git
  * send-pack.c `receive_status`), while its status page said all was
  * operational; each landed on its next try with nothing changed.
  */
-const FAULT_WAITS_MS = [5000, 15_000, 45_000] as const;
+const FAULT_WAITS_MS = [
+  5000,
+  15_000,
+  45_000,
+  2 * MINUTE_MS,
+  5 * MINUTE_MS,
+  10 * MINUTE_MS,
+  10 * MINUTE_MS,
+] as const;
 
 /**
  * Why a remote turns a ref down on its own fault, as git prints the reason
@@ -304,10 +315,11 @@ const FAULT_WAITS_MS = [5000, 15_000, 45_000] as const;
  * (<reason>)`, and git's own `[remote failure] (remote failed to report
  * status)` when it never answered for the ref), or as git says the
  * connection failed: a 5xx (remote-curl.c "RPC failed; HTTP <code>", curl's
- * "The requested URL returned error: <code>") or a connection that dropped.
+ * "The requested URL returned error: <code>"), a connection that dropped, or
+ * one never made (curl's and ssh's words for no name, no route, no answer).
  */
 const FAULT_WORDS =
-  /\((?:internal server error|failure|service unavailable|bad gateway|gateway time-?out)\)|remote failed to report status|\bHTTP 5\d\d\b|returned error: 5\d\d\b|the remote end hung up unexpectedly|unexpected disconnect while reading sideband packet|early EOF|connection reset by peer|empty reply from server|was not closed cleanly|recv failure/iu;
+  /\((?:internal server error|failure|service unavailable|bad gateway|gateway time-?out)\)|remote failed to report status|\bHTTP 5\d\d\b|returned error: 5\d\d\b|the remote end hung up unexpectedly|unexpected disconnect while reading sideband packet|early EOF|connection reset by peer|empty reply from server|was not closed cleanly|recv failure|could not resolve host|temporary failure in name resolution|failed to connect to|couldn't connect to server|network is unreachable|no route to host|(?:connection|operation) timed out/iu;
 /**
  * A refusal that has a reason: git's own (`[rejected] (non-fast-forward)`,
  * `(fetch first)`, `(stale info)`), or the remote's words on why

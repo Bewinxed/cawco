@@ -45,11 +45,10 @@ export const judgedWords = {
     /** Back to work: a criterion the landed work was checked against is unmet. */
     unmetLanded: (decider: string, count: number): string =>
       `${decider} found ${count} unmet acceptance ${count === 1 ? "criterion" : "criteria"} after the work landed`,
-    /** Waits for you: it was blocked, and no session got its report. */
-    blockedUnheard: "The attempt was blocked, and no session got its report",
-    /** Waits for you: its attempt failed, and no session could start to judge that. */
-    unjudged: (why: string): string =>
-      `The attempt failed, and no session could start to look at it: ${why}`,
+    /** Waits for you: its attempt failed with no session to hear it; the failure's first line. */
+    failed: (why: string): string => `The attempt failed: ${why}`,
+    /** Waits for you: no attempt at it could start. */
+    unstarted: (why: string): string => `An attempt couldn't start: ${why}`,
     /** Waits for you: this project's finished tasks wait for your review. */
     review: "Waiting for your review",
     /** Waits for you: its work landed, and its follow-up did not. */

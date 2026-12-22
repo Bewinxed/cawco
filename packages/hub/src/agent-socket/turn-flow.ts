@@ -630,6 +630,13 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
         // nothing ended. The session moves to the hub's next pick and
         // answers there (start-model-moves.ts).
         ctx.turnInFlight.over(message.instanceId);
+      } else if (
+        neutral.type === "result" &&
+        ctx.providerRetries.takesEnd(message.instanceId)
+      ) {
+        // A work item's turn its provider failed on its own side: nothing
+        // ended. The session carries on once it may answer again.
+        ctx.turnInFlight.over(message.instanceId);
       } else if (neutral.type === "result") {
         runTurnEnded(turnEndedSteps, {
           instanceId: message.instanceId,
