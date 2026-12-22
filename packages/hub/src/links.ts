@@ -65,11 +65,11 @@ import type {
 import { PROVIDER_IDS } from "@cawco/providers/provider";
 import type { ProviderFailure } from "@cawco/providers/read-stop";
 import { linkOfUrl, numberOf } from "@cawco/providers/registry";
-import { endedBy } from "@cawco/providers/reopen";
+import { endedBy, followedFrom } from "@cawco/providers/reopen";
 import { Effect, Result } from "effect";
 import { ElysiaStatus } from "elysia";
 import type { ItemRow } from "./db/external-items";
-import type { ItemMark, SessionItemsDb } from "./db/session-items";
+import type { ItemMark, OwnedMark, SessionItemsDb } from "./db/session-items";
 import type { ItemState } from "./db/stored-types";
 import {
   type ExternalCommentRow,
@@ -215,17 +215,11 @@ const versionOf = (item: ItemRow): number | null =>
     ? Number(item.version)
     : null;
 
-/** Where an owned item's follow reads its events from: the version its mirror holds; an issue's before any read, when its session opened it; null for a request whose head no follow read, a baseline. */
-const sinceOf = (
-  item: ItemRow,
-  mark: ItemMark,
-  ownedAt: number
-): number | null => {
-  if (item.kind === "issue") {
-    return versionOf(item) ?? ownedAt;
-  }
-  return mark.head === null ? null : versionOf(item);
-};
+/** Where an owned item's follow reads its events from: the version its mirror holds; before its first follow (a request's head unread, an issue never read), and never further back than, when it is told from (`toldFrom`). */
+const sinceOf = (item: ItemRow, { head, toldFrom }: OwnedMark): number =>
+  item.kind === "pr" && head === null
+    ? toldFrom
+    : Math.max(versionOf(item) ?? toldFrom, toldFrom);
 
 /** An owned item's merge or close off its revision, on a forge whose items have no follow, its source as that forge's lists name it. */
 const endedOf = endedBy((item: MirroredRef) => {
@@ -498,15 +492,13 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
   /**
    * One owned item's follow, where its forge has one: the item read as any
    * is, what happened on it since its mark as events, and its mark now,
-   * with whether what its owners' rows show of it moved. A request's mark
-   * that never read a head is a first follow, a baseline (no version), even
-   * on an item the mirror read before for a task's link: a session that
-   * owns a request is told what happens on it from then on. An issue's
-   * first follow reads from when the session opened it.
+   * with whether what its owners' rows show of it moved. Its first follow
+   * reads from when the session opened it ({@link sinceOf}), so what
+   * happened before the hub first read it is told too.
    */
   const followOne = async <Client>(
     item: ItemRow,
-    { ownedAt, ...mark }: ItemMark & { ownedAt: number },
+    { toldFrom, ...mark }: OwnedMark,
     follow: NonNullable<Items<Client>["follow"]>,
     client: Client,
     requestMs: number
@@ -523,7 +515,7 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
           {
             ...mark,
             etag: item.etag,
-            since: sinceOf(item, mark, ownedAt),
+            since: sinceOf(item, { ...mark, toldFrom }),
             snapshot: {
               labels: item.labels,
               state: item.state,
@@ -583,8 +575,12 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
     }
     const { revision } = outcome.success;
     // An owned item with no follow of its forge's: its merge or close is read
-    // off the revision.
-    const ended = mark && !items.follow ? endedOf(revision, item.state) : [];
+    // off the revision, one its first read found ended since it was opened
+    // included.
+    const ended =
+      mark && !items.follow
+        ? endedOf(revision, item.state, followedFrom(mark.toldFrom))
+        : [];
     return { ...read, events: [...read.events, ...ended], revision };
   };
 

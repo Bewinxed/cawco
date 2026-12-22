@@ -28,6 +28,7 @@ import type {
   SourceEvent,
 } from "../provider";
 import { type ProviderFailure, refusedWith, request } from "../read-stop";
+import { followedFrom } from "../reopen";
 import { githubActorOf, outsideActorOf, RawUserSchema } from "./actor";
 import { answerOf, refusalWords } from "./answer";
 import { githubSource, issueRevisionOf, pullState, readGitHub } from "./ingest";
@@ -321,8 +322,6 @@ const readDiscussion = Effect.fnUntraced(function* (at: ReadAt) {
 
 const GONE: ItemRead = { kind: "gone" };
 
-/** The edge of a followed item's window read again: a comment GitHub shows a moment late is not missed, and the door's keys make the overlap harmless. */
-const FOLLOW_OVERLAP_MS = 2 * 60_000;
 /** One page of an item's comments or reviews, GitHub's largest. */
 const FOLLOW_PAGE = 100;
 
@@ -653,8 +652,8 @@ const goneOf = (mark: FollowMark): Followed => ({
 
 /**
  * A request read whole: its revision, its head, what its events carry of
- * it, and (but on a baseline) its merge or close, comments and reviews
- * since the mark; undefined when the answer is no pull request.
+ * it, and its merge or close, comments and reviews since the mark;
+ * undefined when the answer is no pull request.
  */
 const readWhole = Effect.fnUntraced(function* (
   at: ReadAt,
@@ -675,15 +674,14 @@ const readWhole = Effect.fnUntraced(function* (
     title: revision.snapshot.title,
     url: at.item.url ?? "",
   };
-  const events: SourceEvent[] = [];
-  if (mark.since !== null) {
-    const since = mark.since - FOLLOW_OVERLAP_MS;
-    events.push(
-      ...ingested.events.filter((one) => one.kind !== "pr.opened"),
-      ...(yield* readComments(at, pull.number, since)),
-      ...(yield* readReviews(at, at.item, pull, pull.number, since))
-    );
-  }
+  const since = followedFrom(mark.since);
+  const events: SourceEvent[] = [
+    ...ingested.events.filter(
+      (one) => one.kind !== "pr.opened" && one.at >= since
+    ),
+    ...(yield* readComments(at, pull.number, since)),
+    ...(yield* readReviews(at, at.item, pull, pull.number, since)),
+  ];
   return {
     events,
     head: Result.isSuccess(named) ? named.success.head.sha : mark.head,
@@ -699,7 +697,8 @@ const readWhole = Effect.fnUntraced(function* (
 /**
  * An open request's checks on `head`, read again: their state and ETags,
  * and their end as an event when they ended (green or red) on a head or in
- * a state the mark did not hold, but on a baseline.
+ * a state the mark did not hold; on a first follow, when they ended since it
+ * reads from.
  */
 const followChecks = Effect.fnUntraced(function* (
   at: ReadAt,
@@ -713,10 +712,12 @@ const followChecks = Effect.fnUntraced(function* (
     return { checks: mark.checks, checksEtag: mark.checksEtag, events: [] };
   }
   const ended = found.checks.state;
+  const news =
+    mark.head === null
+      ? found.checks.at >= followedFrom(mark.since)
+      : moved || ended !== mark.checks;
   const raised =
-    mark.since !== null &&
-    (ended === "green" || ended === "red") &&
-    (moved || ended !== mark.checks)
+    (ended === "green" || ended === "red") && news
       ? [checksEvent(at.item, pull, head, { ...found.checks, state: ended })]
       : [];
   return { checks: ended, checksEtag: found.etag, events: raised };
@@ -759,7 +760,7 @@ const followReview = (
  * their two reads conditional on its ETag; checks that ended (green or red)
  * on a head or a state the mark did not hold are an event. Its review
  * decision is read while it is open ({@link followReview}). A first follow
- * (the mark holds no version) is a baseline: it raises nothing.
+ * (the mark holds no head) reads from when its session opened it.
  */
 const followPull = Effect.fnUntraced(function* (
   octokit: Octokit,
@@ -849,15 +850,13 @@ const followIssue = Effect.fnUntraced(function* (
   ) {
     return goneOf(mark);
   }
-  const comments =
-    mark.since === null
-      ? []
-      : yield* readComments(at, number, mark.since - FOLLOW_OVERLAP_MS);
+  const since = followedFrom(mark.since);
+  const comments = yield* readComments(at, number, since);
   const followed: Followed = {
     ...goneOf(mark),
     read: { kind: "read", revision: { ...revision, etag: answer.etag } },
     events: [
-      ...events.filter((one) => one.kind === "issue.closed"),
+      ...events.filter((one) => one.kind === "issue.closed" && one.at >= since),
       ...comments.filter((one) => !byBot(one)),
     ],
   };

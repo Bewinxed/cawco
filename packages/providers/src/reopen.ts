@@ -14,6 +14,13 @@ import type {
   SourceEvent,
 } from "./provider";
 
+/** The edge of an owned item's window read again: what a service shows a moment late, or stamps by a clock a little behind the hub's, is not missed, and the door's keys make the overlap harmless. */
+const FOLLOW_OVERLAP_MS = 2 * 60_000;
+
+/** The time an owned item's events are read from, for a follow that stands at `since`. */
+export const followedFrom = (since: number): number =>
+  since - FOLLOW_OVERLAP_MS;
+
 /** The states a reopen moves an item out of. */
 const SHUT: ReadonlySet<MirrorState> = new Set(["closed", "canceled"]);
 /** The states a reopen moves it into. */
@@ -59,31 +66,34 @@ export const reopenedBy =
 
 /**
  * An issue's close, or a pull request's merge or close, read off a revision
- * that is merged or closed over a mirror that held it open: what an owned
- * item raises on a forge whose items have no follow of their own (provider
- * spec §2.3 `Items.follow`). Keyed as the forges' lists key them,
+ * that is merged or closed over a mirror that held it open, or over one that
+ * held nothing (its first read) when it ended at or after `since`: what an
+ * owned item raises on a forge whose items have no follow of their own
+ * (provider spec §2.3 `Items.follow`). Keyed as the forges' lists key them,
  * `pr:<n>:merged` and a close at its `closedAt`, so a watch of its
  * repository and this read name one close alike; its source is named by
  * `sourceOf`.
  */
 export const endedBy =
   (sourceOf: (item: MirroredRef) => string) =>
-  (revision: ItemRevision, held: MirrorState | null): SourceEvent[] => {
+  (
+    revision: ItemRevision,
+    held: MirrorState | null,
+    since: number
+  ): SourceEvent[] => {
     const { item, snapshot, version } = revision;
-    const ended = snapshot.state === "merged" || snapshot.state === "closed";
-    if (
-      !(item.kind === "issue" || item.kind === "pr") ||
-      held === null ||
-      !OPEN.has(held) ||
-      !ended
-    ) {
+    const merged = snapshot.state === "merged";
+    const ended = merged || snapshot.state === "closed";
+    const at = snapshot.closedAt ?? Number(version);
+    const stoodOpen = held === null ? at >= since : OPEN.has(held);
+    if (!(
+      (item.kind === "issue" || item.kind === "pr") &&
+      ended &&
+      stoodOpen
+    )) {
       return [];
     }
     const number = Number(item.key);
-    const merged = snapshot.state === "merged";
-    const at = merged
-      ? Number(version)
-      : (snapshot.closedAt ?? Number(version));
     return [
       {
         item,

@@ -24,8 +24,8 @@
  *   answered. A machine offline, or one whose index is still catching up,
  *   is passed over and asked again the next time it registers.
  *
- * Each request is recorded as the live path records it (session-items.ts
- * `own`): with no mark, so the poll's first follow of it is a baseline.
+ * Each request is recorded as opened now (session-items.ts `own`), so its
+ * session is told what happens on it from here on, and nothing of before.
  */
 import {
   backgroundRunOf,

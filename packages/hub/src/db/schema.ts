@@ -7319,6 +7319,10 @@ export const sessionPulls = sqliteTable(
     url: text("url").notNull(),
     via: storedEnum(z.enum(OPENED_VIA))("via").notNull(),
     ownedAt: stampedNow("owned_at"),
+    /** From when what happens on it is told to its session: when the session opened it; the hub's update, for a request not followed yet when the hub began to tell what came before a first follow. */
+    toldFrom: timestamp("told_from")
+      .notNull()
+      .default(sql`0`),
     /** Its head commit as the last follow read it; null before one did. */
     head: text("head"),
     checks: storedEnum(z.enum(CHECKS_STATES))("checks"),

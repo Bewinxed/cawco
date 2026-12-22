@@ -146,6 +146,10 @@ const gitlabMs = (time: string): number => {
   return Date.parse(older ? `${older[1]}T${older[2]}Z` : time);
 };
 
+/** When an item ended, ms; null while it is open. */
+const endedAt = (time: string | null | undefined): number | null =>
+  time ? gitlabMs(time) : null;
+
 const NOTHING: Ingested = { events: [], revisions: [] };
 
 /** The UTC date of the day before `at`, `YYYY-MM-DD`: what the events list's `after` takes ("returns events created after the specified date"). */
@@ -211,7 +215,7 @@ export const gitlabIssueRevision = (
       author: gitlabActorOf(one.author, host),
       labels: labelsOf(one.labels),
       body: one.description ?? null,
-      closedAt: one.closed_at ? gitlabMs(one.closed_at) : null,
+      closedAt: endedAt(one.closed_at),
       createdAt: gitlabMs(one.created_at),
     },
   };
@@ -234,7 +238,7 @@ export const gitlabMergeRequestRevision = (
     labels: labelsOf(one.labels),
     body: one.description ?? null,
     branch: one.source_branch ?? null,
-    closedAt: one.closed_at ? gitlabMs(one.closed_at) : null,
+    closedAt: endedAt(one.merged_at ?? one.closed_at),
     createdAt: gitlabMs(one.created_at),
   },
 });

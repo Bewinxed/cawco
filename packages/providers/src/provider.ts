@@ -125,7 +125,7 @@ interface ItemSnapshot {
   body?: string | null;
   /** A pull request's head branch, for an event a revision raises; never stored in the mirror. */
   branch?: string | null;
-  /** When it was closed, ms, on a forge whose items have no follow (reopen.ts `endedBy` keys its close by it); null while open; never stored in the mirror. */
+  /** When it was closed or merged, ms, on a forge whose items have no follow (reopen.ts `endedBy` reads its end by it); null while open; never stored in the mirror. */
   closedAt?: number | null;
   /** When it was opened, ms: the tracker sync files an issue opened after it began syncing (hub sync.ts). */
   createdAt?: number;
@@ -398,10 +398,10 @@ export type ReviewDecision = "none" | "required" | "changes" | "approved";
 /**
  * Where the follow of an item a session owns stands between reads (the hub
  * keeps it): the ETag of its last read, the time its events are read from
- * (its updated-at as the mirror holds it, ms; an issue's opening before it
- * was read; null for a request before it was first read, whose events are
- * then a baseline and none is raised), and the head commit, checks and
- * review decision the last read found, a request's alone.
+ * (its updated-at as the mirror holds it, ms; before its first follow, when
+ * its session opened it), and the head commit, checks and review decision
+ * the last read found, a request's alone (`head` null before its first
+ * follow).
  */
 export interface FollowMark {
   checks: ChecksState | null;
@@ -411,7 +411,7 @@ export interface FollowMark {
   head: string | null;
   /** Its review decision; null before a follow read one. */
   review: ReviewDecision | null;
-  since: number | null;
+  since: number;
   /** What the mirror holds of it, for an event raised while the request itself is unchanged. */
   snapshot: Pick<ItemSnapshot, "labels" | "state" | "title">;
 }
