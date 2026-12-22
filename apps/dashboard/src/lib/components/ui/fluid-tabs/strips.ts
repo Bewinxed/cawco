@@ -62,7 +62,7 @@ const FLAT_LIST =
  * open alone to half its own name.
  */
 export const SESSION_STRIP: TabsStrip = {
-  root: `flex min-w-0 flex-none items-end bg-transparent pe-inset pb-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] steps-in [--strip-px:var(--inset)] [--strip-ps:var(--spacing-groups)] [--strip-uncapped:100vw] max-desk:min-h-control-lg max-desk:[--strip-ps:var(--spacing-strip-ps-bar)] max-desk:@phone/leaf:[--strip-ps:var(--spacing-strip-ps-bar-split)] max-desk:pe-strip-pe-bar max-desk:@phone/leaf:pe-strip-pe-bar-split max-desk:fine:[--strip-item:var(--spacing-control-md)]`,
+  root: "flex min-w-0 flex-none items-end bg-transparent pe-inset pb-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] steps-in [--strip-px:var(--inset)] [--strip-ps:var(--spacing-groups)] [--strip-uncapped:100vw] max-desk:min-h-control-lg max-desk:[--strip-ps:var(--spacing-strip-ps-bar)] max-desk:@phone/leaf:[--strip-ps:var(--spacing-strip-ps-bar-split)] max-desk:pe-strip-pe-bar max-desk:@phone/leaf:pe-strip-pe-bar-split max-desk:fine:[--strip-item:var(--spacing-control-md)]",
   list: `${FLAT_LIST} [&_[data-slot=ff-tab]]:before:ground-below`,
   scrolled:
     "ps-strip-ps pt-inside scroll-ps-strip-scroll-ps max-desk:grow max-desk:ms-strip-ps max-desk:ps-0 max-desk:strip-edge-mask max-desk:pt-strip-pt-bar max-desk:scroll-ps-strip-scroll-ps-bar max-desk:[--fade-len:var(--strip-fade)]",
@@ -76,7 +76,7 @@ export const SESSION_STRIP: TabsStrip = {
  * pane's (`chosen`).
  */
 export const HOSTED_STRIP: TabsStrip = {
-  root: `flex min-w-0 flex-[1_1_0] items-end self-stretch bg-transparent p-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] steps-in [--strip-px:var(--inset)] [--strip-uncapped:100vw]`,
+  root: "flex min-w-0 flex-[1_1_0] items-end self-stretch bg-transparent p-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] steps-in [--strip-px:var(--inset)] [--strip-uncapped:100vw]",
   list: `${FLAT_LIST} tab-line`,
   chosen: PANE_LEVEL,
 };

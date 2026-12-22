@@ -11,11 +11,11 @@
    */
   import SidePaneLive from "../parts/side-pane-shapes/side-pane-live.svelte";
   import {
+    type Elevations,
     elevate,
     FROM_SET,
-    SETS,
-    type Elevations,
     type OptionOf,
+    SETS,
     type SetName,
     type Setting,
   } from "./elevations";
