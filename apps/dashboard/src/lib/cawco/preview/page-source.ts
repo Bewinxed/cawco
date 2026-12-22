@@ -21,6 +21,7 @@ import { decisionsWords } from "@cawco/core/words/decisions";
 import { previewWords } from "@cawco/core/words/preview";
 import { hub } from "#lib/platform/hub.js";
 import { type HubAsked, hubAsk, hubRefusal } from "#lib/platform/hub-read.js";
+import { addressAhead } from "./tab-ahead";
 
 /** The origin asked for: the one that serves a page, by the page (`artifact`); a session's. */
 export type PageOrigin = { artifact: string } | { instance: string };
@@ -93,9 +94,14 @@ export const originAddress = (
  * has none; or the hub's refusal. A pane whose frame names no origin asks
  * it (PreviewPane): the panel, an artifact's tab, a task's review.
  */
-export const artifactAddress = (
+export const artifactAddress = async (
   id: string
-): Promise<{ address: ArtifactAddress } | { problem: string }> =>
-  addressAt(
-    hubAsk(hub.api.artifacts({ artifact: id })["preview-address"].post())
-  );
+): Promise<{ address: ArtifactAddress } | { problem: string }> => {
+  // Its own tab's head asked already (tab-ahead.ts).
+  const ahead = await addressAhead(id);
+  return ahead
+    ? { address: ahead }
+    : addressAt(
+        hubAsk(hub.api.artifacts({ artifact: id })["preview-address"].post())
+      );
+};

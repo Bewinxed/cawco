@@ -7,14 +7,20 @@
  * Whatever it says, a script of a page on this origin could have written:
  * the dashboard makes drafts of it, and nothing more.
  *
- * Opened by itself it is the last step of a page's own tab handing its
- * words over (alone.ts): the dashboard that has them on disk sent the tab
- * here, to where they stood, and is sent back to.
+ * Opened by itself it hands over what the person kept unsent on this origin
+ * in a tab of its own, which a browser may keep apart from what the
+ * dashboard's frame reads here (WebKit does), in two steps: a tab found at
+ * the artifact's address here goes by it to the artifact's own tab on the
+ * dashboard, its words along ({@link handOver}); and the dashboard, once it
+ * has them on disk, sends the tab back to let go of them
+ * ({@link handedOver}).
  */
+import { artifactTabPath } from "@cawco/core/preview/routes";
 import {
   draftsIn,
   OLD_COPY,
   refusedKeys,
+  UNSENT_ASKED,
   UNSENT_FOUND,
   UNSENT_KEPT,
   UNSENT_MOVED,
@@ -69,6 +75,31 @@ const readOne = async (
   };
 };
 
+/**
+ * The tab goes on to artifact `id`'s own tab on dashboard `to`, with what
+ * this origin kept unsent of it (hub preview-server/serve.ts `toOwnTab`).
+ * Any site can open this address, so it goes to a dashboard alone, which
+ * takes what it brings for drafts. Words that couldn't be read stay here.
+ */
+const handOver = async (id: string, to: string) => {
+  if (!parents.includes(to)) {
+    return;
+  }
+  const { drafts } = await readOne(id, (await oldCopies()).includes(id)).catch(
+    (error: unknown) => {
+      console.warn(`[cawco] ${OLD_COPY}${id} couldn't be read:`, error);
+      return { drafts: [] };
+    }
+  );
+  location.replace(
+    `${to}${artifactTabPath(id)}${
+      drafts.length > 0
+        ? `?${UNSENT_ASKED}#${encodeURIComponent(JSON.stringify(drafts))}`
+        : ""
+    }`
+  );
+};
+
 /** The dashboard has what this tab handed it: let go here, and back to the dashboard. Only a dashboard's word is taken, for any site can open this address. */
 const handedOver = async () => {
   const from = document.referrer && new URL(document.referrer).origin;
@@ -78,7 +109,14 @@ const handedOver = async () => {
   }
   const one = await readOne(id, (await oldCopies()).includes(id));
   await one.letGo();
-  location.replace(`${from}/preview/${encodeURIComponent(id)}`);
+  location.replace(`${from}${artifactTabPath(id)}`);
+};
+
+/** A tab of its own here: on its way to the dashboard, or sent back by it. */
+const alone = () => {
+  const on = new URLSearchParams(location.hash.slice(1));
+  const [of, to] = [on.get("of"), on.get("to")];
+  return of && to ? handOver(of, to) : handedOver();
 };
 
 const main = async () => {
@@ -116,6 +154,6 @@ const main = async () => {
     drafts: [...found.values()].flatMap((one) => one.drafts),
   });
 };
-(window.parent === window ? handedOver() : main()).catch((error: unknown) => {
+(window.parent === window ? alone() : main()).catch((error: unknown) => {
   console.warn("[cawco] this origin's unsent words couldn't be read:", error);
 });

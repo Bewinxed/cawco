@@ -331,13 +331,11 @@ const LOAD_MARK_MS = TICKET_MS;
  * For a paired browser it is the only thing that makes a load the person's:
  * the pass is sent to every port of its host and the rest of a request is
  * whatever its sender writes, so a mark is minted for a request that showed
- * the page's key and never for a pass. Only the
- * dashboard's signed-in redirect (`/artifact/<id>`) mints that ticket, and
- * its answer opens a window no page's script keeps (its
- * `Cross-Origin-Opener-Policy`), so a load that carries it is one no other
- * script of the page's origin holds (core page-writes.ts). A tab whose page
- * loaded itself again is marked the same way as it is sent round
- * (preview-server/serve.ts `sentRound`).
+ * the page's key and never for a pass. A top-level load has one only as a
+ * tab sent round comes back (preview-server/serve.ts `sentRound`, dashboard
+ * routes/artifact/[id]): the page it goes by opens a window no page's script
+ * keeps (its `Cross-Origin-Opener-Policy`), so a load that carries it is one
+ * no other script of the page's origin holds (core page-writes.ts).
  */
 export const mintLoadMark = (
   { deviceId, page }: Asker,

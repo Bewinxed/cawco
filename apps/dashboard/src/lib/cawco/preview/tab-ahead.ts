@@ -1,0 +1,231 @@
+/**
+ * What an artifact's own tab (routes/preview/[id]) starts from its HTML,
+ * before the pane's scripts are there to: the session's socket, the address
+ * its page is served at, and, for a page, the frame that loads it. The pane
+ * takes each once as it starts, so the page draws while the pane's code
+ * still loads: started by the pane, the frame waited for all of it.
+ *
+ * Asked by the page itself, not read by the server that renders it: the hub
+ * gives a page's address its write key only on a request that shows this
+ * origin's page key (core page-key.ts), which a navigation carries none of.
+ * The tab's server picks the address this browser reaches
+ * (routes/preview/[id]/frame).
+ */
+import {
+  keyedProtocols,
+  PAGE_KEY_HEADER,
+  PAGE_KEY_KEPT,
+} from "@cawco/core/page-key";
+import { framePlaceName } from "@cawco/core/page-wire";
+import type { ArtifactAddress } from "@cawco/core/preview/routes";
+
+/** What the tab's server answers of where its artifact is served: the hub's address, and the whole address of its page's frame; `src` null for any artifact but a page. */
+export interface FrameAhead {
+  address: ArtifactAddress;
+  src: string | null;
+}
+
+/** The frame made ahead, what its page said before the pane heard it, and whether it loaded. */
+interface MadeFrame {
+  heard: MessageEvent[];
+  loaded: boolean;
+  node: HTMLIFrameElement;
+  src: string;
+  /** Hears it no more. */
+  stop: () => void;
+}
+
+interface Ahead {
+  address: Promise<ArtifactAddress | null> | null;
+  /** When, ms epoch. */
+  at: number;
+  frame: MadeFrame | null;
+  id: string;
+  socket: { heard: Event[]; stop: () => void; ws: WebSocket } | null;
+}
+
+declare global {
+  interface Window {
+    cawcoTabAhead?: Ahead;
+  }
+}
+
+/** Stands for the page's key in the subprotocols {@link start} names. */
+const KEY_HERE = "KEY";
+/** How long what was started waits to be taken: half the life of the mark an address carries (hub preview-access.ts `LOAD_MARK_MS`). Our call. */
+const AHEAD_MS = 30_000;
+
+/**
+ * Run in the tab's head, as its text alone: it names nothing outside itself.
+ * A tab opened behind another starts nothing, for it may be hours before it
+ * is seen; and a browser that can't move a frame as it stands (`moveBefore`)
+ * makes none, since moved any other way it would load again.
+ */
+const start = (said: {
+  ask: string;
+  header: string;
+  id: string;
+  keyHere: string;
+  kept: string;
+  name: string;
+  protocols: string[];
+  socket: string;
+  waitMs: number;
+}): void => {
+  if (document.hidden) {
+    return;
+  }
+  let key: string | null = null;
+  try {
+    // biome-ignore lint/style/noRestrictedGlobals: run from the HTML before any module, so storage.ts isn't there to read it
+    key = localStorage.getItem(said.kept);
+  } catch {
+    // No storage: asked as a browser with no key.
+  }
+  const ws = new WebSocket(
+    `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${said.socket}`,
+    key === null
+      ? []
+      : said.protocols.map((one) => one.replace(said.keyHere, key as string))
+  );
+  const heard: Event[] = [];
+  const hear = (event: Event) => {
+    heard.push(event);
+  };
+  const types = ["open", "message", "close"];
+  for (const type of types) {
+    ws.addEventListener(type, hear);
+  }
+  const ahead: Ahead = {
+    at: Date.now(),
+    id: said.id,
+    frame: null,
+    address: null,
+    socket: {
+      heard,
+      ws,
+      stop: () => {
+        for (const type of types) {
+          ws.removeEventListener(type, hear);
+        }
+      },
+    },
+  };
+  window.cawcoTabAhead = ahead;
+  const load = (src: string) => {
+    if (!("moveBefore" in Element.prototype && ahead.address)) {
+      return;
+    }
+    const node = document.createElement("iframe");
+    const scheme = document.documentElement.classList.contains("dark")
+      ? "dark"
+      : "light";
+    node.style.cssText = `position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;pointer-events:none;color-scheme:${scheme}`;
+    node.name = said.name;
+    node.src = src;
+    const words: MessageEvent[] = [];
+    const listen = (event: MessageEvent) => {
+      if (event.source === node.contentWindow) {
+        words.push(event);
+      }
+    };
+    const loaded = () => {
+      made.loaded = true;
+    };
+    const made: MadeFrame = {
+      heard: words,
+      loaded: false,
+      node,
+      src,
+      stop: () => {
+        removeEventListener("message", listen);
+        node.removeEventListener("load", loaded);
+      },
+    };
+    addEventListener("message", listen);
+    node.addEventListener("load", loaded);
+    // On the root: the answer may come before the parser has made the body.
+    document.documentElement.append(node);
+    ahead.frame = made;
+    // A pane that never comes to it (its artifact is gone) leaves no page running unseen.
+    setTimeout(() => {
+      if (ahead.frame === made) {
+        ahead.frame = null;
+        made.stop();
+        node.remove();
+      }
+    }, said.waitMs);
+  };
+  ahead.address = fetch(said.ask, {
+    method: "POST",
+    headers: key === null ? {} : { [said.header]: key },
+  })
+    .then((answer): Promise<FrameAhead> | null =>
+      answer.ok ? answer.json() : null
+    )
+    .catch(() => null)
+    .then((found) => {
+      if (found?.src) {
+        load(found.src);
+      }
+      return found?.address ?? null;
+    });
+};
+
+/** The script the tab of artifact `id` carries in its head; `socket`, the path of its session's. */
+export const tabAheadScript = (id: string, socket: string): string =>
+  `<script>(${start})(${JSON.stringify({
+    ask: `/preview/${encodeURIComponent(id)}/frame`,
+    header: PAGE_KEY_HEADER,
+    id,
+    keyHere: KEY_HERE,
+    kept: PAGE_KEY_KEPT,
+    // Its head's room comes with the pane's hello, before the page is shown.
+    name: framePlaceName({ headed: true, bareScroll: true, headRoom: 0 }),
+    protocols: keyedProtocols(KEY_HERE),
+    socket,
+    waitMs: AHEAD_MS,
+  } satisfies Parameters<typeof start>[0]).replaceAll(
+    "<",
+    "\\u003c"
+  )})</script>`;
+
+const aheadOf = (id: string): Ahead | undefined => {
+  const ahead = window.cawcoTabAhead;
+  return ahead?.id === id && Date.now() - ahead.at < AHEAD_MS
+    ? ahead
+    : undefined;
+};
+
+/** Where artifact `id` is served, as the head asked, until a frame is made there ({@link frameAhead}): null when it wasn't told; undefined where nothing asked. */
+export const addressAhead = (
+  id: string
+): Promise<ArtifactAddress | null> | undefined =>
+  aheadOf(id)?.address ?? undefined;
+
+/** The socket of artifact `id`'s session the head opened, with what it has said; undefined where there is none, or it was taken. */
+export const socketAhead = (
+  id: string
+): { heard: Event[]; ws: WebSocket } | undefined => {
+  const ahead = window.cawcoTabAhead;
+  if (ahead?.id !== id || !ahead.socket) {
+    return;
+  }
+  const { heard, stop, ws } = ahead.socket;
+  stop();
+  ahead.socket = null;
+  return { heard, ws };
+};
+
+/** The frame the head made of artifact `id`'s page, where it is; undefined where it made none, or it was taken. The address it was told is used up either way. */
+export const frameAhead = (id: string): MadeFrame | undefined => {
+  const ahead = window.cawcoTabAhead;
+  if (ahead?.id !== id) {
+    return;
+  }
+  ahead.address = null;
+  const made = ahead.frame ?? undefined;
+  ahead.frame = null;
+  made?.stop();
+  return made;
+};

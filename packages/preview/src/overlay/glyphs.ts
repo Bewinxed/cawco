@@ -12,14 +12,6 @@ const NAMES = {
   comment: "chat-round-bold-duotone",
   gallery: "gallery-bold-duotone",
   eraser: "eraser-bold-duotone",
-  // A tab of its own's comment tools (alone.ts): its bar's symbols in Solar's linear cut, as every bar's are, and the house Send.
-  interact: "cursor-linear",
-  commentMode: "pin-linear",
-  close: "close-linear",
-  resolve: "check-circle-linear",
-  reopen: "restart-linear",
-  trash: "trash-bin-minimalistic-linear",
-  send: "plain-2-bold-duotone",
 } as const;
 
 export type GlyphName = keyof typeof NAMES;

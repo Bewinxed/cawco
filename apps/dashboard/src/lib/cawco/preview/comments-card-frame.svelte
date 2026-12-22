@@ -67,7 +67,7 @@
     <PinCard
       agentName={named(CLAUDE.words.name)}
       {draft}
-      link="/artifact/pricing#pin-1"
+      link="/preview/pricing?pin=1"
       name={comments[0]?.on ?? ""}
       onclose={unheard}
       ondelete={() => Promise.resolve()}

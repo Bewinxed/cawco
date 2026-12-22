@@ -33,14 +33,8 @@
  * (`aria-controls`); an option clicked, or named by its digit from its
  * choice's Other, bound to that option; a Send.
  *
- * What the person does in the overlay's own comment tools goes to the
- * worker as an act (credit.ts `Act`): the words of a field the overlay
- * handed the witness itself ({@link witness.said}), as the person's typing
- * left them, once they send them; a control of theirs pressed
- * ({@link witness.acts}); ink rubbed out ({@link witness.erases}, the pen's
- * eraser). The tools stand in an open shadow root, whose nodes a script may
- * change: words it put in a field are no words the person typed, and are
- * credited to no one.
+ * Ink the person rubs out (the pen's eraser, or the ink's own icon and menu,
+ * {@link witness.erases}) goes to the worker as that (`rubs`).
  */
 
 import { CARDS_HOST } from "@cawco/core/house-root";
@@ -53,17 +47,12 @@ import {
 } from "@cawco/core/page-writes";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
 import {
-  type Act,
-  type Acts,
-  actOf,
   type Credits,
   credit,
   credited,
-  heardAct,
   pressOf,
   SEND,
   sendPressed,
-  spendAct,
 } from "./credit";
 import type { FromWorker, ToWorker, Trust } from "./doc-wire";
 
@@ -87,8 +76,6 @@ const typeOf = getterOf(Event.prototype, "type");
 const keyOfEvent = getterOf(KeyboardEvent.prototype, "key");
 const metaOf = getterOf(KeyboardEvent.prototype, "metaKey");
 const ctrlOf = getterOf(KeyboardEvent.prototype, "ctrlKey");
-const shiftOf = getterOf(KeyboardEvent.prototype, "shiftKey");
-const composingOf = getterOf(KeyboardEvent.prototype, "isComposing");
 const pointerTypeOf = getterOf(PointerEvent.prototype, "pointerType");
 const buttonOf = getterOf(MouseEvent.prototype, "button");
 const buttonsOf = getterOf(MouseEvent.prototype, "buttons");
@@ -223,8 +210,8 @@ call(portStart, port);
 /** One message to the worker, on the port alone. */
 const toWorker = (
   message:
-    | { act: string }
     | { key: string | null }
+    | { rubs: true }
     | { press: string }
     | { say: ToWorker }
 ) => call(portPost, port, message);
@@ -570,146 +557,37 @@ for (const type of PRESSES) {
   );
 }
 
-// ---- The comment tools ------------------------------------------------------
+// ---- Ink rubbed out ---------------------------------------------------------
 
-/** A field of the overlay's comment tools, and its send. */
-interface Said {
-  /** What its words are sent as now: a new comment, or a reply to a pin; null for nothing open. */
-  about: () => { pin: string } | "comment" | null;
-  area: HTMLTextAreaElement;
-  /** A script changed its words since: what is typed onto them is not the person's alone, until it is emptied. */
-  changed: boolean;
-  send: Element;
-  /** Its words as the person's last typing left them. */
-  typed: string;
-}
-const fields: Said[] = [];
 /** The ink's own icon and menu as they stand now: a press on them may rub ink out. */
 let rubs: readonly Element[] = [];
-/** The tools' controls, and the act a press on each is. */
-const controls: { act: () => Act | null; el: Element }[] = [];
-
-/** The person's acts not yet written, as the worker keeps them too: what the overlay may write before it asks. */
-const acts: Acts = [];
-
-/** One act of the person's, its JSON: told the worker on the witness's own port first, then kept here. */
-const heardActed = (json: string) => {
-  toWorker({ act: json });
-  const act = actOf(call<unknown>(parse, JSON, json));
-  if (act) {
-    heardAct(acts, act, now());
-  }
-};
-const text = (value: string): string => call<string>(stringify, JSON, value);
-const wordsNow = (field: Said): string => call<string>(areaValue, field.area);
-
-/** Whether `event` sends `field`'s words: ↩ in it (⇧↩ breaks the line, one that ends a composition is the keyboard's), or a click on its send. */
-const sendsField = (
-  event: Event,
-  type: string,
-  field: Said,
-  path: unknown[]
-) =>
-  type === "keydown"
-    ? path[0] === field.area &&
-      call<string>(keyOfEvent, event) === "Enter" &&
-      !call<boolean>(shiftOf, event) &&
-      !call<boolean>(composingOf, event)
-    : type === "click" &&
-      call<boolean>(some, path, (node: unknown) => node === field.send);
-
-/** What the person typed in the tools' fields, and sent: credited only while the field holds just what their typing left. */
-const hearFields = (event: Event, type: string, path: unknown[]) => {
-  const field = call<Said | undefined>(find, fields, (one: Said) =>
-    call<boolean>(
-      some,
-      path,
-      (node: unknown) => node === one.area || node === one.send
-    )
-  );
-  if (!field) {
-    return;
-  }
-  const words = wordsNow(field);
-  // Emptied, by the tools or by hand, it starts again.
-  const theirs = words === "" || words === field.typed;
-  if (type === "beforeinput") {
-    field.typed = theirs ? words : "";
-    field.changed = !theirs;
-    return;
-  }
-  if (type === "input") {
-    field.typed = field.changed ? "" : words;
-    return;
-  }
-  if (!(theirs && words !== "" && sendsField(event, type, field, path))) {
-    return;
-  }
-  const about = field.about();
-  if (about === "comment") {
-    heardActed(`{"kind":"comment","text":${text(words)}}`);
-  } else if (about) {
-    heardActed(
-      `{"kind":"reply","pin":${text(about.pin)},"text":${text(words)}}`
-    );
-  }
-};
 
 /** The pen's eraser (Pointer Events: button 5, buttons bit 32). */
 const ERASER = 5;
 const ERASERS = 32;
 
-/** What the person pressed of the tools, or rubbed out. */
-const hearControls = (event: Event, type: string, path: unknown[]) => {
-  const eraser =
-    (type === "pointerdown" || type === "pointerup") &&
-    call<string>(pointerTypeOf, event) === "pen" &&
-    (call<number>(buttonOf, event) === ERASER ||
-      call<number>(buttonsOf, event) === ERASERS);
-  if (
-    eraser ||
-    call<boolean>(some, rubs, (el: Element) =>
-      call<boolean>(some, path, (node: unknown) => node === el)
-    )
-  ) {
-    heardActed('{"kind":"erase"}');
-  }
-  const control = call<(typeof controls)[number] | undefined>(
-    find,
-    controls,
-    (one: (typeof controls)[number]) =>
-      call<boolean>(some, path, (node: unknown) => node === one.el)
-  );
-  if (!control || type !== "click") {
-    return;
-  }
-  const act = control.act();
-  if (act?.kind === "delete") {
-    heardActed(`{"kind":"delete","pin":${text(act.pin)}}`);
-  } else if (act?.kind === "resolve") {
-    heardActed(
-      `{"kind":"resolve","pin":${text(act.pin)},"resolved":${act.resolved ? "true" : "false"}}`
-    );
-  }
-};
-
-for (const type of [
-  "pointerdown",
-  "pointerup",
-  "click",
-  "keydown",
-  "beforeinput",
-  "input",
-]) {
+for (const type of ["pointerdown", "pointerup", "click", "keydown"]) {
   call(
     addEventListener,
     win,
     type,
     (event: Event) => {
-      if (event.isTrusted) {
-        const path = call<unknown[]>(composedPath, event);
-        hearFields(event, type, path);
-        hearControls(event, type, path);
+      if (!event.isTrusted) {
+        return;
+      }
+      const eraser =
+        (type === "pointerdown" || type === "pointerup") &&
+        call<string>(pointerTypeOf, event) === "pen" &&
+        (call<number>(buttonOf, event) === ERASER ||
+          call<number>(buttonsOf, event) === ERASERS);
+      const path = call<unknown[]>(composedPath, event);
+      if (
+        eraser ||
+        call<boolean>(some, rubs, (el: Element) =>
+          call<boolean>(some, path, (node: unknown) => node === el)
+        )
+      ) {
+        toWorker({ rubs: true });
       }
     },
     true
@@ -841,24 +719,10 @@ export const witness = {
   app: inApp,
   /** Whether the hub keeps the person's words from this page (core page-writes.ts). */
   vouches: (): boolean => inApp || keyHeld || plain,
-  /** `area`, a field of the overlay's comment tools with its `send`: what the person types and sends there is their word `about` it. */
-  said: (
-    area: HTMLTextAreaElement,
-    send: Element,
-    about: Said["about"]
-  ): void => {
-    fields.push({ about, area, changed: false, send, typed: "" });
-  },
-  /** `el`, a control of the overlay's comment tools: a press on it is `act`. */
-  acts: (el: Element, act: () => Act | null): void => {
-    controls.push({ act, el });
-  },
   /** `els`, the ink's own icon and menu, in place of the last ones: a press on them may rub ink out. */
   erases: (els: readonly Element[]): void => {
     rubs = els;
   },
-  /** Whether the person did `act` and it is not written yet; spent as it is read. */
-  did: (act: Act): boolean => inApp || spendAct(acts, act, now()),
   /** Whether a press of the person's lets the page write `after` over `before` at `key` now (credit.ts). */
   lets: (
     key: string,

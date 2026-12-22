@@ -252,10 +252,7 @@ import {
 } from "@cawco/core/stream";
 import type { AttemptStart } from "@cawco/core/task-views";
 import { DAY_MS, HOUR_MS, secondsOf } from "@cawco/core/time";
-import {
-  deriveTitleFromFirstMessage,
-  resolveSessionTitle,
-} from "@cawco/core/title";
+import { deriveTitleFromFirstMessage } from "@cawco/core/title";
 import type { ToolStatus } from "@cawco/core/tools";
 import { toolSpec } from "@cawco/core/tools";
 import type { TranscriptPage } from "@cawco/core/transcript-types";
@@ -386,7 +383,11 @@ import { answered as browserAnswered } from "./browser-answered";
 import { browserPassRoutes } from "./browser-passes";
 import { browserStreamRoutes, createBrowserStream } from "./browser-routes";
 import { createBrowserAsks } from "./browser-tools";
-import { browserRoutes, createBrowsers } from "./browsers";
+import {
+  browserRoutes,
+  createBrowsers,
+  browserKeyOf as sessionBrowserKey,
+} from "./browsers";
 import { TEMPLATE_SKILLS } from "./bundled-skills";
 import { createCallKeys } from "./call-keys";
 import { capabilityCalls } from "./capability-calls";
@@ -651,7 +652,7 @@ import {
   shownArtifact,
 } from "./preview";
 import { mintPictureTicket } from "./preview-access";
-import { createPreviewBrowse, ownPlace } from "./preview-browse";
+import { createPreviewBrowse } from "./preview-browse";
 import {
   fromPreviewServer,
   PreviewLink,
@@ -4772,35 +4773,9 @@ export const createServer = (
       listAsking: (projectId, asks) => tasks.listAsking(projectId, asks),
     },
   });
-  /**
-   * Artifact `id`'s doc told what the person calls the session that made it
-   * (core `resolveSessionTitle`, as the board names its row), when it says
-   * otherwise: as a view joins the doc, and as that session's row moves (a
-   * rename), for each doc a view holds. A page's own tab names its agent's
-   * replies by it (preview overlay alone.ts).
-   */
-  const stampSession = (id: string): void => {
-    const instanceId = db.artifacts.get(id)?.instanceId;
-    const [row] = instanceId ? db.listedBoardInstancesByIds([instanceId]) : [];
-    if (!row) {
-      return;
-    }
-    const name = resolveSessionTitle({
-      title: row.title,
-      cwd: row.startedIn,
-      id: row.id,
-    });
-    if (docMeta(artifactDocs.doc(id)).get("session") !== name) {
-      artifactDocs.transact(id, "hub", (doc) =>
-        docMeta(doc).set("session", name)
-      );
-    }
-  };
   const artifactDocs = createArtifactDocs({
     db: db.artifacts,
     lifetime,
-    // After the join is through: the session's name goes as an update the view hears.
-    joined: (id) => soon(() => stampSession(id)),
     // What waits on the person in it may have moved: Needs you reads it
     // again when its item or notice reads otherwise (lane.ts).
     // The person's own change: what of it the session hasn't heard goes once quiet.
@@ -8312,17 +8287,7 @@ export const createServer = (
       ruleFactsMoved: () => ruleEngine.forgetFacts(),
       laneSessionsMoved: (ids) => artifactLane.sessionsMoved(ids),
       storedRowsMoved: (ids, machines) => storedRecent.rowsMoved(ids, machines),
-      tabMoved: (move) => {
-        artifactSessions.moved(move);
-        // A session's row moved: a rename reaches each doc of its a view holds.
-        if (move.kind === "session") {
-          for (const id of artifactDocs.held()) {
-            if (db.artifacts.get(id)?.instanceId === move.instanceId) {
-              stampSession(id);
-            }
-          }
-        }
-      },
+      tabMoved: (move) => artifactSessions.moved(move),
     },
   });
   // Each machine's update state, kept as it moves (db `keepBinaryUpdate`):
@@ -15444,26 +15409,30 @@ export const createServer = (
           hasInstance: (id) => db.getInstancesByIds([id]).length > 0,
           hasProject: (id) => db.project(id) !== undefined,
           artifactAddress,
-          // An artifact's own tab loads what its panel's frame loads, at
-          // the place a browser of its own opens it. A browser is drawn by
-          // its panel from its stream, and no origin serves it.
-          artifactTab: async (id) => {
-            const row = artifacts.newest(id);
-            if (row?.kind === "browser") {
-              return problem(409, {
-                code: "artifact-tab-browser",
-                detail:
-                  "A browser shows in its session's panel alone, drawn from its stream: no page serves it to open in a tab.",
-              });
+          // As the first of the sessions that drive the browser which may read
+          // it: the one that holds it, then the last at work.
+          agentsPage: async (id, { key, machineId }) => {
+            const owner = db.artifacts.get(id)?.instanceId;
+            const drivers = db
+              .liveInstancesOn(machineId)
+              .filter((one) => sessionBrowserKey(one) === key)
+              .toSorted(
+                (a, b) =>
+                  Number(b.id === owner) - Number(a.id === owner) ||
+                  b.updatedAt.getTime() - a.updatedAt.getTime()
+              );
+            let refused: AnyProblem = problem(404, {
+              code: "no-session-drives-browser",
+              detail: "No session drives this browser now.",
+            });
+            for (const { id: driver } of drivers) {
+              const page = await artifacts.browse(driver, id);
+              if (!isProblem(page)) {
+                return page;
+              }
+              refused = page;
             }
-            if (!row) {
-              return;
-            }
-            const address = await artifactAddress(id);
-            if (address === undefined || isProblem(address)) {
-              return address;
-            }
-            return { address, place: ownPlace(row) };
+            return refused;
           },
           panelSees: (instanceId, artifactId) =>
             artifacts.panelSees(instanceId, artifactId),

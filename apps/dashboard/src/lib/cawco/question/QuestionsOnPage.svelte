@@ -17,7 +17,6 @@
   import { untrack } from "svelte";
   import type { PaneQuestions } from "../preview/pane-questions.svelte";
   import { putAway } from "./put-away.svelte";
-  import QuestionFloat from "./QuestionFloat.svelte";
 
   let {
     questions,
@@ -142,6 +141,10 @@
       {/if}
     {/each}
     {#if standing}
+      <!-- Loaded where a question stands: most pages hold none. -->
+      {const QuestionFloat = $derived(
+        (await import("./QuestionFloat.svelte")).default
+      )}
       <div class="pointer-events-auto contents">
         <QuestionFloat {walk} />
       </div>

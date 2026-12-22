@@ -59,12 +59,11 @@ export function markOf(view: Window): OverlayMark | null {
   }
 }
 
-/** This document's own: the tag that loaded the script, what an in-place navigation tells, and the place a link to it named. */
+/** This document's own: the tag that loaded the script, and what an in-place navigation tells. */
 export const here: {
-  linked: LinkedPlace | null;
   navigated: () => void;
   tag: HTMLScriptElement | null;
-} = { linked: null, navigated: () => undefined, tag: null };
+} = { navigated: () => undefined, tag: null };
 
 /** The same-origin parent's mark; null at the top, under another origin, or where no overlay was loaded. */
 export function parentMark(): OverlayMark | null {
@@ -106,59 +105,25 @@ export function watchHistory(): void {
 }
 
 /**
- * The place a link to the page names, read off its address before any
- * script of the page's runs (overlay.ts): `#cawco-pin=<n>`,
- * `#cawco-card=<id>` or `#cawco-change=<anchor>`, which the dashboard's
- * `/artifact/<id>` writes from its `?pin=`, `?card=` and `?change=`, in a
- * page's own tab alone.
- */
-export type LinkedPlace =
-  { pin: number } | { card: string } | { change: string };
-
-const LINKED = /^#cawco-(pin|card|change)=(.+)$/u;
-
-/** The place `hash` names ({@link LinkedPlace}); null for any other. */
-const placeOf = (hash: string): LinkedPlace | null => {
-  const found = hash.match(LINKED);
-  if (!found) {
-    return null;
-  }
-  const [, kind, raw] = found;
-  const value = decodeURIComponent(raw ?? "");
-  if (kind === "pin") {
-    const n = Number(value);
-    return Number.isInteger(n) && n > 0 ? { pin: n } : null;
-  }
-  return kind === "card" ? { card: value } : { change: value };
-};
-
-/**
  * What CawCo put on this document's address for itself, taken off it
  * before any script of the page's runs (overlay.ts), so the page never
  * reads it as its own: the person's load mark (core `LOAD_MARK_PARAM`),
  * which the preview server spent as it served the document, its word
  * that a page frames it only to show it (core `FRAMED_PARAM`), and that a
- * window of the app's holds it (core `OPENED_PARAM`), in any document; and in a page's own tab the place its link named, which is
- * answered.
+ * window of the app's holds it (core `OPENED_PARAM`).
  */
-export function takeOwnAddress(): LinkedPlace | null {
+export function takeOwnAddress(): void {
   const url = new URL(location.href);
   const own = [LOAD_MARK_PARAM, FRAMED_PARAM, OPENED_PARAM];
   const marked = own.some((name) => url.searchParams.has(name));
   for (const name of own) {
     url.searchParams.delete(name);
   }
-  const alone = window.top === window && window.parent === window;
-  const place = alone ? placeOf(url.hash) : null;
-  if (place) {
-    url.hash = "";
-  }
-  if (marked || place) {
+  if (marked) {
     history.replaceState(
       history.state,
       "",
       `${url.pathname}${url.search}${url.hash}`
     );
   }
-  return place;
 }

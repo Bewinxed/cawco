@@ -204,6 +204,13 @@ export const FRAMED_PARAM = "__cawco_framed";
  */
 export const KEPT_PATH = "/__cawco/kept/";
 
+/**
+ * The dashboard's path of artifact `id`'s own tab, the preview pane alone
+ * (dashboard routes/preview/[id]): where every link to an artifact leads.
+ */
+export const artifactTabPath = (id: string): string =>
+  `/preview/${encodeURIComponent(id)}`;
+
 /** What a preview origin answers without a pass: the page says so to its parent as this, so the frame's host enters again. */
 export const PREVIEW_LOCKED_MESSAGE = "cawco:locked";
 

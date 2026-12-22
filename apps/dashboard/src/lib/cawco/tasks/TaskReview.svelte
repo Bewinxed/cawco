@@ -53,6 +53,7 @@
   import { rowHref } from "../links";
   import MessageBody from "../MessageBody.svelte";
   import { plainMarkdown } from "../plain-markdown";
+  import { previewTabHref } from "../preview/tab-href";
   import {
     addComment,
     approveTarget,
@@ -270,7 +271,7 @@
       case "link":
         return one.url;
       case "artifact":
-        return `/artifact/${encodeURIComponent(one.artifactId)}`;
+        return previewTabHref(one.artifactId);
       case "file":
       case "post":
         break;

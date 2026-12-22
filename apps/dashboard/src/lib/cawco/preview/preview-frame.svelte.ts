@@ -27,6 +27,7 @@ import type { PaneNotice } from "./pane-notice.svelte";
 import type { PaneSubject } from "./pane-subject.svelte";
 import { entryTo, turnedAwayWords } from "./pass";
 import type { PreviewReach } from "./preview-reach.svelte";
+import { frameAhead } from "./tab-ahead";
 import {
   previewError,
   previewErrorOf,
@@ -605,6 +606,29 @@ export class PreviewFrame {
     this.loaded = true;
     this.standing = this.frameKey;
   }
+
+  /**
+   * The frame an artifact's own tab started ahead of this pane
+   * (tab-ahead.ts), where it holds the address `src`; undefined where there
+   * is none. One at another place has had its load's address, so it goes,
+   * and the frame made in its stead takes another ({@link PreviewReach.heldBy}).
+   */
+  takeAhead(src: string): ReturnType<typeof frameAhead> {
+    const id = this.#deps.paneSubject.artifactId;
+    const ahead = id === undefined ? undefined : frameAhead(id);
+    if (!ahead || ahead.src === src) {
+      return ahead;
+    }
+    this.#deps.previewReach.heldBy(ahead.node.contentWindow);
+    ahead.node.remove();
+    return undefined;
+  }
+
+  /** The frame's document loaded: the page is greeted. */
+  loadedHere = () => {
+    this.loadedFrame(this.frameKey);
+    this.announce();
+  };
 
   /**
    * The frame was made: one made afresh (moved into another box, the

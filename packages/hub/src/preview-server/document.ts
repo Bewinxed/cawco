@@ -168,8 +168,6 @@ export const composePage = (
     pathname: string;
     /** The page is only shown in another's frame (core `FRAMED_PARAM`): `overlayAt` is a framed preview's script, which joins no doc, and hears the revision its faults are of. */
     framed: { revision: number } | null;
-    /** What the person calls the session that made it (store.ts `sessionName`): a tab of its own names its replies by it. */
-    session: string | null;
     versioned: boolean;
     writeTicket: string | null;
   }
@@ -182,7 +180,6 @@ export const composePage = (
       ...(at.framed
         ? { revision: String(at.framed.revision) }
         : { state: row.seedState }),
-      ...(at.session === null ? {} : { session: at.session }),
     },
     row.programHash ?? pageHash(html),
     { ticket: at.writeTicket ?? undefined }

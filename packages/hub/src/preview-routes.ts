@@ -12,19 +12,17 @@ import type { PreviewNames } from "@cawco/core/browser";
 import { dashboardOriginOf } from "@cawco/core/browser-gate";
 import { SEND_CONTROL_NAMES } from "@cawco/core/comments/model";
 import { PAIRING_REQUIRED } from "@cawco/core/hub-auth";
-import type {
-  ArtifactAddress,
-  PreviewAddress,
-} from "@cawco/core/preview/routes";
+import type { ArtifactAddress } from "@cawco/core/preview/routes";
 import { Elysia, problem, t } from "elysia";
 import type { Static } from "typebox";
 import { AGENT_REFUSES } from "./artifacts/gate";
+import type { Browsed } from "./artifacts/shapes";
 import type { ArtifactSocketEnd } from "./artifacts/sync";
 import { roundOf, type WriteKeyring } from "./artifacts/write-key";
 import type { PreviewPassesDb } from "./db/preview-passes";
 import { projectOrigin } from "./db/previews";
 import { hidden } from "./hidden";
-import type { Caller, HubAuthShape } from "./hub-auth";
+import type { BrowserPassHolder, Caller, HubAuthShape } from "./hub-auth";
 import { noteParent, type PreviewListeners } from "./preview";
 import {
   type Asker,
@@ -93,17 +91,14 @@ export const previewRoutes = (deps: {
     id: string
   ) => Promise<ArtifactAddress | AnyProblem | undefined>;
   /**
-   * Where artifact `id` opens in a tab of its own: the origin its panel's
-   * frame loads ({@link artifactAddress}) and its place there (preview-browse.ts
-   * `ownPlace`). Undefined when no session or project holds it; a refusal
-   * for a kind no address serves (a browser, drawn from its stream) or an
-   * origin that does not open.
+   * Where browser `holder`, an agent's, opens artifact `id` itself: what
+   * `artifact_browse` answers a session that drives it (server.ts), or why
+   * none of them may.
    */
-  artifactTab: (
-    id: string
-  ) => Promise<
-    { address: PreviewAddress; place: string } | AnyProblem | undefined
-  >;
+  agentsPage: (
+    id: string,
+    holder: BrowserPassHolder
+  ) => Promise<Browsed | AnyProblem>;
   /** Whether session `instanceId`'s panel may hold artifact `artifactId`: its own, one it made, or its delegation tree's (artifacts/service.ts `panelSees`). */
   panelSees: (instanceId: string, artifactId: string) => boolean;
   listener: Pick<PreviewOriginDeps, "ownerOf" | "send" | "socket">;
@@ -200,39 +195,43 @@ export const previewRoutes = (deps: {
               };
         }
       )
-      // An artifact's own tab (the dashboard's `/artifact/<id>`, which sends
-      // the browser on): where it opens and a ticket that enters its origin
-      // there, bound to the device that asks, as the panel's frame enters
-      // it (preview-access.ts). The dashboard names the route its own host
-      // reaches (core `previewRoute`), so the apps' document leaves it out.
-      // `back`: a tab already there, sent round to be marked the person's
-      // (preview-server/serve.ts `sentRound`), goes back where it was.
+      // The page of an artifact's link (dashboard routes/artifact/[id]) for
+      // whoever follows it: an agent's browser, known by the pass its
+      // machine's door puts on its requests (browser-passes.ts), reads the
+      // page itself, by the address `artifact_browse` gives; `url` null for
+      // the person, whom the link takes to the artifact's own tab.
+      .get(
+        "/api/artifacts/:artifact/followed",
+        hidden,
+        async ({ headers, params }) => {
+          const caller = deps.callerOfSocket(headers);
+          if (caller.kind !== "browser" || caller.pass === null) {
+            return { url: null };
+          }
+          const page = await deps.agentsPage(params.artifact, caller.pass);
+          return isProblem(page) ? page : { url: page.url };
+        }
+      )
+      // The way back of a paired browser's tab sent round by its dashboard
+      // (preview-server/serve.ts `sentRound`, dashboard routes/artifact/[id]):
+      // the address `to` names, signed, and a ticket that enters its origin,
+      // bound to the device that asks and the page key it showed, which marks
+      // the load the person's (preview-access.ts). The app has no such tab,
+      // so the apps' document leaves it out.
       .post(
-        "/api/artifacts/:artifact/tab",
-        { ...hidden, body: t.Object({ back: t.Optional(t.String()) }) },
-        async ({ body, params, request }) => {
-          if (body.back !== undefined) {
-            const back = roundOf(body.back);
-            return back
-              ? {
-                  back: back.address,
-                  ticket: mintTicket(deps.askerOf(request)).ticket,
-                }
-              : problem(410, {
-                  code: "tab-round-lapsed",
-                  detail: "This address leads nowhere now.",
-                });
-          }
-          const at = await deps.artifactTab(params.artifact);
-          if (at === undefined) {
-            return problem(404, {
-              code: "no-session-project-holds",
-              detail: "No session or project holds that artifact.",
-            });
-          }
-          return isProblem(at)
-            ? at
-            : { ...at, ticket: mintTicket(deps.askerOf(request)).ticket };
+        "/api/preview-round",
+        { ...hidden, body: t.Object({ to: t.String() }) },
+        ({ body, request }) => {
+          const back = roundOf(body.to);
+          return back
+            ? {
+                address: back.address,
+                ticket: mintTicket(deps.askerOf(request)).ticket,
+              }
+            : problem(410, {
+                code: "tab-round-lapsed",
+                detail: "This address leads nowhere now.",
+              });
         }
       )
       // The one-time move of what pages kept unsent (core unsent-words.ts):

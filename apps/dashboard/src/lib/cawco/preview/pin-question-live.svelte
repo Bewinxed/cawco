@@ -146,7 +146,7 @@
       <PinCard
         agentName={named(CLAUDE.words.name)}
         {draft}
-        link="/artifact/routines-shape#pin-3"
+        link="/preview/routines-shape?pin=3"
         name="Failure rule"
         {...unheard}
         parent="Routine form"

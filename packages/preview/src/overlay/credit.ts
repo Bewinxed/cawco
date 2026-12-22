@@ -22,10 +22,9 @@
  * A Send stands apart ({@link SEND}): a press on a Send control, or
  * ⌘/Ctrl+Enter.
  *
- * What the person does to a comment in the overlay's own tools is an
- * {@link Act}: the words they typed and sent, a thread they resolved or
- * deleted, ink they rubbed out. The worker keeps a write of the person's words on a pin
- * only when one of them made it ({@link unsaid}).
+ * The person's words are the dashboard's to write, on its own link, so the
+ * worker keeps no write of them from the page: only a pin's deletion with the
+ * ink it stood on, as they rubbed that ink out ({@link unsaid}).
  */
 import type { ChoiceEntry } from "@cawco/core/choices";
 import { entryPin } from "@cawco/core/comments/model";
@@ -36,7 +35,7 @@ import type { WriteOp } from "./doc-wire";
  * How long a press lets the page write, ms: Chromium's and Firefox's
  * transient user activation, 5 s, which the overlay asked before.
  */
-const CREDIT_MS = 5000;
+export const CREDIT_MS = 5000;
 
 /** The key a Send's press is credited under: no state key is it (core choices `CHOICE_ID` refuses a control character). */
 export const SEND = "\u0000send";
@@ -204,74 +203,6 @@ export const sendPressed = (credits: Credits, at: number): boolean => {
   return held.length > 0;
 };
 
-/** What the person did to a comment in the overlay's own tools, as the witness read it off their typing and their press. */
-export type Act =
-  /** They sent `text` as a new comment. */
-  | { kind: "comment"; text: string }
-  /** They sent `text` in pin `pin`'s thread. */
-  | { kind: "reply"; pin: string; text: string }
-  /** They resolved pin `pin`, or reopened it. */
-  | { kind: "resolve"; pin: string; resolved: boolean }
-  /** They deleted pin `pin`, its question answered. */
-  | { kind: "delete"; pin: string }
-  /** They rubbed ink out: with the pen's eraser, or by the ink's own menu. */
-  | { kind: "erase" };
-
-/** The acts standing now, each until it is written or another of its kind takes its place; rubbing out for {@link CREDIT_MS}. */
-export type Acts = { act: Act; at: number }[];
-
-/** An act as the witness wrote it (its JSON parsed), read; null for anything else. */
-export const actOf = (said: unknown): Act | null => {
-  if (typeof said !== "object" || said === null || !("kind" in said)) {
-    return null;
-  }
-  const pin = "pin" in said && typeof said.pin === "string" ? said.pin : null;
-  const text =
-    "text" in said && typeof said.text === "string" ? said.text.trim() : null;
-  switch (said.kind) {
-    case "comment":
-      return text === null ? null : { kind: "comment", text };
-    case "reply":
-      return pin === null || text === null
-        ? null
-        : { kind: "reply", pin, text };
-    case "resolve":
-      return pin !== null &&
-        "resolved" in said &&
-        typeof said.resolved === "boolean"
-        ? { kind: "resolve", pin, resolved: said.resolved }
-        : null;
-    case "delete":
-      return pin === null ? null : { kind: "delete", pin };
-    case "erase":
-      return { kind: "erase" };
-    default:
-      return null;
-  }
-};
-
-/** `act`, heard at `at`, kept among `acts` in place of the last of its kind. */
-export const heardAct = (acts: Acts, act: Act, at: number): void => {
-  const had = acts.findIndex((one) => one.act.kind === act.kind);
-  if (had >= 0) {
-    acts.splice(had, 1);
-  }
-  acts.push({ act, at });
-};
-
-/** Whether `acts` holds one that is `act`, spent as it is read: one act writes once. Rubbing out crosses many strokes and stands for its time. */
-export const spendAct = (acts: Acts, act: Act, at: number): boolean => {
-  const held = acts.findIndex((one) => sameJson(one.act, act));
-  if (held < 0) {
-    return false;
-  }
-  if (act.kind === "erase") {
-    return at - (acts[held]?.at ?? 0) < CREDIT_MS;
-  }
-  acts.splice(held, 1);
-  return true;
-};
-
 /** The maps a write of which speaks of one pin, by its id (an entry's by its pin's). */
 const PIN_KEYED = new Set([
   "pins",
@@ -283,103 +214,41 @@ const PIN_KEYED = new Set([
   "gone",
 ]);
 
-/** What `op` writes, null for a deletion. */
-const objectIn = (op: WriteOp): object | null =>
-  "value" in op && typeof op.value === "object" ? op.value : null;
+/** The maps of a pin the page itself reads: where it stands, and that it was looked at. */
+const PAGE_READ = new Set(["places", "looks"]);
 
-/** The words of `op`, an entry the person would have written now: theirs, unsent, held by nothing and carrying no file; null for any other. */
-const wordsIn = (op: WriteOp): string | null => {
-  const entry = objectIn(op);
-  return entry &&
-    "by" in entry &&
-    entry.by === "person" &&
-    "text" in entry &&
-    typeof entry.text === "string" &&
-    !("sentAt" in entry || "held" in entry || "attachments" in entry)
-    ? entry.text
-    : null;
-};
-
-/** Whether `acts` let one batch's writes of pin `pin` (`ops`) into `doc`, at `at`. */
+/** Whether one batch's writes of pin `pin` (`ops`) go into `doc`, the person rubbing ink out as they came or not (`rubbed`). */
 const letsPin = (
-  acts: Acts,
+  rubbed: boolean,
   pin: string,
   ops: readonly WriteOp[],
-  doc: MapDoc,
-  at: number
+  doc: MapDoc
 ): boolean => {
-  const of = (map: string) => ops.filter((op) => op.map === map);
   const deletes = (op: WriteOp) => "deleted" in op;
-  if (of("gone").length > 0) {
-    // Deleted by their Delete, or with the ink it stood on.
-    const place = doc.getMap<{ ink?: string }>("places").get(pin);
-    return (
-      !doc.getMap("gone").has(pin) &&
-      ops.every((op) => (op.map === "gone") !== deletes(op)) &&
-      (spendAct(acts, { kind: "delete", pin }, at) ||
-        (!!place?.ink && spendAct(acts, { kind: "erase" }, at)))
-    );
+  if (!ops.some((op) => op.map === "gone")) {
+    return ops.every((op) => PAGE_READ.has(op.map) && !deletes(op));
   }
-  if (
-    of("deliveries").length > 0 ||
-    ops.some((op) => op.map !== "resolves" && deletes(op))
-  ) {
-    return false;
-  }
-  const heads = of("pins");
-  const entries = of("entries");
-  const [resolve, ...moreResolves] = of("resolves");
-  if (resolve) {
-    const resolved = !deletes(resolve);
-    const by = objectIn(resolve);
-    return (
-      moreResolves.length + heads.length + entries.length === 0 &&
-      (!resolved || (!!by && "by" in by && by.by === "person")) &&
-      spendAct(acts, { kind: "resolve", pin, resolved }, at)
-    );
-  }
-  const [entry, ...moreEntries] = entries;
-  if (!entry) {
-    // Where it stands, or that it was looked at: the page's own reading.
-    return heads.length === 0;
-  }
-  const text = wordsIn(entry);
-  if (
-    text === null ||
-    moreEntries.length > 0 ||
-    doc.getMap("entries").has(entry.key)
-  ) {
-    return false;
-  }
-  const stands = doc.getMap("pins").has(pin);
-  if (heads.length === 0) {
-    return stands && spendAct(acts, { kind: "reply", pin, text }, at);
-  }
-  const head = objectIn(heads[0] as WriteOp);
+  // Deleted with the ink it stood on.
+  const place = doc.getMap<{ ink?: string }>("places").get(pin);
   return (
-    heads.length === 1 &&
-    !stands &&
-    !!head &&
-    "by" in head &&
-    head.by === "person" &&
-    "id" in head &&
-    head.id === pin &&
-    spendAct(acts, { kind: "comment", text }, at)
+    rubbed &&
+    !!place?.ink &&
+    !doc.getMap("gone").has(pin) &&
+    ops.every((op) => (op.map === "gone") !== deletes(op))
   );
 };
 
 /**
- * Of one batch of the page's writes (`ops`), those of the person's words
- * that none of `acts` made, `doc` as it stands before them: a pin written,
- * answered, resolved or deleted, what the hub stamped of one, Send all's
- * note, and a component's tuned timing, which the panel alone writes. A
- * pin's writes stand or fall together.
+ * Of one batch of the page's writes (`ops`), those of the person's words,
+ * `doc` as it stands before them: a pin written, answered, resolved or
+ * deleted (but with ink they rub out, `rubbed`), what the hub stamped of
+ * one, Send all's note, and a component's tuned timing, which the panel
+ * alone writes. A pin's writes stand or fall together.
  */
 export const unsaid = (
-  acts: Acts,
+  rubbed: boolean,
   ops: readonly WriteOp[],
-  doc: MapDoc,
-  at: number
+  doc: MapDoc
 ): WriteOp[] => {
   const pins = new Map<string, WriteOp[]>();
   const refused: WriteOp[] = [];
@@ -395,7 +264,7 @@ export const unsaid = (
     }
   }
   for (const [pin, group] of pins) {
-    if (!letsPin(acts, pin, group, doc, at)) {
+    if (!letsPin(rubbed, pin, group, doc)) {
       refused.push(...group);
     }
   }

@@ -5,8 +5,7 @@
    * the owner, "an artifact shouldn't load anything that is not needed for
    * the preview/artifact, no unnecessary connections etc". The app's
    * socket, its upkeep and its toasts are the `(app)` group's layout, with
-   * the Shell. An artifact's link, `/artifact/<id>`, loads none of this: it
-   * sends the browser on to the artifact's own address.
+   * the Shell.
    */
   // The styles and tokens every route draws in.
   import "../app.css";

@@ -5,9 +5,8 @@
  *
  * - a tab (`Sec-Fetch-Dest: document`) at a page's or a canvas's
  *   address on an origin that doesn't serve it: the person's pass to the
- *   artifact's own tab's address on the dashboard (`/artifact/<id>`, which
- *   sends it on to where the artifact is served now), on the dashboard
- *   origin this browser reached the same host by; a session's
+ *   artifact's own tab on the dashboard (core `artifactTabPath`), on the
+ *   dashboard origin this browser reached the same host by; a session's
  *   pass that opens the artifact's origin (`artifact_browse`) to that
  *   origin where it stands now, the same path, its pass carried there
  *   (a port's pass is set on its host, a name's on the names' domain).
@@ -22,7 +21,7 @@
  * (server.ts `letGo`), and no dashboard is framed.
  */
 import type { ArtifactKind } from "@cawco/core/artifact-kinds";
-import { previewEnterUrl } from "@cawco/core/preview/routes";
+import { artifactTabPath, previewEnterUrl } from "@cawco/core/preview/routes";
 import { causeOf, previewFailed } from "@cawco/preview/proxy";
 import { type PassCheck, passOf, sessionTicketScope } from "./preview-access";
 import { HOP } from "./preview-origin";
@@ -114,10 +113,7 @@ export function createStaleTabs({
         parents.find((one) => new URL(one).hostname === url.hostname) ??
         parents[0];
       return dashboard
-        ? Response.redirect(
-            `${dashboard}/artifact/${encodeURIComponent(artifactId)}`,
-            302
-          )
+        ? Response.redirect(`${dashboard}${artifactTabPath(artifactId)}`, 302)
         : null;
     }
     const origin = originOf(artifactId);

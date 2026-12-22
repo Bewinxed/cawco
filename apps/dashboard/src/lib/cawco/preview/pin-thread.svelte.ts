@@ -22,6 +22,7 @@ import type { PaneSubject } from "./pane-subject.svelte";
 import type { PinComposer } from "./pin-composer.svelte";
 import type { PinHover } from "./pin-hover.svelte";
 import type { PreviewFrame } from "./preview-frame.svelte";
+import { previewTabHref } from "./tab-href";
 import {
   previewCompose,
   previewPinAt,
@@ -289,7 +290,7 @@ export class PinThread {
   /** A pin's own address (its thread's Copy link): its artifact's tab, opening the pin's thread. */
   readonly pinLink = (number: number): string =>
     this.#deps.paneSubject.artifactId
-      ? `${location.origin}/artifact/${encodeURIComponent(this.#deps.paneSubject.artifactId)}?pin=${number}`
+      ? `${location.origin}${previewTabHref(this.#deps.paneSubject.artifactId, { pin: number })}`
       : location.href;
 
   /**

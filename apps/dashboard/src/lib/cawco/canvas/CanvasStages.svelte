@@ -31,7 +31,10 @@
   import pageBones from "#lib/components/ui/skeleton/bones/files-panel-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { theme } from "#lib/theme.svelte.js";
-  import FrameDown from "../preview/FrameDown.svelte";
+  import {
+    downStatesAhead,
+    downStatesModule,
+  } from "../preview/down-states-module";
   import { downIn } from "../preview/frame-down";
   import { previewShortcut, SHORTCUT_MESSAGE } from "../preview/wire";
   import { heardInput } from "../reload.svelte";
@@ -47,6 +50,14 @@
 
   // The page moving under a stage keeps placing it, while this layer stands.
   onMount(startStages);
+
+  // A canvas stands: what is drawn once its page is lost comes while the hub still answers.
+  const standing = $derived(stages.size > 0);
+  $effect(() => {
+    if (standing) {
+      return downStatesAhead();
+    }
+  });
 
   /** The handles over the composer: the top grab, then each top corner's grip. */
   const HANDLES: Handle[] = ["top", "top-left", "top-right"];
@@ -192,6 +203,7 @@
         ></iframe>
         {#if stage.down}
           <!-- Nothing serves the canvas: every frame's down state, over its frame. -->
+          {const FrameDown = $derived((await downStatesModule()).FrameDown)}
           <FrameDown
             class="absolute inset-0"
             down={stage.down.down}

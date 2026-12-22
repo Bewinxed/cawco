@@ -1,5 +1,5 @@
 /**
- * The comment kit: the composer, the thread and their drafts, loaded once the page in the pane is up, or as soon as one is asked for.
+ * The comment kit: the composer, the thread, the list and their drafts, loaded once the page in the pane is up, or as soon as one is asked for.
  */
 import type { Pin } from "@cawco/core/comments/model";
 import { untrack } from "svelte";
@@ -26,14 +26,17 @@ export class CommentKit {
   readonly #deps: CommentKitDeps;
 
   /**
-   * The comment kit: the composer, the thread and their drafts, loaded once
-   * the frame has settled (its page up, or its down page standing), or as soon as a composer or a thread is
-   * asked for. They are the conversation's code (the chat composer, the
+   * The comment kit: the composer, the thread, the list, what each floats or
+   * rises in, and their drafts, loaded once the frame has settled (its page
+   * up, or its down page standing), or as soon as one of them is asked for. They are the conversation's code (the chat composer, the
    * transcript's turns), which no pane loads before its first frame.
    */
   kit = $state.raw<{
     CommentComposer: typeof import("./CommentComposer.svelte").default;
+    CommentRail: typeof import("./CommentRail.svelte").default;
     PinCard: typeof import("./PinCard.svelte").default;
+    PinFloat: typeof import("./PinFloat.svelte").default;
+    ThreadSheet: typeof import("./ThreadSheet.svelte").default;
     commentDrafts: typeof import("./comment-drafts.svelte").commentDrafts;
   } | null>(null);
 
@@ -42,13 +45,19 @@ export class CommentKit {
   loadKit = (): Promise<void> => {
     this.kitLoading ??= Promise.all([
       import("./CommentComposer.svelte"),
+      import("./CommentRail.svelte"),
       import("./PinCard.svelte"),
+      import("./PinFloat.svelte"),
+      import("./ThreadSheet.svelte"),
       import("./comment-drafts.svelte"),
     ])
-      .then(([composer, card, kept]) => {
+      .then(([composer, rail, card, float, sheet, kept]) => {
         this.kit = {
           CommentComposer: composer.default,
+          CommentRail: rail.default,
           PinCard: card.default,
+          PinFloat: float.default,
+          ThreadSheet: sheet.default,
           commentDrafts: kept.commentDrafts,
         };
       })

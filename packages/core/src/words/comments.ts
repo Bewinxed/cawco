@@ -170,30 +170,18 @@ export const commentWords = {
     `${count} earlier change ${count === 1 ? "line was" : "lines were"} let go; the oldest shown is not the first.`,
   /** A change line's thing put in: no before. */
   added: "added",
-  // The page in a tab of its own, its comment tools the overlay's (preview overlay/alone.ts).
-  /** A person's entry in a thread, as its speaker line names it. */
-  you: "You",
-  /** An agent's reply in a thread in a page's own tab whose session the hub didn't name (a session it no longer keeps). */
-  agent: "Agent",
-  /** The tab's link to the hub lost: what the person's comments wait for. */
+  /** The link to the hub lost: what the person's comments wait for. */
   hubAway: "Can't reach the hub",
-  /** Under {@link hubAway}: what becomes of what they write meanwhile. */
-  hubAwayKept:
-    "Your comments are kept on this device and go once the hub is back.",
-  /** In a page's own tab: how many comments wait unsent in CawCo, pressed to open them there. */
-  unsentHere: (n: number) => `${n} unsent ${n === 1 ? "comment" : "comments"}`,
   /** What waits unsent from before an update (core unsent-words.ts): one comment's, or all of an artifact's at once, deleted. */
   deleteOne: "Delete",
   deleteUnsent: (n: number) => `Delete ${n} unsent`,
   deleteUnsentTitle: (n: number) =>
     n === 1 ? "Delete what you didn't send?" : `Delete ${n} unsent comments?`,
   deleteUnsentBody: "This can't be undone.",
-  /** A comment sent from a page the hub can't tell the person's words from a script's on (core page-writes.ts), its words still in the field. */
-  notFromHere: "Not kept. Comment from CawCo's panel instead.",
   /** A comment sent once what it was put on is gone from the page. */
   placeGone:
     "This comment's place is gone from the page, so it wasn't kept. Click the page again.",
-  /** A link on the page to another CawCo thing, pressed in the tab, which holds no panel to open it in. */
+  /** A link to another CawCo thing on a page opened with no dashboard round it, which holds no panel to open it in. */
   opensInDashboard:
     "It opens from CawCo's dashboard; this tab shows the page alone.",
   noneToCheck: "All looked at",

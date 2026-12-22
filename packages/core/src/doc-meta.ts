@@ -209,13 +209,6 @@ export interface DocMeta {
   sentUrl: string;
   /** The last Send ({@link sentAt}) was held on its project, no session taking it then (core held-sends.ts). */
   sentWaited: true;
-  /**
-   * What the person calls the session that made it (core
-   * `resolveSessionTitle`), as the hub last named it while a view held the
-   * doc (hub server.ts `stampSession`): a page's own tab names its agent's
-   * replies by it, and a rename reaches the tab as it happens.
-   */
-  session: string;
   /** A design graph's sheet as its stage last read it. */
   sheet: SheetRead;
   /** A folder preview whose files can't be shown again, with why (hub artifacts/folder-move.ts: its copy was gone from its machine when the hub came to keep its files). */
@@ -299,7 +292,6 @@ export const META_WRITERS = {
   sheet: "hub",
   sourceGone: "hub",
   stage: "hub",
-  session: "hub",
   title: "hub",
   unbuilt: "hub",
   viewShapes: "hub",

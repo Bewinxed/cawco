@@ -29,7 +29,7 @@ import type { ArtifactRow } from "./db/artifacts";
 import type { HubContext } from "./hub-context";
 import { awayProblem, silentProblem } from "./machine-answers";
 import { mintPictureTicket, mintSessionTicket } from "./preview-access";
-import { isFolderRow, servedByMachine } from "./preview-machine";
+import { isFolderRow, ownPlace, servedByMachine } from "./preview-machine";
 import { unreachable } from "./unreachable";
 
 const NOT_NAME = /[^a-z0-9]+/gu;
@@ -49,26 +49,6 @@ export type PreviewBrowseContext = Pick<
   | "registry"
   | "sessionWorkspace"
 >;
-
-/**
- * Where artifact `row` opens in a browser of its own, a path on the origin
- * that serves it: a page or a canvas at its own place there, a design
- * folder at its first page (core stage.ts `designPages`: its graph's shell
- * shows a page only when a graph reaches it), a machine's component or
- * preview at the page its agent named, else its root. The person's own tab
- * (`GET /api/artifacts/:artifact/tab`) and a session's `artifact_browse`
- * open it here alike.
- */
-export const ownPlace = (row: ArtifactRow): string => {
-  if (row.kind === "page" || row.kind === "canvas") {
-    return `/__cawco/${row.kind}/${row.id}/`;
-  }
-  const design = designOf(row);
-  if (design) {
-    return designPages(design).path;
-  }
-  return ("path" in row.source ? row.source.path : undefined) ?? "/";
-};
 
 export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
   /**
