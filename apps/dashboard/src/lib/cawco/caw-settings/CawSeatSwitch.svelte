@@ -8,7 +8,9 @@
    * a capsule of the bar's glass, its word the state he is in; turning him
    * off with what he started still running asks in a card under the
    * switch, and the stops once pressed, or a
-   * refusal, are said under the seat's row.
+   * refusal, are said under the seat's row. Under 640px he stands alone:
+   * the head's row is the project's name there, his face says awake or
+   * asleep, and his switch heads his settings (CawHero).
    */
   import { cawSettingsWords as words } from "@cawco/core/words/caw-settings";
   import CawLeadSwitch, {
@@ -42,23 +44,25 @@
      them. -->
 <div
   data-slot="caw-seat-switch"
-  class="grid grid-cols-auto-fluid items-center justify-items-start gap-x-items gap-y-items text-tx type-label [&>*:not([data-slot=caw-seat]):not([data-glass])]:col-span-2"
+  class="grid grid-cols-auto-fluid items-center justify-items-start gap-x-items gap-y-items max-phone:gap-x-0 text-tx type-label [&>*:not([data-slot=caw-seat]):not([data-slot=seat-switch])]:col-span-2"
 >
   <CawSeat {lead} {projectId} {projectName} {size} />
-  <BarGlass form="group">
-    <!-- The switch and its word on one line in the capsule. -->
-    <span class="mx-items flex h-control-sm items-center">
-      <CawLeadSwitch
-        oneLine
-        {label}
-        {lead}
-        part="switch"
-        {place}
-        {projectId}
-        {projectName}
-      />
-    </span>
-  </BarGlass>
+  <div data-slot="seat-switch" class="max-phone:hidden">
+    <BarGlass form="group">
+      <!-- The switch and its word on one line in the capsule. -->
+      <span class="mx-items flex h-control-sm items-center">
+        <CawLeadSwitch
+          oneLine
+          {label}
+          {lead}
+          part="switch"
+          {place}
+          {projectId}
+          {projectName}
+        />
+      </span>
+    </BarGlass>
+  </div>
   <CawLeadSwitch
     {label}
     {lead}
