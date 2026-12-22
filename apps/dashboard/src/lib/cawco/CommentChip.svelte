@@ -58,6 +58,7 @@
     type DocSync,
     joinArtifact,
   } from "./preview/artifact-doc";
+  import { type HeldDraft, holdDraft } from "./preview/comment-drafts.svelte";
   import { commentAttachments } from "./preview/comment-rows";
   import PinCard from "./preview/PinCard.svelte";
   import { markState } from "./preview/PinMark.svelte";
@@ -69,7 +70,6 @@
   import { noteChange } from "./repeated-keys";
   import { sessionHere } from "./session-here";
   import { sessionLabel } from "./session-name";
-  import { ComposerDraft } from "./transcript/composer-draft.svelte";
 
   let {
     id,
@@ -155,6 +155,7 @@
     if (open && !next && phone.current) {
       sheetClosing = true;
     }
+    asked ||= next;
     open = next;
   }
   /** Where the panel stands in the viewport: under the chip, or over it where the room under it is short. */
@@ -166,7 +167,25 @@
     /** The panel's edge nearest the chip: `top` under it, `bottom` over it. */
     edge: "top" | "bottom";
   }>({ x: 0, y: "0px", room: "0px", span: 0, edge: "top" });
-  const draft = new ComposerDraft({ byReference: true });
+  /**
+   * The thread's reply, held from the first time it is opened here for as
+   * long as the chip stands: the one the page's panel holds for the same
+   * thread (preview/comment-drafts), kept across a reload.
+   */
+  let asked = $state(false);
+  let reply = $state.raw<HeldDraft | null>(null);
+  const thread = $derived(
+    asked && named && pin ? `${named.artifact} ${pin.id}` : null
+  );
+  $effect.pre(() => {
+    if (!thread) {
+      return;
+    }
+    const [artifact = "", key = ""] = thread.split(" ");
+    const held = untrack(() => holdDraft(artifact, key));
+    reply = held;
+    return () => held.release();
+  });
   let problem = $state<string | null>(null);
 
   /** A token's length in px, as the root computes it. */
@@ -380,7 +399,7 @@
   }
 
   /** His reply, in the thread on the page's doc; a resolved thread it reopens. */
-  function reply(text: string): void {
+  function send({ draft, keeping }: HeldDraft, text: string): void {
     const shown = pin;
     if (!(doc && shown && view)) {
       problem =
@@ -397,11 +416,13 @@
       text,
       attachments: commentAttachments(draft.unsent?.files ?? []),
     });
-    if (problem === null && shown.resolvedAt) {
-      problem = doc.resolve(shown.id, false);
-    }
     if (problem === null) {
+      // Said: the words are in the thread, whatever becomes of its reopening.
       draft.settle();
+      keeping.end();
+      if (shown.resolvedAt) {
+        problem = doc.resolve(shown.id, false);
+      }
     } else if (draft.unsent) {
       draft.fill(draft.unsent);
       draft.settle();
@@ -416,7 +437,7 @@
   }
 </script>
 
-{#snippet thread(shown: Pin, sheet = false)}
+{#snippet card(shown: Pin, held: HeldDraft, sheet = false)}
   <!-- What the thread is on, and the way to it there. -->
   <div
     class="flex min-w-0 flex-wrap items-center gap-x-items gap-y-inside px-inset type-meta text-tx-2"
@@ -443,7 +464,7 @@
     agentName={page
       ? knownName(sessionLabel(page.instanceId))
       : previewWords.unnamed.session}
-    {draft}
+    draft={held.draft}
     fromChip
     link={`${location.origin}/artifact/${encodeURIComponent(named?.artifact ?? "")}?pin=${shown.number}`}
     marked={false}
@@ -452,7 +473,8 @@
     ondelete={() => Promise.resolve()}
     onfind={openWhere}
     onplace={() => undefined}
-    onreply={reply}
+    ondraft={() => held.keeping.changed()}
+    onreply={(text) => send(held, text)}
     onresolve={resolve}
     onretry={() => undefined}
     parent={null}
@@ -526,7 +548,9 @@
         {open}
         tall
       >
-        {@render thread(pin, true)}
+        {#if reply}
+          {@render card(pin, reply, true)}
+        {/if}
       </ThreadSheet>
     {/if}
   </div>
@@ -551,7 +575,9 @@
         style:--thread-w="calc(min(calc(var(--spacing) * 110), {place.span}px) -
         2 * var(--border-w))"
       >
-        {@render thread(pin)}
+        {#if reply}
+          {@render card(pin, reply)}
+        {/if}
       </div>
     {/snippet}
   </HoverPanel>
