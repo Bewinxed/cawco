@@ -585,11 +585,10 @@ export const pinnedAtBox =
  * factory again, so that leave lifts it as its keyframes are built (Svelte
  * calls `css` then, before the first frame plays), read where it stands then.
  *
- * Reset and the first frame of a fade both tick (1, 0). A reset before this
- * leave's keyframes were built (during Svelte's delay) or after a frame under
- * 1 has played is told by that alone. Between the two, the fade's own
- * animation tells them: Svelte starts it on the node just after building its
- * keyframes, and a reset has aborted it (`catchFade` takes it as it starts).
+ * Reset and the first frame of a leave both tick (1, 0). `inert` tells them
+ * apart: Svelte sets it on a node as it leaves, and takes it back from one
+ * asked for again before it resets it (svelte/src/internal/client/dom/
+ * elements/transitions.js `transition`, `in` and `out`).
  */
 export function lifting(
   node: HTMLElement,
@@ -598,29 +597,6 @@ export function lifting(
 ): TransitionConfig {
   /** What each lifted property held inline before: its value and priority. */
   let held: [string, string, string][] | null = null;
-  /** This leave's keyframes are built and no frame under 1 has played. */
-  let opening = false;
-  /** The fade Svelte started after this leave's keyframes, taken as it started. */
-  let fade: Animation | null = null;
-  /** That fade is still playing: a reset aborts it first. */
-  const fading = () => fade?.playState === "running";
-  /**
-   * Takes the fade Svelte starts on the node straight after asking for its
-   * keyframes, the node's next `animate` (svelte/src/internal/client/dom/
-   * elements/transitions.js `animate`: `animation = element.animate(
-   * keyframes, { duration, fill: 'forwards' })`), and hands it on. Listing
-   * the node's animations to tell the fade from the rest instead styled
-   * the whole page in the middle of the frame the leave began in — every
-   * tab switch's frame, for the composer's tray — and once more for what
-   * the frame went on to change.
-   */
-  const catchFade = () => {
-    node.animate = (keyframes, options) => {
-      Reflect.deleteProperty(node, "animate");
-      fade = Element.prototype.animate.call(node, keyframes, options);
-      return fade;
-    };
-  };
   const up = () => {
     if (held) {
       return;
@@ -650,20 +626,13 @@ export function lifting(
   return {
     ...config,
     css: (t, u) => {
-      if (!(held && opening)) {
-        up();
-        opening = true;
-        fade = null;
-        catchFade();
-      }
+      up();
       return css?.(t, u) ?? "";
     },
     tick: (t, u) => {
-      if (t < 1) {
-        opening = false;
+      if (node.inert) {
         up();
-      } else if (!(opening && fading())) {
-        opening = false;
+      } else {
         down();
       }
       tick?.(t, u);
