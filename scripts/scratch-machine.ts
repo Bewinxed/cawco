@@ -80,11 +80,26 @@ const answers = (path: string): Promise<boolean> =>
  * {@link sweep}'s listing, taken before anything is signalled, covers.
  */
 const PR_SET_CHILD_SUBREAPER = 36;
-const reapOrphans = (): void => {
+/** waitpid(2)'s "return immediately if no child has exited". */
+const WNOHANG = 1;
+/** How often the ended orphans are reaped. Our call: a stack ends a few hundred an hour. */
+const REAP_MS = 5000;
+/**
+ * Takes the orphans under this process ({@link PR_SET_CHILD_SUBREAPER}), and
+ * answers what reaps those that have ended, as init would: unreaped, each
+ * stands as a zombie and holds its process id, and a stack of two hours held
+ * 900, past which its workspace could start no process (EAGAIN). `own`: the
+ * child the runtime started and waits for itself, never reaped here.
+ */
+const takeOrphans = (): ((own: number | undefined) => void) => {
   if (process.platform !== "linux") {
-    return;
+    return () => undefined;
   }
-  const { prctl } = dlopen("libc.so.6", {
+  const { prctl, waitpid } = dlopen("libc.so.6", {
+    waitpid: {
+      args: [FFIType.i32, FFIType.ptr, FFIType.i32],
+      returns: FFIType.i32,
+    },
     prctl: {
       args: [FFIType.i32, FFIType.u64, FFIType.u64, FFIType.u64, FFIType.u64],
       returns: FFIType.i32,
@@ -96,13 +111,21 @@ const reapOrphans = (): void => {
     );
     process.exit(1);
   }
+  return (own) => {
+    setInterval(async () => {
+      for (const { pid, ppid, state } of await processTable()) {
+        if (ppid === process.pid && pid !== own && state.startsWith("Z")) {
+          waitpid(pid, null, WNOHANG);
+        }
+      }
+    }, REAP_MS).unref();
+  };
 };
 
 /**
  * Every living process under this one, from core's process reader (Linux
  * `/proc`, macOS `kern.proc.all`). A zombie is left out: it runs nothing,
- * and an orphan reparented here is one until this process ends and init
- * reaps it.
+ * and an orphan reparented here is one until it is reaped ({@link takeOrphans}).
  */
 const descendants = async (): Promise<number[]> => {
   const children = new Map<number, number[]>();
@@ -369,7 +392,7 @@ switch (verb) {
     rmSync(runtime, { recursive: true, force: true });
     mkdirSync(runtime, { recursive: true });
     chmodSync(runtime, 0o700);
-    reapOrphans();
+    const reapBeside = takeOrphans();
     const agent = spawn(
       process.execPath,
       [
@@ -406,6 +429,7 @@ switch (verb) {
         },
       }
     );
+    reapBeside(agent.pid);
     // One stop, whichever comes first: a signal to this process, or the
     // agent ending on its own (its sessiond and views would outlive it).
     let stopping: Promise<never> | undefined;
