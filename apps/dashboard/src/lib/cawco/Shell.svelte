@@ -915,9 +915,8 @@
    * page's own (`pageIn`).
    */
   let surface = $state.raw<{
-    arriving?: { at: string; fade: number };
-    leaving?: { at: string; fade: number };
-    over?: string;
+    arriving?: { at: string; fade: number; over: string };
+    leaving?: { at: string; fade: number; over: string };
     parked: boolean;
   }>({ parked: false });
   let surfaceSeen = untrack(() => onSession);
@@ -934,13 +933,12 @@
       const { enter, leave, over } = route.travel;
       const { x, y, opacity } = showing ? enter : leave;
       const end = motionOk.current
-        ? { at: `${x}% ${y}%`, fade: opacity }
-        : { at: "none", fade: 0 };
+        ? { at: `${x}% ${y}%`, fade: opacity, over: `var(${over})` }
+        : { at: "none", fade: 0, over: "var(--duration-fast)" };
       surface = {
         ...(showing
           ? { arriving: end }
           : { arriving: surface.arriving, leaving: end }),
-        over: `var(${motionOk.current ? over : "--duration-fast"})`,
         parked: false,
       };
     });
@@ -2184,9 +2182,10 @@
                   onanimationend={surfaceLanded}
                   style:--arrive-at={surface.arriving?.at}
                   style:--arrive-fade={surface.arriving?.fade}
+                  style:--arrive-over={surface.arriving?.over}
                   style:--leave-at={surface.leaving?.at}
                   style:--leave-fade={surface.leaving?.fade}
-                  style:--travel-over={surface.over}
+                  style:--leave-over={surface.leaving?.over}
                 >
                   <RegionBoundary face="page" part="workspace">
                     <SessionSurface shown={onSession} />

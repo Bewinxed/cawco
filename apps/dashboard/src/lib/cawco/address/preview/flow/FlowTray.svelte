@@ -87,7 +87,7 @@
     morph({ ms: dur("--duration-slow"), followUnfolds: true })(node)}
 >
   <TraySurface class="gap-groups" deskPad="p-inset" {form}>
-    <div class="grid min-w-0 gap-items" data-tray-content>
+    <div class="tray-words grid min-w-0 gap-items">
       <div class="grid min-w-0 gap-items" data-slot="lead">
         <!-- Caw on the axis: the head row's sides are equal, so his centre
              is the tray's, with ‹ or nothing before him and × after. -->

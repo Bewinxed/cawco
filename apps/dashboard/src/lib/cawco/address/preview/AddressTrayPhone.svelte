@@ -9,9 +9,7 @@
    * (dragToDismiss), as × and a press on the scrim do. The story's control
    * stands folded under the screen.
    */
-  import { untrack } from "svelte";
   import { ScreenFrame } from "#lib/components/ui/screen-frame/index.js";
-  import { sheetIn, sheetOut } from "../motion";
   import { rowLine } from "../words";
   import AddressRow from "./AddressRow.svelte";
   import BudgetRow from "./BudgetRow.svelte";
@@ -25,40 +23,28 @@
 
   // The sheet already up at the story's first step.
   const tray = storyTray(() => network);
-  /** The sheet stood up as the story began: its first draw is still, no rise. */
-  let entered = false;
+  /** The sheet was asked for: the one that stood as the story began is drawn still, with no rise. */
+  let asked = $state(false);
 
   /** The sheet stands at most 85% of the screen, Caw's room over its edge included. */
   const SHEET_ROOM =
     "calc(var(--spacing) * 195 * 0.85 - var(--spacing-sections))";
 
-  let sheetEl = $state<HTMLElement | null>(null);
-  let scrimEl = $state<HTMLElement | null>(null);
+  let sheet = $state<ReturnType<typeof SheetOver>>();
   let started = $state(false);
 
   function openTray(): void {
     started = true;
+    asked = true;
     tray.show();
   }
 
-  $effect(() => {
-    if (tray.open && sheetEl) {
-      const sheet = sheetEl;
-      untrack(() => {
-        if (entered) {
-          sheetIn(sheet, scrimEl);
-        }
-        entered = true;
-      });
-    }
-  });
-
   tray.closer = (done) => {
-    if (!sheetEl) {
+    if (!sheet) {
       done();
       return;
     }
-    sheetOut(sheetEl, scrimEl, done);
+    sheet.leave().then(done);
   };
 
   function onkeydown(event: KeyboardEvent): void {
@@ -112,10 +98,10 @@
       </div>
       {#if tray.open}
         <SheetOver
-          bind:scrim={scrimEl}
-          bind:sheet={sheetEl}
+          bind:this={sheet}
           dismiss={() => tray.parkNow()}
           onpark={() => tray.park()}
+          rises={asked}
           room={SHEET_ROOM}
         >
           <TrayView {direction} form="phone" {tray} />

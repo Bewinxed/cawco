@@ -5,12 +5,10 @@
    * kit's bottom sheet (DESIGN.md, Drawer: full-bleed, flush on the foot,
    * the hairline, the grabber, up to 85% of the screen, its content
    * scrolling inside). It rises over --duration-slow on the drawer curve and
-   * leaves over --duration-base (motion.ts `sheetIn`, `sheetOut`); a drag down
+   * leaves over --duration-base (SheetOver); a drag down
    * is its × (dragToDismiss), as a press on the scrim is.
    */
-  import { untrack } from "svelte";
   import { ScreenFrame } from "#lib/components/ui/screen-frame/index.js";
-  import { sheetIn, sheetOut } from "../../motion";
   import AddressRow from "../AddressRow.svelte";
   import BudgetRow from "../BudgetRow.svelte";
   import SheetOver from "../SheetOver.svelte";
@@ -23,9 +21,9 @@
   /** The sheet stands at most 85% of the screen. */
   const SHEET_ROOM = "calc(calc(var(--spacing) * 211) * 0.85)";
 
-  let sheetEl = $state<HTMLElement | null>(null);
-  let scrimEl = $state<HTMLElement | null>(null);
-  let rising = false;
+  let sheet = $state<ReturnType<typeof SheetOver>>();
+  /** The sheet up now was asked for by its row: it rises. */
+  let rising = $state(false);
 
   /** Stopped, the work has no row; every other state, an unsupported network's too, stands here. */
   const shown = $derived(!flow.stopped);
@@ -35,23 +33,11 @@
     flow.show("phone");
   }
 
-  $effect(() => {
-    if (flow.open.phone && sheetEl) {
-      const sheet = sheetEl;
-      untrack(() => {
-        if (rising) {
-          sheetIn(sheet, scrimEl);
-        }
-        rising = false;
-      });
-    }
-  });
-
   export function park(): void {
-    if (!(sheetEl && flow.open.phone)) {
-      return;
+    if (sheet && flow.open.phone) {
+      rising = false;
+      sheet.leave().then(() => flow.park("phone"));
     }
-    sheetOut(sheetEl, scrimEl, () => flow.park("phone"));
   }
 </script>
 
@@ -77,10 +63,10 @@
     </div>
     {#if flow.open.phone && shown}
       <SheetOver
-        bind:scrim={scrimEl}
-        bind:sheet={sheetEl}
+        bind:this={sheet}
         dismiss={() => flow.park("phone")}
         onpark={park}
+        rises={rising}
         room={SHEET_ROOM}
       >
         <FlowTray form="phone" onpark={park} {flow} />

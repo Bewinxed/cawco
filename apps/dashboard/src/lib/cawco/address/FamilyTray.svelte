@@ -62,7 +62,7 @@
     </div>
   {/if}
   <TraySurface class="gap-groups" deskPad="p-inset" {form}>
-    <div class="grid min-w-0 gap-groups" data-tray-content>
+    <div class="tray-words grid min-w-0 gap-groups">
       {#if failed}
         <div class="flex justify-center pt-items">
           <TrayCaw pose={tray.pose.pose} size={CAW_DOWN} />
