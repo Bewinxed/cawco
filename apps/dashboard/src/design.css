@@ -3894,6 +3894,15 @@
   syntax: "*";
   inherits: false;
 }
+/* The size a tweening box's child is held at (`data-morph-held`), its alone. */
+@property --morph-block {
+  syntax: "*";
+  inherits: false;
+}
+@property --morph-inline {
+  syntax: "*";
+  inherits: false;
+}
 @layer base {
   :where([data-highlight]),
   :where([data-reflow]) {
@@ -3901,6 +3910,15 @@
   }
   :where([data-reflow]) {
     overflow-anchor: none;
+  }
+  /* What a box tweening to a new size holds (motion/morph): each child at
+     its natural size, over whatever its owner writes, until it lands. */
+  :where([data-morph-held]) {
+    flex-shrink: 0 !important;
+    block-size: var(--morph-block, auto) !important;
+  }
+  :where([data-morph-held="both"]) {
+    inline-size: var(--morph-inline, auto) !important;
   }
   /* A list's rows arriving and leaving (motion/rows `reflow`): a row fades
      in over --duration-slow, a chip or a count pops in (`pop`), and a copy of

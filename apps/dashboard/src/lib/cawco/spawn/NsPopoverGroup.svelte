@@ -1,7 +1,10 @@
 <script lang="ts">
   import { Popover } from "bits-ui";
   import { type Snippet, untrack } from "svelte";
-  import { layerProps } from "#lib/components/ui/anchored.svelte.js";
+  import {
+    holdLayerOf,
+    layerProps,
+  } from "#lib/components/ui/anchored.svelte.js";
   /**
    * One popover surface for a row of triggers. Opening a sibling while one is
    * open glides the surface to the new trigger — position, width and height —
@@ -251,7 +254,7 @@
               {@attach markMenuEnds}
               {@attach morph({
                 ms: dur("--duration-slow"),
-                placed: true,
+                placed: holdLayerOf,
                 width: true,
               })}
             >
