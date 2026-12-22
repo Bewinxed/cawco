@@ -1267,10 +1267,12 @@
     >
     {#if !(rows.length || reading) && refused}
       <!-- Illustrated, meaningful, recoverable (L-adbeb0): Try again, or
-           paste a git URL, which needs no list. -->
-      <div data-slot="repo-list-empty" class="col-span-full">
+           paste a git URL, which needs no list. Its room is
+           the list's cap. -->
+      <div data-slot="repo-list-empty" class="col-span-full h-68">
         <EmptyState
           actionSize="sm"
+          fits
           kind="failed"
           retry={() => {
             tries += 1;

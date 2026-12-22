@@ -533,7 +533,10 @@
           <div
             data-slot="list"
             aria-label={spawnWords.model.list(harnessName(listHarness))}
-            class="isolate kit-edge-fade-block relative grid h-75 content-box-start max-phone:h-52 gap-0 overflow-x-hidden overflow-y-auto px-inside pt-inside fold-room-inside"
+            class={[
+              "isolate kit-edge-fade-block relative grid h-75 content-box-start max-phone:h-52 gap-0 overflow-x-hidden overflow-y-auto px-inside pt-inside fold-room-inside",
+              noResults && "grid-rows-1",
+            ]}
             id={`${uid}-models`}
             role="listbox"
             style:--row-cols={oneMaker ? PICK_ROW_COLS_UNLED : PICK_ROW_COLS}
@@ -595,6 +598,7 @@
               >
                 {#if q}
                   <EmptyState
+                    fits
                     actionSize="sm"
                     clear={() => {
                       query = "";
@@ -608,6 +612,7 @@
                   />
                 {:else if unread}
                   <EmptyState
+                    fits
                     kind="waiting"
                     line={unread}
                     scene="tools"
@@ -617,6 +622,7 @@
                   />
                 {:else}
                   <EmptyState
+                    fits
                     kind="waiting"
                     scene="tools"
                     title={spawnWords.model.noneReported(
