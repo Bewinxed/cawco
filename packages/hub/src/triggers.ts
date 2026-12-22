@@ -48,7 +48,9 @@
  *   switch turned on, a machine come online, the spend cap no longer
  *   quieting the project: project-caps.ts `freed`), one fresh session reads
  *   everything held, grouped by thing, a thing gone by then left out
- *   ({@link rerunHeld}); nothing held, nothing starts.
+ *   ({@link rerunHeld}); nothing held, nothing starts. A report Caw could not
+ *   be told waits in the same list (ask-routing.ts `holdReport`), and at the
+ *   same moments goes on to him, not to that session.
  */
 import { ANY_TYPE } from "@cawco/core/delegate-types";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
@@ -213,6 +215,8 @@ export interface TriggersDeps {
   readonly pullOwners: (projectId: string, url: string) => string[];
   /** Why a session takes no input now (server.ts `inputRefusal`), or nothing. */
   readonly refusal: (row: InstanceRow) => string | undefined;
+  /** Hands on a delegate's report held for the project's Caw (ask-routing.ts `reportHeld`), which holds it again while he still can't be told. */
+  readonly reportHeld: (held: HeldTriggerRow) => void;
   /** Delivers the hub's word through the one send path. */
   readonly send: (
     row: InstanceRow,
@@ -282,8 +286,8 @@ export const createTriggers = (deps: TriggersDeps) => {
   const freshOn = (projectId: string, thing: Thing) => {
     const item = db
       .liveWorkItemsOf(thingParentId(thing))
-      // An attempt the hub started under its task (dispatch.ts
-      // `taskParentOf`) shares the parent id; it is no fresh session.
+      // An attempt the hub started before 2026-12-22 carries its task as its
+      // parent; it is no fresh session.
       .find(
         (one) => one.projectId === projectId && !one.taskId && isLive(one.state)
       );
@@ -941,12 +945,18 @@ export const createTriggers = (deps: TriggersDeps) => {
 
   /** {@link rerunHeld} in the project's turn. */
   const rerunNow = async (projectId: string): Promise<Routed | undefined> => {
+    for (const report of db.triggers.takeHeld(projectId, "reports")) {
+      deps.reportHeld(report);
+    }
     const ready = await rerunPlace(db.project(projectId));
     if (!ready) {
       return;
     }
     const { place, project } = ready;
-    const kept = await standing(project, db.triggers.takeHeld(projectId));
+    const kept = await standing(
+      project,
+      db.triggers.takeHeld(projectId, "triggers")
+    );
     deps.placeHeldMoved();
     if (kept.length === 0) {
       return;
@@ -991,7 +1001,7 @@ export const createTriggers = (deps: TriggersDeps) => {
 
   /**
    * What the project held while nothing could start for it, once a session
-   * can: its triggers on, under its spend cap, a machine of its online. One
+   * can: first each report held for Caw, handed on to him; then, its triggers on, under its spend cap, a machine of its online. One
    * fresh session reads every held trigger whose thing still stands,
    * grouped by thing, and decides what to act on; a trigger whose thing is
    * gone is closed, its reason logged. Nothing held, nothing starts. Taking

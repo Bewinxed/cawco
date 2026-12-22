@@ -25,6 +25,7 @@ import type { HeldForPlace, PlaceHold } from "@cawco/core/work-place";
 import { ElysiaStatus, problem } from "elysia";
 import type { DbShape } from "./db";
 import type { ProjectRow } from "./db/projects";
+import { HELD_REPORT } from "./db/triggers";
 import { type Tasks, YOU_ACTOR } from "./tasks";
 import type { WorkItems } from "./work-items";
 import type { WorkPlaces } from "./work-place";
@@ -119,6 +120,8 @@ export const createPlaceQuestion = ({
     const heard = project.eventsOn
       ? db.triggers
           .heldOn(project.id)
+          // A report held for Caw waits on him, not on a folder.
+          .filter((one) => one.kind !== HELD_REPORT)
           .flatMap((one) =>
             still(
               { at: one.at, taskId: null, title: labelOf(one.thingName) },

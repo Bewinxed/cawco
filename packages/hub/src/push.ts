@@ -17,10 +17,10 @@
  *   next launch. A quiet device stays registered and is sent nothing.
  * - **Moments**: a session asks for permission or asks a question
  *   ({@link Push.onAsk}), a task enters a stage of kind `you`
- *   ({@link Push.taskChanged}), an attempt you started yourself fails
- *   ({@link Push.itemEnded}). Each item pushes at most once per transition:
- *   an ask once per request, and one collapse id per task, so a failed attempt
- *   that moves its task into a `you` stage is one push, not two.
+ *   ({@link Push.taskChanged}). A failed attempt pushes nothing of its own:
+ *   its parent hears it (dispatch.ts), and pushes by moving the task to you.
+ *   Each item pushes at most once per transition: an ask once per request,
+ *   and one collapse id per task.
  * - **Bursts**: the phone gets one notification per moment of attention.
  *   Every item joins the open burst ({@link QUIET_MS}, {@link BURST_MS}),
  *   and as the burst goes out each is asked again whether it still needs
@@ -111,7 +111,6 @@ import { z } from "zod";
 import { isProjectConversation } from "./caw";
 import type { DbShape } from "./db";
 import type { PushDeviceRow } from "./db/presence";
-import type { WorkItemRow } from "./db/project-work";
 import { hidden } from "./hidden";
 import { boardTitle } from "./labels";
 import type { HubLifetimeShape, HubTimer } from "./lifetime";
@@ -136,7 +135,7 @@ import type { TaskEvent } from "./tasks";
 
 const CAWRIER = Bun.env.CAWCO_CAWRIER_ORIGIN ?? "https://cawrier.cawco.dev";
 
-/** One push per collapse id inside this window: a task's move and its failed attempt are one moment. */
+/** One push per collapse id inside this window: a task moved to you twice in it is one moment. */
 const SAME_MOMENT_MS = 10_000;
 /**
  * A burst stays open this long after its last arrival. An agent moving
@@ -158,8 +157,8 @@ const BACKGROUND_GAP_MS = 20 * 60_000;
  * names their actions). A permission whose tool can run anything, or a plan,
  * is opened to be read, never approved or denied from the lock screen; any
  * other permission offers Approve, Deny and "Other…" (a denial in the
- * operator's words). A push about a session (`turn`, `task` with one,
- * `attempt`) offers Reply; a task no session has worked on yet only opens. A
+ * operator's words). A push about a session (`turn`, `task` with one)
+ * offers Reply; a task no session has worked on yet only opens. A
  * question the app can answer inline goes as `question` with its options
  * sealed (`inlineOptions`): the app's notification service extension opens
  * them and gives that one push a category of its own, an action per option
@@ -173,7 +172,6 @@ export const PUSH_CATEGORIES = {
   turn: "CAWCO_TURN",
   task: "CAWCO_TASK",
   taskOpenOnly: "CAWCO_TASK_OPEN",
-  attempt: "CAWCO_ATTEMPT",
   needs: "CAWCO_NEEDS",
   pairing: "CAWCO_PAIRING",
   browser: "CAWCO_BROWSER",
@@ -256,15 +254,6 @@ type PushData =
       machineId: string | null;
       projectId: string;
       taskId: string;
-    }
-  | {
-      kind: "attempt";
-      instanceId: string;
-      /** Null when the attempt's session is no longer on the hub. */
-      machineId: string | null;
-      projectId: string;
-      taskId: string;
-      workItemId: string;
     }
   | {
       /**
@@ -426,7 +415,7 @@ interface Burst {
   id: string;
   /**
    * By collapse id, in the order they arose: a second arrival under one id
-   * (a task's move and its failed attempt) is the same item, newer words.
+   * (a task moved to you again) is the same item, newer words.
    */
   readonly items: Map<string, Arrival>;
   /** The ask whose buttons what it shows carries; null when it shows one item alone or nothing to answer. */
@@ -457,7 +446,6 @@ const NOUNS: Partial<Record<PushData["kind"], string>> = {
   ask: "asks",
   turn: "sessions",
   task: "tasks",
-  attempt: "tasks",
   routine: "routines",
   action: "approved actions",
 };
@@ -1434,9 +1422,8 @@ export const createPush = ({
    * An item that needs you joins the open burst, or opens one; the burst
    * goes out {@link QUIET_MS} after its last arrival, at most
    * {@link BURST_MS} after its first. An ask goes out at once. With `once`,
-   * an item whose collapse id went out a moment ago is that moment: a failed
-   * attempt that moves its task into a `you` stage reaches here twice, as
-   * the task and as the attempt. A push whose every send is news (a
+   * an item whose collapse id went out a moment ago is that moment: a task
+   * moved into a `you` stage twice in it reaches here twice. A push whose every send is news (a
    * session's finished turn) arrives without it.
    */
   const arrive = (item: Arrival, once = true): void => {
@@ -1975,62 +1962,6 @@ export const createPush = ({
           });
         })
         .catch(() => undefined);
-    },
-
-    /**
-     * A work item ended (work-items.ts `itemEnded`). Only an attempt you
-     * started yourself (`byPerson`: from the dashboard, or by your own move
-     * into a `runs:` stage) pushes its failure to you. One a session started
-     * reports to that session, which may be starting it again already: a
-     * push would call you to what someone else is on. One the hub dispatched
-     * leaves its report on its task, and one that ended blocked waits for
-     * you in a `you` stage, whose entry pushes ({@link taskChanged}). Named
-     * by its task's title, which the owner wrote; an item's own title is the
-     * delegating agent's words.
-     */
-    itemEnded(item: WorkItemRow): void {
-      const { taskId, projectId } = item;
-      if (item.state !== "failed" || !item.byPerson || !taskId || !projectId) {
-        return;
-      }
-      const at = new Date();
-      const alerted = task(projectId, taskId)
-        .catch(() => undefined)
-        .then((view) => {
-          const project = projectName(projectId);
-          const [row] = db.getInstancesByIds([item.instanceId]);
-          arrive({
-            ask: false,
-            instanceId: row ? item.instanceId : null,
-            landedAt: at,
-            still: () => true,
-            notification: {
-              shown: alertOf(
-                view?.title || sessionName(item.instanceId) || "A task",
-                project
-              ),
-              sealed: alertOf(
-                view?.title || (row ? boardTitle(row) : "A task"),
-                project
-              ),
-              category: PUSH_CATEGORIES.attempt,
-              collapseId: taskCollapseId(projectId, taskId),
-              group: projectId,
-              data: {
-                kind: "attempt",
-                instanceId: item.instanceId,
-                machineId: row?.machineId ?? null,
-                projectId,
-                taskId,
-                workItemId: item.id,
-              },
-            },
-          });
-        });
-      lifetime.fork(
-        "attempt push",
-        Effect.tryPromise(() => alerted)
-      );
     },
 
     /**

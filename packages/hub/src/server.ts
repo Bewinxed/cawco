@@ -2294,6 +2294,7 @@ export const createServer = (
     ownsPermission,
     processGeneration,
     reportHeard,
+    reportHeld,
     reportToParent,
     settleRefusal,
     tellLiveReportees,
@@ -5033,7 +5034,8 @@ export const createServer = (
       .filter((project) => project.conversationInstanceId === instance.id)
       .map((project) => project.id),
     // A fresh session for a trigger (triggers.ts) reads its project's
-    // pages; an attempt under its task is no such session.
+    // pages; an attempt that carries its task as its parent (started before
+    // 2026-12-22) is no such session.
     ...(instance.projectId &&
     instance.workItemId &&
     isThingParent(instance.parentInstanceId) &&
@@ -9284,7 +9286,6 @@ export const createServer = (
     itemEnded: (item) =>
       soon(() => {
         dispatcher.itemEnded(item);
-        push.itemEnded(item);
         routines.itemEnded(item);
         // A plan step waiting on its session ends now; its own plan's
         // waits end with it.
@@ -10252,6 +10253,7 @@ export const createServer = (
         : { reason: sent?.reason ?? null, state: sent?.state ?? "failed" };
     },
     sendYours: (row, said) => sendYours(row, said),
+    reportHeld,
     settings: triggerSettings,
     tasks,
     workItems,
@@ -10626,8 +10628,9 @@ export const createServer = (
     placeHeldMoved: () => offersWaiting.changed(),
     pauses: (projectId) => caps.pauses(projectId),
     placement: { acceptanceBy },
-    // Whether its starter hears an attempt's report now; one under its
-    // task has none (ask-routing.ts).
+    // The project's Caw, whom an attempt nobody named a session for reports to.
+    lead: caw.lead,
+    // Whether its parent hears an attempt's report now (ask-routing.ts).
     reportHeard: (item) => {
       const [delegate] = db.getInstancesByIds([item.instanceId]);
       return delegate ? reportHeard(delegate) : false;
