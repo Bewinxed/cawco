@@ -110,6 +110,7 @@
  *       <TreeLine line={row.line} />
  */
 
+import { detach } from "@cawco/core/detach";
 import type { TransitionConfig } from "svelte/transition";
 import { animate } from "./animate";
 import {
@@ -122,14 +123,9 @@ import {
   motionOk,
   numberOf,
 } from "./curves.svelte";
-import {
-  atTravel,
-  BLEED,
-  beforeReflow,
-  heldToTravel,
-  skippedAt,
-} from "./rows.svelte";
+import { atTravel, BLEED, beforeReflow, skippedAt } from "./rows.svelte";
 import { regrouping } from "./share.svelte";
+import { plays } from "./style-ran";
 
 export interface BranchOptions {
   /** A row's glyph, a selector inside the row: its line ends there. */
@@ -1902,14 +1898,19 @@ function open(group: Group): void {
     for (const animation of flight.animations) {
       animation.cancel();
     }
-    flight.animations = items.map((el) =>
-      heldToTravel(
-        animate(el, [{ opacity: 0 }, { opacity: 1 }], {
-          duration: dur("--duration-slow"),
-          easing: CURVE.out,
-        })
-      )
-    );
+    flight.animations = [];
+    // Held at their start until the batch's frame, so rows still being built
+    // come in with the first (design.css `data-flip-held`).
+    for (const el of items) {
+      el.classList.remove(STILL_OUT);
+      el.dataset.flipHeld = "";
+      detach(plays(el, STILL_IN), "open");
+    }
+    atTravel(() => {
+      for (const el of items) {
+        delete el.dataset.flipHeld;
+      }
+    });
     return;
   }
   markCuts(group, true);
@@ -2045,6 +2046,13 @@ function open(group: Group): void {
   }
 }
 
+/**
+ * With less motion a tree's rows fade in as it opens, and fade out where
+ * they stand as it folds, held there until they leave the page.
+ */
+const STILL_IN = "animate-fade-in anim-dur-slow";
+const STILL_OUT = "animate-fade-out";
+
 function fold(group: Group): void {
   if (skippedAt(group.els[0])) {
     unseenTurn(group, false);
@@ -2064,15 +2072,16 @@ function fold(group: Group): void {
     mark(group, HELD, false);
     mark(group, DRAWN, false);
     markCuts(group, false);
-    const fades = items.map((el) =>
-      animate(el, [{ opacity: 1 }, { opacity: 0 }], {
-        duration: exit,
-        easing: CURVE.out,
-        fill: "forwards",
-      })
-    );
+    // They leave by their own fade: a `reflow` round them draws no copy of
+    // them going, which stood at full again once they had faded.
+    mark(group, ANCHOR, true);
+    for (const el of items) {
+      delete el.dataset.flipHeld;
+      el.classList.remove(...STILL_IN.split(" "));
+      el.classList.add(STILL_OUT);
+    }
     flights.set(parent, {
-      animations: fades,
+      animations: [],
       els: group.els,
       items,
       plan: null,
