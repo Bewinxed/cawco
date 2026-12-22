@@ -7,8 +7,9 @@ import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { watchRendered } from "#lib/platform/rendered.js";
 import { animate } from "./animate";
 import { hearCssFolds } from "./css-folds";
-import { dur, ease, glide, motionOk, popScale } from "./curves.svelte";
+import { dur, ease, glide, motionOk } from "./curves.svelte";
 import { movesNothing, outOfFlowIn, sizingChanges } from "./sizing";
+import { styleRan } from "./style-ran";
 
 /** The `data-*` names the page's styles select on, and the sheets they were read from. */
 let styled: { sheets: number; names: Set<string> } | undefined;
@@ -92,8 +93,14 @@ const NAMING = new Set([
   "aria-roledescription",
 ]);
 
-/** The list's own names for a row: its key, its flight, its shared element. */
-const ROW_KEYS = new Set(["data-key", "data-flip", "data-share"]);
+/** The list's own names for a row: its key, its flight and its arrival, its shared element. */
+const ROW_KEYS = new Set([
+  "data-key",
+  "data-flip",
+  "data-flip-held",
+  "data-flip-in",
+  "data-share",
+]);
 
 /**
  * A copy of a row is a picture of it and nobody's row: it keeps what draws
@@ -165,8 +172,9 @@ function anonymous(copy: HTMLElement): void {
  *
  * Movement eases in-out over --duration-slow (over --duration-base in a batch a
  * tree's closing paces, `atTravel`); entrances ease out over --duration-slow and
- * exits over --duration-base (app.css), except that a row's fade, in a batch that
- * paces its moves, runs over its clip's duration (`heldWithClip`). With reduced motion nothing travels:
+ * exits over --duration-base (design.css `data-flip-in`, `data-flip-out`),
+ * except that a row's fade, in a batch that paces its moves, runs over its
+ * clip's duration (`besideClip`). With reduced motion nothing travels:
  * arrivals and departures only fade.
  */
 interface Box {
@@ -418,23 +426,87 @@ function onClock(animation: Animation, clock: ReflowClock): Animation {
   return animation;
 }
 
+/** What a row arriving or leaving fades by (design.css `data-flip-in`, `data-flip-out`): in place, or popping. */
+type Fade = "fade" | "pop";
+
 /**
- * A row's fade, held to the same batch as its clip (`heldToTravel`) and, in a
- * batch that paces its moves (a tree closing, `closing`; a tree opening at its
- * line's speed, `glide`), run over the duration that pace gave the clip, so
- * the row is uncovered or closed and faded on one clock. In any other batch it
- * keeps its own length (arrivals --duration-slow, departures --duration-base).
+ * A row's fade, or its pop, run by the stylesheet (design.css
+ * `data-flip-in`, `data-flip-out`) and held at its first frame until its
+ * batch starts, when `timed` says what the batch's moves make of it: how
+ * long it takes, and how long it waits. `done` once it has run.
  */
-function heldWithClip(fade: Animation, clip: Animation, distance: number) {
-  heldToTravel(fade);
-  // Asked after the clip's own, so it runs once the clip has its pace.
+function fadeAtTravel(
+  element: HTMLElement,
+  {
+    done,
+    state,
+    timed,
+  }: {
+    done: () => void;
+    state: { flipIn: Fade } | { flipOut: Fade };
+    timed?: (pace: Pace) => { over?: number; wait?: number };
+  }
+): void {
+  Object.assign(element.dataset, state, { flipHeld: "" });
   atTravel((_at, pace) => {
-    if (pace.close || (pace.speed && distance > 0)) {
-      fade.effect?.updateTiming({
-        duration: Number(clip.effect?.getTiming().duration),
-      });
+    const { over, wait } = timed?.(pace) ?? {};
+    if (over !== undefined) {
+      element.style.setProperty("--flip-over", `${over}ms`);
     }
+    if (wait) {
+      element.style.setProperty("--flip-wait", `${wait}ms`);
+    }
+    delete element.dataset.flipHeld;
+    styleRan(element).then(done);
   });
+}
+
+/**
+ * How long a row's fade takes beside its clip: in a batch that paces its
+ * moves (a tree closing, `closing`; a tree opening at its line's speed,
+ * `glide`), the duration that pace gave the clip, so the row is uncovered or
+ * closed and faded over one length. In any other batch it keeps its own
+ * (arrivals --duration-slow, departures --duration-base). Asked after the
+ * clip has its pace.
+ */
+const besideClip =
+  (clip: Animation, distance: number) =>
+  (pace: Pace): { over?: number } =>
+    pace.close || (pace.speed && distance > 0)
+      ? { over: Number(clip.effect?.getTiming().duration) }
+      : {};
+
+/** The rows arriving now, each until its fade has run (`arrives`). */
+const arriving = new Set<HTMLElement>();
+
+/** A row fades or pops in, and holds nothing of it once it has. */
+function arrives(
+  element: HTMLElement,
+  as: Fade,
+  timed?: (pace: Pace) => { over?: number; wait?: number }
+): void {
+  arriving.add(element);
+  fadeAtTravel(element, {
+    done: () => arrived(element),
+    state: { flipIn: as },
+    timed,
+  });
+}
+
+/** `element` stands as it is: nothing of its arrival is left on it. */
+function arrived(element: HTMLElement): void {
+  if (!arriving.delete(element)) {
+    return;
+  }
+  delete element.dataset.flipIn;
+  delete element.dataset.flipHeld;
+  untimed(element);
+}
+
+/** No batch's times are left on `element` (`fadeAtTravel`). */
+function untimed(element: HTMLElement): void {
+  element.style.removeProperty("--flip-over");
+  element.style.removeProperty("--flip-wait");
 }
 
 /**
@@ -832,14 +904,6 @@ function offsetTranslate(own: string, x: number, y: number): string {
   return `calc(${ownX} + ${x}px) calc(${ownY} + ${y}px)`;
 }
 
-const entrance = () => ({
-  duration: dur("--duration-slow"),
-  easing: ease("--ease-out"),
-});
-const exit = () => ({
-  duration: dur("--duration-base"),
-  easing: ease("--ease-out"),
-});
 const travel = () => ({
   duration: dur("--duration-slow"),
   easing: ease("--ease-in-out"),
@@ -935,27 +999,16 @@ function arrival(
     return;
   }
   if (still) {
-    heldToTravel(
-      animate(element, [{ opacity: 0 }, { opacity: 1 }], entrance())
-    );
+    arrives(element, "fade");
   } else if (pops(element)) {
-    const pop = heldToTravel(
-      animate(
-        element,
-        [
-          { opacity: 0, transform: `scale(${popScale()})` },
-          { opacity: 1, transform: "none" },
-        ],
-        { ...entrance(), fill: "backwards" }
-      )
-    );
     // Asked after the batch's moves, so it runs after they have their pace.
-    atTravel(() => {
-      pop.effect?.updateTiming({ delay: room() });
-    });
+    arrives(element, "pop", () => ({ wait: room() }));
   } else {
     // Uncovered on the curve the rows after it slide down on, from the frame
-    // they start on, so its bottom edge is their top edge all the way.
+    // they start on, so its bottom edge is their top edge all the way. The
+    // clock: Chromium (159) starts a stylesheet's animation a frame later
+    // than a script's in a frame with work in it, and the edge of a 100px
+    // row then stood 10px off the next row's.
     const clip = heldToTravel(
       animate(
         element,
@@ -964,11 +1017,7 @@ function arrival(
       ),
       height
     );
-    heldWithClip(
-      animate(element, [{ opacity: 0 }, { opacity: 1 }], entrance()),
-      clip,
-      height
-    );
+    arrives(element, "fade", besideClip(clip, height));
   }
 }
 
@@ -1113,6 +1162,7 @@ function departure(
     return;
   }
   anonymous(clone);
+  untimed(clone);
   const place = {
     position: "absolute",
     top: `${was.cy + at.y}px`,
@@ -1145,39 +1195,25 @@ function departure(
   });
   node.append(copy);
   const done = () => copy.remove();
-  let last: Animation;
-  let travels: number | undefined;
-  if (still) {
-    last = animate(copy, [{ opacity: 1 }, { opacity: 0 }], exit());
-  } else if (pops(element)) {
-    last = animate(
-      copy,
-      [
-        { opacity: 1, transform: "none" },
-        { opacity: 0, transform: `scale(${popScale()})` },
-      ],
-      { ...exit(), fill: "forwards" }
-    );
-  } else {
-    last = animate(
+  // It goes from the frame the rows around it start moving on.
+  if (still || pops(element)) {
+    fadeAtTravel(copy, { done, state: { flipOut: still ? "fade" : "pop" } });
+    return;
+  }
+  // The clock: its foot is the next row's top all the way (`arrival`).
+  const clip = heldToTravel(
+    animate(
       copy,
       [{ clipPath: "inset(0 0 0 0)" }, { clipPath: "inset(0 0 100% 0)" }],
       { ...travel(), fill: "forwards" }
-    );
-    travels = was.h;
-  }
-  // It closes from the frame the rows around it start moving on.
-  heldToTravel(last, travels).finished.then(done, done);
-  if (travels !== undefined) {
-    heldWithClip(
-      animate(copy, [{ opacity: 1 }, { opacity: 0 }], {
-        ...exit(),
-        fill: "forwards",
-      }),
-      last,
-      travels
-    );
-  }
+    ),
+    was.h
+  );
+  fadeAtTravel(copy, {
+    done,
+    state: { flipOut: "fade" },
+    timed: besideClip(clip, was.h),
+  });
 }
 
 /**
@@ -2453,6 +2489,10 @@ const canMove = (record: MutationRecord, box: Node): boolean =>
       takesRoom(node, box)
     ));
 
+/** Whether `record` put `element`, or what holds it, in the page. */
+const isPutBack = (record: MutationRecord, element: HTMLElement): boolean =>
+  [...record.addedNodes].some((node) => node.contains(element));
+
 /**
  * `on`: the attributes inside it that carry a state its rows' sizes follow
  * (motion/sizing): heard as a class turning is, each named by its site.
@@ -2473,6 +2513,13 @@ export function reflow({ on = [] }: { on?: readonly string[] } = {}) {
     states.set(node, state);
     const depth = depthOf(node);
     const watcher = new MutationObserver((records) => {
+      // A row put elsewhere while it arrives (a re-sort) has arrived: put
+      // back in the page, a stylesheet's animation starts over.
+      for (const element of arriving) {
+        if (records.some((record) => isPutBack(record, element))) {
+          arrived(element);
+        }
+      }
       const moving = records.filter((record) => canMove(record, node));
       if (moving.length > 0) {
         state.hear(moving);

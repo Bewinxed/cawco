@@ -3547,6 +3547,18 @@
     scale: var(--press-scale);
   }
 }
+@keyframes flip-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--pop-scale));
+  }
+}
+@keyframes flip-pop-out {
+  to {
+    opacity: 0;
+    transform: scale(var(--pop-scale));
+  }
+}
 @keyframes chip-in {
   from {
     opacity: 0;
@@ -3844,10 +3856,42 @@
    (a utility, a recipe) outranks it from any later layer. The helper read
    the box's computed position as it mounted instead, and that read
    restyled the page between the writes of the flush that mounted it. */
+/* A row's own times (`data-flip-in`, below), never those of a row inside it. */
+@property --flip-over {
+  syntax: "*";
+  inherits: false;
+}
+@property --flip-wait {
+  syntax: "*";
+  inherits: false;
+}
 @layer base {
   :where([data-highlight]),
   :where([data-reflow]) {
     position: relative;
+  }
+  /* A list's rows arriving and leaving (motion/rows `reflow`): a row fades
+     in over --duration-slow, a chip or a count pops in (`pop`), and a copy of
+     what left goes the same way back over --duration-base. The list says when
+     (`data-flip-held` until its moves start), and where its moves give them
+     their time, for how long (`--flip-over`) and after how long
+     (`--flip-wait`). A row with an entrance of its own keeps it. */
+  :where([data-flip-in]) {
+    animation: fade-in var(--flip-over, var(--duration-slow)) var(--ease-out)
+      var(--flip-wait, 0s) backwards;
+  }
+  :where([data-flip-in="pop"]) {
+    animation-name: flip-pop-in;
+  }
+  :where([data-flip-out]) {
+    animation: fade-out var(--flip-over, var(--duration-base)) var(--ease-out)
+      both !important;
+  }
+  :where([data-flip-out="pop"]) {
+    animation-name: flip-pop-out !important;
+  }
+  :where([data-flip-held]) {
+    animation-play-state: paused !important;
   }
   /* The stop tray's confirm takes a press as each tile lands in it
      (StopTrayView `beat`), whatever it is busy with; two land close together,

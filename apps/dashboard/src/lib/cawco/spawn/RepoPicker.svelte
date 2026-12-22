@@ -928,10 +928,10 @@
     return coming;
   }
 
-  /** A row's entrance: the swap's, for a row it brought, while it comes in. */
-  function entrance(row: Row): string {
+  /** A row's entrance: the swap's, for a row it brought, while it comes in; any other arrives as the list's rows do. */
+  function entrance(row: Row): string | undefined {
     const at = incoming.get(row.key);
-    return at === undefined ? "none" : swap.rowAnim(at);
+    return at === undefined ? undefined : swap.rowAnim(at);
   }
 
   function step(by: number): void {
@@ -1215,7 +1215,10 @@
         {const row = $derived(rows[item.index])}
         {#if row}
           <div
-            class="col-span-full row-slot grid animate-(--enter) grid-cols-subgrid"
+            class={[
+              "col-span-full row-slot grid grid-cols-subgrid",
+              incoming.has(row.key) && "animate-(--enter)",
+            ]}
             data-flip
             data-index={item.index}
             data-row-lit={active?.key === row.key ||
