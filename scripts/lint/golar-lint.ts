@@ -73,9 +73,14 @@ const expected: Expected[] = (
     };
   });
 
+// Golar holds every program and each thread's types until it exits: over
+// every file, about 8.1 GiB at its peak, some of it garbage Go has yet to
+// collect.
+// Collecting at a quarter over what lives instead of Go's double brings that
+// to about 7.5 GiB in the same time (measured 2026-12-22, 4,420 files).
 const golar = Bun.spawnSync([node as string, GOLAR, "lint"], {
   cwd: ROOT,
-  env: process.env,
+  env: { ...process.env, GOGC: "25" },
   stdout: "pipe",
   stderr: "pipe",
 });
