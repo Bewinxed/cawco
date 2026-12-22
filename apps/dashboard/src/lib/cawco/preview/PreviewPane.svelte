@@ -101,12 +101,14 @@
   import { PaneSubject } from "./pane-subject.svelte";
   import { PinComposer } from "./pin-composer.svelte";
   import { PinHover } from "./pin-hover.svelte";
+  import type { Room } from "./pin-place.svelte";
   import { PinThread } from "./pin-thread.svelte";
   import { PreviewFrame } from "./preview-frame.svelte";
   import { PreviewReach } from "./preview-reach.svelte";
   import { StageCover } from "./stage-cover.svelte";
   import ThreadSheet from "./ThreadSheet.svelte";
   import { previewTabHref } from "./tab-href";
+  import { provideToolsFoot } from "./tools-foot";
   import { pageMessage } from "./wire";
 
   const primary = claimPrimary();
@@ -382,6 +384,23 @@
       ? "0px"
       : `calc(var(--spacing-items) + ${changeTour.pageFoot + changeTour.toolsHeight}px)`
   );
+  provideToolsFoot((px) => {
+    paneLayout.toolsFoot = px;
+  });
+  /**
+   * The room over the page a comment's composer and card stand in, and what
+   * the pane's own controls take of it: the head floats over the page's top,
+   * the tools over its foot.
+   */
+  const cardRoom: Room = $derived({
+    w: pinThread.roomW,
+    h: pinThread.roomH,
+    top: Math.max(
+      0,
+      (paneLayout.headRoom ?? 0) - (previewFrame.frameBox?.y ?? 0)
+    ),
+    foot: paneLayout.toolsFoot,
+  });
   /**
    * A field in the page has the keys, a keyboard standing (the page's frame
    * has the focus): the tools step aside below the foot, as they float over
@@ -1049,16 +1068,16 @@
   {/if}
 {/snippet}
 
-<!-- The composer beside its pill, in a room `w` by `h`: the pane's over a
-     page, or one over a canvas's own layer. -->
-{#snippet composerCard(w: number, h: number)}
+<!-- The composer beside its pill, in `room`: the pane's over a page, or one
+     over a canvas's own layer. -->
+{#snippet composerCard(room: Room)}
   {#if pinComposer.composing && commentKit.kit && commentKit.nextDraft}
     <PinFloat
       bare
       box={pinComposer.composing.at?.box ?? null}
       label={commentWords.comment}
       mark={pinComposer.composing.at?.mark ?? null}
-      room={{ w, h }}
+      {room}
       sheet={paneLayout.floatSheet}
       slot="pin-composer"
       bind:float={pinComposer.composerFloat}
@@ -1836,7 +1855,7 @@
       <QuestionsOnPage footRoom={questionFoot} questions={paneQuestions} />
     {/if}
     {#if !(pinThread.pageHung || paneSubject.isCanvas)}
-      {@render composerCard(pinThread.roomW, pinThread.roomH)}
+      {@render composerCard(cardRoom)}
     {/if}
     <!-- The drawn pin's card (`drawnPin`); each pin's card is its own, so
          another's never moves to it. The pointer resting on a pill draws
@@ -1890,7 +1909,7 @@
             onrest={hovered ? pinHover.restOn : undefined}
             open={pinThread.openPin !== null || pinHover.hoverPin !== null}
             pin={pinThread.cardPin.number}
-            room={{ w: pinThread.roomW, h: pinThread.roomH }}
+            room={cardRoom}
             slot="pin-card"
             bind:float={pinThread.cardFloat}
           >
@@ -1914,7 +1933,12 @@
       style:--frame-h={`${paneCanvas.canvasBox.h}px`}
       {@attach topLayer}
     >
-      {@render composerCard(paneCanvas.canvasBox.w, paneCanvas.canvasBox.h)}
+      {@render composerCard({
+        w: paneCanvas.canvasBox.w,
+        h: paneCanvas.canvasBox.h,
+        top: 0,
+        foot: 0,
+      })}
     </div>
   {/if}
   {#if paneNotice.failure}

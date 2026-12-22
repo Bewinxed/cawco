@@ -32,9 +32,11 @@ export interface Plan {
   side: PopSide;
 }
 
-/** The well's room, px. */
-interface Room {
+/** The well's room, px, and how much of its foot and its top the pane's own controls stand over (its mode and what stands with it, its head): a card stands between them. */
+export interface Room {
+  foot: number;
   h: number;
+  top: number;
   w: number;
 }
 
@@ -127,6 +129,12 @@ const shownOf = (whole: Box, pill: Box, room: Room): Box => {
     : pill;
 };
 
+/** The stretch of the well's height a card stands in: `gap` inside its edges, and clear of the pane's controls. The head's room holds its own space under its glass; the foot's controls take `gap` over them. */
+const bandOf = (room: Room, gap: number): { floor: number; head: number } => ({
+  floor: room.h - room.foot - gap,
+  head: Math.max(gap, room.top),
+});
+
 /** What a plan is chosen from. */
 interface Placing {
   /** Its distance from the pill's box, past the pill's focus ring. */
@@ -141,10 +149,12 @@ interface Placing {
  * The plan: beside what the comment is about, at its end side, else its
  * start side; else below it, else above it, where that side holds it whole;
  * else beside its pill alone; else under or over the pill, whichever holds
- * more. At the well's top-right with nothing seen.
+ * more. At the well's top-right with nothing seen. Never over the pane's
+ * own controls ({@link Room}).
  */
 const decide = (at: Seen | null, { clear, gap, room, size }: Placing): Plan => {
-  const full = Math.max(0, room.h - 2 * gap);
+  const { head, floor } = bandOf(room, gap);
+  const full = Math.max(0, floor - head);
   /** Its height as it will stand beside the pill: what it holds, up to the well's. */
   const tall = Math.min(size.natural || size.height, full);
   if (!at) {
@@ -158,8 +168,8 @@ const decide = (at: Seen | null, { clear, gap, room, size }: Placing): Plan => {
     }
     return about.x - clear - size.width >= gap ? "left" : null;
   };
-  const under = room.h - (subject.y + subject.h + clear) - gap;
-  const over = subject.y - clear - gap;
+  const under = floor - (subject.y + subject.h + clear);
+  const over = subject.y - clear - head;
   const nextTo = fits(subject);
   if (nextTo) {
     return { along: "subject", side: nextTo, max: full };
@@ -174,8 +184,8 @@ const decide = (at: Seen | null, { clear, gap, room, size }: Placing): Plan => {
   if (alone) {
     return { along: "pill", side: alone, max: full };
   }
-  const belowPill = room.h - (pill.y + pill.h + clear) - gap;
-  const abovePill = pill.y - clear - gap;
+  const belowPill = floor - (pill.y + pill.h + clear);
+  const abovePill = pill.y - clear - head;
   return belowPill >= tall || belowPill >= abovePill
     ? { along: "pill", side: "bottom", max: Math.max(0, belowPill) }
     : { along: "pill", side: "top", max: Math.max(0, abovePill) };
@@ -193,6 +203,8 @@ const heldPlan = () => {
     const key = [
       placing.room.w,
       placing.room.h,
+      placing.room.top,
+      placing.room.foot,
       placing.size.width,
       Math.round(placing.size.natural),
       at ? `${at.mark.w}x${at.mark.h}` : "none",
@@ -292,15 +304,16 @@ export class FloatPlace {
   frame(plan: Plan) {
     const { gap, width } = this;
     const { room } = this.#over();
+    const { head, floor } = bandOf(room, gap);
     const tall = Math.min(this.natural || this.height, plan.max);
     const inX = (x: number) => Math.max(gap, Math.min(x, room.w - width - gap));
     return {
       tall,
       inX,
-      inY: (y: number) => Math.max(gap, Math.min(y, room.h - gap - tall)),
+      inY: (y: number) => Math.max(head, Math.min(y, floor - tall)),
       corner: {
         left: inX(room.w - width - gap),
-        top: gap,
+        top: head,
         side: plan.side,
         max: plan.max,
       },

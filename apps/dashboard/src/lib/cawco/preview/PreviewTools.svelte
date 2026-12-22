@@ -15,6 +15,7 @@
   import type { Attachment } from "svelte/attachments";
   import { rise } from "#lib/platform/arrives.js";
   import { frameObserver, frameSize } from "../../platform/frame-observer";
+  import { hasToolsFoot, toolsFootHere } from "./tools-foot";
 
   let {
     lift = 0,
@@ -36,6 +37,14 @@
     need?: number;
     children: Snippet;
   } = $props();
+
+  /** Its distance from the foot it floats over with nothing to stand above, px. */
+  let inset = $state(0);
+  const tellFoot = hasToolsFoot() ? toolsFootHere() : null;
+  $effect(() => {
+    tellFoot?.(inset + lift + height);
+  });
+  $effect(() => () => tellFoot?.(0));
 
   /** The row's need: each group at its own width (spread, none shrinks), the gaps between them and the inset. */
   const needOf = (row: HTMLElement): number => {
@@ -126,9 +135,14 @@
   ]}
   style:--lift="{lift}px"
   {@attach frameSize(
-    (node: HTMLElement) => node.offsetHeight,
-    (value) => {
-      height = value;
+    (node: HTMLElement) =>
+      [
+        node.offsetHeight,
+        Number.parseFloat(getComputedStyle(node).bottom) || 0,
+      ] as const,
+    ([tall, bottom]) => {
+      height = tall;
+      inset = bottom;
     }
   )}
   {@attach measured}
