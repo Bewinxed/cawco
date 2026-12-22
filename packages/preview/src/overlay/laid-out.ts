@@ -14,16 +14,61 @@
  * A ResizeObserver reports a box it starts observing from no size, so a
  * node of the overlay's own (one pixel, never seen) observed anew is
  * reported in the next frame's step, whatever the page does.
+ *
+ * The step calls each observer that has a notice in the order the document
+ * holds them, so a page's own observer ahead of the overlay's runs first
+ * and may write a style there (the dashboard's highlight, placing its ghost
+ * in frame-observer.ts's delivery), which a read of the overlay's after it
+ * pays: the marks' paint paid 15 ms of such a restyle in WebKit with 400
+ * rows more. The spec keeps them in the order they were made; WebKit keeps
+ * an observer in its list only while it observes something
+ * (Document::addResizeObserver at its first observation, out again at its
+ * last), so one that observes anew goes last. The overlay's one observer is
+ * made as its script runs, before any script of the page's, and observes
+ * the document's root for good, which keeps it first in both.
+ * Within its notice, what only reads runs before what writes: the foot-bar
+ * read's hit test run after the marks' paint (a ghost put in, the hover's
+ * and the bands' styles) paid their restyle, 4 to 38 ms in WebKit with 0
+ * and 100 rows more.
  */
 
-/** One container's probe and what waits for its next notice. */
+/** One container's probe and what waits for its next notice: the reads, then the writes. */
 interface Probe {
-  due: Set<() => void>;
   node: HTMLElement;
-  observer: ResizeObserver;
+  reads: Set<() => void>;
+  writes: Set<() => void>;
 }
 
 const probes = new WeakMap<Node, Probe>();
+/** Each probe by its node, for the notice. */
+const byNode = new WeakMap<Element, Probe>();
+
+/** Every probe's notice, heard first in each frame's step ({@link inLaidOutFrame}). */
+let notices: ResizeObserver | null = null;
+
+/** The probes' one observer made: by the overlay's entry as its script runs, before any script of the page's (overlay.ts), else at first use. */
+export function watchLaidOut(): ResizeObserver {
+  if (notices) {
+    return notices;
+  }
+  notices = new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      const probe = byNode.get(target);
+      if (probe) {
+        notices?.unobserve(target);
+        const now = [...probe.reads, ...probe.writes];
+        probe.reads.clear();
+        probe.writes.clear();
+        for (const run of now) {
+          run();
+        }
+      }
+    }
+  });
+  // Observed for good: the observer stays in the document's list, at its place from now (above).
+  notices.observe(document.documentElement);
+  return notices;
+}
 
 const probeIn = (container: Node): Probe => {
   let probe = probes.get(container);
@@ -32,20 +77,9 @@ const probeIn = (container: Node): Probe => {
     node.style.cssText =
       "position:fixed;left:0;top:0;width:1px;height:1px;visibility:hidden;pointer-events:none;contain:strict";
     container.appendChild(node);
-    const made: Probe = {
-      due: new Set(),
-      node,
-      observer: new ResizeObserver(() => {
-        made.observer.unobserve(node);
-        const now = [...made.due];
-        made.due.clear();
-        for (const run of now) {
-          run();
-        }
-      }),
-    };
-    probe = made;
+    probe = { reads: new Set(), writes: new Set(), node };
     probes.set(container, probe);
+    byNode.set(node, probe);
   }
   return probe;
 };
@@ -53,21 +87,24 @@ const probeIn = (container: Node): Probe => {
 /**
  * `run` in the next frame's rendering step, after its layout
  * ({@link probeIn}), through a probe of `container`'s (a shadow root of the
- * overlay's, which stands drawn over the page). Returns what takes the ask
- * back; null where the probe isn't drawn (its container out of the
- * document), and nothing is asked.
+ * overlay's, which stands drawn over the page): before every run that
+ * writes where it only reads (`reads`). Returns what takes the ask back;
+ * null where the probe isn't drawn (its container out of the document),
+ * and nothing is asked.
  */
 export function inLaidOutFrame(
   container: Node,
-  run: () => void
+  run: () => void,
+  reads = false
 ): (() => void) | null {
   const probe = probeIn(container);
   if (!probe.node.isConnected) {
     return null;
   }
-  probe.due.add(run);
-  probe.observer.observe(probe.node);
+  const due = reads ? probe.reads : probe.writes;
+  due.add(run);
+  watchLaidOut().observe(probe.node);
   return () => {
-    probe.due.delete(run);
+    due.delete(run);
   };
 }
