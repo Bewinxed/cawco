@@ -4,6 +4,7 @@
   import { fleetFaultWords } from "@cawco/core/words/fleet-faults";
   import { Alert, AlertTitle } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Fold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
@@ -21,12 +22,10 @@
    * own words ARE the message; that case shows the output open, because hiding
    * an explanation nobody has behind a summary that says nothing is worse.
    *
-   * Its disclosures fold (240ms open, 160ms shut, motion/fold) and what its
+   * Its disclosures fold (ui/collapsible `Fold`) and what its
    * remedy came to is said under the button, in place.
    */
   import { failureWords as message } from "#lib/platform/hub-read.js";
-  import { CURVE, dur } from "#lib/platform/motion/curves.svelte.js";
-  import { fold } from "#lib/platform/motion/fold.svelte.js";
   import {
     adoptSkill,
     pushSkill,
@@ -92,35 +91,6 @@
   let disclosureOpen = $state(false);
   let expanded = $state(false);
   const whole = $derived(!compact || expanded);
-
-  /**
-   * An always-mounted part held open or shut by `open`: the first state lands
-   * still, every change after it folds from where the part is drawn.
-   */
-  const disclose =
-    (open: () => boolean, gap = 0) =>
-    (node: HTMLElement) => {
-      let first = true;
-      $effect(() => {
-        const next = open();
-        if (first) {
-          first = false;
-          if (!next) {
-            node.style.overflow = "hidden";
-            node.style.height = "0px";
-            node.style.marginBottom = `${-gap}px`;
-            node.style.opacity = "0";
-          }
-          return;
-        }
-        fold(node, next, {
-          ms: dur(next ? "--duration-slow" : "--duration-base"),
-          easing: CURVE.out,
-          fade: true,
-          gap,
-        });
-      });
-    };
 
   async function resync() {
     if (!group.machineId) {
@@ -329,7 +299,7 @@
       </div>
     </AlertTitle>
 
-    <div data-slot="body" inert={!whole} {@attach disclose(() => whole)}>
+    <Fold data-slot="body" open={whole}>
       <!-- The body folds as one piece under the title line; its own gap to the
          line sits inside it, so a shut body leaves nothing behind. -->
       <div data-slot="inner" class="flex flex-col gap-items pt-items">
@@ -427,23 +397,22 @@
               />
               <span>What it said</span>
             </button>
-            <div
-              class="flex flex-col gap-items"
-              inert={!disclosureOpen}
-              {@attach disclose(() => disclosureOpen, 7)}
+            <Fold gap="items" open={disclosureOpen}
+              ><div class="flex flex-col gap-items">
+                {#each shown as fault (fault.scope + fault.key)}
+                  {#if fault.detail}
+                    <pre
+                      class={wellVariants({
+                        look: "code",
+                        class:
+                          "max-h-48 overflow-auto wrap-anywhere whitespace-pre-wrap",
+                      })}><span class="block text-tx-2"
+                        >{faultLabel(fault)}</span
+                      >{fault.detail}</pre>
+                  {/if}
+                {/each}
+              </div></Fold
             >
-              {#each shown as fault (fault.scope + fault.key)}
-                {#if fault.detail}
-                  <pre
-                    class={wellVariants({
-                      look: "code",
-                      class:
-                        "max-h-48 overflow-auto wrap-anywhere whitespace-pre-wrap",
-                    })}><span class="block text-tx-2">{faultLabel(fault)}</span
-                    >{fault.detail}</pre>
-                {/if}
-              {/each}
-            </div>
           {/if}
         {/if}
 
@@ -539,6 +508,6 @@
           </p>
         {/if}
       </div>
-    </div>
+    </Fold>
   </Alert>
 </div>
