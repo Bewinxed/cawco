@@ -6,7 +6,9 @@
    * brings its own box: its padding and margins stand inside the clip, so
    * they fold with it and leave no strip when it is shut.
    */
+  import { untrack } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
+  import { opensFromNothing } from "./opens.js";
 
   let {
     open,
@@ -31,6 +33,8 @@
     still?: boolean;
   } = $props();
 
+  const opens = (node: HTMLElement) => opensFromNothing(node);
+
   const GAPS = {
     none: "",
     inside: "fold-gap-inside",
@@ -44,11 +48,11 @@
   {...rest}
   class={["fold", GAPS[gap]]}
   data-clock={clock}
-  data-enter={enters || undefined}
   data-open={open || undefined}
   data-solid={solid || undefined}
   data-still={still || undefined}
   inert={!open}
+  {@attach untrack(() => enters && open) ? opens : undefined}
 >
   <div data-slot="fold-clip">{@render children?.()}</div>
 </div>

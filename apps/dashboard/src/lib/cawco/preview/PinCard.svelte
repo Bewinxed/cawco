@@ -53,6 +53,7 @@
   import { type Snippet, tick, untrack } from "svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
@@ -71,7 +72,6 @@
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { hub } from "#lib/platform/hub.js";
   import { hubAsk } from "#lib/platform/hub-read.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import AskHere from "../AskHere.svelte";
   import { Asker, type AskHereRequest } from "../ask-here.svelte";
@@ -681,14 +681,15 @@
     <!-- The page names it once the thread is open: it unfolds under the
          title of a card already standing (a hover pressed), so what was
          being read slides rather than jumps. -->
-    <p
-      data-slot="chain"
-      class="m-0 min-w-0 shrink-0 overflow-clip text-ellipsis whitespace-nowrap text-tx-2 type-meta"
-      title={`on ${parent}`}
-      transition:unfold
+    <Unfold class="shrink-0"
+      ><p
+        data-slot="chain"
+        class="m-0 min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx-2 type-meta"
+        title={`on ${parent}`}
+      >
+        on {parent}
+      </p></Unfold
     >
-      on {parent}
-    </p>
   {/if}
   <!-- Delete, asked here, under the bar where it was pressed: a question
        of its own (AskHere), never a line of the foot's. -->

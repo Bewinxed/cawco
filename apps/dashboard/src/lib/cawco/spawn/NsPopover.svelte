@@ -303,7 +303,7 @@
               role="presentation"
               style:pointer-events={pressable(open)}
               {@attach markMenuEnds}
-              {@attach morph({ followUnfolds: true })}
+              {@attach morph()}
             >
               {@render children()}
             </div>

@@ -52,27 +52,19 @@
  * children let go) the natural sizes, then the tweens written. That is two
  * layouts for any number of them.
  *
- * A row an `unfold` opens or folds inside it (motion/fold `unfolding`) is
- * read at the end of its fold, open or gone, never at the frame the fold is
- * on, and the tween runs on that fold's clock: the edge and the row land
- * together, and the box is never held at a size the fold then leaves. With
- * `followUnfolds` the box starts no tween for a row's run and is laid out
- * at the row's size frame by frame, as it follows a fold: the row's run
- * is the one motion. A floating surface takes it (the glide popover): a
- * Svelte intro builds its keyframes a frame after the row mounts (its
- * dummy run's end), and where frames came late (WebKit) the tween begun on
- * the mount had landed before the row began to open, the edge at the row's
- * full size over a row still closed. Only the row's run is followed: the
- * box read with each such row where it set out from must stand at the
- * size it is drawn at. A change of its own beside the row (the surface
- * gliding to a sibling's content while that content's row opens) tweens
- * to where both land, on the box's own clock. Followed, it had jumped to
- * the sibling's size on the first frame.
+ * A fold the stylesheet runs inside it (ui/collapsible `Fold`, `Unfold`) is
+ * followed frame by frame: its run is the one motion, and the box, laid out
+ * round it, starts no tween for it. Only the fold's run is followed: the
+ * box read with each such fold where it set out from must stand at the size
+ * it is drawn at. A change of its own beside the fold (a surface gliding to
+ * a sibling's content while that content's row opens) tweens to where both
+ * land, on the box's own clock. Followed, it had jumped to the sibling's
+ * size on the first frame.
  *
- * A `Fold` or a `refold` inside it is a height change no mutation
- * announces: while one runs the container starts no tween of its own and
- * follows the fold frame by frame, and a fold that starts cancels the tween
- * in flight, so the two never fight over the box's height.
+ * A `refold` inside it, or a fold that starts on its own, is a height change
+ * no mutation announces: while a refold runs the container starts no tween
+ * of its own and follows it frame by frame, and either starting cancels the
+ * tween in flight, so the two never fight over the box's height.
  *
  * `rows`: what changes inside is a `reflow`'s rows (a run's steps opening
  * a result under one, motion/branch), so the container's edge moves with
@@ -82,9 +74,9 @@
  */
 
 import { animate } from "./animate";
-import { cssFoldsInside, hearCssFolds } from "./css-folds";
+import { atRunsEnd, foldRunsIn, hearCssFolds } from "./css-folds";
 import { CURVE, dur, ease, motionOk } from "./curves.svelte";
-import { folding, foldStarts, leaving, unfolding } from "./fold.svelte";
+import { folding, foldStarts } from "./fold.svelte";
 import { keyed } from "./keyed.svelte";
 import { heldToTravel } from "./rows.svelte";
 import { movesNothing, outOfFlowIn, sizingChanges } from "./sizing";
@@ -97,69 +89,12 @@ interface Size {
 /** A container's natural size and its children's sizes in it. */
 interface Natural {
   children: { child: HTMLElement; blockSize: number; inlineSize: number }[];
-  /** The clock of the folds it was read past (`atFolds`), if any. */
-  clock: { easing: string; ms: number } | null;
   /**
-   * With `followUnfolds`, while an `unfold` moves a row inside: its size
-   * with every such row where it set out from, the size the row's run
-   * alone leaves it at.
+   * While a fold runs inside: its size with every such fold where it set out
+   * from, the size the folds' runs alone leave it at.
    */
   set?: Size;
   size: Size;
-}
-
-/**
- * Runs `read` with every row an `unfold` is moving inside `node` held at
- * one end of its fold: where it is bound (`end`: open, or gone), or where
- * it set out from (closed, or open). Important inline declarations win
- * over the fold's keyframes, so the read sees that box instead of the
- * frame the fold happens to be on; they are taken back before anything is
- * drawn. Returns the clock of the longest fold found, so the box's edge
- * and the rows inside it move together.
- */
-function atFolds<T>(
-  node: HTMLElement,
-  end: boolean,
-  read: () => T
-): { clock: Natural["clock"]; value: T } {
-  const held: { el: HTMLElement; props: [string, string, string][] }[] = [];
-  let clock: Natural["clock"] = null;
-  for (const [el, fold] of unfolding) {
-    if (el === node || !node.contains(el)) {
-      continue;
-    }
-    const ends: [string, string][] =
-      leaving(el) === end
-        ? [["display", "none"]]
-        : [
-            ["height", `${fold.height}px`],
-            ["margin-block-end", `${fold.margin}px`],
-            ...fold.edges.map(([edge, px]): [string, string] => [
-              edge,
-              `${px}px`,
-            ]),
-          ];
-    const props = ends.map(([prop, at]): [string, string, string] => {
-      const was: [string, string, string] = [
-        prop,
-        el.style.getPropertyValue(prop),
-        el.style.getPropertyPriority(prop),
-      ];
-      el.style.setProperty(prop, at, "important");
-      return was;
-    });
-    held.push({ el, props });
-    if (!clock || fold.ms > clock.ms) {
-      clock = { ms: fold.ms, easing: fold.easing };
-    }
-  }
-  const value = read();
-  for (const { el, props } of held) {
-    for (const [prop, was, priority] of props) {
-      el.style.setProperty(prop, was, priority);
-    }
-  }
-  return { clock, value };
 }
 
 /** One attached container, as the shared measure sees it. */
@@ -213,8 +148,6 @@ function measure() {
 }
 
 export interface Morph {
-  /** An `unfold` inside is followed frame by frame, never tweened beside. */
-  followUnfolds?: boolean;
   ms?: number;
   /**
    * The attributes inside it that carry a state its size follows (on it, or
@@ -244,7 +177,6 @@ export function morph({
   ms,
   on = [],
   rows = false,
-  followUnfolds = false,
   placed = false,
 }: Morph = {}) {
   return (node: HTMLElement) => {
@@ -292,11 +224,7 @@ export function morph({
      * The tween itself: its own curve, or the rows' (`rows`), at their
      * batch's pace over the `distance` its edge moves.
      */
-    const play = (
-      frames: Keyframe[],
-      distance: number,
-      clock: Natural["clock"]
-    ): Animation => {
+    const play = (frames: Keyframe[], distance: number): Animation => {
       if (rows) {
         return heldToTravel(
           animate(node, frames, {
@@ -306,31 +234,18 @@ export function morph({
           distance
         );
       }
-      // A fold inside sets the pace: the edge lands with the row it opens.
-      return animate(
-        node,
-        frames,
-        clock
-          ? { duration: clock.ms, easing: clock.easing }
-          : { duration: ms ?? dur("--duration-base"), easing: CURVE.drawer }
-      );
+      return animate(node, frames, {
+        duration: ms ?? dur("--duration-base"),
+        easing: CURVE.drawer,
+      });
     };
 
     /**
-     * A fold (`Fold`, `refold`) is moving something inside: the box follows it
-     * frame by frame, and starts no tween of its own to fight it.
+     * A `refold` is moving something inside: the box follows it frame by
+     * frame, and starts no tween of its own to fight it.
      */
     const foldsInside = () => {
       for (const el of folding) {
-        if (el !== node && node.contains(el)) {
-          return true;
-        }
-      }
-      return cssFoldsInside(node);
-    };
-    /** An `unfold` is moving a row inside (motion/fold `unfolding`). */
-    const unfoldsInside = () => {
-      for (const el of unfolding.keys()) {
         if (el !== node && node.contains(el)) {
           return true;
         }
@@ -341,6 +256,13 @@ export function morph({
     const foldStarted = (el: HTMLElement) => {
       if (el !== node && node.contains(el)) {
         box.stop();
+      }
+    };
+    /** The stylesheet's runs the tween in flight was measured past: it lands where they do. */
+    const past = new WeakSet<CSSTransition>();
+    const cssFoldStarted = (el: HTMLElement, runs: CSSTransition[]) => {
+      if (!runs.every((run) => past.has(run))) {
+        foldStarted(el);
       }
     };
 
@@ -414,11 +336,12 @@ export function morph({
       // put it, since the content has already changed under it.
       drawn: () => (running ? sizeNow() : laid),
       natural: () => {
-        const set =
-          followUnfolds && unfoldsInside()
-            ? atFolds(node, false, sizeNow).value
-            : undefined;
-        const { clock, value } = atFolds(node, true, () => ({
+        const folds = foldRunsIn(node);
+        for (const run of folds) {
+          past.add(run);
+        }
+        const set = folds.length > 0 ? atRunsEnd(folds, 0, sizeNow) : undefined;
+        const value = atRunsEnd(folds, 1, () => ({
           size: sizeNow(),
           // In the flow only: one placed out of it (a surface laid under the
           // contents, contents leaving as others come in) is not squashed by
@@ -435,7 +358,7 @@ export function morph({
               return { child, blockSize: rect.height, inlineSize: rect.width };
             }),
         }));
-        return { ...value, clock, set };
+        return { ...value, set };
       },
       stop: (carry = false) => {
         lifted?.animation.cancel();
@@ -453,7 +376,7 @@ export function morph({
         release?.();
         release = undefined;
       },
-      tween: (from, { size: to, children, clock, set }) => {
+      tween: (from, { size: to, children, set }) => {
         const carried = takeLifted(to);
         if (lands(from, to, set)) {
           carried?.cancel();
@@ -531,11 +454,7 @@ export function morph({
             },
           });
         }
-        // Following unfolds, a tween is the box's own change (a sibling's
-        // content glided to) and runs on its own clock, the rows' runs
-        // inside it.
-        running =
-          carried ?? begin(play(frames, moves(from, to), set ? null : clock));
+        running = carried ?? begin(play(frames, moves(from, to)));
         bound = to;
         release = () => {
           for (const hold of sized) {
@@ -595,7 +514,7 @@ export function morph({
     });
     content.observe(node, sizingChanges(on));
     foldStarts.add(foldStarted);
-    const unhear = hearCssFolds({ ran: foldStarted });
+    const unhear = hearCssFolds({ ran: cssFoldStarted });
     return () => {
       foldStarts.delete(foldStarted);
       unhear();

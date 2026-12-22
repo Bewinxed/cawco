@@ -19,6 +19,16 @@
 </script>
 
 <script lang="ts">
+  import type { Component, Snippet } from "svelte";
+  import type { SVGAttributes } from "svelte/elements";
+  import { tickVariants } from "#lib/components/ui/checkbox/checkbox.svelte";
+  import {
+    type GlyphSide,
+    GlyphSwap,
+  } from "#lib/components/ui/glyph-swap/index.js";
+  import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
+  import { Spinner } from "#lib/components/ui/spinner/index.js";
+  import { IconClose, IconTick } from "#lib/icons.js";
   /**
    * What a button that runs something draws inside itself: the icon slot (its
    * icon at rest, the spinner while the work runs, a drawn check when it
@@ -47,17 +57,7 @@
    * slot over the ring: what lands in it (a forget's session tiles, each
    * flying in from its row).
    */
-  import type { Component, Snippet } from "svelte";
-  import type { SVGAttributes } from "svelte/elements";
-  import { tickVariants } from "#lib/components/ui/checkbox/checkbox.svelte";
-  import {
-    type GlyphSide,
-    GlyphSwap,
-  } from "#lib/components/ui/glyph-swap/index.js";
-  import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
-  import { Spinner } from "#lib/components/ui/spinner/index.js";
-  import { IconClose, IconTick } from "#lib/icons.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
+  import { Unfold } from "../collapsible/index.js";
   import { holdMs } from "./timing.js";
 
   let {
@@ -437,11 +437,12 @@
       {/if}</span
     >
     {#if reason}
-      <span
-        class="block max-w-ch-32 wrap-anywhere whitespace-normal text-danger type-meta"
-        data-reason
-        role="alert"
-        transition:unfold>{reason}</span
+      <Unfold as="span"
+        ><span
+          class="block max-w-ch-32 wrap-anywhere whitespace-normal text-danger type-meta"
+          data-reason
+          role="alert">{reason}</span
+        ></Unfold
       >
     {/if}</span
   >

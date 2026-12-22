@@ -1,13 +1,4 @@
 <script lang="ts">
-  /**
-   * How a kind of session chooses its account: a card per strategy the
-   * provider offers (four where CawCo reads its limits, Pinned and Fill first
-   * where it doesn't: core `strategiesFor`), two by two, each holding its
-   * strategy's figure. Only the chosen card's figure and the one under the
-   * pointer play; the others hold their last frame. Pinned's card carries
-   * the account it pins; choosing Fill first unfolds the order the accounts
-   * fill in.
-   */
   import {
     type Account,
     type AccountProvider,
@@ -17,6 +8,16 @@
   import { accountsWords } from "@cawco/core/words/accounts";
   import { tick } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  /**
+   * How a kind of session chooses its account: a card per strategy the
+   * provider offers (four where CawCo reads its limits, Pinned and Fill first
+   * where it doesn't: core `strategiesFor`), two by two, each holding its
+   * strategy's figure. Only the chosen card's figure and the one under the
+   * pointer play; the others hold their last frame. Pinned's card carries
+   * the account it pins; choosing Fill first unfolds the order the accounts
+   * fill in.
+   */
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import {
     NativeSelect,
@@ -24,7 +25,6 @@
   } from "#lib/components/ui/native-select/index.js";
   import { IconSubagent } from "#lib/icons.js";
   import { appear, crossOut } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { accountMark, markColour } from "../mark";
   import {
     nameOf,
@@ -213,9 +213,11 @@
           {/if}
         </div>
         {#if strategy.id === "fill-first" && checked}
-          <div data-slot="order" in:unfold out:unfold>
-            <OrderList {accounts} onchange={onorder} {order} />
-          </div>
+          <Unfold
+            ><div data-slot="order">
+              <OrderList {accounts} onchange={onorder} {order} />
+            </div></Unfold
+          >
         {/if}
         <StrategyFigure
           board={strategy.board}

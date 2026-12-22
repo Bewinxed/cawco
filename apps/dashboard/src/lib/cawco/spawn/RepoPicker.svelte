@@ -273,6 +273,10 @@
 </script>
 
 <script lang="ts">
+  import { waitWords } from "@cawco/core/words/waits";
+  import { createVirtualizer, elementScroll } from "@tanstack/svelte-virtual";
+  import { untrack } from "svelte";
+  import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   /**
    * The repository picker in the location popover (§1.5): a search field
    * over the selected machine's GitHub repositories as its gh sees them
@@ -323,10 +327,7 @@
    * image's place held by its bones until it loads and gone quietly if it
    * fails.
    */
-  import { waitWords } from "@cawco/core/words/waits";
-  import { createVirtualizer, elementScroll } from "@tanstack/svelte-virtual";
-  import { untrack } from "svelte";
-  import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import * as Command from "#lib/components/ui/command/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
@@ -342,7 +343,6 @@
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { handOver, reflow } from "#lib/platform/motion/rows.svelte.js";
@@ -1021,134 +1021,140 @@
          never scrolls: the chips that fit its one line stand on it, "+N"
          right after them, and past a break the rest, on lines it clips:
          what the line is fitted from (`lineOf`), out of the arrow keys' way. -->
-    <div data-slot="owners" class="relative grid min-w-0" in:unfold out:unfold>
-      <div bind:this={stripBox} class="min-w-0" {@attach reflow()}>
-        <ToggleGroup.Root
-          aria-label={spawnWords.location.owners}
-          fill
-          bind:value={
-            () => owner || ALL,
-            (next) => {
-              // A press on the picked owner keeps it picked.
-              if (next) {
-                chooseOwner(next === ALL ? "" : next);
+    <Unfold
+      ><div data-slot="owners" class="relative grid min-w-0">
+        <div bind:this={stripBox} class="min-w-0" {@attach reflow()}>
+          <ToggleGroup.Root
+            aria-label={spawnWords.location.owners}
+            fill
+            bind:value={
+              () => owner || ALL,
+              (next) => {
+                // A press on the picked owner keeps it picked.
+                if (next) {
+                  chooseOwner(next === ALL ? "" : next);
+                }
               }
             }
-          }
-          type="single"
-        >
-          <div
-            class="flex h-repo-picker-item min-w-0 flex-1 flex-wrap gap-x-inside overflow-clip fold-flat"
-            {@attach frameSize(lineOf, (read) => {
-              line = read;
-            })}
+            type="single"
           >
-            <ToggleGroup.Item compact data-login={ALL} value={ALL}>
-              {@render allChip()}
-            </ToggleGroup.Item>
-            {#each strip.shown as one (one.owner.login)}
-              <ToggleGroup.Item
-                compact
-                data-flip="pop"
-                data-login={one.owner.login}
-                value={one.owner.login}
-              >
-                {@render ownerChip(one)}
+            <div
+              class="flex h-repo-picker-item min-w-0 flex-1 flex-wrap gap-x-inside overflow-clip fold-flat"
+              {@attach frameSize(lineOf, (read) => {
+                line = read;
+              })}
+            >
+              <ToggleGroup.Item compact data-login={ALL} value={ALL}>
+                {@render allChip()}
               </ToggleGroup.Item>
-            {/each}
-            {#if strip.hidden.length}
-              <Popover.Root
-                bind:open={moreOpen}
-                onOpenChange={(open) => {
-                  if (!open) {
-                    ownerQuery = "";
-                  }
-                }}
-              >
-                <Popover.Trigger
-                  aria-label={spawnWords.location.moreOwnersLabel(
-                    strip.hidden.length
-                  )}
-                  class="ms-auto"
-                  data-flip="pop"
-                  data-more
-                  look="segment-compact"
-                >
-                  <span
-                    >{spawnWords.location.moreOwners(strip.hidden.length)}</span
-                  >
-                </Popover.Trigger>
-                <Popover.Content
-                  align="end"
-                  onCloseAutoFocus={(event) => {
-                    const chip = stripBox?.querySelector<HTMLElement>(
-                      '[data-slot="toggle-group-item"][data-state="on"]'
-                    );
-                    if (pickedFromList && chip) {
-                      event.preventDefault();
-                      chip.focus();
-                    }
-                    pickedFromList = false;
-                  }}
-                  pad="none"
-                  width="narrow"
-                >
-                  <Command.Root
-                    filter={(value, search) =>
-                      value.toLowerCase().includes(search.trim().toLowerCase())
-                        ? 1
-                        : 0}
-                    label={spawnWords.location.owners}
-                  >
-                    <Command.Input
-                      aria-label={spawnWords.location.searchOwners}
-                      placeholder={spawnWords.location.searchOwners}
-                      bind:value={ownerQuery}
-                    />
-                    <Command.List>
-                      <Command.Empty
-                        >{spawnWords.location.noOwnerMatch(
-                          ownerQuery.trim()
-                        )}</Command.Empty
-                      >
-                      <Command.Group>
-                        {#each strip.hidden as one (one.owner.login)}
-                          <Command.Item
-                            onSelect={() => pickFromList(one.owner.login)}
-                            value={one.owner.login}
-                          >
-                            <RepoAvatar size="size-icon-20" who={one.owner} />
-                            <span
-                              class="min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap"
-                              >{one.owner.login}</span
-                            >
-                            <span class="text-tx-2 type-meta num"
-                              >{one.count}</span
-                            >
-                          </Command.Item>
-                        {/each}
-                      </Command.Group>
-                    </Command.List>
-                  </Command.Root>
-                </Popover.Content>
-              </Popover.Root>
-              <span aria-hidden="true" class="basis-full"></span>
-              {#each strip.hidden as one (one.owner.login)}
+              {#each strip.shown as one (one.owner.login)}
                 <ToggleGroup.Item
                   compact
+                  data-flip="pop"
                   data-login={one.owner.login}
-                  disabled
-                  inert
                   value={one.owner.login}
                 >
                   {@render ownerChip(one)}
                 </ToggleGroup.Item>
               {/each}
-            {/if}
-          </div>
-        </ToggleGroup.Root>
-      </div>
-    </div>
+              {#if strip.hidden.length}
+                <Popover.Root
+                  bind:open={moreOpen}
+                  onOpenChange={(open) => {
+                    if (!open) {
+                      ownerQuery = "";
+                    }
+                  }}
+                >
+                  <Popover.Trigger
+                    aria-label={spawnWords.location.moreOwnersLabel(
+                      strip.hidden.length
+                    )}
+                    class="ms-auto"
+                    data-flip="pop"
+                    data-more
+                    look="segment-compact"
+                  >
+                    <span
+                      >{spawnWords.location.moreOwners(
+                        strip.hidden.length
+                      )}</span
+                    >
+                  </Popover.Trigger>
+                  <Popover.Content
+                    align="end"
+                    onCloseAutoFocus={(event) => {
+                      const chip = stripBox?.querySelector<HTMLElement>(
+                        '[data-slot="toggle-group-item"][data-state="on"]'
+                      );
+                      if (pickedFromList && chip) {
+                        event.preventDefault();
+                        chip.focus();
+                      }
+                      pickedFromList = false;
+                    }}
+                    pad="none"
+                    width="narrow"
+                  >
+                    <Command.Root
+                      filter={(value, search) =>
+                        value
+                          .toLowerCase()
+                          .includes(search.trim().toLowerCase())
+                          ? 1
+                          : 0}
+                      label={spawnWords.location.owners}
+                    >
+                      <Command.Input
+                        aria-label={spawnWords.location.searchOwners}
+                        placeholder={spawnWords.location.searchOwners}
+                        bind:value={ownerQuery}
+                      />
+                      <Command.List>
+                        <Command.Empty
+                          >{spawnWords.location.noOwnerMatch(
+                            ownerQuery.trim()
+                          )}</Command.Empty
+                        >
+                        <Command.Group>
+                          {#each strip.hidden as one (one.owner.login)}
+                            <Command.Item
+                              onSelect={() => pickFromList(one.owner.login)}
+                              value={one.owner.login}
+                            >
+                              <RepoAvatar size="size-icon-20" who={one.owner} />
+                              <span
+                                class="min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap"
+                                >{one.owner.login}</span
+                              >
+                              <span class="text-tx-2 type-meta num"
+                                >{one.count}</span
+                              >
+                            </Command.Item>
+                          {/each}
+                        </Command.Group>
+                      </Command.List>
+                    </Command.Root>
+                  </Popover.Content>
+                </Popover.Root>
+                <span aria-hidden="true" class="basis-full"></span>
+                {#each strip.hidden as one (one.owner.login)}
+                  <ToggleGroup.Item
+                    compact
+                    data-login={one.owner.login}
+                    disabled
+                    inert
+                    value={one.owner.login}
+                  >
+                    {@render ownerChip(one)}
+                  </ToggleGroup.Item>
+                {/each}
+              {/if}
+            </div>
+          </ToggleGroup.Root>
+        </div>
+      </div></Unfold
+    >
   {/if}
 
   <!-- The rows share the list's columns (a subgrid each): the avatar's
@@ -1369,39 +1375,35 @@
     /></span
   >
   {#if look.description}
-    <span
-      data-slot="description"
-      data-box
-      class="col-start-2 row-start-2 min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx-2 type-meta"
-      in:unfold
-      out:unfold>{look.description}</span
+    <Unfold class="col-start-2 row-start-2" as="span"
+      ><span
+        data-slot="description"
+        class="block min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx-2 type-meta"
+        >{look.description}</span
+      ></Unfold
     >
   {:else if look.note}
-    <span
-      data-slot="not-on-github"
-      class="col-start-2 row-start-2 min-w-0 text-pretty text-tx-2 type-meta"
-      in:unfold
-      out:unfold>{look.note}</span
+    <Unfold class="col-start-2 row-start-2" as="span"
+      ><span
+        data-slot="not-on-github"
+        class="block min-w-0 text-pretty text-tx-2 type-meta">{look.note}</span
+      ></Unfold
     >
   {/if}
   {#if look.image && imageBroken !== look.image}
     <!-- Its card stands as bones until the picture has loaded. -->
-    <span
-      data-slot="social-image"
-      data-box
-      class="col-span-3 col-start-2 row-start-3 min-w-0"
-      in:unfold
-      out:unfold
+    <Unfold class="col-span-3 col-start-2 row-start-3" as="span"
+      ><span data-slot="social-image" class="block min-w-0">
+        <SkeletonOf
+          label={waitWords.image}
+          loading={imageLoaded !== look.image}
+          bones={pickersRepoImageBones}
+          place={PICKERS_REPO_IMAGE_SLOT}
+        >
+          <RepoImage src={look.image} />
+        </SkeletonOf>
+      </span></Unfold
     >
-      <SkeletonOf
-        label={waitWords.image}
-        loading={imageLoaded !== look.image}
-        bones={pickersRepoImageBones}
-        place={PICKERS_REPO_IMAGE_SLOT}
-      >
-        <RepoImage src={look.image} />
-      </SkeletonOf>
-    </span>
   {/if}
 {/snippet}
 

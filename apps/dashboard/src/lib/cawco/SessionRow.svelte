@@ -100,6 +100,11 @@
 </script>
 
 <script lang="ts">
+  import type { NeutralSessionInfo } from "@cawco/core/session-messages";
+  import { startedByOf } from "@cawco/core/triggers";
+  import type { Attachment } from "svelte/attachments";
+  import RenameField from "#lib/cawco/RenameField.svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
   /**
    * One session, as every list that names sessions draws it: the rail's
    * project tree (a project's sessions, their delegates, its older ones),
@@ -132,11 +137,7 @@
    * opacity on the link): a parent's mark stands over the rows folding
    * under it only while that holds (app.css, by the group under the row).
    */
-  import type { NeutralSessionInfo } from "@cawco/core/session-messages";
-  import { startedByOf } from "@cawco/core/triggers";
-  import type { Attachment } from "svelte/attachments";
-  import RenameField from "#lib/cawco/RenameField.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
@@ -144,7 +145,6 @@
   import { failureWords } from "#lib/platform/hub-read.js";
   import { cn } from "#lib/utils.js";
   import { page } from "$app/state";
-  import { unfold } from "../platform/motion/fold.svelte";
   import { landRegroup } from "../platform/motion/share.svelte";
   import AskHere from "./AskHere.svelte";
   import { stopWords } from "./accounts/switch.svelte";
@@ -743,35 +743,37 @@
   {#if act?.note}
     <!-- A row's fault, note and question start where its title does: past the
        row's own padding, its mark and the gap after it. -->
-    <p
-      data-slot="session-row-note"
-      class="m-0 py-inside ps-fault-indent pe-fault-end type-meta text-tx-2"
-      data-compact={compact || undefined}
-      transition:unfold
-    >
-      {act.note.text}
-      <a
-        class="text-tx underline underline-offset-2"
-        href={act.note.href}
-        onclick={() => noteOn(sessionId, undefined)}>Open</a
+    <Unfold
+      ><p
+        data-slot="session-row-note"
+        class="m-0 py-inside ps-fault-indent pe-fault-end type-meta text-tx-2"
+        data-compact={compact || undefined}
       >
-    </p>
+        {act.note.text}
+        <a
+          class="text-tx underline underline-offset-2"
+          href={act.note.href}
+          onclick={() => noteOn(sessionId, undefined)}>Open</a
+        >
+      </p></Unfold
+    >
   {/if}
   <!-- What runs for this session elsewhere and may be stopped from here: a
      continuation in a new session, in any stage before it starts. -->
   {#if act?.pending && act.stop}
-    <p
-      data-slot="session-row-note"
-      class="m-0 py-inside ps-fault-indent pe-fault-end type-meta text-tx-2"
-      data-compact={compact || undefined}
-      transition:unfold
-    >
-      {act.pending}
-      <button
-        class="select-none border-none border-current bg-transparent p-0 font-inherit text-tx underline underline-offset-2"
-        onclick={stopPending}
-        type="button">{act.stop.label}</button
+    <Unfold
+      ><p
+        data-slot="session-row-note"
+        class="m-0 py-inside ps-fault-indent pe-fault-end type-meta text-tx-2"
+        data-compact={compact || undefined}
       >
-    </p>
+        {act.pending}
+        <button
+          class="select-none border-none border-current bg-transparent p-0 font-inherit text-tx underline underline-offset-2"
+          onclick={stopPending}
+          type="button">{act.stop.label}</button
+        >
+      </p></Unfold
+    >
   {/if}
 </div>

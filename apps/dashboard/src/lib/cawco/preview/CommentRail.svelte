@@ -68,6 +68,7 @@
     BarSegments,
   } from "#lib/components/ui/bar-glass/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
@@ -92,7 +93,6 @@
     lifting,
     motionOk,
   } from "../../platform/motion/curves.svelte";
-  import { unfold } from "../../platform/motion/fold.svelte";
   import { ListSwap } from "../../platform/motion/list-swap.svelte";
   import type { ListHold } from "./artifact-doc";
   import {
@@ -837,64 +837,67 @@
          under a finger its field stands clear of the bar's controls, so
          each keeps 44 tall to the midpoint between them (The 44 Touch
          Rule), as the held note's does. -->
-      <div
-        class="flex flex-none flex-col px-inset pb-items coarse:pt-items"
-        data-slot="page-composer"
-        transition:unfold
+      <Unfold class="flex-none"
+        ><div
+          class="flex flex-col px-inset pb-items coarse:pt-items"
+          data-slot="page-composer"
+        >
+          {@render pageComposer()}
+        </div></Unfold
       >
-        {@render pageComposer()}
-      </div>
     {/if}
     {#if noting && held > 0 && onsendheld}
       <!-- Send all's note, under the bar where Send was pressed, as Delete
          asks under the card's bar: one note to the agent with everything
          held, then Send. ⌘↩ sends from the note. -->
-      <div
-        class="flex flex-none flex-col gap-items px-inset pb-items coarse:pt-items"
-        data-slot="held-note"
-        transition:unfold
+      <Unfold class="flex-none"
+        ><div
+          class="flex flex-col gap-items px-inset pb-items coarse:pt-items"
+          data-slot="held-note"
+        >
+          <Textarea
+            aria-label={said.heldNote}
+            onkeydown={(event: KeyboardEvent) => {
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                sendHeldNow();
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                closeNote();
+              }
+            }}
+            placeholder={said.heldNote}
+            rows={2}
+            bind:value={note}
+          />
+          {#if noteRefused}
+            <p class="m-0 text-danger type-meta" role="alert">
+              {noteRefused}
+            </p>
+          {/if}
+          <div class="flex justify-end gap-items">
+            <Button onclick={closeNote} size="sm" variant="ghost"
+              >{said.cancelSearch}</Button
+            >
+            <Button
+              {primary}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
+              data-slot="send-held-now"
+              onclick={sendHeldNow}
+              size="sm">{said.sendHeldCount(held)}</Button
+            >
+          </div>
+        </div></Unfold
       >
-        <Textarea
-          aria-label={said.heldNote}
-          onkeydown={(event: KeyboardEvent) => {
-            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-              event.preventDefault();
-              sendHeldNow();
-            } else if (event.key === "Escape") {
-              event.preventDefault();
-              event.stopPropagation();
-              closeNote();
-            }
-          }}
-          placeholder={said.heldNote}
-          rows={2}
-          bind:value={note}
-        />
-        {#if noteRefused}
-          <p class="m-0 text-danger type-meta" role="alert">
-            {noteRefused}
-          </p>
-        {/if}
-        <div class="flex justify-end gap-items">
-          <Button onclick={closeNote} size="sm" variant="ghost"
-            >{said.cancelSearch}</Button
-          >
-          <Button
-            {primary}
-            aria-keyshortcuts="Control+Enter Meta+Enter"
-            data-slot="send-held-now"
-            onclick={sendHeldNow}
-            size="sm">{said.sendHeldCount(held)}</Button
-          >
-        </div>
-      </div>
     {/if}
     {#if down !== null && failed === null}
       <!-- A link stands lost: said above the rows, which stand as last read, with what closed it under Show details. -->
       <RowFault
         data-pin-list-down
         again={onretry}
-        class="shrink-0 px-inset py-inside"
+        class="shrink-0"
+        room="px-inset py-inside"
         details={down}
         end="var(--spacing-items)"
         indent="var(--spacing-items)"
@@ -923,7 +926,7 @@
       <RowFault
         data-pin-list-failed
         again={onretry}
-        class="px-inset py-items"
+        room="px-inset py-items"
         reason={words.commentsNotRead(failed)}
       />
     {:else}

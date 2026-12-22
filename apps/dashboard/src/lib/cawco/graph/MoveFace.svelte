@@ -86,6 +86,7 @@
   import { untrack } from "svelte";
   import { on } from "svelte/events";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import {
     edgeVariants,
     elevatedVariants,
@@ -106,7 +107,6 @@
   } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { motionOk, numberOf } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { pinch, wheelPinch } from "#lib/platform/motion/pinch.js";
   import {
     centreOf,
@@ -1481,18 +1481,16 @@
                   </div>
                 </div>
                 {#if chosen}
-                  <div
-                    class="col-span-full min-w-0 ps-inset pt-items pb-items"
-                    in:unfold
-                    out:unfold
+                  <Unfold class="col-span-full"
+                    ><div class="min-w-0 ps-inset pt-items pb-items">
+                      <ClipSettings
+                        {lang}
+                        {name}
+                        onretime={(next) => onretime(next)}
+                        {track}
+                      />
+                    </div></Unfold
                   >
-                    <ClipSettings
-                      {lang}
-                      {name}
-                      onretime={(next) => onretime(next)}
-                      {track}
-                    />
-                  </div>
                 {/if}
               </div>
             {/if}

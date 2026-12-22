@@ -78,9 +78,9 @@
    */
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+  import { comes, goes, Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconArchive, IconDeleteForGood, IconMoonSleep } from "#lib/icons.js";
-  import { cn } from "#lib/utils.js";
   import {
     appear,
     CURVE,
@@ -90,7 +90,7 @@
     dur,
     motionOk,
   } from "../platform/motion/curves.svelte";
-  import { refolds, unfold } from "../platform/motion/fold.svelte";
+  import { refolds } from "../platform/motion/fold.svelte";
   import { morph } from "../platform/motion/morph.svelte";
   import { departBox, land } from "../platform/motion/share.svelte";
   import { styleRan } from "../platform/motion/style-ran";
@@ -630,18 +630,6 @@
     `minmax(0, 1fr) max-content max-content${picks ? " max-content" : ""}`
   );
 
-  /**
-   * A row that leaves the list unflown (Caw off's kept rows as he is
-   * pressed off) or comes back to it (the press refused) folds; a stopped
-   * row has already folded shut behind its tile.
-   */
-  const rowFold = (
-    li: HTMLElement,
-    _: unknown,
-    options: Parameters<typeof unfold>[2]
-  ) =>
-    li.hasAttribute("data-flown") ? { duration: 0 } : unfold(li, {}, options);
-
   /** The confirm's rest icon, what the end does: the slot the tiles land in. */
   const CONFIRM_ICON = {
     forget: IconArchive,
@@ -672,7 +660,10 @@
     )}
     <!-- Away, on a narrow tray, its status takes a second line: its mark
          stands at the top of a first line as tall as the mark, and its
-         lines meet it there. -->
+         lines meet it there. A row that leaves the list unflown (Caw off's
+         kept rows as he is pressed off) or comes back to it (the press
+         refused) folds; a stopped one has already folded shut behind its
+         tile. -->
     <li
       class="folds-away kit-tree-row col-span-full grid grid-cols-subgrid @max-sm/stop-tray:has-data-away:kit-tree-on-mark"
       {...lineAttrs(line)}
@@ -681,7 +672,8 @@
       {@attach item(row.s.id)}
       {@attach refolds(() => row.state === "away", LINE_FOLD)}
       data-flown={row.departed || undefined}
-      transition:rowFold
+      in:comes
+      out:goes
     >
       <TreeLine {line} />
       <div
@@ -821,180 +813,173 @@
   <!-- Unfolds under what asked for it, in the page's flow. In a card, its
        words and actions stand on the card's inset, the rows' fills an item's
        room past them. -->
-  <section
-    aria-labelledby="{uid}-title"
-    class={cn(
-      "@container/stop-tray min-w-0 ps-ask-indent pe-ask-end",
-      look === "section" && "py-inside",
-      className
-    )}
-    data-stop-tray={job.projectId}
-    data-stop-kind={job.kind}
-    data-phase={phase}
-    style:--ask-indent={look === "card" ? "0px" : undefined}
-    style:--ask-end={look === "card" ? "0px" : undefined}
-    in:unfold
-    out:unfold
-    {...rest}
-  >
-    <!-- One column as wide as the tile, never its rows' widest title: a
+  <Unfold class={className}
+    ><section
+      aria-labelledby="{uid}-title"
+      class={[
+        "@container/stop-tray min-w-0 ps-ask-indent pe-ask-end",
+        look === "section" && "py-inside",
+      ]}
+      data-stop-tray={job.projectId}
+      data-stop-kind={job.kind}
+      data-phase={phase}
+      style:--ask-indent={look === "card" ? "0px" : undefined}
+      style:--ask-end={look === "card" ? "0px" : undefined}
+      {...rest}
+    >
+      <!-- One column as wide as the tile, never its rows' widest title: a
          row truncates inside it rather than pushing the confirm out. In a
          card the card is its surface. Its height tweens to each state's.
          A flex column, as the list in it is: what folds out of one gives
-         its gap back with it (motion/fold `unfold`), which a grid's gap,
+         its gap back with it (`Unfold`), which a grid's gap,
          a track of its own, never lets go of. -->
-    <div
-      bind:this={tile}
-      data-slot="tile"
-      class={[
-        "flex flex-col gap-items",
-        look === "section" && elevatedVariants({ look: "inset" }),
-      ]}
-      {@attach land(() => share)}
-      {@attach morph()}
-    >
-      <div data-slot="head" class="flex min-w-0 gap-items">
-        <div data-slot="words" class="grid min-w-0 flex-auto gap-inside">
-          <!-- Its words cross-fade where they stand as he is off. -->
-          <p
-            data-slot="title"
-            class="m-0 min-w-0 flex-auto overflow-clip text-balance text-ellipsis whitespace-nowrap text-tx type-label"
-            id="{uid}-title"
-            {@attach crossfades(() => heading)}
-          >
-            {heading}
-          </p>
-          <!-- As wide as the head, whatever its words: sized to them, it
+      <div
+        bind:this={tile}
+        data-slot="tile"
+        class={[
+          "flex flex-col gap-items",
+          look === "section" && elevatedVariants({ look: "inset" }),
+        ]}
+        {@attach land(() => share)}
+        {@attach morph()}
+      >
+        <div data-slot="head" class="flex min-w-0 gap-items">
+          <div data-slot="words" class="grid min-w-0 flex-auto gap-inside">
+            <!-- Its words cross-fade where they stand as he is off. -->
+            <p
+              data-slot="title"
+              class="m-0 min-w-0 flex-auto overflow-clip text-balance text-ellipsis whitespace-nowrap text-tx type-label"
+              id="{uid}-title"
+              {@attach crossfades(() => heading)}
+            >
+              {heading}
+            </p>
+            <!-- As wide as the head, whatever its words: sized to them, it
                followed the morph's own box and narrowed mid-morph. Its
                words say each state ("Stopped 3 sessions."), so they are
                announced as they change. -->
-          <!-- No line where its words are empty (a delete with nothing
+            <!-- No line where its words are empty (a delete with nothing
                stopped, once it runs). -->
-          <!-- A new line cross-fades over the old one where it stands
+            <!-- A new line cross-fades over the old one where it stands
                (crossfades: the old one pinned out of the flow beside it). -->
-          <!-- A line of another height folds to it on the morph's clock. -->
-          <p
-            aria-live="polite"
-            class="m-0 text-pretty text-tx-2 type-meta data-empty:hidden"
-            data-empty={description === "" || undefined}
-            {@attach crossfades(() => description)}
-            {@attach refolds(() => description, LINE_FOLD)}
-          >
-            {description}
-          </p>
+            <!-- A line of another height folds to it on the morph's clock. -->
+            <p
+              aria-live="polite"
+              class="m-0 text-pretty text-tx-2 type-meta data-empty:hidden"
+              data-empty={description === "" || undefined}
+              {@attach crossfades(() => description)}
+              {@attach refolds(() => description, LINE_FOLD)}
+            >
+              {description}
+            </p>
+          </div>
         </div>
-      </div>
-      {#if listing}
-        <!-- It stands, emptied as each row folds behind its tile, until the
+        {#if listing}
+          <!-- It stands, emptied as each row folds behind its tile, until the
              end is said: its last row's fold is the last resize the
              landings make, and it folds away whole at the end, the body's
              morph on its clock. -->
-        <div
-          data-slot="list"
-          class={[
-            "flex min-w-0 flex-col gap-inside",
-            look === "card" && "-mx-items",
-          ]}
-          in:unfold
-          out:unfold
-        >
-          {#if allShown}
-            <!-- Caw off's box over the rows, in their box column, checks or
+          <Unfold class={look === "card" ? "-mx-items" : undefined}
+            ><div data-slot="list" class="flex min-w-0 flex-col gap-inside">
+              {#if allShown}
+                <!-- Caw off's box over the rows, in their box column, checks or
                  clears them all. It stays through the stops, settled, so the
                  list under it holds its place. -->
-            <label
-              for="{uid}-all"
-              data-slot="all"
-              class={[
-                "flex min-h-row-compact items-center gap-items rounded-sm mark-line ps-items pe-items",
-                choosing && "row-fill press-tint",
-              ]}
-              data-picking={choosing || undefined}
-              in:unfold
-              out:unfold
-            >
-              <span data-box class="min-w-0 flex-auto text-tx type-label"
-                >{cawOffWords.all(rows.length)}</span
+                <Unfold
+                  ><label
+                    for="{uid}-all"
+                    data-slot="all"
+                    class={[
+                      "flex min-h-row-compact items-center gap-items rounded-sm mark-line ps-items pe-items",
+                      choosing && "row-fill press-tint",
+                    ]}
+                    data-picking={choosing || undefined}
+                  >
+                    <span data-box class="min-w-0 flex-auto text-tx type-label"
+                      >{cawOffWords.all(rows.length)}</span
+                    >
+                    <span
+                      data-box
+                      class="grid size-icon-16 flex-none place-items-center"
+                    >
+                      <Checkbox
+                        id="{uid}-all"
+                        checked={picked === rows.length}
+                        disabled={!choosing}
+                        indeterminate={picked > 0 && picked < rows.length}
+                        onCheckedChange={(next) => {
+                          onpick?.(next ? rows.map((row) => row.s.id) : []);
+                        }}
+                      />
+                    </span>
+                  </label></Unfold
+                >
+              {/if}
+              <ul
+                data-slot="sessions"
+                aria-label={picks ? cawOffWords.list : "Running sessions"}
+                class="kit-tree grid grid-cols-(--tray-cols) gap-x-items"
+                data-roots="touch"
+                style:--tray-cols={trayCols}
               >
-              <span
-                data-box
-                class="grid size-icon-16 flex-none place-items-center"
-              >
-                <Checkbox
-                  id="{uid}-all"
-                  checked={picked === rows.length}
-                  disabled={!choosing}
-                  indeterminate={picked > 0 && picked < rows.length}
-                  onCheckedChange={(next) => {
-                    onpick?.(next ? rows.map((row) => row.s.id) : []);
-                  }}
-                />
-              </span>
-            </label>
-          {/if}
-          <ul
-            data-slot="sessions"
-            aria-label={picks ? cawOffWords.list : "Running sessions"}
-            class="kit-tree grid grid-cols-(--tray-cols) gap-x-items"
-            data-roots="touch"
-            style:--tray-cols={trayCols}
+                {@render branch()}
+              </ul>
+            </div></Unfold
           >
-            {@render branch()}
-          </ul>
-        </div>
-      {/if}
-      {#if job.kind === "delete"}
-        <FromDiskBox
-          checked={job.fromDisk}
-          disabled={!choosing}
-          onchange={onfromdisk}
-          places={job.places.map((place) => ({
-            machine: nameOf(place.machineId),
-            made: place.made,
-            path: place.path,
-            within: place.within.map((one) => one.name),
-          }))}
-        />
-      {/if}
-      <!-- The end refused: the hub's words, beside the confirm that goes on
-           from here, from the title's own start. -->
-      <RowFault end="0" indent="0" reason={job.refusal} />
-      <div data-slot="actions" class="flex flex-wrap justify-end gap-items">
-        <!-- While the end itself runs nothing can call it back: it fades
-             where it stands, holding its place, and Close fades in there. -->
-        <span
-          class={[
-            "inline-flex transition-[opacity] duration-(--duration-fast) ease-out",
-            cancelLabel === null && "pointer-events-none opacity-0",
-          ]}
-          inert={cancelLabel === null}
-        >
-          <Button
-            data-stop-cancel
-            label={cancelLabel ?? words.keep}
-            onclick={cancelPress}
-            size="sm"
-            variant="ghost"
-            words={cancelWords}
+        {/if}
+        {#if job.kind === "delete"}
+          <FromDiskBox
+            checked={job.fromDisk}
+            disabled={!choosing}
+            onchange={onfromdisk}
+            places={job.places.map((place) => ({
+              machine: nameOf(place.machineId),
+              made: place.made,
+              path: place.path,
+              within: place.within.map((one) => one.name),
+            }))}
           />
-        </span>
-        <Button
-          arrivals={landed}
-          data-beat={beat}
-          data-stop-confirm
-          failed={phase === "fail"}
-          icon={CONFIRM_ICON[job.kind]}
-          label={confirmLabel}
-          onclick={press}
-          {pending}
-          {pendingLabel}
-          {progress}
-          size="sm"
-          primary={confirmLook === "primary" ? primary : undefined}
-          variant={confirmVariant}
-          words={confirmWords}
-        />
+        {/if}
+        <!-- The end refused: the hub's words, beside the confirm that goes on
+           from here, from the title's own start. -->
+        <RowFault end="0" indent="0" reason={job.refusal} />
+        <div data-slot="actions" class="flex flex-wrap justify-end gap-items">
+          <!-- While the end itself runs nothing can call it back: it fades
+             where it stands, holding its place, and Close fades in there. -->
+          <span
+            class={[
+              "inline-flex transition-[opacity] duration-(--duration-fast) ease-out",
+              cancelLabel === null && "pointer-events-none opacity-0",
+            ]}
+            inert={cancelLabel === null}
+          >
+            <Button
+              data-stop-cancel
+              label={cancelLabel ?? words.keep}
+              onclick={cancelPress}
+              size="sm"
+              variant="ghost"
+              words={cancelWords}
+            />
+          </span>
+          <Button
+            arrivals={landed}
+            data-beat={beat}
+            data-stop-confirm
+            failed={phase === "fail"}
+            icon={CONFIRM_ICON[job.kind]}
+            label={confirmLabel}
+            onclick={press}
+            {pending}
+            {pendingLabel}
+            {progress}
+            size="sm"
+            primary={confirmLook === "primary" ? primary : undefined}
+            variant={confirmVariant}
+            words={confirmWords}
+          />
+        </div>
       </div>
-    </div>
-  </section>
+    </section></Unfold
+  >
 {/if}

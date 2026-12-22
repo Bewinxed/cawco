@@ -1,17 +1,17 @@
 <script lang="ts">
+  import type { BinaryUpdatePolicy } from "@cawco/core/binary-updates";
+  import RowFault from "#lib/cawco/RowFault.svelte";
+  import { Badge } from "#lib/components/ui/badge/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   /**
    * One machine's Update cell: the words `cellFor` gives and the buttons that
    * go with them. A change of row cross-fades the glyph in from the pop scale
    * and morphs the words into place; no row moves.
    */
-  import type { BinaryUpdatePolicy } from "@cawco/core/binary-updates";
-  import RowFault from "#lib/cawco/RowFault.svelte";
-  import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconClock, IconDownload } from "#lib/icons.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { type Cell, cellFor, type UpdateMachine } from "./model";
   import { updates } from "./updates.svelte";
@@ -106,14 +106,15 @@
     </div>
   {/key}
   {#if reading && cell.buttons.includes("error")}
-    <pre
-      class={wellVariants({
-        look: "code",
-        class:
-          "mt-items max-h-40 overflow-auto wrap-anywhere whitespace-pre-wrap",
-      })}
-      transition:unfold>{machine.binaryUpdate?.error ??
-        "The machine did not say why."}</pre>
+    <Unfold
+      ><pre
+        class={wellVariants({
+          look: "code",
+          class:
+            "mt-items max-h-40 overflow-auto wrap-anywhere whitespace-pre-wrap",
+        })}>{machine.binaryUpdate?.error ??
+          "The machine did not say why."}</pre></Unfold
+    >
   {/if}
   <RowFault again={refused?.again} reason={refused?.reason} />
 </div>

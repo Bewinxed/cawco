@@ -40,6 +40,7 @@
     type MarkedProvider,
   } from "#lib/components/features/ProviderLogo.svelte";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconKey, IconRefresh, IconTick, IconTransfer } from "#lib/icons.js";
   import {
@@ -47,7 +48,6 @@
     crossOut,
     dur,
   } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import CawFace from "../home/CawFace.svelte";
   import { boardStore, isStale } from "../stores/board.svelte";
@@ -394,14 +394,15 @@
                 variant="ghost"
               />
               {#if detailsShown}
-                <p
-                  id={detailsId}
-                  data-slot="details"
-                  class="m-0 self-stretch text-start type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
-                  transition:unfold
+                <Unfold class="self-stretch"
+                  ><p
+                    id={detailsId}
+                    data-slot="details"
+                    class="m-0 text-start type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
+                  >
+                    {failed.details}
+                  </p></Unfold
                 >
-                  {failed.details}
-                </p>
               {/if}
             {/if}
           </div>
@@ -422,32 +423,27 @@
           </p>
         {/if}
         {#if signingIn}
-          <p
-            data-slot="wait"
-            class="m-0 type-meta text-tx-2"
-            role="status"
-            transition:unfold
+          <Unfold
+            ><p data-slot="wait" class="m-0 type-meta text-tx-2" role="status">
+              {askWords.connectWaiting(connect.server)}
+            </p></Unfold
           >
-            {askWords.connectWaiting(connect.server)}
-          </p>
         {:else if !(reachable || done)}
-          <p
-            data-slot="wait"
-            class="m-0 type-meta text-tx-2"
-            role="status"
-            transition:unfold
+          <Unfold
+            ><p data-slot="wait" class="m-0 type-meta text-tx-2" role="status">
+              {askWords.connectOffline}
+            </p></Unfold
           >
-            {askWords.connectOffline}
-          </p>
         {:else if declineRefused}
-          <p
-            data-slot="wait"
-            class="m-0 type-meta text-danger wrap-anywhere"
-            role="alert"
-            transition:unfold
+          <Unfold
+            ><p
+              data-slot="wait"
+              class="m-0 type-meta text-danger wrap-anywhere"
+              role="alert"
+            >
+              {declineRefused}
+            </p></Unfold
           >
-            {declineRefused}
-          </p>
         {/if}
         <!-- Connect at the start, a worded Not now at the end, in the kit's
              button roles as a permission's answers are (Prompt): Connect is

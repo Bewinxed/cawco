@@ -1,4 +1,7 @@
 <script lang="ts">
+  import type { WaitingOffer } from "@cawco/core/project-conversation";
+  import { workPlaceWords as words } from "@cawco/core/words/work-place";
+  import { Button } from "#lib/components/ui/button/index.js";
   /**
    * What stands under a place question's row in Needs you (NeedsCard): the
    * work that waits for the answer, then Choose a folder, which unfolds the
@@ -6,11 +9,8 @@
    * work is held by what a model read it needs, Run on <machine> anyway goes
    * past that. A copy already on its way shows its progress unfolded.
    */
-  import type { WaitingOffer } from "@cawco/core/project-conversation";
-  import { workPlaceWords as words } from "@cawco/core/words/work-place";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import PlaceQuestion from "../project/PlaceQuestion.svelte";
   import RowFault from "../RowFault.svelte";
   import { movesStore } from "../stores/moves.svelte";
@@ -63,9 +63,11 @@
     {words.waits(offer.waiting.map((one) => one.title))}
   </p>
   {#if open && project}
-    <div transition:unfold>
-      <PlaceQuestion disabled={held} fits={offer.fits} {project} />
-    </div>
+    <Unfold
+      ><div>
+        <PlaceQuestion disabled={held} fits={offer.fits} {project} />
+      </div></Unfold
+    >
   {/if}
   <RowFault reason={refused} />
   {#if !open}

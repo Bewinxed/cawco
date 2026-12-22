@@ -1,4 +1,15 @@
 <script lang="ts">
+  import { BUILT_IN_MEMBERS, type Member, slugOf } from "@cawco/core/decides";
+  import { HARNESSES, type HarnessKind } from "@cawco/core/harness/kinds";
+  import { unhandled } from "@cawco/core/unhandled";
+  import { decidesWords } from "@cawco/core/words/decides";
+  import AskHere from "#lib/cawco/AskHere.svelte";
+  import { EFFORT_OPTIONS } from "#lib/cawco/effort-levels.js";
+  import CawLeadSwitch from "#lib/cawco/project/CawLeadSwitch.svelte";
+  import { folderFileHref } from "#lib/cawco/project-tasks.js";
+  import RowFault from "#lib/cawco/RowFault.svelte";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   /**
    * A member's settings, and Add a member (build spec §3.4), in the popover
    * hung from the card that opened it: nothing on the page moves or is held.
@@ -19,17 +30,7 @@
    * Delegate types from under it; one he added can be removed, which asks in
    * the settings' flow first.
    */
-  import { BUILT_IN_MEMBERS, type Member, slugOf } from "@cawco/core/decides";
-  import { HARNESSES, type HarnessKind } from "@cawco/core/harness/kinds";
-  import { unhandled } from "@cawco/core/unhandled";
-  import { decidesWords } from "@cawco/core/words/decides";
-  import AskHere from "#lib/cawco/AskHere.svelte";
-  import { EFFORT_OPTIONS } from "#lib/cawco/effort-levels.js";
-  import CawLeadSwitch from "#lib/cawco/project/CawLeadSwitch.svelte";
-  import { folderFileHref } from "#lib/cawco/project-tasks.js";
-  import RowFault from "#lib/cawco/RowFault.svelte";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
-  import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
@@ -39,7 +40,6 @@
   } from "#lib/components/ui/option-group/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { IconClose, IconFolder, IconGlobe, IconPen } from "#lib/icons.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import type { WhoDecides } from "./decides.svelte";
   import { readRecord } from "./decides-client";
   import { showFirstProblem } from "./first-problem";
@@ -271,14 +271,15 @@
 {#snippet problemLine(row: RowId)}
   {const problem = $derived(problemOf(row))}
   {#if problem}
-    <p
-      class="m-0 type-meta text-danger text-pretty"
-      data-problem
-      role="alert"
-      transition:unfold
+    <Unfold
+      ><p
+        class="m-0 type-meta text-danger text-pretty"
+        data-problem
+        role="alert"
+      >
+        {problem}
+      </p></Unfold
     >
-      {problem}
-    </p>
   {/if}
 {/snippet}
 
@@ -662,12 +663,14 @@
     class="min-h-0 flex-auto overflow-y-auto pt-ring-room fold-room-0 px-inset"
   >
     {#if setup.picking}
-      <div class="pb-items" transition:unfold>
-        <PicturePicker
-          member={face}
-          onpicked={(picture) => who.pickPicture(picture)}
-        />
-      </div>
+      <Unfold
+        ><div class="pb-items">
+          <PicturePicker
+            member={face}
+            onpicked={(picture) => who.pickPicture(picture)}
+          />
+        </div></Unfold
+      >
     {/if}
 
     {#if member === null && setup.adding === null}
@@ -707,7 +710,7 @@
       </SetupRow>
     {/each}
 
-    <AskHere asker={who.asker} at="remove:{setup.key}" class="pb-items" />
+    <AskHere asker={who.asker} at="remove:{setup.key}" room="pb-items" />
   </div>
 
   {#if member !== null || setup.adding !== null}

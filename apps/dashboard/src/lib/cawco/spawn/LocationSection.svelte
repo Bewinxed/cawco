@@ -138,7 +138,7 @@
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
-  import { Fold } from "#lib/components/ui/collapsible/index.js";
+  import { Fold, Unfold } from "#lib/components/ui/collapsible/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import {
     TabItem,
@@ -166,7 +166,6 @@
     IconChevronUp as Up,
   } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { didntAnswer } from "../hub/control";
   import { TRY_AGAIN } from "../unanswered";
   import { LOCATION_SETTLE_MS } from "./new-session.svelte";
@@ -707,16 +706,18 @@
 
   {#if said}
     {const at = $derived(said.sentence.indexOf(said.path))}
-    <p
-      data-slot="outcome"
-      aria-live="polite"
-      class="m-0 min-w-0 text-pretty text-tx-2 type-meta"
-      in:unfold
-      out:unfold
+    <Unfold
+      ><p
+        data-slot="outcome"
+        aria-live="polite"
+        class="m-0 min-w-0 text-pretty text-tx-2 type-meta"
+      >
+        {#if at >= 0}{said.sentence.slice(0, at)}<code
+            class="type-code wrap-anywhere text-tx">{said.path}</code
+          >{said.sentence.slice(
+            at + said.path.length
+          )}{:else}{said.sentence}{/if}
+      </p></Unfold
     >
-      {#if at >= 0}{said.sentence.slice(0, at)}<code
-          class="type-code wrap-anywhere text-tx">{said.path}</code
-        >{said.sentence.slice(at + said.path.length)}{:else}{said.sentence}{/if}
-    </p>
   {/if}
 </section>

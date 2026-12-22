@@ -34,6 +34,9 @@
 </script>
 
 <script lang="ts">
+  import { toolUpdateWords as words } from "@cawco/core/words/tool-updates";
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   /**
    * Needs you's entry for a tool: its mark, "Update OpenCode on
    * 2 machines" (the machines that wait on the person), what it means, then a line per machine
@@ -47,13 +50,10 @@
    * the person installed, never a paused machine. The row opens Configure ›
    * Command-line tools.
    */
-  import { toolUpdateWords as words } from "@cawco/core/words/tool-updates";
-  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { machineIcon } from "#lib/components/ui/machine-row/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { updateAllTakes } from "../blocking";
   import { hasMark } from "../HarnessLogo.svelte";
   import RowFault from "../RowFault.svelte";
@@ -189,14 +189,15 @@
                 >
               {/if}
               {#if line.state.kind === "failed" && opened[line.machineId]}
-                <pre
-                  id={outputId}
-                  class={wellVariants({
-                    look: "code",
-                    class:
-                      "max-h-56 overflow-auto whitespace-pre-wrap wrap-anywhere",
-                  })}
-                  transition:unfold>{line.state.output}</pre>
+                <Unfold
+                  ><pre
+                    id={outputId}
+                    class={wellVariants({
+                      look: "code",
+                      class:
+                        "max-h-56 overflow-auto whitespace-pre-wrap wrap-anywhere",
+                    })}>{line.state.output}</pre></Unfold
+                >
               {/if}
               {#if refused}
                 <!-- The line's own press is the way on. -->

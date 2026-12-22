@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { projectEndWords } from "@cawco/core/words/project-ends";
+  import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   /**
    * A delete's one choice, said the same wherever a project is deleted (its
    * tray under the head or its row in the rail, a row of Forgotten
@@ -12,9 +14,7 @@
    * sessions' transcripts go too. Unchecked: that the transcripts stay,
    * where a machine may list them again as sessions with no project.
    */
-  import { projectEndWords } from "@cawco/core/words/project-ends";
-  import { Checkbox } from "#lib/components/ui/checkbox/index.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
 
   interface Place {
     machine: string;
@@ -87,25 +87,28 @@
     >
   </label>
   {#key checked}
-    <div class="grid min-w-0 grid-cols-1 gap-items ps-icon-text" in:unfold>
-      {#if checked && removed.length > 0}
-        {@render listed(removed)}
-      {/if}
-      {#if checked && kept.length > 0}
-        <div class="grid min-w-0 grid-cols-1 gap-items" data-stays>
-          <span class="type-label text-tx">{projectEndWords.staysOnDisk}</span>
-          {@render listed(kept)}
-        </div>
-      {/if}
-      {#if !checked}
-        <p class="m-0 min-w-0 type-meta text-pretty text-tx-2">
-          {projectEndWords.transcriptsStay}
-        </p>
-      {:else if removed.length > 0}
-        <p class="m-0 min-w-0 type-meta text-pretty text-tx-2">
-          {projectEndWords.transcriptsGo}
-        </p>
-      {/if}
-    </div>
+    <Unfold goesOut={false}
+      ><div class="grid min-w-0 grid-cols-1 gap-items ps-icon-text">
+        {#if checked && removed.length > 0}
+          {@render listed(removed)}
+        {/if}
+        {#if checked && kept.length > 0}
+          <div class="grid min-w-0 grid-cols-1 gap-items" data-stays>
+            <span class="type-label text-tx">{projectEndWords.staysOnDisk}</span
+            >
+            {@render listed(kept)}
+          </div>
+        {/if}
+        {#if !checked}
+          <p class="m-0 min-w-0 type-meta text-pretty text-tx-2">
+            {projectEndWords.transcriptsStay}
+          </p>
+        {:else if removed.length > 0}
+          <p class="m-0 min-w-0 type-meta text-pretty text-tx-2">
+            {projectEndWords.transcriptsGo}
+          </p>
+        {/if}
+      </div></Unfold
+    >
   {/key}
 </div>

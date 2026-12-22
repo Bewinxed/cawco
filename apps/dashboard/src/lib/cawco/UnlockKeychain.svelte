@@ -5,6 +5,7 @@
   import { configurePage } from "@cawco/core/words/configure";
   import { machineWords } from "@cawco/core/words/machine";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   /**
@@ -27,7 +28,6 @@
   import { IconKey } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { didntAnswer } from "./hub/control";
   import MachineAuthStatus from "./MachineAuthStatus.svelte";
   import type { Machine } from "./stores/board.svelte";
@@ -171,99 +171,112 @@
 </script>
 
 {#if open}
-  <section
-    data-slot="unlock"
-    aria-labelledby="{id}-title"
-    class="min-w-0 px-items py-inside"
-    transition:unfold
-    {@attach arrive}
-  >
-    <div
-      class={elevatedVariants({ look: "inset", class: "relative grid" })}
-      data-slot="tile"
+  <Unfold
+    ><section
+      data-slot="unlock"
+      aria-labelledby="{id}-title"
+      class="min-w-0 px-items py-inside"
+      {@attach arrive}
     >
-      {#key view}
-        <div
-          class="flex flex-col gap-items"
-          style:min-height={phase.kind === "working" ? `${held}px` : undefined}
-          in:crossIn
-          out:crossOut
-        >
-          {#if phase.kind === "working" || phase.kind === "done"}
-            <MachineAuthStatus
-              onclose={close}
-              outcome={phase}
-              said={SAID}
-              titleId="{id}-title"
-              working={{
-                title: `Unlocking ${machine.hostname}…`,
-                step: `Unlocking the login keychain and checking ${machine.hostname} can read its credentials`,
-              }}
-            />
-          {:else}
-            <div class="flex flex-col gap-inside">
-              <p
-                data-slot="title"
-                class="mark-line m-0 flex items-center mark-inside type-label text-tx"
-                id="{id}-title"
-              >
-                <IconKey class="size-icon-16 text-needs" />
-                <span>Unlock {machine.hostname}</span>
-              </p>
-              <p data-slot="body" class="m-0 type-meta text-pretty text-tx-2">
-                Its login keychain is locked, so Claude Code there cannot read
-                its credentials. This is the macOS login password for that
-                machine.
-              </p>
-            </div>
-
-            <form class="flex flex-col gap-groups" onsubmit={unlock}>
-              <Input
-                aria-describedby={phase.kind === "error"
-                  ? `${id}-error`
-                  : `${id}-note`}
-                aria-invalid={phase.kind === "error" ? "true" : undefined}
-                aria-label={machineWords.loginPasswordFor(machine.hostname)}
-                autocomplete="current-password"
-                placeholder={machineWords.loginPasswordFor(machine.hostname)}
-                type="password"
-                bind:value={password}
-                {@attach (node) => {
-                  requestAnimationFrame(() => node.focus());
+      <div
+        class={elevatedVariants({ look: "inset", class: "relative grid" })}
+        data-slot="tile"
+      >
+        {#key view}
+          <div
+            class="flex flex-col gap-items"
+            style:min-height={phase.kind === "working"
+              ? `${held}px`
+              : undefined}
+            in:crossIn
+            out:crossOut
+          >
+            {#if phase.kind === "working" || phase.kind === "done"}
+              <MachineAuthStatus
+                onclose={close}
+                outcome={phase}
+                said={SAID}
+                titleId="{id}-title"
+                working={{
+                  title: `Unlocking ${machine.hostname}…`,
+                  step: `Unlocking the login keychain and checking ${machine.hostname} can read its credentials`,
                 }}
               />
-
-              {#if phase.kind === "error"}
+            {:else}
+              <div class="flex flex-col gap-inside">
                 <p
-                  class="m-0 type-meta text-danger"
-                  id="{id}-error"
-                  role="alert"
+                  data-slot="title"
+                  class="mark-line m-0 flex items-center mark-inside type-label text-tx"
+                  id="{id}-title"
                 >
-                  {phase.message}
+                  <IconKey class="size-icon-16 text-needs" />
+                  <span>Unlock {machine.hostname}</span>
                 </p>
-              {:else}
-                <p
-                  data-slot="body"
-                  class="m-0 type-meta text-pretty text-tx-2"
-                  id="{id}-note"
-                >
-                  Sent over your tunnel to that machine, used once, and not
-                  stored anywhere.
+                <p data-slot="body" class="m-0 type-meta text-pretty text-tx-2">
+                  Its login keychain is locked, so Claude Code there cannot read
+                  its credentials. This is the macOS login password for that
+                  machine.
                 </p>
-              {/if}
-
-              <div class="flex justify-end gap-items">
-                <Button onclick={close} size="sm" type="button" variant="ghost">
-                  Cancel
-                </Button>
-                <Button {primary} disabled={!password} size="sm" type="submit">
-                  Unlock
-                </Button>
               </div>
-            </form>
-          {/if}
-        </div>
-      {/key}
-    </div>
-  </section>
+
+              <form class="flex flex-col gap-groups" onsubmit={unlock}>
+                <Input
+                  aria-describedby={phase.kind === "error"
+                    ? `${id}-error`
+                    : `${id}-note`}
+                  aria-invalid={phase.kind === "error" ? "true" : undefined}
+                  aria-label={machineWords.loginPasswordFor(machine.hostname)}
+                  autocomplete="current-password"
+                  placeholder={machineWords.loginPasswordFor(machine.hostname)}
+                  type="password"
+                  bind:value={password}
+                  {@attach (node) => {
+                    requestAnimationFrame(() => node.focus());
+                  }}
+                />
+
+                {#if phase.kind === "error"}
+                  <p
+                    class="m-0 type-meta text-danger"
+                    id="{id}-error"
+                    role="alert"
+                  >
+                    {phase.message}
+                  </p>
+                {:else}
+                  <p
+                    data-slot="body"
+                    class="m-0 type-meta text-pretty text-tx-2"
+                    id="{id}-note"
+                  >
+                    Sent over your tunnel to that machine, used once, and not
+                    stored anywhere.
+                  </p>
+                {/if}
+
+                <div class="flex justify-end gap-items">
+                  <Button
+                    onclick={close}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    {primary}
+                    disabled={!password}
+                    size="sm"
+                    type="submit"
+                  >
+                    Unlock
+                  </Button>
+                </div>
+              </form>
+            {/if}
+          </div>
+        {/key}
+      </div>
+    </section></Unfold
+  >
 {/if}

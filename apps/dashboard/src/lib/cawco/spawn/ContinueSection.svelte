@@ -103,8 +103,8 @@
 
 <script lang="ts">
   import type { ComponentProps, Snippet } from "svelte";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import Choice from "../config/Choice.svelte";
   import MachineAway from "../MachineAway.svelte";
   import ModelSection from "./ModelSection.svelte";
@@ -139,25 +139,23 @@
 </script>
 
 {#if going}
-  <div
-    class="flex flex-wrap items-center gap-x-groups gap-y-items"
-    in:unfold|global
-    out:unfold
+  <Unfold enters
+    ><div class="flex flex-wrap items-center gap-x-groups gap-y-items">
+      <Choice
+        label={spawnWords.form.opensOn}
+        onchange={(next) => {
+          going.carry = next === "asks" ? "asks" : "summary";
+        }}
+        options={[
+          { value: "summary", label: spawnWords.form.fromSummary },
+          { value: "asks", label: spawnWords.form.fromAsks },
+        ]}
+        value={going.carry}
+      />
+      <p aria-live="polite" class="type-meta m-0 text-tx-2 num">{sizing}</p>
+      <MachineAway away={going.away} />
+    </div></Unfold
   >
-    <Choice
-      label={spawnWords.form.opensOn}
-      onchange={(next) => {
-        going.carry = next === "asks" ? "asks" : "summary";
-      }}
-      options={[
-        { value: "summary", label: spawnWords.form.fromSummary },
-        { value: "asks", label: spawnWords.form.fromAsks },
-      ]}
-      value={going.carry}
-    />
-    <p aria-live="polite" class="type-meta m-0 text-tx-2 num">{sizing}</p>
-    <MachineAway away={going.away} />
-  </div>
 {/if}
 <div
   class="data-pair:grid data-pair:grid-cols-2 data-pair:gap-groups max-phone:data-pair:grid-cols-1"

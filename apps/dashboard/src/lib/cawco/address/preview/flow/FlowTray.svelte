@@ -83,8 +83,7 @@
   data-moment={flow.moment}
   data-step={flow.step}
   data-tray="address"
-  {@attach (node) =>
-    morph({ ms: dur("--duration-slow"), followUnfolds: true })(node)}
+  {@attach (node) => morph({ ms: dur("--duration-slow") })(node)}
 >
   <TraySurface class="gap-groups" deskPad="p-inset" {form}>
     <div class="tray-words grid min-w-0 gap-items">

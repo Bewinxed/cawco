@@ -475,7 +475,7 @@
      line, DESIGN.md, Layout) and 18 at the end, so it never meets the screen. -->
 <div
   data-slot="project-end"
-  class="contents"
+  class="contents tray-indent-inset"
   style:--ask-end="var(--inset)"
   style:--fault-end="var(--inset)"
 >
@@ -483,6 +483,6 @@
     at={endAt}
     opener={() => more}
     projectId={project.id}
-    class="max-w-128 tray-indent-inset "
+    class="max-w-128"
   />
 </div>

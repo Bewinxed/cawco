@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { conditionWords as conditions } from "@cawco/core/words/conditions";
+  import { routinesWords as words } from "@cawco/core/words/routines";
+  import Field from "#lib/cawco/config/Field.svelte";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   /**
    * A routine made by hand: what `POST /api/routines` takes, as Caw's own
    * `routine_create` sends it (routines-api `routineFormHub`), so the
@@ -31,10 +35,7 @@
    * person types holds until the prop is set again, and a state set in
    * place on a mounted form is the state it shows.
    */
-  import { conditionWords as conditions } from "@cawco/core/words/conditions";
-  import { routinesWords as words } from "@cawco/core/words/routines";
-  import Field from "#lib/cawco/config/Field.svelte";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import {
@@ -43,7 +44,6 @@
   } from "#lib/components/ui/native-select/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { failureWords, unreachable } from "#lib/platform/hub-read.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import {
     createRoutine,
     previewSchedule,
@@ -526,29 +526,26 @@
       </Field>
     </div>
     {#if readBack}
-      <div
-        data-slot="read-back"
-        class="flex min-w-0 flex-col gap-items"
-        in:unfold
-        out:unfold
-      >
-        <!-- One paragraph through MorphText (The Steady Swap Rule): a new
+      <Unfold
+        ><div data-slot="read-back" class="flex min-w-0 flex-col gap-items">
+          <!-- One paragraph through MorphText (The Steady Swap Rule): a new
              read changes its words and next run in place. -->
-        <p
-          class="num m-0 type-body text-pretty text-tx"
-          aria-busy={readBack.reading || undefined}
-        >
-          <MorphText text={readBack.line} wrap />
-        </p>
-        {#if readBack.runs.length > 0}
-          <ScheduleStrip
-            label={readBack.label}
-            {now}
-            runs={readBack.runs}
-            cut={readBack.cut}
-          />
-        {/if}
-      </div>
+          <p
+            class="num m-0 type-body text-pretty text-tx"
+            aria-busy={readBack.reading || undefined}
+          >
+            <MorphText text={readBack.line} wrap />
+          </p>
+          {#if readBack.runs.length > 0}
+            <ScheduleStrip
+              label={readBack.label}
+              {now}
+              runs={readBack.runs}
+              cut={readBack.cut}
+            />
+          {/if}
+        </div></Unfold
+      >
     {/if}
   </div>
 
@@ -619,15 +616,15 @@
       {words.testRun}
     </p>
     {#if failure}
-      <p
-        data-slot="form-failure"
-        class="m-0 max-w-measure type-body text-pretty wrap-anywhere text-danger"
-        role="alert"
-        in:unfold
-        out:unfold
+      <Unfold
+        ><p
+          data-slot="form-failure"
+          class="m-0 max-w-measure type-body text-pretty wrap-anywhere text-danger"
+          role="alert"
+        >
+          {failure}
+        </p></Unfold
       >
-        {failure}
-      </p>
     {/if}
     <div class="flex min-w-0 flex-wrap justify-end gap-items">
       <Button

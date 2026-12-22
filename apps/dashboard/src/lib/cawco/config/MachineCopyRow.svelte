@@ -5,6 +5,7 @@
   import RowFault from "#lib/cawco/RowFault.svelte";
   import DiffView from "#lib/components/features/DiffView.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   /**
    * One machine in an editor's Per machine list: its row, and when its copy
    * drifted, Compare, Adopt this copy and Send ours; why a settle was
@@ -20,7 +21,6 @@
   } from "#lib/components/ui/machine-row/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import type { Machine } from "../stores/board.svelte";
   import type { MachineCopies } from "./machine-copies.svelte";
@@ -132,70 +132,67 @@
   <RowFault reason={copies.settleFailed[at]} />
   <MachineAway away={copies.waits.away(`settle:${at}`)} />
   {#if detail}
-    <pre
-      class={wellVariants({
-        look: "code",
-        class: "max-h-24 overflow-auto wrap-anywhere whitespace-pre-wrap",
-      })}
-      in:unfold
-      out:unfold>{detail}</pre>
+    <Unfold
+      ><pre
+        class={wellVariants({
+          look: "code",
+          class: "max-h-24 overflow-auto wrap-anywhere whitespace-pre-wrap",
+        })}>{detail}</pre></Unfold
+    >
   {/if}
   {#if comparingThis}
     <!-- Its copy folds open under its row; reading cross-fades to what was
          read as the box follows. -->
-    <div
-      data-slot={foldSlot}
-      class="flex flex-col gap-items"
-      in:unfold
-      out:unfold
+    <Unfold
+      ><div data-slot={foldSlot} class="flex flex-col gap-items">
+        <div
+          data-slot={swapSlot}
+          class="relative flex flex-col"
+          {@attach morph()}
+        >
+          {#if copies.waits.away(`peek:${at}`)}
+            <MachineAway away={copies.waits.away(`peek:${at}`)} />
+          {:else if copies.peeking[at]}
+            <p
+              data-slot="note"
+              class="mark-line flex items-center mark-inside type-meta max-w-measure text-tx-2"
+              role="status"
+              in:crossIn
+              out:crossOut
+            >
+              <LiveDot status="loading" /><span>{reading}</span>
+            </p>
+          {:else if copies.unread[at]}
+            <p
+              class="type-meta text-caution"
+              role="alert"
+              in:crossIn
+              out:crossOut
+            >
+              {copies.unread[at]}
+            </p>
+          {:else if copies.copies[at] === null}
+            <p
+              data-slot="note"
+              class="type-meta max-w-measure text-tx-2"
+              in:crossIn
+              out:crossOut
+            >
+              {noCopy}
+            </p>
+          {:else if copies.copies[at] !== undefined}
+            <div in:crossIn out:crossOut>
+              {#key `${at}:${diff.hash}`}
+                <DiffView
+                  filePath={diff.filePath}
+                  newContent={copies.copies[at] ?? ""}
+                  oldContent={diff.oldContent}
+                />
+              {/key}
+            </div>
+          {/if}
+        </div>
+      </div></Unfold
     >
-      <div
-        data-slot={swapSlot}
-        class="relative flex flex-col"
-        {@attach morph()}
-      >
-        {#if copies.waits.away(`peek:${at}`)}
-          <MachineAway away={copies.waits.away(`peek:${at}`)} />
-        {:else if copies.peeking[at]}
-          <p
-            data-slot="note"
-            class="mark-line flex items-center mark-inside type-meta max-w-measure text-tx-2"
-            role="status"
-            in:crossIn
-            out:crossOut
-          >
-            <LiveDot status="loading" /><span>{reading}</span>
-          </p>
-        {:else if copies.unread[at]}
-          <p
-            class="type-meta text-caution"
-            role="alert"
-            in:crossIn
-            out:crossOut
-          >
-            {copies.unread[at]}
-          </p>
-        {:else if copies.copies[at] === null}
-          <p
-            data-slot="note"
-            class="type-meta max-w-measure text-tx-2"
-            in:crossIn
-            out:crossOut
-          >
-            {noCopy}
-          </p>
-        {:else if copies.copies[at] !== undefined}
-          <div in:crossIn out:crossOut>
-            {#key `${at}:${diff.hash}`}
-              <DiffView
-                filePath={diff.filePath}
-                newContent={copies.copies[at] ?? ""}
-                oldContent={diff.oldContent}
-              />
-            {/key}
-          </div>
-        {/if}
-      </div>
-    </div>
   {/if}
 </li>

@@ -461,7 +461,7 @@
   <RowFault
     again={act?.fault?.again}
     againLabel={act?.fault?.againLabel}
-    class="px-inset pb-items"
+    room="px-inset pb-items"
     reason={act?.fault?.reason}
   />
 

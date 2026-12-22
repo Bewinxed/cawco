@@ -14,6 +14,7 @@
   import { LEDGE_LINE } from "#lib/cawco/home/Caw.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import {
@@ -23,7 +24,6 @@
     IconNotYet,
   } from "#lib/icons.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import AddressList from "./AddressList.svelte";
   import Confetti from "./Confetti.svelte";
@@ -368,57 +368,60 @@
                 </button>
                 {#if state === "failed"}
                   {const said = $derived(failureWords(tray, tray.cause))}
-                  <div
-                    class="grid gap-items ms-items ps-icon-text pe-items pb-items"
-                    transition:unfold
-                  >
-                    <RowFault
-                      again={() => tray.wayOut()}
-                      againLabel={said.button}
-                      againPending="Working…"
-                      details={rawFor(tray)}
-                      reason={said.line}
-                    />
-                  </div>
-                {:else if state === "open"}
-                  <div
-                    class="grid min-w-0 gap-items ms-items ps-icon-text pe-items pb-items"
-                    transition:unfold
-                  >
-                    <TrayState
-                      {form}
-                      key={`${tray.view}:${tray.network}`}
-                      {tray}
-                      {words}
-                    />
-                    {#if words.primary}
-                      <TrayActions
-                        {form}
-                        primary={words.primary}
-                        secondary={words.secondary}
+                  <Unfold
+                    ><div
+                      class="grid gap-items ms-items ps-icon-text pe-items pb-items"
+                    >
+                      <RowFault
+                        again={() => tray.wayOut()}
+                        againLabel={said.button}
+                        againPending="Working…"
+                        details={rawFor(tray)}
+                        reason={said.line}
                       />
-                    {/if}
-                    <TrayDetails
-                      bind:open={tray.details}
-                      facts={factsFor(tray)}
-                      raw={rawFor(tray)}
-                      {tray}
-                    />
-                  </div>
+                    </div></Unfold
+                  >
+                {:else if state === "open"}
+                  <Unfold
+                    ><div
+                      class="grid min-w-0 gap-items ms-items ps-icon-text pe-items pb-items"
+                    >
+                      <TrayState
+                        {form}
+                        key={`${tray.view}:${tray.network}`}
+                        {tray}
+                        {words}
+                      />
+                      {#if words.primary}
+                        <TrayActions
+                          {form}
+                          primary={words.primary}
+                          secondary={words.secondary}
+                        />
+                      {/if}
+                      <TrayDetails
+                        bind:open={tray.details}
+                        facts={factsFor(tray)}
+                        raw={rawFor(tray)}
+                        {tray}
+                      />
+                    </div></Unfold
+                  >
                 {:else if shown === station}
                   <!-- biome-ignore-start lint/a11y/noRedundantRoles : WebKit drops a list's semantics once its markers are styled away (VoiceOver reads no list). -->
-                  <ul
-                    class="m-0 grid list-none gap-items ms-items ps-icon-text pe-items pb-items"
-                    role="list"
-                    transition:unfold
+                  <Unfold
+                    ><ul
+                      class="m-0 grid list-none gap-items ms-items ps-icon-text pe-items pb-items"
+                      role="list"
+                    >
+                      <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->
+                      {#each factsFor(tray, STEP_OF[station]) as fact (fact.text)}
+                        <li class="type-meta text-tx-2">
+                          <Words text={fact.text} />
+                        </li>
+                      {/each}
+                    </ul></Unfold
                   >
-                    <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->
-                    {#each factsFor(tray, STEP_OF[station]) as fact (fact.text)}
-                      <li class="type-meta text-tx-2">
-                        <Words text={fact.text} />
-                      </li>
-                    {/each}
-                  </ul>
                 {/if}
               </li>
             {/if}

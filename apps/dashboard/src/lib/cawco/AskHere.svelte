@@ -2,6 +2,7 @@
   import { bringIntoView } from "@cawco/core/bring-into-view";
   import type { Snippet } from "svelte";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { lastInput } from "#lib/components/ui/fluid-tabs/last-input.js";
   import { IconShield } from "#lib/icons.js";
@@ -23,7 +24,6 @@
    * question inside it passes neither.
    */
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { cn } from "#lib/utils.js";
   import AskItems from "./AskItems.svelte";
   import type { Asker, AskHereRequest } from "./ask-here.svelte";
@@ -35,6 +35,7 @@
     asker,
     at,
     class: className,
+    room,
     indent = "var(--ask-indent, 0)",
     end = "var(--ask-end, 0)",
     children,
@@ -43,7 +44,10 @@
     asker: Asker<AskHereRequest>;
     /** The control this place answers for: the question asked `at` it shows here. */
     at: string;
+    /** Its place in what holds it: a grid's columns, a column's shrinking. */
     class?: string;
+    /** The room round its tile, as classes: its padding, which folds with it, and whether its words widen what holds it. */
+    room?: string;
     /** Its inline-start inset: a space token or a calc() of tokens. */
     indent?: string;
     /** Its inline-end inset: a space token or a calc() of tokens. */
@@ -123,66 +127,67 @@
 </script>
 
 {#if asked}
-  <section
-    {...rest}
-    aria-labelledby="{id}-title"
-    class={cn("min-w-0 py-inside ps-ask-indent-in pe-ask-end-in", className)}
-    data-ask={at}
-    style:--ask-end-in={end}
-    style:--ask-indent-in={indent}
-    transition:unfold
-    {@attach arrive}
-  >
-    <div
-      class={elevatedVariants({
-        look: "inset",
-        class: "grid grid-cols-1 gap-items",
-      })}
-      data-slot="tile"
+  <Unfold class={className}
+    ><section
+      {...rest}
+      aria-labelledby="{id}-title"
+      class={cn("min-w-0 py-inside ps-ask-indent-in pe-ask-end-in", room)}
+      data-ask={at}
+      style:--ask-end-in={end}
+      style:--ask-indent-in={indent}
+      {@attach arrive}
     >
-      <p
-        data-slot="title"
-        class="m-0 type-label text-balance wrap-anywhere text-tx"
-        id="{id}-title"
+      <div
+        class={elevatedVariants({
+          look: "inset",
+          class: "grid grid-cols-1 gap-items",
+        })}
+        data-slot="tile"
       >
-        {asked.title}
-      </p>
-      {#each paragraphs as paragraph, index (index)}
         <p
-          data-slot="body"
-          class="m-0 type-meta text-pretty wrap-anywhere text-tx-2"
+          data-slot="title"
+          class="m-0 type-label text-balance wrap-anywhere text-tx"
+          id="{id}-title"
         >
-          {paragraph}
+          {asked.title}
         </p>
-      {/each}
-      {#if items.length > 0}
-        <AskItems {items} label="What this reaches" />
-      {/if}
-      {@render children?.()}
-      <RowFault reason={failure} />
-      <div data-slot="actions" class="flex flex-wrap justify-end gap-items">
-        <Button
-          data-ask-cancel
-          disabled={running}
-          label={asked.cancelLabel ?? "Cancel"}
-          onclick={() => asker.dismiss()}
-          size="sm"
-          variant="ghost"
-        />
-        <Button
-          failed={failure !== null}
-          icon={asked.grant ? IconShield : asked.icon}
-          label={typeof asked.confirmLabel === "function"
-            ? asked.confirmLabel()
-            : asked.confirmLabel}
-          onclick={accept}
-          pending={running}
-          pendingLabel={asked.pendingLabel}
-          primary={variant === "neutral" ? primary : undefined}
-          size="sm"
-          {variant}
-        />
+        {#each paragraphs as paragraph, index (index)}
+          <p
+            data-slot="body"
+            class="m-0 type-meta text-pretty wrap-anywhere text-tx-2"
+          >
+            {paragraph}
+          </p>
+        {/each}
+        {#if items.length > 0}
+          <AskItems {items} label="What this reaches" />
+        {/if}
+        {@render children?.()}
+        <RowFault reason={failure} />
+        <div data-slot="actions" class="flex flex-wrap justify-end gap-items">
+          <Button
+            data-ask-cancel
+            disabled={running}
+            label={asked.cancelLabel ?? "Cancel"}
+            onclick={() => asker.dismiss()}
+            size="sm"
+            variant="ghost"
+          />
+          <Button
+            failed={failure !== null}
+            icon={asked.grant ? IconShield : asked.icon}
+            label={typeof asked.confirmLabel === "function"
+              ? asked.confirmLabel()
+              : asked.confirmLabel}
+            onclick={accept}
+            pending={running}
+            pendingLabel={asked.pendingLabel}
+            primary={variant === "neutral" ? primary : undefined}
+            size="sm"
+            {variant}
+          />
+        </div>
       </div>
-    </div>
-  </section>
+    </section></Unfold
+  >
 {/if}

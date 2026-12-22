@@ -6,7 +6,7 @@
  * The find line is built with the composer and kept in the pill (Composer's
  * `data-slot="find"`): away (`data-away`), it stands out of the pill's flow
  * and unseen; opened, it takes its place on the pill's top. It unfolds as
- * `unfold` drew it (motion/fold), the same curve, length and look, with
+ * `Unfold` draws a row (ui/collapsible), the same curve, length and look, with
  * nothing laid out frame by frame: the pill is laid out once, its head drawn
  * rising by its cut (motion/grow-cut, the pill's `cut`), and the line
  * carried up from under the field into its place, its foot cut as the gap
@@ -35,7 +35,7 @@ export interface FindDockParts {
  * How much of how far the line is drawn below its place its foot is cut,
  * read as it stands in the pill's flow: its height's share of its height
  * and the gap under it, so its foot comes up with the gap as the gap opens,
- * as `unfold` grew the row and its gap together.
+ * as `Unfold` grows a row and its gap together.
  */
 function footOf(row: HTMLElement): ReadonlyMap<HTMLElement, number> {
   const gap =

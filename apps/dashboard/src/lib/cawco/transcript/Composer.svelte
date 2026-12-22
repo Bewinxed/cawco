@@ -35,6 +35,7 @@
   import type { TransitionConfig } from "svelte/transition";
   import { Button, sendVariants } from "#lib/components/ui/button/index.js";
   import { whileIdle } from "#lib/components/ui/button/pending-content.svelte";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import * as Command from "#lib/components/ui/command/index.js";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
@@ -62,7 +63,6 @@
     easeOut,
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { type GrowTarget, growCut } from "#lib/platform/motion/grow-cut.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { written } from "#lib/platform/written.js";
@@ -1543,82 +1543,87 @@
          While the canvas stands, it stands in the grown shape over the
          field, above its surface. -->
     {#if fleet && start.harnessStart && recallOf}
-      <div
-        data-slot="start-block"
-        class="pointer-events-auto px-inset group-data-drawing/dock:relative group-data-drawing/dock:z-2"
-        transition:unfold
+      <Unfold
+        ><div
+          data-slot="start-block"
+          class="pointer-events-auto px-inset group-data-drawing/dock:relative group-data-drawing/dock:z-2"
+        >
+          <fleet.HarnessBlock
+            block={start.harnessStart.block}
+            machineId={start.harnessStart.machine.machineId}
+            online={start.harnessStart.machine.status === "online"}
+            relaunch={start.harnessStart.relaunch}
+          />
+        </div></Unfold
       >
-        <fleet.HarnessBlock
-          block={start.harnessStart.block}
-          machineId={start.harnessStart.machine.machineId}
-          online={start.harnessStart.machine.status === "online"}
-          relaunch={start.harnessStart.relaunch}
-        />
-      </div>
     {:else if start.relaunchRefused}
       <!-- Its harness was brought up, and its start again was refused: the
            machine's words, and the way on. -->
-      <div
-        data-slot="relaunch-error"
-        class="pointer-events-auto flex flex-wrap items-center gap-x-items px-inset type-meta wrap-anywhere text-danger group-data-drawing/dock:relative group-data-drawing/dock:z-2"
-        role="alert"
-        transition:unfold
-      >
-        <p class="min-w-0">{start.relaunchRefused}</p>
-        <Button
-          label="Retry"
-          onclick={() => start.retryStart()}
-          pending={start.retrying}
-          pendingLabel="Starting…"
-          size="sm"
-          variant="ghost"
-        />
-      </div>
-    {:else if sender.sendNotice}
-      <div
-        data-slot="send-error"
-        class="pointer-events-auto flex flex-wrap items-center gap-x-items px-inset type-meta text-danger group-data-drawing/dock:relative group-data-drawing/dock:z-2"
-        role="alert"
-        transition:unfold
-      >
-        <p class="min-w-0">{sender.sendNotice}</p>
-        {#if sendAgain && sendError === sender.sendNotice}
+      <Unfold
+        ><div
+          data-slot="relaunch-error"
+          class="pointer-events-auto flex flex-wrap items-center gap-x-items px-inset type-meta wrap-anywhere text-danger group-data-drawing/dock:relative group-data-drawing/dock:z-2"
+          role="alert"
+        >
+          <p class="min-w-0">{start.relaunchRefused}</p>
           <Button
-            disabled={sender.pending}
-            onclick={() => sender.submit()}
-            size="sm"
-            variant="ghost">{commonWords.sendAgain}</Button
-          >
-        {:else if faultAgain && sendError === sender.sendNotice}
-          <Button
-            data-fault-again
-            icon={IconRefresh}
-            label={commonWords.tryAgain}
-            onclick={faultAgain}
+            label="Retry"
+            onclick={() => start.retryStart()}
+            pending={start.retrying}
+            pendingLabel="Starting…"
             size="sm"
             variant="ghost"
           />
-        {/if}
-      </div>
-    {:else if sender.signInNote}
-      <p
-        class="pointer-events-auto px-inset type-meta text-tx-2"
-        role="status"
-        transition:unfold
+        </div></Unfold
       >
-        {sender.signInNote}
-      </p>
+    {:else if sender.sendNotice}
+      <Unfold
+        ><div
+          data-slot="send-error"
+          class="pointer-events-auto flex flex-wrap items-center gap-x-items px-inset type-meta text-danger group-data-drawing/dock:relative group-data-drawing/dock:z-2"
+          role="alert"
+        >
+          <p class="min-w-0">{sender.sendNotice}</p>
+          {#if sendAgain && sendError === sender.sendNotice}
+            <Button
+              disabled={sender.pending}
+              onclick={() => sender.submit()}
+              size="sm"
+              variant="ghost">{commonWords.sendAgain}</Button
+            >
+          {:else if faultAgain && sendError === sender.sendNotice}
+            <Button
+              data-fault-again
+              icon={IconRefresh}
+              label={commonWords.tryAgain}
+              onclick={faultAgain}
+              size="sm"
+              variant="ghost"
+            />
+          {/if}
+        </div></Unfold
+      >
+    {:else if sender.signInNote}
+      <Unfold
+        ><p
+          class="pointer-events-auto px-inset type-meta text-tx-2"
+          role="status"
+        >
+          {sender.signInNote}
+        </p></Unfold
+      >
     {:else if note}
       <!-- What a message does here that it does nowhere else, said before
            it is sent (a stored transcript's: it resumes it), on the line a
            sign-in's note takes. -->
-      <p
-        data-slot="composer-note"
-        class="pointer-events-auto px-inset type-meta text-tx-2"
-        transition:unfold
+      <Unfold
+        ><p
+          data-slot="composer-note"
+          class="pointer-events-auto px-inset type-meta text-tx-2"
+        >
+          {note}
+        </p></Unfold
       >
-        {note}
-      </p>
     {/if}
 
     <!-- The pill, and what grows up out of it over the transcript: the
@@ -1892,25 +1897,23 @@
                the field, across its whole width, as a minimized question's
                bar is: the dot grid's glyph for the state (hands meeting
                while it reconnects) and its words. It unfolds as the
-               composer's other rows grow (`unfold`) and folds away once the
+               composer's other rows grow (`Unfold`) and folds away once the
                hub is back; with less motion it fades in place, and the
                glyph holds its rest frame. A live region, so the state is
                heard. -->
-          <div
-            data-slot="connection"
-            class="flex min-w-0 basis-full"
-            transition:unfold
-          >
-            <p
-              class="m-0 flex min-h-row-compact w-full min-w-0 items-center mark-inside type-label text-tx-2"
-              role="status"
-            >
-              <LiveDot size="md" status={saidHeld.status} />
-              <span class="min-w-0 flex-auto truncate"
-                ><MorphText text={saidHeld.words} /></span
+          <Unfold class="basis-full"
+            ><div data-slot="connection" class="flex min-w-0">
+              <p
+                class="m-0 flex min-h-row-compact w-full min-w-0 items-center mark-inside type-label text-tx-2"
+                role="status"
               >
-            </p>
-          </div>
+                <LiveDot size="md" status={saidHeld.status} />
+                <span class="min-w-0 flex-auto truncate"
+                  ><MorphText text={saidHeld.words} /></span
+                >
+              </p>
+            </div></Unfold
+          >
         {/if}
         {#if ask && fleet && grown.askParks}
           <!-- The minimized question, the pill's own first row over the

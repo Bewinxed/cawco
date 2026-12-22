@@ -63,12 +63,12 @@
   import { skillsWords as words } from "@cawco/core/words/skills";
   import Coded from "#lib/cawco/Coded.svelte";
   import type { PrimaryClaim } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { IconPlus } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
 
   import {
     normalizeSkillSource,
@@ -281,29 +281,30 @@
         />
       </Field>
       {#if choices.length > 0}
-        <div
-          data-slot="choices"
-          class="-mx-inset flex flex-col max-h-52 overflow-y-auto fold-room-0"
-          transition:unfold
-        >
-          <span data-slot="note" class="px-inset type-meta text-tx-2"
-            >{words.severalSkills}</span
+        <Unfold class="-mx-inset"
+          ><div
+            data-slot="choices"
+            class="flex flex-col max-h-52 overflow-y-auto fold-room-0"
           >
-          {#each choices as choice (choice)}
-            <button
-              data-slot="choice"
-              class={menuItemVariants({
-                class: "select-none text-start type-code text-tx focus-inset",
-              })}
-              data-menu-item
-              disabled={busy}
-              onclick={() => choose(choice)}
-              type="button"
+            <span data-slot="note" class="px-inset type-meta text-tx-2"
+              >{words.severalSkills}</span
             >
-              {choice}
-            </button>
-          {/each}
-        </div>
+            {#each choices as choice (choice)}
+              <button
+                data-slot="choice"
+                class={menuItemVariants({
+                  class: "select-none text-start type-code text-tx focus-inset",
+                })}
+                data-menu-item
+                disabled={busy}
+                onclick={() => choose(choice)}
+                type="button"
+              >
+                {choice}
+              </button>
+            {/each}
+          </div></Unfold
+        >
       {/if}
       <HubAskFoot
         {down}

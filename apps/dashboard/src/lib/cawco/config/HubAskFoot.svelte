@@ -1,12 +1,13 @@
 <script lang="ts">
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
+
   /**
    * A write popover's foot: why the hub refused the ask, when it did, over
    * the submit, which runs while the ask is under way (`pending`) and is
    * disabled, saying why as its title, while the hub cannot take a write
    * (`down`) or the form is not ready.
    */
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
 
   const primary = claimPrimary();
 
@@ -28,14 +29,15 @@
 </script>
 
 {#if failed}
-  <p
-    data-slot="refused"
-    class="type-meta wrap-anywhere text-danger"
-    role="alert"
-    transition:unfold
+  <Unfold
+    ><p
+      data-slot="refused"
+      class="type-meta wrap-anywhere text-danger"
+      role="alert"
+    >
+      {failed}
+    </p></Unfold
   >
-    {failed}
-  </p>
 {/if}
 <Button
   {primary}

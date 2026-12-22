@@ -6,6 +6,7 @@
   import { mcpWords as words } from "@cawco/core/words/mcp";
   import { untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { IconKey, IconMapPoint, IconPlay } from "#lib/icons.js";
   import {
@@ -13,7 +14,6 @@
     crossOut,
     dur,
   } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { page } from "$app/state";
   import Coded from "../../Coded.svelte";
@@ -437,42 +437,44 @@
   {#if mode !== "bunx"}
     <!-- A bunx package takes neither: the section folds in and out (240 /
          160), and between headers and environment its lines cross-fade. -->
-    <div in:unfold out:unfold>
-      <EditorSection
-        hue={HUE}
-        icon={IconKey}
-        label={mode === "remote" ? words.headers : words.environment}
-      >
-        <p data-slot="note" class="type-meta max-w-measure text-tx-2">
-          <Coded text={words.expanded} />
-        </p>
-        <div
-          data-slot="kind"
-          class="relative flex flex-col"
-          {@attach morph({ ms: dur("--duration-slow") })}
+    <Unfold
+      ><div>
+        <EditorSection
+          hue={HUE}
+          icon={IconKey}
+          label={mode === "remote" ? words.headers : words.environment}
         >
-          {#if mode === "remote"}
-            <div in:crossIn out:crossOut>
-              <KeyValueRows
-                keyPlaceholder={words.headerKey}
-                legend={words.headers}
-                valuePlaceholder={words.headerValue}
-                bind:rows={headers}
-              />
-            </div>
-          {:else}
-            <div in:crossIn out:crossOut>
-              <KeyValueRows
-                keyPlaceholder={words.envKey}
-                legend={words.environment}
-                valuePlaceholder={words.envValue}
-                bind:rows={env}
-              />
-            </div>
-          {/if}
-        </div>
-      </EditorSection>
-    </div>
+          <p data-slot="note" class="type-meta max-w-measure text-tx-2">
+            <Coded text={words.expanded} />
+          </p>
+          <div
+            data-slot="kind"
+            class="relative flex flex-col"
+            {@attach morph({ ms: dur("--duration-slow") })}
+          >
+            {#if mode === "remote"}
+              <div in:crossIn out:crossOut>
+                <KeyValueRows
+                  keyPlaceholder={words.headerKey}
+                  legend={words.headers}
+                  valuePlaceholder={words.headerValue}
+                  bind:rows={headers}
+                />
+              </div>
+            {:else}
+              <div in:crossIn out:crossOut>
+                <KeyValueRows
+                  keyPlaceholder={words.envKey}
+                  legend={words.environment}
+                  valuePlaceholder={words.envValue}
+                  bind:rows={env}
+                />
+              </div>
+            {/if}
+          </div>
+        </EditorSection>
+      </div></Unfold
+    >
   {/if}
 
   <EditorSection hue={HUE} icon={IconMapPoint} label={words.where}>

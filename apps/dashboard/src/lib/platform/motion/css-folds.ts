@@ -5,7 +5,8 @@
  * instead of tweening against it (motion/morph). No script starts one, so
  * they are heard from the transition's own events, which bubble; the first
  * comes in the frame after the one it starts in, before which the fold
- * stands where it set out from anyway.
+ * stands where it set out from anyway. A `morph` that measures in that frame
+ * asks for them instead (`foldRunsIn`).
  */
 const HEIGHTS = new Set(["grid-template-rows", "margin-top"]);
 
@@ -32,6 +33,19 @@ const runsOf = (node: HTMLElement): CSSTransition[] => {
   return runs.some((run) => run.transitionProperty === "grid-template-rows")
     ? runs
     : [];
+};
+
+/**
+ * One Svelte takes away (ui/collapsible `Unfold`) has landed as its outro
+ * ends, told before it leaves the page: its transition's own end may come
+ * after that, to no one.
+ */
+const gone = ({ target }: Event): void => {
+  if (target instanceof HTMLElement && running.delete(target)) {
+    for (const hearer of hearers) {
+      hearer.landed?.(target);
+    }
+  }
 };
 
 const heard = (event: TransitionEvent): void => {
@@ -73,6 +87,7 @@ export function hearCssFolds(hearer: Hearer): () => void {
     ] as const) {
       document.addEventListener(type, heard);
     }
+    document.addEventListener("outroend", gone, { capture: true });
   }
   hearers.add(hearer);
   return () => {
@@ -80,14 +95,27 @@ export function hearCssFolds(hearer: Hearer): () => void {
   };
 }
 
-/** A fold the stylesheet runs is moving inside `node`. */
-export function cssFoldsInside(node: HTMLElement): boolean {
-  for (const fold of running.keys()) {
-    if (!fold.isConnected) {
-      running.delete(fold);
-    } else if (fold !== node && node.contains(fold)) {
-      return true;
-    }
+/** The height runs of every fold the stylesheet is running inside `node` now. */
+export const foldRunsIn = (node: HTMLElement): CSSTransition[] =>
+  [...node.querySelectorAll<HTMLElement>(".fold")].flatMap(runsOf);
+
+/**
+ * Runs `read` with each of `runs` stood at one end of its way: where it set
+ * out from (0), or where it lands (1). Over a transition no style wins, so
+ * each is put there on its own clock, and back before anything is drawn.
+ */
+export function atRunsEnd<T>(
+  runs: readonly CSSTransition[],
+  end: 0 | 1,
+  read: () => T
+): T {
+  const was = runs.map((run) => run.currentTime);
+  for (const run of runs) {
+    run.currentTime = end * Number(run.effect?.getComputedTiming().endTime);
   }
-  return false;
+  const value = read();
+  runs.forEach((run, i) => {
+    run.currentTime = was[i];
+  });
+  return value;
 }

@@ -163,7 +163,7 @@
 </script>
 
 <script lang="ts">
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import MoveAskBody from "../move/MoveAsk.svelte";
 
   let { move }: { move: Move } = $props();
@@ -171,7 +171,9 @@
 </script>
 
 {#if ask}
-  <div data-slot="tray" class="pt-items" in:unfold out:unfold>
-    <MoveAskBody {ask} />
-  </div>
+  <Unfold
+    ><div data-slot="tray" class="pt-items">
+      <MoveAskBody {ask} />
+    </div></Unfold
+  >
 {/if}

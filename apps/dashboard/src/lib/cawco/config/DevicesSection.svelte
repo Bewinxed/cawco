@@ -29,6 +29,7 @@
     setPairingRequired,
   } from "#lib/cawco/hub-auth.svelte.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
@@ -52,7 +53,6 @@
     hubData,
     hubDone,
   } from "#lib/platform/hub-read.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
 
   const primary = claimPrimary();
@@ -179,98 +179,103 @@
       }}
     />
     {#if confirming === "on"}
-      <div transition:unfold>
-        <div
-          class={elevatedVariants({
-            look: "inset",
-            class: "flex max-w-measure flex-col gap-items",
-          })}
-        >
-          <p data-slot="lead" class="type-body text-tx">
-            Require paired devices? From the moment you confirm:
-          </p>
-          <ul
-            class="type-body flex list-disc flex-col gap-inside ps-groups text-tx-2"
+      <Unfold
+        ><div>
+          <div
+            class={elevatedVariants({
+              look: "inset",
+              class: "flex max-w-measure flex-col gap-items",
+            })}
           >
-            <li>This browser is the first paired device.</li>
-            <li>
-              The machines connected now are admitted and keep running their
-              sessions.
-            </li>
-            <li>
-              Every other browser shows a code until you approve it here or in
-              Needs you. Each address it opens the dashboard at pairs once.
-            </li>
-            <li>
-              A new machine waits until you admit it on the Machines list.
-            </li>
-            <li>
-              The CawCo app on your phone can't pair yet: it stops reaching the
-              hub until its update arrives.
-            </li>
-            <li>
-              Each run of <code class="type-code text-tx"
-                >cawco connections</code
-              >, <code class="type-code text-tx">relay</code> or
-              <code class="type-code text-tx">jev</code> asks you to approve it once.
-            </li>
-            <li>Sessions keep their tools.</li>
-          </ul>
-          <div class="flex justify-end gap-items">
-            <Button
-              disabled={saving}
-              label="Cancel"
-              onclick={() => {
-                confirming = null;
-              }}
-              size="sm"
-              variant="ghost"
-            />
-            <Button
-              {primary}
-              label="Require paired devices"
-              onclick={confirm}
-              pending={saving}
-              pendingLabel="Pairing this browser…"
-              size="sm"
-            />
+            <p data-slot="lead" class="type-body text-tx">
+              Require paired devices? From the moment you confirm:
+            </p>
+            <ul
+              class="type-body flex list-disc flex-col gap-inside ps-groups text-tx-2"
+            >
+              <li>This browser is the first paired device.</li>
+              <li>
+                The machines connected now are admitted and keep running their
+                sessions.
+              </li>
+              <li>
+                Every other browser shows a code until you approve it here or in
+                Needs you. Each address it opens the dashboard at pairs once.
+              </li>
+              <li>
+                A new machine waits until you admit it on the Machines list.
+              </li>
+              <li>
+                The CawCo app on your phone can't pair yet: it stops reaching
+                the hub until its update arrives.
+              </li>
+              <li>
+                Each run of <code class="type-code text-tx"
+                  >cawco connections</code
+                >, <code class="type-code text-tx">relay</code> or
+                <code class="type-code text-tx">jev</code> asks you to approve it
+                once.
+              </li>
+              <li>Sessions keep their tools.</li>
+            </ul>
+            <div class="flex justify-end gap-items">
+              <Button
+                disabled={saving}
+                label="Cancel"
+                onclick={() => {
+                  confirming = null;
+                }}
+                size="sm"
+                variant="ghost"
+              />
+              <Button
+                {primary}
+                label="Require paired devices"
+                onclick={confirm}
+                pending={saving}
+                pendingLabel="Pairing this browser…"
+                size="sm"
+              />
+            </div>
           </div>
-        </div>
-      </div>
+        </div></Unfold
+      >
     {:else if confirming === "off"}
-      <div transition:unfold>
-        <div
-          class={elevatedVariants({
-            look: "inset",
-            class: "flex max-w-measure flex-col gap-items",
-          })}
-        >
-          <p data-slot="lead" class="type-body text-tx">
-            Stop requiring paired devices? Every device on your network reaches
-            the fleet again. The paired devices and machine keys are forgotten:
-            turning it on again starts from the device that does.
-          </p>
-          <div class="flex justify-end gap-items">
-            <Button
-              disabled={saving}
-              label="Cancel"
-              onclick={() => {
-                confirming = null;
-              }}
-              size="sm"
-              variant="ghost"
-            />
-            <Button
-              label="Stop requiring paired devices"
-              onclick={confirm}
-              pending={saving}
-              pendingLabel="Stopping…"
-              size="sm"
-              variant="grant"
-            />
+      <Unfold
+        ><div>
+          <div
+            class={elevatedVariants({
+              look: "inset",
+              class: "flex max-w-measure flex-col gap-items",
+            })}
+          >
+            <p data-slot="lead" class="type-body text-tx">
+              Stop requiring paired devices? Every device on your network
+              reaches the fleet again. The paired devices and machine keys are
+              forgotten: turning it on again starts from the device that does.
+            </p>
+            <div class="flex justify-end gap-items">
+              <Button
+                disabled={saving}
+                label="Cancel"
+                onclick={() => {
+                  confirming = null;
+                }}
+                size="sm"
+                variant="ghost"
+              />
+              <Button
+                label="Stop requiring paired devices"
+                onclick={confirm}
+                pending={saving}
+                pendingLabel="Stopping…"
+                size="sm"
+                variant="grant"
+              />
+            </div>
           </div>
-        </div>
-      </div>
+        </div></Unfold
+      >
     {/if}
   </div>
 
@@ -303,188 +308,190 @@
       onchange={setHideSecrets}
     />
     {#if findProblem}
-      <p
-        class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
-        role="alert"
-        transition:unfold
+      <Unfold
+        ><p
+          class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
+          role="alert"
+        >
+          {findProblem}
+        </p></Unfold
       >
-        {findProblem}
-      </p>
     {/if}
   </div>
 
   {#if required && (hubAuth.requests.length > 0 || hubAuth.waiting.length > 0)}
-    <div
-      data-slot="group"
-      class="mt-sections flex flex-col gap-items"
-      transition:unfold
-    >
-      <SectionHeader hue={HUE} icon={IconClock} label="Waiting for you" />
-      <ul class="flex flex-col">
-        {#each hubAuth.requests as request (request.userCode)}
-          <li
-            data-slot="row"
-            class="flex items-center gap-items py-items not-first:border-t not-first:border-ui"
-          >
-            <div data-slot="who" class="flex min-w-0 flex-1 flex-col">
-              <span data-slot="name" class="type-body text-tx"
-                >{request.name}</span
-              >
-              <Facts data-num data-slot="meta" figures="tabular">
-                <span
-                  >Code <span data-slot="code" class="type-code text-tx"
-                    >{request.userCode}</span
-                  ></span
+    <Unfold
+      ><div data-slot="group" class="mt-sections flex flex-col gap-items">
+        <SectionHeader hue={HUE} icon={IconClock} label="Waiting for you" />
+        <ul class="flex flex-col">
+          {#each hubAuth.requests as request (request.userCode)}
+            <li
+              data-slot="row"
+              class="flex items-center gap-items py-items not-first:border-t not-first:border-ui"
+            >
+              <div data-slot="who" class="flex min-w-0 flex-1 flex-col">
+                <span data-slot="name" class="type-body text-tx"
+                  >{request.name}</span
                 >
-                {#if request.address}<span>{request.address}</span>{/if}
-                <span>asked {formatDistanceToNow(new Date(request.at))}</span>
-              </Facts>
-              <span data-slot="meta" class="type-meta wrap-anywhere text-tx-2">
-                Approve only if this is the code on the device in front of you.
-              </span>
-            </div>
-            <Button
-              aria-label="Deny {request.name}, code {request.userCode}"
-              disabled={busy !== null}
-              label="Deny"
-              onclick={() =>
-                act(`pair:${request.userCode}`, () =>
-                  answerPairing(request.userCode, false)
-                )}
-              size="sm"
-              variant="ghost"
-            />
-            <Button
-              aria-label="Approve {request.name}, code {request.userCode}"
-              disabled={busy !== null}
-              label="Approve"
-              onclick={() =>
-                act(`pair:${request.userCode}`, () =>
-                  answerPairing(request.userCode, true)
-                )}
-              pending={busy === `pair:${request.userCode}`}
-              size="sm"
-              variant="neutral"
-            />
-          </li>
-        {/each}
-        {#each hubAuth.waiting as machine (machine.machineId)}
-          <li
-            data-slot="row"
-            class="flex items-center gap-items py-items not-first:border-t not-first:border-ui"
-          >
-            <div data-slot="who" class="flex min-w-0 flex-1 flex-col">
-              <span data-slot="name" class="type-body text-tx"
-                >{machine.hostname ?? machine.machineId}</span
-              >
-              <Facts
-                data-num
-                data-slot="meta"
-                figures="tabular"
-                facts={[
-                  "Machine",
-                  machine.platform,
-                  machine.address,
-                  `waiting ${formatDistanceToNow(new Date(machine.since))}`,
-                ]}
+                <Facts data-num data-slot="meta" figures="tabular">
+                  <span
+                    >Code <span data-slot="code" class="type-code text-tx"
+                      >{request.userCode}</span
+                    ></span
+                  >
+                  {#if request.address}<span>{request.address}</span>{/if}
+                  <span>asked {formatDistanceToNow(new Date(request.at))}</span>
+                </Facts>
+                <span
+                  data-slot="meta"
+                  class="type-meta wrap-anywhere text-tx-2"
+                >
+                  Approve only if this is the code on the device in front of
+                  you.
+                </span>
+              </div>
+              <Button
+                aria-label="Deny {request.name}, code {request.userCode}"
+                disabled={busy !== null}
+                label="Deny"
+                onclick={() =>
+                  act(`pair:${request.userCode}`, () =>
+                    answerPairing(request.userCode, false)
+                  )}
+                size="sm"
+                variant="ghost"
               />
-            </div>
-            <Button
-              aria-label="Deny {machine.hostname ?? machine.machineId}"
-              disabled={busy !== null}
-              label="Deny"
-              onclick={() =>
-                act(`machine:${machine.machineId}`, () =>
-                  answerMachine(machine.machineId, false)
-                )}
-              size="sm"
-              variant="ghost"
-            />
-            <Button
-              aria-label="Admit {machine.hostname ?? machine.machineId}"
-              disabled={busy !== null}
-              label="Admit"
-              onclick={() =>
-                act(`machine:${machine.machineId}`, () =>
-                  answerMachine(machine.machineId, true)
-                )}
-              pending={busy === `machine:${machine.machineId}`}
-              size="sm"
-              variant="neutral"
-            />
-          </li>
-        {/each}
-      </ul>
-    </div>
+              <Button
+                aria-label="Approve {request.name}, code {request.userCode}"
+                disabled={busy !== null}
+                label="Approve"
+                onclick={() =>
+                  act(`pair:${request.userCode}`, () =>
+                    answerPairing(request.userCode, true)
+                  )}
+                pending={busy === `pair:${request.userCode}`}
+                size="sm"
+                variant="neutral"
+              />
+            </li>
+          {/each}
+          {#each hubAuth.waiting as machine (machine.machineId)}
+            <li
+              data-slot="row"
+              class="flex items-center gap-items py-items not-first:border-t not-first:border-ui"
+            >
+              <div data-slot="who" class="flex min-w-0 flex-1 flex-col">
+                <span data-slot="name" class="type-body text-tx"
+                  >{machine.hostname ?? machine.machineId}</span
+                >
+                <Facts
+                  data-num
+                  data-slot="meta"
+                  figures="tabular"
+                  facts={[
+                    "Machine",
+                    machine.platform,
+                    machine.address,
+                    `waiting ${formatDistanceToNow(new Date(machine.since))}`,
+                  ]}
+                />
+              </div>
+              <Button
+                aria-label="Deny {machine.hostname ?? machine.machineId}"
+                disabled={busy !== null}
+                label="Deny"
+                onclick={() =>
+                  act(`machine:${machine.machineId}`, () =>
+                    answerMachine(machine.machineId, false)
+                  )}
+                size="sm"
+                variant="ghost"
+              />
+              <Button
+                aria-label="Admit {machine.hostname ?? machine.machineId}"
+                disabled={busy !== null}
+                label="Admit"
+                onclick={() =>
+                  act(`machine:${machine.machineId}`, () =>
+                    answerMachine(machine.machineId, true)
+                  )}
+                pending={busy === `machine:${machine.machineId}`}
+                size="sm"
+                variant="neutral"
+              />
+            </li>
+          {/each}
+        </ul>
+      </div></Unfold
+    >
   {/if}
 
   {#if required}
-    <div
-      data-slot="group"
-      class="mt-sections flex flex-col gap-items"
-      transition:unfold
-    >
-      <SectionHeader hue={HUE} icon={IconLaptop} label="Paired devices" />
-      <ul class="flex flex-col">
-        {#each devices as device (device.id)}
-          <li
-            data-slot="row"
-            data-devices
-            class="flex items-center gap-items py-items not-first:border-t not-first:border-ui"
-          >
-            <div data-slot="who" class="flex min-w-0 flex-1 flex-col">
-              <span data-slot="name" class="type-body text-tx"
-                ><Facts tone="inherit">
-                  <span>{device.name}</span>
-                  {#if device.id === current}<span class="text-tx-2"
-                      >this browser</span
-                    >{/if}
-                </Facts></span
-              >
-              <Facts
-                data-num
-                data-slot="meta"
-                figures="tabular"
-                facts={[
-                  KINDS[device.kind],
-                  `paired ${formatDistanceToNow(new Date(device.createdAt))}`,
-                  device.lastUsedAt &&
-                    `last used ${formatDistanceToNow(new Date(device.lastUsedAt))}`,
-                  device.lastAddress,
-                ]}
+    <Unfold
+      ><div data-slot="group" class="mt-sections flex flex-col gap-items">
+        <SectionHeader hue={HUE} icon={IconLaptop} label="Paired devices" />
+        <ul class="flex flex-col">
+          {#each devices as device (device.id)}
+            <li
+              data-slot="row"
+              data-devices
+              class="flex items-center gap-items py-items not-first:border-t not-first:border-ui"
+            >
+              <div data-slot="who" class="flex min-w-0 flex-1 flex-col">
+                <span data-slot="name" class="type-body text-tx"
+                  ><Facts tone="inherit">
+                    <span>{device.name}</span>
+                    {#if device.id === current}<span class="text-tx-2"
+                        >this browser</span
+                      >{/if}
+                  </Facts></span
+                >
+                <Facts
+                  data-num
+                  data-slot="meta"
+                  figures="tabular"
+                  facts={[
+                    KINDS[device.kind],
+                    `paired ${formatDistanceToNow(new Date(device.createdAt))}`,
+                    device.lastUsedAt &&
+                      `last used ${formatDistanceToNow(new Date(device.lastUsedAt))}`,
+                    device.lastAddress,
+                  ]}
+                />
+              </div>
+              <Button
+                aria-label="Remove {device.name}"
+                disabled={busy !== null || devices.length === 1}
+                label="Remove"
+                onclick={() => remove(device)}
+                pending={busy === `device:${device.id}`}
+                size="sm"
+                variant="ghost"
               />
-            </div>
-            <Button
-              aria-label="Remove {device.name}"
-              disabled={busy !== null || devices.length === 1}
-              label="Remove"
-              onclick={() => remove(device)}
-              pending={busy === `device:${device.id}`}
-              size="sm"
-              variant="ghost"
-            />
-          </li>
-        {/each}
-      </ul>
-      {#if devices.length === 1}
-        <p
-          data-slot="note"
-          class="type-meta max-w-measure wrap-anywhere text-tx-2"
-        >
-          The only paired device stays until you pair another or turn pairing
-          off, so the fleet always has someone who can approve.
-        </p>
-      {/if}
-    </div>
+            </li>
+          {/each}
+        </ul>
+        {#if devices.length === 1}
+          <p
+            data-slot="note"
+            class="type-meta max-w-measure wrap-anywhere text-tx-2"
+          >
+            The only paired device stays until you pair another or turn pairing
+            off, so the fleet always has someone who can approve.
+          </p>
+        {/if}
+      </div></Unfold
+    >
   {/if}
 
   {#if problem}
-    <p
-      class="type-meta mt-groups wrap-anywhere whitespace-pre-wrap text-danger"
-      role="alert"
-      transition:unfold
+    <Unfold
+      ><p
+        class="type-meta mt-groups wrap-anywhere whitespace-pre-wrap text-danger"
+        role="alert"
+      >
+        {problem}
+      </p></Unfold
     >
-      {problem}
-    </p>
   {/if}
 </SectionFrame>

@@ -501,7 +501,8 @@
   bind:ref={chip}
 /><RowFault
   again={openWhere}
-  class="inline-block max-w-full align-baseline"
+  inline
+  class="max-w-full"
   data-reference-refused
   reason={refusals.reason(refKey)}
 />{#if pin && phone.current}

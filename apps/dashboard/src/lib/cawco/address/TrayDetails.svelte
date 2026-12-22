@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import CopyButton from "#lib/components/ui/copy-button/copy-button.svelte";
   import {
     TabItem,
@@ -8,13 +9,12 @@
   } from "#lib/components/ui/fluid-tabs/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconChevronDown } from "#lib/icons.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import FactList from "./FactList.svelte";
   import type { AddressTray, Fact } from "./tray.svelte";
 
   /**
    * The particulars, one press away (gradual revelation): a fold that
-   * opens inside the tray under its actions (`unfold`), holding Facts and
+   * opens inside the tray under its actions (`Unfold`), holding Facts and
    * Raw as one segmented switch (fluid-tabs). Facts are a few drawn facts,
    * each by its mark; Raw is what the hub holds, word for word, in a well
    * that scrolls and selects whole, with Copy where the clipboard exists.
@@ -87,76 +87,82 @@
     </span>
   {/if}
   {#if open}
-    <div id={foldId} class="grid min-w-0 gap-items pt-items" transition:unfold>
-      <Tabs
-        onValueChange={(next) => {
-          if (next === "facts" || next === "raw") {
-            tab = next;
-          }
-        }}
-        size="compact"
-        value={tab}
-      >
-        <TabsList aria-label="Facts or raw">
-          <TabItem label="Facts" value="facts" />
-          <TabItem label="Raw" value="raw" />
-        </TabsList>
-      </Tabs>
-      {#if tab === "facts"}
-        <FactList cell="grid size-icon-16 place-items-center" {facts} />
-      {:else}
-        <div class="grid min-w-0 gap-inside">
-          <pre
-            class={wellVariants({
-              look: "code",
-              class:
-                "focus-inset max-h-48 overflow-auto wrap-anywhere whitespace-pre-wrap select-all",
-            })}
-            data-slot="raw">{raw}</pre>
-          {#if tray.overHttps}
-            <span class="flex justify-end">
-              <CopyButton size="xs" text={raw} variant="ghost">Copy</CopyButton>
-            </span>
-          {/if}
-        </div>
-      {/if}
-      {#if tray.step !== "unsupported"}
-        <div class="grid gap-items border-t border-t-ui pt-items">
-          {#if tray.stopping}
-            <p class="m-0 type-body text-pretty text-tx" transition:unfold>
-              {cost}
-            </p>
-            <span class="flex flex-wrap justify-end gap-items">
-              <Button
-                label="Keep it"
-                onclick={() => {
-                  tray.stopping = false;
-                }}
-                size="sm"
-                variant="neutral"
-              />
-              <Button
-                label={removing ? "Remove address" : "Stop and sign out"}
-                onclick={() => tray.stop()}
-                size="sm"
-                variant="destructive"
-              />
-            </span>
-          {:else}
-            <span class="flex justify-start">
-              <Button
-                label={removing ? "Remove address" : "Stop setting up"}
-                onclick={() => {
-                  tray.stopping = true;
-                }}
-                size="xs"
-                tone="muted"
-                variant="ghost"
-              />
-            </span>
-          {/if}
-        </div>
-      {/if}
-    </div>
+    <Unfold
+      ><div id={foldId} class="grid min-w-0 gap-items pt-items">
+        <Tabs
+          onValueChange={(next) => {
+            if (next === "facts" || next === "raw") {
+              tab = next;
+            }
+          }}
+          size="compact"
+          value={tab}
+        >
+          <TabsList aria-label="Facts or raw">
+            <TabItem label="Facts" value="facts" />
+            <TabItem label="Raw" value="raw" />
+          </TabsList>
+        </Tabs>
+        {#if tab === "facts"}
+          <FactList cell="grid size-icon-16 place-items-center" {facts} />
+        {:else}
+          <div class="grid min-w-0 gap-inside">
+            <pre
+              class={wellVariants({
+                look: "code",
+                class:
+                  "focus-inset max-h-48 overflow-auto wrap-anywhere whitespace-pre-wrap select-all",
+              })}
+              data-slot="raw">{raw}</pre>
+            {#if tray.overHttps}
+              <span class="flex justify-end">
+                <CopyButton size="xs" text={raw} variant="ghost"
+                  >Copy</CopyButton
+                >
+              </span>
+            {/if}
+          </div>
+        {/if}
+        {#if tray.step !== "unsupported"}
+          <div class="grid gap-items border-t border-t-ui pt-items">
+            {#if tray.stopping}
+              <Unfold
+                ><p class="m-0 type-body text-pretty text-tx">
+                  {cost}
+                </p></Unfold
+              >
+              <span class="flex flex-wrap justify-end gap-items">
+                <Button
+                  label="Keep it"
+                  onclick={() => {
+                    tray.stopping = false;
+                  }}
+                  size="sm"
+                  variant="neutral"
+                />
+                <Button
+                  label={removing ? "Remove address" : "Stop and sign out"}
+                  onclick={() => tray.stop()}
+                  size="sm"
+                  variant="destructive"
+                />
+              </span>
+            {:else}
+              <span class="flex justify-start">
+                <Button
+                  label={removing ? "Remove address" : "Stop setting up"}
+                  onclick={() => {
+                    tray.stopping = true;
+                  }}
+                  size="xs"
+                  tone="muted"
+                  variant="ghost"
+                />
+              </span>
+            {/if}
+          </div>
+        {/if}
+      </div></Unfold
+    >
   {/if}
 </div>
