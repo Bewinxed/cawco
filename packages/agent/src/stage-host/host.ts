@@ -2576,8 +2576,8 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
       // reached.
       chunkImportMap: true,
       [bundlerOptions]: {
-        // "avoids compiling unused re-export modules in side-effect-free barrel modules" (rolldown.rs/in-depth/lazy-barrel-optimization): a story of one tooltip compiled every component of bits-ui, 427 of its 742 modules. Rolldown's alone.
-        ...(bundlerOptions === "rolldownOptions"
+        // "avoids compiling unused re-export modules in side-effect-free barrel modules" (rolldown.rs/in-depth/lazy-barrel-optimization): a story of one tooltip compiled every component of bits-ui, 427 of its 742 modules. A barrel not marked so is loaded whole, its side effects run. Rolldown's alone, from 1.0.0-rc.3: every released Vite 8 has it (8.0.0 came with rc.9), and a prerelease may hold an older one, which warns of a key it doesn't know.
+        ...(bundlerOptions === "rolldownOptions" && !version.includes("-")
           ? { experimental: { lazyBarrel: true } }
           : {}),
         input: {
