@@ -4023,6 +4023,7 @@ export const createWorkItems = ({
       ? problem(409, {
           code: "work-item-machine-paused",
           detail: `${paused}${PAUSED_TAIL}`,
+          waits: `${paused}, and nothing starts on it until then.`,
         })
       : undefined;
   };
@@ -4072,7 +4073,7 @@ export const createWorkItems = ({
       }
     }
     if (request.host) {
-      return await startHost(request, parent, inputs);
+      return await startHost(request, parent, projectId, inputs);
     }
     return request.workspace
       ? await startFollowUp(request.workspace, request, parent, inputs)
@@ -4123,6 +4124,7 @@ export const createWorkItems = ({
   const startHost = async (
     request: WorkItemRequest,
     parent: Parent,
+    projectId: string | null,
     inputs: Inputs
   ) => {
     const readied = readiedOn(request, request, parent);
@@ -4138,6 +4140,17 @@ export const createWorkItems = ({
     if (cloned) {
       return problem(400, { code: "work-item-host-in-clone", detail: cloned });
     }
+    // Placed before anything is filed, as a new clone's session is
+    // ({@link startFresh}): a start no account takes leaves nothing behind.
+    const instanceId = request.queuedAs?.instanceId ?? crypto.randomUUID();
+    const placement = placeAhead(
+      machineId,
+      sessionOf(instanceId, request.title.trim(), parent, settings),
+      { projectId, taskId: request.task?.id }
+    );
+    if (placement instanceof ElysiaStatus) {
+      return placement;
+    }
     const workspace = db.createWorkspace({
       id: crypto.randomUUID(),
       machineId,
@@ -4152,7 +4165,10 @@ export const createWorkItems = ({
     console.log(
       `[workspaces] ${workspace.id} on ${machineName(db, machineId)}: a host-scope delegate's folder ${path}, no clone and no boundary`
     );
-    return spawnIn(workspace, settings, parent, request, inputs);
+    return spawnIn(workspace, settings, parent, request, inputs, {
+      instanceId,
+      placement,
+    });
   };
 
   /**

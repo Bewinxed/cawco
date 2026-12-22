@@ -14,10 +14,12 @@
 
 /**
  * Why a project's held sends wait: its Caw is asleep (its triggers off), it
- * is past its spend cap, no machine of its is online, no folder of its can
- * take the work, or the session that would have read them took no input.
+ * is past its spend cap, no machine of its is online, the one it would run
+ * on is still checking which harnesses it runs, no folder of its can take the
+ * work, or the session that would have read them took no input.
  */
-export type HoldCause = "asleep" | "cap" | "folder" | "machine" | "session";
+export type HoldCause =
+  "asleep" | "cap" | "checking" | "folder" | "machine" | "session";
 
 /** What an artifact's project holds of it (`meta.waits`): the oldest, by when it was held, and why. */
 export interface HeldSends {

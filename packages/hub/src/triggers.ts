@@ -55,6 +55,7 @@
  *   session.
  */
 import { ANY_TYPE } from "@cawco/core/delegate-types";
+import { type HarnessKind, harnessLabel } from "@cawco/core/harness/kinds";
 import type { HeldSends, HoldCause } from "@cawco/core/held-sends";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import type { InstanceRow } from "@cawco/core/protocol";
@@ -163,6 +164,15 @@ const settingKindOf = (event: TriggerEvent): TriggerKind | undefined => {
   }
 };
 
+/** What of a trigger its fresh session starts on. */
+type StartingEvent = Pick<
+  TriggerEvent,
+  "carried" | "kind" | "route" | "routine" | "title"
+>;
+
+/** The session that reads what a project held ({@link createTriggers}'s `rerunHeld`). */
+const HELD_START = { kind: "held-triggers" } as const satisfies StartingEvent;
+
 /** Where a fresh session starts now, or what bars one (`startNow`). */
 type Start =
   | { place: Place & { why?: PlaceWhy } }
@@ -173,6 +183,8 @@ export interface TriggersDeps {
   /** What a project holds of what the person sent of artifact `artifactId`, and why, moved: null once it holds none (core held-sends.ts). */
   readonly artifactWaits: (artifactId: string, waits: HeldSends | null) => void;
   readonly caps: Pick<Caps, "quiets">;
+  /** Whether the machine has yet to say if it runs the harness: its agent registers before it has read its harnesses. */
+  readonly checking: (machineId: string, harness: HarnessKind) => boolean;
   /**
    * The session `instanceId`'s work goes on in now: the last of its
    * continuations (sends.ts `continuationNow`), or itself.
@@ -262,6 +274,10 @@ interface Place {
   machineId: string;
 }
 
+/** A refused start, to whoever sent what the session was to read (core spawn.ts `StartRefused`). */
+const waitsWhy = (refused: { detail: string; waits?: string }): string =>
+  refused.waits ?? refused.detail;
+
 const errorWords = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
@@ -277,6 +293,8 @@ export const createTriggers = (deps: TriggersDeps) => {
   const routing = makeKeyedLock<string>();
   /** Fresh sessions the sweep found idle and held open, said once each. */
   const heldSaid = new Set<string>();
+  /** Why each project's held list last reached no session, as the log said it. */
+  const refusedSaid = new Map<string, string>();
   /** One run of a project's held list at a time ({@link rerunHeld}). */
   const heldTurns = makeKeyedLock<string>();
 
@@ -552,10 +570,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     place: Place & { why?: PlaceWhy },
     thing: Thing & { name: string },
     kind: TriggerKind | undefined,
-    event: Pick<
-      TriggerEvent,
-      "carried" | "kind" | "route" | "routine" | "title"
-    >,
+    event: StartingEvent,
     notice: string,
     prompt: (folder: string) => string,
     briefed?: (instanceId: string) => void
@@ -603,7 +618,7 @@ export const createTriggers = (deps: TriggersDeps) => {
       parent
     );
     if (begun instanceof ElysiaStatus) {
-      return { to: "lost", why: begun.response.detail };
+      return { to: "lost", why: waitsWhy(begun.response) };
     }
     const session = row(begun.item.instanceId);
     if (event.carried && session) {
@@ -762,9 +777,9 @@ export const createTriggers = (deps: TriggersDeps) => {
    */
   const placeFor = async (
     project: ProjectRow,
-    event: Pick<TriggerEvent, "kind"> | undefined
+    event: Pick<TriggerEvent, "kind">
   ) => {
-    if (event?.kind === "fleet-watch" || deps.settingUp(project)) {
+    if (event.kind === "fleet-watch" || deps.settingUp(project)) {
       return await deps.place(project);
     }
     const picked = deps.folder(project);
@@ -774,11 +789,13 @@ export const createTriggers = (deps: TriggersDeps) => {
   /**
    * Where a fresh session for `event` starts now ({@link placeFor}), or what
    * bars one: `gate`'s triggers off, its spend cap reached, no machine
-   * online, or no folder that can take the work.
+   * online, no folder that can take the work, or the machine still checking
+   * which harnesses it runs.
    */
   const startNow = async (
     project: ProjectRow,
-    event: Pick<TriggerEvent, "kind"> | undefined,
+    event: StartingEvent,
+    kind: TriggerKind | undefined,
     gate = project
   ): Promise<Start | AnyProblem> => {
     if (!gate.eventsOn) {
@@ -795,7 +812,19 @@ export const createTriggers = (deps: TriggersDeps) => {
     if (isProblem(place)) {
       return place;
     }
-    return "held" in place ? { bar: "folder", held: place.held } : { place };
+    if ("held" in place) {
+      return { bar: "folder", held: place.held };
+    }
+    const { harness } = deps.settings.forEvent(project, kind, event);
+    return deps.checking(place.machineId, harness)
+      ? {
+          bar: "checking",
+          why: triggerWords.heldChecking(
+            deps.machineName(place.machineId),
+            harnessLabel(harness)
+          ),
+        }
+      : { place };
   };
 
   /** {@link route} once no start for its thing is under way. */
@@ -819,6 +848,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     const start = await startNow(
       project,
       event,
+      settingKindOf(event),
       event.gate ? db.project(event.gate) : undefined
     );
     if (isProblem(start)) {
@@ -958,7 +988,7 @@ export const createTriggers = (deps: TriggersDeps) => {
   const rerunPlace = async (
     project: ProjectRow
   ): Promise<(Place & { why?: PlaceWhy }) | undefined> => {
-    const start = await startNow(project, undefined);
+    const start = await startNow(project, HELD_START, undefined);
     if (isProblem(start)) {
       console.warn(
         `[triggers] ${project.name}: what it holds stays held: ${start.response.detail}`
@@ -1047,7 +1077,7 @@ export const createTriggers = (deps: TriggersDeps) => {
       },
       undefined,
       {
-        kind: "held-triggers",
+        ...HELD_START,
         title: triggerWords.title(project.name, "held-triggers"),
       },
       triggerWords.heldNotice(project.name),
@@ -1070,9 +1100,15 @@ export const createTriggers = (deps: TriggersDeps) => {
     deps.placeHeldMoved();
     if (started.to === "lost") {
       sayAllWait(kept, "session", started.why);
-      console.warn(
-        `[triggers] ${project.name}: what was held did not reach a session, and stays held: ${started.why}`
-      );
+      // Tried again at each change of the accounts: said when it moved.
+      if (refusedSaid.get(projectId) !== started.why) {
+        refusedSaid.set(projectId, started.why);
+        console.warn(
+          `[triggers] ${project.name}: what was held did not reach a session, and stays held: ${started.why}`
+        );
+      }
+    } else {
+      refusedSaid.delete(projectId);
     }
     return started;
   };
@@ -1104,17 +1140,19 @@ export const createTriggers = (deps: TriggersDeps) => {
   };
 
   /**
-   * A machine came online: each project that holds a trigger runs its held
-   * list ({@link rerunHeld}), which starts a session where one now can.
+   * What a start waits on may have ended (`since`: a machine came online or
+   * said which harnesses it runs, the accounts moved): each project that
+   * holds a trigger runs its held list ({@link rerunHeld}), which starts a
+   * session where one now can.
    */
-  const machineOnline = async (machineId: string): Promise<void> => {
+  const rerunAll = async (since: string): Promise<void> => {
     await Promise.all(
       db.triggers
         .heldProjects()
         .map((projectId) =>
           rerunHeld(projectId).catch((error: unknown) =>
             console.warn(
-              `[triggers] ${projectId}: ${machineId} came online, and what it holds stays held: ${errorWords(error)}`
+              `[triggers] ${projectId}: ${since}, and what it holds stays held: ${errorWords(error)}`
             )
           )
         )
@@ -1216,7 +1254,7 @@ export const createTriggers = (deps: TriggersDeps) => {
   deps.lifetime.every("fresh session sweep", SWEEP_MS, sweep);
 
   return {
-    machineOnline,
+    rerunAll,
     route,
     routeQuietly,
     heldWhyMoved,

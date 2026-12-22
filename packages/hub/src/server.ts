@@ -4048,7 +4048,8 @@ export const createServer = (
   /** Every screen's limits and spend, said again after a reading or a sign-in moved. */
   /**
    * What the at-limit controller makes of the accounts as they stand now
-   * (its `accountsChanged`): every hold decided again, and an account newly
+   * (its `accountsChanged`), and the projects' held triggers with it: every
+   * hold decided again, and an account newly
    * signed in, or back from its bench, says on the Accounts page what that
    * did. Set once the controller exists.
    */
@@ -10078,7 +10079,10 @@ export const createServer = (
     releaseOwed({ machineId });
     workItems.resumeQueued();
     dispatcher.machineOnline(machineId);
-    detach(triggers.machineOnline(machineId), "triggers held for a pause");
+    detach(
+      triggers.rerunAll(`${machineId}'s pause ended`),
+      "triggers held for a pause"
+    );
     routines.machineOnline();
     offersWaiting.changed();
     workItems.pauseChanged(machineId);
@@ -10264,6 +10268,8 @@ export const createServer = (
   const triggers = createTriggers({
     artifactWaits: (id, now) => artifacts.waits(id, now),
     caps,
+    checking: (machineId, harness) =>
+      harnessReportOf(machineId, harness) === undefined,
     db,
     continuationNow,
     itemOwners: (projectId, url) => db.sessionItems.owners(projectId, url),
@@ -13289,7 +13295,15 @@ export const createServer = (
       publishStalls();
     },
   });
-  accountsMovedPort.fill(atLimit.accountsChanged);
+  // The at-limit controller's holds, and what each project holds for want of
+  // an account to start its session on (triggers.ts `rerunAll`).
+  accountsMovedPort.fill(() => {
+    atLimit.accountsChanged();
+    detach(
+      triggers.rerunAll("the accounts moved"),
+      "triggers held for an account"
+    );
+  });
   stallOfPort.fill((instanceId) => {
     const stall = atLimit.stall(instanceId) ?? strandedStall(instanceId);
     // A ChatGPT session stopped on its plan offers its way on.
@@ -14648,8 +14662,20 @@ export const createServer = (
           ]
         : [];
     });
+    const moved = filed.some(
+      (report) =>
+        !Bun.deepEquals(harnessReportOf(machineId, report.harness), report)
+    );
     db.mergeAgentHarnesses(machineId, filed);
     capabilityReports.delete(machineId);
+    // What was held while the machine had yet to say it runs the harness, or
+    // refused it (triggers.ts `startNow`).
+    if (moved) {
+      detach(
+        triggers.rerunAll(`${machineId} said which harnesses it runs`),
+        "triggers held for a machine's harnesses"
+      );
+    }
     const claudeReport = reported.find((report) => {
       const harness = harnessNamed(report.harness);
       return harness !== undefined && traitsOf(harness).accountDir;

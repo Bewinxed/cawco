@@ -37,7 +37,7 @@ import { shortId } from "@cawco/core/short-id";
 import { secondsOf } from "@cawco/core/time";
 import { markWords } from "@cawco/core/words/account-lines";
 import { onePlanWords } from "@cawco/core/words/one-plan";
-import { spawnWords } from "@cawco/core/words/spawn";
+import { type StartRefused, spawnWords } from "@cawco/core/words/spawn";
 import { ElysiaStatus, problem } from "elysia";
 import {
   accessMarksFor,
@@ -156,6 +156,12 @@ type Placed = { accountId?: string } & Partial<
 export interface Started extends Placed {
   hubModel: boolean;
   model: string;
+}
+
+/** A start placed nowhere: why, to whoever started it, and to one whose send waits for it where that reads otherwise (core spawn.ts `StartRefused`). */
+interface NotPlaced
+  extends Pick<StartRefused, "refusal">, Partial<Pick<StartRefused, "waits">> {
+  status?: 404 | 409;
 }
 
 /** A start the placement answer is asked about (`GET /api/accounts/placement`'s query, account_read). */
@@ -798,7 +804,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
     own?: OwnDefault,
     /** `ask`: a check of the start, which claims no account (server.ts `startChecks`). */
     use: AccountUse = "claim"
-  ): Started | { refusal: string; status?: 404 | 409 } => {
+  ): Started | NotPlaced => {
     const on: typeof runsOn = (onMachine, spawn, chosen) =>
       runsOn(onMachine, spawn, chosen, use);
     // Checked here, in the same synchronous step as the row's write that
@@ -856,9 +862,9 @@ export const createSpawns = (ctx: SpawnsContext) => {
 
   /** `chosen` with the model it runs on, the start's or its conversation's, or its refusal as it is. */
   const withModel = <T extends object>(
-    chosen: T | { refusal: string },
+    chosen: T | NotPlaced,
     model: string
-  ): (T & { hubModel: false; model: string }) | { refusal: string } =>
+  ): (T & { hubModel: false; model: string }) | NotPlaced =>
     "refusal" in chosen ? chosen : { ...chosen, model, hubModel: false };
 
   /**
@@ -927,18 +933,17 @@ export const createSpawns = (ctx: SpawnsContext) => {
     held: { accountId?: string } | undefined,
     runs?: typeof runsOn,
     tried: readonly TriedPick[] = []
-  ): Started | { refusal: string; status?: 404 | 409 } => {
+  ): Started | NotPlaced => {
     const listing = listingFor(machineId, payload);
     const order = startCandidates(listing, own);
     const heldOn = held?.accountId
       ? ctx.db.accounts.get(held.accountId)
       : undefined;
     if (order.models.length === 0) {
-      return {
-        refusal:
-          notSignedIn(machineId, payload, heldOn && held) ??
-          nothingListed(payload.harness, ctx.machineName(machineId), listing),
-      };
+      const unsigned = notSignedIn(machineId, payload, heldOn && held);
+      return unsigned
+        ? { refusal: unsigned }
+        : nothingListed(payload.harness, ctx.machineName(machineId), listing);
     }
     const found =
       held && heldOn
@@ -1080,7 +1085,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
     order: { models: string[]; own: string | null },
     runs: typeof runsOn | undefined,
     tried: readonly TriedPick[]
-  ): Started | { refusal: string; status?: 409 } => {
+  ): Started | NotPlaced => {
     const placedBy = new Map<string, ReturnType<typeof placedNew>>();
     const access = ctx.db.accounts.access();
     const refusals = new Map<AccountProvider, string[]>();
@@ -1119,11 +1124,9 @@ export const createSpawns = (ctx: SpawnsContext) => {
       if (!("refusal" in chosen)) {
         return { ...chosen, model, hubModel: true };
       }
-      refusedBy(provider, chosen.refusal);
+      refusedBy(provider, chosen.waits ?? chosen.refusal);
     }
-    return {
-      refusal: whyNoModelRuns(machineId, payload, task, order, refusals),
-    };
+    return whyNoModelRuns(machineId, payload, task, order, refusals);
   };
 
   /**
@@ -1136,11 +1139,11 @@ export const createSpawns = (ctx: SpawnsContext) => {
   const pickOn = (
     machineId: string,
     asked: NamedSpawn,
-    placed: Placed | { refusal: string },
+    placed: Placed | NotPlaced,
     resolved: string | null | undefined,
     tried: readonly TriedPick[],
     runs: typeof runsOn | undefined
-  ): Placed | { refusal: string } => {
+  ): Placed | NotPlaced => {
     if ("refusal" in placed) {
       return placed;
     }
@@ -1197,7 +1200,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
     task: { projectId?: string | null; taskId?: string | null },
     order: { models: string[]; own: string | null },
     refusals: ReadonlyMap<AccountProvider, string[]>
-  ): string => {
+  ): StartRefused => {
     const { harness } = payload;
     const accounts = ctx.db.accounts.list();
     const allowed = taskAccounts(
@@ -1343,7 +1346,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
     payload: NamedSpawn,
     task: { projectId?: string | null; taskId?: string | null },
     hubPicked = false
-  ): Placed | { refusal: string; status?: 409 } => {
+  ): Placed | NotPlaced => {
     const allowed = taskAccounts(
       payload.projectId ?? task.projectId,
       task.taskId
@@ -1409,7 +1412,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
     machineId: string,
     payload: SpawnPayload,
     input: Parameters<typeof placeAccount>[0]
-  ): Placed | { refusal: string } => {
+  ): Placed | NotPlaced => {
     if (ctx.startsOnHomeLogin(machineId, payload)) {
       const machine = ctx.machineName(machineId);
       return {
@@ -1419,7 +1422,10 @@ export const createSpawns = (ctx: SpawnsContext) => {
     }
     const placed = placeAccount(input);
     if (!placed.ok) {
-      return { refusal: `${placed.refusal} Nothing was started.` };
+      return {
+        refusal: `${placed.refusal} Nothing was started.`,
+        waits: placed.refusal,
+      };
     }
     const { strategy, why } = placed;
     return placed.accountId
@@ -1537,6 +1543,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
           return problem(400, {
             code: "spawn-not-placed",
             detail: placed.refusal,
+            ...(placed.waits ? { waits: placed.waits } : {}),
           });
       }
     }

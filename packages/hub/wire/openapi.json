@@ -51438,11 +51438,12 @@
         ]
       },
       "HoldCause": {
-        "description": "Why a project's held sends wait: its Caw is asleep (its triggers off), it\nis past its spend cap, no machine of its is online, no folder of its can\ntake the work, or the session that would have read them took no input.",
+        "description": "Why a project's held sends wait: its Caw is asleep (its triggers off), it\nis past its spend cap, no machine of its is online, the one it would run\non is still checking which harnesses it runs, no folder of its can take the\nwork, or the session that would have read them took no input.",
         "type": "string",
         "enum": [
           "asleep",
           "cap",
+          "checking",
           "folder",
           "machine",
           "session"
@@ -198091,6 +198092,47 @@
               },
               "type": {
                 "type": "string"
+              },
+              "waits": {
+                "type": "string",
+                "pattern": "^.*, and nothing starts on it until then\\.$"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type",
+              "waits"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "work-item-machine-paused"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
               }
             },
             "required": [
@@ -208422,6 +208464,47 @@
               },
               "type": {
                 "type": "string"
+              },
+              "waits": {
+                "type": "string",
+                "pattern": "^.*, and nothing starts on it until then\\.$"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type",
+              "waits"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "work-item-machine-paused"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
               }
             },
             "required": [
@@ -216584,6 +216667,47 @@
               "status",
               "title",
               "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "work-item-machine-paused"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "waits": {
+                "type": "string",
+                "pattern": "^.*, and nothing starts on it until then\\.$"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type",
+              "waits"
             ]
           },
           {
