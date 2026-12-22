@@ -604,25 +604,28 @@ export const spawnWords = {
 
   /** The rows of starts the form left running (spawn/parked). */
   starting: {
-    name: "Starting",
-    startedOn: (machine: string) => `Started on ${machine}`,
-    couldntStart: "Couldn't start",
-    couldntContinue: "Couldn't continue",
-    couldntContinueWhy: (error: string) => `Couldn't continue: ${error}`,
-    couldntContinueAgain: "Couldn't continue. Open it to start it again.",
-    continueTitle: (title: string) => `Continue ${title}`,
+    /** A start that failed, by its prompt's first line; in the form, whose prompt it is, without it. */
+    couldntStart: (prompt = "") =>
+      prompt ? `Couldn't start “${prompt}”` : "Couldn't start the session",
+    /** A continuation that failed, by the session it continues. */
+    couldntContinue: (title: string) => `Couldn't continue “${title}”`,
+    /** The hub gave no reason for a continuation that failed. */
+    noReason: "The hub didn't say why. Start it again.",
     dismiss: "Dismiss",
-    dismissNamed: (title: string) => `Dismiss ${title}`,
     reopen: "Reopen",
+    /** The form showing a start under way or failed: a new form, that start left as it is. */
+    another: "Start another session",
+    /** The form showing a failed start: the start and its prompt go. */
+    discard: "Discard",
     continuationGone:
       "The continuation isn't on the hub any more, so how it ended isn't known. Check the session it continued, then continue it again if no new session started.",
     reloadedBeforeAsk:
-      "Nothing started: the page reloaded before the session was asked for. Open it and start it again; your prompt and picks are kept.",
+      "The page reloaded before the session was asked for, so nothing started. Start it again.",
     reloadedUnknown:
-      "Whether it started isn't known: the page reloaded before the hub answered. Check your sessions, then open it and start it again if it isn't there.",
+      "The page reloaded before the hub answered, so whether it started isn't known. Check your sessions, then start it again if it isn't there.",
     reloadedNotListed:
-      "The session didn't start: the page reloaded before the hub answered, and the board never listed it. Open it and start it again; your prompt and picks are kept.",
+      "The page reloaded before the hub answered, and the session never showed up. Start it again.",
     reloadedPartly: (started: number, asked: number) =>
-      `${started} of ${asked} sessions started: the page reloaded before the rest were asked for. Open it and start the rest again.`,
+      `${started} of ${asked} sessions started before the page reloaded. Start the rest again.`,
   },
 };

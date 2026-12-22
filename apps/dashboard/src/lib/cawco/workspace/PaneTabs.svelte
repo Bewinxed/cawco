@@ -96,7 +96,7 @@
   import { continueInNewSession, continueSourceOf } from "../continue.svelte";
   import { conversationHref } from "../links";
   import { sessionName } from "../session-name";
-  import { newSession } from "../spawn/new-session.svelte";
+  import { openNewSession } from "../spawn/new-session.svelte";
   import { asksStore } from "../stores/asks.svelte";
   import { boardStore, isFailed, isStale } from "../stores/board.svelte";
   import { projectsStore } from "../stores/projects.svelte";
@@ -758,7 +758,7 @@
       (here && ctx?.cwd
         ? boardStore.instanceIndex.byId.get(here)?.projectId
         : undefined);
-    newSession(
+    openNewSession(
       {
         ...(ctx?.machine ? { machineId: ctx.machine } : {}),
         ...(ctx?.machine && ctx.cwd ? { cwd: ctx.cwd } : {}),

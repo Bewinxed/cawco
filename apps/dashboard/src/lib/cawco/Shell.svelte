@@ -108,7 +108,12 @@
   } from "./session-side/side-state.svelte";
   import { runShellShortcut, shellShortcutsAre } from "./shell-shortcut";
   import NewSessionPopover from "./spawn/NewSessionPopover.svelte";
-  import { newSession, spawning } from "./spawn/new-session.svelte";
+  import {
+    newSession,
+    openNewSession,
+    spawning,
+  } from "./spawn/new-session.svelte";
+  import { parkedStart } from "./spawn/parked-list.svelte";
   import { projectsStore } from "./stores/projects.svelte";
   import { composerBindings } from "./workspace/composer-dock.svelte";
   import { fullSize } from "./workspace/full-size.svelte";
@@ -665,7 +670,7 @@
     barGlass.byPointer = false;
     switch (name) {
       case "new-session":
-        newSession();
+        openNewSession();
         return true;
       // ⌘K opens and closes Jump, from the composer or the search control he
       // is on, else in the screen's middle.
@@ -1460,6 +1465,17 @@
     });
   });
 
+  /** The parked start the form shows: it opens on what that was started with. */
+  const left = $derived(parkedStart(spawning.shown));
+  const opensOn = $derived.by(() => {
+    if (left) {
+      return { continueFrom: left.continueFrom, prefill: left.prefill };
+    }
+    return continuing.source
+      ? { continueFrom: continuing.source }
+      : { prefill: spawning.prefill };
+  });
+
   /**
    * The New Session form, opened from the phone's sheet (its header's Start
    * session, the Working list's empty state, a project's +): the sheet goes
@@ -1745,7 +1761,7 @@
             icon={IconPlus}
             keys="⇧⌘N"
             label="Start session"
-            onclick={(event) => newSession(undefined, event.currentTarget)}
+            onclick={(event) => openNewSession(undefined, event.currentTarget)}
           />
         </div>
       {/if}
@@ -2249,7 +2265,7 @@
        the kit drawer's), so no load builds a form it never opens. -->
   <NewSessionPopover
     anchor={spawning.anchor}
-    continueFrom={continuing.source ?? undefined}
+    continueFrom={opensOn.continueFrom}
     onclose={() => {
       spawning.open = false;
       spawning.anchor = null;
@@ -2259,8 +2275,11 @@
     onexitcontinue={() => {
       spawning.open = true;
       continuing.source = null;
+      if (left) {
+        left.continueFrom = undefined;
+      }
     }}
     open={spawning.open || continuing.source !== null}
-    prefill={continuing.source ? undefined : spawning.prefill}
+    prefill={opensOn.prefill}
   />
 </Overlays>

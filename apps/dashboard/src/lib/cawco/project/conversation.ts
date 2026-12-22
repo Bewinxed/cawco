@@ -16,14 +16,14 @@ import { newId } from "#lib/platform/id.js";
 import { continuationStageWords } from "../continue.svelte";
 import { answeredOr } from "../hub/control";
 import type { SendExtras } from "../send-store";
+import type { ParkedStart } from "../spawn/ns-types";
 import {
   askedFor,
   beginStart,
   dropStart,
-  type ParkedStart,
-  parked,
   planAsks,
 } from "../spawn/parked.svelte";
+import { parked } from "../spawn/parked-list.svelte";
 import { conversationStart, nameConversation } from "../stores/projects.svelte";
 import {
   drawFirstPrompt,

@@ -9,7 +9,6 @@ import { detach } from "@cawco/core/detach";
 import { spawnWords } from "@cawco/core/words/spawn";
 import { failureWords } from "#lib/platform/hub-read.js";
 import { newId } from "#lib/platform/id.js";
-import type { ContinueSource, SessionDraft } from "../continue.svelte";
 import { continuationStageWords, startContinuation } from "../continue.svelte";
 import { answeredOr } from "../hub/control";
 import { startMove } from "../move.svelte";
@@ -21,11 +20,13 @@ import { forkSession, spawnSession } from "../stores/session-start.svelte";
 import { recordModelUse } from "./modelUse.svelte";
 import { placeOf } from "./new-session.svelte";
 import { type NewSessionDraft, startOf } from "./new-session-draft.svelte";
+import type { ContinueSource, SessionDraft } from "./ns-types";
 import {
   askedFor,
   beginStart,
   failStart,
   followJob,
+  machinesLeft,
   planAsks,
   sentTo,
   stageStart,
@@ -213,7 +214,11 @@ export function startSession(
     run = spawnAll(id, picks);
   }
   detach(
-    run.catch((cause: unknown) => failStart(id, failureWords(cause))),
+    run.catch((cause: unknown) => {
+      failStart(id, failureWords(cause));
+      // The form still open on it starts only what did not.
+      draft.machineIds = machinesLeft(id) ?? draft.machineIds;
+    }),
     "start"
   );
   return id;

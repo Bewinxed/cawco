@@ -13,12 +13,10 @@
   import type { StallOffer } from "@cawco/core/protocol";
   import { chatgptPlanWords } from "@cawco/core/words/chatgpt-plan";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    type ContinueSource,
-    continueInNewSession,
-  } from "../continue.svelte";
+  import { continueInNewSession } from "../continue.svelte";
   import type { BoardRow } from "../links";
   import { sessionName } from "../session-name";
+  import type { ContinueSource } from "../spawn/ns-types";
 
   let {
     instance,

@@ -12,12 +12,8 @@
   import { unstore } from "#lib/platform/storage.js";
   import { BUILD, COCKPIT } from "./fixtures/new-session-fleet";
   import NewSessionPopover from "./NewSessionPopover.svelte";
-  import {
-    newSession,
-    type SpawnPrefill,
-    spawning,
-    startNewSession,
-  } from "./new-session.svelte";
+  import { newSession, spawning, startNewSession } from "./new-session.svelte";
+  import type { SpawnPrefill } from "./ns-types";
   import { startParked } from "./parked.svelte";
 
   let {

@@ -10,66 +10,17 @@
  * happens to the form.
  */
 
-import type { EffortLevel, HarnessKind } from "@cawco/core/harness/kinds";
-import type { PermissionMode } from "@cawco/core/harness/modes";
 import type { ContinuationJob } from "@cawco/core/protocol";
 import { ContinueSourceSchema } from "#lib/cawco/stored-shapes.js";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, hubDone } from "#lib/platform/hub-read.js";
 import { readJson, writeJson } from "#lib/platform/storage.js";
-import type { SendExtras } from "./send-store";
 import { spawning } from "./spawn/new-session.svelte";
+import type { ContinueSource } from "./spawn/ns-types";
+import { leftStart } from "./spawn/parked-list.svelte";
 import { boardStore } from "./stores/board.svelte";
 import { sessionsStore } from "./stores/sessions.svelte";
 import { contextOf } from "./workspace/workspace.svelte";
-
-/** The session a continuation starts from, as the form shows and sends it. */
-export interface ContinueSource {
-  cwd: string;
-  harness: HarnessKind;
-  /** The id the hub knows it by: a cawco instance id, or a stored session's own id. */
-  instanceId: string;
-  machineId: string;
-  model?: string;
-  /**
-   * The new session's harness, model and account, prefilled: a ChatGPT
-   * session continued on the person's OpenAI API key (core `StallOffer`).
-   * Absent: the form opens on its own picks.
-   */
-  target?: { account: string; harness: HarnessKind; model: string };
-  title: string;
-}
-
-/**
- * The New Session form's picks and first prompt: what a start was submitted
- * with, and what the form is opened on again (a reload, a parked start).
- */
-export interface SessionDraft {
-  /** The account picked for the session; absent: placement chooses. */
-  account?: string;
-  /** Continue from the messages the session was asked alone (the person's; a delegate's brief and its parent's hand-offs): nothing is summarised. */
-  asks: boolean;
-  baseCwd: string;
-  /** Start it clean: no instruction context (core `SpawnPayload.clean`); absent: with its context. */
-  clean?: true;
-  cwd: string;
-  effort: EffortLevel | null;
-  /** What rode the prompt: its images and attachments, as a send carries them. */
-  extras: SendExtras;
-  harness: HarnessKind;
-  machineIds: string[];
-  model: string;
-  /** The checkout a move takes, by place id, as its Move from choice picked it; absent: none picked. */
-  moveFrom?: string;
-  /** None for a harness with no modes (pi), the one thing it may be. */
-  permissionMode: PermissionMode | null;
-  projectId?: string;
-  prompt: string;
-  repo?: string;
-  scratch?: { baseCwd: string; worktree: boolean };
-  summarizer: { harness: HarnessKind; model: string };
-  usedModel: string;
-}
 
 /** Where this tab keeps the session its form continues. */
 const KEY = "cawco:continuing";
@@ -90,9 +41,9 @@ export const startContinue = (): (() => void) =>
     });
   });
 
-/** Opens the New Session form continuing `source`; none opens nothing. */
+/** Opens the New Session form continuing `source`, on the continuation of it left running or failed where one stands; none opens nothing. */
 export function continueInNewSession(source: ContinueSource | null): void {
-  spawning.shown = null;
+  spawning.shown = (source && leftStart(source)?.id) ?? null;
   spawning.anchor = null;
   spawning.opening += 1;
   continuing.source = source;

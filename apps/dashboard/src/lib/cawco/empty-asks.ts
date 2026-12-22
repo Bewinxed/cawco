@@ -18,7 +18,8 @@
  */
 
 import { harnessName } from "@cawco/core/harness/kinds";
-import { newSession, type SpawnPrefill } from "./spawn/new-session.svelte";
+import { newSession } from "./spawn/new-session.svelte";
+import type { SpawnPrefill } from "./spawn/ns-types";
 import { spawnPrefs } from "./spawnPrefs.svelte";
 import { boardStore } from "./stores/board.svelte";
 import { sessionsStore } from "./stores/sessions.svelte";

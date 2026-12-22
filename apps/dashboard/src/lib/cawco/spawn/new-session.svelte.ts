@@ -19,9 +19,10 @@ import type { Bounded } from "@cawco/core/bounded";
 import { KeptFormSchema } from "#lib/cawco/stored-shapes.js";
 import { readJson, writeJson } from "#lib/platform/storage.js";
 import { page } from "$app/state";
-import type { SendExtras } from "../send-store";
 import { type ForkSource, forkSession } from "../stores/session-start.svelte";
 import { projectOfTab, tabOfPath } from "../workspace/tabs";
+import type { SpawnPrefill } from "./ns-types";
+import { leftStart } from "./parked-list.svelte";
 
 /**
  * How long a location typed into the form is left to settle before the
@@ -29,21 +30,6 @@ import { projectOfTab, tabOfPath } from "../workspace/tabs";
  * popover's outcome line): a word's keystrokes are one read.
  */
 export const LOCATION_SETTLE_MS = 600;
-
-export interface SpawnPrefill {
-  cwd?: string;
-  /** A fork its source had no mode for: Start forks it, on the mode picked. */
-  fork?: ForkSource;
-  machineId?: string;
-  projectId?: string;
-  /**
-   * The first prompt it opens with, attachments and all: a send another
-   * session refused, picked up by a new one.
-   */
-  prompt?: { text: string; extras: SendExtras };
-  /** It opens as a spin-off (a scratch session), as a project's Spin off asks. */
-  spinOff?: boolean;
-}
 
 /**
  * The form's own states its frame's size follows (NewSessionForm): a move's
@@ -76,7 +62,8 @@ export const spawning = $state<{
   anchor: HTMLElement | null;
   /**
    * The parked start the form shows (spawn/parked), from the moment its
-   * Start is pressed or its row reopens it; null for a form not started.
+   * Start is pressed or New Session or its toast opens on it; null for a form
+   * not started.
    */
   shown: string | null;
   /** Counts each opening: the form reads what it opens with again on each. */
@@ -148,6 +135,29 @@ export function newSession(
   spawning.prefill = here ? { ...prefill, projectId: here } : prefill;
   spawning.anchor = anchor;
   spawning.shown = null;
+  spawning.opening += 1;
+  spawning.open = true;
+}
+
+/**
+ * New Session as the person opens it, naming nothing of their own (Start
+ * session, ⇧⌘N, the strip's "+"): on the start they left running or failed,
+ * where one stands, `prefill` waiting for the form's Start another session.
+ * An opener that asks for something (a project's, a fork, a refused send's
+ * words) gets just that ({@link newSession}).
+ */
+export function openNewSession(
+  prefill?: SpawnPrefill,
+  anchor: HTMLElement | null = null
+): void {
+  newSession(prefill, anchor);
+  spawning.shown = leftStart()?.id ?? null;
+}
+
+/** The form opened on the parked start `id`, as the person left it. */
+export function showStart(id: string): void {
+  spawning.anchor = null;
+  spawning.shown = id;
   spawning.opening += 1;
   spawning.open = true;
 }

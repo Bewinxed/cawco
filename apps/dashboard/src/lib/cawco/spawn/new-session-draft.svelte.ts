@@ -20,7 +20,6 @@ import {
 } from "#lib/components/ui/machine-row/index.js";
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
-import type { ContinueSource, SessionDraft } from "../continue.svelte";
 import { EFFORT_OPTIONS } from "../effort-levels";
 import { harnessBlockOf } from "../harness-block.svelte";
 import { harnessOffer, installedOn } from "../harness-offer.svelte";
@@ -47,8 +46,13 @@ import { Move } from "./MoveStep.svelte";
 import { hostOf, machineOf, tilde } from "./machine-rows";
 import type { ModelEntry } from "./model-entries";
 import { pickedModel } from "./modelUse.svelte";
-import type { SpawnPrefill } from "./new-session.svelte";
-import type { MachineItem, ProjectItem } from "./ns-types";
+import type {
+  ContinueSource,
+  MachineItem,
+  ProjectItem,
+  SessionDraft,
+  SpawnPrefill,
+} from "./ns-types";
 import { effortNotExposed } from "./ToolChips.svelte";
 
 /**
