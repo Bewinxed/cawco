@@ -34,7 +34,8 @@ const scopeBody = t.Object({
 
 export const memoryDocBody = t.Object({
   path: t.String(),
-  content: t.String(),
+  /** Left out, the stored text stays: a save of `scope` alone. */
+  content: t.Optional(t.String()),
   expectedHash: t.Optional(t.String()),
   scope: t.Optional(scopeBody),
   /**
@@ -61,7 +62,7 @@ const docMoved = (
     ? scopeKey(current.scope) !== scopeKey(expectedScope)
     : textMoved;
   return (
-    (textMoved && current.content !== content) ||
+    (textMoved && content !== undefined && current.content !== content) ||
     (scopeMoved &&
       scope !== undefined &&
       scopeKey(current.scope) !== scopeKey(scope))
@@ -119,7 +120,8 @@ export const fleetMemoryCalls = ({
    * `models/claude-opus-5.md` is the same string on every machine, which is
    * what makes it the row's identity. `scope` names the sessions it is
    * loaded into (core fleet.ts `MemoryScope`): a role, projects, or both;
-   * `{}` makes it a linked document again, and left out it stays.
+   * `{}` makes it a linked document again, and left out it stays, as the
+   * text does.
    */
   setDoc: (body: Static<typeof memoryDocBody>) => {
     const misfit =
@@ -163,10 +165,17 @@ export const fleetMemoryCalls = ({
     if (current && docMoved(current, body)) {
       return status(409, current);
     }
-    keepReplacedDoc(body.path, body.content);
+    const content = body.content ?? current?.content;
+    if (content === undefined) {
+      return problem(404, {
+        code: "no-memory-doc",
+        detail: `the fleet keeps no ${body.path}`,
+      });
+    }
+    keepReplacedDoc(body.path, content);
     const doc = db.putFleetMemoryDoc({
       path: body.path,
-      content: body.content,
+      content,
       ...(body.scope ? { scope: body.scope } : {}),
     });
     fleetChanged();

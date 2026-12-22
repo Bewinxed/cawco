@@ -1023,15 +1023,20 @@ export const removeMemory = () =>
 /**
  * Stores one document, keyed by its path: a linked one lands on every
  * machine under `~/.claude/memories/`, a scoped one in the sessions its
- * scope names. The same save the main file gets. `scope` replaces the
- * stored one (`{}` makes it linked again), and names the one the writer had
- * in front of them, as the text names its hash; left out, it stays.
+ * scope names. A save names what was edited alone, `text` or `scope` or
+ * both, each with the version its writer had in front of them (`from`: the
+ * text's hash, "" for a new document; the scope itself); what it leaves out
+ * stays as stored. A scope of `{}` makes the document linked again.
  */
 export async function saveMemoryDoc(
   path: string,
-  content: string,
-  expectedHash?: string,
-  scope?: { from: MemoryScope; to: MemoryScope }
+  {
+    text,
+    scope,
+  }: {
+    text?: { from: string | undefined; to: string };
+    scope?: { from: MemoryScope; to: MemoryScope };
+  }
 ): Promise<
   | { ok: true; doc: FleetMemoryDocRow }
   | { ok: false; latest: FleetMemoryDocRow }
@@ -1039,8 +1044,8 @@ export async function saveMemoryDoc(
   const answer = await hubAsk(
     hub.api.fleet.memory.docs.put({
       path,
-      content,
-      expectedHash,
+      content: text?.to,
+      expectedHash: text?.from,
       scope: scope?.to,
       expectedScope: scope?.from,
     })

@@ -119,7 +119,13 @@
       baseScope = savedScope;
     }
   });
-  const dirty = $derived(text !== (saved?.content ?? "") || scopeMoved);
+  /**
+   * The text the edit started from; null for a kept edit whose text the
+   * fleet has moved on from, which differs from it whatever it says.
+   */
+  let baseText = $state<string | null>(untrack(() => text));
+  const textMoved = $derived(text !== baseText);
+  const dirty = $derived(textMoved || scopeMoved);
   /**
    * A document scoped to sessions by role, type or model, or a briefer's,
    * reaches its sessions from the hub: it is on no machine.
@@ -129,24 +135,40 @@
    * The version the edit started from. A save names it, so if the fleet's
    * copy has moved on since (another tab, another day, a draft kept across
    * a reload) the save is refused and the conflict shows, rather than
-   * writing over what it never saw. With nothing unsaved it is simply the
-   * saved version.
+   * writing over what it never saw. A text this edit never changed, or
+   * changed to the saved one, is the saved one, as a scope is.
    */
   let base = $state(untrack(() => saved?.hash));
   $effect.pre(() => {
-    if (!dirty) {
-      base = saved?.hash;
+    const now = saved?.content ?? "";
+    if (
+      (base !== saved?.hash || baseText !== now) &&
+      (!textMoved || text === now)
+    ) {
+      startFrom(now);
     }
   });
+  /** The text's edit starts from the saved version, which reads `now`. */
+  function startFrom(now: string) {
+    text = now;
+    baseText = now;
+    base = saved?.hash;
+  }
   const kept = keepDraft(
     untrack(() => fileHref(path)),
     EDITOR_FIELDS.memory,
     () =>
       dirty
-        ? { text, base, ...(scopeMoved ? { scope, baseScope } : {}) }
+        ? {
+            ...(textMoved ? { text, base } : {}),
+            ...(scopeMoved ? { scope, baseScope } : {}),
+          }
         : null,
     (back) => {
-      ({ text, base } = back);
+      if (back.text !== undefined) {
+        ({ text, base } = back);
+        baseText = base === saved?.hash ? (saved?.content ?? "") : null;
+      }
       scope = back.scope ?? scope;
       baseScope = back.baseScope ?? baseScope;
     }
@@ -174,9 +196,10 @@
     return scopeKey(scope) === scopeKey(latest) ? null : latest;
   });
   /** The conflict while the edit still differs from it: one edited to say the same has nothing to settle. */
-  const clash = $derived(
-    conflict && (conflict.content !== text || clashScope) ? conflict : null
+  const clashText = $derived(
+    conflict !== null && textMoved && conflict.content !== text
   );
+  const clash = $derived(clashText || clashScope ? conflict : null);
 
   let box = $state<ConflictBox | null>(null);
   /** The hub has `latest` instead: the box opens on it and comes into view, once its diff's library is in and it is drawn. */
@@ -200,11 +223,11 @@
     }
   }
 
-  /** Writes the edit over the version it started from, or over `latest`, the one a conflict showed. */
+  /** Writes what was edited over the version it started from, or over `latest`, the one a conflict showed. */
   async function write(latest: FleetMemoryRow | null): Promise<boolean> {
-    const expectedHash = latest ? latest.hash : base;
+    const from = latest ? latest.hash : base;
     if (main) {
-      const result = await saveMemory(text, expectedHash);
+      const result = await saveMemory(text, from);
       if (result.ok) {
         stored(result.memory);
         return true;
@@ -212,14 +235,12 @@
       refused(result.latest);
       return false;
     }
-    const result = await saveMemoryDoc(
-      path,
-      text,
-      expectedHash,
-      scopeMoved
-        ? { from: latest ? scopeOf(latest) : baseScope, to: scope }
-        : undefined
-    );
+    const result = await saveMemoryDoc(path, {
+      ...(textMoved ? { text: { from, to: text } } : {}),
+      ...(scopeMoved
+        ? { scope: { from: latest ? scopeOf(latest) : baseScope, to: scope } }
+        : {}),
+    });
     if (result.ok) {
       stored(result.doc);
       return true;
@@ -237,13 +258,20 @@
     forcing = over !== null;
     saveFailed = false;
     saveProblem = null;
+    const sent = { text, scope: scopeKey(scope) };
     try {
       const written = await write(over);
       if (written) {
         // Where it lands is the rollout chip's to say, beside Save.
         conflict = null;
-        text = saved?.content ?? text;
-        scope = { ...savedScope };
+        // What was typed or picked while it was out is the next edit, from
+        // the version just saved.
+        const now = saved?.content ?? "";
+        const typed = text === sent.text ? now : text;
+        const picked = scopeKey(scope) === sent.scope ? savedScope : scope;
+        startFrom(now);
+        text = typed;
+        scope = { ...picked };
         baseScope = savedScope;
       }
     } catch (caught) {
@@ -260,7 +288,7 @@
       return;
     }
     stored(conflict);
-    text = conflict.content;
+    startFrom(conflict.content);
     scope = { ...savedScope };
     baseScope = savedScope;
     conflict = null;
@@ -388,7 +416,7 @@
       // The contents are it now, and the rollout chip says where it lands.
       const landed = await restoreMemory(row.id);
       stored(landed);
-      text = landed.content;
+      startFrom(landed.content);
       shown = null;
       await loadHistory();
     } catch (caught) {
@@ -426,7 +454,7 @@
       (landed) => {
         // Its row turns "In sync" on the machine's next report.
         stored(landed);
-        text = landed.content;
+        startFrom(landed.content);
         return loadHistory();
       }
     );
@@ -564,7 +592,7 @@
               )}
             />
           {/if}
-          {#if clash.content !== text}
+          {#if clashText}
             <DiffView
               filePath={path}
               newContent={text}
@@ -580,8 +608,7 @@
          inside has focus (theme.css `control-field`). -->
     <InputGroup.Root data-slot="field" look="frame">
       <div class="min-h-80 px-items py-inside">
-        <!-- Crepe reads its text once, when it is made: it waits for a draft
-           kept for this file to be back. -->
+        <!-- It opens on the draft kept for this file, once that is back. -->
         {#if kept.restored}
           <MarkdownEditor
             {label}
