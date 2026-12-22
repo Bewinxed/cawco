@@ -614,7 +614,7 @@
     return opened ? "open" : "closed";
   });
 
-  /** The foot sheet fades in; the card pours (`pour`), the composer comes in by the kit's `@starting-style` (`popMotion`). */
+  /** The foot sheet fades in; the card pours (`pour`), the composer comes in by the kit's `popMotion`, from the closed look it is placed in. */
   function arrive(_node: Element): TransitionConfig {
     return sheet
       ? {
@@ -664,6 +664,7 @@
   data-sheet={sheet || undefined}
   data-side={place?.side}
   data-slot={slot}
+  data-placing={popState === "closed" || undefined}
   data-state={popState}
   data-pin-card={pin}
   onfocusincapture={oncommit}
