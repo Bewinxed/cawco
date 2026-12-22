@@ -24,7 +24,6 @@ import {
 import {
   type CommentAttachment,
   type CommentTarget,
-  commentOn,
   deletePin,
   type MarkPicture,
   type Pin,
@@ -38,6 +37,7 @@ import {
   seePin,
   withdrawPin,
 } from "@cawco/core/comments/model";
+import { isPin } from "@cawco/core/comments/validate";
 import type { DocMap } from "@cawco/core/doc-maps";
 import type { InkGroup } from "@cawco/core/ink";
 import {
@@ -187,22 +187,13 @@ let placing: string | null = null;
  * way its shipped build expects: a Comment-mode tap writes the pin at once
  * and posts `cawco:pin-open` with `made`, the app's own card opens it, and a
  * card dismissed with nothing said takes it back (`cawco:withdraw`). The
- * app's host script (PreviewController.swift `host`) is the marker: it
- * registers the `cawco` message handler and stands a plain object in for
- * `window.parent` on a top-level document. The dashboard frames the page,
- * so there `top` is never the page itself, and its composer flow runs alone.
+ * witness read it before any script of the page's (witness.ts `app`). The
+ * dashboard frames the page, and its composer flow runs alone.
  *
  * A second way of commenting, kept until the app's commenting lands
  * (tsk-59), and deleted then with core `withdrawPin` and `pinReady`.
  */
-const appCommenting = (): boolean =>
-  window.top === window &&
-  window.parent !== window &&
-  !!(
-    window as unknown as {
-      webkit?: { messageHandlers?: { cawco?: unknown } };
-    }
-  ).webkit?.messageHandlers?.cawco;
+const appCommenting = (): boolean => witness.app;
 /** The tag that loaded the script (core's `injectOverlay`), as the entry read it. */
 const { tag } = here;
 /** The page as it was served; a morph moves it to the revision morphed to. */
@@ -353,7 +344,7 @@ let threadOpen = false;
  * point on it, or an ink group), the element's chain out to the page's
  * root, which of it the person chose in the composer's target chip, and the
  * press. Nothing of it is written until the host says the words
- * (`cawco:comment`). Its composer closed with words in it (Esc, a press
+ * (`cawco:commented`). Its composer closed with words in it (Esc, a press
  * outside, a mode switch: The Work Outlives Its Surface Rule), the host parks
  * it (`cawco:compose-park`): its hollow pill stays at its target saying it
  * holds a draft, and one press on it opens the composer again; a reload
@@ -778,7 +769,6 @@ function tellLink(link: Link) {
     ...(link.error ? { error: link.error } : {}),
     ...(link.silent ? { silent: true } : {}),
   });
-  tellPagePins();
 }
 
 /** How long a burst of doc changes (typing a note) is gathered into one word to the host. Our call. */
@@ -797,43 +787,7 @@ function tellDoc() {
   docTelling = setTimeout(() => {
     docTelling = null;
     post("cawco:doc");
-    tellPagePins();
   }, DOC_TOLD_MS);
-}
-
-/** The host was last told of refused replies: the next word says them, none included, so it lets them go. */
-let toldReplies = false;
-
-/**
- * While the page's link to the hub isn't synced, the pins this page holds
- * (`cawco:page-pins`): one written meanwhile, or given back by the device
- * after a reload, may stand only here; and always the comments the hub
- * refused, each with its reason (artifact.ts `refused`), and the replies it
- * refused in threads it holds, by pin (`replies`, artifact.ts
- * `refusedReplies`), every one each time. The host draws each in its
- * thread with why it isn't sent and its Try again (`cawco:resend-pin`), so
- * the person's words are never out of reach.
- */
-function tellPagePins() {
-  const refused = artifact.refused();
-  const replies = artifact.refusedReplies();
-  const anyReplies = Object.keys(replies).length > 0;
-  const linked = artifact.link().state === "synced";
-  if (
-    !artifact.keeps() ||
-    (linked && refused.length === 0 && !anyReplies && !toldReplies)
-  ) {
-    return;
-  }
-  toldReplies = anyReplies;
-  post("cawco:page-pins", {
-    pins: [
-      ...(linked ? [] : [...readPins(artifact.doc()).values()]),
-      // The hub refused these: each carries its reason (`notSent`).
-      ...refused,
-    ],
-    replies,
-  });
 }
 
 /**
@@ -885,7 +839,8 @@ function failed(
 const state = startPageState({
   ask: askHost,
   failed,
-  interacting: () => modeNow === "interact",
+  // Until its host says hello, or its own tools stand in a tab of its own, nothing keeps what it picks: another page's frame may have moved on to this page, and never will.
+  interacting: () => modeNow === "interact" && (greeted || alone),
   pageHash: () => pageHash,
   resolved: (of) => post("cawco:resolved", { of }),
   send: sendState,
@@ -2105,52 +2060,35 @@ function draftWritten(
   return atPress ? { ...atPress, ...(point ? { point } : {}) } : null;
 }
 
+/** The comment last asked where it stands ({@link draftPlace}): the one the panel, or the tab's own tools, write next. */
+let asked: Parameters<typeof draftWritten>[0] | null = null;
+
 /**
- * The host's words for the comment being written (`cawco:comment`): its pin
- * and first entry in one write (core `commentOn`), answered as
- * `cawco:comment-result` with the pin, or the refusal's sentence, the
- * comment still standing to try again.
+ * Where the comment being written stands as it is written, once the doc
+ * holds the hub's state, titled by what it stands on now: a later
+ * revision's words are what changed there, never its name. A sentence when
+ * it stands nowhere, the comment still there to try again.
  */
-async function writeDraft(message: HostMessage) {
-  const said = {
-    text: typeof message.text === "string" ? message.text : "",
-    attachments: Array.isArray(message.attachments)
-      ? (message.attachments as CommentAttachment[])
-      : [],
-    // Held to send with the others (core `ThreadEntry.held`).
-    held: message.held === true,
-  };
-  const at = drafting;
-  const target = at && draftWritten(at, at.named[at.chosen]);
-  if (!(at && target)) {
-    post("cawco:comment-result", {
-      ok: false,
-      error:
-        "This comment's place is gone from the page, so it wasn't kept. Click the page again.",
-    });
-    return;
-  }
+async function draftPlace(): Promise<CommentTarget | string> {
   if (!artifact.keeps()) {
-    post("cawco:comment-result", { ok: false, error: NO_ARTIFACT });
-    return;
+    return NO_ARTIFACT;
   }
   await artifact.whenKnown();
-  // Its title is what it stands on now: a later revision's words are what changed there, never its name.
-  const pin = commentOn(
-    artifact.doc(),
-    { ...target, title: pinName(target as unknown as Pin) },
-    said
-  );
-  if (typeof pin === "string") {
-    post("cawco:comment-result", { ok: false, error: pin });
-    return;
-  }
-  if (drafting === at) {
+  asked = drafting;
+  const target =
+    drafting && draftWritten(drafting, drafting.named[drafting.chosen]);
+  return target
+    ? { ...target, title: pinName(target as unknown as Pin) }
+    : commentWords.placeGone;
+}
+
+/** The comment last asked its place ({@link draftPlace}) is `pin` now: its composer's pill gives way to its own, and its picture is drawn once that stands, the next frame. */
+function commented(pin: Pin) {
+  if (drafting === asked) {
     endDraft();
   }
-  post("cawco:comment-result", { ok: true, pin });
-  // Drawn once its pill stands: the next frame.
   requestAnimationFrame(() => pinPicture(pin.id));
+  picturesLater();
 }
 
 /*
@@ -2835,8 +2773,9 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
       }
     },
     "cawco:theme": (message) => takeTheme(message.theme),
-    // A host that holds no doc of its own (the app) writes the person's reply,
-    // resolve and delete through this page's, by the one write core keeps.
+    // The app, which holds no doc of its own, writes the person's reply,
+    // resolve and delete through this page's, by the one write core keeps;
+    // from any other host the worker keeps none (doc-worker.ts `write`).
     "cawco:reply": (message) =>
       personWrite(message, "cawco:reply-result", (pin) =>
         replyToPin(artifact.doc(), pin, {
@@ -2855,8 +2794,7 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
       ),
     "cawco:delete": (message) =>
       personWrite(message, "cawco:delete-result", (pin) =>
-        // One the hub refused stands only in the device's keep: it goes from there.
-        artifact.letGoRefused(pin) ? null : deletePin(artifact.doc(), pin)
+        deletePin(artifact.doc(), pin)
       ),
     // The app dismissed the card of a pin its tap just made, said nothing in it: taken back (`appCommenting`, until tsk-59).
     "cawco:withdraw": async (message) => {
@@ -2865,8 +2803,27 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
         withdrawPin(artifact.doc(), message.pin);
       }
     },
-    // The composer's words: the comment written, its pin and first entry at once.
-    "cawco:comment": (message) => writeDraft(message),
+    // The panel is about to write the comment: where it stands, as the page reads it now.
+    "cawco:comment-place": async () => {
+      const target = await draftPlace();
+      post(
+        "cawco:comment-placed",
+        typeof target === "string" ? { error: target } : { target }
+      );
+    },
+    // The panel wrote it, on its own link: drawn at once, its composer's pill gone.
+    "cawco:commented": ({ pin }) => {
+      if (isPin(pin)) {
+        artifact.hold(pin);
+        commented(pin);
+      }
+    },
+    // The hub didn't keep it after all.
+    "cawco:uncommented": ({ pin }) => {
+      if (typeof pin === "string") {
+        artifact.letGo(pin);
+      }
+    },
     // The composer closed with nothing said (Esc, a press outside, Close): nothing was written, and its pill goes.
     "cawco:compose-cancel": () => endDraft(),
     // The composer closed with its words kept: its pill stays, saying it holds a draft, and opens it again.
@@ -2875,16 +2832,6 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
         drafting.parked = true;
         pins.draft(draftTarget());
         paint();
-      }
-    },
-    // A comment, or a thread's replies, the hub refused, tried again (its Try again): written into the doc once more.
-    "cawco:resend-pin": async (message) => {
-      if (typeof message.id !== "string" || !artifact.keeps()) {
-        return;
-      }
-      await artifact.whenKnown();
-      if (artifact.resend(message.id)) {
-        tellPagePins();
       }
     },
     // A draft the host kept across a reload: brought back at its target.
@@ -3039,6 +2986,18 @@ if (alone && artifact.id() && !agentsPage()) {
     pinOf: (id) => readPin(artifact.doc(), id),
     pinNumbered: (n) =>
       [...readPins(artifact.doc()).values()].find((one) => one.number === n),
+    comment: async (text) => {
+      const target = await draftPlace();
+      const pin =
+        typeof target === "string" ? target : artifact.comment(target, text);
+      if (typeof pin === "string") {
+        return pin;
+      }
+      commented(pin);
+      return null;
+    },
+    reply: artifact.reply,
+    resolve: artifact.resolve,
     seen: (id) => seePin(artifact.doc(), id, new Date().toISOString()),
     // The doc's word, which a rename moves; the tag's, from the page's load, until the doc says it.
     session: () => artifact.meta().session ?? tag?.dataset.session ?? null,

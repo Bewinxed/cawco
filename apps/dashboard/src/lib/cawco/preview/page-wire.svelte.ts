@@ -71,12 +71,12 @@ import {
 
 /** The page's words on the comment being written ({@link PageWire.heardComposer}). */
 export type ComposerMessage = PageMessage & {
-  type: "cawco:compose" | "cawco:compose-at" | "cawco:comment-result";
+  type: "cawco:compose" | "cawco:compose-at" | "cawco:comment-placed";
 };
 const COMPOSER_MESSAGES: readonly string[] = [
   "cawco:compose",
   "cawco:compose-at",
-  "cawco:comment-result",
+  "cawco:comment-placed",
 ] satisfies ComposerMessage["type"][];
 export const isComposerMessage = (
   message: PageMessage
@@ -139,7 +139,7 @@ export class PageWire {
   /**
    * The page's word on the comment being written: a press (or a radial's
    * Comment on ink) opened its composer, where its pill stands, and its
-   * answer to Comment. The pane's page says it through `receive`, a
+   * word on where it stands once it is sent. The pane's page says it through `receive`, a
    * canvas's through its stage (CanvasStages, `SlotActions.composer`).
    */
   heardComposer = (message: ComposerMessage) => {
@@ -164,8 +164,8 @@ export class PageWire {
       case "cawco:compose-at":
         pinComposer.heardAt(message);
         break;
-      case "cawco:comment-result":
-        pinComposer.heardComment(message);
+      case "cawco:comment-placed":
+        pinComposer.heardPlace(message);
         break;
     }
   };
@@ -294,19 +294,12 @@ export class PageWire {
           return;
         }
         paneMode.placedAgain(id);
-        // The pin as the page holds it: the card draws from it while the pane's doc doesn't hold it yet.
-        if (
-          message.pin !== undefined &&
-          !paneDoc.view?.pins.some((one) => one.id === id)
-        ) {
-          paneDoc.pageSays(id, message.pin);
-        }
         pinThread.openCard(id, message.via === "key" ? "key" : "pointer");
         break;
       }
       case "cawco:compose":
       case "cawco:compose-at":
-      case "cawco:comment-result":
+      case "cawco:comment-placed":
         if (isComposerMessage(message)) {
           this.heardComposer(message);
         }
@@ -326,15 +319,6 @@ export class PageWire {
         break;
       case "cawco:change-pressed":
         changeTour.changePressed(message.anchor);
-        break;
-      // What the page said of a write the pane sent it for a pin it holds alone.
-      case "cawco:reply-result":
-      case "cawco:resolve-result":
-      case "cawco:delete-result":
-        pinThread.heardPageWrite(message.type, message);
-        break;
-      case "cawco:page-pins":
-        paneDoc.heardPagePins(message);
         break;
       case "cawco:pins-unplaced":
         paneDoc.heardUnplaced(message);

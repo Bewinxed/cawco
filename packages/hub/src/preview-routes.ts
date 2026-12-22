@@ -13,7 +13,7 @@ import { SEND_CONTROL_NAMES } from "@cawco/core/comments/model";
 import type { PreviewAddress } from "@cawco/core/preview/routes";
 import { Elysia, problem, t } from "elysia";
 import type { Static } from "typebox";
-import { AGENT_PICK } from "./artifacts/gate";
+import { AGENT_REFUSES } from "./artifacts/gate";
 import type { ArtifactSocketEnd } from "./artifacts/sync";
 import type { PreviewPassesDb } from "./db/preview-passes";
 import { projectOrigin } from "./db/previews";
@@ -247,7 +247,7 @@ export const previewRoutes = (deps: {
               artifactId: artifact,
               screen: false,
               ...(deps.agentAsks(ws.headers)
-                ? { agent: true as const, picksRefused: AGENT_PICK }
+                ? { agent: true as const, refuses: AGENT_REFUSES }
                 : {}),
             },
             send: (message) => ws.send(message),

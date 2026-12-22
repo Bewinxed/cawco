@@ -51,11 +51,14 @@
  * ({@link readPin}, {@link readPins}); writers write its parts.
  * Every value is plain JSON.
  *
- * A person's reply to a pin, a resolve or reopen, and a delete, is one write
- * on the artifact's doc, whoever asks ({@link replyToPin}, {@link resolvePin},
- * {@link deletePin}): the web pane on the doc it joins, the page's overlay on
- * its own for a host that holds no doc (the app, by `cawco:reply`,
- * `cawco:resolve` and `cawco:delete`).
+ * A person's comment, a reply to a pin, a resolve or reopen, and a delete, is
+ * one write on the artifact's doc, whoever asks ({@link commentOn},
+ * {@link replyToPin}, {@link resolvePin}, {@link deletePin}): the web pane on
+ * the doc it joins, the page's overlay on its own in a tab of its own and
+ * for the app, which holds no doc (`cawco:reply`, `cawco:resolve` and
+ * `cawco:delete`). A script on the page is none of them: the hub keeps the
+ * person's words from the pane, and from a page that holds its write key
+ * (core page-writes.ts).
  *
  * A delete is a tombstone, not an absence: the pin's id goes into the doc's
  * `gone` map ({@link buryPin}) as its parts leave the pin maps. A Yjs map's delete
@@ -1294,7 +1297,7 @@ export type RefusedReplies = Record<
 export interface RefusedWrites {
   /** Pins the person deleted that the hub still holds. */
   deletes: string[];
-  /** The person's whole comments the hub holds none of and hasn't deleted: the page's, which writes them (overlay artifact.ts `keepRefused`). */
+  /** The person's whole comments the hub holds none of and hasn't deleted. */
   pins: Pin[];
   /** Each pin's person's entries the hub holds none of, in a thread it holds. */
   replies: { entries: ThreadEntry[]; pin: string }[];
@@ -1308,9 +1311,8 @@ export interface RefusedWrites {
  * The person's writes `refused`, a doc the hub refused a write of, held
  * that `hub`, the hub's doc after it, does not: whole comments, their
  * replies, a resolve or reopen, a delete, and Send all (an entry they let
- * go that the hub still holds held, and its note). The one reading of a
- * refusal, for the pane (artifact-doc.ts) and the page (overlay
- * doc-worker.ts) alike.
+ * go that the hub still holds held, and its note): what the pane keeps
+ * aside (dashboard artifact-doc.ts).
  */
 export const lostWrites = (refused: MapDoc, hub: MapDoc): RefusedWrites => {
   const before = readPins(refused);
@@ -1367,9 +1369,9 @@ export const lostWrites = (refused: MapDoc, hub: MapDoc): RefusedWrites => {
 
 /**
  * Pin `thread` with each of `kept` after it, once: the person's replies a
- * refused write lost, kept aside by the pane and by the page. One the
- * thread holds again (sent again, or kept by the hub after all), or kept
- * aside by both, stands where it already is: a thread is keyed by its
+ * refused write lost, kept aside by the pane. One the
+ * thread holds again (sent again, or kept by the hub after all) stands
+ * where it already is: a thread is keyed by its
  * entries' ids. Answers `thread` itself when nothing is added.
  */
 export const withKeptReplies = (
@@ -1397,8 +1399,8 @@ export interface PersonWrites {
 /**
  * `lost`, a refusal's writes ({@link lostWrites}), kept aside in `kept`
  * with the hub's reason `why`, by pin: each reply beside the pin's kept
- * ones, and its resolve or reopen and delete. Whole comments are the
- * page's to keep (overlay artifact.ts `keepRefused`).
+ * ones, and its resolve or reopen and delete. Whole comments the pane
+ * keeps whole (dashboard pane-doc.svelte.ts `refusedPins`).
  */
 export const keepAside = (
   kept: RefusedReplies,

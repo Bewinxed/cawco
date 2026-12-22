@@ -85,6 +85,7 @@ import type { InkChrome, Pick } from "./radial";
 import { scrollerRound, scrollsContent } from "./scrollers";
 import { steadyFrame } from "./steady-frame";
 import { overlayTop } from "./top-layer";
+import { witness } from "./witness";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -813,9 +814,27 @@ export function startInk(deps: InkDeps): Ink {
       path.style.opacity = ERASING_OPACITY;
     }
   };
-  /** The eraser lifts: the strokes it crossed go; a group left with none goes with its pins. */
-  const erase = (hits: Map<string, Set<number>>) => {
+  /**
+   * Group `id` rubbed out whole, with the pins that stand on it. Where the
+   * hub keeps no deletion of theirs from this page (witness.ts `vouches`), a
+   * group a comment stands on stays, and its thread opens, whose Delete
+   * takes both.
+   */
+  const rubOut = (id: string, at: string) => {
     const { doc, ink, pins } = maps();
+    const on = [...pins.values()].filter((one) => one.ink === id);
+    if (on[0] && !witness.vouches()) {
+      deps.pins().open(on[0].id);
+      return;
+    }
+    ink.delete(id);
+    for (const pin of on) {
+      buryPin(doc, pin.id, at);
+    }
+  };
+  /** The eraser lifts: the strokes it crossed go; a group left with none goes with its pins ({@link rubOut}). */
+  const erase = (hits: Map<string, Set<number>>) => {
+    const { doc, ink } = maps();
     const at = new Date().toISOString();
     doc.transact(() => {
       for (const [id, crossed] of hits) {
@@ -835,10 +854,7 @@ export function startInk(deps: InkDeps): Ink {
           reachIn(id);
           continue;
         }
-        ink.delete(id);
-        for (const pin of [...pins.values()].filter((one) => one.ink === id)) {
-          buryPin(doc, pin.id, at);
-        }
+        rubOut(id, at);
       }
     });
     draw();
@@ -1807,23 +1823,17 @@ export function startInk(deps: InkDeps): Ink {
 
   /** What a pick does to the group `id`. */
   function act(id: string, choice: Pick, under?: string[]) {
-    const { doc, ink, pins } = maps();
+    const { doc, ink } = maps();
     const group = ink.get(id);
     if (!group) {
       return;
     }
     const picks: Record<Pick, () => void> = {
       comment: () => deps.pins().pinInk(group, under ?? elementsUnder(id)),
-      erase: () => {
-        ink.delete(id);
-        const at = new Date().toISOString();
-        for (const pin of [...pins.values()].filter((one) => one.ink === id)) {
-          buryPin(doc, pin.id, at);
-        }
-      },
+      erase: () => rubOut(id, new Date().toISOString()),
     };
     doc.transact(picks[choice]);
-    if (choice === "erase" && under) {
+    if (choice === "erase" && under && !ink.has(id)) {
       // A canvas's ink is its own element: the canvas's page removes it.
       window.dispatchEvent(new CustomEvent("cawco:erase", { detail: { id } }));
     }

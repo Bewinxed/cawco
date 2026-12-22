@@ -176,6 +176,11 @@ export const commentWords = {
   /** Under {@link hubAway}: what becomes of what they write meanwhile. */
   hubAwayKept:
     "Your comments are kept on this device and go once the hub is back.",
+  /** A comment sent from a page the hub can't tell the person's words from a script's on (core page-writes.ts), its words still in the field. */
+  notFromHere: "Not kept. Comment from CawCo's panel instead.",
+  /** A comment sent once what it was put on is gone from the page. */
+  placeGone:
+    "This comment's place is gone from the page, so it wasn't kept. Click the page again.",
   /** A link on the page to another CawCo thing, pressed in the tab, which holds no panel to open it in. */
   opensInDashboard:
     "It opens from CawCo's dashboard; this tab shows the page alone.",

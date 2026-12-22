@@ -13,6 +13,7 @@
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { writesOf } from "@cawco/core/page-writes";
+import { z } from "zod";
 import { hubSecrets } from "../secret-box";
 
 const KEY_LABEL = "cawco page write key v1";
@@ -60,6 +61,32 @@ export const sentWritesOf = (
       );
     return { sealed, update: bytes };
   });
+
+/** What a tab's own load sent round names: the address it goes back to, and when that runs out. */
+const RoundSchema = z.object({ e: z.number(), u: z.string() });
+
+const roundMac = (body: string): string =>
+  createHmac("sha256", keyOf()).update(`round.${body}`).digest("base64url");
+
+/** `address` signed as where a tab sent round goes back to (preview-server/serve.ts `sentRound`), for {@link TICKET_MS}. */
+export const roundTo = (address: string): string => {
+  const body = Buffer.from(
+    JSON.stringify({ u: address, e: Date.now() + TICKET_MS })
+  ).toString("base64url");
+  return `${body}.${roundMac(body)}`;
+};
+
+/** The address {@link roundTo} signed as `said`; null for one that isn't the hub's, or has run out. */
+export const roundOf = (said: string): string | null => {
+  const [body, mac] = said.split(".");
+  if (!(body && mac && same(roundMac(body), mac))) {
+    return null;
+  }
+  const read = RoundSchema.safeParse(
+    JSON.parse(Buffer.from(body, "base64url").toString())
+  );
+  return read.success && read.data.e >= Date.now() ? read.data.u : null;
+};
 
 /**
  * How long a load's ticket stands, ms: the browser asks for its key script

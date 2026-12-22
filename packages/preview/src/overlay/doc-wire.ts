@@ -9,12 +9,11 @@
  *
  * The worker hears the page's realm on the witness's port alone
  * (witness.ts): what the overlay says, wrapped `{ say }` ({@link ToWorker}),
- * each press the witness saw, `{ press }` (credit.ts `Press`, as JSON), and
- * the page's write key as its key script hands it, `{ key }`.
+ * each press the witness saw, `{ press }` (credit.ts `Press`, as JSON), each
+ * act of the person's in the comment tools, `{ act }` (credit.ts `Act`, as
+ * JSON), and the page's write key as its key script hands it, `{ key }`.
  * Its first message, on its own global, is the witness's {@link Trust}.
  */
-import type { RefusedWrites } from "@cawco/core/comments/model";
-
 /** One write to a mirrored map: a key set to a plain value, or deleted. */
 export type WriteOp =
   | { deleted: true; key: string; map: string }
@@ -34,13 +33,16 @@ export type ChangeOrigin =
 export type DeviceCopy = string | null;
 
 /**
- * The witness's first word to the worker, with its port: whether the
+ * The witness's first word to the worker, with its port: whether the Apple
+ * app hosts the page in the page's own realm (`app`), whose word on the
+ * person's comments is believed as it comes (core page-writes.ts); whether the
  * page's write key is coming (core page-writes.ts), which the witness hands
  * on the port as `{ key }` once its key script runs (null where none came),
  * and where the worker may take it, the page's own origin and the artifact
  * the key is for. The worker takes no other first word, and no second.
  */
 export interface Trust {
+  app: boolean;
   artifact: string | null;
   host: string;
   keyed: boolean;
@@ -130,11 +132,8 @@ export type FromWorker =
    * took is written onto it by value once it holds the hub's.
    */
   | { generation: number; type: "replaced" }
-  /**
-   * The hub's doc is in after a refusal: the person's writes the refused
-   * doc held that it doesn't (core `lostWrites`), and the hub's reason.
-   */
-  | { reason: string; type: "refused-writes"; writes: RefusedWrites }
+  /** The worker would not keep a write a script of the page's made, and why: the page's mirror stands as the doc does again. */
+  | { reason: string; type: "unkept" }
   /** Doc `generation`'s whole state, or one change to it, for the page's replica. */
   | { generation: number; type: "replica"; update: Uint8Array }
   /**

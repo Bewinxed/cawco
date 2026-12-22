@@ -2,7 +2,7 @@
  * The comment being written: its composer beside the pill the press put down, its draft kept per artifact, and the page's answer to Comment.
  */
 
-import { pinProblem } from "@cawco/core/comments/validate";
+import type { CommentTarget, Pin, Said } from "@cawco/core/comments/model";
 import type { FrameSays } from "@cawco/core/page-wire";
 import { previewWords } from "@cawco/core/words/preview";
 import { z } from "zod";
@@ -31,6 +31,15 @@ const KeptDraftSchema = z.object({
   target: ComposeTargetSchema,
 });
 type KeptDraft = z.infer<typeof KeptDraftSchema>;
+
+/** Where the page says the comment being written stands (core `CommentTarget`): what of it the pane reads; the hub checks the rest as it takes the comment. */
+const PlaceSchema = ComposeTargetSchema.and(
+  z.object({
+    ink: z.string().optional(),
+    point: z.object({ x: z.number(), y: z.number() }).optional(),
+    title: z.string().optional(),
+  })
+);
 export interface PinComposerDeps {
   readonly commentKit: CommentKit;
   readonly markFocused: (id: string) => void;
@@ -182,47 +191,60 @@ export class PinComposer {
     });
   }
 
-  /** Comment: the words and what they carry go to the page, which writes the pin and its first entry at once; `held`, kept to send with the others (core `ThreadEntry.held`). */
+  /** What the person sent, until the page says where it stands. */
+  #sent: Said | null = null;
+
+  /** Comment: the page is asked where the comment stands, and the pane writes it there ({@link heardPlace}); `held`, kept to send with the others (core `ThreadEntry.held`). */
   comment(text: string, held = false) {
     if (!(this.composing && this.#deps.commentKit.nextDraft)) {
       return;
     }
-    const said = saidIn(this.#deps.commentKit.nextDraft, text);
+    this.#sent = { ...saidIn(this.#deps.commentKit.nextDraft, text), held };
     this.composing.error = "";
     this.composing.sending = true;
-    this.post({ type: "cawco:comment", ...said, held });
+    this.post({ type: "cawco:comment-place" });
   }
 
-  /** The page's answer to Comment: written, the composer goes; refused, the words are back in it with why. */
-  heardComment(message: Record<string, unknown>) {
-    // Written, it is heard whether or not its composer still stands: an Esc
-    // that came before the page's answer closed the composer, not the
-    // comment, which the page wrote.
-    if (message.ok === true) {
-      const { pin } = message;
-      const id =
-        typeof pin === "object" &&
-        pin !== null &&
-        "id" in pin &&
-        typeof pin.id === "string"
-          ? pin.id
-          : null;
-      const written = id !== null && pinProblem(pin) === null;
-      if (
-        written &&
-        !this.#deps.paneDoc.view?.pins.some((one) => one.id === id)
-      ) {
-        this.#deps.paneDoc.pageSays(id, pin);
-      }
-      this.composing = null;
-      this.keepDraftAt(null);
-      // The newest comment is the one J and K step from.
-      if (written) {
-        this.#deps.markFocused(id);
-      }
-      this.#deps.commentKit.drafts?.discard(NEXT_COMMENT);
+  /** The page's word on where the comment sent stands: written there, the composer goes; else the words are back in it with why. */
+  heardPlace(message: Record<string, unknown>) {
+    const said = this.#sent;
+    this.#sent = null;
+    // The page's word alone writes nothing: only what the person sent just now.
+    if (!said) {
       return;
     }
+    const pin = this.#written(message, said);
+    if (typeof pin === "string") {
+      this.#notWritten(pin);
+      return;
+    }
+    // Written, whether or not its composer still stands: an Esc that came
+    // before the page's answer closed the composer, not the comment.
+    this.post({ type: "cawco:commented", pin });
+    this.composing = null;
+    this.keepDraftAt(null);
+    // The newest comment is the one J and K step from.
+    this.#deps.markFocused(pin.id);
+    this.#deps.commentKit.drafts?.discard(NEXT_COMMENT);
+  }
+
+  /** `said` written where the page says it stands: its pin, or why it wasn't kept. */
+  #written(message: Record<string, unknown>, said: Said): Pin | string {
+    if (typeof message.error === "string") {
+      return message.error;
+    }
+    const place = PlaceSchema.safeParse(message.target);
+    if (!place.success) {
+      return previewWords.commentNotKept;
+    }
+    return (
+      this.#deps.paneDoc.doc?.comment(place.data as CommentTarget, said) ??
+      previewWords.lostComments.comment
+    );
+  }
+
+  /** The words sent back in the composer, `why` under them. */
+  #notWritten(why: string) {
     const draft = this.#deps.commentKit.nextDraft;
     if (!(this.composing && draft)) {
       return;
@@ -232,10 +254,7 @@ export class PinComposer {
       draft.settle();
     }
     this.composing.sending = false;
-    this.composing.error =
-      typeof message.error === "string"
-        ? message.error
-        : previewWords.commentNotKept;
+    this.composing.error = why;
   }
 
   /** The page opened a comment's composer (`cawco:compose`): nothing is written yet. */

@@ -2,10 +2,12 @@
  * The comment tools of a page opened in a tab of its own (Projects spec
  * §5.10): no dashboard frames it, so the overlay is its own host. It hears
  * every word the overlay would post to a host (page.ts `post`) and answers
- * with the host's own words (page.ts `fromHost`), so the pins, the draft's
- * pill, the comment's write and the thread's replies are the ones the
- * panel's page runs; what the panel's pane draws round them is drawn here,
- * in the overlay's shadow root, on the house tokens:
+ * with the host's own words (page.ts `fromHost`), so the pins and the
+ * draft's pill are the ones the panel's page runs. What the person writes it
+ * hands the page as they send it, each field and control known to the
+ * witness (witness.ts), which alone says it is theirs. What the panel's pane
+ * draws round the pins is drawn here, in the overlay's shadow root, on the
+ * house tokens:
  *
  * - the mode, Interact or Comment, one glass capsule at the page's foot,
  *   centred, lifted over the page's own foot bar (`cawco:page-foot`, a
@@ -29,12 +31,15 @@ import type { Box } from "./frames";
 import { solarGlyphs } from "./glyphs" with { type: "macro" };
 import type { GlyphName } from "./glyphs";
 import { markdownNodes } from "./markdown-dom";
+import { witness } from "./witness";
 
 const GLYPHS = solarGlyphs();
 
 type Message = Record<string, unknown>;
 
 export interface AloneDeps {
+  /** The comment being written, its words sent: why it wasn't kept, or null once it is. */
+  comment: (text: string) => Promise<string | null>;
   /** Hands the overlay a word as its host would say it (page.ts `fromHost`). */
   deliver: (message: Message) => void;
   /** Whether the page switches modes (Interact, Comment): every kind but a canvas. */
@@ -43,6 +48,10 @@ export interface AloneDeps {
   pinNumbered: (n: number) => Pin | undefined;
   /** Pin `id` as the page's doc holds it now. */
   pinOf: (id: string) => Pin | undefined;
+  /** The person's words in pin `id`'s thread: why they weren't kept, or null. */
+  reply: (id: string, text: string) => string | null;
+  /** Pin `id` resolved, or reopened: why it wasn't, or null. */
+  resolve: (id: string, resolved: boolean) => string | null;
   /** The person looked at pin `id`'s thread (core `seePin`). */
   seen: (id: string) => void;
   /** What the person calls the session that made the page, as the hub names it (its doc's `meta.session`, else the overlay tag's `data-session`); null where it named none. */
@@ -465,15 +474,27 @@ export function startAlone(deps: AloneDeps): Alone {
   const composeField = field(
     commentWords.composeHint.full,
     commentWords.comment,
-    () => {
+    async () => {
       const text = composeField.area.value.trim();
       if (!text || commenting) {
         return;
       }
       commenting = true;
       composeError.hidden = true;
-      deps.deliver({ type: "cawco:comment", text });
+      const refused = await deps.comment(text);
+      commenting = false;
+      if (refused === null) {
+        composing = false;
+        composer.hidden = true;
+        composeField.set("");
+        return;
+      }
+      composeError.textContent = refused;
+      composeError.hidden = false;
     }
+  );
+  witness.said(composeField.area, composeField.send, () =>
+    composing ? "comment" : null
   );
   const composeError = el("p", "a-err");
   composeError.setAttribute("role", "alert");
@@ -524,13 +545,17 @@ export function startAlone(deps: AloneDeps): Alone {
     commentWords.reply,
     () => {
       const text = replyField.area.value.trim();
-      if (!(text && openId) || replying) {
+      if (!(text && openId)) {
         return;
       }
-      replying = true;
-      cardError.hidden = true;
-      deps.deliver({ type: "cawco:reply", pin: openId, text });
+      if (kept(deps.reply(openId, text))) {
+        replyField.set("");
+        drawCard();
+      }
     }
+  );
+  witness.said(replyField.area, replyField.send, () =>
+    openId ? { pin: openId } : null
   );
   const cardError = el("p", "a-err");
   cardError.setAttribute("role", "alert");
@@ -538,22 +563,28 @@ export function startAlone(deps: AloneDeps): Alone {
   card.append(head, title, thread, notSent, replyField.form, cardError);
 
   let openId: string | null = null;
-  let replying = false;
-  let resolving = false;
+  /** Why a write on the open thread wasn't kept, said on its card; whether it was. */
+  const kept = (refused: string | null): boolean => {
+    cardError.textContent = refused ?? "";
+    cardError.hidden = refused === null;
+    return refused === null;
+  };
+  /** The open thread's pin, and what its head's button makes of it: resolved, or open again. */
+  const turned = () => {
+    const pin = openId ? deps.pinOf(openId) : undefined;
+    return pin ? { pin: pin.id, resolved: !pin.resolvedAt } : null;
+  };
+  witness.acts(resolveButton, () => {
+    const to = turned();
+    return to && { kind: "resolve", ...to };
+  });
 
   closeButton.addEventListener("click", () => closeCard());
   resolveButton.addEventListener("click", () => {
-    const pin = openId ? deps.pinOf(openId) : undefined;
-    if (!pin || resolving) {
-      return;
+    const to = turned();
+    if (to && kept(deps.resolve(to.pin, to.resolved))) {
+      drawCard();
     }
-    resolving = true;
-    cardError.hidden = true;
-    deps.deliver({
-      type: "cawco:resolve",
-      pin: pin.id,
-      resolved: !pin.resolvedAt,
-    });
   });
 
   const entryOf = (entry: ThreadEntry) => {
@@ -629,8 +660,6 @@ export function startAlone(deps: AloneDeps): Alone {
     if (openId !== id) {
       replyField.set("");
       cardError.hidden = true;
-      replying = false;
-      resolving = false;
       thread.replaceChildren();
     }
     openId = id;
@@ -689,18 +718,6 @@ export function startAlone(deps: AloneDeps): Alone {
         standBeside(composer, mark);
       }
     },
-    "cawco:comment-result": (message) => {
-      commenting = false;
-      if (message.ok === true) {
-        composing = false;
-        composer.hidden = true;
-        composeField.set("");
-        return;
-      }
-      composeError.textContent =
-        typeof message.error === "string" ? message.error : "";
-      composeError.hidden = !composeError.textContent;
-    },
     "cawco:pin-open": (message) => {
       if (typeof message.id === "string") {
         if (composing) {
@@ -716,27 +733,6 @@ export function startAlone(deps: AloneDeps): Alone {
       }
     },
     "cawco:doc": () => drawCard(),
-    "cawco:reply-result": (message) => {
-      replying = false;
-      if (message.ok === true) {
-        replyField.set("");
-        drawCard();
-        return;
-      }
-      cardError.textContent =
-        typeof message.error === "string" ? message.error : "";
-      cardError.hidden = !cardError.textContent;
-    },
-    "cawco:resolve-result": (message) => {
-      resolving = false;
-      if (message.ok === true) {
-        drawCard();
-        return;
-      }
-      cardError.textContent =
-        typeof message.error === "string" ? message.error : "";
-      cardError.hidden = !cardError.textContent;
-    },
     // A press on the page out of Comment mode: the open thread closes.
     "cawco:press": () => closeCard(),
     "cawco:key": (message) => keyed(message.key),
@@ -746,8 +742,21 @@ export function startAlone(deps: AloneDeps): Alone {
       drawMode();
     },
     "cawco:sync": (message) => {
+      if (message.state === "lost") {
+        away.textContent = commentWords.hubAway;
+        away.title = commentWords.hubAwayKept;
+      }
       away.hidden = message.state !== "lost";
       drawBar();
+    },
+    // What the hub would not keep, in its words.
+    "cawco:error": (message) => {
+      if (message.of === "state" && typeof message.message === "string") {
+        away.textContent = message.message;
+        away.title = "";
+        away.hidden = false;
+        drawBar();
+      }
     },
     // The page's own foot bar (a decision page's Send): the mode stands over it.
     "cawco:page-foot": (message) => {

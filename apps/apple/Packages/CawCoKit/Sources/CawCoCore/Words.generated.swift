@@ -2419,6 +2419,8 @@ public enum Words {
 
         /// The pane holds no doc of the page's comments: what didn't happen, and the way back.
         public enum LostComments {
+            public static let comment = "This pane lost the page's comments, so the comment wasn't kept. Reload the dashboard, then send it again."
+
             public static let deleted = "This pane lost the page's comments, so the comment wasn't deleted. Reload the dashboard, then try again."
 
             public static let reply = "This pane lost the page's comments, so the reply wasn't kept. Reload the dashboard, then reply again."

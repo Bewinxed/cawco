@@ -43,7 +43,9 @@ import type { ArtifactDocs } from "./docs";
  * overlay, carrying the canvas's doc and kind so it draws before it joins;
  * its bundle and fonts under `/canvas/`. `embed`: a decision page's Canvas
  * shows it (`?embed=1`), so its overlay runs inside that page's frame, joins
- * the canvas's doc as no screen, and the page draws it read-only.
+ * the canvas's doc as no screen, and the page draws it read-only. `ticket`:
+ * the load's one-time ticket for the canvas's write key (core
+ * page-writes.ts), which its comments are kept by.
  */
 export async function serveCanvas(
   artifactId: string,
@@ -54,16 +56,21 @@ export async function serveCanvas(
     session?: string;
     state: string;
   },
-  embed = false
+  { embed, ticket }: { embed: boolean; ticket?: string | undefined }
 ): Promise<Response> {
   if (pathname === "/") {
     return new Response(
-      injectOverlay(await canvasHostPage(), {
-        artifact: artifactId,
-        kind: "canvas",
-        ...seed(artifactId),
-        ...(embed ? { embed: "1" } : {}),
-      }),
+      injectOverlay(
+        await canvasHostPage(),
+        {
+          artifact: artifactId,
+          kind: "canvas",
+          ...seed(artifactId),
+          ...(embed ? { embed: "1" } : {}),
+        },
+        undefined,
+        { ticket }
+      ),
       {
         headers: {
           "cache-control": "no-store",

@@ -94,7 +94,7 @@ import {
   mapKeysOf,
 } from "./doc-parts";
 import { drawsOut } from "./draws-out";
-import { createGate, type Gate } from "./gate";
+import { createGate, type Gate, type Refuses } from "./gate";
 import {
   type Shed,
   type ShedInput,
@@ -152,7 +152,7 @@ export interface ArtifactClient {
   /**
    * A page in an agent's browser (hub-auth.ts, a `browser` caller, or a
    * preview opened with a session's pass): what it writes is the agent's,
-   * and it writes no pick (artifacts/gate.ts).
+   * and it writes no pick and no comment (artifacts/gate.ts).
    */
   agent?: true;
   /** Sends it the hub's beat (sync.ts): a message it applies as nothing, every {@link RESYNC_MS}. */
@@ -160,18 +160,18 @@ export interface ArtifactClient {
   /** Ends its socket: the artifact was removed ({@link ArtifactDocs.drop}). */
   close: () => void;
   /**
-   * Why it writes no pick, when it writes none (artifacts/gate.ts): an
-   * agent's browser's, or a page's socket that holds no write key (core
-   * page-writes.ts), whose script no press of the person's stands behind.
-   */
-  picksRefused?: string;
-  /**
    * A page's main view: the id its overlay joined with (the socket's
    * `placer` query), and whether its page is shown now (Page Visibility, as
    * its awareness state says: sync.ts `readShown`). One shown view writes
    * where the marks stand (core `DocMeta.placer`).
    */
   placer?: MainView;
+  /**
+   * What it may not write, and why (artifacts/gate.ts): an agent's
+   * browser's, or a page's socket that holds no write key (core
+   * page-writes.ts), whose script no press of the person's stands behind.
+   */
+  refuses?: Refuses;
   /**
    * Tells it the doc it holds was replaced, with `retired`, the record of
    * what the hub let go (core doc-swap.ts `MESSAGE_REPLACED`), and ends its
@@ -318,8 +318,8 @@ export interface ArtifactDocs {
   /** The main views joined to the artifact now, in the order they joined ({@link ArtifactClient.placer}). */
   placers: (id: string) => MainView[];
   /**
-   * Why `update`, from a client (`picksRefused`: why it writes no pick,
-   * {@link ArtifactClient.picksRefused}), may not be applied to the
+   * Why `update`, from a client (`refuses`: what it may not write,
+   * {@link ArtifactClient.refuses}), may not be applied to the
    * artifact's doc; null when it may, the caller applying it next (sync.ts
    * `takeUpdate`). Read by the doc's gate (gate.ts), which costs the update,
    * not the doc: made from the doc once, it takes every update the doc
@@ -328,7 +328,7 @@ export interface ArtifactDocs {
   problem: (
     id: string,
     update: Uint8Array,
-    picksRefused: string | null
+    refuses: Refuses | null
   ) => string | null;
   /** How many screens (canvas host pages) are joined to the artifact now. */
   screens: (id: string) => number;
@@ -783,14 +783,14 @@ export const createArtifactDocs = (deps: {
       return old ? retired.bytes : null;
     },
     pins: (id) => load(id).pins.read(),
-    problem: (id, update, picksRefused) => {
+    problem: (id, update, refuses) => {
       const entry = load(id);
       // Writes made on a replaced doc: its client takes the new one (sync.ts), and keeps them by value.
       if (entry.retired && updateNamesRetired(entry.retired.read, update)) {
         return docSwapWords.copyReplaced;
       }
       entry.gate ??= createGate(entry.doc);
-      const why = entry.gate.problem(update, picksRefused);
+      const why = entry.gate.problem(update, refuses);
       if (why) {
         letGate(entry);
       }

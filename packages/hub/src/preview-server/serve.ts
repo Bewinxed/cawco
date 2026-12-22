@@ -27,6 +27,9 @@ import {
   opensAsFile,
 } from "@cawco/core/file-viewer";
 import {
+  OPENED_PARAM,
+  ROUND_PARAM,
+  ROUND_PATH,
   WRITE_KEY_GLOBAL,
   WRITE_KEY_SCRIPT_PATH,
   WRITE_TICKET_PARAM,
@@ -92,17 +95,20 @@ import { folderFileAt, previewFolderOf } from "../artifacts/preview-folder";
 import { ARTIFACT_PATH, STORE_PATH } from "../artifacts/sync";
 import {
   redeemTicket,
+  roundOf,
+  roundTo,
   writeKeyOf,
   writeTicketOf,
 } from "../artifacts/write-key";
 import { reached as answered, dataOf, refusalText, succeeded } from "../client";
 import { ARTIFACTS_ROOT, PREVIEW_PORTS_TEXT } from "../config";
 import type { ArtifactDocumentRow } from "../db/artifact-documents";
-import { isLoadOrigin } from "../db/previews";
+import { isLoadOrigin, loadOrigin } from "../db/previews";
 import { decisionHostFile } from "../decision-host";
 import { DECISION_ASSETS } from "../decision-program";
 import {
   lockedResponse,
+  mintLoadMark,
   type PassCheck,
   passOf,
   spendLoadMark,
@@ -141,6 +147,7 @@ import {
   VIEWER_HEADER,
   VIEWER_PARAM,
 } from "./wire";
+import { hasWorker, workerRegistered } from "./workers";
 
 /** A socket a listener carries: a previewed app's, relayed to its machine, or a doc socket relayed to the hub. */
 export type ListenerSocket = PreviewSocket;
@@ -278,22 +285,31 @@ const personsLoad = (
 
 /**
  * `received` with what CawCo put on its address taken off: the person's load
- * mark (core `LOAD_MARK_PARAM`), null when it carries none; and whether it is
+ * mark (core `LOAD_MARK_PARAM`), null when it carries none; whether a window
+ * that opened it holds it (core `OPENED_PARAM`); and whether it is
  * a frame's load of a page another page only shows (core `FRAMED_PARAM`): in
  * a tab of its own the same address is the page's.
  */
 const withoutMarks = (
   received: Request
-): { framed: boolean; mark: string | null; request: Request } => {
+): {
+  framed: boolean;
+  mark: string | null;
+  opened: boolean;
+  request: Request;
+} => {
   const url = new URL(received.url);
   const mark = url.searchParams.get(LOAD_MARK_PARAM);
+  const opened = url.searchParams.has(OPENED_PARAM);
   const shown = url.searchParams.has(FRAMED_PARAM);
-  if (mark === null && !shown) {
-    return { framed: false, mark, request: received };
+  if (mark === null && !(shown || opened)) {
+    return { framed: false, mark, opened, request: received };
   }
   url.searchParams.delete(LOAD_MARK_PARAM);
   url.searchParams.delete(FRAMED_PARAM);
+  url.searchParams.delete(OPENED_PARAM);
   return {
+    opened,
     framed: shown && received.headers.get("sec-fetch-dest") !== "document",
     mark,
     request: new Request(url, received),
@@ -375,6 +391,25 @@ const scriptOf = (framed: boolean): typeof FRAMED_PATH | typeof OVERLAY_PATH =>
 
 /** The mark a ticketed document's answer carries to {@link framedBy}, which takes it off: framed by the dashboards alone. */
 const TICKETED_HEADER = "x-cawco-ticketed";
+
+/**
+ * What a machine's app opened as a popup is: a window of no opener's on
+ * another origin, as {@link OPENER_POLICY}'s, which keeps the popups it
+ * opens itself (a sign-in's).
+ */
+const APP_OPENER_POLICY: [string, string] = [
+  "cross-origin-opener-policy",
+  "same-origin-allow-popups",
+];
+
+/** `answer`, a document that carries a ticket for its page's write key: never kept, marked for {@link framedBy}, its opener policy `policy`. */
+const asTicketed = (answer: Response, policy: [string, string]): Response => {
+  const headers = new Headers(answer.headers);
+  headers.set("cache-control", "no-store");
+  headers.set(TICKETED_HEADER, "1");
+  headers.set(...policy);
+  return new Response(answer.body, { status: answer.status, headers });
+};
 
 /**
  * What a page's document opened as a popup is: a window of no opener's on
@@ -474,7 +509,7 @@ const withKeyedOverlay = (
   as: Parameters<typeof keyOverlay>[2]
 ): Promise<Response> | Response =>
   answer.body &&
-  !answer.headers.has("etag") &&
+  (as.named !== undefined || !answer.headers.has("etag")) &&
   answer.headers.get("content-type")?.startsWith("text/html")
     ? keyOverlay(answer, env.parents(), as)
     : answer;
@@ -853,9 +888,26 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   };
 
   /**
+   * Origin `key`, at `port`, where a page of origin `owner` was reached
+   * (`reachedAt`): on the page's own port, the same host at the other's port;
+   * on a host-mode name, the other's name.
+   */
+  const originBeside = (
+    owner: string,
+    reachedAt: URL,
+    key: string,
+    port: number
+  ): string => {
+    const named =
+      reachedAt.port === String(env.portOf(owner))
+        ? null
+        : originAt(key, port, reachedAt);
+    return named ?? `${reachedAt.protocol}//${reachedAt.hostname}:${port}`;
+  };
+
+  /**
    * Each embed's address where a page of origin `owner` was reached
-   * (`reachedAt`), its port among `ports`: on the page's own port, the same
-   * host at the embed's port; on a host-mode name, the embed's name. The
+   * (`reachedAt`), its port among `ports` ({@link originBeside}). The
    * origin the page was reached at may frame each of them.
    */
   const embedsAt = (
@@ -879,12 +931,9 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       if (framer) {
         env.allow(key, framer);
       }
-      const named = onOwnPort ? null : originAt(key, port, reachedAt);
       return {
         embed: framedAddress(
-          named
-            ? `${named}${path}`
-            : `${reachedAt.protocol}//${reachedAt.hostname}:${port}${path}`
+          `${originBeside(owner, reachedAt, key, port)}${path}`
         ),
       };
     };
@@ -1205,7 +1254,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     server: Server<ListenerSocket>,
     key: string,
     row: MachineRow,
-    { direct, framed }: { direct: boolean; framed: boolean }
+    { framed, ticketed }: LoadedAs,
+    direct: boolean
   ): Promise<Response | undefined> {
     if (asksUpgrade(request) && !upstreams.held(key, row)) {
       env.letGo(
@@ -1229,22 +1279,24 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       answer && opens(request)
         ? await afterGone(request, server, key, answer, direct)
         : answer;
-    return (
-      served &&
-      withKeyedOverlay(
-        env,
-        framed ? redirectedFramed(served, new URL(request.url)) : served,
-        {
-          framed,
-          named: {
-            id: row.id,
-            kind: row.kind,
-            revision: row.revision,
-            session: env.store.sessionName(row.id),
-          },
-        }
-      )
+    if (!served) {
+      return;
+    }
+    const keyed = await withKeyedOverlay(
+      env,
+      framed ? redirectedFramed(served, new URL(request.url)) : served,
+      {
+        framed,
+        named: {
+          id: row.id,
+          kind: row.kind,
+          revision: row.revision,
+          session: env.store.sessionName(row.id),
+        },
+        ticket: ticketed ? writeTicketOf(row.id) : undefined,
+      }
     );
+    return ticketed ? asTicketed(keyed, APP_OPENER_POLICY) : keyed;
   }
 
   /**
@@ -1316,11 +1368,12 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       : new Response(text, { status: 404 });
 
   /** A canvas by its id on origin `key` (`/__cawco/canvas/<id>/`, `?embed=1` in a decision page); null for any other path. */
-  async function canvasById(
+  function canvasById(
     request: Request,
     url: URL,
-    key: string
-  ): Promise<Response | null> {
+    key: string,
+    as: LoadedAs
+  ): Promise<Response> | Response | null {
     const canvas = url.pathname.match(CANVAS_PATH);
     if (!(canvas?.[1] && canvas[2])) {
       return null;
@@ -1333,17 +1386,35 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       previewFailed(HOP, key, `its origin serves no canvas ${artifactId}`);
       return notServed(request, "This session has no such canvas.");
     }
-    const row = rest === "/" ? await documentRow(artifactId) : undefined;
-    return serveCanvas(
+    return canvasPage(
       artifactId,
       rest,
+      as,
+      url.searchParams.get("embed") === "1"
+    );
+  }
+
+  /** Canvas `artifactId`'s host page or a file of it; `embed`: a decision page shows it, and writes nothing on it. Its script is CawCo's alone, so any load of the person's is ticketed. */
+  async function canvasPage(
+    artifactId: string,
+    pathname: string,
+    { ticketed }: LoadedAs,
+    embed = false
+  ): Promise<Response> {
+    const document = pathname === "/";
+    const row = document ? await documentRow(artifactId) : undefined;
+    const keyed = document && ticketed && !embed;
+    const answer = await serveCanvas(
+      artifactId,
+      pathname,
       () => ({
         maps: row?.seedMaps ?? "{}",
         state: row?.seedState ?? "",
         ...sessionData(artifactId),
       }),
-      url.searchParams.get("embed") === "1"
+      { embed, ticket: keyed ? writeTicketOf(artifactId) : undefined }
     );
+    return keyed ? asTicketed(answer, OPENER_POLICY) : answer;
   }
 
   /**
@@ -1475,7 +1546,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     }
     return (
       (await builtById(request, url, key)) ??
-      (await canvasById(request, url, key)) ??
+      (await canvasById(request, url, key, as)) ??
       (await pageById(request, url, key, as))
     );
   }
@@ -1514,14 +1585,15 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   };
 
   /** What origin `key` shows at `url`: a page or a canvas the hub holds, or a machine's preview relayed. */
-  async function serveShown(
+  function serveShown(
     request: Request,
     server: Server<ListenerSocket>,
     key: string,
     url: URL,
     direct: boolean,
+    lock: PassCheck,
     as: LoadedAs
-  ): Promise<Response | undefined> {
+  ): Promise<Response | undefined> | Response {
     const { pathname } = url;
     const row = env.store.rowAt(key);
     if (!row) {
@@ -1540,12 +1612,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         return downResponse("closed", 404);
       }
       if (row.kind === "canvas") {
-        const document = await documentRow(row.id);
-        return serveCanvas(row.id, pathname, () => ({
-          ...sessionData(row.id),
-          maps: document?.seedMaps ?? "{}",
-          state: document?.seedState ?? "",
-        }));
+        return canvasPage(row.id, pathname, as);
       }
       return servePage(request, row.id, pathname, key, url, as);
     }
@@ -1559,11 +1626,139 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       previewFailed(HOP, key, "its machine's preview is on its own origin");
       return downResponse("closed", 404);
     }
-    return serveMachine(request, server, key, row, {
-      direct,
-      framed: as.framed,
-    });
+    return serveMachine(
+      request,
+      server,
+      key,
+      row,
+      {
+        framed: as.framed,
+        ticketed: as.ticketed && ticketsMachine(request, key, lock),
+      },
+      direct
+    );
   }
+
+  /**
+   * Whether a machine's app may be ticketed on origin `key`, in a load of
+   * the person's: in a tab of its own alone, as every frame of it stands on
+   * the one origin and any of them reaches another's window; and only where
+   * its app registered no service worker (workers.ts).
+   */
+  const ticketsMachine = (
+    request: Request,
+    key: string,
+    lock: PassCheck
+  ): boolean =>
+    request.headers.get("sec-fetch-dest") === "document" &&
+    !hasWorker(key, passOf(request, lock, key)?.deviceId ?? null);
+
+  /** The artifact whose document a tab loads on origin `key` at `pathname`, by its row's own origin: a page or a canvas by its id, else what the origin shows. */
+  const originLoaded = (key: string, pathname: string): string | undefined => {
+    const [, id] =
+      pathname.match(PAGE_PATH) ?? pathname.match(CANVAS_PATH) ?? [];
+    if (id !== undefined) {
+      return env.store.servedOn(id, key)
+        ? env.store.artifact(id)?.origin
+        : undefined;
+    }
+    return hubsOwn(pathname) ? undefined : env.store.rowAt(key)?.origin;
+  };
+
+  /**
+   * The person's tab, whose page loaded itself again (its own reload, a
+   * link it followed), sent round by another origin of this server's before
+   * it is served ({@link ROUND_PATH}). A load the page's own origin started
+   * is never ticketed: a window the page opened may hold this one and reach
+   * the page before its overlay. The other origin's answer carries an opener
+   * policy of its own, so the browser puts the tab in a browsing context
+   * group of its own as it passes ("a browsing context group switch", HTML
+   * §7.1.3), the page's address in it, marked as the entry marks one
+   * (`mintLoadMark`): what it loads there no other window holds. A window the
+   * app opened and still speaks with would lose the one that opened it, so
+   * the page that sends the tab round first asks whether it has an opener
+   * ({@link roundPage}). A browser prefetching is no tab; a tab a service
+   * worker answers stays unticketed either way. Null for any other load.
+   */
+  const sentRound = async (
+    request: Request,
+    url: URL,
+    key: string,
+    lock: PassCheck
+  ): Promise<Response | null> => {
+    const said = (name: string) => request.headers.get(name);
+    const pass = passOf(request, lock, key);
+    const origin = originLoaded(key, url.pathname);
+    if (
+      !(opens(request) && pass && origin) ||
+      said("sec-fetch-dest") !== "document" ||
+      said("sec-fetch-site") !== "same-origin" ||
+      said("sec-purpose") !== null ||
+      pass.instanceId !== null ||
+      hasWorker(key, pass.deviceId)
+    ) {
+      return null;
+    }
+    const round = loadOrigin(origin, "round");
+    const port = await portFor(round);
+    if (typeof port !== "number") {
+      previewFailed(HOP, key, `its tab wasn't sent round: ${port}`);
+      return null;
+    }
+    const to = new URL(ROUND_PATH, originBeside(key, url, round, port));
+    to.searchParams.set(ROUND_PARAM, roundTo(url.href));
+    return roundPage(to.href);
+  };
+
+  /** A tab sent round ({@link sentRound}), sent back to its page, marked as the person's load. */
+  const sentBack = (
+    request: Request,
+    url: URL,
+    key: string,
+    lock: PassCheck
+  ): Response => {
+    const back = roundOf(url.searchParams.get(ROUND_PARAM) ?? "");
+    const pass = passOf(request, lock, key);
+    if (!(back && pass)) {
+      return new Response("This address leads nowhere now.", { status: 404 });
+    }
+    const to = new URL(back);
+    to.searchParams.set(LOAD_MARK_PARAM, mintLoadMark(pass.deviceId));
+    return awayTo(to.href);
+  };
+
+  /** A service worker's script asked for on origin `key`: none of a page's or a folder's files is one, and a machine's app's is noted (workers.ts) and served; null for that, and for any other request. */
+  const workerAsked = (
+    request: Request,
+    key: string,
+    lock: PassCheck
+  ): Response | null => {
+    if (!askedAsServiceWorker(request)) {
+      return null;
+    }
+    if (!machineServes(key)) {
+      return noServiceWorker();
+    }
+    workerRegistered(key, passOf(request, lock, key)?.deviceId ?? null);
+    return null;
+  };
+
+  /** What of a write key's own is asked at `url` (core page-writes.ts): its script, or a tab sent round on its way back; null for any other path. */
+  const keysPath = (
+    request: Request,
+    url: URL,
+    key: string,
+    lock: PassCheck
+  ): Response | null => {
+    switch (url.pathname) {
+      case WRITE_KEY_SCRIPT_PATH:
+        return keyScript(request, url, key);
+      case ROUND_PATH:
+        return sentBack(request, url, key, lock);
+      default:
+        return null;
+    }
+  };
 
   /** One request to origin `key`, past the lock; `direct`: it came to an origin's own port, which no CDN stands before. */
   async function serveOrigin(
@@ -1574,7 +1769,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     direct: boolean
   ): Promise<Response | undefined> {
     // What CawCo put on the address is the hub's: what serves the page never sees it.
-    const { framed, mark, request } = withoutMarks(received);
+    const { framed, mark, opened, request } = withoutMarks(received);
     const url = new URL(request.url);
     const { pathname } = url;
     if (pathname === PREVIEW_PING_PATH) {
@@ -1600,25 +1795,24 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     ) {
       return toHub(request, server, key, lock);
     }
-    // No file of a page or a folder is served as a service worker's script.
     const as = {
       framed,
       ticketed: !framed && personsLoad(request, mark, lock, key, env.parents()),
     };
-    if (askedAsServiceWorker(request) && !machineServes(key)) {
-      return noServiceWorker();
-    }
-    if (pathname === WRITE_KEY_SCRIPT_PATH) {
-      return keyScript(request, url, key);
-    }
-    const found = await byId(request, url, key, as);
+    const found =
+      workerAsked(request, key, lock) ??
+      keysPath(request, url, key, lock) ??
+      (mark === null && !opened
+        ? await sentRound(request, url, key, lock)
+        : null) ??
+      (await byId(request, url, key, as));
     if (found) {
       return found;
     }
     if (hubsOwn(pathname)) {
       return new Response("Not found", { status: 404 });
     }
-    return serveShown(request, server, key, url, direct, as);
+    return serveShown(request, server, key, url, direct, lock, as);
   }
 
   return {
@@ -1684,6 +1878,34 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     },
   };
 }
+
+/**
+ * The page that sends its tab round by `address` before any script of the
+ * app's runs; a window another of the app's opened and holds goes on to the
+ * page as it is instead (core `OPENED_PARAM`). A script of the app's that
+ * reads `address` here can only send a tab round by it.
+ */
+const roundPage = (address: string): Response =>
+  new Response(
+    `<!doctype html><meta name="color-scheme" content="light dark"><script>if(opener){const u=new URL(location.href);u.searchParams.set(${JSON.stringify(OPENED_PARAM)},"1");location.replace(u.href)}else{location.replace(${JSON.stringify(address)}+location.hash)}</script>`,
+    {
+      headers: {
+        "cache-control": "no-store",
+        "content-type": "text/html; charset=utf-8",
+      },
+    }
+  );
+
+/** A tab sent on to `address`, no window that held it kept ({@link OPENER_POLICY}), nor the answer. */
+const awayTo = (address: string): Response =>
+  new Response(null, {
+    status: 303,
+    headers: {
+      "cache-control": "no-store",
+      location: address,
+      [OPENER_POLICY[0]]: OPENER_POLICY[1],
+    },
+  });
 
 /** An embed's origin key in a document's media JSON. */
 const EMBED_KEY = /"embedKey":"([^"]+)"/gu;

@@ -274,6 +274,8 @@ export const previewWords = {
   changeNotKept: "The page didn't keep that, so nothing changed. Try again.",
   /** The pane holds no doc of the page's comments: what didn't happen, and the way back. */
   lostComments: {
+    comment:
+      "This pane lost the page's comments, so the comment wasn't kept. Reload the dashboard, then send it again.",
     deleted:
       "This pane lost the page's comments, so the comment wasn't deleted. Reload the dashboard, then try again.",
     reply:

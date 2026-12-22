@@ -92,7 +92,7 @@ export const isPin = (value: unknown): value is Pin =>
   pinProblem(value) === null;
 
 /** Why a pin, read whole ({@link readPin}), may not be kept; null when it may. */
-export function pinProblem(value: unknown): string | null {
+function pinProblem(value: unknown): string | null {
   if (!(hasPinParts(value) && isObject(value.anchor))) {
     return "A pin is an object with its id, number, kind, anchor and thread.";
   }

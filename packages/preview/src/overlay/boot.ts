@@ -13,6 +13,7 @@
  * document holds any frame, so a frame never misses its parent's.
  */
 
+import { OPENED_PARAM } from "@cawco/core/page-writes";
 import { FRAMED_PARAM, LOAD_MARK_PARAM } from "@cawco/core/preview/routes";
 import { hold, isHeld } from "./hold";
 
@@ -135,14 +136,14 @@ const placeOf = (hash: string): LinkedPlace | null => {
  * What CawCo put on this document's address for itself, taken off it
  * before any script of the page's runs (overlay.ts), so the page never
  * reads it as its own: the person's load mark (core `LOAD_MARK_PARAM`),
- * which the preview server spent as it served the document, and its word
- * that a page frames it only to show it (core `FRAMED_PARAM`), in any
- * document; and in a page's own tab the place its link named, which is
+ * which the preview server spent as it served the document, its word
+ * that a page frames it only to show it (core `FRAMED_PARAM`), and that a
+ * window of the app's holds it (core `OPENED_PARAM`), in any document; and in a page's own tab the place its link named, which is
  * answered.
  */
 export function takeOwnAddress(): LinkedPlace | null {
   const url = new URL(location.href);
-  const own = [LOAD_MARK_PARAM, FRAMED_PARAM];
+  const own = [LOAD_MARK_PARAM, FRAMED_PARAM, OPENED_PARAM];
   const marked = own.some((name) => url.searchParams.has(name));
   for (const name of own) {
     url.searchParams.delete(name);

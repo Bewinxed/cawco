@@ -25,6 +25,7 @@ import { solarGlyphs } from "./glyphs" with { type: "macro" };
 import type { GlyphName } from "./glyphs";
 import { motionOk } from "./motion";
 import { hostTokens } from "./tokens" with { type: "macro" };
+import { witness } from "./witness";
 
 const GLYPHS = solarGlyphs();
 const TOKENS = hostTokens();
@@ -457,6 +458,7 @@ export function inkChrome(shadow: ShadowRoot): InkChrome {
       }
     });
     menu = built;
+    witness.erases([icon, built]);
     shadow.append(built);
     keepInView(built);
     icon.setAttribute("aria-expanded", "true");

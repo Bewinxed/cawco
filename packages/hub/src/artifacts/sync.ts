@@ -15,15 +15,17 @@
  * and never a pick's `settled` or `from` record, which the hub alone writes
  * (core `hubRecordWriteProblem`, artifacts/service.ts `settle` and `cite`);
  * a page's only on a socket that holds its write key (core page-writes.ts,
- * {@link ArtifactSocket.picksRefused}), as a Send's carried writes keep a
- * pick only sealed with it ({@link takeSentWrites}). A
- * canvas's screen may write its `elements` and `files`, its pen mode in
+ * {@link ArtifactSocket.refuses}), as a Send's carried writes keep a
+ * pick only sealed with it ({@link takeSentWrites}). The person's words on
+ * a pin (its head, its thread, its resolve, its deletion) are held the same
+ * way: a socket with no key writes only where a pin stands. A canvas's screen may write its `elements` and `files`, its pen mode in
  * `meta`, and its claims and results on the agent's `requests`, within the
  * canvas's bounds (core `CANVAS_LIMITS`). Either may write the person's ink,
- * its moved groups and its pins (`ink`, `moved`, `pins`), as core `ink.ts`
- * reads them. Each update is checked against what it wrote alone, on a
+ * its moved groups and where its pins stand (`ink`, `moved`, `places`), as
+ * core `ink.ts` reads them. Each update is checked against what it wrote alone, on a
  * copy of the doc kept in step with it (gate.ts). An update that breaks
- * them is not applied, and its writer is told why on its socket, which
+ * them is not applied, its writer is told why on its socket, and the
+ * journal says it ({@link notKept}); the socket
  * stays open ({@link refusal}): never a closed socket, so nothing the writer
  * holds is let go unsaid. Nothing more that socket sends is kept: Yjs takes
  * one client's updates in clock order only, so each later one would wait
@@ -43,7 +45,7 @@ import { getMeta, setMeta } from "@cawco/core/doc-meta";
 import { DOC_REPLACED, replacedMessage } from "@cawco/core/doc-swap";
 import { writeStateFile } from "@cawco/core/state-file";
 import { docSwapWords } from "@cawco/core/words/doc-swap";
-import { pageWritesWords } from "@cawco/core/words/page-writes";
+import { previewFailed } from "@cawco/preview/proxy";
 import { problemResponse } from "elysia/error";
 import { createDecoder, readVarUint, readVarUint8Array } from "lib0/decoding";
 import {
@@ -66,6 +68,7 @@ import {
 import { applyUpdate, type Doc, decodeStateVector, Map as YMap } from "yjs";
 import type { StoreKey } from "../db/page-stores";
 import type { ArtifactClient, ArtifactDocs } from "./docs";
+import { type Refuses, UNKEYED_REFUSES } from "./gate";
 import { picturePath } from "./page-store";
 import type { PageStoresShape, StoreClient } from "./page-stores";
 import { sentWritesOf } from "./write-key";
@@ -131,7 +134,7 @@ export interface ArtifactSocket {
   /**
    * A page in an agent's browser: a dashboard pane's link a `browser`
    * caller opened, or a preview's page opened with a session's pass
-   * (`?viewer=agent` from the preview server). It writes no pick.
+   * (`?viewer=agent` from the preview server). It writes no pick and no comment.
    */
   agent?: true;
   artifactId: string;
@@ -139,13 +142,6 @@ export interface ArtifactSocket {
   at?: string;
   /** The origin its updates are applied under, so they are not sent back to it. */
   origin?: { client: ArtifactClient };
-  /**
-   * Why it writes no pick: an agent's browser's (gate.ts `AGENT_PICK`), or
-   * a page's socket that holds no write key (core page-writes.ts), whose
-   * writes no press of the person's stands behind. None for the person's
-   * pane and a page's socket with its key.
-   */
-  picksRefused?: string;
   /** A page's main view, by the id its overlay joined with (`?placer=<id>` on its socket): {@link electPlacer} names one of them. */
   placer?: string;
   /**
@@ -154,6 +150,13 @@ export interface ArtifactSocket {
    * on from a socket of its own.
    */
   refused?: true;
+  /**
+   * What it may not write: an agent's browser's (gate.ts `AGENT_REFUSES`),
+   * or a page's socket that holds no write key (gate.ts `UNKEYED_REFUSES`),
+   * whose writes no press of the person's stands behind. None for the
+   * person's pane and a page's socket with its key.
+   */
+  refuses?: Refuses;
   /** A canvas's host page, which converts the agent's writes (`?screen=1` on its socket). */
   screen: boolean;
 }
@@ -402,11 +405,7 @@ const takeUpdate = (
   update: Uint8Array,
   origin: { client: ArtifactClient } | undefined
 ): string | null => {
-  const why = docs.problem(
-    artifactId,
-    update,
-    origin?.client.picksRefused ?? null
-  );
+  const why = docs.problem(artifactId, update, origin?.client.refuses ?? null);
   if (why) {
     return why;
   }
@@ -421,12 +420,24 @@ const takeUpdate = (
   return null;
 };
 
+/** The journal's line for a write `from` a client that artifact `artifactId`'s doc would not keep, `why`: once a minute for each cause (`previewFailed`). */
+const notKept = (artifactId: string, from: string, why: string): void =>
+  previewFailed("doc", artifactId, `${from} wrote what it may not: ${why}`);
+
+/** Whose socket `data` is, as the journal names it. */
+const writerOf = ({ agent, at }: ArtifactSocket): string => {
+  if (agent) {
+    return "an agent's browser";
+  }
+  return at === undefined ? "the dashboard" : `a page on origin ${at}`;
+};
+
 /**
  * A Send's carried writes (core `SendBody.writes`, base64) applied to
  * artifact `artifactId`'s doc as the socket's would be ({@link takeUpdate}),
  * one person's change by a client no socket holds, so every joined client
  * hears the update, the page's own socket among them, which may already
- * hold it. A pick among them is kept only when the page's worker sealed
+ * hold it. A pick or a comment among them is kept only when the page's worker sealed
  * them with the page's write key (core `sealedWrites`): the page's realm
  * hands them to the panel that sends them, and a script there seals none.
  * Why they aren't, or null once they are: every Send's route (the page's,
@@ -445,10 +456,11 @@ export const takeSentWrites = (
         replaced: () => undefined,
         screen: false,
         send: () => undefined,
-        ...(sealed ? {} : { picksRefused: pageWritesWords.unkeyedPick }),
+        ...(sealed ? {} : { refuses: UNKEYED_REFUSES }),
       },
     });
     if (why) {
+      notKept(artifactId, "a page's Send", why);
       return why;
     }
   }
@@ -531,9 +543,7 @@ export const artifactSocket = (docs: ArtifactDocs) => ({
       close: () => socket.close(ARTIFACT_GONE, "This artifact was removed."),
       screen: socket.data.screen,
       ...(socket.data.agent ? { agent: true as const } : {}),
-      ...(socket.data.picksRefused
-        ? { picksRefused: socket.data.picksRefused }
-        : {}),
+      ...(socket.data.refuses ? { refuses: socket.data.refuses } : {}),
       ...(socket.data.placer
         ? { placer: { id: socket.data.placer, shown: true } }
         : {}),
@@ -566,7 +576,13 @@ export const artifactSocket = (docs: ArtifactDocs) => ({
       message,
       docs.doc(artifactId),
       socket,
-      (update) => takeUpdate(docs, artifactId, update, origin),
+      (update) => {
+        const why = takeUpdate(docs, artifactId, update, origin);
+        if (why) {
+          notKept(artifactId, writerOf(socket.data), why);
+        }
+        return why;
+      },
       (sent) => docs.outdated(artifactId, sent)
     );
   },

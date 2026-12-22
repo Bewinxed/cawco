@@ -10,9 +10,10 @@
  * - the page holding it hears that it is there, arriving, drawn or broken,
  *   and how it is laid out (embedded.ts), and the person's hand on it
  *   (touch.ts);
- * - its own script finds `window.cawco`, its options and fields show what
- *   its doc held as it was served, and a press on one shows there
- *   (page-state.ts), kept only while the frame stands;
+ * - its own script finds `window.cawco`, and its fields show what its doc
+ *   held as it was served (page-state.ts). Its options take no pick and show
+ *   none: nothing here would keep it, and where a choice is asked the page
+ *   holding this one asks it, on a card of its own;
  * - a comment made over it, or a pin standing in it, asks after its elements:
  *   what reads them loads then (framed-reader.ts), never before.
  *
@@ -71,16 +72,11 @@ const state = startPageState({
   // No host stands over it to ask or to tell.
   ask: () => new Promise(() => undefined),
   failed: () => undefined,
-  interacting: () => true,
+  interacting: () => false,
+  onlyShown: true,
   pageHash: () => pageHash,
   resolved: () => undefined,
   send: () => Promise.reject(new Error(NO_ARTIFACT)),
-});
-artifact.watch({
-  state: () => {
-    state.reflect();
-    state.told();
-  },
 });
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => state.fill(), {

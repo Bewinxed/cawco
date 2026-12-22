@@ -1,10 +1,17 @@
 /**
- * How a page's answers stay the person's own (the owner, 2026-12-08: "Only
- * my presses"): no script on the page writes a pick, an answer, a note or a
- * Send, whatever it patches or opens.
+ * How what the person did on a page stays their own (the owner, 2026-12-08:
+ * "Only my presses"): no script on the page writes a pick, an answer, a
+ * note, a Send, or a comment, its thread, its resolve or its deletion,
+ * whatever it patches or opens.
  *
- * The hub keeps a page's `state` only from a doc socket, and takes a Send
- * only from a request, that carries the page's write key: an HMAC of the
+ * In the dashboard's panel the person writes their comments in the
+ * dashboard, which writes them on its own link (dashboard artifact-doc.ts):
+ * the page only says where one stands. Everything else is the page's to
+ * write, by its key.
+ *
+ * The hub keeps a page's `state` and the person's words on its pins only
+ * from a doc socket, and takes a Send only from a request, that carries the
+ * page's write key: an HMAC of the
  * artifact's id under a key derived from the hub's secret (hub
  * artifacts/write-key.ts). The key is never on the page's document, where a
  * script of its origin could read it. The overlay runs first of all
@@ -24,21 +31,63 @@
  * nor a top-level load but the person's own or a dashboard's; a ticketed
  * document may be framed by the dashboards alone; and a page's document,
  * like the dashboard's, is no window of an opener of another origin
- * (preview-server/serve.ts `ticketedLoad`, `framedBy`).
+ * (preview-server/serve.ts `ticketedLoad`, `framedBy`). A tab whose page
+ * loaded itself again (its own reload, a link it followed) is sent round by
+ * another origin, which leaves every window that held it behind, and is
+ * ticketed as it comes back (serve.ts `sentRound`). A machine's app keeps
+ * one origin for its every frame, so it is ticketed in a tab of its own
+ * alone, and never where its origin ever registered a service worker, which
+ * could read the ticket off the document (preview-server/workers.ts).
  *
  * The worker keeps a page's write to `state` only when the overlay's
  * witness saw the person press that control just now: a trusted event
  * inside the element that names the key, an option it presses bound to that
- * option. What names the keys a press writes: a choice's
+ * option; and a comment, a reply or a resolve only as the person typed or
+ * pressed it in the overlay's own comment tools (preview overlay
+ * credit.ts `Act`). What names the keys a press writes: a choice's
  * `data-cawco-choice`, a named field's own `name` or `id`,
  * {@link KEEPS_ATTRIBUTE} for a value a control keeps with `cawco.set`, and
  * {@link SEND_ATTRIBUTE} on a Send.
+ *
+ * On a plain http address ({@link vouchesNone}) a browser sends no Fetch
+ * Metadata and keeps no opener policy, so no load is ever ticketed: its
+ * pages write no pick, and their comments are kept as they come, a script's
+ * too. The Apple app's page is its own host, in the page's own realm
+ * (PreviewController.swift `host`), so what it says there is believed.
  */
+
+const LOOPBACK = /^(?:localhost|.+\.localhost|127(?:\.\d+){3}|\[::1\])$/u;
+
+/**
+ * Whether a browser vouches for no load of `origin`: a plain http address
+ * off this machine, which is no secure context (w3c secure-contexts,
+ * "potentially trustworthy origin"). None said is a client that is no
+ * browser's page: vouched for by nothing, and trusted no more for it.
+ */
+export const vouchesNone = (origin: string | undefined): boolean => {
+  const url = origin ? URL.parse(origin) : null;
+  return url?.protocol === "http:" && !LOOPBACK.test(url.hostname);
+};
 
 /** Where a load's write key is served, as a script, against its ticket ({@link WRITE_TICKET_PARAM}). */
 export const WRITE_KEY_SCRIPT_PATH = "/__cawco/write-key.js";
 /** The key script's query parameter that carries the load's one-time ticket. */
 export const WRITE_TICKET_PARAM = "t";
+/**
+ * Where a tab whose page loaded itself again is sent on its way back to the
+ * page, on another origin of the preview server's, whose opener policy
+ * leaves behind every window that held the tab (hub preview-server/serve.ts
+ * `sentRound`); {@link ROUND_PARAM} carries the address, signed.
+ */
+export const ROUND_PATH = "/__cawco/round";
+export const ROUND_PARAM = "to";
+/**
+ * On the address of a page a window of the same app opened and still holds
+ * (`window.opener`): served as it is, with no key, for going round would
+ * part the two. Taken off before the page reads its address, as core
+ * `LOAD_MARK_PARAM` is.
+ */
+export const OPENED_PARAM = "__cawco_opened";
 /** The window's setter the overlay's witness stands, which the key script hands the key to. */
 export const WRITE_KEY_GLOBAL = "__cawcoWriteKey";
 /** The overlay tag's data (`data-keyed`) that says its key script follows it, as core `injectOverlay` names its data. */
