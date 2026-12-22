@@ -16,7 +16,8 @@
  *   ⇧↩ breaks the line, Esc or a mode switch parks its words on the pill or
  *   lets an empty one go;
  * - a pin's thread beside its pill (`cawco:pin-at`), opened by a press on
- *   the pill: its entries, Resolve or Reopen, Close, and a reply under them.
+ *   the pill: its entries, Resolve or Reopen, Delete, which asks under the
+ *   head first as the panel's does, Close, and a reply under them.
  *
  * What the panel's head holds besides (Send, the picks, the dials, history,
  * the artifact menu, held comments and the Comments rail) stays in the
@@ -51,6 +52,8 @@ export interface AloneDeps {
   pinNumbered: (n: number) => Pin | undefined;
   /** Pin `id` as the page's doc holds it now. */
   pinOf: (id: string) => Pin | undefined;
+  /** Pin `id` deleted: why it wasn't, or null. */
+  remove: (id: string) => string | null;
   /** The person's words in pin `id`'s thread: why they weren't kept, or null. */
   reply: (id: string, text: string) => string | null;
   /** Pin `id` resolved, or reopened: why it wasn't, or null. */
@@ -158,7 +161,27 @@ const SHEET = `
     transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
   }
   .a-icon:hover { background: var(--color-ui); color: var(--color-tx); }
-  .a-icon:active, .a-seg:active { background: var(--color-ui-2); }
+  .a-icon:active, .a-seg:active, .a-icon[aria-expanded="true"] { background: var(--color-ui-2); }
+  /* Delete's question, under the head where it was pressed (the panel's AskHere): a surface a step in, Cancel the quiet one, Delete red ink filled under the pointer. */
+  .a-ask {
+    display: grid; gap: var(--spacing-items);
+    margin: var(--spacing-items) var(--spacing-items) 0; padding: var(--spacing-items);
+    border-radius: var(--radius-sm); background: var(--color-bg);
+    box-shadow: inset 0 0 0 1px var(--color-ui-2);
+  }
+  .a-ask p { margin: 0; text-wrap: pretty; }
+  .a-ask-title { font-weight: var(--font-weight-medium); }
+  .a-ask-body { color: var(--color-tx-2); font-size: var(--text-sm); line-height: var(--leading-sm); }
+  .a-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--spacing-items); }
+  .a-act {
+    block-size: var(--spacing-control-sm); margin: 0; padding-block: 0; padding-inline: var(--spacing-items);
+    border: 0; border-radius: var(--radius-sm); background: none; color: var(--color-tx);
+    font: inherit; font-weight: var(--font-weight-medium); cursor: pointer; white-space: nowrap;
+    transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+  }
+  .a-act:hover { background: var(--color-ui); }
+  .a-act[data-destructive] { color: var(--color-danger); box-shadow: inset 0 0 0 1px var(--color-ui-2); }
+  .a-act[data-destructive]:hover { background: var(--color-danger); color: var(--color-on-accent); box-shadow: none; }
   .a-title {
     margin: var(--spacing-inside) var(--spacing-items) 0;
     color: var(--color-tx); font-weight: var(--font-weight-medium);
@@ -221,7 +244,7 @@ const SHEET = `
   }
   .a-send:disabled { opacity: 0.4; cursor: default; }
   .a-send:not(:disabled):active { scale: 0.94; }
-  .a-seg:focus-visible, .a-icon:focus-visible, .a-send:focus-visible {
+  .a-seg:focus-visible, .a-icon:focus-visible, .a-send:focus-visible, .a-act:focus-visible {
     outline: var(--focus-ring-w, 2px) solid var(--color-accent); outline-offset: var(--focus-ring-offset, 2px);
   }
   .a-card[data-arrive] { opacity: 0; scale: 0.96; }
@@ -587,8 +610,15 @@ export function startAlone(deps: AloneDeps): Alone {
   const head = el("header", "a-head");
   const number = el("span", "a-num");
   const resolveButton = iconButton("resolve", commentWords.resolve);
+  const deleteButton = iconButton("trash", commentWords.deleteComment);
   const closeButton = iconButton("close", commentWords.close);
-  head.append(number, el("span", "a-grow"), resolveButton, closeButton);
+  head.append(
+    number,
+    el("span", "a-grow"),
+    resolveButton,
+    deleteButton,
+    closeButton
+  );
   const title = el("p", "a-title");
   const thread = el("ol", "a-thread");
   const notSent = el("p", "a-fail");
@@ -613,7 +643,21 @@ export function startAlone(deps: AloneDeps): Alone {
   const cardError = el("p", "a-err");
   cardError.setAttribute("role", "alert");
   cardError.hidden = true;
-  card.append(head, title, thread, notSent, replyField.form, cardError);
+  const ask = el("section", "a-ask");
+  const askTitle = el("p", "a-ask-title");
+  const askBody = el("p", "a-ask-body");
+  const askActs = el("div", "a-acts");
+  const actButton = (label: string) => {
+    const button = el("button", "a-act", label);
+    button.type = "button";
+    return button;
+  };
+  const cancelDelete = actButton(commentWords.deleteCancel);
+  const confirmDelete = actButton(commentWords.deleteComment);
+  confirmDelete.toggleAttribute("data-destructive", true);
+  askActs.append(cancelDelete, confirmDelete);
+  ask.append(askTitle, askBody, askActs);
+  card.append(head, title, ask, thread, notSent, replyField.form, cardError);
   grown.observe(card);
 
   let openId: string | null = null;
@@ -631,6 +675,40 @@ export function startAlone(deps: AloneDeps): Alone {
   witness.acts(resolveButton, () => {
     const to = turned();
     return to && { kind: "resolve", ...to };
+  });
+
+  /** Whether the open thread's Delete stands asked, by a press of the person's: a script's press asks nothing. */
+  let asking = false;
+  const askDelete = (on: boolean) => {
+    asking = on;
+    ask.hidden = !on;
+    deleteButton.setAttribute("aria-expanded", String(on));
+  };
+  askDelete(false);
+  /** Answered no: the focus goes back to the Delete that asked. */
+  const keepComment = () => {
+    askDelete(false);
+    deleteButton.focus({ preventScroll: true });
+  };
+  witness.acts(confirmDelete, () =>
+    asking && openId ? { kind: "delete", pin: openId } : null
+  );
+  deleteButton.addEventListener("click", (event) => {
+    if (!event.isTrusted) {
+      return;
+    }
+    if (asking) {
+      askDelete(false);
+      return;
+    }
+    askDelete(true);
+    cancelDelete.focus({ preventScroll: true });
+  });
+  cancelDelete.addEventListener("click", keepComment);
+  confirmDelete.addEventListener("click", () => {
+    if (asking && openId && kept(deps.remove(openId))) {
+      drawCard();
+    }
   });
 
   closeButton.addEventListener("click", () => closeCard());
@@ -687,6 +765,8 @@ export function startAlone(deps: AloneDeps): Alone {
     card.setAttribute("aria-label", commentWords.numbered(pin.number));
     title.textContent = pin.title ?? "";
     title.hidden = !pin.title;
+    askTitle.textContent = commentWords.deleteTitle(pin.number);
+    askBody.textContent = previewWords.deletePinBody(!!pin.ink);
     const label = resolved ? commentWords.reopen : commentWords.resolve;
     resolveButton.innerHTML = svg(resolved ? "reopen" : "resolve");
     resolveButton.setAttribute("aria-label", label);
@@ -714,6 +794,7 @@ export function startAlone(deps: AloneDeps): Alone {
     if (openId !== id) {
       replyField.set("");
       cardError.hidden = true;
+      askDelete(false);
       thread.replaceChildren();
     }
     openId = id;
@@ -731,6 +812,7 @@ export function startAlone(deps: AloneDeps): Alone {
       return;
     }
     openId = null;
+    askDelete(false);
     card.hidden = true;
     deps.deliver({ type: "cawco:track-pin", id: null });
   }
@@ -743,6 +825,8 @@ export function startAlone(deps: AloneDeps): Alone {
     if (key === "Escape") {
       if (composing) {
         closeComposer();
+      } else if (asking) {
+        keepComment();
       } else if (openId) {
         closeCard();
       } else {

@@ -23,8 +23,8 @@
  * ⌘/Ctrl+Enter.
  *
  * What the person does to a comment in the overlay's own tools is an
- * {@link Act}: the words they typed and sent, a thread they resolved, ink
- * they rubbed out. The worker keeps a write of the person's words on a pin
+ * {@link Act}: the words they typed and sent, a thread they resolved or
+ * deleted, ink they rubbed out. The worker keeps a write of the person's words on a pin
  * only when one of them made it ({@link unsaid}).
  */
 import type { ChoiceEntry } from "@cawco/core/choices";
@@ -212,6 +212,8 @@ export type Act =
   | { kind: "reply"; pin: string; text: string }
   /** They resolved pin `pin`, or reopened it. */
   | { kind: "resolve"; pin: string; resolved: boolean }
+  /** They deleted pin `pin`, its question answered. */
+  | { kind: "delete"; pin: string }
   /** They rubbed ink out: with the pen's eraser, or by the ink's own menu. */
   | { kind: "erase" };
 
@@ -239,6 +241,8 @@ export const actOf = (said: unknown): Act | null => {
         typeof said.resolved === "boolean"
         ? { kind: "resolve", pin, resolved: said.resolved }
         : null;
+    case "delete":
+      return pin === null ? null : { kind: "delete", pin };
     case "erase":
       return { kind: "erase" };
     default:
@@ -307,13 +311,13 @@ const letsPin = (
   const of = (map: string) => ops.filter((op) => op.map === map);
   const deletes = (op: WriteOp) => "deleted" in op;
   if (of("gone").length > 0) {
-    // Deleted with the ink it stood on, and only so.
+    // Deleted by their Delete, or with the ink it stood on.
     const place = doc.getMap<{ ink?: string }>("places").get(pin);
     return (
-      !!place?.ink &&
       !doc.getMap("gone").has(pin) &&
       ops.every((op) => (op.map === "gone") !== deletes(op)) &&
-      spendAct(acts, { kind: "erase" }, at)
+      (spendAct(acts, { kind: "delete", pin }, at) ||
+        (!!place?.ink && spendAct(acts, { kind: "erase" }, at)))
     );
   }
   if (

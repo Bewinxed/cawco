@@ -645,8 +645,13 @@ const hearControls = (event: Event, type: string, path: unknown[]) => {
     (one: (typeof controls)[number]) =>
       call<boolean>(some, path, (node: unknown) => node === one.el)
   );
-  const act = control?.act();
-  if (act?.kind === "resolve" && type === "click") {
+  if (!control || type !== "click") {
+    return;
+  }
+  const act = control.act();
+  if (act?.kind === "delete") {
+    heardActed(`{"kind":"delete","pin":${text(act.pin)}}`);
+  } else if (act?.kind === "resolve") {
     heardActed(
       `{"kind":"resolve","pin":${text(act.pin)},"resolved":${act.resolved ? "true" : "false"}}`
     );
