@@ -84,6 +84,16 @@
       "path": "./scripts/lint/preview-source-write.grit",
       "includes": ["**/packages/hub/src/**"],
     },
+    // The overlay makes every observer from its window's own classes, kept
+    // before the page's scripts ran (scripts/lint/overlay-own-observers.grit).
+    {
+      "path": "./scripts/lint/overlay-own-observers.grit",
+      "includes": [
+        "**/packages/core/src/anchor-names.ts",
+        "**/packages/core/src/realm.ts",
+        "**/packages/preview/src/overlay/**",
+      ],
+    },
     // A colour or a size in a stylesheet or a `<style>` is a token
     // (DESIGN.md); the markup half is Golar's (scripts/lint/design/raw-values.mjs).
     "./scripts/lint/no-raw-css-values.grit",
