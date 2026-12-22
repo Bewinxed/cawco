@@ -14,11 +14,14 @@
     elevate,
     FROM_SET,
     SETS,
+    type Elevations,
+    type OptionOf,
     type SetName,
     type Setting,
   } from "./elevations";
 
-  type Stop = Setting | typeof FROM_SET;
+  /** A surface's dial: one of its settings, or the set's. */
+  type Stop<N extends keyof Elevations> = OptionOf<N> | typeof FROM_SET;
 
   let {
     set = "Today",
@@ -31,18 +34,18 @@
     seam = "ui-3",
   }: {
     set?: SetName;
-    sidebarLevel?: Stop;
-    tabBarLevel?: Stop;
-    openTabLevel?: Stop;
-    otherTabsLevel?: Stop;
-    conversationLevel?: Stop;
-    sidePaneLevel?: Stop;
+    sidebarLevel?: Stop<"sidebar">;
+    tabBarLevel?: Stop<"tabBar">;
+    openTabLevel?: Stop<"tab">;
+    otherTabsLevel?: Stop<"otherTabs">;
+    conversationLevel?: Stop<"conversation">;
+    sidePaneLevel?: Stop<"sidePane">;
     /** The seam's ink, among the page's greys (theme.css `--color-seam`). */
     seam?: "ui" | "ui-2" | "ui-3" | "line" | "nest";
   } = $props();
 
   /** A surface's dial, or the set's setting while it stands at "From the set". */
-  const pick = (stop: Stop, fromSet: Setting): Setting =>
+  const pick = (stop: Setting | typeof FROM_SET, fromSet: Setting): Setting =>
     stop === FROM_SET ? fromSet : stop;
 
   // Each turn of a dial puts the settings on their surfaces again.

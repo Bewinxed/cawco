@@ -16,10 +16,12 @@ export type TabsSize = "default" | "compact";
 export type TabsVariant = "segmented" | "flat";
 /**
  * A host strip the track stands in, its tuning said by the host as classes
- * (strips.ts): the root's, the track's, and the track's when it
- * scrolls.
+ * (strips.ts): the root's, the track's, the track's when it scrolls, and
+ * the chosen tab's own.
  */
 export interface TabsStrip {
+  /** The chosen tab's box, on top of the kit's: a host whose chosen tab stands somewhere else than its strip (a pane's tab on the shell's bar, at the pane's level). */
+  chosen?: string;
   list: string;
   root: string;
   scrolled?: string;

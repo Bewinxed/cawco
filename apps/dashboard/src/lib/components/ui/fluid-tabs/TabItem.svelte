@@ -182,6 +182,7 @@
     // floor across, its glyph centred (The 44 Touch Rule), since its
     // neighbours' edges bound its hit area.
     glyphOnly && "coarse:min-w-control-lg coarse:[&>[data-hit]]:justify-center",
+    lit && tabs.strip?.chosen,
     className
   )}
   data-tab-index={index}
