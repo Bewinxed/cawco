@@ -134,7 +134,7 @@
   class={wellVariants({
     look: "lane",
     class:
-      "group/col flex min-h-0 flex-col max-phone:snap-start p-0 transition-[background-color,opacity] duration-(--duration-fast) ease-out data-closed:opacity-50 data-over:bg-ui",
+      "group/col flex min-h-0 flex-col max-phone:snap-start transition-[background-color,opacity] duration-(--duration-fast) ease-out data-closed:opacity-50 data-over:bg-ui",
   })}
   data-slot="column"
   aria-label="{label}, {count} {count === 1 ? 'task' : 'tasks'}"
@@ -145,9 +145,8 @@
   {@attach drop}
   {@attach land(() => `stage:${label}`)}
 >
-  <!-- The lane's step in (the well's `lane` pad) is each part's own: the
-       head's and the foot's round their words, the list's inside its
-       scroll, so a card's edge draws inside the clip. -->
+  <!-- The lane's pad steps the head and the foot in; the list takes it back
+       and pads inside its own scroll, so a card's edge draws inside the clip. -->
   <header data-slot="head" class="flex flex-col gap-0 pb-items">
     <span class="mark-line flex min-h-6 items-center gap-items">
       {#if kind === "you"}

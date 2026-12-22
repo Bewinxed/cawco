@@ -25,7 +25,7 @@ export const onboardingWords = {
    */
   examples: [
     "A personal PR team for my job hunt",
-    "Land the open pull requests on cockpit",
+    "Land my open pull requests",
     "Visa renewal and the move to Lisbon",
     "Plan the app's launch for March",
     "Grant applications for a small lab",
