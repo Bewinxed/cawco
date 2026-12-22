@@ -37,12 +37,13 @@ import { shortId } from "@cawco/core/short-id";
 import { reachWords } from "@cawco/core/words/reach";
 import { ElysiaStatus, problem } from "elysia";
 import type { DbShape } from "./db";
+import type { MovedAsk } from "./db/control";
 import type { GrantRow } from "./db/reach-grants";
 import { byHandle, type Handled } from "./handles";
 import { boardTitle, sessionLabel } from "./labels";
 import type { Places } from "./places";
 import { ago } from "./presenters/words";
-import type { Reach } from "./reach";
+import type { Reach, Reachable } from "./reach";
 import { sessionWord } from "./session-word";
 
 /** The system origin of the person's grant or refusal, told to its delegate as CawCo's notice. */
@@ -72,6 +73,7 @@ export interface ReachCallsDeps {
     | "getInstancesByIds"
     | "reachGrants"
     | "recordDelegateEvent"
+    | "rewriteDelegateAsk"
     | "settleDelegateAsk"
   >;
   /** The one send path (sends.ts `deliverSend`): a problem when the send may not go. */
@@ -172,16 +174,61 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
   const grantorSaid = (grantor: Grantor): string =>
     grantor === "person" ? reachWords.thePerson : sessionSaid(grantor);
   /**
+   * The nearest session above `session` that reaches `thing` with `right`,
+   * of its project, so its `reach_grant` to a delegate below is taken; as a
+   * sentence names it, or null when only the person can grant it.
+   */
+  const grantorAbove = (
+    session: InstanceRow,
+    thing: Reachable,
+    right: ReachRight
+  ): string | null => {
+    const seen = new Set([session.id]);
+    let up = one(controllerOf(session));
+    while (up && !seen.has(up.id)) {
+      if (
+        up.projectId === session.projectId &&
+        deps.reach.reaches(up, thing, right)
+      ) {
+        return sessionSaid(up);
+      }
+      seen.add(up.id);
+      up = one(controllerOf(up));
+    }
+    return null;
+  };
+  /** A reach ask on `named` as `parent` reads it, and whether `parent` can grant it. */
+  const askTo = (
+    parent: InstanceRow,
+    named: { said: string; thing: Reachable },
+    right: ReachRight,
+    reason: string
+  ) => {
+    const onlyPerson = !deps.reach.reaches(parent, named.thing, right);
+    return {
+      body: reachWords.askBody(right, named.said, reason),
+      instruction: onlyPerson
+        ? reachWords.askNotYourGrant(
+            right,
+            grantorAbove(parent, named.thing, right)
+          )
+        : reachWords.askInstruction,
+      onlyPerson,
+    };
+  };
+  /**
    * `grantor` grants `grantee` `right` on the thing `at` names, which a
    * session grantor reaches with that right itself (the person reaches
    * everything); `grantee` is told. The person's grant names `at` as the
-   * grantee asked it, so the grantee's own handle reads it.
+   * grantee asked it, so the grantee's own handle reads it. `waiting`: it
+   * answers an ask, which stays open when it is refused.
    */
   const write = (
     grantor: Grantor,
     grantee: InstanceRow,
     at: string,
-    right: ReachRight
+    right: ReachRight,
+    waiting: boolean
   ) => {
     const named = deps.places.thingNamed(
       grantor === "person" ? grantee : grantor,
@@ -197,7 +244,12 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
     ) {
       return problem(403, {
         code: "reach-grantor-unreached",
-        detail: reachWords.grantorUnreached(right, named.said),
+        detail: reachWords.grantorUnreached(
+          right,
+          named.said,
+          grantorAbove(grantor, named.thing, right),
+          waiting
+        ),
       });
     }
     const made = deps.db.reachGrants.grant({
@@ -360,7 +412,7 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
           detail: reachWords.rightNeeded,
         });
       }
-      return write(caller, grantee, input.at, input.right);
+      return write(caller, grantee, input.at, input.right, false);
     },
     /**
      * `reach_ask`: `caller` asks its parent for `right` on `at`, with
@@ -392,21 +444,32 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
           detail: reachWords.parentAway(sessionSaid(parentRow)),
         });
       }
+      const { body, instruction, onlyPerson } = askTo(
+        parent,
+        named,
+        right,
+        reason
+      );
       const asked: AskedReach = {
         at,
-        onlyPerson: !deps.reach.reaches(parent, named.thing, right),
+        onlyPerson,
         right,
         thing: `cawco:${encodeURI(named.key.replace(":", "/"))}`,
       };
       deps.askParent(caller, parent, {
-        body: reachWords.askBody(right, named.said, reason),
+        body,
         input: { ...asked, reason },
-        instruction: reachWords.askInstruction,
+        instruction,
         requestId: `reach-${crypto.randomUUID()}`,
         requestKind: "tool",
         toolName: REACH_ASK_TOOL,
       });
-      return reachWords.asked(sessionSaid(parent), right, named.said);
+      return reachWords.asked(
+        sessionSaid(parent),
+        right,
+        named.said,
+        onlyPerson
+      );
     },
     /**
      * A delegate's reach ask `requestId` answered by `caller`: the parent it
@@ -424,7 +487,7 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
       const { at, delegate, parent, right } = asked;
       let answered: string;
       if (allow) {
-        const written = write(caller, delegate, at, right);
+        const written = write(caller, delegate, at, right, true);
         if (written instanceof ElysiaStatus) {
           return written;
         }
@@ -455,11 +518,49 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
       deps.db.settleDelegateAsk(requestId, allow ? "answered" : "denied");
       return answered;
     },
-    /** Why `answer_delegate` may not forward request `requestId` to the person: a reach ask, which only its parent grants; undefined for any other. */
-    kept: (requestId: string): string | undefined =>
-      deps.db.delegateAsk(requestId)?.toolName === REACH_ASK_TOOL
-        ? reachWords.askKept
-        : undefined,
+    /**
+     * The reach ask `asked` as `controller`, whose it is since its delegate
+     * was handed over, reads it: whether it can grant it is judged anew, and
+     * the record says so. Undefined for any other ask, and for one whose
+     * delegate or thing is gone.
+     */
+    movedTo: (controller: InstanceRow, asked: MovedAsk) => {
+      const { at, reason, right } = asked.input;
+      const delegate = one(asked.instanceId);
+      if (!(
+        asked.toolName === REACH_ASK_TOOL &&
+        delegate &&
+        typeof at === "string" &&
+        isReachRight(right)
+      )) {
+        return;
+      }
+      const named = deps.places.thingNamed(delegate, at, right);
+      if (named instanceof ElysiaStatus) {
+        return;
+      }
+      const { onlyPerson, ...said } = askTo(
+        controller,
+        named,
+        right,
+        typeof reason === "string" ? reason : ""
+      );
+      deps.db.rewriteDelegateAsk(asked.requestId, {
+        ...asked.input,
+        onlyPerson,
+      });
+      return said;
+    },
+    /** Why `answer_delegate` may not forward request `requestId` to the person: a reach ask, which its parent grants or which waits on the person already; undefined for any other. */
+    kept: (requestId: string): string | undefined => {
+      const asked = deps.db.delegateAsk(requestId);
+      if (asked?.kind !== "ask" || asked.toolName !== REACH_ASK_TOOL) {
+        return;
+      }
+      return asked.payload.input?.onlyPerson === true
+        ? reachWords.askWithPerson
+        : reachWords.askKept;
+    },
     /**
      * Why `caller` may not `handoff` to `target` (reach.ts `message`), named
      * by `asked` as the call named it; undefined when it may.

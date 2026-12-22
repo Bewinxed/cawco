@@ -33,7 +33,7 @@ const MESSAGES = `You message ${LINE} and your project's lead; any other session
 
 /** The grant model, one line on every tool that writes, asks for or lists a grant. */
 const GRANTS =
-  "A grant is one delegate's alone: its parent writes it with reach_grant, or by allowing the delegate's reach_ask with answer_delegate (the person may allow it on the delegate's card), and revokes it with reach_grant.";
+  "A grant is one delegate's alone: its parent writes it with reach_grant, or by allowing the delegate's reach_ask with answer_delegate, and revokes it with reach_grant. A parent grants only what it reaches with that right itself; the person may allow any reach_ask, on the delegate's card.";
 
 /** How a tool's parameter names another agent's work: never a machine, which is no one's. */
 const WORK =
@@ -42,6 +42,12 @@ const WORK =
 /** What each right lets its holder do, as a `right` parameter says it. */
 const RIGHTS =
   "see: read its files, artifacts and report. copy: copy its tree or run a command there. message: handoff to its session.";
+
+/** Who grants what a parent can't reach: `above`, a session above it, by its title and handle, or the person alone. A session's own work is no one's to grant but a session above the delegate. */
+const whoCan = (above: string | null): string =>
+  above
+    ? `${above}, above you, can, with reach_grant; so can the person.`
+    : "No session above you can either: only the person can allow it.";
 
 /** {@link reachWords.askBody} read back: the right, the thing as it was named, its short id apart, and why. */
 const ASK_BODY =
@@ -141,9 +147,24 @@ export const reachWords = {
   /** `reach_grant` named a delegate in another project. */
   otherProject: (delegate: string) =>
     `${delegate} works in another project: you grant reach only to delegates of your own project.`,
-  /** The caller would grant a right it does not hold itself. */
-  grantorUnreached: (right: ReachRight, said: string) =>
-    `You can't ${rightSaid[right]} ${said} yourself, so you can't grant it.`,
+  /**
+   * The caller would grant a right it does not hold itself, on an ask still
+   * `waiting` or on its own; `above`, the nearest session above it that holds
+   * the right, which can.
+   */
+  grantorUnreached: (
+    right: ReachRight,
+    said: string,
+    above: string | null,
+    waiting: boolean
+  ) =>
+    [
+      `You can't ${rightSaid[right]} ${said} yourself, so you can't grant it.`,
+      whoCan(above),
+      waiting
+        ? "The ask still waits for the person on the delegate's card."
+        : "The person allows it on the delegate's card once the delegate asks with reach_ask.",
+    ].join(" "),
   /** A message right names a thing no session works in now. */
   noSession: (said: string) =>
     `${said} has no session working there now to message.`,
@@ -164,13 +185,24 @@ export const reachWords = {
   parentAway: (parent: string) =>
     `Your parent ${parent} can't be reached now, so nothing was asked. Go on with what you can reach.`,
   /** `reach_ask` handed to the parent. */
-  asked: (parent: string, right: ReachRight, said: string) =>
-    `Asked your parent ${parent} for the right to ${rightSaid[right]} ${said}. Its answer reaches you as a message; work that doesn't need it goes on meanwhile.`,
+  asked: (
+    parent: string,
+    right: ReachRight,
+    said: string,
+    onlyPerson: boolean
+  ) =>
+    onlyPerson
+      ? `Asked for the right to ${rightSaid[right]} ${said}. Your parent ${parent} was told but can't reach it itself, so it waits for the person to allow. The answer reaches you as a message; work that doesn't need it goes on meanwhile.`
+      : `Asked your parent ${parent} for the right to ${rightSaid[right]} ${said}. Its answer reaches you as a message; work that doesn't need it goes on meanwhile.`,
   /** The ask as the parent reads it in its "[delegate-ask ...]" message. */
   askBody: (right: ReachRight, said: string, reason: string) =>
     `reach_ask: the right to ${rightSaid[right]} ${said}. Why: ${reason}`,
   askInstruction:
     "Answer it with answer_delegate(target, requestId): allowed as asked grants it, as reach_grant would, and deny=true refuses it. Revoke a grant later with reach_grant and revoke=true.",
+
+  /** The same, where the parent can't reach the thing with that right: it leaves the ask to who can ({@link whoCan}). */
+  askNotYourGrant: (right: ReachRight, above: string | null) =>
+    `This one isn't yours to allow: you can't ${rightSaid[right]} it yourself. ${whoCan(above)} It waits for the person on the delegate's card, and the delegate hears the answer. Leave it to them and go on.`,
 
   /** What the delegate is told of a grant made to it. */
   toldGranted: (grantor: string, right: ReachRight, said: string, at: string) =>
@@ -187,6 +219,9 @@ export const reachWords = {
   /** `answer_delegate` with `forward` on a reach ask. */
   askKept:
     "A reach ask is yours to answer: only a delegate's parent grants its reach. Answer it with answer_delegate(target, requestId), or deny=true.",
+  /** `answer_delegate` with `forward` on a reach ask the person alone can allow: it waits on them already. */
+  askWithPerson:
+    "This reach ask waits for the person already, on the delegate's card: you can't reach the thing yourself, so there is nothing to forward. Go on.",
   /** `answer_delegate` on a reach ask its delegate asked of another session. */
   askNotYours: (requestId: string) =>
     `${requestId} was asked of another session; that session answers it.`,

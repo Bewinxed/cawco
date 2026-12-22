@@ -497,14 +497,20 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
   /**
    * The ask `asked` that waited on another session, `controller`'s to answer
    * since its session was handed over (control.ts): the same message its
-   * first controller had. Its record moved with it (db/control.ts).
+   * first controller had, or `reach`, a reach ask's judged for this one
+   * (reach-calls.ts `movedTo`). Its record moved with it (db/control.ts).
    */
-  const askAgain = (controller: InstanceRow, asked: MovedAsk): void => {
+  const askAgain = (
+    controller: InstanceRow,
+    asked: MovedAsk,
+    reach: { body: string; instruction: string } | undefined
+  ): void => {
     const [delegate] = ctx.db.getInstancesByIds([asked.instanceId]);
     if (delegate) {
       sendAsk(delegate, controller, {
-        body: renderDelegateAsk(asked),
-        instruction: answerHow(asked.requestKind === "question"),
+        body: reach?.body ?? renderDelegateAsk(asked),
+        instruction:
+          reach?.instruction ?? answerHow(asked.requestKind === "question"),
         requestId: asked.requestId,
       });
     }
