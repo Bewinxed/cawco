@@ -10,6 +10,7 @@
  */
 import type { ClipRead, ClipValue } from "@cawco/core/stage-graph";
 import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
+import type { DurationToken } from "#lib/tokens/token-names.js";
 
 /** The page's ids for the things the form moves: a row names and rings one. */
 const BUTTON = "create-routine";
@@ -23,7 +24,7 @@ function clip(
   element: string,
   property: string,
   start: number,
-  token: `--duration-${string}`,
+  token: DurationToken,
   values: ClipValue[]
 ): ClipRead {
   ids += 1;
