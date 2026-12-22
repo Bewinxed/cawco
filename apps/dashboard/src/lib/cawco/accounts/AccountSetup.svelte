@@ -139,6 +139,8 @@
   // ── Provider ───────────────────────────────────────────────────────────
   const choices = $derived(choicesOf());
   const keyOf = (one: ProviderChoice) => choiceKey(one);
+  /** The providers offered past which their list has a search field over it: up to here, one look reads them. */
+  const SEARCHED_FROM = 8;
   let query = $state("");
   const shownChoices = $derived.by(() => {
     const asked = query.trim().toLowerCase();
@@ -881,7 +883,7 @@
 
 {#snippet pick()}
   <section class="flex min-w-0 flex-col">
-    {#if choices.length > /* @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows */ 8}
+    {#if choices.length > SEARCHED_FROM}
       <Input
         data-search
         aria-label={words.search}

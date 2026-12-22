@@ -1682,7 +1682,7 @@ export function handoffInstructions(
   // "Building agents: When to fold subagents into your main agent loop",
   // 2026-10-22; the owner's pick on decision page delegation-by-context,
   // 2026-11-30). The session with the work's context fixes it while warm
-  // (the hub refuses a delegate call it owns, work-items.ts `warmOwner`);
+  // (`delegate`'s answer names it, work-items.ts `warmOwner`);
   // once it is cold, the asking session weighs its own next turn against a
   // fresh delegate's first turn (the owner's rule as restated 2026-11-30).
   // Claude Code cuts a server's instructions at 4,096 characters

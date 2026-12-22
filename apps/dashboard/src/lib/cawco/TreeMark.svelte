@@ -124,6 +124,8 @@
   );
   /** Rows hang under it: it draws the chevron its face gives way to. */
   const parent = $derived(has || rowToggles || switches);
+  /** The cards the deck draws behind the tile at most: one a row it holds, as far as three, a stack at a glance; the figure on the tile says how many. */
+  const DECK = 3;
   /** The tile has room for two figures; a count past them says so ("99+"). */
   const shown = $derived(count >= 100 ? "99+" : String(count));
   const label = $derived(
@@ -170,10 +172,7 @@
   data-switch={switches || rowToggles ? "" : undefined}
   style:--dot={dot ? DOT_INK[dot] : undefined}
   style:--fill={fill}
-  style:--n={Math.min(
-    count,
-    /* @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows */ 3
-  )}
+  style:--n={Math.min(count, DECK)}
 >
   {#if has && fill}
     <!-- The deck: the tile's copies behind it (a bare mark has no tile to
@@ -189,10 +188,7 @@
       aria-hidden="true"
       data-tree-mark-deck
       class="pointer-events-none absolute inset-0"
-      data-deck={Math.min(
-        count,
-        /* @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows */ 3
-      )}
+      data-deck={Math.min(count, DECK)}
     >
       {#each [1, 2, 3] as i (i)}
         <span data-slot="tree-mark-card" class="tree-mark-card" style:--i={i}

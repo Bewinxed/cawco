@@ -139,9 +139,6 @@ export const workWords = {
     "the hub restarted while its start was held, and the inputs it was to hand in went with it. Delegate it again.",
   inputsCleared: (why: string) =>
     `${why} What of them had landed was removed, so none of them was delivered.`,
-  /** A task's acceptance criteria past the most one judgement reads (hub tasks.ts `acceptanceOf`). */
-  criteriaTooMany: (named: number, limit: number) =>
-    `The acceptance criteria hold ${named} criteria; a task states ${limit} at most, so every one is judged. Merge some or split the task.`,
   /**
    * An item's outputs refused for their size (hub landing-run.ts
    * `outputsProblem`): together they need more than the disk the project's
@@ -168,13 +165,13 @@ export const workWords = {
   leafRefusal:
     "This session is a leaf: it may not delegate or start sessions. Do the work yourself, or handoff to your parent session.",
   /**
-   * A `delegate` call refused for its warm owner (hub work-items.ts
-   * `warmOwner`): the session that already owns the work, by its link and
+   * What a `delegate` call's answer adds when a warm session already owns
+   * the work (hub work-items.ts `warmOwner`): that session, by its link and
    * handle; what it owns; how long its cache stays warm; and the call that
    * gives it the work, a handoff while it runs, a follow-up in its
    * workspace once it reported.
    */
-  warmOwnerRefused: (owner: {
+  warmOwner: (owner: {
     link: string;
     handle: string;
     owns: string;
@@ -182,18 +179,11 @@ export const workWords = {
     /** Its workspace, once it reported; absent while it runs. */
     workspace?: string;
   }) =>
-    `Not started: ${owner.link} (${owner.handle}) already owns ${owner.owns}, and its cache stays warm for ${owner.minutes} more ${owner.minutes === 1 ? "minute" : "minutes"}. The session with the work's context takes it: ${
+    `${owner.link} (${owner.handle}) already owns ${owner.owns}, and its cache stays warm for ${owner.minutes} more ${owner.minutes === 1 ? "minute" : "minutes"}. If this is more of its work, stop_delegate this one and give that session the brief: ${
       owner.workspace
         ? `delegate({ workspace: "${owner.workspace}", title, prompt })`
         : `handoff({ target: "${owner.handle}", message })`
-    } with this brief.`,
-  /**
-   * What a started `delegate` adds when the cache of the session that owns
-   * its work could not be read (hub work-items.ts `warmOwner`): that
-   * session, and what it owns.
-   */
-  ownerCacheUnknown: (link: string, owns: string) =>
-    `Started without checking ${link}, which owns ${owns}: its cache state is unknown.`,
+    }.`,
   /** `type`: the caller's own delegate type, when it has one. */
   mayStartOnly: (type: string | null, allowed: readonly string[]) =>
     `${type ? `This session's type ${type}` : "This session"} may start only: ${allowed.join(", ")}.`,
@@ -221,9 +211,8 @@ export const workWords = {
   reportArrives:
     "Its report arrives once it calls finish_item and the hub has landed its work: its commits are the evidence, its report the loose ends you pick up.",
   /**
-   * The title of your notice of a blocked item: held because its session
-   * slept past its limit (hub work-items.ts `blockAsleep`), or because what
-   * its session starts with is missing (`blockIfMissing`).
+   * The title of your notice of a blocked item: what its session starts
+   * with is missing (hub work-items.ts `blockIfMissing`).
    */
   blockedTitle: (title: string) => `${title} is blocked`,
   /**
@@ -297,13 +286,6 @@ export const workWords = {
    */
   queuedAskUnread: (stored: string) =>
     `Queued start held: delegate ask unreadable (“${quote(stored)}”). Starting or moving the task replaces it.`,
-  /** How long a session with no minutes budget may sleep and be woken. */
-  aDay: "a day",
-  /** The limit of an item with a minutes budget. */
-  budgetMinutes: (minutes: number) => `its budget's ${minutes} minutes`,
-  /** Why it is held: since when it sleeps (`since`, "2026-09-15 10:00 UTC") and the limit it slept past. */
-  heldAsleep: (since: string, limit: string) =>
-    `Its session has been asleep since ${since}, longer than ${limit}, so the hub no longer wakes it by itself. Write to it to carry the work on, or stop it.`,
   /** Where a retired workspace's commits went (hub workspaces.ts `carryNotice`): its carry's folder on its machine. */
   carriedTo: (carry: string) =>
     `the commits it held on no remote were saved to the carry ${carry}`,

@@ -130,7 +130,6 @@ export const accountReadWords = {
   },
   /** Why a held session waits (decide.ts `WaitWhy`). */
   waitWhy: {
-    fork: "a fork stays on the account its origin's cache is on",
     off: "moving at the limit is switched off",
     full: "no other account has room for it",
     free: "its cache lasts past the reset, so waiting re-reads nothing",
@@ -139,14 +138,11 @@ export const accountReadWords = {
   },
   /** Why a session stays ahead of any limit (decide.ts `StayWhy`). */
   stayWhy: {
-    fork: "a fork stays on the account its origin's cache is on",
     off: "moving to another account is switched off",
     waiting:
       "a person waits on it, and a forecast moves no session a person waits on",
     ended:
       "its work item ended, so it runs no turn until someone writes to it, and that send decides it again",
-    bounce:
-      "the hub moved it lately, and moves it again only after both accounts' 5-hour windows reset",
     unknown:
       "its cache isn't measured, and a move ahead of a limit is made only when it is free",
     dearer: "moving costs more than staying",

@@ -118,6 +118,11 @@ import { ANY_TYPE } from "@cawco/core/delegate-types";
 import { deliverableKind, POST_OUTPUT_RULE } from "@cawco/core/deliverables";
 import type { LandsMode } from "@cawco/core/injected";
 import { outputTail } from "@cawco/core/output-tail";
+import {
+  CLAUDE_WINDOW_TOKENS,
+  fitItems,
+  promptBudgetChars,
+} from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
 import {
   markdownLink,
@@ -567,7 +572,7 @@ const briefOf = ({
         ]
       : []),
   ];
-  return [
+  const sections = [
     `Your work item is an attempt at ${taskLink(project.id, task.id, task.title)}, a task of the project ${project.name}. ${asked ? "This brief is the words of the session that started you, then the task file as it stands." : "This brief is its task file as it stands."} Name it, its to-dos and the tasks below to the person by their links.`,
     ...(asked ? [`## From the session that started you\n\n${asked}`] : []),
     ...(task.description ? [`## Description\n\n${task.description}`] : []),
@@ -582,7 +587,10 @@ const briefOf = ({
     ...(context ? [context] : []),
     ...(design ? [design] : []),
     ...(retry ? [retrySection(project.id, task, retry)] : []),
-    ...(comments.length > 0 ? [commentsSection(comments)] : []),
+  ];
+  return [
+    ...sections,
+    ...(comments.length > 0 ? [commentsSection(comments, sections)] : []),
   ].join("\n\n");
 };
 
@@ -603,13 +611,18 @@ const runBrief = (
     since === undefined
       ? []
       : task.comments.filter((comment) => comment.at >= since);
-  return [
+  const before = [
     `${run.lead} This brief is its task, ${taskLink(project.id, task.id, task.title)} of the project ${project.name}, as its file stands, then this run's input.`,
     `## What each run does\n\n${run.prompt ?? task.description}`,
     ...(run.input ? [run.input] : []),
-    ...(answered.length > 0 ? [commentsSection(answered)] : []),
-    ...(known ? [known] : []),
-    run.contract,
+  ];
+  const after = [...(known ? [known] : []), run.contract];
+  return [
+    ...before,
+    ...(answered.length > 0
+      ? [commentsSection(answered, [...before, ...after])]
+      : []),
+    ...after,
   ].join("\n\n");
 };
 
@@ -656,19 +669,32 @@ const partsSection = (parts: string[]): string =>
  */
 const RESULT_LINE = "Before finish_item, hand your work in with task_result.";
 
-/** The most comments a brief carries: the newest. */
-const BRIEF_COMMENTS_MAX = 20;
-
-/** The comments left on the task since its last attempt started, batched into the brief (§5.3). */
-const commentsSection = (comments: TaskComment[]): string => {
-  const older = Math.max(0, comments.length - BRIEF_COMMENTS_MAX);
-  return `## Comments since the last attempt\n\n${older > 0 ? `${judgedWords.olderComments(older)}\n\n` : ""}${comments
-    .slice(-BRIEF_COMMENTS_MAX)
-    .map(
-      (comment) =>
-        `**${comment.author.name}**, ${new Date(comment.at).toISOString()}:\n\n${comment.text}`
-    )
-    .join("\n\n")}`;
+/**
+ * The comments left on the task since its last attempt started, batched
+ * into the brief (§5.3) after its other sections (`before`): every one, but
+ * where they would run past the model's window, which refuses the prompt
+ * (a long outside thread carried onto the task), the newest that fit, the
+ * older ones counted and left to the task file.
+ */
+const commentsSection = (
+  comments: TaskComment[],
+  before: readonly string[]
+): string => {
+  const said = comments.map(
+    (comment) =>
+      `**${comment.author.name}**, ${new Date(comment.at).toISOString()}:\n\n${comment.text}`
+  );
+  const fitting = fitItems(
+    said.toReversed(),
+    promptBudgetChars(CLAUDE_WINDOW_TOKENS, before.join("\n\n").length),
+    (each) => each.length
+  ).toReversed();
+  const older = said.length - fitting.length;
+  return [
+    "## Comments since the last attempt",
+    ...(older > 0 ? [judgedWords.olderComments(older)] : []),
+    ...fitting,
+  ].join("\n\n");
 };
 
 /** A retry's section of the brief: how the last attempt ended, and what of the task is done. */

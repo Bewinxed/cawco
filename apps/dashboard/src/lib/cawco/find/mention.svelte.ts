@@ -36,8 +36,7 @@ import type { Answer } from "./finder-state.svelte";
 const SPACES = /\s+/u;
 const ENDS_IN_SPACE = /\s$/u;
 
-/** How many candidates the menu holds (the wireframe's "up to five"). */
-// @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
+/** How many candidates the menu holds: what a glance takes in over the composer (docs/tom/find-and-mention-chosen.md, "Up to five rows"); another letter typed narrows it to any other. */
 const MENU_ROWS = 5;
 
 /** What @ offers without a kind word: what a message hands work to, and the tasks it is about. */

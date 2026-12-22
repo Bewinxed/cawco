@@ -131,7 +131,7 @@ export interface ArtifactInput {
   mermaid?: string | undefined;
   name: string;
   path?: string | undefined;
-  /** Where the person makes the pick it opens (core `ARTIFACT_PICKS`): named with directions, or a decision page's cards (service `pickUnsaid`). */
+  /** Where the person makes the pick it opens (core `ARTIFACT_PICKS`): the panel when unnamed (service `pickOpened`). */
   pick?: ArtifactPick | undefined;
   port?: number | undefined;
   /** A decision page's OpenUI Lang program over the decision library (decision-program.ts). */

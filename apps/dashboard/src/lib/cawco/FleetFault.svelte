@@ -73,15 +73,15 @@
   const toolchain = $derived(readToolchain(machine?.fleet));
 
   /**
-   * How many affected rows are named before the rest become a count. Our
-   * choice, because: six monospace ids is about two lines at this panel's
-   * width, and past that the list has stopped being something you take in at a
-   * glance and become something you scroll.
+   * How many affected rows are named before Show all: six monospace ids is
+   * about two lines at this panel's width, what a glance takes in.
    */
   // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
   const NAMED = 6;
-  const shown = $derived(group.faults.slice(0, NAMED));
-  const extra = $derived(group.faults.length - shown.length);
+  let everyFault = $state(false);
+  const shown = $derived(
+    everyFault ? group.faults : group.faults.slice(0, NAMED)
+  );
 
   /** A fetch or a settle whose machine went away: said in place, asked again once it is back. */
   const waits = new MachineWait();
@@ -343,9 +343,15 @@
           {#each shown as fault (fault.scope + fault.key)}
             <code class="type-code wrap-anywhere">{faultLabel(fault)}</code>
           {/each}
-          {#if extra > 0}
-            <span data-slot="more" class="type-meta opacity-80"
-              >and {extra} more</span
+          {#if group.faults.length > shown.length}
+            <Button
+              data-slot="more"
+              onclick={() => {
+                everyFault = true;
+              }}
+              size="sm"
+              variant="ghost"
+              >{fleetFaultWords.showAll(group.faults.length)}</Button
             >
           {/if}
         </p>

@@ -80,14 +80,10 @@
     room?: number;
   } = $props();
 
-  /** The most lines of differences the stage's head names; the rest are counted. */
-  // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
-  const LINES_SHOWN = 12;
   /** The panel's own width, px. */
   let panel = $state(0);
   const found = $derived(compare?.read?.found ?? []);
   const beside = $derived(compare?.read?.beside === true);
-  const lines = $derived(found.slice(0, LINES_SHOWN));
   /** He showed or folded the lines himself; null until he has. */
   let listOpen = $state<boolean | null>(null);
   /**
@@ -190,7 +186,7 @@
                 : words.comparedWith(compare.name)}</BarItem
             >
           {/if}
-          {#if compare && lines.length > 0}
+          {#if compare && found.length > 0}
             <BarItem
               aria-controls="{uid}-differences"
               data-slot="differences-count"
@@ -213,7 +209,7 @@
           {/if}
         </BarGlass>
       {/if}
-      {#if compare && listShown && lines.length > 0}
+      {#if compare && listShown && found.length > 0}
         {@render differenceCard()}
       {/if}
     </div>
@@ -230,7 +226,7 @@
     aria-label={words.differences}
     class="-ms-inside m-0 flex list-none flex-col items-start p-0"
   >
-    {#each lines as line, at (at)}
+    {#each found as line, at (at)}
       <li class="min-w-0">
         <button
           type="button"
@@ -251,11 +247,6 @@
         </button>
       </li>
     {/each}
-    {#if found.length > LINES_SHOWN}
-      <li class="flex items-center px-inside type-meta text-tx-2 num">
-        +{figureOf(found.length - LINES_SHOWN, lang)}
-      </li>
-    {/if}
   </ul>
 {/snippet}
 

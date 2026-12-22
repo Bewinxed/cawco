@@ -22,9 +22,6 @@ const SUGGEST_TIMEOUT_MS = 10_000;
 
 /** A yes probability (kept as `noul`) at or above this is shown as a chip. Our own call, to be tuned. */
 const SUGGEST_THRESHOLD = 0.6;
-/** The most chips shown at once. Our own call, to be tuned. */
-// @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
-const SUGGEST_MAX = 4;
 /**
  * What Jev is asked of each candidate. "Would the agent need to use" scored
  * deep-research 0.39 for "we should really research this"; this wording
@@ -196,7 +193,6 @@ export async function suggest(
         named.add(entry.name);
         return true;
       })
-      .slice(0, SUGGEST_MAX)
       .map(({ id, noul }) => ({ id, noul })),
   };
 }

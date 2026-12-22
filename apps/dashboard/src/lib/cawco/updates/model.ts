@@ -58,27 +58,14 @@ interface NoteSection {
 
 /** A release's notes, as markdown every surface renders the same way. */
 export interface ReleaseNotes {
-  /** Bullets in all. */
-  count: number;
   /** Every section, each its heading and then its bullets. */
   full: string;
-  /** Bullets the summary holds. */
-  shown: number;
-  /**
-   * The first section's heading and its first bullets: the top of `full`,
-   * so the rows it shows stand where they stand in the whole.
-   */
-  summary: string;
   /**
    * The notes in one line, by section: "4 new · 3 improved · 2 fixed";
    * notes written before sections, "5 changes".
    */
   tally: string;
 }
-
-/** Bullets the summary holds at most. */
-// @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
-const SUMMARY_ITEMS = 3;
 
 /**
  * Splits the notes (docs/releases/README.md) at their headings: each
@@ -121,20 +108,15 @@ const markdownOf = (sections: NoteSection[]): string =>
 /** The notes a build carries, or null when it carries none. */
 export function releaseNotes(notes: string | undefined): ReleaseNotes | null {
   const sections = sectionsOf(notes ?? "");
-  const [first] = sections;
-  if (!first) {
+  if (sections.length === 0) {
     return null;
   }
-  const lead = { ...first, items: first.items.slice(0, SUMMARY_ITEMS) };
   const count = sections.reduce(
     (sum, section) => sum + section.items.length,
     0
   );
   return {
     full: markdownOf(sections),
-    summary: markdownOf([lead]),
-    count,
-    shown: lead.items.length,
     tally: sections.every((section) => section.heading)
       ? sections
           .map(

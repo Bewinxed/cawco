@@ -18,7 +18,7 @@
  * lands: none             # drafts, not commits
  * deny: [WebSearch]
  * use_instead: { WebSearch: crw_search }
- * fresh_context: true      # never sent to a warm owner (core `freshContext`)
+ * fresh_context: true      # never pointed at a warm owner (core `freshContext`)
  * starting_set:           # what its sessions start with, besides CawCo's own
  *   skills: [brand-voice, x-post]
  *   servers: [exa]

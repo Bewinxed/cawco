@@ -38,10 +38,10 @@ import { recordsProjectOf } from "./records-project";
 
 /**
  * The most questions one turn's block lists, newest first; the rest are
- * counted and left to `open_items`. The brief asked for the block to stay
- * brief (tsk-519, item 4).
+ * counted, and one `open_items` call reads them. The block rides every turn
+ * and stays in the conversation after it, so a list with no end would be
+ * paid for again on each turn, for as long as its questions stay open.
  */
-// @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
 const LISTED_MAX = 10;
 
 /** One open question to the person, as a session's turn lists it. */

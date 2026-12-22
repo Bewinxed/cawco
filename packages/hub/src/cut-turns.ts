@@ -529,10 +529,12 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
   };
 
   /**
-   * How close a second signal death may follow a session's last one and
-   * still be started again (our call): a process killed again within two
-   * minutes of the last kill is dying on its own, and starting it again
-   * would only spin.
+   * How soon after its last signal death a second one ends the restarts: a
+   * process killed again within two minutes is being killed by whatever
+   * killed it before (the OOM killer over the same memory), and each start
+   * hands it the cut turn again, so without an end it spins, paying for that
+   * turn's first request every time. The same guard as systemd's start limit
+   * (systemd.unit(5) `StartLimitIntervalSec`); its next message starts it.
    */
   const SIGNAL_REPEAT_MS = 2 * 60_000;
 

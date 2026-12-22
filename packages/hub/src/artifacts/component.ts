@@ -10,7 +10,7 @@
 
 import type { CanvasDial } from "@cawco/core/canvas-dial";
 import { nameSlug } from "@cawco/core/name-slug";
-import { answerShare } from "@cawco/core/prompt-budget";
+import { answerShare, fitItems } from "@cawco/core/prompt-budget";
 import {
   type CanvasDirection,
   type CanvasEdge,
@@ -586,11 +586,14 @@ const directionNamed = (
   direction: string | undefined
 ): string => directionOf(spec, direction ?? file)?.name ?? file;
 
-/** At most this many frames an answer lists; past it, the count and how to read one. Ours: a canvas's first screenful. */
-// @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
-const FRAMES_LISTED = 60;
+/**
+ * The room an answer gives its list of frames, half of what Claude Code
+ * passes on of a tool's answer (core prompt-budget.ts `TOOL_ANSWER_CHARS`):
+ * past the whole it writes the answer to a file, its errors and moves with
+ * it. The frames that don't fit are counted, with how to read one.
+ */
+const FRAMES_ROOM = answerShare(30_000);
 
-/** One frame as an answer lists it: never its args, its delta or its chain. */
 /** How much of a frame's body a reading walked, when it was not all. */
 const elementsSaid = (frame: FrameRender) =>
   frame.elements
@@ -602,6 +605,7 @@ const elementsSaid = (frame: FrameRender) =>
       }
     : {};
 
+/** One frame as an answer lists it: never its args, its delta or its chain. */
 const frameLine = (
   { frame, file }: FrameHeld,
   spec: CanvasSpec | undefined
@@ -630,22 +634,26 @@ const holdersIn = (report: RenderReport, name: string): SectionRender[] => {
 };
 
 /**
- * The frames a read lists, at most {@link FRAMES_LISTED}: a state read's
- * from the asked state (`Story`, or `file:Story`) on, in the section that
+ * The frames a read lists, as many as {@link FRAMES_ROOM} holds: a state
+ * read's from the asked state (`Story`, or `file:Story`) on, in the section that
  * holds it; any other read's every section's, in the canvas's order. With
  * the words for what was left out, when anything was.
  */
 function framesListed(
   report: RenderReport,
-  state: string | undefined
-): { cut?: string; listed: FrameHeld[] } {
+  state: string | undefined,
+  spec: CanvasSpec | undefined
+): { cut?: string; listed: ReturnType<typeof frameLine>[] } {
   const story = state ? storyRefOf(state).story : undefined;
   const holder = state ? holdersIn(report, state)[0] : undefined;
   if (holder) {
     const from = holder.frames.findIndex((frame) => frame.story === story);
-    const listed = holder.frames
-      .slice(from, from + FRAMES_LISTED)
-      .map((frame) => ({ file: holder.file, frame }));
+    const listed = fitItems(
+      holder.frames
+        .slice(from)
+        .map((frame) => frameLine({ file: holder.file, frame }, spec)),
+      FRAMES_ROOM
+    );
     return listed.length < holder.frames.length
       ? {
           listed,
@@ -654,9 +662,11 @@ function framesListed(
       : { listed };
   }
   const frames = report.sections.flatMap((section) =>
-    section.frames.map((frame) => ({ file: section.file, frame }))
+    section.frames.map((frame) =>
+      frameLine({ file: section.file, frame }, spec)
+    )
   );
-  const listed = frames.slice(0, FRAMES_LISTED);
+  const listed = fitItems(frames, FRAMES_ROOM);
   return frames.length > listed.length
     ? {
         listed,
@@ -698,7 +708,7 @@ export function renderSaid(
   plansUnread?: true,
   spec?: CanvasSpec
 ) {
-  const { listed, cut } = framesListed(report, state);
+  const { listed, cut } = framesListed(report, state, spec);
   const drawing = drawingUnseen(report);
   const unopened = unopenedOf(report, report.drawing ?? []);
   const alike = framesAlike(report.sections);
@@ -711,7 +721,7 @@ export function renderSaid(
       frames: section.frames.length,
       ...(section.notForced.length > 0 ? { notForced: section.notForced } : {}),
     })),
-    frames: listed.map((one) => frameLine(one, spec)),
+    frames: listed,
     ...(cut ? { cut } : {}),
     unnamed: report.unnamed,
     ...(report.widthOnly?.length ? { widthOnly: report.widthOnly } : {}),

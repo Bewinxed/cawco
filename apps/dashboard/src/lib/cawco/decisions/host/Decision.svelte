@@ -153,7 +153,7 @@
       };
     })
   );
-  /** The writer's advice: its why, after the option it recommends by name (the hub keeps only cards with exactly one); the why alone where it names none. */
+  /** The writer's advice: its why, after the option it recommends by name (the hub takes no card with more than one); the why alone where it names none. */
   const advice = $derived.by(() => {
     const why = props.why ? String(props.why) : "";
     const recommended = options.find((option) => option.recommended);

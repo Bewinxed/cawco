@@ -134,8 +134,6 @@ export interface FactAccount {
   pendingMoves: number;
   /** Its place in the kind's strategy order, best first. */
   rank: number;
-  /** When its 5-hour window opened, epoch ms; null when it has none open. */
-  sessionOpenedAt: number | null;
   windows: FactWindow[];
 }
 
@@ -171,18 +169,7 @@ export interface DecideFacts {
      * send decides it again (trigger `wake`). A forecast moves it nowhere.
      */
     ended: boolean;
-    /** A fork reads its origin's cache: it never moves on its own. */
-    forked: boolean;
     id: string;
-    /**
-     * The hub's last move of it, with when each account it touched opened
-     * its 5-hour window: it is not moved by the hub again until both have
-     * reset (a guard against bouncing), except when its account refuses it.
-     */
-    lastHubMove: {
-      at: number;
-      opened: readonly (number | null)[];
-    } | null;
     /** A person waits on it: their last message unanswered, or a question of it pending. */
     personWaiting: boolean;
     /** What the summariser's tokens cost, when a summary may be priced. */
@@ -266,15 +253,13 @@ export interface AccountVerdict {
 }
 
 /** Why a session waits at its limit (core `WaitReason`), or `hand`: the account a person chose is full. */
-export type WaitWhy = "fork" | "off" | "full" | "free" | "soon" | "hand";
+export type WaitWhy = "off" | "full" | "free" | "soon" | "hand";
 
 /** Why a session stays where it is ahead of any limit. */
 export type StayWhy =
-  | "fork"
   | "off"
   | "waiting"
   | "ended"
-  | "bounce"
   | "unknown"
   | "dearer"
   | "full"
@@ -328,17 +313,6 @@ export interface TurnChoice {
   usd: number | null;
   why: HubWord["kind"] | "own-work" | "note" | "stopped" | "cold" | "unknown";
 }
-
-/**
- * What a `delegate` call does while a session its caller started owns the
- * work (work-items.ts `warmOwner`): hand the work to that owner while its
- * cache is warm (`handoff`, with when it goes cold), whatever either side
- * costs; or start the new session, its owner cold (`cold`) or its cache
- * unknown (`unknown`).
- */
-export type DispatchChoice =
-  | { kind: "handoff"; until: number }
-  | { kind: "start"; why: "cold" | "unknown" };
 
 /** One priced option of moving to one account. */
 interface MoveOption {
@@ -871,14 +845,6 @@ const soonestBack = (
   return soonest;
 };
 
-/** Whether the hub moved it lately, and an account it touched has not reset its 5-hour window since. */
-const bounces = (facts: DecideFacts): boolean => {
-  const last = facts.session.lastHubMove;
-  return (
-    last?.opened.some((opened) => opened !== null && opened <= last.at) === true
-  );
-};
-
 /**
  * A turn the hub starts by itself (audit 3.7; the owner's rule of
  * 2026-11-23, hub-words.ts): a finish, the person's act or a word warm by
@@ -923,16 +889,6 @@ export const nextTurnPrice = (facts: TurnFacts): number | null => {
   }
   return cache.kind === "cold" ? stayPrice(facts) : null;
 };
-
-/**
- * A `delegate` call against the owner of its work: the session with the
- * work's context takes it while its cache is warm; a cold or unknown cache
- * starts the new session, and unknown says so.
- */
-export const decideDispatch = (cache: CacheState): DispatchChoice =>
-  cache.kind === "warm"
-    ? { kind: "handoff", until: cache.until }
-    : { kind: "start", why: cache.kind };
 
 /** A person's move: their target, its cheapest shape; held only while that account can't run it at all. */
 const decideHand = (
@@ -1015,9 +971,6 @@ const decideStopped = (
     moveUsd,
     ...common,
   });
-  if (!refused && session.forked) {
-    return wait("fork");
-  }
   if (!(refused || policy.move)) {
     return wait("off");
   }
@@ -1048,12 +1001,14 @@ const decideStopped = (
 };
 
 /**
- * Why a session ahead of any limit stays whatever a move would cost: a
- * fork; moving off; its account forcing it onto credits; a person waiting
- * on it at a forecast (decided 2026-11-19); its work item ended, at a
- * forecast; the hub having moved it lately;
+ * Why a session ahead of any limit stays whatever a move would cost:
+ * moving off; its account forcing it onto credits; a person waiting on it
+ * at a forecast (decided 2026-11-19); its work item ended, at a forecast;
  * an unknown cache at a forecast or a wake (unknown is never free); or, at
  * a wake, its own account still holding it. Undefined when none holds it.
+ * No rule keeps it from moving twice: an account a forecast moves sessions
+ * off never holds one ({@link runsShortWith}), so it can't move back until
+ * that account has room again.
  */
 const aheadHeld = (
   facts: DecideFacts,
@@ -1061,9 +1016,6 @@ const aheadHeld = (
 ): StayWhy | undefined => {
   const { session, policy, current, now } = facts;
   const credits = trigger.kind === "extra-usage";
-  if (session.forked) {
-    return "fork";
-  }
   if (!policy.move) {
     return "off";
   }
@@ -1077,9 +1029,6 @@ const aheadHeld = (
   // ahead of the run-out spends a re-read and relieves no window.
   if (trigger.kind === "forecast" && session.ended) {
     return "ended";
-  }
-  if (bounces(facts)) {
-    return "bounce";
   }
   if (session.cache.kind === "unknown") {
     return "unknown";

@@ -295,8 +295,7 @@
     commit(run, moveRun(run, part, by, scale), false);
   };
 
-  /** The most repeats a bar draws before the glyph: past it, the lane's end is far off. */
-  // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
+  /** The most repeats a bar draws before the glyph, which says it goes on: a clip of a few ms in a lane of seconds would draw thousands of elements a pixel wide. */
   const GHOSTS_MOST = 24;
   /** A run whose one clip runs on past its first time: its repeats are drawn. */
   const repeats = (run: Run) =>

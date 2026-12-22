@@ -1617,14 +1617,14 @@ export const namedAccount = (
 });
 
 /**
- * Why a session at its account's limit waits rather than moving: it is a
- * fork (it reads its origin's cache, on its origin's account), moving is
+ * Why a session at its account's limit waits rather than moving: moving is
  * switched off, no account can take it now (`full`), its own account resets
  * within the wait the policy allows (`soon`), or its prompt cache lasts past
  * that reset, so waiting costs nothing where a move re-reads it cold
- * (`free`). `room` and `work` are history only: lines a hub stored when
- * admission kept a share of each account's room from moves, and while a
- * delegate's work could be set to carry on after its own account's reset;
+ * (`free`). `fork`, `room` and `work` are history only: lines a hub stored
+ * while a fork stayed on its origin's account, when admission kept a share
+ * of each account's room from moves, and while a delegate's work could be
+ * set to carry on after its own account's reset;
  * never written now, still read.
  */
 export type WaitReason =

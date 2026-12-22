@@ -260,13 +260,12 @@
     return undefined;
   }
 
-  /** Up to two of the projects that may use it, then "+N". */
+  /** The projects that may use it as its row's one line holds them, two, then "+N"; its editor lists every one. */
   const shownOf = (row: ConnectionView) => {
     const names = row.projects.flatMap((id) => {
       const project = projectsStore.projects.find((each) => each.id === id);
       return project ? [project.name] : [];
     });
-    // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
     return { chips: names.slice(0, 2), more: names.length - 2 };
   };
 

@@ -8,10 +8,6 @@
 import { type QuestionInput, UserQuestionShape } from "@cawco/core/asks";
 import { z } from "zod";
 
-/** The most questions one ask carries, answered one at a time in a row. */
-// @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
-export const QUESTIONS_MAX = 4;
-
 /** A task's handle, as a project numbers its tasks. */
 const TASK_HANDLE = /^tsk-\d+$/u;
 
@@ -47,7 +43,7 @@ const QUESTION = UserQuestionShape.extend({
 
 /** A question's fields as values, each read the same by every tool that takes one. */
 const FIELDS = {
-  questions: z.array(QUESTION).min(1).max(QUESTIONS_MAX),
+  questions: z.array(QUESTION).min(1),
   blocks: z.boolean(),
   waiting: z.string().trim().min(1).optional(),
   meanwhile: z.string().trim().min(1).optional(),

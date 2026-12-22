@@ -549,7 +549,8 @@ import type { TailnetServing } from "./tailnet-https";
  * 109: an artifact's create and a decision page's statements may answer a
  *    400 `artifact-pick-unsaid`: a pick waiting on the person (a design
  *    graph's directions, a decision page's cards) names where it is made,
- *    `pick` quick or enlarged (hub artifacts/service.ts `pickUnsaid`). A
+ *    `pick` quick or enlarged. No hub answers it any more: a pick with none
+ *    named is made in the panel (hub artifacts/service.ts `pickOpened`). A
  *    page built for 108 reads each route's 400 codes closed, so it reloads
  *    first.
  * 110: an `offers.waiting` frame may carry an offer of kind `outsider`, an
@@ -657,12 +658,16 @@ import type { TailnetServing } from "./tailnet-https";
  *    `return_recap` and `return_recaps`), and a transcript carries no recap
  *    line. A page built for 132 reads the recap frames, so it reloads
  *    first.
+ * 134: a work item carries no `heldAsleepAt` any more: a delegate asleep
+ *    past a day is woken as any other is (hub work-items.ts `wakeOrFail`),
+ *    so no hold is that rule's. A page built for 133 reads the field, so it
+ *    reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 133;
+export const WIRE_PROTOCOL = 134;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

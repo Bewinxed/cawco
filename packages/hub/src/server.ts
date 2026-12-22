@@ -9315,7 +9315,7 @@ export const createServer = (
     },
     // A session's project's catalog: its own types shadow the fleet's.
     types: (projectId?: string | null) => projectTypes.typesFor(projectId),
-    // Whether the session that owns a delegate call's work is warm (`warmOwner`).
+    // How long the session that owns a delegate call's work stays warm (`warmOwner`).
     cacheOf: (row, now) => cacheState(row, followupState(row), now),
     placeAhead: placeItem,
     // A `delegate` call's session (a routine's run and a design check's

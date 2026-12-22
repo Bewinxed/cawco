@@ -44784,7 +44784,7 @@
             "description": "How hard the model thinks: the same {@link EffortLevel} scale every other effort control uses."
           },
           "freshContext": {
-            "description": "Its sessions earn their worth by starting from fresh context: a blind\nreview, an advisor, a browser check, a reader or research sweep. A\n`delegate` call of it always starts a new session, where a call of a\ntype that builds is refused while a warm session already owns its\nfiles and its next turn costs less (hub work-items.ts `warmOwner`).\nAbsent: it builds.",
+            "description": "Its sessions earn their worth by starting from fresh context: a blind\nreview, an advisor, a browser check, a reader or research sweep. A\n`delegate` call of a type that builds is told of the warm session that\nalready owns its files (hub work-items.ts `warmOwner`); one of this\ntype is not.\nAbsent: it builds.",
             "type": "boolean"
           },
           "harness": {
@@ -71618,7 +71618,7 @@
         ]
       },
       "WaitReason": {
-        "description": "Why a session at its account's limit waits rather than moving: it is a\nfork (it reads its origin's cache, on its origin's account), moving is\nswitched off, no account can take it now (`full`), its own account resets\nwithin the wait the policy allows (`soon`), or its prompt cache lasts past\nthat reset, so waiting costs nothing where a move re-reads it cold\n(`free`). `room` and `work` are history only: lines a hub stored when\nadmission kept a share of each account's room from moves, and while a\ndelegate's work could be set to carry on after its own account's reset;\nnever written now, still read.",
+        "description": "Why a session at its account's limit waits rather than moving: moving is\nswitched off, no account can take it now (`full`), its own account resets\nwithin the wait the policy allows (`soon`), or its prompt cache lasts past\nthat reset, so waiting costs nothing where a move re-reads it cold\n(`free`). `fork`, `room` and `work` are history only: lines a hub stored\nwhile a fork stayed on its origin's account, when admission kept a share\nof each account's room from moves, and while a delegate's work could be\nset to carry on after its own account's reset;\nnever written now, still read.",
         "type": "string",
         "enum": [
           "fork",
@@ -122465,9 +122465,6 @@
           "headline": {
             "type": "string"
           },
-          "heldAsleepAt": {
-            "type": "string"
-          },
           "heldAt": {
             "type": "string"
           },
@@ -123078,9 +123075,6 @@
                     "$ref": "#/components/schemas/HarnessKind"
                   },
                   "headline": {
-                    "type": "string"
-                  },
-                  "heldAsleepAt": {
                     "type": "string"
                   },
                   "heldAt": {
@@ -132933,42 +132927,6 @@
               "code": {
                 "type": "string",
                 "enum": [
-                  "task-text-too-long"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  400
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
                   "task-type-name-unfit"
                 ]
               },
@@ -136654,42 +136612,6 @@
                 "type": "string",
                 "enum": [
                   "task-text-heading"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  400
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "task-text-too-long"
                 ]
               },
               "detail": {
@@ -151395,42 +151317,6 @@
               "code": {
                 "type": "string",
                 "enum": [
-                  "artifact-pick-unsaid"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  400
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
                   "artifact-preview-fields"
                 ]
               },
@@ -162699,42 +162585,6 @@
               "code": {
                 "type": "string",
                 "enum": [
-                  "artifact-pick-unsaid"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  400
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
                   "artifact-program-unbuilt"
                 ]
               },
@@ -169678,42 +169528,6 @@
                 "type": "string",
                 "enum": [
                   "task-text-heading"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  400
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "task-text-too-long"
                 ]
               },
               "detail": {
@@ -181145,42 +180959,6 @@
               "code": {
                 "type": "string",
                 "enum": [
-                  "task-text-too-long"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  400
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
                   "task-todo-marker"
                 ]
               },
@@ -185244,42 +185022,6 @@
                 "type": "string",
                 "enum": [
                   "task-text-heading"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  400
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "task-text-too-long"
                 ]
               },
               "detail": {
@@ -199375,42 +199117,6 @@
                 "type": "string",
                 "enum": [
                   "task-text-heading"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  400
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "task-text-too-long"
                 ]
               },
               "detail": {
@@ -226392,42 +226098,6 @@
               "code": {
                 "type": "string",
                 "enum": [
-                  "task-text-too-long"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  400
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
                   "task-todo-marker"
                 ]
               },
@@ -230511,42 +230181,6 @@
                 "type": "string",
                 "enum": [
                   "task-text-heading"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  400
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "task-text-too-long"
                 ]
               },
               "detail": {

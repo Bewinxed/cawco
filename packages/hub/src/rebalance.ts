@@ -54,8 +54,7 @@ import type { AccountPaces } from "./window-paces";
  * in the background (decided 2026-11-19, "At your next message"). When an
  * account signs in or comes back from its bench, the held sessions are
  * decided again at once and the Accounts page says what that did. A
- * session moves only within its provider and harness; a fork stays with its
- * origin.
+ * session moves only within its provider and harness.
  */
 
 /**
@@ -266,8 +265,7 @@ export const createRebalancer = (deps: RebalancerDeps) => {
   /**
    * `row` as it stands now, when it is still on `from`, running, not Caw's
    * own with Caw off (at-limit `stays`), owing no person's move, and nothing
-   * else is acting on it. Whether the hub moved it lately is the decision's
-   * to weigh (decide.ts, its guard against bouncing).
+   * else is acting on it.
    */
   const candidate = (row: LimitRow, from: Account): LimitRow | undefined => {
     const fresh = rowOf(row.id);
@@ -275,7 +273,6 @@ export const createRebalancer = (deps: RebalancerDeps) => {
       fresh?.status !== "running" ||
       stoppedByCawOff(db, fresh) ||
       fresh.accountId !== from.id ||
-      fresh.forkedFrom !== null ||
       ports.owed().has(row.id) ||
       acting.has(row.id) ||
       db.atLimit.hold(row.id) ||
@@ -391,16 +388,12 @@ export const createRebalancer = (deps: RebalancerDeps) => {
       return "a person moved it, and the account they chose can't take it yet";
     }
     switch (decision.why) {
-      case "fork":
-        return "a fork stays on the account its origin's cache is on";
       case "off":
         return "moving to another account at the limit is switched off";
       case "waiting":
         return "a person waits on it, and a forecast moves no session a person waits on; its limit decides";
       case "ended":
         return "its work item ended, so it runs no turn until a person or its parent writes, and that send decides it again";
-      case "bounce":
-        return "the hub moved it lately, and it is not moved again before both accounts' 5-hour windows reset";
       case "unknown":
         return "its cache isn't measured, and a move is made ahead of a limit only when it is free";
       case "full":
