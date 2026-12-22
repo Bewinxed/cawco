@@ -213,6 +213,9 @@ export const triggerWords = {
   /** Why a session over its token cap was passed over for a trigger. */
   overCap: (tokens: number, cap: number, window: number) =>
     `over its token cap (${tokens} tokens of context, past ${cap} of its ${window}-token window)`,
+  /** Why an inbound event waits: the session responsible for its item can't take it now. */
+  waits: (session: string, why: string) =>
+    `${session} can't take it now: ${why}`,
   /** The hub's log line when a live owner was passed over. */
   passedOver: (session: string, why: string) =>
     `[triggers] ${session} was passed over: ${why}`,

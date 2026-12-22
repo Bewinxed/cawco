@@ -25,7 +25,10 @@
  * - **An inbound event starts nothing** (the owner, 2026-12-07: "NOT
  *   ALLOWED TO HAVE THIS HAPPEN WITH NO SESSION TO BE RESPONSIBLE FOR"): with
  *   no session responsible for its item, it is kept on its item
- *   (event-routes.ts) and no fresh session is started.
+ *   (event-routes.ts) and no fresh session is started. One whose session
+ *   can't take it now (its continuation refused, its account signed out) is
+ *   `lost`, and the door says it again (intake.ts) until that session hears
+ *   it or is over.
  * - **Else a fresh session** takes it: an ordinary hub-started session, a
  *   work item whose parent id names the thing (core `thingParentId`), host
  *   scope in a folder of its own cut from the project's repository
@@ -135,7 +138,7 @@ export type Routed =
   | { cause: HoldCause; to: "held"; why: string }
   /** Nothing started, by rule: an inbound event no session is responsible for, kept on its item. */
   | { to: "kept"; why: string }
-  /** Nothing started; `held` when it is a routine's run no folder of the project could take, which its routine keeps (routines.ts). */
+  /** It reached no session: an inbound event whose session can't take it now, or nothing started; `held` when it is a routine's run no folder of the project could take, which its routine keeps (routines.ts). */
   | { held?: HeldForPlace; to: "lost"; why: string };
 
 /** The kind of setting each kind of trigger starts a fresh session on; undefined: the project's Caw settings. */
@@ -235,6 +238,8 @@ export interface TriggersDeps {
   readonly openAsk: (instanceId: string) => string | undefined;
   /** Why the session's context is over its token cap, or nothing (server.ts, core `STANDING_CONTEXT_SHARE`). */
   readonly overCap: (row: InstanceRow) => Promise<string | undefined>;
+  /** Whether a session takes no input ever again (server.ts `overForGood`): its work reported, its conversation gone. */
+  readonly overForGood: (row: InstanceRow) => boolean;
   /** Where Caw talks (caw.ts `placeFor`): a project's folder, else one of his own; undefined while no machine of its is online. */
   readonly place: (
     project: ProjectRow
@@ -281,6 +286,10 @@ interface Place {
 /** A refused start, to whoever sent what the session was to read (core spawn.ts `StartRefused`). */
 const waitsWhy = (refused: { detail: string; waits?: string }): string =>
   refused.waits ?? refused.detail;
+
+/** Whether a trigger no session can take now is said again by its caller, who logs why once (intake.ts), rather than held or started fresh. */
+const saidAgain = (event: TriggerEvent): boolean =>
+  event.kind === "inbound-event";
 
 const errorWords = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -332,23 +341,26 @@ export const createTriggers = (deps: TriggersDeps) => {
   /**
    * Whether `session` can hear a trigger as its thing's owner: it can, or
    * why not, `continue` when the only why is its context over its token
-   * cap, so it goes on from a summary first. Over (ended, failed), refusing
+   * cap, so it goes on from a summary first, `over` when it never will
+   * again. Over (ended, failed), refusing
    * input, the project's Caw conversation (which hears none) never hears
    * it. A session idle past its cache still hears it.
    */
   const fitness = async (
     session: InstanceRow,
     project: ProjectRow
-  ): Promise<{ why?: string; continue?: true }> => {
+  ): Promise<{ why?: string; continue?: true; over?: true }> => {
     if (OVER_STATUSES.has(session.status)) {
-      return { why: `it is ${session.status}` };
+      return { why: `it is ${session.status}`, over: true };
     }
     if (isProjectConversation(session, () => project)) {
-      return { why: "it is the project's Caw conversation" };
+      return { why: "it is the project's Caw conversation", over: true };
     }
     const refused = deps.refusal(session);
     if (refused) {
-      return { why: refused };
+      return deps.overForGood(session)
+        ? { why: refused, over: true }
+        : { why: refused };
     }
     const over = await deps.overCap(session);
     return over ? { why: over, continue: true } : {};
@@ -483,11 +495,17 @@ export const createTriggers = (deps: TriggersDeps) => {
    * The first owner of `thing` that can hear it now, and whether it hears
    * it from a continuation: one over its token cap goes on from a summary
    * first, a trigger of words alone riding its opening ({@link continued}).
+   * With none, `waits`: why each that is not over can't take it now, in a
+   * line; undefined when every one is over.
    */
   const liveOwner = async (
     project: ProjectRow,
     event: TriggerEvent
-  ): Promise<{ continued: boolean; owner: InstanceRow } | undefined> => {
+  ): Promise<
+    | { continued: boolean; owner: InstanceRow; waits?: undefined }
+    | { waits: string | undefined }
+  > => {
+    const waits: string[] = [];
     for (const owner of await ownersOf(project, event)) {
       const fit = await fitness(owner, project);
       if (fit.why === undefined) {
@@ -500,8 +518,22 @@ export const createTriggers = (deps: TriggersDeps) => {
       if (why === undefined) {
         return { owner, continued: true };
       }
+      waits.push(...passOver(owner, event, why, fit.over));
+    }
+    return { waits: waits.length > 0 ? waits.join("; ") : undefined };
+  };
+
+  /** `owner` passed over for `event`, said in the log unless the event's caller says it; why it waits on `owner`, none when it is over. */
+  const passOver = (
+    owner: InstanceRow,
+    event: TriggerEvent,
+    why: string,
+    over = false
+  ): string[] => {
+    if (over || !saidAgain(event)) {
       console.log(triggerWords.passedOver(shortId(owner.id), why));
     }
+    return over ? [] : [triggerWords.waits(shortId(owner.id), why)];
   };
 
   /** `owner`, over its token cap, goes on from a summary with `event` riding its continuation's opening: why it could not, or nothing. */
@@ -707,7 +739,8 @@ export const createTriggers = (deps: TriggersDeps) => {
   /**
    * The session already on `event`'s thing that took it: the thing's fresh
    * session, its live owner; undefined when none did. A fresh session that
-   * refuses it is where it is lost.
+   * refuses it is where it is lost, and so is an inbound event whose owner
+   * can't take it now.
    */
   const heardOnThing = async (
     project: ProjectRow,
@@ -727,26 +760,31 @@ export const createTriggers = (deps: TriggersDeps) => {
       }
       // Its own session refused it: it waits on the project, never on a
       // second session; fleet watch's is never held (the person is told),
-      // and an inbound event stays on its item, as no session will read
-      // the held list for it.
-      if (event.kind === "fleet-watch") {
-        return { to: "lost", why };
-      }
-      return event.kind === "inbound-event"
-        ? { to: "kept", why }
+      // nor is an inbound event, which the door says again (intake.ts).
+      return event.kind === "fleet-watch" || saidAgain(event)
+        ? { to: "lost", why }
         : hold(project, event, "session", why);
     }
+    return await heardByOwner(project, event);
+  };
+
+  /** `event` told to its thing's live owner; undefined when there is none, or it can't take it now and the caller does not say it again. */
+  const heardByOwner = async (
+    project: ProjectRow,
+    event: TriggerEvent
+  ): Promise<Routed | undefined> => {
     const live = await liveOwner(project, event);
-    if (live?.continued) {
-      return { to: "owner", instanceId: live.owner.id };
-    }
-    if (live) {
-      const why = await tell(live.owner, event);
+    let { waits } = live;
+    if ("owner" in live) {
+      const why = live.continued ? undefined : await tell(live.owner, event);
       if (why === undefined) {
         return { to: "owner", instanceId: live.owner.id };
       }
-      console.log(triggerWords.passedOver(shortId(live.owner.id), why));
+      [waits] = passOver(live.owner, event, why);
     }
+    return waits !== undefined && saidAgain(event)
+      ? { to: "lost", why: waits }
+      : undefined;
   };
 
   /**

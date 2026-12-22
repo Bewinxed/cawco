@@ -54,6 +54,9 @@ import { originOf } from "./writes";
 /** What `routed_to` reads on an event held for the person on an item no task links (hub outsiders.ts). */
 export const HELD_OUTSIDER = "outsider";
 
+/** What `routed_to` reads on one of those the person let through, until it is routed as anyone's. */
+export const LET_THROUGH = "let-through";
+
 /** What one take stores, as the door hands it over. */
 export interface TakeInput {
   baseline: boolean;
