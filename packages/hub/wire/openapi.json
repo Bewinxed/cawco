@@ -49602,14 +49602,14 @@
             "type": "string"
           },
           "ignored": {
-            "description": "The folders git ignores whole that it held (`node_modules`, `data`): they went with it.",
+            "description": "The folders git ignores that a tool makes again (`node_modules`, a cache): they went with it.",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "kept": {
-            "description": "The files git ignores that its session wrote, by their paths in it: kept beside its record (core `ownFolderKeptDir`) and put back as it is cut again.",
+            "description": "Every other file and folder git ignores (a folder ends in `/`), by its path in it: kept beside its record (core `ownFolderKeptDir`) and put back as it is cut again.",
             "type": "array",
             "items": {
               "type": "string"
@@ -51384,6 +51384,13 @@
           "ahead": {
             "type": "number"
           },
+          "also": {
+            "description": "Whatever else keeps it, each in words (core words/workspace-holding.ts\n`heldWords`): work `git status` does not show (a stopped rebase, a file\ngit is told to pass over, a submodule's or another repository of its\nown), and for a session's own folder every entry its machine could not\naccount for, a program running in it among them. Absent when nothing.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "at": {
             "description": "Where it is, when that is not the workspace's own path: the files kept of a deleted session's folder that is gone itself ({@link FolderStood} `kept`).",
             "type": "string"
@@ -51410,7 +51417,7 @@
             "type": "string"
           },
           "ignored": {
-            "description": "For a deleted session's own folder, the files git ignores that its session wrote: no launch will put them back.",
+            "description": "For a deleted session's own folder, the files and folders git ignores that no tool makes again (a folder ends in `/`): no launch will put them back.",
             "type": "array",
             "items": {
               "type": "string"
@@ -73674,11 +73681,18 @@
         ]
       },
       "WorkspaceHolding": {
-        "description": "What a workspace holds that is nowhere else, read with git on its machine's\nhost once its boundary is closed (agent workspace.ts `closeClone`): commits\non HEAD or any local branch that no remote-tracking branch has, every\nbranch of `origin` fetched first (core own-commits.ts;\n`git rev-list --count HEAD --branches --not --remotes`: landed work\nwas pushed, whether onto the base or to a branch of its own, and a cut\nagain fetches it from `origin`), entries of `git status\n--porcelain` (untracked files included; the paths `skip` names, the outputs\nits items handed over, left out), stash entries, and the files kept out of\ngit only by the clone's own excludes (`excluded`). Files a committed\n`.gitignore` covers (dependencies, builds, caches) are none of it: they go\nwith the clone. `bytes` is the clone's size on disk.",
+        "description": "What a workspace holds that is nowhere else, read with git on its machine's\nhost once its boundary is closed (agent workspace.ts `closeClone`): commits\non HEAD or any local branch that no remote-tracking branch has, every\nbranch of `origin` fetched first (core own-commits.ts;\n`git rev-list --count HEAD --branches --not --remotes`: landed work\nwas pushed, whether onto the base or to a branch of its own, and a cut\nagain fetches it from `origin`), entries of `git status\n--porcelain` (untracked files included; the paths `skip` names, the outputs\nits items handed over, left out), stash entries, and the files kept out of\ngit only by the clone's own excludes (`excluded`). Files a committed\n`.gitignore` covers (dependencies, builds, caches) are none of it: they go\nwith the clone. What else git's status does not show is `also`. `bytes` is the clone's size on disk.",
         "type": "object",
         "properties": {
           "ahead": {
             "type": "number"
+          },
+          "also": {
+            "description": "Whatever else keeps it, each in words (core words/workspace-holding.ts\n`heldWords`): work `git status` does not show (a stopped rebase, a file\ngit is told to pass over, a submodule's or another repository of its\nown), and for a session's own folder every entry its machine could not\naccount for, a program running in it among them. Absent when nothing.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "at": {
             "description": "Where it is, when that is not the workspace's own path: the files kept of a deleted session's folder that is gone itself ({@link FolderStood} `kept`).",
@@ -73698,7 +73712,7 @@
             }
           },
           "ignored": {
-            "description": "For a deleted session's own folder, the files git ignores that its session wrote: no launch will put them back.",
+            "description": "For a deleted session's own folder, the files and folders git ignores that no tool makes again (a folder ends in `/`): no launch will put them back.",
             "type": "array",
             "items": {
               "type": "string"

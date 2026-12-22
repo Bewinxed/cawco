@@ -1,9 +1,72 @@
 /** What a workspace holds, in words. */
 
+import { namedAndMore } from "@cawco/providers/names";
 import type { WorkspaceHolding } from "../workspace/controls";
 
 const counted = (count: number, one: string, many: string): string =>
   `${count} ${count === 1 ? one : many}`;
+
+/** `paths` counted and the first of them named: "2 files git is told to pass over (.env.shared and a.ts)". */
+const countedNamed = (
+  paths: readonly string[],
+  one: string,
+  many: string
+): string => `${counted(paths.length, one, many)} (${namedAndMore(paths)})`;
+
+/** What holds a folder besides its commits, its changes and its ignored files ({@link WorkspaceHolding} `also`), each in words. */
+export const heldWords = {
+  /** A git operation stopped in it: "a rebase under way". */
+  underWay: (operation: string) => `a ${operation} under way`,
+  /** The repositories of the submodules checked out in it, which are deleted with it. */
+  submodules: "a submodule's own repository",
+  /** Something in its git directory CawCo does not know. */
+  gitFile: (name: string) => `${name} in its git folder`,
+  /** Files git was told not to look at (`skip-worktree`, `assume-unchanged`). */
+  flagged: (paths: readonly string[]) =>
+    countedNamed(
+      paths,
+      "file git is told to pass over",
+      "files git is told to pass over"
+    ),
+  /** Files git reads as unchanged through a filter, though the repository would give back others. */
+  filtered: (paths: readonly string[]) =>
+    countedNamed(
+      paths,
+      "file whose changes a git filter leaves out",
+      "files whose changes a git filter leaves out"
+    ),
+  repositories: (paths: readonly string[]) =>
+    countedNamed(
+      paths,
+      "repository of its own in it",
+      "repositories of their own in it"
+    ),
+  unread: (paths: readonly string[]) =>
+    countedNamed(
+      paths,
+      "entry that can't be read",
+      "entries that can't be read"
+    ),
+  /** A socket, a pipe, a device. */
+  special: (paths: readonly string[]) =>
+    countedNamed(
+      paths,
+      "entry that is no file, folder or link",
+      "entries that are no file, folder or link"
+    ),
+  /** Neither tracked, untracked nor ignored as git tells it. */
+  unlisted: (paths: readonly string[]) =>
+    countedNamed(paths, "entry git doesn't list", "entries git doesn't list"),
+  mounted: (paths: readonly string[]) =>
+    countedNamed(paths, "disk mounted in it", "disks mounted in it"),
+  programs: (programs: readonly string[]) =>
+    `${namedAndMore(programs)} running in it`,
+  /** What it holds changed between two readings of it. */
+  meanwhile: "files written in it just now",
+  /** What of it is kept is kept by a rename, which `kept`, on another disk, cannot take. */
+  otherDisk: (kept: string) =>
+    `what git ignores, which can't be kept in ${kept}: that is on another disk`,
+};
 
 /** What a workspace holds that is nowhere else, in words: "2 commits on no remote, 3 changed files, 1 stash, 2 excluded files", or the clone CawCo did not read and why. */
 export const holdingWords = (holding: WorkspaceHolding): string => {
@@ -13,7 +76,9 @@ export const holdingWords = (holding: WorkspaceHolding): string => {
   const excluded = holding.excluded ?? [];
   const folders = excluded.filter((path) => path.endsWith("/")).length;
   const files = excluded.length - folders;
-  const ignored = holding.ignored?.length ?? 0;
+  const ignored = holding.ignored ?? [];
+  const ignoredFolders = ignored.filter((path) => path.endsWith("/")).length;
+  const ignoredFiles = ignored.length - ignoredFolders;
   return (
     [
       holding.ahead > 0 &&
@@ -23,7 +88,11 @@ export const holdingWords = (holding: WorkspaceHolding): string => {
       holding.stashes > 0 && counted(holding.stashes, "stash", "stashes"),
       files > 0 && counted(files, "excluded file", "excluded files"),
       folders > 0 && counted(folders, "excluded folder", "excluded folders"),
-      ignored > 0 && counted(ignored, "ignored file", "ignored files"),
+      ignoredFiles > 0 &&
+        counted(ignoredFiles, "ignored file", "ignored files"),
+      ignoredFolders > 0 &&
+        counted(ignoredFolders, "ignored folder", "ignored folders"),
+      ...(holding.also ?? []),
       holding.strays &&
         `${counted(holding.strays, "entry", "entries")} of its own in a folder that is no git clone`,
     ]

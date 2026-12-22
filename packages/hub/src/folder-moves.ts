@@ -56,7 +56,10 @@ import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { HARNESSES, harnessName } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
 import { type MachinePath, MachinePathRefused } from "@cawco/core/machine-path";
-import { ownFolderKeptDir } from "@cawco/core/paths/own-folder";
+import {
+  ownFolderGitDir,
+  ownFolderKeptDir,
+} from "@cawco/core/paths/own-folder";
 import type {
   AgentHere,
   FolderForecast,
@@ -619,9 +622,10 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
    * The sessions' own folders that go to another computer with the project's
    * (`sessions` as {@link sessionsIn} lists them), each read on both. One
    * that is retired is left out: its row goes along with where it stood, and
-   * the other computer cuts it again there as its session next starts. The
-   * files its session wrote go in its place, from beside its record here to
-   * beside it there (core `ownFolderKeptDir`).
+   * the other computer cuts it again there as its session next starts. What
+   * is kept of it goes in its place, from beside its record here to beside
+   * it there (core `ownFolderKeptDir`, `ownFolderGitDir`); a machine that
+   * kept nothing has no such folder, and the read says it is gone.
    */
   const ownMoves = async (
     source: { home: string; machineId: string },
@@ -636,14 +640,11 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
         if (!(own && from)) {
           return [];
         }
-        const kept = [
-          ownFolderKeptDir(source.home, from),
-          ownFolderKeptDir(target.home, own.path),
-        ] as const;
-        return [
-          [from, own.path] as const,
-          ...(own.retired?.kept ? [kept] : []),
-        ];
+        const kept = [ownFolderKeptDir, ownFolderGitDir].map(
+          (dirOf) =>
+            [dirOf(source.home, from), dirOf(target.home, own.path)] as const
+        );
+        return [[from, own.path] as const, ...(own.retired ? kept : [])];
       })
     );
     const read = await Promise.all(
@@ -1398,9 +1399,12 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
   const placeAll = async (row: FolderMoveRow): Promise<void> => {
     const { state } = row;
     const own = ownParts(row);
-    // A retired one's kept files are no worktree of the repository.
+    // What is kept of a retired one is no worktree of the repository.
     const folders = own.flatMap(({ to }) =>
-      to === ownFolderKeptDir(state.targetHome, to) ? [] : [to]
+      to === ownFolderKeptDir(state.targetHome, to) ||
+      to === ownFolderGitDir(state.targetHome, to)
+        ? []
+        : [to]
     );
     for (const { job, to } of own) {
       await deps.call(row.targetMachineId, CONTROL_FOLDER_MOVE_PLACE, [
