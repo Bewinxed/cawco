@@ -88,18 +88,20 @@
   );
   const machines = $derived(orderMachines(boardStore.machines));
 
+  const scopeOf = (row: FleetMemoryRow | null): MemoryScope =>
+    row && "scope" in row ? (row.scope ?? {}) : {};
+
   let text = $state(untrack(() => saved?.content ?? ""));
   /**
    * The sessions a document is loaded into, as the editor holds it: saved
    * with the text. The main file has none; every session loads it.
    */
-  const savedScope = $derived<MemoryScope>(
-    saved && "scope" in saved ? (saved.scope ?? {}) : {}
-  );
+  const savedScope = $derived(scopeOf(saved));
   /**
-   * Held whole: the pickers change only their own field, and a save sends
-   * every field the document has, the ones this editor has no picker for
-   * (its delegate types, model, briefer) included.
+   * Held whole: the pickers change only their own field, and a save that
+   * moves it sends every field the document has, the ones this editor has no
+   * picker for (its delegate types, model, briefer) included. A save of the
+   * text alone sends none, so a scope picked elsewhere meanwhile stays.
    */
   let scope = $state<MemoryScope>(untrack(() => ({ ...savedScope })));
   const scopeMoved = $derived(scopeKey(scope) !== scopeKey(savedScope));
@@ -125,7 +127,8 @@
   const kept = keepDraft(
     untrack(() => fileHref(path)),
     EDITOR_FIELDS.memory,
-    () => (dirty ? { text, base, scope } : null),
+    () =>
+      dirty ? { text, base, scope: scopeMoved ? scope : undefined } : null,
     (back) => {
       ({ text, base } = back);
       scope = back.scope ?? scope;
@@ -145,6 +148,18 @@
   /** Why the last delete was refused: said under the title. */
   let deleteProblem = $state<string | null>(null);
   let conflict = $state<FleetMemoryRow | null>(null);
+  /** The sessions the conflict's row loads it into, where this edit picked others. */
+  const clashScope = $derived.by((): MemoryScope | null => {
+    if (!(conflict && scopeMoved)) {
+      return null;
+    }
+    const latest = scopeOf(conflict);
+    return scopeKey(scope) === scopeKey(latest) ? null : latest;
+  });
+  /** The conflict while the edit still differs from it: one edited to say the same has nothing to settle. */
+  const clash = $derived(
+    conflict && (conflict.content !== text || clashScope) ? conflict : null
+  );
 
   /** Puts a row the hub answered with where the section reads it. */
   function stored(row: FleetMemoryRow) {
@@ -168,7 +183,12 @@
       conflict = result.latest;
       return false;
     }
-    const result = await saveMemoryDoc(path, text, expectedHash, scope);
+    const result = await saveMemoryDoc(
+      path,
+      text,
+      expectedHash,
+      scopeMoved ? scope : undefined
+    );
     if (result.ok) {
       stored(result.doc);
       return true;
@@ -188,11 +208,11 @@
     saveProblem = null;
     try {
       const written = await write(expectedHash);
-      saveFailed = !written;
       if (written) {
         // Where it lands is the rollout chip's to say, beside Save.
         conflict = null;
         text = saved?.content ?? text;
+        scope = { ...savedScope };
       }
     } catch (caught) {
       saveFailed = true;
@@ -209,6 +229,7 @@
     }
     stored(conflict);
     text = conflict.content;
+    scope = { ...savedScope };
     conflict = null;
   }
 
@@ -401,7 +422,7 @@
   canSave={dirty}
   deleteLabel={saved ? words.deleteEverywhere : undefined}
   {deleting}
-  failed={saveFailed || deleteProblem !== null}
+  failed={saveFailed || clash !== null || deleteProblem !== null}
   oncancel={cancel}
   ondelete={saved ? remove : undefined}
   onsubmit={() => save()}
@@ -487,16 +508,30 @@
   {/snippet}
 
   <EditorSection hue={HUE} icon={IconDocument} label={words.contents}>
-    {#if conflict}
+    {#if clash}
       <Unfold
         ><div class="flex flex-col gap-items">
           <p class="type-meta text-caution">{words.changedElsewhere}</p>
-          {#key conflict.hash}
-            <DiffView
-              filePath={path}
-              newContent={text}
-              oldContent={conflict.content}
-            />
+          {#key clash.hash}
+            {#if clashScope}
+              <DiffView
+                filePath={path}
+                named={false}
+                newContent={words.loadedInto(
+                  loadedInto(scope, projectsStore.projects)
+                )}
+                oldContent={words.loadedInto(
+                  loadedInto(clashScope, projectsStore.projects)
+                )}
+              />
+            {/if}
+            {#if clash.content !== text}
+              <DiffView
+                filePath={path}
+                newContent={text}
+                oldContent={clash.content}
+              />
+            {/if}
           {/key}
           <div data-slot="acts" class="flex flex-wrap gap-items">
             <Button
@@ -511,7 +546,7 @@
               disabled={busy && !forcing}
               failed={saveFailed}
               label={words.saveMine}
-              onclick={() => save(conflict?.hash)}
+              onclick={() => save(clash?.hash)}
               pending={busy && forcing}
               pendingLabel={words.saving}
               size="sm"

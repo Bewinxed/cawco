@@ -4,8 +4,10 @@
 
 import {
   MEMORY_ROLES,
+  type MemoryScope,
   memoryDocProblem,
   memoryScopeProblem,
+  scopeKey,
 } from "@cawco/core/fleet";
 import { areaWords } from "@cawco/core/words/areas";
 import { Elysia, ElysiaStatus, problem, status, t } from "elysia";
@@ -37,6 +39,15 @@ export const memoryDocBody = t.Object({
   ),
 });
 
+/** Whether a document says already what a save of it would: its text, and the scope the save names, if any. */
+const docSays = (
+  current: { content: string; scope?: MemoryScope },
+  body: Static<typeof memoryDocBody>
+): boolean =>
+  current.content === body.content &&
+  (body.scope === undefined ||
+    scopeKey(body.scope) === scopeKey(current.scope));
+
 /**
  * The fleet's user-scope memory (NEW.md §11): the main CLAUDE.md every
  * session loads flat, and the documents it links under
@@ -66,7 +77,8 @@ export const fleetMemoryCalls = ({
    * `expectedHash` is what the writer had in front of them. A save against a
    * row somebody else has moved answers with what is really there rather than
    * taking the last writer's word for it — two dashboards on one document is
-   * the ordinary case here, not the exotic one.
+   * the ordinary case here, not the exotic one. One that says what is there
+   * already is saved, the row as it stands: there is nothing to settle.
    */
   set: (body: Static<typeof memoryBody>) => {
     const current = db.getFleetMemory();
@@ -75,7 +87,7 @@ export const fleetMemoryCalls = ({
       current &&
       current.hash !== body.expectedHash
     ) {
-      return status(409, current);
+      return current.content === body.content ? current : status(409, current);
     }
     keepReplacedMemory(body.content);
     const memory = db.setFleetMemory(body.content);
@@ -133,7 +145,7 @@ export const fleetMemoryCalls = ({
       current &&
       current.hash !== body.expectedHash
     ) {
-      return status(409, current);
+      return docSays(current, body) ? current : status(409, current);
     }
     keepReplacedDoc(body.path, body.content);
     const doc = db.putFleetMemoryDoc({

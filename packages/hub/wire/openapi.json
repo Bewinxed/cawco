@@ -239491,7 +239491,6 @@
             "type": "string"
           },
           "updatedAt": {
-            "description": "ISO, as the answer carries it.",
             "type": "string"
           }
         },
