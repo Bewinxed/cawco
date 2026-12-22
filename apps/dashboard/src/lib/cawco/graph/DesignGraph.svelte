@@ -1987,9 +1987,8 @@
                      view (motion/list-swap), in a box as wide as the longest. -->
                 {#key kept.state}
                   <span
-                    class="col-start-1 row-start-1 min-w-0 animate-(--swap) overflow-clip text-ellipsis whitespace-nowrap text-center text-tx type-title"
-                    style:--swap={stepSwap.rowAnim(0)}
-                    out:stepSwap.leaveView>{keptState?.name ?? ""}</span
+                    class="col-start-1 row-start-1 min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-center text-tx type-title"
+                    transition:stepSwap.view>{keptState?.name ?? ""}</span
                   >
                 {/key}
               </span>

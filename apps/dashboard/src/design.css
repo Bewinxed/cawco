@@ -3592,21 +3592,21 @@
 }
 @keyframes unveil {
   from {
-    opacity: 0;
-    filter: blur(var(--skeleton-reveal-blur));
+    opacity: var(--turn-ink, 0);
+    filter: var(--turn-haze, blur(var(--skeleton-reveal-blur)));
   }
 }
 @keyframes unveil-grown {
   from {
-    opacity: 0;
-    scale: var(--turn-scale);
-    filter: blur(var(--skeleton-reveal-blur));
+    opacity: var(--turn-ink, 0);
+    scale: var(--turn-size, var(--turn-scale));
+    filter: var(--turn-haze, blur(var(--skeleton-reveal-blur)));
   }
 }
 @keyframes veil {
   from {
-    opacity: 1;
-    filter: none;
+    opacity: var(--turn-ink, 1);
+    filter: var(--turn-haze, none);
   }
   to {
     opacity: 0;
@@ -3801,8 +3801,8 @@
    script. */
 @keyframes ns-in-r {
   from {
-    opacity: 0;
-    transform: translateX(var(--spacing-rise));
+    opacity: var(--swap-ink, 0);
+    transform: var(--swap-at, translateX(var(--spacing-rise)));
   }
   to {
     opacity: 1;
@@ -3811,8 +3811,8 @@
 }
 @keyframes ns-in-l {
   from {
-    opacity: 0;
-    transform: translateX(calc(-1 * var(--spacing-rise)));
+    opacity: var(--swap-ink, 0);
+    transform: var(--swap-at, translateX(calc(-1 * var(--spacing-rise))));
   }
   to {
     opacity: 1;
@@ -3820,12 +3820,20 @@
   }
 }
 @keyframes ns-out-l {
+  from {
+    opacity: var(--swap-ink, 1);
+    transform: var(--swap-at, none);
+  }
   to {
     opacity: 0;
     transform: translateX(calc(-1 * var(--spacing-rise)));
   }
 }
 @keyframes ns-out-r {
+  from {
+    opacity: var(--swap-ink, 1);
+    transform: var(--swap-at, none);
+  }
   to {
     opacity: 0;
     transform: translateX(var(--spacing-rise));
@@ -3946,6 +3954,27 @@
   syntax: "*";
   inherits: false;
 }
+@property --turn-ink {
+  syntax: "*";
+  inherits: false;
+}
+@property --turn-haze {
+  syntax: "*";
+  inherits: false;
+}
+@property --turn-size {
+  syntax: "*";
+  inherits: false;
+}
+/* Where a row swapped again was drawn (motion/list-swap), its alone. */
+@property --swap-ink {
+  syntax: "*";
+  inherits: false;
+}
+@property --swap-at {
+  syntax: "*";
+  inherits: false;
+}
 /* The size a tweening box's child is held at (`data-morph-held`), its alone. */
 @property --morph-block {
   syntax: "*";
@@ -3991,6 +4020,11 @@
     clip-path: var(--turn-cut) !important;
   }
   :where([data-turns-away="coming"]) {
+    transition: none !important;
+  }
+  :where([data-turns="held"]) {
+    opacity: var(--turn-ink) !important;
+    scale: var(--turn-size) !important;
     transition: none !important;
   }
   /* Out of a blur and into one, by keyframes: a transitioned filter can hang

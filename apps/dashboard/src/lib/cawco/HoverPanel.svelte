@@ -57,7 +57,7 @@
   import { layerProps } from "#lib/components/ui/anchored.svelte.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { topLayer } from "#lib/components/ui/top-layer.js";
-  import { lifting } from "#lib/platform/arrives.js";
+  import { fades, turns } from "#lib/platform/arrives.js";
   import { dur, numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { onNavigate } from "$app/navigation";
@@ -256,16 +256,14 @@
    * The old content fades out of the flow, so the panel's size tweens once,
    * straight to the new content's (morph), under both.
    */
-  function swapOut(node: HTMLElement): TransitionConfig {
-    return lifting(
-      node,
-      () => ({
+  const swapOut = (node: HTMLElement) =>
+    turns(node, {
+      lift: () => ({
         position: "absolute",
         inset: "var(--spacing-groups) var(--spacing-groups) auto",
       }),
-      fadeAway(node)
-    );
-  }
+      over: "--duration-fast",
+    });
 </script>
 
 <!-- The panel comes and goes inside a box of its own that stays, so its
@@ -330,16 +328,17 @@
           ]}
           style:--cell-max={"calc(min(calc(var(--spacing) * 110), var(--span, calc(var(--spacing) * 110))) - 2 * var(--border-w))"}
         >
-          <!-- The next one fades in where one is leaving (Svelte's `inert` on
-             it), never as the panel itself comes in. -->
+          <!-- The next one fades in where one is leaving, never as the panel
+             itself comes in. -->
           {#key key}
             <div
               class={[
-                "col-start-1 row-start-1 min-w-0 transition-[opacity] duration-(--duration-fast) ease-out [&[inert]]:opacity-0 [[inert]~&]:starting:opacity-0",
+                "col-start-1 row-start-1 min-w-0",
                 fit && "flex min-h-0 flex-col",
               ]}
               style:block-size={pending && held ? `${held.h}px` : null}
               style:inline-size={pending && held ? `${held.w}px` : null}
+              in:fades
               out:swapOut
               {@attach measure}
             >

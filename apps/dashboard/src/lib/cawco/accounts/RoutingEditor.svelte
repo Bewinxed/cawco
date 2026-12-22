@@ -108,11 +108,11 @@
 
   /** The picker leaving: pinned where it stood, it slides away from the tab chosen. */
   const slideOut = (node: HTMLElement) =>
-    turns(node, {
+    turns(node, () => ({
       lift: pinned(node),
       over: "--duration-base",
       translate: `${-32 * toward}px 0`,
-    });
+    }));
   /** The picker arriving from the side its tab stands on. */
   const slideIn = (node: HTMLElement) =>
     motionOk.current

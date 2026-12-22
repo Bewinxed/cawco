@@ -26,6 +26,8 @@ type Styles = Record<string, string>;
 
 /** What an element stands in while it is away, and how long the way takes. */
 export interface Away {
+  /** Asked back part way, once it stands in the flow again: what else the leave moved. */
+  back?: () => void;
   /** Out of a blur, or into one (`--skeleton-reveal-blur`), on its own clock. */
   blur?: boolean;
   /** The clip it is away in, and the one it stands in: two shapes of one kind. */
@@ -63,6 +65,9 @@ const OWN = [
   "scale",
   "cut",
   "rest",
+  "ink",
+  "haze",
+  "size",
 ];
 
 /** The look on the element, for the stylesheet: its kinds as `data-turns`, its values as its own properties. */
@@ -88,6 +93,33 @@ function dress(node: HTMLElement, look: Away): void {
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+/**
+ * One in a blur runs by keyframes, which set out from their own first frame:
+ * turned part way, they set out from where it is drawn.
+ */
+function drawnAt(node: HTMLElement): void {
+  const { filter, opacity, scale } = getComputedStyle(node);
+  node.style.setProperty("--turn-ink", opacity);
+  node.style.setProperty("--turn-haze", filter);
+  node.style.setProperty("--turn-size", scale);
+}
+
+/**
+ * Goes on by `look` from where it is drawn, out of a blur or not. A
+ * transition sets out from nothing an animation was drawing (Chromium 159),
+ * so one that was in a blur is first held as it is drawn.
+ */
+function goesOnBy(node: HTMLElement, look: Away): void {
+  const blurred = node.dataset.turns?.includes("blur");
+  if (look.blur || blurred) {
+    drawnAt(node);
+  }
+  if (blurred && !look.blur) {
+    node.dataset.turns = "held";
+    getComputedStyle(node).getPropertyValue("opacity");
+  }
 }
 
 const undress = (node: HTMLElement): void => {
@@ -131,6 +163,7 @@ function letIn(): void {
 function comes(node: HTMLElement, look: Away): void {
   if (turning.has(node)) {
     // Asked back part way: it goes on from where it is drawn.
+    goesOnBy(node, look);
     dress(node, look);
     delete node.dataset.turnsAway;
     stands(node);
@@ -150,6 +183,9 @@ function comes(node: HTMLElement, look: Away): void {
 
 function goes(node: HTMLElement, look: Away): void {
   const back = look.lift ? lift(node, look.lift) : undefined;
+  if (turning.has(node)) {
+    goesOnBy(node, look);
+  }
   dress(node, { ...look, waits: undefined });
   if (look.cut) {
     // Whole until now, it had no shape to be cut from.
@@ -159,7 +195,11 @@ function goes(node: HTMLElement, look: Away): void {
   node.dataset.turnsAway = "going";
   whenAskedBack(node, () => {
     back?.();
+    look.back?.();
     if (node.dataset.turnsAway === "going") {
+      if (look.blur) {
+        drawnAt(node);
+      }
       delete node.dataset.turnsAway;
       stands(node);
     }
@@ -218,14 +258,22 @@ export function lifting(
 
 /**
  * `node` comes and goes by the look `by` (read at each turn, where it is a
- * function), for whichever of `in:`, `out:` and `transition:` asked. A leave is read at once, where it stands as its
+ * function: Svelte asks an `out:` once and keeps the answer, so a look that
+ * turns on which way it goes is one; null, and this turn plays nothing), for
+ * whichever of `in:`, `out:` and `transition:` asked. A leave is read at once, where it stands as its
  * update begins; one where nothing is rendered (an ancestor skips its
  * content: the home board put away under a conversation) goes at once: there
  * is no fade to see, and reading where it stands would lay it out.
  */
-export function turns(node: HTMLElement, by: Away | (() => Away)): Turns {
+export function turns(
+  node: HTMLElement,
+  by: Away | (() => Away | null)
+): Turns {
   const turn = (): TransitionConfig => {
     const look = typeof by === "function" ? by() : by;
+    if (!look) {
+      return { duration: 0 };
+    }
     if (!node.inert) {
       comes(node, look);
     } else if (node.checkVisibility()) {
@@ -244,6 +292,27 @@ export function turns(node: HTMLElement, by: Away | (() => Away)): Turns {
     first = null;
     return config;
   };
+}
+
+/**
+ * One that stays mounted comes and goes as {@link turns} has it: `away`, it
+ * stands unseen until it is let in, from the side `look` then says.
+ */
+export function turned(node: HTMLElement, away: boolean, look: Away): void {
+  if (!away) {
+    comes(node, look);
+    return;
+  }
+  dress(node, look);
+  node.dataset.turnsAway = "going";
+  const mine = Symbol("turn");
+  turning.set(node, mine);
+  styleRan(node).then(() => {
+    // Gone, not on its way: it comes from its look's own side.
+    if (turning.get(node) === mine) {
+      turning.delete(node);
+    }
+  });
 }
 
 /**

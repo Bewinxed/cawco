@@ -156,7 +156,7 @@ export class GroupRelay<
     reread(reflowsFrom(list ?? null));
     flushSync(() => {
       this.plan = { ...base, enter: relayed.enter };
-      this.swap.swap(lines, dir, { keep: lines.length });
+      this.swap.swap(lines, dir, { keep: lines.length, within: list });
       change.apply();
     });
 
@@ -209,7 +209,7 @@ export class GroupRelay<
   /** A line's arrival in the swap, as an `animation` value; none when it does not move. */
   enterAnim = (key: string): string | undefined => {
     const at = this.plan?.enter.get(key);
-    return at ? this.swap.rowAnim(at.i, at.notBefore) : undefined;
+    return at ? this.swap.rowAnim(at.i, at.notBefore, key) : undefined;
   };
 
   /** A line's leaving, as an `animation` value; none when it does not leave. */

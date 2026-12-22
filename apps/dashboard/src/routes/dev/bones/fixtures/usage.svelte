@@ -212,6 +212,6 @@
 >
 <Piece name="usage-history-plot"
   ><div data-slot="body" class="relative">
-    <HistoryPlot chart={plot} label={day} live={true} />
+    <HistoryPlot chart={plot} label={day} />
   </div></Piece
 >

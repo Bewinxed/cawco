@@ -484,9 +484,10 @@ export function land(key: () => string | undefined, options: LandOptions = {}) {
  * made thing's box — its full box, even while that box is still opening —
  * and fades as it goes, on the same curve as a landing; the returned
  * animation finishes when the surface is gone, so the caller closes it
- * then. Gone, it stands unseen until it leaves the page; the animation
- * cancelled on its way gives it back whole. With reduced motion there is no
- * travel and nothing to wait for.
+ * then. Still on its way in, it leaves from where it is drawn. Gone, it
+ * stands unseen until it leaves the page, or is asked for again
+ * (`cameBack`). With reduced motion there is no travel and nothing to wait
+ * for.
  */
 export function closeInto(
   surface: HTMLElement,
@@ -497,6 +498,7 @@ export function closeInto(
   if (!motionOk.current) {
     return;
   }
+  const drawn = letGo(surface);
   const from = surface.getBoundingClientRect();
   const to = target.getBoundingClientRect();
   if (from.width === 0 || from.height === 0 || to.width === 0) {
@@ -504,10 +506,23 @@ export function closeInto(
   }
   const height = Math.max(to.height, target.scrollHeight);
   surface.style.opacity = "0";
+  if (drawn.cut !== "none") {
+    // CSS can't: it was still being cut open, from a box read off the page.
+    const cut = surface.animate(
+      [
+        { clipPath: drawn.cut },
+        {
+          clipPath: `inset(0px 0px 0px 0px round ${getComputedStyle(surface).borderRadius})`,
+        },
+      ],
+      { duration: ms, easing }
+    );
+    cut.onfinish = () => cut.cancel();
+  }
   // CSS can't: it goes into a box read off the page.
   const run = surface.animate(
     [
-      { transform: "none", opacity: 1 },
+      { transform: drawn.transform, opacity: drawn.opacity },
       {
         transform: fromCorner(
           surface,
@@ -521,13 +536,62 @@ export function closeInto(
     ],
     { duration: ms, easing }
   );
-  run.finished.then(
-    () => run.cancel(),
-    () => {
-      surface.style.opacity = "";
-    }
-  );
+  closing.add(surface);
+  const done = () => run.cancel();
+  run.finished.then(done, done);
   return run;
+}
+
+/** The surfaces `closeInto` sent away, that are still on the page. */
+const closing = new WeakSet<HTMLElement>();
+
+/** Every run a script has on `surface` ends, and how it was drawn in them is answered. */
+function letGo(surface: HTMLElement): {
+  cut: string;
+  opacity: string;
+  transform: string;
+} {
+  const runs = surface
+    .getAnimations()
+    .filter(
+      (run) => !(run instanceof CSSAnimation || run instanceof CSSTransition)
+    );
+  if (runs.length === 0) {
+    return { cut: "none", opacity: "1", transform: "none" };
+  }
+  const { clipPath: cut, opacity, transform } = getComputedStyle(surface);
+  for (const run of runs) {
+    run.cancel();
+  }
+  return { cut, opacity, transform };
+}
+
+/**
+ * A surface asked for again while it closes into something, or gone into it
+ * and still on the page: it comes back from where it is drawn.
+ */
+export function cameBack(
+  surface: HTMLElement,
+  ms = dur("--duration-slow"),
+  easing: string = CURVE.drawer
+): void {
+  if (!closing.delete(surface)) {
+    return;
+  }
+  const { opacity, transform } = letGo(surface);
+  surface.style.opacity = "";
+  if (!motionOk.current || transform === "none") {
+    return;
+  }
+  // CSS can't: it sets out from where its way into a box read off the page had it.
+  const run = surface.animate(
+    [
+      { transform, opacity },
+      { transform: "none", opacity: 1 },
+    ],
+    { duration: ms, easing }
+  );
+  run.onfinish = () => run.cancel();
 }
 
 /* ── Moves, in one batch a frame ───────────────────────────────────── */

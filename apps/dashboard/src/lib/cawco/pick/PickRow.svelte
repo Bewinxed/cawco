@@ -39,6 +39,7 @@
   import { IconCheck } from "#lib/icons.js";
   import { crossIn } from "#lib/platform/arrives.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import type { Drawn } from "#lib/platform/motion/list-swap.svelte.js";
   import type { MeterState } from "../usage";
   import UsageRing from "../usage/UsageRing.svelte";
   import { pickHost } from "./pick-host";
@@ -61,6 +62,7 @@
     tools,
     settled,
     animation,
+    swapped,
     class: className,
     onpick,
   }: {
@@ -112,6 +114,8 @@
     settled?: boolean;
     /** Its box's `animation`, with `tracks`: a list's entrance or leave per row. */
     animation?: string;
+    /** Its name in a list that is swapped (motion/list-swap), and where a swap found it part way. */
+    swapped?: { key: string; from?: Drawn };
     onpick: () => void;
   } = $props();
 
@@ -228,7 +232,10 @@
     ? ["row-slot rows-grid items-center animate-(--row-anim)", className]
     : ["row-slot", "row-cells"]}
   data-row-lit={rowLit}
+  data-swap-row={swapped?.key}
   style:--row-anim={animation}
+  style:--swap-at={swapped?.from?.at}
+  style:--swap-ink={swapped?.from?.ink}
 >
   <Tip
     disabled={!tipLabel}

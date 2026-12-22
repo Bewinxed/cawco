@@ -8,7 +8,7 @@
  */
 import { onMount } from "svelte";
 import type { z } from "zod";
-import { closeInto } from "#lib/platform/motion/share.svelte.js";
+import { cameBack, closeInto } from "#lib/platform/motion/share.svelte.js";
 import { TabDraft } from "../tab-draft.svelte";
 
 /**
@@ -68,8 +68,6 @@ export class ParkedPopover<S extends Held> {
 export class PopoverSeat<S extends Held> {
   readonly #parked: ParkedPopover<S>;
   readonly #where: () => string;
-  /** The closed surface's flight into its row, while bits-ui still draws it. */
-  #flight: Animation | undefined;
   surface = $state<HTMLElement | null>(null);
   /** It stands open here: where it was opened, or in the header when that place is gone. */
   readonly open = $derived.by(() => {
@@ -95,12 +93,10 @@ export class PopoverSeat<S extends Held> {
       };
     });
     // Opened again while its flight still runs (its trigger, or the row's
-    // Open): it turns back, whole, before it is drawn.
+    // Open): it turns back from where it is drawn.
     $effect.pre(() => {
-      if (this.open) {
-        this.#flight?.cancel();
-        this.#flight = undefined;
-        this.surface?.style.removeProperty("opacity");
+      if (this.open && this.surface) {
+        cameBack(this.surface);
       }
     });
   }
@@ -112,9 +108,9 @@ export class PopoverSeat<S extends Held> {
    * reload or a press made during it finds the popover already shut.
    */
   closeOnto(row: HTMLElement | null): void {
-    this.#flight?.cancel();
-    this.#flight =
-      this.surface && row ? closeInto(this.surface, row) : undefined;
+    if (this.surface && row) {
+      closeInto(this.surface, row);
+    }
     this.#parked.draft.value.open = false;
     this.#parked.fromRow = null;
   }
