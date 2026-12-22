@@ -1,5 +1,5 @@
 // Planted: the window's classes as they stand, then a frame's, then the kept ones, left alone.
-import { observersOf } from "@cawco/core/realm";
+declare const observersOf: (view: Window) => Window & typeof globalThis;
 
 const heard = () => undefined;
 export const sizes = new ResizeObserver(heard);
