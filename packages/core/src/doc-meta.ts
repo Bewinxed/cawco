@@ -7,7 +7,7 @@
  */
 import type { ArtifactDoes, ArtifactKind } from "./artifact-kinds";
 import type { MapChange, MapDoc } from "./doc-maps";
-import type { HeldSends } from "./held-sends";
+import type { HeldSends, SentTo } from "./held-sends";
 import type { PageFaultsKept } from "./page-faults";
 import type { ArtifactPromotion } from "./protocol";
 import type { CanvasShapes, SheetRead, StageState } from "./stage";
@@ -205,6 +205,8 @@ export interface DocMeta {
   sentBy: SentBy;
   /** The words a page's `cawco.send(text)` sent with the last send. */
   sentText: string | null;
+  /** The session that heard the last Send ({@link sentAt}); none while its project holds it (core held-sends.ts). */
+  sentTo: SentTo;
   /** The address the person's last send was made on. */
   sentUrl: string;
   /** The last Send ({@link sentAt}) was held on its project, no session taking it then (core held-sends.ts). */
@@ -287,6 +289,7 @@ export const META_WRITERS = {
   sentAt: "hub",
   sentBy: "hub",
   sentText: "hub",
+  sentTo: "hub",
   sentUrl: "hub",
   sentWaited: "hub",
   sheet: "hub",

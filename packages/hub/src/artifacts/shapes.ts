@@ -834,9 +834,11 @@ export type MarksDelivery = {
     }
 );
 
-/** Whether someone took a delivery of the marks, or their project holds them for who will (core held-sends.ts); why not, when no one did. */
+/** Which session took a delivery of the marks, by id, or that their project holds them for one that will (core held-sends.ts); why not, when no one did. */
 export type MarksOutcome =
-  { ok: true; held?: true } | { ok: false; reason: string };
+  | { by: string; ok: true }
+  | { held: true; ok: true }
+  | { ok: false; reason: string };
 
 /** One step of a show: its open, its machine's listener reached, its frame published, or its wait for a view. */
 export type ShowStep = "open" | "reach" | "publish" | "shown wait";

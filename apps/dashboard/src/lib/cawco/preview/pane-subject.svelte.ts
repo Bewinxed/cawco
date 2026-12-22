@@ -1,16 +1,21 @@
 /**
  * What the pane is showing: its session's panel, the artifact in it, and who owns it.
  */
+import type { SentTo } from "@cawco/core/held-sends";
 import { machineLabel } from "@cawco/core/machine-names";
 import { type Named, named } from "@cawco/core/named";
 import { designOf } from "@cawco/core/stage";
 import { resolveSessionTitle } from "@cawco/core/title";
 import { previewWords } from "@cawco/core/words/preview";
-import { paneFleet } from "./pane-fleet";
+import { type PaneSession, paneFleet } from "./pane-fleet";
 
 export interface PaneSubjectDeps {
   readonly instanceId: () => string;
 }
+/** A session's title, in both its forms. */
+const titleOf = ({ cwd, id, title }: PaneSession): Named =>
+  named(resolveSessionTitle({ cwd, id, title }));
+
 export class PaneSubject {
   readonly #deps: PaneSubjectDeps;
 
@@ -64,18 +69,15 @@ export class PaneSubject {
   });
 
   /** The session by its title, in both its forms; the unnamed words while it isn't known. */
-  readonly ownerName = $derived.by((): Named => {
-    if (!this.owner) {
-      return previewWords.unnamed.session;
-    }
-    return named(
-      resolveSessionTitle({
-        title: this.owner.title,
-        cwd: this.owner.cwd,
-        id: this.owner.id,
-      })
-    );
-  });
+  readonly ownerName = $derived.by((): Named =>
+    this.owner ? titleOf(this.owner) : previewWords.unnamed.session
+  );
+
+  /** The session that heard a send (core held-sends.ts), by its title now, else by what it was called as it heard it. */
+  readonly nameOf = ({ id, name }: SentTo): Named => {
+    const session = this.fleet.session(id);
+    return session ? titleOf(session) : named(name);
+  };
 
   readonly downPort = $derived(
     this.source && "port" in this.source ? this.source.port : null

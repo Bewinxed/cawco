@@ -180,8 +180,12 @@ type Start =
   | { bar: Exclude<HoldCause, "folder" | "session">; why: string };
 
 export interface TriggersDeps {
-  /** What a project holds of what the person sent of artifact `artifactId`, and why, moved: null once it holds none (core held-sends.ts). */
-  readonly artifactWaits: (artifactId: string, waits: HeldSends | null) => void;
+  /** What a project holds of what the person sent of artifact `artifactId`, and why, moved: null once it holds none, `by` the session that has it (core held-sends.ts). */
+  readonly artifactWaits: (
+    artifactId: string,
+    waits: HeldSends | null,
+    by?: string
+  ) => void;
   readonly caps: Pick<Caps, "quiets">;
   /** Whether the machine has yet to say if it runs the harness: its agent registers before it has read its harnesses. */
   readonly checking: (machineId: string, harness: HarnessKind) => boolean;
@@ -667,11 +671,11 @@ export const createTriggers = (deps: TriggersDeps) => {
     }
   };
 
-  /** A session has `taken`: no artifact among them waits on its project any more, but one held anew since, which says why by itself. */
-  const sayTaken = (taken: HeldTriggerRow[]): void => {
+  /** Session `by` has `taken`: no artifact among them waits on its project any more, but one held anew since, which says why by itself. */
+  const sayTaken = (taken: HeldTriggerRow[], by: string): void => {
     for (const id of artifactsOf(taken)) {
       if (db.triggers.heldOf(id).length === 0) {
-        deps.artifactWaits(id, null);
+        deps.artifactWaits(id, null, by);
       }
     }
   };
@@ -1089,9 +1093,9 @@ export const createTriggers = (deps: TriggersDeps) => {
           skill,
           heldThings(kept)
         ),
-      () => {
+      (instanceId) => {
         db.triggers.letGo(kept.map((one) => one.id));
-        sayTaken(kept);
+        sayTaken(kept, instanceId);
       }
     ).catch((error: unknown): Routed => ({
       to: "lost",

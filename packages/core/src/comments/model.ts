@@ -77,6 +77,7 @@ import type { ArtifactChanges, ChangedItem, HeldNote } from "../doc-meta";
 import { getMeta, setMeta } from "../doc-meta";
 import { everyOf } from "../every-of";
 import { fnv1a } from "../fnv1a";
+import type { SendTaken, SentTo } from "../held-sends";
 import { commentsFull } from "../words/comment-lines";
 import type { Anchor, PinnedElement } from "./anchor";
 
@@ -298,6 +299,8 @@ export interface Pin {
   seenAt?: string;
   /** When it was first delivered to the session. */
   sentAt?: string;
+  /** The session that heard the delivery that last carried it; none while its project holds it (core held-sends.ts). */
+  sentTo?: SentTo;
   /** Oldest first. */
   thread: ThreadEntry[];
   /**
@@ -344,7 +347,7 @@ export interface PinResolve {
 /** The hub's stamps of a pin's deliveries (`deliveries`), the hub's alone. */
 export type PinDelivery = Pick<
   Pin,
-  "heard" | "notSent" | "sentAt" | "waitedAt"
+  "heard" | "notSent" | "sentAt" | "sentTo" | "waitedAt"
 >;
 
 /** The stamps of `pin`'s deliveries that are set, as `deliveries` keeps them. */
@@ -352,9 +355,11 @@ const deliveryOf = ({
   heard,
   notSent,
   sentAt,
+  sentTo,
   waitedAt,
 }: PinDelivery): PinDelivery => ({
   ...(sentAt ? { sentAt } : {}),
+  ...(sentTo ? { sentTo } : {}),
   ...(heard ? { heard } : {}),
   ...(notSent ? { notSent } : {}),
   ...(waitedAt ? { waitedAt } : {}),
@@ -476,6 +481,7 @@ export function writePin(doc: MapDoc, pin: Pin): void {
     sentAt,
     heard,
     notSent,
+    sentTo: _sentTo,
     waitedAt: _waitedAt,
     ...head
   } = pin;
@@ -570,22 +576,23 @@ export function writeDelivery(
 /**
  * Pin `current` as the session heard pin `sent` at `at`, written into
  * `doc` ({@link pinHeard}): its delivery stamped, and each of the person's
- * entries that went unchanged stamped sent, entry by entry. `waited`: its
- * project holds it, for the session that takes it (core held-sends.ts).
+ * entries that went unchanged stamped sent, entry by entry. `taken`: by
+ * which session, or held on its project for one (core held-sends.ts); left
+ * out, by the session that has it already.
  */
 export function stampHeard(
   doc: MapDoc,
   current: Pin,
   sent: Pin,
   at: string,
-  waited = false
+  taken: SendTaken | { to: SentTo | undefined } = { to: current.sentTo }
 ): void {
   const heard = pinHeard(current, sent, at);
   doc.transact(() => {
     writeDelivery(doc, current.id, {
       heard: heard.heard,
       sentAt: heard.sentAt,
-      waitedAt: waited ? at : undefined,
+      ...("held" in taken ? { waitedAt: at } : { sentTo: taken.to }),
     });
     const was = new Map(current.thread.map((entry) => [entry.id, entry]));
     for (const entry of heard.thread) {

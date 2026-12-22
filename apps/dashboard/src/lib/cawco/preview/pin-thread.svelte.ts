@@ -198,25 +198,25 @@ export class PinThread {
 
   listScroll = $state(0);
 
-  /** Pins the agent is working on: the last delivery carried them and its turn runs. */
+  /** Pins an agent is working on: the last delivery carried them, and the session that heard it is in a turn. */
   readonly live = $derived.by(() => {
     const stamps = this.#deps.paneDoc.pins.flatMap((pin) => [
       pin.sentAt ?? "",
       ...pin.thread.map((entry) => entry.sentAt ?? ""),
     ]);
     const last = stamps.reduce((a, b) => (b > a ? b : a), "");
-    if (!(
-      last && this.#deps.paneSubject.fleet.working(this.#deps.instanceId())
-    )) {
+    if (!last) {
       return new Set<string>();
     }
+    const { working } = this.#deps.paneSubject.fleet;
     return new Set(
       this.#deps.paneDoc.pins
         .filter(
           (pin) =>
             !pin.resolvedAt &&
             (pin.sentAt === last ||
-              pin.thread.some((entry) => entry.sentAt === last))
+              pin.thread.some((entry) => entry.sentAt === last)) &&
+            working(pin.sentTo?.id ?? this.#deps.instanceId())
         )
         .map((pin) => pin.id)
     );
