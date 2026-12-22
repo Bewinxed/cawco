@@ -32,6 +32,8 @@ export interface HeldTrigger {
 export interface TriggersDb {
   /** The fleet's own setting for each kind; unset fields null. */
   readonly fleetSettings: () => Record<TriggerKind, TriggerSetting>;
+  /** What the person sent of artifact `artifactId` that a project holds: its Sends and its comments (core held-sends.ts), oldest first. */
+  readonly heldOf: (artifactId: string) => HeldTriggerRow[];
   /** The triggers held on the project, oldest first, left where they are. */
   readonly heldOn: (projectId: string) => HeldTriggerRow[];
   /** The projects that hold a trigger now. */
@@ -110,6 +112,19 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
       .select()
       .from(heldTriggers)
       .where(eq(heldTriggers.projectId, projectId))
+      .orderBy(asc(heldTriggers.at))
+      .all(),
+  heldOf: (artifactId) =>
+    db
+      .select()
+      .from(heldTriggers)
+      .where(
+        and(
+          eq(heldTriggers.thingKind, "artifact"),
+          eq(heldTriggers.thingId, artifactId),
+          eq(heldTriggers.kind, "person-request")
+        )
+      )
       .orderBy(asc(heldTriggers.at))
       .all(),
   hold: (projectId, held) => {

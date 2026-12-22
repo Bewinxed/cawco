@@ -39,6 +39,7 @@ import {
 } from "@cawco/core/comments/model";
 import { isPin } from "@cawco/core/comments/validate";
 import type { DocMap } from "@cawco/core/doc-maps";
+import { getMeta } from "@cawco/core/doc-meta";
 import type { InkGroup } from "@cawco/core/ink";
 import {
   type FramePlace,
@@ -3372,6 +3373,7 @@ if (alone && artifact.id() && !agentsPage()) {
       return null;
     },
     artifact: () => artifact.id(),
+    held: () => getMeta(artifact.doc(), "waits"),
     reply: artifact.reply,
     resolve: artifact.resolve,
     remove: artifact.remove,

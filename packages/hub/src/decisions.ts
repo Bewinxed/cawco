@@ -70,6 +70,7 @@ import {
   recordPath,
 } from "@cawco/core/decisions";
 import { AFTER_REF } from "@cawco/core/decisions-library";
+import type { HeldSends } from "@cawco/core/held-sends";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { noticeWords } from "@cawco/core/words/notices";
@@ -345,6 +346,8 @@ interface PageArtifact {
     /** When its session last revised it or asked anew, ISO; null before. */
     revisedAt: string | null;
     sentAt: string | null;
+    /** Why his last Send waits on the project still (core held-sends.ts `pageWaits`); null when it doesn't. */
+    waits: HeldSends | null;
     sentText: string | null;
   };
   row: ArtifactRow;
@@ -841,6 +844,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
       state: stateOf(record, doc),
       updatedAt: artifact?.updatedAt.getTime() ?? 0,
       sentAt: doc?.meta.sentAt ?? null,
+      waits: doc?.meta.waits ?? null,
       record: record ? withTasks(record, own) : null,
     };
     return { read, page };
@@ -1483,7 +1487,10 @@ export const createDecisions = (deps: DecisionsDeps) => {
     const sent: DecisionSent =
       routed.to === "owner" || routed.to === "fresh"
         ? { to: "caw", instanceId: routed.instanceId }
-        : { to: "caw" };
+        : {
+            to: "caw",
+            ...(routed.to === "held" ? { held: routed.cause } : {}),
+          };
     return sent;
   };
 
@@ -1521,7 +1528,9 @@ export const createDecisions = (deps: DecisionsDeps) => {
         ? { to: "session" }
         : {
             to: "caw",
-            ...(typeof heard === "string" ? { instanceId: heard } : {}),
+            ...("by" in heard
+              ? { instanceId: heard.by }
+              : { held: heard.held }),
           };
     return sent;
   };

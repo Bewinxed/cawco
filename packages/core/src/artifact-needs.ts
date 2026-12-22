@@ -21,11 +21,12 @@
 
 import type { ArtifactKind } from "./artifact-kinds";
 import type { HarnessKind } from "./harness/kinds";
+import type { HoldCause } from "./held-sends";
 import { artifactWords } from "./words/artifacts";
 import { decisionsWords } from "./words/decisions";
 
 /**
- * Why an artifact waits on the person: its questions, `answered` of
+ * Why an artifact is in Needs you: its questions, `answered` of
  * `asked` (those withdrawn are not asked); a design graph's pick between
  * its directions is one question.
  */
@@ -33,8 +34,10 @@ export interface ArtifactReason {
   answered: number;
   asked: number;
   kind: "answers";
-  /** Every question has his answer and no session took them, with why: they are his to send again. Absent while a question is open. */
+  /** Every question has his answer and no session has them, with why: they are his to send again, or go by themselves ({@link waits}). Absent while a question is open. */
   notSent?: string;
+  /** His Send is in and its project holds it (core held-sends.ts), and why. */
+  waits?: HoldCause;
 }
 
 /** Where the panel opens an artifact: its first pending stop. */

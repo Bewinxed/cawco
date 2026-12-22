@@ -115,6 +115,7 @@
     notes: 1,
     tasks: 0,
     updatedAt: NOW - 3 * HOUR_MS,
+    waits: null,
     writer: null,
     after: [{ name: "release-cadence", title: "Release cadence" }],
     unlocks: [

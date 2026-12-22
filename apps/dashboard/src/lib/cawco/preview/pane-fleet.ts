@@ -132,6 +132,12 @@ export interface PaneFleet {
    * reply in the thread answers one in words.
    */
   threadQuestions?: (pin: Pin) => PinQuestions;
+  /**
+   * The switch that wakes a project's Caw (project/CawWake), where a comment
+   * waits on him. Absent where no fleet store is loaded (an artifact's own
+   * tab), where the comment says what it waits for alone.
+   */
+  wakeCaw?: () => Promise<typeof import("../project/CawWake.svelte")>;
   /** The session is in a turn: a pin its last send carried is live. */
   working: (instanceId: string) => boolean;
 }

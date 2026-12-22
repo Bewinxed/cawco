@@ -7,6 +7,7 @@
  */
 import type { ArtifactDoes, ArtifactKind } from "./artifact-kinds";
 import type { MapChange, MapDoc } from "./doc-maps";
+import type { HeldSends } from "./held-sends";
 import type { PageFaultsKept } from "./page-faults";
 import type { ArtifactPromotion } from "./protocol";
 import type { CanvasShapes, SheetRead, StageState } from "./stage";
@@ -206,6 +207,8 @@ export interface DocMeta {
   sentText: string | null;
   /** The address the person's last send was made on. */
   sentUrl: string;
+  /** The last Send ({@link sentAt}) was held on its project, no session taking it then (core held-sends.ts). */
+  sentWaited: true;
   /**
    * What the person calls the session that made it (core
    * `resolveSessionTitle`), as the hub last named it while a view held the
@@ -231,6 +234,8 @@ export interface DocMeta {
   unbuilt: { heard?: true; inline?: true; why?: string };
   /** A design graph's shapes as the views of it said them at rest, by who drew them and what they show (core stage.ts `CanvasShapes`). */
   viewShapes: CanvasShapes["said"];
+  /** What the person sent of it that its project holds still, and why (core held-sends.ts); none once a session has it. */
+  waits: HeldSends;
   /**
    * Each session that wrote it (a create of its kind and name, an update, a
    * revision), by id, and the newest write it knows of: its own, or a later
@@ -290,6 +295,7 @@ export const META_WRITERS = {
   sentBy: "hub",
   sentText: "hub",
   sentUrl: "hub",
+  sentWaited: "hub",
   sheet: "hub",
   sourceGone: "hub",
   stage: "hub",
@@ -297,6 +303,7 @@ export const META_WRITERS = {
   title: "hub",
   unbuilt: "hub",
   viewShapes: "hub",
+  waits: "hub",
   wroteAt: "hub",
   writers: "hub",
 } as const satisfies { [K in DocMetaKey]-?: "hub" | "person" | "canvas" };

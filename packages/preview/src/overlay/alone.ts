@@ -25,8 +25,10 @@
  * (page.ts `taken`), and a key typed in its fields never reaches the page.
  */
 import type { Pin, PreviewMode, ThreadEntry } from "@cawco/core/comments/model";
+import { type HeldSends, waitsStill } from "@cawco/core/held-sends";
 import { UNSENT_ASKED } from "@cawco/core/unsent-words";
 import { commentWords } from "@cawco/core/words/comments";
+import { goesOnce } from "@cawco/core/words/held-sends";
 import { previewWords } from "@cawco/core/words/preview";
 import type { LinkedPlace } from "./boot";
 import type { Box } from "./frames";
@@ -46,6 +48,8 @@ export interface AloneDeps {
   comment: (text: string) => Promise<string | null>;
   /** Hands the overlay a word as its host would say it (page.ts `fromHost`). */
   deliver: (message: Message) => void;
+  /** What the person sent of the artifact that its project holds, and why (its doc's `meta.waits`, core held-sends.ts). */
+  held: () => HeldSends | undefined;
   /** Whether the page switches modes (Interact, Comment): every kind but a canvas. */
   modes: boolean;
   /** The pin numbered `n`, as the page's doc holds it now. */
@@ -754,6 +758,12 @@ export function startAlone(deps: AloneDeps): Alone {
   };
 
   /** The open thread drawn from the doc as it is now; gone from it, the card closes. */
+  /** Why no session has comment `pin`: what it waits for on the project, or why none took it. */
+  function whyNotSent(pin: Pin): string | undefined {
+    const waits = waitsStill(pin.waitedAt, deps.held());
+    return waits ? goesOnce(waits) : pin.notSent?.why;
+  }
+
   function drawCard() {
     const pin = openId ? deps.pinOf(openId) : undefined;
     if (!pin) {
@@ -787,10 +797,9 @@ export function startAlone(deps: AloneDeps): Alone {
     if (was === 0 || (atEnd && pin.thread.length > was)) {
       thread.scrollTop = thread.scrollHeight;
     }
-    notSent.textContent = pin.notSent
-      ? commentWords.notSent(pin.notSent.why)
-      : "";
-    notSent.hidden = !pin.notSent;
+    const why = whyNotSent(pin);
+    notSent.textContent = why ? commentWords.notSent(why) : "";
+    notSent.hidden = !why;
   }
 
   function openCard(id: string) {

@@ -8,7 +8,9 @@ import {
   pinUnsent,
   writeAgain,
 } from "@cawco/core/comments/model";
+import { type HeldSends, waitsStill } from "@cawco/core/held-sends";
 import { commentWords } from "@cawco/core/words/comments";
+import { goesOnce } from "@cawco/core/words/held-sends";
 import { previewWords } from "@cawco/core/words/preview";
 import { failureWords } from "#lib/platform/hub-read.js";
 import { retryComment, sendArtifact } from "./artifact-doc";
@@ -39,9 +41,13 @@ export class PaneSend {
     return this.#deps.paneDoc.docSync.state === "lost";
   }
 
+  /** What comment `pin` waits for on the artifact's project, no session having it yet (core held-sends.ts); null once one has. */
+  readonly heldFor = (pin: Pin): HeldSends | null =>
+    waitsStill(pin.waitedAt, this.#deps.paneDoc.view?.waits ?? undefined);
+
   /**
    * Why comment `id` hasn't reached the session, in words, when it is
-   * owed for a reason: a delivery of it no one took (the hub's `notSent`),
+   * held on the project ({@link heldFor}), or owed for a reason: a delivery of it no one took (the hub's `notSent`),
    * or the pane's link has stood down past its grace while it is unsent and
    * not held back: the hub can't be reached, and it goes
    * once the hub is back. Inside the grace a reopening link says nothing,
@@ -53,6 +59,10 @@ export class PaneSend {
     const kept = this.#deps.paneDoc.refusedReplies[pin.id];
     if (kept && (kept.resolved !== undefined || kept.deleted)) {
       return kept.why;
+    }
+    const held = this.heldFor(pin);
+    if (held) {
+      return goesOnce(held);
     }
     if (pin.resolvedAt || !pinUnsent(pin)) {
       return null;

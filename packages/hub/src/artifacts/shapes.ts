@@ -11,6 +11,7 @@ import type { ChoiceEntry, PickFrom, SettledBy } from "@cawco/core/choices";
 import type { Pin } from "@cawco/core/comments/model";
 import type { ProgramRead } from "@cawco/core/decisions";
 import type { QuestionClose, SentBy } from "@cawco/core/doc-meta";
+import type { HoldCause } from "@cawco/core/held-sends";
 import type { InkGroup } from "@cawco/core/ink";
 import type { LayoutRead } from "@cawco/core/layout-guides";
 import type { PageFault } from "@cawco/core/page-faults";
@@ -833,8 +834,9 @@ export type MarksDelivery = {
     }
 );
 
-/** Whether someone took a delivery of the marks; why not, when no one did. */
-export type MarksOutcome = { ok: true } | { ok: false; reason: string };
+/** Whether someone took a delivery of the marks, or their project holds them for who will (core held-sends.ts); why not, when no one did. */
+export type MarksOutcome =
+  { ok: true; held?: true } | { ok: false; reason: string };
 
 /** One step of a show: its open, its machine's listener reached, its frame published, or its wait for a view. */
 export type ShowStep = "open" | "reach" | "publish" | "shown wait";
@@ -886,6 +888,9 @@ export type PageFrom =
   | { html: string }
   | { work: WorkFolder }
   | { folder: true };
+
+/** What came of a page's Send: the session that heard it, or why its project holds it (core held-sends.ts). */
+export type SendHeard = { by: string } | { held: HoldCause };
 
 /**
  * Who hears a page's Send: the session that holds it, or, once that one has

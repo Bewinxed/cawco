@@ -572,7 +572,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
           why.replace(CLOSING_STOP, "")
         )
       );
-      return { ok: true };
+      return routed.to === "held" ? { ok: true, held: true } : { ok: true };
     }
     const reason = `This session takes no input now, and no session took them: ${routed.why.replace(CLOSING_STOP, "")}.`;
     recordUndelivered(instance, text, images, reason, attachments);

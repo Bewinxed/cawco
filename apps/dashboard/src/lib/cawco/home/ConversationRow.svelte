@@ -13,7 +13,7 @@
    * The project is named only when the lane spans several, the machine
    * only when every ask in it waits on one offline, dimmed as a stale row is.
    */
-  import { notSentOf, reasonShort } from "@cawco/core/artifact-needs";
+  import { reasonShort, reasonWords } from "@cawco/core/artifact-needs";
   import { questionsOf } from "@cawco/core/question";
   import { needsRowWords } from "@cawco/core/words/needs-rows";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -21,6 +21,7 @@
   import { IconMaximize } from "#lib/icons.js";
   import { dueText } from "#lib/platform/due-text.svelte.js";
   import { rowHref } from "../links";
+  import CawWake from "../project/CawWake.svelte";
   import SessionMark from "../SessionMark.svelte";
   import { sessionMarkOf } from "../session-status";
   import { waitSpan } from "../span";
@@ -45,14 +46,15 @@
   const answersOf = answersHere();
   const answers = $derived(answersOf());
 
-  /** Its newest ask, in the words it is asked: a question's question, a permission's summary, a page's ask. */
+  /** Its newest ask, in the words it is asked: a question's question, a permission's summary, a page's ask, or, once he answered it, that no session has his answers yet and what they wait for. */
   const want = $derived.by(() => {
     const [newest] = item.items;
     if (!newest) {
       return "";
     }
     if (newest.kind === "artifact") {
-      return newest.title;
+      const [reason] = newest.pending;
+      return reason?.waits ? reasonWords(reason) : newest.title;
     }
     return newest.isQuestion
       ? (questionsOf(newest.request.toolName, newest.request.input)?.[0]
@@ -60,17 +62,35 @@
       : newest.ask;
   });
 
-  /** Its newest ask is a page whose answers no session took: said as its reason is. */
+  /** The page of it whose answers are held on its project (core held-sends.ts) and go by themselves, newest or not, and what they wait for. */
+  const held = $derived(
+    item.items
+      .flatMap((one) =>
+        one.kind === "artifact"
+          ? one.pending.flatMap((reason) =>
+              reason.waits ? [{ page: one, reason }] : []
+            )
+          : []
+      )
+      .at(0)
+  );
+  /** A page's answers no session has: its newest's as its reason is said; held ones' in full, or, the newest being theirs ({@link want} says so), which page's. */
   const notSent = $derived.by(() => {
     const [newest] = item.items;
-    const reason =
-      newest?.kind === "artifact" && notSentOf(newest.pending) !== null
-        ? newest.pending[0]
-        : undefined;
-    return reason ? reasonShort(reason) : null;
+    if (held) {
+      return held.page === newest
+        ? held.page.artifactTitle
+        : reasonWords(held.reason);
+    }
+    const reason = newest?.kind === "artifact" ? newest.pending[0] : undefined;
+    return reason?.notSent === undefined ? null : reasonShort(reason);
   });
+  /** The project whose Caw, asleep, held answers wait on: his switch stands under the row. */
+  const wakes = $derived(
+    held?.reason.waits === "asleep" ? held.page.projectId : null
+  );
 
-  /** That its newest wasn't sent; how many wait, when more than one does; its project when the lane spans several; its machine when offline. */
+  /** That answers in it weren't sent; how many wait, when more than one does; its project when the lane spans several; its machine when offline. */
   const meta = $derived(
     [
       notSent,
@@ -135,6 +155,14 @@
   {#snippet below()}
     {#if meta.length > 0}
       <NeedsMeta facts={meta} />
+    {/if}
+    {#if wakes}
+      <!-- A control over the row's cover, on a line of its own. -->
+      <div
+        class="relative col-start-2 col-end-4 row-4 mt-inside justify-self-start"
+      >
+        <CawWake projectId={wakes} />
+      </div>
     {/if}
   {/snippet}
 </NeedsRow>

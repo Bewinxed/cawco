@@ -2,7 +2,8 @@
   /** What came back on a comment, as its row's line 3 says it. */
   export type PinBack =
     | { kind: "held" }
-    | { kind: "notSent"; why: string }
+    /** `again`: it can be tried again; one held on its project goes by itself. */
+    | { again: boolean; kind: "notSent"; why: string }
     | { kind: "said"; by: "agent" | "you"; text: string; unread: boolean }
     | null;
 </script>
@@ -250,7 +251,7 @@
         {/if}
       </span>
     </button>
-    {#if back?.kind === "notSent"}
+    {#if back?.kind === "notSent" && back.again}
       <!-- Try again, one press, on a desk and under a finger alike. -->
       <div class="flex justify-end px-inset pb-inside">
         <Button

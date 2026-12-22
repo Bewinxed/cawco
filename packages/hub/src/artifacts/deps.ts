@@ -60,6 +60,7 @@ import type {
   MarksOutcome,
   PageFrom,
   PageHearer,
+  SendHeard,
   StageAt,
 } from "./shapes";
 
@@ -604,16 +605,15 @@ export interface ArtifactServiceDeps {
    * `artifactResponsesNotice`), one it has not read yet for the same
    * artifact superseded, not added to, so it hears once, from the earliest
    * `since` it was not told of; or a trigger on the page (triggers.ts), in
-   * `to`'s words. Answers the session that heard it; null while it waits
-   * on the project (its triggers off); the problem of one no session took.
+   * `to`'s words. Answers the session that heard it, or why its project
+   * holds it; the problem of one no session took.
    */
   signal: (
     to: PageHearer,
     artifact: ArtifactRow,
     responses: { since: number }
   ) => Promise<
-    | string
-    | null
+    | SendHeard
     | ReturnType<typeof problem<409, { code: "page-unheard"; detail: string }>>
   >;
   /**

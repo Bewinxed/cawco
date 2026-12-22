@@ -319,13 +319,15 @@ export const createMarks = (ctx: MarksContext) => {
    * it stands now, its entries that went stamped when unchanged and `heard`
    * what went (core `pinHeard`), so what the person wrote while it was on
    * its way stays owed; the stroke group each pin stands on, when it still
-   * stands as it went; and the address they were made at.
+   * stands as it went; and the address they were made at. `waited`: their
+   * project holds them, no session having them yet (core held-sends.ts).
    */
   const stampDelivered = (
     id: string,
     sent: Pin[],
     strokes: InkGroup[],
-    url: string
+    url: string,
+    waited: boolean
   ) => {
     const at = new Date().toISOString();
     const went = new Map(strokes.map((group) => [group.id, group]));
@@ -333,7 +335,7 @@ export const createMarks = (ctx: MarksContext) => {
       for (const pin of sent) {
         const now = readPin(live, pin.id);
         if (now) {
-          stampHeard(live, now, pin, at);
+          stampHeard(live, now, pin, at, waited);
         }
       }
       const ink = live.getMap<InkGroup>("ink");
@@ -659,7 +661,8 @@ export const createMarks = (ctx: MarksContext) => {
       id,
       owed,
       inked.map(({ group }) => group),
-      url
+      url,
+      outcome.held === true
     );
     errorsHeard(id, errors);
     savesHeard(id, saves);

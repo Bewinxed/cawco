@@ -306,6 +306,8 @@ export interface Pin {
    * and that text is what changed ("after"), never the pin's name.
    */
   title?: string;
+  /** When the delivery that last carried it was held on the artifact's project, no session taking it ; the hub stamps it, and a delivery a session takes clears it. Whether it waits still is read with the artifact's `meta.waits` (core held-sends.ts `waitsStill`). */
+  waitedAt?: string;
 }
 
 /** A pin's head (`pins`): what it is, written once as it is made. */
@@ -340,7 +342,23 @@ export interface PinResolve {
 }
 
 /** The hub's stamps of a pin's deliveries (`deliveries`), the hub's alone. */
-export type PinDelivery = Pick<Pin, "heard" | "notSent" | "sentAt">;
+export type PinDelivery = Pick<
+  Pin,
+  "heard" | "notSent" | "sentAt" | "waitedAt"
+>;
+
+/** The stamps of `pin`'s deliveries that are set, as `deliveries` keeps them. */
+const deliveryOf = ({
+  heard,
+  notSent,
+  sentAt,
+  waitedAt,
+}: PinDelivery): PinDelivery => ({
+  ...(sentAt ? { sentAt } : {}),
+  ...(heard ? { heard } : {}),
+  ...(notSent ? { notSent } : {}),
+  ...(waitedAt ? { waitedAt } : {}),
+});
 
 /** An entry's key in `entries`: its pin's id and its own. */
 const entryKey = (pin: string, entry: string): string => `${pin}:${entry}`;
@@ -458,6 +476,7 @@ export function writePin(doc: MapDoc, pin: Pin): void {
     sentAt,
     heard,
     notSent,
+    waitedAt: _waitedAt,
     ...head
   } = pin;
   doc.transact(() => {
@@ -473,11 +492,7 @@ export function writePin(doc: MapDoc, pin: Pin): void {
       looksOf(doc).set(pin.id, seenAt);
     }
     if (sentAt || heard || notSent) {
-      deliveriesOf(doc).set(pin.id, {
-        ...(sentAt ? { sentAt } : {}),
-        ...(heard ? { heard } : {}),
-        ...(notSent ? { notSent } : {}),
-      });
+      deliveriesOf(doc).set(pin.id, deliveryOf(pin));
     }
     for (const entry of thread) {
       entriesOf(doc).set(entryKey(pin.id, entry.id), entry);
@@ -545,7 +560,7 @@ export function writeDelivery(
 ): void {
   doc.transact(() => {
     if (delivery.sentAt || delivery.heard || delivery.notSent) {
-      deliveriesOf(doc).set(pin, delivery);
+      deliveriesOf(doc).set(pin, deliveryOf(delivery));
     } else {
       deliveriesOf(doc).delete(pin);
     }
@@ -555,19 +570,22 @@ export function writeDelivery(
 /**
  * Pin `current` as the session heard pin `sent` at `at`, written into
  * `doc` ({@link pinHeard}): its delivery stamped, and each of the person's
- * entries that went unchanged stamped sent, entry by entry.
+ * entries that went unchanged stamped sent, entry by entry. `waited`: its
+ * project holds it, for the session that takes it (core held-sends.ts).
  */
 export function stampHeard(
   doc: MapDoc,
   current: Pin,
   sent: Pin,
-  at: string
+  at: string,
+  waited = false
 ): void {
   const heard = pinHeard(current, sent, at);
   doc.transact(() => {
     writeDelivery(doc, current.id, {
-      ...(heard.sentAt ? { sentAt: heard.sentAt } : {}),
-      ...(heard.heard ? { heard: heard.heard } : {}),
+      heard: heard.heard,
+      sentAt: heard.sentAt,
+      waitedAt: waited ? at : undefined,
     });
     const was = new Map(current.thread.map((entry) => [entry.id, entry]));
     for (const entry of heard.thread) {

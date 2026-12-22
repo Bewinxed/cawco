@@ -115,6 +115,7 @@ typeOverrides:
     HarnessReportRefused: OpenEnums.HarnessReportRefused
     HeldForPlaceNeed: OpenEnums.HeldForPlaceNeed
     HeldReasonBy: OpenEnums.HeldReasonBy
+    HoldCause: OpenEnums.HoldCause
     HomeCredentialKind: OpenEnums.HomeCredentialKind
     HomeCredentialStore: OpenEnums.HomeCredentialStore
     HomeStore: OpenEnums.HomeStore

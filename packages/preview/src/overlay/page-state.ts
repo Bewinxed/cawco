@@ -19,8 +19,9 @@
  */
 
 import type { ChoiceChange } from "@cawco/core/choices";
+import { goesOnce } from "@cawco/core/words/held-sends";
 import { artifact } from "./artifact";
-import { type State, standBridge } from "./bridge";
+import { type SentListener, type State, standBridge } from "./bridge";
 import { fillFields, trackFields } from "./fields";
 import { choiceOf, listenForPicks } from "./pick";
 import { asksIn } from "./trees";
@@ -67,21 +68,28 @@ export function startPageState(deps: PageStateDeps): PageState {
   const { failed, onlyShown, pageHash, resolved } = deps;
   const listeners = new Set<(current: State) => void>();
   /** Who hears the hub's record of the person's last Send (`cawco.on("sent")`). */
-  const sentListeners = new Set<(sentAt: string | null) => void>();
+  const sentListeners = new Set<SentListener>();
   /** Who hears why a write of the person's was refused (`cawco.on("refused")`). */
   const refusedListeners = new Set<(reason: string) => void>();
   /** The last Send each of them heard, so a meta change that is no send tells none. */
-  let sentHeard: string | null | undefined;
+  let sentHeard: string | undefined;
 
-  /** Tells the page when the person last pressed Send, as the hub keeps it, once it changes. */
+  /** The person's last Send, as the hub keeps it: when, and why no session has it yet. */
+  const lastSent = (): Parameters<SentListener> => {
+    const { sentAt, waits } = artifact.meta();
+    return [sentAt, waits && goesOnce(waits)];
+  };
+
+  /** Tells the page of the person's last Send ({@link lastSent}), once it changes. */
   function toldSent() {
-    const { sentAt } = artifact.meta();
-    if (sentAt === sentHeard) {
+    const last = lastSent();
+    const now = JSON.stringify(last);
+    if (now === sentHeard) {
       return;
     }
-    sentHeard = sentAt;
+    sentHeard = now;
     for (const listener of sentListeners) {
-      listener(sentAt);
+      listener(...last);
     }
   }
 
@@ -187,9 +195,7 @@ export function startPageState(deps: PageStateDeps): PageState {
   const on = ((
     event: "picks" | "sent" | "refused",
     listener:
-      | ((current: State) => void)
-      | ((sentAt: string | null) => void)
-      | ((reason: string) => void)
+      ((current: State) => void) | SentListener | ((reason: string) => void)
   ) => {
     if (event === "refused") {
       const heard = listener as (reason: string) => void;
@@ -197,10 +203,10 @@ export function startPageState(deps: PageStateDeps): PageState {
       return () => refusedListeners.delete(heard);
     }
     if (event === "sent") {
-      const heard = listener as (sentAt: string | null) => void;
+      const heard = listener as SentListener;
       sentListeners.add(heard);
       if (artifact.known()) {
-        heard(artifact.meta().sentAt);
+        heard(...lastSent());
       }
       return () => sentListeners.delete(heard);
     }
