@@ -5402,7 +5402,7 @@ export function startTune(deps: TuneDeps) {
     }
     if (!inheritsLonghand(plan.part.longhand)) {
       await nextTask();
-      aroundAtRest(one, plan.part, gate);
+      await sliced(aroundAtRest(one, plan.part, gate));
     }
     const customs = customsWith(plan, one.holds, gate.drawn);
     if (customs.length > 0 && !gate.unsure) {
@@ -5672,7 +5672,11 @@ export function startTune(deps: TuneDeps) {
    * `@position-try` the browser picks for its size (the kit's popovers): a
    * box the change grows may change which, so its margins follow too.
    */
-  const aroundAtRest = (one: Chosen, part: ChosenPart, gate: Gate): void => {
+  const aroundAtRest = function* (
+    one: Chosen,
+    part: ChosenPart,
+    gate: Gate
+  ): Steps<void> {
     const doc = one.el.ownerDocument;
     const built = cascade.fresh(doc)?.built;
     const frame = frameOf(one.el);
@@ -5695,7 +5699,9 @@ export function startTune(deps: TuneDeps) {
       )
     );
     const found = new Set<Element>();
+    // A selector queried a step: the page's every rule that resolves the part's longhands from the layout, each a walk of the document (14 to 18 ms in one task in WebKit with 400 rows more).
     for (const selector of selectors) {
+      yield;
       try {
         for (const el of doc.querySelectorAll(selector)) {
           found.add(el);
@@ -5704,6 +5710,7 @@ export function startTune(deps: TuneDeps) {
         // A selector this browser won't query: none of its elements is read.
       }
     }
+    yield;
     for (const el of doc.querySelectorAll("[style]")) {
       const { style } = el as HTMLElement;
       if (
@@ -5716,6 +5723,7 @@ export function startTune(deps: TuneDeps) {
       }
     }
     // One the gate read and draws nothing on (the rule's selector names it, another's `inherit` wins there) follows its parent as any other does.
+    yield;
     const drawn = new Set(gate.drawn);
     const els = [...found].filter((el) => frame.contains(el) && !drawn.has(el));
     drawings.atRest(els, () => {

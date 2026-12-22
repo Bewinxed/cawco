@@ -32,6 +32,8 @@
  * and 100 rows more.
  */
 
+import { SizeWatch } from "@cawco/core/realm";
+
 /** One container's probe and what waits for its next notice: the reads, then the writes. */
 interface Probe {
   node: HTMLElement;
@@ -45,14 +47,18 @@ const byNode = new WeakMap<Element, Probe>();
 
 /** Every probe's notice, heard first in each frame's step ({@link inLaidOutFrame}). */
 let notices: ResizeObserver | null = null;
+/** The size watches each element of this window is heard for through the same observer ({@link FirstSizeWatch}). */
+const watchedBy = new WeakMap<Element, Set<FirstSizeWatch>>();
 
 /** The probes' one observer made: by the overlay's entry as its script runs, before any script of the page's (overlay.ts), else at first use. */
 export function watchLaidOut(): ResizeObserver {
   if (notices) {
     return notices;
   }
-  notices = new ResizeObserver((entries) => {
-    for (const { target } of entries) {
+  notices = new ResizeObserver((entries, observer) => {
+    const heard = new Map<FirstSizeWatch, ResizeObserverEntry[]>();
+    for (const entry of entries) {
+      const { target } = entry;
       const probe = byNode.get(target);
       if (probe) {
         notices?.unobserve(target);
@@ -63,11 +69,65 @@ export function watchLaidOut(): ResizeObserver {
           run();
         }
       }
+      for (const watch of watchedBy.get(target) ?? []) {
+        heard.set(watch, [...(heard.get(watch) ?? []), entry]);
+      }
+    }
+    for (const [watch, each] of heard) {
+      watch.heard(each, observer);
     }
   });
   // Observed for good: the observer stays in the document's list, at its place from now (above).
   notices.observe(document.documentElement);
   return notices;
+}
+
+/**
+ * A ResizeObserver over elements of this window heard through the probes'
+ * observer, first in each frame's step (above), so what it reads there
+ * forces nothing a page's own observer wrote ahead of it; an element of
+ * another window's (a frame's) through `elsewhere`, its window's own. The
+ * marks' size watch made with an observer of its own, which WebKit puts
+ * last each time it watches anew, read a box after the page's delivery had
+ * written: 101.8 ms in WebKit as Tune turned on.
+ */
+export class FirstSizeWatch {
+  readonly heard: ResizeObserverCallback;
+  readonly #elsewhere: SizeWatch;
+
+  constructor(heard: ResizeObserverCallback) {
+    this.heard = heard;
+    this.#elsewhere = new SizeWatch(heard);
+  }
+
+  observe(el: Element): void {
+    if (el.ownerDocument !== document) {
+      this.#elsewhere.observe(el);
+      return;
+    }
+    const by = watchedBy.get(el) ?? new Set<FirstSizeWatch>();
+    by.add(this);
+    watchedBy.set(el, by);
+    watchLaidOut().observe(el);
+  }
+
+  unobserve(el: Element): void {
+    if (el.ownerDocument !== document) {
+      this.#elsewhere.unobserve(el);
+      return;
+    }
+    const by = watchedBy.get(el);
+    by?.delete(this);
+    // The root stays observed for good (above); a probe is let go by its own notice.
+    if (by?.size === 0 && el !== document.documentElement && !byNode.has(el)) {
+      watchedBy.delete(el);
+      watchLaidOut().unobserve(el);
+    }
+  }
+
+  disconnect(): void {
+    this.#elsewhere.disconnect();
+  }
 }
 
 const probeIn = (container: Node): Probe => {
