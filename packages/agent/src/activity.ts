@@ -259,9 +259,7 @@ const busctl = async (
 
 /** The Wayland socket the agent's session names: `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY`. */
 const waylandSocket = (): string | undefined => {
-  const runtime =
-    process.env.XDG_RUNTIME_DIR ??
-    (process.getuid ? `/run/user/${process.getuid()}` : undefined);
+  const runtime = process.env.XDG_RUNTIME_DIR;
   const name = process.env.WAYLAND_DISPLAY ?? "wayland-0";
   if (!runtime) {
     return;
