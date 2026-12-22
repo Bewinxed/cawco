@@ -4832,7 +4832,7 @@
    row, or among two-line rows (`data-tall`) one of those. */
 @utility older-rows-max {
   --older-row: var(--spacing-control-sm);
-  max-block-size: calc(6 * var(--older-row) + 5 * var(--line-root-gap));
+  max-block-size: calc(6 * var(--older-row));
   @variant coarse {
     --older-row: var(--spacing-control-lg);
   }
