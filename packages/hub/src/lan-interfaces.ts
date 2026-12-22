@@ -38,8 +38,7 @@
  * comment), so a Mac answers on every shared interface.
  */
 import { networkInterfaces } from "node:os";
-import { reachableLinks } from "@cawco/core/reachable-links";
-import { z } from "zod";
+import { defaultRouteLinks, reachableLinks } from "@cawco/core/reachable-links";
 
 const LINK_LOCAL_V4 = /^169\.254\./u;
 const LINK_LOCAL_V6 = /^fe[89ab]/iu;
@@ -90,35 +89,17 @@ const networkOf = (name: string): string => {
   return `${net.join(".")}/${v4.netmask}`;
 };
 
-/** The interface the default route leaves by, IPv4's first, else IPv6's. */
-const defaultRoute = async (): Promise<string | undefined> => {
-  const [v4, v6] = await Promise.all(
-    ["-4", "-6"].map(async (family) =>
-      z
-        .array(z.object({ dev: z.string().optional() }))
-        .parse(
-          JSON.parse(
-            (
-              await Bun.$`ip ${family} -json route show default`.quiet()
-            ).stdout.toString()
-          )
-        )
-    )
-  );
-  return [...(v4 ?? []), ...(v6 ?? [])].find((route) => route.dev)?.dev;
-};
-
 /**
  * Of the shared interfaces (each holding an address now, `mdnsLinks`), those
  * on one network: all of them when they share it, else the default route's.
  * Throws when they span networks and no default route names this machine's.
  */
-const oneNetwork = async (shared: string[]): Promise<string[]> => {
+const oneNetwork = (shared: string[]): string[] => {
   const networks = new Set(shared.map(networkOf));
   if (networks.size <= 1) {
     return shared;
   }
-  const dev = await defaultRoute();
+  const [dev] = defaultRouteLinks();
   if (!(dev && shared.includes(dev))) {
     throw new Error(
       `${shared.join(", ")} are on different networks and no default route says which is this machine's`
