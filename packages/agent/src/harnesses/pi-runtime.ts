@@ -24,7 +24,6 @@ import { PI } from "@cawco/core/harness/pi";
 import type { HookEvent } from "@cawco/core/hooks";
 import { hookToolCall, hookToolInputBack } from "@cawco/core/hooks";
 import { isRecord } from "@cawco/core/is-record";
-import { piFleetSkillsDir } from "@cawco/core/paths/harnesses";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import { conversationGone } from "@cawco/core/relaunch";
 import type {
@@ -125,9 +124,12 @@ import {
   contentOf,
   LOADED_SKILL,
   modelCatalog,
+  piCommandsOf,
   piFileUnder,
   piModelValue,
   piSessionPath,
+  piSkillCommand,
+  piSkillPaths,
   resolvePiModel,
   textOf,
   toBlocks,
@@ -1025,10 +1027,7 @@ const loaderSources = async (
     memory: await sessionMemory(spec, cwd),
     loader: {
       ...skillsHeldTo(spec.startingSet),
-      additionalSkillPaths: [
-        ...Object.values(placed?.skills ?? {}),
-        piFleetSkillsDir(),
-      ],
+      additionalSkillPaths: piSkillPaths(placed),
       additionalExtensionPaths: configAt(set, placed, "piExtensions").flatMap(
         (extension) => (extension.entry ? [extension.entry] : [])
       ),
@@ -1921,8 +1920,10 @@ class PiSession implements HarnessSession {
         })
       ),
     [CONTROL_SUPPORTED_MODELS]: () => modelCatalog(this.#runtime),
-    // pi has no slash commands.
-    [CONTROL_SUPPORTED_COMMANDS]: () => Promise.resolve([]),
+    [CONTROL_SUPPORTED_COMMANDS]: () =>
+      Promise.resolve(
+        piCommandsOf(this.#session.resourceLoader.getSkills().skills)
+      ),
     [CONTROL_RELOAD_SKILLS]: () => this.#reloadSkills(),
     [CONTROL_MCP_RECONNECT]: (name) => this.#reconnectMcp(name),
     // The fleet's servers, which CawCo registered for the session; a fenced
@@ -1983,12 +1984,9 @@ class PiSession implements HarnessSession {
     await this.#session.waitForIdle();
     await this.#session.reload();
     return {
-      skills: this.#session.resourceLoader.getSkills().skills.map((skill) => ({
-        name: skill.name,
-        description: skill.description,
-        argumentHint: "",
-        kind: "skill" as const,
-      })),
+      skills: this.#session.resourceLoader
+        .getSkills()
+        .skills.map(piSkillCommand),
     };
   }
 

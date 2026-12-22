@@ -47,6 +47,7 @@ import type {
   FleetSyncReport,
   PlacedFleetConfig,
 } from "@cawco/core/fleet";
+import { parseAgentFrontMatter } from "@cawco/core/fleet";
 import { makeFolder } from "@cawco/core/folders";
 import { fleetMemoryFile } from "@cawco/core/paths/fleet";
 import {
@@ -54,6 +55,7 @@ import {
   agySessionDirs,
   harnessRecordsDir,
 } from "@cawco/core/paths/harnesses";
+import type { SlashCommand } from "@cawco/core/session-messages";
 import { writeStateFile } from "@cawco/core/state-file";
 import { Effect, Schema } from "effect";
 import { runPromise } from "../daemon-runtime";
@@ -63,6 +65,7 @@ import { readFleetMemory } from "../fleet-memory";
 import type { FleetPart } from "../fleet-parts";
 import { placeSets } from "../fleet-place-set";
 import { writeJson } from "../json-file";
+import { commandsOf } from "./agy-frames";
 import {
   type FleetSidecar,
   fleetReport,
@@ -98,6 +101,30 @@ export interface AgySessionFleet {
   /** The skills it may list, by name (its starting set's); none named, every skill of the fleet's. */
   readonly skills: readonly string[] | undefined;
 }
+
+/**
+ * The `/` menu an Antigravity session opens with, read before one exists:
+ * `/compact` and the fleet's skills, which every session's dir links whole
+ * (a New Session names no starting set). agy lists its own only to a running
+ * session (`available_commands_update`), which this list then gives way to.
+ */
+export const agyFleetCommands = async (): Promise<SlashCommand[]> => {
+  const names = await readdir(AGY_SKILLS).catch(unlessGone<string[]>([]));
+  const skills = await Promise.all(
+    names.map(async (dir) => {
+      const file = join(AGY_SKILLS, dir, "SKILL.md");
+      const text = await readFile(file, "utf8").catch(unlessGone(undefined));
+      const { name = dir, description = "" } = parseAgentFrontMatter(
+        text ?? ""
+      );
+      return text === undefined ? [] : [{ name, description }];
+    })
+  );
+  return commandsOf([
+    { name: "compact", description: "Compact the conversation" },
+    ...skills.flat(),
+  ]);
+};
 
 /** The session's own memory documents in its dir, apart from its `GEMINI.md`, which a sync writes again from them. */
 const OWN_MEMORY = "cawco-memory.md";

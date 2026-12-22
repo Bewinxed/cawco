@@ -163,6 +163,18 @@ export const answeredCommands = (
 });
 
 /**
+ * The skills of a Claude Code `answer`, whose names no `system.init` has
+ * said yet: Claude Code marks its own commands (`builtin`), and what it
+ * leaves unmarked was given to it, a plugin's under the plugin's name.
+ */
+const givenSkills = (answer: SupportedCommands): string[] =>
+  answer.some((command) => command.builtin)
+    ? answer.flatMap(({ builtin, name }) =>
+        builtin || name.includes(":") ? [] : [name]
+      )
+    : [];
+
+/**
  * The `/` menu a session of `harness` would open with in `cwd` on
  * `machineId`, before it exists: the machine's harness asked as that session
  * would be (hub `GET /api/agents/:machineId/commands`), drawn as the
@@ -188,5 +200,9 @@ export const folderCommands = async (ask: {
     }),
     couldNotOrAway(`list the commands of ${ask.cwd}`)
   );
-  return availableCommands({ at: 0, skills: [], ...answeredCommands(answer) });
+  return availableCommands({
+    at: 0,
+    skills: givenSkills(answer),
+    ...answeredCommands(answer),
+  });
 };

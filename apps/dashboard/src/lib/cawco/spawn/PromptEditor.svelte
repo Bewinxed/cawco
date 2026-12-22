@@ -18,16 +18,22 @@
     value = $bindable(""),
     element = $bindable(),
     menuItems,
+    menuUnread,
     lead,
     onleadremove,
+    onmenu,
     onpaste,
     onsubmit,
   }: {
     value?: string;
     element?: HTMLDivElement;
     menuItems: (type: "@" | "/", query: string) => MenuItem[];
+    /** Why a menu's list is not whole yet, said where nothing in it matches. */
+    menuUnread?: (type: "@" | "/") => string | undefined;
     lead?: LeadChip;
     onleadremove?: () => void;
+    /** A menu opens. */
+    onmenu?: (type: "@" | "/") => void;
     /**
      * A paste, before it lands as text: true when it was taken elsewhere
      * (files, or a long paste, attached), and the editor inserts nothing.
@@ -182,6 +188,9 @@
       return;
     }
     const type = trigger;
+    if (menu?.type !== type) {
+      onmenu?.(type);
+    }
     const next = menuItems(type, query);
     menuIdx = Math.min(menu ? menuIdx : 0, Math.max(0, next.length - 1));
     menu = {
@@ -430,6 +439,7 @@
     id="trigger-menu"
     index={menuIdx}
     {items}
+    none={(menu && menuUnread?.(menu.type)) ?? spawnWords.form.noMatches}
     onactive={(at) => {
       menuIdx = at;
     }}

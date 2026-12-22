@@ -169,6 +169,14 @@ const linkTo = async (link: string, target: string): Promise<void> => {
   await pointLink(link, target);
 };
 
+/** Codex home `home` lists the fleet's skills: its `skills` is CawCo's own dir of them. */
+const linkSkills = (home: string): Promise<void> =>
+  linkTo(join(home, "skills"), join(codexFleetRoot(), "skills"));
+
+/** {@link linkSkills} for a home no launch prepares (codex-history.ts `inStore`), one at a time. */
+export const linkFleetSkills = (home: string): Promise<void> =>
+  serial(home, () => linkSkills(home));
+
 /**
  * CawCo's settings in a home's `config.toml`, over what Codex itself wrote
  * there (its trust of each folder, its hooks' trust): analytics and the
@@ -222,7 +230,7 @@ export const prepareHome = (
     const store = codexStoreDir();
     await makeFolder(join(store, "db"));
     await linkTo(join(home, "sessions"), join(store, "sessions"));
-    await linkTo(join(home, "skills"), join(codexFleetRoot(), "skills"));
+    await linkSkills(home);
     const configPath = join(home, "config.toml");
     const held = await readToml(configPath);
     const config = { ...held, ...CAWCO_CONFIG };

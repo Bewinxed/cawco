@@ -30,6 +30,7 @@ import {
 import { connectionStore } from "../hub/socket.svelte";
 
 import { ASK_SETTLE_MS, identity, KeyedRead } from "../keyed-read.svelte";
+import { awayWords } from "../machine-wait.svelte";
 import { markColour, markHue } from "../mark";
 import { fullSendCopy, permissionModesFor } from "../permission-modes";
 import {
@@ -492,21 +493,66 @@ export class NewSessionDraft {
       .map((one) => hostOf(one.machineId));
     return hosts?.length ? spawnWords.form.folderMissing(hosts.join(", ")) : "";
   }
-  /** The `/` menu: what a session here opens with, once the folder is there. */
-  readonly #commands = new KeyedRead(() => {
+  /**
+   * The `/` menu before a folder is chosen: what a session opens with in the
+   * machine's home, which has every skill that is no one folder's.
+   */
+  readonly #homeCommands = new KeyedRead(() => {
+    const { machine, harness } = this;
+    return machine?.home
+      ? { machineId: machine.machineId, harness, cwd: machine.home, model: "" }
+      : null;
+  }, folderCommands);
+  /** The `/` menu in the folder chosen, once it is there: its own skills too. */
+  readonly #folderCommands = new KeyedRead(() => {
     const [machineId] = this.machineIds;
     const here = this.#here;
     const away = ["where", "folder", "machine"].includes(
       here?.refusal?.about ?? ""
     );
     const { harness, model } = this;
+    const cwd = this.cwd.trim();
     const account = traitsOf(harness).accountDir ? this.#placed : null;
-    return machineId && here && !(away || here.makesFolder || this.move.to)
-      ? { machineId, harness, cwd: this.cwd.trim(), account, model }
+    return machineId &&
+      cwd &&
+      here &&
+      !(away || here.makesFolder || this.move.to)
+      ? { machineId, harness, cwd, account, model }
       : null;
   }, folderCommands);
+  /** The folder's `/` menu; the machine's until the folder's is read. */
   get commands() {
-    return this.#commands.value ?? [];
+    return this.#folderCommands.value ?? this.#homeCommands.value ?? [];
+  }
+  /** Why the `/` menu may lack a name it should have; none once it is read whole. */
+  commandsUnread(): string | undefined {
+    const home = this.#homeCommands;
+    const folder = this.#folderCommands;
+    if (!this.machine) {
+      return spawnWords.held.machine;
+    }
+    if (folder.value) {
+      return;
+    }
+    const waits = folder.away ?? home.away;
+    if (waits) {
+      return awayWords(waits, Date.now());
+    }
+    // A folder is read once the check says it is there.
+    const checking = this.cwd.trim() !== "" && this.check.pending;
+    if (checking || folder.pending || home.pending) {
+      return spawnWords.form.reading;
+    }
+    // A folder the start is refused in may not be there to read.
+    return (this.refusal ? undefined : folder.error) ?? home.error;
+  }
+  /** A `/` menu that failed to read is read again as it is opened. */
+  rereadCommands(): void {
+    for (const read of [this.#homeCommands, this.#folderCommands]) {
+      if (read.error) {
+        read.again();
+      }
+    }
   }
 
   /** What the harness switch offers on the first machine. */

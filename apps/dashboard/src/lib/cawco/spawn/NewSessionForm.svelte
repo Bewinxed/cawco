@@ -504,6 +504,13 @@
                   title: draft.continueFrom.title,
                 }}
                 {menuItems}
+                menuUnread={(type) =>
+                  type === "/" ? draft.commandsUnread() : undefined}
+                onmenu={(type) => {
+                  if (type === "/") {
+                    draft.rereadCommands();
+                  }
+                }}
                 onleadremove={() => {
                   draft.leaveSource();
                   onexitcontinue?.();

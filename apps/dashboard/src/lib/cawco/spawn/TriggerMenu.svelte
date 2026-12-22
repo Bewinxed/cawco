@@ -16,6 +16,7 @@
     open,
     anchor,
     items,
+    none,
     index,
     onpick,
     onactive,
@@ -25,6 +26,8 @@
     open: boolean;
     anchor: AnchorSpot | null;
     items: MenuItem[];
+    /** Said in place of rows when there are none. */
+    none: string;
     index: number;
     onpick: (item: MenuItem) => void;
     /** The pointer reached a row: it is the active one. */
@@ -79,7 +82,7 @@
   {/each}
   {#if items.length === 0}
     <div class="type-meta px-inset py-items text-tx-2">
-      {spawnWords.form.noMatches}
+      {none}
     </div>
   {/if}
 </NsPopover>

@@ -71,6 +71,7 @@ import {
   type SessiondClient,
   writeRefused,
 } from "../sessiond-client";
+import { codexCommandsOf, codexSkills } from "./codex-history";
 import {
   CODEX_NEEDS_ACCOUNT,
   codexEnv,
@@ -1019,16 +1020,8 @@ class CodexSession implements HarnessSession {
 
   /** The skills Codex lists for the session's folder, by name, each with its file: the first of a name, of those switched on. */
   async #listSkills(): Promise<Map<string, string>> {
-    const listed = await this.#peer.request("skills/list", {
-      cwds: [this.#ctx.cwd],
-    });
-    const byName = new Map<string, string>();
-    for (const skill of listed.data.flatMap((entry) => entry.skills)) {
-      if (skill.enabled && !byName.has(skill.name)) {
-        byName.set(skill.name, skill.path);
-      }
-    }
-    return byName;
+    const skills = await codexSkills(this.#peer, this.#ctx.cwd);
+    return new Map(skills.map((skill) => [skill.name, skill.path]));
   }
 
   #refusedSend(uuid: string, error: unknown): void {
@@ -1172,25 +1165,9 @@ class CodexSession implements HarnessSession {
   }
 
   async #commands(): Promise<SlashCommand[]> {
-    const skills = await this.#peer
-      .request("skills/list", { cwds: [this.#ctx.cwd] })
-      .catch(() => undefined);
-    return [
-      {
-        name: "compact",
-        description: "Compact the conversation",
-        argumentHint: "",
-        kind: "builtin",
-      },
-      ...(skills?.data ?? []).flatMap((entry) =>
-        entry.skills.map((skill): SlashCommand => ({
-          name: skill.name,
-          description: skill.description,
-          argumentHint: "",
-          kind: "skill",
-        }))
-      ),
-    ];
+    return codexCommandsOf(
+      await codexSkills(this.#peer, this.#ctx.cwd).catch(() => [])
+    );
   }
 
   readonly controls: SessionControls<"codex"> = {
