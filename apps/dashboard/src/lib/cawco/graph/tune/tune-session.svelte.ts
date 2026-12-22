@@ -14,8 +14,8 @@
  * A keep goes the way Save goes (the hub's sheet route, `tune`), the page
  * is told what was written so it reads the written files once they land,
  * and its answer comes back as `cawco:tune-checked`: a change that didn't
- * show on every element it should move, or files that never reached the
- * page, is said on the face and told to the session (`tell`).
+ * show on every element it should move, or that the page hasn't yet, is
+ * said on the face and told to the session (`tell`).
  */
 
 import {
@@ -69,6 +69,7 @@ import {
   type TuneTold,
   type TuneUnread,
   type TuneWritten,
+  type TuneWrittenMessage,
   type TuneWrote,
   tuneCheckedOf,
   tuneGrippedOf,
@@ -2010,8 +2011,11 @@ export class TuneSession {
     );
     this.#checkWritten(told, written);
     if (written.tuned.length > 0) {
-      // The files hold the writes now: a page no server updates for them loads again (core TUNE_WRITTEN).
-      this.#post(TUNE_WRITTEN, {});
+      // The files hold the writes now: an update stamped since holds them, and a page no server updates for them loads again (core TUNE_WRITTEN).
+      const wrote = written.tuned.flatMap(({ at, file }) =>
+        at === undefined ? [] : [{ at, file }]
+      );
+      this.#post(TUNE_WRITTEN, { wrote } satisfies TuneWrittenMessage);
     }
     await this.#rebuildAsked(
       writing.filter((one) => !why.has(one) && one.rebuild),
@@ -2218,7 +2222,7 @@ export class TuneSession {
     this.#mark();
   }
 
-  /** Files that never reached the page: said, and each write told to the session. */
+  /** A keep whose read on the page failed: said, and each write told to the session. */
   #unseen(check: Check): TuneTold[] {
     this.#say(check, { kind: "unseen", words: tuneFaceWords.unseen });
     return check.kept.flatMap(({ wrote }) =>
