@@ -386,9 +386,10 @@ const sourceOf = async (
   return head.exitCode === 0
     ? {
         root,
-        inside: join(
-          relative(root, await realpath(standing)),
-          relative(standing, cwd)
+        // Empty at the repository's top, where `join` of two empty parts is ".".
+        inside: relative(
+          root,
+          join(await realpath(standing), relative(standing, cwd))
         ),
       }
     : undefined;
