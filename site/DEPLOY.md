@@ -89,8 +89,7 @@ is a 1200 x 630 screenshot of it.
 
 ```sh
 bun install
-cd site
-node scripts/deploy.mjs
+bun run deploy
 ```
 
 The script refuses to run unless the tracked tree is clean and `HEAD` is
