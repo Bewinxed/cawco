@@ -69,10 +69,7 @@
       size="icon-sm"
       variant="ghost"
     />
-    <div
-      class="grid w-full min-w-0 justify-items-center gap-groups"
-      data-tray-content
-    >
+    <div class="tray-words grid w-full min-w-0 justify-items-center gap-groups">
       <TrayCaw pose={tray.pose.pose} size={CAW} />
       <h2
         id={titleId}

@@ -118,7 +118,19 @@
   inherits: false;
   initial-value: 0;
 }
-@property --travel-over {
+@property --arrive-over {
+  syntax: "*";
+  inherits: false;
+}
+@property --arrive-ease {
+  syntax: "*";
+  inherits: false;
+}
+@property --leave-over {
+  syntax: "*";
+  inherits: false;
+}
+@property --leave-ease {
   syntax: "*";
   inherits: false;
 }
@@ -1737,16 +1749,71 @@
    inherited, so writing them restyles the box alone. */
 @utility travels {
   &[data-arriving] {
-    animation: travel-in var(--travel-over) var(--ease-drawer);
+    animation: travel-in var(--arrive-over, var(--duration-slow))
+      var(--arrive-ease, var(--ease-drawer));
   }
   &[data-leaving] {
-    animation: travel-away var(--travel-over) var(--ease-drawer);
+    animation: travel-away var(--leave-over, var(--duration-base))
+      var(--leave-ease, var(--ease-drawer));
   }
   &[data-arriving][data-leaving] {
     animation:
-      travel-in var(--travel-over) var(--ease-drawer),
-      travel-away var(--travel-over) var(--ease-drawer);
+      travel-in var(--arrive-over, var(--duration-slow))
+        var(--arrive-ease, var(--ease-drawer)),
+      travel-away var(--leave-over, var(--duration-base))
+        var(--leave-ease, var(--ease-drawer));
   }
+}
+/* A sheet and its scrim on the preview phone (address/preview/SheetOver),
+   both `travels`: the sheet rises from the screen's foot and goes back into
+   it, the scrim fading with it; with less motion the sheet only fades. */
+@utility travels-as-sheet {
+  --arrive-at: 0 100%;
+  --arrive-fade: 1;
+  --leave-at: 0 100%;
+  --leave-fade: 1;
+  @media (prefers-reduced-motion: reduce) {
+    --arrive-at: none;
+    --arrive-fade: 0;
+    --arrive-over: var(--duration-fast);
+    --arrive-ease: var(--ease-out);
+    --leave-at: none;
+    --leave-fade: 0;
+    --leave-over: var(--duration-fast);
+    --leave-ease: linear;
+  }
+}
+@utility travels-as-scrim {
+  --arrive-ease: var(--ease-out);
+  @media (prefers-reduced-motion: reduce) {
+    --arrive-fade: 1;
+  }
+}
+/* The address tray's words as its box opens out of its source and closes
+   back into it (address/motion `openFrom`, `closeTo`, which say
+   `data-words` on the tray): `in` once the box is under way, `out` with it,
+   and `in-out` closed while they still come in, leaving from what is drawn
+   as `travels` does. */
+@utility tray-words {
+  [data-words="in"] & {
+    animation: fade-in var(--duration-base) var(--ease-out)
+      calc(var(--duration-fast) / 2) backwards;
+  }
+  [data-words="out"] & {
+    animation: fade-out var(--duration-base) var(--ease-drawer) forwards;
+  }
+  [data-words="in-out"] & {
+    animation:
+      fade-in var(--duration-base) var(--ease-out)
+        calc(var(--duration-fast) / 2) backwards,
+      fade-out var(--duration-base) var(--ease-drawer) forwards;
+  }
+}
+/* A bit of paper thrown up and falling (address/Confetti), its throw its
+   own: `--across`, `--up`, `--down`, `--turn`. */
+@utility animate-confetti {
+  animation: confetti calc(var(--duration-loop) + var(--longer)) var(--later)
+    backwards;
 }
 /* A layer that only fades as it comes and goes, by `data-fades`: `in` from
    nothing, `out` to nothing and held there until the attribute goes (the
@@ -3332,6 +3399,28 @@
     transform: translateX(200%);
   }
 }
+/* One --ease-out over the whole throw: a stylesheet eases each stretch
+   between two keyframes, never the run, so each stretch carries its own
+   part of that curve. */
+@keyframes confetti {
+  from {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 1;
+    /* biome-ignore lint/plugin/no-raw-motion: --ease-out's own first 30%, cut out of it. */
+    animation-timing-function: cubic-bezier(0.3527, 0.3737, 0.6814, 0.7054);
+  }
+  7.31% {
+    transform: translate(calc(var(--across) * 0.6), var(--up))
+      rotate(calc(var(--turn) * 0.4));
+    opacity: 1;
+    /* biome-ignore lint/plugin/no-raw-motion: --ease-out's own last 70%, cut out of it. */
+    animation-timing-function: cubic-bezier(0.199, 1, 0.3486, 1);
+  }
+  to {
+    transform: translate(var(--across), var(--down)) rotate(var(--turn));
+    opacity: 0;
+  }
+}
 @keyframes travel-in {
   from {
     translate: var(--arrive-at, none);
@@ -3602,6 +3691,11 @@
   :where([data-highlight]),
   :where([data-reflow]) {
     position: relative;
+  }
+  /* An address tray that opens from no source, or with less motion, fades in
+     whole (address/motion `openFrom`). */
+  :where([data-tray][data-opens="whole"]) {
+    animation: fade-in var(--duration-base) var(--ease-out);
   }
 }
 

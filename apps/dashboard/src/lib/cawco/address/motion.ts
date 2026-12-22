@@ -76,8 +76,6 @@ export interface Source {
   rect: DOMRect;
 }
 
-/** What fades in as the tray's box grows: everything but the box itself. */
-const CONTENT = "[data-tray-content]";
 /** Room the tray stands over its box (Caw's, over its top edge): it opens and closes with the box. */
 const RISE = "[data-tray-rise]";
 
@@ -85,17 +83,15 @@ const RISE = "[data-tray-rise]";
  * The source's box opening into the tray (The One Object Rule): a row's
  * height grows to the tray's in the flow, so what is under it slides down
  * with it; a button's box opens by a clip to the tray floating over it.
- * The words fade in as the box grows. With less motion, a fade.
+ * The words fade in as the box grows, by the stylesheet (`tray-words`), told
+ * so on the tray (`data-words`). With less motion the tray fades in whole.
  */
 export function openFrom(tray: HTMLElement, source: Source | null): void {
-  const content = [...tray.querySelectorAll<HTMLElement>(CONTENT)];
   if (!(source && motionOk.current)) {
-    animate(tray, [{ opacity: 0 }, { opacity: 1 }], {
-      duration: dur("--duration-base"),
-      easing: CURVE.out,
-    });
+    tray.dataset.opens = "whole";
     return;
   }
+  tray.dataset.words = "in";
   const flight = { duration: dur("--duration-slow"), easing: CURVE.drawer };
   const box = tray.getBoundingClientRect();
   if (source.kind === "row") {
@@ -132,14 +128,6 @@ export function openFrom(tray: HTMLElement, source: Source | null): void {
       flight
     );
   }
-  for (const one of content) {
-    animate(one, [{ opacity: 0 }, { opacity: 1 }], {
-      duration: dur("--duration-base"),
-      delay: dur("--duration-fast") / 2,
-      easing: CURVE.out,
-      fill: "backwards",
-    });
-  }
 }
 
 /** The tray going back into its source, faster than it came (The Fast Exit Rule); then `done`. */
@@ -154,12 +142,7 @@ export function closeTo(
   }
   const leave = { duration: dur("--duration-base"), easing: CURVE.drawer };
   const box = tray.getBoundingClientRect();
-  for (const one of tray.querySelectorAll<HTMLElement>(CONTENT)) {
-    animate(one, [{ opacity: 1 }, { opacity: 0 }], {
-      ...leave,
-      fill: "forwards",
-    });
-  }
+  tray.dataset.words = tray.dataset.words ? "in-out" : "out";
   if (source.kind === "row") {
     for (const room of tray.querySelectorAll<HTMLElement>(RISE)) {
       animate(room, [{ height: `${room.offsetHeight}px` }, { height: "0px" }], {
@@ -188,47 +171,5 @@ export function closeTo(
           ],
           { ...leave, fill: "forwards" }
         );
-  run.finished.then(done, done);
-}
-
-/** The phone's sheet rising from the screen's foot, and its scrim. */
-export function sheetIn(sheet: HTMLElement, scrim: HTMLElement | null): void {
-  if (!motionOk.current) {
-    animate(sheet, [{ opacity: 0 }, { opacity: 1 }], {
-      duration: dur("--duration-fast"),
-      easing: CURVE.out,
-    });
-    return;
-  }
-  animate(sheet, [{ translate: "0 100%" }, { translate: "0 0" }], {
-    duration: dur("--duration-slow"),
-    easing: CURVE.drawer,
-  });
-  animate(scrim, [{ opacity: 0 }, { opacity: 1 }], {
-    duration: dur("--duration-slow"),
-    easing: CURVE.out,
-  });
-}
-
-/** The sheet going back down, faster than it came; then `done`. */
-export function sheetOut(
-  sheet: HTMLElement,
-  scrim: HTMLElement | null,
-  done: () => void
-): void {
-  const leave = { duration: dur("--duration-base"), easing: CURVE.drawer };
-  animate(scrim, [{ opacity: 1 }, { opacity: 0 }], {
-    ...leave,
-    fill: "forwards",
-  });
-  const run = motionOk.current
-    ? animate(sheet, [{ translate: "0 0" }, { translate: "0 100%" }], {
-        ...leave,
-        fill: "forwards",
-      })
-    : animate(sheet, [{ opacity: 1 }, { opacity: 0 }], {
-        duration: dur("--duration-fast"),
-        fill: "forwards",
-      });
   run.finished.then(done, done);
 }

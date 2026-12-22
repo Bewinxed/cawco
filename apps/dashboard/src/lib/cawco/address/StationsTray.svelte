@@ -246,7 +246,7 @@
     <TrayCaw ledge pose={tray.pose.pose} size={CAW} />
   </div>
   <TraySurface class="gap-items" deskPad="p-inset" {form}>
-    <div class="grid min-w-0 gap-items" data-tray-content>
+    <div class="tray-words grid min-w-0 gap-items">
       <!-- The live station's title, ×. -->
       <div
         class="grid grid-cols-(--head-cols) items-start gap-x-items"
