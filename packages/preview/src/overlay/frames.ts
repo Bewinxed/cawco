@@ -122,6 +122,42 @@ export const contentBox = (frame: FrameElement) => {
 };
 
 /**
+ * `over`, a box of the overlay's own, laid over `frame`'s content box: beside
+ * the frame in what holds it, so it moves and scrolls with it. False, and
+ * `over` taken off, once the frame is out of its page.
+ */
+export const layOver = (frame: FrameElement, over: HTMLElement): boolean => {
+  const holder = frame.parentElement;
+  if (!(frame.isConnected && holder)) {
+    over.remove();
+    return false;
+  }
+  if (over.parentElement !== holder) {
+    holder.append(over);
+  }
+  const box = contentBox(frame);
+  const width = `${box.w / box.sx}px`;
+  const height = `${box.h / box.sy}px`;
+  if (over.style.width !== width) {
+    over.style.width = width;
+  }
+  if (over.style.height !== height) {
+    over.style.height = height;
+  }
+  // Moved by what it lacks: whatever positions it, it stands over the box.
+  const now = over.getBoundingClientRect();
+  const dx = (box.x - now.x) / box.sx;
+  const dy = (box.y - now.y) / box.sy;
+  if (Math.abs(dx) > 0.01) {
+    over.style.left = `${(Number.parseFloat(over.style.left) || 0) + dx}px`;
+  }
+  if (Math.abs(dy) > 0.01) {
+    over.style.top = `${(Number.parseFloat(over.style.top) || 0) + dy}px`;
+  }
+  return true;
+};
+
+/**
  * How a frame's document maps to the top viewport: a point `p` of its
  * viewport stands at `x + p * sx` (and `y + p * sy`) in the top one.
  */
