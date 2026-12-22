@@ -9,12 +9,6 @@
 import type { ParkedDirection } from "@cawco/core/parked";
 import type { HeardWidths } from "../decisions/host/page.svelte.js";
 
-/** A row of drawings to pick between: how many, and the widest's own width, px. */
-export interface RowDrawn {
-  count: number;
-  widest: number;
-}
-
 /** The widest of `directions` as the hub knows them, px; 0 where it knows none. */
 export const widestKnown = (directions: readonly ParkedDirection[]): number =>
   Math.max(0, ...directions.map((one) => one.size?.w ?? 0));

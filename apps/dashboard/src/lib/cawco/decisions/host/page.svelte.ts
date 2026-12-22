@@ -14,6 +14,7 @@ import { getContext } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { z } from "zod";
 import { MediaArtifactSchema } from "#lib/cawco/stored-shapes.js";
+import type { RowDrawn } from "./row-drawn.js";
 import { scheme } from "./scheme.svelte.js";
 
 /**
@@ -138,28 +139,42 @@ export interface ToldShape {
   width: number | null;
 }
 
+/** A picture as a view serves it: its address, and its size where a reader knew it. */
+export interface ServedPicture {
+  size?: PictureSize | undefined;
+  src: string;
+}
+
 /**
- * Where a Preview (Preview.svelte) finds what it draws and tells the
- * shape it heard: on a decision page, the page's media and its `shape`
- * beside the page's own address; in a reply's block, what the block reads
- * of its design (views/openui/BlockDesign.svelte). One frame, one boot
- * order and one sizing for every view that only shows a design.
+ * Where a Preview, a Canvas and an Image find what they draw, and a Preview
+ * tells the shape it heard: on a decision page, the page's media and
+ * pictures and its `shape` beside the page's own address; in a reply's
+ * block, what the block reads of its design (views/openui/
+ * BlockDesign.svelte); in the composer, what the hub says of a parked
+ * card's (parked/CardPiece.svelte). One frame, one boot order and one
+ * sizing for every view that shows one.
  */
 export interface PreviewSource {
   /** Artifact `id` as the view has it: undefined while it isn't known, null when it is gone. */
   media: (id: string) => MediaArtifact | undefined;
+  /** Where the picture an Image names as `file` is served, and its size; undefined where the view holds none. */
+  picture: (file: string) => ServedPicture | undefined;
   /** The scheme the view draws in now, read as it is drawn. */
   scheme: () => Scheme;
   /** The shape heard, kept for the next Preview of the same stories, width and args. */
   tellShape: (artifact: string, told: ToldShape) => void;
 }
 
-/** The context a Preview finds its source under; none: the decision page's own ({@link pageSource}). */
+/** The context a piece finds its source under; none: the decision page's own ({@link pageSource}). */
 export const PREVIEW_SOURCE = "decision-preview-source";
 
 /** A decision page's: its served media, and each shape told beside the page's own address (hub preview.ts `PAGE_SHAPE_PATH`). */
 const pageSource: PreviewSource = {
   media: (id) => served.media[id],
+  picture: (file) => {
+    const src = served.files[file];
+    return src ? { src, size: served.pictures[src] } : undefined;
+  },
   scheme: () => scheme.now,
   tellShape: (artifact, told) => {
     fetch("shape", {
@@ -170,7 +185,7 @@ const pageSource: PreviewSource = {
   },
 };
 
-/** The source a Preview under this component draws from (read in its script). */
+/** The source a piece under this component draws from (read in its script). */
 export const previewSourceHere = (): PreviewSource =>
   getContext<PreviewSource | undefined>(PREVIEW_SOURCE) ?? pageSource;
 
@@ -267,6 +282,8 @@ export const bridge = (): Bridge | null => window.cawco ?? null;
  */
 export interface DecisionHost {
   bare: boolean;
+  /** The card's reason stands beside it on a desk (the composer's two columns), so the card says it only where there is no room for that. */
+  beside?: () => boolean;
   /** Where its note is kept, and on a page his own words too (the composer's host keeps those itself, `other`). */
   bridge: () => (Pick<Bridge, "note"> & Partial<Pick<Bridge, "words">>) | null;
   /**
@@ -291,6 +308,12 @@ export interface DecisionHost {
   /** A press on an option, where nothing else stores it: the options now chosen. */
   pick?: (choice: string, options: string[]) => void;
   picks: () => Record<string, ChoiceEntry>;
+  /**
+   * The row the card's options stand in by what they show, where the host
+   * sizes itself to it (the composer, parked/card-row.ts); null for options
+   * of words. None on a page, whose card lays them out by its own wells.
+   */
+  row?: () => RowDrawn | null;
 }
 
 /** The context a card finds its host under; none on a decision page. */

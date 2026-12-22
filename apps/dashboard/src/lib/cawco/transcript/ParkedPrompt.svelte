@@ -16,11 +16,15 @@
    * - **A decision card** (its page's): the page's own card (decisions/host
    *   Decision and Option), its question, its options with Recommended,
    *   what each gets and costs and the agent's reason, each option's digit,
-   *   and Other as its last option, drawn bare on the composer's surface. A
-   *   press picks; a several-pick card picks until Answer.
+   *   and Other as its last option, drawn bare on the composer's surface
+   *   (parked/ParkedDecision). What its options show is drawn as on the
+   *   page, in the row the composer grows to hold, its reason under them. A
+   *   press picks; a several-pick card picks until Answer. An `enlarged`
+   *   card's options show more than a composer reads: they stand in words,
+   *   and Open to decide opens its page.
    *
-   * Only what answering needs stands on it (tsk-521): no Dismiss, no Open
-   * and no note. Other opens a line for an answer in the person's own
+   * Only what answering needs stands on it (tsk-521): no Dismiss and no
+   * note. Other opens a line for an answer in the person's own
    * words, which Answer or Enter sends, kept on its artifact as his answer
    * with no pick (parked-queue `answerInWords`); its session hears it as it
    * hears a pick. A pick made after the line opened is the answer, and the
@@ -32,7 +36,9 @@
    * as the question's do (Prompt).
    */
   import type { ChoiceEntry } from "@cawco/core/choices";
+  import type { CanvasPiece, PreviewPiece } from "@cawco/core/option-pieces";
   import type {
+    ParkedCard,
     ParkedDirection,
     ParkedItem,
     ParkedPick,
@@ -52,9 +58,6 @@
   import { IconCheck, IconChevronDown } from "#lib/icons.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
-  import { cardProps, isOptionNode } from "../decisions/host/card-props";
-  import Decision from "../decisions/host/Decision.svelte";
-  import Option from "../decisions/host/Option.svelte";
   import {
     DECISION_HOST,
     type DecisionHost,
@@ -62,7 +65,7 @@
     MEDIA_WIDTHS,
   } from "../decisions/host/page.svelte";
   import DirectionPick from "../graph/DirectionPick.svelte";
-  import { widestDrawn } from "../graph/directions-drawn";
+  import ParkedDecision from "../parked/ParkedDecision.svelte";
   import { sessionAgentMark } from "../session-status";
   import AskDivider from "./AskDivider.svelte";
   import { askNeeds } from "./ask-needs.svelte";
@@ -81,6 +84,7 @@
     choices,
     elsewhere = null,
     drawing: drawingOf,
+    piece,
     onpick,
     onchoose,
     onwords,
@@ -101,6 +105,8 @@
     elsewhere?: string | null;
     /** A direction of the pick, drawn from its design's build (DirectionDrawing). */
     drawing: Snippet<[ParkedPick, ParkedDirection]>;
+    /** A canvas or a live preview an option of a card shows (parked/CardPiece). */
+    piece: Snippet<[ParkedCard, CanvasPiece | PreviewPiece]>;
     /** A direction picked, by its key: the graph's `picked`; a sentence when it was not kept. */
     onpick: (key: string) => string | null;
     /** A card's options picked, or its note: kept on its page; a sentence when it was not. */
@@ -241,6 +247,8 @@
   /** The card stands on this host: its picks and note are the composer's, written to its page. */
   setContext<DecisionHost>(DECISION_HOST, {
     bare: true,
+    beside: () => reads,
+    row: () => row,
     // The card draws Other as its last option; the line and its words stay this card's.
     other: {
       open: () => otherOpen,
@@ -304,8 +312,16 @@
     ownAnswer ||
       (item.kind === "card" && !!item.card.multiple && chosen.length > 0)
   );
+  /** The card's options show more than a composer reads: its page is where they are judged. */
+  const decidesElsewhere = $derived(
+    item.kind === "card" && item.pick === "enlarged"
+  );
   const hasFoot = $derived(
-    item.kind === "directions" || answers || !!elsewhere || refused !== null
+    decidesElsewhere ||
+      item.kind === "directions" ||
+      answers ||
+      !!elsewhere ||
+      refused !== null
   );
 
   /** The card's options, with what each shows: what its answer needs in view (stack-floors.ts `askPartsOf`, by the card's `data-needs-through`). */
@@ -334,19 +350,13 @@
   /** The pick's drawings' widths, as their wells say them (DirectionPick): the composer grows to hold their row. */
   const drawn = hearWidths();
   setContext(MEDIA_WIDTHS, drawn.hear);
+  /** The row they stand in: the composer and a card's options are laid out by this one. */
+  const row = $derived(rowDrawnOf(item, drawn));
   $effect(() => {
     if (hold) {
-      hold.draws =
-        item.kind === "directions"
-          ? rowDrawnOf(item, widestDrawn(item.directions, drawn))
-          : null;
+      hold.draws = row;
     }
   });
-
-  /** The card as the page's program would hand it its Decision. */
-  const decisionProps = $derived(
-    item.kind === "card" ? cardProps(item.card) : null
-  );
 
   // Once it stands, and nothing else holds the keys (the composer's field
   // let them go as it grew), the keys go to its options: a digit picks.
@@ -382,17 +392,6 @@
   const PART =
     "opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)";
 </script>
-
-<!-- What the card hands its options to draw: each Option node, as the page's renderer draws it. -->
-{#snippet option(value: unknown)}
-  {#if Array.isArray(value)}
-    {#each value as one, at (at)}
-      {@render option(one)}
-    {/each}
-  {:else if isOptionNode(value)}
-    <Option props={value.props} renderNode={option} />
-  {/if}
-{/snippet}
 
 <!-- The grown shape is the surface (Composer draws it): the card is what
      stands in it, its title on top, its foot on the pill's top edge, and
@@ -495,9 +494,9 @@
           {@render drawingOf(item, direction)}
         {/snippet}
       </DirectionPick>
-    {:else if decisionProps}
-      {#if item.kind === "card" && item.card.why}
-        <!-- The card's reason, read beside its question and options where
+    {:else}
+      {#if reads}
+        <!-- A card of words' reason, read beside its question and options where
              the composer is a desk's width (`ask-columns`); narrower, the
              card says it under its options, as a page's card does. -->
         <p
@@ -516,7 +515,7 @@
         class="min-w-0"
         data-ask-answer
       >
-        <Decision props={decisionProps} renderNode={option} />
+        <ParkedDecision {item} {piece} />
       </div>
     {/if}
   </div>
@@ -548,24 +547,23 @@
         </p>
       {/if}
       <div class="flex min-w-0 flex-wrap items-center gap-items">
+        {#if (item.kind === "directions" || decidesElsewhere) && !otherOpen}
+          <div
+            class={[
+              "flex-none",
+              item.pick !== "enlarged" && "hidden @max-tiles-pair/parked:flex",
+            ]}
+            data-slot="decide"
+          >
+            <Button
+              label={commonWords.openToDecide}
+              onclick={() => openOn(null)}
+              size="sm"
+              primary={answers ? undefined : primary}
+            />
+          </div>
+        {/if}
         {#if item.kind === "directions"}
-          {#if !otherOpen}
-            <div
-              class={[
-                "flex-none",
-                item.pick !== "enlarged" &&
-                  "hidden @max-tiles-pair/parked:flex",
-              ]}
-              data-slot="decide"
-            >
-              <Button
-                label={commonWords.openToDecide}
-                onclick={() => openOn(null)}
-                size="sm"
-                primary={answers ? undefined : primary}
-              />
-            </div>
-          {/if}
           <!-- His own words in place of a pick: the question card's Other,
                its chip and its line in one row. -->
           <div
@@ -613,7 +611,7 @@
       </div>
     </div>
   {/if}
-  {#if item.kind === "card" && item.card.why}
+  {#if reads}
     <AskDivider card={card ?? null} {read} />
   {/if}
 </section>

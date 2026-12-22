@@ -198,6 +198,8 @@ const CHECK_AFTER = `export async function checkMigrations(branch: string) {
 /** The nightly channel's rollout, as its decision page parks the card he decides. */
 const ROLLOUT: ParkedCard = {
   kind: "card",
+  pick: "quick",
+  shows: {},
   key: "card:nightly-install",
   artifact: {
     id: "3b9c0f12-8d4e-4a71-b2c6-5e7f8a9b0c1d",

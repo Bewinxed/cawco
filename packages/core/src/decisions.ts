@@ -35,6 +35,7 @@ import type { ElementNode } from "@openuidev/lang-core";
 import { z } from "zod";
 import type { ChoiceEntry, PickFrom, SettledBy } from "./choices";
 import type { DecisionComponentName } from "./decisions-library";
+import { type OptionPiece, piecesOf } from "./option-pieces";
 import { decidedByLine, recordedFromLead } from "./words/decides-lines";
 
 /** One option of a card, as the page labelled it. */
@@ -406,6 +407,8 @@ export interface ProgramRead {
    * `stages` and `delegates`; null when it holds none.
    */
   setup: SetupDrawn | null;
+  /** What each card's options show (their media), by the card's id, then the option's; an option of words alone is absent. */
+  shows: Record<string, Record<string, OptionPiece[]>>;
   title: string;
 }
 
@@ -507,6 +510,7 @@ export const readProgram = (root: ElementNode | null): ProgramRead => {
     artifacts: [],
     images: [],
     setup: null,
+    shows: {},
   };
   // A block kept as a page (its root a Column, tsk-330) has no cards: only
   // the media it shows.
@@ -531,6 +535,13 @@ export const readProgram = (root: ElementNode | null): ProgramRead => {
     walk(props.media, section, card.id);
     for (const option of elementsOf(props.options)) {
       walk(option.props.media, section, card.id);
+      const pieces = piecesOf(option.props.media);
+      if (pieces.length > 0) {
+        read.shows[card.id] = {
+          ...read.shows[card.id],
+          [text(option.props.id)]: pieces,
+        };
+      }
     }
   };
   const walk = (

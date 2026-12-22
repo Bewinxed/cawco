@@ -2245,6 +2245,18 @@
   --tile-frame-own: 0px;
   --tile-words: calc(var(--spacing) * 48);
 }
+/* The same tiles on the composer's own surface (a parked decision card's
+   options, Decision.svelte): no frame round them, drawn smaller down to the
+   floor as every pick's there. */
+@utility tiles-bare {
+  --tile-frame-own: 0px;
+}
+/* Options that show pictures alone, which fit their tile at any width: side
+   by side while each keeps a picture's reading width. */
+@utility tiles-pictures {
+  --tile-floor: 0;
+  --tile-words: var(--spacing-tile-picture);
+}
 /* Compact, where the card's room holds no two pictures at their reading
    width (`--container-tiles-pair`, measured on the card): a drawing of no
    said width a thumbnail beside its neighbours, each option's line left
@@ -2318,7 +2330,8 @@
    (`draws`) what its row of them needs at their real size (`--tiles-share`,
    `--picture-most`; `tiles-measured`), with what the card stands round the
    row (`--row-around`: the shape's edges, the card's inset and the option
-   card's), and never less than the composer's own width. On a phone the
+   card's; the last a decision card has none of, `data-row`), and never less
+   than the composer's own width. On a phone the
    composer is already the column's width. */
 @utility dock-widened {
   @variant desk {
@@ -2331,6 +2344,13 @@
     &[data-widened="draws"] {
       --row-around: calc(var(--spacing) * 10 + 2 * var(--border-w));
       --tile-frame-own: calc(var(--spacing) * 2);
+      &:is([data-row="card"], [data-row="pictures"]) {
+        --row-around: calc(var(--spacing) * 6 + 2 * var(--border-w));
+        @apply tiles-bare;
+      }
+      &[data-row="pictures"] {
+        @apply tiles-pictures;
+      }
       --tiles-room: calc(
         min(var(--composer-most-reading), 100cqi - var(--spacing) * 13) -
           var(--row-around)

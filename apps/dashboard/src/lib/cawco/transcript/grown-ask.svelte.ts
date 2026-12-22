@@ -17,7 +17,9 @@
  * where the fold takes it on (`handFold`).
  */
 import type { ChoiceEntry } from "@cawco/core/choices";
+import type { CanvasPiece, PreviewPiece } from "@cawco/core/option-pieces";
 import {
+  type ParkedCard,
   type ParkedDirection,
   type ParkedItem,
   type ParkedPick,
@@ -28,8 +30,11 @@ import type { PermissionResult } from "@cawco/core/session-messages";
 import { type Snippet, tick, untrack } from "svelte";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 import { track } from "#lib/platform/track.js";
-import { type RowDrawn, widestKnown } from "../graph/directions-drawn";
+import type { HeardWidths } from "../decisions/host/page.svelte";
+import type { RowDrawn } from "../decisions/host/row-drawn";
+import { widestDrawn, widestKnown } from "../graph/directions-drawn";
 import { minimizedAsks } from "../minimized-asks.svelte";
+import { cardDraws, cardRow } from "../parked/card-row";
 import type { PendingPermission } from "../stores/sessions.svelte";
 import { askSize } from "./ask-size.svelte";
 import type { ComposerDraft } from "./composer-draft.svelte";
@@ -80,6 +85,8 @@ export interface ParkedAsk extends AskCommon {
   onpick: (file: string) => string | null;
   /** Answered in the person's own words, with no pick; a sentence when it was not kept. */
   onwords: (words: string) => string | null;
+  /** A canvas or a live preview an option of a card shows, drawn from what the hub says of it now (parked/CardPiece). */
+  piece: Snippet<[ParkedCard, CanvasPiece | PreviewPiece]>;
 }
 
 /**
@@ -125,9 +132,9 @@ export const questionReads = (
   question: { context?: string } | undefined
 ): boolean => !!question?.context?.trim();
 
-/** A pick has something to read beside its answer: a card's reason (ParkedPrompt `reads`). */
+/** A pick has something to read beside its answer: the reason of a card of words (ParkedPrompt `reads`). A card whose options show something gives them the width, its reason under them as on its page. */
 export const parkedReads = (item: ParkedItem): boolean =>
-  item.kind === "card" && !!item.card.why;
+  item.kind === "card" && !!item.card.why && !cardDraws(item);
 
 /**
  * The ask has something to read beside its answer as it first stands (its
@@ -140,20 +147,30 @@ export const askReadsOf = (ask: ComposerAsk): boolean =>
     ? parkedReads(ask.item)
     : questionReads(questionsOf(ask.request.toolName, ask.request.input)?.[0]);
 
-/** The row of drawings `item` puts side by side, `widest` px wide at its widest; null for a card, whole screens (named, never drawn here), and a row whose widths nobody knows yet. */
+/**
+ * The row of drawings `item` puts side by side, as the hub knows their
+ * sizes, and as their wells say them once they have (`heard`); null for a
+ * card of words, whole screens (named, never drawn here), and a row whose
+ * widths nobody knows yet.
+ */
 export const rowDrawnOf = (
   item: ParkedItem,
-  widest: number
-): RowDrawn | null =>
-  item.kind === "directions" && item.pick !== "enlarged" && widest > 0
-    ? { count: item.directions.length, widest }
+  heard?: HeardWidths
+): RowDrawn | null => {
+  if (item.kind === "card") {
+    return cardRow(item, heard);
+  }
+  const widest = heard
+    ? widestDrawn(item.directions, heard)
+    : widestKnown(item.directions);
+  return item.pick !== "enlarged" && widest > 0
+    ? { count: item.directions.length, of: "designs", widest }
     : null;
+};
 
 /** The row of drawings the ask puts side by side as it first stands, as the hub knows their sizes: the composer's first paint stands wide enough for it (ComposerStack `widened`). */
 export const askDrawsOf = (ask: ComposerAsk): RowDrawn | null =>
-  ask.kind === "parked" && ask.item.kind === "directions"
-    ? rowDrawnOf(ask.item, widestKnown(ask.item.directions))
-    : null;
+  ask.kind === "parked" ? rowDrawnOf(ask.item) : null;
 
 /** The ask can fold to its bar: a question, or a pick parked here. */
 export const askParksOf = (ask: ComposerAsk): boolean =>

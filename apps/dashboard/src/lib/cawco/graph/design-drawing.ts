@@ -4,7 +4,7 @@
  * as a decision page's Previews draw theirs. The hub answers its media
  * (hub artifacts routes.ts `/drawing`: its version, its shapes, its build's
  * state and stories) and makes its build current behind each answer, so a
- * look every {@link LOOK_MS} finds an edit built, as the hub looks at a
+ * look every two seconds (looked.ts) finds an edit built, as the hub looks at a
  * design an open decision page shows. Its frame loads from the artifact's
  * origin, asked once (page-source.ts `artifactAddress`).
  *
@@ -19,46 +19,36 @@ import { hub } from "#lib/platform/hub.js";
 import { hubAsk, hubReached, hubRefusal } from "#lib/platform/hub-read.js";
 import type { ToldShape } from "../decisions/host/page.svelte.js";
 import { artifactAddress } from "../preview/page-source";
-
-/** How often a followed design is looked at: the hub's own look at a design an open page shows (hub stage-builds.ts `LOOK_MS`). */
-const LOOK_MS = 2000;
+import { looked } from "./looked";
 
 /** A design as a view draws it: its media and the origin its frames load from, or why it can't be drawn. */
 export type DesignDrawn =
   { media: NonNullable<DecisionMedia>; origin: string } | { problem: string };
 
-interface Followed {
-  heard: Set<(drawn: DesignDrawn) => void>;
-  last: DesignDrawn | null;
-  stop: () => void;
+/** Artifact `id`'s origin as a frame loads it, asked of the hub; or why it has none. */
+export async function originOf(
+  id: string
+): Promise<{ origin: string } | { problem: string }> {
+  const asked = await artifactAddress(id);
+  if ("problem" in asked) {
+    return asked;
+  }
+  const origin = previewRoute(asked.address, location)?.origin;
+  return origin ? { origin } : { problem: decisionsWords.noAddress };
 }
 
-const followed = new Map<string, Followed>();
+const designs = looked<DesignDrawn>();
 
-/** Looks at design `artifact` of session `instanceId` every {@link LOOK_MS} while the page is seen, each answer told `tell`; returns its stop. */
-function look(
-  instanceId: string,
-  artifact: string,
-  tell: (drawn: DesignDrawn) => void
-): () => void {
-  let live = true;
+/** Looks at design `artifact` of session `instanceId`, its origin asked once. */
+const reads = (instanceId: string, artifact: string) => () => {
   let origin: string | null = null;
-  let next: ReturnType<typeof setTimeout> | undefined;
-  const once = async (): Promise<void> => {
+  return async (): Promise<DesignDrawn | null> => {
     if (origin === null) {
-      const asked = await artifactAddress(artifact);
-      if (!live) {
-        return;
-      }
+      const asked = await originOf(artifact);
       if ("problem" in asked) {
-        tell({ problem: asked.problem });
-        return;
+        return asked;
       }
-      origin = previewRoute(asked.address, location)?.origin ?? null;
-      if (origin === null) {
-        tell({ problem: decisionsWords.noAddress });
-        return;
-      }
+      ({ origin } = asked);
     }
     const read = await hubAsk(
       hub.api
@@ -66,69 +56,22 @@ function look(
         .artifacts({ artifact })
         .drawing.get()
     ).catch(() => null);
-    if (!(live && read)) {
-      return;
+    if (!read) {
+      return null;
     }
-    tell(
-      read.ok
-        ? { media: read.value, origin }
-        : { problem: hubRefusal(read.refused).message }
-    );
+    return read.ok
+      ? { media: read.value, origin }
+      : { problem: hubRefusal(read.refused).message };
   };
-  const again = async (): Promise<void> => {
-    if (document.visibilityState === "visible") {
-      await once();
-    }
-    if (live) {
-      next = setTimeout(again, LOOK_MS);
-    }
-  };
-  again();
-  return () => {
-    live = false;
-    clearTimeout(next);
-  };
-}
+};
 
 /** Follows design `artifact` of session `instanceId`: `heard` hears what it is now and each change; returns its stop. */
-export function followDrawing(
+export const followDrawing = (
   instanceId: string,
   artifact: string,
   heard: (drawn: DesignDrawn) => void
-): () => void {
-  const key = `${instanceId} ${artifact}`;
-  let one = followed.get(key);
-  if (!one) {
-    const made: Followed = {
-      heard: new Set(),
-      last: null,
-      stop: () => undefined,
-    };
-    made.stop = look(instanceId, artifact, (drawn) => {
-      if (JSON.stringify(drawn) === JSON.stringify(made.last)) {
-        return;
-      }
-      made.last = drawn;
-      for (const each of made.heard) {
-        each(drawn);
-      }
-    });
-    followed.set(key, made);
-    one = made;
-  }
-  const held = one;
-  held.heard.add(heard);
-  if (held.last) {
-    heard(held.last);
-  }
-  return () => {
-    held.heard.delete(heard);
-    if (held.heard.size === 0) {
-      held.stop();
-      followed.delete(key);
-    }
-  };
-}
+): (() => void) =>
+  designs(`${instanceId} ${artifact}`, reads(instanceId, artifact), heard);
 
 /** The shape a view heard design `artifact` say at rest, kept for the next view of the same stories, width and args (hub `/drawing/shape`). */
 export function tellDrawnShape(

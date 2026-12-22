@@ -76,6 +76,7 @@ import {
 } from "@cawco/core/comments/model";
 import {
   type DecisionCard,
+  type ProgramRead,
   pickMade,
   pickOf,
   picksMade,
@@ -114,6 +115,7 @@ import {
   type PageFaultReport,
 } from "@cawco/core/page-faults";
 import type {
+  ParkedCard,
   ParkedDirection,
   ParkedItem,
   ParkedRead,
@@ -151,6 +153,7 @@ import {
   type CanvasSpec,
   canvasOf,
   canvasPath,
+  type DecisionMedia,
   type DesignQuery,
   designOf,
   directionKey,
@@ -179,6 +182,7 @@ import type { BlockShown } from "../block-stills";
 import type { ArtifactRow, GoneArtifact } from "../db/artifacts";
 import {
   type BuiltProgram,
+  keptImagePaths,
   keptLinks,
   mergeProgram,
   PROGRAM_FILE,
@@ -250,6 +254,7 @@ import {
   sendsOnChange,
   unheardKeys,
 } from "./needs";
+import { pictureNamed, type ShowsReads, showsSent } from "./option-shows";
 import { answersReplaced } from "./overwrite";
 import { createPageStore } from "./page-store";
 import { folderProblem, folderWeight } from "./preview-folder";
@@ -4573,9 +4578,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return [parkedPick(row, directions, spec?.named, state, at)];
     }
     const elsewhere = deps.decides.routedOff(row.id);
+    const shows = showsOn(row);
     return cards
       .filter((card) => !elsewhere.has(card.id))
-      .map((card) => parkedCard(card, state, at));
+      .map((card) => parkedCard(row, card, shows[card.id] ?? {}, state, at));
   };
 
   /** What every pick of one artifact shares: the artifact, when it was put and by whom, and each question's state by its key. */
@@ -4674,9 +4680,52 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     };
   };
 
+  /** What the options of each card of decision page `row` show, as a composer draws it (option-shows.ts), by the card's id, then the option's. */
+  const showsOn = (row: ArtifactRow): ProgramRead["shows"] => {
+    const program = programOf(row);
+    if (program === undefined) {
+      return {};
+    }
+    const reads: ShowsReads = {
+      build: deps.builtMedia,
+      elements: (id) =>
+        canvasEntries(docs, id).flatMap(({ el }) => (el.isDeleted ? [] : [el])),
+      page: row.id,
+      paths: keptImagePaths(program),
+      pictures: store.pictures(row.id),
+      row: (id) => mediaSeen(row, id),
+      shapes: shapesOf,
+    };
+    return showsSent(readKept(program).shows, reads);
+  };
+
+  /** Artifact `row` as a view outside its page frames it ({@link Artifacts.cardMedia}). */
+  const mediaNow = (row: ArtifactRow): DecisionMedia => {
+    const build =
+      row.kind === "component"
+        ? deps.lookBuild(row.id, "a card in the composer shows it")
+        : undefined;
+    // A build the hub holds is shown whatever its machine does (artifact-documents.ts `storedPiece`).
+    const unavailable = build?.state === "built" ? null : deps.unavailable(row);
+    const place =
+      row.kind === "page" || row.kind === "canvas"
+        ? `/__cawco/${row.kind}/${row.id}/`
+        : (("path" in row.source ? row.source.path : undefined) ?? "/");
+    return {
+      id: row.id,
+      kind: row.kind,
+      revision: row.revision,
+      ...(row.kind === "component" ? { shapes: shapesOf(row) } : {}),
+      ...(build ? { build } : {}),
+      ...(unavailable ? { unavailable } : { embed: place }),
+    };
+  };
+
   /** A decision card the person decides (core parked.ts `ParkedCard`). */
   const parkedCard = (
+    row: ArtifactRow,
     card: DecisionCard,
+    shows: ParkedCard["shows"],
     state: Readonly<Record<string, ChoiceEntry>>,
     on: ParkedOn
   ): ParkedItem => {
@@ -4694,6 +4743,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       dismissed: dismissedOf(entry),
       words: wordsOf(entry),
       card,
+      pick: row.pick === "quick" ? "quick" : "enlarged",
+      shows,
       answer:
         entry &&
         !entry.dismissed &&
@@ -6850,6 +6901,48 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         ...(build ? { build } : {}),
       };
       return drawn;
+    },
+
+    /**
+     * What decision page `id`'s Canvas and Preview pieces show now, for the
+     * composer its cards park in: each artifact its media name, as its page
+     * draws it ({@link mediaSeen}), a design graph's build made current
+     * behind it (`lookBuild`), `embed` its place on the origin that serves
+     * it, or why it can't be shown; null once the hub no longer holds it.
+     */
+    cardMedia: (instanceId: string, id: string) => {
+      const instance = sessionOf(instanceId);
+      if (instance instanceof ElysiaStatus) {
+        return instance;
+      }
+      const page = panelRead(instance, id);
+      if (page instanceof ElysiaStatus) {
+        return page;
+      }
+      const media: Record<string, DecisionMedia> = {};
+      for (const shown of mediaOf(page)) {
+        const row = mediaSeen(page, shown);
+        media[shown] = row ? mediaNow(row) : null;
+      }
+      return { media };
+    },
+
+    /** The picture decision page `id` shows that its cards address as `name` (option-shows.ts), as a file on this disk; refused for any other. */
+    cardPicture: (id: string, name: string) => {
+      const row = db.get(id);
+      const program = row ? programOf(row) : undefined;
+      const path =
+        program === undefined
+          ? undefined
+          : pictureNamed(keptImagePaths(program), name);
+      const file = path === undefined ? null : store.file(id, path);
+      return (
+        file ??
+        problem(404, {
+          code: "page-picture-unknown",
+          detail: `This page shows no picture ${name}.`,
+        })
+      );
     },
 
     /**

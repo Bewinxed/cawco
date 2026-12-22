@@ -164,6 +164,12 @@ export const createPageStore = (root: string) => {
       return shown;
     },
 
+    /** A file page `id` keeps at `path` in its folder, on this disk; null when it has none. */
+    file: (id: string, path: string): string | null => {
+      const file = join(folder(id), path);
+      return existsSync(file) ? file : null;
+    },
+
     /** The sizes of the pictures a page shows (page-pictures.ts). */
     pictures: (id: string) => pagePictures(folder(id)),
 

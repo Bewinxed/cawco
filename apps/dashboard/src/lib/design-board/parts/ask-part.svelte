@@ -74,6 +74,7 @@
         choices: {},
         elsewhere: null,
         drawing: direction,
+        piece: cardPiece,
         onpick: nothing,
         onchoose: nothing,
         onwords: nothing,
@@ -239,6 +240,8 @@
 </script>
 
 <!-- A direction as the graph's stage draws it. -->
+{#snippet cardPiece()}{/snippet}
+
 {#snippet direction(_pick: ParkedPick, one: ParkedDirection)}
   <DirectionStandIn direction={one} />
 {/snippet}

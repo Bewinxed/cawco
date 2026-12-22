@@ -479,6 +479,33 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
     .get("/api/instances/:id/artifacts/:artifact/drawing", ({ params }) =>
       artifacts.drawingOf(params.id, params.artifact)
     )
+    // What a decision page's pieces show now, for the composer its cards park
+    // in: the media its own Previews and Canvases read (core
+    // `DecisionMedia`). The dashboard's alone, so out of the app's API
+    // document.
+    .get(
+      "/api/instances/:id/artifacts/:artifact/card-media",
+      { detail: { hide: true } },
+      ({ params }) => artifacts.cardMedia(params.id, params.artifact)
+    )
+    // A picture an option of a decision page shows, for the same composer
+    // (option-shows.ts). Served on the dashboard's own origin: shown, never
+    // run (no script, no frame), as a project folder's file is.
+    .get(
+      "/api/artifacts/:artifact/pictures/:name",
+      { detail: { hide: true } },
+      ({ params, set }) => {
+        const file = artifacts.cardPicture(params.artifact, params.name);
+        if (file instanceof ElysiaStatus) {
+          return file;
+        }
+        set.headers["content-security-policy"] = "sandbox; default-src 'none'";
+        set.headers["x-content-type-options"] = "nosniff";
+        // A revision writes the next picture at the same address.
+        set.headers["cache-control"] = "private, no-cache";
+        return Bun.file(file);
+      }
+    )
     // The shape a reply's block heard its design say at rest, kept for the
     // next Preview of the same stories, width and args, in any browser.
     .post(

@@ -140,6 +140,7 @@
       choices: choices[id] ?? {},
       elsewhere: null,
       drawing: direction,
+      piece: cardPiece,
       onpick: (file) => {
         choices[id] = { ...kept(), picked: choice({ value: file }) };
         return null;
@@ -289,6 +290,8 @@
 </script>
 
 <!-- A direction as the graph's stage draws it, in its grey at night. -->
+{#snippet cardPiece()}{/snippet}
+
 {#snippet direction(_pick: ParkedPick, one: ParkedDirection)}
   <DirectionStandIn direction={one} />
 {/snippet}
