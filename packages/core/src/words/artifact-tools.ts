@@ -48,6 +48,11 @@ export const artifactToolWords = {
   /** The head of `artifact_read`'s faults: what a browser met as it drew the page at this revision (core page-faults.ts). */
   faultsHead: (revision: number) =>
     `What a browser met drawing revision ${revision} (each once, the first 20):`,
+  /** After an error the stage tells, that a browser drawing the design met it too, in the previews of `stories` (`file:Story`). */
+  metToo: (stories: readonly string[]) =>
+    stories.length > 0
+      ? `, met too in the preview of ${stories.map((ref) => storyRefOf(ref).story).join(", ")}`
+      : ", met too in a browser",
   /** The line after the faults when more came than are kept. */
   faultsDropped: (count: number) =>
     `${count} more ${count === 1 ? "fault" : "faults"} came after these and ${count === 1 ? "was" : "were"} not kept.`,

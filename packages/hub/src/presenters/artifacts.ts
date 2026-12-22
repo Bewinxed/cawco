@@ -11,6 +11,7 @@
 import type { ArtifactPick } from "@cawco/core/artifact-kinds";
 import { pinStandsOn } from "@cawco/core/comments/deliver";
 import type { Pin, ThreadEntry } from "@cawco/core/comments/model";
+import type { PageFault } from "@cawco/core/page-faults";
 import { artifactLink } from "@cawco/core/references";
 import { shortId, shortSha } from "@cawco/core/short-id";
 import type {
@@ -361,8 +362,43 @@ const layoutLines = (read: ComponentRead): string[] => {
   );
 };
 
-/** A design graph's read: its frames, stories, moves, the person's dials and pick, each a line. */
-const componentLines = (read: ComponentRead): string[] => {
+/**
+ * What a browser met drawing a design (`faults`) that its stage tells too:
+ * the stage's line names the place in the source, so the error stands there
+ * once, `metToo` adding who else met it, and `told` holds each one said.
+ */
+const metByBoth = (faults: readonly PageFault[]) => {
+  const told = new Set<PageFault>();
+  const metToo = (message: string | null | undefined): string => {
+    // The stage's words may open with the story that threw, and end in what it threw.
+    const same = faults.filter(
+      (fault) =>
+        fault.kind === "error" &&
+        fault.message !== "" &&
+        !told.has(fault) &&
+        message?.endsWith(fault.message)
+    );
+    for (const fault of same) {
+      told.add(fault);
+    }
+    return same.length > 0
+      ? artifactToolWords.metToo([
+          ...new Set(
+            same.flatMap((fault) =>
+              fault.kind === "error" ? (fault.stories ?? []) : []
+            )
+          ),
+        ])
+      : "";
+  };
+  return { metToo, told };
+};
+
+/** A design graph's read: its frames, stories, moves, the person's dials and pick, each a line; `metToo`, what else met an error of its stage's ({@link metByBoth}). */
+const componentLines = (
+  read: ComponentRead,
+  metToo: ReturnType<typeof metByBoth>["metToo"]
+): string[] => {
   const { render } = read;
   return [
     ...(read.errors?.length
@@ -370,7 +406,7 @@ const componentLines = (read: ComponentRead): string[] => {
           "Compile errors:",
           ...read.errors.map(
             (one) =>
-              `- ${one.file}${one.line === null ? "" : `:${one.line}`}: ${one.message ?? "no message"}`
+              `- ${one.file}${one.line === null ? "" : `:${one.line}`}: ${one.message ?? "no message"}${metToo(one.message)}`
           ),
         ]
       : []),
@@ -379,7 +415,7 @@ const componentLines = (read: ComponentRead): string[] => {
           `Frames, as ${render.by} drew them:`,
           ...render.frames.map(
             (frame) =>
-              `- ${frame.direction} · ${frame.story}${frame.label ? ` ${quote(frame.label)}` : ""} · ${frame.interaction} · ${stageRenderWords.drawnAt(frame.width, frame.scheme, null)} · ${frame.state} · ${frame.box.w}×${frame.box.h}${frame.error ? ` · ${pageErrorWords(frame.error)}` : ""}`
+              `- ${frame.direction} · ${frame.story}${frame.label ? ` ${quote(frame.label)}` : ""} · ${frame.interaction} · ${stageRenderWords.drawnAt(frame.width, frame.scheme, null)} · ${frame.state} · ${frame.box.w}×${frame.box.h}${frame.error ? ` · ${pageErrorWords(frame.error)}${metToo(frame.error.message)}` : ""}`
           ),
           ...(render.cut ? [render.cut] : []),
           ...(render.unnamed.length > 0
@@ -390,7 +426,7 @@ const componentLines = (read: ComponentRead): string[] => {
           ...findingLines(render),
           ...(render.pageErrors?.length
             ? [
-                `The stage's page errors: ${render.pageErrors.map(pageErrorWords).join("; ")}`,
+                `The stage's page errors: ${render.pageErrors.map((error) => pageErrorWords(error) + metToo(error.message)).join("; ")}`,
               ]
             : []),
           ...undrawnLines(render),
@@ -524,6 +560,9 @@ export const artifactReadWords = (
   read: ArtifactRead | ComponentRead
 ): Presented => {
   const now = Date.now();
+  const both = metByBoth(read.faults ?? []);
+  const component = "errors" in read && componentLines(read, both.metToo);
+  const met = read.faults?.filter((fault) => !both.told.has(fault)) ?? [];
   const text = lines(
     `${named(read)}, revision ${read.revision}.`,
     sentWords(read, now),
@@ -531,9 +570,9 @@ export const artifactReadWords = (
     read.held && artifactToolWords.readsNext(read.held),
     read.movedBy && artifactToolWords.movedBy(read.movedBy.by, read.movedBy.at),
     pickLines(read, now),
-    !!read.faults?.length && [
+    (met.length > 0 || !!read.faultsDropped) && [
       artifactToolWords.faultsHead(read.revision),
-      ...read.faults.map(artifactToolWords.pageFault),
+      ...met.map(artifactToolWords.pageFault),
     ],
     !!read.faultsDropped && artifactToolWords.faultsDropped(read.faultsDropped),
     canvasLines(read, now),
@@ -541,7 +580,7 @@ export const artifactReadWords = (
     read.workspace &&
       `It previews a server of workspace ${shortId(read.workspace)}.`,
     stageWords(read),
-    "errors" in read && componentLines(read),
+    component,
     read.program !== undefined &&
       'Its program is in response_format: "detailed"; artifact_update\'s statements revise it.',
     `Read at seq ${read.seq}: since: ${read.seq} reads only what changes after this.`,
