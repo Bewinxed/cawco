@@ -12,8 +12,8 @@
    * The card in front is a drawer, on a phone as on a desk: by its handle or
    * its title row a hand sizes it, from the least it stands whole at to the
    * room it has, and past its least puts it away (ComposerStack `drawer`).
-   * Its height is kept on this device for its kind (`stackSizes`), and
-   * handed to what it draws (`holdStackCard`), which lays itself out in it.
+   * Its height is held for a question alone, else kept on this device for
+   * its kind (`stackSizes`), and handed to what it draws (`holdStackCard`), which lays itself out in it.
    */
   import { askWords } from "@cawco/core/words/asks";
   import { awayNoteWords } from "@cawco/core/words/away-note";
@@ -160,7 +160,7 @@
       return entry.floor > 0 ? `${entry.floor}px` : undefined;
     },
     get height() {
-      const px = stackSizes.heights[entry.kind];
+      const px = stackSizes.of(entry);
       return px === undefined ? undefined : `${px}px`;
     },
     get putAway() {

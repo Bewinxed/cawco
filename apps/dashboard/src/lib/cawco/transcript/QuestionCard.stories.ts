@@ -132,7 +132,7 @@ export const OtherWithANote = {
 /** A card from the agent's page: its reason beside its question and options. */
 export const DecisionCard = { args: { items: [DECISION_CARD], questions: [] } };
 
-/** Dragged taller by its top edge: every answer whole, the plan beside them. */
+/** Dragged taller by its handle: every answer whole, the plan beside them. */
 export const DraggedTall = {
   async beforeEach() {
     (await import("./composer-stack.svelte")).stackSizes.hold({ ask: 760 });
