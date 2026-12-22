@@ -27,7 +27,13 @@ import {
 import { tuneFaceWords } from "@cawco/core/words/tune";
 import { hubPath } from "@cawco/hub/client";
 import { hub } from "#lib/platform/hub.js";
-import { hubData, hubDone, hubRefusal } from "#lib/platform/hub-read.js";
+import {
+  awayOf,
+  hubData,
+  hubDone,
+  hubRefusal,
+  refusedOrUnreached,
+} from "#lib/platform/hub-read.js";
 import { currentClientId } from "./client-id";
 
 /** A conversation's artifacts: every one its replies may name, and which of them Files' Artifacts lists (the hub keeps both rules: artifacts/service.ts `namedOf`, `filesOf`). */
@@ -134,7 +140,7 @@ export async function comparedStill(
   return comparedStillOf(said);
 }
 
-/** A page's thumbnail drawn by the hub in both schemes and kept (Files' pages no pane has drawn). */
+/** A page's thumbnail drawn by the hub in both schemes and kept (Files' pages no pane has drawn); rejects with a `MachineAwayError` while the machine that draws it is away, and a `HubUnreachable` when the hub never answered. */
 export async function drawThumbnail(
   instanceId: string,
   id: string
@@ -143,7 +149,8 @@ export async function drawThumbnail(
     hub.api
       .instances({ id: instanceId })
       .artifacts({ artifact: id })
-      .thumbnail.draw.post()
+      .thumbnail.draw.post(),
+    (no) => awayOf(no) ?? refusedOrUnreached(no)
   );
 }
 

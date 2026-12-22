@@ -88,7 +88,7 @@
     readAttachments,
     searchAttachments,
   } from "./files.svelte";
-  import { drawMissingPages } from "./page-thumbs";
+  import { drawMissingPages } from "./page-thumbs.svelte";
   import { waitingFirst } from "./waiting-first";
 
   let {
@@ -165,14 +165,8 @@
     artifactsRead?.list ? waitingFirst(artifactsRead.list, waiting) : null
   );
   // The pages no pane has a picture of yet are drawn by the hub, one at a
-  // time (page-thumbs); their cards take the pictures as the list is read again.
-  $effect(() => {
-    const read = artifacts;
-    const id = instanceId;
-    if (read) {
-      untrack(() => drawMissingPages(id, read));
-    }
-  });
+  // time (page-thumbs); each card takes its picture as the list is read again.
+  drawMissingPages(() => ({ artifacts, instanceId }));
   const attachments = $derived(attachmentsRead?.list ?? null);
   const artifactsFailed = $derived(
     artifacts === null ? (artifactsRead?.failed ?? null) : null
