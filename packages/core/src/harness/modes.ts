@@ -93,6 +93,17 @@ export const modeOn = <M extends string>(
   mode === "auto" && !has.includes(mode) ? AUTO_ELSEWHERE : mode;
 
 /**
+ * The mode a person's start takes while nobody has chosen one for it: Ask
+ * first, on a harness that has the modes `has` (as its machine reports
+ * them, else its descriptor's), null on one with none. New Session's form
+ * and a project's Caw (hub caw.ts `startOf`) both fall to it, after
+ * every mode a person did choose, and show it, so a first start is never
+ * refused for a mode nobody was asked for.
+ */
+export const modeUnchosen = (has: readonly string[]): SharedMode | null =>
+  has.includes("default") ? "default" : null;
+
+/**
  * The modes one session may start or continue another in: every
  * {@link PERMISSION_MODES} but `fullSend`, which only the owner chooses. A
  * session in Full Send passes it on by naming none.
