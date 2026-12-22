@@ -30,7 +30,8 @@
  * credit.ts's: each key the pressed element stands in, by its choice
  * (`data-cawco-choice`), the values it keeps (`data-cawco-keeps`) and a
  * field's own key, through a popup a control there controls
- * (`aria-controls`); an option clicked, bound to that option; a Send.
+ * (`aria-controls`); an option clicked, or named by its digit from its
+ * choice's Other, bound to that option; a Send.
  *
  * What the person does in the overlay's own comment tools goes to the
  * worker as an act (credit.ts `Act`): the words of a field the overlay
@@ -101,7 +102,13 @@ const inputType = getterOf(HTMLInputElement.prototype, "type");
 const areaValue = getterOf(HTMLTextAreaElement.prototype, "value");
 const editableOf = getterOf(HTMLElement.prototype, "isContentEditable");
 const currentScriptOf = getterOf(Document.prototype, "currentScript");
-const { closest, getAttribute, hasAttribute, matches } = Element.prototype;
+const {
+  closest,
+  getAttribute,
+  hasAttribute,
+  matches,
+  querySelector: queryIn,
+} = Element.prototype;
 const { contains } = Node.prototype;
 const { elementsFromPoint, querySelector } = Document.prototype;
 const { addEventListener } = EventTarget.prototype;
@@ -368,6 +375,28 @@ const optionEntry = (el: Element, pointed: boolean): string => {
   );
 };
 
+/**
+ * A digit pressed on a choice's own Other, an option of the person's words
+ * and none of its `data-option`s: the option of that choice wearing the
+ * digit (the kit's option group, `data-digit`), credited as a press on it
+ * is, that option alone; "" for any other key or place.
+ */
+const digitEntry = (el: Element, key: string): string => {
+  if (!(key.length === 1 && key >= "1" && key <= "9")) {
+    return "";
+  }
+  const other = near(el, "[data-digit]:not([data-option])");
+  const holder = other && near(other, `[${CHOICE}]`);
+  const option =
+    holder &&
+    asElement(
+      call(queryIn, holder, `[data-option][data-digit="${key}"]:enabled`)
+    );
+  return option && near(option, `[${CHOICE}]`) === holder
+    ? optionEntry(option, true)
+    : "";
+};
+
 const FIELDS = "input, select, textarea, [contenteditable]";
 const localNameOf = getterOf(Element.prototype, "localName");
 
@@ -455,6 +484,9 @@ const entriesOf = (event: Event): string => {
   let out = keysOf(at, 0);
   if (pointed || type === "keydown") {
     out = and(out, optionEntry(at, pointed));
+  }
+  if (type === "keydown") {
+    out = and(out, digitEntry(at, call<string>(keyOfEvent, event)));
   }
   if (type === "input" || type === "change") {
     out = and(out, fieldEntry(at));

@@ -8,8 +8,11 @@
  * words selected in the choice (a drag over an option's line, a double or
  * triple click on its words) is the person reading them, never a pick. Only
  * a press of the person's own picks: a click a script dispatches is not
- * trusted, and picks nothing. The overlay runs it against the page's doc
- * (page.ts).
+ * trusted, and picks nothing. The one such click that picks is the kit's
+ * answer to a digit the person pressed (option-group.svelte `pressDigit`):
+ * it is made while their key is still on its way through the page, on the
+ * option of the same choice that wears that digit. The overlay runs it
+ * against the page's doc (page.ts).
  *
  * In Comment mode the overlay's layer takes the press, so the page never
  * hears it; the overlay hands a press on an option's own pick mark
@@ -75,6 +78,17 @@ function selected(at: Window): { range: Range; words: string } | null {
   return words ? { range, words } : null;
 }
 
+/** The digit an option wears as its key, 1 to 9 (the kit's option group, option-group-item.svelte `digit`). */
+const DIGIT_ATTRIBUTE = "data-digit";
+
+/** The choice whose options hear key `event`: that of the option it was pressed on, where the option wears a digit. */
+const digitChoiceOf = (event: KeyboardEvent): Element | null => {
+  const [pressed] = event.composedPath();
+  const worn =
+    pressed instanceof Element ? pressed.closest(`[${DIGIT_ATTRIBUTE}]`) : null;
+  return worn && choiceOf(worn);
+};
+
 /** Writes the pick a press on `option` makes: taken, let go, or toggled among its choice's picks. */
 function press(option: Element, wiring: PickWiring): void {
   const holder = choiceOf(option);
@@ -112,6 +126,23 @@ export function listenForPicks(
   for (const type of ["pointerdown", "keydown"] as const) {
     at.addEventListener(type, began, { capture: true, passive: true });
   }
+  /** The person's last key, and the choice it was pressed in where that choice's options wear digits. A key held down repeats, and is one press. */
+  let digit: { choice: Element; event: KeyboardEvent } | null = null;
+  at.addEventListener(
+    "keydown",
+    (event) => {
+      const choice =
+        event.isTrusted && !event.repeat ? digitChoiceOf(event) : null;
+      digit = choice && { choice, event };
+    },
+    { capture: true, passive: true }
+  );
+  /** Whether a click on `option` is the page's answer to the person's digit: made while that key is dispatched (DOM `Event.eventPhase`, none once it is over), on the option of its choice that wears it. */
+  const byDigit = (option: Element): boolean =>
+    digit !== null &&
+    digit.event.eventPhase !== Event.NONE &&
+    choiceOf(option) === digit.choice &&
+    option.getAttribute(DIGIT_ATTRIBUTE) === digit.event.key;
   /** Whether the press that ended selected words inside `holder`: a read. */
   const readingIn = (holder: Element) => {
     const now = selected(at);
@@ -126,21 +157,18 @@ export function listenForPicks(
     "click",
     (event) => {
       // Only the person's own press picks: a click a script dispatched or
-      // called (`el.click()`) is never trusted (DOM `Event.isTrusted`). The
-      // node it began on is its composed path's first: inside an open shadow
-      // root (a decision page's cards as a custom element) `target` is the
-      // root's host, which stands in no option.
+      // called (`el.click()`) is never trusted (DOM `Event.isTrusted`), and
+      // picks only as the answer to their digit (`byDigit`). The node it
+      // began on is its composed path's first: inside an open shadow root (a
+      // decision page's cards as a custom element) `target` is the root's
+      // host, which stands in no option.
       const [pressed] = event.composedPath();
-      if (!(
-        event.isTrusted &&
-        wiring.interacting() &&
-        pressed instanceof Element
-      )) {
+      if (!(wiring.interacting() && pressed instanceof Element)) {
         return;
       }
       const option = optionOf(pressed);
       const holder = option && choiceOf(option);
-      if (!(option && holder)) {
+      if (!(option && holder && (event.isTrusted || byDigit(option)))) {
         return;
       }
       if (readingIn(holder)) {
