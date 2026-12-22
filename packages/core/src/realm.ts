@@ -56,13 +56,13 @@ export interface Observers {
   ResizeObserver: typeof ResizeObserver;
 }
 
-/** Where a window's own observer classes are kept on it ({@link keepObservers}). */
-const KEPT_OBSERVERS = Symbol.for("cawco.observers");
+/** Each window's own observer classes, as {@link keepObservers} took them. */
+const keptObservers = new WeakMap<Window, Observers>();
 
 /**
- * `view`'s observer classes as they stand now, kept on it for good, by the
- * first script of ours to run there: the overlay's entry, which every
- * document the preview serves runs before any script of the page's (core
+ * `view`'s observer classes as they stand now, kept for good, by the first
+ * script of ours to run there: the overlay's entry, which every document
+ * the preview serves runs before any script of the page's (core
  * `injectOverlay`). A page may put a class of its own in their place, and
  * an observer of ours made from it is the page's: the dashboard makes
  * `window.ResizeObserver` a site of its one shared observer (its
@@ -72,25 +72,24 @@ const KEPT_OBSERVERS = Symbol.for("cawco.observers");
  * notice of the page's in a callback of ours (a resize notice of 54 to 200
  * ms counted Tune's in WebKit, the page's own restyles in it); zone.js runs
  * the callbacks of the observers it patches in the page's zone. A later
- * call keeps what the first took.
+ * call keeps what the first took. Kept in this module, so the overlay's own
+ * window's: a frame's are its classes as they stand when they are asked.
  */
 export function keepObservers(view: Window): void {
-  if (Object.hasOwn(view, KEPT_OBSERVERS)) {
+  if (keptObservers.has(view)) {
     return;
   }
   const classes = view as Window & Classes;
-  const kept: Observers = Object.freeze({
+  keptObservers.set(view, {
     IntersectionObserver: classes.IntersectionObserver,
     MutationObserver: classes.MutationObserver,
     ResizeObserver: classes.ResizeObserver,
   });
-  Object.defineProperty(view, KEPT_OBSERVERS, { value: kept });
 }
 
-/** `view`'s own observer classes: those {@link keepObservers} kept on it, else as they stand now (a window no script of ours ran first in). */
+/** `view`'s own observer classes: those {@link keepObservers} kept, else as they stand now (a window no script of ours ran first in). */
 export function observersOf(view: Window): Observers {
-  const kept: Observers | undefined = Reflect.get(view, KEPT_OBSERVERS);
-  return kept ?? (view as Window & Classes);
+  return keptObservers.get(view) ?? (view as Window & Classes);
 }
 
 /**
