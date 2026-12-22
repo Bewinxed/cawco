@@ -51,6 +51,7 @@
   import { markColour, markHue } from "../mark";
   import { boardStore } from "../stores/board.svelte";
   import { projectAtFolder } from "../stores/projects.svelte";
+  import { equal } from "../stores/same";
   import AttachButton from "../transcript/AttachButton.svelte";
   import AttachmentChips from "../transcript/AttachmentChips.svelte";
   import { keepDraft } from "../transcript/keep-draft.svelte";
@@ -101,14 +102,18 @@
   // the same; a parked start (a failed one's Reopen) opens on its own.
   const FORM_KEY = "cawco:new-session-form";
   const opened = untrack(() => ({ prefill, continueFrom }));
-  const opening = JSON.stringify([placeOf(prefill), continueFrom]);
+  const openingOf = (where?: SpawnPrefill, source?: ContinueSource) =>
+    JSON.stringify([placeOf(where), source]);
   const Kept = z.object({
     opening: z.string(),
     picks: SessionDraftSchema,
     step: z.boolean(),
   });
   const left = readJson(FORM_KEY, Kept.nullable(), null, "session");
-  const kept = left?.opening === opening ? left : null;
+  // Read field for field: what the form opened on comes back from the tab's
+  // storage with its keys in the schema's order, never its opener's.
+  const opening = JSON.parse(untrack(() => openingOf(prefill, continueFrom)));
+  const kept = left && equal(JSON.parse(left.opening), opening) ? left : null;
   const reopened = parkedStart(spawning.shown)?.draft;
   const draft = new NewSessionDraft(
     opened,
@@ -144,7 +149,15 @@
     if (spawning.shown) {
       keepDraftOf(spawning.shown, { ...picks, prompt: message.text });
     } else {
-      writeJson(FORM_KEY, { opening, picks, step: move.asked }, "session");
+      writeJson(
+        FORM_KEY,
+        {
+          opening: openingOf(prefill, draft.continueFrom),
+          picks,
+          step: move.asked,
+        },
+        "session"
+      );
     }
   });
 
@@ -464,7 +477,7 @@
       >
         <!-- The prompt needs no heading of its own; a continuation's says
              it is the next step, not a first prompt. -->
-        {#if continueFrom}
+        {#if draft.continueFrom}
           <div class="group-data-stepped:hidden">
             <SectionHeader
               hue="var(--color-label-cyan)"
@@ -476,14 +489,17 @@
           <div class="relative grid grid-cols-1">
             <div class="contents group-data-stepped:hidden">
               <PromptEditor
-                lead={continueFrom && {
+                lead={draft.continueFrom && {
                   key: "continue-source",
-                  harness: continueFrom.harness,
-                  label: continueFrom.title,
-                  title: continueFrom.title,
+                  harness: draft.continueFrom.harness,
+                  label: draft.continueFrom.title,
+                  title: draft.continueFrom.title,
                 }}
                 {menuItems}
-                onleadremove={onexitcontinue}
+                onleadremove={() => {
+                  draft.leaveSource();
+                  onexitcontinue?.();
+                }}
                 onpaste={(data) => message.paste(data)}
                 onsubmit={start}
                 bind:this={editor}
@@ -644,7 +660,7 @@
                   }
                 : null}
               harness={draft.harness}
-              label={continueFrom
+              label={draft.continueFrom
                 ? spawnWords.form.continueOn
                 : spawnWords.form.model}
               model={draft.model}
@@ -740,7 +756,7 @@
              context: neither is offered there. -->
         <StartSettings
           clean={draft.clean}
-          context={!(draft.fork || continueFrom)}
+          context={!(draft.fork || draft.continueFrom)}
           ephemeral={draft.spinOff}
           lifetime={!draft.fork}
           onclean={(value) => {

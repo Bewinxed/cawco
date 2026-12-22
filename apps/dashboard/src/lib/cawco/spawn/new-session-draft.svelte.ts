@@ -116,14 +116,21 @@ export interface Hold {
   words: string;
 }
 
+/** Where a continued session runs, as a plain New Session opens there. */
+export const placeOfSource = ({
+  machineId,
+  cwd,
+}: ContinueSource): SpawnPrefill => ({ machineId, cwd });
+
 export class NewSessionDraft {
   readonly prompt = new ComposerDraft();
-  readonly prefill: SpawnPrefill | undefined;
-  readonly continueFrom: ContinueSource | undefined;
+  prefill = $state.raw<SpawnPrefill>();
+  /** The session it continues, until its chip is deleted ({@link leaveSource}). */
+  continueFrom = $state.raw<ContinueSource>();
   /** A fork its source had no mode for: it runs where its conversation is. */
   readonly fork: SpawnPrefill["fork"];
   readonly move: Move;
-  readonly continuation: Continuation | undefined;
+  continuation = $state.raw<Continuation>();
   readonly #kept: SessionDraft | undefined;
   readonly #opened: { machineId: string; cwd: string };
   readonly #first: Pick<SessionDraft, "harness" | "model" | "effort"> & {
@@ -188,6 +195,25 @@ export class NewSessionDraft {
     if (!kept && prefill?.prompt) {
       this.prompt.restore(prefill.prompt.text, prefill.prompt.extras);
     }
+  }
+
+  /**
+   * The source chip deleted: a plain New Session from here, in the machine,
+   * folder and project the continued session was in, the words and picks as
+   * they stand. A project with no place on that machine is left out: Start
+   * would move it there.
+   */
+  leaveSource(): void {
+    const source = this.continueFrom;
+    if (!source) {
+      return;
+    }
+    const project = this.sourceProject;
+    this.projectId =
+      project && placedOn(project, source.machineId) ? project.id : undefined;
+    this.prefill = placeOfSource(source);
+    this.continueFrom = undefined;
+    this.continuation = undefined;
   }
 
   // Where it runs until a pick: as kept, as opened, the opener's project's

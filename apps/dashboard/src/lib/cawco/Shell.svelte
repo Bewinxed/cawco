@@ -113,6 +113,7 @@
     openNewSession,
     spawning,
   } from "./spawn/new-session.svelte";
+  import { placeOfSource } from "./spawn/new-session-draft.svelte";
   import { parkedStart } from "./spawn/parked-list.svelte";
   import { projectsStore } from "./stores/projects.svelte";
   import { composerBindings } from "./workspace/composer-dock.svelte";
@@ -2273,11 +2274,16 @@
       continuing.source = null;
     }}
     onexitcontinue={() => {
-      spawning.open = true;
-      continuing.source = null;
+      const source = opensOn.continueFrom;
+      const place = source && placeOfSource(source);
       if (left) {
         left.continueFrom = undefined;
+        left.prefill = place;
+      } else {
+        spawning.prefill = place;
       }
+      spawning.open = true;
+      continuing.source = null;
     }}
     open={spawning.open || continuing.source !== null}
     prefill={opensOn.prefill}
