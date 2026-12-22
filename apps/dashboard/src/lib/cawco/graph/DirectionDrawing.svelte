@@ -85,6 +85,8 @@
   /** Why it can't be drawn past its media: turned away twice, or no ticket given. */
   let refused = $state<string | null>(null);
   let turnedAway = 0;
+  /** What holds its Preview: only its own frame's words are heard, for every direction of a design stands on one origin. */
+  let held = $state<HTMLElement>();
 
   $effect(() => {
     track(tries);
@@ -108,6 +110,9 @@
     const heard = async (event: MessageEvent) => {
       if (
         event.origin !== at ||
+        ![...(held?.querySelectorAll("iframe") ?? [])].some(
+          (frame) => frame.contentWindow === event.source
+        ) ||
         !isRecord(event.data) ||
         event.data.type !== PREVIEW_LOCKED_MESSAGE ||
         entering !== null
@@ -186,16 +191,18 @@
   ></iframe>
 {/if}
 {#if drawn && "media" in drawn && refused === null}
-  {#key entered}
-    <Preview
-      props={{
-        artifact,
-        stories,
-        ...(args ? { args: $state.snapshot(args) } : {}),
-      }}
-      renderNode={nothing}
-    />
-  {/key}
+  <div bind:this={held} class="contents">
+    {#key entered}
+      <Preview
+        props={{
+          artifact,
+          stories,
+          ...(args ? { args: $state.snapshot(args) } : {}),
+        }}
+        renderNode={nothing}
+      />
+    {/key}
+  </div>
 {:else}
   <!-- On its way it stands at the size it will; why it can't be drawn is read at its tile's own width. -->
   <Well
