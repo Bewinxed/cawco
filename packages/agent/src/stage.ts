@@ -133,7 +133,6 @@ import {
 } from "@cawco/core/stage";
 import {
   BUILD_PATH,
-  type BuiltSize,
   type BuiltSizes,
   builtFilesBase,
   type CanvasBuildAsk,
@@ -143,7 +142,6 @@ import {
   type StageBuildDropped,
   type StageBuildFiles,
   type StageBuildFilesAsk,
-  type StageBuilt,
 } from "@cawco/core/stage-build";
 import {
   TUNE_PATH,
@@ -228,6 +226,7 @@ import {
   keepBuild,
   keepSizes,
   recordStands,
+  unsizedIn,
 } from "./stage-build";
 import {
   copyBack,
@@ -252,7 +251,6 @@ import {
   measureBuilt,
   type Rendered,
   renderCanvas,
-  type StoryToMeasure,
 } from "./stage-render";
 import { userBun } from "./user-bun";
 import { keepPlace, workspaceRefs } from "./workspace-records";
@@ -2526,11 +2524,11 @@ export async function warmStage(
 const buildsRunning = makeJoin<string, StageBuildAnswer, Error>();
 
 /**
- * How many builds run at once on this machine, each in a process of its own
- * (stage-host host.ts `buildInChild`): one for every 16 GB of its memory, so
- * they take about a quarter of it at most (three builds of the dashboard
- * held 11 GB, 2026-12-08). A build that stands, and a story's measuring,
- * take no room here.
+ * How many builds run at once on this machine, a stage's own designs' beside
+ * one another as different stages' are, each in a process of its own
+ * (stage-host host.ts `buildInChild`): one for every 16 GB of its memory
+ * (the dashboard's New Session peaked at 1.1 GB, 2026-12-22). A build that
+ * stands, and a story's measuring, take no room here.
  */
 const buildRoom = Semaphore.makeUnsafe(
   Math.max(1, Math.floor(totalmem() / (16 * 1024 ** 3)))
@@ -2552,6 +2550,8 @@ const CanvasBuildOutputSchema = z.object({
  * every file it read and the host that made it are as they were
  * (stage-build.ts `recordStands`), with no stage woken; else the one this machine kept, when it stands; else built
  * now by the stage of its states files, started or woken for it, and kept.
+ * Answered as it is kept, whatever sizes its stories have yet: the hub
+ * asks those apart (`sizes`, {@link sizedNow}).
  * A build that can't be made answers why, in the stage's words.
  */
 export async function buildStage(
@@ -2559,14 +2559,20 @@ export async function buildStage(
   workspace: WorkspaceRef,
   ask: StageBuild
 ): Promise<StageBuildAnswer> {
-  return await buildsRunning.runPromise(`${workspace.id} ${ask.artifact}`, () =>
-    buildNow(ports, workspace, ask).catch(
-      (error: unknown): StageBuildAnswer => ({
-        failed: error instanceof Error ? error.message : String(error),
-      })
-    )
+  const [key, run] = ask.sizes
+    ? [`${workspace.id} ${ask.artifact} sizes`, sizedNow]
+    : [`${workspace.id} ${ask.artifact}`, buildNow];
+  return await buildsRunning.runPromise(key, () =>
+    run(ports, workspace, ask).catch((error: unknown): StageBuildAnswer => ({
+      failed: error instanceof Error ? error.message : String(error),
+    }))
   );
 }
+
+/** Why no build is made of a design whose tree went from this machine. */
+const treeGone = (workspace: WorkspaceRef): StageBuildAnswer => ({
+  gone: `${workspace.path} is not standing on this machine any more, so its design isn't built again here.`,
+});
 
 async function buildNow(
   ports: StagePorts,
@@ -2575,16 +2581,20 @@ async function buildNow(
 ): Promise<StageBuildAnswer> {
   const tree = await builtTreeOf(workspace, ports);
   if (!tree) {
-    return {
-      gone: `${workspace.path} is not standing on this machine any more, so its design isn't built again here.`,
-    };
+    return treeGone(workspace);
   }
   const stories = ask.files.map((file) => storyPath(tree, file));
   const [first] = stories;
   if (!first) {
     return { failed: "A design graph names no states file to build." };
   }
-  const { root } = stageFor(tree, first);
+  const { root, runs } = stageFor(tree, first);
+  if (runs.kind === "sheet" && runs.toolchain !== "vite") {
+    return {
+      failed: stageRenderWords.routeless(sheetWords.toolchains[runs.toolchain]),
+      routeless: true,
+    };
+  }
   const files = stories.map((story) => relative(root, story));
   const kept = await buildRecord(root, ask.artifact);
   const host = await stageHostKey();
@@ -2624,19 +2634,15 @@ async function buildNow(
       })
     )
   );
-  const unsized = await keepBuild(
+  const built = await keepBuild(
     stage.root,
     ask.artifact,
     files,
     host,
     output,
     startedAt,
-    Date.now() - startedAt
-  );
-  const built = await keepSizes(
-    stage.root,
-    ask.artifact,
-    await sizesOf(stage.root, ask.artifact, unsized, kept)
+    Date.now() - startedAt,
+    kept?.built
   );
   console.info(
     `[stage] ${shortId(workspace.id)}: built ${ask.artifact} (${files.length} states files, ${Object.keys(built.files).length} files) in ${built.ms} ms`
@@ -2645,57 +2651,57 @@ async function buildNow(
 }
 
 /**
- * Each story's size in build `built` (core stage-build.ts `BuiltSizes`):
- * the one the build before it measured, where its key didn't move; else measured now in the daemon's
- * Chromium (stage-render.ts `measureBuilt`).
+ * The sizes of the build the hub holds (`have`), which it was answered
+ * without (core stage-build.ts `BuiltSizes`): each story the build before
+ * it didn't size (stage-build.ts `carried`) measured now in the daemon's
+ * Chromium (stage-render.ts `measureBuilt`), and the build answered with
+ * them. `fresh` where that build has them, or is no longer this machine's.
  * One that can't be measured is left out, and its views stand at the size
  * a view last said.
  */
-async function sizesOf(
-  root: string,
-  artifact: string,
-  built: StageBuilt,
-  before: Awaited<ReturnType<typeof buildRecord>>
-): Promise<BuiltSizes> {
-  const sizes: BuiltSizes = {};
-  const unmeasured: StoryToMeasure[] = [];
-  for (const [file, own] of Object.entries(built.stories)) {
-    const kept: Record<string, BuiltSize> = {};
-    sizes[file] = kept;
-    for (const [story, key] of Object.entries(own)) {
-      const was =
-        before?.built.stories[file]?.[story] === key
-          ? before.built.sizes?.[file]?.[story]
-          : undefined;
-      if (was) {
-        kept[story] = was;
-      } else {
-        const width = storyWindow(built.widths?.[file]?.[story]);
-        unmeasured.push({ file, story, width });
-      }
-    }
+async function sizedNow(
+  ports: StagePorts,
+  workspace: WorkspaceRef,
+  ask: StageBuild
+): Promise<StageBuildAnswer> {
+  const tree = await builtTreeOf(workspace, ports);
+  const [first] = ask.files;
+  if (!(tree && first)) {
+    return treeGone(workspace);
   }
+  const { root } = stageFor(tree, storyPath(tree, first));
+  const record = await buildRecord(root, ask.artifact);
+  if (!record || record.built.key !== ask.have || record.built.sizes) {
+    return { fresh: true };
+  }
+  const { built, carried = {} } = record;
+  const unmeasured = unsizedIn(built.stories, carried);
   const measured = await measureBuilt(
     {
-      base: builtFilesBase(artifact),
+      base: builtFilesBase(ask.artifact),
       document: built.document,
-      out: join(buildFolderOf(root, artifact), "out"),
+      out: join(buildFolderOf(root, ask.artifact), "out"),
     },
-    unmeasured
+    unmeasured.map((one) => ({
+      ...one,
+      width: storyWindow(built.widths?.[one.file]?.[one.story]),
+    }))
   ).catch((error: unknown) => {
+    // No browser here could draw them: kept unsized, never measured again until the next build.
     console.warn(
-      `[stage] ${artifact}: its stories weren't measured: ${error instanceof Error ? error.message : String(error)}`
+      `[stage] ${ask.artifact}: its stories weren't measured: ${error instanceof Error ? error.message : String(error)}`
     );
     return new Map<string, { h: number; w: number | null }>();
   });
+  const sizes: BuiltSizes = structuredClone(carried);
   for (const { file, story } of unmeasured) {
     const size = measured.get(`${file}\n${story}`);
-    const own = sizes[file];
-    if (size && own) {
-      own[story] = size;
+    if (size) {
+      sizes[file] = { ...sizes[file], [story]: size };
     }
   }
-  return sizes;
+  const sized = await keepSizes(root, ask.artifact, built.key, sizes);
+  return sized ? { built: sized } : { fresh: true };
 }
 
 /** Files of a design graph's build `ask.key` the hub doesn't hold yet, read off this machine's copy (stage-build.ts `builtFiles`); none from a tree no longer standing. */

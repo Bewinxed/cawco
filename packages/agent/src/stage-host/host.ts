@@ -132,10 +132,11 @@ import {
   SheetWriteSchema,
 } from "@cawco/core/stored-shapes";
 import { lastLines } from "@cawco/core/words/helpers";
+import { sheetWords } from "@cawco/core/words/sheet";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { transformCode } from "@code-inspector/core";
 import { originalPositionFor, TraceMap } from "@jridgewell/trace-mapping";
-import { Cache, Duration, Effect, Exit, Semaphore } from "effect";
+import { Cache, Duration, Effect, Exit } from "effect";
 import { init as lexerReady } from "es-module-lexer";
 import type {
   Connect,
@@ -2470,7 +2471,7 @@ function buildFiles(ask: CanvasBuildAsk): string[] {
       message:
         toolchain === "vite"
           ? "A design folder's pages are served by its stage, never built."
-          : `A ${toolchain === "astro" ? "Astro" : "Nuxt"} project's design graph can't be built for a decision page yet: only Vite's own config (plain Vite and SvelteKit) has a build route.`,
+          : stageRenderWords.routeless(sheetWords.toolchains[toolchain]),
     });
   }
   if (!BUILD_NAME.test(ask.name)) {
@@ -2575,6 +2576,10 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
       // reached.
       chunkImportMap: true,
       [bundlerOptions]: {
+        // "avoids compiling unused re-export modules in side-effect-free barrel modules" (rolldown.rs/in-depth/lazy-barrel-optimization): a story of one tooltip compiled every component of bits-ui, 427 of its 742 modules. Rolldown's alone.
+        ...(bundlerOptions === "rolldownOptions"
+          ? { experimental: { lazyBarrel: true } }
+          : {}),
         input: {
           mount: join(source, "mount.js"),
           page: join(source, "page.html"),
@@ -2717,19 +2722,14 @@ const buildInChild = (
     });
   });
 
-/** One build at a time: two at once would each hold a whole bundle's memory. */
-const oneBuild = Semaphore.makeUnsafe(1);
-
-/** A build asked of the stage ({@link BUILD_PATH}), after any running: refused here when its ask is ({@link buildFiles}), else built in a process of its own. */
-const buildQueued = (ask: CanvasBuildAsk): Promise<CanvasBuildOutput> =>
+/** A build asked of the stage ({@link BUILD_PATH}): refused here when its ask is ({@link buildFiles}), else built in a process of its own, beside any other design's: how many run at once is the daemon's to bound, over every stage of the machine (agent stage.ts `buildRoom`). */
+const buildAsked = (ask: CanvasBuildAsk): Promise<CanvasBuildOutput> =>
   runPromise(
-    oneBuild.withPermits(1)(
-      Effect.try({
-        try: () => buildFiles(ask),
-        catch: (error) =>
-          error instanceof StoryRefusal ? error : new Error(String(error)),
-      }).pipe(Effect.flatMap(() => buildInChild(ask)))
-    )
+    Effect.try({
+      try: () => buildFiles(ask),
+      catch: (error) =>
+        error instanceof StoryRefusal ? error : new Error(String(error)),
+    }).pipe(Effect.flatMap(() => buildInChild(ask)))
   );
 
 /**
@@ -4135,7 +4135,7 @@ async function serveStage(
   }
   if (path === BUILD_PATH && req.method === "POST") {
     await bodyOf(req)
-      .then((body) => buildQueued(buildAskOf(body)))
+      .then((body) => buildAsked(buildAskOf(body)))
       .then(
         (built) => json(res, 200, built),
         (error) => refusedWith(res, error)

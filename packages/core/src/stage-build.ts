@@ -71,6 +71,8 @@ export interface StageBuild {
   files: string[];
   /** The key of the build the hub holds; none when it holds none. */
   have?: string;
+  /** Asks the sizes of build `have` ({@link BuiltSizes}), which it was answered without: measured now, the build answered with them; `fresh` where it has them or another build stands. */
+  sizes?: true;
 }
 
 /** A design graph's build as the hub keeps it and its pages read it. */
@@ -85,7 +87,7 @@ export interface StageBuilt {
   key: string;
   /** How long the build took, ms. */
   ms: number;
-  /** Each story's size as its build draws it ({@link BuiltSizes}); none where nothing could draw it (no browser on its machine). */
+  /** Each story's size as its build draws it ({@link BuiltSizes}), a story nothing could draw left out; none until they are measured, which no answer of a build waits for ({@link StageBuild} `sizes`). */
   sizes?: BuiltSizes;
   /** Each states file's stories ({@link BuiltStories}). */
   stories: BuiltStories;
@@ -95,9 +97,10 @@ export interface StageBuilt {
 
 /**
  * Each story's size as its build draws it in its own window, cropped
- * (core stage.ts `StoryCrop`), measured once on its machine as the build is
- * made: by states file, then story. What every view of the story stands at
- * from its first paint (reserved-shape.ts `reservedShape`).
+ * (core stage.ts `StoryCrop`), measured once on its machine after the build
+ * is made: by states file, then story. What every view of the story stands at
+ * from its first paint (reserved-shape.ts `reservedShape`); a view drawn
+ * before they are in takes the size its drawing says.
  */
 export type BuiltSizes = Record<string, Record<string, BuiltSize>>;
 
@@ -124,7 +127,9 @@ export type BuiltStories = Record<string, Record<string, string>>;
 
 /**
  * What {@link STAGE_BUILD} answers: the hub's build still stands, a new
- * one, why none could be made, or that its tree no longer stands on the
+ * one, why none could be made (`routeless`: its toolchain has no build
+ * route, so none ever is, and its live graph is the one view of it), or
+ * that its tree no longer stands on the
  * machine (`gone`: its workspace or stage clone retired), which a look
  * never cuts or brings back: the hub's last build stands, as for a machine
  * away.
@@ -132,7 +137,7 @@ export type BuiltStories = Record<string, Record<string, string>>;
 export type StageBuildAnswer =
   | { fresh: true }
   | { built: StageBuilt }
-  | { failed: string }
+  | { failed: string; routeless?: true }
   | { gone: string };
 
 /** The daemon's control method that reads files of a build the hub doesn't hold yet ({@link StageBuildFilesAsk}). */

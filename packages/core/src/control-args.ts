@@ -776,7 +776,12 @@ const SCHEMAS = {
   stageWrite: tuple([WorkspaceRef, SheetWrite]),
   stageBuild: tuple([
     WorkspaceRef,
-    object({ artifact: text, files: texts, have: optional(text) }),
+    object({
+      artifact: text,
+      files: texts,
+      have: optional(text),
+      sizes: optional(literal(true)),
+    }),
   ]),
   stageBuildFiles: tuple([
     WorkspaceRef,

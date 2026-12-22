@@ -14,6 +14,7 @@
 import { createHash } from "node:crypto";
 import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
+import { isRecord } from "@cawco/core/is-record";
 import type {
   BuiltSizes,
   BuiltStories,
@@ -26,9 +27,10 @@ import { z } from "zod";
 export const buildFolderOf = (root: string, artifact: string): string =>
   join(root, ".cawco/stage/builds", artifact);
 
-/** What the daemon keeps of a build: the build as the hub keeps it, the states files it was built from, the stage host that made it (stage-host build.ts `stageHostKey`; none in a record kept before it was written), and each file it read with its stamp. */
+/** What the daemon keeps of a build: the build as the hub keeps it, the sizes its unchanged stories carry over from the build before it (`carried`, until the rest are measured), the states files it was built from, the stage host that made it (stage-host build.ts `stageHostKey`; none in a record kept before it was written), and each file it read with its stamp. */
 interface BuildRecord {
   built: StageBuilt;
+  carried?: BuiltSizes | undefined;
   files: string[];
   host?: string | undefined;
   stamps: Record<string, string>;
@@ -42,6 +44,7 @@ const RecordSchema = z.object({
       "key" in value &&
       "stories" in value
   ),
+  carried: z.custom<BuiltSizes>(isRecord).optional(),
   files: z.array(z.string()),
   host: z.string().optional(),
   stamps: z.record(z.string(), z.string()),
@@ -113,6 +116,37 @@ const hashOf = (...parts: string[]): string => {
   return hash.digest("hex");
 };
 
+/** The size of each of `stories` whose key build `before` holds it by: drawn from the same content, it draws at the same size. */
+const sizesKept = (
+  stories: BuiltStories,
+  before: StageBuilt | undefined
+): BuiltSizes =>
+  Object.fromEntries(
+    Object.entries(stories).map(([file, own]) => [
+      file,
+      Object.fromEntries(
+        Object.entries(own).flatMap(([story, key]) => {
+          const was =
+            before?.stories[file]?.[story] === key
+              ? before.sizes?.[file]?.[story]
+              : undefined;
+          return was ? [[story, was] as const] : [];
+        })
+      ),
+    ])
+  );
+
+/** Each of `stories` that `sizes` holds no size of. */
+export const unsizedIn = (
+  stories: BuiltStories,
+  sizes: BuiltSizes
+): { file: string; story: string }[] =>
+  Object.entries(stories).flatMap(([file, own]) =>
+    Object.keys(own).flatMap((story) =>
+      sizes[file]?.[story] ? [] : [{ file, story }]
+    )
+  );
+
 /**
  * The build its stage, of host `host`, answered (`output`, written into
  * `folder`'s `out/` since `startedAt`), keyed by content and kept with what it read: the
@@ -127,7 +161,9 @@ export async function keepBuild(
   host: string,
   output: CanvasBuildOutput,
   startedAt: number,
-  ms: number
+  ms: number,
+  /** The build this one takes the place of: a story whose key didn't move keeps its size. */
+  before: StageBuilt | undefined
 ): Promise<StageBuilt> {
   const out = join(buildFolderOf(root, artifact), "out");
   const hashed = Object.fromEntries(
@@ -162,12 +198,15 @@ export async function keepBuild(
       ),
     ])
   );
+  const carried = sizesKept(stories, before);
   const built: StageBuilt = {
     at: Date.now(),
     document: output.document,
     files: hashed,
     key: hashOf(page, ...contentOf(output.files)).slice(0, 16),
     ms,
+    // Whole already where no story moved: nothing is left to measure.
+    ...(unsizedIn(stories, carried).length === 0 ? { sizes: carried } : {}),
     stories,
     widths: output.widths,
   };
@@ -180,7 +219,13 @@ export async function keepBuild(
   );
   await writeFile(
     recordPath(root, artifact),
-    JSON.stringify({ built, files, host, stamps } satisfies BuildRecord)
+    JSON.stringify({
+      built,
+      carried,
+      files,
+      host,
+      stamps,
+    } satisfies BuildRecord)
   );
   return built;
 }
@@ -234,15 +279,16 @@ export async function dropBuild(
   return stood;
 }
 
-/** Build `artifact`'s record given each story's size (core `BuiltSizes`): the build as the hub keeps it from now on. */
+/** Build `key` of `artifact`'s record given each story's size (core `BuiltSizes`): the build as the hub keeps it from now on; null where another build took its place while they were measured. */
 export async function keepSizes(
   root: string,
   artifact: string,
+  key: string,
   sizes: BuiltSizes
-): Promise<StageBuilt> {
+): Promise<StageBuilt | null> {
   const record = await buildRecord(root, artifact);
-  if (!record) {
-    throw new Error(`The build of ${artifact} was not kept.`);
+  if (record?.built.key !== key) {
+    return null;
   }
   const built: StageBuilt = { ...record.built, sizes };
   await writeFile(
