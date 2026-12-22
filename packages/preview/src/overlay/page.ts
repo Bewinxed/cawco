@@ -225,6 +225,8 @@ if (tag?.dataset.artifact && tag.dataset.state) {
 }
 /** The version stamp of the pieces the page was served with (hub artifacts service `versionMoved`). */
 let { mediaAt } = artifact.meta();
+/** A piece moved and nothing on the page took it ({@link mediaMoved}): told again once the page's host has drawn. */
+let mediaUntaken = false;
 /**
  * A page the hub served, opened alone (`artifact_browse`'s address, or a
  * tab of its own): no frame holds it, so no host says hello, and it joins
@@ -731,6 +733,9 @@ addEventListener("cawco:hmr", (event) => {
   ink.replace();
   pins.keepClear();
   changes.draw();
+  if (mediaUntaken) {
+    tellMedia();
+  }
 });
 /**
  * Whether an ink group stands on a fixed bar or a sticky head, which the
@@ -1288,6 +1293,9 @@ async function republished() {
  * opened or let go): a page that draws itself (a decision page's host)
  * hears it as a revision of its own program, and takes its media again in
  * place, its picks and notes as they are. A page that doesn't shows none.
+ * The host loads after the page and says so once it has drawn (`cawco:hmr`):
+ * a piece that moved before then (a design's first build landing as its page
+ * opened) was heard by nobody, and is told again there.
  */
 function mediaMoved() {
   const now = artifact.meta().mediaAt;
@@ -1295,7 +1303,12 @@ function mediaMoved() {
     return;
   }
   mediaAt = now;
-  dispatchEvent(
+  tellMedia();
+}
+
+/** The page's pieces moved, said to the page: untaken where nothing on it answers. */
+function tellMedia() {
+  mediaUntaken = dispatchEvent(
     new CustomEvent("cawco:revision", {
       cancelable: true,
       detail: { pageHash },
