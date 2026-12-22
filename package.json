@@ -17,6 +17,7 @@
     "claude-paths:check": "bun scripts/claude-paths-check.ts",
     "css-scope:check": "bun scripts/css-scope-check.ts",
     "db:push": "bun run --filter '@cawco/hub' db:push",
+    "deploy": "bun run --filter cawco-site deploy",
     "dev": "bun run dev:dashboard",
     "dev:agent": "bun run --filter '@cawco/agent' dev",
     "dev:all": "bun run --filter '*' --filter '!cawco-site' dev",

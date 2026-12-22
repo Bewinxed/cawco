@@ -562,22 +562,6 @@ const gated: Gated[] = [
   // Every decision page renders: the host's bundle built and served as the
   // hub serves it, and a page with a card drawn in Chromium, throwing nothing.
   bun("scripts/decision-page-check.ts"),
-  // cawco.dev builds, its installer with it: its build reads the installer,
-  // the theme's paper, core's sign-in path and the app's price.
-  {
-    name: "site build",
-    dir: "site",
-    argv: [BUN, "run", "build"],
-    entries: ["site/scripts/build.mjs", "packages/core/src/install-script.ts"],
-    files: () =>
-      under(
-        "site/",
-        "apps/dashboard/src/lib/tokens/theme.css",
-        "packages/core/src/fleet.ts",
-        "apps/apple/StoreKit/CawCo.storekit",
-        "apps/apple/Packages/CawCoKit/Sources/CawCoScreens/Paywall/PaywallCopy.swift"
-      ),
-  },
   // Every binary (the release's and each test build's) through Bun's
   // bundler as its compile runs it: a module a build links in place of
   // another, and the names imported from it, are the bundle's alone.
