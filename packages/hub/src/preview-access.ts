@@ -44,6 +44,11 @@
  *   its scope (`preview_pass_origins`); the pass lapses with its ticket's
  *   end, absolute, and goes with its session (preview-passes.ts `revoke`). A request on a name outside its scope is
  *   answered as one with no pass, so it learns nothing of other names.
+ * - **A picture's pass.** A picture the hub draws of an artifact itself has
+ *   a ticket of its own kind ({@link mintPictureTicket}), which enters
+ *   whether or not the artifact's session still runs, on that artifact's
+ *   place alone, once. Its pass is a session's in every other way, and goes
+ *   as the picture is taken.
  *
  * **What the person's pass is not.** Every port of the host is sent it, so
  * what presents it may be any server the browser visited. It opens the
@@ -141,8 +146,8 @@ const keyOf = (): Buffer => {
   return macKey;
 };
 
-/** A ticket's kind, signed into its MAC: the person's opens only as the person's, a session's only as a session's, a load's mark only as one, a kept file's key only as one. */
-type TicketKind = "ticket" | "session" | "load" | "kept";
+/** A ticket's kind, signed into its MAC: the person's opens only as the person's, a session's only as a session's, a picture's only as a picture's, a load's mark only as one, a kept file's key only as one. */
+type TicketKind = "ticket" | "session" | "picture" | "load" | "kept";
 
 const mac = (kind: TicketKind, body: string): string =>
   createHmac("sha256", keyOf()).update(`${kind}.${body}`).digest("base64url");
@@ -191,6 +196,13 @@ const SessionTicketBodySchema = BaseBodySchema.extend({
   s: z.array(z.string()),
 });
 type SessionTicketBody = z.infer<typeof SessionTicketBodySchema>;
+
+/** A picture's ticket ({@link mintPictureTicket}): `a` the session whose artifact it draws. */
+const PictureTicketBodySchema = SessionTicketBodySchema.extend({
+  /** The one place it enters, a path on its origin: the artifact's. */
+  p: z.string(),
+});
+type PictureTicketBody = z.infer<typeof PictureTicketBodySchema>;
 
 /** `ticket`'s body when the hub signed it as `kind`; null otherwise. */
 const opened = <S extends z.ZodType>(
@@ -276,6 +288,35 @@ export const mintSessionTicket = (
 };
 
 /**
+ * A ticket for one picture the hub draws of an artifact of session
+ * `instanceId`'s, on its own machine: it enters `place` (the artifact's path)
+ * alone, on the origins `scope` names, once, and whether or not that session
+ * still runs. `pass` names the pass it gives, for the picture's end to take
+ * (preview-passes.ts `revoke`).
+ */
+export const mintPictureTicket = (
+  instanceId: string,
+  place: string,
+  scope: string[],
+  now = Date.now()
+): PreviewTicket & { pass: string } => {
+  const expiresAt = now + SESSION_PASS_MS;
+  const body: PictureTicketBody = {
+    a: instanceId,
+    p: pathOf(place),
+    s: scope,
+    n: randomBytes(16).toString("base64url"),
+    i: now,
+    e: expiresAt,
+  };
+  return { ticket: signed("picture", body), expiresAt, pass: body.n };
+};
+
+/** `place`'s path alone, without its query or hash. */
+const pathOf = (place: string): string =>
+  new URL(place, "http://preview.invalid").pathname;
+
+/**
  * How long a load's mark stands: the entry's redirect is followed at once.
  * Our call, a ticket's own life.
  */
@@ -344,7 +385,7 @@ export type TicketRefusal =
   | "expired"
   | "spent"
   | "unpaired"
-  /** A session's ticket spent on a name outside its scope. */
+  /** A session's or a picture's ticket spent on a name outside its scope, or a picture's on another place than its artifact's. */
   | "outside"
   /** A session's ticket whose session has ended. */
   | "ended";
@@ -371,11 +412,14 @@ export const sessionTicketScope = (
 const spendTicket = (
   ticket: string,
   now: number
-): Asker | { session: SessionTicketBody } | { refused: TicketRefusal } => {
+):
+  | Asker
+  | { session: SessionTicketBody | PictureTicketBody }
+  | { refused: TicketRefusal } => {
   const person = opened(ticket, "ticket", TicketBodySchema);
-  const session = person
-    ? null
-    : opened(ticket, "session", SessionTicketBodySchema);
+  const session =
+    opened(ticket, "session", SessionTicketBodySchema) ??
+    opened(ticket, "picture", PictureTicketBodySchema);
   const body = person ?? session;
   const spender = person
     ? { deviceId: person.d, page: person.k }
@@ -574,7 +618,7 @@ export const lockedResponse = (): Response =>
  */
 const passFor = (
   request: Request,
-  spending: Asker | { session: SessionTicketBody },
+  spending: Asker | { session: SessionTicketBody | PictureTicketBody },
   now: number,
   secure: boolean
 ) => {
@@ -608,7 +652,8 @@ const passFor = (
  * and still live, which stays; and a redirect to `next`, or a bare 204 when
  * it names none (an entry made beside a frame); else the locked page and
  * the refusal's word for the journal. A session's ticket enters only on a
- * name of its scope, and only while its session runs.
+ * name of its scope, and only while its session runs; a picture's on a name
+ * of its scope, for its artifact's place alone, its session running or not.
  */
 export const enter = (
   request: Request,
@@ -624,12 +669,21 @@ export const enter = (
   if ("session" in spending && !spending.session.s.includes(key)) {
     return { response: lockedResponse(), refused: "outside" };
   }
-  if ("session" in spending && !lock.sessionLive(spending.session.a)) {
+  const next = url.searchParams.get("next");
+  const picture =
+    "session" in spending && "p" in spending.session ? spending.session : null;
+  if (picture && pathOf(placeOf(url, next ?? "/")) !== picture.p) {
+    return { response: lockedResponse(), refused: "outside" };
+  }
+  if (
+    "session" in spending &&
+    !picture &&
+    !lock.sessionLive(spending.session.a)
+  ) {
     return { response: lockedResponse(), refused: "ended" };
   }
   const secure = secureFor(request, lock);
   const pass = passFor(request, spending, now, secure);
-  const next = url.searchParams.get("next");
   // The person's entry marks the load it sends the browser on to as theirs.
   const mark =
     "session" in spending ? null : mintLoadMark(spending, { origin: key }, now);
@@ -646,7 +700,7 @@ export const enter = (
   const token = randomBytes(32).toString("base64url");
   const given = lock.passes.open(
     {
-      id: randomUUID(),
+      id: picture?.n ?? randomUUID(),
       tokenHash: sha256(token),
       ...pass.held,
       createdAt: new Date(now),

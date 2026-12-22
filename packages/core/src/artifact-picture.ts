@@ -3,7 +3,7 @@
 /**
  * The size an artifact's picture is drawn at: the dashboard's pane at a
  * desk, so a picture is the page as it is read there. A Files thumbnail
- * (dashboard page-thumbs.ts) and `artifact_read`'s `png` of a preview or a
+ * (dashboard page-thumbs.svelte.ts) and `artifact_read`'s `png` of a preview or a
  * page (agent artifact-picture.ts) both use it; a read may name its own
  * width.
  */

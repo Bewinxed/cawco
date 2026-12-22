@@ -28,7 +28,7 @@ import { dashboardUrl } from "./dashboard-url";
 import type { ArtifactRow } from "./db/artifacts";
 import type { HubContext } from "./hub-context";
 import { awayProblem, silentProblem } from "./machine-answers";
-import { mintSessionTicket } from "./preview-access";
+import { mintPictureTicket, mintSessionTicket } from "./preview-access";
 import { isFolderRow, servedByMachine } from "./preview-machine";
 import { unreachable } from "./unreachable";
 
@@ -185,15 +185,15 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
   };
 
   /**
-   * Session `instance`'s way into artifact `row` for a browser of its own:
-   * the origin that serves it ({@link browsedOrigin}), its path there, and a
-   * one-time ticket that sets the session's own pass on that origin and a
-   * decision page's embeds alone (preview-access.ts). A decision page's
+   * The way into artifact `row` for a browser that is not the person's: the
+   * origin that serves it ({@link browsedOrigin}), its path there, and the
+   * origins a one-time ticket into it opens (preview-access.ts), that one
+   * and a decision page's embeds alone. A decision page's
    * Preview of a dev server or a sheet stands on an embed origin of its own
    * (preview-server/serve.ts `servePage`), as its Preview of a page does;
    * its Canvas stands on the page's own.
    */
-  const enteredAt = (instance: InstanceRow, row: ArtifactRow) => {
+  const wayInto = (row: ArtifactRow) => {
     const origin = browsedOrigin(row);
     if (origin instanceof ElysiaStatus) {
       return origin;
@@ -211,17 +211,44 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
           : undefined;
       return own === undefined ? [] : [own];
     });
-    return {
-      address,
-      path,
-      directions,
-      entry: mintSessionTicket(instance.id, [key, ...embeds]),
-    };
+    return { address, path, directions, scope: [key, ...embeds] };
+  };
+
+  /**
+   * `draw` run on the hub machine's own browser opening artifact `row`, at
+   * its state's `link` when one is named, on its preview origin here on
+   * loopback: entered with a ticket good for that artifact and that one load
+   * (preview-access.ts `mintPictureTicket`), whether or not session
+   * `instance`, whose artifact it is, still runs; its pass goes as `draw`
+   * ends.
+   */
+  const drawnHere = async <T>(
+    instance: InstanceRow,
+    row: ArtifactRow,
+    draw: (url: string) => Promise<T>,
+    link?: string
+  ) => {
+    const way = wayInto(row);
+    if (way instanceof ElysiaStatus) {
+      return way;
+    }
+    const entry = mintPictureTicket(instance.id, way.path, way.scope);
+    try {
+      return await draw(
+        previewEnterUrl(
+          ctx.previewListeners.loopback(way.address.port),
+          entry.ticket,
+          link === undefined ? way.path : placeAtLink(way.path, link)
+        )
+      );
+    } finally {
+      ctx.db.previewPasses.revoke({ id: entry.pass });
+    }
   };
 
   /**
    * Where session `instance`'s own browser opens artifact `row`
-   * (`artifact_browse`) ({@link enteredAt}): a page or a canvas at its own
+   * (`artifact_browse`) ({@link wayInto}): a page or a canvas at its own
    * address on the origin that serves it, a component or a preview on an
    * embed origin of its own, entered once on that origin (host mode's name,
    * else its own port on the host the hub's links name). The url stands
@@ -231,11 +258,12 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
    * `movedOn`), as the person's tab goes to the artifact's own tab.
    */
   const browseAt = (instance: InstanceRow, row: ArtifactRow) => {
-    const entered = enteredAt(instance, row);
-    if (entered instanceof ElysiaStatus) {
-      return entered;
+    const way = wayInto(row);
+    if (way instanceof ElysiaStatus) {
+      return way;
     }
-    const { address, path, directions, entry } = entered;
+    const { address, path, directions, scope } = way;
+    const entry = mintSessionTicket(instance.id, scope);
     const origin =
       address.origin ??
       previewRoute(address, new URL(dashboardUrl(ctx.registry)))?.origin;
@@ -295,29 +323,29 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
         `${row.name} wasn't drawn: no CawCo daemon runs on the hub's machine to open it unseen. Start one there, then call again.`
       );
     }
-    const entered = enteredAt(instance, row);
-    if (entered instanceof ElysiaStatus) {
-      return entered;
-    }
-    const { address, path, entry } = entered;
-    const asked = await ctx.machineCalls.readStoppable(
-      machineId,
-      ARTIFACT_PICTURE,
-      [
-        {
-          url: previewEnterUrl(
-            ctx.previewListeners.loopback(address.port),
-            entry.ticket,
-            link === undefined ? path : placeAtLink(path, link)
-          ),
-          width,
-          ...withoutUndefined({ scheme, screen }),
-          artifact: { id: row.id, kind: row.kind, name: row.name },
-          sync: `/__cawco/artifact/${row.id}`,
-        } satisfies PictureAsk,
-      ],
-      { caller: "an artifact's picture", signal }
+    const asked = await drawnHere(
+      instance,
+      row,
+      (url) =>
+        ctx.machineCalls.readStoppable(
+          machineId,
+          ARTIFACT_PICTURE,
+          [
+            {
+              url,
+              width,
+              ...withoutUndefined({ scheme, screen }),
+              artifact: { id: row.id, kind: row.kind, name: row.name },
+              sync: `/__cawco/artifact/${row.id}`,
+            } satisfies PictureAsk,
+          ],
+          { caller: "an artifact's picture", signal }
+        ),
+      link
     );
+    if (asked instanceof ElysiaStatus) {
+      return asked;
+    }
     switch (asked.kind) {
       case "unanswered":
         return asked.reason === "dead"
@@ -363,30 +391,27 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
     if (!ctx.registry.agent(machineId)) {
       return null;
     }
-    const entered = enteredAt(instance, row);
-    if (entered instanceof ElysiaStatus) {
-      return null;
-    }
-    const { address, path, entry } = entered;
-    const asked = await ctx.machineCalls.readStoppable(
-      machineId,
-      ARTIFACT_FIND,
-      [
-        {
-          url: previewEnterUrl(
-            ctx.previewListeners.loopback(address.port),
-            entry.ticket,
-            path
-          ),
-          width: PICTURE_VIEW.width,
-          artifact: { id: row.id, kind: row.kind, name: row.name },
-          sync: `/__cawco/artifact/${row.id}`,
-          elements,
-        } satisfies FindAsk,
-      ],
-      { caller: "an artifact's elements", signal }
+    const asked = await drawnHere(instance, row, (url) =>
+      ctx.machineCalls.readStoppable(
+        machineId,
+        ARTIFACT_FIND,
+        [
+          {
+            url,
+            width: PICTURE_VIEW.width,
+            artifact: { id: row.id, kind: row.kind, name: row.name },
+            sync: `/__cawco/artifact/${row.id}`,
+            elements,
+          } satisfies FindAsk,
+        ],
+        { caller: "an artifact's elements", signal }
+      )
     );
-    if (asked.kind !== "answered" || !asked.value.ok) {
+    if (
+      asked instanceof ElysiaStatus ||
+      asked.kind !== "answered" ||
+      !asked.value.ok
+    ) {
       return null;
     }
     return asked.value.result ?? null;

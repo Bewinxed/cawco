@@ -47,22 +47,28 @@ export interface PreviewPassesDb {
   readonly person: (deviceId: string | null, now: Date) => boolean;
   /**
    * Every pass of paired device `deviceId`, every pass of session
-   * `instanceId`, or the one whose token hashes to `tokenHash`, is gone; how
-   * many went.
+   * `instanceId`, the one named `id`, or the one whose token hashes to
+   * `tokenHash`, is gone; how many went.
    */
-  readonly revoke: (
-    by: { deviceId: string } | { instanceId: string } | { tokenHash: string }
-  ) => number;
+  readonly revoke: (by: PassesNamed) => number;
   /** The pass was used at `at`. */
   readonly touch: (id: string, at: Date) => void;
 }
 
+/** The passes a revoke takes. */
+type PassesNamed =
+  | { deviceId: string }
+  | { id: string }
+  | { instanceId: string }
+  | { tokenHash: string };
+
 /** The column `by` names, and its value. */
-const revoked = (
-  by: { deviceId: string } | { instanceId: string } | { tokenHash: string }
-) => {
+const revoked = (by: PassesNamed) => {
   if ("deviceId" in by) {
     return eq(previewPasses.deviceId, by.deviceId);
+  }
+  if ("id" in by) {
+    return eq(previewPasses.id, by.id);
   }
   return "instanceId" in by
     ? eq(previewPasses.instanceId, by.instanceId)

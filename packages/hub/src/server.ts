@@ -647,7 +647,7 @@ import {
   previewTargets,
   shownArtifact,
 } from "./preview";
-import { mintSessionTicket } from "./preview-access";
+import { mintPictureTicket } from "./preview-access";
 import { createPreviewBrowse, ownPlace } from "./preview-browse";
 import {
   fromPreviewServer,
@@ -5640,7 +5640,8 @@ export const createServer = (
     reachable: (row) => previewService.reachable(row),
     // A canvas no person's screen shows, drawn headless by the hub machine's
     // daemon on the canvas's own origin, which answers there on loopback,
-    // entered with the session's own ticket as every port is locked.
+    // entered with a ticket of its own (`mintPictureTicket`), as every port is
+    // locked and its session may have ended.
     screen: async (artifact, sync) => {
       const machineId = await ownMachineId;
       if (!registry.agent(machineId)) {
@@ -5655,16 +5656,18 @@ export const createServer = (
         return local;
       }
       const token = crypto.randomUUID();
+      const place = `/__cawco/canvas/${artifact.id}/`;
+      const entry = mintPictureTicket(owner, place, [owner]);
       const open = {
         canvas: { id: artifact.id, name: artifact.name, sync },
         token,
-        url: previewEnterUrl(
-          local,
-          mintSessionTicket(owner, [owner]).ticket,
-          `/__cawco/canvas/${artifact.id}/`
-        ),
+        url: previewEnterUrl(local, entry.ticket, place),
       };
+      const passGone = () => db.previewPasses.revoke({ id: entry.pass });
       const asked = await callAgent(machineId, CANVAS_SCREEN_OPEN, [open]);
+      if (asked.kind === "unanswered" || !asked.value.ok) {
+        passGone();
+      }
       switch (asked.kind) {
         case "unanswered":
           if (asked.reason !== "dead") {
@@ -5706,6 +5709,7 @@ export const createServer = (
             "canvas screen close",
             askMachine(machineId, CANVAS_SCREEN_CLOSE, [{ token }])
           );
+          passGone();
         },
       };
     },
