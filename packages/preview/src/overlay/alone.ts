@@ -130,7 +130,6 @@ const SHEET = `
     position: fixed; z-index: 4; inset-block-start: 0; inset-inline-start: 0;
     display: flex; flex-direction: column;
     inline-size: min(var(--container-xs), calc(100vw - ${2 * GAP}px));
-    max-block-size: calc(100dvh - ${2 * GAP}px);
     border-radius: var(--radius-lg);
     overflow: hidden;
   }
@@ -327,11 +326,13 @@ const boxOf = (value: unknown): Box | null => {
 /**
  * `card` stood beside `mark` (a pill, in the viewport): after it where it
  * has room, else before it, else under it, else over it, kept {@link GAP}
- * inside the viewport; it grows out of the pill's side.
+ * inside the viewport and over `vh`, the top of what stands at its foot
+ * (the mode's capsule), which it never covers; it grows out of the pill's
+ * side, as tall as that room at most.
  */
-function standBeside(card: HTMLElement, mark: Box) {
+function standBeside(card: HTMLElement, mark: Box, vh: number) {
   const vw = document.documentElement.clientWidth;
-  const vh = window.innerHeight;
+  card.style.maxBlockSize = `${Math.max(0, vh - 2 * GAP)}px`;
   const w = card.offsetWidth;
   const h = card.offsetHeight;
   const clamp = (n: number, most: number) =>
@@ -366,11 +367,10 @@ const UNPLACED_MS = 120;
 
 /**
  * A card arrives as a floating card does, from 0.96 and clear over
- * `--duration-base`, unseen until its pill's place is heard
- * ({@link standBeside}); a pill that says none (its element off the page)
+ * `--duration-base`, unseen until its pill's place is heard (`stand`); a pill that says none (its element off the page)
  * leaves it at the viewport's top end.
  */
-function arrive(card: HTMLElement) {
+function arrive(card: HTMLElement, stand: (mark: Box) => void) {
   if (!card.hidden) {
     return;
   }
@@ -383,7 +383,7 @@ function arrive(card: HTMLElement) {
   setTimeout(() => {
     if (card.hasAttribute("data-unplaced") && !card.hidden) {
       const vw = document.documentElement.clientWidth;
-      standBeside(card, { x: vw - GAP, y: GAP, w: 0, h: 0 });
+      stand({ x: vw - GAP, y: GAP, w: 0, h: 0 });
     }
   }, UNPLACED_MS);
 }
@@ -478,6 +478,27 @@ export function startAlone(deps: AloneDeps): Alone {
     );
   }
 
+  /** Where each card's pill was last heard to stand. */
+  const marks = new Map<HTMLElement, Box>();
+  /** `card` stood beside `mark`, clear of the mode's capsule. */
+  const stand = (one: HTMLElement, mark: Box) => {
+    marks.set(one, mark);
+    standBeside(
+      one,
+      mark,
+      bar.hidden ? window.innerHeight : bar.getBoundingClientRect().top
+    );
+  };
+  // A card that grows (a reply, its question, the words typed), or the capsule, moves what it has room for: it stands again beside its pill.
+  const grown = new ResizeObserver(() => {
+    for (const [one, mark] of marks) {
+      if (!(one.hidden || one.hasAttribute("data-unplaced"))) {
+        stand(one, mark);
+      }
+    }
+  });
+  grown.observe(bar);
+
   const drawMode = () => {
     interactSeg.setAttribute("aria-pressed", String(mode === "interact"));
     commentSeg.setAttribute("aria-pressed", String(mode === "comment"));
@@ -531,11 +552,12 @@ export function startAlone(deps: AloneDeps): Alone {
   composeError.setAttribute("role", "alert");
   composeError.hidden = true;
   composer.append(composeField.form, composeError);
+  grown.observe(composer);
 
   function openComposer() {
     closeCard();
     composing = true;
-    arrive(composer);
+    arrive(composer, (mark) => stand(composer, mark));
     composeField.area.focus({ preventScroll: true });
   }
 
@@ -592,6 +614,7 @@ export function startAlone(deps: AloneDeps): Alone {
   cardError.setAttribute("role", "alert");
   cardError.hidden = true;
   card.append(head, title, thread, notSent, replyField.form, cardError);
+  grown.observe(card);
 
   let openId: string | null = null;
   /** Why a write on the open thread wasn't kept, said on its card; whether it was. */
@@ -698,7 +721,7 @@ export function startAlone(deps: AloneDeps): Alone {
     if (!openId) {
       return;
     }
-    arrive(card);
+    arrive(card, (mark) => stand(card, mark));
     deps.deliver({ type: "cawco:track-pin", id });
     deps.seen(id);
   }
@@ -746,7 +769,7 @@ export function startAlone(deps: AloneDeps): Alone {
     "cawco:compose-at": (message) => {
       const mark = boxOf(message.mark);
       if (mark && composing) {
-        standBeside(composer, mark);
+        stand(composer, mark);
       }
     },
     "cawco:pin-open": (message) => {
@@ -760,7 +783,7 @@ export function startAlone(deps: AloneDeps): Alone {
     "cawco:pin-at": (message) => {
       const mark = boxOf(message.mark);
       if (mark && message.id === openId) {
-        standBeside(card, mark);
+        stand(card, mark);
       }
     },
     "cawco:doc": () => drawCard(),
@@ -802,6 +825,8 @@ export function startAlone(deps: AloneDeps): Alone {
       bar.style.setProperty("--a-foot", `${foot}px`);
       // Its first paint is where it stands: unseen until the page's foot was read.
       bar.style.removeProperty("visibility");
+      grown.unobserve(bar);
+      grown.observe(bar);
     },
   };
 

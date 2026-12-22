@@ -9,7 +9,9 @@
   (commenting addendum §3; the owner's pick "Beside the comment").
 
   Its height is what it holds, up to the well's height less 8px
-  each side; only a card the whole well can't hold scrolls inside (the
+  each side and less the pane's own controls (the head over the well's top,
+  the mode and what stands with it over its foot), which it never stands
+  over; only a card that room can't hold scrolls inside (the
   owner: "it should show besides the comment but should have handling to
   grow taller when appropriate"). It stands clear of what the comment is
   about (the element's box and the pill together, `subject`) wherever that
@@ -89,6 +91,7 @@
     type Box,
     FloatPlace,
     type Plan,
+    type Room,
     travelTo,
   } from "./pin-place.svelte";
   import {
@@ -128,8 +131,8 @@
     mark: Box | null;
     /** The box of what the pill stands on, in the well, px: the card never stands over it. */
     box?: Box | null;
-    /** The well's room, px. */
-    room: { h: number; w: number };
+    /** The well's room, px, and what of it the pane's own controls stand over. */
+    room: Room;
     sheet?: boolean;
     /** No card round it: what it holds is its own surface (the composer's pill). */
     bare?: boolean;

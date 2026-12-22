@@ -116,11 +116,11 @@
   /** Where its mark stands, px: the span's `top-18 start-6`. */
   const MARK = { x: 24, y: 72, w: 20, h: 20 };
   /** The page the pin stands on, as it lays out: the room the card is placed in. */
-  let room = $state({ w: 0, h: 0 });
+  let room = $state({ w: 0, h: 0, top: 0, foot: 0 });
   const measure = frameSize(
     (node: HTMLElement) => ({ w: node.clientWidth, h: node.clientHeight }),
     (next) => {
-      room = next;
+      room = { ...next, top: 0, foot: 0 };
     }
   );
 </script>

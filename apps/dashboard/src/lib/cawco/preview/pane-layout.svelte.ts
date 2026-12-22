@@ -74,6 +74,9 @@ export class PaneLayout {
    */
   headRoom = $state<number | null>(null);
 
+  /** How far up from the well's foot the tools float over it, px (tools-foot.ts); 0 with none. */
+  toolsFoot = $state(0);
+
   constructor(deps: PaneLayoutDeps) {
     this.#deps = deps;
     $effect(() => {
