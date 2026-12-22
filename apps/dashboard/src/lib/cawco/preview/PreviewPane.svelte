@@ -1426,7 +1426,7 @@
     <!-- The frame loads once its origin answered the probe; the cover stands
          meanwhile. A component artifact's frame stands in its design graph's
          stage (the graph's chrome round it, the panel's DOM). -->
-    {#if paneSheet.inGraph && paneSubject.artifact && paneSheet.link && paneSheet.sheetCanvas}
+    {#if paneSheet.inGraph && paneSheet.graph}
       {const DesignGraph = $derived((await designGraphModule()).default)}
       <!-- The graph and its libraries load where a component artifact is
            shown: a page or a preview never needs them. -->
@@ -1442,15 +1442,15 @@
           changesTools={changesBar}
           modeTools={modeBar}
           {modeCompact}
-          page={!!paneSubject.design}
-          ask={paneSubject.artifact.ask ?? ""}
-          files={paneSheet.sheetCanvas.files}
+          page={paneSheet.graph.page}
+          ask={paneSheet.graph.ask}
+          files={paneSheet.graph.files}
           frame={frameTags}
           inspector={paneSheet.inspector}
-          link={paneSheet.link}
+          link={paneSheet.graph.link}
           keptDials={paneSheet.keptDials}
-          artifactId={paneSubject.artifact.id}
-          memory={`cawco-graph-kept:${paneSubject.artifact.id}`}
+          artifactId={paneSheet.graph.artifactId}
+          memory={`cawco-graph-kept:${paneSheet.graph.artifactId}`}
           keptTuned={paneSheet.keptTuned}
           startFace={paneSheet.startFace}
           ondials={(values) => {
@@ -1476,7 +1476,7 @@
               paneNotice.say({ message: refused, again: null });
             }
           }}
-          spec={paneSheet.sheetCanvas.spec}
+          spec={paneSheet.graph.spec}
           stale={paneDoc.linkDown !== null}
           tune={tuneFace}
           tuning={tune.on}
