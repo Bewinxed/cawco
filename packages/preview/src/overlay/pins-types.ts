@@ -13,7 +13,7 @@ export interface DraftTarget {
   ink?: string;
   /** Its composer is closed with its words kept: the pill holds a draft, and a press opens it again. */
   parked?: boolean;
-  /** Where on `el` the press landed: fractions of its box. */
+  /** Where on `el` the press landed: fractions of its box, or of all the page scrolls through for the page as a whole; none for one asked with no press (the rail's). */
   point?: { x: number; y: number };
 }
 
@@ -78,7 +78,7 @@ export interface Pins {
    * for, or whose element has left its document since.
    */
   placedOn: (id: string) => { el: Element | null } | null;
-  /** Where on `el`'s box the viewport's `x`, `y` lands, as fractions. */
+  /** Where on `el`'s box the viewport's `x`, `y` lands, as fractions; on all the page scrolls through for the page as a whole. */
   pointOn: (el: Element, x: number, y: number) => { x: number; y: number };
   /** The room under the page's foot, an svg the overlay's layers size (ink.ts `fitToPage`): a re-publish keeps it. */
   room: SVGSVGElement;

@@ -353,6 +353,9 @@ let pinLeads = false;
 /** The host's thread card stands open on a pin (`cawco:track-pin`). */
 let threadOpen = false;
 
+/** The room the host's floating head takes over the page's top now, px ({@link takeHeadRoom}); 0 with none. */
+let headRoom = 0;
+
 /**
  * The comment being written: what the press chose (an element and the
  * point on it, or an ink group), the element's chain out to the page's
@@ -384,8 +387,8 @@ let drafting: {
     elements: PinnedElement[] | string[];
     id: string;
   };
-  x: number;
-  y: number;
+  /** Where in the viewport the press landed; none for the rail's whole-page comment. */
+  press: { x: number; y: number } | null;
 } | null = null;
 /** A composer or a thread stands: the chosen element alone is drawn. */
 const composing = () =>
@@ -608,6 +611,7 @@ const pins: Pins = startPins({
   post,
   madeAway: awayHere,
   showsStory: (anchor) => showsStory(anchor, documentOf(anchor)),
+  headRoom: () => headRoom,
   redraft: () => (draftEl() ? draftTarget() : null),
   reopenDraft: () => reopenDraft(),
   rereadView,
@@ -1103,7 +1107,8 @@ const HEAD_ROOM_MOST = 200;
 /**
  * The room the host's floating head takes over the page's top, px (the
  * artifact panel's head, its glass over the frame), as iOS insets a scroll
- * view under a floating top bar. Only a document CawCo draws itself takes
+ * view under a floating top bar ({@link headRoom}, which the pins' pills keep
+ * clear of on any page). Only a document CawCo draws itself takes
  * it, one whose root says so (`data-cawco-head-room`: a decision page): its
  * own scroller pads its top by `--page-inset-top`, and the page's layout is
  * never pushed down. The host knows it takes it before it loads (core
@@ -1114,12 +1119,10 @@ function takeHeadRoom(said: unknown) {
   if (typeof said !== "number" || !Number.isFinite(said)) {
     return;
   }
+  headRoom = Math.max(0, Math.min(said, HEAD_ROOM_MOST));
   const root = document.documentElement;
   if (root.hasAttribute("data-cawco-head-room")) {
-    root.style.setProperty(
-      "--page-inset-top",
-      `${Math.max(0, Math.min(said, HEAD_ROOM_MOST))}px`
-    );
+    root.style.setProperty("--page-inset-top", `${headRoom}px`);
   }
 }
 
@@ -1954,7 +1957,7 @@ function pressedOn(el: Element | null, clientX: number, clientY: number) {
     requestAnimationFrame(() => pinPicture(id));
     return;
   }
-  startDraft(el, clientX, clientY);
+  startDraft(el, { x: clientX, y: clientY });
 }
 
 /** What the host names a target by: its anchor and its element, as a pin would hold them. */
@@ -2018,20 +2021,17 @@ function restoreDraft(message: HostMessage) {
     typeof target?.inkId === "string"
       ? (artifact.doc().getMap("ink") as DocMap<InkGroup>).get(target.inkId)
       : undefined;
-  const r = el.getBoundingClientRect();
-  const fx = Number(target?.point?.x);
-  const fy = Number(target?.point?.y);
+  const x = Number(target?.point?.x);
+  const y = Number(target?.point?.y);
+  const point = Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
   const chain = group ? [el] : chainOf(el);
   drafting = {
     chain,
     named: group ? [] : chain.map(named),
     chosen: 0,
-    x: r.left + (Number.isFinite(fx) ? fx : 0.5) * r.width,
-    y: r.top + (Number.isFinite(fy) ? fy : 0.5) * r.height,
+    press: pressOn(el, point),
     parked,
-    ...(Number.isFinite(fx) && Number.isFinite(fy)
-      ? { point: { x: fx, y: fy } }
-      : {}),
+    ...(point ? { point } : {}),
     ...(group
       ? {
           ink: {
@@ -2050,6 +2050,16 @@ function restoreDraft(message: HostMessage) {
   pins.draft(draftTarget());
   paint();
 }
+
+/** Where in the viewport a draft brought back on `el` was pressed: at `point` of its box, else its middle; none on the page as a whole, whose own point says it. */
+const pressOn = (el: Element, point: { x: number; y: number } | undefined) => {
+  if (isWhole(el)) {
+    return null;
+  }
+  const { height, left, top, width } = rectOf(el);
+  const { x, y } = point ?? { x: 0.5, y: 0.5 };
+  return { x: left + x * width, y: top + y * height };
+};
 
 /**
  * The chosen element of the comment being written, as the page holds it
@@ -2083,16 +2093,24 @@ function draftTarget(): DraftTarget | null {
   if (drafting.ink) {
     return { el, ink: drafting.ink.id, ...parked };
   }
-  const root = el === el.ownerDocument.body;
-  const point =
-    drafting.point && drafting.chosen === 0
-      ? drafting.point
-      : pins.pointOn(el, drafting.x, drafting.y);
-  return root ? { el, ...parked } : { el, point, ...parked };
+  const point = draftPoint(drafting, el);
+  return { el, ...(point ? { point } : {}), ...parked };
 }
 
+/** Where on `el`, its chosen element, the comment `at` stands: where the press landed on the first, kept as its fractions; none for the whole page asked with no press. */
+const draftPoint = (
+  at: NonNullable<typeof drafting>,
+  el: Element
+): { x: number; y: number } | undefined => {
+  if (at.point && at.chosen === 0) {
+    return at.point;
+  }
+  return at.press ? pins.pointOn(el, at.press.x, at.press.y) : undefined;
+};
+
 /**
- * A press chose `el` at the viewport's `x`, `y`: its composer opens in the
+ * A press chose `el` at the viewport's `press`, or the rail's + the whole
+ * page with none: its composer opens in the
  * host and its hollow pill stands where the press landed. Nothing is
  * written. A comment already being written gives way to this one.
  *
@@ -2102,16 +2120,15 @@ function draftTarget(): DraftTarget | null {
  * before the composer and was dropped, and the composer stood at the
  * well's corner, never beside its pill, until the page scrolled.
  */
-function startDraft(el: Element, x: number, y: number) {
+function startDraft(el: Element, press: { x: number; y: number } | null) {
   const chain = chainOf(el);
   drafting = {
     chain,
     named: chain.map(named),
     chosen: 0,
-    x,
-    y,
+    press,
     // Where on it the press landed, kept as its fractions: the pill stays there as the page scrolls or draws it again.
-    ...(el === el.ownerDocument.body ? {} : { point: pins.pointOn(el, x, y) }),
+    ...(press ? { point: pins.pointOn(el, press.x, press.y) } : {}),
   };
   tellDraft();
   pins.draft(draftTarget());
@@ -2130,8 +2147,7 @@ function composeInk(target: DraftTarget, elements: PinnedElement[] | string[]) {
     chain: [target.el],
     named: [],
     chosen: 0,
-    x: 0,
-    y: 0,
+    press: null,
     ink: { anchor: group.anchor as PageAnchor, elements, id: group.id },
   };
   // The draft first, then its pill's place (`startDraft`).
@@ -2171,19 +2187,16 @@ function draftWritten(
   if (at.ink) {
     return { anchor: at.ink.anchor, elements: at.ink.elements, ink: at.ink.id };
   }
-  const point = at.chosen === 0 ? at.point : undefined;
   const el = draftEl();
   if (el) {
-    const on =
-      el === el.ownerDocument.body
-        ? undefined
-        : (point ?? pins.pointOn(el, at.x, at.y));
+    const on = draftPoint(at, el);
     return {
       anchor: anchorOf(el, on),
       elements: [describe(el)],
       ...(on ? { point: on } : {}),
     };
   }
+  const point = at.chosen === 0 ? at.point : undefined;
   return atPress ? { ...atPress, ...(point ? { point } : {}) } : null;
 }
 
@@ -2987,7 +3000,10 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
     "cawco:place": (message) => takeInset(message.inset),
     // The host's floating head over the page's top, px (the artifact
     // panel's): a document CawCo draws takes it (`takeHeadRoom`).
-    "cawco:head-room": (message) => takeHeadRoom(message.px),
+    "cawco:head-room": (message) => {
+      takeHeadRoom(message.px);
+      pins.draw();
+    },
     // A sheet's inspector: a story mounted again with the pane's args (null lets them go), and the story it shows.
     "cawco:story-args": (message) => {
       dispatchEvent(
@@ -3172,7 +3188,7 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
     // A comment on the whole page (the rail's +): its composer opens with the page as its target.
     "cawco:compose-page": () => {
       if (artifact.keeps() && document.body) {
-        startDraft(document.body, 0, 0);
+        startDraft(document.body, null);
       }
     },
     // The agent working on a pin, and an answer the person hasn't read: each pin's dot.

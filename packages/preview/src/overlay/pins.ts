@@ -29,8 +29,12 @@
  * point (`@position-try`), its tail corner turned to the point where the
  * browser says which side it took (an anchored container query). A pill
  * whose element its scrollers have scrolled out of view is not drawn
- * (`position-visibility`). A pin on the page as a whole stands at the
- * viewport's top-right corner, `--spacing-items` in.
+ * (`position-visibility`). A pin on the page as a whole stands where it was
+ * pressed, on a mark of the overlay's own laid at that point of the page
+ * (whole-page.ts); one that names no point (the rail's whole-page comment)
+ * stands at the viewport's top-right corner, `--spacing-items` in and under
+ * the host's head. Every pill keeps clear of that head: one whose point is
+ * close under it hangs below the point.
  *
  * A pin on an element inside a same-origin frame (frames.ts) stands in that
  * frame's document, anchored there, its pills' styles given that document
@@ -120,6 +124,7 @@ import {
 import { steadyFrame } from "./steady-frame";
 import { coveredByFloat, onFloats, overlayTop } from "./top-layer";
 import { hearTrees, isWhole, treeOf } from "./trees";
+import { carriedIn, placesOn, wholeBox } from "./whole-page";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -167,6 +172,7 @@ cawco-pin-group {
   container-type: anchored;
   inset-inline-start: anchor(var(--cawco-pin-x));
   inset-block-end: anchor(var(--cawco-pin-y));
+  margin-block-start: var(--cawco-pin-head);
   position-try-fallbacks: --cawco-pin-up-start, --cawco-pin-down-end, --cawco-pin-down-start;
   position-visibility: anchors-visible;
   position-visibility: anchor-visible;
@@ -178,8 +184,9 @@ cawco-pin-group {
   &[data-page] {
     inset-inline-start: auto;
     inset-block-end: auto;
-    inset-block-start: var(--cawco-pin-inset);
+    inset-block-start: calc(var(--cawco-pin-head) + var(--cawco-pin-inset));
     inset-inline-end: var(--cawco-pin-inset);
+    margin-block-start: 0;
     position-try-fallbacks: none;
     position-visibility: always;
   }
@@ -193,6 +200,7 @@ cawco-pin-group {
 }
 
 @position-try --cawco-pin-down-end {
+  margin-block-start: 0;
   inset-inline-start: anchor(var(--cawco-pin-x));
   inset-inline-end: auto;
   inset-block-start: anchor(var(--cawco-pin-y));
@@ -200,6 +208,7 @@ cawco-pin-group {
 }
 
 @position-try --cawco-pin-down-start {
+  margin-block-start: 0;
   inset-inline-start: auto;
   inset-inline-end: anchor(var(--cawco-pin-x));
   inset-block-start: anchor(var(--cawco-pin-y));
@@ -332,11 +341,12 @@ cawco-pin-echo {
 }
 `;
 
-/** Where a pin stands: its element, and the point on it its tail stands on (fractions of its box, from its left and top); on the page as a whole, the viewport's top-right corner. */
+/** Where a pin stands: its element, and the point on it its tail stands on (fractions of its box, from its left and top; the page as a whole has all it scrolls through: whole-page.ts). */
 interface Spot {
   el: Element | null;
   /** The ink group it stands past, on the group's element. */
   ink?: string;
+  /** On the page as a whole at no point of it: the viewport's top-right corner. */
   page: boolean;
   point: { x: number; y: number };
 }
@@ -463,6 +473,8 @@ export interface PinsDeps {
   describe: (el: Element) => PinnedElement;
   /** A placed ink group's box in the page, px, and the element it stands on; null when it is not on the page. */
   groupAt: (id: string) => { box: Box; el: Element } | null;
+  /** How far down the viewport the host's floating head reaches over the page, px. */
+  headRoom: () => number;
   /** Where a page's anchor stands now, and by what; null when nothing on the page matches it. */
   locate: (anchor: PageAnchor) => AnchorFound<Element> | null;
   /**
@@ -662,9 +674,15 @@ export function startPins(deps: PinsDeps): Pins {
     el: Element,
     point: { x: number; y: number } | undefined
   ): Spot =>
-    isPage(el)
+    isPage(el) && !point
       ? { el, page: true, point: { x: 0, y: 0 } }
       : { el, page: false, point: point ?? { x: 1, y: 0 } };
+  /** Whether a pin at `spot` stands at a point of the page as a whole. */
+  const onWhole = (spot: Spot): boolean =>
+    isPage(spot.el) && !(spot.page || spot.ink);
+  /** The box `el`'s points are fractions of, in the page: its own, or all the page scrolls through. */
+  const boxOn = (el: Element): Box =>
+    isPage(el) ? wholeBox(el.ownerDocument) : pageBox(el);
 
   /** Where a mark on ink group `ink` stands: past its box's top-right corner, on the element the group stands on; null where the group is not drawn. */
   const onInk = (ink: string): Spot | null => {
@@ -700,7 +718,7 @@ export function startPins(deps: PinsDeps): Pins {
     }
     if (wholePage(pin.anchor)) {
       const el = deps.locate(pin.anchor)?.el ?? document.body;
-      return el ? spotOn(el, undefined) : null;
+      return el ? spotOn(el, pin.point) : null;
     }
     const found = deps.locate(pin.anchor);
     if (!found) {
@@ -711,7 +729,8 @@ export function startPins(deps: PinsDeps): Pins {
 
   /** Where `spot`'s point is in the page now, px. */
   const pointOf = (spot: Spot): [number, number] => {
-    const box = pageBox(spot.el ?? document.body);
+    const el = spot.el ?? document.body;
+    const box = onWhole(spot) ? boxOn(el) : pageBox(el);
     return [box.x + spot.point.x * box.w, box.y + spot.point.y * box.h];
   };
   /** Whether `spot`'s frames and scroll containers show it now: its point, or for a pin on ink any of its ink. */
@@ -833,9 +852,10 @@ export function startPins(deps: PinsDeps): Pins {
   };
   type Paint = ReturnType<typeof paintOf>;
 
-  /** The custom properties a layer carries for {@link PILL_SHEET}: the tokens as the overlay reads them, which no page document holds. */
-  const varsOf = (paint: Paint): string =>
+  /** The custom properties a layer carries for {@link PILL_SHEET}: the tokens as the overlay reads them, which no page document holds, and what the host's head takes of its window (`head`, px). */
+  const varsOf = (paint: Paint, head: number): string =>
     [
+      ["head", `${head}px`],
       ["action", paint.action],
       ["on-action", paint.onAction],
       ["raised", paint.raised],
@@ -859,7 +879,10 @@ export function startPins(deps: PinsDeps): Pins {
   const layerVars = new WeakMap<HTMLElement, string>();
   /** `held`'s custom properties written, where they changed. */
   const paintLayer = (held: HTMLElement, paint: Paint) => {
-    const vars = varsOf(paint);
+    const vars = varsOf(
+      paint,
+      held.ownerDocument === document ? deps.headRoom() : 0
+    );
     if (layerVars.get(held) !== vars) {
       layerVars.set(held, vars);
       held.style.cssText = vars;
@@ -1258,6 +1281,49 @@ export function startPins(deps: PinsDeps): Pins {
     Anchorable,
     { box: HTMLElement; name: string; point: { x: number; y: number } }
   >();
+  /**
+   * The mark laid at each point of a page as a whole that a pin stands on,
+   * by its pin's id: a box of no size, the overlay's own, for the pin's row
+   * to anchor to as it does to an element ({@link laySpots}).
+   */
+  const spots = new Map<
+    string,
+    { at: HTMLElement; point: { x: number; y: number } }
+  >();
+  /** Pin `id`'s mark at `point` of `doc`'s page, made where there is none. */
+  const spotFor = (
+    id: string,
+    doc: Document,
+    point: { x: number; y: number }
+  ): HTMLElement => {
+    const held = spots.get(id);
+    const at =
+      held?.at.ownerDocument === doc
+        ? held.at
+        : doc.createElement("cawco-pin-spot");
+    if (at !== held?.at) {
+      held?.at.remove();
+      at.style.cssText =
+        "all:initial;position:absolute;width:0;height:0;pointer-events:none";
+      layerIn(doc).append(at);
+    }
+    spots.set(id, { at, point });
+    return at;
+  };
+  /** Each mark laid where its point of the page is now (whole-page.ts `placesOn`). */
+  const laySpots = () => {
+    const places = new Map<Document, ReturnType<typeof placesOn>>();
+    for (const { at, point } of spots.values()) {
+      const doc = at.ownerDocument;
+      const laid = places.get(doc) ?? placesOn(doc);
+      places.set(doc, laid);
+      for (const [name, value] of Object.entries(laid(point))) {
+        if (at.style.getPropertyValue(name) !== value) {
+          at.style.setProperty(name, value);
+        }
+      }
+    }
+  };
   /** The row of pills on the page as a whole, at the viewport's corner. */
   const pageRow = document.createElement("cawco-pin-group");
   pageRow.setAttribute("data-page", "");
@@ -1349,8 +1415,11 @@ export function startPins(deps: PinsDeps): Pins {
    * again; with none, nothing is.
    */
   function draw(following = false): void {
-    if (following && !standsOnInk()) {
-      return;
+    if (following) {
+      laySpots();
+      if (!standsOnInk()) {
+        return;
+      }
     }
     if (!(onPage() && artifact.keeps())) {
       drawNothing();
@@ -1437,12 +1506,19 @@ export function startPins(deps: PinsDeps): Pins {
     const unanchored: Pin[] = [];
     /** Where a pill at `spot` goes: the document it stands in, and the row it joins; null where no box can anchor to its element. */
     const homeOf = (
+      id: string,
       spot: Spot
     ): { doc: Document; join: (pill: HTMLElement) => void } | null => {
       if (spot.page) {
         return { doc: document, join: (pill) => onPageAsWhole.push(pill) };
       }
-      const at = spot.el ? anchorFor(spot.el, spot.point) : null;
+      const at =
+        spot.el && onWhole(spot)
+          ? {
+              anchor: spotFor(id, spot.el.ownerDocument, spot.point),
+              point: { x: 0, y: 0 },
+            }
+          : spot.el && anchorFor(spot.el, spot.point);
       if (!at) {
         return null;
       }
@@ -1460,7 +1536,7 @@ export function startPins(deps: PinsDeps): Pins {
       };
     };
     for (const { pin, spot } of standing) {
-      const home = homeOf(spot);
+      const home = homeOf(pin.id, spot);
       if (home) {
         const pill = pinPill(pin, paint, home.doc);
         home.join(pill);
@@ -1470,7 +1546,7 @@ export function startPins(deps: PinsDeps): Pins {
       }
     }
     const draftAt = drafted ? draftSpot(drafted) : null;
-    const draftHome = draftAt ? homeOf(draftAt) : null;
+    const draftHome = draftAt ? homeOf(DRAFT_PIN, draftAt) : null;
     const draft = drawDraft(
       draftHome ? draftAt : null,
       draftHome?.doc ?? document
@@ -1502,7 +1578,8 @@ export function startPins(deps: PinsDeps): Pins {
     }
     for (const row of drawn) {
       const held = layerIn(treeOf(row.anchor));
-      byLayer.set(held, [...(byLayer.get(held) ?? []), rowBox(row)]);
+      const ours = held.contains(row.anchor) ? [row.anchor] : [];
+      byLayer.set(held, [...(byLayer.get(held) ?? []), ...ours, rowBox(row)]);
     }
     holdIn(pageRow, onPageAsWhole);
     if (onPageAsWhole.length > 0) {
@@ -1517,6 +1594,7 @@ export function startPins(deps: PinsDeps): Pins {
     }
     letGoRows(new Set(drawn.map((row) => row.anchor)));
     forgetUnheld();
+    laySpots();
     followTransforms(drawn);
     coverRows();
   };
@@ -1566,6 +1644,11 @@ export function startPins(deps: PinsDeps): Pins {
     }
     if (draftPill && !draftPill.isConnected) {
       draftPill = null;
+    }
+    for (const [id, { at }] of spots) {
+      if (!at.isConnected) {
+        spots.delete(id);
+      }
     }
   };
 
@@ -1630,7 +1713,10 @@ export function startPins(deps: PinsDeps): Pins {
   // Where each pill stands, CSS keeps. Judged once the window's size holds
   // (steady-frame.ts): on each frame of a drag, every pin was judged again.
   const judgeAgain = () => {
-    if (judgedNow() !== judgedAt) {
+    if (judgedNow() === judgedAt) {
+      // All the page scrolls through changed with its window.
+      laySpots();
+    } else {
       draw();
     }
   };
@@ -1658,6 +1744,13 @@ export function startPins(deps: PinsDeps): Pins {
     }
   };
 
+  /** What scrolls `spot`'s point: the scrollers round its element, or what carries the page as a whole. */
+  const scrollersAt = (spot: Spot): Scroller[] =>
+    scrollersOf(
+      spot.el && onWhole(spot) ? carriedIn(spot.el.ownerDocument) : spot.el,
+      rectOf
+    );
+
   /**
    * A pill standing at `where`, `owner`'s (a pin's id, or {@link DRAFT_PIN}
    * for the comment being written), brought out as {@link reveal} says. One
@@ -1677,7 +1770,7 @@ export function startPins(deps: PinsDeps): Pins {
     if (showsNow(where) && inBands(y, clear)) {
       return;
     }
-    const chain = scrollersOf(where.el, rectOf);
+    const chain = scrollersAt(where);
     let landed = bringInto(chain, y, clear);
     const lift = landed ? 0 : liftUnder(x, covered, r);
     if (lift > 0 && giveRoom(chain, lift, owner)) {
@@ -1788,7 +1881,7 @@ export function startPins(deps: PinsDeps): Pins {
 
   /** Where the viewport's `x`, `y` is on `el`'s box, as fractions; 0 along an extent it has none of (a body whose content is all fixed). */
   const pointOn = (el: Element, x: number, y: number) => {
-    const box = pageBox(el);
+    const box = boxOn(el);
     const along = (at: number, from: number, extent: number) =>
       extent > 0 ? round(Math.min(1, Math.max(0, (at - from) / extent))) : 0;
     return {
@@ -1839,7 +1932,7 @@ export function startPins(deps: PinsDeps): Pins {
             }
           : null;
       }
-      if (where.page) {
+      if (where.page || onWhole(where)) {
         const box = viewport();
         return { box, el: null, look: `page:${JSON.stringify(box)}` };
       }
