@@ -125,9 +125,7 @@
   /** Its inset from the screen's edge (`screenInset`). */
   const inset = $derived(screenInset());
   /** Its layer's box: on its trigger, or the element its site names (kit anchored.svelte.ts). */
-  const layer = layerProps(() =>
-    glidePlacement({ align, anchor, inset, roomed: fit })
-  );
+  const layer = layerProps(() => glidePlacement({ align, anchor, inset }));
   /** A press on the element it stands on keeps it, as one on its trigger does. */
   const keeps = () => [anchor instanceof HTMLElement ? anchor : null];
   const away = touchAway(keeps);
