@@ -39,8 +39,6 @@
  *
  * WebKit draws no tab icon set after the page loaded (Safari keeps the one
  * it read at load), so there the icon is left as served and nothing runs.
- * WebKit names its vendor so on every port (motion/held-steps
- * `easesOnCompositor`).
  */
 import type { CawStatus } from "@cawco/core/project-conversation";
 import { untrack } from "svelte";
@@ -48,6 +46,7 @@ import needsYouStill from "#lib/assets/brand/tab-icon-needs-you.png";
 import needsYouWave from "#lib/assets/brand/tab-icon-needs-you-wave.png";
 import sleepingStill from "#lib/assets/brand/tab-icon-sleeping.png";
 import workingStill from "#lib/assets/brand/tab-icon-working.png";
+import { engineHere } from "#lib/platform/engine.js";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { home } from "../home/home-state.svelte";
 import { pageVisible } from "../page-visible.svelte";
@@ -68,7 +67,7 @@ const STILL: Record<Doing, string> = {
 };
 
 /** Whether this browser draws a tab icon set after the page loaded: every one but WebKit. */
-const iconFollows = (): boolean => navigator.vendor !== "Apple Computer, Inc.";
+const iconFollows = (): boolean => engineHere() !== "webkit";
 
 /** The icon every page is served with: nothing going on. */
 export const RESTING_TAB_ICON = sleepingStill;

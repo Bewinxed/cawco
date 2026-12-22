@@ -8,7 +8,7 @@
 import type { ChoiceEntry } from "@cawco/core/choices";
 import { PICTURES_TAG, type PictureSize } from "@cawco/core/decisions-library";
 import { OVERLAY_PATH } from "@cawco/core/preview/routes";
-import type { DecisionMedia, Scheme } from "@cawco/core/stage";
+import type { DecisionMedia, SaidShape, Scheme } from "@cawco/core/stage";
 import { decisionsWords } from "@cawco/core/words/decisions";
 import { getContext } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
@@ -130,12 +130,10 @@ const PictureSizeSchema = z.object({
   scale: z.number().positive(),
 }) satisfies z.ZodType<PictureSize>;
 
-/** A shape a Preview heard its canvas say at rest, with what it draws: the stories it names, the width and the args it sets (core `storiesKey`). */
-export interface ToldShape {
+/** A shape a Preview heard its canvas say at rest, the engine and the build that drew it, with what it draws: the stories it names, the width and the args it sets (core `saidKey`). */
+export interface ToldShape extends SaidShape {
   args?: Record<string, unknown>;
-  h: number;
   stories: string[];
-  w: number | null;
   width: number | null;
 }
 
@@ -161,7 +159,7 @@ export interface PreviewSource {
   picture: (file: string) => ServedPicture | undefined;
   /** The scheme the view draws in now, read as it is drawn. */
   scheme: () => Scheme;
-  /** The shape heard, kept for the next Preview of the same stories, width and args. */
+  /** The shape heard, kept for the next Preview of the same stories, width and args in its engine. */
   tellShape: (artifact: string, told: ToldShape) => void;
 }
 

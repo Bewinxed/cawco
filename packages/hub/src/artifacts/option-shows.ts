@@ -83,8 +83,7 @@ const previewSent = (piece: PreviewPiece, reads: ShowsReads): PreviewPiece => {
   }
   const shape = reservedShape(
     { build, shapes: reads.shapes(row) },
-    piece.stories,
-    width
+    { engine: null, stories: piece.stories, width }
   );
   if (!shape) {
     return width === null

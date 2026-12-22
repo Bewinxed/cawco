@@ -158,13 +158,13 @@ import {
   designOf,
   directionKey,
   distinctDirections,
-  type EmbedShape,
   fileStoryRef,
   isEmbedShape,
+  type SaidShape,
   STAGE_IDLE_MS,
   type StageFrame,
   type StageState,
-  storiesKey,
+  saidKey,
 } from "@cawco/core/stage";
 import { measureAskRefusal } from "@cawco/core/stage-measure-faults";
 import type { TuneAsk, TuneTold } from "@cawco/core/stage-tune";
@@ -1089,32 +1089,30 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
   /**
    * The shape an embed of design graph `id` said at rest for the
-   * stories a Preview names at the width it names (core `storiesKey`), as
-   * a decision page's Preview heard it, kept in the canvas's doc (`meta.saidShapes`): the page's media
-   * carries it from then on, so the next Preview of it, in any browser,
-   * stands its skeleton at that shape from its first paint. Changed only
+   * stories a Preview names at the width it names (core `saidKey`), as
+   * a decision page's Preview heard it, kept in the canvas's doc
+   * (`meta.viewShapes`) with the engine and the build that drew it: the
+   * page's media carries it from then on, so the next Preview of it in that
+   * engine stands at that shape from its first paint. Changed only
    * when it differs. False for an artifact that is no design graph.
    */
   const keepSaidShape = (
     id: string,
     key: string,
-    shape: EmbedShape
+    { built, by, h, w }: SaidShape
   ): boolean => {
     const row = db.get(id);
     if (row?.kind !== "component") {
       return false;
     }
     const meta = docMeta(docs.doc(id));
-    const had = meta.get("saidShapes") ?? {};
-    const before = had[key];
-    if (before?.h === shape.h && before.w === shape.w) {
+    const had = meta.get("viewShapes") ?? {};
+    const said = { built, by, h, w };
+    if (Bun.deepEquals(had[key], said)) {
       return true;
     }
     docs.transact(id, "hub", (doc) => {
-      setMeta(doc, "saidShapes", {
-        ...had,
-        [key]: { h: shape.h, w: shape.w },
-      });
+      setMeta(doc, "viewShapes", { ...had, [key]: said });
     });
     return true;
   };
@@ -4621,9 +4619,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     const [shape, ...more] = story
       ? (reservedShape(
           { shapes: shapesOf(row), ...(build ? { build } : {}) },
-          [fileStoryRef(one.file, story)],
-          null,
-          one.args
+          {
+            args: one.args,
+            engine: null,
+            stories: [fileStoryRef(one.file, story)],
+            width: null,
+          }
         )?.parts ?? [])
       : [];
     return shape && more.length === 0 ? { size: shape } : {};
@@ -6948,19 +6949,17 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     /**
      * The shape a reply's block heard a design graph of the session's say
      * at rest (core `CANVAS_EMBED_SIZE`), kept as a decision page's Preview
-     * keeps it ({@link keepSaidShape}), by the stories it names, the width
-     * and the args it sets (core `storiesKey`).
+     * keeps it ({@link keepSaidShape}), by the engine that drew it, the
+     * stories it names, the width and the args it sets (core `saidKey`).
      */
     drawnShape: (
       instanceId: string,
       id: string,
       told: {
         args?: Record<string, unknown> | undefined;
-        h: number;
         stories: string[];
-        w: number | null;
         width: number | null;
-      }
+      } & SaidShape
     ) => {
       const instance = sessionOf(instanceId);
       if (instance instanceof ElysiaStatus) {
@@ -6980,8 +6979,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       }
       return keepSaidShape(
         row.id,
-        storiesKey(told.stories, told.width, told.args),
-        shape
+        saidKey(told.by, told.stories, told.width, told.args),
+        told
       )
         ? { kept: true }
         : problem(404, {

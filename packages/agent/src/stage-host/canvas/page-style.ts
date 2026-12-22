@@ -61,8 +61,8 @@ html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
 .cawco-section-failed-place > span:first-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .cawco-section-failed-place > span:last-child { flex: none; }
 /* A width's document (frame-doc.ts): a viewport as wide as its width and as tall as its screen, which the mode sizes
-   (runtime.ts \`sizeFrame\`); its document's own page drawn in it, no border of its own. */
-.cawco-width-frame { display: block; box-sizing: content-box; inline-size: var(--view-w, 100%); block-size: var(--view-h, 100dvh);
+   (runtime.ts \`sizeFrame\`), and as tall as what its drawing paints past that (layers.ts \`holdLayers\`); its document's own page drawn in it, no border of its own. */
+.cawco-width-frame { display: block; box-sizing: content-box; inline-size: var(--view-w, 100%); block-size: max(var(--view-h, 100dvh), var(--drawn-h, 0px));
   border: 0; margin: 0; padding: 0; background: transparent; }
 /* The rig's width's document (rig.ts): a viewport like any other, laid out and drawn where nobody sees it, under the page,
    so its frames come and its loops run as a drawing's in view do. */

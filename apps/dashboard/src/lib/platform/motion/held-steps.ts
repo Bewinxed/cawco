@@ -29,6 +29,8 @@
  * between them, and is left as it is.
  */
 
+import { engineHere } from "../engine.js";
+
 /** How far apart two keyframes may stand and still be one step between frames, as a share of the loop (dot-matrix.ts `HOLD`, with room). */
 const STEP = 0.000_01;
 
@@ -98,13 +100,8 @@ function heldEasing(keyframes: ComputedKeyframe[]): string | null {
  * every mark was styled in every frame, at rest too (the phone's board, 15
  * marks: 5.4s of CPU in 20s, iOS 27.2 Simulator). Its loops are left
  * linear there, which it runs on the compositor and styles in no frame.
- * WebKit names its vendor so on every port (WebCore `NavigatorBase::vendor`):
- * Safari on iOS and macOS, and WebKitGTK and WPE on Linux, which have no
- * `GestureEvent` of their own to tell them by.
  */
-const easesOnCompositor = (): boolean =>
-  typeof navigator === "undefined" ||
-  navigator.vendor !== "Apple Computer, Inc.";
+const easesOnCompositor = (): boolean => engineHere() !== "webkit";
 
 /**
  * The write that holds `loop` between its steps, or nothing for a loop that

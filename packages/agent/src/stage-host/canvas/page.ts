@@ -10,6 +10,7 @@ import type { CanvasDial } from "@cawco/core/canvas-dial";
 import { isRecord } from "@cawco/core/is-record";
 import type { LayoutRead } from "@cawco/core/layout-guides";
 import type { ViewScreen } from "@cawco/core/page-wire";
+import { isA } from "@cawco/core/realm";
 import {
   type AnimationRead,
   type CanvasSpec,
@@ -461,6 +462,68 @@ export function land(animation: Animation): void {
     animation.finish();
   } catch {
     // InvalidStateError: a rate of 0 or an endless effect has no end to land on.
+  }
+}
+
+/** What a keyframe says beside the values it holds. */
+const KEYFRAME_TIMING = new Set([
+  "composite",
+  "computedOffset",
+  "easing",
+  "offset",
+]);
+
+/**
+ * `run` stood at its end until the answer is called, which puts it back
+ * where it stood. A CSS transition is never moved itself: WebKit takes one
+ * read at its end for done and starts it again as it is put back, for ever
+ * (51 `transitionend`s of one opened menu, WebKit 27.2). What it ends at is
+ * held over it instead, by an animation of ours that goes before anything
+ * is drawn.
+ */
+function heldAtEnd(run: Animation): () => void {
+  const { effect } = run;
+  if (
+    run.constructor.name === "CSSTransition" &&
+    isA(effect, "KeyframeEffect") &&
+    effect.target
+  ) {
+    const values = Object.fromEntries(
+      Object.entries(effect.getKeyframes().at(-1) ?? {}).filter(
+        ([name]) => !KEYFRAME_TIMING.has(name)
+      )
+    );
+    const over = effect.target.animate([values, values], {
+      duration: 1,
+      fill: "both",
+      ...(effect.pseudoElement ? { pseudoElement: effect.pseudoElement } : {}),
+    });
+    return () => over.cancel();
+  }
+  const stood = run.currentTime;
+  run.currentTime =
+    run.playbackRate < 0 ? 0 : (effect?.getComputedTiming().endTime ?? stood);
+  return () => {
+    run.currentTime = stood;
+  };
+}
+
+/**
+ * What `read` answers with each of `runs` at its end, read in this task and
+ * put back where it stood before the browser draws or says anything of it:
+ * where a motion takes what it moves, known from its first frame.
+ */
+export function atEnd<Read>(
+  runs: readonly Animation[],
+  read: () => Read
+): Read {
+  const back = runs.map(heldAtEnd);
+  try {
+    return read();
+  } finally {
+    for (const put of back) {
+      put();
+    }
   }
 }
 

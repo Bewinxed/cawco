@@ -1,0 +1,559 @@
+/**
+ * What a drawing paints in place, read in one pass over it: how far right
+ * its ink reaches, how far past its body's foot anything of it is painted
+ * (an absolute menu under its button), and the floats it holds, which
+ * layers.ts reads. The design graph's frame and a Preview's both stand at
+ * what this answers, so neither cuts what the other shows.
+ *
+ * What a person can't see counts for nothing: a box at `visibility:
+ * hidden`, one at opacity 0 or clipped to nothing with no animation of
+ * that running (a closed CSS dropdown keeps its space in the layout). One
+ * fading in or out counts from its first frame to its last. Each box
+ * counts as far as the ancestors that hold it let it show: one placed
+ * `absolute` escapes a clipping ancestor it isn't placed against.
+ *
+ * iframe-resizer's page reader walks a document the same way, every
+ * element's box against the document's. `scrollHeight` says less: a
+ * hidden dropdown is in it, and what overflows a box of layout containment
+ * is not.
+ */
+
+import { isA, viewOf } from "@cawco/core/realm";
+
+/** A box by its edges. */
+export interface Edges {
+  bottom: number;
+  left: number;
+  right: number;
+  top: number;
+}
+
+/** `a` cut to `b`. */
+export const cut = (a: Edges, b: Edges): Edges => ({
+  left: Math.max(a.left, b.left),
+  top: Math.max(a.top, b.top),
+  right: Math.min(a.right, b.right),
+  bottom: Math.min(a.bottom, b.bottom),
+});
+
+const UNCUT: Edges = {
+  left: Number.NEGATIVE_INFINITY,
+  top: Number.NEGATIVE_INFINITY,
+  right: Number.POSITIVE_INFINITY,
+  bottom: Number.POSITIVE_INFINITY,
+};
+
+/** What the platform puts in a document's top layer, over every z-index of it: a shown popover and a modal dialog. */
+export const TOP_LAYER = ":popover-open, :modal";
+
+/** What a drawing paints in place, px of its own document, from its body's start. */
+export interface Painted {
+  /** How far past its body's foot, 0 where it ends inside it. */
+  below: number;
+  /** Each outermost element of it that floats (fixed to the window, or in the top layer), in the tree's order: read apart (layers.ts), nothing of it counted here. */
+  floats: HTMLElement[];
+  /** Its rightmost edge; 0 where it paints nothing. */
+  right: number;
+  /** Its leftmost edge; infinite where it paints nothing. */
+  start: number;
+}
+
+/** A color of no alpha, as a computed value writes it. */
+const NO_ALPHA = /^rgba\(.*,\s*0\)$|\/\s*0\)$/u;
+
+/** Whether a color is painted at all: neither transparent nor of no alpha. */
+const inked = (color: string): boolean =>
+  color !== "transparent" && !NO_ALPHA.test(color);
+
+/** Elements that paint by being there, whatever their style. */
+const REPLACED =
+  /^(?:audio|canvas|embed|iframe|img|input|meter|object|progress|select|svg|textarea|video)$/u;
+const SVG = "http://www.w3.org/2000/svg";
+
+/** Whether `style` draws a border, an outline, a shadow or a background image. */
+function edged(style: CSSStyleDeclaration): boolean {
+  return (
+    ["top", "right", "bottom", "left"].some(
+      (side) =>
+        style.getPropertyValue(`border-${side}-style`) !== "none" &&
+        Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0 &&
+        inked(style.getPropertyValue(`border-${side}-color`))
+    ) ||
+    style.boxShadow !== "none" ||
+    (style.outlineStyle !== "none" &&
+      Number.parseFloat(style.outlineWidth) > 0) ||
+    style.backgroundImage !== "none"
+  );
+}
+
+/**
+ * Whether element `el`, `wide` px across, draws something of its own: a box
+ * with no element in it, a border, an outline, a shadow, a background image,
+ * or a background of its own on a box narrower than the drawing (`across`,
+ * its body's width). A box that holds others across the drawing's whole
+ * width with only a background (a story's wrapper laid out at the screen's
+ * width) is the drawing's ground, not something it shows.
+ */
+const drawsOwn = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  wide: number,
+  across: number
+): boolean =>
+  !el.firstElementChild ||
+  edged(style) ||
+  (inked(style.backgroundColor) && wide < across - 1);
+
+/** Whether element `el` puts ink on its box: an empty box widened round a button for a finger, or one that only places what it holds, puts none. */
+const inks = (el: Element, style: CSSStyleDeclaration): boolean =>
+  REPLACED.test(el.localName) ||
+  el.namespaceURI === SVG ||
+  inked(style.backgroundColor) ||
+  edged(style);
+
+const SPACES = /\s+/u;
+const COMMAS = /[\s,]+/u;
+const INSET = /^inset\((?<sides>.+?)(?:\s+round\s.*)?\)$/u;
+const CLIP = /^rect\((?<sides>.+)\)$/u;
+
+/** Whether `style` clips box `box` to nothing: `clip-path: inset(50%)` and its like, or `clip: rect(0, 0, 0, 0)`, what a word meant for a reader alone is drawn with. */
+function clippedAway(style: CSSStyleDeclaration, box: DOMRect): boolean {
+  const { clipPath, position } = style;
+  const inset = INSET.exec(clipPath)?.groups?.sides;
+  if (inset) {
+    const [top = "", right = top, bottom = top, left = right] =
+      inset.split(SPACES);
+    const px = (side: string, of: number) =>
+      Number.parseFloat(side) * (side.endsWith("%") ? of / 100 : 1);
+    return (
+      px(top, box.height) + px(bottom, box.height) >= box.height ||
+      px(left, box.width) + px(right, box.width) >= box.width
+    );
+  }
+  const rect = position === "absolute" && CLIP.exec(style.clip)?.groups?.sides;
+  if (rect) {
+    const [top = 0, right = 0, bottom = 0, left = 0] = rect
+      .split(COMMAS)
+      .map((side) => Number.parseFloat(side));
+    return bottom <= top || right <= left;
+  }
+  return false;
+}
+
+/** Whether an animation of `el`'s that hasn't ended moves its opacity or its clip: it is on its way in or out. */
+const comesOrGoes = (el: Element): boolean =>
+  el
+    .getAnimations()
+    .some(
+      ({ effect, playState }) =>
+        playState !== "finished" &&
+        isA(effect, "KeyframeEffect") &&
+        effect
+          .getKeyframes()
+          .some((frame) => "opacity" in frame || "clipPath" in frame)
+    );
+
+/** Whether nothing of element `el` can be seen, its box `box` in the layout all the same: at opacity 0 or clipped to nothing, and not on its way in or out. */
+export const unseen = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  box: DOMRect
+): boolean =>
+  (style.opacity === "0" || clippedAway(style, box)) && !comesOrGoes(el);
+
+/** Containment that cuts what a box holds at its own edges. */
+const PAINT_CONTAINED = /paint|strict|content/u;
+
+/** What an element with box `box` lets show of what it holds, out of `within`. */
+function clippedTo(
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  within: Edges
+): Edges {
+  const both =
+    style.clipPath !== "none" ||
+    PAINT_CONTAINED.test(style.contain) ||
+    style.contentVisibility === "auto";
+  const across = both || style.overflowX !== "visible";
+  const down = both || style.overflowY !== "visible";
+  if (!(across || down) || style.display === "inline") {
+    return within;
+  }
+  return cut(within, {
+    left: across ? box.left : UNCUT.left,
+    right: across ? box.right : UNCUT.right,
+    top: down ? box.top : UNCUT.top,
+    bottom: down ? box.bottom : UNCUT.bottom,
+  });
+}
+
+/** Containment that places what is `absolute` in a box against it. */
+const PLACE_CONTAINED = /layout|paint|strict|content/u;
+
+/** Whether what is placed `absolute` in an element of `style`, itself `static`, is placed against it all the same, and so cut where it cuts. */
+const places = (style: CSSStyleDeclaration): boolean =>
+  style.transform !== "none" ||
+  style.translate !== "none" ||
+  style.scale !== "none" ||
+  style.rotate !== "none" ||
+  style.filter !== "none" ||
+  style.perspective !== "none" ||
+  PLACE_CONTAINED.test(style.contain);
+
+/** How far below its line's own height a line of text's box reaches, px: the face's ascent and descent stand past a tight line, with no ink in them. */
+function leadingBelow(style: CSSStyleDeclaration, range: Range): number {
+  const line = Number.parseFloat(style.lineHeight);
+  const [first] = range.getClientRects();
+  return first && line > 0 ? Math.max(0, (first.height - line) / 2) : 0;
+}
+
+/** A pseudo-element's `content` that writes something. */
+const WRITES = /\w/u;
+
+/** What an `absolute` box is placed against: an element, and its box. */
+interface Against {
+  box: DOMRect;
+  el: Element;
+  /** Something placed in it may stand past its box ({@link spills}): the pseudo-elements placed against it are read only then, for a computed style of each costs the pass as much as all the rest. */
+  spills: boolean;
+}
+
+/** Whether what element `el` holds reaches past its box, by the browser's own measure; one laid out inline has none, and is taken to. */
+const spills = (el: Element, display: string): boolean =>
+  display === "inline" ||
+  el.scrollWidth > el.clientWidth ||
+  el.scrollHeight > el.clientHeight;
+
+/**
+ * A pseudo-element's box where it is placed `absolute` (a tooltip drawn by
+ * `::after`); null for any other, which stands in its element's own box. No
+ * API answers it, so it is worked out from its used values and the padding
+ * box of what it is placed `against`.
+ */
+function pseudoBox(style: CSSStyleDeclaration, against: Against): Edges | null {
+  if (
+    style.position !== "absolute" ||
+    style.content === "none" ||
+    style.content === "normal" ||
+    style.display === "none" ||
+    style.visibility !== "visible" ||
+    style.opacity === "0" ||
+    !(
+      inked(style.backgroundColor) ||
+      edged(style) ||
+      WRITES.test(style.content)
+    )
+  ) {
+    return null;
+  }
+  const px = (value: string) => Number.parseFloat(value) || 0;
+  const sized = (of: "Width" | "Height"): number => {
+    const own = px(style[of === "Width" ? "width" : "height"]);
+    if (style.boxSizing === "border-box") {
+      return own;
+    }
+    return of === "Width"
+      ? own +
+          px(style.paddingLeft) +
+          px(style.paddingRight) +
+          px(style.borderLeftWidth) +
+          px(style.borderRightWidth)
+      : own +
+          px(style.paddingTop) +
+          px(style.paddingBottom) +
+          px(style.borderTopWidth) +
+          px(style.borderBottomWidth);
+  };
+  const [originX = 0, originY = 0] = style.transformOrigin
+    .split(" ")
+    .map((one) => px(one));
+  const x =
+    against.box.left +
+    against.el.clientLeft +
+    px(style.left) +
+    px(style.marginLeft);
+  const y =
+    against.box.top +
+    against.el.clientTop +
+    px(style.top) +
+    px(style.marginTop);
+  const quad = DOMQuad.fromRect({
+    x: -originX,
+    y: -originY,
+    width: sized("Width"),
+    height: sized("Height"),
+  });
+  const moved = new DOMMatrix(
+    style.transform === "none" ? undefined : style.transform
+  );
+  const points = [quad.p1, quad.p2, quad.p3, quad.p4].map((one) =>
+    moved.transformPoint(one)
+  );
+  const [slideX = 0, slideY = 0] =
+    style.translate === "none"
+      ? []
+      : style.translate.split(" ").map((one) => px(one));
+  const xs = points.map((one) => one.x + originX + x + slideX);
+  const ys = points.map((one) => one.y + originY + y + slideY);
+  return {
+    left: Math.min(...xs),
+    right: Math.max(...xs),
+    top: Math.min(...ys),
+    bottom: Math.max(...ys),
+  };
+}
+
+/** The nodes laid out in `parent`: its shadow tree's where it has one open, a slot's assigned ones, else its children. */
+function* laidIn(parent: Element): Generator<Node> {
+  if (parent.localName === "slot") {
+    const given = (parent as HTMLSlotElement).assignedNodes();
+    if (given.length > 0) {
+      yield* given;
+      return;
+    }
+  }
+  const tree = parent.shadowRoot ?? parent;
+  for (let node = tree.firstChild; node; node = node.nextSibling) {
+    yield node;
+  }
+}
+
+/** What holds an element as it is read. */
+interface Held {
+  /** What lets an `absolute` box in it show, and what such a one is placed against. */
+  absolute: { against: Against; clip: Edges };
+  /** What lets a box laid out in it show. */
+  flow: Edges;
+  /** It is one of the story's outermost boxes: the body's child, past every box-less wrapper a decorator mounts it in (`display: contents`). */
+  outermost: boolean;
+}
+
+/** One reading of drawing `body` ({@link paintedIn}). */
+class PaintRead {
+  readonly #across: number;
+  readonly #at: DOMRect;
+  readonly #range: Range;
+  readonly #view: Window & typeof globalThis;
+  readonly painted: Painted = {
+    below: 0,
+    floats: [],
+    right: 0,
+    start: Number.POSITIVE_INFINITY,
+  };
+
+  constructor(body: HTMLElement) {
+    this.#view = viewOf(body);
+    this.#at = body.getBoundingClientRect();
+    this.#across = this.#at.width;
+    this.#range = body.ownerDocument.createRange();
+    this.#each(body, this.#view.getComputedStyle(body), {
+      absolute: {
+        against: { box: this.#at, el: body, spills: spills(body, "block") },
+        clip: UNCUT,
+      },
+      flow: UNCUT,
+      outermost: true,
+    });
+  }
+
+  /** Whether what shows of `box` in `within` would widen what is read so far. */
+  #widens(box: Edges, within: Edges): boolean {
+    return (
+      (Math.min(box.right, within.right) - this.#at.left > this.painted.right ||
+        box.left - this.#at.left < this.painted.start) &&
+      Math.min(box.bottom, within.bottom) > Math.max(box.top, within.top)
+    );
+  }
+
+  #wide(box: Edges, within: Edges): void {
+    const { painted } = this;
+    const { left } = this.#at;
+    painted.right = Math.max(
+      painted.right,
+      Math.min(box.right, within.right) - left
+    );
+    painted.start = Math.min(painted.start, box.left - left);
+  }
+
+  /** Whether any of `box` past the body's foot shows in `within`. */
+  #isBelow(box: Edges, within: Edges): boolean {
+    if (box.bottom - this.#at.bottom <= 0.5) {
+      return false;
+    }
+    const shown = cut(box, within);
+    return (
+      shown.bottom - this.#at.bottom > 0.5 &&
+      shown.bottom > shown.top &&
+      shown.right > shown.left &&
+      shown.right > 0 &&
+      shown.left < this.#view.innerWidth
+    );
+  }
+
+  #down(box: Edges, within: Edges): void {
+    this.painted.below = Math.max(
+      this.painted.below,
+      Math.min(box.bottom, within.bottom) - this.#at.bottom
+    );
+  }
+
+  /** What `parent`, seen and of `style`, holds. */
+  #each(parent: Element, style: CSSStyleDeclaration, held: Held): void {
+    const visible = style.visibility === "visible";
+    for (const node of laidIn(parent)) {
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        this.#element(node as Element, held);
+      } else if (
+        visible &&
+        node.nodeType === Node.TEXT_NODE &&
+        (node as Text).data.trim()
+      ) {
+        this.#text(node as Text, style, held.flow);
+      }
+    }
+  }
+
+  #text(node: Text, style: CSSStyleDeclaration, within: Edges): void {
+    this.#range.selectNodeContents(node);
+    const box = this.#range.getBoundingClientRect();
+    if (box.width === 0 || box.height === 0) {
+      return;
+    }
+    if (this.#widens(box, within)) {
+      this.#wide(box, within);
+    }
+    if (this.#isBelow(box, within)) {
+      const { bottom, left, right, top } = box;
+      const ink = {
+        left,
+        right,
+        top,
+        bottom: bottom - leadingBelow(style, this.#range),
+      };
+      if (this.#isBelow(ink, within)) {
+        this.#down(ink, within);
+      }
+    }
+  }
+
+  /** Whether empty element `el` adds nothing wherever it is placed: its box inside what is read so far, and nothing drawn past it. */
+  #addsNothing(el: Element, { absolute }: Held): boolean {
+    const box = el.getBoundingClientRect();
+    return !(
+      this.#widens(box, UNCUT) ||
+      this.#isBelow(box, UNCUT) ||
+      absolute.against.spills ||
+      spills(el, "")
+    );
+  }
+
+  #element(el: Element, held: Held): void {
+    const empty = !(el.firstChild || el.shadowRoot || el.localName === "slot");
+    // The most of a drawing's elements (its icons' strokes, its dots): no style of theirs is read.
+    if (empty && this.#addsNothing(el, held)) {
+      return;
+    }
+    const style = this.#view.getComputedStyle(el);
+    const { display, position } = style;
+    if (display === "none") {
+      return;
+    }
+    if (display === "contents") {
+      this.#each(el, style, held);
+      return;
+    }
+    if (position === "fixed" || el.matches(TOP_LAYER)) {
+      if (isA(el, "HTMLElement")) {
+        this.painted.floats.push(el);
+      }
+      return;
+    }
+    const box = el.getBoundingClientRect();
+    if (unseen(el, style, box)) {
+      return;
+    }
+    const within = position === "absolute" ? held.absolute.clip : held.flow;
+    if (style.visibility === "visible" && box.width > 0 && box.height > 0) {
+      this.#box(el, style, box, { ...held, flow: within });
+    }
+    if (style.contentVisibility === "hidden") {
+      return;
+    }
+    const flow = clippedTo(style, box, within);
+    // Asked of a `static` one only where its clip is another than what is placed `absolute` in it has already.
+    const holds =
+      position !== "static" || (flow !== held.absolute.clip && places(style));
+    const absolute = holds
+      ? { against: { box, el, spills: spills(el, display) }, clip: flow }
+      : held.absolute;
+    this.#pseudos(el, absolute);
+    if (!empty) {
+      this.#each(el, style, { flow, absolute, outermost: false });
+    }
+  }
+
+  /** Element `el`'s own box, where it shows: its outermost boxes narrower than the body count whatever they paint, for a row's padding past its last control is part of the row as it is of one that paints a ground. */
+  #box(el: Element, style: CSSStyleDeclaration, box: DOMRect, held: Held) {
+    const { flow: within, outermost } = held;
+    if (outermost && box.width < this.#across - 1) {
+      this.#wide(box, UNCUT);
+    }
+    if (
+      this.#widens(box, within) &&
+      drawsOwn(el, style, box.width, this.#across)
+    ) {
+      this.#wide(box, within);
+    }
+    if (
+      box.bottom - this.#at.bottom > this.painted.below &&
+      this.#isBelow(box, within) &&
+      inks(el, style)
+    ) {
+      this.#down(box, within);
+    }
+  }
+
+  /** What `el`'s pseudo-elements placed `absolute` draw. */
+  #pseudos(el: Element, { against, clip }: Held["absolute"]): void {
+    if (!against.spills) {
+      return;
+    }
+    for (const pseudo of ["::before", "::after"]) {
+      const style = this.#view.getComputedStyle(el, pseudo);
+      const box = pseudoBox(style, against);
+      if (box && this.#widens(box, clip)) {
+        this.#wide(box, clip);
+      }
+      if (box && this.#isBelow(box, clip)) {
+        this.#down(box, clip);
+      }
+    }
+  }
+}
+
+/** What drawing `body` paints in place now. */
+export const paintedIn = (body: HTMLElement): Painted =>
+  new PaintRead(body).painted;
+
+/**
+ * How wide a drawing `body` that paints `painted` is: as far right as its
+ * ink reaches, up to its body's width; its whole width where it stands as
+ * far in from its end as from its start (a screen with its padding, a
+ * centred one), or fills its screen (runtime.ts `sizeBody` set its height).
+ * A story laid out at a screen's width that shows one cut of it (the calls
+ * page's crop) draws that cut alone, and its Preview stands at that width,
+ * not the screen's.
+ */
+export function inkWidth(
+  body: HTMLElement,
+  { right, start }: Painted = paintedIn(body)
+): number {
+  const own = body.offsetWidth;
+  if (body.style.blockSize) {
+    return own;
+  }
+  const across = body.getBoundingClientRect().width;
+  return across - right <= Math.max(0, start) + 1
+    ? own
+    : Math.min(own, Math.ceil(right));
+}

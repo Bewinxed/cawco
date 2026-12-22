@@ -192,8 +192,6 @@ export interface DocMeta {
   revisedAt: string;
   /** Its revision, copied from its row (hub `stampMeta`). */
   revision: number;
-  /** A design graph's frames as the agent said them, by frame. */
-  saidShapes: CanvasShapes["said"];
   /** A sheet's saved sections the agent has not heard yet. */
   saves: string[];
   /** A canvas's scene version, which each of the agent's updates moves. */
@@ -221,6 +219,8 @@ export interface DocMeta {
   stage: StageState;
   /** Its title, as the session last named it. */
   title: string;
+  /** A design graph's shapes as the views of it said them at rest, by the engine that drew them and what they show (core stage.ts `CanvasShapes`). */
+  viewShapes: CanvasShapes["said"];
   /**
    * Each session that wrote it (a create of its kind and name, an update, a
    * revision), by id, and the newest write it knows of: its own, or a later
@@ -273,7 +273,6 @@ export const META_WRITERS = {
   inline: "hub",
   revision: "hub",
   revisedAt: "hub",
-  saidShapes: "hub",
   saves: "hub",
   sceneVersion: "hub",
   sentAt: "hub",
@@ -285,6 +284,7 @@ export const META_WRITERS = {
   stage: "hub",
   session: "hub",
   title: "hub",
+  viewShapes: "hub",
   wroteAt: "hub",
   writers: "hub",
 } as const satisfies { [K in DocMetaKey]-?: "hub" | "person" | "canvas" };

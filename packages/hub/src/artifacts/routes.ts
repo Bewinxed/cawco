@@ -10,6 +10,7 @@
 import { PICTURE_LIMITS } from "@cawco/core/artifact-picture";
 import { BLOCK_STILL_KEY } from "@cawco/core/block-stills";
 import { SHOWN_FAILURES } from "@cawco/core/preview/protocol";
+import { ENGINES } from "@cawco/core/stage";
 import type { TuneTold } from "@cawco/core/stage-tune";
 import { hubFailureWords } from "@cawco/core/words/hub-failure";
 import { Elysia, ElysiaStatus, problem, t, ValidationError } from "elysia";
@@ -507,12 +508,14 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
       }
     )
     // The shape a reply's block heard its design say at rest, kept for the
-    // next Preview of the same stories, width and args, in any browser.
+    // next Preview of the same stories, width and args in its engine.
     .post(
       "/api/instances/:id/artifacts/:artifact/drawing/shape",
       {
         body: t.Object({
           args: t.Optional(t.Record(t.String(), t.Unknown())),
+          built: t.String(),
+          by: t.UnionEnum(ENGINES),
           h: t.Number(),
           stories: t.Array(t.String({ maxLength: 512 }), { maxItems: 64 }),
           w: t.Nullable(t.Number()),

@@ -2,18 +2,24 @@
   Stories of a design graph's build drawn at one width, live: one document
   of the build (core stage-build.ts `builtUrl`), which mounts them with no
   code but its own. Its window is as wide as they lay out and as tall as
-  that width's screen, or as they stand where that is taller, so what they
-  lay out against it answers as in the app's window; the box round it shows
+  that width's screen, so what they lay out against it answers as in the
+  app's window, and once they say they stand taller, as tall as they
+  say, so all of them is drawn; the box round it shows
   the part they draw on, 1 CSS px per px, their crop's where they name one
   (core stage.ts `StoryCrop`).
 
   It loads on its turn among the page's frames (embed-boot.svelte.ts), and
-  once booted stays until the page is left. It is shown as soon as its page
-  says its stories have mounted and laid out with their fonts; an entrance
-  plays in view. The box holds the shape it is known by (`known`) from its
-  first paint, under its skeleton, and through that entrance, so nothing on
-  the page moves; at rest it is as big as they say, and follows them from
-  then on. Its address names its stories' keys: one built anew loads beside
+  once booted stays until the page is left. The box holds the shape it is
+  known by (`known`) from its first paint, under its skeleton. Where this
+  browser's own engine drew that shape, its stories are shown as soon as
+  their page says they have mounted and laid out with their fonts; where
+  another did, whose sizes are some px off, once it says the shape they rest
+  at (core `EMBED_STANDS`), so the box takes that before they show. Its
+  page says where an entrance ends, never what it passes through, so one
+  plays in view and moves nothing. From when they show until the person acts
+  in them the box only grows, for what it holds is never cut and what
+  stands under it never jumps; from then on it follows them. Its address
+  names its stories' keys: one built anew loads beside
   the drawing that stands, which stays until the new one has drawn.
 -->
 <script lang="ts">
@@ -33,6 +39,7 @@
   } from "@cawco/core/stage";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { waitWords } from "@cawco/core/words/waits";
+  import { SvelteMap } from "svelte/reactivity";
   import embedBones from "#lib/components/ui/skeleton/bones/decisions-embed.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { reveal, revealHere } from "#lib/platform/motion/curves.svelte.js";
@@ -81,19 +88,30 @@
 
   /** The box its frame and its wait stand in: where its picture is on the page. */
   let box = $state<HTMLDivElement>();
-  /** The frame that stands drawn, and its shape as its page last said it. */
-  let drawn = $state.raw<
-    | ({ at: string; boot: number; stands: EmbedStands | null } & EmbedShape)
-    | null
-  >(null);
+  /** The size its box stands at, px: no shorter than the height it was known by as it was first shown (`reserved`, as CSS writes it), where that holds it. */
+  interface Stood extends EmbedShape {
+    reserved: string | null;
+  }
+  /** The frame that stands drawn, and the size its box stands at for it. */
+  let drawn = $state.raw<({ at: string; boot: number } & Stood) | null>(null);
+  /** The last boot whose page said a shape: it has drawn, shown or not. */
+  let spoke = $state<number | null>(null);
+  /** How tall each frame's stories last said they stand, px, by its boot: their window is as tall, where their screen is not. */
+  const talls = new SvelteMap<number, number>();
 
   const boot = new EmbedBoot({
     address: () => ({ at: address }),
     alone: false,
     late: () => decisionsWords.previewLate(DRAW_MS / 1000),
     place: () => box,
-    shown: () => drawn?.boot === boot.boot,
+    shown: () => spoke === boot.boot,
   });
+
+  /** The known shape's height as CSS writes it: its stories one under another. */
+  const knownTall = $derived(
+    known &&
+      `calc(${known.parts.reduce((all, part) => all + part.h, 0)}px + ${known.parts.length - 1} * var(--spacing-items))`
+  );
 
   /** The frames it holds: the one that stands, and the one loading beside it, or in its place. */
   const frames = $derived(
@@ -107,6 +125,36 @@
   const elements = new Map<number, HTMLIFrameElement>();
   /** The next frame to stand takes its skeleton's place, so it comes in the skeleton's reveal; one that takes another's stands at once. */
   let unveils = true;
+
+  /**
+   * The size the box stands at once its page says shape `said`, `was` where
+   * it stood for it: exactly that once the person has acted in it, or where
+   * it says before it shows that it rests at it; else no smaller than it
+   * stood, or than the shape it was known by. What it says before it can
+   * tell where it rests moves no box whose rest its own engine has said.
+   */
+  const stoodAt = (
+    { h, w }: EmbedShape,
+    stands: EmbedStands,
+    was: Stood | null
+  ): Stood => {
+    const own = known?.own === true;
+    if (
+      stands === "moved" ||
+      (was === null && (known === null || (stands === "steady" && !own)))
+    ) {
+      return { h, w, reserved: null };
+    }
+    const floor = was ?? { h: 0, w: known?.w ?? null, reserved: knownTall };
+    if (own && (stands === "mounted" || stands === "arriving")) {
+      return floor;
+    }
+    return {
+      h: Math.max(h, floor.h),
+      w: w === null ? floor.w : Math.max(w, floor.w ?? 0),
+      reserved: floor.reserved,
+    };
+  };
 
   /** The page's words from frame `from`. */
   const heard = (event: MessageEvent, from: number, el: HTMLIFrameElement) => {
@@ -135,12 +183,20 @@
     ) {
       return;
     }
-    if (drawn?.boot !== from) {
-      unveils = drawn === null;
+    const { height: h, width: w, stands = "moved" } = said;
+    talls.set(from, h);
+    if (newest && spoke !== from) {
+      spoke = from;
       boot.booted();
     }
-    const { height: h, width: w, stands = null } = said;
-    drawn = { at: src, boot: from, h, w, stands };
+    const was = drawn?.boot === from ? drawn : null;
+    if (was === null) {
+      if (stands === "mounted" && !known?.own) {
+        return;
+      }
+      unveils = drawn === null;
+    }
+    drawn = { at: src, boot: from, ...stoodAt({ h, w }, stands, was) };
     if (stands === "rest") {
       onrest({ h, w });
     }
@@ -167,33 +223,22 @@
     }
   });
 
-  /** The known shape's height as CSS writes it: its stories one under another. */
-  const knownTall = $derived(
-    known &&
-      `calc(${known.parts.reduce((all, part) => all + part.h, 0)}px + ${known.parts.length - 1} * var(--spacing-items))`
-  );
-  /** It holds the shape it is known by: until it stands, and while its entrance plays. */
-  const reserves = $derived(
-    known !== null && (drawn === null || drawn.stands === "arriving")
-  );
   /** Its picture's height; null for one never drawn, which holds the kit picture's 16:10. */
-  const tall = $derived(
-    reserves || drawn === null ? knownTall : `${drawn.h}px`
-  );
+  const tall = $derived.by(() => {
+    if (drawn === null) {
+      return knownTall;
+    }
+    return drawn.reserved === null
+      ? `${drawn.h}px`
+      : `max(${drawn.reserved}, ${drawn.h}px)`;
+  });
   /** Its picture's width, px; null for one never drawn, which takes its well's. */
   const across = $derived.by(() => {
-    const own = reserves || drawn === null ? known?.w : drawn.w;
+    const own = drawn === null ? known?.w : drawn.w;
     return own === undefined || own === null
       ? least
       : Math.max(own, least ?? 0);
   });
-  /** Its window's height: its screen's, or its picture's where that is taller. */
-  const screen = $derived(
-    tall === null
-      ? `${screenHeight(width)}px`
-      : `max(${screenHeight(width)}px, ${tall})`
-  );
-
   const waits = $derived.by(() => {
     if (drawn !== null || boot.failed) {
       return null;
@@ -255,13 +300,14 @@
         }}
         name={framePlaceName({ theme: scheme })}
         src={one.at}
-        style:block-size={screen}
+        style:block-size={`${Math.max(screenHeight(width), talls.get(one.boot) ?? 0)}px`}
         style:inline-size={`${width}px`}
         title={name}
         {@attach (node) => {
           elements.set(one.boot, node);
           return () => {
             elements.delete(one.boot);
+            talls.delete(one.boot);
           };
         }}
         {@attach (node) => {

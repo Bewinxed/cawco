@@ -15700,6 +15700,17 @@
                       "^.*$": {}
                     }
                   },
+                  "built": {
+                    "type": "string"
+                  },
+                  "by": {
+                    "enum": [
+                      "chromium",
+                      "gecko",
+                      "webkit"
+                    ],
+                    "type": "string"
+                  },
                   "h": {
                     "type": "number"
                   },
@@ -15726,6 +15737,8 @@
                   }
                 },
                 "required": [
+                  "built",
+                  "by",
                   "h",
                   "stories",
                   "w",
@@ -41395,7 +41408,7 @@
         ]
       },
       "CanvasShapes": {
-        "description": "A design graph's shapes as a decision page's media carries them, so a\nPreview's skeleton stands at its picture's own shape from its first paint\n(dashboard decisions host Preview.svelte):\n- `said`: what an embed of it said at rest, by the stories its Preview\n  names and the width it names ({@link storiesKey}), as a Preview heard it\n  and told beside its page (`/__cawco/page/<page>/shape`);\n- `drawn`: each story's rest frame as the stage's render report has it,\n  for a Preview no embed has said yet.",
+        "description": "A design graph's shapes as a decision page's media carries them, so a\nPreview's skeleton stands at its picture's own shape from its first paint\n(dashboard decisions host Preview.svelte):\n- `said`: what an embed of it said at rest, by the engine that drew it, the\n  stories its Preview names and the width it names ({@link saidKey}), as a\n  Preview heard it and told beside its page\n  (`/__cawco/page/<page>/shape`);\n- `drawn`: each story's rest frame as the stage's render report has it,\n  for a Preview no embed has said yet.",
         "type": "object",
         "properties": {
           "drawn": {
@@ -64479,7 +64492,7 @@
           },
           "shapes": {
             "$ref": "#/components/schemas/CanvasShapes",
-            "description": "A design graph's shapes as a decision page's media carries them, so a\nPreview's skeleton stands at its picture's own shape from its first paint\n(dashboard decisions host Preview.svelte):\n- `said`: what an embed of it said at rest, by the stories its Preview\n  names and the width it names ({@link storiesKey}), as a Preview heard it\n  and told beside its page (`/__cawco/page/<page>/shape`);\n- `drawn`: each story's rest frame as the stage's render report has it,\n  for a Preview no embed has said yet."
+            "description": "A design graph's shapes as a decision page's media carries them, so a\nPreview's skeleton stands at its picture's own shape from its first paint\n(dashboard decisions host Preview.svelte):\n- `said`: what an embed of it said at rest, by the engine that drew it, the\n  stories its Preview names and the width it names ({@link saidKey}), as a\n  Preview heard it and told beside its page\n  (`/__cawco/page/<page>/shape`);\n- `drawn`: each story's rest frame as the stage's render report has it,\n  for a Preview no embed has said yet."
           }
         },
         "required": [
