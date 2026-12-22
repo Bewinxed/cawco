@@ -2741,9 +2741,8 @@
 }
 /* The shelf hosted session tabs stand on (Shell): a step under the page
    the bar stands on (`--ground-down`; what stands in the hosting bar stands
-   there too, Shell `steps-down`), one step under the unchosen tabs, which
-   stand a step under the chosen tab at the pane's ground (fluid-tabs
-   strips). */
+   there too, Shell `steps-down`), the unchosen tabs on it with no ground of
+   their own and the chosen tab on the pane's ground (fluid-tabs strips). */
 @utility shelf-ground {
   background-color: var(--ground-down);
 }
@@ -2758,29 +2757,17 @@
   background-repeat: no-repeat;
 }
 /* The hosted tabs' track (fluid-tabs strips `HOSTED_STRIP`): the bar's
-   seam (`shelf-line`) runs on over every unchosen tab's fill, rises round
-   the chosen tab's sides and top on the chosen tab's own fill, and turns out
-   at its foot into the bar's seam again on the tab's flare
-   (`--radius-sm`), so the chosen tab and the pane under it read as one
-   surface (the owner's pins, 2026-12-22: "it should extend, arc to the
-   selected tab and continue on"; "the rounded bottom edges here look
-   unnatural"). Each foot is the browser's own rounded corner, on the chosen
-   tab's box (PaneTabs `data-chosen`, which carries the tab as it is
-   dragged): a square of the flare beside the tab's foot, over its side's
-   pixel, its two inner sides the seam and that corner rounded on the flare,
-   the tab's ground filled outside the curve by a ring of that ground
-   clipped to the square, so the curve, its fill and the seam share one
-   antialiased edge. Over the unchosen tabs' fills, under every tab's words.
-   A drop's rule takes the box's parts while it stands. The chosen fill keeps
-   no fade at its top, where its seam runs. The track keeps a flare's room
-   at both ends, as the shelf keeps one at its end (`--spacing-shelf-end`),
-   so a chosen tab first or last still has its feet: the track clips what
-   stands past it. */
+   seam (`shelf-line`) runs on along every unchosen tab's foot and rises
+   square round the chosen tab's sides and top, on the chosen tab's own fill,
+   so the chosen tab and the pane under it read as one surface with nothing
+   drawn between them (the owner's pins, 2026-12-22: "it should extend, arc
+   to the selected tab and continue on"; "remove the roundness from the
+   active tab and make it align with the sidebar pane edge"). The track
+   starts on the column's start, the page's hairline beside the sidebar
+   (Shell `followPanes`), so a chosen tab first in it stands its side on
+   that line. The chosen fill keeps no fade at its top, where its seam
+   runs. */
 @utility tab-line {
-  --tab-foot: var(--radius-sm);
-  &:is([data-slot="ff-tabs-list"]) {
-    padding-inline: var(--tab-foot);
-  }
   /* The short dividers at the chosen tab's edges (PaneTabs `divider`,
      `data-beside-chosen`) would stand on its seam and double it. */
   & [data-beside-chosen] > [data-slot="divider"] {
@@ -2798,47 +2785,6 @@
     border-bottom-width: 0;
     background-image: none;
     mask-image: none;
-  }
-  &
-    [data-slot="tab"][data-chosen]:not(
-      [data-drop-before],
-      [data-drop-after]
-    )::before,
-  &
-    [data-slot="tab"][data-chosen]:not(
-      [data-drop-before],
-      [data-drop-after]
-    )::after {
-    content: "";
-    position: absolute;
-    bottom: 0;
-    z-index: 1;
-    box-sizing: border-box;
-    width: var(--tab-foot);
-    height: var(--tab-foot);
-    border: 0 solid var(--color-seam);
-    border-bottom-width: 1px;
-    box-shadow: 0 0 0 var(--tab-foot) var(--ground);
-    clip-path: inset(0);
-    pointer-events: none;
-  }
-  &
-    [data-slot="tab"][data-chosen]:not(
-      [data-drop-before],
-      [data-drop-after]
-    )::before {
-    right: calc(100% - 1px);
-    border-right-width: 1px;
-    border-bottom-right-radius: var(--tab-foot);
-  }
-  &
-    [data-slot="tab"][data-chosen]:not(
-      [data-drop-before],
-      [data-drop-after]
-    )::after {
-    left: calc(100% - 1px);
-    border-left-width: 1px;
-    border-bottom-left-radius: var(--tab-foot);
   }
 }
 /* The bar's glass, a step blurrier than the panel material (Shell). */
