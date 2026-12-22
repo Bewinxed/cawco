@@ -11,3 +11,11 @@ import { harnesses } from "./harnesses";
 /** What this machine can do, read fresh: on registration and every explicit probe. */
 export const probeMachineCapabilities = (): Promise<MachineCapabilities> =>
   probeCapabilities(harnesses());
+
+/** Whether any harness's CLI is on this machine now, found as {@link probeMachineCapabilities} finds each. */
+export const anyHarnessInstalled = async (): Promise<boolean> => {
+  const found = await Promise.all(
+    harnesses().map((adapter) => adapter.cli.find())
+  );
+  return found.some(Boolean);
+};
