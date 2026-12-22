@@ -37,6 +37,7 @@
   import type { ArtifactSummary } from "@cawco/core/protocol";
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { waitWords } from "@cawco/core/words/waits";
+  import { untrack } from "svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/files-page.bones.json";
@@ -89,6 +90,7 @@
     );
   });
   const page = $derived(found?.kind === "page" ? found : null);
+  const pageId = $derived(page?.id ?? null);
   const design = $derived(found?.kind === "component" ? found : null);
   const frameAsked = $derived(props.frame ? String(props.frame) : null);
   /** A design's directions to pick between: they stand in the kit's option card (DirectionPick), which is their frame. */
@@ -158,7 +160,10 @@
   $effect(() => {
     track(loads);
     heldBy = null;
-    const shown = page;
+    // By the page it is, not by the row read for it: its conversation's list
+    // read again holds the same page anew, which is no reason to load it.
+    track(pageId);
+    const shown = untrack(() => page);
     const { pages, still: stands } = media;
     served = null;
     problem = null;
