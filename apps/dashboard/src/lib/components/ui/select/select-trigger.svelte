@@ -45,6 +45,7 @@
 
 <script lang="ts">
   import { Select as SelectPrimitive } from "bits-ui";
+  import { triggerAnchor } from "#lib/components/ui/trigger-anchor.js";
   import { IconChevronDown, IconUnfold } from "#lib/icons.js";
   import { cn, type WithoutChild } from "#lib/utils.js";
 
@@ -59,6 +60,7 @@
     look,
     chosen,
     align,
+    style,
     ...restProps
   }: WithoutChild<SelectPrimitive.TriggerProps> &
     SelectTriggerLooks & {
@@ -66,6 +68,8 @@
         --duration-fast while the list is open (a list that opens one way). */
       mark?: "unfold" | "chevron";
     } = $props();
+
+  const uid = $props.id();
 </script>
 
 <SelectPrimitive.Trigger
@@ -90,6 +94,7 @@
   )}
   data-size={size}
   data-slot="select-trigger"
+  {...triggerAnchor(uid, style)}
   bind:ref
   {...restProps}
 >

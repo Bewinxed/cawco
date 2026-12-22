@@ -17,6 +17,7 @@
 <script lang="ts">
   import { ContextMenu as ContextMenuPrimitive } from "bits-ui";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
+  import { triggerAnchor } from "#lib/components/ui/trigger-anchor.js";
   import { IconChevronRight } from "#lib/icons.js";
   import { cn, type WithoutChild } from "#lib/utils.js";
 
@@ -25,12 +26,15 @@
     class: className,
     inset,
     gap,
+    style,
     children,
     ...restProps
   }: WithoutChild<ContextMenuPrimitive.SubTriggerProps> &
     ContextMenuSubTriggerLooks & {
       inset?: boolean;
     } = $props();
+
+  const uid = $props.id();
 </script>
 
 <ContextMenuPrimitive.SubTrigger
@@ -44,6 +48,7 @@
   data-menu-item
   data-row-lit={false}
   data-slot="context-menu-sub-trigger"
+  {...triggerAnchor(uid, style)}
   bind:ref
   {...restProps}
 >

@@ -45,6 +45,7 @@
     type ButtonVariant,
     buttonVariants,
   } from "#lib/components/ui/button/index.js";
+  import { triggerAnchor } from "#lib/components/ui/trigger-anchor.js";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -54,6 +55,7 @@
     size,
     face,
     look,
+    style,
     onpointerdown,
     ...restProps
   }: DropdownMenuPrimitive.TriggerProps &
@@ -62,6 +64,8 @@
       variant?: ButtonVariant;
       size?: ButtonSize;
     } = $props();
+
+  const uid = $props.id();
 
   /**
    * Held from the press until the pointer lets go, drawn by the `pressed`
@@ -114,6 +118,7 @@
   data-pressed={pressed || undefined}
   data-slot="dropdown-menu-trigger"
   onpointerdown={press}
+  {...triggerAnchor(uid, style)}
   bind:ref
   {...restProps}
 />

@@ -36,6 +36,7 @@
   import { markMenuEnds } from "#lib/components/ui/menu-item/index.js";
   import PopoverRoot from "#lib/components/ui/popover/popover.svelte";
   import { touchAway } from "#lib/components/ui/touch-away.js";
+  import { triggerAnchor } from "#lib/components/ui/trigger-anchor.js";
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { cn } from "#lib/utils.js";
@@ -118,6 +119,8 @@
     /** Out of a group, its content is built while the page is idle, before any press opens it. */
     prebuild?: boolean;
   } = $props();
+
+  const uid = $props.id();
 
   /** Its inset from the screen's edge (`screenInset`). */
   const inset = $derived(screenInset());
@@ -219,6 +222,7 @@
       data-state={open ? "open" : "closed"}
       {id}
       onclick={toggle}
+      {...triggerAnchor(uid)}
       type="button"
       bind:this={triggerEl}
     >
@@ -236,6 +240,7 @@
         )}
         {...triggerData}
         {id}
+        {...triggerAnchor(uid)}
       >
         {#snippet child({ props })}
           <!-- bits-ui marks every trigger as opening a dialog; a list says so. -->
