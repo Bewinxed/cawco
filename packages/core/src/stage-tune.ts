@@ -2105,6 +2105,36 @@ export const spanAfter = (
     : (span.keeps[sidesKey(property, taken)] ?? null);
 };
 
+/** An `@utility`'s head as a removal's anchor opens with it, its name kept. */
+const UTILITY_HEAD = /^\s*(@utility\s+[^\s{]+)\s*\{/u;
+const CSS_COMMENT = /\/\*[\s\S]*?\*\//gu;
+
+/** The `@utility` that taking away `gone`, each a place whose every side goes, leaves with nothing in it, which Tailwind refuses to build; null for none. */
+export const emptiedUtility = (
+  gone: readonly TuneRemoveSpan[]
+): string | null => {
+  for (const { anchor, file } of gone) {
+    const [head, utility] = anchor.text.match(UTILITY_HEAD) ?? [];
+    if (!(head && utility)) {
+      continue;
+    }
+    const wipes = gone
+      .filter((one) => one.file === file && one.anchor.start === anchor.start)
+      .map(({ wipe }) => wipe)
+      .sort((a, b) => b.start - a.start);
+    let left = anchor.text;
+    for (const { end, start } of wipes) {
+      left =
+        left.slice(0, start - anchor.start) + left.slice(end - anchor.start);
+    }
+    const body = left.slice(head.length, left.lastIndexOf("}"));
+    if (body.replace(CSS_COMMENT, "").trim() === "") {
+      return utility;
+    }
+  }
+  return null;
+};
+
 /** A removal's plan as the page and panel carry it. */
 export const removePlanText = (plan: TuneRemovePlan): string =>
   JSON.stringify(plan);
