@@ -41,6 +41,8 @@ import {
 } from "@cawco/core/preview/reach";
 import {
   DASHBOARD_COOKIE,
+  FRAMED_PARAM,
+  FRAMED_PATH,
   LOAD_MARK_PARAM,
   OVERLAY_PATH,
   PREVIEW_ENTER_PATH,
@@ -65,17 +67,18 @@ import {
   heldWhileServed,
   IMMUTABLE,
   injectOverlay,
-  keyedOverlayPath,
+  isPreviewScript,
+  keyedScriptPath,
   keyOverlay,
   loadsDocument,
   notUpYet,
-  OVERLAY_KEY,
-  overlayResponse,
   type PreviewSocket,
   pageHash,
   previewFailed,
   proxyHeaders,
   RELAY_HEADER,
+  SCRIPT_KEY,
+  scriptResponse,
   socketRefusal,
   upgradePreview,
   versionAssets,
@@ -273,17 +276,48 @@ const personsLoad = (
   );
 };
 
-/** `received` with the person's load mark (core `LOAD_MARK_PARAM`) taken off its address, and the mark; null when it carries none. */
-const withoutLoadMark = (
+/**
+ * `received` with what CawCo put on its address taken off: the person's load
+ * mark (core `LOAD_MARK_PARAM`), null when it carries none; and whether it is
+ * a frame's load of a page another page only shows (core `FRAMED_PARAM`): in
+ * a tab of its own the same address is the page's.
+ */
+const withoutMarks = (
   received: Request
-): { mark: string | null; request: Request } => {
+): { framed: boolean; mark: string | null; request: Request } => {
   const url = new URL(received.url);
   const mark = url.searchParams.get(LOAD_MARK_PARAM);
-  if (mark === null) {
-    return { mark, request: received };
+  const shown = url.searchParams.has(FRAMED_PARAM);
+  if (mark === null && !shown) {
+    return { framed: false, mark, request: received };
   }
   url.searchParams.delete(LOAD_MARK_PARAM);
-  return { mark, request: new Request(url, received) };
+  url.searchParams.delete(FRAMED_PARAM);
+  return {
+    framed: shown && received.headers.get("sec-fetch-dest") !== "document",
+    mark,
+    request: new Request(url, received),
+  };
+};
+
+/** `address` saying its page is only shown in the frame that loads it (core `FRAMED_PARAM`). */
+const framedAddress = (address: string): string => {
+  const url = new URL(address);
+  url.searchParams.set(FRAMED_PARAM, "1");
+  return url.href;
+};
+
+/** `answer` to a framed page's load at `url`, its redirect within the page's own origin saying so of the page it leads to. */
+const redirectedFramed = (answer: Response, url: URL): Response => {
+  const to = answer.headers.get("location");
+  const next = to === null ? null : URL.parse(to, url);
+  if (next?.origin !== url.origin) {
+    return answer;
+  }
+  const { pathname, search, hash } = new URL(framedAddress(next.href));
+  const headers = new Headers(answer.headers);
+  headers.set("location", `${pathname}${search}${hash}`);
+  return new Response(answer.body, { status: answer.status, headers });
 };
 
 /**
@@ -317,6 +351,27 @@ const pageOwnsLoad = (
   key: string,
   programHash: string | null
 ): boolean => programHash !== null || ownLoad(request, key);
+
+/** How a document is loaded. */
+interface LoadedAs {
+  /** Only shown in another page's frame (core `FRAMED_PARAM`): it is served a framed preview's script, and never a ticket. */
+  framed: boolean;
+  /** The person's load of it, which its write key is ticketed to ({@link personsLoad}). */
+  ticketed: boolean;
+}
+
+/** A file's headers, `type` its content type: kept for good at its folder's key (`versioned`), never kept at any other address. */
+const fileHeaders = (
+  versioned: string | null,
+  type: string
+): Record<string, string> => ({
+  "cache-control": versioned === null ? "no-store" : IMMUTABLE,
+  "content-type": type,
+});
+
+/** The script a page's tag loads: the overlay, or, where it is only shown, a framed preview's. */
+const scriptOf = (framed: boolean): typeof FRAMED_PATH | typeof OVERLAY_PATH =>
+  framed ? FRAMED_PATH : OVERLAY_PATH;
 
 /** The mark a ticketed document's answer carries to {@link framedBy}, which takes it off: framed by the dashboards alone. */
 const TICKETED_HEADER = "x-cawco-ticketed";
@@ -408,20 +463,20 @@ const framedBy = (
 
 /**
  * `answer`, when it is a page whose overlay tag isn't keyed yet (a machine's
- * page, a canvas's host page), with its tag at the overlay's key, and
- * naming the artifact a machine's page is (`named`), which its machine
- * cannot: a page opened alone joins its doc by it (preview overlay/page.ts).
+ * page, a canvas's host page), with its tag at its script's key (`framed`:
+ * a framed preview's), and naming the artifact a machine's page is
+ * (`named`), which its machine cannot: a page opened alone joins its doc by it (preview overlay/page.ts).
  * A page's document this server composed carries both already, and its ETag.
  */
 const withKeyedOverlay = (
   env: ServeEnv,
   answer: Response,
-  named?: { id: string; kind: string; session: string | null }
+  as: Parameters<typeof keyOverlay>[2]
 ): Promise<Response> | Response =>
   answer.body &&
   !answer.headers.has("etag") &&
   answer.headers.get("content-type")?.startsWith("text/html")
-    ? keyOverlay(answer, env.parents(), named)
+    ? keyOverlay(answer, env.parents(), as)
     : answer;
 
 /** What every answer to the dashboard's probe carries: readable to any page, never kept, marked CawCo's own. */
@@ -826,9 +881,11 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       }
       const named = onOwnPort ? null : originAt(key, port, reachedAt);
       return {
-        embed: named
-          ? `${named}${path}`
-          : `${reachedAt.protocol}//${reachedAt.hostname}:${port}${path}`,
+        embed: framedAddress(
+          named
+            ? `${named}${path}`
+            : `${reachedAt.protocol}//${reachedAt.hostname}:${port}${path}`
+        ),
       };
     };
   };
@@ -846,7 +903,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     pathname: string,
     owner: string,
     reachedAt: URL,
-    ticketed: boolean,
+    { framed, ticketed }: LoadedAs,
     mount = "/"
   ): Promise<Response> {
     const versioned = versionedFile(pathname);
@@ -857,12 +914,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     const { file, inside, stats } = found;
     const body = Bun.file(file);
     if (!body.type.startsWith("text/html")) {
-      return new Response(body, {
-        headers: {
-          "cache-control": versioned === null ? "no-store" : IMMUTABLE,
-          "content-type": body.type,
-        },
-      });
+      return new Response(body, { headers: fileHeaders(versioned, body.type) });
     }
     const row = await documentRow(artifactId);
     if (!row) {
@@ -873,11 +925,13 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     }
     const keyed = ticketed && pageOwnsLoad(request, owner, row.programHash);
     const ports = await embedPorts(row);
-    const overlayAt = await keyedOverlayPath(env.parents());
+    const overlayAt = await keyedScriptPath(scriptOf(framed), env.parents());
+    const shown = shownAt(artifactId, framed);
     const session = env.store.sessionName(artifactId);
     const etag = documentEtag([
       row.etag,
       session,
+      shown,
       inside,
       stats.mtimeMs,
       stats.size,
@@ -896,6 +950,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     const embedAt = embedsAt(owner, reachedAt, ports);
     const composed = composePage(artifactId, await body.text(), row, {
       embedAt,
+      framed: shown,
       mount,
       overlayAt,
       pathname,
@@ -913,6 +968,25 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     const name = env.store.sessionName(id);
     return name === null ? {} : { session: name };
   };
+
+  /** Artifact `id`'s revision now, which a page only shown says its faults are of (core page-faults.ts). */
+  const revisionOf = (id: string): number =>
+    env.store.artifact(id)?.revision ?? 0;
+
+  /** What a page only shown says the revision of, its overlay's tag: none for any other, whose overlay reads it off the page's doc. */
+  const shownAt = (id: string, framed: boolean): { revision: number } | null =>
+    framed ? { revision: revisionOf(id) } : null;
+
+  /** The overlay tag's words on folder preview `row`: which artifact it is, and the revision its page's faults are of. */
+  const folderData = (row: FolderRow): Record<string, string> => ({
+    artifact: row.id,
+    kind: "preview",
+    revision: String(row.revision),
+    ...sessionData(row.id),
+  });
+  /** Those on CawCo's viewer of one of its files: none in a panel, whose hello names the artifact. */
+  const viewerData = (row: FolderRow, framed: boolean) =>
+    framed ? folderData(row) : {};
 
   /**
    * Folder preview `row`'s file at `url`, from the files the hub keeps for
@@ -933,7 +1007,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     request: Request,
     row: FolderRow,
     url: URL,
-    ticketed: boolean
+    { framed, ticketed }: LoadedAs
   ): Promise<Response> {
     const root = await folderRootOf(row);
     if (root instanceof Response) {
@@ -945,16 +1019,19 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       return found;
     }
     const file = Bun.file(found.path);
-    const headers = new Headers({
-      "cache-control": versioned === null ? "no-store" : IMMUTABLE,
-      "content-type": file.type,
-    });
+    const script = scriptOf(framed);
+    const headers = new Headers(fileHeaders(versioned, file.type));
     if (request.method === "HEAD") {
       return new Response(null, { headers });
     }
     if (opensAsFile(request, 200, file.type)) {
       const page = await fileViewerOf(url, headers, file.stream(), found.size);
-      return new Response(injectOverlay(page), { headers });
+      return new Response(
+        injectOverlay(page, viewerData(row, framed), pageHash(page), {
+          script,
+        }),
+        { headers }
+      );
     }
     if (!file.type.startsWith("text/html")) {
       return new Response(file, { headers });
@@ -964,23 +1041,20 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     // load a browser navigated to carries a ticket for the page's write
     // key, never kept.
     const html = await file.text();
-    const page = injectOverlay(
-      html,
-      { artifact: row.id, kind: "preview", ...sessionData(row.id) },
-      pageHash(html),
-      ticketed ? writeTicketOf(row.id) : undefined
-    );
+    const page = injectOverlay(html, folderData(row), pageHash(html), {
+      script,
+      ticket: ticketed ? writeTicketOf(row.id) : undefined,
+    });
     headers.set(...OPENER_POLICY);
     if (ticketed) {
       headers.set("cache-control", "no-store");
       headers.set(TICKETED_HEADER, "1");
     }
-    return new Response(
+    const written =
       versioned === null
         ? versionAssets(page, await folderKey(root), "/", url.pathname)
-        : page,
-      { headers }
-    );
+        : page;
+    return new Response(written, { headers });
   }
 
   /** Where folder preview `row`'s files stand, its real path; or the page that says why it has none. */
@@ -1131,7 +1205,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     server: Server<ListenerSocket>,
     key: string,
     row: MachineRow,
-    direct: boolean
+    { direct, framed }: { direct: boolean; framed: boolean }
   ): Promise<Response | undefined> {
     if (asksUpgrade(request) && !upstreams.held(key, row)) {
       env.letGo(
@@ -1157,11 +1231,19 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         : answer;
     return (
       served &&
-      withKeyedOverlay(env, served, {
-        id: row.id,
-        kind: row.kind,
-        session: env.store.sessionName(row.id),
-      })
+      withKeyedOverlay(
+        env,
+        framed ? redirectedFramed(served, new URL(request.url)) : served,
+        {
+          framed,
+          named: {
+            id: row.id,
+            kind: row.kind,
+            revision: row.revision,
+            session: env.store.sessionName(row.id),
+          },
+        }
+      )
     );
   }
 
@@ -1325,8 +1407,12 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     if (!held) {
       return notServed(request, "This design graph has no build yet.");
     }
-    // With the overlay, as a machine's listener serves every page (agent preview.ts): it greets the page holding it and says what the frame does.
-    return new Response(injectOverlay(held.built.document), {
+    // Every view of it only shows it, so its script is a framed preview's: it greets the page holding it and says what the frame does.
+    const { document } = held.built;
+    const page = injectOverlay(document, {}, pageHash(document), {
+      script: FRAMED_PATH,
+    });
+    return new Response(page, {
       headers: {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-cache",
@@ -1339,7 +1425,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     request: Request,
     url: URL,
     key: string,
-    ticketed: boolean
+    as: LoadedAs
   ): Promise<Response> | Response | null {
     const paged = url.pathname.match(PAGE_PATH);
     if (!(paged?.[1] && paged[2])) {
@@ -1359,7 +1445,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       rest,
       key,
       url,
-      ticketed,
+      as,
       `/__cawco/page/${artifactId}/`
     );
   }
@@ -1369,7 +1455,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     request: Request,
     url: URL,
     key: string,
-    ticketed: boolean
+    as: LoadedAs
   ): Promise<Response | null> {
     const { pathname } = url;
     if (pathname.startsWith(DECISION_ASSETS)) {
@@ -1387,7 +1473,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     return (
       (await builtById(request, url, key)) ??
       (await canvasById(request, url, key)) ??
-      (await pageById(request, url, key, ticketed))
+      (await pageById(request, url, key, as))
     );
   }
 
@@ -1431,7 +1517,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     key: string,
     url: URL,
     direct: boolean,
-    ticketed: boolean
+    as: LoadedAs
   ): Promise<Response | undefined> {
     const { pathname } = url;
     const row = env.store.rowAt(key);
@@ -1458,16 +1544,22 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
           state: document?.seedState ?? "",
         }));
       }
-      return servePage(request, row.id, pathname, key, url, ticketed);
+      return servePage(request, row.id, pathname, key, url, as);
     }
     if (isEmbed(key) && isFolderRow(row)) {
-      return serveFolder(request, row, url, ticketed && ownLoad(request, key));
+      return serveFolder(request, row, url, {
+        framed: as.framed,
+        ticketed: as.ticketed && ownLoad(request, key),
+      });
     }
     if (!(isEmbed(key) && servedByMachine(row))) {
       previewFailed(HOP, key, "its machine's preview is on its own origin");
       return downResponse("closed", 404);
     }
-    return serveMachine(request, server, key, row, direct);
+    return serveMachine(request, server, key, row, {
+      direct,
+      framed: as.framed,
+    });
   }
 
   /** One request to origin `key`, past the lock; `direct`: it came to an origin's own port, which no CDN stands before. */
@@ -1478,8 +1570,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     lock: PassCheck,
     direct: boolean
   ): Promise<Response | undefined> {
-    // The person's load mark is the hub's: what serves the page never sees it.
-    const { request, mark } = withoutLoadMark(received);
+    // What CawCo put on the address is the hub's: what serves the page never sees it.
+    const { framed, mark, request } = withoutMarks(received);
     const url = new URL(request.url);
     const { pathname } = url;
     if (pathname === PREVIEW_PING_PATH) {
@@ -1489,11 +1581,12 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         ? pingOrigin(key)
         : ping(String(Date.now() - since));
     }
-    if (pathname === OVERLAY_PATH) {
-      return overlayResponse(
+    if (isPreviewScript(pathname)) {
+      return scriptResponse(
+        pathname,
         env.parents(),
         request.headers.get("accept-encoding"),
-        url.searchParams.get(OVERLAY_KEY)
+        url.searchParams.get(SCRIPT_KEY)
       );
     }
     if (
@@ -1505,21 +1598,24 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       return toHub(request, server, key, lock);
     }
     // No file of a page or a folder is served as a service worker's script.
-    const ticketed = personsLoad(request, mark, lock, key, env.parents());
+    const as = {
+      framed,
+      ticketed: !framed && personsLoad(request, mark, lock, key, env.parents()),
+    };
     if (askedAsServiceWorker(request) && !machineServes(key)) {
       return noServiceWorker();
     }
     if (pathname === WRITE_KEY_SCRIPT_PATH) {
       return keyScript(request, url, key);
     }
-    const found = await byId(request, url, key, ticketed);
+    const found = await byId(request, url, key, as);
     if (found) {
       return found;
     }
     if (hubsOwn(pathname)) {
       return new Response("Not found", { status: 404 });
     }
-    return serveShown(request, server, key, url, direct, ticketed);
+    return serveShown(request, server, key, url, direct, as);
   }
 
   return {
@@ -1574,7 +1670,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       }
       const framed = framedBy(
         env,
-        await withKeyedOverlay(env, answer),
+        await withKeyedOverlay(env, answer, { framed: false }),
         env.ancestorsOf(key)
       );
       return compressed(

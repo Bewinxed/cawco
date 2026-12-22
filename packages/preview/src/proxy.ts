@@ -1,6 +1,6 @@
 import { readdir, stat } from "node:fs/promises";
 import { STATUS_CODES } from "node:http";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { refuseSchemeLowering } from "@cawco/core/bundle-css-guard";
 import { bundled } from "@cawco/core/bundled";
 import { fileViewerPage, fileViewOf } from "@cawco/core/file-viewer";
@@ -17,7 +17,11 @@ import {
   PREVIEW_WHY_META,
   type PreviewDown,
 } from "@cawco/core/preview/protocol";
-import { OVERLAY_PATH } from "@cawco/core/preview/routes";
+import {
+  FRAMED_PATH,
+  FRAMED_READER_PATH,
+  OVERLAY_PATH,
+} from "@cawco/core/preview/routes";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { DOWN_WORDS } from "@cawco/core/words/preview-down";
 import { quote } from "@cawco/providers/quote";
@@ -28,19 +32,37 @@ import { downPage, HTML_ESCAPES } from "./down-page";
 /** What may stand before the overlay's tag ({@link overlayAt}): nothing a page runs. */
 const LEAD =
   /^\uFEFF?(?:\s|<!--[\s\S]*?-->)*(?:<!doctype[^>]*>)?(?:\s|<!--[\s\S]*?-->)*(?:<html(?:\s[^>]*)?>(?:\s|<!--[\s\S]*?-->)*(?:<head(?:\s[^>]*)?>)?)?/iu;
-let overlay: Promise<string> | undefined;
 
 /**
- * The script injected into every previewed page, by a daemon for a session's
- * dev server and by the hub for a folder preview and a decision page. The
- * standalone binary carries it prebuilt (`build-binary.ts`); a source
- * checkout bundles the overlay on first request.
+ * The scripts a preview origin serves of CawCo's own, by the path each is
+ * at: the overlay, in a page the person comments on; a framed preview's, in
+ * one another page only shows (overlay/framed.ts); and what that one loads
+ * once its elements are asked after (overlay/framed-reader.ts).
  */
-function buildOverlay(): Promise<string> {
+export const PREVIEW_SCRIPTS = [
+  OVERLAY_PATH,
+  FRAMED_PATH,
+  FRAMED_READER_PATH,
+] as const;
+export type PreviewScript = (typeof PREVIEW_SCRIPTS)[number];
+
+/** Whether `path` is one of {@link PREVIEW_SCRIPTS}. */
+export const isPreviewScript = (path: string): path is PreviewScript =>
+  (PREVIEW_SCRIPTS as readonly string[]).includes(path);
+
+/** The file the standalone binary carries `script` in (`build-binary.ts`). */
+export const embeddedScript = (script: PreviewScript): string =>
+  `preview/${basename(script)}`;
+
+/**
+ * `script`'s text: the standalone binary carries it prebuilt
+ * (`build-binary.ts`); a source checkout bundles it on first request.
+ */
+function buildScript(script: PreviewScript): Promise<string> {
   if (standalone) {
-    return Bun.file(embeddedFile("preview/overlay.js")).text();
+    return Bun.file(embeddedFile(embeddedScript(script))).text();
   }
-  return bundleOverlay();
+  return bundleScript(script);
 }
 
 /**
@@ -59,85 +81,135 @@ async function bundleDocWorker(): Promise<string> {
   return result.outputs[0].text();
 }
 
+/** Each script's entry module. */
+const ENTRIES: Record<PreviewScript, URL> = {
+  [OVERLAY_PATH]: new URL("./overlay/overlay.ts", import.meta.url),
+  [FRAMED_PATH]: new URL("./overlay/framed.ts", import.meta.url),
+  [FRAMED_READER_PATH]: new URL("./overlay/framed-reader.ts", import.meta.url),
+};
+
+/** What each script's build puts in it: the overlay its doc worker's text, a framed preview's where its reader is, at the reader's key. */
+const DEFINES: Record<PreviewScript, () => Promise<Record<string, string>>> = {
+  [OVERLAY_PATH]: async () => ({
+    __CAWCO_DOC_WORKER__: JSON.stringify(await bundleDocWorker()),
+  }),
+  [FRAMED_PATH]: async () => ({
+    // Its doc is only shown: no worker holds it (overlay/framed.ts).
+    __CAWCO_DOC_WORKER__: '""',
+    __CAWCO_FRAMED_READER__: JSON.stringify(
+      await keyedScriptPath(FRAMED_READER_PATH, [])
+    ),
+  }),
+  [FRAMED_READER_PATH]: () => Promise.resolve({}),
+};
+
 /**
- * The overlay's one build: overlay/overlay.ts as a minified browser IIFE,
- * its doc worker's text in it ({@link bundleDocWorker}), refused if it
- * lowers `light-dark()`. A source checkout serves it in memory
- * ({@link buildOverlay}); `build-binary.ts` writes it out to embed.
+ * `script`'s one build, minified for the browser: an IIFE the page's HTML
+ * loads, or, for what a script loads later, a module it imports; refused if
+ * it lowers `light-dark()`. A source checkout serves it in memory
+ * ({@link buildScript}); `build-binary.ts` writes it out to embed.
  */
-export async function bundleOverlay(): Promise<string> {
-  const result = await bundled("The preview overlay", {
-    entrypoints: [new URL("./overlay/overlay.ts", import.meta.url).pathname],
+async function bundleScript(script: PreviewScript): Promise<string> {
+  const what = `The preview's ${basename(script)}`;
+  const result = await bundled(what, {
+    entrypoints: [ENTRIES[script].pathname],
     target: "browser",
     minify: true,
-    format: "iife",
-    define: { __CAWCO_DOC_WORKER__: JSON.stringify(await bundleDocWorker()) },
+    format: script === FRAMED_READER_PATH ? "esm" : "iife",
+    define: await DEFINES[script](),
+    // Imported from the preview's own origin as it runs, never bundled.
+    external: [`${FRAMED_READER_PATH}*`],
   });
-  await refuseSchemeLowering("The preview overlay", result.outputs);
+  await refuseSchemeLowering(what, result.outputs);
   return result.outputs[0].text();
 }
+
+const built = new Map<PreviewScript, Promise<string>>();
 
 /**
  * Built once per process and kept, unless the build fails — a failed build
  * throws (bundled.ts), and a rejected promise left in the cache would turn one bad request into every
  * request until restart. A failure clears the slot so the next one retries.
  */
-export function loadOverlay(): Promise<string> {
-  overlay ??= buildOverlay().catch((error: unknown) => {
-    overlay = undefined;
+export function loadScript(script: PreviewScript): Promise<string> {
+  const kept = built.get(script);
+  if (kept) {
+    return kept;
+  }
+  const building = buildScript(script).catch((error: unknown) => {
+    built.delete(script);
     throw error;
   });
-  return overlay;
+  built.set(script, building);
+  return building;
 }
 
 /** The window global the overlay reads its host's allowed origins from (host-origin.ts). */
 const PARENTS_GLOBAL = "__cawcoParents";
 
-/** The last overlay gzipped, by its whole text: the parents line changes only when the hub's addresses do. */
-let zipped: { text: string; body: Uint8Array<ArrayBuffer> } | undefined;
+/** Each script last gzipped, by its whole text: the overlay's parents line changes only when the hub's addresses do. */
+const zipped = new Map<
+  PreviewScript,
+  { text: string; body: Uint8Array<ArrayBuffer> }
+>();
 const GZIP = /\bgzip\b/iu;
 
 /**
- * The overlay's whole text: the origins a host may frame it from
- * (`parents`, the dashboards the hub is reached from) frozen on the window
- * before it runs, so its hello is heard from those alone and a page of
+ * `script`'s whole text. The overlay's names the origins a host may frame it
+ * from (`parents`, the dashboards the hub is reached from), frozen on the
+ * window before it runs, so its hello is heard from those alone and a page of
  * another site that frames the preview can't take its picks; then its build.
+ * A framed preview hears no host, and is its build alone.
  */
-async function overlayText(parents: readonly string[]): Promise<string> {
+async function scriptText(
+  script: PreviewScript,
+  parents: readonly string[]
+): Promise<string> {
+  const text = await loadScript(script);
+  if (script !== OVERLAY_PATH) {
+    return text;
+  }
   const named = `Object.defineProperty(window,${JSON.stringify(PARENTS_GLOBAL)},{value:Object.freeze(${JSON.stringify(parents).replaceAll("<", "\\u003c")})});`;
-  return `${named}\n${await loadOverlay()}`;
+  return `${named}\n${text}`;
 }
 
-/** The query parameter that names the overlay's key on {@link OVERLAY_PATH}. */
-export const OVERLAY_KEY = "k";
-/** The last key made, by the text it was made from. */
-let keyed: { key: string; text: string } | undefined;
+/** The query parameter that names a script's key on its path. */
+export const SCRIPT_KEY = "k";
+/** Each script's last key made, by the text it was made from. */
+const keyed = new Map<PreviewScript, { key: string; text: string }>();
 
 /**
- * The overlay's key now: its whole text hashed, so a new build or a new
- * parent origin is a new key. The hub writes it into every page's overlay
- * tag ({@link keyOverlay}), and serves the overlay at it for good.
+ * `script`'s key now: its whole text hashed, so a new build or a new parent
+ * origin is a new key. The hub writes it into every page's tag
+ * ({@link keyOverlay}), and serves the script at it for good.
  */
-async function overlayKey(parents: readonly string[]): Promise<string> {
-  const text = await overlayText(parents);
-  if (keyed?.text !== text) {
-    const hex = new Bun.CryptoHasher("sha256").update(text).digest("hex");
-    // @limit measured: 24 hex characters are 96 bits of SHA-256; the pages one preview proxy has keyed, so two collide after about 2^48 names
-    keyed = { text, key: BigInt(`0x${hex.slice(0, 24)}`).toString(36) };
+async function scriptKey(
+  script: PreviewScript,
+  parents: readonly string[]
+): Promise<string> {
+  const text = await scriptText(script, parents);
+  const had = keyed.get(script);
+  if (had?.text === text) {
+    return had.key;
   }
-  return keyed.key;
+  const hex = new Bun.CryptoHasher("sha256").update(text).digest("hex");
+  // @limit measured: 24 hex characters are 96 bits of SHA-256; the pages one preview proxy has keyed, so two collide after about 2^48 names
+  const key = BigInt(`0x${hex.slice(0, 24)}`).toString(36);
+  keyed.set(script, { text, key });
+  return key;
 }
 
-/** The overlay's address at its key now, which a page's tag names ({@link keyOverlay}). */
-export const keyedOverlayPath = async (
+/** `script`'s address at its key now, which a page's tag names ({@link keyOverlay}). */
+export const keyedScriptPath = async (
+  script: PreviewScript,
   parents: readonly string[]
 ): Promise<string> =>
-  `${OVERLAY_PATH}?${OVERLAY_KEY}=${await overlayKey(parents)}`;
+  `${script}?${SCRIPT_KEY}=${await scriptKey(script, parents)}`;
 
 /**
  * `answer`, a page on a preview origin (the hub's own, or one a machine's
  * listener made: neither knows the hub's parents), with its overlay tag at
- * the overlay's key now, streamed through as it is read. Never stored: a
+ * its script's key now, streamed through as it is read. Never stored: a
  * kept copy would name the key it was served with, and its server's
  * validators (Vite's `no-cache` and ETag on `index.html`) name the page it
  * sent, not this one, so a reload would 304 to an old key.
@@ -145,10 +217,28 @@ export const keyedOverlayPath = async (
 export async function keyOverlay(
   answer: Response,
   parents: readonly string[],
-  named?: { id: string; kind: string; session: string | null }
+  {
+    framed,
+    named,
+  }: {
+    /** The page is one another page only shows (core `FRAMED_PARAM`): its machine's overlay tag loads a framed preview's script. */
+    framed: boolean;
+    named?: {
+      id: string;
+      kind: string;
+      revision: number;
+      session: string | null;
+    };
+  }
 ): Promise<Response> {
-  const at = await keyedOverlayPath(parents);
+  const shown = await keyedScriptPath(FRAMED_PATH, parents);
+  const at = framed ? shown : await keyedScriptPath(OVERLAY_PATH, parents);
   const rewritten = new HTMLRewriter()
+    .on(`script[src="${FRAMED_PATH}"]`, {
+      element: (element) => {
+        element.setAttribute("src", shown);
+      },
+    })
     .on(`script[src="${OVERLAY_PATH}"]`, {
       element(element) {
         element.setAttribute("src", at);
@@ -157,6 +247,7 @@ export async function keyOverlay(
         if (named && !element.hasAttribute("data-artifact")) {
           element.setAttribute("data-artifact", named.id);
           element.setAttribute("data-kind", named.kind);
+          element.setAttribute("data-revision", String(named.revision));
           if (named.session !== null) {
             element.setAttribute("data-session", named.session);
           }
@@ -178,21 +269,21 @@ export async function keyOverlay(
 }
 
 /**
- * The overlay as a response to {@link OVERLAY_PATH} (overlay.ts, its text
- * {@link overlayText}). At its key now (`asked`, the request's `k`), it is
- * kept for good ({@link IMMUTABLE}): any change to its text is a new key,
- * which every page's tag names from then on. At any other address it is
- * the overlay as it is now, never kept. Gzipped for a browser that takes
- * it (`accepts`, the request's Accept-Encoding): it is loaded into every
- * preview, and was most of an artifact's own tab's JS (220 KB of its 640).
+ * `script` as a response to its path (its text {@link scriptText}). At its key
+ * now (`asked`, the request's `k`), it is kept for good ({@link IMMUTABLE}):
+ * any change to its text is a new key, which every page's tag names from then
+ * on. At any other address it is the script as it is now, never kept. Gzipped
+ * for a browser that takes it (`accepts`, the request's Accept-Encoding).
  */
-export async function overlayResponse(
+export async function scriptResponse(
+  script: PreviewScript,
   parents: readonly string[],
   accepts: string | null,
   asked: string | null
 ): Promise<Response> {
-  const text = await overlayText(parents);
-  const current = asked !== null && asked === (await overlayKey(parents));
+  const text = await scriptText(script, parents);
+  const current =
+    asked !== null && asked === (await scriptKey(script, parents));
   const headers = {
     "content-type": "text/javascript",
     "cache-control": current ? IMMUTABLE : "no-store",
@@ -201,10 +292,12 @@ export async function overlayResponse(
   if (!(accepts && GZIP.test(accepts))) {
     return new Response(text, { headers });
   }
-  if (zipped?.text !== text) {
-    zipped = { text, body: new Uint8Array(Bun.gzipSync(text)) };
+  let zip = zipped.get(script);
+  if (zip?.text !== text) {
+    zip = { text, body: new Uint8Array(Bun.gzipSync(text)) };
+    zipped.set(script, zip);
   }
-  return new Response(zipped.body, {
+  return new Response(zip.body, {
     headers: { ...headers, "content-encoding": "gzip" },
   });
 }
@@ -491,6 +584,14 @@ function overlayAt(html: string): number {
 const GUTTER_FLOOR =
   "<style>@layer cawco-floor{:where(html){scrollbar-gutter:stable}}</style>";
 
+/** How {@link injectOverlay} writes the tag. */
+export interface InjectedAs {
+  /** The script it loads, unkeyed: the overlay, or a framed preview's. */
+  script?: typeof OVERLAY_PATH | typeof FRAMED_PATH;
+  /** The load's one-time ticket for its write key (core page-writes.ts), whose key script follows the overlay's tag, which says so (`data-keyed`). */
+  ticket?: string | undefined;
+}
+
 /**
  * The page with the overlay's script tag in it ({@link overlayAt}), carrying
  * the page's hash and `data` as `data-*` attributes (the hub's page
@@ -498,15 +599,12 @@ const GUTTER_FLOOR =
  * the page before it paints), and the root's gutter kept before it
  * ({@link GUTTER_FLOOR}). `hash` is the page's when its HTML is not what
  * it is: a decision page's program, which the host page around it draws.
- * `ticket`: the load's one-time ticket for its write key (core
- * page-writes.ts), whose key script follows the overlay's tag, which says
- * so (`data-keyed`).
  */
 export function injectOverlay(
   html: string,
   data: Record<string, string> = {},
   hash: string = pageHash(html),
-  ticket?: string
+  { script = OVERLAY_PATH, ticket }: InjectedAs = {}
 ): string {
   const extra = Object.entries(ticket ? { ...data, [KEYED_DATA]: "" } : data)
     .map(
@@ -519,9 +617,9 @@ export function injectOverlay(
   const key = ticket
     ? `<script src="${WRITE_KEY_SCRIPT_PATH}?${WRITE_TICKET_PARAM}=${encodeURIComponent(ticket)}"></script>`
     : "";
-  const script = `<script src="${OVERLAY_PATH}" data-page-hash="${hash}"${extra}></script>${key}`;
+  const tag = `<script src="${script}" data-page-hash="${hash}"${extra}></script>${key}`;
   const at = overlayAt(html);
-  return html.slice(0, at) + GUTTER_FLOOR + script + html.slice(at);
+  return html.slice(0, at) + GUTTER_FLOOR + tag + html.slice(at);
 }
 
 /*

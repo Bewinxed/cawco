@@ -9,7 +9,7 @@
  * `PREVIEW_ERRORS_PATH`), named by the artifact the page is and the
  * revision it was drawn at: the hub journals it and keeps it for
  * `artifact_read`. Held until the page knows its artifact and revision
- * (page.ts {@link faultsGoTo}); a page with none (a preview no artifact
+ * (page.ts, framed.ts: {@link faultsGoTo}); a page with none (a preview no artifact
  * holds) sends nothing.
  */
 

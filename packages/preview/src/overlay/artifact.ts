@@ -50,7 +50,6 @@ import {
   deletePin,
   goneOf,
   keepAside,
-  type MarkPictures,
   newId,
   type Pin,
   type RefusedReplies,
@@ -64,31 +63,16 @@ import { deviceDocName, tendDeviceDocs } from "@cawco/core/doc-link";
 import type { MapDoc } from "@cawco/core/doc-maps";
 import { PIN_MAPS } from "@cawco/core/doc-maps";
 import { docMeta } from "@cawco/core/doc-meta";
-import { refusalWords } from "@cawco/core/hub-refusal";
 import { pageByOf } from "@cawco/core/stage";
-import {
-  TUNE_TRACE_ACTION,
-  type TuneAsk,
-  type TuneTraced,
-  tuneTracedOf,
-} from "@cawco/core/stage-tune";
-import { commentWords } from "@cawco/core/words/comments";
-import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { here } from "./boot";
-import {
-  type DeviceCopy,
-  type FromWorker,
-  SEND_HOLD_MS,
-  type SendOutcome,
-} from "./doc-wire";
+import { NO_ARTIFACT, type State } from "./bridge";
+import type { DeviceCopy, FromWorker, SendOutcome } from "./doc-wire";
 import { Mirror } from "./mirror";
 import { NOT_PRESSED, witness } from "./witness";
 
 /** Where an artifact's doc is synced: the listener's path, under the dashboard's preview prefix in its frame. */
 const SYNC_PATH =
   /^\/(?:preview\/[^/]+\/[^/]+\/)?__cawco\/artifact\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/u;
-
-export const NO_ARTIFACT = "This page has no artifact to keep its state in.";
 
 /** This page's id among the views of its artifact: the hub names one main view to place the marks (core `DocMeta.placer`). */
 const PLACER = newId();
@@ -109,8 +93,6 @@ export interface ArtifactRef {
   kind: MadeArtifactKind;
   name: string;
 }
-
-export type State = Record<string, ChoiceEntry>;
 
 /**
  * The doc's link to the hub, as the page's host hears it (`cawco:sync`):
@@ -228,7 +210,7 @@ const unheardWrites = (): Promise<string> =>
   });
 
 const mirror = new Mirror((ops, seq) => tell({ type: "write", ops, seq }));
-let watchers: Watchers | null = null;
+let watchers: Partial<Watchers> = {};
 /**
  * What the device kept of the doc is merged in, or there is none to wait
  * for (no IndexedDB here, or it wouldn't open): until then the doc is the
@@ -301,7 +283,7 @@ const linked = (said: Omit<Link, "silent"> & { silent?: boolean }) => {
     return;
   }
   link = next;
-  watchers?.link(link);
+  watchers.link?.(link);
   handed();
 };
 
@@ -340,16 +322,16 @@ let syncedOnce = new Promise<void>((resolve) => {
 
 // The mirror's own watchers: what the overlay hears of the doc.
 mirror.getMap("state").observe((event) => {
-  watchers?.state(new Set([...event.keysChanged]), !event.transaction.local);
+  watchers.state?.(new Set([...event.keysChanged]), !event.transaction.local);
 });
-docMeta(mirror).observe(() => watchers?.meta());
+docMeta(mirror).observe(() => watchers.meta?.());
 for (const name of ["ink", "moved", ...PIN_MAPS]) {
   mirror.getMap(name).observe((event) => {
-    watchers?.ink(
+    watchers.ink?.(
       event.transaction.local && event.transaction.origin === PLACED
     );
     if (name !== "moved" && event.transaction.local) {
-      watchers?.marked();
+      watchers.marked?.();
     }
     if (name !== "moved" && event.transaction.origin === "kept") {
       restored = true;
@@ -368,8 +350,8 @@ const restart = (generation: number) => {
   syncedOnce = new Promise<void>((resolve) => {
     whenSynced = resolve;
   });
-  watchers?.state(null, true);
-  watchers?.ink(false);
+  watchers.state?.(null, true);
+  watchers.ink?.(false);
   handed();
 };
 
@@ -449,7 +431,7 @@ const keepRefused = (lost: RefusedWrites, why: string) => {
   ];
   refusedReplies = keepAside(refusedReplies, lost, why);
   storeRefused();
-  watchers?.ink(false);
+  watchers.ink?.(false);
 };
 
 /** What the worker says. */
@@ -472,17 +454,17 @@ const heard = (message: FromWorker) => {
       if (!synced) {
         synced = true;
         whenSynced();
-        watchers?.synced();
+        watchers.synced?.();
       }
       // Marks the device gave back are on the hub now: their pictures go for the delivery that carries them.
       if (restored) {
         restored = false;
-        watchers?.marked();
+        watchers.marked?.();
       }
       return;
     case "stored":
       stored = true;
-      watchers?.ink(false);
+      watchers.ink?.(false);
       handed();
       return;
     case "refused":
@@ -490,7 +472,7 @@ const heard = (message: FromWorker) => {
       // again from the hub's. The person's writes in it are never let go:
       // once the hub's doc is in, the worker says which it doesn't hold.
       restart(message.generation);
-      watchers?.refused(message.reason);
+      watchers.refused?.(message.reason);
       return;
     case "replaced":
       restart(message.generation);
@@ -582,7 +564,8 @@ const fill = (maps: string) => {
 };
 
 export const artifact = {
-  watch: (next: Watchers) => {
+  /** Who hears the doc from now on: a page the person only looks at hears less of it than one they comment on. */
+  watch: (next: Partial<Watchers>) => {
     watchers = next;
   },
 
@@ -816,57 +799,6 @@ export const artifact = {
   },
 
   /**
-   * The person sends (`cawco.send`): the session hears it has new
-   * responses to read, `text` kept with them, through the listener's send
-   * beside the doc's socket, with the control the page says was pressed
-   * (core `SEND_CONTROLS`; the hub's journal names it). Only a press of the
-   * person's on a Send sends (witness.ts): the worker posts it, with the
-   * page's write key and what the doc holds that the hub isn't known to
-   * ({@link artifact.writes}), which the hub applies before it reads the
-   * picks, so what the page shows is what is sent.
-   *
-   * The press is held for the hub, never failed on a link that is
-   * reopening (doc-worker.ts `send`); only a hub not back within its hold
-   * fails it, saying so; the picks stay on the page and reach the hub by
-   * its doc. The hub's own refusal is said in its words.
-   */
-  send: async (text?: string, control?: unknown): Promise<void> => {
-    if (!syncPath) {
-      throw new Error(NO_ARTIFACT);
-    }
-    // Read here first, as it is asked: the worker asks it again of its own.
-    if (!witness.sends()) {
-      throw new Error(NOT_PRESSED);
-    }
-    const outcome = await new Promise<SendOutcome>((resolve) => {
-      lastAsk += 1;
-      sendsAsked.set(lastAsk, resolve);
-      tell({
-        type: "send",
-        id: lastAsk,
-        text: text ?? "",
-        control: typeof control === "string" ? control : null,
-      });
-    });
-    switch (outcome.kind) {
-      case "sent":
-        return;
-      case "held":
-        throw new Error(commentWords.sendHeld(SEND_HOLD_MS / 1000));
-      case "answered":
-        throw new Error(refusalWords(outcome.body, outcome.status));
-      case "refused":
-        throw new Error(
-          outcome.why === "unpressed"
-            ? NOT_PRESSED
-            : pageWritesWords.unkeyedSend
-        );
-      default:
-        throw new Error(NOT_PRESSED);
-    }
-  },
-
-  /**
    * What the doc holds that the hub isn't known to: the person's picks and
    * marks made here, and those the device's copy gave back, as one base64
    * Yjs update (core `SendBody.writes`), for a Send to carry, the page's
@@ -877,48 +809,29 @@ export const artifact = {
     syncPath ? await unheardWrites() : null,
 
   /**
-   * This page's pictures of the person's marks it holds unheard, to the hub
-   * beside the doc's socket, which holds them for the delivery that carries
-   * those marks; nothing when this page joined no doc.
+   * A Send asked of the worker, which posts it with the page's write key and
+   * what the doc holds that the hub isn't known to ({@link artifact.writes}):
+   * what became of it (page-hub.ts `sendState`).
    */
-  /**
-   * Tune's trace of a clicked element (core stage-tune.ts `TuneAsk`), asked
-   * of the hub beside the doc's socket, which asks the stage of the
-   * workspace this page is served from. Throws the hub's words when it
-   * can't answer; null where this page joined no doc.
-   */
-  tune: async (ask: TuneAsk): Promise<TuneTraced | null> => {
-    if (!syncPath) {
-      return null;
-    }
-    const response = await fetch(`${syncPath}${TUNE_TRACE_ACTION}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(ask),
-    });
-    if (!response.ok) {
-      throw new Error(refusalWords(await response.text(), response.status));
-    }
-    const traced = tuneTracedOf(await response.json());
-    if (!traced) {
-      throw new Error(
-        "The stage answered a trace in a shape the page doesn't read."
-      );
-    }
-    return traced;
-  },
+  sending: (text: string, control: string | null): Promise<SendOutcome> =>
+    new Promise((resolve) => {
+      lastAsk += 1;
+      sendsAsked.set(lastAsk, resolve);
+      tell({ type: "send", id: lastAsk, text, control });
+    }),
 
-  pictures: async (body: MarkPictures): Promise<void> => {
-    if (!syncPath) {
-      return;
-    }
-    const response = await fetch(`${syncPath}/pictures`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (!response.ok) {
-      throw new Error(refusalWords(await response.text(), response.status));
-    }
+  /** Where the hub takes what this page asks beside the doc's socket; null where this page joined no doc. */
+  hubPath: (): string | null => syncPath,
+
+  /**
+   * The doc the hub embedded in the overlay's tag of page `id`, only shown
+   * (framed.ts): its maps fill the mirror, and no worker holds it, so it
+   * joins nothing and what is written here stays here.
+   */
+  show: (id: string, maps: string) => {
+    fill(maps);
+    seeded = id;
+    seededKind = "page";
+    handed();
   },
 };

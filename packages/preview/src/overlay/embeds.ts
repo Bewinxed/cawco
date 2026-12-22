@@ -5,15 +5,15 @@
  * element by element, never as one box.
  *
  * The page's overlay cannot read a frame of another origin (frames.ts). The
- * embed's own overlay runs (overlay.ts: its parent is of another origin),
- * but no host says it hello (decisions host Preview.svelte frames it bare,
- * and host-origin.ts admits only a dashboard or its own origin as a host),
- * so it holds no doc, no composer and no pins. So the page's overlay keeps
- * the one doc, the composer's link and the pin layer, and asks the embed's
- * overlay the two things only it can read: the element under a point, and
- * where an anchor stands now (core `findAnchor`, in its own document). It
- * answers what it read of each, and tells again whenever what it answered
- * moves.
+ * frame's own script says it is there and hands on what it is asked
+ * (embedded.ts): a framed preview's, which holds no doc of the hub's, no
+ * composer and no pins (framed.ts), or the overlay of a page its app moved on
+ * to, which no host says hello (host-origin.ts admits only a dashboard or its
+ * own origin as one). So the page's overlay keeps the one doc, the composer's
+ * link and the pin layer, and asks the frame the two things only it can read:
+ * the element under a point, and where an anchor stands now (core
+ * `findAnchor`, in its own document). It answers what it read of each, and
+ * tells again whenever what it answered moves (answers.ts).
  *
  * Each answer stands in the page as a stand-in: an unseen element at the
  * answered box inside a layer laid over the frame's content box (a sibling
@@ -22,7 +22,7 @@
  * anchor, its pill and its scroll into view take a stand-in as they take any
  * element of the page; what they read of an element's own (its anchor, its
  * description, its label, whether it draws a box, its corners) is the
- * embed's answer (page.ts asks {@link Embeds.read}).
+ * embed's answer (page.ts and reading.ts ask {@link Embeds.read}).
  *
  * A frame is bridged once its overlay says it is there (`cawco:embedded`,
  * to any parent: it says nothing else). Until then, and for a frame whose
@@ -35,17 +35,11 @@ import type {
   PinnedElement,
 } from "@cawco/core/comments/anchor";
 import { PAGE_TOUCHED_MESSAGE } from "@cawco/core/preview/routes";
-import {
-  EMBED_ARRIVING,
-  EMBED_DRAWN,
-  EMBEDDED,
-  PAGE_EMBED_LAID,
-  PAGE_EMBED_MEASURE,
-} from "@cawco/core/stage";
+import { EMBEDDED } from "@cawco/core/stage";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { firstNames } from "@cawco/providers/names";
 import { quote } from "@cawco/providers/quote";
-import { thrownBeforeLoad } from "./faults";
+import { AT, FIND, FOUND, PICTURE, PICTURED, TARGET } from "./embedded";
 import {
   contentBox,
   type FrameElement,
@@ -55,25 +49,13 @@ import {
   isFrame,
   rectOf,
 } from "./frames";
-
-/** The page asks the element at a point of the embed's viewport; answered as {@link TARGET}. */
-const AT = "cawco:embed-at";
-const TARGET = "cawco:embed-target";
-/** The page asks where anchors stand; answered, and told again as they move, as {@link FOUND}. */
-const FIND = "cawco:embed-find";
-const FOUND = "cawco:embed-found";
-/** The page asks a picture of a box of the embed's viewport (a pin's crop); answered as {@link PICTURED}. */
-const PICTURE = "cawco:embed-picture";
-const PICTURED = "cawco:embed-pictured";
+import { STAND_INS } from "./own-nodes";
 
 /** The attribute a frame showing an artifact carries (decisions host Preview.svelte): its id. */
 export const EMBED_ARTIFACT = "data-cawco-artifact";
 /** What holds a Preview's place on the page whether or not its frame has mounted (decisions host Preview.svelte): the artifact's id. */
 export const EMBED_PLACE = "data-cawco-embed-place";
-/** The layer of stand-ins over a frame: the overlay's own, never the page's (ink.ts `OVERLAY_OWN`). */
-export const STAND_INS = "data-cawco-stand-ins";
-
-interface Box {
+export interface Box {
   h: number;
   w: number;
   x: number;
@@ -86,9 +68,9 @@ export interface Remote {
   anchor: PageAnchor;
   /** Its box in the embed's viewport, px. */
   box: Box;
-  /** Whether it draws a box of its own (page.ts `drawsBox`). */
+  /** Whether it draws a box of its own (reading.ts `drawsBox`). */
   boxed: boolean;
-  /** Its four corners as the One Target's outline takes them (page.ts `cornersOf`). */
+  /** Its four corners as the One Target's outline takes them (reading.ts `cornersOf`). */
   corners: string[];
   element: PinnedElement;
   /** What the hover label says of it. */
@@ -96,13 +78,13 @@ export interface Remote {
 }
 
 /** An element at a point, or an anchor found: with what holds it, innermost first, the embed's page as a whole left out. */
-interface RemoteTarget extends Remote {
+export interface RemoteTarget extends Remote {
   by?: AnchorFound<Element>["by"];
   chain: Remote[];
 }
 
 /** Any JSON value written with its keys in order: two anchors read alike name one element. */
-const stable = (value: unknown): string => {
+export const stable = (value: unknown): string => {
   if (Array.isArray(value)) {
     return `[${value.map(stable).join(",")}]`;
   }
@@ -122,439 +104,22 @@ const innerOf = (anchor: PageAnchor): PageAnchor => {
   const { box: _box, embed: _embed, ...inner } = anchor;
   return inner;
 };
-const keyOf = (anchor: PageAnchor): string => stable(innerOf(anchor));
+export const keyOf = (anchor: PageAnchor): string => stable(innerOf(anchor));
 
-/** The most anchors an embed keeps watching for the page. Our call: every pin a page may hold, and a hover's chain. */
-const WATCHED_MOST = 256;
+/** Frames of another origin whose overlay said it is there (`cawco:embedded`), each by its window, with its origin. */
+export type FrameThere = Map<MessageEventSource, string>;
 
-/** What the embed's overlay reads for its parent (page.ts). */
-export interface EmbeddedDeps {
-  /** The element a press at the viewport's `x`, `y` names (page.ts `contentAt`). */
-  at: (x: number, y: number) => Element | null;
-  /** What a press on `el` may stand on, `el` first, the page's root last (page.ts `chainOf`). */
-  chain: (el: Element) => Element[];
-  /** Whether a record of the page's may change what it draws, or where (ink.ts `changesPage`). */
-  changes: (record: MutationRecord) => boolean;
-  locate: (anchor: PageAnchor) => AnchorFound<Element> | null;
-  /** The content nearest the viewport's `x`, `y`, however far, for a mark that must move with what it covers (page.ts `nearestContent`). */
-  near: (x: number, y: number) => Element | null;
-  /** Whether a node is the overlay's own, which shows nothing of the page's. */
-  own: (node: Node) => boolean;
-  /**
-   * The embed's picture of `box`, its viewport's px, as a mark's picture is
-   * drawn (picture.ts `cropPicture`); `failed` hears what of it was not drawn.
-   */
-  picture: (
-    box: Box,
-    failed: (message: string) => void
-  ) => Promise<string | null>;
-  read: (el: Element) => Remote;
-}
-
-/**
- * The embed's side: says it is there, answers its parent's asks, and tells
- * it again, once per frame at most, each anchor it was asked of whose answer
- * moved since. Only the parent is heard, and answered on the origin it asked
- * from; a document at the top has no parent and says nothing.
- */
-export function answerEmbedder(deps: EmbeddedDeps): void {
-  if (window.parent === window) {
-    return;
-  }
-  /** The origin the parent asked from: where every answer and every move goes. */
-  let asker: string | null = null;
-  const watched = new Map<string, { anchor: PageAnchor; said: string }>();
-  const isRoot = (el: Element) =>
-    el === el.ownerDocument.body || el === el.ownerDocument.documentElement;
-  const target = (
-    el: Element,
-    by?: AnchorFound<Element>["by"]
-  ): RemoteTarget => ({
-    ...deps.read(el),
-    ...(by ? { by } : {}),
-    chain: deps
-      .chain(el)
-      .slice(1)
-      .filter((one) => !isRoot(one))
-      .map(deps.read),
-  });
-  const watch = (key: string, anchor: PageAnchor, said: string) => {
-    watched.delete(key);
-    watched.set(key, { anchor, said });
-    if (watched.size > WATCHED_MOST) {
-      const [oldest] = watched.keys();
-      if (oldest !== undefined) {
-        watched.delete(oldest);
-      }
-    }
-  };
-  const lookUp = (anchor: PageAnchor): RemoteTarget | null => {
-    const found = deps.locate(anchor);
-    return found && !isRoot(found.el) ? target(found.el, found.by) : null;
-  };
-  const say = (message: object) => {
-    if (asker) {
-      window.parent.postMessage(message, asker);
-    }
-  };
-  /** The parent asked from `origin`: answers go there, and from its first ask on, what moves here is watched. */
-  const askedFrom = (origin: string) => {
-    if (asker === null) {
-      watchMoves();
-    }
-    asker = origin;
-  };
-
-  /** The element at the embed's `x`, `y`, with what holds it, watched from now on; null for its page as a whole or nothing. */
-  const answerAt = (
-    x: number,
-    y: number,
-    near: boolean
-  ): RemoteTarget | null => {
-    const read = near ? deps.near : deps.at;
-    const el = Number.isFinite(x) && Number.isFinite(y) ? read(x, y) : null;
-    const answer = el && !isRoot(el) ? target(el) : null;
-    if (answer) {
-      watch(keyOf(answer.anchor), answer.anchor, stable(answer));
-      for (const one of answer.chain) {
-        watch(keyOf(one.anchor), one.anchor, "");
-      }
-    }
-    return answer;
-  };
-  /** Where each anchor asked of stands now, by its key, each watched from now on. */
-  const answerFind = (
-    anchors: unknown
-  ): Record<string, RemoteTarget | null> => {
-    const asked =
-      anchors && typeof anchors === "object"
-        ? Object.entries(anchors as Record<string, PageAnchor>)
-        : [];
-    const found: Record<string, RemoteTarget | null> = {};
-    for (const [key, anchor] of asked.slice(0, WATCHED_MOST)) {
-      if (typeof anchor?.selector === "string") {
-        const now = lookUp(anchor);
-        found[key] = now;
-        watch(key, anchor, stable(now));
-      }
-    }
-    return found;
-  };
-
-  /** The picture the parent asked as `seq` of `box`, answered with what failed in drawing it. */
-  const drawFor = async (seq: unknown, box: unknown) => {
-    const asked = box as Partial<Box> | null;
-    const sides = [asked?.x, asked?.y, asked?.w, asked?.h];
-    if (!sides.every((n) => typeof n === "number" && Number.isFinite(n))) {
-      say({ type: PICTURED, seq, png: null, errors: ["No box to draw."] });
-      return;
-    }
-    const errors: string[] = [];
-    const png = await deps
-      .picture(asked as Box, (message) => errors.push(message))
-      .catch((error: unknown) => {
-        errors.push(error instanceof Error ? error.message : String(error));
-        return null;
-      });
-    say({ type: PICTURED, seq, png, errors });
-  };
-
-  addEventListener("message", (event) => {
-    if (event.source !== window.parent) {
-      return;
-    }
-    const said = event.data as {
-      anchors?: unknown;
-      box?: unknown;
-      seq?: unknown;
-      type?: unknown;
-      near?: unknown;
-      x?: unknown;
-      y?: unknown;
-    } | null;
-    if (said?.type === PICTURE) {
-      askedFrom(event.origin);
-      drawFor(said.seq, said.box);
-    } else if (said?.type === AT) {
-      askedFrom(event.origin);
-      const answer = answerAt(
-        Number(said.x),
-        Number(said.y),
-        said.near === true
-      );
-      say({ type: TARGET, seq: said.seq, target: answer });
-    } else if (said?.type === FIND) {
-      askedFrom(event.origin);
-      say({ type: FOUND, found: answerFind(said.anchors) });
-    } else if (said?.type === PAGE_EMBED_MEASURE) {
-      tellLaid(event.origin);
-    }
-  });
-
-  /** What it answered, read again: each answer that moved told once more. */
-  let telling = 0;
-  const moved = () => {
-    if (!asker || telling || watched.size === 0) {
-      return;
-    }
-    telling = requestAnimationFrame(() => {
-      telling = 0;
-      const found: Record<string, RemoteTarget | null> = {};
-      let any = false;
-      for (const [key, held] of watched) {
-        const now = lookUp(held.anchor);
-        const said = stable(now);
-        if (said !== held.said) {
-          held.said = said;
-          found[key] = now;
-          any = true;
-        }
-      }
-      if (any) {
-        say({ type: FOUND, found });
-      }
-    });
-  };
-  /** Everything that may move an element: watched only once a parent asks, so a page nothing frames pays for none of it. */
-  function watchMoves() {
-    addEventListener("scroll", moved, { capture: true, passive: true });
-    addEventListener("resize", moved);
-    addEventListener("transitionend", moved, { capture: true });
-    addEventListener("animationend", moved, { capture: true });
-    document.fonts?.addEventListener("loadingdone", moved);
-    new ResizeObserver(moved).observe(document.documentElement);
-    new MutationObserver((records) => {
-      if (records.some(deps.changes)) {
-        moved();
-      }
-    }).observe(document, {
-      attributes: true,
-      characterData: true,
-      childList: true,
-      subtree: true,
-    });
-  }
-  window.parent.postMessage({ type: EMBEDDED }, "*");
-  tellDrawn(deps);
-}
-
-/** The origin that asked {@link tellLaid}, where each layout goes; null before any asked. */
-let laidTo: string | null = null;
-/** The layout last told, so one that didn't move is told once. */
-let laidSaid = "";
-/**
- * The page's content's own height, whatever its frame's: the root's box
- * (its height `auto`, so as tall as the body's margin box) with the root's
- * own margins, or, taller, the farthest the body's content overflows it. The
- * root's `scrollHeight` is never less than the frame's own height, so a frame
- * sized by it could grow but never shrink to a short page. A page that sizes
- * itself to its frame (`height: 100%`, `min-height: 100vh`) is as tall as
- * the frame it stands in, as it asks.
- */
-function contentHeight(): number {
-  const root = document.documentElement;
-  const rootStyle = getComputedStyle(root);
-  const box =
-    root.getBoundingClientRect().height +
-    Number.parseFloat(rootStyle.marginTop) +
-    Number.parseFloat(rootStyle.marginBottom);
-  const { body } = document;
-  const overflow = body
-    ? body.getBoundingClientRect().top + window.scrollY + body.scrollHeight
-    : 0;
-  return Math.ceil(Math.max(box, overflow));
-}
-const laidNow = () => {
-  const height = contentHeight();
-  const top = window.scrollY;
-  const laid = {
-    type: PAGE_EMBED_LAID,
-    height,
-    above: top > 0,
-    below: top + window.innerHeight < document.documentElement.scrollHeight - 1,
-  };
-  const now = JSON.stringify(laid);
-  if (laidTo && now !== laidSaid) {
-    laidSaid = now;
-    window.parent.postMessage(laid, laidTo);
-  }
-};
-/**
- * Tells the page holding this one, at `origin`, how this page is laid out
- * (core `PAGE_EMBED_LAID`): its content's own height ({@link contentHeight})
- * and whether more of it is
- * above or below what its frame shows, now and again as any of them moves.
- * A decision page's Preview of a page asks it (core `PAGE_EMBED_MEASURE`):
- * the page stands on an origin of its own, so its Preview reads none of it.
- * Its root's and its body's boxes are watched for a change of its height,
- * which its frame's height lays out again, and its scroll for what is past
- * its edges.
- */
-function tellLaid(origin: string): void {
-  const watching = laidTo !== null;
-  laidTo = origin;
-  // Asked again (its Preview loaded again): told whether it moved or not.
-  laidSaid = "";
-  laidNow();
-  if (!watching) {
-    const resized = new ResizeObserver(laidNow);
-    resized.observe(document.documentElement);
-    if (document.body) {
-      resized.observe(document.body);
-    }
-    addEventListener("scroll", laidNow, { passive: true });
-  }
-}
-
-/** The elements that draw something of their own with no words: a picture, a drawing, a video, a frame. */
-const DRAWS = "img, svg, canvas, video, picture, iframe, object, embed";
-
-/** Whether the page shows something of its own now: a word, or an element that draws ({@link DRAWS}), seen, the overlay's own left out. */
-function showsAny(own: (node: Node) => boolean): boolean {
-  const seen = (el: Element | null, node: Node) =>
-    !!el &&
-    !own(node) &&
-    el.checkVisibility({
-      visibilityProperty: true,
-      contentVisibilityAuto: true,
-    });
-  const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let node = words.nextNode(); node; node = words.nextNode()) {
-    if (node.textContent?.trim() && seen(node.parentElement, node)) {
-      return true;
-    }
-  }
-  return [...document.body.querySelectorAll(DRAWS)].some((el) => seen(el, el));
-}
-
-/** What the page threw before a load at which it showed nothing ({@link tellDrawn}); null while it hasn't broken so. */
-let broke: string | null = null;
-
-/**
- * Tells the page holding this one that this page broke as it loaded, when
- * it did: at its load, and again after each `cawco:ready` (page.ts
- * `ready`), which tells a pane the page answers and clears what it heard of
- * the load before.
- */
-export function tellBroken(): void {
-  if (broke !== null && window.parent !== window) {
-    window.parent.postMessage(
-      { type: "cawco:down", down: "crashed", why: broke },
-      "*"
-    );
-  }
-}
-
-/**
- * Tells the page holding this one, once, that it has loaded and shows
- * something of its own (core `EMBED_DRAWN`), to any parent: nothing else.
- * Read at its load and at each change to its document after, until it does:
- * an app whose root keeps the window's size (a dashboard) shows nothing at
- * its load and mounts later. Watched by its changes, never an animation
- * frame, which Chromium gives no cross-origin frame off screen or unseen.
- *
- * A page that shows nothing at its load after a script of it threw
- * (faults.ts `thrownBeforeLoad`) broke as it loaded: its parent hears so at
- * once, as the proxy's own page says a hop that didn't answer (`cawco:down`,
- * core `PreviewDown` `crashed`), what it threw as its why, and draws why in
- * its place rather than a blank frame.
- */
-function tellDrawn({
-  changes,
-  own,
-}: Pick<EmbeddedDeps, "changes" | "own">): void {
-  const arriving = tellArriving();
-  const start = () => {
-    const tell = () => {
-      if (!(document.body && showsAny(own))) {
-        return false;
-      }
-      arriving();
-      window.parent.postMessage({ type: EMBED_DRAWN }, "*");
-      return true;
-    };
-    if (tell()) {
-      return;
-    }
-    broke = thrownBeforeLoad();
-    tellBroken();
-    const drawing = new MutationObserver((records) => {
-      if (records.some(changes) && tell()) {
-        drawing.disconnect();
-      }
-    });
-    drawing.observe(document.documentElement, {
-      attributes: true,
-      characterData: true,
-      childList: true,
-      subtree: true,
-    });
-  };
-  if (document.readyState === "complete") {
-    start();
-  } else {
-    addEventListener("load", start, { once: true });
-  }
-}
-
-/** How often at most the page holding this one hears that its files still arrive (core `EMBED_ARRIVING`). Ours: the Preview's clock counts in tens of seconds. */
-const ARRIVING_MS = 1000;
-/** The resources a page asks of its own will at run time (its data calls): what keeps arriving for an app that polls, never its code. */
-const DATA_CALLS = new Set(["fetch", "xmlhttprequest", "beacon"]);
-
-/**
- * Tells the page holding this one, at most once per {@link ARRIVING_MS},
- * that a file this document loads (its scripts and modules, its styles, its
- * fonts and pictures) arrived from its server (core `EMBED_ARRIVING`): a
- * cold dev server answers the document at once and compiles each module as
- * it is asked for, so a page that shows nothing yet is still arriving, and
- * its Preview waits. Its own data calls ({@link DATA_CALLS}) say nothing:
- * an app that polls and stays empty is empty. Read off the browser's own
- * resource timeline, the ones before this ran included; the call it
- * answers ends the telling, once the page shows something.
- */
-function tellArriving(): () => void {
-  let last = 0;
-  let owed: ReturnType<typeof setTimeout> | undefined;
-  const say = () => {
-    owed = undefined;
-    last = Date.now();
-    window.parent.postMessage({ type: EMBED_ARRIVING }, "*");
-  };
-  const watcher = new PerformanceObserver((list) => {
-    const arrived = list
-      .getEntries()
-      .some(
-        (entry) =>
-          !DATA_CALLS.has((entry as PerformanceResourceTiming).initiatorType)
-      );
-    if (!arrived || owed !== undefined) {
-      return;
-    }
-    const wait = last + ARRIVING_MS - Date.now();
-    if (wait <= 0) {
-      say();
-    } else {
-      owed = setTimeout(say, wait);
-    }
-  });
-  watcher.observe({ type: "resource", buffered: true });
-  return () => {
-    watcher.disconnect();
-    clearTimeout(owed);
-    owed = undefined;
-  };
-}
-
-/** What the page's overlay gives the bridge (page.ts). */
+/** What the page's overlay gives the bridge (page.ts), or a framed preview's reader (framed-reader.ts). */
 export interface EmbedsDeps {
   /** What the bridge answered moved, or a frame's overlay came: the marks and the target are placed again. */
   changed: () => void;
   /** Whether a stand-in is held now (the target, a pin's element, a comment being written): it is never let go. */
   inUse: (el: Element) => boolean;
-  /** `el`'s selector in its own document (page.ts `selectorOf`). */
+  /** `el`'s selector in its own document (reading.ts `selectorOf`). */
   selectorOf: (el: Element) => string;
-  /** The person's hand is on a bridged frame's page: this page's parent hears it (page.ts `tellTouched`). */
+  /** The frames whose overlay said it is there before the bridge started; none where it starts with the page. */
+  there?: FrameThere;
+  /** The person's hand is on a bridged frame's page: this page's parent hears it (touch.ts `tellTouched`). */
   touched: () => void;
 }
 
@@ -564,7 +129,7 @@ type Standing =
   | { state: "waiting" }
   | { state: "gone" };
 
-/** A stand-in, as page.ts reads it in place of the element's own. */
+/** A stand-in, as reading.ts reads it in place of the element's own. */
 interface StandIn {
   /** What holds it, innermost first, each a stand-in. */
   chain: Element[];
@@ -936,6 +501,13 @@ export function startEmbeds(deps: EmbedsDeps): Embeds {
       foundIn(bridge, said?.found);
     }
   });
+
+  for (const [source, origin] of deps.there ?? []) {
+    const frame = frameOf(source);
+    if (frame) {
+      came(frame, origin);
+    }
+  }
 
   /**
    * The cross-origin frame an anchor's frames lead into, and the anchor as

@@ -63,8 +63,8 @@ import {
   validManualValue,
 } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
-import { artifact } from "./artifact";
 import { deepElementAt, frameWindows } from "./frames";
+import { traceTuned } from "./page-hub";
 import {
   type Candidate,
   candidatesOf,
@@ -1403,7 +1403,7 @@ export function startTune(deps: TuneDeps) {
     const at = stampKey(ask.stamp);
     try {
       return (
-        (await artifact.tune(ask)) ??
+        (await traceTuned(ask)) ??
         refusalOf(
           "unreadable",
           words.unreadable(at, "this page joined no artifact")

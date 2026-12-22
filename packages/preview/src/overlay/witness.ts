@@ -49,7 +49,7 @@ import {
 } from "./credit";
 import type { FromWorker, ToWorker, Trust } from "./doc-wire";
 
-/** The doc worker's bundle (doc-worker.ts), its text put in by the overlay's build (preview proxy.ts `bundleOverlay`). */
+/** The doc worker's bundle (doc-worker.ts), its text put in by the overlay's build (preview proxy.ts `bundleScript`). */
 declare const __CAWCO_DOC_WORKER__: string;
 
 /** What a write or a Send no press of the person's made is refused with, to the page's script alone. */
@@ -101,7 +101,7 @@ const { createObjectURL: objectUrl, revokeObjectURL: revokeUrl } = URL;
 const doc = document;
 const win = window;
 const { parent } = window;
-/** The dashboards that may host this page (core `overlayResponse` freezes them on the window ahead of the overlay). */
+/** The dashboards that may host this page (core `scriptText` freezes them on the window ahead of the overlay). */
 const parents: readonly string[] = freeze([
   ...((window as unknown as { __cawcoParents?: readonly string[] })
     .__cawcoParents ?? []),

@@ -31,7 +31,7 @@ import {
 } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { availableParallelism } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import type * as RealHarnesses from "../packages/agent/src/harnesses/index";
 import { buildStageHost } from "../packages/agent/src/stage-host/build";
 import { bundled } from "../packages/core/src/bundled";
@@ -40,7 +40,11 @@ import { publishedFile } from "../packages/core/src/runtime";
 import { agentReact } from "../packages/hub/src/agent-react";
 import { canvasHostAssets } from "../packages/hub/src/canvas-host";
 import { decisionHostAssets } from "../packages/hub/src/decision-host";
-import { bundleOverlay } from "../packages/preview/src/proxy";
+import {
+  embeddedScript,
+  loadScript,
+  PREVIEW_SCRIPTS,
+} from "../packages/preview/src/proxy";
 import type * as TestHarnesses from "./binary/test-harnesses";
 import { dashboardBuild } from "./dashboard-build-cache";
 
@@ -174,7 +178,9 @@ const writeBundle = async (
  */
 const writeWorkFiles = async (copies: [string, string][]): Promise<void> => {
   await Promise.all([
-    (async () => writeFile(join(WORK, "overlay.js"), await bundleOverlay()))(),
+    ...PREVIEW_SCRIPTS.map(async (script) =>
+      writeFile(join(WORK, basename(script)), await loadScript(script))
+    ),
     ...copies.map(async ([name, source]) =>
       writeFile(join(WORK, name), await Bun.file(join(ROOT, source)).bytes())
     ),
@@ -292,7 +298,10 @@ export async function prepareAssets(options: {
         name.includes("/vendor/") || /template\.(html|css|js)$/u.test(name)
     ),
     ["pi/package.json", join(pi, "package.json")],
-    ["preview/overlay.js", join(WORK, "overlay.js")],
+    ...PREVIEW_SCRIPTS.map((script): [string, string] => [
+      embeddedScript(script),
+      join(WORK, basename(script)),
+    ]),
     ["opencode/plugin.js", join(WORK, "opencode-plugin.js")],
     ["stage/host.mjs", join(WORK, "stage-host.mjs")],
     ...canvas,

@@ -244,7 +244,7 @@ export interface Bridge {
       listener: (picks: Record<string, ChoiceEntry>) => void
     ): () => void;
     (event: "sent", listener: (sentAt: string | null) => void): () => void;
-    /** Why a write of the person's was refused, as each is (overlay page.ts `refusedWrite`). */
+    /** Why a write of the person's was refused, as each is (overlay page-state.ts `refusedWrite`). */
     (event: "refused", listener: (reason: string) => void): () => void;
   };
   /** Opens an artifact where a chip of it opens (the host's `openReference`): the refusal's words, or null once it opened. */

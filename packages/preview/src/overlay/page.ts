@@ -14,13 +14,7 @@ import {
 import { MADE_ARTIFACT_KINDS } from "@cawco/core/artifact-kinds";
 import { readWhileLive } from "@cawco/core/bounded";
 import { agentsPage } from "@cawco/core/browser-gate";
-import type { ChoiceChange } from "@cawco/core/choices";
 import {
-  ANCHOR_IDENTITIES,
-  type AnchorFound,
-  type ChainLink,
-  findAnchor,
-  generatedId,
   type PageAnchor,
   type PinnedElement,
   PREVIEW_SCHEMES,
@@ -45,27 +39,16 @@ import {
   withdrawPin,
 } from "@cawco/core/comments/model";
 import type { DocMap } from "@cawco/core/doc-maps";
-import { readFileSpot } from "@cawco/core/file-spot";
 import type { InkGroup } from "@cawco/core/ink";
 import {
   type FramePlace,
   framePlaceOf,
   VIEW_SCREENS,
 } from "@cawco/core/page-wire";
-import { pinName, UNSHOWN_ELEMENTS } from "@cawco/core/pin-name";
-import type { PreviewElement } from "@cawco/core/preview/protocol";
-import {
-  PAGE_TOUCHED_MESSAGE,
-  PERSONS_INPUT,
-  personsInput,
-} from "@cawco/core/preview/routes";
-import {
-  isReferenceHref,
-  OPEN_REFERENCE_ASK,
-  REFERENCE_FACES,
-} from "@cawco/core/reference-faces";
+import { pinName } from "@cawco/core/pin-name";
+import { REFERENCE_FACES } from "@cawco/core/reference-faces";
+import { OPEN_REFERENCE_ASK } from "@cawco/core/reference-href";
 import { paneKeyOf, shellShortcutOf } from "@cawco/core/shell-shortcuts";
-import { interactionOf } from "@cawco/core/stage";
 import {
   STAGE_COMPARE,
   STAGE_DIALS,
@@ -117,40 +100,22 @@ import {
 } from "@cawco/core/stage-tune";
 import { commentWords } from "@cawco/core/words/comments";
 import { cutShort } from "@cawco/core/words/helpers";
-import { quote } from "@cawco/providers/quote";
 import { type Alone, startAlone } from "./alone";
-import { artifact, type Link, NO_ARTIFACT, type State } from "./artifact";
+import { answerAsks } from "./answers";
+import { artifact, type Link } from "./artifact";
 import { startAsks } from "./asks";
 import { here, mark, markOf } from "./boot";
+import { NO_ARTIFACT } from "./bridge";
 import { type Changes, startChanges } from "./changes";
-import {
-  answerEmbedder,
-  EMBED_ARTIFACT,
-  EMBED_PLACE,
-  type Remote,
-  startEmbeds,
-  tellBroken,
-} from "./embeds";
+import { greetEmbedder, tellBroken } from "./embedded";
+import { startEmbeds } from "./embeds";
 import { faultsGoTo } from "./faults";
-import { fillFields, trackFields } from "./fields";
-import {
-  fileSpotAt,
-  inViewer,
-  markable,
-  spotElement,
-  spotOf,
-  viewerLoading,
-} from "./file-spot";
+import { inViewer, markable } from "./file-spot";
 import {
   type Box,
   deepElementAt,
   forgetPositions,
-  frameDocument,
-  frameLoading,
-  frameOrigin,
-  framesOf,
   frameWindows,
-  isFrame,
   pinnedToView,
   rectOf,
   staysInView,
@@ -158,38 +123,48 @@ import {
 } from "./frames";
 import { hold, isHeld } from "./hold";
 import { heardFromHost, toHost } from "./host-origin";
-import {
-  changesPage,
-  contentNearIn,
-  keepFoot,
-  OVERLAY_OWN,
-  ownNode,
-  roomUnderFoot,
-  startInk,
-} from "./ink";
-import {
-  frameScheme,
-  frameWidth,
-  judges,
-  madeAway,
-  pageView,
-  showsStory,
-} from "./made-view";
+import { keepFoot, roomUnderFoot, startInk } from "./ink";
+import { judges, madeAway, showsStory } from "./made-view";
 import { morphPage, watchPointers, whenPointersUp } from "./morph";
-import { choiceOf, listenForPicks, optionOf } from "./pick";
+import { changesPage, OVERLAY_OWN, ownNode } from "./own-nodes";
+import { postMarkPictures, sendState } from "./page-hub";
+import { startPageState } from "./page-state";
+import { optionOf } from "./pick";
 import { cropPicture } from "./picture";
 import { padded, startPins } from "./pins";
 import type { DraftTarget, Pins } from "./pins-types";
 import { inkChrome } from "./radial";
-import { reactStackPlaces } from "./react-stack";
-import { scrollerRound, scrollsContent } from "./scrollers";
-import { spotName } from "./spot-name";
+import {
+  anchorOf,
+  CLEAR,
+  CORNERS,
+  chainOf,
+  contentAt,
+  cornersOf,
+  describe,
+  documentOf,
+  drawsBox,
+  elementsAt,
+  forgetFound,
+  labelOf,
+  locate,
+  namedBy,
+  nearestContent,
+  pageSized,
+  readWith,
+  remoteOf,
+  selectorOf,
+  textOf,
+  waiting,
+  wordsAlone,
+} from "./reading";
+import { scrollsContent } from "./scrollers";
 import { setResizing, steadyFrame } from "./steady-frame";
 import { overlayTop } from "./top-layer";
+import { hearTouches, tellTouched } from "./touch";
 import { startTune } from "./tune";
-import { NOT_PRESSED, witness } from "./witness";
+import { witness } from "./witness";
 
-const INSPECTOR_PATH = /^(.*):(\d+):(\d+)$/u;
 /** A page hash: sha256, hex. */
 const PAGE_HASH = /^[0-9a-f]{64}$/u;
 /** The page hash on the overlay's tag in a page's HTML (core `injectOverlay`). */
@@ -422,6 +397,19 @@ const embeds = startEmbeds({
   selectorOf: (el) => selectorOf(el),
   touched: () => tellTouched(),
 });
+readWith({
+  embeds,
+  pageHash: () => pageHash,
+  // The hover label names its element by the place read now, and the pins take it (pins.ts `reanchor`).
+  placed: () => {
+    if (looked) {
+      looked.words = null;
+    }
+    paint();
+    pins.draw();
+  },
+  sheet: () => artifact.kind() === "component",
+});
 
 /**
  * Pin `el`'s element chosen, or none; `lead` says whether it leads the
@@ -434,34 +422,6 @@ function outline(el: Element | null, lead?: boolean) {
     pinLeads = lead;
   }
   paint();
-}
-
-/** A computed colour with no alpha: the element paints nothing with it. */
-const CLEAR = /^(?:transparent|rgba\(.*,\s*0\)|.*\/\s*0\))$/u;
-
-/**
- * Whether `el` draws a box of its own (a computed border, a background
- * colour or image): the chosen line sits on its border box. A bare element
- * (a text container, a label-and-field group) takes the line `c-target-gap`
- * outside, so it never touches the glyphs; the outline's corners grow with
- * the offset.
- */
-function drawsBox(el: Element): boolean {
-  const standIn = embeds.read(el);
-  if (standIn) {
-    return standIn.remote.boxed;
-  }
-  const own = (el.ownerDocument.defaultView ?? window).getComputedStyle(el);
-  const sides = ["Top", "Right", "Bottom", "Left"] as const;
-  return (
-    !CLEAR.test(own.backgroundColor) ||
-    own.backgroundImage !== "none" ||
-    sides.some(
-      (side) =>
-        (Number.parseFloat(own[`border${side}Width`]) || 0) > 0 &&
-        !["none", "hidden"].includes(own[`border${side}Style`])
-    )
-  );
 }
 
 /**
@@ -555,13 +515,6 @@ function paint() {
   label.style.translate = `max(0px, min(${rect.x}px, calc(100vw - 100%))) max(0px, calc(${rect.y}px - 100%))`;
 }
 
-const CORNERS = [
-  "borderTopLeftRadius",
-  "borderTopRightRadius",
-  "borderBottomRightRadius",
-  "borderBottomLeftRadius",
-] as const;
-
 /** The element of this page's document the highlight stands on by its anchor; none while it stands at a measured box, or nowhere. */
 let targetOn: Anchorable | null = null;
 
@@ -613,30 +566,6 @@ function outlineAt(
   for (const [i, corner] of CORNERS.entries()) {
     highlight.style[corner] = corners?.[i] ?? "";
   }
-}
-
-/**
- * `el`'s four corners as the outline takes them, `rect` its box on screen:
- * each its own computed radius scaled as it is drawn, square where the
- * element is square. An embed's overlay reads them for its parent
- * (embeds.ts).
- */
-function cornersOf(el: Element, rect: DOMRect): string[] {
-  const own = (el.ownerDocument.defaultView ?? window).getComputedStyle(el);
-  const laidWidth = el instanceof HTMLElement ? el.offsetWidth : 0;
-  const scale = laidWidth > 0 ? rect.width / laidWidth : 1;
-  // A computed corner is one or two lengths (px) or percentages; a percentage is of the box, which the highlight shares.
-  return CORNERS.map((corner) =>
-    own[corner]
-      .split(" ")
-      .map((part) => {
-        const px = part.endsWith("px") ? Number.parseFloat(part) : Number.NaN;
-        // The element's own corner, square where it is square: the target
-        // takes the shape of what it marks.
-        return Number.isNaN(px) ? part : `${px * scale}px`;
-      })
-      .join(" ")
-  );
 }
 
 /**
@@ -769,34 +698,6 @@ function framesChanged() {
   placeMarks(true);
 }
 
-/** How often the parent is told the person's hand is on the page, at most: its beat reads the last, to the second. Our call. */
-const TOUCHED_EVERY_MS = 5000;
-let touchedAt = Number.NEGATIVE_INFINITY;
-/**
- * The person's hand is on this page, or an embed in it (embeds.ts), said to
- * the parent: the first at once, then one in {@link TOUCHED_EVERY_MS}. To any
- * parent and carrying nothing, as an embed's `cawco:embedded` is, because a
- * decision page never says an embed in it hello (host-origin.ts). Each parent
- * hears only its own frame: the dashboard's `heardInput`, a decision page's
- * overlay {@link embeds}.
- */
-function tellTouched(): void {
-  const now = performance.now();
-  if (window.parent !== window && now - touchedAt >= TOUCHED_EVERY_MS) {
-    touchedAt = now;
-    window.parent.postMessage({ type: PAGE_TOUCHED_MESSAGE }, "*");
-  }
-}
-const hearTouches = (view: Window): void => {
-  const touched = (event: Event) => {
-    if (personsInput(event)) {
-      tellTouched();
-    }
-  };
-  for (const kind of PERSONS_INPUT) {
-    view.addEventListener(kind, touched, { capture: true, passive: true });
-  }
-};
 // Every window the overlay reaches is heard: the person's hand on it, and
 // Tune's picking in each frame's (a design graph's width documents), which
 // come after this module has run; Tune hears this window as it starts.
@@ -824,8 +725,8 @@ addEventListener("cawco:hmr", (event) => {
   revisions += 1;
   // Drawn again by its own framework: a node may hold another part now.
   forgetFound();
-  reflect();
-  told();
+  state.reflect();
+  state.told();
   pins.draw();
   ink.replace();
   pins.keepClear();
@@ -964,46 +865,6 @@ function ready() {
   });
 }
 
-/*
- * The page's state (Projects spec §5.10), kept in its artifact's document,
- * which the overlay joins itself (artifact.ts). A page marks a choice in
- * markup — `data-cawco-choice="hero"` on the element (or a container),
- * `data-option="b"` on each option, `data-cawco-multiple` on the choice to
- * allow several — or calls `cawco.choose`, `cawco.note`, `cawco.set` and
- * `cawco.on("picks", …)`, hears the person's last Send as the hub
- * keeps it with `cawco.on("sent", …)`, and hears why a write of the
- * person's was refused, by the bridge's bounds or the hub, with
- * `cawco.on("refused", …)`; every named field of a page is kept too
- * (fields.ts). All of them read and write the doc's `state` directly; the
- * host relays nothing. The one thing the page asks its host is
- * `cawco.pickPlace`, which needs the host's own pickers. Each write and Send
- * is the person's alone (core page-writes.ts): one no press of theirs on
- * its control made just now is refused to the page's script (witness.ts),
- * here and again in the doc's worker, which holds the key the hub keeps
- * them by; and a press a script dispatched picks and types nothing
- * (pick.ts, fields.ts).
- */
-
-const listeners = new Set<(current: State) => void>();
-/** Who hears the hub's record of the person's last Send (`cawco.on("sent")`). */
-const sentListeners = new Set<(sentAt: string | null) => void>();
-/** Who hears why a write of the person's was refused (`cawco.on("refused")`). */
-const refusedListeners = new Set<(reason: string) => void>();
-/** The last Send each of them heard, so a meta change that is no send tells none. */
-let sentHeard: string | null | undefined;
-
-/** Tells the page when the person last pressed Send, as the hub keeps it, once it changes. */
-function toldSent() {
-  const { sentAt } = artifact.meta();
-  if (sentAt === sentHeard) {
-    return;
-  }
-  sentHeard = sentAt;
-  for (const listener of sentListeners) {
-    listener(sentAt);
-  }
-}
-
 /**
  * Tells the host something went wrong, `of` naming what: a field the hub's
  * bounds refused, a send, the state as a whole, a morph, the artifact.
@@ -1015,86 +876,14 @@ function failed(
   post("cawco:error", { message: cutShort(message, 300), of });
 }
 
-/**
- * A write of the person's the page's bounds or the hub refused: the host
- * hears it, and so does the page (`cawco.on("refused")`), which shows the
- * picks the hub kept and says why where the person pressed.
- */
-function refusedWrite(reason: string) {
-  failed("state", reason);
-  for (const listener of refusedListeners) {
-    listener(reason);
-  }
-}
-
-/** Writes one change into the doc; refused with the bound's sentence, which the host and the page also hear. */
-function change(entry: ChoiceChange): Promise<void> {
-  const problem = artifact.write(entry);
-  if (problem) {
-    // A write no press of the person's made is refused to the page's script alone: the person did nothing to hear about.
-    if (problem !== NOT_PRESSED) {
-      refusedWrite(problem);
-    }
-    return Promise.reject(new Error(problem));
-  }
-  return Promise.resolve();
-}
-
-/**
- * Marks each option in the page as picked or not, from the stored picks. A
- * plain button option (an HTML page's toggle) says it with `aria-pressed`;
- * one with a role of its own (a decision program's radio or checkbox, whose
- * option group says `aria-checked`) keeps its role's state alone.
- */
-function reflect() {
-  const picks = artifact.state();
-  for (const option of document.querySelectorAll("[data-option]")) {
-    const choice = choiceOf(option)?.getAttribute("data-cawco-choice");
-    const on =
-      !!choice &&
-      (picks[choice]?.options ?? []).includes(
-        option.getAttribute("data-option") ?? ""
-      );
-    option.toggleAttribute("data-cawco-picked", on);
-    if (option.localName === "button" && !option.hasAttribute("role")) {
-      option.setAttribute("aria-pressed", String(on));
-    }
-  }
-}
-
-/** The page's own listeners hear the state as it stands. */
-function told() {
-  const current = artifact.state();
-  for (const listener of listeners) {
-    listener(current);
-  }
-}
-
-/** Whether this page's fields are kept: a page's are; a dev server's app is its own. */
-const keepsFields = () => artifact.kind() === "page";
-
-/** Fields whose last write the hub's bounds refused, so a later good one clears the host's word. */
-const refusedFields = new Set<string>();
-
-trackFields((key, holds, el) => {
-  if (!keepsFields()) {
-    return;
-  }
-  const problem = artifact.write({ choice: key, pageHash, ...holds });
-  if (problem === NOT_PRESSED) {
-    return;
-  }
-  // Said under the field itself, as the browser says any field's problem.
-  if ("setCustomValidity" in el) {
-    (el as HTMLInputElement).setCustomValidity(problem ?? "");
-  }
-  if (problem) {
-    refusedFields.add(key);
-    (el as HTMLInputElement).reportValidity?.();
-    failed("field", `${key}: ${problem}`);
-  } else if (refusedFields.delete(key)) {
-    post("cawco:resolved", { of: "field" });
-  }
+/** What of the page's state its document shows and its script reads and writes (page-state.ts). */
+const state = startPageState({
+  ask: askHost,
+  failed,
+  interacting: () => modeNow === "interact",
+  pageHash: () => pageHash,
+  resolved: (of) => post("cawco:resolved", { of }),
+  send: sendState,
 });
 
 /** Whether the hub had named this page to place the marks (artifact.ts `places`) at the doc's last change to its meta. */
@@ -1110,11 +899,12 @@ const placerNamed = () => {
 
 artifact.watch({
   state: (keys, remote) => {
-    reflect();
-    if (remote && keepsFields()) {
-      fillFields(artifact.state(), keys);
+    if (remote) {
+      state.fill(keys);
+    } else {
+      state.reflect();
     }
-    told();
+    state.told();
     tellDoc();
   },
   meta: () => {
@@ -1123,7 +913,7 @@ artifact.watch({
     republished();
     mediaMoved();
     filesMoved();
-    toldSent();
+    state.toldSent();
     tellDoc();
   },
   ink: (placed) => {
@@ -1137,18 +927,15 @@ artifact.watch({
   link: (link) => tellLink(link),
   synced: () => {
     aimFaults();
-    reflect();
-    if (keepsFields()) {
-      fillFields(artifact.state());
-    }
-    told();
-    toldSent();
+    state.fill();
+    state.told();
+    state.toldSent();
     republished();
     mediaMoved();
     filesMoved();
     tellDoc();
   },
-  refused: refusedWrite,
+  refused: state.refused,
 });
 
 /** The host's theme, once it said one: "light" or "dark". */
@@ -1381,10 +1168,7 @@ function takePlace(place: FramePlace) {
 /** The page as the doc has it, before the first paint the page reaches; a morph's new root takes the theme again. */
 function filled() {
   themed();
-  reflect();
-  if (keepsFields()) {
-    fillFields(artifact.state());
-  }
+  state.fill();
 }
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", filled, { once: true });
@@ -1433,7 +1217,7 @@ function morphTo(html: string) {
   forgetFound();
   pageHash = html.match(SERVED_HASH)?.[1] ?? pageHash;
   filled();
-  told();
+  state.told();
   navigated();
   // The page moved under its ink: each group stands where its element is now.
   ink.replace();
@@ -1459,7 +1243,7 @@ function morphTo(html: string) {
 
 async function republished() {
   const wanted = artifact.meta().pageHash;
-  if (!(keepsFields() && wanted) || wanted === pageHash) {
+  if (!(state.keepsFields() && wanted) || wanted === pageHash) {
     return;
   }
   // A page that draws itself (a decision page's host, from its program)
@@ -1554,30 +1338,6 @@ function filesMoved() {
   }
 }
 
-function choose(
-  choice: string,
-  option: string | string[] | null
-): Promise<void> {
-  let options: string[] = [];
-  if (Array.isArray(option)) {
-    options = option;
-  } else if (option !== null) {
-    options = [option];
-  }
-  return change({ choice, pageHash, options });
-}
-
-/** A refusal the host and the page were already told of (`refusedWrite`); the page stays as stored. */
-const toldHost = () => undefined;
-
-/** Writes the pick a press on an option makes: Comment mode's, which the page never hears. */
-const pick = listenForPicks(window, {
-  choose,
-  interacting: () => modeNow === "interact",
-  picked: (choice) => artifact.state()[choice]?.options ?? [],
-  refused: toldHost,
-});
-
 /*
  * What the page asks of its host, answered as a JSON-RPC result:
  * `cawco.pickPlace`, with its own machine list and folder browser (the
@@ -1628,144 +1388,6 @@ function answered(data: unknown): boolean {
   return true;
 }
 
-declare global {
-  interface Window {
-    cawco: {
-      choose: (
-        choice: string,
-        option: string | string[] | null
-      ) => Promise<void>;
-      note: (choice: string, text: string) => Promise<void>;
-      /** His answer to card `choice` in his own words, with no pick (its Other line). */
-      words: (choice: string, text: string) => Promise<void>;
-      set: (key: string, value: unknown) => Promise<void>;
-      /** The person's Send: the session hears it has new responses to read; `text` is kept with them; `control` names what was pressed (core `SEND_CONTROLS`). */
-      send: (text?: string, control?: string) => Promise<void>;
-      on: {
-        (event: "picks", listener: (picks: State) => void): () => void;
-        /** When the person last pressed Send, ISO, as the hub keeps it (null before), told now and as it changes. */
-        (event: "sent", listener: (sentAt: string | null) => void): () => void;
-        /** Why a write of the person's was refused, in the bounds' or the hub's words, as each is refused; the picks heard next are the ones kept. */
-        (event: "refused", listener: (reason: string) => void): () => void;
-      };
-      /**
-       * Asks the person for a machine and a folder on it, with CawCo's own
-       * machine list and folder browser; the pick is stored under `place`
-       * like a `set`, and answered, or null when they cancel.
-       */
-      pickPlace: () => Promise<PlacePick | null>;
-      /**
-       * Opens an artifact for the person where a chip of it opens: the
-       * panel the page stands in, or the session holding it as a tab beside
-       * it. Answers the refusal's words, or null once it opened.
-       */
-      open: (artifact: string) => Promise<string | null>;
-      /**
-       * Opens what a `cawco:` reference in the page's words names, where a
-       * chip of it opens in the dashboard (core reference-faces.ts): only a
-       * reference the page's program names; the host refuses any other.
-       * Answers the refusal's words, or null once it opened.
-       */
-      follow: (href: string) => Promise<string | null>;
-    };
-  }
-}
-
-/**
- * A machine and a folder on it, as `cawco.pickPlace` answers: the machine's
- * id, its label (the name the dashboard shows it by, core `machineLabel`)
- * and the folder's full path.
- */
-interface PlacePick {
-  label: string;
-  machineId: string;
-  path: string;
-}
-
-const placeOf = (value: unknown): PlacePick | null => {
-  const raw = value as Partial<Record<keyof PlacePick, unknown>> | null;
-  return typeof raw?.machineId === "string" &&
-    typeof raw.label === "string" &&
-    typeof raw.path === "string"
-    ? { label: raw.label, machineId: raw.machineId, path: raw.path }
-    : null;
-};
-
-Object.defineProperty(window, "cawco", {
-  value: Object.freeze({
-    choose,
-    note: (choice: string, text: string) =>
-      change({ choice, pageHash, note: text }),
-    words: (choice: string, text: string) =>
-      change({ choice, pageHash, words: text }),
-    set: (key: string, value: unknown) =>
-      change({ choice: key, pageHash, value }),
-    send: async (text = "", control?: string) => {
-      try {
-        await artifact.send(text.trim(), control);
-        // A Send that went takes down the host's line for one that didn't.
-        post("cawco:resolved", { of: "send" });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (message !== NOT_PRESSED) {
-          failed("send", message);
-        }
-        throw error;
-      }
-    },
-    on: ((
-      event: "picks" | "sent" | "refused",
-      listener:
-        | ((current: State) => void)
-        | ((sentAt: string | null) => void)
-        | ((reason: string) => void)
-    ) => {
-      if (event === "refused") {
-        const heard = listener as (reason: string) => void;
-        refusedListeners.add(heard);
-        return () => refusedListeners.delete(heard);
-      }
-      if (event === "sent") {
-        const heard = listener as (sentAt: string | null) => void;
-        sentListeners.add(heard);
-        if (artifact.known()) {
-          heard(artifact.meta().sentAt);
-        }
-        return () => sentListeners.delete(heard);
-      }
-      if (event !== "picks") {
-        throw new Error(`cawco.on: unknown event ${event}`);
-      }
-      const heard = listener as (current: State) => void;
-      listeners.add(heard);
-      if (artifact.known()) {
-        heard(artifact.state());
-      }
-      return () => listeners.delete(heard);
-    }) as Window["cawco"]["on"],
-    pickPlace: async () => {
-      const picked = placeOf(await askHost("cawco/pick-place", { pageHash }));
-      if (!picked) {
-        return null;
-      }
-      // Picked by the person in the host's own picker, whose answer the witness heard from the host alone.
-      await change({ choice: "place", pageHash, value: picked });
-      return picked;
-    },
-    open: async (id: string) => {
-      const refused = await askHost("cawco/open-artifact", { artifact: id });
-      return typeof refused === "string" ? refused : null;
-    },
-    follow: async (href: string) => {
-      if (!isReferenceHref(href)) {
-        return null;
-      }
-      const refused = await askHost(OPEN_REFERENCE_ASK, { href });
-      return typeof refused === "string" ? refused : null;
-    },
-  }),
-});
-
 function navigated() {
   post("cawco:navigated", {
     url: location.href,
@@ -1791,342 +1413,9 @@ function mode(next: PreviewMode, again: string | null = null) {
   dispatchEvent(new CustomEvent("cawco:mode", { detail: { mode: next } }));
 }
 
-interface Fiber {
-  _debugOwner?: Fiber;
-  /** React 18 and before: where its element is written. */
-  _debugSource?: {
-    fileName: string;
-    lineNumber: number;
-    columnNumber?: number;
-  };
-  /** React 19: an Error captured where its element was created (./react-stack.ts). */
-  _debugStack?: unknown;
-  type?: { name?: string } | string;
-}
-
-/** One entry of Svelte's dev stack (`__svelte_meta.parent`): a block or a component's call site, its column 0-based. */
-interface DevStackEntry {
-  column: number;
-  componentTag?: string;
-  file: string;
-  line: number;
-  parent?: DevStackEntry | null;
-  type: string;
-}
-
-type DevElement = Element & {
-  __svelte_meta?: {
-    loc?: { file: string; line: number; column: number };
-    parent?: DevStackEntry | null;
-  };
-  __vueParentComponent?: { type?: { __file?: string } };
-};
-
-/**
- * Whether a dev source's file is one on disk: a plugin's virtual module (an
- * `unplugin-icons` icon's `~icons/…`, a `virtual:` or `\0` id, a `/@…` path)
- * is not, and gives way to the place it is used.
- */
-const onDisk = (file: string): boolean =>
-  !(
-    file.startsWith("~") ||
-    file.startsWith("virtual:") ||
-    file.startsWith("\0") ||
-    file.startsWith("/@") ||
-    file.includes("?")
-  );
-
-/** The component call sites a Svelte element stands in, innermost first (its dev stack's `component` entries). */
-const svelteCalls = (el: DevElement): DevStackEntry[] => {
-  const calls: DevStackEntry[] = [];
-  for (let at = el.__svelte_meta?.parent; at; at = at.parent) {
-    if (at.type === "component") {
-      calls.push(at);
-    }
-  }
-  return calls;
-};
-
-/** A stamped component root's call site (`data-insp-path="<file>:<line>:<column>:<Tag>"`), its tag capitalised. */
-const STAMPED_CALL = /^(.*):(\d+):(\d+):([A-Z][\w.$]*)$/u;
-/** A frame's story place (`data-cawco-source="<file>:<line>:<column>"`). */
-const STORY_PLACE = /^(.*):(\d+):(\d+)$/u;
-
-/**
- * On a sheet (live components): the components `el` stands in, each where
- * it is used, innermost first, then the story whose frame holds it; and the
- * sheet's story file with that story. Svelte's own dev stack names the
- * components; elsewhere, a stamped component root names its call site. Null
- * outside a sheet's frame.
- */
-function sheetChain(el: Element): Pick<PageAnchor, "chain" | "sheet"> | null {
-  const frame = el.closest<HTMLElement>("[data-cawco-story]");
-  const story = frame?.dataset.cawcoStory;
-  const place = frame?.dataset.cawcoSource?.match(STORY_PLACE);
-  if (!(frame && story && place)) {
-    return null;
-  }
-  // The nearest element Svelte's dev compile marked (a tapped icon's <path> may carry none of its own).
-  let marked: DevElement | null = el as DevElement;
-  while (marked && marked !== frame && !marked.__svelte_meta) {
-    marked = marked.parentElement as DevElement | null;
-  }
-  const meta = marked && marked !== frame ? marked : null;
-  const chain: ChainLink[] = (meta ? svelteCalls(meta) : []).map((call) => ({
-    component: call.componentTag ?? "component",
-    file: call.file,
-    line: call.line,
-    column: call.column + 1,
-  }));
-  if (!meta) {
-    for (
-      let at: Element | null = el;
-      at && at !== frame;
-      at = at.parentElement
-    ) {
-      const call = at.getAttribute("data-insp-path")?.match(STAMPED_CALL);
-      if (call) {
-        chain.push({
-          component: call[4],
-          file: call[1],
-          line: Number(call[2]),
-          column: Number(call[3]),
-        });
-      }
-    }
-  }
-  chain.push({
-    component: story,
-    file: place[1],
-    line: Number(place[2]),
-    column: Number(place[3]),
-  });
-  const file = frame.dataset.cawcoFile ?? place[1];
-  const interaction = frame.dataset.cawcoInteraction;
-  const direction = frame.dataset.cawcoDirection;
-  return {
-    chain,
-    sheet: {
-      file,
-      story,
-      ...(direction ? { direction } : {}),
-      ...(interaction && frame.dataset.cawcoScheme
-        ? {
-            state: {
-              interaction: interactionOf(interaction) ?? "rest",
-              scheme: frameScheme(frame),
-              width: frameWidth(frame),
-            },
-          }
-        : {}),
-    },
-  };
-}
 /** The widest frame a pane may ask a canvas for, px. Ours: past a desk's. */
 // @limit external: the widest display standard, UHD at 3840 pixels (ITU-R BT.2020, https://www.itu.int/rec/R-REC-BT.2020)
 const CANVAS_WIDTH_MAX = 3840;
-
-/**
- * React 19 elements' places, by their stacks' source maps. As maps arrive,
- * whatever named an element by one while it loaded reads it again: the
- * hover label, the page's sources by line, and the pins, whose anchors take
- * the place read now (pins.ts `reanchor`).
- */
-const stackPlace = reactStackPlaces(() => {
-  sourcesRead = new WeakMap();
-  if (looked) {
-    looked.words = null;
-  }
-  paint();
-  pins.draw();
-});
-
-/**
- * Where a React element is written: its fiber's place, else the place its
- * owners' are, innermost first. React 18 gives it as `_debugSource`, React
- * 19 as `_debugStack` mapped through its module's source map. Its place is
- * unknown (`file` null, its component named where one is) where React
- * captured none, and while a map it waits on loads.
- */
-function reactSource(
-  el: Element
-): Omit<NonNullable<PreviewElement["source"]>, "of"> | null {
-  const key = Object.keys(el).find((name) => name.startsWith("__reactFiber$"));
-  let fiber = key ? (el as unknown as Record<string, Fiber>)[key] : undefined;
-  if (!fiber) {
-    return null;
-  }
-  let component: string | undefined;
-  for (; fiber; fiber = fiber._debugOwner) {
-    const loc = fiber._debugSource;
-    const place = loc
-      ? {
-          file: loc.fileName,
-          line: loc.lineNumber,
-          column: loc.columnNumber ?? null,
-        }
-      : stackPlace(fiber._debugStack);
-    if (place === "pending") {
-      break;
-    }
-    if (place) {
-      return { ...place, framework: "react" };
-    }
-    if (typeof fiber.type !== "string") {
-      component ??= fiber.type?.name;
-    }
-  }
-  return {
-    file: null,
-    line: null,
-    column: null,
-    framework: "react",
-    ...(component ? { component } : {}),
-  };
-}
-
-type Source = NonNullable<PreviewElement["source"]>;
-
-function sourceAt(el: DevElement, of: Source["of"]): Source | null {
-  const loc = el.__svelte_meta?.loc;
-  if (loc && onDisk(loc.file)) {
-    // Svelte's line is 1-based, its column 0-based.
-    return { ...loc, column: loc.column + 1, framework: "svelte", of };
-  }
-  if (loc) {
-    // A virtual component's own element (an icon's svg): its call site in a real file.
-    const call = svelteCalls(el).find((one) => onDisk(one.file));
-    return call
-      ? {
-          file: call.file,
-          line: call.line,
-          column: call.column + 1,
-          framework: "svelte",
-          of: `ancestor:${call.componentTag ?? "component"}`,
-        }
-      : null;
-  }
-  const inspector = el.getAttribute("data-insp-path")?.match(INSPECTOR_PATH);
-  if (inspector) {
-    return {
-      file: inspector[1],
-      line: Number(inspector[2]),
-      column: Number(inspector[3]),
-      framework: "code-inspector",
-      of,
-    };
-  }
-  const react = reactSource(el);
-  if (react) {
-    return { ...react, of };
-  }
-  const file = el.__vueParentComponent?.type?.__file;
-  if (file) {
-    return { file, line: null, column: null, framework: "vue", of };
-  }
-  return null;
-}
-
-/** A file in dependency code: from the project's root (a React 19 place) or absolute. */
-const DEPENDENCY_FILE = /(?:^|\/)node_modules\//u;
-
-/**
- * The nearest source the agent can actually edit. A leaf often belongs to a
- * library component — a text-morph glyph, an icon's path — whose file sits in
- * node_modules; the ancestor that *uses* that component is the line to change,
- * so the walk keeps going past dependency code and only settles for it when
- * nothing else is on the way up.
- */
-function sourceOf(element: Element): PreviewElement["source"] {
-  let fallback: Source | null = null;
-  for (let el: DevElement | null = element; el; el = el.parentElement) {
-    const of = el === element ? "self" : (`ancestor:${el.localName}` as const);
-    const found = sourceAt(el, of);
-    if (!found) {
-      continue;
-    }
-    // Only a real file outside dependency code ends the walk; a component
-    // name with no file, or a file in node_modules, is kept in case nothing
-    // better is on the way up.
-    if (found.file && !DEPENDENCY_FILE.test(found.file)) {
-      return found;
-    }
-    fallback ??= found;
-  }
-  return fallback;
-}
-
-/** Whether `selector` names exactly one element of `doc`. */
-const namesOne = (doc: Document, selector: string): boolean => {
-  try {
-    return doc.querySelectorAll(selector).length === 1;
-  } catch {
-    return false;
-  }
-};
-
-/**
- * What names `el` alone in its document by what it is (core
- * `ANCHOR_IDENTITIES`): its id, its test id, its choice, or its option
- * within the choice that holds it. Null when none does.
- */
-function identityOf(el: Element): string | null {
-  const doc = el.ownerDocument;
-  // A framework's minted id (React's `useId`, Radix's) names whatever its next render hands it to: no identity.
-  if (el.id && !generatedId(el.id) && namesOne(doc, `#${CSS.escape(el.id)}`)) {
-    return `#${CSS.escape(el.id)}`;
-  }
-  for (const name of ANCHOR_IDENTITIES) {
-    const value = el.getAttribute(name);
-    if (!value) {
-      continue;
-    }
-    const own = `[${name}="${CSS.escape(value)}"]`;
-    if (namesOne(doc, own)) {
-      return own;
-    }
-    // An option's value repeats from one choice to the next: named within its own.
-    const holder = el.parentElement?.closest("[data-cawco-choice]");
-    const choice = name === "data-option" && holder && identityOf(holder);
-    if (choice && namesOne(doc, `${choice} ${own}`)) {
-      return `${choice} ${own}`;
-    }
-  }
-  return null;
-}
-
-/**
- * `element`'s selector in its own document (a frame's, for an element
- * inside one): from the nearest of it and its ancestors named by identity
- * ({@link identityOf}), else from the page's root, its body, down by places.
- */
-function selectorOf(element: Element): string {
-  const doc = element.ownerDocument;
-  const path: string[] = [];
-  for (let el: Element | null = element; el; el = el.parentElement) {
-    const identity = identityOf(el);
-    if (identity) {
-      path.unshift(identity);
-      break;
-    }
-    if (el === doc.body || el === doc.documentElement) {
-      path.unshift(el.localName);
-      break;
-    }
-    let index = 1;
-    for (
-      let sibling = el.previousElementSibling;
-      sibling;
-      sibling = sibling.previousElementSibling
-    ) {
-      if (sibling.localName === el.localName) {
-        index += 1;
-      }
-    }
-    path.unshift(`${CSS.escape(el.localName)}:nth-of-type(${index})`);
-  }
-  return path.join(" > ");
-}
 
 /** The deepest element at the viewport's `x`, `y`: inside every same-origin frame it lands on (frames.ts). */
 function elementAt(x: number, y: number): Element | null {
@@ -2135,231 +1424,6 @@ function elementAt(x: number, y: number): Element | null {
   layer.style.removeProperty("pointer-events");
   return element === host ? null : markable(deepElementAt(element, x, y));
 }
-
-/**
- * The page's own deepest element at each of the viewport's points, seen
- * through the overlay's host and its ink and pin layers (a pin's disc on a
- * card is not what a stroke over the card marks): the first of the
- * browser's hits there (`elementsFromPoint`) that is the page's, into every
- * same-origin frame it lands on.
- */
-function elementsAt(points: [x: number, y: number][]): (Element | null)[] {
-  return points.map(([x, y]) => {
-    const element =
-      document
-        .elementsFromPoint(x, y)
-        .find((hit) => hit !== host && !hit.closest(OVERLAY_OWN)) ?? null;
-    // In the file viewer, the spot holding the hit: a PDF's page, never a word its text layer draws.
-    return markable(deepElementAt(element, x, y));
-  });
-}
-
-/** How much of the page's extent a container covers, each way, to be the page's own box. Our call. */
-const PAGE_SHARE = 0.9;
-
-/**
- * Whether `el` is the page's own box rather than content on it: its
- * document's root or body, or a container nearly as wide and as tall as the
- * body (a `main` holding every card). The body's box, not the document's
- * scroll: the overlay's own layers stand in that. An element that draws
- * words of its own is content whatever it covers: a page of one card, its
- * margins collapsed through the body, has a body exactly the card's height
- * (decision-pages (h): the mockup's `.box` read as the page, so a Comment
- * tap on it pinned the whole page). So is a frame, and what an embed names
- * in one: a decision page's Preview at a desk's 1440 by 900 is nearly as big
- * as the panel's body, and read as the page, a stroke on it stood on the body,
- * which never moves as the page's scroller does.
- */
-function pageSized(el: Element): boolean {
-  const doc = el.ownerDocument;
-  if (el === doc.documentElement || el === doc.body || !doc.body) {
-    return true;
-  }
-  if (isContent(el)) {
-    return false;
-  }
-  const page = doc.body.getBoundingClientRect();
-  const { width, height } = el.getBoundingClientRect();
-  return (
-    width >=
-      PAGE_SHARE * Math.min(page.width, doc.documentElement.clientWidth) &&
-    height >= PAGE_SHARE * page.height
-  );
-}
-
-/**
- * Whether a kept anchor's box, `w` wide and `h` tall, is nearly as wide and
- * as tall as `doc`'s body now ({@link PAGE_SHARE}): it was the page's own
- * box. Never on a body with no extent, which every box would cover.
- */
-function pageSizedBox(doc: Document, box: { h: number; w: number }): boolean {
-  if (!doc.body) {
-    return false;
-  }
-  const page = doc.body.getBoundingClientRect();
-  return (
-    page.width > 0 &&
-    page.height > 0 &&
-    box.w >=
-      PAGE_SHARE * Math.min(page.width, doc.documentElement.clientWidth) &&
-    box.h >= PAGE_SHARE * page.height
-  );
-}
-
-/** How far round a press it looks for content when the press itself lands on the page's own box, px. Our call. */
-const NEAR_RINGS = [6, 12, 20, 32] as const;
-const NEAR_WAYS = [
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-  [1, 1],
-  [-1, 1],
-  [1, -1],
-  [-1, -1],
-] as const;
-
-/**
- * What a press at the viewport's `x`, `y` names: the smallest element under
- * it; when that is the page's own box (a press in the gap between two
- * paragraphs, or in the page's padding), the nearest content round it within
- * {@link NEAR_RINGS}. With nothing else there, the page as a whole: its
- * document's body (core `wholePage`), never a page-sized container, which
- * holds every word the page says and names none of them.
- */
-function contentAt(x: number, y: number): Element | null {
-  const [hit = null] = elementsAt([[x, y]]);
-  if (!(hit && pageSized(hit))) {
-    return hit;
-  }
-  const round = NEAR_RINGS.flatMap((r) =>
-    NEAR_WAYS.map(([dx, dy]): [number, number] => [x + dx * r, y + dy * r])
-  );
-  return (
-    elementsAt(round).find((near) => !!near && !pageSized(near)) ??
-    hit.ownerDocument.body ??
-    hit
-  );
-}
-
-/**
- * What a mark at the viewport's `x`, `y` stands on so it moves with what it
- * covers: what a press names, or where that is the page's own box the content
- * nearest there, however far, in the scroller holding it (ink.ts `reachIn`,
- * for a stroke over an embed's own gap).
- */
-function nearestContent(x: number, y: number): Element | null {
-  const el = contentAt(x, y);
-  if (!el || el !== el.ownerDocument.body) {
-    return el;
-  }
-  const [hit] = elementsAt([[x, y]]);
-  return (
-    contentNearIn((hit && scrollerRound(hit)) ?? el, x, y, pageSized) ?? el
-  );
-}
-
-/** The selectors of the frames `el` stands in, outermost first, each in its parent's document. */
-const frameSelectors = (el: Element): string[] => framesOf(el).map(selectorOf);
-
-/** An element's own dev source, none of its ancestors': what a pin's file:line finds it by. */
-function ownSource(el: Element): Source | null {
-  return sourceAt(el as DevElement, "self");
-}
-
-/** Elements whose text is never what an element shows. */
-const UNSHOWN: ReadonlySet<string> = new Set(UNSHOWN_ELEMENTS);
-
-/**
- * What an element with no words of its own reads as, in this order: the
- * name it is given (`aria-label`, an image's `alt`, `title`, a field's
- * `placeholder` and `name`), else where it leads or what it shows (`href`,
- * `src`). A picture repeated card by card is told apart by these alone.
- */
-const NAMED_BY = [
-  "aria-label",
-  "alt",
-  "title",
-  "placeholder",
-  "name",
-  "href",
-  "src",
-] as const;
-
-/** Any element given a name ({@link NAMED_BY}). */
-const NAMED_ANY = NAMED_BY.map((name) => `[${name}]`).join(",");
-
-/** The name an element is given, the first of {@link NAMED_BY} it carries, white space run together; "" for none. */
-function givenName(el: Element): string {
-  for (const attribute of NAMED_BY) {
-    const name = el.getAttribute(attribute)?.replace(/\s+/gu, " ").trim();
-    if (name) {
-      return name;
-    }
-  }
-  return "";
-}
-
-/**
- * The element's text as a pin keeps it: its words in order, white space
- * run together; with none, its name ({@link NAMED_BY}).
- */
-function textOf(el: Element): string {
-  return wordsOf(el) || givenName(el);
-}
-
-/** The element's words, as {@link textOf} reads them. */
-function wordsOf(el: Element): string {
-  return readWords(el, Number.POSITIVE_INFINITY) ?? "";
-}
-
-/**
- * The element's words ({@link wordsOf}), read no further than `most`
- * characters: null once they run longer, so a look for words of a known
- * length reads no more of a long element than those.
- */
-function readWords(el: Element, most: number): string | null {
-  const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  let text = "";
-  let parent: Node | null = null;
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (UNSHOWN.has(node.parentElement?.localName ?? "")) {
-      continue;
-    }
-    // Words of another element than the last are words apart.
-    text += `${parent && node.parentNode !== parent ? " " : ""}${node.textContent ?? ""}`;
-    parent = node.parentNode;
-    if (text.length > most) {
-      text = text.replace(/\s+/gu, " ").trimStart();
-      // One space past `most` may yet be trimmed from the end.
-      if (text.length > most + 1) {
-        return null;
-      }
-    }
-  }
-  return text.replace(/\s+/gu, " ").trim();
-}
-
-/**
- * What a page's mark stands on, read from `el` as it is now: inside a frame,
- * the frames it stands in too. A mark on the page as a whole (its root or
- * body) is named by that alone and keeps none of its words, which change
- * from one state of the page to the next and say nothing of where it stands.
- */
-/**
- * The hash `doc` was served with: this page's as it stands, a same-origin
- * frame's as its overlay's tag says it. On a sheet there is none: its story's
- * words change with its source, under the one host page.
- */
-const documentHash = (doc: Document): string | null => {
-  if (artifact.kind() === "component") {
-    return null;
-  }
-  return doc === document
-    ? pageHash || null
-    : (doc.querySelector<HTMLElement>("script[data-page-hash]")?.dataset
-        .pageHash ?? null);
-};
 
 /**
  * A mark kept before anchors said their document's hash: the page's now, when
@@ -2379,179 +1443,6 @@ function anchorToday(anchor: PageAnchor, at: string): PageAnchor {
     ? anchor
     : { ...anchor, page: pageHash };
 }
-
-/** What a person calls `el` (./spot-name.ts), kept on its anchor when it says anything. */
-function nameOf(el: Element): { name?: string } {
-  const name = spotName(el);
-  return name ? { name } : {};
-}
-
-/**
- * `el`'s anchor; in the file viewer with where in the file it stands
- * (./file-spot.ts), at `point` on it (fractions of its box, a pin's
- * `point`) when the mark stands at one.
- */
-function anchorOf(el: Element, point?: { x: number; y: number }): PageAnchor {
-  const remote = embeds.anchorOf(el);
-  if (remote) {
-    return remote;
-  }
-  const { x, y, width, height } = rectOf(el);
-  const frames = frameSelectors(el);
-  const doc = el.ownerDocument;
-  const whole = el === doc.body || el === doc.documentElement;
-  const selector = whole ? el.localName : selectorOf(el);
-  const hash = documentHash(doc);
-  // On a sheet its frame says the view it was made in; off one, the window does.
-  const onSheet = sheetChain(el);
-  // The artifact the nearest frame showing one shows: the one it stands in, or the frame itself.
-  const shown = [...framesOf(el), ...(isFrame(el) ? [el] : [])]
-    .findLast((frame) => frame.hasAttribute(EMBED_ARTIFACT))
-    ?.getAttribute(EMBED_ARTIFACT);
-  return {
-    ...(frames.length > 0 ? { frames } : {}),
-    ...(shown ? { embed: { artifact: shown } } : {}),
-    selector,
-    source: sourceOf(el),
-    ...(onSheet ?? { view: pageView(doc) }),
-    ...(whole ? {} : { text: textOf(el) }),
-    ...(whole ? {} : nameOf(el)),
-    ...(hash && !stableSelector(selector) ? { page: hash } : {}),
-    ...fileOf(el, point),
-    box: {
-      x: Math.round(x + scrollX),
-      y: Math.round(y + scrollY),
-      w: Math.round(width),
-      h: Math.round(height),
-    },
-  };
-}
-
-/** Where in the viewer's file `el` at `point` stands, as an anchor keeps it; nothing outside the viewer. */
-function fileOf(
-  el: Element,
-  point: { x: number; y: number } | undefined
-): Pick<PageAnchor, "file"> {
-  const file = fileSpotAt(el, point);
-  return file ? { file } : {};
-}
-
-/** The same-origin frame `selector` names in `within`, by its document; null when it is not there or not of this origin. */
-function frameIn(within: Document, selector: string): Document | null {
-  let frame: Element | null = null;
-  try {
-    frame = within.querySelector(selector);
-  } catch {
-    return null;
-  }
-  return isFrame(frame) ? frameDocument(frame) : null;
-}
-
-/**
- * Whether the artifact a mark stands in or on holds its place on this page
- * and its frame has yet to come (decisions host Preview.svelte: a frame mounts
- * on its turn, as its card nears the view).
- */
-function embedToCome(anchor: PageAnchor): boolean {
-  const shown = anchor.embed?.artifact;
-  if (!shown) {
-    return false;
-  }
-  const named = `"${CSS.escape(shown)}"`;
-  return (
-    !document.querySelector(`iframe[${EMBED_ARTIFACT}=${named}]`) &&
-    !!document.querySelector(`[${EMBED_PLACE}=${named}]`)
-  );
-}
-
-/**
- * Whether an anchor's frames lead to one still loading: its mark is not
- * found yet, and is not gone either.
- */
-function waiting(anchor: PageAnchor): boolean {
-  // A mark in the viewer's file while its spots are still being laid out.
-  if (!anchor.frames?.length && readFileSpot(anchor.file) && viewerLoading()) {
-    return true;
-  }
-  const remote = embeds.find(anchor);
-  if (remote) {
-    return remote.state === "waiting";
-  }
-  if (embedToCome(anchor)) {
-    return true;
-  }
-  let within: Document | null = document;
-  for (const selector of anchor.frames ?? []) {
-    let frame: Element | null = null;
-    try {
-      frame = within.querySelector(selector);
-    } catch {
-      return false;
-    }
-    if (!isFrame(frame)) {
-      return false;
-    }
-    if (frameLoading(frame)) {
-      return true;
-    }
-    within = frameDocument(frame);
-    if (!within) {
-      return false;
-    }
-  }
-  return false;
-}
-
-/** The most anchors {@link locate} keeps what it found of. Our call: every pin a page may hold, and a draft. */
-const FOUND_MOST = 512;
-
-/**
- * What an anchor reads of the page (core `findAnchor`): its elements, their
- * words, their dev source, and the attributes that name them (an id, a test
- * id, a choice's, an option's, the names {@link textOf} reads, the
- * inspector's path). A style, a class or a transform written as the page
- * animates moves an element, and is read where a mark is drawn, never here.
- */
-const ANCHOR_READS: MutationObserverInit = {
-  attributeFilter: ["id", ...ANCHOR_IDENTITIES, ...NAMED_BY, "data-insp-path"],
-  characterData: true,
-  childList: true,
-  subtree: true,
-};
-
-/**
- * The page's changes an anchor may read otherwise after, counted: each
- * document {@link locate} reads (the page's, each same-origin frame's) is
- * watched from its first read, the overlay's own nodes left out, and the
- * window's width counts too (a kept box read as the page's own, core
- * `pageOf`). While the count stands, what {@link locate} found stands
- * unread, so a draw the page's scroll, a resize of a box or a timer asked
- * for reads none of it again.
- */
-let changesSeen = 0;
-/** Whether a change wrote words alone: a text node's data, or text nodes alone put in or taken out. */
-const wordsAlone = (record: MutationRecord): boolean =>
-  record.type === "characterData" ||
-  (record.type === "childList" &&
-    ![...record.addedNodes, ...record.removedNodes].some(
-      (node) => node.nodeType === Node.ELEMENT_NODE
-    ));
-/**
- * The page's own changes among `records`, counted ({@link changesSeen}), and
- * read for what they may make an anchor find ({@link heardChanges}).
- */
-const tally = (records: MutationRecord[]) => {
-  const page = records.filter(changesPage);
-  if (page.length > 0) {
-    changesSeen += 1;
-    heardChanges(page);
-  }
-};
-const anchorReads = new MutationObserver(tally);
-const readDocs = new WeakSet<Document>();
-addEventListener("resize", () => {
-  changesSeen += 1;
-});
 
 /** Whether a change may change an element's computed style: anything but words, and words in a stylesheet. */
 const restyles = (record: MutationRecord): boolean => {
@@ -2723,674 +1614,6 @@ addEventListener("load", tellPageFoot, { capture: true });
 addEventListener("transitionend", tellPageFoot, { capture: true });
 addEventListener("animationend", tellPageFoot, { capture: true });
 
-/** The page's changes counted as they stand now, `doc` watched from here on: changes not yet delivered (a write this very task) taken first. */
-function tallyNow(doc: Document) {
-  if (!readDocs.has(doc)) {
-    readDocs.add(doc);
-    anchorReads.observe(doc, ANCHOR_READS);
-  }
-  tally(anchorReads.takeRecords());
-}
-
-/** The count of the page's changes as they stand now ({@link changesSeen}). */
-function changesNow(doc: Document): number {
-  tallyNow(doc);
-  return changesSeen;
-}
-
-/**
- * What {@link locate} found for an anchor, in which document, at which count
- * of the page's changes ({@link changesSeen}); null where nothing was. One
- * that found nothing keeps the element its selector named then
- * ({@link namedBy}), and is looked for again only once a change may make it
- * find something (`stale`, {@link mayFind}).
- */
-interface Kept {
-  anchor: PageAnchor;
-  doc: Document;
-  found: AnchorFound<Element> | null;
-  named: Element | null;
-  seen: number;
-  stale: boolean;
-}
-/** What each anchor found, by the anchor as kept: its frames, its selector, its words and its source. */
-const foundBy = new Map<string, Kept>();
-const foundKey = (anchor: PageAnchor) =>
-  JSON.stringify([
-    anchor.frames ?? [],
-    anchor.selector,
-    anchor.text ?? "",
-    anchor.page ?? "",
-    anchorSource(anchor) ?? "",
-  ]);
-
-/** Forgets what every anchor found: the page was drawn again in place (a morph, an HMR update), its nodes holding other parts now. */
-function forgetFound() {
-  foundBy.clear();
-  sourcesRead = new WeakMap();
-}
-
-/** The document `anchor` stands in: down its frames from this page's; null when one is not there or not of this origin. */
-function documentOf(anchor: PageAnchor): Document | null {
-  let within: Document | null = document;
-  for (const selector of anchor.frames ?? []) {
-    within = within && frameIn(within, selector);
-  }
-  return within;
-}
-
-/**
- * The element `was` found, while it is still in its document and the
- * anchor's selector still names that very element: its words changed in
- * place (a live count, a clock, a status line inside a chosen card), which
- * the anchor's text test cannot tell from another element standing in its
- * place, but the same node at the same place is the mark's. A node taken
- * out, or another put where it stood, is not.
- */
-function stillThere(
-  anchor: PageAnchor,
-  was: Kept | undefined
-): AnchorFound<Element> | null {
-  const el = was?.found?.el;
-  if (!el?.isConnected) {
-    return null;
-  }
-  let named: Element | null = null;
-  try {
-    named = el.ownerDocument.querySelector(anchor.selector);
-  } catch {
-    return null;
-  }
-  return named === el ? { by: "place", el } : null;
-}
-
-/**
- * Where a page's anchor stands now (core `findAnchor`: down its frames, then
- * file:line, then selector, then text, else the element it last found, still
- * at its place: {@link stillThere}); one that leads into a frame of another
- * origin, where its embed found it (embeds.ts). What it found stands while
- * it still answers the anchor ({@link stillFinds}): the page changing
- * elsewhere (an animation, a toast, a streamed reply) moves no mark and
- * reads nothing of the page, and only an anchor whose element left, or no
- * longer reads as it was found by, is looked for afresh. What found nothing
- * is looked for again once a change may make it find something
- * ({@link mayFind}), or the page grew to its kept box (core `pageOf`). What
- * it finds is how a pin's anchor is written again with its element's words
- * as they read now (pins.ts `reanchor`).
- */
-function locate(anchor: PageAnchor): AnchorFound<Element> | null {
-  const remote = embeds.find(anchor);
-  if (remote) {
-    return remote.state === "found" ? { by: remote.by, el: remote.el } : null;
-  }
-  const doc = documentOf(anchor);
-  if (!doc) {
-    return null;
-  }
-  const seen = changesNow(doc);
-  const key = foundKey(anchor);
-  const was = foundBy.get(key);
-  if (was?.doc === doc && stands(was, seen)) {
-    was.seen = seen;
-    return was.found;
-  }
-  const found = findAnchorHere(anchor) ?? stillThere(anchor, was);
-  foundBy.delete(key);
-  foundBy.set(key, {
-    anchor,
-    doc,
-    found,
-    named: found ? null : namedBy(doc, anchor.selector),
-    seen,
-    stale: false,
-  });
-  if (foundBy.size > FOUND_MOST) {
-    const [oldest] = foundBy.keys();
-    if (oldest !== undefined) {
-      foundBy.delete(oldest);
-    }
-  }
-  return found;
-}
-
-/** Whether what `entry` found stands at the page's count of changes `seen`. */
-function stands(entry: Kept, seen: number): boolean {
-  const { anchor, doc, found } = entry;
-  if (entry.seen === seen) {
-    return found === null || found.el.isConnected;
-  }
-  if (found) {
-    return stillFinds(anchor, found, doc);
-  }
-  return !(
-    entry.stale ||
-    (anchor.box &&
-      !stableSelector(anchor.selector) &&
-      pageSizedBox(doc, anchor.box))
-  );
-}
-
-/** Whether words `now` hold an anchor's `text` (core `findAnchor`'s `holds`): the same, or those and more as they stream on. */
-const holdsWords = (now: string, text: string): boolean =>
-  now === text || (text !== "" && now.startsWith(text));
-
-/** Whether `el` is one `selector` names; false for a selector the browser cannot read. */
-function matchesSelector(el: Element, selector: string): boolean {
-  try {
-    return el.matches(selector);
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Whether the element `found` names still answers `anchor` by what it was
- * found by, in `doc`, read off that element alone: by its source, still
- * written at the anchor's line; by its selector, an identity it still
- * carries, or the anchor's words it still reads; by its words, those words;
- * by its place, a selector that still names it; the page, still the body. A
- * mark in the file viewer stands on a spot the viewer lays out again, and
- * is looked for afresh.
- */
-function stillFinds(
-  anchor: PageAnchor,
-  found: AnchorFound<Element>,
-  doc: Document
-): boolean {
-  const { by, el } = found;
-  if (
-    !el.isConnected ||
-    el.ownerDocument !== doc ||
-    (!anchor.frames?.length && readFileSpot(anchor.file))
-  ) {
-    return false;
-  }
-  const text = anchor.text?.trim() ?? "";
-  switch (by) {
-    case "page":
-      return el === doc.body;
-    case "source":
-      return sourceKeyOf(el) === anchorSource(anchor);
-    case "selector":
-      return stableSelector(anchor.selector)
-        ? matchesSelector(el, anchor.selector)
-        : holdsWords(textOf(el), text);
-    case "text":
-      return textOf(el) === text;
-    case "place":
-      return matchesSelector(el, anchor.selector);
-    default:
-      return false;
-  }
-}
-
-/** `file:line`, as a document's sources key one ({@link sourcesRead}). */
-const sourceKey = (file: string, line: number) => `${file}:${line}`;
-
-/** `el`'s own source ({@link ownSource}) by its key; null where it has none with a line. */
-function sourceKeyOf(el: Element): string | null {
-  const own = ownSource(el);
-  return own?.file && own.line !== null ? sourceKey(own.file, own.line) : null;
-}
-
-/** The source an anchor finds its element by (core `findAnchor`: its own, with a line), by its key; null for none. */
-const anchorSource = ({ source }: PageAnchor): string | null =>
-  source?.file && source.line !== null && source.of === "self"
-    ? sourceKey(source.file, source.line)
-    : null;
-
-/**
- * A document's elements by their own source ({@link sourceKeyOf}): what core
- * `findAnchor` asks `bySource`. Read whole once, as the first anchor asks,
- * then kept as the page's changes put elements in, take them out or write
- * their inspector's path ({@link heardChanges}), so a look costs the
- * elements one line writes, never the page's.
- */
-interface SourcesRead {
-  by: Map<string, Set<Element>>;
-  keyOf: WeakMap<Element, string>;
-}
-let sourcesRead = new WeakMap<Document, SourcesRead>();
-
-/** `root` and each element under it, the overlay's own left out. */
-function eachPageElement(root: Element, visit: (el: Element) => void) {
-  if (ownNode(root)) {
-    return;
-  }
-  visit(root);
-  let own: Element | null = null;
-  for (const el of root.querySelectorAll("*")) {
-    if (own?.contains(el)) {
-      continue;
-    }
-    if (el.matches(OVERLAY_OWN)) {
-      own = el;
-      continue;
-    }
-    visit(el);
-  }
-}
-
-/** `doc`'s sources as they stand now ({@link SourcesRead}): changes not yet delivered taken first. */
-function sourcesOf(doc: Document): SourcesRead {
-  tallyNow(doc);
-  const held = sourcesRead.get(doc);
-  if (held) {
-    return held;
-  }
-  const read: SourcesRead = { by: new Map(), keyOf: new WeakMap() };
-  sourcesRead.set(doc, read);
-  for (const el of doc.body?.children ?? []) {
-    eachPageElement(el, (one) => indexSource(read, one));
-  }
-  return read;
-}
-
-/** `el` kept under its own source now, and under no other. */
-function indexSource(read: SourcesRead, el: Element) {
-  const key = sourceKeyOf(el);
-  const was = read.keyOf.get(el) ?? null;
-  if (was === key) {
-    return;
-  }
-  if (was !== null) {
-    dropSource(read, el, was);
-  }
-  if (key !== null) {
-    const same = read.by.get(key);
-    if (same) {
-      same.add(el);
-    } else {
-      read.by.set(key, new Set([el]));
-    }
-    read.keyOf.set(el, key);
-  }
-}
-
-/** `el` kept under no source: taken out of the page. */
-function unindexSource(read: SourcesRead, el: Element) {
-  const was = read.keyOf.get(el);
-  if (was !== undefined) {
-    dropSource(read, el, was);
-  }
-}
-
-function dropSource(read: SourcesRead, el: Element, key: string) {
-  const same = read.by.get(key);
-  same?.delete(el);
-  if (same?.size === 0) {
-    read.by.delete(key);
-  }
-  read.keyOf.delete(el);
-}
-
-/** `els` in the order the page holds them. */
-function inPageOrder(els: Element[]): Element[] {
-  return els.length < 2
-    ? els
-    : els.sort((a, b) =>
-        // biome-ignore lint/suspicious/noBitwiseOperators: compareDocumentPosition answers a bitmask
-        a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
-      );
-}
-
-/** The elements of `doc`'s body whose own source is `file` at `line`, in page order. */
-function writtenAt(doc: Document, file: string, line: number): Element[] {
-  const same = sourcesOf(doc).by.get(sourceKey(file, line));
-  return same
-    ? inPageOrder(
-        [...same].filter(
-          (el) => el.ownerDocument === doc && !!doc.body?.contains(el)
-        )
-      )
-    : [];
-}
-
-/**
- * Each text node in `doc`'s body that shows words, with those words (white
- * space run together), read once per count of the page's changes: where a
- * look for an anchor's words starts ({@link readingAs}).
- */
-const textsRead = new WeakMap<
-  Document,
-  { seen: number; texts: [Text, string][] }
->();
-function textsOf(doc: Document): [Text, string][] {
-  const seen = changesNow(doc);
-  const held = textsRead.get(doc);
-  if (held?.seen === seen) {
-    return held.texts;
-  }
-  const texts: [Text, string][] = [];
-  if (doc.body) {
-    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const words = UNSHOWN.has(node.parentElement?.localName ?? "")
-        ? ""
-        : (node.textContent ?? "").replace(/\s+/gu, " ").trim();
-      if (words) {
-        texts.push([node as Text, words]);
-      }
-    }
-  }
-  textsRead.set(doc, { seen, texts });
-  return texts;
-}
-
-/**
- * Each element from `from` up, below the body, whose words are `text`,
- * added to `matches`. Each is read no further than `text`'s length, and
- * words only lengthen upward, so the climb ends at the first that reads
- * longer, or at one `read` already holds (another climb read it and what
- * stands over it).
- */
-function wordsUp(
-  from: Element | null,
-  text: string,
-  read: Set<Element>,
-  matches: Element[]
-) {
-  for (
-    let el = from;
-    el && el !== el.ownerDocument.body;
-    el = el.parentElement
-  ) {
-    if (read.has(el)) {
-      return;
-    }
-    read.add(el);
-    const words = readWords(el, text.length);
-    if (words === null) {
-      return;
-    }
-    if (words === text) {
-      matches.push(el);
-    }
-  }
-}
-
-/**
- * The deepest element of `doc`'s body whose text ({@link textOf}) is
- * `text`, the first in page order where several are: its words, climbed to
- * from each text node they could start with; or, with no words, its name.
- * Reads the page's text nodes and the elements that start reading as
- * `text`, never each element's whole subtree.
- */
-function readingAs(doc: Document, text: string): Element | null {
-  const read = new Set<Element>();
-  const matches: Element[] = [];
-  for (const [node, words] of textsOf(doc)) {
-    if (text.startsWith(words) && !ownNode(node)) {
-      wordsUp(node.parentElement, text, read, matches);
-    }
-  }
-  for (const el of doc.body?.querySelectorAll(NAMED_ANY) ?? []) {
-    if (givenName(el) === text && !ownNode(el) && readWords(el, 0) === "") {
-      matches.push(el);
-    }
-  }
-  const ordered = inPageOrder(matches);
-  return (
-    ordered.find(
-      (el) => !ordered.some((other) => other !== el && el.contains(other))
-    ) ?? null
-  );
-}
-
-/** A step of a selector of places ({@link selectorOf}): a tag and its place among its kind. */
-const PLACE_STEP = /^(.+):nth-of-type\((\d+)\)$/u;
-
-/** The first element `selector` names in `doc`; null for none, or a selector the browser cannot read. */
-function firstNamed(doc: Document, selector: string): Element | null {
-  try {
-    return doc.querySelector(selector);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The element `selector` names in `doc`. One {@link selectorOf} writes (the
- * body, the root or an identity, then places) is walked down from its root
- * child by child, reading the children along its path and never the
- * page's; any other is asked of `querySelector`. Null when none.
- */
-function namedBy(doc: Document, selector: string): Element | null {
-  const [root = "", ...steps] = selector.split(" > ");
-  if (PLACE_STEP.test(root)) {
-    return firstNamed(doc, selector);
-  }
-  let at: Element | null;
-  if (root === "body") {
-    at = doc.body;
-  } else if (root === "html") {
-    at = doc.documentElement;
-  } else {
-    at = firstNamed(doc, root);
-  }
-  for (const step of steps) {
-    const place = step.match(PLACE_STEP);
-    if (!place) {
-      return firstNamed(doc, selector);
-    }
-    let left = Number(place[2]);
-    let next: Element | null = null;
-    for (
-      let child = at?.firstElementChild ?? null;
-      child && !next;
-      child = child.nextElementSibling
-    ) {
-      if (CSS.escape(child.localName) === place[1]) {
-        left -= 1;
-        next = left === 0 ? child : null;
-      }
-    }
-    at = next;
-  }
-  return at;
-}
-
-/**
- * What a batch of the page's changes did in one document: the elements put
- * in (each under every element it brought) or renamed (`put`), the elements
- * whose words may read otherwise now (`worded`), and whether an element was
- * put in, taken out or renamed, which may change what a selector of places
- * names (`shaped`).
- */
-interface Changed {
-  put: Element[];
-  shaped: boolean;
-  worded: Element[];
-}
-
-/** `record` read into `changed`, and into `sources` where the document keeps them. */
-function noteChange(
-  record: MutationRecord,
-  changed: Changed,
-  sources: SourcesRead | undefined
-) {
-  const { target } = record;
-  if (record.type === "attributes") {
-    const el = target as Element;
-    changed.put.push(el);
-    changed.shaped = true;
-    if (sources) {
-      indexSource(sources, el);
-    }
-    return;
-  }
-  if (record.type === "characterData") {
-    if (target.parentElement) {
-      changed.worded.push(target.parentElement);
-    }
-    return;
-  }
-  if (target.nodeType === Node.ELEMENT_NODE) {
-    changed.worded.push(target as Element);
-  }
-  for (const node of record.removedNodes) {
-    if (node.nodeType === Node.ELEMENT_NODE) {
-      changed.shaped = true;
-      if (sources) {
-        unindexSource(sources, node as Element);
-        for (const el of (node as Element).querySelectorAll("*")) {
-          unindexSource(sources, el);
-        }
-      }
-    }
-  }
-  for (const node of record.addedNodes) {
-    if (node.nodeType === Node.ELEMENT_NODE) {
-      changed.shaped = true;
-      eachPageElement(node as Element, (el) => {
-        changed.put.push(el);
-        if (sources) {
-          indexSource(sources, el);
-        }
-      });
-    }
-  }
-}
-
-/**
- * The page's changes `records` taken in (each record in the order it was
- * made): the elements they put in or take out kept in each document's
- * sources ({@link sourcesRead}), and each anchor that found nothing marked
- * to be looked for again where they may make it find something
- * ({@link mayFind}). Reads the elements the records name and those over
- * them, never the page's.
- */
-function heardChanges(records: MutationRecord[]) {
-  const unfound = [...foundBy.values()].filter(
-    (entry) => entry.found === null && !entry.stale
-  );
-  const byDoc = new Map<Document, Changed>();
-  for (const record of records) {
-    const doc = record.target.ownerDocument ?? (record.target as Document);
-    const sources = sourcesRead.get(doc);
-    if (!(sources || unfound.some((entry) => entry.doc === doc))) {
-      continue;
-    }
-    let changed = byDoc.get(doc);
-    if (!changed) {
-      changed = { put: [], shaped: false, worded: [] };
-      byDoc.set(doc, changed);
-    }
-    noteChange(record, changed, sources);
-  }
-  for (const entry of unfound) {
-    const changed = byDoc.get(entry.doc);
-    if (changed && mayFind(entry, changed)) {
-      entry.stale = true;
-    }
-  }
-}
-
-/**
- * Whether `changed` may make an anchor that found nothing find something
- * (core `findAnchor`'s parts, each read off what changed alone): an element
- * put in or renamed that its source, its selector or its name names; the
- * element its selector names changing, or that element's words; an
- * element whose words changed or came, or one over it, reading its words.
- * A mark in the file viewer is looked for after any change, as the viewer
- * lays its spots out.
- */
-function mayFind(entry: Kept, changed: Changed): boolean {
-  const { anchor, doc } = entry;
-  const namedThen = entry.named;
-  if (!anchor.frames?.length && readFileSpot(anchor.file)) {
-    return true;
-  }
-  const text = anchor.text?.trim() ?? "";
-  const source = anchorSource(anchor);
-  if (
-    changed.put.some(
-      (el) =>
-        (source !== null && sourceKeyOf(el) === source) ||
-        matchesSelector(el, anchor.selector) ||
-        (text !== "" && givenName(el) === text)
-    ) ||
-    (namedThen && changed.worded.some((el) => namedThen.contains(el))) ||
-    (changed.shaped && namedBy(doc, anchor.selector) !== namedThen)
-  ) {
-    return true;
-  }
-  if (text === "") {
-    return false;
-  }
-  const read = new Set<Element>();
-  const matches: Element[] = [];
-  for (const el of [...changed.worded, ...changed.put]) {
-    wordsUp(el, text, read, matches);
-    if (matches.length > 0) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** {@link locate} in this page and its same-origin frames: core `findAnchor` alone, over the elements its source names ({@link writtenAt}) and those that read its words ({@link readingAs}). */
-function findAnchorHere(anchor: PageAnchor): AnchorFound<Element> | null {
-  // A mark in the viewer's file stands on its spot there: a PDF's page, a
-  // text's line, the image, the file as a whole.
-  const inFile = anchor.frames?.length ? null : readFileSpot(anchor.file);
-  const spot = inFile && inViewer() ? spotElement(inFile) : null;
-  if (spot) {
-    return { by: "selector", el: spot };
-  }
-  return findAnchor<Element, Document>(anchor, {
-    top: document,
-    frame: frameIn,
-    page: (within) => within.body,
-    pageSized: pageSizedBox,
-    samePage: ({ page }, within) => !!page && page === documentHash(within),
-    content: isContent,
-    bySource: writtenAt,
-    bySelector: firstNamed,
-    textOf,
-    byText: readingAs,
-  });
-}
-
-/** `el` as a pin names it: its box in the top viewport and page, its styles, and the address of the document it is in. */
-function describe(el: Element): PinnedElement {
-  const remote = embeds.describe(el);
-  if (remote) {
-    return remote;
-  }
-  const { x, y, width, height } = rectOf(el);
-  const computed = (el.ownerDocument.defaultView ?? window).getComputedStyle(
-    el
-  );
-  const styles = Object.fromEntries(
-    [
-      "color",
-      "backgroundColor",
-      "fontFamily",
-      "fontSize",
-      "fontWeight",
-      "lineHeight",
-      "display",
-      "position",
-      "padding",
-      "margin",
-      "borderRadius",
-    ].map((key) => [key, computed[key as keyof CSSStyleDeclaration]])
-  ) as PreviewElement["styles"];
-  return {
-    selector: selectorOf(el),
-    tag: el.localName,
-    id: el.id,
-    classes: [...el.classList],
-    text: textOf(el),
-    rect: { x, y, width, height },
-    page: { x: x + scrollX, y: y + scrollY },
-    styles,
-    source: sourceOf(el),
-    url: el.ownerDocument.location.href,
-  };
-}
-
 /**
  * The pixels of the page's thumbnail (the pane's `cawco:capture`, drawn in
  * its tool row at 90 by 64): a few times that at a phone's density. Our call.
@@ -3497,49 +1720,6 @@ async function thumbnail(): Promise<{
     // A page that drew nothing but its ground is said by no picture alone.
     ...(png || error === undefined ? {} : { error }),
   };
-}
-
-/** The page's root's tag in Comment mode: the word the design and the commenting page use. */
-const WHOLE_PAGE = "Whole page";
-
-/** Whether `el` draws words of its own: a text node of its own that says something, not only its children's. */
-const drawsWords = (el: Element): boolean =>
-  [...el.childNodes].some(
-    (node) => node.nodeType === Node.TEXT_NODE && !!node.textContent?.trim()
-  );
-
-/** Whether `el` is content however big it stands: it draws words, it is a frame, an embed named it, or it is a spot of the file viewer's (an image as big as the page is the image). */
-const isContent = (el: Element): boolean =>
-  drawsWords(el) || isFrame(el) || !!embeds.read(el) || spotOf(el) === el;
-
-/**
- * What the hover label says of `el` (the page's root: {@link WHOLE_PAGE}):
- * a canvas's story frame by its story ("Story On"); else its tag, id, first
- * class, its own words when it draws some (two buttons one line writes read
- * apart), and dev source; a frame of another origin, which cannot be read
- * into, by its origin.
- */
-function labelOf(el: Element): string {
-  const standIn = embeds.read(el);
-  if (standIn) {
-    return standIn.remote.label;
-  }
-  const doc = el.ownerDocument;
-  if (el === doc.body || el === doc.documentElement) {
-    return WHOLE_PAGE;
-  }
-  const story = el.getAttribute("data-cawco-story");
-  if (story) {
-    return `Story ${story}`;
-  }
-  const named = `${el.localName}${el.id ? `#${el.id}` : ""}${el.classList.length ? `.${el.classList[0]}` : ""}`;
-  if (isFrame(el) && !frameDocument(el)) {
-    return `${named} — ${frameOrigin(el)}`;
-  }
-  const words = drawsWords(el) ? wordsOf(el) : "";
-  const quoted = words ? ` "${quote(words)}"` : "";
-  const source = sourceOf(el);
-  return `${named}${quoted}${source?.file ? ` — ${source.file}:${source.line ?? "?"}` : ""}`;
 }
 
 /** The element under the pointer in Comment mode, drawn at rest unless a chosen one stands ({@link paint}); none clears it. */
@@ -3657,7 +1837,7 @@ function commentAt(clientX: number, clientY: number, held = false) {
   const at = contentAt(clientX, clientY);
   const option = !held && at && optionOf(at);
   if (option) {
-    pick(option);
+    state.pick(option);
     return;
   }
   pointed(at, clientX, clientY, (el) => {
@@ -3687,53 +1867,6 @@ function pressedOn(el: Element | null, clientX: number, clientY: number) {
     return;
   }
   startDraft(el, clientX, clientY);
-}
-
-/** The most of an element's ancestors its composer's target chip offers, before the whole page. Our call. */
-const CHAIN_MOST = 5;
-
-/**
- * What a press on `el` may stand on, innermost first: `el`, its ancestors
- * that draw a box of their own (a wrapper exactly as big as what it holds
- * says nothing new), at most {@link CHAIN_MOST}, then the page as a whole.
- * In an embed of another origin, what holds `el` there as its embed read it
- * (embeds.ts), then its frame and what holds that here.
- */
-function chainOf(el: Element): Element[] {
-  const standIn = embeds.read(el);
-  if (standIn) {
-    const outer = chainOf(standIn.frame);
-    return [
-      ...[el, ...standIn.chain, ...outer.slice(0, -1)].slice(0, CHAIN_MOST + 1),
-      ...outer.slice(-1),
-    ];
-  }
-  const doc = el.ownerDocument;
-  const root = doc.body ?? doc.documentElement;
-  if (el === root || el === doc.documentElement) {
-    return [root];
-  }
-  const chain: Element[] = [el];
-  let last = rectOf(el);
-  for (
-    let at = el.parentElement;
-    at &&
-    at !== root &&
-    at !== doc.documentElement &&
-    chain.length <= CHAIN_MOST;
-    at = at.parentElement
-  ) {
-    const box = rectOf(at);
-    const same =
-      Math.abs(box.width - last.width) < 1 &&
-      Math.abs(box.height - last.height) < 1;
-    if (!(same || pageSized(at))) {
-      chain.push(at);
-      last = box;
-    }
-  }
-  chain.push(root);
-  return chain;
 }
 
 /** What the host names a target by: its anchor and its element, as a pin would hold them. */
@@ -4400,13 +2533,13 @@ async function postPictures(): Promise<void> {
   if (pictures.length === 0) {
     return;
   }
-  await artifact
-    .pictures({ pictures, url: location.href })
-    .catch((error: unknown) => {
+  await postMarkPictures({ pictures, url: location.href }).catch(
+    (error: unknown) => {
       console.warn(
         `[cawco] the marks' pictures did not reach the hub: ${error instanceof Error ? error.message : String(error)}`
       );
-    });
+    }
+  );
 }
 
 /** The person marked this page: once they pause, its pictures of what is unheard go to the hub. A canvas's picture is its own. */
@@ -4986,42 +3119,34 @@ for (const type of [
   });
 }
 
-/** What this page reads of one of its elements for a page that frames it from another origin (embeds.ts). */
-function remoteOf(el: Element): Remote {
-  const rect = rectOf(el);
-  const { box: _box, ...anchor } = anchorOf(el);
-  return {
-    anchor,
-    box: { x: rect.x, y: rect.y, w: rect.width, h: rect.height },
-    boxed: drawsBox(el),
-    corners: cornersOf(el, rect),
-    element: describe(el),
-    label: labelOf(el),
-  };
-}
-
-// Framed by a page of another origin (a decision page's Preview): its
-// overlay asks what stands under its pointer here, and where its pins do.
-answerEmbedder({
-  at: contentAt,
-  near: nearestContent,
-  chain: chainOf,
-  changes: changesPage,
-  locate,
-  own: (node) =>
-    !!(
-      node.nodeType === Node.ELEMENT_NODE
-        ? (node as Element)
-        : node.parentElement
-    )?.closest(OVERLAY_OWN),
-  // The box as this page's viewport has it, drawn from its page.
-  picture: (box, undrawn) =>
-    cropPicture(
-      { x: box.x + scrollX, y: box.y + scrollY, w: box.w, h: box.h },
-      undrawn
-    ),
-  read: remoteOf,
-});
+// Framed by a page of another origin (a decision page's Preview whose app
+// moved on to a page of its own, core `FRAMED_PARAM`): it hears this page is
+// there, and asks what stands under its pointer here, and where its pins do.
+greetEmbedder(
+  {
+    changes: changesPage,
+    own: (node) =>
+      !!(
+        node.nodeType === Node.ELEMENT_NODE
+          ? (node as Element)
+          : node.parentElement
+      )?.closest(OVERLAY_OWN),
+  },
+  answerAsks({
+    at: contentAt,
+    near: nearestContent,
+    chain: chainOf,
+    changes: changesPage,
+    locate,
+    // The box as this page's viewport has it, drawn from its page.
+    picture: (box, undrawn) =>
+      cropPicture(
+        { x: box.x + scrollX, y: box.y + scrollY, w: box.w, h: box.h },
+        undrawn
+      ),
+    read: remoteOf,
+  })
+);
 
 // A hash change fires it too, before its own `hashchange`: heard once here.
 window.addEventListener("popstate", navigated);

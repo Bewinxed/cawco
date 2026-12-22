@@ -12,7 +12,7 @@
  * when none does; an element put in is told at itself; one taken out, at the
  * nearest such element still there that held it, else as a removed stop with
  * its first words. Each is named by the selector the page's overlay names
- * elements by (overlay page.ts `selectorOf`), so the overlay finds it.
+ * elements by (overlay reading.ts `selectorOf`), so the overlay finds it.
  *
  * A decision page's is its cards: each card added or rewritten, by its
  * `#decision-<id>`, and each taken out, a removed stop with its question.

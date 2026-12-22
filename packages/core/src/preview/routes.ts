@@ -113,6 +113,10 @@ export const PAGE_TOUCHED_MESSAGE = "cawco:touched";
 
 /** Where every previewed page loads the overlay from, on its own origin (preview proxy.ts `injectOverlay`). */
 export const OVERLAY_PATH = "/__cawco/overlay.js";
+/** Where a preview another page only shows loads its script from, in the overlay's place (preview overlay/framed.ts). */
+export const FRAMED_PATH = "/__cawco/framed.js";
+/** What {@link FRAMED_PATH}'s script loads once the page holding it asks after one of its elements (preview overlay/framed-reader.ts). */
+export const FRAMED_READER_PATH = "/__cawco/framed-reader.js";
 
 /**
  * Where a page on a preview origin sends its errors (a decision page's host,
@@ -146,6 +150,19 @@ export const PREVIEW_ENTER_PATH = "/__cawco/enter";
  * boot.ts `takeLoadMark`).
  */
 export const LOAD_MARK_PARAM = "__cawco_load";
+
+/**
+ * The query parameter on the address of a page another page only shows: a
+ * decision page's, a reply block's or a composer question's Preview (hub
+ * preview-server/serve.ts `embedsAt`, which makes each such address). The
+ * preview server answers a frame's load of it with the framed preview's
+ * script ({@link FRAMED_PATH}) in place of the overlay, passing the request
+ * on without it; the script takes it off the address before any script of
+ * the page's runs (preview overlay/boot.ts `takeOwnAddress`). A page its own
+ * app moves on from there is a page like any other on its origin, and gets
+ * the overlay.
+ */
+export const FRAMED_PARAM = "__cawco_framed";
 
 /** What a preview origin answers without a pass: the page says so to its parent as this, so the frame's host enters again. */
 export const PREVIEW_LOCKED_MESSAGE = "cawco:locked";

@@ -2,7 +2,7 @@
  * Whether this view draws the page as a mark was made (core comments
  * made-view.ts): only then does it write where the mark stands (pins.ts
  * and ink.ts `settled`). The view a mark is made in is kept on its anchor
- * (page.ts `anchorOf`): a sheet's frame state, or off a sheet the window's
+ * (reading.ts `anchorOf`): a sheet's frame state, or off a sheet the window's
  * width and the scheme the page is drawn in. Its page's width thresholds
  * are read off its document's style (each `@media` and `@container` rule,
  * a sheet's own `media`) and off the queries its script asked `matchMedia`
