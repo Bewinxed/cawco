@@ -386,14 +386,16 @@
   </div>
 {:else}
   <!-- mark-line: the drawing stands over its caption, in a column -->
+  <!-- `data-bleeds`: on a phone a drawing wider than the frame's inside reaches the frame's edges as far as it does (Well.svelte), as a decision page's reaches the screen's: a phone's reply keeps its acts' room beside the block (the owner's pick, 2026-12-04: "Beside the block") and a drawing keeps its real size, so the frame's padding is what gives way. -->
   <figure
     class={elevatedVariants({
       look: "preview",
       class: cn(
-        "m-0 flex max-w-full min-w-0 flex-col gap-inside [&>[data-slot=direction-well]]:grow",
+        "m-0 flex max-w-full min-w-0 flex-col gap-inside preview-bleed-room [&>[data-slot=direction-well]]:grow",
         BLOCK_ROOM[size]
       ),
     })}
+    data-bleeds=""
     data-slot="block-preview"
   >
     {@render drawing()}
