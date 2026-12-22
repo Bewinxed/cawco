@@ -151,8 +151,10 @@
   <!-- What is wrong with a value, in one line, or what each of its sides does;
        and, for one Tune can't trace to one place, each place it could come
        from, the one a change writes picked. -->
-  {@const listed = views.filter(
-    (view) => view.offer.change.places.length > 0 && view.removed.length === 0
+  {const listed = $derived(
+    views.filter(
+      (view) => view.offer.change.places.length > 0 && view.removed.length === 0
+    )
   )}
   {#if said.length > 0 || listed.length > 0}
     <div class="col-span-full flex min-w-0 flex-col gap-inside pt-inside">
