@@ -2425,6 +2425,8 @@ public enum Words {
 
             public static let reply = "This pane lost the page's comments, so the reply wasn't kept. Reload the dashboard, then reply again."
 
+            public static let replyDeleted = "This pane lost the page's comments, so the reply wasn't deleted. Reload the dashboard, then try again."
+
             public static func resolved(resolved: Bool) -> String {
                 "This pane lost the page's comments, so the comment wasn't \(resolved ? "resolved" : "reopened"). Reload the dashboard, then try again."
             }

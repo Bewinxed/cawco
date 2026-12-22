@@ -71,6 +71,7 @@
       name={comments[0]?.on ?? ""}
       onclose={unheard}
       ondelete={() => Promise.resolve()}
+      ondeletereply={() => Promise.resolve()}
       onfind={unheard}
       onplace={unheard}
       onreply={unheard}

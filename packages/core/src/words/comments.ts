@@ -59,6 +59,8 @@ export const commentWords = {
   placeHere: "Tap the page where it goes.",
   deleteComment: "Delete comment",
   deleteTitle: (n: number) => `Delete comment ${n}?`,
+  /** Asked under a reply he holds. */
+  deleteReplyTitle: "Delete this reply?",
   deleting: "Deleting…",
   /** The agent at work on a comment: its mark's live dot, said to a screen reader. */
   working: "The agent is working on it",

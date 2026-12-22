@@ -280,6 +280,8 @@ export const previewWords = {
       "This pane lost the page's comments, so the comment wasn't deleted. Reload the dashboard, then try again.",
     reply:
       "This pane lost the page's comments, so the reply wasn't kept. Reload the dashboard, then reply again.",
+    replyDeleted:
+      "This pane lost the page's comments, so the reply wasn't deleted. Reload the dashboard, then try again.",
     resolved: (resolved: boolean) =>
       `This pane lost the page's comments, so the comment wasn't ${resolved ? "resolved" : "reopened"}. Reload the dashboard, then try again.`,
     sent: "This pane lost the page's comments, so nothing was sent. Reload the dashboard, then send again.",
