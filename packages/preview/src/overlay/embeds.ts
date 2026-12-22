@@ -15,7 +15,7 @@
  * `findAnchor`, in its own document). It answers what it read of each, and
  * tells again whenever what it answered moves (answers.ts).
  *
- * Each answer stands in the page as a stand-in: an unseen element at the
+ * Each answer stands in the page as a stand-in: an empty element at the
  * answered box inside a layer laid over the frame's content box (a sibling
  * of the frame, so the scrollers and clips round the frame hold it too, and
  * it clips it to the frame). The One Target, the composer's chain, a pin's
@@ -375,8 +375,11 @@ export function startEmbeds(deps: EmbedsDeps): Embeds {
       const wrapper = frame.ownerDocument.createElement("div");
       wrapper.setAttribute(STAND_INS, "");
       wrapper.setAttribute("aria-hidden", "true");
+      // Out of every reach (press, selection, focus, reader) and never by its
+      // visibility: a pin is hidden with its anchor (pins.ts `position-visibility`), and a stand-in is one.
+      wrapper.inert = true;
       wrapper.style.cssText =
-        "position:absolute;left:0;top:0;width:0;height:0;margin:0;padding:0;border:0;overflow:hidden;pointer-events:none;visibility:hidden";
+        "position:absolute;left:0;top:0;width:0;height:0;margin:0;padding:0;border:0;overflow:hidden;pointer-events:none";
       bridge = {
         asking: new Map(),
         drawing: new Map(),
