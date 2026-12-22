@@ -8,9 +8,20 @@
  * at 4x for the spinners of 400 rows more in the dashboard's rail. It holds
  * the clock while a frame is asked for (PageAnimator `PostAnimate`), so
  * Tune's marks ask for one, from within each frame, while their observers
- * wait ({@link holdClock}). A pick asks for none: a frame asked for all
- * through it was drawn inside it, 115 ms at 4x with 100 rows more, and its
- * tasks stood under 50 ms without it. Nothing waits for a frame there.
+ * wait ({@link holdClock}). A pick asks for none all through it: a frame
+ * asked for all through it was drawn inside it, 115 ms at 4x with 100 rows
+ * more, and its tasks stood under 50 ms without it. Its settles go on in
+ * the next frame's rendering step instead, once the browser has styled
+ * and laid the page out (laid-out.ts), whether or not the page was heard
+ * changing: a style read anywhere else pays what the page left due, and a
+ * page still hydrating as Tune turned on leaves its layout due with no
+ * change a mutation tells. A first pick's read of its chain's animations
+ * paid it in its task, 350 to 1,520 ms at 4x in dev (313 to 1,468 ms of it
+ * layout); read in the task after the page's next frame where it had
+ * changed, 1,419 to 2,056 ms still, one of them after a turn that heard no
+ * change. With Tune never pressed, the page's own frame paid the same
+ * layout over the 8 s after the press, 385 to 446 ms, and 1,494 to 1,724
+ * with 400 rows more (4 loads each).
  *
  * WebKit settles what the page changed in whichever task first asks for a
  * style, and counts it as that task's style: the page's pending style, its
@@ -30,6 +41,7 @@
 
 import { observersOf } from "@cawco/core/realm";
 import { engine } from "./engine";
+import { inLaidOutFrame } from "./laid-out";
 import { ownNode } from "./own-nodes";
 import { nextTask } from "./tune-slices";
 
@@ -59,6 +71,19 @@ export const nextFrame = (): Promise<void> =>
       });
 
 /**
+ * The page's next frame laid out, then what awaits it, in that frame's
+ * rendering step (laid-out.ts): the browser has styled and laid the page
+ * out, so a read there asks nothing of the page's. Its next turn where it
+ * draws none (hidden, or `own` out of the document).
+ */
+const laidOut = (own: Node): Promise<void> =>
+  new Promise((resolve) => {
+    if (document.hidden || !inLaidOutFrame(own, resolve, true)) {
+      nextTask().then(resolve);
+    }
+  });
+
+/**
  * The pointer and focus moves that change a state rules test (`:hover`,
  * `:active`, `:focus`): the page restyles for each, with no change to its
  * elements a mutation would tell.
@@ -78,43 +103,49 @@ export class PageFrames {
   private readonly touched = document.createElement("cawco-tune-touched");
   /** WebKit settles what is due in whichever task first asks for a style. One taken for another settles nothing, and reads the same. */
   private readonly settles = engine === "webkit";
+  /** Chromium's turn is its next frame's rendering step, every time (above). */
+  private readonly inRendering = engine === "blink";
   /**
-   * Where the page has changed (Tune's marks on its elements included), a
-   * turn is its next frame, drawn before the task after it: in WebKit (see
-   * above) and in Firefox, where a style asked for between two refresh
-   * ticks is restyled in the asking task: a gate's batch read in the task
-   * after its marking paid their restyle, 13 to 16 ms of a task in Nightly
-   * 164 with 400 rows more.
+   * The changes to the page's elements (its own and Tune's marks on them;
+   * the overlay's nodes left out), heard as they come in WebKit and
+   * Firefox, where a turn is the page's next frame, drawn before the task
+   * after it, once the page has changed: a style asked for between two
+   * frames is resolved in the asking task, and in Firefox a gate's batch
+   * read in the task after its marking paid their restyle, 13 to 16 ms of a
+   * task in Nightly 164 with 400 rows more. None in Chromium.
    */
-  private readonly framed = this.settles || engine === "gecko";
-  /** The changes to the page's elements (its own and Tune's marks on them; the overlay's nodes left out), heard as they come. */
   private readonly heard: MutationObserver | null = null;
   /** Whether the page may have changed since the last settle: its elements, or a state its rules test. */
   private moved = true;
 
+  /** What Tune draws its marks in: its node is there, and its frame's step is asked through it. */
+  private readonly own: Node;
+
   /** `own`: what Tune draws its marks in. */
   constructor(own: Node) {
+    this.own = own;
     if (this.settles) {
       // There from the start: a node added to the marks' own costs a walk by itself.
       this.touched.hidden = true;
       own.appendChild(this.touched);
     }
-    if (this.framed) {
-      this.heard = new (observersOf(window).MutationObserver)((records) =>
-        this.hear(records)
-      );
-      this.heard.observe(document, {
-        attributes: true,
-        characterData: true,
-        childList: true,
-        subtree: true,
+    if (this.inRendering) {
+      return;
+    }
+    this.heard = new (observersOf(window).MutationObserver)((records) =>
+      this.hear(records)
+    );
+    this.heard.observe(document, {
+      attributes: true,
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+    for (const type of STATES) {
+      addEventListener(type, () => this.stir(), {
+        capture: true,
+        passive: true,
       });
-      for (const type of STATES) {
-        addEventListener(type, () => this.stir(), {
-          capture: true,
-          passive: true,
-        });
-      }
     }
   }
 
@@ -183,9 +214,13 @@ export class PageFrames {
     return this.moved;
   }
 
-  /** The page's turn: in WebKit and Firefox, where the page has changed, its next frame drawn; else a task. */
+  /** The page's turn: in Chromium its next frame laid out, the read going on in its rendering step; elsewhere, where the page has changed, its next frame drawn, else a task. */
   private turn(): Promise<void> {
-    if (this.framed && this.looked()) {
+    if (this.inRendering) {
+      this.moved = false;
+      return laidOut(this.own);
+    }
+    if (this.looked()) {
       this.moved = false;
       return nextFrame();
     }
