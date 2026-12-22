@@ -14,6 +14,7 @@
    * only when every ask in it waits on one offline, dimmed as a stale row is.
    */
   import { notSentOf, reasonShort } from "@cawco/core/artifact-needs";
+  import { questionsOf } from "@cawco/core/question";
   import { needsRowWords } from "@cawco/core/words/needs-rows";
   import { Button } from "#lib/components/ui/button/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
@@ -28,7 +29,6 @@
   import NeedsRow from "./NeedsRow.svelte";
   import { answersHere } from "./needs-answer.svelte";
   import { openPeek, peekable, peekTipOff } from "./peek.svelte";
-  import { wantOf } from "./want";
 
   let {
     item,
@@ -45,7 +45,20 @@
   const answersOf = answersHere();
   const answers = $derived(answersOf());
 
-  const want = $derived(wantOf(item));
+  /** Its newest ask, in the words it is asked: a question's question, a permission's summary, a page's ask. */
+  const want = $derived.by(() => {
+    const [newest] = item.items;
+    if (!newest) {
+      return "";
+    }
+    if (newest.kind === "artifact") {
+      return newest.title;
+    }
+    return newest.isQuestion
+      ? (questionsOf(newest.request.toolName, newest.request.input)?.[0]
+          ?.question ?? newest.ask)
+      : newest.ask;
+  });
 
   /** Its newest ask is a page whose answers no session took: said as its reason is. */
   const notSent = $derived.by(() => {
