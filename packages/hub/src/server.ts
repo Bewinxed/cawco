@@ -5217,7 +5217,11 @@ export const createServer = (
       let heard: string | null;
       let send: string | undefined;
       if ("session" in to) {
-        send = await signalResponses(to.session, artifact, responses);
+        const told = await signalResponses(to.session, artifact, responses);
+        if (!told.ok) {
+          return problem(409, { code: "page-unheard", detail: told.reason });
+        }
+        ({ send } = told);
         heard = to.session.id;
       } else {
         const routed = await triggers.route(to.route.projectId, {
@@ -5267,7 +5271,7 @@ export const createServer = (
             },
           };
         case "none":
-          return null;
+          return { nobody: noticeWords.pageNobody(taker.why) };
         default:
           return unhandled("artifact taker", taker);
       }

@@ -10,7 +10,8 @@
  *
  * A question is answered by a pick, his own words, a note, or a pin on it
  * the agent replied to and resolved, Send or no Send: what is written and
- * not sent asks nothing more of the person. A page that asks no pick (a
+ * not sent asks nothing more of the person, unless the hub could get it to
+ * no one ({@link ArtifactReason.notSent}). A page that asks no pick (a
  * report, a canvas to look at) never waits on him, opened or not. An agent's
  * reply on a pin that needs his choice is a question of its session (core
  * asks.ts, `comment_reply`'s `question`), never the artifact's. A revision
@@ -21,6 +22,7 @@
 import type { ArtifactKind } from "./artifact-kinds";
 import type { HarnessKind } from "./harness/kinds";
 import { artifactWords } from "./words/artifacts";
+import { decisionsWords } from "./words/decisions";
 
 /**
  * Why an artifact waits on the person: its questions, `answered` of
@@ -31,6 +33,8 @@ export interface ArtifactReason {
   answered: number;
   asked: number;
   kind: "answers";
+  /** Every question has his answer and no session took them, with why: they are his to send again. Absent while a question is open. */
+  notSent?: string;
 }
 
 /** Where the panel opens an artifact: its first pending stop. */
@@ -231,10 +235,18 @@ export const artifactStopOf = (value: string | null): ArtifactPlace => {
   return { top: true };
 };
 
-/** One reason in the row's words ("3 of 9 answered"). */
+/** Why the answers an artifact waits with reached no session ({@link ArtifactReason.notSent}); null when it waits for answers. */
+export const notSentOf = (pending: readonly ArtifactReason[]): string | null =>
+  pending.find((reason) => reason.notSent !== undefined)?.notSent ?? null;
+
+/** One reason in the row's words ("3 of 9 answered"; "Not sent. It has ended."). */
 export const reasonWords = (reason: ArtifactReason): string =>
-  artifactWords.answered(reason.answered, reason.asked);
+  reason.notSent === undefined
+    ? artifactWords.answered(reason.answered, reason.asked)
+    : artifactWords.notSent(reason.notSent);
 
 /** The reason as a Files card's meta line says it ("3 of 9"). */
 export const reasonShort = (reason: ArtifactReason): string =>
-  artifactWords.answeredShort(reason.answered, reason.asked);
+  reason.notSent === undefined
+    ? artifactWords.answeredShort(reason.answered, reason.asked)
+    : decisionsWords.notSent;

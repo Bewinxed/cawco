@@ -38564,6 +38564,10 @@
             "enum": [
               "answers"
             ]
+          },
+          "notSent": {
+            "description": "Every question has his answer and no session took them, with why: they are his to send again. Absent while a question is open.",
+            "type": "string"
           }
         },
         "required": [

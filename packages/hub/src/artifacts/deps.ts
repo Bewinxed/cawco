@@ -117,12 +117,12 @@ export interface ArtifactServiceDeps {
    * Who hears the person on `artifact`, which `writer` made: the one his
    * marks and the hub's own send of his answers go to (artifacts/taker.ts),
    * its writer while it takes input, else a trigger on it in its project
-   * (triggers.ts); none when no one can.
+   * (triggers.ts); `nobody` when no one can, with why.
    */
   answersTo: (
     writer: InstanceRow | undefined,
     artifact: ArtifactRow
-  ) => PageHearer | null;
+  ) => PageHearer | { nobody: string };
   /**
    * The session `maker`'s artifacts go to, unopened (artifact-events.ts
    * `artifactsTo`): the session it reports to; undefined when it keeps
@@ -597,7 +597,7 @@ export interface ArtifactServiceDeps {
    * artifact superseded, not added to, so it hears once, from the earliest
    * `since` it was not told of; or a trigger on the page (triggers.ts), in
    * `to`'s words. Answers the session that heard it; null while it waits
-   * on the project (its triggers off).
+   * on the project (its triggers off); the problem of one no session took.
    */
   signal: (
     to: PageHearer,

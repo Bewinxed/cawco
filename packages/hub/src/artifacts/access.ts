@@ -592,7 +592,7 @@ export const createAccess = (ctx: AccessContext) => {
       return true;
     }
     const to = deps.answersTo(holder(row), row);
-    if (to === null) {
+    if ("nobody" in to) {
       return false;
     }
     return "session" in to

@@ -152,6 +152,8 @@ export interface DocMeta {
   mediaOf: string;
   /** Its name (hub `stampMeta`). */
   name: string;
+  /** The hub's own Send of the person's answers, taken by no session after every try: when, and why. Gone once a Send goes. */
+  notSent: { at: string; why: string };
   /** A page that asks choices carries its own Send at its foot (hub `stampMeta`). */
   ownSend: boolean;
   /** Its page's hash: its program's for a decision page, its HTML's for a page, its canvas address's for a component. */
@@ -257,6 +259,7 @@ export const META_WRITERS = {
   mediaAt: "hub",
   mediaOf: "hub",
   name: "hub",
+  notSent: "hub",
   ownSend: "hub",
   pageHash: "hub",
   penDetected: "canvas",

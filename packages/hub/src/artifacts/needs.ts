@@ -17,7 +17,9 @@
  * ask is open while a question of it is open (questions.ts: no pick, no
  * note, no pin on it the agent answered and resolved, not taken or
  * withdrawn by the agent). What is written and not sent is an answer: Send
- * counts for nothing here. A page that asks no pick (a report, a canvas to
+ * counts for nothing here, the hub sending what is answered whole by itself
+ * ({@link answeredWhole}). One it could get to no session is back, saying
+ * so, until it goes ({@link undelivered}). A page that asks no pick (a report, a canvas to
  * look at, a preview) never waits on him, opened or not; an agent's reply
  * on a pin that needs his choice is its session's question (core asks.ts),
  * never the artifact's. Answers the session hasn't read yet are its move,
@@ -90,6 +92,8 @@ export interface ArtifactFacts {
   lookedAt: string | null;
   /** An option's media on a decision page of its session (its Canvas or Preview piece), now or before that page went. */
   media: boolean;
+  /** The hub's own Send of his answers reached no session after every try (`meta.notSent`), and why; null while none has failed. */
+  notSent: { at: string; why: string } | null;
   /** Made for its maker's own reading (`meta.reading`): never the person's to act on. */
   reading: boolean;
   /** When its session last published or changed it (`meta.revisedAt`), ISO. */
@@ -153,6 +157,10 @@ const asks = (row: ArtifactRow, facts: ArtifactFacts): boolean =>
 const unanswered = (facts: ArtifactFacts): boolean =>
   facts.answers !== null && facts.answers.answered < facts.answers.asked;
 
+/** An artifact answered whole whose answers the hub could get to no session: his to send again, whatever became of its session. */
+const undelivered = (row: ArtifactRow, facts: ArtifactFacts): boolean =>
+  facts.notSent !== null && answeredWhole(row, facts);
+
 /**
  * Whether `row` could wait on the person or notice them at all, read from
  * its facts alone: the rest of its rules need its sessions (their plans,
@@ -170,6 +178,7 @@ export const mayWait = (row: ArtifactRow, facts: ArtifactFacts): boolean =>
   row.heldFor === null &&
   row.does !== "try" &&
   ((asks(row, facts) && unanswered(facts)) ||
+    undelivered(row, facts) ||
     facts.closed.length > 0 ||
     (facts.changes !== null &&
       facts.changes.count > 0 &&
@@ -314,23 +323,32 @@ export const movedOn = (
 
 /**
  * What `row` waits on the person for: its open questions, rules 1 and 2
- * applied; none when nothing is asked of them.
+ * applied, or their answers no session took; none when nothing is asked of
+ * them.
  */
 const reasonsOf = (
   row: ArtifactRow,
   facts: ArtifactFacts,
   steps: readonly KeptStep[]
-): ArtifactReason[] =>
-  facts.answers &&
-  asks(row, facts) &&
-  unanswered(facts) &&
-  !movedOn(row.id, facts.asked, steps)
+): ArtifactReason[] => {
+  if (facts.notSent && undelivered(row, facts)) {
+    // A note on a design with no pick is his one answer there.
+    const answers = facts.answers ?? { answered: 1, asked: 1 };
+    return [{ kind: "answers", ...answers, notSent: facts.notSent.why }];
+  }
+  return facts.answers &&
+    asks(row, facts) &&
+    unanswered(facts) &&
+    !movedOn(row.id, facts.asked, steps)
     ? [{ kind: "answers", ...facts.answers }]
     : [];
+};
 
-/** When it became pending: its publish; ms epoch. */
+/** When it became pending: its publish, or when its answers were found to reach no one; ms epoch. */
 const raisedAtOf = (row: ArtifactRow, facts: ArtifactFacts): number =>
-  ms(facts.revisedAt) || row.createdAt.getTime();
+  (undelivered(row, facts) && ms(facts.notSent?.at)) ||
+  ms(facts.revisedAt) ||
+  row.createdAt.getTime();
 
 /** Where its panel opens it: at its first open card, else its top. */
 const stopOf = (
@@ -377,13 +395,17 @@ export const pendingOf = (
     : null;
 };
 
-/** Its Needs-you item, or none: it asks nothing, or its session ended (rule 4, a notice instead). */
+/** Its Needs-you item, or none: it asks nothing, or its session ended (rule 4, a notice instead), but for answers no session took. */
 export const needOf = (
   row: ArtifactRow,
   facts: ArtifactFacts,
   sessions: ArtifactSessions
 ): ArtifactNeed | null => {
-  if (row.instanceId === null || sessions.ended || !sessions.machineId) {
+  if (
+    row.instanceId === null ||
+    (sessions.ended && !undelivered(row, facts)) ||
+    !sessions.machineId
+  ) {
     return null;
   }
   const pending = reasonsOf(row, facts, sessions.steps);
@@ -430,7 +452,9 @@ export const noticeOf = (
   const reasons = reasonsOf(row, facts, sessions.steps);
   const parts: ArtifactNeedNoticePart[] = [];
   let at = 0;
-  const ended = row.instanceId === null || sessions.ended;
+  // Answers no session took are his item, never an ended notice.
+  const ended =
+    row.instanceId === null || (sessions.ended && !undelivered(row, facts));
   const [strongest] = reasons;
   if (ended && strongest) {
     parts.push({

@@ -225,14 +225,18 @@ export class PaneDoc {
    * first frame in every state from on its way to failed; once the person's
    * Send is in and the session has not changed the artifact or its ask since
    * (the doc's `sentAt` past its `revisedAt`), "Sent to <session>", so
-   * nothing reads as asked of them.
+   * nothing reads as asked of them. Answers the hub could get to no session
+   * say so, with why, until a Send goes.
    */
-  readonly headLine = $derived.by(() =>
-    this.view?.sentAt &&
-    (!this.view.revisedAt || this.view.sentAt > this.view.revisedAt)
+  readonly headLine = $derived.by(() => {
+    if (this.view?.notSent) {
+      return artifactWords.notSent(this.view.notSent);
+    }
+    return this.view?.sentAt &&
+      (!this.view.revisedAt || this.view.sentAt > this.view.revisedAt)
       ? artifactWords.sentTo(this.#deps.paneSubject.ownerName.mid)
-      : (this.#deps.paneSubject.artifact?.ask ?? "")
-  );
+      : (this.#deps.paneSubject.artifact?.ask ?? "");
+  });
 
   /**
    * The head's Comments count: the rail's Open tab, every pin not resolved,

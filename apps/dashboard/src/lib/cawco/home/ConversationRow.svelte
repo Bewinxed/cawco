@@ -2,8 +2,9 @@
   /**
    * A conversation with things waiting on you in it, as a row of Caw's
    * panel (home `ConversationItem`): its session's mark, its name and how
-   * long its newest ask has waited, that ask in the words it is asked, and,
-   * when more than one waits, how many. A press opens the conversation with
+   * long its newest ask has waited, that ask in the words it is asked, that
+   * its answers weren't sent when no session took them, and, when more than
+   * one waits, how many. A press opens the conversation with
    * that ask up on its composer, which holds every ask and pick of the
    * conversation and its delegates (home/chat-asks); with no answers
    * provided (a bench), it opens the conversation. In the wide layout its
@@ -12,6 +13,7 @@
    * The project is named only when the lane spans several, the machine
    * only when every ask in it waits on one offline, dimmed as a stale row is.
    */
+  import { notSentOf, reasonShort } from "@cawco/core/artifact-needs";
   import { questionsOf } from "@cawco/core/question";
   import { needsRowWords } from "@cawco/core/words/needs-rows";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -58,9 +60,20 @@
       : newest.ask;
   });
 
-  /** How many wait, when more than one does; its project when the lane spans several; its machine when offline. */
+  /** Its newest ask is a page whose answers no session took: said as its reason is. */
+  const notSent = $derived.by(() => {
+    const [newest] = item.items;
+    const reason =
+      newest?.kind === "artifact" && notSentOf(newest.pending) !== null
+        ? newest.pending[0]
+        : undefined;
+    return reason ? reasonShort(reason) : null;
+  });
+
+  /** That its newest wasn't sent; how many wait, when more than one does; its project when the lane spans several; its machine when offline. */
   const meta = $derived(
     [
+      notSent,
       item.waiting > 1 ? needsRowWords.waiting(item.waiting) : null,
       answers?.manyProjects && item.project ? item.project.name : null,
       item.stale ? "machine offline" : null,

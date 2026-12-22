@@ -96,6 +96,8 @@ export interface ArtifactView extends ArtifactChoices {
   changes: ArtifactChanges | null;
   /** The comments deleted, by id (core `goneOf`). */
   gone: ReadonlySet<string>;
+  /** Why the hub's own Send of his answers reached no session (`meta.notSent`); null once a Send goes. */
+  notSent: string | null;
   /** A decision page, carrying its own Send at its foot (`meta.ownSend`): the panel's head stands none for it. */
   ownSend: boolean;
   /** The pins, by number. */
@@ -219,6 +221,7 @@ const viewOf = (doc: Doc): ArtifactView => {
     gone: new Set(gone.keys()),
     pageHash: meta.get("pageHash") ?? null,
     sentAt: meta.get("sentAt") ?? null,
+    notSent: meta.get("notSent")?.why ?? null,
     ownSend: meta.get("ownSend") === true,
     pins: pins.sort((a, b) => a.number - b.number),
     revisedAt: meta.get("revisedAt") ?? null,
