@@ -313,7 +313,7 @@ export default {
         // scripts/check.ts
         "scripts/lib-import-check.ts",
         // scripts/check.ts
-        "scripts/svelte-unused-css.ts",
+        "scripts/svelte-compiled-check.ts",
         // scripts/check.ts
         "scripts/css-layers-check.ts",
         // scripts/check.ts

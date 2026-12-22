@@ -1,3 +1,14 @@
+<script lang="ts" module>
+  /**
+   * The files' column as it was last left on this page, in whichever
+   * conversation's Changes; null until it is moved, while it stands as this
+   * browser keeps it. Each conversation's Changes stays built behind the
+   * others, and one that held a width of its own stood at the old one when
+   * it was shown, and kept that over the new.
+   */
+  let left = $state.raw<KeptSplit | null>(null);
+</script>
+
 <script lang="ts">
   /**
    * The session's changes, reviewed in place: where they go first, the pull
@@ -43,7 +54,11 @@
     IconSearch,
   } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import { keepSplit, keptSplit } from "../side/kept-split.svelte";
+  import {
+    type KeptSplit,
+    keepSplit,
+    keptSplit,
+  } from "../side/kept-split.svelte";
   import SideSurface from "../side/SideSurface.svelte";
   import ChangesDiffs from "./ChangesDiffs.svelte";
   import ChangesFilter from "./ChangesFilter.svelte";
@@ -121,17 +136,22 @@
   // @limit asked: cawco:artifact/23652cca-bf50-4a25-8299-a7d86029da98
   const SPLIT_FROM = 1380;
 
-  const kept = untrack(() => keptSplit(KEEP));
-  /** The files' share while their column stands. */
-  let share = kept?.share ?? FILES.start;
+  const kept = $derived(left ?? keptSplit(KEEP));
+  /** The files' share while their column stands: as kept, and a drag's own until it ends. */
+  let share = $derived(kept?.share ?? FILES.start);
   /** The files' column is put away: the diffs have the whole pane. */
-  let away = $state(kept?.expanded === true);
+  let away = $derived(kept?.expanded === true);
+  /** The share the split is laid out at: as kept alone, since paneforge rebuilds the layout from a changed `defaultSize`, and a drag sets the layout itself. */
+  const laid = $derived(
+    kept?.expanded === true ? 0 : (kept?.share ?? FILES.start)
+  );
   let column = $state<ReturnType<typeof Resizable.Pane>>();
   /** The files' share as a hand took the divider; null while none holds it. */
   let dragFrom: number | null = null;
 
   function keepColumn(): void {
-    keepSplit(KEEP, { share, ...(away ? { expanded: true as const } : {}) });
+    left = { share, ...(away ? { expanded: true as const } : {}) };
+    keepSplit(KEEP, left);
   }
   /** The column took another size: the divider's, by a pointer or a key. A drag is kept as it ends; one that put the column away leaves it the width it had, not the narrowest it passed. */
   function columnResized(size: number): void {
@@ -523,7 +543,7 @@
             collapsible
             data-behind={face === "diffs" || undefined}
             data-slot="changes-files"
-            defaultSize={away ? 0 : share}
+            defaultSize={laid}
             maxSize={FILES.most}
             minSize={FILES.least}
             onResize={columnResized}
@@ -553,7 +573,7 @@
           <Resizable.Pane
             data-behind={face === "files" || undefined}
             data-slot="changes-review"
-            defaultSize={away ? 100 : 100 - share}
+            defaultSize={100 - laid}
             minSize={100 - FILES.most}
             turns
             {@attach measuredDiffs}

@@ -95,19 +95,7 @@
   /** The tiles' order, which way a swap between their setups moves. */
   const TILE_AT = { github: 1, linear: 2 } as const;
   /** Which way the last swap between the two setups went along the tiles: 1 rightward, -1 leftward, 0 for none. */
-  let setupDir = 0;
-  let setupWas = untrack(() => setupHome);
-  $effect.pre(() => {
-    const next = setupHome;
-    if (next !== setupWas) {
-      const was = setupWas;
-      setupDir =
-        next !== null && was !== null
-          ? Math.sign(TILE_AT[next] - TILE_AT[was])
-          : 0;
-      setupWas = next;
-    }
-  });
+  let setupDir = $state(0);
   /** Leaving a tie for the project's own files, asked and not yet answered: the press first says what it stops (DESIGN.md, ceremony matches consequence). */
   let leaving = $derived(opening === "files");
   let connectionPick = $state<string | null>(null);
@@ -239,6 +227,11 @@
   );
 
   function openSetup(home: "github" | "linear") {
+    // Said with the swap itself: an effect that noticed the swap ran once the
+    // new form was drawn, so each form came in from the last swap's side.
+    if (home !== setupHome) {
+      setupDir = setupHome ? Math.sign(TILE_AT[home] - TILE_AT[setupHome]) : 0;
+    }
     setupHome = home;
     connectionPick = null;
     teamPick = null;
@@ -533,9 +526,9 @@
         data-slot="setup-asks"
       >
         <!-- GitHub's setup and Linear's swap as a conversation's tabs do: the
-             new one glides in from the side of the tile picked (`setupDir`,
-             read as it is drawn), the one it replaces goes at once, and the
-             form's height follows it (motion/morph). -->
+             new one glides in from the side of the tile picked (`setupDir`),
+             the one it replaces goes at once, and the form's height follows it
+             (motion/morph). -->
         <div class="relative min-w-0" {@attach morph()}>
           {#key setupHome}
             <div
