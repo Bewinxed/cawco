@@ -250,6 +250,9 @@ export const tuneWords = {
   /** A keep that takes some sides off a class or declaration that can't be split so. */
   removeApart: (written: string, sides: string) =>
     `Can't take only ${sides} off ${quoted(written)}.`,
+  /** A removal that takes away everything an `@utility` holds. */
+  removeEmpties: (utility: string) =>
+    `${quoted(utility)} would be left empty, which Tailwind refuses.`,
   /** A keep whose removal touches a line another change of the same keep writes. */
   removeClash: (at: string) =>
     `${at} gets another change in this keep. Keep one at a time.`,
