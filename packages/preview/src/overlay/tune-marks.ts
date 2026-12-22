@@ -21,7 +21,7 @@
  *   with live curved-corner / proportional-spacing previews and one-click Reset.
  */
 
-import { isA, MoveWatch, SizeWatch, sameBox, styleOf } from "@cawco/core/realm";
+import { isA, MoveWatch, sameBox, styleOf } from "@cawco/core/realm";
 import {
   emptyGripStates,
   GRIP_FIELD,
@@ -36,7 +36,7 @@ import {
 } from "@cawco/core/stage-tune";
 import { tuneFaceWords, tuneWords } from "@cawco/core/words/tune";
 import { inTop, rectOf } from "./frames";
-import { inLaidOutFrame } from "./laid-out";
+import { FirstSizeWatch, inLaidOutFrame } from "./laid-out";
 import { coveredByFloat, onFloats } from "./top-layer";
 import { holdClock } from "./tune-frames";
 import { nextTask } from "./tune-slices";
@@ -2996,9 +2996,9 @@ export function tuneMarks(
     }
   };
   let observedEl: Element | null = null;
-  // Each element watched by an observer of its own window's: a width's document's element by its frame's (core realm.ts).
+  // Heard first in each frame's step, through the laid-out probes' observer, before any observer of the page's: its read with the step's reads, its draw after them (laid-out.ts `FirstSizeWatch`); a width's document's element by its frame's own observer.
   // Its size changed: its box read as the notice comes, after this frame's layout and before its paint, and the marks drawn there, in the frame that resized it.
-  const resizeObserver = new SizeWatch(() => {
+  const resizeObserver = new FirstSizeWatch(() => {
     const target = observedEl;
     if (!target) {
       return;
@@ -3014,11 +3014,14 @@ export function tuneMarks(
     cancelAnimationFrame(drawing);
     drawing = 0;
     laidBox = { el: target, box: target.getBoundingClientRect() };
+    let read: ReturnType<typeof readMarks>;
     try {
-      draw(readMarks());
+      read = readMarks();
     } finally {
       laidBox = null;
     }
+    // Drawn once every read of the step has run (laid-out.ts).
+    return () => draw(read);
   });
   // Its box moved with its size kept (a sibling above it grew, its list reordered, its root zoomed): the marks stand where the frame that moved it laid it out, from the box the notice brings.
   const moveWatch = new MoveWatch((box) => {
