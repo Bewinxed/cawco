@@ -48,6 +48,11 @@ import { extname, join, resolve, sep } from "node:path";
 import type { Duplex } from "node:stream";
 import tls from "node:tls";
 import { fileURLToPath } from "node:url";
+import {
+  CLIENT_ADDRESS_HEADER,
+  clientAddressHeaders,
+  DASHBOARD_RELAY_HEADER,
+} from "@cawco/core/dashboard-relay";
 import { handedSockets, noSocketHanded } from "@cawco/core/socket-activation";
 import { applyRelayPeer, listenInherited } from "./inherited-relay.ts";
 import { publicOrigin } from "./public-origin.ts";
@@ -440,7 +445,7 @@ function onRequest(req: IncomingMessage, res: ServerResponse): void {
 const relayed = new Set<Duplex>();
 
 function onUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
-  applyRelayPeer(req);
+  const peer = applyRelayPeer(req);
   relayed.add(socket);
   socket.on("close", () => relayed.delete(socket));
   // `http.Server` drops a socket's error handling the moment it emits
@@ -467,13 +472,16 @@ function onUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
     const lines = [`${req.method} ${req.url} HTTP/1.1`];
     for (let i = 0; i < req.rawHeaders.length; i += 2) {
       // The hub is the one being addressed now, so it gets its own Host, and
-      // none of the page's origin, which this gate has read; every other
+      // none of the page's origin, which this gate has read, nor of what
+      // this relay alone says (where it came from, below); every other
       // header (the websocket key above all) is the browser's and is
       // forwarded untouched, because the hub's 101 is computed from it.
       const name = req.rawHeaders[i].toLowerCase();
       if (
         name === "host" ||
         name === PAGE_ORIGIN_HEADER ||
+        name === CLIENT_ADDRESS_HEADER ||
+        name === DASHBOARD_RELAY_HEADER ||
         BROWSER_HEADERS.has(name)
       ) {
         continue;
@@ -493,6 +501,11 @@ function onUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
     // previews may be framed from.
     if (req.headers.origin) {
       lines.push(`${PAGE_ORIGIN_HEADER}: ${own}`);
+    }
+    for (const [name, value] of Object.entries(
+      clientAddressHeaders(peer.address)
+    )) {
+      lines.push(`${name}: ${value}`);
     }
     upstream.write(`${lines.join("\r\n")}\r\n\r\n`);
     if (head?.length) {

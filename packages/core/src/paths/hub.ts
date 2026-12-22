@@ -84,6 +84,10 @@ export const hubAreasDir = (): string => join(dirname(hubDbPath()), "areas");
 export const hubUpdatePolicyPath = (): string =>
   join(dirname(hubDbPath()), "update-policy.json");
 
+/** The hub's secret key (hub secret-box.ts), beside its database `db`: 32 bytes, 0600. */
+export const hubSecretKeyPath = (db: string): string =>
+  join(dirname(db), "secrets.key");
+
 /** Where this hub answers (core hub-listens.ts), beside its database. */
 export const hubListensPath = (): string =>
   join(dirname(hubDbPath()), "listens.json");

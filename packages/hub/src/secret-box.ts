@@ -9,15 +9,12 @@
  * key does not open reads as no secret, so its feature asks for it again.
  * Values kept before sealing are sealed in place at start (db/seal-at-rest.ts).
  */
-import {
-  createCipheriv,
-  createDecipheriv,
-  hkdfSync,
-  randomBytes,
-} from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, renameSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
+import { deriveHubKey } from "@cawco/core/dashboard-relay";
+import { hubSecretKeyPath } from "@cawco/core/paths/hub";
 import { writeStateFileSync } from "@cawco/core/state-file";
 import { DB_PATH } from "./config";
 
@@ -88,9 +85,7 @@ const loadKey = (path: string): { key: Buffer; made: boolean } => {
 /** Whether a stored value is one the hub sealed (it may still not open, under another key). */
 export const isSealed = (value: string): boolean => value.startsWith(PREFIX);
 
-const makeSecretBox = (
-  path = join(dirname(DB_PATH), "secrets.key")
-): SecretBox => {
+const makeSecretBox = (path = hubSecretKeyPath(DB_PATH)): SecretBox => {
   // The key's first name, from when it sealed connections only.
   const first = join(dirname(path), "connections.key");
   if (!existsSync(path) && existsSync(first)) {
@@ -101,8 +96,7 @@ const makeSecretBox = (
   return {
     made,
     path,
-    derive: (label) =>
-      Buffer.from(hkdfSync("sha256", key, Buffer.alloc(0), label, KEY_BYTES)),
+    derive: (label) => deriveHubKey(key, label),
     seal: (plain) => {
       const iv = randomBytes(IV_BYTES);
       const cipher = createCipheriv("aes-256-gcm", key, iv);
