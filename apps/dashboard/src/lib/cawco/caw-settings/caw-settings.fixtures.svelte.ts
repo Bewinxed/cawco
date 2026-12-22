@@ -216,6 +216,7 @@ export const CHAT: CawRunsAs = {
   account: "jude",
   harness: "claude",
   model: "claude-opus-5-5",
+  harnessChosen: true,
   mode: { value: "acceptEdits", from: "project" },
 };
 
@@ -322,11 +323,14 @@ export class FixtureCaw {
       modeInEffect: CHAT.mode,
       model: CHAT.model,
       on,
+      harnessChosen: true,
       problem: null,
+      problemFix: null,
       running: this.#running ? RUNNING : [],
       spendUsd: 41.2,
       starting: false,
       startingId: null,
+      startsOnMachine: null,
     };
   }
 

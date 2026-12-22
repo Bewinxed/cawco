@@ -113,7 +113,10 @@ import {
   permissionModeNamed,
   WIRE_PERMISSION_MODES,
 } from "@cawco/core/harness/modes";
-import { traitsOf } from "@cawco/core/harness/traits";
+import {
+  CREDENTIAL_STORE_HARNESSES,
+  traitsOf,
+} from "@cawco/core/harness/traits";
 import {
   type FleetHarnessConfig,
   type HarnessConfigKind,
@@ -394,6 +397,7 @@ import {
   stagePlaceRef,
 } from "./caw";
 import { cawAskRoutes, createCawAsk } from "./caw-ask";
+import { createCawRunsOn } from "./caw-runs-on";
 import { stallOffer } from "./chatgpt-offer";
 import { watchClaudeReleases } from "./claude-releases";
 import { createClock } from "./clock";
@@ -822,6 +826,7 @@ import { createStageBuilds } from "./stage-builds";
 import { templateOf } from "./stages";
 import { createStartHolds } from "./start-holds";
 import { createStartModelMoves } from "./start-model-moves";
+import { startCandidates } from "./start-models";
 import { sessionStartingSet } from "./starting-set";
 import { createStepWaits, type StepWaits } from "./step-waits";
 import { isStoredShapeError, keptAs } from "./stored-json";
@@ -1413,6 +1418,7 @@ export const createServer = (
     keepCodexLeave: () => keepCodexLeave,
     pendingCodexLeaves: () => pendingCodexLeaves,
     signinsFor: () => signinsFor,
+    cawRunsOn: () => cawRunsOn,
     unsignedHarness: () => unsignedHarness,
     noteCodexSignin: () => noteCodexSignin,
     forgetCodexEverywhere: () => forgetCodexEverywhere,
@@ -2057,6 +2063,7 @@ export const createServer = (
     noteCodexSignin,
     pendingCodexLeaves,
     signinsFor,
+    hasAccountToRun,
     unsignedHarness,
     forgetCodexEverywhere,
     completeOn,
@@ -2343,6 +2350,35 @@ export const createServer = (
   } = Context.get(services, MachineRuntime);
   const { createOrJoinProject, leadHome, newProject, workPlaces } =
     createProjectJoining(ctx);
+  // What a project's Caw runs on: the harness it was given, else one that
+  // can run on the machine he would start on, by who is signed in there and
+  // what each harness reports of itself (caw-runs-on.ts).
+  const cawRunsOn = createCawRunsOn({
+    machineOf: (project) => {
+      const place = workPlaces.now(project);
+      return place.kind === "folder"
+        ? place.machineId
+        : leadHome.machine(project.id);
+    },
+    signedIn: (machineId, harness) =>
+      harnessReportOf(machineId, harness) !== undefined &&
+      refusedHarness(machineId, harness) === undefined &&
+      hasAccountToRun(machineId, harness),
+    unaccounted: (machineId, harness) => {
+      if (
+        !CREDENTIAL_STORE_HARNESSES.some((one) => one === harness) ||
+        harnessReportOf(machineId, harness) === undefined ||
+        refusedHarness(machineId, harness) !== undefined
+      ) {
+        return;
+      }
+      const { models, own } = startCandidates(
+        modelListing(machineId, harness),
+        undefined
+      );
+      return own ?? models[0];
+    },
+  });
   const { learnCheckout, runOnMachine, stopCommands } =
     createMachineCommands(ctx);
   const {
@@ -4964,7 +5000,14 @@ export const createServer = (
       return !provenCold(row, state);
     },
     pageCards: (artifactId, cards) => artifacts.pageCards(artifactId, cards),
-    project: (id) => db.project(id),
+    project: (id) => {
+      const project = db.project(id);
+      if (!project) {
+        return;
+      }
+      const { harness, model } = cawRunsOn(project);
+      return { ...project, cawHarness: harness, cawModel: model };
+    },
     trigger: (projectId, event) => triggers.route(projectId, event),
     heard: (decided) => push.decided(decided),
     seen: (artifactId, card) => push.decidedSeen(artifactId, card),
@@ -9065,7 +9108,7 @@ export const createServer = (
       .map((agent) => agent.machineId)
       .filter((machineId) => registry.agent(machineId));
 
-  const projectOut = createProjectOut(db);
+  const projectOut = createProjectOut(db, cawRunsOn);
 
   // Each project's spend cap: what holds its attempts and its Caw back (project-caps.ts).
   const caps = createCaps({
@@ -10107,6 +10150,7 @@ export const createServer = (
     // last chose for its harness on that machine), or refused, saying so,
     // when it names none.
     spawn: (machineId, payload) => spawnSession(machineId, payload, "project"),
+    runsOn: cawRunsOn,
     startRefusal: async (
       { machineId, cwd, harness, model, permissionMode },
       projectId
@@ -10121,7 +10165,7 @@ export const createServer = (
           ...(permissionMode ? { permissionMode } : {}),
         },
       });
-      return machines[0]?.refusal?.words;
+      return machines[0]?.refusal;
     },
     // Turning Caw off stops what he started the way a forget stops a
     // project's sessions: each row confirmed as its machine ends it.
@@ -10148,6 +10192,7 @@ export const createServer = (
   leadPort.fill(caw);
   // Each kind of trigger's harness, model, mode and account (trigger-settings.ts).
   const triggerSettings = Context.get(services, TriggerSettings);
+  triggerSettings.fillCawRunsOn(cawRunsOn);
   // The trigger router (triggers.ts): every trigger on a project's thing
   // goes to the session on it, else a fresh one; never to Caw's conversation.
   /** Where a continuation's job stands once nothing more happens to it. */
@@ -11919,6 +11964,7 @@ export const createServer = (
     ask: (actor, input, toolUseId) =>
       hubAsks.ask(actor, PROJECT_SETTINGS, input, toolUseId),
     // His switch's own path: off, what he started finishes, his turn among them.
+    cawRunsOn,
     caw: (projectId, change) =>
       caw.configure(
         projectId,
@@ -12110,19 +12156,17 @@ export const createServer = (
         if (!project) {
           return { ok: false, reason: decidesWords.noProject };
         }
-        return deciderHarnessOnline(project.cawHarness)
+        const { harness, model } = cawRunsOn(project);
+        return deciderHarnessOnline(harness)
           ? {
               ok: true,
-              runs: {
-                harness: project.cawHarness,
-                ...(project.cawModel ? { model: project.cawModel } : {}),
-              },
+              runs: { harness, ...(model ? { model } : {}) },
             }
           : {
               ok: false,
               reason: decidesWords.cantRun(
                 member.name,
-                deciderHarnessName(project.cawHarness)
+                deciderHarnessName(harness)
               ),
             };
       }

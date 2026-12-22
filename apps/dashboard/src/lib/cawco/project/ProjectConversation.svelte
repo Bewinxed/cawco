@@ -38,6 +38,7 @@
    *   draws are not lent to the composer (`asksElsewhere`).
    */
   import { HARNESSES, type HarnessKind } from "@cawco/core/harness/kinds";
+  import { machineLabel } from "@cawco/core/machine-names";
   import { CAW_NO_MACHINE } from "@cawco/core/project-conversation";
   import {
     type ProjectSuggestions,
@@ -88,7 +89,6 @@
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
-  import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import {
     IconChevronLeft,
     IconClose,
@@ -99,8 +99,9 @@
   import { crossIn } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { barGlass } from "../bar-glass.svelte";
-  import { modeSource } from "../caw-settings/caw-settings";
-  import ModeChip from "../caw-settings/ModeChip.svelte";
+  import { runsFrom } from "../caw-settings/caw-settings";
+  import RunsAs from "../caw-settings/RunsAs.svelte";
+  import { installedOn } from "../harness-offer.svelte";
   import { dropStart } from "../spawn/parked.svelte";
   import CawAtWork from "./CawAtWork.svelte";
   import ConversationHero from "./ConversationHero.svelte";
@@ -355,7 +356,12 @@
       shown !== null &&
       shown === lead.project?.conversationInstanceId
       ? {
-          harness: lead.harness,
+          // With none chosen, the one this conversation runs on, whoever has
+          // signed in since.
+          harness:
+            (lead.view?.harnessChosen === false &&
+              lead.conversation?.harness) ||
+            lead.harness,
           model: lead.model,
           // A conversation runs on every harness CawCo runs.
           harnesses: [...HARNESSES],
@@ -367,11 +373,7 @@
             model: string;
           }) => {
             choosing = true;
-            lead.configure(
-              harness === lead.harness
-                ? { model: model || null }
-                : { harness, model: model || null }
-            );
+            lead.configure({ harness, model: model || null });
           },
           pending: choosing && lead.moving,
           refused: choosing ? lead.refused : null,
@@ -579,11 +581,10 @@
     });
   });
 
-  /** The mode his conversation starts in, set by its composer until it has started; none on a harness with none. */
+  /** The mode his conversation starts in; null on a harness with none. */
   const startsIn = $derived(lead.view?.modeInEffect.value ?? null);
-  const modeFrom = $derived(
-    lead.view ? modeSource(lead.view.modeInEffect) : null
-  );
+  /** What his row sets of itself, and where the rest comes from (RunsAs). */
+  const { from, tips } = $derived(runsFrom(lead.view));
 
   /** What the hero's composer stands over the pane's foot, in px, as it reports it (Composer `onfoot`); 0 until it has. */
   let composerFoot = $state(0);
@@ -816,7 +817,7 @@
                   fleet={composerFleet}
                   agentName="Caw"
                   draft={lead.draft}
-                  lead={startsIn && lead.harness ? modeRow : undefined}
+                  lead={lead.view ? runsRow : undefined}
                   onfoot={(foot) => {
                     composerFoot = foot.stack;
                   }}
@@ -826,6 +827,9 @@
                   }}
                   paneVisible
                   sendError={startError || (lead.problem ?? "")}
+                  sendErrorWay={startError
+                    ? undefined
+                    : (lead.problemWay ?? undefined)}
                   sending={starting}
                 />
               </RegionBoundary>
@@ -859,24 +863,34 @@
   </div>
 </div>
 
-{#snippet modeRow()}
-  {#if startsIn && lead.harness}
-    <Tip disabled={!modeFrom?.tip} label={modeFrom?.tip ?? ""}>
-      {#snippet children(tip)}
-        <span {...tip} class="inline-flex min-w-0" data-slot="starts-in">
-          <ModeChip
-            harness={lead.harness ?? "claude"}
-            id="caw-starts-in"
-            inherited={Boolean(modeFrom?.from)}
-            mode={startsIn}
-            onpick={(mode) =>
-              detach(lead.configure({ mode }), "set Caw's mode")}
-            readonly={connectionStore.hub === "unreachable"}
-          />
-        </span>
-      {/snippet}
-    </Tip>
-  {/if}
+{#snippet runsRow()}
+  <!-- What his conversation starts as, each its own picker, until it has
+       started: his settings' row (RunsAs), but for the account. -->
+  <RunsAs
+    account={null}
+    {from}
+    harness={lead.harness}
+    id="caw-starts-as"
+    installed={installedOn(lead.startsOnMachine)}
+    machineId={lead.startsOnMachine?.machineId ?? ""}
+    machineName={lead.startsOnMachine
+      ? machineLabel(lead.startsOnMachine.hostname)
+      : ""}
+    mode={startsIn}
+    model={lead.model}
+    onchange={({ harness, mode, model }) =>
+      detach(
+        lead.configure({
+          ...(harness ? { harness } : {}),
+          ...(mode ? { mode } : {}),
+          ...(model === undefined ? {} : { model }),
+        }),
+        "set what Caw starts as"
+      )}
+    readonly={connectionStore.hub === "unreachable"}
+    {tips}
+    withAccount={false}
+  />
 {/snippet}
 
 {#snippet atWorkTail()}

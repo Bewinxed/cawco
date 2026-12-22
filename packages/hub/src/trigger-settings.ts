@@ -34,6 +34,8 @@ import {
 } from "@cawco/core/triggers";
 import { Context, Effect, Layer } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
+import { portOf } from "./boot";
+import type { CawRunsOnOf } from "./caw-runs-on";
 import type { DbShape } from "./db";
 import { Db } from "./db";
 import type { ProjectRow } from "./db/projects";
@@ -75,12 +77,16 @@ const settingBody = t.Object({
 const KIND = t.UnionEnum(TRIGGER_KINDS);
 
 const make = ({ accounts, db }: TriggerSettingsDeps) => {
+  const runsOn = portOf<CawRunsOnOf>("cawRunsOn", (project) => ({
+    chosen: project.cawHarness !== null,
+    harness: project.cawHarness ?? HARNESSES[0],
+    model: project.cawModel,
+  }));
   /** The project's Caw settings, what a kind's harness, model and account fall back to. */
-  const cawOf = (project: ProjectRow) => ({
-    harness: project.cawHarness,
-    model: project.cawModel ?? null,
-    account: project.inEffect.account.value,
-  });
+  const cawOf = (project: ProjectRow) => {
+    const { harness, model } = runsOn.now()(project);
+    return { harness, model, account: project.inEffect.account.value };
+  };
 
   /** One kind's settings in effect for `project`. */
   const inEffect = (
@@ -141,6 +147,9 @@ const make = ({ accounts, db }: TriggerSettingsDeps) => {
     });
 
   return {
+    /** What a project's Caw runs on (caw-runs-on.ts), once the hub can read it of its machines. */
+    fillCawRunsOn: runsOn.fill,
+
     inEffect,
 
     /**

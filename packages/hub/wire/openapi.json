@@ -60935,7 +60935,12 @@
             "type": "string"
           },
           "harness": {
-            "$ref": "#/components/schemas/HarnessKind"
+            "$ref": "#/components/schemas/HarnessKind",
+            "description": "What he runs on: the harness the project was given ({@link * harnessChosen}), else one that can run on the machine he would start on\n(hub caw-runs-on.ts), with the model it needs named where it needs one."
+          },
+          "harnessChosen": {
+            "description": "The person, or Caw for them, gave the project its harness; off, {@link harness} moves with who is signed in.",
+            "type": "boolean"
           },
           "hearsTasks": {
             "description": "Whether the conversation reads what the person writes on the project's\ntasks: a comment, a to-do or a task they add (hub task-input.ts). On or\noff, like the rest of their words.",
@@ -60968,6 +60973,10 @@
             "description": "Why Caw could not start now, on or off, or why its last start failed;\nnull when he could. One a check of the start still finds is said as the\ncheck finds it now, and goes with its cause.",
             "type": "string"
           },
+          "problemFix": {
+            "$ref": "#/components/schemas/ProjectConversationViewProblemFix",
+            "description": "What puts {@link problem} right, where a page of CawCo does (core `StartFix`); null: none, or no problem."
+          },
           "running": {
             "description": "What Caw started that still runs, as his off control lists it, each lead\nrow followed by its delegates: the sessions his work items run, and his\nown turn while an event started it. Turning him off with any of these\nrunning names which stop; the rest finish.",
             "type": "array",
@@ -60986,12 +60995,17 @@
           "startingId": {
             "description": "The session his start is making, minted before its spawn is asked for,\nwhile that start runs: his panel draws it as his conversation from the\nfirst moment, its transcript read once the start has named it. Null\nwhile no start runs.",
             "type": "string"
+          },
+          "startsOnMachine": {
+            "description": "The machine his next start goes to; null while none is online.",
+            "type": "string"
           }
         },
         "required": [
           "attemptsHearComments",
           "changesSettings",
           "harness",
+          "harnessChosen",
           "hearsTasks",
           "modeInEffect",
           "on",
@@ -60999,6 +61013,14 @@
           "running",
           "spendUsd",
           "starting"
+        ]
+      },
+      "ProjectConversationViewProblemFix": {
+        "type": "string",
+        "enum": [
+          "accounts",
+          "cli-tools",
+          "sign-in"
         ]
       },
       "ProjectDeleted": {
@@ -67303,7 +67325,7 @@
             "description": "The folder named (no path, no git URL, none on the machine), what the\nmachine says of it, the machine away, the mode, a clean start, or the\nstart itself (its model, account, harness or project)."
           },
           "fix": {
-            "$ref": "#/components/schemas/StartRefusalFix",
+            "$ref": "#/components/schemas/ProjectConversationViewProblemFix",
             "description": "What puts it right: Configure's Accounts, the harness's CLI there, or signing the harness in on the machine."
           },
           "mode": {
@@ -67328,14 +67350,6 @@
           "mode",
           "start",
           "where"
-        ]
-      },
-      "StartRefusalFix": {
-        "type": "string",
-        "enum": [
-          "accounts",
-          "cli-tools",
-          "sign-in"
         ]
       },
       "StartRefusalMode": {

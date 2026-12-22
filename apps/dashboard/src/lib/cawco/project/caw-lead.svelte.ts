@@ -34,6 +34,7 @@ import { bringIntoView } from "@cawco/core/bring-into-view";
 import { detach } from "@cawco/core/detach";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { OfferedMode } from "@cawco/core/harness/modes";
+import { machineLabel } from "@cawco/core/machine-names";
 import {
   CAW_NO_MACHINE,
   type CawInitiated,
@@ -50,6 +51,7 @@ import { failureWords } from "#lib/platform/hub-read.js";
 import { browser } from "$app/env";
 import { dur } from "../../platform/motion/curves.svelte";
 import { store, stored } from "../../platform/storage";
+import { startFixWay } from "../harness-offer.svelte";
 import { connectionStore } from "../hub/socket.svelte";
 import type { BoardRow } from "../links";
 import { minimizedAsks } from "../minimized-asks.svelte";
@@ -588,9 +590,13 @@ export class CawLead {
   readonly project = $derived.by(() => this.#row());
   /** Whether the project's events reach a conversation; null until the project is read. */
   readonly on = $derived(this.project ? this.project.eventsOn : null);
-  /** His harness and model (null: the harness's default), the project's settings. */
-  readonly harness = $derived(this.project?.cawHarness ?? null);
-  readonly model = $derived(this.project?.cawModel ?? null);
+  /** What he runs on, the project's settings or, with none, what can run (the hub's view; the row until it is read), and his model (null: the harness's default). */
+  readonly harness = $derived(
+    this.view?.harness ?? this.project?.cawHarness ?? null
+  );
+  readonly model = $derived(
+    this.view ? this.view.model : (this.project?.cawModel ?? null)
+  );
   /**
    * The conversation his panel shows: the project's conversation, the one
    * its row names (`conversationInstanceId`), as the hub names it (caw.ts
@@ -653,6 +659,12 @@ export class CawLead {
   readonly problem = $derived(
     this.#machinesOnline ? (this.view?.problem ?? null) : CAW_NO_MACHINE
   );
+  /** The machine his next start goes to, as the hub says it. */
+  readonly startsOnMachine = $derived(
+    boardStore.machines.find(
+      (one) => one.machineId === this.view?.startsOnMachine
+    ) ?? null
+  );
   /**
    * What a start of his turns on, as this page holds it: the machines and
    * what each says of its agents, the accounts' sign-ins, and his own
@@ -677,6 +689,22 @@ export class CawLead {
       this.view?.modeInEffect.value,
     ])
   );
+  /** Where {@link problem} is put right, as New Session links it; null where no page of CawCo does. */
+  readonly problemWay = $derived.by(() => {
+    const { harness, view } = this;
+    return this.problem !== null &&
+      this.problem === view?.problem &&
+      view.problemFix &&
+      harness
+      ? startFixWay(
+          view.problemFix,
+          harness,
+          this.startsOnMachine
+            ? machineLabel(this.startsOnMachine.hostname)
+            : ""
+        )
+      : null;
+  });
   /** You can talk to him, on or off: the project is read and a machine is online for him to start on. */
   readonly canTalk = $derived(this.project !== null && this.#machinesOnline);
 

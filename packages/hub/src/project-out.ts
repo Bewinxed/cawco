@@ -1,5 +1,6 @@
 import { placeNesting } from "@cawco/core/place-nesting";
 import type { BridgedHeldPlace } from "./bridged-held-place";
+import type { CawRunsOnOf } from "./caw-runs-on";
 import type { DbShape } from "./db";
 import { checkoutOf, type PlaceRow, type ProjectRow } from "./db/projects";
 import { budgetOf } from "./work-limits";
@@ -33,7 +34,7 @@ interface KeptForShippedApps {
  * does not read holds its work, which its dispatch's `paused` says.
  */
 export const createProjectOut =
-  (db: DbShape) =>
+  (db: DbShape, cawRunsOn: CawRunsOnOf) =>
   (project: ProjectRow, live: readonly ProjectRow[] = db.listProjects()) => {
     const {
       budgetMinutes,
@@ -54,8 +55,12 @@ export const createProjectOut =
       // 2026-11-03), as their one link; it goes once none is installable.
       remote: project.links[0] ?? null,
     };
+    // What his Caw runs on now, the one it was given or one that can run.
+    const runs = cawRunsOn(project);
     return {
       ...shown,
+      cawHarness: runs.harness,
+      cawModel: runs.model,
       budget: budgetOf({ budgetMinutes, budgetTurns, budgetUnread, budgetUsd }),
       createdAt: project.createdAt.toISOString(),
       moveDeclinedAt: project.moveDeclinedAt?.toISOString() ?? null,

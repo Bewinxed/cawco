@@ -16,7 +16,7 @@
    * and model go back together, as they are picked together).
    */
   import { CLAUDE_PROVIDER } from "@cawco/core/accounts";
-  import type { HarnessKind } from "@cawco/core/harness/kinds";
+  import { type HarnessKind, harnessName } from "@cawco/core/harness/kinds";
   import type { PermissionMode } from "@cawco/core/harness/modes";
   import { traitsOf } from "@cawco/core/harness/traits";
   import type { TriggerSetting } from "@cawco/core/triggers";
@@ -72,6 +72,7 @@
     tight = false,
     columns = false,
     tips = {},
+    withAccount = true,
   }: {
     /** Prefix for its popovers' ids. */
     id: string;
@@ -114,6 +115,8 @@
     columns?: boolean;
     /** A field's own tooltip, in place of where it inherits from (a trigger's default mode). */
     tips?: Partial<Record<TriggerField, string>>;
+    /** The account is picked here too, for a harness whose models come by account. */
+    withAccount?: boolean;
   } = $props();
 
   const phone = new MediaQuery(PHONE_QUERY);
@@ -176,7 +179,9 @@
 
   /** Accounts are picked for a harness whose models come by account (Claude Code). */
   const byAccount = $derived(
-    harness !== null && traitsOf(harness).modelCatalog === "account"
+    withAccount &&
+      harness !== null &&
+      traitsOf(harness).modelCatalog === "account"
   );
   const accountRow = $derived(
     accountsStore.accounts?.accounts.find((one) => one.id === account) ?? null
@@ -204,8 +209,15 @@
         }
   );
 
+  /** The model picked, or, with the harness's own default, the harness by its name. */
+  const ranBy = (kind: HarnessKind, picked: string | null): string =>
+    picked ? modelLabel(picked, kind) : harnessName(kind);
+  /** A harness that has modes: pi has none to pick. */
+  const moded = $derived(
+    harness === null || traitsOf(harness).permissionModes.length > 0
+  );
   const modelName = $derived(
-    withFrom(harness ? modelLabel(model ?? "", harness) : null, "model")
+    withFrom(harness ? ranBy(harness, model) : null, "model")
   );
   const look = $derived(mode ? permissionLook(mode, listed) : null);
   const modeName = $derived(
@@ -280,17 +292,19 @@
         {@render harnessFace()}
         <span data-slot="chip-label">{modelName}</span>
       </span>
-      <ModeChip
-        class={[fill, columns && "col-start-2"].filter(Boolean).join(" ")}
-        {glyphOnly}
-        harness={listed}
-        id={`${id}-mode`}
-        inherited={Boolean(from.mode)}
-        label={modeName}
-        {mode}
-        onpick={(next) => onchange({ mode: next })}
-        readonly
-      />
+      {#if moded}
+        <ModeChip
+          class={[fill, columns && "col-start-2"].filter(Boolean).join(" ")}
+          {glyphOnly}
+          harness={listed}
+          id={`${id}-mode`}
+          inherited={Boolean(from.mode)}
+          label={modeName}
+          {mode}
+          onpick={(next) => onchange({ mode: next })}
+          readonly
+        />
+      {/if}
     {:else}
       <Tip disabled={!tipOf("model")} label={tipOf("model")}>
         {#snippet children(tip)}
@@ -351,45 +365,47 @@
           </span>
         {/snippet}
       </Tip>
-      <Tip
-        disabled={!((glyphOnly && look) || tipOf("mode"))}
-        label={glyphOnly && look
-          ? [modeName, tipOf("mode")].filter(Boolean).join(". ")
-          : tipOf("mode")}
-      >
-        {#snippet children(tip)}
-          <span
-            {...tip}
-            data-slot="field"
-            class={[
-              "inline-flex min-w-0 items-center gap-inside",
-              columns && "col-start-2",
-            ]}
-          >
-            <ModeChip
-              align={side.mode}
-              class={fill}
-              {glyphOnly}
-              harness={listed}
-              id={`${id}-mode`}
-              inherited={Boolean(from.mode)}
-              label={modeName}
-              {mode}
-              onpick={(next) => onchange({ mode: next })}
-              bind:open={
-                () => pop === "mode",
-                (value) => {
-                  if (value) {
-                    side.mode = sideFor(`${id}-mode`, MODE_W);
+      {#if moded}
+        <Tip
+          disabled={!((glyphOnly && look) || tipOf("mode"))}
+          label={glyphOnly && look
+            ? [modeName, tipOf("mode")].filter(Boolean).join(". ")
+            : tipOf("mode")}
+        >
+          {#snippet children(tip)}
+            <span
+              {...tip}
+              data-slot="field"
+              class={[
+                "inline-flex min-w-0 items-center gap-inside",
+                columns && "col-start-2",
+              ]}
+            >
+              <ModeChip
+                align={side.mode}
+                class={fill}
+                {glyphOnly}
+                harness={listed}
+                id={`${id}-mode`}
+                inherited={Boolean(from.mode)}
+                label={modeName}
+                {mode}
+                onpick={(next) => onchange({ mode: next })}
+                bind:open={
+                  () => pop === "mode",
+                  (value) => {
+                    if (value) {
+                      side.mode = sideFor(`${id}-mode`, MODE_W);
+                    }
+                    pop = value ? "mode" : null;
                   }
-                  pop = value ? "mode" : null;
                 }
-              }
-            />
-            {@render reset("mode", ["mode"])}
-          </span>
-        {/snippet}
-      </Tip>
+              />
+              {@render reset("mode", ["mode"])}
+            </span>
+          {/snippet}
+        </Tip>
+      {/if}
     {/if}
     {#if byAccount}
       <Tip disabled={!tipOf("account")} label={tipOf("account")}>

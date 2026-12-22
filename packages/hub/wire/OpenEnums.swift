@@ -8210,6 +8210,47 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/ProjectConversationViewProblemFix`.
+    public enum ProjectConversationViewProblemFix: OpenEnum {
+        case accounts
+        case cliTools
+        case signIn
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "accounts": self = .accounts
+            case "cli-tools": self = .cliTools
+            case "sign-in": self = .signIn
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .accounts: "accounts"
+            case .cliTools: "cli-tools"
+            case .signIn: "sign-in"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.accounts, .cliTools, .signIn]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/ProjectOfferReason`.
     public enum ProjectOfferReason: OpenEnum {
         case caw
@@ -10334,47 +10375,6 @@ public enum OpenEnums {
         }
 
         public static let allCases: [Self] = [.clean, .folder, .machine, .mode, .start, ._where]
-
-        public init(from decoder: any Decoder) throws {
-            self = try Self.decodeOpen(from: decoder)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            try encodeOpen(to: encoder)
-        }
-    }
-
-    /// `#/components/schemas/StartRefusalFix`.
-    public enum StartRefusalFix: OpenEnum {
-        case accounts
-        case cliTools
-        case signIn
-        /// A value this app does not know: a newer hub's.
-        case unrecognized(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "accounts": self = .accounts
-            case "cli-tools": self = .cliTools
-            case "sign-in": self = .signIn
-            default: self = .unrecognized(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .accounts: "accounts"
-            case .cliTools: "cli-tools"
-            case .signIn: "sign-in"
-            case let .unrecognized(rawValue): rawValue
-            }
-        }
-
-        public var isUnrecognized: Bool {
-            if case .unrecognized = self { true } else { false }
-        }
-
-        public static let allCases: [Self] = [.accounts, .cliTools, .signIn]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

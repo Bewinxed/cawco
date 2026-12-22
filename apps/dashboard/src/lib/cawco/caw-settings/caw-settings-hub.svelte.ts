@@ -153,11 +153,14 @@ export class CawSettingsHub {
   /** What his chat runs as: the project's, a change over it while it is asked. */
   readonly chat = $derived.by((): CawRunsAs => {
     const { mode, ...asked } = this.#chat;
-    const held = this.#lead.view?.modeInEffect;
+    const { view } = this.#lead;
+    const held = view?.modeInEffect;
     return {
       account: this.#project().account,
-      harness: this.#project().cawHarness,
-      model: this.#project().cawModel,
+      harness: view?.harness ?? this.#project().cawHarness,
+      harnessChosen:
+        asked.harness !== undefined || view?.harnessChosen !== false,
+      model: view ? view.model : this.#project().cawModel,
       mode: mode
         ? { value: mode, from: "project" }
         : (held ?? { value: null, from: "project" }),

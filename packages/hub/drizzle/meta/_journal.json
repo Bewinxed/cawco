@@ -3718,6 +3718,13 @@
       "when": 1797955893847,
       "tag": "0538_work_items_provider_wait",
       "breakpoints": true
+    },
+    {
+      "idx": 539,
+      "version": "6",
+      "when": 1797957329315,
+      "tag": "0539_caw_harness_chosen",
+      "breakpoints": true
     }
   ]
 }
