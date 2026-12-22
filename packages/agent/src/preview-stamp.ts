@@ -172,7 +172,7 @@ async function nextLaunch(
 
 /** The runtime the command would have run its toolchain on: bun where `--bun` asked for it, else node, else bun, which stands in for node where a machine has none (as `bun run` does). */
 const runtimeOf = (bun: boolean): string | undefined =>
-  (bun ? undefined : (Bun.which("node") ?? undefined)) ?? userBun();
+  bun ? userBun() : (Bun.which("node") ?? userBun());
 
 /**
  * How the preview `at` starts: CawCo's start of its toolchain, or its own
