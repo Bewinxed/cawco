@@ -198,6 +198,7 @@ import {
   CONTROL_INPUTS_ROOM,
   CONTROL_INPUTS_WRITE,
   CONTROL_OWN_FOLDER_RETIRE,
+  CONTROL_OWN_FOLDERS_POINT,
   CONTROL_PLACE_PUSH,
   CONTROL_PLACE_REPO,
   CONTROL_REMOVE_FOLDER,
@@ -3629,6 +3630,10 @@ const startDaemon = (rediscover = false) =>
     // again as its session next starts (own-folders.ts).
     supervisor.declareControl(CONTROL_OWN_FOLDER_RETIRE, (asked) =>
       supervisor.retireOwnFolder(asked)
+    );
+    // A project's folder moved here: its sessions' folders are cut from it there now.
+    supervisor.declareControl(CONTROL_OWN_FOLDERS_POINT, (folders) =>
+      supervisor.pointOwnFolders(folders)
     );
     // The hub's sweep: which folders under ~/.worktrees stand, so an
     // archived workspace whose clone is still there is closed again.

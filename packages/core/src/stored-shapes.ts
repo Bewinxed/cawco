@@ -3223,6 +3223,7 @@ const FolderStoodShape = /* @__PURE__ */ builtOnUse(() =>
       branch: z.string().optional(),
       commit: z.string(),
       ignored: z.array(z.string()).optional(),
+      kept: z.array(z.string()).optional(),
     }),
     "FolderStood",
     "packages/core/src/workspace/controls.ts"
@@ -4807,6 +4808,7 @@ const FolderBackShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       branch: z.string().optional(),
+      changed: z.array(z.string()).optional(),
       missing: z.array(z.string()).optional(),
     }),
     "FolderBack",
@@ -4837,9 +4839,11 @@ const WorkspaceHoldingShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       ahead: z.number(),
+      at: z.string().optional(),
       bytes: z.number(),
       dirty: z.number(),
       excluded: z.array(z.string()).optional(),
+      ignored: z.array(z.string()).optional(),
       refused: z.string().optional(),
       stashes: z.number(),
       strays: z.number().optional(),

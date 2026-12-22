@@ -18,11 +18,13 @@
  * - `excluded/`: a checkout's files kept out of git only by its own excludes
  *   (core harness.ts `WorkspaceHolding` `excluded`), each at its path in it,
  *   copied as they are ({@link copyStrays});
+ * - `ignored/`: the files git ignores that a session wrote in its own
+ *   folder, each at its path in it, copied the same way;
  * - `head` and `branch`: the commit and branch it was on;
  * - `README.md`: what it is and how to take each part back.
  *
- * Files a tracked `.gitignore` covers are no part of one: they go with the
- * checkout.
+ * Files a tracked `.gitignore` covers in a clone are no part of one: they go
+ * with it.
  *
  * A workspace whose folder is no git clone any more (its clone deleted by
  * hand) has no git to read: archived with `discard`, its own entries are
@@ -266,15 +268,17 @@ export const carryReadme = async ({
       () => true,
       () => false
     );
-  const [bundle, commits, uncommitted, stashes, excluded] = await Promise.all(
-    [
-      "commits.bundle",
-      "commits",
-      "uncommitted.patch",
-      "stashes",
-      "excluded",
-    ].map(has)
-  );
+  const [bundle, commits, uncommitted, stashes, excluded, ignored] =
+    await Promise.all(
+      [
+        "commits.bundle",
+        "commits",
+        "uncommitted.patch",
+        "stashes",
+        "excluded",
+        "ignored",
+      ].map(has)
+    );
   return [
     `# ${title}`,
     "",
@@ -290,6 +294,8 @@ export const carryReadme = async ({
       "- `stashes/<n>.patch`: stash entry n, untracked files included: `git apply`.",
     excluded &&
       `- \`excluded/\`: the files the ${checkout}'s own excludes kept out of git, each at its path in it: \`cp -a ${folder}/excluded/. <a clone>\`.`,
+    ignored &&
+      `- \`ignored/\`: the files git ignores that its session wrote, each at its path in it: \`cp -a ${folder}/ignored/. <a checkout>\`.`,
     ...(left.length > 0
       ? ["", "Not copied:", ...left.map((one) => `- ${one}`)]
       : []),

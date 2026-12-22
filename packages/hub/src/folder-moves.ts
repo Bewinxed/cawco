@@ -56,6 +56,7 @@ import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { HARNESSES, harnessName } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
 import { type MachinePath, MachinePathRefused } from "@cawco/core/machine-path";
+import { ownFolderKeptDir } from "@cawco/core/paths/own-folder";
 import type {
   AgentHere,
   FolderForecast,
@@ -64,7 +65,9 @@ import type {
   MoveRun,
 } from "@cawco/core/project-folders";
 import type { ScratchWorktree } from "@cawco/core/protocol";
+import { knowsNotControl } from "@cawco/core/session/controls";
 import { blockWords, folderMoveWords } from "@cawco/core/words/folder-move";
+import { CONTROL_OWN_FOLDERS_POINT } from "@cawco/core/workspace/controls";
 import { Effect } from "effect";
 import { problem } from "elysia";
 import type { DbShape } from "./db";
@@ -614,22 +617,36 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
    * The sessions' own folders that go to another computer with the project's
    * (`sessions` as {@link sessionsIn} lists them), each read on both. One
    * that is retired is left out: its row goes along with where it stood, and
-   * the other computer cuts it again there as its session next starts.
+   * the other computer cuts it again there as its session next starts. The
+   * files its session wrote go in its place, from beside its record here to
+   * beside it there (core `ownFolderKeptDir`).
    */
   const ownMoves = async (
-    sourceMachineId: string,
-    targetMachineId: string,
+    source: { home: string; machineId: string },
+    target: { home: string; machineId: string },
     sessions: readonly FolderMoveSession[]
   ): Promise<(FolderMoveOwn & FolderRead)[]> => {
+    const { machineId: sourceMachineId } = source;
+    const { machineId: targetMachineId } = target;
     const folders = new Map(
       sessions.flatMap(({ instanceId, own }) => {
         const from = own && db.ownFolderOf(instanceId)?.path;
-        return own && from ? [[from, own.path] as const] : [];
+        if (!(own && from)) {
+          return [];
+        }
+        const kept = [
+          ownFolderKeptDir(source.home, from),
+          ownFolderKeptDir(target.home, own.path),
+        ] as const;
+        return [
+          [from, own.path] as const,
+          ...(own.retired?.kept ? [kept] : []),
+        ];
       })
     );
     const read = await Promise.all(
       [...folders].map(async ([from, to]) => {
-        const [{ source }, { destination }] = await Promise.all([
+        const [{ source: reading }, { destination }] = await Promise.all([
           deps.call(sourceMachineId, CONTROL_FOLDER_MOVE_READ, [
             { source: from, walk: true, own: true },
           ]),
@@ -637,12 +654,12 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
             { destination: to, walk: false, own: true },
           ]),
         ]);
-        return source && destination && source.block?.kind !== "source-gone"
+        return reading && destination && reading.block?.kind !== "source-gone"
           ? [
               {
                 from,
                 to: rebased(targetMachineId, to, "/", "/"),
-                source,
+                source: reading,
                 destination,
               },
             ]
@@ -730,7 +747,11 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
     const targetMachine = deps.machineName(target.machineId);
     const own =
       way === "relay"
-        ? await ownMoves(sourceMachineId, target.machineId, sessions)
+        ? await ownMoves(
+            { home: project.home, machineId: sourceMachineId },
+            target,
+            sessions
+          )
         : [];
     for (const each of own) {
       const block = readBlock(way, each);
@@ -1375,6 +1396,10 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
   const placeAll = async (row: FolderMoveRow): Promise<void> => {
     const { state } = row;
     const own = ownParts(row);
+    // A retired one's kept files are no worktree of the repository.
+    const folders = own.flatMap(({ to }) =>
+      to === ownFolderKeptDir(state.targetHome, to) ? [] : [to]
+    );
     for (const { job, to } of own) {
       await deps.call(row.targetMachineId, CONTROL_FOLDER_MOVE_PLACE, [
         { jobId: job, destination: to, made: false },
@@ -1385,7 +1410,7 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
         jobId: row.id,
         destination: state.targetPath,
         made: state.made,
-        ...(own.length > 0 ? { worktrees: own.map(({ to }) => to) } : {}),
+        ...(folders.length > 0 ? { worktrees: folders } : {}),
       },
     ]);
   };
@@ -1411,6 +1436,30 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
         );
       }
     }
+  };
+
+  /**
+   * On one computer, its records of the sessions' own folders say where
+   * their repository is now, as their rows do ({@link recordSessions}):
+   * what is opened from a retired one cuts it again there. An agent from
+   * before it learns that at each session's next launch.
+   */
+  const pointFolders = async (row: FolderMoveRow): Promise<void> => {
+    const { sourceMachineId, state, targetMachineId } = row;
+    const folders =
+      sourceMachineId === targetMachineId
+        ? db.ownFolders.cutFrom(targetMachineId, state.targetPath)
+        : [];
+    if (folders.length === 0) {
+      return;
+    }
+    await deps
+      .call(targetMachineId, CONTROL_OWN_FOLDERS_POINT, [folders])
+      .catch((error: unknown) => {
+        if (!knowsNotControl(error, CONTROL_OWN_FOLDERS_POINT)) {
+          throw error;
+        }
+      });
   };
 
   /**
@@ -1735,6 +1784,7 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
         return true;
       case "record":
         record(row);
+        await pointFolders(row);
         return true;
       case "carry":
         await carry(row);
@@ -2001,7 +2051,17 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
     }
   };
 
-  /** The sessions a move holds: paused for it, not yet started again by it. */
+  /** Whether a move has not recorded the project at its new folder yet, failed there or on its way. */
+  const beforeRecord = ({ stage, state }: FolderMoveRow): boolean => {
+    const step = isStep(stage) ? stage : state.error?.step;
+    return step !== undefined && BEFORE_RECORD.has(step);
+  };
+  /**
+   * The sessions a move holds: paused for it, not yet started again by it;
+   * and until it is recorded on another computer, each whose own folder is
+   * retired, whose kept files are being copied there: started here
+   * meanwhile, it would take them back and work in a folder no move takes.
+   */
   holdSessionsBy((instanceId) => {
     const held = db.folderMoves
       .rows()
@@ -2011,8 +2071,11 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
           row.state.sessions.some(
             (one) =>
               one.instanceId === instanceId &&
-              one.paused === true &&
-              !one.resumed
+              !one.resumed &&
+              (one.paused === true ||
+                (one.own?.retired !== undefined &&
+                  row.sourceMachineId !== row.targetMachineId &&
+                  beforeRecord(row)))
           )
       );
     return held

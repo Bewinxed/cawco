@@ -204,7 +204,10 @@ const queuedLine = (one: QueuedDelegate, now: number): string =>
   `- ${quote(one.title)} ${shortId(one.id)} · queued ${ago(one.queuedAt, now)}${one.heldBy ? `, behind ${quote(one.heldBy.title)} (${one.heldBy.globs})` : ""}${one.unreadable ? " · held: request unreadable" : ""}`;
 
 const heldLine = (work: HeldWork, now: number): string => {
-  const excluded = excludedNamed(work.excluded);
+  const excluded = excludedNamed([
+    ...(work.excluded ?? []),
+    ...(work.ignored ?? []),
+  ]);
   const left = work.session
     ? ` · left by the deleted session ${quote(work.session.name)}`
     : "";

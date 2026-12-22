@@ -7372,6 +7372,12 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "kept": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
@@ -8034,6 +8040,12 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "kept": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 },
                 "required": [
@@ -8179,6 +8191,12 @@
             "type": "string"
           },
           "ignored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "kept": {
             "type": "array",
             "items": {
               "type": "string"
@@ -15864,6 +15882,9 @@
       "ahead": {
         "type": "number"
       },
+      "at": {
+        "type": "string"
+      },
       "bytes": {
         "type": "number"
       },
@@ -15871,6 +15892,12 @@
         "type": "number"
       },
       "excluded": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "ignored": {
         "type": "array",
         "items": {
           "type": "string"

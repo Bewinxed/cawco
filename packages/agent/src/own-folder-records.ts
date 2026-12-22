@@ -11,6 +11,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { makeFolder } from "@cawco/core/folders";
 import type { FolderCut } from "@cawco/core/injected";
+import { ownFolderRecordsDir } from "@cawco/core/paths/own-folder";
 import type { ScratchWorktree } from "@cawco/core/protocol";
 import { hashText } from "./fleet";
 import { readOwnJson, writeJson } from "./json-file";
@@ -20,6 +21,8 @@ import { OwnFolderSchema } from "./stored-shapes";
 export interface OwnFolder extends ScratchWorktree {
   /** What it was cut from, until the session's opening has said it. */
   announce?: FolderCut;
+  /** Each secret file the cut copied in from the checkout, by its path in the folder, with the hash of what it copied: one that still has it is the cut's own, and any other is its session's. */
+  placed?: Record<string, string>;
   /** The project whose skills, servers and hooks are placed in it (fleet-place.ts `placesNow`). */
   projectId?: string;
 }
@@ -28,7 +31,7 @@ export interface OwnFolder extends ScratchWorktree {
 const folderOf = (value: unknown): OwnFolder | undefined =>
   OwnFolderSchema.safeParse(value).data;
 
-const recordsDir = (): string => join(homedir(), ".cawco", "scratch-worktrees");
+const recordsDir = (): string => ownFolderRecordsDir(homedir());
 const recordFile = (instanceId: string): string =>
   join(recordsDir(), `${hashText(instanceId)}.json`);
 

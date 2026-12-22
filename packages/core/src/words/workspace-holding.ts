@@ -13,6 +13,7 @@ export const holdingWords = (holding: WorkspaceHolding): string => {
   const excluded = holding.excluded ?? [];
   const folders = excluded.filter((path) => path.endsWith("/")).length;
   const files = excluded.length - folders;
+  const ignored = holding.ignored?.length ?? 0;
   return (
     [
       holding.ahead > 0 &&
@@ -22,6 +23,7 @@ export const holdingWords = (holding: WorkspaceHolding): string => {
       holding.stashes > 0 && counted(holding.stashes, "stash", "stashes"),
       files > 0 && counted(files, "excluded file", "excluded files"),
       folders > 0 && counted(folders, "excluded folder", "excluded folders"),
+      ignored > 0 && counted(ignored, "ignored file", "ignored files"),
       holding.strays &&
         `${counted(holding.strays, "entry", "entries")} of its own in a folder that is no git clone`,
     ]

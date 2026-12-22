@@ -152,10 +152,14 @@ export const excludedNamed = (excluded: readonly string[] = []): string =>
 const holdsWorkWords = (held: HeldWork): string => {
   const named = excludedNamed(held.excluded);
   if (held.session) {
+    const files = excludedNamed([
+      ...(held.excluded ?? []),
+      ...(held.ignored ?? []),
+    ]);
     return workWords.leftHeld(
       held.session.name,
       held.machine,
-      held.holds,
+      files ? `${held.holds}: ${files}` : held.holds,
       held.size,
       held.path
     );
@@ -618,7 +622,7 @@ export const createWorkspaces = ({
     size: sizeWords(workspace.holding.bytes),
     machine: machineName(db, workspace.machineId),
     machineId: workspace.machineId,
-    path: workspace.path,
+    path: workspace.holding.at ?? workspace.path,
     ...(workspace.sessionName === null
       ? {}
       : {

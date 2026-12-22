@@ -47,6 +47,7 @@ import { spawnWords } from "@cawco/core/words/spawn";
 import { holdingWords } from "@cawco/core/words/workspace-holding";
 import type {
   FolderStood,
+  OwnFolderPointed,
   OwnFolderRetire,
   OwnFolderRetired,
 } from "@cawco/core/workspace/controls";
@@ -59,6 +60,16 @@ import { fetchDefaultBranch, type Git, gitLive, hostGit } from "./git/run";
 import { useHubCredentialHelper } from "./git-credential";
 import { fillFromFolder } from "./host-store-fill";
 import { isDirectory } from "./is-directory";
+import {
+  dropKept,
+  keepAside,
+  keptDirOf,
+  keptOf,
+  type Placed,
+  placedAsIn,
+  placeSecrets,
+  putBack,
+} from "./kept-files";
 import { gaugeTables } from "./memory";
 import {
   changeFoldersAt,
@@ -73,14 +84,17 @@ import { within } from "./remove-folder";
 import { removeTree } from "./remove-tree";
 import { repoTop } from "./repo-top";
 import { errorText, warn } from "./session-log";
-import { copyOwnSecrets, inSource } from "./workspace";
+import { inSource } from "./workspace";
 import { cloneHolding } from "./workspace-records";
 import {
+  branchAt,
   carryWorktree,
   heldNothing,
   holdingOf,
   layUnsaved,
+  NOTHING_HELD,
   stoodAt,
+  type WorktreeHeld,
   worktreeHeld,
 } from "./worktree-held";
 
@@ -318,7 +332,7 @@ const isWorktree = async (path: string): Promise<boolean> =>
   (await lstat(join(path, ".git")).catch(unlessGone(undefined)))?.isFile() ??
   false;
 
-/** What the worktree at `path` holds that would be lost with it, in words; undefined when nothing would. */
+/** What the worktree at `path`, which no session ever ran in, holds that would be lost with it, in words; undefined when nothing would. */
 const heldWords = async (path: string): Promise<string | undefined> => {
   const held = await worktreeHeld(path);
   return heldNothing(held) ? undefined : holdingWords(holdingOf(held, 0));
@@ -474,7 +488,7 @@ export class OwnFolders {
   /**
    * The folder a session starts in, cut for it ({@link sourceOf} says from
    * what), with what a delegate's clone has so that it can run
-   * ({@link #furnished}). A session this machine already cut one for, whose
+   * ({@link #secretsOf}, {@link #furnished}). A session this machine already cut one for, whose
    * hub never heard, goes on in that. Undefined for a `cwd` the session runs
    * in as it is: in no repository, in one with no commit yet, or standing
    * where the commit a folder would be cut at holds none.
@@ -517,9 +531,10 @@ export class OwnFolders {
         dir: join(path, inside),
         from: ask.cwd,
         path,
+        placed: cut.placed,
         root,
         ...(ask.projectId ? { projectId: ask.projectId } : {}),
-        ...(ask.told ? { announce: { ...cut, cwd: ask.cwd } } : {}),
+        ...(ask.told ? { announce: { ...cut.cut, cwd: ask.cwd } } : {}),
       };
       await makeFolder(folder.dir);
       await this.#keep(instanceId, folder);
@@ -561,7 +576,7 @@ export class OwnFolders {
 
   /**
    * A worktree of `root` at `path`, whole or not at all; answers what it was
-   * cut from. Undefined, nothing cut, when the commit it starts from does
+   * cut from, and the checkout's secret files placed in it. Undefined, nothing cut, when the commit it starts from does
    * not have the folder `holding`.
    */
   async #cutNew(
@@ -576,7 +591,7 @@ export class OwnFolders {
       like: CutAt | undefined;
       projectId: string | undefined;
     }
-  ): Promise<Start["cut"] | undefined> {
+  ): Promise<{ cut: Start["cut"]; placed: Placed } | undefined> {
     const started = Date.now();
     const plain = gitLive();
     // One at a time per repository: two fetches of one ref at once, and git
@@ -594,47 +609,43 @@ export class OwnFolders {
     if (!start) {
       return;
     }
-    await this.#furnished(path, root, {
-      like,
-      lay: like?.unsaved
-        ? () => layUnsaved(like.from, path, start.git)
-        : undefined,
-      projectId,
-    });
-    console.info(
-      `[own-folders] ${path} cut from ${root} at ${start.cut.at.commit} in ${Date.now() - started} ms`
-    );
-    return start.cut;
-  }
-
-  /**
-   * The worktree just made at `path` with what a delegate's clone has so
-   * that its session can run: the checkout's own secret files, its
-   * project's rows, and the host's package stores filled from its
-   * lockfiles; `lay` puts more in it first. One that lacks its secret files
-   * or what is laid is removed again, and its start fails.
-   */
-  async #furnished(
-    path: string,
-    root: string,
-    {
-      lay,
-      like,
-      projectId,
-    }: {
-      lay?: () => Promise<void>;
-      like?: CutAt;
-      projectId: string | undefined;
-    }
-  ): Promise<void> {
+    let placed: Placed;
     try {
-      await lay?.();
-      const from = like && (await isDirectory(like.from)) ? like.from : root;
-      await copyOwnSecrets((await repoTop(from)) ?? root, path, gitLive());
+      if (like?.unsaved) {
+        await layUnsaved(like.from, path, start.git);
+      }
+      placed = await this.#secretsOf(path, root, like);
     } catch (error) {
       await removeWorktree(path);
       throw error;
     }
+    await this.#furnished(path, projectId);
+    console.info(
+      `[own-folders] ${path} cut from ${root} at ${start.cut.at.commit} in ${Date.now() - started} ms`
+    );
+    return { cut: start.cut, placed };
+  }
+
+  /** The secret files of the checkout a new folder at `path` is cut from placed in it: `root`'s own, or for one cut `like` another folder, that one's, its session's own among them when it is retired. */
+  async #secretsOf(
+    path: string,
+    root: string,
+    like: CutAt | undefined
+  ): Promise<Placed> {
+    const keeps: ReadonlySet<string> = new Set();
+    if (like && (await isDirectory(like.from))) {
+      const from = (await repoTop(like.from)) ?? root;
+      return await placeSecrets(from, path, { keeps });
+    }
+    const other = like && (await this.#holding(like.from));
+    return await placeSecrets(root, path, {
+      keeps,
+      ...(other ? { instead: keptDirOf(other.path) } : {}),
+    });
+  }
+
+  /** The worktree at `path` with what a delegate's clone has beside its secret files so that its session can run: its project's rows, and the host's package stores filled from its lockfiles. */
+  async #furnished(path: string, projectId: string | undefined): Promise<void> {
     if (projectId) {
       await this.#host
         .placeRows(path, projectId)
@@ -689,27 +700,34 @@ export class OwnFolders {
   ): Promise<void> {
     const { retired: _stood, ...named } = worktree;
     const folder: OwnFolder = { ...named, ...(projectId ? { projectId } : {}) };
-    const ofThis = async (): Promise<FolderCut | undefined> => {
+    /** What this machine's record alone says of the folder: the session's own words of it, and what was placed there, whichever session's record has it. */
+    const known = async (): Promise<Pick<OwnFolder, "announce" | "placed">> => {
       const held = await this.#folderOf(instanceId);
-      return held?.path === folder.path ? held.announce : undefined;
+      const announce = held?.path === folder.path ? held.announce : undefined;
+      const placed = (await foldersAt(folder.path)).find(
+        (one) => one.placed
+      )?.placed;
+      return {
+        ...(announce ? { announce } : {}),
+        ...(placed ? { placed } : {}),
+      };
     };
     if (!launches) {
-      const announce = await ofThis();
-      this.#folders.set(instanceId, {
-        ...folder,
-        ...(announce ? { announce } : {}),
-      });
+      this.#folders.set(instanceId, { ...folder, ...(await known()) });
       return;
     }
     await this.#turns.run(folder.path, async () => {
       const cut = await this.#stands(folder, worktree.retired);
+      const now = await known();
+      const placed = cut.placed ?? now.placed;
       const announce = withBack(
-        { ...folder, announce: cut.anew ?? (await ofThis()) },
+        { ...folder, announce: cut.anew ?? now.announce },
         cut.back
       );
       await this.#keep(instanceId, {
         ...folder,
         ...(announce ? { announce } : {}),
+        ...(placed ? { placed } : {}),
       });
       this.#tellHub(instanceId, processGeneration, folder);
     });
@@ -721,16 +739,15 @@ export class OwnFolders {
   }
 
   /**
-   * Whether what stands at a retired folder's `path` is no folder a session
-   * can go on in: written there since it went, a cut again the agent did not
-   * live to finish, or the folder itself, its removal never begun, holding
-   * nothing. One that holds work was gone on in, and stays.
+   * Whether what stands at a retired folder's `path` is no worktree whole:
+   * written there since it went, or one git was still checking out as the
+   * agent ended (it holds its lock until the checkout is whole). Nothing of
+   * its session's is in it: what it wrote is put back only once it is.
    */
   async #cutShort(path: string, root: string): Promise<boolean> {
     return (
       !(await isWorktree(path)) ||
-      ((await listedAt(gitLive(), root, path))?.includes(UNMADE) ?? false) ||
-      (await heldWords(path)) === undefined
+      ((await listedAt(gitLive(), root, path))?.includes(UNMADE) ?? false)
     );
   }
 
@@ -741,45 +758,45 @@ export class OwnFolders {
    * hand, cut anew (`anew`: what its session is told, as it was the first
    * time). `said`: where the hub says it stood, for one that came from
    * another machine too; this machine's own word when the hub never heard.
+   * One that stands whole though its record says retired (its removal never
+   * begun, or a cut again not finished) is finished as it is
+   * ({@link #finished}).
    */
   async #stands(
     folder: OwnFolder,
     said: FolderStood | undefined
-  ): Promise<{ anew?: FolderCut; back?: FolderBack }> {
+  ): Promise<{ anew?: FolderCut; back?: FolderBack; placed?: Placed }> {
     const { path, root } = folder;
     const marked = await this.#retiredAt(path);
-    if (await isDirectory(path)) {
+    const there = await isDirectory(path);
+    if (there) {
       await this.#pointed(path, root);
       if (!marked) {
         return {};
       }
-      if (!(await this.#cutShort(path, root))) {
-        await this.#change(path, ({ retired: _over, ...kept }) => kept);
-        return {};
-      }
     }
-    const retired = said ?? marked;
     if (!(await isDirectory(root))) {
       throw new Error(
         `The folder ${path} this session ran in is gone, and so is the repository it was cut from, ${root}.`
       );
     }
+    // A step this agent did not live to finish is its own record's to say.
+    const retired = there ? marked : (said ?? marked);
     if (retired) {
-      const back = await this.#cutAgain(folder, retired);
-      await this.#change(path, ({ retired: _over, ...kept }) => ({
-        ...kept,
-        announce: withBack(kept, back),
-      }));
-      return back ? { back } : {};
+      if (!there || (await this.#cutShort(path, root))) {
+        await this.#cutAgain(folder, retired);
+      }
+      return await this.#finished(folder, retired);
     }
-    const cut = await this.#cutNew(path, root, {
+    const made = await this.#cutNew(path, root, {
       holding: undefined,
       like: undefined,
       projectId: folder.projectId,
     });
     await makeFolder(folder.dir);
     return {
-      anew: { ...cut, again: true, cwd: folder.from ?? root },
+      anew: { ...made?.cut, again: true, cwd: folder.from ?? root },
+      ...(made ? { placed: made.placed } : {}),
     };
   }
 
@@ -796,33 +813,32 @@ export class OwnFolders {
   }
 
   /**
-   * A retired folder cut again at its own path, at the commit it stood on
-   * and on its branch while that is still there and free; answers what
-   * differs from before. Refused, naming the folder and the commit, when
-   * neither its repository nor the remote has that commit any more.
+   * A retired folder's worktree checked out again at its own path, at the
+   * commit it stood on and on its branch while that is still there and free.
+   * Refused, naming the folder and the commit, when neither its repository
+   * nor the remote has that commit any more.
    */
   async #cutAgain(
-    { dir, path, projectId, root }: OwnFolder,
-    stood: FolderStood
-  ): Promise<FolderBack | undefined> {
+    { path, root }: OwnFolder,
+    { branch, commit }: FolderStood
+  ): Promise<void> {
     const started = Date.now();
     // What stands at a retired folder's path was written after it went and
     // is none of its work, as at an archived clone's (hub workspaces.ts
     // `closeLeftClones`).
     await cleared(path);
     const plain = gitLive();
-    const onBranch = await inSource(root, async () => {
-      if (!(await commitHere(root, stood.commit))) {
-        throw new Error(spawnWords.folderCommitGone(path, stood.commit, root));
+    await inSource(root, async () => {
+      if (!(await commitHere(root, commit))) {
+        throw new Error(spawnWords.folderCommitGone(path, commit, root));
       }
       await clearCutShort(plain, root, path);
       const { git } = await gitOf(root);
-      const { branch } = stood;
       const free =
         branch !== undefined &&
         (await plain(root, "rev-parse", `refs/heads/${branch}`).catch(
           () => ""
-        )) === stood.commit &&
+        )) === commit &&
         !(await plain(root, "worktree", "list", "--porcelain"))
           .split("\n")
           .includes(`branch refs/heads/${branch}`);
@@ -830,26 +846,69 @@ export class OwnFolders {
         root,
         "worktree",
         "add",
-        ...(free ? [path, branch] : ["--detach", path, stood.commit])
+        ...(free ? [path, branch] : ["--detach", path, commit])
       );
-      return free;
     });
-    await this.#furnished(path, root, { projectId });
+    console.info(
+      `[own-folders] ${path} cut again from ${root} at ${commit}, where it stood, in ${Date.now() - started} ms`
+    );
+  }
+
+  /**
+   * A retired folder whose worktree stands whole made ready, and its records
+   * say it stands: the checkout's secret files placed but where its session
+   * wrote its own, its project's rows, then its session's kept files moved
+   * back over them (kept-files.ts). Each step leaves alone what an earlier
+   * run of it did, so one cut short is run again. Answers what differs from
+   * before, and what was placed.
+   */
+  async #finished(
+    folder: OwnFolder,
+    stood: FolderStood
+  ): Promise<{ back?: FolderBack; placed: Placed }> {
+    const { dir, path, projectId, root } = folder;
+    const before = await this.#placedAt(path);
+    // Beside the record, or moved back already by a run cut short.
+    const keeps = new Set(await keptOf(path));
+    for (const file of stood.kept ?? []) {
+      if (await lstat(join(path, file)).catch(unlessGone(undefined))) {
+        keeps.add(file);
+      }
+    }
+    const placed = await placeSecrets(root, path, {
+      keeps,
+      ...(before ? { before } : {}),
+    });
+    await this.#furnished(path, projectId);
+    await putBack(path);
     await makeFolder(dir);
     const missing: string[] = [];
     for (const entry of stood.ignored ?? []) {
-      if (!(await lstat(join(path, entry)).catch(unlessGone(undefined)))) {
+      if (!(await isDirectory(join(path, entry)))) {
         missing.push(entry);
       }
     }
-    console.info(
-      `[own-folders] ${path} cut again from ${root} at ${stood.commit}, where it stood, in ${Date.now() - started} ms`
+    const { branch } = stood;
+    const moved = branch !== undefined && (await branchAt(path)) !== branch;
+    const changed = Object.entries(placed).flatMap(([file, hash]) =>
+      before?.[file] !== undefined && before[file] !== hash ? [file] : []
     );
-    const back: FolderBack = {
-      ...(stood.branch && !onBranch ? { branch: stood.branch } : {}),
+    const differs: FolderBack = {
+      ...(moved ? { branch } : {}),
+      ...(changed.length > 0 ? { changed } : {}),
       ...(missing.length > 0 ? { missing } : {}),
     };
-    return Object.keys(back).length > 0 ? back : undefined;
+    const back = Object.keys(differs).length > 0 ? differs : undefined;
+    await this.#change(path, ({ retired: _over, ...kept }) => {
+      const announce = withBack(kept, back);
+      return { ...kept, placed, ...(announce ? { announce } : {}) };
+    });
+    return { placed, ...(back ? { back } : {}) };
+  }
+
+  /** What this machine's records say was placed in the folder at `path`; undefined when none does. */
+  async #placedAt(path: string): Promise<Placed | undefined> {
+    return (await foldersAt(path)).find(({ placed }) => placed)?.placed;
   }
 
   /**
@@ -911,28 +970,70 @@ export class OwnFolders {
     }
   }
 
-  /** {@link CONTROL_SPIN_OFF_HELD}: what would be lost with the session's own folder. */
+  /** {@link CONTROL_SPIN_OFF_HELD}: what would be lost with the session's own folder, its kept files with it when it is retired. */
   async held(instanceId: string): Promise<SpinOffHeld | null> {
     const folder = await this.#folderOf(instanceId);
-    if (!(folder && (await isDirectory(folder.path)))) {
+    if (!folder) {
       return null;
     }
-    const held = await worktreeHeld(folder.path);
-    return {
-      ahead: held.ahead,
-      dirty: held.dirty + held.excluded.length,
-      holds: holdingWords(holdingOf(held, 0)),
-      path: folder.path,
-    };
+    const { path } = folder;
+    return await this.#turns.run(path, async () => {
+      const kept = await keptOf(path);
+      if (!(await isDirectory(path))) {
+        return kept.length > 0
+          ? {
+              ahead: 0,
+              dirty: kept.length,
+              holds: holdingWords(holdingOf(NOTHING_HELD, 0, kept)),
+              path: keptDirOf(path),
+            }
+          : null;
+      }
+      const held = await this.#heldAt(folder);
+      const files = [...new Set([...held.own, ...kept])];
+      return {
+        ahead: held.ahead,
+        dirty: held.dirty + held.excluded.length + files.length,
+        holds: holdingWords(holdingOf(held, 0, files)),
+        path,
+      };
+    });
+  }
+
+  /** What the standing folder `folder` holds, the checkout's own secret files told by what was placed; for one this machine did not place them in, by the checkout as it is. */
+  async #heldAt({
+    path,
+    root,
+  }: Pick<OwnFolder, "path" | "root">): Promise<WorktreeHeld> {
+    const placed =
+      (await this.#placedAt(path)) ??
+      ((await isDirectory(root)) ? await placedAsIn(root, path) : {});
+    return await worktreeHeld(path, placed);
+  }
+
+  /** {@link CONTROL_OWN_FOLDERS_POINT}: each of `folders` cut from the repository where it is now, in this machine's records of it, a retired one's too. */
+  async point(folders: readonly OwnFolderPointed[]): Promise<void> {
+    for (const { from, path, root } of folders) {
+      await this.#turns.run(path, () =>
+        this.#change(path, (folder) => ({
+          ...folder,
+          root,
+          ...(from ? { from } : {}),
+        }))
+      );
+    }
   }
 
   /**
    * {@link CONTROL_OWN_FOLDER_RETIRE}: the folder at `path` removed in its
    * turn, unless a session here runs in it or it holds what is nowhere else.
-   * Its records say where it stood before anything goes, so a launch after
-   * an agent that ended midway cuts it again there; asked again, one whose
-   * removal was cut short is finished. A `discard` saves what it holds to a
-   * carry first.
+   * Its records say where it stood and which files are its session's before
+   * anything goes, then those files are moved beside them, then it goes: a
+   * launch after an agent that ended at any of these makes it whole again
+   * ({@link #stands}), and asked again, a removal cut short is finished.
+   * For a deleted session's (`over`) those files hold it, kept or in it, as
+   * no launch will put them back; a `discard` saves all of it to a carry
+   * first.
    */
   async retire(asked: OwnFolderRetire): Promise<OwnFolderRetired> {
     const { path } = asked;
@@ -950,8 +1051,10 @@ export class OwnFolders {
     });
   }
 
-  /** {@link retire} of a folder an earlier removal took: what is left of it, or stands there since ({@link #cutShort}), gone. */
+  /** {@link retire} of a folder an earlier removal took: what is left of it, or stands there since ({@link #cutShort}), gone. Its kept files stay beside its record, and hold a deleted session's. */
   async #retiredBefore({
+    discard,
+    over,
     path,
     root,
   }: OwnFolderRetire): Promise<OwnFolderRetired> {
@@ -960,43 +1063,72 @@ export class OwnFolders {
     if (await isDirectory(root)) {
       await clearCutShort(gitLive(), root, path);
     }
-    return { carry: null, ...(stood ? { stood } : {}) };
+    const kept = over ? await keptOf(path) : [];
+    if (kept.length > 0 && !discard) {
+      const at = keptDirOf(path);
+      return {
+        carry: null,
+        held: {
+          ...holdingOf(NOTHING_HELD, await folderBytes([at]), kept),
+          at,
+        },
+      };
+    }
+    const carry =
+      kept.length > 0 && discard
+        ? await carryWorktree(discard, path, {
+            held: undefined,
+            kept,
+            ...(stood ? { stood } : {}),
+          })
+        : null;
+    return { carry, ...(stood ? { stood } : {}) };
   }
 
   /** {@link retire} of a folder that stands. */
-  async #retireNow({
-    discard,
-    over,
-    path,
-    root,
-  }: OwnFolderRetire): Promise<OwnFolderRetired> {
+  async #retireNow(asked: OwnFolderRetire): Promise<OwnFolderRetired> {
+    const { discard, over, path, root } = asked;
     await this.#pointed(path, root);
-    if ((await this.#retiredAt(path)) && (await this.#cutShort(path, root))) {
-      return await this.#retiredBefore({ path, root });
+    const before = await this.#retiredAt(path);
+    if (before && (await this.#cutShort(path, root))) {
+      return await this.#retiredBefore(asked);
     }
     if (!(await isWorktree(path))) {
       throw new Error(`${path} is no git worktree any more, so it stays.`);
     }
-    const held = await worktreeHeld(path);
-    const holds = !heldNothing(held);
+    const held = await this.#heldAt({ path, root });
+    // Beside its record already when an earlier run of this was cut short.
+    const kept = [...new Set([...held.own, ...(await keptOf(path))])];
+    const files = over ? kept : [];
+    const holds = !heldNothing(held) || files.length > 0;
     if (holds && !discard) {
       const bytes = over ? await folderBytes([path]) : 0;
-      return { carry: null, held: holdingOf(held, bytes) };
+      return { carry: null, held: holdingOf(held, bytes, files) };
     }
     const carry =
-      holds && discard ? await carryWorktree(discard, path, held) : null;
-    const stood = await stoodAt(path, held.ignored);
+      holds && discard
+        ? await carryWorktree(discard, path, { held, kept })
+        : null;
+    const stood = await stoodAt(path, {
+      // Those a cut again cut short never told of are still to be told.
+      ignored: [...new Set([...held.ignored, ...(before?.ignored ?? [])])],
+      kept: over ? [] : kept,
+    });
     await this.#change(path, (folder) => ({ ...folder, retired: stood }));
+    if (!over) {
+      await keepAside(path, held.own);
+    }
     await removeWorktree(path);
     await dropPlaceSet(path);
     console.info(
-      `[own-folders] ${path} retired at ${stood.commit}${carry ? `, what it held saved to the carry ${carry}` : ""}`
+      `[own-folders] ${path} retired at ${stood.commit}${stood.kept ? `, ${stood.kept.length} file(s) its session wrote kept in ${keptDirOf(path)}` : ""}${carry ? `, what it held saved to the carry ${carry}` : ""}`
     );
     return { carry, ...(held.ahead > 0 ? {} : { stood }) };
   }
 
-  /** Every record of the folder at `path` gone: no session comes back to it. */
+  /** Every record of the folder at `path` gone, and what was kept with them: no session comes back to it, and nothing in it is lost. */
   async #forgotten(path: string): Promise<void> {
+    await dropKept(path);
     await forgetFoldersAt(path);
     for (const [instanceId, folder] of this.#folders) {
       if (folder.path === path) {

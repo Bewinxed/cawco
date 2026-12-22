@@ -19,7 +19,7 @@
  * migration over its stored sends (hub db/tag-markers.ts).
  */
 
-import { namedAndMore } from "@cawco/providers/names";
+import { andList } from "@cawco/providers/names";
 import {
   ARTIFACT_KINDS,
   type ArtifactDoes,
@@ -275,7 +275,9 @@ export interface FolderCut {
 export interface FolderBack {
   /** The branch it was on, which is elsewhere now, so it is on none. */
   branch?: string;
-  /** What git ignores that it held and the new one lacks. */
+  /** The checkout's secret files its session never wrote, copied in again and other than they were. */
+  changed?: string[];
+  /** The folders git ignores that it held and the new one lacks. */
   missing?: string[];
 }
 
@@ -327,18 +329,41 @@ export const ownFolderLine = (cut: FolderCut): string => {
   ].join(" ");
 };
 
+/** Ignored folders by name, every one of them, so one that held data is seen: those of one name in several places once ("node_modules in 12 places"). */
+const foldersNamed = (folders: readonly string[]): string =>
+  andList(
+    [...Map.groupBy(folders, leafOf)].map(([leaf, places]) =>
+      places.length === 1
+        ? (places[0] ?? leaf)
+        : `${leaf} in ${places.length} places`
+    )
+  );
+
+/** The last segment of a path in a repository. */
+const leafOf = (path: string): string =>
+  path.slice(path.lastIndexOf("/") + 1) || path;
+
 /** What a session is told of its folder cut again where it stood: only what differs from before. */
-const folderBackLine = ({ branch, missing = [] }: FolderBack): string =>
+const folderBackLine = ({
+  branch,
+  changed = [],
+  missing = [],
+}: FolderBack): string =>
   [
-    "While you slept your folder was put away and cut again at the commit you left it on.",
+    "While you slept your folder was put away and cut again at the commit you left it on, with the files you wrote in it.",
     ...(branch
       ? [
           `Its branch ${branch} has moved or is checked out elsewhere since, so you are on no branch.`,
         ]
       : []),
+    ...(changed.length > 0
+      ? [
+          `${andList(changed)} ${changed.length === 1 ? "is" : "are"} the checkout's as ${changed.length === 1 ? "it is" : "they are"} now, changed since you last ran.`,
+        ]
+      : []),
     ...(missing.length > 0
       ? [
-          `Files git ignores did not come back: ${namedAndMore(missing)}. ${INSTALL_AGAIN}`,
+          `These folders git ignores did not come back: ${foldersNamed(missing)}. ${INSTALL_AGAIN}`,
         ]
       : []),
   ].join(" ");

@@ -384,6 +384,7 @@ const OwnFolderShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     ScratchWorktreeShape.unwrap().extend({
       announce: FolderCutShape.unwrap().optional(),
+      placed: z.record(z.string(), z.string()).optional(),
       projectId: z.string().optional(),
     }),
     "OwnFolder",

@@ -547,6 +547,9 @@ const SCHEMAS = {
   hostOutputs: tuple([HostScratchAsk]),
   hostScratchRemove: tuple([HostScratchAsk]),
   ownFolderRetire: tuple([OwnFolderRetire]),
+  ownFoldersPoint: tuple([
+    array(object({ from: optional(text), path: absolute, root: absolute })),
+  ]),
   workspaceWorkEnd: tuple([
     object({
       id: named,
