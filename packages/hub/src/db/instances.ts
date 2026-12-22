@@ -1053,6 +1053,8 @@ export interface InstancesDb {
   readonly personStopped: (id: string) => boolean;
   /** The harness conversations a session had before the one it runs now, oldest first (`instance_conversations`). */
   readonly priorConversations: (instanceId: string) => PriorConversation[];
+  /** Every session of project `projectId`, hidden deletes and discarded rows included. */
+  readonly projectOwnership: (projectId: string) => OwnedInstanceRow[];
   readonly reconcileHeartbeat: (
     machineId: string,
     liveIds: string[],
@@ -1640,6 +1642,12 @@ export const instancesDb = (core: DbCore): InstancesDb => {
           }
         }
       }),
+    projectOwnership: (projectId) =>
+      db
+        .select(ownedColumns)
+        .from(instances)
+        .where(eq(instances.projectId, projectId))
+        .all(),
     sessionOwnership: (machineId) =>
       db
         .select(ownedColumns)

@@ -118,7 +118,7 @@ export const createProjectStops = (ports: {
 
   /** Every session whose project it is, running or not. */
   const members = (projectId: string): Row[] =>
-    ports.db.sessionOwnership().filter((row) => row.projectId === projectId);
+    ports.db.projectOwnership(projectId);
 
   const spawned = (row: Row) => row.spawnedAt?.getTime() ?? 0;
 
