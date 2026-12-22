@@ -128,6 +128,16 @@ export interface Placement {
    * float stands clear of), by element or selector.
    */
   pointsAt?: Element | string;
+  /**
+   * It is never taller than the room on the side of its anchor with more of
+   * it, as a length of its own (read at each placing; above or
+   * below its anchor): for a surface that hands its cap to a scroller inside
+   * it (NsPopover `fit`). Capped by its last fallback alone, WebKit lays the
+   * layer out whole before it caps it, at every layout, and cuts what
+   * scrolls in it back to the scroll it had whole: the list's last rows went
+   * out of reach.
+   */
+  roomed?: boolean;
   /** The side of its anchor it would stand on. */
   side?: LayerSide;
   /** How far off its anchor it stands. */
@@ -1332,6 +1342,13 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       // the screen with more room: read here, at each placing, the keyboard
       // or a turn of the phone having moved the room since the last.
       roomAbove = at.top + at.height / 2 > innerHeight / 2;
+      if (place.roomed) {
+        // The room its area is measured in, as its seat's is (`seatStale`).
+        const { clientHeight } = document.documentElement;
+        const room = Math.max(at.top, clientHeight - at.bottom);
+        set["max-block-size"] =
+          `calc(${room}px - var(--kit-offset) - var(--kit-edge-block))`;
+      }
       set["position-try-fallbacks"] = placeStyle({
         ...place,
         above: roomAbove,
