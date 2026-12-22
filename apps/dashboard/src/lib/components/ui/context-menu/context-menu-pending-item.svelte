@@ -40,10 +40,7 @@
 
 <Item
   aria-busy={select.pending || undefined}
-  class={cn(
-    "[--btn-gap:var(--mark-gap)] [--btn-icon:var(--mark-size)]",
-    className
-  )}
+  class={cn("[--btn-icon:var(--mark-size)]", className)}
   {disabled}
   onSelect={select.select}
   {variant}
