@@ -6963,7 +6963,12 @@ export const inboundEvents = sqliteTable(
     index("inbound_events_unhandled")
       .on(table.routedTo, table.receivedAt)
       .where(sql`${table.handledAt} is null`),
-    // What a stopped hub left: read at start.
+    // An item's delete sets its events' `item_id` null by key, and what is
+    // kept of an item is read by it.
+    index("inbound_events_item")
+      .on(table.itemId)
+      .where(sql`${table.itemId} is not null`),
+    // What is left to run: read at start and every minute.
     index("inbound_events_unprocessed")
       .on(table.receivedAt)
       .where(sql`${table.processedAt} is null`),
