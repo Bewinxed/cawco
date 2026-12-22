@@ -51,6 +51,7 @@ export const BUNDLED_SKILLS = [
   "project-routine-run",
   "project-delegate-report",
   "project-task-move",
+  "project-attempt-report",
   "project-inbound-event",
   "project-person-request",
   "project-task-input",

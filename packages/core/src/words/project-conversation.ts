@@ -30,8 +30,6 @@ export const conversationWords = {
    */
   reloadedStart:
     "The page reloaded before the conversation started, so your message didn't go. It's back in the field: send it again.",
-  /** The last line of the first message of a conversation the hub started to take an attempt's report (hub caw.ts `lead`). */
-  reportComes: "Its report comes to you when it ends.",
   /** Caw's sentence on the project head and in his panel: what the project's conversation is doing. */
   status: {
     /** Events off, with what the conversation started still finishing. */

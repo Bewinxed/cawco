@@ -45,6 +45,9 @@ export const judgedWords = {
     /** Back to work: a criterion the landed work was checked against is unmet. */
     unmetLanded: (decider: string, count: number): string =>
       `${decider} found ${count} unmet acceptance ${count === 1 ? "criterion" : "criteria"} after the work landed`,
+    /** Waits for you: its attempt failed, and no session could start to judge that. */
+    unjudged: (why: string): string =>
+      `The attempt failed, and no session could start to look at it: ${why}`,
     /** Waits for you: this project's finished tasks wait for your review. */
     review: "Waiting for your review",
     /** Waits for you: its work landed, and its follow-up did not. */

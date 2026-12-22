@@ -5053,8 +5053,7 @@ export const createServer = (
       .filter((project) => project.conversationInstanceId === instance.id)
       .map((project) => project.id),
     // A fresh session for a trigger (triggers.ts) reads its project's
-    // pages; an attempt that carries its task as its parent (started before
-    // 2026-12-22) is no such session.
+    // pages; an attempt under its task is no such session.
     ...(instance.projectId &&
     instance.workItemId &&
     isThingParent(instance.parentInstanceId) &&
@@ -10647,9 +10646,10 @@ export const createServer = (
     placeHeldMoved: () => offersWaiting.changed(),
     pauses: (projectId) => caps.pauses(projectId),
     placement: { acceptanceBy },
-    // The project's Caw, whom an attempt nobody named a session for reports to.
-    lead: caw.lead,
-    // Whether its parent hears an attempt's report now (ask-routing.ts).
+    // An attempt's report no session hears, a trigger on its task.
+    route: (projectId, event) => triggers.route(projectId, event),
+    // Whether its starter hears an attempt's report now; one under its
+    // task has none (ask-routing.ts).
     reportHeard: (item) => {
       const [delegate] = db.getInstancesByIds([item.instanceId]);
       return delegate ? reportHeard(delegate) : false;

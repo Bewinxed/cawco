@@ -83,6 +83,7 @@ const DID = {
   "routine-run": "run",
   "delegate-report": "report",
   "task-move": "moved",
+  "attempt-report": "attempt report",
   "inbound-event": "event",
   "person-request": "your request",
   "task-input": "comment",

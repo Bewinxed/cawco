@@ -22,9 +22,7 @@
  *   through the one send path ({@link Caw.tell}), its context line
  *   ({@link eventContext}) in the send's reminder after their words. A
  *   delegate it started reports to it as any delegate reports to its
- *   parent, whatever its size, and so does an attempt nobody named a session
- *   for (dispatch.ts), Caw's delegate as if it had started it ({@link
- *   Caw.lead}). Every other trigger (a comment, the
+ *   parent, whatever its size. Every other trigger (a comment, the
  *   person's approval of a task, a pin, a card, a routine's run or report,
  *   an inbound event) goes
  *   through the trigger router (triggers.ts) and never reaches it.
@@ -94,7 +92,7 @@ import type { Blocks } from "./blocks";
 import { topsAtCaw } from "./caw-own";
 import type { DbShape } from "./db";
 import type { ProjectRow } from "./db/projects";
-import type { Origin, StoredSendRefusal } from "./db/stored-types";
+import type { StoredSendRefusal } from "./db/stored-types";
 import { boardTitle } from "./labels";
 import type { createLeadHome } from "./lead-home";
 import { awayProblem } from "./machine-answers";
@@ -138,7 +136,6 @@ import {
   type Carried,
   EVENT_SKILLS,
   type EventKind,
-  PROJECT_ORIGIN,
   type TriggerEvent,
 } from "./trigger-event";
 import type { TypeProposals } from "./type-proposals";
@@ -955,45 +952,6 @@ export const createCaw = ({
       ? awayProblem(sent.refusal.machineId, sent.why)
       : problem(409, { code: "caw-send-not-taken", detail: sent.why });
 
-  /**
-   * The project's Caw as a parent: of an attempt nobody named a session for
-   * (dispatch.ts), and of one whose parent has ended (ask-routing.ts). It is
-   * the conversation the project's row names, whatever its process or its
-   * machine is doing; with none, one started now, `why` its first words.
-   * `by` is whose work it is: yours reaches him on or off, and for any other
-   * there is none (undefined) while the project's triggers are off.
-   */
-  const lead = async (projectId: string, by: Origin, why: string) => {
-    const project = projectOf(projectId);
-    if (project instanceof ElysiaStatus) {
-      return project;
-    }
-    if (by !== "you" && !project.eventsOn) {
-      return;
-    }
-    const named = project.conversationInstanceId
-      ? row(project.conversationInstanceId)
-      : undefined;
-    if (named && named.projectId === project.id && !GONE.has(named.status)) {
-      return named;
-    }
-    const held = heldBack(project);
-    if (held) {
-      return held;
-    }
-    const mode = modeFor(project, undefined);
-    const conversation = await conversationFor(projectId, {
-      first: (session) => ({
-        content: `${eventContext(project, session.cwd, "delegate-report", why)}\n\n${conversationWords.reportComes}`,
-        origin: { kind: "system", name: PROJECT_ORIGIN },
-      }),
-      ...(mode ? { mode } : {}),
-    });
-    return conversation instanceof ElysiaStatus
-      ? conversation
-      : conversation.row;
-  };
-
   /** Ends the project's conversation and clears it: its harness or model moved. */
   const retire = (project: ProjectRow): void => {
     if (project.conversationInstanceId) {
@@ -1448,7 +1406,6 @@ export const createCaw = ({
   };
 
   const api = {
-    lead,
     tell,
     /**
      * Whether `row` is its project's conversation, or one starting to be

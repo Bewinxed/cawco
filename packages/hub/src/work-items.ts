@@ -2512,12 +2512,14 @@ export const createWorkItems = ({
    * Whether someone will hear how an item ends, so waking its work is worth
    * it: its routine (which reads its run's end, routines.ts), its project's
    * conversation while events are off (its report is held on the project
-   * until they are on, ask-routing.ts `holdReport`), or a
+   * until they are on, ask-routing.ts `holdReport`), the session a trigger on
+   * its task reaches when it is an attempt (dispatch.ts `attemptReported`), or a
    * reportee that can still take a turn: running, starting, or asleep on a
    * conversation of its own.
    */
   const heard = (item: WorkItemRow, row: InstanceRow): boolean =>
     isHubParent(item.parentInstanceId) ||
+    item.taskId !== null ||
     cawOff(item) === item.parentInstanceId ||
     reportees(row).some(
       (reportee) =>
@@ -5340,9 +5342,10 @@ export const createWorkItems = ({
     /**
      * The hub's own work: a routine's run (routines.ts, work-item-state.ts `routineParent`),
      * a design check's verifier (design-verify.ts, work-item-state.ts `verifierParent`),
-     * a fresh session for a trigger (triggers.ts; core `thingParentId`). A
-     * fresh session in a new workspace cut from `parent.cwd` on
-     * `parent.machineId`. It reports to no session, the project's conversation
+     * a fresh session for a trigger or an attempt nobody named a session for
+     * (triggers.ts, dispatch.ts; core `thingParentId`). A fresh session in a
+     * new workspace cut from `parent.cwd` on `parent.machineId`, or a retry's
+     * last one (`reuse`). It reports to no session, the project's conversation
      * included: its owner reads how it ended from {@link WorkItemDeps.itemEnded}.
      */
     startForHub: (
