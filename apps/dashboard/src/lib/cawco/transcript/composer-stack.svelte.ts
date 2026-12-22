@@ -622,9 +622,16 @@ export class StackEntry {
    * will stand in front has its parts up from its first frame.
    */
   readonly stood: boolean;
-  surface = $state.raw() as StackSurface;
+  /**
+   * What it draws. This, `height`, `floor`, `reads` and `draws` are made in
+   * the constructor with their first values, never declared empty and written
+   * after: while an `await` in the page is pending (a pane's code loading),
+   * every other update reads what that one wrote as it was before, and a
+   * card built in it was read with no surface, which took the composer down.
+   */
+  surface: StackSurface;
   /** Its body's height as laid out; null until measured, when it is not placed yet. */
-  height = $state<number | null>(null);
+  height: number | null;
   /**
    * How many times its height was read as something set it (`readHeight`).
    * What its body's size observer read before the last of them it hands
@@ -633,11 +640,11 @@ export class StackEntry {
    */
   readings = 0;
   /** The least it stands whole at, px, as its body measures it (`StackHold`): where a hand stops making it shorter. */
-  floor = $state(0);
+  floor: number;
   /** It has something to read beside its answer, as its body tells it (`StackHold`). */
-  reads = $state(false);
+  reads: boolean;
   /** Its row of drawings, as its body tells it (`StackHold`). */
-  draws = $state<RowDrawn | null>(null);
+  draws: RowDrawn | null;
   /** It is no longer queued: it goes down into the pill, and is gone once there. */
   leaving = $state(false);
   /** Its parts are up: from its rise's cue until it folds or steps back. */
@@ -685,17 +692,15 @@ export class StackEntry {
   constructor(surface: StackSurface, stood: boolean, first?: FirstCard) {
     this.key = surface.id;
     this.kind = surface.kind;
-    this.surface = surface;
+    this.surface = $state.raw(surface);
     this.stood = stood;
     this.keys = false;
     this.first = first;
-    if (first) {
-      this.height = first.height;
-      this.floor = first.floor;
-    }
+    this.height = $state(first ? first.height : null);
+    this.floor = $state(first ? first.floor : 0);
     // Told from what it asks before its body says so (StackHold `reads`).
-    this.reads = surface.kind === "ask" && surface.reads;
-    this.draws = surface.kind === "ask" ? surface.draws : null;
+    this.reads = $state(surface.kind === "ask" && surface.reads);
+    this.draws = $state(surface.kind === "ask" ? surface.draws : null);
   }
 
   /**
