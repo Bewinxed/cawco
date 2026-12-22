@@ -134,6 +134,16 @@ type AnswerFrame = Pick<
  */
 export const CUT_COMMIT_GONE = "workspace-commit-gone";
 
+/**
+ * The code of a new workspace that could not be brought the commit a check
+ * judges, for a cause other than a machine away or silent (workspaces.ts
+ * `detachNew`): what its words name has to change before asking again helps.
+ */
+export const COMMIT_UNCARRIED = "workspace-commit-uncarried";
+
+/** The code of a new workspace whose source was archived before its commit was read (workspaces.ts `cutFrom`, `detachNew`). */
+export const SOURCE_UNREAD = "workspace-from-unread";
+
 /** The code a machine's answer that does not parse against its reply's schema fails at ({@link answerOf}). */
 export const MALFORMED_REPLY = "machine-reply-malformed";
 

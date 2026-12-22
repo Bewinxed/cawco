@@ -42,6 +42,7 @@ import {
   CONTROL_WORKSPACE_WORK_END,
   OUTPUTS_DIR,
   type WorkspaceArchive,
+  type WorkspaceBundleAsk,
   type WorkspaceCheckout,
   type WorkspaceCut,
   type WorkspaceFirstSession,
@@ -66,9 +67,11 @@ import {
 import { type HubLifetimeShape, soon } from "./lifetime";
 import type { MachineCall } from "./machine-answers";
 import {
+  COMMIT_UNCARRIED,
   CUT_COMMIT_GONE,
   MALFORMED_REPLY,
   MachineProblem,
+  SOURCE_UNREAD,
   thrownAgain,
 } from "./machine-answers";
 import { machineName } from "./machine-name";
@@ -2907,25 +2910,26 @@ export const createWorkspaces = ({
     return source;
   };
   /**
-   * A workspace's HEAD and its commits past its base, bundled inside its
-   * boundary ({@link CONTROL_WORKSPACE_BUNDLE}). A held one's boundary,
+   * A workspace's HEAD, or the commit `ask` names, and its commits past its
+   * base, bundled inside its boundary ({@link CONTROL_WORKSPACE_BUNDLE}). A held one's boundary,
    * started for that, is closed again however the bundle went, and the
    * workspace stays held.
    */
-  const bundleOf = (id: string) =>
+  const bundleOf = (id: string, ask: WorkspaceBundleAsk) =>
     inWorkspaceTurn(id, async () => {
       // As it stands in its turn: a settle before it may have closed it.
       const [source] = db.workspacesNamed(id);
       if (!source || source.state === "archived") {
         return problem(409, {
           code: "workspace-from-archived",
-          detail: `Workspace ${id} was archived before its branch could be read: its clone is gone. Delegate without from.`,
+          detail: `Workspace ${id} was archived before its branch could be read: its clone is gone.`,
         });
       }
       try {
         return await call(source.machineId, CONTROL_WORKSPACE_BUNDLE, [
           refOf(source),
           source.base,
+          ask,
         ]);
       } finally {
         // Closed again only once nothing holds it ({@link holdsOf}), as every
@@ -2951,15 +2955,57 @@ export const createWorkspaces = ({
       }
     });
   /**
-   * A new workspace's branch moved to `source`'s head: the source's HEAD
-   * and its commits past its base bundled inside the source's boundary
-   * ({@link CONTROL_WORKSPACE_BUNDLE}), taken inside the new workspace's
-   * own ({@link CONTROL_WORKSPACE_AT}), and its branch set there, still
-   * tracking the default branch. Every git step runs inside a boundary but
-   * the checkout of the commit's
-   * tracked files, which the agent runs on its host with the new
-   * workspace's boundary closed (agent workspace.ts `workspaceAt`). A move
-   * that fails archives the new workspace, unworked, and throws why.
+   * THE ONE WAY A COMMIT GOES FROM ONE CLONE TO ANOTHER: workspace
+   * `sourceId`'s HEAD, or `commit` of it wherever its HEAD is by now, checked
+   * out detached in the new `workspace`, on origin or not. What the new
+   * clone lacks of it is bundled inside the source's boundary
+   * ({@link CONTROL_WORKSPACE_BUNDLE}) and taken inside the new workspace's
+   * own ({@link CONTROL_WORKSPACE_AT}); a commit its own cut brought is read
+   * from no source. Every git step runs inside a boundary but the checkout
+   * of the commit's tracked files, which the agent runs on its host with the
+   * new workspace's boundary closed (agent workspace.ts `workspaceAt`), so a
+   * commit that changes a path the boundary keeps has it written there and
+   * none is dropped. Answers the commit, or why the source could not be read.
+   */
+  const carryInto = async (
+    workspace: WorkspaceRow,
+    sourceId: string,
+    commit?: string
+  ) => {
+    const asked = commit ? shellQuote(commit) : undefined;
+    const read = await command(
+      workspace.machineId,
+      workspace.path,
+      `${SAFE_GIT_SHELL}git rev-parse --verify HEAD${asked ? ` && { ! git merge-base --is-ancestor ${asked} HEAD 2>/dev/null || echo held; }` : ""}`,
+      undefined,
+      refOf(workspace)
+    );
+    if (read.exitCode !== 0) {
+      throw new Error(
+        (read.stderr || read.stdout).trim() || `exit ${read.exitCode}`
+      );
+    }
+    const [has = "", held] = read.stdout.trim().split("\n");
+    const made =
+      commit && held
+        ? { head: commit, bundle: null }
+        : await bundleOf(sourceId, { has, ...(commit ? { commit } : {}) });
+    if (made instanceof ElysiaStatus) {
+      return made;
+    }
+    const head = commit ?? made.head;
+    await call(workspace.machineId, CONTROL_WORKSPACE_AT, [
+      refOf(workspace),
+      workspace.base,
+      { head, bundle: made.bundle },
+      sourceId,
+    ]);
+    return head;
+  };
+  /**
+   * A new workspace's branch moved to `source`'s head ({@link carryInto})
+   * and set there, still tracking the default branch. A move that fails
+   * archives the new workspace, unworked, and throws why.
    */
   const cutFrom = async (workspace: WorkspaceRow, source: WorkspaceRow) => {
     /** The workspace archived, unworked, and why it was not cut from `source`. */
@@ -2972,19 +3018,15 @@ export const createWorkspaces = ({
       return `Workspace ${shortId(workspace.id)} could not be cut from workspace ${shortId(source.id)}, so it was archived: ${why}${left}`;
     };
     try {
-      const made = await bundleOf(source.id);
-      if (made instanceof ElysiaStatus) {
-        return problem(made.status, {
-          code: "workspace-from-unread",
-          detail: await unmade(made.response.detail),
+      const head = await carryInto(workspace, source.id);
+      if (head instanceof ElysiaStatus) {
+        return problem(head.status, {
+          code: SOURCE_UNREAD,
+          detail: await unmade(
+            `${head.response.detail} Delegate without from.`
+          ),
         });
       }
-      await call(workspace.machineId, CONTROL_WORKSPACE_AT, [
-        refOf(workspace),
-        workspace.base,
-        made,
-        source.id,
-      ]);
       const branch = shellQuote(workspace.branch);
       const set = await command(
         workspace.machineId,
@@ -2994,7 +3036,7 @@ export const createWorkspaces = ({
         refOf(workspace),
         // A checkout: one that left a path the boundary keeps other than
         // the commit has it fails, never passes with it dropped.
-        { moves: made.head }
+        { moves: head }
       );
       if (set.exitCode !== 0) {
         throw new Error(
@@ -3003,7 +3045,7 @@ export const createWorkspaces = ({
       }
       db.updateWorkspace(workspace.id, {
         cutFromWorkspace: source.id,
-        cutFromCommit: made.head,
+        cutFromCommit: head,
         cutFromLanded: false,
       });
     } catch (error) {
@@ -3014,40 +3056,45 @@ export const createWorkspaces = ({
     }
   };
   /**
-   * A new workspace's worktree moved to commit `at`, detached, before its
-   * session starts: a move (`CommandOptions.moves`), so a commit that
-   * changes a path the boundary keeps is checked out on the machine's host
-   * and none is dropped. Its session's own checkout there would fail on such
-   * a path, or, without `--force`, exit 0 with the file gone. One that fails
-   * archives the workspace, unworked, and throws why.
+   * A new workspace's worktree moved to commit `at.commit` of workspace
+   * `at.workspace`, detached, before its session starts ({@link carryInto}).
+   * That workspace may be at work: the commit named is what comes, wherever
+   * its branch goes meanwhile. One that fails archives the new workspace,
+   * unworked: answered when the source is gone ({@link SOURCE_UNREAD}),
+   * else thrown, as its machine's own cause when that is away
+   * or silent, which asking again may find back, else as
+   * {@link COMMIT_UNCARRIED}.
    */
   const detachNew = async (
     workspace: WorkspaceRow,
-    at: string
-  ): Promise<void> => {
-    const moved = await command(
-      workspace.machineId,
-      workspace.path,
-      `${SAFE_GIT_SHELL}git checkout --quiet --detach ${shellQuote(at)}`,
-      undefined,
-      refOf(workspace),
-      { moves: at }
-    ).catch((error: unknown) => ({
-      exitCode: 1,
-      stdout: "",
-      stderr: error instanceof Error ? error.message : String(error),
-    }));
-    if (moved.exitCode === 0) {
-      return;
+    at: { commit: string; workspace: string }
+  ) => {
+    const unmoved = async (why: string) => {
+      const closed = await closeWorkspace(workspace, "unmade");
+      const left =
+        closed instanceof ElysiaStatus
+          ? ` It stays, its outputs not kept: ${closed.response.detail}`
+          : "";
+      return `Workspace ${shortId(workspace.id)} could not be moved to ${shortSha(at.commit)} of workspace ${shortId(at.workspace)}, so it was archived: ${why}${left}`;
+    };
+    try {
+      const moved = await carryInto(workspace, at.workspace, at.commit);
+      if (moved instanceof ElysiaStatus) {
+        return problem(moved.status, {
+          code: SOURCE_UNREAD,
+          detail: await unmoved(moved.response.detail),
+        });
+      }
+    } catch (error) {
+      const words = await unmoved(
+        error instanceof Error ? error.message : String(error)
+      );
+      throw error instanceof MachineProblem && error.problem.status !== 502
+        ? thrownAgain(error, words)
+        : new MachineProblem(
+            problem(502, { code: COMMIT_UNCARRIED, detail: words })
+          );
     }
-    const closed = await closeWorkspace(workspace, "unmade");
-    const left =
-      closed instanceof ElysiaStatus
-        ? ` It stays, its outputs not kept: ${closed.response.detail}`
-        : "";
-    throw new Error(
-      `Workspace ${shortId(workspace.id)} could not be moved to ${shortSha(at)}, so it was archived: ${(moved.stderr || moved.stdout).trim() || `exit ${moved.exitCode}`}${left}`
-    );
   };
 
   return {

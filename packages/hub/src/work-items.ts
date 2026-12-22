@@ -546,10 +546,11 @@ export interface WorkItemRequest extends DelegateCall {
   byPerson?: boolean;
   /**
    * The commit a new workspace's worktree is moved to, detached, before its
-   * session starts (workspaces.ts `detachNew`): a design check's verifier's judged
-   * commit (design-verify.ts). Set by the hub alone.
+   * session starts, and the workspace whose clone holds it, on origin or not
+   * (workspaces.ts `detachNew`): the commit a check judges (design-verify.ts,
+   * acceptance-check.ts). Set by the hub alone.
    */
-  detachAt?: string;
+  detachAt?: { commit: string; workspace: string };
   /**
    * The effort its session sends, over its type's: a session review's run,
    * at the effort its project's setting names (routines.ts). Set by the hub
@@ -4254,7 +4255,10 @@ export const createWorkItems = ({
       }
     }
     if (request.detachAt) {
-      await workspaces.detachNew(workspace, request.detachAt);
+      const unmoved = await workspaces.detachNew(workspace, request.detachAt);
+      if (unmoved) {
+        return unmoved;
+      }
     }
     if (projectId) {
       // The machine placed the project's rows in the clone as it cut it.

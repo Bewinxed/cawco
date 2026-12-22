@@ -203,6 +203,7 @@ import type {
   WorkspaceApplied,
   WorkspaceArchive,
   WorkspaceArchived,
+  WorkspaceBundleAsk,
   WorkspaceChanges,
   WorkspaceCheckout,
   WorkspaceCommit,
@@ -590,7 +591,10 @@ interface ControlTable {
     [ref: WorkspaceRef, base: string, at: WorkspaceCommit, source: string]
   >;
   workspaceBoundary: Entry<[ref: WorkspaceRef], number>;
-  workspaceBundle: Entry<[ref: WorkspaceRef, base: string], WorkspaceCommit>;
+  workspaceBundle: Entry<
+    [ref: WorkspaceRef, base: string, ask?: WorkspaceBundleAsk],
+    WorkspaceCommit
+  >;
   workspaceChanges: Entry<[ref: WorkspaceRef], WorkspaceChanges>;
   workspaceClones: Entry<[], string[]>;
   workspaceCreate: Entry<

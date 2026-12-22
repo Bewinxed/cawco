@@ -411,7 +411,7 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
           origin: item.origin === "kept" ? "you" : item.origin,
           mayStart: [],
           ...reached.runs,
-          detachAt: at.head,
+          detachAt: { commit: at.head, workspace: workspace.id },
           ...(at.patch ? { inputs: [at.patch] } : {}),
         },
         verifierParent("acceptance", {

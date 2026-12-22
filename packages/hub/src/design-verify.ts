@@ -19,8 +19,8 @@
  *   is never checked. One path.
  * - **What is judged.** The builder's working tree as it stands, committed
  *   or not, keyed by its git tree (a temporary index, so the builder's own
- *   index is never touched). The verifier's workspace is cut from the
- *   builder's, so its clone holds the builder's commits; what the tree adds
+ *   index is never touched). The builder's commit is carried from its clone
+ *   into the verifier's, on origin or not (workspaces.ts `detachNew`); what the tree adds
  *   on top of them goes to it as one patch in its inputs. A pass holds for
  *   that tree: committing the same files later needs no second check.
  * - **A round.** The hub files a `design_checks` row, says on the task and
@@ -75,6 +75,11 @@ import type {
 } from "./db/stored-types";
 import { designShaped } from "./design-offers";
 import { designOnBase, ownLandings, type Run } from "./design-system";
+import {
+  COMMIT_UNCARRIED,
+  MachineProblem,
+  SOURCE_UNREAD,
+} from "./machine-answers";
 import { hubActor, type Tasks } from "./tasks";
 import {
   type CloneAt,
@@ -333,7 +338,7 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
       : "Your clone is checked out at it, detached.";
     return [
       `${VERIFIER_BRIEF}. A session asked you, in a chat, to judge its ${artifact.kind} “${artifact.name}” against the project's design system. You never edit or fix the work: you judge, and the session fixes.`,
-      `## The work\n\nIt sits on commit ${at.head}, on top of origin/${base}; its objects are in your clone. ${setUp} Its states files: ${artifact.files.map((file) => `\`${file}\``).join(", ") || "(none named)"}.`,
+      `## The work\n\nIt sits on commit ${at.head}${base ? `, on top of origin/${base}` : ""}; its objects are in your clone. ${setUp} Its states files: ${artifact.files.map((file) => `\`${file}\``).join(", ") || "(none named)"}.`,
       systemSection(at),
       `## How\n\nOpen its states files with artifact_create kind component on your own stage, then read what was drawn with artifact_read: each frame, each forced state's computed-style delta with state, the moves' animations; render: true draws it in the machine's browser. ${judgedAgainst(at)}`,
       "## Your answer\n\nCall design_verdict once. Each finding is a must-fix tied to one element: its file and line, its CSS selector, what is wrong and what the system says instead. No findings is a pass. design_verdict puts your clone back as it was cut (the uncommitted part reversed, your own branch checked out again) and finishes your item: then end your turn.",
@@ -350,7 +355,9 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
   /**
    * Opens round `check` on `at` and starts its verifier with `prompt`; the
    * patch the verifier was handed is removed either way. Answers why the
-   * verifier did not start, or null when it did.
+   * verifier did not start, and whether its commit could not be brought to
+   * it (`uncarried`), which asking again alone does not change; or null when
+   * it did start.
    */
   const openRound = async (
     check: DesignCheckRow,
@@ -361,7 +368,7 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
       projectId: string;
       prompt: string;
     }
-  ): Promise<string | null> => {
+  ): Promise<{ uncarried: boolean; why: string } | null> => {
     db.designChecks.open(check);
     try {
       const begun = await workItems.startForHub(
@@ -373,10 +380,10 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
           machineId: workspace.machineId,
           origin: brief.origin,
           mayStart: [],
-          // Checked out by the hub before the verifier starts, as a move: a
+          // Carried and checked out by the hub before the verifier starts: a
           // commit that changes a path the boundary keeps is written on the
           // host, never dropped by the verifier's own checkout.
-          detachAt: at.head,
+          detachAt: { commit: at.head, workspace: workspace.id },
           ...(at.patch ? { inputs: [at.patch] } : {}),
         },
         verifierParent("design", {
@@ -389,13 +396,21 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
       );
       if (begun instanceof ElysiaStatus) {
         db.designChecks.set(check.id, { state: "failed", endedAt: new Date() });
-        return begun.response.detail;
+        return {
+          uncarried: begun.response.code === SOURCE_UNREAD,
+          why: begun.response.detail,
+        };
       }
       db.designChecks.set(check.id, { verifierItemId: begun.item.id });
       return null;
     } catch (error) {
       db.designChecks.set(check.id, { state: "failed", endedAt: new Date() });
-      return error instanceof Error ? error.message : String(error);
+      return {
+        uncarried:
+          error instanceof MachineProblem &&
+          error.problem.response.code === COMMIT_UNCARRIED,
+        why: error instanceof Error ? error.message : String(error),
+      };
     } finally {
       // Copied into the verifier's inputs as it started, or not needed.
       if (at.patch) {
@@ -450,7 +465,7 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
       projectId: item.projectId,
     });
     if (failed) {
-      return `Your result needs checking against the project's design system before it reaches review, and the verifier did not start: ${failed}. Call finish_item again to start it again.`;
+      return `Your result needs checking against the project's design system before it reaches review, and the verifier did not start: ${failed.why}. ${failed.uncarried ? "Fix what that names in your work and commit it, then call finish_item. When it names nothing you can fix, finish with `blocked` and quote it." : "Call finish_item again to start it again."}`;
     }
     workItems.holdWords(item.id, CHECKING);
     await comment(
@@ -723,7 +738,7 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
         projectId: artifact.projectId ?? "",
       });
       if (failed) {
-        return `The verifier did not start: ${failed}. Ask again.`;
+        return `The verifier did not start: ${failed.why}.${failed.uncarried ? "" : " Ask again."}`;
       }
       console.log(
         `[design-verify] artifact ${shortId(artifact.id)}: tree ${shortSha(at.tree)}, goes to a verifier (asked by ${shortId(requester.id)})`
