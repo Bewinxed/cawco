@@ -27,6 +27,7 @@
   import { unhandled } from "@cawco/core/unhandled";
   import { parkedWords } from "@cawco/core/words/parked";
   import { transcriptWords } from "@cawco/core/words/transcript";
+  import { setContext } from "svelte";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import {
@@ -35,6 +36,10 @@
     tileTracks,
   } from "#lib/components/ui/option-group/index.js";
   import { IconCheck } from "#lib/icons.js";
+  import {
+    hearWidths,
+    MEDIA_WIDTHS,
+  } from "../../decisions/host/page.svelte.js";
   import type { ViewerShot } from "../../lightbox/photoswipe";
   import { blockMediaHere } from "./block-media";
   import { providePick } from "./block-pick";
@@ -257,22 +262,16 @@
   const failed = $derived(refused ?? asked?.refused ?? null);
 
   /**
-   * How many tiles stand across: all of up to three, four as two rows of
-   * two; each keeps the choice tile's least width, or a picture's room to
-   * compare where an option shows one (tiles.ts).
+   * How many tiles of words stand across: all of up to three, four as two
+   * rows of two; each keeps the choice tile's least width (tiles.ts).
    */
   const across = $derived(
     options.length === 4 ? 2 : Math.min(Math.max(options.length, 1), 3)
   );
-  const tracks = $derived(
-    shows
-      ? tileTracks(across, "var(--spacing-tile-picture)")
-      : tileTracks(across)
-  );
-  /** Its compact form's tracks, where the card's room holds no two pictures at their reading width (OptionCard). */
-  const compact = $derived(
-    tileTracks(across, "var(--spacing-tile-picture-compact)")
-  );
+  const tracks = $derived(tileTracks(across));
+  /** What each option shows' own width, as its well says it: how many stand across follows it (OptionCard `widest`). */
+  const drawn = hearWidths();
+  setContext(MEDIA_WIDTHS, drawn.hear);
   /**
    * Every option shows a picture the viewer holds (an Image or a Diagram):
    * a compact Pick still asked opens them full size from Open to decide.
@@ -313,14 +312,15 @@
     <!-- Options that show their answer: the kit's option card, its question
          heading it, as a design's directions stand (DirectionPick). -->
     <OptionCard
-      {compact}
+      compact
+      count={options.length}
       {multiple}
       ondecide={live && pictured && firstValue !== undefined
         ? () => view(firstValue)
         : undefined}
       {question}
       readonly={!live}
-      {tracks}
+      widest={drawn.widest()}
       bind:value={() => chosen, choose}
     >
       {@render renderNode(options)}

@@ -33,10 +33,14 @@
   `well-bleed`), its words kept on the page's text edge. A picture
   (Image.svelte) says no width: it fits its room, and says its shape
   instead (`ratio`), by which a Row grows it beside the others so they
-  stand at one height (`picture-row`).
+  stand at one height (`picture-row`). In an option's tile (`data-fits`,
+  OptionShown and a decision page's Option) a piece of a known width is
+  drawn whole, shrunk to the tile where that is narrower (`well-fits`), so
+  the options stand beside each other to be compared.
 -->
 <script lang="ts">
   import { getContext, type Snippet } from "svelte";
+  import { frameSize } from "#lib/platform/frame-observer.js";
   import { MEDIA_WIDTHS, type MediaWidths } from "./page.svelte.js";
 
   let {
@@ -67,6 +71,14 @@
   /** The card's and the page's ear for this piece's width (Decision, Decisions). */
   const tell = getContext<MediaWidths | undefined>(MEDIA_WIDTHS);
   const key = {};
+  /** Its piece's own height, px, as laid out: the room an option's tile gives it once it is drawn smaller (theme.css `well-fits`). */
+  let tall = $state(0);
+  const pieceHeight = frameSize(
+    (node: HTMLElement) => node.offsetHeight,
+    (value) => {
+      tall = value;
+    }
+  );
   $effect(() => {
     tell?.(key, picture ?? null);
     return () => tell?.(key, null);
@@ -76,7 +88,8 @@
 <figure
   class={[
     "m-0 flex min-w-0 flex-col gap-items",
-    picture !== undefined && "well-hug max-phone:in-data-bleeds:well-bleed",
+    picture !== undefined &&
+      "well-hug in-data-fits:@container max-phone:in-data-bleeds:well-bleed",
     ratio !== undefined && "picture-row",
   ]}
   data-fills={fills || undefined}
@@ -95,7 +108,13 @@
       ]}
       data-slot="media-stage"
     >
-      {@render children()}
+      <div
+        class={["contents", picture !== undefined && "in-data-fits:well-fits"]}
+        style:--picture-h={tall > 0 ? `${tall}px` : undefined}
+        {@attach pieceHeight}
+      >
+        {@render children()}
+      </div>
     </div>
     {#if status}
       <div

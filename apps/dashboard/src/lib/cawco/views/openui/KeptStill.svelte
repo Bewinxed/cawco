@@ -11,7 +11,12 @@
    */
   import type { ArtifactSummary } from "@cawco/core/protocol";
   import { transcriptWords } from "@cawco/core/words/transcript";
+  import { getContext } from "svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
+  import {
+    MEDIA_WIDTHS,
+    type MediaWidths,
+  } from "../../decisions/host/page.svelte.js";
   import { blockMediaHere } from "./block-media";
 
   let {
@@ -32,6 +37,14 @@
       ? media.pages.still(artifact, media.block, media.source, file)
       : null
   );
+  /** Its own width said to the pick it stands in, as the live drawing's well says its (Well.svelte), so its options stand as they did. */
+  const tell = getContext<MediaWidths | undefined>(MEDIA_WIDTHS);
+  const told = {};
+  let own = $state(0);
+  $effect(() => {
+    tell?.(told, own > 0 ? own : null);
+    return () => tell?.(told, null);
+  });
   /** The addresses whose picture failed to load: no still was kept of this version. */
   let failed = $state<string[]>([]);
   /**
@@ -44,6 +57,17 @@
     };
     picture.addEventListener("error", failedHere);
     return () => picture.removeEventListener("error", failedHere);
+  };
+  /** Hears a picture's own width once it has loaded. */
+  const sized = (picture: HTMLImageElement) => {
+    const read = () => {
+      if (picture.naturalWidth > 0) {
+        own = picture.naturalWidth;
+      }
+    };
+    read();
+    picture.addEventListener("load", read);
+    return () => picture.removeEventListener("load", read);
   };
   const shows = $derived(
     kept !== null && !failed.includes(kept.light) && !failed.includes(kept.dark)
@@ -64,6 +88,7 @@
       data-slot="kept-still"
       loading="lazy"
       {@attach unloaded(one.src)}
+      {@attach sized}
       src={one.src}
     />
   {/each}

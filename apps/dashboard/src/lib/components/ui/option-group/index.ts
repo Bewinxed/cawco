@@ -7,4 +7,4 @@ export {
   default as OptionWords,
   optionDescribedBy,
 } from "./option-words.svelte";
-export { tileTracks } from "./tiles.js";
+export { pictureShares, tileTracks } from "./tiles.js";

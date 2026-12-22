@@ -60,9 +60,9 @@
   import {
     OptionGroup,
     OptionGroupItem,
+    pictureShares,
   } from "#lib/components/ui/option-group/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
   import { fold, landFold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
@@ -204,10 +204,10 @@
    * Its media's real widths, as their wells say them (Well.svelte `picture`:
    * a Preview's design, a drawing's, a picture's or a diagram's own, 1 CSS
    * px per px), each passed on to the page: the card's own media, and its
-   * options' (Option.svelte hands its media this ear). The widest option's
-   * sets the options' pitch: as many abreast as the card holds at that
-   * width, one under another at the card's full width where one is wider
-   * than a column (`grid-cols-fit-story`), each at its real size.
+   * options' (Option.svelte hands its media this ear). The options stand
+   * by the widest of theirs, as every pick between drawings does (theme.css
+   * `picture-tiles`): side by side while each reads, in even rows past
+   * that, one a row last.
    */
   const pageWidths = getContext<MediaWidths | undefined>(MEDIA_WIDTHS);
   const cardMedia = hearWidths(pageWidths);
@@ -236,44 +236,15 @@
       ? "grid-cols-fit-story max-phone:grid-cols-1"
       : "grid-cols-1 @phone:grid-cols-2";
   });
-  /** The options' columns: on their widest piece's pitch, one equal column each when comparing pictures, else as many words as fit. */
+  /** The options' columns: by their widest piece, one equal column each when comparing pictures, else as many words as fit. */
   const optionColumns = $derived.by(() => {
     if (storyWidth > 0) {
-      return "grid-cols-fit-story max-phone:grid-cols-1";
+      return "picture-tiles tiles-bare grid-cols-(--tiles-cols) has-data-fills:max-w-none";
     }
     return comparing
       ? "grid-cols-1 @phone:grid-cols-options"
       : "grid-cols-fit-48";
   });
-  let optionsGrid = $state<HTMLDivElement>();
-  /**
-   * Its pictured options leave one alone on their last row: that one spans
-   * the row (Option.svelte), so no empty cell stands beside it, its tile,
-   * words and picture still on the first column's edge as every row's are
-   * (a centred last row would stand them on no column's). Read from the
-   * grid's own tracks as it mounts and as it resizes (`grid-cols-fit-story`:
-   * every track its stories' pitch, as many as the row holds).
-   */
-  let lone = $state(false);
-  $effect(() => {
-    const grid = optionsGrid;
-    const count = options.length;
-    if (!(grid && storyWidth > 0)) {
-      lone = false;
-      return;
-    }
-    const read = () => {
-      const columns = getComputedStyle(grid)
-        .gridTemplateColumns.split(" ")
-        .filter((track) => Number.parseFloat(track) > 0).length;
-      lone = columns > 1 && count > columns && count % columns === 1;
-    };
-    read();
-    const sizes = frameObserver(read);
-    sizes.observe(grid);
-    return () => sizes.disconnect();
-  });
-
   /** The card's media are two pictures: they may share the body's width. */
   const pictures = $derived(
     Array.isArray(props.media) &&
@@ -605,24 +576,30 @@
       rows="own"
       style="--tiles-cols: minmax(0, 1fr); --tiles-cols-phone: minmax(0, 1fr)"
     >
-      <!-- Options whose every one carries pictures (Image, which fits its slot) stand in one equal column each where the body holds them (`@phone`), one under another below. Options with a piece of a real width (a Preview's, a drawing's, a diagram's) stand on their widest picture's pitch, each at its real size in a well that hugs it, as many abreast as the card holds, one under another at the card's full width where one is wider than a column (it scrolls sideways in its well), one left alone on the last row spanning it (`data-lone`); under the phone's line one under another, each well reaching the screen's edges as far as its picture does (`data-bleeds`, Well.svelte). Options of words stand at least 190px each. An option holding a page-sized Preview that names no width (a whole screen that lays itself out to its frame, `data-fills`) stands its card's options one to a row, so it has the card's whole width. -->
+      <!-- Options whose every one carries pictures (Image, which fits its slot) stand in one equal column each where the body holds them (`@phone`), one under another below. Options with a piece of a real width (a Preview's, a drawing's, a diagram's) stand side by side while each reads, drawn smaller where its column is narrower, in even rows past that and one a row last, no option wider than its picture (`picture-tiles`). Options of words stand at least 190px each. An option holding a page-sized Preview that names no width (a whole screen that lays itself out to its frame, `data-fills`) stands its card's options one to a row, so it has the card's whole width. -->
       <div
-        bind:this={optionsGrid}
         class={[
-          "group/options grid w-full min-w-0 grid-flow-row-dense gap-items has-data-fills:grid-cols-1",
+          "grid w-full min-w-0 grid-flow-row-dense gap-items has-data-fills:grid-cols-1",
           optionColumns,
         ]}
-        data-bleeds={storyWidth > 0 ? "" : undefined}
-        data-lone={lone ? "" : undefined}
         data-slot="options"
         style:--options={comparing ? options.length : undefined}
-        style:--story-w={storyWidth > 0 ? `${storyWidth}px` : undefined}
+        style:--picture-most={storyWidth > 0 ? `${storyWidth}px` : undefined}
+        style:--tiles-share={pictureShares(options.length)}
       >
         {@render renderNode(props.options)}
         {#if other}
           <!-- His own answer: the card's last option, its digit after the
-               writer's, opening the line under the options. -->
-          <div class="flex min-w-0 self-start" data-slot="option-other">
+               writer's, opening the line under the options. Under options
+               with drawings it has a row of its own: beside one, it
+               stretched the row their names stand on. -->
+          <div
+            class={[
+              "flex min-w-0 self-start",
+              storyWidth > 0 && "col-span-full",
+            ]}
+            data-slot="option-other"
+          >
             <OptionGroupItem
               digit={options.length < 9 ? options.length + 1 : undefined}
               onclick={other.press}

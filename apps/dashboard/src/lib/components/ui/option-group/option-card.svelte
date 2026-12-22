@@ -13,7 +13,12 @@
    * The question and the foot stand on the options' frames' edge, the
    * edge of what stands under them (DESIGN.md, Alignment).
    *
-   * Compact (`compact`, the tracks it then stands on): where the card's
+   * How many stand across follows what they draw (`widest`; tiles.ts
+   * `pictureShares`, theme.css `picture-tiles`): side by side while each
+   * drawing reads, in even rows past that, one a row last; a tile no wider
+   * than its drawing needs.
+   *
+   * Compact (`compact`): where the card's
    * room holds no two pictures at the width they are read at
    * (`--container-tiles-pair`, measured on the card itself, so a pick
    * written for a desk reads on a phone and in a narrow panel alike), each
@@ -29,6 +34,7 @@
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { cn } from "#lib/utils.js";
   import OptionGroup from "./option-group.svelte";
+  import { pictureShares } from "./tiles.js";
 
   const primary = claimPrimary();
 
@@ -36,8 +42,9 @@
     value = $bindable([]),
     question,
     labelledby,
-    tracks,
-    compact,
+    count,
+    widest = 0,
+    compact = false,
     ondecide,
     multiple = false,
     readonly = false,
@@ -51,10 +58,12 @@
     question?: string;
     /** The id of what asks the pick, where the card carries no question of its own. */
     labelledby?: string;
-    /** The grid's tracks (tiles.ts `tileTracks`). */
-    tracks: string;
-    /** The tracks of its compact form, where its room holds no two pictures at their reading width; none: it never goes compact. */
-    compact?: string;
+    /** How many options it holds. */
+    count: number;
+    /** Its options' widest drawing, px; 0 where none says one (pictures that fill their tile). */
+    widest?: number;
+    /** It goes compact where its room holds no two pictures at their reading width. */
+    compact?: boolean;
     /** Open to decide, in its compact form, while the pick is still asked: the pick opened full size where it is decided. */
     ondecide?: () => void;
     multiple?: boolean;
@@ -89,12 +98,14 @@
   <OptionGroup
     {...rest}
     aria-labelledby={question ? `${uid}-question` : labelledby}
-    class={["w-full option-card-tiles", compact && "option-card-compact"]}
+    class={["w-full picture-tiles", compact && "option-card-compact"]}
     layout="tiles"
     {multiple}
     {readonly}
     rows="shown"
-    style="--tiles-wide: {tracks}; --tiles-compact: {compact ?? tracks}"
+    style="--tiles-share: {pictureShares(count)};{widest > 0
+      ? ` --picture-most: ${widest}px`
+      : ''}"
     bind:value
   >
     {@render children()}
