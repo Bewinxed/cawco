@@ -57,7 +57,7 @@ export const HubAway = {
   args: { projectId: "cockpit-hub-away", hub: "away" },
 };
 
-/** Routine results set to run on their own harness and model. */
+/** Routine runs set to run on their own harness and model. */
 export const KindOverridden = {
   args: { projectId: "cockpit-overridden", overridden: true },
 };

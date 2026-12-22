@@ -61,7 +61,7 @@
     running?: boolean;
     /** Whether the hub answers at all. */
     hub?: "connected" | "away";
-    /** Routine results run on their own harness and model. */
+    /** Routine runs run on their own harness and model. */
     overridden?: boolean;
     /**
      * The person has just flipped him, as the frame opens: off asks

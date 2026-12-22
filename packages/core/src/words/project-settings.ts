@@ -196,10 +196,10 @@ export const projectSettingsWords = {
   read: (now: SettingsRead): string =>
     [
       `${now.name}'s settings, each with the change that sets it:`,
-      `- Triggers (comments, moves, routines, events) start sessions: ${onOff(now.events)} (set_events)`,
+      `- Triggers (comments, moves, routines) start sessions: ${onOff(now.events)} (set_events)`,
       `- A session reads what the person writes on a task no session is on: ${onOff(now.hearsTasks)} (set_hears_tasks)`,
       `- The person's comment on a task reaches its attempt: ${onOff(now.attemptsHearComments)} (set_attempts_hear_comments)`,
-      `- An issue or comment from someone GitHub or Linear does not vouch for: ${now.outsiders === "hold" ? "held in Needs you, no session started" : "starts a session, their words as data"} (set_outsiders)`,
+      `- An issue or comment from someone GitHub or Linear does not vouch for: ${now.outsiders === "hold" ? "held in Needs you, no session started" : "handled as anyone's, their words as data"} (set_outsiders)`,
       `- Ready tasks start by themselves: ${onOff(now.dispatch)} (set_dispatch)`,
       `- Attempts at once: at most ${now.maxAttempts} (set_max_attempts)`,
       `- Dispatch pauses at ${now.reviewLimit} tasks waiting for review (set_review_limit)`,
@@ -255,7 +255,7 @@ export const projectSettingsWords = {
       : `Let each attempt spend at most ${budgetText(budget)}`,
   eventsOn: (on: boolean): string =>
     on
-      ? "Turn triggers on: comments, moves, routines and events start sessions, and what was held while off goes to one"
+      ? "Turn triggers on: comments, moves and routines start sessions, and what was held while off goes to one"
       : "Turn triggers off: nothing starts for them and they are held, what Caw started finishes, and the person's words still reach the conversation",
   hearsTasks: (on: boolean): string =>
     on
@@ -268,7 +268,7 @@ export const projectSettingsWords = {
   outsiders: (rule: OutsiderRule): string =>
     rule === "hold"
       ? "Hold issues and comments from people GitHub or Linear does not vouch for in Needs you, starting no session until you move them on"
-      : "Start a session on issues and comments from people GitHub or Linear does not vouch for, their words read as data",
+      : "Handle issues and comments from people GitHub or Linear does not vouch for as anyone's, their words read as data",
 
   /** What Caw's chat runs as, changed: each field it names. */
   chat: (change: ChatChange): string =>
@@ -385,7 +385,7 @@ export const projectSettingsWords = {
     attemptsHearComments: (on: boolean) =>
       `Comments reaching their task's attempt is ${onOff(on)} for this project already.`,
     outsiders: (rule: OutsiderRule) =>
-      `This project ${rule === "hold" ? "holds" : "starts a session on"} what someone the service does not vouch for writes already.`,
+      `This project ${rule === "hold" ? "holds" : "handles as anyone's"} what someone the service does not vouch for writes already.`,
     runsOn: (to: string | null) =>
       `This project's attempts run on ${to ?? "any machine"} already.`,
     startingSet: "This project's sessions start with that set already.",
@@ -403,7 +403,7 @@ export const projectSettingsWords = {
     attemptsHearComments:
       "set_attempts_hear_comments says on (attempts_hear_comments: true) or off (false).",
     outsiders:
-      "set_outsiders names outsiders: hold (held in Needs you, no session) or start (a session, their words as data).",
+      "set_outsiders names outsiders: hold (held in Needs you) or start (handled as anyone's: an event route's routine, else the session responsible for the item, their words as data).",
     startingSet:
       "set_starting_set names starting_set: { skills: [...], servers: [...] }, or null for everything.",
     chat: "set_caw names harness, model (null: its default) or mode (null: the fleet's).",

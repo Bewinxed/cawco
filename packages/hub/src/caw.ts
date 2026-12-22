@@ -1588,8 +1588,8 @@ export const createCaw = ({
      * person's writing on tasks: whether the conversation reads it
      * (task-input.ts), and whether a comment reaches the task's attempt
      * (jev-tasks.ts). `outsiders`: what an event from someone an outside
-     * service does not vouch for does, held for the person or started on
-     * (outsiders.ts). `changesSettings`: whether its sessions may change
+     * service does not vouch for does, held for the person or handled as
+     * anyone's (outsiders.ts). `changesSettings`: whether its sessions may change
      * what his chat and each kind of trigger run as (project-settings.ts
      * `set_caw`, `set_trigger`, `set_account`), Caw's settings panel's
      * switch.
@@ -2000,7 +2000,7 @@ export const cawRoutes = (caw: Caw) =>
           hearsTasks: t.Optional(t.Boolean()),
           // Whether the person's comment on a task reaches its attempt (jev-tasks.ts).
           attemptsHearComments: t.Optional(t.Boolean()),
-          // What an outsider's event does: held for the person, or a session started (outsiders.ts).
+          // What an outsider's event does: held for the person, or handled as anyone's (outsiders.ts).
           outsiders: t.Optional(
             t.Union([t.Literal("hold"), t.Literal("start")])
           ),

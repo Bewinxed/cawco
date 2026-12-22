@@ -668,8 +668,8 @@ export const projects = sqliteTable("projects", {
   /**
    * What an event from someone the outside service does not vouch for does
    * (core outsiders.ts): `hold` it on its task or item in Needs you until
-   * the person moves it on, nothing started; or `start` a session as for
-   * anyone's, their words inside the untrusted-data block.
+   * the person moves it on; or `start`, handled as anyone's, their words
+   * inside the untrusted-data block.
    */
   outsiders: storedEnum(z.enum(OUTSIDER_RULES))("outsiders")
     .notNull()

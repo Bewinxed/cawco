@@ -78,13 +78,12 @@ export const triggerKindWords = {
     what: "Your comments on tasks and pins on pages",
   },
   "routine-results": {
-    name: "Routine results",
+    name: "Routine runs",
   },
   "task-moves": {
     name: "Task moves",
   },
   "inbound-events": {
-    name: "Inbound events",
-    what: "GitHub, connected services and fleet watch",
+    name: "Fleet watch runs",
   },
 } as const;

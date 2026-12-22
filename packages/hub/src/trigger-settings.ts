@@ -3,7 +3,7 @@
  * owner's card "Where triggers go", settings: "Its own setting per kind of
  * trigger"; his pin of 2026-10-30, "global caw settings → per project
  * override → per routine/event override", tsk-313). The kinds are core's
- * `TRIGGER_KINDS`: comments, routine results, task moves, inbound events.
+ * `TRIGGER_KINDS`: comments, routine runs, task moves, fleet watch's runs.
  *
  * - **The fleet's default** for a kind (`fleet_trigger_settings`), then
  *   **the project's own** over it (`project_trigger_settings`), each field

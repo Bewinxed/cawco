@@ -18,8 +18,8 @@
  *   offer (core `WaitingOffer` `outsider`), its events folded by item, until
  *   the person lets them through or drops them ({@link Outsiders.answer}).
  *   Switching the project's triggers on never lets one through.
- * - **`start`.** Their event goes on as anyone's: routes, then a trigger,
- *   a session reading their words inside the untrusted-data block
+ * - **`start`.** Their event goes on as anyone's: routes, then the session
+ *   responsible for its item, reading their words inside the untrusted-data block
  *   (inbound-event.ts `eventData`), as every event's.
  * - An event of theirs that is not their words (a close, a label, a
  *   merge, whoever made it) goes on as any event.

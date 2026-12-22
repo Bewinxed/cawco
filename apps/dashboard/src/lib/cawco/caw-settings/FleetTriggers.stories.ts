@@ -31,7 +31,7 @@ export default {
   beforeEach: seedStores,
 };
 
-/** Comments run on Sonnet in Accept edits fleet-wide; routine results set their mode; the rest are each project's Caw's. */
+/** Comments run on Sonnet in Accept edits fleet-wide; routine runs set their mode; the rest are each project's Caw's. */
 export const Defaults = {};
 
 /** Nothing set fleet-wide: every kind runs as each project's Caw. */
