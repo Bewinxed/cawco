@@ -20,6 +20,7 @@
 
 import {
   blankGripState,
+  emptiedUtility,
   GRIP_FIELD,
   isColorProperty,
   isNothing,
@@ -31,6 +32,7 @@ import {
   removePlanOf,
   removeStep,
   sidesInOrder,
+  spanAfter,
   TUNE_CHECKED,
   TUNE_CLEAR,
   TUNE_FIELDS,
@@ -62,6 +64,7 @@ import {
   type TuneReached,
   type TuneRebuild,
   type TuneRefusal,
+  type TuneRemoveReached,
   type TuneScope,
   type TuneSelection,
   type TuneSide,
@@ -478,6 +481,15 @@ function saidPlainly(
         words: rebuildSaid(kept.rebuild) ?? tuneFaceWords.notReached(what),
       };
 }
+
+/** What a check read of a keep's changes, those the hub refused left out: it wrote nothing of them, so the page has nothing to show, and the keep's line says they went to the agent. */
+const readOf = (check: Check, held: TuneHeld[]): TuneHeld[] =>
+  held.filter(
+    (one) =>
+      check.by !== "tune" ||
+      one.held ||
+      Boolean(keptFor(check, one.change)?.wrote)
+  );
 
 /** Why a check read none of an agent's change's elements, where the element stands all the same: nothing is said of it ({@link TuneSession}'s `#unchecked`). */
 const QUIET_UNREAD: ReadonlySet<TuneUnread> = new Set([
@@ -1256,21 +1268,59 @@ export class TuneSession {
 
   /** What a Remove waiting on `removed` of a field's sides does at the element's scope, part by part. */
   #removesOf(one: Held, parts: TunePart[], removed: TuneSide[]): PartDoes[] {
-    return parts.flatMap((part) => {
+    return this.#removing(one, parts, removed).map(
+      ({ goes, kind, removal, why }) => ({
+        at: removal?.at ?? "",
+        kind,
+        rebuild: null,
+        sides: goes,
+        why,
+      })
+    );
+  }
+
+  /**
+   * Each part of a field a Remove of `removed` takes sides off, with the
+   * sides that go and what Keep does: its offer's; or, where the parts'
+   * places together leave an `@utility` with nothing in it, the agent's,
+   * saying so, as no one part's offer can.
+   */
+  #removing(
+    one: Held,
+    parts: TunePart[],
+    removed: readonly TuneSide[]
+  ): {
+    goes: TuneSide[];
+    kind: Keeping["kind"];
+    offer: TuneOffer<TuneRemoveReached>;
+    part: TunePart;
+    removal: TuneRemoveReached | undefined;
+    why: string;
+  }[] {
+    const taking = parts.flatMap((part) => {
       const offer = part.offers.remove[one.scope];
-      const sides = part.sides.filter((side) => removed.includes(side));
-      return offer && sides.length > 0
-        ? [
-            {
-              at: offer.sources[0]?.at ?? "",
-              kind: offer.kind,
-              rebuild: null,
-              sides,
-              why: offer.why,
-            },
-          ]
+      const goes = part.sides.filter((side) => removed.includes(side));
+      return offer && goes.length > 0
+        ? [{ goes, offer, part, removal: offer.sources[0] }]
         : [];
     });
+    const gone = taking.flatMap(({ goes, offer, removal }) => {
+      const plan =
+        offer.kind === "write" && removal ? removePlanOf(removal.plan) : null;
+      return (plan?.spans ?? []).filter(
+        (span) => plan && spanAfter(span, plan.property, goes) === ""
+      );
+    });
+    const emptied = emptiedUtility(gone);
+    return taking.map((each) =>
+      emptied === null
+        ? { ...each, kind: each.offer.kind, why: each.offer.why }
+        : {
+            ...each,
+            kind: "agent" as const,
+            why: tuneWords.removeEmpties(emptied),
+          }
+    );
   }
 
   /** Remove as a field's parts offer it at the element's scope: the sides it can take away and those that go each alone; null where nothing on the element sets the field. */
@@ -1612,21 +1662,19 @@ export class TuneSession {
         parts.flatMap((part) => part.sides)
       )
     );
-    return parts.flatMap((part) => {
-      const offer = part.offers.remove[one.scope];
-      const [removal] = offer?.sources ?? [];
-      const goes = part.sides.filter((side) => sides?.includes(side));
-      if (!(offer && removal) || goes.length === 0) {
+    return this.#removing(one, parts, sides ?? []).flatMap((each) => {
+      const { goes, kind, offer, part, removal, why } = each;
+      if (!removal) {
         return [];
       }
       return [
         {
           key,
-          kind: offer.kind,
+          kind,
           plan: removal.plan,
           rebuild: null,
           brief: offer.brief,
-          why: offer.why,
+          why,
           // This line's Remove of a shared setter writes the runner-up's class as a step (plan 3.6).
           ...(removal.step ? { writes: removal.step } : {}),
           change: {
@@ -2204,7 +2252,9 @@ export class TuneSession {
       }
       this.held = { ...this.held, [check.at]: { ...element, pending } };
     }
-    const told = unseen ? this.#unseen(check) : this.#read(check, held);
+    const told = unseen
+      ? this.#unseen(check)
+      : this.#read(check, readOf(check, held));
     if (told.length > 0) {
       this.#deps.tell(told).catch((error: unknown) => {
         this.#say(check, {
