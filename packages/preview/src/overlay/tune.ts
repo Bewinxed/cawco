@@ -3069,7 +3069,18 @@ function stepWinsOn(
   }
 }
 
-/** Whether a class added at the end of the utilities wins on a reach element: a plain one by the slot; one under a width or a container (`xl:@[250px]/card:text-4xl`), which Tailwind prints after every plain one, over a plain one wherever its conditions hold on the element; else as the chosen one's state says. */
+/**
+ * Whether a class added at the end of the utilities wins on a reach
+ * element: a plain one by the slot, over an element's own winner that has
+ * no variant; one under a width or a container (`xl:@[250px]/card:text-4xl`),
+ * which Tailwind prints after every plain one, over a plain one wherever its
+ * conditions hold on the element; else as the chosen one's state says. The
+ * slot stands at the very end of the utilities, past every class with a
+ * variant: over an own winner that has one (a checked switch's
+ * `data-checked:edge-flow`), where Tailwind prints the class is untold
+ * here. A switch's shadow written at its field's use site was drawn on the
+ * two checked switches too, which kept their own, and the keep was put back.
+ */
 function utilityWinsOn(
   plan: GatePlan,
   el: Element,
@@ -3083,7 +3094,12 @@ function utilityWinsOn(
     const trials = IMPORTANT.test(css)
       ? reading.trials?.important
       : reading.trials?.normal;
-    return trials?.get(longhand) === "slot";
+    if (trials?.get(longhand) !== "slot") {
+      return false;
+    }
+    return utilityOf(reading.owns.get(longhand) ?? null) === "variant"
+      ? null
+      : true;
   }
   const applies = appliesOn(css, el);
   if (applies === false) {
