@@ -225,6 +225,7 @@ import type {
   KeptPairing as KeptPairingType,
   PairingStage as PairingStageType,
 } from "./hub-auth.svelte";
+import type { KeptRecord as KeptRecordType } from "./kept-drafts";
 import type { ArtifactSessionHeard as ArtifactSessionHeardType } from "./preview/artifact-session.svelte";
 import type { CalledArtifact as CalledArtifactType } from "./preview/source";
 import type { ComposeTarget as ComposeTargetType } from "./preview/wire";
@@ -331,6 +332,7 @@ import type {
   ImageMediaTypeOutput,
   KeptFormOutput,
   KeptPairingOutput,
+  KeptRecordOutput,
   KeptSendOutput,
   KeptStateOutput,
   KeptStepOutput,
@@ -538,6 +540,7 @@ prove<
     Same<StartingSetOutput, StartingSetType>,
     Same<DelegateTypeOutput, DelegateTypeType>,
     Same<DelegateTypeFieldsOutput, DelegateTypeFieldsType>,
+    Same<KeptRecordOutput, KeptRecordType>,
     Same<DraftCanvasOutput, DraftCanvasType>,
     Same<PendingFileOutput, PendingFileType>,
     Same<StoredFileOutput, StoredFileType>,

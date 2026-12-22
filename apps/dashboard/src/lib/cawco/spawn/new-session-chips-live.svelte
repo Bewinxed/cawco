@@ -12,7 +12,12 @@
   import { unstore } from "#lib/platform/storage.js";
   import { BUILD, COCKPIT } from "./fixtures/new-session-fleet";
   import NewSessionPopover from "./NewSessionPopover.svelte";
-  import { newSession, spawning, startNewSession } from "./new-session.svelte";
+  import {
+    FORM_KEY,
+    newSession,
+    spawning,
+    startNewSession,
+  } from "./new-session.svelte";
   import type { SpawnPrefill } from "./ns-types";
   import { startParked } from "./parked.svelte";
 
@@ -26,7 +31,6 @@
   // Every story on the graph's page shares the tab's storage, where each
   // form keeps its picks as they change (NewSessionForm `FORM_KEY`) and
   // reads them once, as it mounts: `open` lets go of them first.
-  const FORM_KEY = "cawco:new-session-form";
   let ready = $state(false);
   let anchor = $state<HTMLElement>();
 
