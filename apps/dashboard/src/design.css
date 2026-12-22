@@ -1727,11 +1727,14 @@
 /* What stays on the page as it comes and goes (the parked workspace, Shell),
    by its state: `data-arriving`, it comes from `--arrive-at` and
    `--arrive-fade` to where it stands; `data-leaving`, it goes to
-   `--leave-at` and `--leave-fade`. Leaving while it still arrives says both:
-   the leave has no first keyframe, so it sets out from what the arrival
-   under it draws. A transition would not: Chromium starts none on a
-   property an animation was drawing. The variables are not inherited, so
-   writing them restyles the box alone. */
+   `--leave-at` and `--leave-fade`. Leaving while it still arrives says both.
+   The kit's one answer to a keyframe entrance turned back part way: the
+   leave is a second animation over the first with no first keyframe, so it
+   sets out from what the entrance under it draws. A transition would not:
+   Chromium (159) starts none on a property an animation was drawing, and
+   the box jumps to its end. An entrance that can be turned back is a
+   transition both ways, or these two stacked. The variables are not
+   inherited, so writing them restyles the box alone. */
 @utility travels {
   &[data-arriving] {
     animation: travel-in var(--travel-over) var(--ease-drawer);
@@ -1744,6 +1747,55 @@
       travel-in var(--travel-over) var(--ease-drawer),
       travel-away var(--travel-over) var(--ease-drawer);
   }
+}
+/* A layer that only fades as it comes and goes, by `data-fades`: `in` from
+   nothing, `out` to nothing and held there until the attribute goes (the
+   canvas and its shape with less motion, CanvasRoom). */
+@utility fades {
+  &[data-fades="in"] {
+    animation: fade-in var(--duration-base) var(--ease-out);
+  }
+  &[data-fades="out"] {
+    opacity: 0;
+    transition: opacity var(--duration-base) var(--ease-out);
+  }
+}
+/* A delegate's tail taking a row (DelegateTail): the column, with the row
+   already on its foot, comes up from one row lower as that row fades in and
+   the one off its top fades out, over `--lift-over`. Rows arrive back to
+   back, and an animation starts over only under another name: the lifts take
+   turns between two. */
+@utility tail-lift {
+  &[data-lifts] {
+    animation: tail-lift var(--lift-over) var(--ease-out);
+  }
+  &[data-lifts="again"] {
+    animation-name: tail-lift-again;
+  }
+  & > [data-arrives] {
+    animation: fade-in var(--lift-over) var(--ease-out);
+  }
+  & > [data-leaves] {
+    opacity: 0;
+    transition: opacity var(--lift-over) var(--ease-out);
+  }
+}
+/* One draft's words handing the field to the next (Composer's flight): ten
+   steps to the side the tabs moved (`--flight-dir`), fading, the words
+   leaving from wherever they were drawn. */
+@utility animate-flight-out {
+  animation: flight-out var(--flight-over) var(--ease-out);
+}
+@utility animate-flight-in {
+  animation: flight-in var(--flight-over) var(--ease-out);
+}
+/* A run's well opening down to hold a message that joins it (MessageRow):
+   its surface and its hairline are its two pseudo-elements. */
+@utility animate-uncover-down {
+  animation: uncover-down var(--duration-slow) var(--ease-drawer);
+}
+@utility animate-fade-in-with-drawer {
+  animation: fade-in var(--duration-slow) var(--ease-drawer);
 }
 /* The hosted tabs taking turns in the bar's slot (Shell): coming, they fade
    in as they drop --spacing-rise from the bar's edge; `data-shell-away`,
@@ -3299,6 +3351,39 @@
 @keyframes page-settle {
   from {
     opacity: 0.6;
+  }
+}
+@keyframes tail-lift {
+  from {
+    translate: 0 calc(var(--spacing) * 6);
+  }
+}
+@keyframes tail-lift-again {
+  from {
+    translate: 0 calc(var(--spacing) * 6);
+  }
+}
+@keyframes flight-out {
+  from {
+    transform: var(--from-transform);
+    opacity: var(--from-opacity);
+  }
+  to {
+    transform: translateX(calc(var(--spacing) * -10 * var(--flight-dir)));
+  }
+}
+@keyframes flight-in {
+  from {
+    transform: translateX(calc(var(--spacing) * 10 * var(--flight-dir)));
+    opacity: 0;
+  }
+}
+@keyframes uncover-down {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
   }
 }
 @keyframes row-flash {

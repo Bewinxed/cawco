@@ -18,9 +18,9 @@
  * key's action lands at once (motion/keyed).
  */
 import { untrack } from "svelte";
-import { animate } from "#lib/platform/motion/animate.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import type { GrowCut } from "#lib/platform/motion/grow-cut.js";
+import { styleRan } from "#lib/platform/motion/style-ran.js";
 import type { ConversationFind } from "../find/conversation-find.svelte";
 
 export interface FindDockParts {
@@ -62,8 +62,6 @@ export class FindDock {
   readonly away = $derived(!this.finding && this.leaving === null);
   /** The find line's row in the pill. */
   row: HTMLElement | null = null;
-  /** Its fade in or out, on the pill's run. */
-  #fade: Animation | null = null;
 
   constructor(parts: FindDockParts) {
     this.#parts = parts;
@@ -79,15 +77,11 @@ export class FindDock {
 
     // Find standing on the composer as it mounts stands at once.
     let shown = untrack(() => this.finding);
-    /** The change read before the flush writes it, and what draws it once written. */
-    let begun: {
-      drawn: (() => Animation | null) | null;
-      opacity: number;
-      ms: number;
-      easing: string;
-    } | null = null;
+    /** The change read before the flush writes it, drawn once written. */
+    let cut: (() => Animation | null) | null = null;
     // Before the flush writes the line in or out of the pill: where
-    // everything stands now (grow-cut `begin`).
+    // everything stands now (grow-cut `begin`). The line itself fades by its
+    // own style (`data-finding`), on the same clock.
     $effect.pre(() => {
       const { finding } = this;
       untrack(() => {
@@ -95,68 +89,38 @@ export class FindDock {
         if (finding === shown || !row) {
           return;
         }
-        const opacity = this.#fade
-          ? Number(getComputedStyle(row).opacity)
-          : Number(!finding);
-        this.#fade?.cancel();
-        this.#fade = null;
-        if (!motionOk.current) {
-          begun = {
-            drawn: null,
-            opacity,
-            ms: dur("--duration-fast"),
-            easing: "linear",
+        if (motionOk.current) {
+          const clock = {
+            ms: dur("--duration-slow"),
+            easing: ease("--ease-out"),
           };
+          cut = parts.cut().begin({ clock, clip: () => footOf(row) });
+          this.leaving = finding ? null : "cut";
+        } else {
           this.leaving = finding ? null : "fade";
-          return;
         }
-        const ms = dur("--duration-slow");
-        const easing = ease("--ease-out");
-        begun = {
-          drawn: parts
-            .cut()
-            .begin({ clock: { ms, easing }, clip: () => footOf(row) }),
-          opacity,
-          ms,
-          easing,
-        };
-        this.leaving = finding ? null : "cut";
       });
     });
-    // Written: the change drawn, the line fading with it.
+    // Written: the change drawn, and the line put away once it has faded.
     $effect(() => {
       const { finding } = this;
-      untrack(() => {
+      return untrack(() => {
         const { row } = this;
-        const change = begun;
-        begun = null;
-        if (finding === shown || !(row && change)) {
+        const drawn = cut;
+        cut = null;
+        if (finding === shown || !row) {
           return;
         }
         shown = finding;
-        const run = change.drawn?.() ?? null;
-        const fade = animate(
-          row,
-          [{ opacity: change.opacity }, { opacity: Number(finding) }],
-          { duration: change.ms, easing: change.easing, fill: "forwards" }
-        );
-        if (run?.startTime !== null && run?.startTime !== undefined) {
-          fade.startTime = run.startTime;
+        drawn?.();
+        if (finding) {
+          return;
         }
-        this.#fade = fade;
-        fade.finished.then(
-          () => {
-            if (this.#fade !== fade) {
-              return;
-            }
-            this.#fade = null;
-            fade.cancel();
-            if (!this.finding) {
-              this.leaving = null;
-            }
-          },
-          () => undefined
-        );
+        styleRan(row).then(() => {
+          if (!this.finding) {
+            this.leaving = null;
+          }
+        });
       });
     });
   }

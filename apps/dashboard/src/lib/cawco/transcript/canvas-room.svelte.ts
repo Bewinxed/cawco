@@ -408,6 +408,35 @@ export class CanvasRoom {
     this.#runs = [];
     this.#drag = null;
     this.#stopSettle(false);
+    this.#unfade();
+  }
+
+  /**
+   * With less motion the shape and the canvas only fade, by their own style
+   * (design.css `fades`): the runs it set going, to wait on with the rest. A
+   * layer faded out stays out until it is put away (`#unfade`).
+   */
+  #fade(way: "in" | "out", ...layers: HTMLElement[]): Animation[] {
+    for (const layer of layers) {
+      layer.dataset.fades = way;
+    }
+    return layers.flatMap((layer) => layer.getAnimations());
+  }
+
+  /** Neither fades any more. */
+  #unfade(): void {
+    for (const layer of [this.#shape?.halo, this.#stage?.el]) {
+      delete layer?.dataset.fades;
+    }
+  }
+
+  /** The canvas from one box to another ({@link fly}); with less motion it fades in where it lands. */
+  #fly(el: HTMLElement, from: Box, to: Box): Animation[] {
+    if (motionOk.current) {
+      return [fly(el, from, to)];
+    }
+    watch(dur("--duration-slow"));
+    return this.#fade("in", el);
   }
 
   // --- open and fold ------------------------------------------------------------
@@ -532,11 +561,7 @@ export class CanvasRoom {
             }),
       ];
     } else {
-      const fade = { duration: dur("--duration-base"), easing: CURVE.out };
-      runs = [
-        animate(halo, [{ opacity: 0 }, { opacity: 1 }], fade),
-        animate(stage.el, [{ opacity: 0 }, { opacity: 1 }], fade),
-      ];
+      runs = this.#fade("in", halo, stage.el);
     }
     stage.el.style.clipPath = rest;
     for (const run of runs) {
@@ -549,6 +574,7 @@ export class CanvasRoom {
       () => false
     );
     if (landed && this.#shape === shape) {
+      this.#unfade();
       stage.pinned = null;
       stage.place();
       this.#runs = [];
@@ -631,15 +657,7 @@ export class CanvasRoom {
             ),
       ];
     } else {
-      const fade = {
-        duration: dur("--duration-base"),
-        easing: CURVE.out,
-        fill: "forwards",
-      } as const;
-      runs = [
-        animate(halo, [{ opacity: 1 }, { opacity: 0 }], fade),
-        animate(stage.el, [{ opacity: 1 }, { opacity: 0 }], fade),
-      ];
+      runs = this.#fade("out", halo, stage.el);
     }
     for (const run of runs) {
       run.id = "canvas-fold";
@@ -795,21 +813,14 @@ export class CanvasRoom {
       const { halo } = shape;
       const room = motionOk.current
         ? shape.openAlong(1, 0, dur("--duration-fast"), CURVE.out)
-        : [
-            animate(halo, [{ opacity: 1 }, { opacity: 0 }], {
-              duration: dur("--duration-base"),
-              easing: CURVE.out,
-              fill: "forwards",
-            }),
-          ];
+        : this.#fade("out", halo);
       for (const run of room) {
         run.id = "canvas-room";
       }
       stage.el.style.clipPath = "";
       stage.pinned = to;
       stage.standAt("panel");
-      const flight = fly(stage.el, from, to);
-      this.#runs = [...room, flight];
+      this.#runs = [...room, ...this.#fly(stage.el, from, to)];
       await Promise.all(this.#runs.map((run) => run.finished)).catch(
         () => undefined
       );
@@ -823,6 +834,7 @@ export class CanvasRoom {
       letGo(this.#holder, stage.id);
       this.#stage = null;
     } catch (error) {
+      this.#unfade();
       stage.pinned = null;
       if (this.draft === draft && !draft.canvas) {
         draft.canvas = canvas;
@@ -909,26 +921,21 @@ export class CanvasRoom {
     const { halo } = shape;
     const room = motionOk.current
       ? shape.openAlong(0, 1, dur("--duration-fast"), CURVE.out)
-      : [
-          animate(halo, [{ opacity: 0 }, { opacity: 1 }], {
-            duration: dur("--duration-base"),
-            easing: CURVE.out,
-          }),
-        ];
+      : this.#fade("in", halo);
     for (const run of room) {
       run.id = "canvas-room";
     }
     stage.pinned = to;
     stage.standAt("composer");
     this.#tellStage();
-    const flight = fly(stage.el, from, to);
-    const runs = [...room, flight];
+    const runs = [...room, ...this.#fly(stage.el, from, to)];
     this.#runs = runs;
     const landed = await Promise.all(runs.map((run) => run.finished)).then(
       () => true,
       () => false
     );
     if (landed && this.#shape === shape) {
+      this.#unfade();
       stage.pinned = null;
       this.#runs = [];
       this.#restCut();
@@ -1364,22 +1371,17 @@ async function reached(
 
 /** The same layer from one box to another: a transform off its new box (FLIP). */
 function fly(el: HTMLElement, from: Box, to: Box): Animation {
-  const run = motionOk.current
-    ? animate(
-        el,
-        [
-          {
-            transformOrigin: "0 0",
-            transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`,
-          },
-          { transformOrigin: "0 0", transform: "none" },
-        ],
-        { duration: dur("--duration-slow"), easing: CURVE.drawer }
-      )
-    : animate(el, [{ opacity: 0 }, { opacity: 1 }], {
-        duration: dur("--duration-base"),
-        easing: CURVE.out,
-      });
+  const run = animate(
+    el,
+    [
+      {
+        transformOrigin: "0 0",
+        transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`,
+      },
+      { transformOrigin: "0 0", transform: "none" },
+    ],
+    { duration: dur("--duration-slow"), easing: CURVE.drawer }
+  );
   run.id = "canvas-flight";
   watch(dur("--duration-slow"));
   return run;

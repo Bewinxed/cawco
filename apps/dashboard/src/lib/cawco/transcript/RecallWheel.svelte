@@ -49,8 +49,7 @@
   import { IconSearch } from "#lib/icons.js";
   import { felt } from "#lib/platform/feel.svelte.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import { animate } from "#lib/platform/motion/animate.js";
-  import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { keyed } from "#lib/platform/motion/keyed.svelte.js";
   import {
     integrate,
@@ -58,6 +57,7 @@
     type Sample,
     sampleAt,
   } from "#lib/platform/motion/spring.js";
+  import { styleRan } from "#lib/platform/motion/style-ran.js";
   import { track } from "#lib/platform/track.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import type { OpenedOutline } from "./composer-stack.svelte";
@@ -260,6 +260,10 @@
   let lastAt = 0;
   let detent: number | null = null;
   let closing = false;
+  /** The rows are up in the shape: they fade in as it fits them and out as it folds. */
+  let raised = $state(false);
+  /** The row picked, whose ink is its own from then on (`data-taken`): it comes whole, then dissolves over the field's text. */
+  let taken = $state<{ as: "goes" | "lit"; k: number } | null>(null);
   let shape: GrownShape | null = null;
   /** Sizes, read once as it opens. */
   let row = $state(0);
@@ -390,6 +394,9 @@
     const [start, end] = edges(y, top, s);
     node.style.left = `${start}px`;
     node.style.right = `${end}px`;
+    if (k === taken?.k) {
+      return;
+    }
     // A row rolling up past the top row leaves through the room over it,
     // by its top: whole while it stands in the shape, gone as it reaches the
     // edge, so the edge never cuts a row that can be seen.
@@ -593,7 +600,8 @@
     }
     closing = true;
     settled = null;
-    const line = rowAt(Math.round(pos));
+    const picked = Math.round(pos);
+    const line = rowAt(picked);
     let base = shape?.base;
     let home = Promise.resolve();
     if (text === undefined) {
@@ -606,10 +614,10 @@
       halt();
       // The ghost on the line becomes the field's own text.
       if (line && motionOk.current) {
-        await animate(line, [{ opacity: line.style.opacity }, { opacity: 1 }], {
-          duration: dur("--duration-fast"),
-          fill: "forwards",
-        }).finished;
+        taken = { as: "lit", k: picked };
+        await tick();
+        line.style.opacity = "1";
+        await styleRan(line);
       }
       field.style.removeProperty("--roll-y");
       field.style.removeProperty("--roll-o");
@@ -618,33 +626,16 @@
       // The field's text stands where the ghost stood: the ghost blurs out
       // over it, so what they share reads as one and only the rest (a
       // longer pick's further lines, flattened onto the row) dissolves.
-      if (line && motionOk.current) {
-        const blur = getComputedStyle(shell).getPropertyValue("--spacing");
-        animate(
-          line,
-          [
-            { opacity: 1, filter: "blur(0)" },
-            { opacity: 0, filter: `blur(${blur})` },
-          ],
-          {
-            duration: dur("--duration-base"),
-            easing: ease("--ease-out"),
-            fill: "forwards",
-          }
-        );
-      } else if (line) {
-        line.style.visibility = "hidden";
+      if (line) {
+        taken = { as: "goes", k: picked };
+        line.style.opacity = "0";
+        line.style.filter = "blur(var(--spacing))";
       }
       base = await fitted;
     }
     // It folds back into the pill it came out of, the rows inside it,
     // fading as they go, its foot on the pill as the field fits.
-    if (ghosts && motionOk.current) {
-      animate(ghosts, [{ opacity: 1 }, { opacity: 0 }], {
-        duration: dur("--duration-base"),
-        fill: "forwards",
-      });
-    }
+    raised = false;
     if (shape) {
       await Promise.all([outline.fold(base), home]);
     }
@@ -941,10 +932,7 @@
         if (keys) {
           felt("open");
         }
-        animate(ghosts, [{ opacity: 0 }, { opacity: 1 }], {
-          duration: dur("--duration-base"),
-          easing: ease("--ease-out"),
-        });
+        raised = true;
         grown.settleAfter(
           new Promise((done) => {
             rested = done;
@@ -989,7 +977,8 @@
 <div
   data-slot="ghosts"
   aria-label={transcriptWords.recallList}
-  class="absolute z-3 start-0 overflow-hidden fold-flat perspective-origin-bottom touch-none select-none cursor-ns-resize"
+  class="absolute z-3 start-0 overflow-hidden fold-flat opacity-0 transition-[opacity] duration-(--duration-base) ease-linear data-raised:opacity-100 data-raised:ease-out data-raised:starting:opacity-0 perspective-origin-bottom touch-none select-none cursor-ns-resize"
+  data-raised={raised || undefined}
   {id}
   onpointerdown={grab}
   {onwheel}
@@ -1016,7 +1005,7 @@
     <div
       data-slot="ghost"
       aria-selected={k === pick}
-      class="group/ghost absolute bottom-0 h-control-md py-ghost-pad grid grid-cols-(--ghost-cols) gap-x-items items-baseline type-body text-input-floor text-tx origin-bottom invisible will-change-(--ghost-moves) transition-[color] duration-(--duration-fast) ease-out data-own:text-transparent aria-selected:not-data-draft:not-data-none:text-accent"
+      class="group/ghost absolute bottom-0 h-control-md py-ghost-pad grid grid-cols-(--ghost-cols) gap-x-items items-baseline type-body text-input-floor text-tx origin-bottom invisible will-change-(--ghost-moves) transition-[color] duration-(--duration-fast) ease-out motion-safe:data-taken:transition-[opacity,filter] data-[taken=lit]:ease-linear data-[taken=goes]:duration-(--duration-base) data-own:text-transparent aria-selected:not-data-draft:not-data-none:text-accent"
       data-k={k}
       id="{id}-{k}"
       onclick={() => pickRow(k)}
@@ -1025,6 +1014,7 @@
       data-draft={entry.kind === "draft" || undefined}
       data-none={entry.kind === "none" || undefined}
       data-own={(entry.kind === "draft" && ownText) || undefined}
+      data-taken={k === taken?.k ? taken.as : undefined}
       style:--ghost-cols="minmax(0, 1fr) auto"
       style:--ghost-moves="translate, rotate, scale, opacity"
     >

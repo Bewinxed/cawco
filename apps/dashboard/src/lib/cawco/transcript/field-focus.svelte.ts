@@ -11,8 +11,6 @@
  * card comes in), it asks again each frame, a few frames at most.
  */
 import { tick } from "svelte";
-import { animate } from "#lib/platform/motion/animate.js";
-import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
 import type MentionField from "../find/MentionField.svelte";
 import type { ComposerDraft } from "./composer-draft.svelte";
 
@@ -24,6 +22,8 @@ export interface FieldFocusParts {
   field: () => HTMLDivElement | null;
   /** The field has the keys, or not: what its fold rule reads. */
   focused: (focused: boolean) => void;
+  /** The words put back are in the field: it fades them up. */
+  landed: () => void;
   mentionField: () => ReturnType<typeof MentionField> | undefined;
 }
 
@@ -57,10 +57,7 @@ export function landFocusRequests(parts: FieldFocusParts): void {
       tick().then(() =>
         parts.mentionField()?.select(parts.draft().text.length)
       );
-      animate(el, [{ opacity: 0 }, { opacity: 1 }], {
-        duration: dur("--duration-fast"),
-        easing: ease("--ease-out"),
-      });
+      parts.landed();
       parts.draft().focusWanted = false;
     };
     land();

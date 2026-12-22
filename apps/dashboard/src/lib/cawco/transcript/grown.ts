@@ -333,7 +333,7 @@ export class GrownShape {
     // what stands in it. Only the top of the grown part fades. Its ground is
     // the step above the surface it stands over, its edge the edge rule's.
     this.#halo = new Outline(
-      "absolute z-1 inset-x-0 bottom-0 pointer-events-none",
+      "fades absolute z-1 inset-x-0 bottom-0 pointer-events-none",
       "grown-halo",
       "in-data-rolling:pointer-events-auto in-data-rolling:touch-none"
     );

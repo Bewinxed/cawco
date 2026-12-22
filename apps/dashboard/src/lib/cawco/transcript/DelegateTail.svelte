@@ -22,8 +22,8 @@
   import transcriptDelegateTailEmptyBones from "#lib/components/ui/skeleton/bones/transcript-delegate-tail.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconError, IconHandoff, IconReport, IconRules } from "#lib/icons.js";
-  import { animate } from "#lib/platform/motion/animate.js";
-  import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { styleRan } from "#lib/platform/motion/style-ran.js";
   import { plainMarkdown, plainStreaming } from "../plain-markdown";
   import { sessionAnswer, sessionFacts } from "../session-names.svelte";
   import { boardStore } from "../stores/board.svelte";
@@ -31,6 +31,7 @@
   import type { Message } from "../types";
   import DelegateTailView, {
     type TailRow as Row,
+    type TailLift,
     type TailNote,
   } from "./DelegateTailView.svelte";
 
@@ -241,6 +242,8 @@
   let column = $state<HTMLElement>();
   let queue: string[] = [];
   let playing = false;
+  /** The row being taken: its fade, the column's lift under it and the row off the top (design.css `tail-lift`). */
+  let lifts = $state.raw<TailLift | null>(null);
 
   const isLive = (key: string) => key.startsWith("live:");
   const settlesAs = (key: string) =>
@@ -293,50 +296,37 @@
       return;
     }
     playing = true;
-    detach(lift(dur("--duration-base")), "lift");
+    detach(lift("var(--duration-base)"), "lift");
   }
 
   /** One row into the bottom slot, then the next one queued, if any. */
-  async function lift(ms: number): Promise<void> {
+  async function lift(over: string): Promise<void> {
     const key = queue.shift();
     if (key === undefined) {
       playing = false;
+      lifts = null;
       return;
     }
-    if (!motionOk.current) {
-      // Reduced motion: the rows shift at once and the new one fades in place.
-      shown = [...shown, key].slice(-SLOTS);
-      await tick();
-      await animate(
-        column?.lastElementChild,
-        [{ opacity: 0 }, { opacity: 1 }],
-        {
-          duration: dur("--duration-fast"),
-          easing: CURVE.out,
-        }
-      )?.finished;
-      return lift(dur("--duration-fast"));
-    }
-    shown = [...shown, key];
+    const taken = [...shown, key];
+    // Reduced motion: the rows shift at once and the new one fades in place.
+    const moves = motionOk.current;
+    shown = moves ? taken : taken.slice(-SLOTS);
+    lifts = {
+      key,
+      leaving: moves && taken.length > SLOTS ? taken[0] : null,
+      moves,
+      over,
+      again: !lifts?.again,
+    };
     await tick();
-    if (!column) {
+    const arrived = column?.lastElementChild;
+    if (!arrived) {
       playing = false;
       return;
     }
-    const timing = { duration: ms, easing: CURVE.out };
-    const leaving = shown.length > SLOTS ? column.firstElementChild : null;
-    animate(column.lastElementChild, [{ opacity: 0 }, { opacity: 1 }], timing);
-    animate(leaving, [{ opacity: 1 }, { opacity: 0 }], timing);
-    await animate(
-      column,
-      [
-        { transform: "translateY(calc(var(--spacing) * 6))" },
-        { transform: "none" },
-      ],
-      timing
-    ).finished;
+    await styleRan(arrived);
     shown = shown.slice(-SLOTS);
-    return lift(dur("--duration-fast"));
+    return lift("var(--duration-fast)");
   }
 </script>
 
@@ -366,6 +356,7 @@
   >
     <DelegateTailView
       facts={answer ? sessionFacts(answer) : undefined}
+      {lifts}
       rows={shown.map((key) => ({ key, row: dataOf(key) }))}
       bind:column
     />

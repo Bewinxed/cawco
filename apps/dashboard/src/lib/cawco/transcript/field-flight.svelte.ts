@@ -15,10 +15,8 @@
  */
 import { untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
-import { animate } from "#lib/platform/motion/animate.js";
 import { heightRunOf } from "#lib/platform/motion/autosize.svelte.js";
 import {
-  CURVE,
   dur,
   ease,
   easeOut,
@@ -175,7 +173,8 @@ export class FieldFlight {
   typed = $state("");
   /** How far the words arriving drop from the field's foot ({@link scrollDrop}). */
   inDrop = $state(0);
-  flightOut = $state<HTMLElement>();
+  /** How long the two slide past each other: the field's clock as the flight set out. */
+  flightMs = $state(0);
   flightIn = $state<HTMLElement>();
   /**
    * The field's scroll cue, standing in for the scrollbar it does not draw:
@@ -372,11 +371,6 @@ export class FieldFlight {
       outDrop = this.inDrop;
       outWrap = this.#inWrap;
     }
-    for (const node of [this.flightOut, this.flightIn]) {
-      for (const running of node?.getAnimations() ?? []) {
-        running.cancel();
-      }
-    }
     this.typed = "";
     this.inDrop = 0;
     this.flight = {
@@ -402,33 +396,7 @@ export class FieldFlight {
       layer.style.inlineSize = `${this.#inWrap}px`;
       const rest = this.#restOf(node, layer, to);
       this.inDrop = rest.drop;
-      const timing = {
-        duration: ms,
-        easing: CURVE.out,
-        fill: "forwards",
-      } as const;
-      animate(
-        this.flightOut,
-        [
-          start,
-          {
-            transform: `translateX(calc(calc(var(--spacing) * 10) * ${-dir}))`,
-            opacity: 0,
-          },
-        ],
-        timing
-      );
-      animate(
-        this.flightIn,
-        [
-          {
-            transform: `translateX(calc(calc(var(--spacing) * 10) * ${dir}))`,
-            opacity: 0,
-          },
-          { transform: "none", opacity: 1 },
-        ],
-        timing
-      );
+      this.flightMs = ms;
       // The typing runs from the slide to the end of the field's glide,
       // which starts when the transcript lands: until then its end is where
       // the landing is expected, and once landed it is that frame plus the
