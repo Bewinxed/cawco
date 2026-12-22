@@ -184,7 +184,11 @@ const PLANTED: [file: string, text: string][] = [
 <Part --attribute="1px" class="h-[calc(var(--attribute)*2)]" />
 <p style="--inline: 1px; width: var(--inline)"></p>`,
   ],
-  ["by-constant.ts", "const host = `${TEMPLATED}:1em;display:block`;"],
+  [
+    "by-constant.ts",
+    `// A file that names no property, writing the one a constant names.
+const host = \`\${TEMPLATED}:1em;display:block\`;`,
+  ],
   [
     "write.ts",
     `const NAMED = "--named-by-constant";
