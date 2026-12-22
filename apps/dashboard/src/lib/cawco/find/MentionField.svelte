@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { detach } from "@cawco/core/detach";
   import { parseReference } from "@cawco/core/references";
   import { skillWords } from "@cawco/core/skill-words";
   import { transcriptWords } from "@cawco/core/words/transcript";
@@ -50,7 +51,7 @@
    * the text plain; a whole word that matches nothing closes it.
    */
   import { tipBubbleVariants } from "#lib/components/ui/tooltip/index.js";
-  import { styleRan } from "#lib/platform/motion/style-ran.js";
+  import { plays } from "#lib/platform/motion/style-ran.js";
   import { track } from "#lib/platform/track.js";
   import { cn } from "#lib/utils.js";
   import { copyChips } from "../chip-copy";
@@ -665,8 +666,7 @@
     mention.close();
     sync();
     // The words typed become the chip where they stood.
-    span.classList.add("animate-chip-in");
-    styleRan(span).then(() => span.classList.remove("animate-chip-in"));
+    detach(plays(span, "animate-chip-in"), "chip");
     editor.dispatchEvent(new Event("input", { bubbles: true }));
   }
 

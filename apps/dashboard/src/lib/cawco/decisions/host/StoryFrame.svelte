@@ -42,7 +42,7 @@
   import { SvelteMap } from "svelte/reactivity";
   import embedBones from "#lib/components/ui/skeleton/bones/decisions-embed.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { reveal, revealHere } from "#lib/platform/motion/curves.svelte.js";
+  import { reveal, revealOn } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
   import { downIn } from "../../preview/frame-down";
   import EmbedFault from "./EmbedFault.svelte";
@@ -313,7 +313,7 @@
         {@attach (node) => {
           if (one.boot === drawn?.boot && unveils) {
             unveils = false;
-            revealHere(node);
+            revealOn(node, "in");
           }
         }}
       ></iframe>

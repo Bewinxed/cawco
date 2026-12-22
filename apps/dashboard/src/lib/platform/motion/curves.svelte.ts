@@ -10,6 +10,7 @@
  * reach, so each transition asks `motionOk` itself; without it a transition
  * keeps its opacity and drops its travel.
  */
+import { detach } from "@cawco/core/detach";
 import { MediaQuery } from "svelte/reactivity";
 import type { TransitionConfig } from "svelte/transition";
 import type {
@@ -17,7 +18,7 @@ import type {
   EaseToken,
   NumberToken,
 } from "#lib/tokens/token-names.js";
-import { animate } from "./animate";
+import { plays } from "./style-ran";
 import { msOf } from "./time";
 
 export const motionOk = new MediaQuery(
@@ -353,63 +354,6 @@ export function appear(_node: Element) {
   };
 }
 
-/** One way an element comes in: its length and curve, and whether it rises from its side. */
-export interface Arrival {
-  easing?: EaseToken;
-  over: DurationToken;
-  /** It comes in from beside where it stands, by 8px along x, as a sheet from its side. */
-  rise?: "x";
-}
-
-/**
- * An element's entrance, attached: as it mounts it comes in by one Web
- * Animation on the element itself (`appear` by default: --duration-base on
- * ease-out, opacity only). For an entrance that rises from its side (Caw's
- * docked panel), which `@starting-style` does not draw in iOS 27.2 Safari:
- * a starting translate set by Tailwind's `starting:translate-x-*` (the
- * registered `--tw-translate-x`) runs no transition there, and the panel
- * faded in where it stands, its rise gone (probe-kit ios-safari-motion,
- * 2026-10-23: its one run `CSSTransition opacity 280`, translate `none` on
- * every read). An attachment, so it runs as the element mounts whichever
- * block mounts it.
- *
- * `motion` is how it comes in with motion, `reduced` with reduced motion,
- * each an `Arrival` or `false` (it stands at once): the stylesheet's own
- * `motion-safe:` and `motion-reduce:` split, kept site by site. `when` says
- * whether this mount is an arrival at all (the Canvas view's first layout,
- * a decision card landing in one frame); read off the page, never off
- * state, so the entrance runs once.
- */
-export function appearOnMount({
-  when = () => true,
-  motion = { over: "--duration-base" },
-  reduced = false,
-}: {
-  motion?: Arrival | false;
-  reduced?: Arrival | false;
-  when?: (node: HTMLElement) => boolean;
-} = {}): (node: HTMLElement) => void {
-  return (node) => {
-    const arrival = motionOk.current ? motion : reduced;
-    if (!(arrival && when(node))) {
-      return;
-    }
-    const from: Keyframe = { opacity: 0 };
-    const to: Keyframe = { opacity: 1 };
-    if (arrival.rise === "x") {
-      const by = Number.parseFloat(
-        getComputedStyle(node).getPropertyValue("--spacing-items")
-      );
-      from.translate = `${by}px 0`;
-      to.translate = "0 0";
-    }
-    animate(node, [from, to], {
-      duration: dur(arrival.over),
-      easing: arrival.easing ? ease(arrival.easing) : CURVE.out,
-    });
-  };
-}
-
 /**
  * A floating tag coming and going over the transcript's foot ("Jump to
  * latest", the catch-up): it rises 8px and grows from .96 as it fades in,
@@ -457,50 +401,32 @@ export function crossIn(_node: Element) {
  * flow, or `out:reveal` where the two already share one cell. With reduced
  * motion the swap is at once, as the recipe's guard has it.
  */
-/** Skeleton-to-content reveal blur radius, px. */
-export const SKELETON_REVEAL_BLUR = 2;
-
 export function reveal(_node?: Element): TransitionConfig {
   if (!motionOk.current) {
     return { duration: 0 };
   }
-  const blur = SKELETON_REVEAL_BLUR;
   return {
     duration: dur("--duration-slow"),
     easing: easeInOut,
-    css: (t) => `opacity: ${t}; filter: blur(${((1 - t) * blur).toFixed(3)}px)`,
+    css: (t) =>
+      `opacity: ${t}; filter: blur(calc(var(--skeleton-reveal-blur) * ${(1 - t).toFixed(3)}))`,
   };
 }
 
 /**
- * {@link reveal} as one Web Animation on an element the page moves itself:
- * `in`, content unveiled where its skeleton stood (`out:reveal` beside it in
- * its cell, or a skeleton row a `reflow` list lets go); `out`, the copy of a
- * skeleton row such a list leaves where it stood. The same keyframes on the
- * same clock; null, and nothing run, with reduced motion.
+ * {@link reveal} for an element the page moves itself, by the stylesheet
+ * (design.css `animate-unveil`, `animate-veil`): `in`, content unveiled where
+ * its skeleton stood (`out:reveal` beside it in its cell, or a skeleton row
+ * a `reflow` list lets go); `out`, the skeleton's cover that stays mounted.
  */
-export function revealOn(
-  node: Element,
-  way: "in" | "out",
-  options: KeyframeAnimationOptions = {}
-): Animation | null {
-  const { duration } = reveal();
-  if (!duration) {
-    return null;
-  }
-  const blur = SKELETON_REVEAL_BLUR;
-  const standing = { opacity: 1, filter: "blur(0px)" };
-  const away = { opacity: 0, filter: `blur(${blur}px)` };
-  return animate(node, way === "in" ? [away, standing] : [standing, away], {
-    duration,
-    easing: ease("--ease-in-out"),
-    ...options,
-  });
-}
-
-/** {@link revealOn}'s arrival, for an attachment: content unveiled where its skeleton stood. */
-export function revealHere(node: Element): void {
-  revealOn(node, "in");
+export function revealOn(node: Element, way: "in" | "out"): void {
+  detach(
+    plays(
+      node,
+      way === "in" ? "motion-safe:animate-unveil" : "motion-safe:animate-veil"
+    ),
+    "revealOn"
+  );
 }
 
 /**
@@ -544,6 +470,9 @@ export function crossOutWith(
   });
 }
 
+/** The new words coming in where the old ones stood. */
+const WORDS_IN = "animate-fade-in anim-dur-fast";
+
 /**
  * A line whose words change, cross-faded where it stands: an attachment on
  * its element, whose words are its own text. As `words` changes, a copy of
@@ -551,8 +480,7 @@ export function crossOutWith(
  * sibling, on its offset parent), out of the flow and out of the pointer's
  * way, read by no one, and fades out
  * (--duration-fast, ease-out) as the line, already holding its new
- * words, fades in on the same clock: the {@link crossIn}/{@link crossOut}
- * pair, on Web Animations of its own. A `{#key}` block's swap is the
+ * words, fades in on the same clock, both by the stylesheet. A `{#key}` block's swap is the
  * framework's to time: in a batch that defers its branches the new words
  * stood offscreen until the old had faded, and then came in at once.
  */
@@ -573,6 +501,7 @@ export function crossfades(words: () => unknown) {
       for (const name of ["id", "aria-live", "data-slot"]) {
         was.removeAttribute(name);
       }
+      was.classList.remove(...WORDS_IN.split(" "));
       was.setAttribute("aria-hidden", "true");
       for (const [prop, value] of Object.entries(pinned(node)())) {
         was.style.setProperty(prop, value);
@@ -592,11 +521,10 @@ export function crossfades(words: () => unknown) {
         return;
       }
       node.after(leaving);
-      const timing = { duration: dur("--duration-fast"), easing: CURVE.out };
-      animate(node, [{ opacity: 0 }, { opacity: 1 }], timing);
-      animate(leaving, [{ opacity: 1 }, { opacity: 0 }], timing)
-        .finished.finally(() => leaving.remove())
-        .catch(() => undefined);
+      detach(plays(node, WORDS_IN), "crossfades");
+      plays(leaving, "animate-fade-out anim-dur-fast").then(() =>
+        leaving.remove()
+      );
     });
   };
 }

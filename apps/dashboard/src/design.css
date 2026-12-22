@@ -1798,6 +1798,19 @@
     animation-name: chip-in;
   }
 }
+/* A skeleton handing its place to what it stood for (motion/curves
+   `revealOn`): the content comes up out of a blur (`unveil`), and a
+   skeleton's cover goes into one (`veil`), on one clock. An opacity
+   transition of the element's own started with it is turned off: WebKit and
+   Firefox drew the two over each other. */
+@utility animate-unveil {
+  animation: unveil var(--duration-slow) var(--ease-in-out);
+  transition: none !important;
+}
+@utility animate-veil {
+  animation: veil var(--duration-slow) var(--ease-in-out) both;
+  transition: none !important;
+}
 /* Caw's picture coming in from a little short of its size. */
 @utility animate-pose-in {
   animation: pose-in var(--duration-slow) var(--ease-out);
@@ -3557,6 +3570,22 @@
   to {
     opacity: 0;
     transform: scale(var(--pop-scale));
+  }
+}
+@keyframes unveil {
+  from {
+    opacity: 0;
+    filter: blur(var(--skeleton-reveal-blur));
+  }
+}
+@keyframes veil {
+  from {
+    opacity: 1;
+    filter: none;
+  }
+  to {
+    opacity: 0;
+    filter: blur(var(--skeleton-reveal-blur));
   }
 }
 @keyframes chip-in {

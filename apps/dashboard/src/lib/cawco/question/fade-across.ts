@@ -13,7 +13,8 @@ import {
   nameOff,
   nameOn,
 } from "@cawco/core/anchor-names";
-import { styleRan } from "#lib/platform/motion/style-ran.js";
+import { detach } from "@cawco/core/detach";
+import { plays } from "#lib/platform/motion/style-ran.js";
 
 export function fadeAcross(box: HTMLElement, from: Element): () => void {
   const copy = box.cloneNode(true);
@@ -33,13 +34,13 @@ export function fadeAcross(box: HTMLElement, from: Element): () => void {
     copy.showPopover();
   }
   return () => {
-    copy.classList.add("animate-fade-out", "anim-dur-fast", "anim-ease-linear");
-    styleRan(copy).then(() => {
+    plays(copy, "animate-fade-out anim-dur-fast anim-ease-linear").then(() => {
       copy.remove();
       nameOff(from, name);
     });
-    const comes = ["animate-fade-in", "anim-dur-fast", "anim-ease-linear"];
-    box.classList.add(...comes);
-    styleRan(box).then(() => box.classList.remove(...comes));
+    detach(
+      plays(box, "animate-fade-in anim-dur-fast anim-ease-linear"),
+      "fadeAcross"
+    );
   };
 }

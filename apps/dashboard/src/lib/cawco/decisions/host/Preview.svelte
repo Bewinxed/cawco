@@ -93,7 +93,7 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconRefresh } from "#lib/icons.js";
   import { engineHere } from "#lib/platform/engine.js";
-  import { reveal, revealHere } from "#lib/platform/motion/curves.svelte.js";
+  import { reveal, revealOn } from "#lib/platform/motion/curves.svelte.js";
   import FrameDown from "../../preview/FrameDown.svelte";
   import { downIn } from "../../preview/frame-down";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
@@ -677,7 +677,7 @@
                 underWait = true;
               } else if (underWait) {
                 underWait = false;
-                revealHere(node);
+                revealOn(node, "in");
               }
             }}
           ></iframe>

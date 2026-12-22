@@ -16,7 +16,6 @@
   import { commonWords } from "@cawco/core/words/common";
   import { regionFaultWords } from "@cawco/core/words/region-fault";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { appearOnMount } from "#lib/platform/motion/curves.svelte.js";
   import type { FaultCaw } from "./caw";
   import FaultDetails from "./FaultDetails.svelte";
   import ShowDetails from "./ShowDetails.svelte";
@@ -54,8 +53,7 @@
   data-slot="line-fault"
   data-strip={strip || undefined}
   role="alert"
-  class="relative min-w-0"
-  {@attach appearOnMount()}
+  class="relative min-w-0 motion-safe:animate-fade-in"
 >
   <div
     class="flex min-w-0 items-center gap-items py-items data-strip:py-0"

@@ -34,6 +34,7 @@
 </script>
 
 <script lang="ts">
+  import { detach } from "@cawco/core/detach";
   import { askedOn } from "@cawco/core/element-asks";
   import { questionsOf } from "@cawco/core/question";
   import type {
@@ -80,11 +81,8 @@
     IconTick,
   } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import {
-    appearOnMount,
-    dur,
-    staggered,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, staggered } from "#lib/platform/motion/curves.svelte.js";
+  import { plays } from "#lib/platform/motion/style-ran.js";
   import { sessionProjectName } from "../home/home-state.svelte";
   import Markdown from "../Markdown.svelte";
   import MessageBody from "../MessageBody.svelte";
@@ -740,11 +738,11 @@
 
   /** A question the card turned to fades up where the last one stood; the card's first comes up with the card. */
   let turns = 0;
-  const turned = appearOnMount({
-    when: () => turns > 0,
-    motion: { over: "--duration-fast" },
-    reduced: { over: "--duration-fast" },
-  });
+  const turned = (node: Element) => {
+    if (turns > 0) {
+      detach(plays(node, "animate-fade-in anim-dur-fast"), "turned");
+    }
+  };
 
   function submitQuestion(): void {
     if (!(answerable && allAnswered)) {
