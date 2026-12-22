@@ -36,6 +36,11 @@ export interface ItemMark {
   review: ReviewDecision | null;
 }
 
+/** An owned item's mark, and from when what happens on it is told, ms (schema `told_from`): where its first follow reads from. */
+export interface OwnedMark extends ItemMark {
+  toldFrom: number;
+}
+
 /** What the board and a session's own reads say of a request's state: a pull request's alone. */
 const pullState = (state: ItemRow["state"]): SessionPull["state"] => {
   switch (state) {
@@ -67,18 +72,17 @@ export interface SessionItemsDb {
   ) => ItemRow[];
   /** Each project and forge a session that is not archived owns an item on: where the poll's follows go. */
   readonly forges: () => ForgeOfProject[];
-  /** Where the follow of item `itemId` stands, and when it was opened (ms); undefined when no session owns it. */
-  readonly markOf: (
-    itemId: string
-  ) => (ItemMark & { ownedAt: number }) | undefined;
+  /** Where the follow of item `itemId` stands, and from when it is told; undefined when no session owns it. */
+  readonly markOf: (itemId: string) => OwnedMark | undefined;
   /** The requests each session owns, oldest first, by session; a session that owns none is left out. */
   readonly ofSessions: (ids: readonly string[]) => Map<string, SessionPull[]>;
   /**
-   * `instanceId` owns the item `ref` names, kept under `projectId`;
-   * answers whether it is new (a session that owns it already writes
-   * nothing).
+   * `instanceId` owns the item `ref` names, kept under `projectId`, which
+   * it opened at `at`; answers whether it is new (a session that owns it
+   * already writes nothing).
    */
   readonly own: (input: {
+    at: Date;
     instanceId: string;
     projectId: string;
     ref: ItemRef;
@@ -166,7 +170,7 @@ export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
   markOf: (itemId) => {
     const kept = db
       .select({
-        ownedAt: sessionPulls.ownedAt,
+        toldFrom: sessionPulls.toldFrom,
         head: sessionPulls.head,
         checks: sessionPulls.checks,
         checksEtag: sessionPulls.checksEtag,
@@ -176,7 +180,7 @@ export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
       .where(eq(sessionPulls.itemId, itemId))
       .orderBy(sessionPulls.ownedAt)
       .get();
-    return kept && { ...kept, ownedAt: kept.ownedAt.getTime() };
+    return kept && { ...kept, toldFrom: kept.toldFrom.getTime() };
   },
   owners: (projectId, url) =>
     db
@@ -194,7 +198,7 @@ export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
       .orderBy(sessionPulls.ownedAt)
       .all()
       .map((row) => row.id),
-  own: ({ instanceId, projectId, ref, via }) =>
+  own: ({ at, instanceId, projectId, ref, via }) =>
     db.transaction((tx) => {
       const item = itemFor(tx, projectId, ref);
       const made = tx
@@ -205,7 +209,8 @@ export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
           itemId: item.id,
           url: ref.url,
           via,
-          ownedAt: new Date(),
+          ownedAt: at,
+          toldFrom: at,
         })
         .onConflictDoNothing()
         .returning({ itemId: sessionPulls.itemId })

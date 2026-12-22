@@ -132,6 +132,10 @@ const ListedSchema = Schema.Struct({
 
 const ms = (iso: string): number => Date.parse(iso);
 
+/** When an item ended, ms; null while it is open. */
+const endedAt = (iso: string | null | undefined): number | null =>
+  iso ? ms(iso) : null;
+
 const labelsOf = (
   given: readonly (string | { name: string })[] | null | undefined
 ): string[] =>
@@ -173,7 +177,7 @@ export const giteaIssueRevision = (
       author: giteaActorOf(one.user, host),
       labels: labelsOf(one.labels),
       body: one.body ?? null,
-      closedAt: one.closed_at ? ms(one.closed_at) : null,
+      closedAt: endedAt(one.closed_at),
       createdAt: ms(one.created_at),
     },
   };
@@ -196,7 +200,7 @@ export const giteaPullRevision = (
     labels: labelsOf(one.labels),
     body: one.body ?? null,
     branch: one.head?.ref ?? null,
-    closedAt: one.closed_at ? ms(one.closed_at) : null,
+    closedAt: endedAt(one.merged_at ?? one.closed_at),
     createdAt: ms(one.created_at),
   },
 });

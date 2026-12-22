@@ -114,16 +114,18 @@ const commandOf = (input: unknown): string => {
 const GIT_POST_NAMES = ["forge_post", "git_post"] as const;
 const GIT_POST = new RegExp(`(?:^|_)(?:${GIT_POST_NAMES.join("|")})$`, "u");
 
-/** A call read for what it writes: the way, the kinds it opens, and whether it writes a comment. */
+/** A call read for what it writes: when it was made, ms (null when its harness did not say), the way, the kinds it opens, and whether it writes a comment. */
 interface WritingCall {
+  at: number | null;
   comments: boolean;
   opens: readonly OpenedKind[];
   via: OpenedVia;
 }
 
-/** What a call's result says the session did: opened an item, or commented on one, at `url`. */
+/** What a call's result says the session did: opened an item, or commented on one, at `url`, by a call made at `at`, ms (null when its harness did not say). */
 export interface SessionWrote {
   act: "commented" | "opened";
+  at: number | null;
   url: string;
   via: OpenedVia;
 }
@@ -144,9 +146,14 @@ const gitPostOpens = (input: unknown): OpenedKind[] => {
  * that does none. A comment made any way but the shell's is recorded where
  * the hub makes or relays it.
  */
-const writingOf = (name: string, input: unknown): WritingCall | undefined => {
+const writingOf = (
+  name: string,
+  input: unknown,
+  at: number | null
+): WritingCall | undefined => {
   const command = commandOf(input);
   const shell: WritingCall = {
+    at,
     comments: shellComments(command),
     opens: shellOpens(command),
     via: "shell",
@@ -157,7 +164,7 @@ const writingOf = (name: string, input: unknown): WritingCall | undefined => {
   const posts = GIT_POST.test(name);
   const opens = posts ? gitPostOpens(input) : toolOpens(name, input);
   return opens.length > 0
-    ? { comments: false, opens, via: posts ? "git_post" : "connection" }
+    ? { at, comments: false, opens, via: posts ? "git_post" : "connection" }
     : undefined;
 };
 
@@ -197,11 +204,12 @@ export const itemReader = (ways: ReadonlySet<OpenedVia>) => {
   };
   /** An assistant frame's calls: each that writes, or reads a kept background run's output, kept by its id. */
   const keepCalls = (message: NeutralAssistantMessage): void => {
+    const at = frameAt(message.timestamp);
     for (const block of message.message.content) {
       if (block.type !== "tool_use") {
         continue;
       }
-      const writes = writingOf(block.name, block.input);
+      const writes = writingOf(block.name, block.input, at);
       const call =
         writes && ways.has(writes.via) ? writes : readsBackground(block.input);
       if (call) {
@@ -217,7 +225,7 @@ export const itemReader = (ways: ReadonlySet<OpenedVia>) => {
       return [];
     }
     writing.delete(result.id);
-    const { via } = call;
+    const { at, via } = call;
     // A shell's failed result is read too: its create printed the item
     // before a later command in the call failed (core `openedUrlsIn`).
     // Any other way's failure opened nothing.
@@ -233,11 +241,12 @@ export const itemReader = (ways: ReadonlySet<OpenedVia>) => {
     return [
       ...openedUrlsIn(text, call.opens).map((url): SessionWrote => ({
         act: "opened",
+        at,
         url,
         via,
       })),
       ...(call.comments ? commentUrlsIn(text) : []).map(
-        (url): SessionWrote => ({ act: "commented", url, via })
+        (url): SessionWrote => ({ act: "commented", at, url, via })
       ),
     ];
   };
@@ -259,6 +268,12 @@ export const itemReader = (ways: ReadonlySet<OpenedVia>) => {
   };
 };
 
+/** When a frame says it was written, ms; null when it does not say. */
+const frameAt = (timestamp: string | undefined): number | null => {
+  const at = Date.parse(timestamp ?? "");
+  return Number.isNaN(at) ? null : at;
+};
+
 /** What the live stream reads: the shell's writes, which only its stream shows. */
 const STREAM_WAYS: ReadonlySet<OpenedVia> = new Set(["shell"]);
 
@@ -268,17 +283,25 @@ export const createSessionItems = ({ commented, db }: SessionItemsDeps) => {
 
   /**
    * `instanceId` owns the item at `url`: recorded on it, under the
-   * project its records live in. Answers whether it is new to the session;
+   * project its records live in, opened at `at` (now, unless told): what happens on it
+   * from then is told to it. Answers whether it is new to the session;
    * a URL that names no request or issue, or no session, records
    * nothing.
    */
-  const own = (instanceId: string, url: string, via: OpenedVia): boolean => {
+  const own = (
+    instanceId: string,
+    url: string,
+    via: OpenedVia,
+    at = Date.now()
+  ): boolean => {
     const ref = itemOfUrl(url);
     const [row] = db.getInstancesByIds([instanceId]);
     if (!(ref && isOneOf(OPENED_KINDS, ref.kind) && row)) {
       return false;
     }
     const made = db.sessionItems.own({
+      // A machine whose clock runs ahead opened it no later than now.
+      at: new Date(Math.min(at, Date.now())),
       instanceId,
       projectId: recordsProjectOf(db, row),
       ref,
@@ -309,9 +332,11 @@ export const createSessionItems = ({ commented, db }: SessionItemsDeps) => {
    */
   const observe = (instanceId: string, message: NeutralMessage): void => {
     const reader = readers.get(instanceId) ?? itemReader(STREAM_WAYS);
-    for (const { act, url, via } of reader.read(message)) {
+    for (const { act, at, url, via } of reader.read(message)) {
       if (act === "opened") {
-        own(instanceId, url, via);
+        // The call's own time: its result can come long after it opened the
+        // item (a command that waits on the checks, a hub that was down).
+        own(instanceId, url, via, at ?? undefined);
         continue;
       }
       const [row] = db.getInstancesByIds([instanceId]);
