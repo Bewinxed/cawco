@@ -62,7 +62,7 @@ const PAGE_PICTURE: ArtifactThumbnail = {
   ...PICTURE_VIEW,
 };
 
-/** The artifacts it made, newest first, as the hub lists them (`listFiles`). */
+/** The artifacts it made, newest first, as the hub lists them (`listConversation`). */
 export const ARTIFACTS: ArtifactSummary[] = [
   artifact(
     "ar-rows",

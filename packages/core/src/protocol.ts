@@ -1761,6 +1761,14 @@ export interface ArtifactSummary {
   waiting: boolean;
 }
 
+/** A conversation's artifacts, as its replies and its Library read them (`GET /api/instances/:id/artifacts/conversation`). */
+export interface ConversationArtifacts {
+  /** Every one a reply may name: its session's own, newest first, then its delegates', newest first. */
+  artifacts: ArtifactSummary[];
+  /** Those Library lists, by id, newest first: the ones that reached the person, less what a listed decision page shows as its own pieces. */
+  library: string[];
+}
+
 /**
  * An artifact's latest picture: a page's or preview's thumbnail as the
  * dashboard's pane took it (both schemes, or one when the page draws the

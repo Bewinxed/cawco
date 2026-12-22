@@ -32,7 +32,7 @@ import { hub } from "#lib/platform/hub.js";
 import { hubFile } from "#lib/platform/hub-file.js";
 import { failureWords } from "#lib/platform/hub-read.js";
 import { blockStillUrl } from "../artifact-api";
-import { artifactsOf, readArtifacts } from "../files/files.svelte";
+import { namedArtifactsOf, readArtifacts } from "../files/files.svelte";
 import { followDrawing, tellDrawnShape } from "../graph/design-drawing";
 import { lightbox } from "../lightbox/lightbox-state.svelte";
 import { type ArtifactDoc, joinArtifact } from "../preview/artifact-doc";
@@ -125,12 +125,12 @@ export const transcriptSources = (
     pages: {
       list: () => {
         const { instanceId } = session();
-        const read = artifactsOf(instanceId);
-        if (!(read || asked)) {
+        const named = namedArtifactsOf(instanceId);
+        if (!(named || asked)) {
           asked = true;
           queueMicrotask(() => readArtifacts(instanceId));
         }
-        return read?.list ?? undefined;
+        return named;
       },
       frame: (page) =>
         pageSource({ artifact: page.id }, projectPagePlace(page.id)),

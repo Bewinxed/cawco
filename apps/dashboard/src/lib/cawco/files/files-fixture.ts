@@ -2,11 +2,15 @@
  * Sessions' Files as the hub answers them, for the states file of
  * FilesList (FilesList.stories.ts): each session's artifacts and its
  * attachments, at the hub's routes Files reads them from (files.svelte.ts
- * `listFiles`), answered at the network's edge (hub/hub-fixture.ts
+ * `listConversation`), answered at the network's edge (hub/hub-fixture.ts
  * `http`), one session per story.
  */
 import type { FindConversation, FindSessionsAnswer } from "@cawco/core/find";
-import type { ArtifactSummary, SessionAttachments } from "@cawco/core/protocol";
+import type {
+  ArtifactSummary,
+  ConversationArtifacts,
+  SessionAttachments,
+} from "@cawco/core/protocol";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { hubPath } from "@cawco/hub/client";
 import { HttpResponse, http, type RequestHandler } from "msw";
@@ -15,6 +19,12 @@ import statusRows from "../transcript/block-fixtures/status-rows-24-light.png?ur
 
 const now = Date.now();
 const ago = (ms: number) => new Date(now - ms).toISOString();
+
+/** A conversation whose Library lists every artifact it made. */
+const allListed = (made: ArtifactSummary[]): ConversationArtifacts => ({
+  artifacts: made,
+  library: made.map(({ id }) => id),
+});
 
 const artifact = (
   id: string,
@@ -189,8 +199,8 @@ export const FILES_HUB: RequestHandler[] = [
   ...Object.entries(MADE).flatMap(([id, made]) => {
     const route = hub.api.instances({ id });
     return [
-      http.get(`*${hubPath(route.artifacts.files)}`, () =>
-        HttpResponse.json(made)
+      http.get(`*${hubPath(route.artifacts.conversation)}`, () =>
+        HttpResponse.json(allListed(made))
       ),
       http.get(`*${hubPath(route.attachments)}`, () =>
         HttpResponse.json(
@@ -215,9 +225,9 @@ const ANY = hub.api.instances({ id: ":id" });
  * names; any other session's read goes on to the handlers after these.
  */
 export const FILES_OF: RequestHandler[] = [
-  http.get(`*${ANY.artifacts.files["~path"]}`, ({ params }) => {
+  http.get(`*${ANY.artifacts.conversation["~path"]}`, ({ params }) => {
     const answered = ANSWERED.get(String(params.id));
-    return answered ? HttpResponse.json(answered.made) : undefined;
+    return answered ? HttpResponse.json(allListed(answered.made)) : undefined;
   }),
   http.get(`*${ANY.attachments["~path"]}`, ({ params }) => {
     const answered = ANSWERED.get(String(params.id));

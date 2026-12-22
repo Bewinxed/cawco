@@ -12,6 +12,7 @@ import type {
   ArtifactHit,
   ArtifactSummary,
   ArtifactThumbnail,
+  ConversationArtifacts,
   SessionAttachments,
 } from "@cawco/core/protocol";
 import { type PageLinks, pageLinksOf } from "@cawco/core/reference-faces";
@@ -29,17 +30,12 @@ import { hub } from "#lib/platform/hub.js";
 import { hubData, hubDone, hubRefusal } from "#lib/platform/hub-read.js";
 import { currentClientId } from "./client-id";
 
-/**
- * A session's artifacts that reached the person, newest first: Files'
- * Artifacts. The hub keeps the rule (artifacts/service.ts `filesOf`): seen
- * in their view, waiting on them or made by them; never a browser, nor a
- * listed decision page's embedded media.
- */
-export async function listFiles(
+/** A conversation's artifacts: every one its replies may name, and which of them Files' Artifacts lists (the hub keeps both rules: artifacts/service.ts `namedOf`, `filesOf`). */
+export async function listConversation(
   instanceId: string
-): Promise<ArtifactSummary[]> {
+): Promise<ConversationArtifacts> {
   return await hubData(
-    hub.api.instances({ id: instanceId }).artifacts.files.get()
+    hub.api.instances({ id: instanceId }).artifacts.conversation.get()
   );
 }
 
