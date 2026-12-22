@@ -43,7 +43,11 @@
    * (PinFloat `oncommit`); the element's parent, which the page names once
    * the thread is open, unfolds under its title then.
    */
-  import type { CommentAttachment, Pin } from "@cawco/core/comments/model";
+  import type {
+    CommentAttachment,
+    Pin,
+    ThreadEntry,
+  } from "@cawco/core/comments/model";
   import type { Named } from "@cawco/core/named";
   import { referenceHref } from "@cawco/core/references";
   import { artifactWords as words } from "@cawco/core/words/artifacts";
@@ -106,6 +110,7 @@
     sending = false,
     retrying = false,
     whyNotSent = null,
+    unsent = null,
     onreply,
     onhold,
     onretry,
@@ -173,6 +178,19 @@
     retrying?: boolean;
     /** Why it hasn't reached the session, in words, when its delivery reached no one or it stands only on the page; null while it is on its way. */
     whyNotSent?: string | null;
+    /**
+     * What of it waits unsent from before an update (core unsent-words.ts):
+     * those entries, by id, or the whole comment (`whole`), which the hub
+     * has never had, so its one step is to send or delete it. Drawn as
+     * plain text, whole, over Send: any script of the page's could have
+     * written it.
+     */
+    unsent?: {
+      entries: ReadonlySet<string>;
+      ondelete: () => Promise<void>;
+      onsend: () => void;
+      whole: boolean;
+    } | null;
     onreply: (text: string, extras: SendExtras) => void;
     /** The reply held to send with the others (core `ThreadEntry.held`). */
     onhold?: (text: string) => void;
@@ -224,9 +242,12 @@
   let placed = -1;
   /** The room at its newest entry's first line, or as near it as the room scrolls (its end, for a short one). */
   const settle = (holder: HTMLDivElement) => {
-    const newest = holder.querySelector<HTMLElement>(
-      '[data-slot="thread"] > li:last-child'
-    );
+    // What waits unsent is read from its first entry.
+    const newest =
+      holder.querySelector<HTMLElement>(
+        '[data-slot="thread"] > li:has([data-slot="unsent-words"])'
+      ) ??
+      holder.querySelector<HTMLElement>('[data-slot="thread"] > li:last-child');
     if ((fromChip && pin.thread.length <= 2) || pin.thread.length < 2) {
       holder.scrollTop = 0;
     } else {
@@ -373,6 +394,17 @@
       destructive: true,
       pendingLabel: said.deleting,
       run: ondelete,
+    });
+  }
+  function askDeleteUnsent(ondeleted: () => Promise<void>) {
+    asks.ask({
+      at: "unsent",
+      title: said.deleteUnsentTitle(1),
+      body: said.deleteUnsentBody,
+      confirmLabel: said.deleteOne,
+      destructive: true,
+      pendingLabel: said.deleting,
+      run: ondeleted,
     });
   }
   // Another pin in the same card: a question asked of the last one goes.
@@ -524,7 +556,7 @@
 <!-- A later entry of one speaker's run: its words, and its age at the end
      of their first line, on its baseline (a row's meta on its words' line,
      The Row Dress Rule). -->
-{#snippet later(text: string, at: string, who: string, you: boolean)}
+{#snippet later(entry: ThreadEntry, who: string, you: boolean)}
   <!-- Its age where the transcript puts a later entry's: floated at the end
        of its words' first line (Who `grouped`), so the words take the
        thread's whole width under it, as his first words do; its clock on
@@ -534,11 +566,24 @@
     data-slot="later"
     style:--who-lead="var(--leading-base)"
   >
-    <Who grouped name={who} shown timestamp={at} {you} />
-    {#if text.trim()}
-      <MessageBody source={text} />
-    {/if}
+    <Who grouped name={who} shown timestamp={entry.at} {you} />
+    {@render wordsOf(entry)}
   </div>
+{/snippet}
+<!-- An entry's words: one waiting unsent from before an update as plain text. -->
+{#snippet wordsOf(entry: ThreadEntry)}
+  {#if !entry.text.trim()}
+    <!-- What it carries says it. -->
+  {:else if unsent?.entries.has(entry.id)}
+    <p
+      class="m-0 wrap-anywhere whitespace-pre-wrap type-body"
+      data-slot="unsent-words"
+    >
+      {entry.text}
+    </p>
+  {:else}
+    <MessageBody source={entry.text} />
+  {/if}
 {/snippet}
 <!-- No head band (the artifact panel's surface brief, A thread beside its
      pin; The Title Bars Follow Liquid Glass Rule): the bar is one row of
@@ -596,66 +641,66 @@
       <span class="flex-1"></span>
     {/if}
     <div class="flex flex-none items-center gap-items">
-      <BarGlass form="group">
-        {#if pin.resolvedAt}
-          <BarItem
-            icon={IconReopen}
-            label={said.reopen}
-            onclick={() => onresolve(false)}
-          />
-        {:else}
-          <BarItem
-            icon={IconSuccess}
-            label={said.resolve}
-            onclick={() => onresolve(true)}
-          />
-        {/if}
-        {#if !fromChip}
-          <!-- One press asks, under the bar where it was pressed (AskHere). -->
-          <!-- Its question standing under the bar, it stands pressed, as a
-                 control whose card is open does. -->
-          <BarItem
-            data-slot="delete"
-            expanded={asks.pending?.at === "delete"}
-            icon={IconTrash}
-            label={said.deleteComment}
-            onclick={askDelete}
-            open={asks.pending?.at === "delete"}
-          />
-          {#if moreActions.length === 1 && moreActions[0]}
-            {const only = $derived(moreActions[0])}
-            <!-- One thing is a button of its own, never a More holding it. -->
+      {#if !unsent?.whole}<BarGlass form="group">
+          {#if pin.resolvedAt}
             <BarItem
-              icon={only.icon}
-              label={only.label}
-              onclick={only.onselect}
+              icon={IconReopen}
+              label={said.reopen}
+              onclick={() => onresolve(false)}
             />
           {:else}
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger>
-                {#snippet child({ props })}
-                  <BarItem
-                    icon={IconMore}
-                    label={commonWords.moreFor(`comment ${pin.number}`)}
-                    {props}
-                  />
-                {/snippet}
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Content
-                align="end"
-                aria-label={commonWords.moreFor(`comment ${pin.number}`)}
-                width="regular"
-              >
-                {#each moreActions as action (action.label)}
-                  <DropdownMenu.Item onSelect={action.onselect}>
-                    <action.icon /><span>{action.label}</span>
-                  </DropdownMenu.Item>
-                {/each}
-              </DropdownMenu.Content>
-            </DropdownMenu.Root>
+            <BarItem
+              icon={IconSuccess}
+              label={said.resolve}
+              onclick={() => onresolve(true)}
+            />
           {/if}
-        {/if}
-      </BarGlass>
+          {#if !fromChip}
+            <!-- One press asks, under the bar where it was pressed (AskHere). -->
+            <!-- Its question standing under the bar, it stands pressed, as a
+                 control whose card is open does. -->
+            <BarItem
+              data-slot="delete"
+              expanded={asks.pending?.at === "delete"}
+              icon={IconTrash}
+              label={said.deleteComment}
+              onclick={askDelete}
+              open={asks.pending?.at === "delete"}
+            />
+            {#if moreActions.length === 1 && moreActions[0]}
+              {const only = $derived(moreActions[0])}
+              <!-- One thing is a button of its own, never a More holding it. -->
+              <BarItem
+                icon={only.icon}
+                label={only.label}
+                onclick={only.onselect}
+              />
+            {:else}
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger>
+                  {#snippet child({ props })}
+                    <BarItem
+                      icon={IconMore}
+                      label={commonWords.moreFor(`comment ${pin.number}`)}
+                      {props}
+                    />
+                  {/snippet}
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Content
+                  align="end"
+                  aria-label={commonWords.moreFor(`comment ${pin.number}`)}
+                  width="regular"
+                >
+                  {#each moreActions as action (action.label)}
+                    <DropdownMenu.Item onSelect={action.onselect}>
+                      <action.icon /><span>{action.label}</span>
+                    </DropdownMenu.Item>
+                  {/each}
+                </DropdownMenu.Content>
+              </DropdownMenu.Root>
+            {/if}
+          {/if}
+        </BarGlass>{/if}
       {#if !sheet}
         <BarGlass form="group">
           <BarItem icon={IconClose} label={said.close} onclick={onclose} />
@@ -720,7 +765,7 @@
           {placing ? said.placeHere : goneLine}
         </p>
       {/if}
-      {#if onshowmade && !placing}
+      {#if onshowmade && !placing && !unsent?.whole}
         <Button
           label={said.showPin}
           onclick={onshowmade}
@@ -728,12 +773,14 @@
           variant="neutral"
         />
       {/if}
-      <Button
-        label={placing ? "Cancel" : said.placeElsewhere}
-        onclick={() => onplace(!placing)}
-        size="sm"
-        variant="neutral"
-      />
+      {#if !unsent?.whole}
+        <Button
+          label={placing ? "Cancel" : said.placeElsewhere}
+          onclick={() => onplace(!placing)}
+          size="sm"
+          variant="neutral"
+        />
+      {/if}
     </div>
   {:else if pin.resolvedAt}
     <!-- Resolved, and when: Reopen is the floating group's, said once. -->
@@ -784,9 +831,9 @@
             {/if}
             <Well {grouped} {runsOn}>
               {#if grouped}
-                {@render later(entry.text, entry.at, "You", true)}
-              {:else if entry.text.trim()}
-                <MessageBody source={entry.text} />
+                {@render later(entry, "You", true)}
+              {:else}
+                {@render wordsOf(entry)}
               {/if}
               {@render gallery(entry.attachments)}
             </Well>
@@ -794,7 +841,7 @@
         {:else}
           <Turn class="group-first/entry:mt-0" {grouped}>
             {#if grouped}
-              {@render later(entry.text, entry.at, agentName.lead, false)}
+              {@render later(entry, agentName.lead, false)}
             {:else}
               <Who name={agentName.lead} shown timestamp={entry.at} />
               <MessageBody source={entry.text} />
@@ -829,6 +876,33 @@
       </li>
     {/each}
   </ol>
+  {#if unsent}
+    {const { ondelete: ondeleted, onsend } = $derived(unsent)}
+    <!-- Under all of its words, so what goes is read before Send is pressed. -->
+    <div
+      data-slot="unsent"
+      class="flex shrink-0 flex-wrap items-center gap-items type-meta"
+    >
+      <p class="m-0 me-auto min-w-0 text-tx-2" role="status">{said.unsent}</p>
+      <Button
+        label={said.deleteOne}
+        onclick={() => askDeleteUnsent(ondeleted)}
+        size="sm"
+        variant="neutral"
+      />
+      <Button
+        data-slot="send-unsent"
+        label={said.send}
+        onclick={onsend}
+        size="sm"
+        variant="neutral"
+      />
+    </div>
+    <AskHere asker={asks} at="unsent" />
+    {#if unsent.whole && problem}
+      <p class="m-0 text-danger type-meta" role="alert">{problem}</p>
+    {/if}
+  {/if}
   {#if changes}
     <div data-slot="pin-changes">{@render changes(pin)}</div>
   {/if}
@@ -880,15 +954,17 @@
        click in the field, Tab): a thread opens to be read, and a phone's
        keyboard rising with it covered most of what it says. Its caret is its
        focus (The Caret Rule). -->
-  <CommentComposer
-    action="Reply"
-    {draft}
-    onchange={ondraft}
-    {onhold}
-    onsubmit={onreply}
-    {placeholder}
-    sendError={problem ?? ""}
-    {sending}
-    {waits}
-  />
+  {#if !unsent?.whole}
+    <CommentComposer
+      action="Reply"
+      {draft}
+      onchange={ondraft}
+      {onhold}
+      onsubmit={onreply}
+      {placeholder}
+      sendError={problem ?? ""}
+      {sending}
+      {waits}
+    />
+  {/if}
 </div>

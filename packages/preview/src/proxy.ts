@@ -23,6 +23,7 @@ import {
   OVERLAY_PATH,
 } from "@cawco/core/preview/routes";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
+import { UNSENT_SCRIPT_PATH } from "@cawco/core/unsent-words";
 import { DOWN_WORDS } from "@cawco/core/words/preview-down";
 import { quote } from "@cawco/providers/quote";
 import type { Server, WebSocketHandler } from "bun";
@@ -37,12 +38,14 @@ const LEAD =
  * The scripts a preview origin serves of CawCo's own, by the path each is
  * at: the overlay, in a page the person comments on; a framed preview's, in
  * one another page only shows (overlay/framed.ts); and what that one loads
- * once its elements are asked after (overlay/framed-reader.ts).
+ * once its elements are asked after (overlay/framed-reader.ts); and, for
+ * the one-time move core unsent-words.ts names, its reader's.
  */
 export const PREVIEW_SCRIPTS = [
   OVERLAY_PATH,
   FRAMED_PATH,
   FRAMED_READER_PATH,
+  UNSENT_SCRIPT_PATH,
 ] as const;
 export type PreviewScript = (typeof PREVIEW_SCRIPTS)[number];
 
@@ -86,6 +89,7 @@ const ENTRIES: Record<PreviewScript, URL> = {
   [OVERLAY_PATH]: new URL("./overlay/overlay.ts", import.meta.url),
   [FRAMED_PATH]: new URL("./overlay/framed.ts", import.meta.url),
   [FRAMED_READER_PATH]: new URL("./overlay/framed-reader.ts", import.meta.url),
+  [UNSENT_SCRIPT_PATH]: new URL("./overlay/unsent.ts", import.meta.url),
 };
 
 /** What each script's build puts in it: the overlay its doc worker's text, a framed preview's where its reader is, at the reader's key. */
@@ -101,6 +105,7 @@ const DEFINES: Record<PreviewScript, () => Promise<Record<string, string>>> = {
     ),
   }),
   [FRAMED_READER_PATH]: () => Promise.resolve({}),
+  [UNSENT_SCRIPT_PATH]: () => Promise.resolve({}),
 };
 
 /**
@@ -166,7 +171,7 @@ async function scriptText(
   parents: readonly string[]
 ): Promise<string> {
   const text = await loadScript(script);
-  if (script !== OVERLAY_PATH) {
+  if (!(script === OVERLAY_PATH || script === UNSENT_SCRIPT_PATH)) {
     return text;
   }
   const named = `Object.defineProperty(window,${JSON.stringify(PARENTS_GLOBAL)},{value:Object.freeze(${JSON.stringify(parents).replaceAll("<", "\\u003c")})});`;

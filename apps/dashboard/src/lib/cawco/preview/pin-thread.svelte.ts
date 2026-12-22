@@ -311,8 +311,10 @@ export class PinThread {
     }
     const { paneDoc } = this.#deps;
     let refused: string | null = null;
-    // One the hub refused stands only in the pane's keep: it goes from there.
-    if (!paneDoc.letGoRefused(id)) {
+    // One the hub refused, or never had, stands only in the pane's keep: it goes from there.
+    if (paneDoc.unsentPins.some(({ pin }) => pin.id === id)) {
+      paneDoc.endUnsent([id]);
+    } else if (!paneDoc.letGoRefused(id)) {
       refused = paneDoc.doc
         ? paneDoc.doc.delete(id)
         : previewWords.lostComments.deleted;

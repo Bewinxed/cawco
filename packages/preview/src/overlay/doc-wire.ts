@@ -14,6 +14,8 @@
  * JSON), and the page's write key as its key script hands it, `{ key }`.
  * Its first message, on its own global, is the witness's {@link Trust}.
  */
+
+import type { UnsentDraft } from "@cawco/core/unsent-words";
 /** One write to a mirrored map: a key set to a plain value, or deleted. */
 export type WriteOp =
   | { deleted: true; key: string; map: string }
@@ -132,6 +134,8 @@ export type FromWorker =
    * took is written onto it by value once it holds the hub's.
    */
   | { generation: number; type: "replaced" }
+  /** What this origin's old copy holds of the person's that never reached the hub (core unsent-words.ts). */
+  | { drafts: UnsentDraft[]; type: "unsent" }
   /** The worker would not keep a write a script of the page's made, and why: the page's mirror stands as the doc does again. */
   | { reason: string; type: "unkept" }
   /** Doc `generation`'s whole state, or one change to it, for the page's replica. */

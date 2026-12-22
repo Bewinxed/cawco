@@ -9,6 +9,7 @@
  */
 
 import type { PreviewNames } from "@cawco/core/browser";
+import { dashboardOriginOf } from "@cawco/core/browser-gate";
 import { SEND_CONTROL_NAMES } from "@cawco/core/comments/model";
 import type { PreviewAddress } from "@cawco/core/preview/routes";
 import { Elysia, problem, t } from "elysia";
@@ -18,10 +19,11 @@ import type { ArtifactSocketEnd } from "./artifacts/sync";
 import type { PreviewPassesDb } from "./db/preview-passes";
 import { projectOrigin } from "./db/previews";
 import { hidden } from "./hidden";
-import type { PreviewListeners } from "./preview";
+import { noteParent, type PreviewListeners } from "./preview";
 import { mintTicket, presentedPasses } from "./preview-access";
 import type { PreviewOriginDeps } from "./preview-control";
 import { type AnyProblem, isProblem } from "./refusal";
+import type { UnsentOrigins } from "./unsent-origins";
 
 /** A panel asked for an artifact its session doesn't see. */
 const NO_SUCH_ARTIFACT = "This session has no such artifact.";
@@ -97,6 +99,8 @@ export const previewRoutes = (deps: {
   portNames: () => PreviewNames["names"];
   /** Every shown preview again, at its address now: the mode changed. */
   republish: () => void;
+  /** The origins whose pages kept the person's words before the update core unsent-words.ts names. */
+  unsentOrigins: UnsentOrigins;
 }) => {
   /** Each pane's doc socket, as the artifact sync code keeps one. */
   const panes = new Map<string, ArtifactSocketEnd>();
@@ -190,6 +194,27 @@ export const previewRoutes = (deps: {
             ? at
             : { ...at, ticket: mintTicket(deps.deviceOf(request)).ticket };
         }
+      )
+      // The one-time move of what pages kept unsent (core unsent-words.ts):
+      // the origins to read, and which artifacts' words one may hold.
+      .get("/api/unsent-origins", hidden, ({ headers }) => {
+        // They hear the dashboard that asks, before its socket has said where it stands.
+        if (!deps.agentAsks(headers)) {
+          noteParent(dashboardOriginOf(headers));
+        }
+        return deps.unsentOrigins.standing(deps.listeners.bound);
+      })
+      .post(
+        "/api/unsent-origins/:port/held",
+        {
+          ...hidden,
+          body: t.Object({
+            artifacts: t.Array(t.Object({ count: t.Number(), id: t.String() })),
+          }),
+          params: t.Object({ port: t.Numeric() }),
+        },
+        ({ body, params }) =>
+          deps.unsentOrigins.held(params.port, body.artifacts)
       )
       // A project's preview origin, where its pages are served (Projects spec
       // §5.8): one for the project's life, its listener started when it has none.

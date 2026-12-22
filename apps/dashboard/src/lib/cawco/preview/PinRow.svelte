@@ -69,7 +69,8 @@
     onopen: (id: string, via: "key" | "pointer") => void;
     onhover: (id: string | null) => void;
     onretry: (id: string) => void;
-    onresolve: (id: string, resolved: boolean) => void;
+    /** Resolves or reopens it; none on one the hub has never had. */
+    onresolve?: (id: string, resolved: boolean) => void;
   } = $props();
 
   /** No Resolve on a row under a finger. */
@@ -254,7 +255,7 @@
       </Button>
     </div>
   {/if}
-  {#if !coarse.current}
+  {#if onresolve && !coarse.current}
     <span
       class="absolute end-inside top-inside opacity-0 transition-opacity duration-(--duration-fast) ease-out group-focus-within/row:opacity-100 group-hover/row:opacity-100"
     >

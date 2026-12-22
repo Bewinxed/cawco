@@ -33,9 +33,11 @@
 import { bytesToBase64 } from "@cawco/core/base64";
 import type { ChoiceEntry } from "@cawco/core/choices";
 import {
+  goneOf,
   honourDeletions,
   indexEntries,
   isSendControl,
+  readPins,
 } from "@cawco/core/comments/model";
 import {
   ARTIFACT_GONE,
@@ -52,6 +54,8 @@ import {
   carryOver,
   clearOfRetired,
   MESSAGE_REPLACED,
+  neverRetired,
+  oneDoc,
   type Retired,
   retiredFrom,
 } from "@cawco/core/doc-swap";
@@ -61,6 +65,7 @@ import {
   WRITE_KEY_HEADER,
   WRITE_KEY_PARAM,
 } from "@cawco/core/page-writes";
+import { draftsIn, stillUnsent } from "@cawco/core/unsent-words";
 import { cutShort } from "@cawco/core/words/helpers";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { IndexeddbPersistence } from "y-indexeddb";
@@ -98,6 +103,7 @@ import {
   type Trust,
   type WriteOp,
 } from "./doc-wire";
+import { oldCopies, openOldCopy } from "./old-copy";
 
 /** Attempts in a row that never opened, after which the link is said lost. */
 const STALLS_LOST = 2;
@@ -457,6 +463,52 @@ const closedBecause = (
     ? `Its link to ${host} closed (code ${event.code}${event.reason ? `: ${cutShort(event.reason, 80)}` : ""})`
     : `Its link to ${host} stopped answering`;
 
+/** What of an old copy is the page's to take: the rest of what the person made on it, their picks only where the old seal proves them. */
+const OLD_REST = new Set(["ink", "moved", "elements", "files"]);
+
+/**
+ * This artifact's copy from before the update core unsent-words.ts names,
+ * read once the hub's doc is in, once: what of its ink, its drawing and its
+ * picks the hub never had is written onto the doc, and the person's words
+ * in it are the dashboard's to take over; those it hasn't yet are told
+ * the page. This move's alone, and deleted with it.
+ */
+let oldRead = false;
+const takeOld = async () => {
+  const id = joined?.room;
+  if (oldRead || !id) {
+    return;
+  }
+  oldRead = true;
+  if (!(await oldCopies()).includes(id)) {
+    post({ type: "unsent", drafts: [] });
+    return;
+  }
+  const old = await openOldCopy(id);
+  try {
+    if (!(await old.wasTaken("rest")) && oneDoc(old.doc, doc)) {
+      const state = canonical(old.doc.getMap("state").toJSON());
+      const picked =
+        sealKey !== null &&
+        (await old.get(SEAL)) === (await sealOf(textEncoder.encode(state)));
+      carryOver(
+        old.doc,
+        doc,
+        neverRetired(),
+        CARRIED,
+        (root) => OLD_REST.has(root) || (picked && root === "state")
+      );
+    }
+    const words = (await old.wasTaken("words"))
+      ? []
+      : stillUnsent(draftsIn(old.doc, id), readPins(doc), goneOf(doc));
+    post({ type: "unsent", drafts: words });
+    await old.taken("rest");
+  } finally {
+    old.close();
+  }
+};
+
 const connect = () => {
   if (!joined) {
     return;
@@ -506,6 +558,9 @@ const connect = () => {
         stale.destroy();
       }
       post({ type: "synced" });
+      takeOld().catch((error: unknown) => {
+        console.warn("[cawco] this page's old copy couldn't be read:", error);
+      });
       for (const heard of syncWaiters) {
         heard();
       }

@@ -857,6 +857,7 @@ import { turnOrigin, turnUsageOf } from "./turn-usage";
 import { createTypeProposals } from "./type-proposals";
 import { unknownFieldsOf } from "./unknown-fields";
 import { unreachable } from "./unreachable";
+import { createUnsentOrigins } from "./unsent-origins";
 import { createTrim } from "./unused-trim";
 import { TOOL_RELEASES } from "./upstreams";
 import { createUsabilityFeedback } from "./usability-feedback";
@@ -6046,6 +6047,15 @@ export const createServer = (
    */
   const previewLink = Context.get(services, PreviewLink);
   onParents((parents) => previewLink.say({ type: "parents", parents }));
+  /** The origins whose pages kept the person's words before the update core unsent-words.ts names (unsent-origins.ts). */
+  const unsentOrigins = createUnsentOrigins({
+    db: db.previews,
+    keeps: serves,
+    // A session's origin served whatever its panel may show, which its panel has moved on from since.
+    served: (id, key) =>
+      artifactListener.servedOn(id, key) ||
+      (!htmlPage(id) && artifacts.panelSees(key, id)),
+  });
   /**
    * Every preview origin's port and the fleet's mode (preview.ts), which the
    * preview server binds: `previews.start()` once the hub listens
@@ -6073,6 +6083,7 @@ export const createServer = (
         const origin = originOfKey(key);
         return origin === null ? undefined : db.artifacts.byOrigin(origin)?.id;
       },
+      keepsLoad: unsentOrigins.holds,
       lifetime,
     },
     db.previews,
@@ -15172,6 +15183,7 @@ export const createServer = (
               : { patterns: [host], sample: host };
           },
           republish: republishPreviews,
+          unsentOrigins,
         })
       )
       // Every route's large JSON answer is written as it is sent.

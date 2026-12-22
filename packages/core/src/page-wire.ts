@@ -79,6 +79,7 @@ import {
   type StageSeek,
   type StageTime,
 } from "./stage-graph";
+import type { UnsentDraft } from "./unsent-words";
 
 /** A message whose body is nothing but its name. */
 type Bare = object;
@@ -258,8 +259,10 @@ export interface FrameSaysBodies {
   "cawco:story-args": { args: Record<string, unknown> | null; story: string };
   "cawco:story-select": { story: string | null };
   "cawco:theme": { theme: Scheme };
-  /** The hub didn't keep comment `pin` after all: the page takes it off. */
+  /** The hub didn't keep comment `pin` after all, or it was let go unsent: the page takes it off. */
   "cawco:uncommented": { pin: string };
+  /** The comments the pane holds unsent, from before the update core unsent-words.ts names: each drawn at its place. */
+  "cawco:unsent-pins": { drafts: UnsentDraft[] };
   /** The pane's pane is away, or back: a canvas holds its animation frames while away. */
   [CANVAS_AWAY]: { away: boolean };
   /** A framed page is asked its layout, told back as {@link PAGE_EMBED_LAID} as it moves. */

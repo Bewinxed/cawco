@@ -98,6 +98,7 @@ import {
   tunePreviewOf,
   tuneSelectOf,
 } from "@cawco/core/stage-tune";
+import { readDraft } from "@cawco/core/unsent-words";
 import { commentWords } from "@cawco/core/words/comments";
 import { cutShort } from "@cawco/core/words/helpers";
 import { type Alone, startAlone } from "./alone";
@@ -896,6 +897,7 @@ artifact.watch({
     tellDoc();
   },
   refused: state.refused,
+  unsent: (drafts) => post("cawco:unsent", { drafts }),
 });
 
 /** The host's theme, once it said one: "light" or "dark". */
@@ -2703,6 +2705,9 @@ function tuneAsks(): Record<string, (message: HostMessage) => void> {
   };
 }
 
+/** The comments drawn that the panel holds unsent (`cawco:unsent-pins`), by id. */
+const unsentDrawn = new Set<string>();
+
 const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
   {
     // Tune: an element chosen by a click or a point, its changes drawn, cleared, kept.
@@ -2877,8 +2882,24 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
     // The panel wrote it, on its own link: drawn at once, its composer's pill gone.
     "cawco:commented": ({ pin }) => {
       if (isPin(pin)) {
+        // One it held unsent till now is one it wrote: it stays as that list goes.
+        unsentDrawn.delete(pin.id);
         artifact.hold(pin);
         commented(pin);
+      }
+    },
+    // The comments the panel holds unsent, from before (core unsent-words.ts), every one each time: each drawn at its place.
+    "cawco:unsent-pins": ({ drafts }) => {
+      for (const id of unsentDrawn) {
+        artifact.letGo(id);
+      }
+      unsentDrawn.clear();
+      for (const one of Array.isArray(drafts) ? drafts : []) {
+        const draft = readDraft(one);
+        if (draft) {
+          artifact.hold(draft.pin, draft.ink);
+          unsentDrawn.add(draft.pin.id);
+        }
       }
     },
     // The hub didn't keep it after all.
@@ -3059,6 +3080,7 @@ if (alone && artifact.id() && !agentsPage()) {
       commented(pin);
       return null;
     },
+    artifact: () => artifact.id(),
     reply: artifact.reply,
     resolve: artifact.resolve,
     seen: (id) => seePin(artifact.doc(), id, new Date().toISOString()),

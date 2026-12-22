@@ -1037,7 +1037,9 @@ export function startPins(deps: PinsDeps): Pins {
   const settle = (moves: Pin[], missing: Pin[]) => {
     const pins = pinsMap();
     const buried = tombstonesOf(artifact.doc());
-    const stillHeld = (pin: Pin) => pins.has(pin.id) && !buried.has(pin.id);
+    // One the panel holds and the hub doesn't (artifact.ts `hold`) is only drawn: nothing of it is the doc's.
+    const stillHeld = (pin: Pin) =>
+      pins.has(pin.id) && !(buried.has(pin.id) || artifact.handed(pin.id));
     const found = moves.filter(stillHeld);
     const aside = missing.filter(stillHeld);
     if (found.length === 0 && aside.length === 0) {

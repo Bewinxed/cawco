@@ -54,6 +54,14 @@ export const deviceDocName = (id: string): string => `cawco-artifact:${id}`;
  */
 export const unkeyedDocName = (name: string): string => `${name}:unkeyed`;
 
+/**
+ * Where a page keeps artifact `id`'s doc on the device, on its own origin,
+ * sealed with the page's write key (preview overlay doc-worker.ts). A name
+ * apart from {@link deviceDocName}, which pages used before their copies
+ * were sealed for the person's words (core unsent-words.ts reads those).
+ */
+export const pageDocName = (id: string): string => `cawco-page:${id}`;
+
 /** How long a device keeps the doc of an artifact no one opened there, ms: 30 days. Our call. */
 const DEVICE_DOC_MS = 30 * DAY_MS;
 
@@ -75,11 +83,10 @@ export function tendDeviceDocs(id: string): void {
   const listed = globalThis.indexedDB?.databases?.();
   listed
     ?.then((databases) => {
-      const prefix = deviceDocName("");
+      const prefixes = [deviceDocName(""), pageDocName("")];
       for (const { name } of databases) {
-        const other = name?.startsWith(prefix)
-          ? name.slice(prefix.length).split(":")[0]
-          : null;
+        const prefix = prefixes.find((one) => name?.startsWith(one));
+        const other = prefix && name?.slice(prefix.length).split(":")[0];
         if (!(name && other) || other === id) {
           continue;
         }
