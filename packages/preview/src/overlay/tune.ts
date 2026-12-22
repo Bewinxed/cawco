@@ -21,7 +21,7 @@
  * inserts, edits and deletes no rule and adds or removes no sheet.
  */
 
-import { isA, MutationWatch, styleOf, viewOf } from "@cawco/core/realm";
+import { isA, observersOf, styleOf, viewOf } from "@cawco/core/realm";
 import {
   drawnBeside,
   emptyGripStates,
@@ -1385,7 +1385,7 @@ const holdDrawn = (docs: readonly Document[]): (() => void) => {
   drawnHolds += 1;
   for (const doc of docs) {
     if (!drawnHeard.has(doc)) {
-      const heard = new MutationObserver(hearDrawn);
+      const heard = new (observersOf(window).MutationObserver)(hearDrawn);
       heard.observe(doc, { childList: true, subtree: true });
       drawnHeard.set(doc, heard);
     }
@@ -4695,7 +4695,8 @@ export function startTune(deps: TuneDeps) {
    */
   const halfLaidOut = (el: Element): Promise<number | null> =>
     new Promise((done) => {
-      const View = el.ownerDocument.defaultView?.IntersectionObserver;
+      const view = el.ownerDocument.defaultView;
+      const View = view ? observersOf(view).IntersectionObserver : undefined;
       if (!View) {
         done(null);
         return;
@@ -6747,7 +6748,7 @@ export function startTune(deps: TuneDeps) {
    */
   const hearSheets = (view: Window) => {
     const doc = view.document;
-    new (viewOf(doc).MutationObserver)((records) => {
+    new (observersOf(viewOf(doc)).MutationObserver)((records) => {
       // In this microtask, where the page took a sheet away: WebKit rebuilds its style for that, and takes Tune's older generations away in the same update.
       cascade.dropDead(doc, records);
       if (sheetMoved(records)) {
@@ -6832,7 +6833,7 @@ export function startTune(deps: TuneDeps) {
         continue;
       }
       let due = false;
-      const observer = new (viewOf(doc).MutationObserver)((records) => {
+      const observer = new (observersOf(viewOf(doc)).MutationObserver)((records) => {
         if (
           due ||
           (drawings.elements().every((el) => el.isConnected) &&
@@ -7804,7 +7805,7 @@ export function startTune(deps: TuneDeps) {
     }
     view.addEventListener("blur", onBlur);
     doc.documentElement.addEventListener("pointerleave", onLeave);
-    new (viewOf(doc).MutationObserver)((records) => {
+    new (observersOf(viewOf(doc)).MutationObserver)((records) => {
       if (
         records.some((record) =>
           [...record.addedNodes].some(
