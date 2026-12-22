@@ -23,30 +23,50 @@ export const memoryBody = t.Object({
   expectedHash: t.Optional(t.String()),
 });
 
+const scopeBody = t.Object({
+  role: t.Optional(t.UnionEnum(MEMORY_ROLES)),
+  projectIds: t.Optional(t.Array(t.String(), { minItems: 1 })),
+  areaIds: t.Optional(t.Array(t.String(), { minItems: 1 })),
+  delegateTypes: t.Optional(t.Array(t.String(), { minItems: 1 })),
+  model: t.Optional(t.String({ minLength: 1 })),
+  briefer: t.Optional(t.Literal(true)),
+});
+
 export const memoryDocBody = t.Object({
   path: t.String(),
   content: t.String(),
   expectedHash: t.Optional(t.String()),
-  scope: t.Optional(
-    t.Object({
-      role: t.Optional(t.UnionEnum(MEMORY_ROLES)),
-      projectIds: t.Optional(t.Array(t.String(), { minItems: 1 })),
-      areaIds: t.Optional(t.Array(t.String(), { minItems: 1 })),
-      delegateTypes: t.Optional(t.Array(t.String(), { minItems: 1 })),
-      model: t.Optional(t.String({ minLength: 1 })),
-      briefer: t.Optional(t.Literal(true)),
-    })
-  ),
+  scope: t.Optional(scopeBody),
+  /**
+   * The scope the writer had in front of them, which is the version a save
+   * of `scope` started from: the hash is the text's alone, since that is
+   * what the machines compare.
+   */
+  expectedScope: t.Optional(scopeBody),
 });
 
-/** Whether a document says already what a save of it would: its text, and the scope the save names, if any. */
-const docSays = (
-  current: { content: string; scope?: MemoryScope },
+/**
+ * Whether a save would write over a text or a scope that moved since its
+ * writer read it. A part the save leaves out, or that says already what the
+ * save does, is not written over. A save of a scope that names no
+ * `expectedScope` (the iOS app's) has its hash stand for both.
+ */
+const docMoved = (
+  current: { content: string; hash: string; scope?: MemoryScope },
   body: Static<typeof memoryDocBody>
-): boolean =>
-  current.content === body.content &&
-  (body.scope === undefined ||
-    scopeKey(body.scope) === scopeKey(current.scope));
+): boolean => {
+  const { content, expectedHash, expectedScope, scope } = body;
+  const textMoved = expectedHash !== undefined && current.hash !== expectedHash;
+  const scopeMoved = expectedScope
+    ? scopeKey(current.scope) !== scopeKey(expectedScope)
+    : textMoved;
+  return (
+    (textMoved && current.content !== content) ||
+    (scopeMoved &&
+      scope !== undefined &&
+      scopeKey(current.scope) !== scopeKey(scope))
+  );
+};
 
 /**
  * The fleet's user-scope memory (NEW.md §11): the main CLAUDE.md every
@@ -140,12 +160,8 @@ export const fleetMemoryCalls = ({
     }
 
     const current = db.getFleetMemoryDoc(body.path);
-    if (
-      body.expectedHash !== undefined &&
-      current &&
-      current.hash !== body.expectedHash
-    ) {
-      return docSays(current, body) ? current : status(409, current);
+    if (current && docMoved(current, body)) {
+      return status(409, current);
     }
     keepReplacedDoc(body.path, body.content);
     const doc = db.putFleetMemoryDoc({

@@ -1024,13 +1024,14 @@ export const removeMemory = () =>
  * Stores one document, keyed by its path: a linked one lands on every
  * machine under `~/.claude/memories/`, a scoped one in the sessions its
  * scope names. The same save the main file gets. `scope` replaces the
- * stored one (`{}` makes it linked again); left out, it stays.
+ * stored one (`{}` makes it linked again), and names the one the writer had
+ * in front of them, as the text names its hash; left out, it stays.
  */
 export async function saveMemoryDoc(
   path: string,
   content: string,
   expectedHash?: string,
-  scope?: MemoryScope
+  scope?: { from: MemoryScope; to: MemoryScope }
 ): Promise<
   | { ok: true; doc: FleetMemoryDocRow }
   | { ok: false; latest: FleetMemoryDocRow }
@@ -1040,7 +1041,8 @@ export async function saveMemoryDoc(
       path,
       content,
       expectedHash,
-      scope,
+      scope: scope?.to,
+      expectedScope: scope?.from,
     })
   );
   if (!answer.ok) {
