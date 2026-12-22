@@ -319,6 +319,7 @@ export class FixtureCaw {
       hearsTasks: true,
       instanceId: "caw-cockpit",
       firstWords: null,
+      freeWay: null,
       mode: "acceptEdits",
       modeInEffect: CHAT.mode,
       model: CHAT.model,

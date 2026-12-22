@@ -113,6 +113,7 @@
     startConversation,
   } from "./conversation";
   import SetupWell from "./SetupWell.svelte";
+  import StartWays from "./StartWays.svelte";
   import { handedOver, type SetupProgress } from "./setup-progress";
 
   let {
@@ -533,7 +534,6 @@
       // session the start made before it failed is no conversation of his.
       chosen = null;
       fresh = true;
-      startError = failureWords(error);
       // Every word written to it, the first and those held while it
       // started, back in the field in the order written, with what rode
       // them, ahead of anything written there since.
@@ -550,8 +550,19 @@
           ),
         }
       );
+      // The hub's own reason, with its ways on, where it has one.
+      await lead.read();
+      startError = lead.problem ? "" : failureWords(error);
     } finally {
       starting = false;
+    }
+  }
+  /** OpenCode's free model chosen: what the field holds starts on it, as Send sends it. */
+  async function useFree() {
+    await lead.chooseFree();
+    if (lead.draft.hasContent && !lead.draft.uploading) {
+      const { text, extras } = lead.draft.take();
+      await start(text, extras);
     }
   }
   /**
@@ -827,9 +838,9 @@
                   }}
                   paneVisible
                   sendError={startError || (lead.problem ?? "")}
-                  sendErrorWay={startError
+                  sendErrorWays={startError || !lead.problemWay
                     ? undefined
-                    : (lead.problemWay ?? undefined)}
+                    : startWays}
                   sending={starting}
                 />
               </RegionBoundary>
@@ -862,6 +873,10 @@
     {/if}
   </div>
 </div>
+
+{#snippet startWays()}
+  <StartWays {lead} onfree={useFree} />
+{/snippet}
 
 {#snippet runsRow()}
   <!-- What his conversation starts as, each its own picker, until it has

@@ -52,6 +52,17 @@ export interface CawModeInEffect {
   value: PermissionMode | null;
 }
 
+/**
+ * OpenCode's free model, offered where a start was refused because nobody is
+ * signed in on its machine: the person's to choose, never taken for them
+ * (hub caw-runs-on.ts `createCawFreeWay`), since it sends their words and
+ * code to OpenCode's service.
+ */
+export interface CawFreeWay {
+  harness: "opencode";
+  model: string;
+}
+
 /** A project's conversation, as `GET`/`PATCH /api/projects/:id/caw` answer it. */
 export interface ProjectConversationView {
   /** Whether the person's comment on a task reaches its attempt, live or ended (hub jev-tasks.ts). */
@@ -72,6 +83,8 @@ export interface ProjectConversationView {
    * they went, or for a project made with none.
    */
   firstWords: string | null;
+  /** The way on beside signing in, while {@link problem} is that sign-in; null otherwise. */
+  freeWay: CawFreeWay | null;
   /**
    * What he runs on: the harness the project was given ({@link
    * harnessChosen}), else one that can run on the machine he would start on

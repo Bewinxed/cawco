@@ -130,7 +130,7 @@
     sending = false,
     sendError = "",
     sendAgain = false,
-    sendErrorWay,
+    sendErrorWays,
     faultAgain,
     held = false,
     heldWhy = "Finish switching conversations before sending.",
@@ -185,8 +185,8 @@
      * the field until the next one is sent; empty when nothing failed.
      */
     sendError?: string;
-    /** Where what `sendError` says is put right: its line links there. */
-    sendErrorWay?: { href: string; label: string };
+    /** The ways on from what `sendError` says, under its line. */
+    sendErrorWays?: Snippet;
     /**
      * The failed send never reached the hub, and its words are back in the
      * field: the error line offers Send again, which sends them as Enter does.
@@ -1580,13 +1580,8 @@
               size="sm"
               variant="ghost">{commonWords.sendAgain}</Button
             >
-          {:else if sendErrorWay && sendError === sender.sendNotice}
-            <Button
-              href={sendErrorWay.href}
-              label={sendErrorWay.label}
-              size="sm"
-              variant="neutral"
-            />
+          {:else if sendErrorWays && sendError === sender.sendNotice}
+            {@render sendErrorWays()}
           {:else if faultAgain && sendError === sender.sendNotice}
             <Button
               data-fault-again

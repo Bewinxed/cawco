@@ -3962,6 +3962,12 @@ public enum Words {
         /// His panel's start the page reloaded through, its session never listed (spawn/parked `recover`): the words are back in his composer.
         public static let reloadedStart = "The page reloaded before the conversation started, so your message didn't go. It's back in the field: send it again."
 
+        /// Beside a refusal nobody is signed in for: the way on that needs no sign-in, a press that chooses it and sends the words.
+        public static let useFree = "Use OpenCode's free model"
+
+        /// Under it, before the press: where the work goes (OpenCode's docs, Privacy: "collected data may be used to improve the model").
+        public static let freeGoesTo = "Your words and code go to OpenCode's service, which may use them to improve models."
+
         /// Caw's sentence on the project head and in his panel: what the project's conversation is doing.
         public enum Status {
             /// Events off, with what the conversation started still finishing.
