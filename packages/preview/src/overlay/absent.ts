@@ -12,7 +12,7 @@ const GONE_AFTER_MS = 2000;
 export interface Absences {
   /** The marks a draw missed, `ids`, keep their time: every other (found, or not drawn now) starts over. */
   keep: (ids: Iterable<string>) => void;
-  /** Mark `id` is missing in this draw: whether it has been for {@link GONE_AFTER_MS}. */
+  /** Mark `id` is missing in this draw: whether it has been for {@link GONE_AFTER_MS}. Gone, it stays so in every draw that misses it. */
   missed: (id: string) => boolean;
 }
 
@@ -52,7 +52,6 @@ export function absences(again: () => void): Absences {
       since.set(id, first);
       const at = first + GONE_AFTER_MS;
       if (now >= at) {
-        since.delete(id);
         return true;
       }
       wake(at, now);
