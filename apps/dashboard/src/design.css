@@ -592,7 +592,10 @@
   }
   @supports selector(::-webkit-scrollbar-button) and
     (not (font: -apple-system-body)) {
-    :root:not([data-overlay-bars]) ::-webkit-scrollbar {
+    /* Never a frame's: WebKit draws a framed page's bars as the frame's
+       element says (LocalFrameView `createScrollbar`), and this bar's clear
+       track stood white on a page of someone else's. */
+    :root:not([data-overlay-bars]) :not(iframe)::-webkit-scrollbar {
       inline-size: calc(var(--spacing) * 2);
       block-size: calc(var(--spacing) * 2);
       background: transparent;
