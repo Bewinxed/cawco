@@ -317,7 +317,7 @@ export const kindName = (
 
 /** One sentence every session is told: what CawCo's MCP instructions and the decision-page skill say. */
 export const DECIDES_RULE =
-  "A choice that is not yours to make is a decision card with its kind, which the hub settles by the project's Who decides: the work that depends on it waits on the card, and the rest goes on. A choice already made stays made: before a card, search for it with find (in a project, its decided pages' logs are decisions/<page>/log.md, by folder_read) and apply what you find.";
+  "A choice the code, the docs, practice and their earlier picks leave open is a decision card with its kind, which the hub settles by the project's Who decides: the work that depends on it waits on the card, and the rest goes on. A choice already made stays made: before a card, search for it with find (in a project, its decided pages' logs are decisions/<page>/log.md, by folder_read) and apply what you find.";
 
 /** How a card's member stands for its writer's line: on it, could not start, settled by the writer, the person's, or unreachable. */
 export type RouteState =
