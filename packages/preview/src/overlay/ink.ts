@@ -490,7 +490,9 @@ const watchPageSize = () => {
     return;
   }
   pageResized?.disconnect();
-  pageResized = new (observersOf(window).ResizeObserver)(() => steadyFrame(sizeHolding));
+  pageResized = new (observersOf(window).ResizeObserver)(() =>
+    steadyFrame(sizeHolding)
+  );
   pageResized.observe(document.documentElement);
   if (body) {
     pageResized.observe(body);

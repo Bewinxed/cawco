@@ -475,9 +475,9 @@ export function startAlone(deps: AloneDeps): Alone {
   };
   // The page's height moves as it draws (an app rendering after its load): the room follows it.
   if (document.body) {
-    new (observersOf(window).ResizeObserver)(() => requestAnimationFrame(tellRoom)).observe(
-      document.body
-    );
+    new (observersOf(window).ResizeObserver)(() =>
+      requestAnimationFrame(tellRoom)
+    ).observe(document.body);
   }
 
   const drawMode = () => {

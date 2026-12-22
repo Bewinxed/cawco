@@ -425,9 +425,9 @@ class Reader {
   readonly wanted: { name: string; root: Root }[] = [];
 
   private readonly env: ReadEnv;
-  private readonly marks: Map<Element, Marking>;
+  private readonly marks: ReadonlyMap<Element, Marking>;
 
-  constructor(env: ReadEnv, marks: Map<Element, Marking>) {
+  constructor(env: ReadEnv, marks: ReadonlyMap<Element, Marking>) {
     this.env = env;
     this.marks = marks;
   }
