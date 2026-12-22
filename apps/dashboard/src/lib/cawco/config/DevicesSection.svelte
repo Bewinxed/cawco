@@ -199,15 +199,12 @@
                 sessions.
               </li>
               <li>
-                Every other browser shows a code until you approve it here or in
-                Needs you. Each address it opens the dashboard at pairs once.
+                Every other browser, and the CawCo app on your phone, shows a
+                code until you approve it here or in Needs you. Each address a
+                browser opens the dashboard at pairs once.
               </li>
               <li>
                 A new machine waits until you admit it on the Machines list.
-              </li>
-              <li>
-                The CawCo app on your phone can't pair yet: it stops reaching
-                the hub until its update arrives.
               </li>
               <li>
                 Each run of <code class="type-code text-tx"

@@ -5,10 +5,8 @@
  * on was cut, not reworded.
  */
 
-import type { BuiltInKind, BuiltInMember } from "../decides";
 import type { LandsMode } from "../injected";
 import type { TrackerDirection } from "../trackers";
-import { decidesWords } from "./decides";
 
 type TaskHome = "files" | "github" | "linear";
 
@@ -26,7 +24,7 @@ export const settingsViewWords = {
 
   /** The hub out of reach: what shows was read `age` ago, and nothing can change. */
   hubOutOfReach: (age: string) =>
-    `Server is offline, leaving settings from ${age} read-only.`,
+    `The hub is unreachable. These settings are from ${age} and can't be changed.`,
 
   /** The settings' sections, in the order they stand. */
   sections: {
@@ -34,7 +32,7 @@ export const settingsViewWords = {
     places: "Run environments",
     git: "Repository & Git",
     account: "Account & usage limits",
-    waits: "What needs you",
+    waits: "Who decides",
     review: "Session review",
   },
 
@@ -139,9 +137,9 @@ export const settingsViewWords = {
     scratchRefused:
       "Not added because temporary folders get deleted after runs.",
     startsHere: "Runs here",
-    hub: "CawCo server",
+    hub: "The hub",
     /** The hub's own copy, said beside its row: why it has no menu. */
-    hubOwn: "The hub's own copy",
+    hubOwn: "Its own copy",
     missing: "Not found",
     missingTip: "Folder not found here, so agents cannot start.",
     away: "Offline",
@@ -191,69 +189,10 @@ export const settingsViewWords = {
     },
   },
 
+  /** Who decides' own words are words/decides.ts: here, only what this view adds around its roster. */
   waits: {
-    fleetDefaults: "Manage defaults",
-    unreadTitle: "Rules failed to load, so agents ask you everything.",
-    members: {
-      you: { name: "You", job: "Waits for your answer before moving on." },
-      caw: { name: "Caw", job: "Answers as project lead in its thread." },
-      advisor: {
-        name: "Advisor",
-        job: "Checks your code, docs, and brief, then answers.",
-      },
-      practice: {
-        name: "Standard practice",
-        job: "Follows industry norms and cites a source.",
-      },
-      asker: {
-        name: "The agent",
-        job: "The session that asked decides.",
-      },
-    } satisfies Record<BuiltInMember, { name: string; job: string }>,
-    kinds: {
-      look: {
-        name: "Design and copy",
-        example: "Layout, colors, motion, wording, and screen labels.",
-      },
-      behaviour: {
-        name: "Behavior",
-        example: "User flows, notifications, and how agents act.",
-      },
-      scope: {
-        name: "Scope changes",
-        example: "What to cut or save for later.",
-      },
-      approach: {
-        name: "Implementation",
-        example: "Picking how to build among valid options.",
-      },
-      rules: {
-        name: "Rule exceptions",
-        example: "Disabled lint, skipped checks, and spec deviations.",
-      },
-      tools: {
-        name: "Libraries and style",
-        example: "Packages, versions, config values, and code names.",
-      },
-      done: {
-        name: "Marking tasks done",
-        example: decidesWords.kinds.done.example,
-      },
-    } satisfies Record<BuiltInKind, { name: string; example: string }>,
-    /** The roster's own parts (its tiles, their hand-over, an empty card), in this view's words. */
-    roster: {
-      handOver: "Reassign",
-      handOverKind: (kind: string) => `Reassign ${kind}`,
-      handTo: (kind: string) => `Assign future ${kind.toLowerCase()} to`,
-      fleetsChoice: "Default",
-      followsFleetTip: (subject: string) =>
-        `Uses your default, assigned to ${subject}.`,
-      ownTip: (_project: string, subject: string) =>
-        `Custom here, overriding your default of ${subject}.`,
-      giveBack: "Reset to default",
-      holdsNothing: (_project: string) => "Nothing assigned",
-      tryAgain: RETRY_CHANGE,
-    },
+    fleetChoices: "Change fleet's choices",
+    unreadTitle: "Who decides didn't load, so every choice waits on you.",
   },
 
   lands: {

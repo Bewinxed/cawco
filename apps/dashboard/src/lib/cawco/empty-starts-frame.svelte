@@ -31,11 +31,13 @@
   import { memoryWords } from "@cawco/core/words/memory";
   import { routinesWords } from "@cawco/core/words/routines";
   import {
+    type AskHeld,
     askLabel,
     EMPTY_LINES,
     FLEET_ASKS,
     firstAskLabel,
     NO_SESSION_CAN_START,
+    signedOutHeld,
   } from "#lib/cawco/empty-asks.js";
   import { stageLabel } from "#lib/cawco/project-tasks.js";
   import EmptyState from "#lib/components/ui/empty/empty-state.svelte";
@@ -43,6 +45,7 @@
   let {
     site,
     canStart = true,
+    signedOut = false,
     project = "Launch",
     view = "release-train",
     filter = "models/opus",
@@ -51,6 +54,8 @@
     site: EmptySite;
     /** A machine is online (Configure) or Caw can start (a project). */
     canStart?: boolean;
+    /** A machine is online and the ask's agent is signed out on it (Configure). */
+    signedOut?: boolean;
     /** The project's name, where the line names it. */
     project?: string;
     /** The view a link named. */
@@ -62,13 +67,20 @@
   } = $props();
 
   const nowhere = () => undefined;
+  const held = $derived.by((): AskHeld | null => {
+    if (!canStart) {
+      return { cant: NO_SESSION_CAN_START };
+    }
+    return signedOut ? signedOutHeld("claude") : null;
+  });
 </script>
 
 <div class="w-full min-w-0" data-empty-site={site}>
   {#if site === "hooks" || site === "rules"}
     <EmptyState
-      cant={canStart ? undefined : NO_SESSION_CAN_START}
-      line={EMPTY_LINES.starters(site, canStart)}
+      cant={held?.cant}
+      secondary={held?.secondary}
+      line={EMPTY_LINES.starters(site, held === null)}
       primary={{ label: askLabel(FLEET_ASKS[site].what), onclick: nowhere }}
       scene={site}
       title={site === "hooks" ? "No hooks yet" : "No rules yet"}
@@ -84,7 +96,8 @@
   {:else if site === "mcp"}
     <EmptyState
       byHand={{ label: mcpWords.add }}
-      cant={canStart ? undefined : NO_SESSION_CAN_START}
+      cant={held?.cant}
+      secondary={held?.secondary}
       line={mcpWords.emptyLine}
       primary={{ label: askLabel(FLEET_ASKS.mcp.what), onclick: nowhere }}
       scene="mcp"
@@ -101,7 +114,8 @@
   {:else if site === "delegate-types"}
     <EmptyState
       byHand={{ label: delegateTypesWords.add }}
-      cant={canStart ? undefined : NO_SESSION_CAN_START}
+      cant={held?.cant}
+      secondary={held?.secondary}
       line={delegateTypesWords.emptyLine}
       primary={{
         label: askLabel(FLEET_ASKS.delegateTypes.what),

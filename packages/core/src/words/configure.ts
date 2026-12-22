@@ -55,7 +55,7 @@ export type ConfigSlug =
  * - `fleet-faults`: the fleet faults whose scope the section owns, on a
  *   machine or at the hub;
  * - `account-faults`: accounts a machine signed in as somebody else, or
- *   signed in nowhere;
+ *   signed in nowhere, once their setup is done;
  * - `updates-waiting`: machines whose update waits on the operator.
  */
 type ConfigBadgeRule = "fleet-faults" | "account-faults" | "updates-waiting";

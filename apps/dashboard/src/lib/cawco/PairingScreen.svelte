@@ -12,7 +12,9 @@
    * valid (a reload): that code is shown again and polled, never replaced
    * (hub-auth.svelte.ts `resumePairing`). Approved, the page reloads as this
    * device; denied or expired, it says so, through a reload too, and offers
-   * to start again.
+   * to start again. With no paired device left to approve it, the way in is
+   * `cawco pairing off` on the hub's machine (cli pairing.ts), said under the
+   * code and once it expired; the app opens by itself after it.
    */
   import { onMount } from "svelte";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
@@ -36,10 +38,19 @@
   });
 
   const stage = $derived(hubAuth.pairing);
+  /** Rounded where it is said: the clock ticks every 15 s, so what it reads can be that far behind. */
   const left = $derived(
     stage.kind === "waiting" ? Math.max(0, stage.expiresAt - clock.now) : 0
   );
 </script>
+
+{#snippet noneLeft()}
+  <p class="m-0 max-w-104 type-meta text-center text-pretty text-tx-2">
+    No paired device left? Run <code class="type-code text-tx"
+      >cawco pairing off</code
+    > on the hub's machine to stop requiring them.
+  </p>
+{/snippet}
 
 <main
   data-slot="pairing"
@@ -85,9 +96,10 @@
             <span class="mark-cell"><LiveDot /></span><span
               >Waiting for approval… The code expires {left < 60_000
                 ? "in under a minute"
-                : `in ${Math.ceil(left / 60_000)} min`}.</span
+                : `in ${Math.round(left / 60_000)} min`}.</span
             >
           </p>
+          {@render noneLeft()}
         {:else if stage.kind === "denied"}
           <h1
             data-slot="title"
@@ -111,6 +123,7 @@
             Nobody approved it within 10 minutes. Start again for a new code.
           </p>
           <Button {primary} onclick={startPairing}>Start pairing</Button>
+          {@render noneLeft()}
         {:else if stage.kind === "failed"}
           <h1
             data-slot="title"

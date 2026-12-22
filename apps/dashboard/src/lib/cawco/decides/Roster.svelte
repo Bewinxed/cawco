@@ -37,7 +37,6 @@
   import KindTile from "./KindTile.svelte";
   import { dragKind, kindDrag, memberDropTarget } from "./kind-dnd.svelte";
   import MemberCard from "./MemberCard.svelte";
-  import { ROSTER_WORDS, type RosterWords } from "./roster-words";
   import SetupPopover from "./SetupPopover.svelte";
   import { NEW } from "./setup.svelte";
 
@@ -55,7 +54,6 @@
     onhand,
     onputback,
     who = null,
-    said = ROSTER_WORDS,
     cols,
     brief = false,
     review = decidesWords.reviewStage,
@@ -84,8 +82,6 @@
     project: string | null;
     /** This table's member for each kind, by kind id. */
     routes: Record<string, string>;
-    /** Its parts' words: Who decides' unless the surface drawing it says its own. */
-    said?: RosterWords;
     /** Its grid's columns as classes, where the surface lays its cards out its own way; none: as many a line as fit, four at most. */
     cols?: string;
     /**
@@ -267,7 +263,6 @@
             {#snippet list(headId: string)}
               <HandOver
                 describe={brief}
-                {said}
                 fleetChoice={project === null ? null : fleetRoutes[kind.id]}
                 {headId}
                 {kind}
@@ -305,7 +300,6 @@
               onputback={() => land(kind.id, onputback(kind.id))}
               own={own.includes(kind.id)}
               {project}
-              {said}
               width={handOverWidth(others.length)}
             />
           </div>
@@ -343,7 +337,6 @@
       parked={who?.parked[member.id] !== undefined}
       pencil={who && editable(member) ? pencil : undefined}
       {project}
-      {said}
       tiles={shown.length > 0 ? tiles : undefined}
     />
   {/each}

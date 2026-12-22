@@ -15,7 +15,8 @@
 
 <script lang="ts">
   /**
-   * What needs you: the project's Who decides as its page draws it,
+   * Who decides: the project's own, in the words of its page (core
+   * words/decides.ts, a kind he renamed by his name) and drawn as there,
    * fitted in its section's card, its heading holding the way to the
    * fleet's defaults (SettingsView). The Who decides roster, always open
    * (Roster, brief): every decider a card holding the kinds it decides by
@@ -34,7 +35,7 @@
    * A rule file that doesn't read stands over the roster with the hub's
    * words and Try again: every choice is the person's until it reads.
    */
-  import { BUILT_IN, type Kind, type Member } from "@cawco/core/decides";
+  import { BUILT_IN } from "@cawco/core/decides";
   import { settingsViewWords as words } from "@cawco/core/words/settings-view";
   import type { Fault } from "#lib/cawco/decides/decides.svelte.js";
   import Roster from "#lib/cawco/decides/Roster.svelte";
@@ -53,31 +54,8 @@
     onreread: () => void;
   } = $props();
 
-  /** The built-in members as this view names them; one he added keeps its own words. */
-  const MEMBER_WORDS: Partial<Record<string, { name: string; job: string }>> =
-    words.waits.members;
-  /** The built-in kinds as this view names them; one he added keeps its own words. */
-  const KIND_WORDS: Partial<Record<string, { name: string; example: string }>> =
-    words.waits.kinds;
-
   const read = $derived(record.whoDecides);
-  /** Everyone who can settle a kind here, in this view's words: The agent among them, Marking tasks done in its card meaning no check. */
-  const members = $derived<Member[]>(
-    read.members.map((member) => {
-      const said = MEMBER_WORDS[member.id];
-      return said && member.builtIn
-        ? { ...member, name: said.name, job: said.job }
-        : member;
-    })
-  );
-  const kinds = $derived<Kind[]>(
-    read.kinds.map((kind) => {
-      const said = KIND_WORDS[kind.id];
-      return said && kind.builtIn
-        ? { ...kind, name: said.name, example: said.example }
-        : kind;
-    })
-  );
+  const { kinds, members } = $derived(read);
 
   /** The kind whose hand-over stands open. */
   let handing = $state<string | null>(null);
@@ -172,6 +150,5 @@
     brief
     cols={DECIDERS_COLS}
     review={read.review === null ? undefined : stageLabel(read.review)}
-    said={words.waits.roster}
   />
 </div>

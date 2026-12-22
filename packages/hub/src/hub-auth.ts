@@ -414,8 +414,8 @@ export interface HubAuthHooks {
    */
   readonly pairingOn: () => void;
   /**
-   * A pairing no longer waits on the person: answered, past its time, or
-   * pushed out by newer asks. Its push comes down.
+   * A pairing no longer waits on the person: answered, past its time,
+   * pushed out by newer asks, or ended as pairing was turned off. Its push comes down.
    */
   readonly settled: (userCode: string) => void;
 }
@@ -540,7 +540,10 @@ export const createHubAuth = ({
 
   /**
    * Paired devices no longer required: the hub trusts its network again,
-   * and every device and machine key is forgotten. The person's switch
+   * and every device and machine key is forgotten. Nothing waits on the
+   * person any more: each pairing asked for ends, its push with it, and each
+   * machine held to be admitted is closed, granted nothing, so its agent
+   * connects again and is taken as any on the network is. The person's switch
    * (`PUT /api/auth/pairing`) acts only while they are required;
    * `cawco pairing off` (pairing-requests.ts) writes the setting and forgets
    * them whatever the mode (`always`), as the command always has.
@@ -553,6 +556,14 @@ export const createHubAuth = ({
     db.setPairingRequired(false);
     runs.clear();
     touched.clear();
+    for (const [deviceCode, pairing] of pairings) {
+      drop(deviceCode, pairing);
+    }
+    const held = [...waiting.values()];
+    waiting.clear();
+    for (const one of held) {
+      one.close("This hub no longer requires paired devices: connect again.");
+    }
     if (was === "pairing") {
       console.log("[hub-auth] paired devices are no longer required");
       changed();

@@ -7,8 +7,13 @@
  * machine reads it here.
  */
 
-import { hasHarnessSignin } from "@cawco/core/accounts/harness-signins";
+import {
+  type HarnessSigninFacts,
+  hasAccountSignin,
+  hasHarnessSignin,
+} from "@cawco/core/accounts/harness-signins";
 import { HARNESSES, type HarnessKind } from "@cawco/core/harness/kinds";
+import { signsInItself } from "@cawco/core/harness/traits";
 import type { AgentRow } from "@cawco/core/protocol";
 import { accountsStore } from "./stores/accounts.svelte";
 
@@ -24,6 +29,20 @@ export const installedOn = (
     )
   );
 
+/** The hub's accounts as the sign-in rules read them; null until they are read. */
+const signinFacts = (): HarnessSigninFacts | null => {
+  const view = accountsStore.accounts;
+  const choices = accountsStore.accountProviders;
+  return view && choices
+    ? {
+        accounts: view.accounts,
+        apart: { codex: view.codexSignins },
+        choices,
+        signins: view.signins,
+      }
+    : null;
+};
+
 /**
  * Whether `machineId` holds a sign-in a start of `harness` can run on. Until
  * the hub's accounts are read it does: the hub's own refusal of a start
@@ -34,17 +53,34 @@ export const signedInOn = (
   harness: HarnessKind,
   machineId: string
 ): boolean => {
-  const view = accountsStore.accounts;
-  const choices = accountsStore.accountProviders;
-  if (!(view && choices)) {
-    return true;
-  }
-  return hasHarnessSignin(harness, machineId, {
-    accounts: view.accounts,
-    apart: { codex: view.codexSignins },
-    choices,
-    signins: view.signins,
-  });
+  const facts = signinFacts();
+  return !facts || hasHarnessSignin(harness, machineId, facts);
+};
+
+/**
+ * Whether `harness` is known to be signed out wherever `machines` have it:
+ * no account signed in for it, and the machine's own login, where the
+ * harness has one, reported signed out. A machine that hasn't said, or can't
+ * read its login, claims nothing; nor does anything until the hub's accounts
+ * are read.
+ */
+export const signedOutOn = (
+  harness: HarnessKind,
+  machines: readonly OfferMachine[]
+): boolean => {
+  const facts = signinFacts();
+  const holding = machines.filter((one) => installedOn(one).includes(harness));
+  return (
+    facts !== null &&
+    holding.length > 0 &&
+    holding.every(
+      ({ harnesses, machineId }) =>
+        !hasAccountSignin(harness, machineId, facts) &&
+        (signsInItself(harness) ||
+          harnesses?.find((one) => one.harness === harness)?.auth ===
+            "unauthenticated")
+    )
+  );
 };
 
 /** What a harness picker shows for `machine`: the harnesses a start can run on, and those installed with no account signed in for them. */

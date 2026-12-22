@@ -268,13 +268,32 @@
     }
   }
 
+  /** Where the read of the hub's addresses stands: under way, refused, read with none to give, or read. */
+  const reads = $derived.by((): "failed" | "none" | "reading" | "some" => {
+    if (connect.joinFailed) {
+      return "failed";
+    }
+    if (!join) {
+      return "reading";
+    }
+    return address ? "some" : "none";
+  });
+
+  /** The command box's words while there is no command, by why. */
+  const NO_LINE = {
+    failed: connectWords.noCommandYet,
+    none: connectWords.noCommandNoAddress,
+    reading: connectWords.readingAddresses,
+    some: connectWords.gettingCommand,
+  } as const;
+
   /**
    * The window read the hub's addresses and key as it opened. While the hub
-   * has no key, or that read failed, they are asked again now and then:
-   * Reach changes on its own once the key exists or the hub answers.
+   * has no key or no address, or that read failed, they are asked again now
+   * and then: Reach changes on its own once the hub has what is missing.
    */
   const rereads = $derived(
-    connect.joinFailed !== null || (noKey && route === "ssh")
+    reads === "failed" || (route === "ssh" ? noKey : reads === "none")
   );
   $effect(() => {
     if (!rereads) {
@@ -300,13 +319,12 @@
     if (copied || line) {
       return "";
     }
-    if (connect.joinFailed) {
-      return connectWords.waitsForAddresses;
+    if (reads === "none") {
+      return connectWords.waitsForAnAddress;
     }
-    if (join && !address) {
-      return "The hub lists no address for it";
-    }
-    return "Waits for the hub's line";
+    return reads === "some"
+      ? "Waits for the hub's line"
+      : connectWords.waitsForAddresses;
   });
 
   const user = $derived(
@@ -540,14 +558,21 @@
             <p id="connect-reaches" class="m-0 type-body text-tx">
               {connectWords.reachesHubAt}
             </p>
-            {#if connect.joinFailed}
-              <div data-slot="join-failed" class="flex items-start gap-items">
+            {#if reads === "failed" || reads === "none"}
+              <div data-slot="no-address" class="flex items-start gap-items">
                 <p
-                  class="m-0 min-w-0 flex-1 type-meta text-pretty text-danger"
+                  class={[
+                    "m-0 min-w-0 flex-1 type-meta text-pretty",
+                    reads === "failed" ? "text-danger" : "text-tx-2",
+                  ]}
                   aria-live="polite"
                 >
-                  The hub's addresses couldn't be read: {connect.joinFailed} It asks
-                  again on its own.
+                  {#if reads === "failed"}
+                    The hub's addresses couldn't be read: {connect.joinFailed} It
+                    asks again on its own.
+                  {:else}
+                    {connectWords.noAddress}
+                  {/if}
                 </p>
                 <Button
                   class="flex-none"
@@ -611,7 +636,8 @@
                       </span>
                     {:else}
                       <!-- A missing kind keeps its row's shape: what is missing,
-                           then why, where an address would stand. -->
+                           then why, where an address would stand. Until the
+                           addresses are read nothing is missing: its name alone. -->
                       <span
                         data-box
                         class={[
@@ -621,11 +647,13 @@
                       >
                         <span
                           class="min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap type-label text-tx-2"
-                          >{row.missing[0]}</span
+                          >{reads === "reading"
+                            ? row.name
+                            : row.missing[0]}</span
                         >
                         <span
-                          class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-meta text-tx-2"
-                          >{row.missing[1]}</span
+                          class="min-h-lh min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-meta text-tx-2"
+                          >{reads === "reading" ? "" : row.missing[1]}</span
                         >
                       </span>
                     {/if}
@@ -636,12 +664,7 @@
           </div>
           <MonoWell
             label="The command to run on the machine"
-            lines={[
-              line ||
-                (connect.joinFailed
-                  ? connectWords.noCommandYet
-                  : "Reading the hub's addresses…"),
-            ]}
+            lines={[line || NO_LINE[reads]]}
           />
           <div class="flex flex-col gap-inside">
             <p class="m-0 type-meta text-tx-2">

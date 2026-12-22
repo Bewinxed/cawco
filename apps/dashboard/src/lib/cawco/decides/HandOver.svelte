@@ -14,9 +14,9 @@
    * line (a phone).
    */
   import type { Kind, Member } from "@cawco/core/decides";
+  import { decidesWords } from "@cawco/core/words/decides";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import MemberFace from "./MemberFace.svelte";
-  import { ROSTER_WORDS, type RosterWords } from "./roster-words";
 
   let {
     headId,
@@ -24,7 +24,6 @@
     members,
     fleetChoice,
     onpick,
-    said = ROSTER_WORDS,
     describe = false,
     lineOf,
   }: {
@@ -36,8 +35,6 @@
     /** Every member but the one holding it now. */
     members: Member[];
     onpick: (member: string) => void;
-    /** Its words: Who decides' unless the surface drawing it says its own. */
-    said?: RosterWords;
     /** The kind's example under the head, where its tile shows only its name (Roster `brief`). */
     describe?: boolean;
     /** What the kind means with each member holding it, in place of the member's job and the kind's example (Marking tasks done). */
@@ -47,7 +44,7 @@
 
 <div class="flex flex-col gap-inside">
   <p class="px-inset pt-inside text-pretty text-tx-2 type-meta" id={headId}>
-    {said.handTo(kind.name)}
+    {decidesWords.handTo(kind.name)}
   </p>
   {#if describe && !lineOf}
     <p class="px-inset text-pretty text-tx-2 type-meta first-letter:uppercase">
@@ -71,7 +68,9 @@
               <Facts tone="inherit">
                 <span>{member.name}</span>
                 {#if member.id === fleetChoice}
-                  <span class="font-normal text-tx-2">{said.fleetsChoice}</span>
+                  <span class="font-normal text-tx-2"
+                    >{decidesWords.fleetsChoice}</span
+                  >
                 {/if}
               </Facts>
             </span>
