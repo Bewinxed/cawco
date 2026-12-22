@@ -13,7 +13,7 @@
  *
  * Only the stage's own page runs it: reader.ts, the `by=stage` entry, is
  * the one module that imports this one (biome.jsonc bans its import
- * anywhere else). A page a person uses (the panel, a Preview, a map card)
+ * anywhere else). A page a person uses (the panel, a Preview)
  * draws and never reads, so no read takes their focus, hears their keys,
  * scrolls their page or holds their main thread.
  */

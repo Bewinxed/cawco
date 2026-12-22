@@ -569,38 +569,37 @@ export interface CanvasState extends Partial<StageMeasuring> {
   files: string[]; /**
    * The stage's room the window lacks to hold state `key`'s drawing whole
    * at 1:1, {0, 0} when it does; null when the stage doesn't stand at it.
-   * None on a column's page.
    */
   lacks?: (key: string) => { h: number; w: number } | null;
   /**
    * The alignment guides turned on over state `key`'s drawing, for its
    * picture, and what they read (core layout-guides.ts); null when the
-   * stage doesn't stand at it. None on a column's page.
+   * stage doesn't stand at it.
    */
   layout?: (key: string) => LayoutRead | null;
   loaded: () => string[];
-  /** The parts of state `key`'s drawing as Compare matches them (diff.ts), for the hub's picture of a state compared with; null when the stage doesn't stand at it. None on a column's page. */
+  /** The parts of state `key`'s drawing as Compare matches them (diff.ts), for the hub's picture of a state compared with; null when the stage doesn't stand at it. */
   parts?: (key: string) => PartRead[] | null;
-  /** State `key`'s drawing as it stands, for its picture; null when the stage doesn't stand at it. None on a column's page. */
+  /** State `key`'s drawing as it stands, for its picture; null when the stage doesn't stand at it. */
   picture?: (key: string) => FramePictureRead | null;
   /**
    * The stage brought to state `key` for its picture: mounted afresh at
    * rest, its interaction forced on the drawing; answers the room the
-   * window still lacks for it (`lacks`). None on a column's page.
+   * window still lacks for it (`lacks`).
    */
   pose?: (key: string) => Promise<{ h: number; w: number } | null>;
   /** Each of `files` read again for the report, on the stage's own page (rig.ts); none on any other page. */
   readAgain?: (files: readonly string[]) => void;
   report: PageReport | null;
   reports: number;
-  /** Whether state `key`'s drawing is settled: fonts loaded, no finite animation running in it. None on a column's page. */
+  /** Whether state `key`'s drawing is settled: fonts loaded, no finite animation running in it. */
   settled?: (key: string) => boolean;
   setView: (next: Partial<View>) => void;
   /**
    * The state of story `name` (`Story`, or `file:Story` where two states
    * files name one story alike) in interaction `interaction`, for its
    * picture: its key once its section has drawn; or why there is none, in
-   * words. None on a column's page.
+   * words.
    */
   stateNamed?: (
     name: string,
