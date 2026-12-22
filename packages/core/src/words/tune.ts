@@ -598,8 +598,8 @@ export const tuneFaceWords = {
   /** A kept change that moved longhands it wasn't for on the page. */
   movedBeside: (what: string, moved: string[]) =>
     `${what} also changed ${moved.join(", ")}. Agent notified.`,
-  /** The written files never reached the page. */
-  unseen: "Page didn't update. Agent notified.",
+  /** The page's read of a keep failed. */
+  unseen: "Unchecked: couldn't read the page. Agent notified.",
   /** A kept change whose check read none of its elements (core stage-tune `TuneUnread`): it stands, unchecked; the agent told where it was a write. */
   unchecked: (why: TuneUnread, notified: boolean) =>
     `${
@@ -609,7 +609,7 @@ export const tuneFaceWords = {
         state: "Unchecked in this state.",
         undecided: "Unchecked: can't tell if its container query applies here.",
         anew: "Unchecked: the page reloaded.",
-        late: "Unchecked: the page is still updating.",
+        late: "Unchecked: not on the page yet.",
       }[why]
     }${notified ? " Agent notified." : ""}`,
   /** The stage answered a keep in no shape Tune reads. */
