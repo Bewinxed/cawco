@@ -114,7 +114,10 @@ const WILL_CONTAIN =
  * `content-visibility`), or one of them promised by `will-change`. An
  * `absolute` box's is any of those, or a positioned box.
  */
-const holdsPositioned = (style: CSSStyleDeclaration, fixed: boolean): boolean =>
+export const holdsPositioned = (
+  style: CSSStyleDeclaration,
+  fixed: boolean
+): boolean =>
   (!fixed && style.position !== "static") ||
   style.transform !== "none" ||
   style.translate !== "none" ||

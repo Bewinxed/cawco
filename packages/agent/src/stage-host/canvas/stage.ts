@@ -199,6 +199,7 @@ import {
   Replays,
   valuesOf,
 } from "./replays";
+import { letScreen, pinnedTall, pinScreen } from "./screen";
 import type { StageAnswer } from "./window-events";
 
 /** The page's own window across inside its scroller's gutters: what the stage stands its drawing in. */
@@ -1639,6 +1640,14 @@ export function bootStage(
   /** The drawing's own narrower width {@link laid} wrote at the page's own window (`min(100cqi, fit)`); null: it stands the window's whole width. */
   let laidFit: number | null = null;
 
+  /** The drawing `tall` px tall laid out in the screen of width `slot`, where its window is to be taller than that (screen.ts), or where it stood in another's. */
+  const inScreen = (slot: number, tall: number) => {
+    const drawnIn = viewOf(drawing);
+    if (tall > screenHeight(slot) || pinnedTall(drawnIn) !== null) {
+      pinScreen(drawnIn, slot);
+    }
+  };
+
   /**
    * The drawing laid out at the width the panel's room or his pick gives
    * it, narrowed to its own width where that is known (`fitOf`), and
@@ -1665,6 +1674,7 @@ export function bootStage(
       drawnTall = 0;
     }
     laidSlot = slot;
+    inScreen(slot, drawnTall);
     page.sizeFrame(slot, Math.max(screenHeight(slot), drawnTall));
     frame.style.setProperty("--frame-w", `${drawn}px`);
     layersNow(stage);
@@ -1691,7 +1701,8 @@ export function bootStage(
     const fit = fitFor(fitKey(on), windowAcross);
     laidFit = fit;
     drawnWidth = fit === null ? windowAcross : Math.min(windowAcross, fit);
-    // Its width's document as wide as the window and as tall as the room the window gives it.
+    // Its width's document as wide as the window and as tall as the room the window gives it, which is its screen.
+    letScreen(viewOf(drawing));
     page.sizeFrame("window", "window");
     frame.style.setProperty(
       "--frame-w",
@@ -1754,6 +1765,7 @@ export function bootStage(
     drawnTall = tall;
     frame.style.setProperty("--frame-h", `${tall}px`);
     if (slot !== "window") {
+      inScreen(slot, tall);
       page.sizeFrame(slot, Math.max(screenHeight(slot), tall));
     }
     layersNow(stage);

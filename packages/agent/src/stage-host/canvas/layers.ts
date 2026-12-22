@@ -46,6 +46,7 @@ import {
   TOP_LAYER,
   unseen,
 } from "./paint";
+import { pinnedTall, pinScreen, standInScreen, WINDOW_GREW } from "./screen";
 
 /** What a drawing mounts into: the stage's, a build's and the rig's bodies alike. */
 const BODY = ".cawco-frame-body";
@@ -465,6 +466,7 @@ export function watchLayers(
   watch();
   comings.observe(doc.body, { childList: true });
   view.addEventListener("resize", resized);
+  view.addEventListener(WINDOW_GREW, resized);
   doc.fonts.addEventListener("loadingdone", moved);
   for (const type of MOVES) {
     doc.addEventListener(type, happened, true);
@@ -493,6 +495,7 @@ export function watchLayers(
       changes.disconnect();
       comings.disconnect();
       view.removeEventListener("resize", resized);
+      view.removeEventListener(WINDOW_GREW, resized);
       doc.fonts.removeEventListener("loadingdone", moved);
       for (const type of MOVES) {
         doc.removeEventListener(type, happened, true);
@@ -503,6 +506,19 @@ export function watchLayers(
 
 /** The data attribute a frame cut to its story's crop carries (ink.ts `holdCrop`): its cut holds its layers on every side, so it is never grown for them here. */
 export const CUT_FRAME = "cawcoCut";
+
+/** Each float drawing `body` and its document hold stood in the screen the document is pinned to (screen.ts): each of them, read over the whole tree, for one that adds nothing to the drawing's size (paint.ts passes an empty box over) stands on the window all the same. */
+function standOnScreen(body: HTMLElement): void {
+  const view = viewOf(body);
+  if (pinnedTall(view) !== null) {
+    const layers = layersOnPage(body.ownerDocument);
+    standInScreen(view, [
+      ...floatsUnder(body),
+      ...layers,
+      ...layers.flatMap(floatsUnder),
+    ]);
+  }
+}
 
 /** What a frame is held at: how far it grows, and how wide its drawing and layers are. */
 interface Measured extends Grown {
@@ -554,6 +570,11 @@ export function holdLayers(
   function writeTall(tall: number): void {
     if (tall !== drawnTall) {
       drawnTall = tall;
+      // Its window is to be as tall: laid out in its screen from here on.
+      const { innerWidth } = viewOf(body);
+      if (tall > screenHeight(innerWidth)) {
+        pinScreen(viewOf(body), innerWidth);
+      }
       frame.style.setProperty("--drawn-h", tall ? `${tall}px` : "");
     }
   }
@@ -631,6 +652,7 @@ export function holdLayers(
   function now(): void {
     cancelAnimationFrame(asked);
     asked = 0;
+    standOnScreen(body);
     if (
       !(frame.isConnected && frame.checkVisibility()) ||
       CUT_FRAME in frame.dataset

@@ -10,6 +10,7 @@ import {
   type Scheme,
   type Story,
 } from "@cawco/core/stage";
+import { SCREEN_UNITS } from "./screen";
 
 /**
  * A story's body and the frame round it, wherever it mounts: the body's
@@ -33,7 +34,8 @@ export const STORY_CSS = `.cawco-frame-body { position: relative; min-inline-siz
  * "ResizeObserver loop completed with undelivered notifications" at every
  * mount); and its drawings one under another from its top.
  */
-export const DOCUMENT_CSS = `html.cawco-frame-page, html.cawco-frame-page body { margin: 0; block-size: 100%; }
+export const DOCUMENT_CSS = `${SCREEN_UNITS}
+html.cawco-frame-page, html.cawco-frame-page body { margin: 0; block-size: 100%; }
 html.cawco-frame-page { overflow: hidden; overscroll-behavior: auto; }
 #cawco-frame { display: flex; flex-direction: column; align-items: flex-start; }`;
 

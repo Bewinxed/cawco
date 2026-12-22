@@ -124,6 +124,7 @@ import {
   rewriteSheet,
 } from "./pseudo";
 import { onPageScheme, pageScheme } from "./scheme";
+import { holdScreen } from "./screen";
 import { bootStage } from "./stage";
 import { csfOf, StoryPreparer, storySpec, writtenArgs } from "./story-ready";
 import "./window-events";
@@ -780,6 +781,7 @@ function framePage(
     doc.documentElement.classList.add("cawco-frame-page");
     holdFocus(win);
     holdPageScroll(win);
+    holdScreen(win);
     holdAway(win);
     for (const one of win.__cawcoErrors ?? []) {
       heard(one.error);
