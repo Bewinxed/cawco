@@ -48,6 +48,7 @@ import { relative, resolve } from "node:path";
 import { type Bounded, Gone, readWhileLive } from "@cawco/core/bounded";
 import { lookUntil } from "@cawco/core/effect/poll";
 import {
+  CANVAS_EMBED_FAILED,
   CANVAS_EMBED_SIZE,
   CANVAS_PATH,
   CANVAS_PLAN_ID,
@@ -1049,8 +1050,8 @@ export interface StoryToMeasure {
  * address its Preview frames (core `builtUrl`), in a window as wide as it and
  * as tall as that width's screen, in the shared Chromium, and its shape at
  * rest read as a Preview hears it (core `CANVAS_EMBED_SIZE`). A story that
- * says none within {@link MEASURE_MS} is left unmeasured; no Chromium on
- * the machine, none are.
+ * says it can't be drawn, or says no shape within {@link MEASURE_MS}, is
+ * left unmeasured; no Chromium on the machine, none are.
  */
 export async function measureBuilt(
   build: BuildToMeasure,
@@ -1108,7 +1109,7 @@ export async function measureBuilt(
   return sizes;
 }
 
-/** One story's size at rest, as its own Preview page says it; null where it says none in time. */
+/** One story's size at rest, as its own Preview page says it; null where it can't draw, or says none in time. */
 async function measureOne(
   context: BrowserContext,
   port: number,
@@ -1119,7 +1120,10 @@ async function measureOne(
     let tall = screenHeight(width);
     await page.setViewportSize({ width, height: tall });
     // A Preview's page tells the page holding it its shape; opened on its own, that is itself.
-    await page.addInitScript(hearShapes, CANVAS_EMBED_SIZE);
+    await page.addInitScript(hearShapes, {
+      failed: CANVAS_EMBED_FAILED,
+      size: CANVAS_EMBED_SIZE,
+    });
     await page.goto(
       builtUrl(`http://127.0.0.1:${port}`, "measured", [story], {
         stories: [fileStoryRef(file, story)],
@@ -1134,7 +1138,7 @@ async function measureOne(
         { timeout: Math.max(1, end - performance.now()), polling: 100 }
       );
       const shape = await said.jsonValue();
-      if (!shape) {
+      if (!shape || shape === "failed") {
         return null;
       }
       // Taller than its screen, its Preview's window is as tall as it: read again as it stands in that.
