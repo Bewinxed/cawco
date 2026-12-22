@@ -6835,20 +6835,22 @@ export function startTune(deps: TuneDeps) {
         continue;
       }
       let due = false;
-      const observer = new (observersOf(viewOf(doc)).MutationObserver)((records) => {
-        if (
-          due ||
-          (drawings.elements().every((el) => el.isConnected) &&
-            !records.some((record) => mountsHeld(record.addedNodes)))
-        ) {
-          return;
+      const observer = new (observersOf(viewOf(doc)).MutationObserver)(
+        (records) => {
+          if (
+            due ||
+            (drawings.elements().every((el) => el.isConnected) &&
+              !records.some((record) => mountsHeld(record.addedNodes)))
+          ) {
+            return;
+          }
+          due = true;
+          setTimeout(() => {
+            due = false;
+            redraw();
+          }, 0);
         }
-        due = true;
-        setTimeout(() => {
-          due = false;
-          redraw();
-        }, 0);
-      });
+      );
       observer.observe(doc.body, { childList: true, subtree: true });
       replacedWatch.set(doc, observer);
     }
