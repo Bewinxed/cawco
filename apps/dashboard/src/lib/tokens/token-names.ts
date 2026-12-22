@@ -56,6 +56,7 @@ export type NumberToken =
   | "--radius-xl"
   | "--radius-xs"
   | "--ring-w"
+  | "--skeleton-reveal-blur"
   | "--spacing"
   | "--spacing-control-lg"
   | "--spacing-control-md"

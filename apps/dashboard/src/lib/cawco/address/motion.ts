@@ -25,7 +25,6 @@ import {
   motionOk,
   numberOf,
   pinned,
-  SKELETON_REVEAL_BLUR,
 } from "#lib/platform/motion/curves.svelte.js";
 
 export function arrive(_node: Element): TransitionConfig {
@@ -37,12 +36,11 @@ export function arrive(_node: Element): TransitionConfig {
     };
   }
   const scale = numberOf("--press-scale");
-  const blur = SKELETON_REVEAL_BLUR;
   return {
     duration: dur("--duration-slow"),
     easing: easeOut,
     css: (t) =>
-      `opacity: ${t}; scale: ${scale + (1 - scale) * t}; filter: blur(${((1 - t) * blur).toFixed(2)}px)`,
+      `opacity: ${t}; scale: ${scale + (1 - scale) * t}; filter: blur(calc(var(--skeleton-reveal-blur) * ${(1 - t).toFixed(3)}))`,
   };
 }
 
