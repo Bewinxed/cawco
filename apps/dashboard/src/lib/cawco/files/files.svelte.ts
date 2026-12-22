@@ -5,8 +5,8 @@
  *
  * What it holds, per session, both read from the hub, so neither depends on
  * the transcript pages this tab has loaded: its artifacts that reached the
- * person (`listFiles`, newest first, each with the thumbnail the hub keeps
- * of it; every other one stays in its panel's menu) and its
+ * person (`listConversation`, newest first, each with the thumbnail the hub
+ * keeps of it; every other one stays in its panel's menu) and its
  * attachments (`listAttachments`: every text, file and picture its
  * conversation carried, the person's and the agent's, newest first). Each
  * read is read when Files opens, and again once each time the session moves
@@ -27,7 +27,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { z } from "zod";
 import { failureWords } from "#lib/platform/hub-read.js";
 import { readJson, writeJson } from "#lib/platform/storage.js";
-import { listAttachments, listFiles } from "../artifact-api";
+import { listAttachments, listConversation } from "../artifact-api";
 import type { Excerpt } from "../find/find-rows";
 import { extensionOf } from "../lightbox/extension";
 import { boardStore } from "../stores/board.svelte";
@@ -94,7 +94,15 @@ class SessionReads<T> {
   }
 }
 
-const artifactReads = new SessionReads<ArtifactSummary>(listFiles);
+/** Every artifact each session's replies may name, as its last read answered. */
+const named = new SvelteMap<string, ArtifactSummary[]>();
+const artifactReads = new SessionReads<ArtifactSummary>(async (instanceId) => {
+  const { artifacts, library } = await listConversation(instanceId);
+  named.set(instanceId, artifacts);
+  return library.flatMap(
+    (id) => artifacts.find((artifact) => artifact.id === id) ?? []
+  );
+});
 /** The harness each session's attachments were read under, for who sent them. */
 const harnessOf = new SvelteMap<string, string>();
 const attachmentReads = new SessionReads<SessionAttachment>(
@@ -119,7 +127,17 @@ const attachmentReads = new SessionReads<SessionAttachment>(
   }
 );
 
-/** The session's artifacts as last read (undefined: never asked). */
+/**
+ * Every artifact the session's replies may name, read with its Library's
+ * (undefined: not read yet). A reply finds a page or a design here, never in
+ * {@link artifactsOf}: Library leaves out what a decision page shows as its
+ * own piece, and a reply may show it all the same.
+ */
+export const namedArtifactsOf = (
+  instanceId: string
+): ArtifactSummary[] | undefined => named.get(instanceId);
+
+/** The session's artifacts Library lists, as last read (undefined: never asked). */
 export const artifactsOf = (
   instanceId: string
 ): ListRead<ArtifactSummary> | undefined => artifactReads.of(instanceId);

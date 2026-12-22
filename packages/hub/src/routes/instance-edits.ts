@@ -302,7 +302,7 @@ export const instanceEditRoutes = (
         { detail: { hide: true } },
         async ({ params, request }) => {
           const id = db.instanceIdOf(params.id);
-          const made = artifacts.files(id).length > 0;
+          const made = artifacts.conversation(id).library.length > 0;
           const [changes, files] = await Promise.all([
             folderChanged(id, request.signal),
             filesMade(id, made),

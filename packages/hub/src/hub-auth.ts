@@ -252,8 +252,8 @@ const SESSION_READ = /^\/api\/instances\/([^/]+)\/artifacts\/([^/]+)$/u;
 /** The person's routes beside the session read, at its depth (artifacts/routes.ts): the router takes a fixed segment before `:artifact`. */
 const SESSION_READ_SIBLINGS: ReadonlySet<string> = new Set([
   "comments",
+  "conversation",
   "design-map",
-  "files",
   "list",
   "search",
 ]);

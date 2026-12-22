@@ -98,12 +98,13 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
     .get("/api/instances/:id/artifacts", ({ params }) =>
       artifacts.list(params.id)
     )
-    // Files' list: the session's artifacts that reached the person. The
-    // dashboard's alone, so out of the app's API document.
+    // The conversation's artifacts, as its replies name them, and which of
+    // them its Library lists. The dashboard's alone, so out of the app's API
+    // document.
     .get(
-      "/api/instances/:id/artifacts/files",
+      "/api/instances/:id/artifacts/conversation",
       { detail: { hide: true } },
-      ({ params }) => artifacts.files(params.id)
+      ({ params }) => artifacts.conversation(params.id)
     )
     // What the session's tree asked the person, open or answered and not
     // yet taken (core session-questions.ts): its own screen's list. The

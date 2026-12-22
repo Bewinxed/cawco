@@ -133,6 +133,7 @@ import type {
   ArtifactPromotion,
   ArtifactSummary,
   ArtifactThumbnail,
+  ConversationArtifacts,
   InstanceRow,
 } from "@cawco/core/protocol";
 import {
@@ -3609,18 +3610,38 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * decision page's embedded media (its Canvases and Previews), which are
    * reached through their page and get no row of their own.
    */
-  const filesOf = (instance: InstanceRow): ArtifactRow[] => {
+  const filesOf = (
+    instance: InstanceRow,
+    under = underOf(instance)
+  ): ArtifactRow[] => {
     // The browser the session uses gets its artifact here too, made the
     // first time: a session whose panel never opened lists it in Files.
     deps.listing(instance);
-    const under = [...deps.under(instance)].filter((id) => id !== instance.id);
     const rows = [
       ...db.ofInstance(instance.id).filter(reachedPerson),
-      ...db.ofInstances(under).filter(treeWork),
+      ...under,
     ].sort(newestFirst);
     const embedded = new Set(rows.flatMap(mediaOf));
     return rows.filter((row) => !embedded.has(row.id));
   };
+
+  /** The work of the sessions under `instance`, at any depth ({@link treeWork}), newest first. */
+  const underOf = (instance: InstanceRow): ArtifactRow[] =>
+    db
+      .ofInstances([...deps.under(instance)].filter((id) => id !== instance.id))
+      .filter(treeWork);
+
+  /**
+   * The artifacts a conversation's replies find by name: every one its own
+   * panel holds, then its tree's work, each newest first, so its own wins a
+   * name both use. Never Library's list ({@link filesOf}), which leaves out
+   * what a decision page shows as its own piece: a design is no less the
+   * conversation's for standing on a page too.
+   */
+  const namedOf = (
+    instance: InstanceRow,
+    under = underOf(instance)
+  ): ArtifactRow[] => [...db.ofInstance(instance.id), ...under];
 
   /**
    * `writer`'s create, revision or show of artifact `id`: its ask stands
@@ -5606,14 +5627,21 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     },
 
     /**
-     * Files' list: the session's artifacts that reached the person, newest
-     * first ({@link filesOf}). A conversation the hub holds no row for (one
-     * stored on a machine, its machine there or away) holds none: artifacts
-     * are kept by a session's row.
+     * A conversation's artifacts, as its replies name them ({@link namedOf}),
+     * and which of them its Library lists ({@link filesOf}). A conversation
+     * the hub holds no row for (one stored on a machine, its machine there
+     * or away) holds none: artifacts are kept by a session's row.
      */
-    files: (instanceId: string): ArtifactSummary[] => {
+    conversation: (instanceId: string): ConversationArtifacts => {
       const row = deps.instance(instanceId);
-      return row ? filesOf(row).map(summaryOf) : [];
+      if (!row) {
+        return { artifacts: [], library: [] };
+      }
+      const under = underOf(row);
+      return {
+        library: filesOf(row, under).map(({ id }) => id),
+        artifacts: namedOf(row, under).map(summaryOf),
+      };
     },
 
     /**
@@ -5776,7 +5804,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       if (!instance) {
         return [];
       }
-      const row = [...db.ofInstance(instance.id), ...filesOf(instance)].find(
+      const row = namedOf(instance).find(
         (one) =>
           (one.kind === "component" || one.kind === "page") &&
           (one.name === shown.named || one.id === shown.named)

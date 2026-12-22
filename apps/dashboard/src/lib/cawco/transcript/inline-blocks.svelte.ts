@@ -38,7 +38,7 @@ import {
 import { SvelteMap } from "svelte/reactivity";
 import { reportError } from "#lib/platform/error-report.js";
 import { dur } from "../../platform/motion/curves.svelte";
-import { artifactsOf, readArtifacts } from "../files/files.svelte";
+import { namedArtifactsOf, readArtifacts } from "../files/files.svelte";
 import { LIVE_REPLY as LIVE } from "../markdown-blocks";
 import type { SessionState } from "../stores/sessions.svelte";
 import type { Message } from "../types";
@@ -196,12 +196,12 @@ export class ConversationBlocks {
     if (this.#keptAs) {
       return this.#keptAs(slug);
     }
-    const read = artifactsOf(this.instanceId);
-    if (!(read || this.#asked)) {
+    const named = namedArtifactsOf(this.instanceId);
+    if (!(named || this.#asked)) {
       this.#asked = true;
       queueMicrotask(() => readArtifacts(this.instanceId));
     }
-    return read?.list?.find(
+    return named?.find(
       (artifact) => artifact.kind === "page" && artifact.name === slug
     );
   }
