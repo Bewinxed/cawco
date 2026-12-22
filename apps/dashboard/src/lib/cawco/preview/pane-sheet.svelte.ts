@@ -47,15 +47,16 @@ export const showMadeAction = (
   away: Unplaced | undefined
 ): (() => void) | null => {
   const anchor = "selector" in pin.anchor ? pin.anchor : null;
-  const sheet = anchor?.sheet;
   if (
-    !(link && anchor && sheet) ||
+    !(link && anchor) ||
     (away?.why !== "story" && away?.why !== "elsewhere")
   ) {
     return null;
   }
-  const made = madeViewOf(anchor) ?? { scheme: "page", width: null };
-  return () => link.showMade(sheet.file, sheet.story, made);
+  // One made before its direction was kept: the one the page found it on.
+  const made = anchor.sheet ?? (away.why === "story" ? away : null);
+  const view = madeViewOf(anchor) ?? { scheme: "page", width: null };
+  return made ? () => link.showMade(made, view) : null;
 };
 
 /** What a design graph is drawn with, from its artifact and its address. */
@@ -197,6 +198,11 @@ export class PaneSheet {
     const one = sheet?.stories.find((each) => each.name === story);
     return sheet && one ? shownName(one, sheet.stories) : null;
   };
+
+  /** The name of the design's direction `key` (core `directionKey`), as its switch says it; null where the design has none by it. */
+  readonly directionName = (key: string): string | null =>
+    this.sheetCanvas?.spec.directions?.find((one) => directionKey(one) === key)
+      ?.name ?? null;
 
   /** The design graph shown as pin `pin` was made ({@link showMadeAction}), through this pane's line to its stage. */
   readonly showMadeOf = (pin: Pin, away: Unplaced | undefined) =>

@@ -903,6 +903,13 @@
     }
     return null;
   };
+  /** The direction a comment was made in, brought as the switch brings it, compared with nothing; none leaves the one in front. */
+  const flipAlone = (key: string | undefined) => {
+    if (key && key !== frontKey) {
+      setComparing(false);
+      flip(key);
+    }
+  };
   // A story he added on the Dials card (Save as new state): its component
   // in front and its state kept, so the stage stands at what the props
   // edit. One the states file doesn't hold yet waits for its sheet.
@@ -915,6 +922,7 @@
       if (!(wish && on && found)) {
         return;
       }
+      flipAlone(wish.direction);
       if (found.pick.variant === null) {
         // A state as the States menu steps to it.
         stepIn(on.file, found.pick.state);

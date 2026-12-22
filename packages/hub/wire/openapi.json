@@ -41314,6 +41314,36 @@
           "element"
         ]
       },
+      "CanvasDirection": {
+        "description": "One direction of a design (the design graph's directions): its name as\nthe person reads it, the agent's one line on what it tries, and what\ndraws it. A direction is a state of the design's one states file set\nanother way: its `args`, set over every story of `file`, so the live\ninstance takes them in place and a flip is a re-render. Directions that\ndiffer in code are each a states file of their own, with no `args`. A\ncanvas with two or more opens them as one design, a switch between them\nin the panel's head.",
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "object",
+            "description": "The args it sets over every story of its states file; none for a direction that is a states file of its own."
+          },
+          "file": {
+            "description": "Its states file, from the toolchain root, as the canvas's files name it.",
+            "type": "string"
+          },
+          "line": {
+            "description": "What it tries, in one line.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "recommended": {
+            "description": "The agent recommends it, the one of its design: drawn as the Recommended badge beside its name, never said in its words.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "file",
+          "line",
+          "name"
+        ]
+      },
       "CanvasElement": {
         "description": "An element as the outline reads it: Excalidraw's own fields, those it needs.",
         "type": "object",
@@ -42213,6 +42243,13 @@
                 "address": {
                   "description": "The page's address the person last marked it at; its own route before any delivery.",
                   "type": "string"
+                },
+                "directions": {
+                  "description": "On a design graph, its directions: a pin names the one it stands on.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CanvasDirection"
+                  }
                 },
                 "id": {
                   "type": "string"
@@ -57645,7 +57682,7 @@
             "type": "string"
           },
           "sheet": {
-            "description": "On a design graph: its states file (from the toolchain root), the\nstory whose frame holds the element, and the frame's state: the\ninteraction it is forced into, its scheme and its width (px; null when it\nfits its content).",
+            "description": "On a design graph: its states file (from the toolchain root), the\nstory whose frame holds the element, and the frame's state; on a design\nfolder, the page the element stands in, one of its directions, by its\nfile and the one state it is: the\ninteraction it is forced into, its scheme and its width (px; null when it\nfits its content).",
             "type": "object",
             "properties": {
               "direction": {

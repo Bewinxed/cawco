@@ -3782,7 +3782,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   const asksNothing = (row: ArtifactRow): boolean =>
     (row.does === "pick" || row.does === "judge") &&
     choicesAsked(row).length === 0 &&
-    directionsOf(row) < 2;
+    directionsOf(row).length < 2;
 
   /** An agent's show's answer, marked when what it showed holds no pick ({@link asksNothing}). */
   const markPickless = (
@@ -7739,6 +7739,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           return inkBox ? { ...pin, inkBox, link } : { ...pin, link };
         });
         const address = getMeta(doc, "sentUrl") ?? routeOf(row.id);
+        const directions = directionsOf(row);
         return answered.length > 0
           ? [
               {
@@ -7747,6 +7748,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
                 name: row.name,
                 link: artifactLink(row.id, row.title),
                 address,
+                ...(directions.length > 0 ? { directions } : {}),
                 pins: answered,
               },
             ]

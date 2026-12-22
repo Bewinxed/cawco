@@ -108,6 +108,7 @@ import { startAsks } from "./asks";
 import { here, mark, markOf } from "./boot";
 import { NO_ARTIFACT } from "./bridge";
 import { type Changes, startChanges } from "./changes";
+import { startDesignMarks } from "./design-marks";
 import { greetEmbedder, tellBroken } from "./embedded";
 import { startEmbeds } from "./embeds";
 import { faultsGoTo } from "./faults";
@@ -127,7 +128,7 @@ import {
 import { hold, isHeld } from "./hold";
 import { heardFromHost, toHost } from "./host-origin";
 import { keepFoot, roomUnderFoot, startInk } from "./ink";
-import { judges, madeAway, showsStory } from "./made-view";
+import { madeAway, showsStory } from "./made-view";
 import { morphPage, watchPointers, whenPointersUp } from "./morph";
 import { changesPage, OVERLAY_OWN, ownNode } from "./own-nodes";
 import { postMarkPictures, sendState } from "./page-hub";
@@ -578,6 +579,14 @@ const rereadView: RereadView<Element> = {
   revision: () => revisions,
 };
 
+const designMarks = startDesignMarks(() => pins.draw());
+/** Why this view can't judge the mark on `anchor`: it stands on another of the design's pages, or as made-view.ts reads it. */
+const awayHere = (anchor: PageAnchor) =>
+  designMarks.away(anchor) ?? madeAway(anchor, documentOf(anchor));
+/** Whether where the mark on `anchor` stands isn't known yet: a frame still loads, or a page of the design may hold it. */
+const waitingHere = (anchor: PageAnchor) =>
+  waiting(anchor) || designMarks.unknown(anchor);
+
 /** The person's pins, drawn after the ink (pins.ts). */
 const pins: Pins = startPins({
   anchorOf,
@@ -590,12 +599,12 @@ const pins: Pins = startPins({
   locate,
   outline,
   post,
-  madeAway: (anchor) => madeAway(anchor, documentOf(anchor)),
+  madeAway: awayHere,
   showsStory: (anchor) => showsStory(anchor, documentOf(anchor)),
   redraft: () => (draftEl() ? draftTarget() : null),
   reopenDraft: () => reopenDraft(),
   rereadView,
-  waiting,
+  waiting: waitingHere,
 });
 
 /** What the latest revision changed that the person hasn't looked at, washed under the pins (changes.ts). */
@@ -650,11 +659,11 @@ const ink = startInk({
   freehand,
   textOf,
   locate,
-  judges: (anchor) => judges(anchor, documentOf(anchor)),
+  judges: (anchor) => awayHere(anchor) === null,
   showsStory: (anchor) => showsStory(anchor, documentOf(anchor)),
   pins: () => pins,
   rereadView,
-  waiting,
+  waiting: waitingHere,
 });
 // The layers' order in the overlay's box, which paints the later of two at
 // one z-index over the other: a pin's pill over the ink.
@@ -3386,6 +3395,10 @@ for (const type of [
     post(type, (event as CustomEvent<object>).detail ?? {});
   });
 }
+
+// A reach marks its drawing with its story and direction once it stands, after
+// the changes in it were read: which marks this view judges is asked again.
+window.addEventListener(STAGE_REACHED, () => placeMarks(true));
 
 // Framed by a page of another origin (a decision page's Preview whose app
 // moved on to a page of its own, core `FRAMED_PARAM`): it hears this page is

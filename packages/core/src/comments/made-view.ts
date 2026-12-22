@@ -37,7 +37,9 @@ export const madeViewOf = (anchor: PageAnchor): MadeView | undefined => {
  * A mark a view doesn't draw on its element, and why, as that view alone
  * reads it, asked in this order:
  * - this view can't judge it: on a sheet it shows another story than the
- *   mark's (`story`, with the mark's story by its states file and export,
+ *   mark's, or that story in another direction of the design (`story`,
+ *   with the mark's story by its states file and export, its direction's
+ *   key where only the direction is another,
  *   and the state's name as the graph shows it: the export in plain words
  *   until the host, which holds the sheet's stories, names it as its
  *   States menu does), or it draws the page otherwise
@@ -54,7 +56,13 @@ export type Unplaced =
   | { why: "gone" }
   | { why: "hidden" }
   | { made: MadeView; why: "elsewhere" }
-  | { file: string; state: string; story: string; why: "story" };
+  | {
+      direction?: string;
+      file: string;
+      state: string;
+      story: string;
+      why: "story";
+    };
 
 /** Why a view can't judge a mark ({@link Unplaced}): it shows another story, or draws the page otherwise than made. */
 export type MadeAway = Extract<Unplaced, { why: "elsewhere" | "story" }>;
@@ -76,6 +84,9 @@ const unplacedOne = (value: unknown): Unplaced | null => {
       typeof value.state === "string"
       ? {
           why: "story",
+          ...("direction" in value && typeof value.direction === "string"
+            ? { direction: value.direction }
+            : {}),
           file: value.file,
           state: value.state,
           story: value.story,

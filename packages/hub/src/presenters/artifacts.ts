@@ -13,7 +13,12 @@ import { pinStandsOn } from "@cawco/core/comments/deliver";
 import type { Pin, ThreadEntry } from "@cawco/core/comments/model";
 import { artifactLink } from "@cawco/core/references";
 import { shortId, shortSha } from "@cawco/core/short-id";
-import type { CanvasSpec, DesignMap, PageError } from "@cawco/core/stage";
+import type {
+  CanvasDirection,
+  CanvasSpec,
+  DesignMap,
+  PageError,
+} from "@cawco/core/stage";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import {
   decidedByLine,
@@ -842,9 +847,10 @@ const pinLines = (
     inkBox?: { h: number; w: number; x: number; y: number };
     link: string;
   },
+  directions: readonly CanvasDirection[] | undefined,
   now: number
 ): string[] => {
-  const [heading, ...facts] = pinStandsOn(pin);
+  const [heading, ...facts] = pinStandsOn(pin, undefined, directions);
   return [
     heading ?? `## ${pin.number}.`,
     ...facts.map((fact) =>
@@ -875,7 +881,9 @@ export const commentReadWords = (
   return lines(
     read.artifacts.flatMap((artifact) => [
       `# ${artifact.link} (${artifact.kind}): ${count(artifact.pins.length, filter === "all" ? "pin" : `${filter} pin`)}${artifact.address.endsWith(`/${artifact.id}`) ? "" : `, marked at ${artifact.address}`}`,
-      ...artifact.pins.flatMap((pin) => pinLines(pin, now)),
+      ...artifact.pins.flatMap((pin) =>
+        pinLines(pin, artifact.directions, now)
+      ),
     ]),
     "comment_reply and comment_resolve take a pin's handle; name a pin to the person by its link.",
     `Read at ${read.at}: since takes it, for only what is newer. New pins reach you by themselves.`
