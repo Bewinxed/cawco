@@ -72,3 +72,18 @@ export const Statuses = {
     height: 340,
   },
 };
+
+/** Words too long to stand beside the action take the whole width, the action under them. */
+export const LongWords = {
+  args: {
+    toasts: [
+      {
+        words:
+          "Forgot Whiffle dashboard and its landing page redesign for spring.",
+        action: "Bring back",
+      },
+      { words: "Deleted “release-notes”.", action: "Undo" },
+    ],
+    height: 220,
+  },
+};

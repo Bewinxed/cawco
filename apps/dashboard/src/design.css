@@ -5946,14 +5946,21 @@
   --words-measure: var(--spacing-measure);
 }
 
-/* A toast's words filling its first line beside its lead (app.css's toast:
-   the lead column and an item's gap), so its acts take a line of their own. */
-@utility toast-words-line {
-  flex-basis: calc(100% - var(--spacing-lead) - var(--spacing-items));
+/* A toast's title held to one line, cut at its end only: its words are
+   trimmed to their ink (`lead-words`), so a clip above and below shaved
+   their capitals. */
+@utility toast-title-line {
+  overflow-x: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* A toast's second act standing flush beside its first: sonner gives
-   each button a leading margin of its own (`--toast-button-margin-start`). */
-@utility toast-act-flush {
-  --toast-button-margin-start: 0;
+/* A toast's line cut to its gist, two lines at the most. A clamp clips at
+   the box, so the box keeps its last line whole, descenders and all: its
+   foot padding, the least there is, ends the trim that would take them, and
+   the margin gives back what the trim would have. */
+@utility toast-gist {
+  @apply line-clamp-2;
+  padding-block-end: var(--border-w);
+  margin-block-end: calc(-1 * (var(--border-w) + (1lh - 1cap) / 2));
 }

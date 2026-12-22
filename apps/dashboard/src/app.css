@@ -554,7 +554,7 @@
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
     @apply surface lead-axis;
     flex-wrap: wrap;
-    gap: var(--spacing-items);
+    gap: var(--spacing-groups) var(--spacing-items);
     min-block-size: calc(var(--spacing-lead) + 2 * var(--inset));
     padding: var(--inset);
     border: 0;
@@ -574,6 +574,24 @@
     > svg {
     margin: 0;
   }
+  /* Its words take their own width, up to the whole of the first line: the
+     buttons stand after them where both fit, and else on a line of their
+     own under them, together at the trailing edge (sonner gives each an
+     auto leading margin). Shrunk beside the buttons, a long line ran down a
+     narrow column. */
+  [data-sonner-toaster]
+    [data-sonner-toast][data-styled="true"]
+    > [data-content] {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  [data-sonner-toaster]
+    [data-sonner-toast][data-styled="true"]
+    > [data-icon]
+    + [data-content] {
+    max-inline-size: calc(100% - var(--spacing-lead) - var(--spacing-items));
+  }
   /* Its buttons trail on the axis as a mark does: on the title's baseline
      beside one line, their tops on its cap top where a line follows it
      (`--lead-hang`, design.css `lead-axis`). */
@@ -582,6 +600,12 @@
     > [data-button] {
     --lead-hang: inherit;
     align-self: var(--lead-hang);
+  }
+  [data-sonner-toaster]
+    [data-sonner-toast][data-styled="true"]
+    > [data-button]
+    + [data-button] {
+    --toast-button-margin-start: 0;
   }
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-title],
   [data-sonner-toaster]

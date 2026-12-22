@@ -256,13 +256,8 @@ function tellFailed(): void {
             id: toastOf(id),
             description: error,
             duration: Number.POSITIVE_INFINITY,
-            // Its words fill the first line, its two acts the next, at the
-            // trailing edge (the update toast's layout).
-            classes: {
-              toast: "gap-y-groups",
-              content: "toast-words-line",
-              actionButton: "toast-act-flush",
-            },
+            // Which start, and the gist of why: the form Reopen opens says it whole.
+            classes: { title: "toast-title-line", description: "toast-gist" },
             action: { label: reopen, onClick: () => showStart(id) },
             cancel: { label: dismiss, onClick: seen },
             onDismiss: seen,
