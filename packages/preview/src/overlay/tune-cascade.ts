@@ -97,7 +97,7 @@ import {
 import { referTo } from "./tune-container";
 import { nextFrame } from "./tune-frames";
 import { askOrder, declareNone, type LayerDeclaration } from "./tune-layers";
-import { nextTask, type Steps, sliced } from "./tune-slices";
+import { nextTask, type Steps, sliced, stepSpent } from "./tune-slices";
 
 /** Where a probe sheet stands: a document, or a shadow root its own sheets style. */
 export type Root = Document | ShadowRoot;
@@ -289,10 +289,11 @@ export interface Installed {
 const PART_RULES = 200;
 /** A parsed part's text at most, characters, as the parse's time follows the text: WebKit parsed about 50,000 characters a millisecond at 1×, and the dashboard's first 200 rules, 492,200 characters (1,861 style rules), in 9.7 to 13.2 ms, a task of their own over the 12.5 ms a task of Tune's may take. */
 const PART_CHARS = 150_000;
-/** How many rules, or names, a step of the build reads before it yields: each yield is an object the engine collects, and a rule's read costs microseconds. */
+/** How many rules, or names, a step of the build reads at most before it yields: each yield is an object the engine collects, and most rules read in microseconds. */
 const STEP_ITEMS = 8;
-/** Whether the item at `index` starts a step ({@link STEP_ITEMS}). */
-const steps8 = (index: number): boolean => index % STEP_ITEMS === 0;
+/** Whether the item at `index` starts a step: every {@link STEP_ITEMS} items, and sooner once the step has run its time (tune-slices.ts `stepSpent`), as a rule copied can cost milliseconds. */
+const startsStep = (index: number): boolean =>
+  index % STEP_ITEMS === 0 || stepSpent();
 /** The most ids a specificity's first part counts: Chromium clamps each part at 255 (`kIdMask`, css_selector.h). */
 const MOST_IDS = 255;
 /** A group rule's kind and prelude, as a frame writes it (`@media (width >= 900px)`). */
@@ -602,7 +603,7 @@ class Walk {
     // One at a time: a list taken whole makes every rule's object at once, 16 ms in WebKit for a built Tailwind sheet.
     const { cssRules } = list;
     for (let index = 0; index < cssRules.length; index += 1) {
-      if (steps8(index)) {
+      if (startsStep(index)) {
         yield;
       }
       const rule = cssRules.item(index);
@@ -872,7 +873,7 @@ function* closureOf(
   const work: string[] = [...extra];
   // By index: an entries iterator makes a pair of each item.
   for (let index = 0; index < found.length; index += 1) {
-    if (steps8(index)) {
+    if (startsStep(index)) {
       yield;
     }
     const one = found[index];
@@ -884,7 +885,7 @@ function* closureOf(
   let read = 0;
   for (let name = work.pop(); name !== undefined; name = work.pop()) {
     read += 1;
-    if (steps8(read)) {
+    if (startsStep(read)) {
       yield;
     }
     if (!out.has(name)) {
@@ -1166,6 +1167,25 @@ class Writing {
     };
     this.declarations.push(made);
     return made;
+  }
+
+  /** A rule's declarations indexed ({@link indexed}), in steps by the clock alone: a theme's rule holds a hundred. */
+  private *indexedSteps(
+    items: readonly Item[],
+    entry: Entry,
+    pointed: boolean
+  ): Steps<Declaration[]> {
+    const decls: Declaration[] = [];
+    for (const [at, item] of items.entries()) {
+      if (at > 0 && stepSpent()) {
+        yield;
+      }
+      const d = this.indexed(item, entry, pointed);
+      if (d) {
+        decls.push(d);
+      }
+    }
+    return decls;
   }
 
   /** One item of a page rule indexed (what it reads, a pick state's, a width's) and, where its name is tracked, its declaration. */
@@ -1486,13 +1506,7 @@ class Writing {
   *addRule(found: Extract<Found, { kind: "rule" }>): Steps<void> {
     const { entry, items, frames } = found;
     const pointed = (yield* atRestSteps(entry.whole)) !== entry.whole;
-    const decls: Declaration[] = [];
-    for (const item of items) {
-      const d = this.indexed(item, entry, pointed);
-      if (d) {
-        decls.push(d);
-      }
-    }
+    const decls = yield* this.indexedSteps(items, entry, pointed);
     if (decls.length === 0) {
       return;
     }
@@ -1601,7 +1615,7 @@ class Writing {
     const outer = outerOf(entry.nested);
     const copies: Copy[] = [];
     for (const [at, one] of subjects.entries()) {
-      if (at > 0 && steps8(at)) {
+      if (at > 0 && startsStep(at)) {
         yield;
       }
       let selector = madeWhole(entry, one.text, outer);
@@ -1671,7 +1685,7 @@ class Writing {
     }: { block: string; flows: readonly Flow[]; tail: string }
   ): Steps<void> {
     for (const [at, copy] of copies.entries()) {
-      if (at > 0 && steps8(at)) {
+      if (at > 0 && startsStep(at)) {
         yield;
       }
       this.writeCopy(copy, place, flows, tail, block);
@@ -1856,7 +1870,7 @@ function* finish(options: {
     view,
   });
   for (let index = 0; index < walk.found.length; index += 1) {
-    if (steps8(index)) {
+    if (startsStep(index)) {
       yield;
     }
     const found = walk.found[index];
