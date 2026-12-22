@@ -3546,6 +3546,11 @@
         var(--spacing)
       )
   );
+  /* components/ui/button/pending-content.svelte: the room a menu item's glyph keeps beside its words, a menu row's own (`mark-inside`): the glyph, its line's room and `inside` */
+  --spacing-slot-row-room: calc(
+    var(--btn-icon) + max(0px, calc((1lh - var(--btn-icon)) / 2)) +
+      var(--spacing-inside)
+  );
   /* components/ui/button/pending-content.svelte: half that room, which the words slide by to stand centred while the slot is empty (each written whole: a token is read where it is used, so none names another that reads the button's own) */
   --spacing-slot-room-half: calc(
     (

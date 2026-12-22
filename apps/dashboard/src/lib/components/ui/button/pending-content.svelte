@@ -305,9 +305,11 @@
   <GlyphSwap
     class={[
       "w-btn-icon flex-none",
-      inRow
-        ? "ms-slot-trim me-slot-trim-end"
-        : "data-over:absolute data-over:inset-0 data-over:w-auto",
+      inRow &&
+        (align === "start"
+          ? "mark-room text-tx-2 group-data-[variant=destructive]/context-menu-item:text-inherit"
+          : "ms-slot-trim me-slot-trim-end"),
+      !inRow && "data-over:absolute data-over:inset-0 data-over:w-auto",
     ]}
     data-over={!beside || undefined}
     data-slot="btn-slot"
@@ -382,7 +384,9 @@
   <!-- The words: a block, the reason a block under the label. Beside a
        rest icon the slot stands in the words' row, its footprint the cap
        height's width (`--slot-trim` each side, as the mark box takes a
-       mark), `--btn-gap` from the words. Where the words meet a round end
+       mark), `--btn-gap` from the words; in a menu it stands as a row's
+       mark does (`mark-inside`), its line's room and `inside` from them,
+       whatever the row's height, in a lead glyph's muted ink. Where the words meet a round end
        (always at the end; at the start with no slot beside them) they take
        the corner the curve takes from them (design.css `--mark-optical`). -->
   <span class={["pe-mark-optical", !beside && "ps-mark-optical"]}
@@ -406,13 +410,14 @@
               aria-hidden="true"
               class={[
                 "invisible col-start-1 row-start-1",
-                beside && "ps-slot-room",
+                beside &&
+                  (align === "start" ? "ps-slot-row-room" : "ps-slot-room"),
               ]}>{one.text}</span
             >{/each}<span
             class={[
               "col-start-1 row-start-1 flex items-baseline contain-inline-size",
               align === "start"
-                ? "justify-start"
+                ? "justify-start gap-inside"
                 : "justify-center transition-[translate] duration-(--duration-slow) ease-spring motion-reduce:transition-off data-slot-empty:-translate-x-slot-room-half rtl:data-slot-empty:translate-x-slot-room-half",
             ]}
             data-slot-empty={(beside && shows === null) || undefined}
