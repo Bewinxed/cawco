@@ -1225,7 +1225,6 @@ export function startPins(deps: PinsDeps): Pins {
 
   /** How long the comment being written has stood nowhere: said only after a while, as a pin gone is ({@link absent}). */
   const draftAbsent = absences(() => draw());
-  let draftLost = false;
   /**
    * Why the comment being written stands nowhere in this view, for the
    * host's list, where a pin whose element is gone stands: asked as a pin's
@@ -1236,12 +1235,9 @@ export function startPins(deps: PinsDeps): Pins {
     const anchor = drafted && !drafted.spot ? deps.draftAnchor() : null;
     if (!anchor || deps.waiting(anchor)) {
       draftAbsent.keep([]);
-      draftLost = false;
       return null;
     }
-    // Missed is said of one draw: lost, it stays so until it stands again.
-    draftLost ||= draftAbsent.missed(DRAFT_PIN);
-    if (!draftLost) {
+    if (!draftAbsent.missed(DRAFT_PIN)) {
       return null;
     }
     return (
