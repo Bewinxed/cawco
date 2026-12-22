@@ -3897,9 +3897,9 @@
 /* cawco/SessionRow.svelte: a session row's end padding, the gap before its trail, and where its end acts stand centred on its glyphs' column; tighter when compact */
 @utility session-row-ends {
   --action-size: var(--spacing-control-xs);
-  /* Peek's glyph, a step up under a finger. */
+  /* Peek's glyph, a step up under a finger. This sheet loads alone (theme-alone.ts), so no variant of another sheet's. */
   --action-glyph: var(--spacing-icon-16);
-  @variant coarse {
+  @media (pointer: coarse) {
     --action-glyph: var(--spacing-icon-20);
   }
   /* The row's words end on its surface's inset (`row-inset`). */

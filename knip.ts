@@ -326,6 +326,7 @@ export default {
         "scripts/undeclared-properties-check.ts",
         // scripts/check.ts
         "scripts/role-order.ts",
+        "scripts/theme-alone.ts",
         // scripts/check.ts
         "scripts/utility-names-check.ts",
       ],
