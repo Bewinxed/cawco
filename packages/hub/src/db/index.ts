@@ -86,9 +86,9 @@ import { type RulesDb, rulesDb } from "./rules";
 import { type SendsDb, sendsDb } from "./sends";
 import type { Revocations } from "./session-identity";
 import { type SessionIdentityDb, sessionIdentityDb } from "./session-identity";
+import { type SessionItemsDb, sessionItemsDb } from "./session-items";
 import { type SessionLinesDb, sessionLinesDb } from "./session-lines";
 import { type SessionPlansDb, sessionPlansDb } from "./session-plans";
-import { type SessionPullsDb, sessionPullsDb } from "./session-pulls";
 import { type SessionTasksDb, sessionTasksDb } from "./session-tasks";
 import { type SessionViewedDb, sessionViewedDb } from "./session-viewed";
 import { type SshMachinesDb, sshMachinesDb } from "./ssh-machines";
@@ -205,8 +205,8 @@ interface HubStore {
   readonly retryHeldRows: ForgetDb["retry"];
   /** Routines' triggers and runs (routines.ts). */
   readonly routines: TaskTriggersDb;
-  /** The pull and merge requests each session opened and owns (session-pulls.ts). */
-  readonly sessionPulls: SessionPullsDb;
+  /** The pull requests, merge requests and issues each session opened and owns (session-items.ts). */
+  readonly sessionItems: SessionItemsDb;
   /** The background tasks each Claude session's process runs now (session-tasks.ts). */
   readonly sessionTasks: SessionTasksDb;
   /** The files of each session's changes the person marked viewed (session-viewed.ts). */
@@ -444,7 +444,7 @@ const make = async (path: string): Promise<DbShape> => {
     previews: previewsDb(db),
     moveEndings: moveEndingsDb(db),
     folderMoves: folderMovesDb(db),
-    sessionPulls: sessionPullsDb(db),
+    sessionItems: sessionItemsDb(db),
     sessionTasks: sessionTasksDb(db),
     sessionViewed: sessionViewedDb(db),
     owedMoves: owedMovesDb(db),

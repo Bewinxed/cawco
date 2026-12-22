@@ -321,9 +321,9 @@ const readDiscussion = Effect.fnUntraced(function* (at: ReadAt) {
 
 const GONE: ItemRead = { kind: "gone" };
 
-/** The edge of a followed request's window read again: a comment GitHub shows a moment late is not missed, and the door's keys make the overlap harmless. */
+/** The edge of a followed item's window read again: a comment GitHub shows a moment late is not missed, and the door's keys make the overlap harmless. */
 const FOLLOW_OVERLAP_MS = 2 * 60_000;
-/** One page of a request's comments or reviews, GitHub's largest. */
+/** One page of an item's comments or reviews, GitHub's largest. */
 const FOLLOW_PAGE = 100;
 
 /** A review as `GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews` answers it. */
@@ -492,7 +492,7 @@ const pullHead = Schema.Struct({
 });
 
 /**
- * A request's comments written or edited since `since` (`GET
+ * An issue's or a request's comments written or edited since `since` (`GET
  * /repos/{owner}/{repo}/issues/{issue_number}/comments`, its `since` "Only
  * show results that were last updated after the given time"), every page,
  * as the comments stream's events under the same keys.
@@ -628,20 +628,9 @@ const checksEvent = (
   data: { head, checks: checks.state, failed: checks.failed },
 });
 
-/** Whether an event's author is a bot: its words are no update for the request's owner. */
+/** Whether an event's author is a bot: its words are no update for the item's owner. */
 const byBot = (event: SourceEvent): boolean => event.actor?.kind === "bot";
 
-/**
- * A pull request a session owns, followed (provider spec §2.3 `follow`):
- * the request read with its ETag, a 304 costing no rate limit. Read whole,
- * it brings its merge or close, and its comments and reviews since the
- * mirror's version (comments asked `since` it, a short overlap read again);
- * a bot's are left out, and so is its opening, which its owner made. Its
- * head commit's checks are read on every follow while it is open, each of
- * their two reads conditional on its ETag; checks that ended (green or red)
- * on a head or a state the mark did not hold are an event. A first follow
- * (the mark holds no version) is a baseline: it raises nothing.
- */
 /** What a request's events carry of it while the mirror is all that is known of it. */
 const factsOf = (item: MirroredRef, mark: FollowMark): PullFacts => ({
   branch: "",
@@ -652,7 +641,7 @@ const factsOf = (item: MirroredRef, mark: FollowMark): PullFacts => ({
   url: item.url ?? "",
 });
 
-/** A follow that found its request gone. */
+/** A follow that found its item gone. */
 const goneOf = (mark: FollowMark): Followed => ({
   read: GONE,
   events: [],
@@ -820,6 +809,72 @@ const followPull = Effect.fnUntraced(function* (
   return followed;
 });
 
+/**
+ * An issue a session owns, followed: read with its ETag, a 304 costing no
+ * rate limit. Read whole, it brings its close and its comments since the
+ * mark, a bot's left out, and so are its opening, which its owner made, and
+ * its labels. An issue answered from another repository was transferred,
+ * and is gone.
+ */
+const followIssue = Effect.fnUntraced(function* (
+  octokit: Octokit,
+  item: MirroredRef,
+  mark: FollowMark,
+  requestMs: number
+) {
+  const [owner, repo] = item.container.split("/");
+  const number = Number(item.key);
+  if (!(owner && repo && Number.isInteger(number))) {
+    return goneOf(mark);
+  }
+  const at: ReadAt = { etag: mark.etag, item, octokit, owner, repo, requestMs };
+  const answer = yield* conditional(
+    at,
+    "GET /repos/{owner}/{repo}/issues/{issue_number}",
+    { owner, repo, issue_number: number },
+    mark.etag
+  );
+  if (answer === UNCHANGED) {
+    const unchanged: Followed = {
+      ...goneOf(mark),
+      read: { kind: "unchanged" },
+    };
+    return unchanged;
+  }
+  const { events, revisions } = readGitHub("issue", answer.data);
+  const [revision] = revisions;
+  if (
+    revision?.item.key !== item.key ||
+    revision.item.container !== item.container
+  ) {
+    return goneOf(mark);
+  }
+  const comments =
+    mark.since === null
+      ? []
+      : yield* readComments(at, number, mark.since - FOLLOW_OVERLAP_MS);
+  const followed: Followed = {
+    ...goneOf(mark),
+    read: { kind: "read", revision: { ...revision, etag: answer.etag } },
+    events: [
+      ...events.filter((one) => one.kind === "issue.closed"),
+      ...comments.filter((one) => !byBot(one)),
+    ],
+  };
+  return followed;
+});
+
+/** An item a session owns, followed by its kind; one of a kind no session opens is read as gone. */
+const followItem: NonNullable<Items<Octokit>["follow"]> = (
+  octokit,
+  item,
+  mark,
+  requestMs
+) =>
+  item.kind === "issue"
+    ? followIssue(octokit, item, mark, requestMs)
+    : followPull(octokit, item, mark, requestMs);
+
 /** Each kind's read; a record is no GitHub item. */
 const READS: Record<
   MirroredRef["kind"],
@@ -849,5 +904,5 @@ const readItem = (
 export const githubItems: Items<Octokit> = {
   kinds: ["issue", "pr", "discussion", "run"],
   read: readItem,
-  follow: followPull,
+  follow: followItem,
 };

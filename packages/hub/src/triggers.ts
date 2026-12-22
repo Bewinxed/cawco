@@ -14,7 +14,7 @@
  *   owner (a task's running attempt, the filer of a task the person
  *   approved, the session whose panel shows a page to the person, then its
  *   writer and up the writer's delegation chain; on an outside item, the
- *   session that owns it, a pull request it opened, then the running
+ *   session that owns it, a request or issue it opened, then the running
  *   attempt of the task that links it), each followed to the session its
  *   work goes on in (`continuedInto`), when that session is still open,
  *   even idle past its cache: a send wakes one that sleeps. One whose
@@ -199,6 +199,8 @@ export interface TriggersDeps {
   };
   /** How long a fresh session may sit idle; {@link FRESH_IDLE_MS} unless the scratch fleet names less. */
   readonly idleMs?: number;
+  /** The sessions that own the project's outside item at `url`, a request or issue each opened, none archived (db session-items.ts). */
+  readonly itemOwners: (projectId: string, url: string) => string[];
   readonly lifetime: Pick<HubLifetimeShape, "every" | "fork">;
   /** A machine's name as the person reads it. */
   readonly machineName: (machineId: string) => string;
@@ -212,8 +214,6 @@ export interface TriggersDeps {
   ) => Promise<Place | AnyProblem | undefined>;
   /** A trigger was held for a folder, or what was held went: the person's question moves (offers-waiting.ts). */
   readonly placeHeldMoved: () => void;
-  /** The sessions that own the project's outside item at `url`, a pull request each opened, none archived (db session-pulls.ts). */
-  readonly pullOwners: (projectId: string, url: string) => string[];
   /** Why a session takes no input now (server.ts `inputRefusal`), or nothing. */
   readonly refusal: (row: InstanceRow) => string | undefined;
   /** Hands on a delegate's report held for the project's Caw (ask-routing.ts `reportHeld`), which holds it again while he still can't be told. */
@@ -426,11 +426,11 @@ export const createTriggers = (deps: TriggersDeps) => {
         );
       }
       case "event":
-        // An outside item: the sessions that own it (a pull request each
-        // opened), then the running attempt of the task that links it.
+        // An outside item: the sessions that own it (a request or
+        // issue each opened), then the running attempt of the task that links it.
         return [
           ...deps
-            .pullOwners(project.id, thing.id)
+            .itemOwners(project.id, thing.id)
             .flatMap((id) => row(id) ?? []),
           ...(event.task ? attemptsOf(project, event.task) : []),
         ];

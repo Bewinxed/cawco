@@ -13,17 +13,20 @@
  *   it starts). Routes see every event.
  * - **A trigger** (triggers.ts) takes an event no route took, on its item
  *   (thing `event`, keyed by the item's URL): it reaches the session
- *   responsible for the item, the one that owns it (a pull request it
- *   opened, db session-pulls.ts), else the running attempt of the task that
- *   links it, and starts none: an event with no such session is recorded
+ *   responsible for the item, the one that owns it (a request or an issue
+ *   it opened, db session-items.ts), else the running attempt of the task
+ *   that links it, and starts none: an event with no such session is recorded
  *   on its item, where a task that links the item shows it (its links'
  *   state, its comments filed there by links.ts), and handled. Never the
  *   project's Caw conversation. A merged pull request whose task the
  *   lifecycle step moved raises none for that task's attempt; its owner
  *   still hears it. On an issue the tracker sync took in, a comment raises
  *   one; an opening (the sync filed its task), a close, a reopen or a
- *   label, which the sync took into its task, none. An event the outsider
- *   rule held (outsiders.ts) goes to no route and raises none. An event
+ *   label, which the sync took into its task, none for that task's attempt;
+ *   the issue's owner hears its close and reopen all the same. The opening
+ *   of an item a session opened is that session's own act, and raises none.
+ *   An event the outsider rule held (outsiders.ts) goes to no route and
+ *   raises none. An event
  *   CawCo's own write caused (writes.ts, its `origin` `ours`) goes to a
  *   route that matches it, and raises no trigger.
  * - **Data, never instructions.** An event reaches a model only inside a
@@ -44,7 +47,6 @@ import type { WaitTarget } from "@cawco/core/wait-targets";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { externalItemWords } from "@cawco/core/words/external-items";
 import { taskLinkWords } from "@cawco/core/words/task-links";
-import { triggerWords } from "@cawco/core/words/triggers";
 import { CONNECTOR_MIN_S } from "@cawco/providers/connection/descriptor";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { RE2JS } from "re2js";
@@ -85,14 +87,27 @@ import type { TriggerEvent } from "./trigger-event";
 import type { Routed } from "./triggers";
 
 /**
- * The events on a synced issue that raise a trigger when no route took
- * them: a comment, filed on the task the sync holds it with. Its opening
+ * The events on a synced issue that its task's attempt hears when no route
+ * took them: a comment, filed on the task the sync holds it with. Its opening
  * raises none: the sync filed its task, and starting work on a task is
  * Dispatch's, a route's or the person's (owner, 2026-12-07: "we already
  * have configuration for this in the project settings"). A close, a
- * reopen or a label the sync took into its task raises none.
+ * reopen or a label the sync took into its task raises none for it.
  */
 const SYNCED_TRIGGERS: ReadonlySet<string> = new Set(["comment.created"]);
+
+/** The events the session that opened a synced issue hears beside them: what the sync says to no session. */
+const SYNCED_ENDS: ReadonlySet<string> = new Set([
+  "issue.closed",
+  "issue.reopened",
+]);
+
+/** Whether the tracker sync took an event on a synced issue into its task already (step 2), so the task's attempt hears nothing of it. */
+const takenBySync = (event: InboundEvent, routing: Routing): boolean =>
+  routing.synced && !SYNCED_TRIGGERS.has(event.kind);
+
+/** The events that are an item's own opening. */
+const OPENINGS: ReadonlySet<string> = new Set(["issue.opened", "pr.opened"]);
 
 /** An event's `routed_to` once no route took it and the session responsible for its item heard it: `session:<id>`. */
 const toSession = (instanceId: string): string => `session:${instanceId}`;
@@ -233,7 +248,12 @@ export interface EventRoutesDeps {
   readonly connections: Pick<Connections, "listConnectionTools">;
   readonly db: Pick<
     DbShape,
-    "connections" | "ingress" | "intake" | "project" | "routines"
+    | "connections"
+    | "ingress"
+    | "intake"
+    | "project"
+    | "routines"
+    | "sessionItems"
   >;
   /** Runs a routine once with an event as its input (routines.ts). */
   readonly routines: Pick<Routines, "runForEvent">;
@@ -430,6 +450,35 @@ export const createEventRoutes = ({
     );
   };
 
+  /** The URL of the item an event is on: its mirror row's, else the event's own; null for an event on none. */
+  const itemUrl = (row: InboundEventRow, event: InboundEvent): string | null =>
+    (row.itemId ? db.intake.item(row.itemId) : undefined)?.url ?? event.url;
+
+  /** Whether a session of the project opened the event's item. */
+  const openedHere = (row: InboundEventRow, event: InboundEvent): boolean => {
+    const url = itemUrl(row, event);
+    return (
+      url !== null && db.sessionItems.owners(row.projectId, url).length > 0
+    );
+  };
+
+  /** Why an event no route took is told to no session, whoever its item's owner is; undefined when it has one to look for. */
+  const noTriggerWhy = (
+    row: InboundEventRow,
+    event: InboundEvent,
+    routing: Routing
+  ): string | undefined => {
+    if (routing.ours) {
+      return "CawCo's own write caused it";
+    }
+    if (OPENINGS.has(event.kind) && openedHere(row, event)) {
+      return "a session opened it";
+    }
+    return takenBySync(event, routing) && !SYNCED_ENDS.has(event.kind)
+      ? `the sync took it into ${routing.taskId ?? "its task"}`
+      : undefined;
+  };
+
   /**
    * The last of the door's subscribers (intake.ts): where a stored event
    * goes, a routine a route takes it to, else the session responsible for
@@ -455,27 +504,20 @@ export const createEventRoutes = ({
       toRoutine(row, oldest.routineId, routes);
       return;
     }
-    if (routing.ours) {
-      // CawCo's own write caused it (writes.ts): no one is woken by it.
+    const untold = noTriggerWhy(row, event, routing);
+    if (untold !== undefined) {
       store.setEvent(row.id, { handledAt: new Date() });
       console.log(
-        `[routing] ${row.source} ${row.deliveryKey}: CawCo's own write caused it, so no trigger`
-      );
-      return;
-    }
-    if (routing.synced && !SYNCED_TRIGGERS.has(event.kind)) {
-      // The tracker sync moved or changed its task already (step 2).
-      store.setEvent(row.id, { handledAt: new Date() });
-      console.log(
-        `[routing] ${row.source} ${row.deliveryKey}: the sync took it into ${routing.taskId ?? "its task"}, so no trigger`
+        `[routing] ${row.source} ${row.deliveryKey}: ${untold}, so no trigger`
       );
       return;
     }
     await toOwner(
       row,
       event,
-      // Its task moved on the merge (dispatch.ts): its attempt hears nothing more.
-      routing.lifecycle ? null : routing.taskId
+      // Its task moved on the merge (dispatch.ts) or with the sync: its
+      // attempt hears nothing more, its owner still does.
+      routing.lifecycle || takenBySync(event, routing) ? null : routing.taskId
     );
   };
 
@@ -492,8 +534,7 @@ export const createEventRoutes = ({
     event: InboundEvent,
     taskId: string | null
   ): Promise<void> => {
-    const item = row.itemId ? db.intake.item(row.itemId) : undefined;
-    const url = item?.url ?? event.url;
+    const url = itemUrl(row, event);
     const from = sourceName(row.source);
     const title = taskId ? await taskTitle(row.projectId, taskId) : undefined;
     const task =
@@ -509,7 +550,6 @@ export const createEventRoutes = ({
         name: url ?? `${row.source} ${row.deliveryKey}`,
       },
       ...(task ? { task: task.id } : {}),
-      title: triggerWords.inboundTitle(row.source, row.kind, event.number),
       what: `${from} sent ${row.kind}${on}${event.url ? ` (${event.url})` : ""}.`,
       delta: eventData(row),
       who: row.source,

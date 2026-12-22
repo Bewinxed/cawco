@@ -173,6 +173,7 @@ export const giteaIssueRevision = (
       author: giteaActorOf(one.user, host),
       labels: labelsOf(one.labels),
       body: one.body ?? null,
+      closedAt: one.closed_at ? ms(one.closed_at) : null,
       createdAt: ms(one.created_at),
     },
   };
@@ -195,6 +196,7 @@ export const giteaPullRevision = (
     labels: labelsOf(one.labels),
     body: one.body ?? null,
     branch: one.head?.ref ?? null,
+    closedAt: one.closed_at ? ms(one.closed_at) : null,
     createdAt: ms(one.created_at),
   },
 });

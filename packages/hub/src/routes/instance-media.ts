@@ -11,7 +11,7 @@ export const instanceMediaRoutes = (
     | "db"
     | "lifetime"
     | "machineCalls"
-    | "sessionPulls"
+    | "sessionItems"
     | "sessionWorkspace"
     | "writes"
   > &

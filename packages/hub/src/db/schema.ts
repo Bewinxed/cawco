@@ -69,12 +69,9 @@ import {
   ROUTINE_VERDICTS,
   TRIGGER_HOLDS,
 } from "@cawco/core/routine-kinds";
+import { OPENED_VIA } from "@cawco/core/session-items";
 import { SEND_STATES } from "@cawco/core/session-messages";
-import {
-  CHECKS_STATES,
-  PULL_VIA,
-  REVIEW_DECISIONS,
-} from "@cawco/core/session-pulls";
+import { CHECKS_STATES, REVIEW_DECISIONS } from "@cawco/core/session-pulls";
 import {
   AccountKindSchema,
   AccountMoveSchema,
@@ -7226,14 +7223,14 @@ export const taskLinks = sqliteTable(
 );
 
 /**
- * A pull or merge request a session opened (core session-pulls.ts, hub
- * session-pulls.ts), which that session owns: by `git_post`, a
+ * A pull request, a merge request or an issue a session opened (core
+ * session-items.ts, hub session-items.ts), which that session owns: by `git_post`, a
  * connection's tool that creates one, or a forge's CLI in its shell. Kept
  * under the project the session's records live in, so that project's poll
  * of the forge follows it (links.ts `readLinks`) while it is open and its
  * session is not archived, and each real update on it goes to this session
  * (event-routes.ts). `head`, `checks`, `checks_etag` and `review` are where
- * its follow stands (providers `FollowMark`); `moved_at` is when the follow last found
+ * a request's follow stands (providers `FollowMark`; null on an issue); `moved_at` is when the follow last found
  * it changed, which lays its session's row on the board again.
  */
 export const sessionPulls = sqliteTable(
@@ -7244,9 +7241,9 @@ export const sessionPulls = sqliteTable(
     itemId: text("item_id")
       .notNull()
       .references(() => externalItems.id, { onDelete: "cascade" }),
-    /** The request's own URL, as its forge says it. */
+    /** The item's own URL, as its service says it. */
     url: text("url").notNull(),
-    via: storedEnum(z.enum(PULL_VIA))("via").notNull(),
+    via: storedEnum(z.enum(OPENED_VIA))("via").notNull(),
     ownedAt: stampedNow("owned_at"),
     /** Its head commit as the last follow read it; null before one did. */
     head: text("head"),

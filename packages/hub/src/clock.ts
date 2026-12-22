@@ -14,7 +14,7 @@
  *   (core `connectionApi`) from the moment it names the project
  *   ({@link Clock.followConnection}).
  * - **Links where no repository is watched.** A project's items on a forge
- *   it watches no repository on (a request its session owns, a plan step's
+ *   it watches no repository on (an item its session owns, a plan step's
  *   or a task's link) are read there every 60 s all the same, through the
  *   connection it follows that forge by, else the fleet's first by name
  *   that reads the forge's API; no watch is made for them.
@@ -695,8 +695,8 @@ export const createClock = ({
   });
 
   /**
-   * The project's linked items on a forge it watches no repository on (a
-   * request its session owns, a plan step's or a task's link there), due a
+   * The project's linked items on a forge it watches no repository on (an
+   * item its session owns, a plan step's or a task's link there), due a
    * read: read through the connection the project follows that forge by,
    * else the first by name of the fleet's that reads its API, the next
    * tried when one cannot sign in. No watch is made for it.

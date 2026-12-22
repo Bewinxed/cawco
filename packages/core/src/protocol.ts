@@ -1396,7 +1396,7 @@ export interface InstanceRow {
   projectId?: string | null;
   /**
    * The pull and merge requests it opened, which it owns, oldest first
-   * (hub session-pulls.ts): each one's state and checks as the hub last
+   * (hub session-items.ts): each one's state and checks as the hub last
    * read them. Absent while it owns none.
    */
   pulls?: import("./session-pulls").SessionPull[];

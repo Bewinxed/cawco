@@ -199,7 +199,7 @@ export const projectSettingsWords = {
       `- Triggers (comments, moves, routines) start sessions: ${onOff(now.events)} (set_events)`,
       `- A session reads what the person writes on a task no session is on: ${onOff(now.hearsTasks)} (set_hears_tasks)`,
       `- The person's comment on a task reaches its attempt: ${onOff(now.attemptsHearComments)} (set_attempts_hear_comments)`,
-      `- An issue or comment from someone GitHub or Linear does not vouch for: ${now.outsiders === "hold" ? "held in Needs you, no session started" : "handled as anyone's, their words as data"} (set_outsiders)`,
+      `- An issue or comment from someone GitHub or Linear does not vouch for: ${now.outsiders === "hold" ? "held in Needs you, no session started" : "handled like anyone else's, their words as data"} (set_outsiders)`,
       `- Ready tasks start by themselves: ${onOff(now.dispatch)} (set_dispatch)`,
       `- Attempts at once: at most ${now.maxAttempts} (set_max_attempts)`,
       `- Dispatch pauses at ${now.reviewLimit} tasks waiting for review (set_review_limit)`,
@@ -268,7 +268,7 @@ export const projectSettingsWords = {
   outsiders: (rule: OutsiderRule): string =>
     rule === "hold"
       ? "Hold issues and comments from people GitHub or Linear does not vouch for in Needs you, starting no session until you move them on"
-      : "Handle issues and comments from people GitHub or Linear does not vouch for as anyone's, their words read as data",
+      : "Treat issues and comments from people GitHub or Linear does not vouch for like anyone else's, their words read as data",
 
   /** What Caw's chat runs as, changed: each field it names. */
   chat: (change: ChatChange): string =>
@@ -313,7 +313,7 @@ export const projectSettingsWords = {
   /** What one kind of trigger runs as, changed: each field it names, null back to what it inherits. */
   trigger: (change: TriggerChange): string =>
     runsOnLine(
-      `Start ${triggerKindWords[change.trigger].name.toLowerCase()} sessions`,
+      `Start sessions for ${triggerKindWords[change.trigger].name.toLowerCase()}`,
       [
         ...(change.harness === undefined
           ? []
@@ -385,7 +385,9 @@ export const projectSettingsWords = {
     attemptsHearComments: (on: boolean) =>
       `Comments reaching their task's attempt is ${onOff(on)} for this project already.`,
     outsiders: (rule: OutsiderRule) =>
-      `This project ${rule === "hold" ? "holds" : "handles as anyone's"} what someone the service does not vouch for writes already.`,
+      rule === "hold"
+        ? "This project holds what someone the service does not vouch for writes already."
+        : "This project treats what someone the service does not vouch for writes like anyone else's already.",
     runsOn: (to: string | null) =>
       `This project's attempts run on ${to ?? "any machine"} already.`,
     startingSet: "This project's sessions start with that set already.",
@@ -403,7 +405,7 @@ export const projectSettingsWords = {
     attemptsHearComments:
       "set_attempts_hear_comments says on (attempts_hear_comments: true) or off (false).",
     outsiders:
-      "set_outsiders names outsiders: hold (held in Needs you) or start (handled as anyone's: an event route's routine, else the session responsible for the item, their words as data).",
+      "set_outsiders names outsiders: hold (held in Needs you) or start (handled like anyone else's: an event route's routine, else the session responsible for the item, their words as data).",
     startingSet:
       "set_starting_set names starting_set: { skills: [...], servers: [...] }, or null for everything.",
     chat: "set_caw names harness, model (null: its default) or mode (null: the fleet's).",

@@ -386,9 +386,14 @@ export interface ConnectionsDeps {
    * A session's call of a tool its server does not mark read-only answered:
    * what the answer names is recorded as the session's write (writes.ts
    * `recordAnswer`), so it is CawCo's own when it comes back; `tool`, its
-   * own name on its server.
+   * own name on its server, `input` what it was called with.
    */
-  readonly wrote: (actor: InstanceRow, answer: string, tool: string) => void;
+  readonly wrote: (
+    actor: InstanceRow,
+    answer: string,
+    tool: string,
+    input: unknown
+  ) => void;
 }
 
 /**
@@ -1855,7 +1860,7 @@ export const createConnections = (deps: ConnectionsDeps) => {
     );
     const result = await callConnection(parsed.connection, tool.name, args);
     if (!(readsOnly(tool) || result.isError)) {
-      deps.wrote(actor, answerText(result), tool.name);
+      deps.wrote(actor, answerText(result), tool.name, args);
     }
     return result;
   };

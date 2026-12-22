@@ -1,0 +1,332 @@
+/**
+ * Who owns a pull request, a merge request or an issue (core
+ * session-items.ts): the session that opened it. Recorded on that session
+ * (db session-items.ts) whichever way it was opened, under the project its
+ * records live in (records-project.ts), so that project's poll of the forge
+ * follows it:
+ *
+ * - `git_post` (session-calls.ts), what the machine answered it made;
+ * - a connection's tool that opens one (connections.ts `wrote`, core
+ *   `toolOpens`), each item its answer names;
+ * - a forge's CLI in the session's shell (core `shellOpens`), read off
+ *   the session's stream as fleet watch reads it: the call is kept until its
+ *   result comes, and each item the result names is the session's.
+ *
+ * A comment the session writes from its shell (core `shellComments`) is
+ * read off the same stream and recorded as its write (writes.ts), as
+ * `git_post`'s and a connection's are, so it never comes back to it.
+ *
+ * An item nobody opened through a session is nobody's, and nothing
+ * follows it for them. The requests opened before the hub recorded this are
+ * recorded once from each machine's transcripts, each by the call that
+ * opened it, any of the three ways (pull-owners-backfill.ts).
+ */
+
+import { isRecord } from "@cawco/core/is-record";
+import { isOneOf } from "@cawco/core/one-of";
+import type { InstanceRow } from "@cawco/core/protocol";
+import {
+  backgroundRunOf,
+  commentUrlsIn,
+  itemUrlsIn,
+  OPENED_KINDS,
+  type OpenedKind,
+  type OpenedVia,
+  openedUrlsIn,
+  shellComments,
+  shellOpens,
+  toolOpens,
+} from "@cawco/core/session-items";
+import type {
+  NeutralAssistantMessage,
+  NeutralMessage,
+} from "@cawco/core/session-messages";
+import { shortId } from "@cawco/core/short-id";
+import { itemOfUrl } from "@cawco/providers/registry";
+import type { DbShape } from "./db";
+import { recordsProjectOf } from "./records-project";
+
+export interface SessionItemsDeps {
+  /** A comment the session wrote from its shell, at `url`: recorded as its write (writes.ts). */
+  readonly commented: (row: InstanceRow, url: string) => void;
+  readonly db: Pick<DbShape, "getInstancesByIds" | "sessionItems" | "workItem">;
+}
+
+/** A tool result's words, whatever shape the harness gave them. */
+export const resultText = (content: unknown): string => {
+  if (typeof content === "string") {
+    return content;
+  }
+  if (Array.isArray(content)) {
+    return content
+      .map((part: unknown) =>
+        part && typeof part === "object" && "text" in part
+          ? String(part.text)
+          : ""
+      )
+      .join("\n");
+  }
+  return "";
+};
+
+/** A tool result block's call id, words and whether it failed; undefined for any other block. */
+export const toolResultOf = (
+  block: unknown
+): { content: unknown; error: boolean; id: string } | undefined => {
+  if (!(block && typeof block === "object")) {
+    return;
+  }
+  const type: unknown = Reflect.get(block, "type");
+  const id: unknown = Reflect.get(block, "tool_use_id");
+  return type === "tool_result" && typeof id === "string"
+    ? {
+        id,
+        content: Reflect.get(block, "content"),
+        error: Reflect.get(block, "is_error") === true,
+      }
+    : undefined;
+};
+
+/** A shell call's command, as each harness names its field; "" for any other call. */
+const commandOf = (input: unknown): string => {
+  if (!(input && typeof input === "object")) {
+    return "";
+  }
+  for (const field of ["command", "cmd"]) {
+    const value: unknown = Reflect.get(input, field);
+    if (typeof value === "string") {
+      return value;
+    }
+    if (Array.isArray(value)) {
+      return value.filter((one) => typeof one === "string").join(" ");
+    }
+  }
+  return "";
+};
+
+/**
+ * Every name CawCo's tool that opens one has had, oldest first. The ownership
+ * backfill reads transcripts recorded before the rename to `git_post`, and
+ * their calls still say `forge_post`, so the reader recognises both. A
+ * harness prefixes an MCP server's tool (`mcp__cawco__git_post`,
+ * `cawco_git_post`).
+ */
+const GIT_POST_NAMES = ["forge_post", "git_post"] as const;
+const GIT_POST = new RegExp(`(?:^|_)(?:${GIT_POST_NAMES.join("|")})$`, "u");
+
+/** A call read for what it writes: the way, the kinds it opens, and whether it writes a comment. */
+interface WritingCall {
+  comments: boolean;
+  opens: readonly OpenedKind[];
+  via: OpenedVia;
+}
+
+/** What a call's result says the session did: opened an item, or commented on one, at `url`. */
+export interface SessionWrote {
+  act: "commented" | "opened";
+  url: string;
+  via: OpenedVia;
+}
+
+/** The kind a `git_post` opens, by its input's `kind` (delegation-tools.ts `forgeWriteOf`); none for a comment. */
+const gitPostOpens = (input: unknown): OpenedKind[] => {
+  const kind = isRecord(input) ? input.kind : undefined;
+  if (kind === "pull_request") {
+    return ["pr"];
+  }
+  return kind === "issue" ? ["issue"] : [];
+};
+
+/**
+ * What a call writes and the way, by its name and input: a forge CLI's
+ * create or comment in a shell, `git_post` asked for a pull request or an
+ * issue, or a tool that opens one (core `toolOpens`); undefined for a call
+ * that does none. A comment made any way but the shell's is recorded where
+ * the hub makes or relays it.
+ */
+const writingOf = (name: string, input: unknown): WritingCall | undefined => {
+  const command = commandOf(input);
+  const shell: WritingCall = {
+    comments: shellComments(command),
+    opens: shellOpens(command),
+    via: "shell",
+  };
+  if (shell.comments || shell.opens.length > 0) {
+    return shell;
+  }
+  const posts = GIT_POST.test(name);
+  const opens = posts ? gitPostOpens(input) : toolOpens(name, input);
+  return opens.length > 0
+    ? { comments: false, opens, via: posts ? "git_post" : "connection" }
+    : undefined;
+};
+
+/**
+ * A reader of one session's frames, in the order it said them: a call that
+ * opens an item or comments on one, by one of the `ways` it reads, is kept
+ * by its id; its result names what the session wrote, each with the way: a
+ * shell's even when the call failed after its create printed, any other
+ * way's only when it did not fail. A shell call the harness ran in the
+ * background answers with the run's id alone, and the later call that reads
+ * the run's output (naming that id) is read as the opening call. Answers each frame's. The live stream reads a session's
+ * shell with one ({@link createSessionPulls} `observe`; a `git_post` and a
+ * connection's create are recorded where the hub makes or relays them), and
+ * the backfill reads a stored transcript's every way with another
+ * (pull-owners-backfill.ts), so both read a call alike.
+ */
+export const itemReader = (ways: ReadonlySet<OpenedVia>) => {
+  /** The calls that write, by their tool_use id, until their result comes. */
+  const writing = new Map<string, WritingCall>();
+  /**
+   * The writing calls the harness ran in the background, by the id it gave
+   * the run: what the run printed comes back in the result of a later call
+   * that names that id, read then as the writing call's own.
+   */
+  const background = new Map<string, WritingCall>();
+  /** The call whose background run a call reads, when its input names one. */
+  const readsBackground = (input: unknown): WritingCall | undefined => {
+    if (background.size === 0) {
+      return;
+    }
+    const words = String(JSON.stringify(input));
+    for (const [run, call] of background) {
+      if (words.includes(run)) {
+        return call;
+      }
+    }
+  };
+  /** An assistant frame's calls: each that writes, or reads a kept background run's output, kept by its id. */
+  const keepCalls = (message: NeutralAssistantMessage): void => {
+    for (const block of message.message.content) {
+      if (block.type !== "tool_use") {
+        continue;
+      }
+      const writes = writingOf(block.name, block.input);
+      const call =
+        writes && ways.has(writes.via) ? writes : readsBackground(block.input);
+      if (call) {
+        writing.set(block.id, call);
+      }
+    }
+  };
+  /** A result block of a kept call: what it says the session wrote, or none (a background run it started is kept). */
+  const readResult = (block: unknown): SessionWrote[] => {
+    const result = toolResultOf(block);
+    const call = result ? writing.get(result.id) : undefined;
+    if (!(result && call)) {
+      return [];
+    }
+    writing.delete(result.id);
+    const { via } = call;
+    // A shell's failed result is read too: its create printed the item
+    // before a later command in the call failed (core `openedUrlsIn`).
+    // Any other way's failure opened nothing.
+    if (result.error && via !== "shell") {
+      return [];
+    }
+    const text = resultText(result.content);
+    const run = backgroundRunOf(text);
+    if (run) {
+      background.set(run, call);
+      return [];
+    }
+    return [
+      ...openedUrlsIn(text, call.opens).map((url): SessionWrote => ({
+        act: "opened",
+        url,
+        via,
+      })),
+      ...(call.comments ? commentUrlsIn(text) : []).map(
+        (url): SessionWrote => ({ act: "commented", url, via })
+      ),
+    ];
+  };
+  const read = (message: NeutralMessage): SessionWrote[] => {
+    if (message.type === "assistant") {
+      keepCalls(message);
+      return [];
+    }
+    return message.type === "user" &&
+      writing.size > 0 &&
+      Array.isArray(message.message.content)
+      ? message.message.content.flatMap(readResult)
+      : [];
+  };
+  return {
+    read,
+    /** Whether a call it kept still waits on its result, or a background run it kept on its output. */
+    waiting: () => writing.size > 0 || background.size > 0,
+  };
+};
+
+/** What the live stream reads: the shell's writes, which only its stream shows. */
+const STREAM_WAYS: ReadonlySet<OpenedVia> = new Set(["shell"]);
+
+export const createSessionItems = ({ commented, db }: SessionItemsDeps) => {
+  /** Each session's reader while a call it kept waits on its result. */
+  const readers = new Map<string, ReturnType<typeof itemReader>>();
+
+  /**
+   * `instanceId` owns the item at `url`: recorded on it, under the
+   * project its records live in. Answers whether it is new to the session;
+   * a URL that names no request or issue, or no session, records
+   * nothing.
+   */
+  const own = (instanceId: string, url: string, via: OpenedVia): boolean => {
+    const ref = itemOfUrl(url);
+    const [row] = db.getInstancesByIds([instanceId]);
+    if (!(ref && isOneOf(OPENED_KINDS, ref.kind) && row)) {
+      return false;
+    }
+    const made = db.sessionItems.own({
+      instanceId,
+      projectId: recordsProjectOf(db, row),
+      ref,
+      via,
+    });
+    if (made) {
+      console.log(
+        `[session-items] ${shortId(instanceId)} owns ${ref.url} (${via})`
+      );
+    }
+    return made;
+  };
+
+  /** What a connection's `tool`, called with `input`, opened: each item of its kinds the answer `text` names is `actor`'s. */
+  const ownAnswered = (
+    actor: Pick<InstanceRow, "id">,
+    { input, text, tool }: { input: unknown; text: string; tool: string }
+  ): void => {
+    for (const url of itemUrlsIn(text, toolOpens(tool, input))) {
+      own(actor.id, url, "connection");
+    }
+  };
+
+  /**
+   * A frame of a session's stream (agent-socket turn-flow.ts `observers`),
+   * read by the session's {@link itemReader}: each item it says the session
+   * opened the session now owns, and each comment it wrote is its write.
+   */
+  const observe = (instanceId: string, message: NeutralMessage): void => {
+    const reader = readers.get(instanceId) ?? itemReader(STREAM_WAYS);
+    for (const { act, url, via } of reader.read(message)) {
+      if (act === "opened") {
+        own(instanceId, url, via);
+        continue;
+      }
+      const [row] = db.getInstancesByIds([instanceId]);
+      if (row) {
+        commented(row, url);
+      }
+    }
+    if (reader.waiting()) {
+      readers.set(instanceId, reader);
+    } else {
+      readers.delete(instanceId);
+    }
+  };
+
+  return { observe, own, ownAnswered };
+};
+
+export type SessionItems = ReturnType<typeof createSessionItems>;
