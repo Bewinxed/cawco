@@ -42,6 +42,7 @@ import {
 import type { SuggestionPlace } from "@cawco/core/project-suggestions";
 import { conversationWords } from "@cawco/core/words/project-conversation";
 import { untrack } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
 import { failureWords } from "#lib/platform/hub-read.js";
 import { browser } from "$app/env";
@@ -167,23 +168,24 @@ export class CawLead {
    * calls back resumes its seat as it stood, without standing it again:
    * one slot that each seat wrote as it stood and cleared as it went was
    * left empty under the head's seat, its panel never drawn at a desk
-   * (cockpit-eb72ec86, 0.1.12-nightly.6688).
+   * (cockpit-eb72ec86, 0.1.12-nightly.6688). A set, whose delete takes out
+   * the one seat: a teardown reads state as it stood before the update that
+   * tears it down, so a list written back from there lost the seat that had
+   * just come.
    */
-  #seats = $state<HTMLElement[]>([]);
+  readonly #seats = new SvelteSet<HTMLElement>();
   /** The seat on screen, the newest still standing: focus goes back to it as his panel is put away; null while none stands. */
   get anchor(): HTMLElement | null {
-    return this.#seats.at(-1) ?? null;
+    return [...this.#seats].at(-1) ?? null;
   }
   /** A seat stands (CawSeat): it anchors his panel until it goes, and the answer is its going. */
   seat(node: HTMLElement): () => void {
     // Written from the seat's attachment, which must not rerun on it.
     untrack(() => {
-      this.#seats = [...this.#seats, node];
+      this.#seats.add(node);
     });
     return () => {
-      untrack(() => {
-        this.#seats = this.#seats.filter((one) => one !== node);
-      });
+      this.#seats.delete(node);
     };
   }
   /**
