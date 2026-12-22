@@ -28,6 +28,7 @@
    * still runs, and the tray says so.
    */
   import { projectEndWords } from "@cawco/core/words/project-ends";
+  import type { Attachment } from "svelte/attachments";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { cn } from "#lib/utils.js";
@@ -111,6 +112,24 @@
     unread = null;
   });
 
+  /**
+   * The ask while what runs is read, or the read refused: in hand as its
+   * tray is, so Escape takes the end back before the tray can stand, and
+   * the focus goes back to what asked.
+   */
+  const inHand: Attachment<HTMLElement> = (node) => {
+    node.focus({ focusVisible: false, preventScroll: true });
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        endHost.close();
+        opener?.()?.focus();
+      }
+    };
+    node.addEventListener("keydown", onEscape);
+    return () => node.removeEventListener("keydown", onEscape);
+  };
+
   // This place can hold a tray while it is drawn (stop-work `reopen`).
   $effect(() => stopWork.place(at));
 
@@ -127,23 +146,34 @@
 {#if project && kind && (reading || unread !== null)}
   {const asked = $derived(project)}
   {const end = $derived(kind)}
-  <!-- The forget was pressed: said here while what runs is read, so the
-       press is answered before the tray can be. -->
-  {#if reading}
-    <!-- In the host's indent for a line: the meta line, a spinner at its
-         start. -->
-    <p
-      class={cn(
-        "mark-line type-meta m-0 flex items-center mark-inside py-inside ps-fault-indent pe-fault-end text-tx-2",
-        className
-      )}
-      role="status"
-    >
-      <Spinner aria-hidden="true" box="small" />
-      <span>{projectEndWords.reading}</span>
-    </p>
-  {/if}
-  <RowFault again={() => read(asked, end)} class={className} reason={unread} />
+  <div
+    data-slot="end-asked"
+    class="outline-none"
+    tabindex="-1"
+    {@attach inHand}
+  >
+    <!-- The forget was pressed: said here while what runs is read, so the
+         press is answered before the tray can be. -->
+    {#if reading}
+      <!-- In the host's indent for a line: the meta line, a spinner at its
+           start. -->
+      <p
+        class={cn(
+          "mark-line type-meta m-0 flex items-center mark-inside py-inside ps-fault-indent pe-fault-end text-tx-2",
+          className
+        )}
+        role="status"
+      >
+        <Spinner aria-hidden="true" box="small" />
+        <span>{projectEndWords.reading}</span>
+      </p>
+    {/if}
+    <RowFault
+      again={() => read(asked, end)}
+      class={className}
+      reason={unread}
+    />
+  </div>
 {/if}
 {#each jobs as job (job.kind)}
   {#if job.at === at}

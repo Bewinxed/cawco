@@ -58,9 +58,10 @@ export function trailOf(job: StopJob, row: StopRow, now: number): string {
 }
 
 /**
- * The tray's attachment: in view and in hand as it unfolds. The menu that
- * asked hands focus back to its trigger as it closes, so the focus moves
- * to its Cancel a frame later, and scrolls nothing itself: the platform's
+ * The tray's attachment: in view and in hand as it unfolds. The focus
+ * is on its Cancel from its first frame, so Escape reaches it at once; in a
+ * card, which stands in the top layer a frame later and takes no focus
+ * before, on that frame. It scrolls nothing itself: the platform's
  * scroll to a focused element moves every box round it, a desk's project
  * page among them, which is `overflow: hidden` and has no way back. While it
  * stands it keeps itself in view as
@@ -71,11 +72,13 @@ export function trailOf(job: StopJob, row: StopRow, now: number): string {
  */
 export function trayHere(job: () => StopJob, leave: () => void) {
   return (node: HTMLElement) => {
-    const frame = requestAnimationFrame(() => {
+    const hold = () => {
       node
         .querySelector<HTMLElement>("[data-stop-cancel]")
         ?.focus({ preventScroll: true });
-    });
+    };
+    hold();
+    const frame = requestAnimationFrame(hold);
     // Its size read in the delivery, and the scroll in the next frame
     // (frame-observer): nothing resizes inside the delivery.
     let height = -1;

@@ -22,9 +22,10 @@
   import { goto } from "$app/navigation";
   import { folderPrefs } from "./folder-prefs.svelte";
   import { HUES } from "./identity";
-  import { askEnd, endAtRail, endHost } from "./project-end.svelte";
+  import { askEnd, endAtRail } from "./project-end.svelte";
   import type { ProjectRow } from "./projects";
   import { rail } from "./rail.svelte";
+  import { stopWork } from "./stop-work.svelte";
 
   interface Props {
     children: Snippet;
@@ -70,7 +71,7 @@
        the menu doesn't hand it back to the row as it closes. -->
   <ContextMenu.Content
     onCloseAutoFocus={(event) => {
-      if (endsAt && endHost.at === endsAt) {
+      if (endsAt && stopWork.asksAt(endsAt)) {
         event.preventDefault();
       }
     }}
