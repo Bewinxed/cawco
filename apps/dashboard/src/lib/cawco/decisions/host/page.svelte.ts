@@ -7,7 +7,6 @@
  */
 import type { ChoiceEntry } from "@cawco/core/choices";
 import { PICTURES_TAG, type PictureSize } from "@cawco/core/decisions-library";
-import { OVERLAY_PATH } from "@cawco/core/preview/routes";
 import type { DecisionMedia, SaidShape, Scheme } from "@cawco/core/stage";
 import { decisionsWords } from "@cawco/core/words/decisions";
 import { getContext } from "svelte";
@@ -337,7 +336,7 @@ export const decisionHost = (): DecisionHost =>
 /** This page's artifact id and the overlay's served hash, from the overlay's tag. */
 export const overlayTag = (): { artifact: string | null; hash: string } => {
   const tag = document.querySelector<HTMLScriptElement>(
-    `script[src^="${OVERLAY_PATH}"]`
+    "script[data-page-hash]"
   );
   return {
     artifact: tag?.dataset.artifact ?? null,

@@ -29,7 +29,8 @@
  * `cards.css`); `icon.png`, the
  * plain CawCo icon the dashboard's tab wears (`tab-icon-working.png`), which
  * every decision page names, so a page in a tab of its own asks the origin
- * for no `/favicon.ico` it doesn't serve.
+ * for no `/favicon.ico` it doesn't serve. A page as it is served names them
+ * under the host's key, `<key>/<file>` ({@link decisionHostKey}).
  */
 import { readFile } from "node:fs/promises";
 import { dirname, join, normalize, relative, resolve, sep } from "node:path";
@@ -59,7 +60,7 @@ const ICON = new URL(
   "../../../apps/dashboard/src/lib/assets/brand/tab-icon-working.png",
   import.meta.url
 ).pathname;
-/** Where the page loads the bundle's chunks and files from, on any preview origin. */
+/** Where the page loads the bundle's files from, on any preview origin. */
 const PUBLIC_PATH = "/__cawco/decision/";
 
 const ANY = /.*/u;
@@ -669,6 +670,18 @@ async function buildDecisionHost(): Promise<Map<string, Blob>> {
     pageSheet(cards)
   );
   files.set("cards.css", new Blob([cards], { type: "text/css" }));
+  // Bun names a chunk by the public path; by its place beside the file that imports it, it is found under whatever address served that (decisionHostFile).
+  for (const [name, file] of files) {
+    if (name.endsWith(".js")) {
+      const text = await file.text();
+      files.set(
+        name,
+        new Blob([text.replaceAll(`"${PUBLIC_PATH}chunk-`, '"./chunk-')], {
+          type: file.type,
+        })
+      );
+    }
+  }
   return files;
 }
 
@@ -678,7 +691,7 @@ async function buildDecisionHost(): Promise<Map<string, Blob>> {
  * `faces.css`, a rule per piece pointing there.
  */
 async function faceFiles(): Promise<Map<string, Blob>> {
-  const { css, files } = await houseFaceSheet(PUBLIC_PATH);
+  const { css, files } = await houseFaceSheet("");
   return new Map([
     ...files.map(([name, bytes]) => [name, new Blob([bytes])] as const),
     ["faces.css", new Blob([css])],
@@ -724,33 +737,69 @@ const typeOf = (name: string) =>
 /** Names that are their content's hash, kept for good: chunks, files and faces. */
 const HASHED = /^(chunk|asset|face)-/u;
 
-/**
- * One of the host's files, by its path under `/__cawco/decision/`; null
- * when there is none. A chunk's, a file's or a face's name is its hash,
- * kept for good; the entries and `faces.css` are named the
- * same build after build, so never kept.
- */
-export async function decisionHostFile(path: string): Promise<Response | null> {
-  const name = normalize(path).replace(LEADING_SLASHES, "");
-  if (name.startsWith("..") || name.includes("/")) {
+/** The files whose names say nothing of their content, which the host's key is made of. */
+const NAMED = ["cards.css", "dials.js", "faces.css", "host.css", "host.js"];
+
+/** File `name` of the host as it is now; null when there is none. */
+async function hostFile(name: string): Promise<Blob | null> {
+  if (!standalone) {
+    return (await hostFiles("decision")).get(name) ?? null;
+  }
+  try {
+    return Bun.file(embeddedFile(`decision/${name}`));
+  } catch {
     return null;
   }
-  const cache = HASHED.test(name)
-    ? "public, max-age=31536000, immutable"
-    : "no-store";
-  if (standalone) {
-    try {
-      return new Response(Bun.file(embeddedFile(`decision/${name}`)), {
-        headers: { "content-type": typeOf(name), "cache-control": cache },
-      });
-    } catch {
-      return null;
+}
+
+let keyed: { key: string; of: (Blob | null)[] } | undefined;
+/** The key of the host's files as they are now: their content's hash, made anew when a source checkout builds them anew. */
+export async function decisionHostKey(): Promise<string> {
+  const of = await Promise.all(NAMED.map(hostFile));
+  if (
+    !keyed ||
+    (!standalone && of.some((file, at) => file !== keyed?.of[at]))
+  ) {
+    const hash = new Bun.CryptoHasher("sha256");
+    for (const file of of) {
+      hash.update((await file?.bytes()) ?? "");
     }
+    keyed = { key: hash.digest("hex").slice(0, 16), of };
   }
-  const output = (await hostFiles("decision")).get(name);
-  return output
-    ? new Response(output, {
-        headers: { "content-type": typeOf(name), "cache-control": cache },
-      })
-    : null;
+  return keyed.key;
+}
+
+/**
+ * One of the host's files, by its path under `/__cawco/decision/`: its name,
+ * or `<key>/<name>` ({@link decisionHostKey}), what it loads beside itself
+ * found under the same key; null when there is none. A chunk's, a file's or
+ * a face's name is its hash, and any name at the key now is one file's, kept
+ * for good; at another address the entries and the sheets, named the same
+ * build after build, are never kept. CawCo's own, the same for everyone and
+ * said to anyone, as the dashboard's are: any page may read them.
+ */
+export async function decisionHostFile(path: string): Promise<Response | null> {
+  const [name = "", key, ...more] = normalize(path)
+    .replace(LEADING_SLASHES, "")
+    .split("/")
+    .toReversed();
+  if (name.startsWith("..") || more.length > 0) {
+    return null;
+  }
+  const file = await hostFile(name);
+  if (!file) {
+    return null;
+  }
+  const kept =
+    HASHED.test(name) ||
+    (key !== undefined && key === (await decisionHostKey()));
+  return new Response(file, {
+    headers: {
+      "access-control-allow-origin": "*",
+      "cache-control": kept
+        ? "public, max-age=31536000, immutable"
+        : "no-store",
+      "content-type": typeOf(name),
+    },
+  });
 }

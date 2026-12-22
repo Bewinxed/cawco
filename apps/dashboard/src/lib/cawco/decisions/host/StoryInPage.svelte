@@ -97,7 +97,11 @@
     el.inert = true;
     document.getElementById(CARDS_HOST)?.append(el);
     keepPage();
-    const at = untrack(() => mount);
+    // Whole: an import resolves against the file that asks, which may stand on another origin than the page (core `KEPT_PATH`).
+    const at = new URL(
+      untrack(() => mount),
+      location.href
+    ).href;
     const mounting = async () => {
       const built: { mountStory: MountInPage } = await import(at);
       return await built.mountStory(el, {

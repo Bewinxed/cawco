@@ -272,6 +272,8 @@ export type DecisionMedia = {
   shapes?: CanvasShapes;
   /** A design graph's build, which its Previews draw from (stage-build.ts); none for a design folder, or anything else the hub builds nothing of. */
   build?: MediaBuild;
+  /** The address its build's files are loaded from, kept between loads of the page (hub preview-server/serve.ts `keptAt`); none, the page's own origin (stage-build.ts `builtFilesBase`). */
+  files?: string;
   /** The stories of it the page draws in its own document, each as `file:Story` (hub artifacts/drawn-in-page.ts); the rest stand in frames. None in any other view. */
   inPage?: string[];
   /**

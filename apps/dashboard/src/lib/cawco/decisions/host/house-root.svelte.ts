@@ -60,6 +60,8 @@ export async function drawInHouse(
   const shadow = host.attachShadow({ mode: "open" });
   const sheet = document.createElement("link");
   sheet.rel = "stylesheet";
+  // It may stand on another origin than the page (hub decision-host.ts `decisionHostFile`), and its rules are read.
+  sheet.crossOrigin = "anonymous";
   sheet.href = SHEET;
   await new Promise<void>((done) => {
     sheet.addEventListener("load", () => done(), { once: true });

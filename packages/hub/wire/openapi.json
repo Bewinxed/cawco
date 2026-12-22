@@ -41678,6 +41678,10 @@
         "description": "What a page needs of a build to draw its stories in its own document\n(agent canvas/mount.ts `mountStory`), and what its states files say of a\nstory that keeps one in a window of its own.",
         "type": "object",
         "properties": {
+          "anyOrigin": {
+            "description": "Whether its files work loaded from another origin than the page's: it starts no worker and reads nothing else a browser gives the page's own origin alone. None in a build kept from before this was written: they are loaded from the page's own.",
+            "type": "boolean"
+          },
           "mount": {
             "description": "The file that exports `mountStory`, by its path under {@link builtFilesBase}.",
             "type": "string"

@@ -47,6 +47,7 @@ import {
   DASHBOARD_COOKIE,
   FRAMED_PARAM,
   FRAMED_PATH,
+  KEPT_PATH,
   LOAD_MARK_PARAM,
   OVERLAY_PATH,
   PREVIEW_ENTER_PATH,
@@ -54,7 +55,7 @@ import {
   PREVIEW_PING_PATH,
 } from "@cawco/core/preview/routes";
 import { sourceKeyOf, type Upstream } from "@cawco/core/preview/upstream";
-import { BUILT_PATH } from "@cawco/core/stage-build";
+import { BUILT_PATH, builtFilesBase } from "@cawco/core/stage-build";
 import { UNSENT_PATH, UNSENT_SCRIPT_PATH } from "@cawco/core/unsent-words";
 import { previewWords } from "@cawco/core/words/preview";
 import { DOWN_WORDS } from "@cawco/core/words/preview-down";
@@ -107,9 +108,11 @@ import { ARTIFACTS_ROOT, PREVIEW_PORTS_TEXT } from "../config";
 import type { ArtifactDocumentRow } from "../db/artifact-documents";
 import type { LivePass } from "../db/preview-passes";
 import { isLoadOrigin, loadOrigin } from "../db/previews";
-import { decisionHostFile } from "../decision-host";
+import { decisionHostFile, decisionHostKey } from "../decision-host";
 import { DECISION_ASSETS } from "../decision-program";
 import {
+  keptKeyFor,
+  keptOpened,
   lockedResponse,
   mintLoadMark,
   type PassCheck,
@@ -281,11 +284,10 @@ const markedLoad = (request: Request): boolean =>
 const personsLoad = (
   request: Request,
   mark: string | null,
-  lock: PassCheck,
+  pass: LivePass | null,
   key: string,
   dashboards: string[]
 ): WriteGrant | null => {
-  const pass = passOf(request, lock, key);
   if (!pass || pass.instanceId !== null) {
     return null;
   }
@@ -391,6 +393,8 @@ const ticketsFolder = (
 interface LoadedAs {
   /** Only shown in another page's frame (core `FRAMED_PARAM`): it is served a framed preview's script, and never a ticket. */
   framed: boolean;
+  /** The pass it was asked with. */
+  pass: LivePass | null;
   /** What the person's load of it is granted of its write key ({@link personsLoad}); null for any other load. */
   ticketed: WriteGrant | null;
 }
@@ -943,7 +947,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   const embedsAt = (
     owner: string,
     reachedAt: URL,
-    ports: Map<string, number | string>
+    ports: Map<string, number | string>,
+    pass: LivePass | null
   ): EmbedAt => {
     const ownPort = env.portOf(owner);
     const onOwnPort = reachedAt.port === String(ownPort);
@@ -953,7 +958,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     } else if (ownPort !== undefined) {
       framer = originAt(owner, ownPort, reachedAt);
     }
-    return (key, path) => {
+    return (key, path, id) => {
       const port = ports.get(key);
       if (typeof port !== "number") {
         return { unopened: port ?? "No preview port opened for it." };
@@ -961,12 +966,97 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       if (framer) {
         env.allow(key, framer);
       }
+      const at = originBeside(owner, reachedAt, key, port);
+      const files = keptKeyFor(pass, id);
       return {
-        embed: framedAddress(
-          `${originBeside(owner, reachedAt, key, port)}${path}`
-        ),
+        embed: framedAddress(`${at}${path}`),
+        files: files === null ? undefined : `${at}${KEPT_PATH}${files}/`,
       };
     };
+  };
+
+  /**
+   * Where page `artifactId`, reached on origin `owner` at `reachedAt`, loads
+   * CawCo's own files from: at their key now, so each is kept for good, and,
+   * for a page on an origin of its load's own (db/previews.ts `loadOrigin`),
+   * where the browser has kept nothing yet, on the origin its project's or
+   * its session's pages share. A script of CawCo's names the hub's own
+   * addresses, so it is behind the pass (core `KEPT_PATH`), and a session's
+   * browser loads it from the page's own origin.
+   */
+  const keptAt = async (
+    artifactId: string,
+    owner: string,
+    reachedAt: URL,
+    pass: LivePass | null
+  ): Promise<{ host: string; script: (path: string) => string }> => {
+    const host = `${DECISION_ASSETS}${await decisionHostKey()}/`;
+    const row = isLoadOrigin(owner) && env.store.artifact(artifactId);
+    const shared = row && env.store.sharedOrigin(row);
+    const port = shared ? await portFor(shared) : undefined;
+    if (!(shared && typeof port === "number")) {
+      return { host, script: (path) => path };
+    }
+    const at = originBeside(owner, reachedAt, shared, port);
+    const key = keptKeyFor(pass, null);
+    return {
+      host: `${at}${host}`,
+      script: (path) =>
+        key === null
+          ? path
+          : `${at}${KEPT_PATH}${key}/${path.slice(path.lastIndexOf("/") + 1)}`,
+    };
+  };
+
+  /**
+   * What `request` asks of origin `key` that any page may load, with no
+   * cookie: CawCo's own files (decision-host.ts), and a file at a kept
+   * file's key (core `KEPT_PATH`): a script of CawCo's, or a file of the
+   * build the key names, which this origin serves. No other route may be
+   * read by a page on another origin. Null for any other path.
+   */
+  const forAnyPage = async (
+    request: Request,
+    url: URL,
+    key: string,
+    lock: PassCheck
+  ): Promise<Response | null> => {
+    const { pathname } = url;
+    const own = pathname.startsWith(DECISION_ASSETS);
+    if (!(own || pathname.startsWith(KEPT_PATH))) {
+      return null;
+    }
+    if (askedAsServiceWorker(request)) {
+      return noServiceWorker();
+    }
+    if (own) {
+      return (
+        (await decisionHostFile(pathname.slice(DECISION_ASSETS.length))) ??
+        new Response("Not found", { status: 404 })
+      );
+    }
+    const rest = pathname.slice(KEPT_PATH.length);
+    const cut = rest.indexOf("/");
+    const file = rest.slice(cut + 1);
+    const names = keptOpened(rest.slice(0, cut), lock);
+    if (!names) {
+      return lockedResponse();
+    }
+    let found: Response | null = null;
+    if (names.artifact !== null) {
+      found = env.store.servedOn(names.artifact, key)
+        ? await builtFile(names.artifact, file)
+        : null;
+    } else if (`/__cawco/${file}` === OVERLAY_PATH) {
+      found = await scriptResponse(
+        OVERLAY_PATH,
+        env.parents(),
+        request.headers.get("accept-encoding"),
+        url.searchParams.get(SCRIPT_KEY)
+      );
+    }
+    found?.headers.set("access-control-allow-origin", "*");
+    return found ?? new Response("Not found", { status: 404 });
   };
 
   /**
@@ -982,7 +1072,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     pathname: string,
     owner: string,
     reachedAt: URL,
-    { framed, ticketed }: LoadedAs,
+    { framed, pass, ticketed }: LoadedAs,
     mount = "/"
   ): Promise<Response> {
     const versioned = versionedFile(pathname);
@@ -1007,8 +1097,12 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         ? writeTicketOf(artifactId, ticketed)
         : undefined;
     const keyed = writeTicket !== undefined;
-    const ports = await embedPorts(row);
-    const overlayAt = await keyedScriptPath(scriptOf(framed), env.parents());
+    const [ports, kept, script] = await Promise.all([
+      embedPorts(row),
+      keptAt(artifactId, owner, reachedAt, pass),
+      keyedScriptPath(scriptOf(framed), env.parents()),
+    ]);
+    const overlayAt = framed ? script : kept.script(script);
     const shown = shownAt(artifactId, framed);
     const session = env.store.sessionName(artifactId);
     const etag = documentEtag([
@@ -1022,6 +1116,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       pathname,
       reachedAt.origin,
       overlayAt,
+      kept.host,
       [...ports],
       env.portOf(owner) ?? null,
       env.hostPattern()?.domain ?? null,
@@ -1030,10 +1125,11 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     if (!keyed && sameEtag(request.headers.get("if-none-match"), etag)) {
       return new Response(null, { status: 304, headers });
     }
-    const embedAt = embedsAt(owner, reachedAt, ports);
+    const embedAt = embedsAt(owner, reachedAt, ports, pass);
     const composed = composePage(artifactId, await body.text(), row, {
       embedAt,
       framed: shown,
+      hostAt: kept.host,
       mount,
       overlayAt,
       pathname,
@@ -1454,6 +1550,23 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     return ticket === undefined ? answer : asTicketed(answer, OPENER_POLICY);
   }
 
+  /** File `path` (as an address writes it) of design `id`'s build, from what the hub keeps, its name changing with its content; null for one it doesn't hold. */
+  async function builtFile(id: string, path: string): Promise<Response | null> {
+    const name = decodeURIComponent(path);
+    const hash = heldBuild(id)?.names[name];
+    const blob = hash ? Bun.file(builtBlob(hash)) : null;
+    if (!(blob && (await blob.exists()))) {
+      return null;
+    }
+    return new Response(blob, {
+      headers: {
+        "content-type": Bun.file(name).type,
+        // The project's code: kept by the person's browser, never at a CDN's edge.
+        "cache-control": "private, max-age=31536000, immutable",
+      },
+    });
+  }
+
   /**
    * A design graph's build on origin `key` (core stage-build.ts
    * `BUILT_PATH`), from what the hub keeps (stage-builds.ts), never its
@@ -1467,7 +1580,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   async function builtById(
     request: Request,
     url: URL,
-    key: string
+    key: string,
+    { pass }: LoadedAs
   ): Promise<Response | null> {
     if (!url.pathname.startsWith(BUILT_PATH)) {
       return null;
@@ -1480,19 +1594,10 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       return notServed(request, "This origin serves no such design graph.");
     }
     if (at === "f") {
-      const name = decodeURIComponent(rest.join("/"));
-      const hash = heldBuild(id)?.names[name];
-      const blob = hash ? Bun.file(builtBlob(hash)) : null;
-      if (!(blob && (await blob.exists()))) {
-        return new Response("Not found", { status: 404 });
-      }
-      return new Response(blob, {
-        headers: {
-          "content-type": Bun.file(name).type,
-          // The project's code: kept by the person's browser, never at a CDN's edge.
-          "cache-control": "private, max-age=31536000, immutable",
-        },
-      });
+      return (
+        (await builtFile(id, rest.join("/"))) ??
+        new Response("Not found", { status: 404 })
+      );
     }
     const current = async () => {
       try {
@@ -1516,9 +1621,13 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       return notServed(request, "This design graph has no build yet.");
     }
     // Every view of it only shows it, so its script is a framed preview's: it greets the page holding it and says what the frame does; an error a story throws goes to the design, as of this build.
-    const { document, key: build } = held.built;
+    const { document, key: build, page: forPage } = held.built;
+    // Its files at the address a page that draws from this build itself loads them at, so the browser keeps each once.
+    const files = forPage?.anyOrigin ? keptKeyFor(pass, id) : null;
     const page = injectOverlay(
-      document,
+      files === null
+        ? document
+        : document.replaceAll(builtFilesBase(id), `${KEPT_PATH}${files}/`),
       { artifact: id, build, revision: String(revisionOf(id)) },
       pageHash(document),
       { script: FRAMED_PATH }
@@ -1561,7 +1670,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     );
   }
 
-  /** What the server serves on an origin by an artifact's id: the decision and file viewer hosts' files, a canvas, a page; null for any other path. */
+  /** What the server serves on an origin by an artifact's id: the file viewer host's files, a design's build, a canvas, a page; null for any other path. */
   async function byId(
     request: Request,
     url: URL,
@@ -1569,12 +1678,6 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     as: LoadedAs
   ): Promise<Response | null> {
     const { pathname } = url;
-    if (pathname.startsWith(DECISION_ASSETS)) {
-      return (
-        (await decisionHostFile(pathname.slice(DECISION_ASSETS.length))) ??
-        new Response("Not found", { status: 404 })
-      );
-    }
     if (pathname.startsWith(FILE_VIEWER_ASSETS)) {
       return (
         (await fileViewerFile(pathname.slice(FILE_VIEWER_ASSETS.length))) ??
@@ -1582,7 +1685,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       );
     }
     return (
-      (await builtById(request, url, key)) ??
+      (await builtById(request, url, key, as)) ??
       (await canvasById(request, url, key, as)) ??
       (await pageById(request, url, key, as))
     );
@@ -1664,7 +1767,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     }
     if (isEmbed(key) && isFolderRow(row)) {
       return serveFolder(request, row, url, {
-        framed: as.framed,
+        ...as,
         ticketed: ticketsFolder(request, key, as.ticketed),
       });
     }
@@ -1678,7 +1781,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       key,
       row,
       {
-        framed: as.framed,
+        ...as,
         ticketed: ticketsMachine(request, key, lock, as.ticketed),
       },
       direct
@@ -1889,11 +1992,13 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     ) {
       return toHub(request, server, key, lock);
     }
+    const pass = passOf(request, lock, key);
     const as = {
       framed,
+      pass,
       ticketed: framed
         ? null
-        : personsLoad(request, mark, lock, key, env.parents()),
+        : personsLoad(request, mark, pass, key, env.parents()),
     };
     const found =
       workerAsked(request, key, lock) ??
@@ -1932,7 +2037,14 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         const entered = await toHub(request, server, key, lock);
         return entered && framedBy(env, entered, env.ancestorsOf(key));
       }
-      if (pathname !== PREVIEW_PING_PATH && !passOf(request, lock, key)) {
+      const free = key
+        ? await forAnyPage(request, new URL(request.url), key, lock)
+        : null;
+      if (
+        !free &&
+        pathname !== PREVIEW_PING_PATH &&
+        !passOf(request, lock, key)
+      ) {
         return framedBy(env, lockedResponse(), env.ancestorsOf(key));
       }
       if (!key) {
@@ -1951,13 +2063,9 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
           hostMode: env.hostPattern() !== undefined,
         } satisfies HubReach & { hostMode: boolean; ports: string });
       }
-      const answer = await serveOrigin(
-        request,
-        server,
-        key,
-        lock,
-        lock.domain === null
-      );
+      const answer =
+        free ??
+        (await serveOrigin(request, server, key, lock, lock.domain === null));
       if (!answer) {
         return;
       }

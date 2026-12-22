@@ -1,4 +1,4 @@
-import { and, eq, exists, gt, lte, or, sql } from "drizzle-orm";
+import { and, eq, exists, gt, isNull, lte, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { ownerDevices, previewPasses, previewPassOrigins } from "./schema";
 
@@ -43,6 +43,8 @@ export interface PreviewPassesDb {
     pass: PreviewPassGiven,
     replacing: { tokenHash: string; until: Date } | null
   ) => boolean;
+  /** Whether the person holds a live pass on device `deviceId` (null: a trusted hub's). */
+  readonly person: (deviceId: string | null, now: Date) => boolean;
   /**
    * Every pass of paired device `deviceId`, every pass of session
    * `instanceId`, or the one whose token hashes to `tokenHash`, is gone; how
@@ -98,6 +100,21 @@ export const previewPassesDb = (db: BunSQLiteDatabase): PreviewPassesDb => ({
       .get();
     return found && { ...found.pass, browser: found.kind === "browser" };
   },
+  person: (deviceId, now) =>
+    db
+      .select({ id: previewPasses.id })
+      .from(previewPasses)
+      .where(
+        and(
+          deviceId === null
+            ? isNull(previewPasses.deviceId)
+            : eq(previewPasses.deviceId, deviceId),
+          isNull(previewPasses.instanceId),
+          eq(previewPasses.opensEvery, true),
+          gt(previewPasses.expiresAt, now)
+        )
+      )
+      .get() !== undefined,
   open: ({ opens, ...row }, replacing) =>
     db.transaction((tx) => {
       tx.delete(previewPasses)
