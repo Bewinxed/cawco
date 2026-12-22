@@ -402,7 +402,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
   const shapesOf = (row: ArtifactRow): CanvasShapes => {
     const meta = docMeta(docs.doc(row.id));
     return {
-      said: meta.get("saidShapes") ?? {},
+      said: meta.get("viewShapes") ?? {},
       drawn: meta.get("drawnShapes") ?? {},
     };
   };

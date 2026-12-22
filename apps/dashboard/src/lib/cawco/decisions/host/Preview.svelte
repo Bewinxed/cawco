@@ -78,10 +78,10 @@
     type EmbedShape,
     PAGE_EMBED_LAID,
     PAGE_EMBED_MEASURE,
+    saidKey,
     screenHeight,
-    storiesKey,
   } from "@cawco/core/stage";
-  import { builtUrl } from "@cawco/core/stage-build";
+  import { builtKeys, builtUrl } from "@cawco/core/stage-build";
   import { commonWords } from "@cawco/core/words/common";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { graphWords } from "@cawco/core/words/graph";
@@ -92,6 +92,7 @@
   import embedBones from "#lib/components/ui/skeleton/bones/decisions-embed.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconRefresh } from "#lib/icons.js";
+  import { engineHere } from "#lib/platform/engine.js";
   import { reveal, revealHere } from "#lib/platform/motion/curves.svelte.js";
   import FrameDown from "../../preview/FrameDown.svelte";
   import { downIn } from "../../preview/frame-down";
@@ -148,7 +149,13 @@
       const drew = runs.length === 1 ? stories : run.stories;
       return {
         address: builtUrl(embed, held.id, run.keys, { ...run, args }),
-        known: reservedShape(held, drew, namedWidth, args),
+        built: builtKeys(build.stories, drew),
+        known: reservedShape(held, {
+          args,
+          engine: engineHere(),
+          stories: drew,
+          width: namedWidth,
+        }),
         stories: drew,
         width: run.width,
       };
@@ -171,23 +178,35 @@
   });
   /** The shape its media knows it by, which it holds while its first build is made. */
   const known = $derived(
-    build && reservedShape(held, stories, namedWidth, args)
+    build &&
+      reservedShape(held, {
+        args,
+        engine: engineHere(),
+        stories,
+        width: namedWidth,
+      })
   );
   /** How each document stands, by its place. */
   const standings = new SvelteMap<number, StoryStanding>();
   /**
    * The shape its stories stood at at rest, told beside the page's own
    * address (hub preview.ts `PAGE_SHAPE_PATH`) where the media knew another:
-   * kept for every next Preview of these stories at this width, in any
-   * browser. Only the at-rest one (core `EMBED_STANDS`): after a list opened
+   * kept for every next Preview of these stories at this width in this
+   * engine, whatever the machine's own drew. Only the at-rest one (core `EMBED_STANDS`): after a list opened
    * and closed at 1540, the closed list's 506 was kept, and the next load
    * held its wells there and grew them 289px as the frames drew. Unheard,
    * the next stands at what the media knew; nothing waits on it.
    */
-  const tellShape = (drew: string[], heard: EmbedShape) => {
-    const had = held?.shapes?.said[storiesKey(drew, namedWidth, args)];
-    if (had?.h !== heard.h || had.w !== heard.w) {
+  const tellShape = (
+    { built, stories: drew }: { built: string; stories: string[] },
+    heard: EmbedShape
+  ) => {
+    const by = engineHere();
+    const had = held?.shapes?.said[saidKey(by, drew, namedWidth, args)];
+    if (had?.built !== built || had.h !== heard.h || had.w !== heard.w) {
       source.tellShape(id, {
+        built,
+        by,
         stories: drew,
         width: namedWidth,
         ...(args ? { args } : {}),
@@ -579,7 +598,7 @@
           known={one.known}
           least={namedWidth}
           name={named()}
-          onrest={(shape) => tellShape(one.stories, shape)}
+          onrest={(shape) => tellShape(one, shape)}
           onstanding={(now) => standings.set(at, now)}
           scheme={source.scheme()}
           width={one.width}

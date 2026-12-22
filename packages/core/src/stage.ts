@@ -104,15 +104,25 @@ export const sectionName = (
 export const CANVAS_EMBED_SIZE = "cawco:embed-size";
 
 /**
- * How a build's stories stand as their page says its shape:
- * - `arriving`: mounted and laid out with their fonts, their entrance still
- *   to play or playing. The Preview shows them from here, at the size it
- *   reserved where it knew one;
- * - `rest`: settled, before any press or key in them: the one shape kept for
+ * How a build's stories stand as their page says its shape. Until they rest
+ * it is the shape their entrance ends at, whatever it passes through:
+ * - `mounted`: mounted and laid out with their fonts. A Preview that knows
+ *   their size in its engine shows them from here;
+ * - `steady`: their pictures in, and a frame drawn in which nothing moved
+ *   that shape: they rest at it, their entrance still to play or playing;
+ * - `arriving`: whether they rest at it can't be told: the browser draws no
+ *   frame of them out of view, or they still lay themselves out;
+ * - `rest`: settled, before the person acted in them: the one shape kept for
  *   the next Preview's first paint ({@link CanvasShapes});
  * - `moved`: as they lay out since the person acted in them.
  */
-export const EMBED_STANDS = ["arriving", "rest", "moved"] as const;
+export const EMBED_STANDS = [
+  "mounted",
+  "steady",
+  "arriving",
+  "rest",
+  "moved",
+] as const;
 export type EmbedStands = (typeof EMBED_STANDS)[number];
 
 /**
@@ -195,19 +205,30 @@ export interface EmbedShape {
   w: number | null;
 }
 
+/** The browser engines, each of which draws a story at a size of its own: its faces' metrics, its form controls. */
+export const ENGINES = ["chromium", "gecko", "webkit"] as const;
+export type Engine = (typeof ENGINES)[number];
+
+/** A shape a view heard its stories say at rest: the engine that drew them, and the build it drew them from, by their keys in it ({@link CanvasShapes}). */
+export interface SaidShape extends EmbedShape {
+  built: string;
+  by: Engine;
+}
+
 /**
  * A design graph's shapes as a decision page's media carries them, so a
  * Preview's skeleton stands at its picture's own shape from its first paint
  * (dashboard decisions host Preview.svelte):
- * - `said`: what an embed of it said at rest, by the stories its Preview
- *   names and the width it names ({@link storiesKey}), as a Preview heard it
- *   and told beside its page (`/__cawco/page/<page>/shape`);
+ * - `said`: what an embed of it said at rest, by the engine that drew it, the
+ *   stories its Preview names and the width it names ({@link saidKey}), as a
+ *   Preview heard it and told beside its page
+ *   (`/__cawco/page/<page>/shape`);
  * - `drawn`: each story's rest frame as the stage's render report has it,
  *   for a Preview no embed has said yet.
  */
 export interface CanvasShapes {
   drawn: Record<string, { h: number; w: number }>;
-  said: Record<string, EmbedShape>;
+  said: Record<string, SaidShape>;
 }
 
 /**
@@ -240,7 +261,7 @@ export type DecisionMedia = {
 } | null;
 
 /**
- * The key of a Preview's at-rest shape: its stories, in the order it names
+ * What a Preview draws, as the key of its at-rest shape: its stories, in the order it names
  * them (empty for every story), the width it names (`@1280`; none where it
  * names none), and the args a direction sets over them (`#` and their JSON; none where
  * it sets none), which may draw it at another size.
@@ -251,6 +272,12 @@ export const storiesKey = (
   args?: Readonly<Record<string, unknown>> | null
 ): string =>
   `${stories.join("|")}${width === null ? "" : `@${width}`}${args && Object.keys(args).length > 0 ? `#${JSON.stringify(args)}` : ""}`;
+
+/** The key a shape engine `by` drew is kept by ({@link CanvasShapes}). */
+export const saidKey = (
+  by: Engine,
+  ...of: Parameters<typeof storiesKey>
+): string => `${by} ${storiesKey(...of)}`;
 
 /** Whether `value` is a shape an embed could say: a height past 0 and a width past 0 or none, finite, within reason. Ours: 20,000 px. */
 export const isEmbedShape = (value: unknown): value is EmbedShape => {
@@ -265,6 +292,10 @@ export const isEmbedShape = (value: unknown): value is EmbedShape => {
     (value.w === null || px(value.w))
   );
 };
+
+/** Whether `value` names an engine. */
+export const isEngine = (value: unknown): value is Engine =>
+  ENGINES.some((one) => one === value);
 
 /**
  * Where a design folder's page stands on its origin (`embed`, as the hub

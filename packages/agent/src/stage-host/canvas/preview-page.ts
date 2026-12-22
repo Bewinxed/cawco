@@ -12,8 +12,11 @@
  * It tells that view its shape (core `CANVAS_EMBED_SIZE`) once every story
  * has mounted and laid out with its fonts, waiting on no animation frame,
  * so a page the browser draws rarely (off screen, or not shown yet) says it
- * as soon; again once they have come to rest, the shape the next view
- * reserves; and as they lay out anew from then on. One that can't draw what
+ * as soon; then whether that shape is the one it rests at, which a view
+ * that knows none from this engine waits for ({@link EmbedStands}); again
+ * once they have come to rest, the shape the next view reserves; and as
+ * they lay out anew from then on. Until they rest it says the shape their
+ * entrances end at, never one they pass through. One that can't draw what
  * its address names says why (`CANVAS_EMBED_FAILED`).
  */
 
@@ -40,10 +43,10 @@ import {
 } from "./body";
 import { holdFocus } from "./held-focus";
 import { holdPageScroll } from "./held-scroll";
-import { cropHeld, drawnWidth } from "./ink";
-import { keepShell, layersOf } from "./layers";
+import { cropHeld } from "./ink";
+import { keepShell } from "./layers";
 import { type MountedStory, type MountStory, StoryRefused } from "./mount";
-import { arriving, SETTLE_MOST_MS } from "./page";
+import { arriving, atEnd, SETTLE_MOST_MS } from "./page";
 
 /** Between two stories, px: the gap a view reserves between them (dashboard Preview.svelte, `--spacing-items`). */
 const BETWEEN = 8;
@@ -56,6 +59,11 @@ const BETWEEN = 8;
  * (the @ menu opened by a typed `@`, usage lines read from their store).
  */
 const CROP_WAIT_MS = 5000;
+
+/** How long the drawings may take to show whether they stand at the shape they rest at, before the view is told that they can't: it shows them then. Our call: past a picture off the hub and a component that lays itself out over a few frames, short of a wait. */
+const STEADY_MOST_MS = 1000;
+/** How long a browser may take to draw a frame, past which it draws none here (Chromium, a frame out of view). Our call: past a busy page's slow frame. */
+const FRAME_MOST_MS = 250;
 
 /** Says `message` to the page holding this one. */
 const say = (message: PageSays): void =>
@@ -223,41 +231,79 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
     say({ type: CANVAS_EMBED_FAILED, why });
   };
 
-  /** How they stand from the next word on: `arriving` until they first come to rest, or the person acts in them. */
-  let stands: EmbedStands = "arriving";
-  let said = "";
-  /** The shape told as it stands now, unless it is what was told last. */
+  /** How they stand from the next word on. */
+  let stands: EmbedStands = "mounted";
+  /** They have come to rest once, or the person acted in them. */
+  const rested = () => stands === "rest" || stands === "moved";
+  /** The drawings' finite motions running now. */
+  const entrances = () =>
+    document
+      .getAnimations()
+      .filter(
+        (one) =>
+          arriving(one) &&
+          isA(one.effect, "KeyframeEffect") &&
+          drawn.some(({ story }) =>
+            story.body.contains((one.effect as KeyframeEffect).target)
+          )
+      );
+  /** The drawings' shape: as they stand once at rest or acted in, as their entrances end until then. */
+  const shape = (): { height: number; width: number } => {
+    const tall = () =>
+      Math.ceil(holder.offsetHeight) -
+      drawn.reduce((all, { story }) => all + story.added(), 0);
+    return {
+      height: rested() ? tall() : atEnd(entrances(), tall),
+      width: Math.ceil(Math.max(...drawn.map(({ story }) => story.across()))),
+    };
+  };
+  let said = { height: 0, width: 0 };
+  let saidStands: EmbedStands | null = null;
+  /** The shape told, unless it is what was told last: that the person acted is news only once it moves something. */
   const tell = () => {
     if (failure) {
       return;
     }
-    const height = Math.ceil(holder.offsetHeight);
-    // Each as wide as what it draws (ink.ts `drawnWidth`), up to its width.
-    const width = Math.ceil(
-      Math.max(
-        ...drawn.map(({ story }) =>
-          drawnWidth(story.body, layersOf(story.body))
-        )
-      )
-    );
-    const now = `${stands} ${width} ${height}`;
-    if (now !== said) {
+    const now = shape();
+    const news = stands !== saidStands && stands !== "moved";
+    if (news || now.height !== said.height || now.width !== said.width) {
       said = now;
-      say({ type: CANVAS_EMBED_SIZE, height, width, stands });
+      saidStands = stands;
+      say({ type: CANVAS_EMBED_SIZE, ...now, stands });
     }
   };
-  for (const input of ["pointerdown", "keydown"] as const) {
+  /** The drawings measured now, their frames grown round what they show. */
+  const measure = () => {
+    for (const { story } of drawn) {
+      story.measure();
+    }
+  };
+  /** They stand `next` from now on, unless the person has acted in them, and are told so. */
+  const come = (next: EmbedStands) => {
+    if (stands !== "moved") {
+      stands = next;
+    }
+    measure();
+    tell();
+  };
+  // The person's own act, heard ahead of the story: one that presses itself open as it mounts is at rest all the same.
+  for (const act of ["pointerdown", "keydown", "pointerover"] as const) {
     document.addEventListener(
-      input,
-      // A story that presses itself open as it mounts is at rest all the same.
-      ({ isTrusted }) => {
-        if (isTrusted) {
+      act,
+      ({ isTrusted, type }) => {
+        // The pointer passing over a drawing on its way in acts on nothing yet.
+        if (isTrusted && (type !== "pointerover" || stands === "rest")) {
           stands = "moved";
         }
       },
       true
     );
   }
+
+  /** Each time a drawing laid out anew, or its crop or what it shows moved its frame. */
+  let changes = 0;
+  /** What each change does past counting: nothing until its first word is out, then the shape told as it lays out. */
+  let told = (): void => undefined;
 
   try {
     await Promise.all(
@@ -268,6 +314,7 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
           args: asked.args,
           scheme,
           failed: (error) => fail(whyNot(ref, error)),
+          holding: { measured: () => told(), rested },
         }).catch((error: unknown) => {
           console.error(
             `[cawco] story ${ref} is not drawn:`,
@@ -290,10 +337,6 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
   ]);
   dressPage(scheme, ground);
 
-  /** Each time a drawing laid out anew, or its crop or its layers moved its frame. */
-  let changes = 0;
-  /** What each change does past counting: nothing until its first word is out, then the shape told as it lays out. */
-  let told = (): void => undefined;
   const uncut = () =>
     drawn.filter(({ story }) => story.crop && !cropHeld(story.body));
   const cut = Promise.withResolvers<void>();
@@ -336,13 +379,40 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
       return;
     }
   }
+  come("mounted");
   told = tell;
-  tell();
-  await rested();
-  if (stands === "arriving") {
-    stands = "rest";
+  come((await steady()) ? "steady" : "arriving");
+  await atRest();
+  come("rest");
+
+  /**
+   * Whether the drawings stand at the shape they rest at: their pictures
+   * in, and a frame drawn in which that shape stayed. False where the
+   * browser draws no frame here to tell by, or they still move it
+   * {@link STEADY_MOST_MS} on.
+   */
+  async function steady(): Promise<boolean> {
+    const end = performance.now() + STEADY_MOST_MS;
+    const left = () => Math.max(0, end - performance.now());
+    while (left() > 0) {
+      const coming = drawn.flatMap(({ story }) => pictures(story.body));
+      if (coming.length > 0) {
+        await readWithin(left(), () => Promise.allSettled(coming));
+      }
+      measure();
+      const { height, width } = shape();
+      const drew = await readWithin(FRAME_MOST_MS, frameDrawn);
+      if (drew.kind === "unanswered") {
+        return false;
+      }
+      measure();
+      const now = shape();
+      if (now.height === height && now.width === width) {
+        return true;
+      }
+    }
+    return false;
   }
-  tell();
 
   /**
    * The drawings at rest: a frame gone by in which nothing laid out anew,
@@ -353,7 +423,7 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
    * clock (Svelte's runs to its planned end in its frame loop, the Web
    * Animation only drawing it).
    */
-  async function rested(): Promise<void> {
+  async function atRest(): Promise<void> {
     await inView.promise;
     const end = performance.now() + SETTLE_MOST_MS;
     const left = () => Math.max(0, end - performance.now());
@@ -365,17 +435,7 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
       }
       const waits = [
         ...(document.fonts.status === "loaded" ? [] : [document.fonts.ready]),
-        ...document
-          .getAnimations()
-          .filter(
-            (one) =>
-              arriving(one) &&
-              isA(one.effect, "KeyframeEffect") &&
-              drawn.some(({ story }) =>
-                story.body.contains((one.effect as KeyframeEffect).target)
-              )
-          )
-          .map((one) => one.finished),
+        ...entrances().map((one) => one.finished),
         ...drawn.flatMap(({ story }) => pictures(story.body)),
       ];
       if (waits.length === 0) {

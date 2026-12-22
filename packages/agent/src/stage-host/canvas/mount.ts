@@ -23,7 +23,7 @@ import {
   wearScheme,
 } from "./body";
 import { holdCrop } from "./ink";
-import { holdLayers } from "./layers";
+import { CUT_FRAME, type Holding, holdLayers } from "./layers";
 import type { Adapter, SectionModule, StoryStands } from "./page";
 import { csfOf, StoryPreparer, storySpec, writtenArgs } from "./story-ready";
 
@@ -41,6 +41,8 @@ interface StoryAsk {
   args?: Readonly<Record<string, unknown>> | undefined;
   /** Hears what the story throws once it stands (an effect, a press); one thrown as it mounts refuses the mount. */
   failed?: (error: unknown) => void;
+  /** Hears its drawing measured again, and whether it has come to rest once (layers.ts `Holding`). */
+  holding?: Holding;
   scheme: Scheme;
   /** `file:Story`, or `Story` alone where one states file of the build has it. */
   story: string;
@@ -50,12 +52,18 @@ interface StoryAsk {
 
 /** A story standing in the element it was asked into. */
 export interface MountedStory {
+  /** How wide it shows, px: its crop's cut, else what it and its layers draw, as last measured. */
+  across: () => number;
+  /** How much of its height came of its window alone, px (layers.ts `LayersHeld`). */
+  added: () => number;
   /** What it mounts into, `width` px wide. */
   body: HTMLElement;
   /** What its frame is cut to; null for the whole of it. */
   crop: StoryCrop | null;
-  /** What stands in the element asked: its body cut to its crop, grown round the layers it opens. */
+  /** What stands in the element asked: its body cut to its crop, grown round what it shows past it. */
   frame: HTMLElement;
+  /** Measured now: its frame grown round what it shows. */
+  measure: () => void;
   /** Taken down, and what its `beforeEach` gave to clean up run. */
   unmount: () => Promise<void>;
   /** Drawn in `scheme` from now on. */
@@ -220,11 +228,16 @@ export function storyMounter(loads: BuiltLoads): MountStory {
       if (crop) {
         undo.push(holdCrop(frame, body, crop));
       }
-      undo.push(holdLayers(frame, body).release);
+      const held = holdLayers(frame, body, ask.holding);
+      undo.push(held.release);
       return {
+        across: () =>
+          CUT_FRAME in frame.dataset ? frame.offsetWidth : held.across(),
+        added: held.added,
         body,
         crop,
         frame,
+        measure: held.now,
         unmount: down,
         wear,
       };

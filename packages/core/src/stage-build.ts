@@ -206,6 +206,15 @@ export const storiesHeld = (
     )
   );
 
+/** The build a view of `stories` draws them from, as a shape it says names it (core stage.ts `SaidShape`): their keys in it, so a story built anew keeps nothing its old one said. */
+export const builtKeys = (
+  built: BuiltStories,
+  stories: readonly string[]
+): string =>
+  storiesHeld(built, stories)
+    .map((one) => one.key)
+    .join(".");
+
 /** Whether `name` (`Story`, or `file:Story`) names story `story` of states file `file`. */
 export const namesStory = (
   name: string,

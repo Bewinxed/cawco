@@ -202,6 +202,7 @@ import { createsPull } from "@cawco/core/session-pulls";
 import { keyTail, shortId } from "@cawco/core/short-id";
 import {
   isEmbedShape,
+  isEngine,
   STAGE_COMPONENTS,
   STAGE_DESIGN,
   STAGE_ENSURE,
@@ -216,7 +217,7 @@ import {
   STAGE_WRITE,
   type StageFrame,
   type StageStatus,
-  storiesKey,
+  saidKey,
 } from "@cawco/core/stage";
 import {
   STAGE_BUILD,
@@ -5945,19 +5946,21 @@ export const createServer = (
       const shape = { h: told.h, w: told.w ?? null };
       const canvas = typeof told.artifact === "string" ? told.artifact : "";
       const width = told.width ?? null;
-      const { stories } = told;
+      const { built, by, stories } = told;
       if (!(
         canvas &&
         (width === null || (typeof width === "number" && width > 0)) &&
         Array.isArray(stories) &&
         stories.every((one): one is string => typeof one === "string") &&
+        typeof built === "string" &&
+        isEngine(by) &&
         isEmbedShape(shape)
       )) {
         return problemResponse({
           status: 400,
           code: "shape-artifact-id-stories",
           detail:
-            "A shape is { artifact: id, stories: string[], width: the Preview's px or null, args?: the direction's args, h: px, w: px or null }.",
+            "A shape is { artifact: id, stories: string[], width: the Preview's px or null, args?: the direction's args, by: the engine that drew it, built: its stories' keys in the build, h: px, w: px or null }.",
         });
       }
       if (!artifacts.pageShows(pageId, canvas)) {
@@ -5971,8 +5974,8 @@ export const createServer = (
       const args = isRecord(told.args) ? told.args : undefined;
       return artifacts.keepSaidShape(
         canvas,
-        storiesKey(stories, width, args),
-        shape
+        saidKey(by, stories, width, args),
+        { ...shape, built, by }
       )
         ? new Response(null, { status: 204 })
         : problemResponse({

@@ -138,7 +138,7 @@ import { measureWords } from "@cawco/core/words/stage-measure";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { inTop, rectOf } from "@cawco/preview/overlay/frames";
 import { firstNames } from "@cawco/providers/names";
-import { markBody } from "./body";
+import { markBody, wearScheme } from "./body";
 import { differences, partsRead } from "./diff";
 import { forcedPlace } from "./forced";
 import { paintedBy } from "./ground";
@@ -940,11 +940,21 @@ export function bootStage(
    * its scroll edge's fade its own (page-style.ts `--stage-ground`). The
    * ground is the drawing's body's colour as computed in its scheme, so a
    * token it names answers the drawing's scheme, not the page's; one that
-   * paints none leaves the page's own.
+   * paints none leaves the page's own. Its width's document wears both as a
+   * build's page does (preview-page.ts `dressPage`): what the drawing paints
+   * past its body, and a layer it portals, stand on it.
    */
   const ground = () => {
+    const { backgroundColor: background, color, colorScheme } = drawing.style;
+    const own = drawing.ownerDocument;
+    for (const el of [own.documentElement, own.body]) {
+      wearScheme(el, colorScheme === "dark" ? "dark" : "light", {
+        background,
+        color,
+      });
+    }
     const rootStyle = document.documentElement.style;
-    rootStyle.colorScheme = drawing.style.colorScheme;
+    rootStyle.colorScheme = colorScheme;
     const painted = paintedBy(drawing);
     if (painted) {
       rootStyle.setProperty(STAGE_GROUND_VAR, painted);
@@ -1029,7 +1039,7 @@ export function bootStage(
   const holdHeight = (on: boolean) =>
     frame.style.setProperty(
       "--held-h",
-      on && !frame.hidden ? `${drawing.offsetHeight}px` : ""
+      on && !frame.hidden ? `${ownTall()}px` : ""
     );
 
   /**
@@ -1621,6 +1631,8 @@ export function bootStage(
 
   /** How tall the drawing stood as last read ({@link readLaid}): the frame shows it so; 0 until it is read, as a story mounts anew. */
   let drawnTall = 0;
+  /** The width it was last laid out at, px. */
+  let laidSlot = 0;
   /** A frame callback is asked for that reads the drawing's height and writes the frame's. */
   let tallFrame = 0;
 
@@ -1648,6 +1660,11 @@ export function bootStage(
     const drawn = fit === null ? slot : Math.min(slot, fit);
     drawnWidth = drawn;
     // Its width's document as wide as the width it is laid out at, and as tall as that width's screen or the drawing, whichever is the taller.
+    // One that grows with its window is read in its screen at a new width, as it is mounted.
+    if (slot !== laidSlot && layerHolds.get(drawing)?.added()) {
+      drawnTall = 0;
+    }
+    laidSlot = slot;
     page.sizeFrame(slot, Math.max(screenHeight(slot), drawnTall));
     frame.style.setProperty("--frame-w", `${drawn}px`);
     layersNow(stage);
@@ -1715,13 +1732,22 @@ export function bootStage(
     return true;
   }
 
+  /** How tall the drawing stands of itself, px: less what its window's own growth added (layers.ts `LayersHeld`). */
+  const ownTall = (): number =>
+    drawing.offsetHeight - (layerHolds.get(drawing)?.added() ?? 0);
+
   /**
    * The drawing's height as it stands now: the frame shows it so, and its
    * width's document is as tall as its screen, or as the drawing where
    * that is taller (at the page's own window, as tall as the window's room).
    */
   function readTall(slot: number | "window"): void {
-    const tall = drawing.offsetHeight;
+    if (ownTall() === drawnTall) {
+      return;
+    }
+    // Measured first: a height its window's growth gave it is told from its own there.
+    layersNow(stage);
+    const tall = ownTall();
     if (tall === drawnTall) {
       return;
     }
@@ -1786,7 +1812,7 @@ export function bootStage(
     const grown = grownBy(frame);
     const laidOut: StageLaid = {
       // Its layers with it: the frame stands grown round them (layers.ts).
-      tall: Math.ceil((drawing.offsetHeight + grown.bottom) * scale),
+      tall: Math.ceil((ownTall() + grown.bottom) * scale),
       scale,
       whole: wholeOf(drawn),
       width: drawn,
