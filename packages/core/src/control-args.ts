@@ -545,7 +545,11 @@ const SCHEMAS = {
       instanceIds: array(named),
     }),
   ]),
-  workspaceBundle: tuple([WorkspaceRef, text]),
+  workspaceBundle: tuple([
+    WorkspaceRef,
+    text,
+    optional(object({ commit: optional(text), has: text })),
+  ]),
   workspaceAt: tuple([WorkspaceRef, text, WorkspaceCommit, text]),
   inputsAdmit: tuple([texts, nullable(WorkspaceRef), nullable(text)]),
   inputsRead: tuple([

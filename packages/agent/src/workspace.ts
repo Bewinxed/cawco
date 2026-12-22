@@ -89,6 +89,7 @@ import type {
 } from "@cawco/core/workspace/controls";
 import {
   type CONTROL_WORKSPACE_AT,
+  type CONTROL_WORKSPACE_BUNDLE,
   type CONTROL_WORKSPACE_CREATE,
   CutCommitGone,
   holdsNothing,
@@ -1433,20 +1434,37 @@ const insideGit =
 const bundleName = (): string => `.cawco-bundle-${crypto.randomUUID()}`;
 
 /**
- * {@link CONTROL_WORKSPACE_BUNDLE}: the clone's HEAD and a bundle of its
- * commits past `origin/<base>`, made inside the boundary in its scratch dir
- * and read from there here. The file is opened without following a link and
+ * {@link CONTROL_WORKSPACE_BUNDLE}: the clone's HEAD, or the commit `ask`
+ * names, and a bundle of its commits past `origin/<base>` and past what the
+ * taker has, made inside the boundary in its scratch dir and read from there
+ * here. A bundle carries refs, never a bare commit, so git makes it in a git
+ * dir of its own there that shares the clone's store (gitrepository-layout
+ * `commondir`) and whose HEAD is that commit: the clone's own HEAD, which
+ * may have moved on, and its refs are left as they are. The file is opened without following a link and
  * taken only as a regular file of one link: the workspace writes that dir.
  */
 export const workspaceBundle = async (
-  workspace: WorkspaceRef,
-  base: string
+  ...[workspace, base, ask]: ControlArgs<typeof CONTROL_WORKSPACE_BUNDLE>
 ): Promise<WorkspaceCommit> => {
-  const upstream = shellQuote(`origin/${base}`);
   const git = insideGit(workspace);
-  const head = await git("git rev-parse --verify 'HEAD^{commit}'");
+  const head = await git(
+    `git rev-parse --verify ${shellQuote(`${ask?.commit ?? "HEAD"}^{commit}`)}`
+  );
+  // Those of them this clone has: a stage clone has no `origin/<base>`, and
+  // the taker's commit may be newer than this clone's last fetch.
+  const past = [...(base ? [`origin/${base}`] : []), ...(ask ? [ask.has] : [])]
+    .map((rev) => shellQuote(`${rev}^{commit}`))
+    .join(" ");
+  const known = (
+    await git(
+      `for rev in ${past}; do git rev-parse --verify --quiet "$rev" || true; done`
+    )
+  )
+    .split("\n")
+    .filter(Boolean)
+    .join(" ");
   const ahead = Number(
-    await git(`git rev-list --count HEAD --not ${upstream}`)
+    await git(`git rev-list --count ${head} --not ${known}`)
   );
   if (ahead === 0) {
     return { head, bundle: null };
@@ -1456,7 +1474,14 @@ export const workspaceBundle = async (
   const path = join(scratch, name);
   try {
     await git(
-      `git bundle create --quiet "$TMPDIR"/${name} HEAD --not ${upstream}`
+      [
+        "set -e",
+        "dir=$(mktemp -d)",
+        "trap 'rm -rf \"$dir\"' EXIT",
+        'git rev-parse --path-format=absolute --git-common-dir > "$dir/commondir"',
+        `echo ${head} > "$dir/HEAD"`,
+        `git --git-dir="$dir" bundle create --quiet "$TMPDIR"/${name} HEAD --not ${known}`,
+      ].join("\n")
     );
     const file = await open(
       path,
@@ -1486,8 +1511,10 @@ export const workspaceBundle = async (
 
 /**
  * {@link CONTROL_WORKSPACE_AT}: a workspace at another workspace's commit. The bundle is written into its scratch dir as a new file (never
- * through one already there), then inside its boundary git fetches its base
- * and the bundle. The commit is checked out, detached, with every untracked
+ * through one already there), then inside its boundary git fetches its base,
+ * when its history lacks what the bundle builds on, and the bundle. A check
+ * of a place's stage clone has the place's own checkout as its `origin`,
+ * which its boundary can't read, and lacks nothing of it. The commit is checked out, detached, with every untracked
  * file gone, by git on this host with the boundary closed
  * ({@link whileBoundaryClosed}, {@link closedCloneGit}'s checks first), as a
  * first cut checks out before its boundary exists: the policy denies the
@@ -1514,12 +1541,19 @@ export const workspaceAt = async (
   const name = bundleName();
   const path = join(scratch, name);
   try {
-    await git(`git fetch --quiet origin ${shellQuote(String(base))}`);
     if (bundle) {
       await writeStateFile(path, Buffer.from(bundle, "base64"), {
         exclusive: true,
         mode: 0o600,
       });
+    }
+    const whole = bundle
+      ? `git bundle verify --quiet "$TMPDIR"/${name}`
+      : `git merge-base --is-ancestor ${head} HEAD`;
+    await git(
+      `${whole} >/dev/null 2>&1 || git fetch --quiet origin ${shellQuote(String(base))}`
+    );
+    if (bundle) {
       await git(`git fetch --quiet "$TMPDIR"/${name} HEAD`);
     }
   } finally {

@@ -609,11 +609,21 @@ export const holdsNothing = (holding: WorkspaceHolding): boolean =>
 /**
  * A workspace's commit as another machine takes it: `head`, the clone's
  * HEAD, and `bundle`, a git bundle (base64) of every commit HEAD has that
- * `origin/<base>` does not, or null when it has none. Git runs inside the
- * workspace's boundary. Args `[WorkspaceRef, base]`; answers
+ * `origin/<base>` does not, or null when it has none. With `ask`
+ * ({@link WorkspaceBundleAsk}), of the commit it names in place of HEAD, and
+ * without what the taker has. Git runs inside the workspace's boundary. Args
+ * `[WorkspaceRef, base, WorkspaceBundleAsk?]`; answers
  * {@link WorkspaceCommit}. Machine-scoped.
  */
 export const CONTROL_WORKSPACE_BUNDLE = "workspaceBundle";
+
+/** What {@link CONTROL_WORKSPACE_BUNDLE} is asked for past the workspace itself. */
+export interface WorkspaceBundleAsk {
+  /** The commit bundled, wherever the clone's HEAD is by now; its HEAD when left out. */
+  commit?: string;
+  /** A commit the taker has, left out of the bundle with its history when this clone has it too. */
+  has: string;
+}
 
 /** What {@link CONTROL_WORKSPACE_BUNDLE} answers. */
 export interface WorkspaceCommit {
@@ -624,8 +634,9 @@ export interface WorkspaceCommit {
 
 /**
  * A workspace at another workspace's commit: a new one cut `from` another,
- * whose hub then sets its branch there. Inside its boundary, it
- * fetches `origin/<base>`, then the bundle, and checks out `head` detached,
+ * whose hub then sets its branch there, or a check's, which stays at the
+ * commit. Inside its boundary, it fetches `origin/<base>` when it lacks what
+ * the bundle builds on, then the bundle, and checks out `head` detached,
  * its tracked files as the commit has them and every untracked file gone
  * (ignored ones, a dependency install or a build, stay). Args
  * `[WorkspaceRef, base, WorkspaceCommit, sourceWorkspaceId]`. Machine-scoped.
