@@ -3,7 +3,7 @@
  * card `first-run`, "Looks right"), read from what the dashboard already
  * holds of the hub: its machines and what each harness on them reported,
  * the stream relay's journey, and the projects. The row stands while the
- * fleet has no project, once the hub is live and has listed them: its last
+ * fleet has no project of a person's, once the hub is live and has listed them: its last
  * step is the first project, and with it done the row is gone for good
  * (nothing claims a step while it is still being read).
  *
@@ -15,6 +15,7 @@
  * Settings › Browsers) or Later, and New project.
  */
 
+import { isFleetProject } from "@cawco/core/fleet-project";
 import { harnessName } from "@cawco/core/harness/kinds";
 import { machineLabel } from "@cawco/core/machine-names";
 import { goto } from "$app/navigation";
@@ -70,7 +71,7 @@ function relayOf(): FirstRunState["relay"] {
   return journey?.open || journey?.answered ? "later" : "todo";
 }
 
-/** The row's steps while it stands; null once there is a project, or before the hub is read. */
+/** The row's steps while it stands; null once a person has a project, or before the hub is read. */
 export function firstRunSteps(): FirstRunState | null {
   if (!(
     home.ready &&
@@ -81,7 +82,9 @@ export function firstRunSteps(): FirstRunState | null {
   )) {
     return null;
   }
-  if (projectsStore.projects.length > 0) {
+  // The Fleet project is the hub's own, there from its first start: a
+  // person has begun once there is another.
+  if (projectsStore.projects.some((one) => !isFleetProject(one.id))) {
     return null;
   }
   return {

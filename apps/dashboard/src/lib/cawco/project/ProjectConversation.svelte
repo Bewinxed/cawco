@@ -88,6 +88,7 @@
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import {
     IconChevronLeft,
     IconClose,
@@ -98,6 +99,8 @@
   import { crossIn } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { barGlass } from "../bar-glass.svelte";
+  import { modeSource } from "../caw-settings/caw-settings";
+  import ModeChip from "../caw-settings/ModeChip.svelte";
   import { dropStart } from "../spawn/parked.svelte";
   import CawAtWork from "./CawAtWork.svelte";
   import ConversationHero from "./ConversationHero.svelte";
@@ -441,10 +444,49 @@
     }
   }
 
+  /**
+   * The words that set the project up, sent through the hub as New project
+   * sends them (CawLead `sendSetUp`): the panel draws the conversation from
+   * the moment his view says the hub is starting it. Refused, they stand
+   * back in the field; why is his view's `problem`, which goes with its
+   * cause, or, where that says none, the refusal itself.
+   */
+  async function setItUp(text: string, extras: SendExtras) {
+    starting = true;
+    startError = "";
+    chosen = null;
+    fresh = false;
+    try {
+      await lead.sendSetUp(text, extras);
+      sentWith();
+      lead.draft.settle();
+      left = null;
+    } catch (error) {
+      startError = lead.problem ? "" : failureWords(error);
+    } finally {
+      starting = false;
+    }
+  }
+
+  // Why the last start was refused is about what it ran on: once that moves
+  // (an agent signed in, another mode), it says nothing of the next one.
+  let ranOn: string | undefined;
+  $effect(() => {
+    const now = lead.startsOn;
+    if (ranOn !== undefined && ranOn !== now) {
+      startError = "";
+    }
+    ranOn = now;
+  });
+
   /** The first words start a conversation in the project, which the panel then shows. */
   async function start(text: string, extras: SendExtras) {
     if (continues) {
       await goOn(text, extras);
+      return;
+    }
+    if (lead.setsUp) {
+      await setItUp(text, extras);
       return;
     }
     starting = true;
@@ -536,6 +578,12 @@
       }
     });
   });
+
+  /** The mode his conversation starts in, set by its composer until it has started; none on a harness with none. */
+  const startsIn = $derived(lead.view?.modeInEffect.value ?? null);
+  const modeFrom = $derived(
+    lead.view ? modeSource(lead.view.modeInEffect) : null
+  );
 
   /** What the hero's composer stands over the pane's foot, in px, as it reports it (Composer `onfoot`); 0 until it has. */
   let composerFoot = $state(0);
@@ -701,7 +749,10 @@
             docked={{
               draft: lead.draft,
               headRoom: "var(--spacing-bar-float)",
-              onsent: sentWith,
+              onsent: () => {
+                sentWith();
+                lead.wordsWent();
+              },
             }}
             focused={!onPreview}
             afterRows={setup ? setupTail : atWorkTail}
@@ -765,6 +816,7 @@
                   fleet={composerFleet}
                   agentName="Caw"
                   draft={lead.draft}
+                  lead={startsIn && lead.harness ? modeRow : undefined}
                   onfoot={(foot) => {
                     composerFoot = foot.stack;
                   }}
@@ -806,6 +858,26 @@
     {/if}
   </div>
 </div>
+
+{#snippet modeRow()}
+  {#if startsIn && lead.harness}
+    <Tip disabled={!modeFrom?.tip} label={modeFrom?.tip ?? ""}>
+      {#snippet children(tip)}
+        <span {...tip} class="inline-flex min-w-0" data-slot="starts-in">
+          <ModeChip
+            harness={lead.harness ?? "claude"}
+            id="caw-starts-in"
+            inherited={Boolean(modeFrom?.from)}
+            mode={startsIn}
+            onpick={(mode) =>
+              detach(lead.configure({ mode }), "set Caw's mode")}
+            readonly={connectionStore.hub === "unreachable"}
+          />
+        </span>
+      {/snippet}
+    </Tip>
+  {/if}
+{/snippet}
 
 {#snippet atWorkTail()}
   {#if atWork}

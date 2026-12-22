@@ -4,8 +4,7 @@
    * chip): its account (the shipped AccountSwitch, for a harness whose
    * models come by account), its harness and model (the New session
    * dialog's ModelSection, in its own popover as the session card opens it),
-   * and its mode (the New session dialog's PermissionSection, as its
-   * permission chip opens it). The chips share one popover surface
+   * and its mode (ModeChip). The chips share one popover surface
    * (NsPopoverGroup), so moving from one to the next glides.
    *
    * A field the row does not set itself is drawn in the chip's muted tone,
@@ -18,10 +17,7 @@
    */
   import { CLAUDE_PROVIDER } from "@cawco/core/accounts";
   import type { HarnessKind } from "@cawco/core/harness/kinds";
-  import {
-    type PermissionMode,
-    permissionModeNamed,
-  } from "@cawco/core/harness/modes";
+  import type { PermissionMode } from "@cawco/core/harness/modes";
   import { traitsOf } from "@cawco/core/harness/traits";
   import type { TriggerSetting } from "@cawco/core/triggers";
   import { cawSettingsWords as words } from "@cawco/core/words/caw-settings";
@@ -39,7 +35,6 @@
     IconChevronDown as Down,
     IconCpuBolt,
     IconReset,
-    IconShield,
   } from "#lib/icons.js";
   import { fades } from "#lib/platform/arrives.js";
   import {
@@ -52,14 +47,13 @@
   import HarnessLogo from "../HarnessLogo.svelte";
   import { signedInOn } from "../harness-offer.svelte";
   import { modelLabel } from "../models.svelte";
-  import { permissionModesFor } from "../permission-modes";
   import ModelSection from "../spawn/ModelSection.svelte";
   import NsPopover from "../spawn/NsPopover.svelte";
   import NsPopoverGroup from "../spawn/NsPopoverGroup.svelte";
-  import PermissionSection from "../spawn/PermissionSection.svelte";
   import { permissionLook } from "../spawn/permission-look";
   import { accountsStore } from "../stores/accounts.svelte";
   import type { TriggerField } from "./caw-settings";
+  import ModeChip from "./ModeChip.svelte";
 
   let {
     id,
@@ -213,13 +207,6 @@
   const modelName = $derived(
     withFrom(harness ? modelLabel(model ?? "", harness) : null, "model")
   );
-  /** The modes the harness has (Auto on Claude Code alone), as New session lists them. */
-  const modes = $derived(
-    permissionModesFor(listed).map((one) => ({
-      value: one.value,
-      disabled: false,
-    }))
-  );
   const look = $derived(mode ? permissionLook(mode, listed) : null);
   const modeName = $derived(
     withFrom(look?.name ?? (from.mode ? null : spawnWords.unchosenMode), "mode")
@@ -231,12 +218,15 @@
    */
   const faded = (field: TriggerField) =>
     from[field] ? "grayscale opacity-70" : undefined;
+  /** In a column of pickers each chip takes the column's width. */
+  const fill = $derived(
+    columns ? "flex-1 [&>[data-slot=chevron]]:ms-auto" : undefined
+  );
   const chip = (field: TriggerField) =>
     chipVariants({
       variant: "setting",
       tone: from[field] ? "muted" : undefined,
-      // In a column of pickers each chip takes the column's width.
-      class: columns ? "flex-1 [&>[data-slot=chevron]]:ms-auto" : undefined,
+      class: fill,
     });
 
   /**
@@ -290,13 +280,17 @@
         {@render harnessFace()}
         <span data-slot="chip-label">{modelName}</span>
       </span>
-      <span
-        data-tool
-        data-variant="static"
-        class={[chip("mode"), columns && "col-start-2"]}
-      >
-        {@render modeFace()}
-      </span>
+      <ModeChip
+        class={[fill, columns && "col-start-2"].filter(Boolean).join(" ")}
+        {glyphOnly}
+        harness={listed}
+        id={`${id}-mode`}
+        inherited={Boolean(from.mode)}
+        label={modeName}
+        {mode}
+        onpick={(next) => onchange({ mode: next })}
+        readonly
+      />
     {:else}
       <Tip disabled={!tipOf("model")} label={tipOf("model")}>
         {#snippet children(tip)}
@@ -372,39 +366,26 @@
               columns && "col-start-2",
             ]}
           >
-            <NsPopover
+            <ModeChip
               align={side.mode}
+              class={fill}
+              {glyphOnly}
+              harness={listed}
               id={`${id}-mode`}
-              label={spawnWords.permissionMode(modeName)}
-              onchange={(value) => {
-                if (value) {
-                  side.mode = sideFor(`${id}-mode`, MODE_W);
-                }
-                pop = value ? "mode" : null;
-              }}
-              open={pop === "mode"}
-              triggerClass={chip("mode")}
-              triggerData={{ "data-tool": true }}
-              width={MODE_W}
-            >
-              {#snippet trigger()}
-                {@render modeFace()}
-                <Down data-slot="chevron" />
-              {/snippet}
-              <PermissionSection
-                embedded
-                harness={listed}
-                {modes}
-                onchange={(next) => {
-                  pop = null;
-                  const offered = permissionModeNamed(next);
-                  if (offered) {
-                    onchange({ mode: offered });
+              inherited={Boolean(from.mode)}
+              label={modeName}
+              {mode}
+              onpick={(next) => onchange({ mode: next })}
+              bind:open={
+                () => pop === "mode",
+                (value) => {
+                  if (value) {
+                    side.mode = sideFor(`${id}-mode`, MODE_W);
                   }
-                }}
-                value={mode}
-              />
-            </NsPopover>
+                  pop = value ? "mode" : null;
+                }
+              }
+            />
             {@render reset("mode", ["mode"])}
           </span>
         {/snippet}
@@ -469,23 +450,4 @@
   {:else}
     <IconCpuBolt class="text-tx-2" />
   {/if}
-{/snippet}
-
-{#snippet modeFace()}
-  {#if look}
-    {const Icon = $derived(look.icon)}
-    <span
-      data-box
-      class={[
-        "inline-grid flex-none text-(--hue) [&>svg]:size-icon-16",
-        faded("mode"),
-      ]}
-      style:--hue={look.hue}><Icon /></span
-    >
-  {:else}
-    <IconShield class="text-tx-2" />
-  {/if}
-  <span class={glyphOnly ? "sr-only" : undefined} data-slot="chip-label"
-    >{modeName}</span
-  >
 {/snippet}

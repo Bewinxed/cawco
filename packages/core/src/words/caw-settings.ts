@@ -50,9 +50,15 @@ export const cawSettingsWords = {
   from: {
     caw: "your chat",
     fleet: "fleet",
+    area: "its area",
+    chosen: "your last choice",
     eachCaw: "each project",
     default: "default",
   },
+  /** His chat's mode while nobody has chosen one: its tooltip. */
+  chatModeDefault: "Used until you choose one",
+  /** His chat's mode is the one last chosen for its agent on that machine: its tooltip. */
+  chatModeChosen: "Your last choice for this agent",
   /** A trigger kind's mode nothing sets: its tooltip. */
   triggerModeDefault: "Default for triggers",
   /**

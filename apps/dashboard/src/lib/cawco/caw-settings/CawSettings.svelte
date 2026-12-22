@@ -31,7 +31,11 @@
   import { IconCloudCross } from "#lib/icons.js";
   import SwitchField from "../config/SwitchField.svelte";
   import CawHero from "./CawHero.svelte";
-  import type { CawRunsAs, TriggerSettingsView } from "./caw-settings";
+  import {
+    type CawRunsAs,
+    modeSource,
+    type TriggerSettingsView,
+  } from "./caw-settings";
   import RunsAs from "./RunsAs.svelte";
   import TriggerRow from "./TriggerRow.svelte";
 
@@ -94,6 +98,9 @@
      */
     sheet?: boolean;
   } = $props();
+
+  /** Where his chat's mode comes from, while the project sets none. */
+  const modeFrom = $derived(modeSource(chat.mode));
 </script>
 
 <div
@@ -148,16 +155,17 @@
       <h3 class="m-0 type-title text-tx">{words.chat}</h3>
       <RunsAs
         account={chat.account}
-        from={chat.mode === null ? { mode: words.from.fleet } : {}}
+        from={modeFrom.from ? { mode: modeFrom.from } : {}}
         harness={chat.harness}
         id="caw-chat"
         {installed}
         machineId={machine.id}
         machineName={machine.name}
-        mode={chat.mode}
+        mode={chat.mode.value}
         model={chat.model}
         onchange={onchat}
         readonly={hubAway}
+        tips={{ mode: modeFrom.tip }}
       />
       {#if refusedChat}
         <p data-slot="refused" class="m-0 text-danger type-meta" role="alert">

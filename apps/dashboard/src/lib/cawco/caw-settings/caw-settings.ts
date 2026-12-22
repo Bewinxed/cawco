@@ -14,12 +14,14 @@
  *   (`PATCH /api/projects/:id`).
  */
 import type { HarnessKind as Harness } from "@cawco/core/harness/kinds";
-import type { OfferedMode, PermissionMode } from "@cawco/core/harness/modes";
+import type { PermissionMode } from "@cawco/core/harness/modes";
+import type { CawModeInEffect } from "@cawco/core/project-conversation";
 import {
   type TriggerKind,
   type TriggerSetting,
   triggerModeDefault,
 } from "@cawco/core/triggers";
+import { cawSettingsWords as words } from "@cawco/core/words/caw-settings";
 
 export type TriggerField = keyof TriggerSetting;
 
@@ -87,12 +89,36 @@ export function fleetKind(fleet: TriggerSetting): TriggerKindView {
 
 /**
  * What Caw's chat runs as: the project's account (null: the fleet's
- * routing), his harness, model (null: its default) and mode (null: the
- * fleet's).
+ * routing), his harness, model (null: its default), and the mode his next
+ * start takes with where it comes from (core `CawModeInEffect`; a null
+ * value: his harness has none).
  */
 export interface CawRunsAs {
   account: string | null;
   harness: Harness;
-  mode: OfferedMode | null;
+  mode: CawModeInEffect;
   model: string | null;
+}
+
+/** Where a mode in effect comes from, as its chip says it: nothing for the project's own. */
+export function modeSource({ from }: CawModeInEffect): {
+  from?: string;
+  tip: string;
+} {
+  switch (from) {
+    case "project":
+      return { tip: "" };
+    case "chosen":
+      return { from: words.from.chosen, tip: words.chatModeChosen };
+    case "default":
+      return { from: words.from.default, tip: words.chatModeDefault };
+    case "area":
+    case "fleet":
+      return {
+        from: words.from[from],
+        tip: words.inheritedFrom(words.from[from]),
+      };
+    default:
+      return from satisfies never;
+  }
 }

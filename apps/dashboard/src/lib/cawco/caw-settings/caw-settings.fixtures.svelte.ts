@@ -216,7 +216,7 @@ export const CHAT: CawRunsAs = {
   account: "jude",
   harness: "claude",
   model: "claude-opus-5-5",
-  mode: "acceptEdits",
+  mode: { value: "acceptEdits", from: "project" },
 };
 
 /** The fleet's defaults per kind: comments run on Sonnet in Accept edits, routine runs ask first; the rest fall to Caw's chat. */
@@ -317,7 +317,9 @@ export class FixtureCaw {
       harness: CHAT.harness,
       hearsTasks: true,
       instanceId: "caw-cockpit",
-      mode: CHAT.mode,
+      firstWords: null,
+      mode: "acceptEdits",
+      modeInEffect: CHAT.mode,
       model: CHAT.model,
       on,
       problem: null,

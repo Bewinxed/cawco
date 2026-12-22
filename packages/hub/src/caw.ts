@@ -60,13 +60,18 @@ import {
   harnessNamed,
   type PLAN_ORIGIN,
 } from "@cawco/core/harness/kinds";
-import { modeUnchosen, type OfferedMode } from "@cawco/core/harness/modes";
+import {
+  modeOn,
+  modeUnchosen,
+  type OfferedMode,
+} from "@cawco/core/harness/modes";
 import { traitsOf } from "@cawco/core/harness/traits";
 import type { MachinePath } from "@cawco/core/machine-path";
 import type { OutsiderRule } from "@cawco/core/outsiders";
 import {
   CAW_NO_MACHINE,
   type CawInitiated,
+  type CawModeInEffect,
   type CawRunning,
   type CawStart,
   type ProjectConversationView,
@@ -121,6 +126,7 @@ import type { ProjectStops } from "./project-stops";
 import { suggestionsUnfit } from "./project-suggestions";
 import type { ProblemsOf } from "./refusal";
 import type { CawToolName } from "./roles";
+import { continueBody } from "./routes/session-bodies";
 import {
   SETUP_CARDS,
   SETUP_PARTS,
@@ -537,6 +543,15 @@ export interface CawDeps {
     payload: SpawnPayload
   ) => Promise<MachinePath | SpawnProblem>;
   /**
+   * Why the hub would refuse `start` in the project now, its press's own
+   * checks run alone and nothing started (server.ts `checkStarts`);
+   * undefined when it would take it.
+   */
+  readonly startRefusal: (
+    start: CawStart,
+    projectId: string
+  ) => Promise<string | undefined>;
+  /**
    * A project's forget stop path (project-stops.ts): its running sessions as
    * a tree, and their stop, each end reported as `project.stop` once its
    * machine confirms it (or deferred to an away machine's next register).
@@ -607,6 +622,7 @@ export const createCaw = ({
   rename,
   send,
   spawn,
+  startRefusal,
   stops,
   turnEnded,
   views,
@@ -675,7 +691,7 @@ export const createCaw = ({
     const folder = folderFor(project);
     return folder
       ? { machineId: folder.machineId, cwd: folder.cwd }
-      : await leadHome(project.id);
+      : await leadHome.place(project.id);
   };
 
   /** Why the conversation could not start for the project now, on or off, or null. */
@@ -687,11 +703,15 @@ export const createCaw = ({
   };
 
   /**
-   * Why the project's conversation last failed to start (a permission mode
-   * nobody chose, a machine refusing it), by project, until a start goes:
-   * the project's head says it ({@link view}).
+   * Why the project's conversation last failed to start, by project: its
+   * head and his panel say it ({@link problemNow}). `checked`: the hub's own
+   * check of the start refuses it too (an agent signed out, a folder gone),
+   * so it is read again at each look and goes with its cause. Any other (its
+   * machine failing it, its first words not taken) is what happened to that
+   * one start, and stands until the next is asked for or what it starts on
+   * changes.
    */
-  const startProblems = new Map<string, string>();
+  const startProblems = new Map<string, { checked: boolean; why: string }>();
 
   /**
    * The permission mode a start of the project's conversation takes for
@@ -710,13 +730,37 @@ export const createCaw = ({
     undefined;
 
   /**
+   * The mode a start of the project's conversation takes when what starts
+   * it names none (core {@link CawModeInEffect}), on `machineId`: the
+   * project's in effect, else the one the person last chose for its harness
+   * there, else Ask first. As its harness runs it (core `modeOn`).
+   */
+  const modeInEffect = (
+    project: ProjectRow,
+    machineId: string | undefined
+  ): CawModeInEffect => {
+    const harness = project.cawHarness;
+    const has = traitsOf(harness).permissionModes;
+    const { from, value } = project.inEffect.cawMode;
+    if (has.length === 0) {
+      return { value: null, from: "default" };
+    }
+    if (value) {
+      return { value: modeOn(value, has), from };
+    }
+    const chosen = machineId ? db.chosenMode(machineId, harness) : undefined;
+    return chosen
+      ? { value: chosen, from: "chosen" }
+      : { value: modeUnchosen(has), from: "default" };
+  };
+
+  /**
    * How a start of the project's conversation goes, the one rule for the
    * hub's starts and the person's (his panel's first words,
    * project/conversation.ts on the dashboard; {@link CawStart}): where
    * ({@link placeFor}), on the project's harness and model, in `mode` (the
-   * start's own, {@link modeFor}), else the one the person last chose for
-   * that harness on that machine, else Ask first (core `modeUnchosen`).
-   * Refused, in the words the project's head says it, while no machine is
+   * start's own, {@link modeFor}), else the one in effect there ({@link
+   * modeInEffect}), none on a harness with none. Refused, in the words the project's head says it, while no machine is
    * online.
    */
   const startOf = async (
@@ -737,9 +781,9 @@ export const createCaw = ({
       harness,
       model: project.cawModel ?? null,
       permissionMode:
-        mode ??
-        db.chosenMode(place.machineId, harness) ??
-        modeUnchosen(traitsOf(harness).permissionModes),
+        traitsOf(harness).permissionModes.length === 0
+          ? null
+          : (mode ?? modeInEffect(project, place.machineId).value),
     };
     return start;
   };
@@ -796,15 +840,23 @@ export const createCaw = ({
    * once its words are taken, in the same step, so nothing between sees it
    * unnamed. A start whose words do not go is undone: its session is
    * deleted, the project's conversation stays as it was, and why stands as
-   * the project's `problem` ({@link view}) until a start goes.
+   * the project's `problem` ({@link startProblems}). The last start's goes
+   * as this one begins, and every open page hears that it did.
    */
   const startConversation = async (project: ProjectRow, start: Start) => {
+    startProblems.delete(project.id);
     const how = await startOf(project, start.mode);
     if (how instanceof ElysiaStatus) {
+      startProblems.set(project.id, {
+        why: how.response.detail,
+        checked: true,
+      });
+      projectsChanged();
       return how;
     }
     const instanceId = crypto.randomUUID();
     startingIds.set(project.id, instanceId);
+    projectsChanged();
     const spawned = await spawn(how.machineId, {
       instanceId,
       cwd: how.cwd,
@@ -816,7 +868,10 @@ export const createCaw = ({
       requestId: crypto.randomUUID(),
     });
     if (spawned instanceof ElysiaStatus) {
-      startProblems.set(project.id, spawned.response.detail);
+      startProblems.set(project.id, {
+        why: spawned.response.detail,
+        checked: (await startRefusal(how, project.id)) !== undefined,
+      });
       projectsChanged();
       return spawned;
     }
@@ -829,14 +884,13 @@ export const createCaw = ({
       const why = conversationWords.firstSendRefused(
         "why" in sent ? sent.why : NOT_TAKEN
       );
-      startProblems.set(project.id, why);
+      startProblems.set(project.id, { why, checked: false });
       projectsChanged();
       console.warn(
         `[caw] ${project.name}: its conversation's start was undone (${instanceId}): ${why}`
       );
       return problem(409, { code: "caw-start-undone", detail: why });
     }
-    startProblems.delete(project.id);
     setConversation(project.id, instanceId);
     console.log(
       `[caw] ${project.name}: started its conversation on ${project.cawHarness} (${instanceId})`
@@ -951,6 +1005,13 @@ export const createCaw = ({
     sent.refusal?.kind === "machine-away"
       ? awayProblem(sent.refusal.machineId, sent.why)
       : problem(409, { code: "caw-send-not-taken", detail: sent.why });
+
+  /** What a start of the conversation runs on moved: how one start failed says nothing of the next ({@link startProblems}). */
+  const startsOnMoved = (projectId: string): void => {
+    if (startProblems.get(projectId)?.checked === false) {
+      startProblems.delete(projectId);
+    }
+  };
 
   /** Ends the project's conversation and clears it: its harness or model moved. */
   const retire = (project: ProjectRow): void => {
@@ -1076,7 +1137,49 @@ export const createCaw = ({
     }
   };
 
-  const view = (projectId: string) => {
+  /**
+   * Why the conversation could not start now, or why its last start failed
+   * ({@link startProblems}), one the hub's check finds asked of it again: a
+   * cause put right takes its words with it, and another cause standing
+   * says its own. First words still held say a start of theirs did not go,
+   * though the hub that saw why has restarted since: it is asked for them too.
+   */
+  const problemNow = async (project: ProjectRow): Promise<string | null> => {
+    const now = problemOf(project);
+    if (now || standing(project)) {
+      return now;
+    }
+    const held = startProblems.get(project.id);
+    const asks = held ? held.checked : project.firstWords !== null;
+    if (!asks || starting.has(project.id)) {
+      return held?.why ?? null;
+    }
+    const how = await startOf(project, modeFor(project, undefined));
+    const why =
+      how instanceof ElysiaStatus
+        ? how.response.detail
+        : await startRefusal(how, project.id);
+    // A start asked for meanwhile says for itself.
+    if (starting.has(project.id) || startProblems.get(project.id) !== held) {
+      return startProblems.get(project.id)?.why ?? null;
+    }
+    if (why === undefined) {
+      startProblems.delete(project.id);
+      return null;
+    }
+    startProblems.set(project.id, { why, checked: true });
+    return why;
+  };
+
+  const view = async (projectId: string) => {
+    const asked = projectOf(projectId);
+    if (asked instanceof ElysiaStatus) {
+      return asked;
+    }
+    const why = await problemNow(asked);
+    const machineId =
+      folderFor(asked)?.machineId ?? (await leadHome.machine(projectId));
+    // As it stands once those are read, so the view is of one moment.
     const project = projectOf(projectId);
     if (project instanceof ElysiaStatus) {
       return project;
@@ -1090,8 +1193,10 @@ export const createCaw = ({
       harness: project.cawHarness,
       model: project.cawModel,
       mode: project.cawMode,
+      modeInEffect: modeInEffect(project, machineId),
+      firstWords: project.firstWords,
       instanceId: project.conversationInstanceId,
-      problem: problemOf(project) ?? startProblems.get(projectId) ?? null,
+      problem: why,
       starting: starting.has(projectId),
       startingId: startingIds.get(projectId) ?? null,
       running: initiated(project),
@@ -1549,12 +1654,14 @@ export const createCaw = ({
      * anyone's (outsiders.ts). `changesSettings`: whether its sessions may change
      * what his chat and each kind of trigger run as (project-settings.ts
      * `set_caw`, `set_trigger`, `set_account`), Caw's settings panel's
-     * switch.
+     * switch. `firstWords`, null: the words the project was made with went
+     * another way (sent in a conversation he already has), and wait no more.
      */
-    configure(
+    async configure(
       projectId: string,
       change: {
         attemptsHearComments?: boolean;
+        firstWords?: null;
         harness?: string;
         hearsTasks?: boolean;
         initiated?: CawInitiated;
@@ -1586,6 +1693,12 @@ export const createCaw = ({
       if (moved) {
         retire(project);
       }
+      if (moved || change.mode !== undefined) {
+        startsOnMoved(projectId);
+      }
+      if (change.firstWords === null) {
+        db.setProjectCaw(projectId, { firstWords: null });
+      }
       configured(
         project,
         { on, ...switchesAfter(project, change) },
@@ -1595,7 +1708,7 @@ export const createCaw = ({
           moved,
         }
       );
-      return view(projectId);
+      return await view(projectId);
     },
 
     /**
@@ -1620,7 +1733,7 @@ export const createCaw = ({
      * merely in the project is not one. Refused for a session the hub does
      * not list, one of another project, or one discarded.
      */
-    name(projectId: string, instanceId: string) {
+    async name(projectId: string, instanceId: string) {
       const project = projectOf(projectId);
       if (project instanceof ElysiaStatus) {
         return project;
@@ -1642,7 +1755,7 @@ export const createCaw = ({
         startProblems.delete(project.id);
         setConversation(project.id, instanceId);
       }
-      return view(projectId);
+      return await view(projectId);
     },
 
     /**
@@ -1704,9 +1817,12 @@ export const createCaw = ({
      * conversation starts with the project-setup skill in its context. Made
      * from your words, its first message is your words alone; made from a
      * session's offer, it opens on CawCo's notice of your act (kept as the
-     * project's first note too). Answers the conversation's session; a
-     * conversation that cannot start says why on the project's head, and the
-     * project stands either way.
+     * project's first note too). Your words are the project's from here
+     * until its conversation has them (schema `firstWords`), so a start
+     * refused loses none: his panel holds them, and sends them, as they stand
+     * or changed, through here again. Answers the conversation's session, or
+     * why it cannot start, which the project's head says too; the project
+     * stands either way.
      */
     async setup(
       projectId: string,
@@ -1714,14 +1830,20 @@ export const createCaw = ({
         /** The note a project without a prompt opens with (an offer's). */
         note?: ProjectNote;
         prompt?: string;
-      }
+      } & Carried
     ) {
       const project = projectOf(projectId);
       if (project instanceof ElysiaStatus) {
         return project;
       }
       const prompt = ask.prompt?.trim();
-      if (!prompt) {
+      const carried: Carried = {
+        ...(ask.images?.length ? { images: ask.images } : {}),
+        ...(ask.attachments?.length ? { attachments: ask.attachments } : {}),
+      };
+      if (prompt) {
+        db.setProjectCaw(project.id, { firstWords: prompt });
+      } else {
         noticeIn(
           project,
           ask.note ?? {
@@ -1738,6 +1860,7 @@ export const createCaw = ({
               kind: "project-setup",
               trigger: "the person made the project with these words",
               words: prompt,
+              carried,
             }
           : {
               by: "act",
@@ -1752,7 +1875,11 @@ export const createCaw = ({
         console.warn(
           `[caw] ${project.name}: its setup did not reach its conversation: ${told.response.detail}`
         );
-        return;
+        return told;
+      }
+      if (prompt) {
+        db.setProjectCaw(project.id, { firstWords: null });
+        projectsChanged();
       }
       return told.instanceId;
     },
@@ -1965,6 +2092,8 @@ export const cawRoutes = (caw: Caw) =>
           // trigger run as (project-settings.ts `set_caw`, `set_trigger`,
           // `set_account`): Caw's settings panel's switch.
           changesSettings: t.Optional(t.Boolean()),
+          // The words the project was made with went another way.
+          firstWords: t.Optional(t.Null()),
         }),
       },
       ({ params, body }) => caw.configure(params.id, body)
@@ -1973,6 +2102,29 @@ export const cawRoutes = (caw: Caw) =>
     // on what and in which mode. It may make the project's folder, so it is
     // asked for, never read.
     .post("/api/projects/:id/caw/place", ({ params }) => caw.start(params.id))
+    // The project's first words sent, again after a refused start or from
+    // its board (caw `setup`): its conversation sets the project up from
+    // them. Answers its session, or why it did not start.
+    .post(
+      "/api/projects/:id/caw/setup",
+      {
+        body: t.Object({
+          // Something said: words, not spaces alone.
+          text: t.String({ pattern: "\\S" }),
+          images: continueBody.properties.images,
+          attachments: continueBody.properties.attachments,
+        }),
+      },
+      async ({ params, body, request, server }) => {
+        server?.timeout(request, 0);
+        const instanceId = await caw.setup(params.id, {
+          prompt: body.text,
+          ...(body.images ? { images: body.images } : {}),
+          ...(body.attachments ? { attachments: body.attachments } : {}),
+        });
+        return instanceId instanceof ElysiaStatus ? instanceId : { instanceId };
+      }
+    )
     // A conversation his panel started is the project's conversation now.
     .post(
       "/api/projects/:id/caw/conversation",
