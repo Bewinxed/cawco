@@ -96,6 +96,19 @@ export class PreviewFrame {
   refusedEntries = 0;
 
   /**
+   * The frame that holds the lock's own page, on its way through the entry
+   * ({@link turnedAway}): that page's load is none of the preview's, so its
+   * silence is not counted ({@link loadedFrame}). Counted, a first preview
+   * in a browser with no pass whose page took longer than PAGE_SILENT_MS
+   * from the lock's load was said to its session as a page the panel
+   * can't show, while it was still arriving.
+   */
+  #atLock: HTMLIFrameElement | null = null;
+
+  /** The current load's wait for the page's first word ({@link loadedFrame}); the next load's takes its place. */
+  #silence: ReturnType<typeof setTimeout> | undefined;
+
+  /**
    * The frame's load: another artifact, another address (a Reload or Try
    * again of a page whose address is one load's: {@link loadAgain}), a
    * Reload, Try again, or the frame taken down and back (the hub's word, the
@@ -489,6 +502,7 @@ export class PreviewFrame {
         this.connected = false;
         this.loaded = false;
         this.pageHeld = false;
+        clearTimeout(this.#silence);
         // A new load says again whether it is served.
         this.proxyDown = null;
         // A pick the old page asked for has no page left to answer.
@@ -624,17 +638,23 @@ export class PreviewFrame {
       });
       return;
     }
+    this.#atLock = frame;
     const entry = await entryTo(origin, this.#deps.previewReach.framePlace);
+    if (frame !== this.iframe) {
+      return;
+    }
+    this.#atLock = null;
     if ("refused" in entry) {
       this.#deps.paneNotice.say({
         message: previewWords.passRefused(entry.refused),
         again: "reload",
       });
+      // The lock's page is all this load comes to: its silence is counted now.
+      this.loadedFrame(this.frameKey);
       return;
     }
-    if (frame === this.iframe) {
-      frame.src = entry.url;
-    }
+    clearTimeout(this.#silence);
+    frame.src = entry.url;
   }
 
   /** The proxy's page says which hop failed (`cawco:down`, frame-down.ts): the pane cannot read a preview origin's document. */
@@ -646,10 +666,14 @@ export class PreviewFrame {
 
   loadedFrame(key: string) {
     this.#deps.previewReach.heldBy(this.iframe?.contentWindow ?? null);
+    this.#taking();
+    if (this.#atLock === this.iframe) {
+      return;
+    }
     this.loadedKey = key;
     this.silentKey = null;
-    this.#taking();
-    setTimeout(() => {
+    clearTimeout(this.#silence);
+    this.#silence = setTimeout(() => {
       if (
         key === this.frameKey &&
         this.loadedKey === key &&
