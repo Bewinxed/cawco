@@ -27,7 +27,7 @@
    * `withAsked`); GitHub or Linear moves at the setup's Save. A refusal
    * puts it back and stands under the tiles (RowFault). Under them, one
    * row's switch holds outsiders' issues and comments in Needs you, or lets
-   * them start sessions (the project's `outsiders`); it moves at the press.
+   * them through as anyone's (the project's `outsiders`); it moves at the press.
    */
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
@@ -783,7 +783,7 @@
     >
   {/if}
 
-  <!-- Outsiders' issues and comments: held in Needs you, or a session started (the project's `outsiders`). -->
+  <!-- Outsiders' issues and comments: held in Needs you, or handled as anyone's (the project's `outsiders`). -->
   <RowList label={words.tasks.outsiders}>
     <SectionRow
       enabled={record.outsiders === "hold"}

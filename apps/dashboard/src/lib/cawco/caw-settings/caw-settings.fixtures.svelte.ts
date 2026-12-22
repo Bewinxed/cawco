@@ -219,7 +219,7 @@ export const CHAT: CawRunsAs = {
   mode: "acceptEdits",
 };
 
-/** The fleet's defaults per kind: comments run on Sonnet in Accept edits, routine results ask first; the rest fall to Caw's chat. */
+/** The fleet's defaults per kind: comments run on Sonnet in Accept edits, routine runs ask first; the rest fall to Caw's chat. */
 export const FLEET: Record<TriggerKind, TriggerSetting> = {
   comments: {
     ...UNSET,
@@ -237,7 +237,7 @@ export const KINDS_UNSET: Record<TriggerKind, TriggerSetting> = byTriggerKind(
   () => UNSET
 );
 
-/** Routine results set to run on Codex's mini model, the rest inherited. */
+/** Routine runs set to run on Codex's mini model, the rest inherited. */
 export const OWN_OVERRIDDEN: Record<TriggerKind, TriggerSetting> = {
   ...KINDS_UNSET,
   "routine-results": {

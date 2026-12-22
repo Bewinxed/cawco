@@ -148,7 +148,7 @@ export interface SettingsRecord {
   landing: LandsMode;
   largeFiles: LargeFiles;
   machines: FleetMachine[];
-  /** What an outsider's issue or comment does: held in Needs you, or a session started. */
+  /** What an outsider's issue or comment does: held in Needs you, or handled as anyone's. */
   outsiders: OutsiderRule;
   places: ProjectPlace[];
   project: { id: string; name: string };

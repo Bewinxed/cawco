@@ -271,7 +271,7 @@ export const configureCaw = async (
     mode?: OfferedMode | null;
     model?: string | null;
     on?: boolean;
-    /** What an issue or comment from an outsider does: held, or a session started. */
+    /** What an issue or comment from an outsider does: held, or handled as anyone's. */
     outsiders?: OutsiderRule;
   }
 ): Promise<ProjectConversationView> => {

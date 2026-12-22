@@ -227,9 +227,9 @@ export const STANDING_CONTEXT_SHARE = 0.5;
  * The kinds of trigger that have their own harness, model, mode and account
  * (the owner's card "Where triggers go", settings: "Its own setting per
  * kind of trigger"): comments (a task's comments and to-dos, a page's
- * pins and notes), routine results (a routine's runs and reports), task
- * moves (a task moved or created) and inbound events (inbound, GitHub and
- * fleet-watch events). Any other trigger takes the project's Caw settings.
+ * pins and notes), a routine's runs (`routine-results`), task moves (a task
+ * moved or created) and fleet watch's runs (`inbound-events`; an event from
+ * outside starts no session). Any other trigger takes the project's Caw settings.
  */
 export const TRIGGER_KINDS = [
   "comments",

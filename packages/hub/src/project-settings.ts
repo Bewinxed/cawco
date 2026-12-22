@@ -54,8 +54,8 @@
  *   whether their comment reaches the task's attempt (jev-tasks.ts), through
  *   the same `configure`.
  * - `set_outsiders`: what an event from someone an outside service does
- *   not vouch for does (outsiders.ts): `hold` it for the person, or `start`
- *   a session on it, through the same `configure`.
+ *   not vouch for does (outsiders.ts): `hold` it for the person, or `start`,
+ *   handled as anyone's, through the same `configure`.
  * - `set_account`: the account the project's sessions start on when a start
  *   names none (an account's id, nickname or email; null for the fleet's
  *   routing), checked and written as the person's own edit is
