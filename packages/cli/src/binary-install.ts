@@ -31,8 +31,9 @@ import type {
   BinaryUpdateState,
 } from "@cawco/core/binary-updates";
 import { writeWrapper } from "@cawco/core/binary-wrapper";
+import type { MachineCapability } from "@cawco/core/capabilities";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
-import { HARNESSES } from "@cawco/core/harness/kinds";
+import { HARNESS_PLUGINS, HARNESS_TOOLS } from "@cawco/core/harness/kinds";
 import { INSTALL_JOINED, INSTALL_STEP_PREFIX } from "@cawco/core/join";
 import { machineId } from "@cawco/core/machine-id";
 import { unknownMigrations } from "@cawco/core/migration-state";
@@ -47,8 +48,12 @@ import { awaitJoined } from "./await-joined";
 import { keepJoinedHub } from "./joined-hub";
 import { awaitFirstMachineReady, dashboardUrl, service } from "./service";
 
-/** Tools offered at install: what CawCo uses, none of it required to start. */
-const OFFERED = ["git", ...HARNESSES] as const;
+/**
+ * Tools offered at install, by the ids the capability report names them by
+ * (each harness's is its descriptor's `tool`): what CawCo uses, none of it
+ * required to start.
+ */
+const OFFERED: readonly string[] = ["git", ...HARNESS_TOOLS];
 
 export interface BinaryInstallOptions {
   /** Ask in this terminal before installing a missing tool. */
@@ -75,28 +80,48 @@ async function runAllowed(id: string): Promise<boolean> {
       if (yes.value) {
         return true;
       }
-      console.log(`${id}: skipped. CawCo works without it.`);
+      console.log(`${id}: skipped.`);
       return false;
     case "unanswered":
       console.log(
         yes.reason === "timeout"
-          ? `${id}: skipped, nobody answered within ${secondsOf(yes.after)}s. CawCo works without it.`
-          : `${id}: skipped, the terminal's input ended. CawCo works without it.`
+          ? `${id}: skipped, nobody answered within ${secondsOf(yes.after)}s.`
+          : `${id}: skipped, the terminal's input ended.`
       );
       return false;
     case "not asked":
-      console.log(`${id}: skipped. CawCo works without it.`);
+      console.log(`${id}: skipped.`);
       return false;
     default:
       unhandled("read", yes);
   }
 }
 
-/** Says what is missing and offers each fix; a no, or no terminal, installs nothing. */
+/** What a machine with no harness at all is told: that it needs one, and each one's install command. */
+const noHarnessWords = (items: readonly MachineCapability[]): string => {
+  const commands = items.flatMap((item) => {
+    const plugin = HARNESS_PLUGINS.find((one) => one.tool === item.id);
+    return plugin && item.installCommand
+      ? [`  ${plugin.words.name}: ${item.installCommand}`]
+      : [];
+  });
+  return [
+    "No agent is installed on this machine. CawCo needs at least one to run anything.",
+    ...(commands.length > 0
+      ? ["To add one, run its command here:", ...commands]
+      : []),
+  ].join("\n");
+};
+
+/**
+ * Says what is missing and offers each fix; a no, or no terminal, installs
+ * nothing. A machine left with no harness at all is told so
+ * ({@link noHarnessWords}).
+ */
 async function offerTools(ask: boolean): Promise<boolean> {
   let installed = false;
   try {
-    const { probeMachineCapabilities } =
+    const { anyHarnessInstalled, probeMachineCapabilities } =
       await import("@cawco/agent/machine-capabilities");
     const { items } = await probeMachineCapabilities();
     for (const item of items) {
@@ -110,11 +135,7 @@ async function offerTools(ask: boolean): Promise<boolean> {
       console.log(
         `${item.id}: not installed. ${item.reason ?? ""}${command && !item.reason?.includes(command) ? `\n  To install it: ${command}` : ""}`
       );
-      if (!(
-        command &&
-        ask &&
-        (OFFERED as readonly string[]).includes(item.id)
-      )) {
+      if (!(command && ask && OFFERED.includes(item.id))) {
         continue;
       }
       if (!(await runAllowed(item.id))) {
@@ -137,6 +158,9 @@ async function offerTools(ask: boolean): Promise<boolean> {
           `${item.id}: the install command failed. CawCo is installed.`
         );
       }
+    }
+    if (!(await anyHarnessInstalled())) {
+      console.log(noHarnessWords(items));
     }
   } finally {
     closeAsking();
