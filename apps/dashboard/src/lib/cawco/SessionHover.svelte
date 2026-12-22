@@ -132,7 +132,13 @@
       if (openId) {
         open(row, id);
       } else {
-        dwell = setTimeout(() => open(row, id), OPEN_AFTER);
+        dwell = setTimeout(() => {
+          // Its menu, asked for in the wait, has the row: the card stood over
+          // the menu and took its presses.
+          if (row.dataset.state !== "open") {
+            open(row, id);
+          }
+        }, OPEN_AFTER);
       }
     };
     const leave = () => release();
