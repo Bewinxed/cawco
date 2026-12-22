@@ -1,6 +1,8 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
   import { descriptorOf } from "@cawco/core/harness/kinds";
+  import type { StartRefusal } from "@cawco/core/start-check";
+  import { accountsWords } from "@cawco/core/words/accounts";
   import { configurePage } from "@cawco/core/words/configure";
   import { spawnWords } from "@cawco/core/words/spawn";
   import { quote } from "@cawco/providers/quote";
@@ -45,6 +47,7 @@
     continuationStageWords,
     continuing,
   } from "../continue.svelte";
+  import { signInHref } from "../harness-offer.svelte";
   import { conversationHref } from "../links";
   import { markColour, markHue } from "../mark";
   import { boardStore } from "../stores/board.svelte";
@@ -78,7 +81,7 @@
   import { startSession } from "./start-session.svelte";
 
   interface Notice {
-    fix?: { slug: "accounts" | "cli-tools"; href: string };
+    fix?: { label: string; href: string };
     icon: Component;
     line?: string;
     title: string;
@@ -182,17 +185,40 @@
       (draft.check.pending && !draft.checked ? spawnWords.form.reading : "")
   );
   const informational = $derived(!(uncancelled || lineHold));
+  /** Where a refusal is put right, and what its link says. */
+  function wayOf(fix: NonNullable<StartRefusal["fix"]>): {
+    label: string;
+    href: string;
+  } {
+    switch (fix) {
+      case "sign-in":
+        return {
+          label: accountsWords.setup.signInOn(draft.refusedOn),
+          href: signInHref(draft.harness),
+        };
+      case "cli-tools":
+        return {
+          label: spawnWords.form.open(configurePage(fix)),
+          href: `/config/cli-tools#tool-${descriptorOf(draft.harness).tool}`,
+        };
+      case "accounts":
+        return {
+          label: spawnWords.form.open(configurePage(fix)),
+          href: "/config/accounts",
+        };
+      default:
+        return fix satisfies never;
+    }
+  }
   /** Beside Start: why the hub won't take it here and the page that fixes it, Auto as Bypass, Full Send. */
   const notices = $derived.by(() => {
     const list: Notice[] = [];
     const held = holdAt("notice");
     const { refusal } = draft;
-    const slug = held?.words === refusal?.words ? refusal?.fix : undefined;
-    const tool = `cli-tools#tool-${descriptorOf(draft.harness).tool}`;
-    if (slug) {
-      const href = `/config/${slug === "cli-tools" ? tool : slug}`;
-      const icon = slug === "cli-tools" ? I.IconTerminal : I.IconKey;
-      list.push({ title: held?.words ?? "", icon, fix: { slug, href } });
+    const fix = held?.words === refusal?.words ? refusal?.fix : undefined;
+    if (fix) {
+      const icon = fix === "cli-tools" ? I.IconTerminal : I.IconKey;
+      list.push({ title: held?.words ?? "", icon, fix: wayOf(fix) });
     } else if (held || draft.autoElsewhere) {
       const title =
         held?.words ?? spawnWords.autoElsewhere(speakerName(draft.harness));
@@ -786,7 +812,7 @@
     href={fix.href}
     onclick={onclose}
   >
-    Open {configurePage(fix.slug)}
+    {fix.label}
   </a>
 {/snippet}
 

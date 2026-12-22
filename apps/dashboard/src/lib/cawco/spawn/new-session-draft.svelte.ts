@@ -429,7 +429,14 @@ export class NewSessionDraft {
   }
   /** The first thing the press would refuse, on any machine. */
   get refusal(): StartRefusal | undefined {
-    return this.checked?.machines.find((one) => one.refusal)?.refusal;
+    return this.#refused?.refusal;
+  }
+  get #refused() {
+    return this.checked?.machines.find((one) => one.refusal);
+  }
+  /** The machine {@link refusal} is of, by its name. */
+  get refusedOn(): string {
+    return hostOf(this.#refused?.machineId ?? "");
   }
   /** That Start makes the folder, on the machines without it. */
   get folderNote(): string {

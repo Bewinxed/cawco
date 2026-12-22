@@ -19,6 +19,13 @@ export const spawnWords = {
   /** One refused start, in the refusal's own words. */
   refusedLine: (refusal: string) => `${spawnWords.refused}: ${refusal}`,
   /**
+   * A start refused because no account is signed in for its harness on the
+   * machine (hub account-signin.ts `unsignedHarness`): said before anything
+   * about its models, which a harness lists only once it is signed in.
+   */
+  notSignedIn: (harness: string, machine: string) =>
+    `${harness} isn't signed in on ${machine}. Sign in to it in ${configurePage("accounts")}.`,
+  /**
    * A start refused on its machine because the project checkout it runs in
    * has no folder there (agent session.ts `workdirFor`): moved or removed by
    * hand, never made again empty.
@@ -350,6 +357,8 @@ export const spawnWords = {
     continue: "Continue",
     fork: "Fork",
     startMany: (count: number) => `Start ${count} sessions`,
+    /** The link to the Configure page that puts a refusal right: "Open Configure › Accounts". */
+    open: (page: string) => `Open ${page}`,
     /** The reading line while a machine is read, and Start while the folder is. */
     reading: "Reading…",
     checkingFolder: "Checking the folder…",

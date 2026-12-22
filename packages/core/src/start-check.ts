@@ -25,8 +25,8 @@ export interface StartRefusal {
    * start itself (its model, account, harness or project).
    */
   about: "where" | "folder" | "machine" | "mode" | "clean" | "start";
-  /** The Configure page that puts it right: the harness's CLI, or Accounts. */
-  fix?: "accounts" | "cli-tools";
+  /** What puts it right: Configure's Accounts, the harness's CLI there, or signing the harness in on the machine. */
+  fix?: "accounts" | "cli-tools" | "sign-in";
   /** For the mode: none was chosen, or the machine refuses the one asked. */
   mode?: "unchosen" | "refused";
   words: string;

@@ -2416,7 +2416,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
         moving += 1;
       } else if (traitsOf(row.harness).accountDir || isOnePlan(account)) {
         // Its next send is refused for want of an account (placement's
-        // `noAccountRefusal`): its line says it stopped, and why. One on a
+        // `noHarnessSigninRefusal`): its line says it stopped, and why. One on a
         // plan (core `isOnePlan`) goes back on that plan alone, and a
         // ChatGPT plan's offers to continue elsewhere meanwhile
         // (launch-accounts.ts `accountLaunch`).
