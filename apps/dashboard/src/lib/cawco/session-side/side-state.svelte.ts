@@ -23,7 +23,7 @@ import {
 const KEY = "cawco-side-pane";
 
 /** The pane's tabs, in the switch's order. */
-const SIDE_TABS = ["preview", "changes", "files", "task"] as const;
+export const SIDE_TABS = ["preview", "changes", "files", "task"] as const;
 export type SideTab = (typeof SIDE_TABS)[number];
 
 const KeptPaneShape = z.object({

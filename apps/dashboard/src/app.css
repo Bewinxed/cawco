@@ -856,6 +856,25 @@
   inherits: false;
 }
 
+/* The widths a split's page and surface keep while its panes slide (Split
+   `holdPanes`), each read by the box it is set on, or its child, alone:
+   inherited, each write restyled every element of the conversation (525,
+   25ms) or of the surface (900, 30ms), as a slide began and as it ended. */
+@property --page-hold {
+  syntax: "*";
+  inherits: false;
+}
+@property --surface-hold {
+  syntax: "*";
+  inherits: false;
+}
+/* The width a tab of a conversation's pane is laid out at (SessionSide
+   `widthOf`), read by its own box alone, as the two above. */
+@property --tab-width {
+  syntax: "*";
+  inherits: false;
+}
+
 /* A Files card's least width (ArtifactCards), which its masonry reads in px
    to count its columns. Typed as a length, so its computed value is px
    whatever it is written as: untyped, `calc(var(--spacing) * 37)` read back
@@ -1127,6 +1146,7 @@
      conversation is never laid out again frame by frame. Over the content's own width utilities (a page held to the
      pane's width by `max-w-full`), so in this layer. */
   [data-main-pane][data-page-held] > * {
+    --page-hold: inherit;
     flex: none;
     inline-size: var(--page-hold);
     max-inline-size: none;
