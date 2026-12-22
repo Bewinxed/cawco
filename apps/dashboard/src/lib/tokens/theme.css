@@ -1303,6 +1303,76 @@
   color: var(--color-tx);
   @apply edge-float-arrowed;
 }
+/* The one tooltip of a glass, gliding between its items (glide-tip.svelte,
+   which writes the numbers it goes to: its words' size, `--tip-fit-w` and
+   `--tip-fit-h`; how far its item's middle is off its own, `--tip-fit-off`;
+   and its place along its side, `--tip-fit-at`, which each move to another
+   item adds its way to). Its layer's box takes the place and the size it
+   goes to at once; the tooltip goes there from what is drawn, all of it on
+   one clock (`--tip-w`, `--tip-h`, `--tip-off`, `--tip-at`): off its layer
+   by the way it has left, its margins holding the layer's box at the size
+   it goes to. It grows round its middle along its side, and away from its
+   item across it. Its first size and place are taken at once
+   (`data-gliding`: it has stood a frame). */
+@property --tip-w {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --tip-h {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --tip-off {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --tip-at {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@utility tip-glides {
+  --tip-at: var(--tip-fit-at);
+  --tip-way: calc(var(--tip-at) - var(--tip-fit-at));
+  --tip-w: var(--tip-fit-w);
+  --tip-h: var(--tip-fit-h);
+  --tip-off: var(--tip-fit-off);
+  --tip-w-left: calc(var(--tip-fit-w) - var(--tip-w));
+  --tip-h-left: calc(var(--tip-fit-h) - var(--tip-h));
+  --tip-arrow-at: calc(50% + var(--tip-off));
+  width: var(--tip-w);
+  height: var(--tip-h);
+  margin: calc(var(--tip-h-left) / 2) calc(var(--tip-w-left) / 2);
+  & > [data-slot="tooltip-arrow"] {
+    --kit-arrow-at: var(--tip-arrow-at);
+  }
+  &[data-side="top"] {
+    margin-block: var(--tip-h-left) 0;
+    transform: translateX(var(--tip-way));
+  }
+  &[data-side="bottom"] {
+    margin-block: 0 var(--tip-h-left);
+    transform: translateX(var(--tip-way));
+  }
+  &[data-side="left"] {
+    margin-inline: var(--tip-w-left) 0;
+    transform: translateY(var(--tip-way));
+  }
+  &[data-side="right"] {
+    margin-inline: 0 var(--tip-w-left);
+    transform: translateY(var(--tip-way));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &[data-gliding] {
+      transition-property: --tip-w, --tip-h, --tip-off, --tip-at;
+      transition-duration: var(--duration-fast);
+      transition-timing-function: var(--ease-drawer);
+    }
+  }
+}
 /* A float that points at what it stands on with its arrow (`layer-arrow`):
    a tooltip, a popover drawn with one. Floating UI's FloatingArrow is the
    model: the arrow is an SVG of the float's ground laid over the float's

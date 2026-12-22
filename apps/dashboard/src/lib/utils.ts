@@ -113,6 +113,8 @@ const twMergeConfig = (theme: ThemeNames) => {
         // and a row on its surface's inset sets its own width and sides.
         "steps-in": [{ "steps-in": ["", "page", "float"] }],
         "row-inset": ["row-inset"],
+        // A gliding tooltip says its own size and margins (theme.css).
+        "tip-glides": ["tip-glides"],
         pe: ["pe-to-measure"],
         "color-scheme": ["scheme-inherit"],
         "max-h": ["max-h-inherit"],
@@ -178,6 +180,7 @@ const twMergeConfig = (theme: ThemeNames) => {
         // (design.css `glass-row`), so it replaces a recipe's corner and pad.
         "glass-row": ["rounded", "p"] as const,
         "row-inset": ["w", "mx", "ms", "me", "px", "ps", "pe"] as const,
+        "tip-glides": ["w", "h", "m"] as const,
         "type-role": [...fontResets],
         "font-shorthand": [...fontResets],
       },
@@ -188,6 +191,7 @@ const twMergeConfig = (theme: ThemeNames) => {
 /** The class groups the theme and the house add to tailwind-merge's own. */
 type HouseGroup =
   | "glass-row"
+  | "tip-glides"
   | "steps-in"
   | "row-inset"
   | "animation-duration"
