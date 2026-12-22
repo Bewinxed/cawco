@@ -2293,13 +2293,17 @@ export class Cascade {
   private readonly referenceIn: (doc: Document) => ParentNode;
   /** The page's turn before a build reads its sheets, with what the page left due settled (tune-frames.ts `PageFrames.settled`): the walk's first slice pays none of it. */
   private readonly settled: () => Promise<void>;
+  /** Told each time a root's sheets change by Tune's hand (a probe sheet or the glide's adopted or taken back): the page's style is due with no change a mutation tells (tune-frames.ts `PageFrames.stir`). */
+  private readonly adopted: () => void;
 
   constructor(
     referenceIn: (doc: Document) => ParentNode,
-    settled: () => Promise<void> = nextTask
+    settled: () => Promise<void> = nextTask,
+    adopted: () => void = () => undefined
   ) {
     this.referenceIn = referenceIn;
     this.settled = settled;
+    this.adopted = adopted;
   }
 
   /** The root's probe sheet if it stands for the root's sheets as they are now; null while it is stale, building, missing or put away. */
@@ -2375,6 +2379,7 @@ export class Cascade {
       for (const sheet of installed.sheets) {
         root.adoptedStyleSheets.push(sheet);
       }
+      this.adopted();
     }
     if (isA(root, "Document")) {
       this.placeStandIns(doc, installed.built.generation);
@@ -2428,6 +2433,7 @@ export class Cascade {
     }
     drop(doc, installed.dead);
     installed.dead = [];
+    this.adopted();
   }
 
   private async rebuild(root: Root): Promise<Installed | null> {
@@ -2544,6 +2550,7 @@ export class Cascade {
     for (const sheet of sheets) {
       root.adoptedStyleSheets.push(sheet);
     }
+    this.adopted();
     if (flows) {
       this.placeStandIns(doc, built.generation);
       standValues(doc, built.generation, flows.root, flows.body);
@@ -2588,6 +2595,7 @@ export class Cascade {
     if (!glide.adopted) {
       doc.adoptedStyleSheets.push(glide.sheet);
       glide.adopted = true;
+      this.adopted();
     }
   }
 
