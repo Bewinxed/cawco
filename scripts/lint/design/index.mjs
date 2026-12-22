@@ -59,6 +59,7 @@ import { skipHidesByClip } from "./skip-hide.mjs";
 import { spreadKeepsClass } from "./spread-keeps-class.mjs";
 import { startingTracks } from "./starting-track.mjs";
 import { svgImages } from "./svg-image.mjs";
+import { teardownOwnState } from "./teardown-own-state.mjs";
 import { readsContexts, toolingContexts } from "./tooling-context.mjs";
 import { tooltipProviderAtRoot } from "./tooltip-provider.mjs";
 import { typedPropertyReads } from "./typed-property-read.mjs";
@@ -434,6 +435,7 @@ const FIND = {
   "house/spread-keeps-class": spreadKeepsClass,
   "house/one-primary": onePrimary,
   "house/typed-property-read": typedPropertyReads,
+  "house/teardown-own-state": teardownOwnState,
   "house/no-arbitrary-length": arbitraryLengths,
   "house/no-color-share": colorShares,
   "house/no-level-by-hand": levelsByHand,

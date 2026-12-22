@@ -1,4 +1,5 @@
-import { getContext, setContext, untrack } from "svelte";
+import { getContext, setContext } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 
 /** What a group is given by its root: its props, read live. */
 export interface OptionGroupProps {
@@ -23,8 +24,10 @@ export class OptionGroupState {
   readonly #props: OptionGroupProps;
   /** The option focus last stood on, which keeps the tab stop. */
   active = $state<string | null>(null);
+  /** The options drawn, each its own entry: one leaving never takes out another of the same value. */
+  readonly #drawn = new SvelteSet<{ value: string }>();
   /** Every option's value, in the order the options were drawn. */
-  options = $state<string[]>([]);
+  readonly options = $derived(Array.from(this.#drawn, (one) => one.value));
   readonly multiple = $derived.by(() => this.#props.multiple());
   readonly disabled = $derived.by(() => this.#props.disabled());
   readonly readonly = $derived.by(() => this.#props.readonly());
@@ -73,13 +76,10 @@ export class OptionGroupState {
 
   /** An option drawn: it joins the group's order; the returned function takes it out. */
   register(option: string): () => void {
-    untrack(() => {
-      this.options = [...this.options, option];
-    });
+    const drawn = { value: option };
+    this.#drawn.add(drawn);
     return () => {
-      untrack(() => {
-        this.options = this.options.filter((v) => v !== option);
-      });
+      this.#drawn.delete(drawn);
     };
   }
 }

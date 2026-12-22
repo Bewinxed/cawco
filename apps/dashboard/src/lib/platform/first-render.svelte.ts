@@ -18,18 +18,21 @@
  * a task after the page's, and draws the server's answers too: it keeps the
  * page held (`keep`) until it has.
  */
+import { SvelteSet } from "svelte/reactivity";
+
 let released = $state(false);
-let kept = $state(0);
+/** The served regions that keep it held, each its own entry. */
+const keeping = new SvelteSet<symbol>();
 /**
  * Held, as one value: what reads it is woken when it changes, not each time
- * `released` or `kept` moves under it. A served region's keep and release,
+ * `released` or `keeping` moves under it. A served region's keep and release,
  * and the Shell's release while a region still keeps it, leave it held,
  * and each woke every list that draws from the server's answers
  * (kept.svelte.ts `drawnFrom`): Recent's rows were built twice over in the
  * task that hydrates a conversation's pane, 30 ms on a fleet of two
  * thousand sessions.
  */
-const held = $derived(!released || kept > 0);
+const held = $derived(!released || keeping.size > 0);
 
 export const firstRender = {
   /** Whether what is drawn is still the server's first paint. */
@@ -42,13 +45,10 @@ export const firstRender = {
   },
   /** Holds the server's answers until the returned call: a served region still to hydrate. */
   keep(): () => void {
-    kept += 1;
-    let done = false;
+    const region = Symbol("held");
+    keeping.add(region);
     return () => {
-      if (!done) {
-        done = true;
-        kept -= 1;
-      }
+      keeping.delete(region);
     };
   },
 };
