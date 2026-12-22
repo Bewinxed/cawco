@@ -16,6 +16,7 @@ import { detach } from "@cawco/core/detach";
 import { stillUnsent, type UnsentDraft } from "@cawco/core/unsent-words";
 import { artifactWords } from "@cawco/core/words/artifacts";
 import { commentWords } from "@cawco/core/words/comments";
+import { notSent } from "@cawco/core/words/held-sends";
 import { previewWords } from "@cawco/core/words/preview";
 import { untrack } from "svelte";
 import { z } from "zod";
@@ -233,7 +234,7 @@ export class PaneDoc {
    */
   readonly headLine = $derived.by(() => {
     if (this.view?.notSent) {
-      return artifactWords.notSent(this.view.notSent);
+      return notSent(this.view.notSent);
     }
     if (!(
       this.view?.sentAt &&

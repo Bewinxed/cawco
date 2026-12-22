@@ -19,7 +19,7 @@
    * question unfolds under it, where Delete was pressed.
    * Then the line saying its element is gone, or that it stands resolved,
    * each with its way back; then, when its delivery reached no one or it
-   * stands only on the page, "Not sent: why" with Try again (a comment goes
+   * stands only on the page, "Not sent. Why." with Try again (a comment goes
    * to the session by itself once written). Then the thread, the one part
    * that scrolls, opened at its newest entry's first line (the owner's pick
    * "At the reply's first line"): the
@@ -57,6 +57,7 @@
   import { artifactWords as words } from "@cawco/core/words/artifacts";
   import { commentWords as said } from "@cawco/core/words/comments";
   import { commonWords } from "@cawco/core/words/common";
+  import { notSent } from "@cawco/core/words/held-sends";
   import { previewWords } from "@cawco/core/words/preview";
   import { type Snippet, tick, untrack } from "svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
@@ -833,7 +834,7 @@
         class="m-0 min-w-0 text-pretty wrap-anywhere text-danger"
         role="status"
       >
-        {said.notSent(whyNotSent)}
+        {notSent(whyNotSent)}
       </p>
       {#if heldFor?.cause === "asleep"}
         <div class="basis-full">{@render wake?.()}</div>

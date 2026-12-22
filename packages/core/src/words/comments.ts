@@ -6,11 +6,7 @@
  */
 import type { Unplaced } from "../comments/made-view";
 import { commonWords } from "./common";
-
-/** A reason's own full stop, which the line that quotes it puts back. */
-const FINAL_STOP = /\.$/u;
-/** A delivery no one took, before its reason. */
-const NOT_SENT = "Not sent:";
+import { notSent } from "./held-sends";
 
 export const commentWords = {
   /** A comment sent, refused by the hub: what came of it, said after the hub's sentence (`hubRefusal`). */
@@ -126,20 +122,22 @@ export const commentWords = {
   // A comment whose delivery reached no one, and its way back.
   tryAgain: commonWords.tryAgain,
   retryComment: (n: number) => `Try comment ${n} again`,
-  notSentHead: NOT_SENT,
-  notSent: (why: string) => `${NOT_SENT} ${why.replace(FINAL_STOP, "")}.`,
   /** Why a mark only the page holds isn't sent, once its link has stood down past its grace: the hub can't be reached, never what closed the socket. */
   hubUnreached:
-    "the hub can't be reached. It's kept on this device and goes once the hub is back",
+    "The hub can't be reached. It's kept on this device and goes once the hub is back.",
   /** A comment's Try again that didn't reach the hub within its bound. */
   notReachedHub:
     "This comment hasn't reached the hub, which can't be reached. It's kept on this device and goes once the hub is back.",
   /** A Send the dashboard makes whose open page didn't hand over its picks within `seconds`. */
   sendPageSilent: (seconds: number) =>
-    `${NOT_SENT} the page open here didn't hand over its picks within ${seconds} seconds (timeout). Your picks are kept on the page. Press Send again.`,
+    notSent(
+      `The page open here didn't hand over its picks within ${seconds} seconds (timeout). Your picks are kept on the page. Press Send again.`
+    ),
   /** The page's Send, held while the hub couldn't be reached for `seconds`: the picks stay on the page and reach the hub once it is back. */
   sendHeld: (seconds: number) =>
-    `${NOT_SENT} the hub couldn't be reached for ${seconds} seconds. Your picks are kept on this page and reach the hub once it's back; press Send again then.`,
+    notSent(
+      `The hub couldn't be reached for ${seconds} seconds. Your picks are kept on this page and reach the hub once it's back; press Send again then.`
+    ),
   // Changed since you looked: the tag over the page, and what a screen reader hears.
   changedSince: (n: number) => `${n} changed since you looked`,
   /** The changes tag on its tour: where it stands, with its noun kept. */

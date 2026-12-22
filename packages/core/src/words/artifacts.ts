@@ -61,8 +61,6 @@ export const artifactWords = {
   sendCount: (count: number) => `Send ${count}`,
   sendNamed: (count: number, ask: string) => `Send ${count} on ${ask}`,
   sending: "Sending…",
-  /** A Send no one took: why, in the hub's words, its own sentence. */
-  notSent: (why: string) => `Not sent. ${why}`,
   openNamed: (ask: string) => `Open ${ask}`,
   /** A notice: a revision with nothing asked. */
   changedSince: (name: string, count: number) =>

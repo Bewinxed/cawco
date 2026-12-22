@@ -19,6 +19,7 @@
    */
   import type { Pin } from "@cawco/core/comments/model";
   import { commentWords as said } from "@cawco/core/words/comments";
+  import { notSent } from "@cawco/core/words/held-sends";
   import { MediaQuery } from "svelte/reactivity";
   import type { TransitionConfig } from "svelte/transition";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -211,7 +212,7 @@
               "text-danger",
             ]}
             data-line="back"
-            data-not-sent="">{said.notSent(back.why)}</span
+            data-not-sent="">{notSent(back.why)}</span
           >
         {:else if back?.kind === "held"}
           <span
