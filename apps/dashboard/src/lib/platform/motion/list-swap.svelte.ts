@@ -27,8 +27,7 @@
  * style, which a component's scoped <style> cannot rewrite.
  */
 import type { TransitionConfig } from "svelte/transition";
-import { animate } from "./animate";
-import { dur, ease, motionOk } from "./curves.svelte";
+import { dur, motionOk } from "./curves.svelte";
 
 /** The leaving rows' beat. */
 const outMs = () => dur("--duration-base");
@@ -182,35 +181,6 @@ export class ListSwap<T> {
    */
   static enterAt(i: number, notBefore = 0): number {
     return Math.max(Math.min(i, STAGGER_CAP) * inStagger(), notBefore);
-  }
-
-  /**
-   * Rows a list grows by, with nothing leaving it (the update toast opening
-   * to its whole notes): they come in as a swap's new rows do (`ns-in-r`),
-   * --duration-step apart and capped alike, with no lead, since no old row is
-   * there to wait for. With reduced motion they are simply there.
-   *
-   * @browser
-   */
-  static reveal(rows: readonly Element[]): void {
-    if (!motionOk.current) {
-      return;
-    }
-    rows.forEach((row, i) => {
-      animate(
-        row,
-        [
-          { opacity: 0, transform: "translateX(var(--spacing-rise))" },
-          { opacity: 1, transform: "none" },
-        ],
-        {
-          duration: inMs(),
-          delay: Math.min(i, STAGGER_CAP) * inStagger(),
-          easing: ease("--ease-out"),
-          fill: "backwards",
-        }
-      );
-    });
   }
 
   #enter(): void {
