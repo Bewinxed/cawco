@@ -767,11 +767,6 @@ export function startAlone(deps: AloneDeps): Alone {
     // A press on the page out of Comment mode: the open thread closes.
     "cawco:press": () => closeCard(),
     "cawco:key": (message) => keyed(message.key),
-    // Esc in Comment mode with nothing open: the overlay went back to Interact itself.
-    "cawco:escape": () => {
-      mode = "interact";
-      drawMode();
-    },
     "cawco:sync": (message) => {
       if (message.state === "lost") {
         away.textContent = commentWords.hubAway;

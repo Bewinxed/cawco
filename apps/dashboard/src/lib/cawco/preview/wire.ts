@@ -580,7 +580,6 @@ const PAGE_MESSAGES = [
   "cawco:press",
   "cawco:pin-at",
   "cawco:key",
-  "cawco:escape",
   SHORTCUT_MESSAGE,
   "cawco:error",
   "cawco:resolved",

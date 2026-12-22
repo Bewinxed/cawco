@@ -3,8 +3,10 @@
    * The Comments card on a desk: the kit's popover from the head's Comments
    * button, and the open thread a second one beside it (the owner's pick on
    * pin 51: selecting a comment shows its thread as a second card). Both stay
-   * while he works on the page: only Comments shuts them, so a press
-   * outside, Escape and focus moves leave them be.
+   * while he works on the page: a press outside and a focus move leave them
+   * be, and Comments or Escape shuts them. Escape is the pane's to answer
+   * (`onescape`), which puts away the innermost of what stands open: a
+   * comment being written, then the thread, then the card.
    *
    * `trigger` draws the button with the popover's trigger props; `children`
    * is the list (CommentRail `layout="beside"`); `thread`, while one is
@@ -17,6 +19,7 @@
   let {
     open,
     onOpenChange,
+    onescape,
     label,
     trigger,
     thread = null,
@@ -28,6 +31,8 @@
     open: boolean;
     /** The trigger pressed: the card asked open or shut. */
     onOpenChange: (open: boolean) => void;
+    /** Escape, with either card open: the innermost open thing goes. */
+    onescape: () => void;
     /** The list, read out. */
     label: string;
     /** The Comments button, handed the trigger's props. */
@@ -45,14 +50,43 @@
   /** The list's card, which the thread stands beside. */
   let list = $state<HTMLElement | null>(null);
 
-  /** Only Comments puts either card away, and neither takes the focus nor gives it back. */
+  /** The key going round was answered already, nearer the focus: a menu in the conversation, a field's own Escape. */
+  let answered = false;
+  /** Escape shut the card from inside it: the focus it held goes to Comments. */
+  let fromInside = false;
+
+  /**
+   * Neither card takes the focus as it opens, nor gives it back unless
+   * Escape shut it round the focus. bits-ui's layer claims every Escape
+   * while a card stands, `ignore` too: it prevents the key and does nothing,
+   * so the pane never heard it. It is answered here instead.
+   */
   const stays = {
-    escapeKeydownBehavior: "ignore",
     interactOutsideBehavior: "ignore",
-    onCloseAutoFocus: (event: Event) => event.preventDefault(),
+    onCloseAutoFocus: (event: Event) => {
+      if (!fromInside) {
+        event.preventDefault();
+      }
+      fromInside = false;
+    },
+    onEscapeKeydown: (event: KeyboardEvent) => {
+      event.preventDefault();
+      if (!answered) {
+        fromInside = !!list?.contains(document.activeElement);
+        onescape();
+        fromInside &&= !open;
+      }
+    },
     onOpenAutoFocus: (event: Event) => event.preventDefault(),
   } as const;
 </script>
+
+<!-- Heard before the cards' own layers, which listen here from their opening on. -->
+<svelte:document
+  onkeydown={(event) => {
+    answered = event.defaultPrevented;
+  }}
+/>
 
 <Popover.Root {onOpenChange} {open}>
   <Popover.Trigger>

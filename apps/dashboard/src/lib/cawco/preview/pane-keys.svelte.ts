@@ -42,8 +42,9 @@ export class PaneKeys {
    * The pane's keys: V, C and D its modes, T Tune on or off where the page
    * can be tuned, ⇧C every pin hidden or shown, J
    * and K a step through the pins, Enter opens one, `/` the rail's search;
-   * Esc unwinds one at a time: the composer, then the thread, then Tune
-   * off, then Comment or Draw back to Interact (`parentEscape`).
+   * Esc unwinds one at a time: the composer, then the thread, then the
+   * comments, then Tune off, then Comment or Draw back to Interact
+   * (`parentEscape`; `escape` from the comments' own layer).
    */
   pressKey(name: PaneKey) {
     if (
@@ -77,18 +78,26 @@ export class PaneKeys {
     }
   }
 
-  /** Esc: the composer, then the thread, then Tune off, then back to Interact. */
+  /** Esc: the composer, then the thread, then the comments (their card, or a phone's sheet), then Tune off, then back to Interact. */
   #unwind() {
-    if (this.#deps.pinComposer.composing) {
-      this.#deps.pinComposer.cancelComposer();
-    } else if (this.#deps.pinThread.openPin) {
-      this.#deps.pinThread.closeCard();
+    const { paneMode, pinComposer, pinThread } = this.#deps;
+    if (pinComposer.composing) {
+      pinComposer.cancelComposer();
+    } else if (pinThread.openPin && pinThread.threadPushed) {
+      pinThread.backToList();
+    } else if (pinThread.openPin) {
+      pinThread.closeCard();
+    } else if (pinThread.threadHung || pinThread.railSheetOpen) {
+      paneMode.showList(false);
     } else if (this.#deps.tune.session.on) {
       this.#deps.tune.session.setOn(false);
     } else {
-      this.#deps.paneMode.setMode("interact");
+      paneMode.setMode("interact");
     }
   }
+
+  /** Esc as the comments' card or sheet hears it: its layer has claimed the key. */
+  escape = () => this.pressKey("Escape");
 
   /**
    * A key pressed inside the pane, outside a field: the page's are heard as

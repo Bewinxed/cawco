@@ -351,11 +351,6 @@ export class PageWire {
       case "cawco:key":
         paneKeys.heardKey(message);
         break;
-      case "cawco:escape":
-        // The page left Comment or Draw on its own Esc: the pane follows, and keeps it.
-        pinComposer.cancelComposer();
-        paneMode.setMode("interact");
-        break;
       case SHORTCUT_MESSAGE: {
         // A shell combo the page left unhandled: the shell's, as from its own keys.
         const name = previewShortcut(message);

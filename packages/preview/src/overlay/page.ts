@@ -2501,19 +2501,13 @@ const typing = (target: EventTarget | null) =>
 window.addEventListener(
   "keydown",
   (event) => {
-    // A composer or a thread stands: Esc is the host's to unwind (composer,
-    // then thread, then the mode), wherever the keyboard is.
-    if (event.key === "Escape" && composing()) {
+    // A composer or a thread stands, or the page is commented or drawn on:
+    // Esc is the host's to unwind (composer, then thread, then its comments,
+    // then the mode), wherever the keyboard is.
+    if (event.key === "Escape" && (composing() || modeNow !== "interact")) {
       event.preventDefault();
       event.stopImmediatePropagation();
       post("cawco:key", { key: "Escape" });
-      return;
-    }
-    if (modeNow !== "interact" && event.key === "Escape") {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      mode("interact");
-      post("cawco:escape");
       return;
     }
     if (event.key === "Escape") {
