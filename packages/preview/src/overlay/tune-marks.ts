@@ -21,7 +21,7 @@
  *   with live curved-corner / proportional-spacing previews and one-click Reset.
  */
 
-import { isA, MoveWatch, sameBox, styleOf } from "@cawco/core/realm";
+import { isA, MoveWatch, SizeWatch, sameBox, styleOf } from "@cawco/core/realm";
 import {
   emptyGripStates,
   GRIP_FIELD,
@@ -36,7 +36,7 @@ import {
 } from "@cawco/core/stage-tune";
 import { tuneFaceWords, tuneWords } from "@cawco/core/words/tune";
 import { inTop, rectOf } from "./frames";
-import { FirstSizeWatch, inLaidOutFrame } from "./laid-out";
+import { inLaidOutFrame } from "./laid-out";
 import { coveredByFloat, onFloats } from "./top-layer";
 import { holdClock } from "./tune-frames";
 import { nextTask } from "./tune-slices";
@@ -2998,7 +2998,7 @@ export function tuneMarks(
   let observedEl: Element | null = null;
   // Each element watched by an observer of its own window's: a width's document's element by its frame's (core realm.ts).
   // Its size changed: its box read as the notice comes, after this frame's layout and before its paint, and the marks drawn there, in the frame that resized it.
-  const resizeObserver = new FirstSizeWatch(() => {
+  const resizeObserver = new SizeWatch(() => {
     const target = observedEl;
     if (!target) {
       return;
