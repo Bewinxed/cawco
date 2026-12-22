@@ -434,9 +434,13 @@ export const rebalancesUnseen = (
 
 /**
  * An account the rail counts as a fault: one a machine signed in as
- * somebody else, or one signed in nowhere.
+ * somebody else, or one signed in nowhere. One whose setup is unfinished is
+ * neither yet: its row says where the setup was left.
  */
 function faulted(account: Account, signins: AccountSignin[]): boolean {
+  if (account.setupStep) {
+    return false;
+  }
   const mine = signins.filter((one) => one.accountId === account.id);
   return (
     mine.some((one) => one.state === "mismatch") ||

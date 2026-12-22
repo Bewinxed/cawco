@@ -9,7 +9,7 @@
   /**
    * A fleet list with nothing in it yet (Hooks, Rules): its one action asks
    * a new session for one (The Empty Starts Work Rule); with no machine
-   * online it says why, the starters and "Or write one from scratch" under
+   * online or its agent signed out it says why, the starters and "Or write one from scratch" under
    * it being the way by hand. Each starter's Add is pending on its row and,
    * refused, said under it (row-acts.svelte.ts).
    */
@@ -17,12 +17,11 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import {
+    askHeld,
     askLabel,
     askNewSession,
     EMPTY_LINES,
     FLEET_ASKS,
-    NO_SESSION_CAN_START,
-    sessionCanStart,
   } from "../empty-asks";
   import RowFault from "../RowFault.svelte";
   import RowList from "./RowList.svelte";
@@ -58,17 +57,20 @@
     icon: Component;
   } = $props();
 
+  const held = $derived(askHeld());
+
   const seed = (starter: S) => acts.seed(starter.title, () => add(starter));
 </script>
 
 <EmptyState
-  cant={sessionCanStart() ? undefined : NO_SESSION_CAN_START}
-  line={EMPTY_LINES.starters(kind, sessionCanStart())}
+  cant={held?.cant}
+  line={EMPTY_LINES.starters(kind, held === null)}
   primary={{
     label: askLabel(FLEET_ASKS[kind].what),
     onclick: (anchor) => askNewSession(FLEET_ASKS[kind].words, anchor),
   }}
   scene={kind}
+  secondary={held?.secondary}
   {title}
 />
 <RowList {label}>

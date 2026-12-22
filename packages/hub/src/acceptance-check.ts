@@ -11,7 +11,7 @@
  *   the worker to fix ({@link unmetText}), whoever decides. A landing starts
  *   nothing; a delegation with no task, or a task with no criteria, is never
  *   checked; a coordinator's whole closes on its parts.
- * - **Who.** Caw, the Advisor, Standard practice or an agent he added
+ * - **Who.** Caw, the Advisor, Common practice or an agent he added
  *   (core decides-lines.ts `doneLineOf`): one reviewer on that decider's
  *   harness and model (its delegate type, or Caw's settings for the
  *   project), its parent the worker's item, nested in the rails under the

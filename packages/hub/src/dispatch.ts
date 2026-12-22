@@ -2415,7 +2415,7 @@ export const createDispatcher = ({
    *   the first `you` stage.
    * - **The agent**: the session that started the task marks it done
    *   ({@link byAsker}).
-   * - **Caw, the Advisor, Standard practice, an agent he added**: that
+   * - **Caw, the Advisor, Common practice, an agent he added**: that
    *   decider checked the attempt's change before it landed
    *   (acceptance-check.ts), and what the check came to moves it.
    *

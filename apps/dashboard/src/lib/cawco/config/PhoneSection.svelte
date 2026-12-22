@@ -5,6 +5,7 @@
   import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
   import SwitchField from "#lib/cawco/config/SwitchField.svelte";
   import { sectionOf } from "#lib/cawco/config/sections.js";
+  import { hubAuth } from "#lib/cawco/hub-auth.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
@@ -25,6 +26,7 @@
    * from the app; here each can be made quiet or removed, and sent a test.
    */
   const section = sectionOf("phone");
+  const pairs = $derived(hubAuth.mode === "pairing");
 
   /** A device as the hub lists it (`GET /api/push`). */
   type Device = Treaty.Data<typeof hub.api.push.get>["devices"][number];
@@ -131,7 +133,7 @@
     </SectionHeader>
     <p data-slot="note" class="type-meta max-w-measure text-tx-2">
       A push names the session or task and nothing else; the app reads the rest
-      over your tailnet.
+      from your hub.
     </p>
     {#each testLines as line, index (index)}
       <Unfold
@@ -151,16 +153,21 @@
     {/each}
     {#if devices.length === 0}
       <!-- Where Caw can't start it, the way by hand (DESIGN.md, The Empty
-           Starts Work Rule): the app pairs as a device, approved in
-           Devices, then registers here once notifications are allowed. -->
+           Starts Work Rule): the app registers here once notifications are
+           allowed. It has a code to approve only while the hub requires
+           paired devices. -->
       <EmptyState
         scene="phones"
-        line="Open the mobile app, approve its code in Devices, and allow notifications."
-        primary={{
-          href: "/config/devices",
-          icon: sectionOf("devices").icon,
-          label: "Open Devices",
-        }}
+        line={pairs
+          ? "Open the CawCo app, approve its code in Devices, and allow notifications."
+          : "Open the CawCo app and allow notifications."}
+        primary={pairs
+          ? {
+              href: "/config/devices",
+              icon: sectionOf("devices").icon,
+              label: "Open Devices",
+            }
+          : undefined}
         title="No phones yet"
       />
     {:else}

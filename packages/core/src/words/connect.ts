@@ -19,7 +19,16 @@ export const connectWords = {
   /** The same button's name for a screen reader. */
   copiedListeningLabel: "Copied. Listening for it",
   /** By a command, when the hub's addresses couldn't be read. */
-  noCommandYet: "No command until the hub's addresses are read",
+  noCommandYet: "Couldn't read the addresses",
+  /** While they are being read. */
+  readingAddresses: "Reading the hub's addresses…",
+  /** Read, and there is none: what is missing, its way on, and the command box's and the button's words. */
+  noAddress:
+    "The hub has no address another machine can reach. Connect the hub's machine to a network, and its address shows here.",
+  noCommandNoAddress: "No command until the hub has an address",
+  waitsForAnAddress: "Waits for the hub to have an address",
+  /** Its address is there, and the line's code isn't yet. */
+  gettingCommand: "Getting the command…",
   /** What a machine the person refused hears, then and at every register after. */
   machineRefused: "The person refused this machine.",
   /** The install script on a machine that already runs CawCo. */

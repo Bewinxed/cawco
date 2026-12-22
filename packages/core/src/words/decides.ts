@@ -89,7 +89,7 @@ export const decidesWords = {
   doneLines: {
     /** You (or a person or channel he added): `review` is the project's review stage. */
     you: (review: string) => `Finished tasks wait in ${review} for you.`,
-    /** Caw, the Advisor, Standard practice, or an agent he added. */
+    /** Caw, the Advisor, Common practice, or an agent he added. */
     checks: (decider: string) =>
       `${decider} checks each finished task against its acceptance criteria.`,
     /** The agent. */

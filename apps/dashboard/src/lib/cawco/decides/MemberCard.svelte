@@ -18,7 +18,6 @@
   import { cn } from "#lib/utils.js";
   import type { Facts } from "./decides.svelte";
   import MemberFace from "./MemberFace.svelte";
-  import { ROSTER_WORDS, type RosterWords } from "./roster-words";
 
   let {
     member,
@@ -30,7 +29,6 @@
     over = false,
     card = $bindable(),
     pencil,
-    said = ROSTER_WORDS,
     brief = false,
   }: {
     /** What it runs on, or why it can't be reached; null for members with none. */
@@ -50,8 +48,6 @@
     over?: boolean;
     /** The pencil that opens its settings; none for members with none. */
     pencil?: Snippet;
-    /** Its words: Who decides' unless the surface drawing it says its own. */
-    said?: RosterWords;
     /** Its name alone, its job in the house tooltip on its head (Roster `brief`). */
     brief?: boolean;
   } = $props();
@@ -132,7 +128,7 @@
         inline
         title={project === null
           ? decidesWords.holdsNothingFleet
-          : said.holdsNothing(project)}
+          : decidesWords.holdsNothing(project)}
       />
     {/if}
   </div>

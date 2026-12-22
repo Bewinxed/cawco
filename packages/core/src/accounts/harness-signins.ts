@@ -61,22 +61,15 @@ export interface HarnessSigninFacts {
 }
 
 /**
- * Whether `machineId` holds a sign-in a session of `harness` can start on.
- * A harness each account signs in itself (descriptor `homeLogin` "none":
- * Codex, Antigravity) has nothing else to run on, so it needs an account of
- * a provider it uses ({@link ProviderChoice.harnesses}) signed in for it
- * there ({@link harnessSignins}). Any other harness can run on the
- * machine's own login or stores, which placement weighs, so this holds of
- * it.
+ * Whether an account a session of `harness` can run on (one of a provider it
+ * uses, {@link ProviderChoice.harnesses}) is signed in for it on `machineId`
+ * ({@link harnessSignins}).
  */
-export const hasHarnessSignin = (
+export const hasAccountSignin = (
   harness: string,
   machineId: string,
   facts: HarnessSigninFacts
 ): boolean => {
-  if (!signsInItself(harness)) {
-    return true;
-  }
   const providers = new Set(
     facts.choices
       .filter((choice) => choice.harnesses.some((one) => one === harness))
@@ -94,3 +87,18 @@ export const hasHarnessSignin = (
       usable.has(signin.accountId)
   );
 };
+
+/**
+ * Whether `machineId` holds a sign-in a session of `harness` can start on.
+ * A harness each account signs in itself (descriptor `homeLogin` "none":
+ * Codex, Antigravity) has nothing else to run on, so it needs an account
+ * signed in for it there ({@link hasAccountSignin}). Any other harness can run on the
+ * machine's own login or stores, which placement weighs, so this holds of
+ * it.
+ */
+export const hasHarnessSignin = (
+  harness: string,
+  machineId: string,
+  facts: HarnessSigninFacts
+): boolean =>
+  !signsInItself(harness) || hasAccountSignin(harness, machineId, facts);

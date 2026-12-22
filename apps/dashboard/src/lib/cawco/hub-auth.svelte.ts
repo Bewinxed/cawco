@@ -202,6 +202,25 @@ export function resumePairing(): boolean {
   return true;
 }
 
+/** The app opens in place of the pairing screen: paired, or no longer asked to pair. */
+function openApp(): void {
+  keep(null);
+  leaveThePage(() => location.reload());
+}
+
+/**
+ * Whether the hub stopped asking this browser to pair (paired devices no
+ * longer required: its asks ended with them), and the app opens.
+ */
+async function pairingOver(): Promise<boolean> {
+  await readAuth();
+  if (mustPair()) {
+    return false;
+  }
+  openApp();
+  return true;
+}
+
 /** Asks the hub for a code and waits for the person's answer. */
 export async function startPairing(): Promise<void> {
   clearTimeout(polling);
@@ -210,7 +229,9 @@ export async function startPairing(): Promise<void> {
   try {
     started = await hubData(hub.api.pair.post({ kind: "browser" }));
   } catch (error) {
-    stageTo({ kind: "failed", message: failureWords(error) });
+    if (!(await pairingOver())) {
+      stageTo({ kind: "failed", message: failureWords(error) });
+    }
     return;
   }
   stageTo(
@@ -241,14 +262,15 @@ function pollFor(deviceCode: string, every: number): void {
     switch (answer.status) {
       case "approved":
         // The cookie came with this answer: the app opens as this device.
-        keep(null);
-        leaveThePage(() => location.reload());
+        openApp();
         return;
       case "access_denied":
         stageTo({ kind: "denied" });
         return;
       case "expired_token":
-        stageTo({ kind: "expired" });
+        if (!(await pairingOver())) {
+          stageTo({ kind: "expired" });
+        }
         return;
       case "slow_down":
         interval += 5000;

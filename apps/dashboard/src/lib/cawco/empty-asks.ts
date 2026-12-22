@@ -17,7 +17,9 @@
  * dashboard's alone: the app draws none of these surfaces.
  */
 
-import { harnessName } from "@cawco/core/harness/kinds";
+import { type HarnessKind, harnessName } from "@cawco/core/harness/kinds";
+import type { EmptyAct } from "#lib/components/ui/empty/index.js";
+import { signedOutOn } from "./harness-offer.svelte";
 import { newSession } from "./spawn/new-session.svelte";
 import type { SpawnPrefill } from "./spawn/ns-types";
 import { spawnPrefs } from "./spawnPrefs.svelte";
@@ -30,13 +32,35 @@ import { speakerName } from "./transcript/speaker";
 export const NO_SESSION_CAN_START =
   "No machine is online, so no session can start.";
 
+/** Why an ask can't start, and the way to bring it back where a press does. */
+export interface AskHeld {
+  cant: string;
+  secondary?: EmptyAct;
+}
+
+/** The ask's agent is signed in nowhere: it can't be asked until it is. */
+export const signedOutHeld = (harness: HarnessKind): AskHeld => ({
+  cant: `${harnessName(harness)} is signed out, so it can't be asked.`,
+  secondary: { href: "/config/accounts", label: "Sign in" },
+});
+
 /**
- * A session can start for a fleet ask: a machine is online. Until the
+ * What holds a fleet ask, or null while it can start: no machine is online,
+ * or the agent it names is signed out on every one that is. Until the
  * socket's first snapshot is in nothing is claimed (The Claim Of Nothing
  * Rule): the ask stands, and the form says what it finds.
  */
-export const sessionCanStart = (): boolean =>
-  !boardStore.liveRead || boardStore.onlineMachines.length > 0;
+export const askHeld = (): AskHeld | null => {
+  if (!boardStore.liveRead) {
+    return null;
+  }
+  if (boardStore.onlineMachines.length === 0) {
+    return { cant: NO_SESSION_CAN_START };
+  }
+  return signedOutOn(spawnPrefs.harness, boardStore.onlineMachines)
+    ? signedOutHeld(spawnPrefs.harness)
+    : null;
+};
 
 /** "Ask" takes its object by name (DESIGN.md, Voice): the form's own agent, as it opens. */
 export const askLabel = (what: string): string =>

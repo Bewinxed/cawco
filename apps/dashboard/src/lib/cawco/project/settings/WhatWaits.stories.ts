@@ -1,5 +1,5 @@
 /**
- * What needs you, read alone at the page's width: the deciders' cards with
+ * Who decides, read alone at the page's width: the deciders' cards with
  * the kinds each holds, marking tasks done among them, and the rules file
  * that did not load.
  */
@@ -12,7 +12,7 @@ import WhatWaits from "./WhatWaits.svelte";
 export default {
   ...shellFrame,
   decorators: [inSettingsCard("waits")],
-  title: "What needs you",
+  title: "Who decides",
   component: WhatWaits,
   args: stageArgs("At rest"),
 };

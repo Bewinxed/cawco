@@ -5065,13 +5065,13 @@ public enum Words {
 
         public static let plugins = "Plugins"
 
-        public static let noSkills = "No skills fetched yet. Paste what you would otherwise have run and the hub downloads the files itself."
+        public static let noSkills = "Paste a skill's install command and the hub downloads its files."
 
         public static let degraded = "CawCo installs a skill's files. A skill that also ships hooks or subagents runs in its degraded mode until those are set up by hand."
 
-        public static let noMarketplaces = "No marketplaces linked yet. Link one and its plugins become browsable here."
+        public static let noMarketplaces = "Link one to browse its plugins here."
 
-        public static let noPlugins = "Nothing installed yet. Browse a marketplace above and add a plugin."
+        public static let noPlugins = "Plugins are installed from a marketplace."
 
         public static let pluginOff = "Disabling a plugin uninstalls it from the machines and keeps its row here."
 

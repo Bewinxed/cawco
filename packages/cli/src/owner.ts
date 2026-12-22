@@ -121,7 +121,7 @@ const approve = async (origin: string, command: string): Promise<string> => {
     }
   }
   throw new OwnerApprovalError(
-    `Nobody approved ${command} (code ${pairing.userCode}) in time; nothing was sent. Run it again to ask again.`
+    `The approval for ${command} (code ${pairing.userCode}) ended with no answer; nothing was sent. Run it again.`
   );
 };
 

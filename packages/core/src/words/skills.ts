@@ -15,14 +15,11 @@ export const skillsWords = {
   skills: "Skills",
   marketplaces: "Marketplaces",
   plugins: "Plugins",
-  noSkills:
-    "No skills fetched yet. Paste what you would otherwise have run and the hub downloads the files itself.",
+  noSkills: "Paste a skill's install command and the hub downloads its files.",
   degraded:
     "CawCo installs a skill's files. A skill that also ships hooks or subagents runs in its degraded mode until those are set up by hand.",
-  noMarketplaces:
-    "No marketplaces linked yet. Link one and its plugins become browsable here.",
-  noPlugins:
-    "Nothing installed yet. Browse a marketplace above and add a plugin.",
+  noMarketplaces: "Link one to browse its plugins here.",
+  noPlugins: "Plugins are installed from a marketplace.",
   pluginOff:
     "Disabling a plugin uninstalls it from the machines and keeps its row here.",
   /** A row's actions and state. */

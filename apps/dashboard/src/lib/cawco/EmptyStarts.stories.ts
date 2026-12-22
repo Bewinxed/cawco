@@ -32,6 +32,9 @@ export const Rules = { args: { site: "rules" } };
 /** Configure › Rules with no machine online: the starters alone, and why. */
 export const RulesNoMachine = { args: { site: "rules", canStart: false } };
 
+/** Configure › Rules with the ask's agent signed out: the starters, why, and Sign in. */
+export const RulesSignedOut = { args: { site: "rules", signedOut: true } };
+
 /** Configure › Rules filtered to Waiting on an answer, none waiting: remove the filter. */
 export const RulesNoneWaiting = { args: { site: "rules-waiting" } };
 
@@ -40,6 +43,9 @@ export const McpServers = { args: { site: "mcp" } };
 
 /** Configure › MCP servers with no machine online: why, and Add server by hand. */
 export const McpServersNoMachine = { args: { site: "mcp", canStart: false } };
+
+/** Configure › MCP servers with the ask's agent signed out: why, Add server by hand, and Sign in. */
+export const McpServersSignedOut = { args: { site: "mcp", signedOut: true } };
 
 /** Configure › Memory files, a filter nothing matches: remove the filter. */
 export const MemoryNoMatch = { args: { site: "memory-no-match" } };

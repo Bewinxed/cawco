@@ -10,7 +10,7 @@
    * each one white card holding its heading and settings, stand in two
    * columns of cards (`COLUMNS`), so every one shows in the first screen:
    * Task sync, Account & usage limits, Repository & Git for a code project,
-   * Run environments, What needs you, and Session review. A section still reading draws its own
+   * Run environments, Who decides, and Session review. A section still reading draws its own
    * skeleton, one whose read failed its alert with Try again, and the
    * hub's being out of reach stands over them all.
    */
@@ -179,7 +179,7 @@
         right: ["account", "waits"],
       };
     }
-    // At full width the folders sit over What needs you, the account under
+    // At full width the folders sit over Who decides, the account under
     // the repository; narrower, the taller tiles and the roster's one card a
     // row level the columns the other way round.
     return full
@@ -220,7 +220,7 @@
        drawn as a press at rest, at the head's own height (its xs). -->
   <Button
     href={hrefOf("fleetDecides")}
-    label={words.waits.fleetDefaults}
+    label={words.waits.fleetChoices}
     size="xs"
     variant="neutral"
   />

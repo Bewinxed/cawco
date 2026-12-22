@@ -18,6 +18,8 @@
    * a refusal stands under the tile in the hub's words, with Try again.
    */
   import type { Kind, Member } from "@cawco/core/decides";
+  import { configureWords } from "@cawco/core/words/configure";
+  import { decidesWords } from "@cawco/core/words/decides";
   import type { Snippet } from "svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -36,7 +38,6 @@
   import { MARK_TINT, markOfNumber } from "../mark";
   import type { Fault } from "./decides.svelte";
   import { kindGlyph } from "./kind-glyph";
-  import { ROSTER_WORDS, type RosterWords } from "./roster-words";
 
   let {
     kind,
@@ -51,7 +52,6 @@
     onhanding,
     onputback,
     list,
-    said = ROSTER_WORDS,
     brief = false,
   }: {
     /** A write the hub has not answered moves it. */
@@ -76,8 +76,6 @@
     project: string | null;
     /** The popover's width, for the rows it holds. */
     width: string;
-    /** Its words: Who decides' unless the surface drawing it says its own. */
-    said?: RosterWords;
     /** Its name alone, its example in its tooltip, no put-back of its own (Roster `brief`). */
     brief?: boolean;
   } = $props();
@@ -98,18 +96,27 @@
       ? MARK_TINT[markOfNumber(holder.hue)]
       : wellVariants()
   );
+  /** A kind's example as a tooltip says it: agents read it as a list, in lower case with no full stop. */
+  const sentence = (example: string): string =>
+    `${example.charAt(0).toUpperCase()}${example.slice(1)}${example.endsWith(".") ? "" : "."}`;
   const scopeTip = $derived.by(() => {
     if (project === null) {
       return null;
     }
     const subject = fleetWho?.subject ?? "";
-    return own ? said.ownTip(project, subject) : said.followsFleetTip(subject);
+    return own
+      ? decidesWords.ownTip(project, subject)
+      : decidesWords.followsFleetTip(subject);
   });
   const tip = $derived.by(() => {
     if (brief) {
-      return own && scopeTip ? `${kind.example} ${scopeTip}` : kind.example;
+      return own && scopeTip
+        ? `${sentence(kind.example)} ${scopeTip}`
+        : sentence(kind.example);
     }
-    return scopeTip ? `${said.handOver}. ${scopeTip}` : said.handOver;
+    return scopeTip
+      ? `${decidesWords.handOver}. ${scopeTip}`
+      : decidesWords.handOver;
   });
 </script>
 
@@ -143,12 +150,12 @@
       <!-- Custom here: the design graph dials' reset arrow (DialRow), over
            the tile's press, which puts this kind alone back. -->
       <span class="relative z-1 lead-mark flex-none">
-        <Tip label={said.giveBack}>
+        <Tip label={decidesWords.giveBack}>
           {#snippet children(tip)}
             <Button
               {...tip}
               aria-disabled={asking !== null || undefined}
-              aria-label="{said.giveBack}: {kind.name}"
+              aria-label="{decidesWords.giveBack}: {kind.name}"
               icon={IconReset}
               onclick={() => {
                 if (asking === null) {
@@ -184,8 +191,8 @@
                   size="cover"
                   {...props}
                   aria-label={[
-                    said.handOverKind(kind.name),
-                    brief ? kind.example : null,
+                    decidesWords.handOverKind(kind.name),
+                    brief ? sentence(kind.example) : null,
                     scopeTip,
                   ]
                     .filter(Boolean)
@@ -229,7 +236,7 @@
     <Button
       aria-disabled={asking !== null || undefined}
       class="self-center"
-      label={said.giveBack}
+      label={decidesWords.giveBack}
       onclick={() => {
         if (asking === null) {
           onputback();
@@ -242,7 +249,7 @@
   {/if}
   <RowFault
     again={fault?.again}
-    againLabel={said.tryAgain}
+    againLabel={configureWords.tryAgain}
     reason={fault?.reason}
   />
 </div>
