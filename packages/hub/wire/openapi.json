@@ -10884,7 +10884,6 @@
                   }
                 },
                 "required": [
-                  "content",
                   "path"
                 ]
               }
@@ -10909,6 +10908,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/putApiFleetMemoryDocs400"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "putApiFleetMemoryDocs 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiFleetMemoryDocs404"
                 }
               }
             }
@@ -239806,6 +239815,42 @@
               "type"
             ]
           }
+        ]
+      },
+      "putApiFleetMemoryDocs404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "no-memory-doc"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
         ]
       },
       "putApiFleetMemoryDocs409": {

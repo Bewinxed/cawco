@@ -70,7 +70,9 @@
     busy = true;
     failed = undefined;
     try {
-      const result = await saveMemoryDoc(trimmed, "");
+      const result = await saveMemoryDoc(trimmed, {
+        text: { from: "", to: "" },
+      });
       if (!result.ok) {
         onsaved(result.latest);
         failed = words.writtenElsewhere(trimmed);

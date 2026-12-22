@@ -131,6 +131,8 @@ You are a <role>, working in one repository at a time.
       if (fleet) {
         upsert(fleet.agents, saved, (row) => row.name === saved.name);
       }
+      // What was typed while it was out is the next edit, from this version.
+      base = saved.hash;
       if (!agent) {
         created = true;
         kept.drop();

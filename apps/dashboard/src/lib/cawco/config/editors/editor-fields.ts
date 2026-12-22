@@ -59,7 +59,8 @@ export interface MemoryFields {
   /** The scope the edit started from, kept with a `scope` it moved. */
   baseScope?: MemoryScope;
   scope?: MemoryScope;
-  text: string;
+  /** The text, kept where the edit changed it. */
+  text?: string;
 }
 
 /** A subagent's editor: its file's text, and the version the edit started from ("" for a new file). */

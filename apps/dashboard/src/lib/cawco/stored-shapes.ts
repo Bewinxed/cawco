@@ -1264,7 +1264,7 @@ const MemoryFieldsShape = /* @__PURE__ */ builtOnUse(() =>
     base: z.string().optional(),
     baseScope: MemoryScopeShape.unwrap().optional(),
     scope: MemoryScopeShape.unwrap().optional(),
-    text: z.string(),
+    text: z.string().optional(),
   })
 );
 export const MemoryFieldsSchema = MemoryFieldsShape;
