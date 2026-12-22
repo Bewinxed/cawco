@@ -326,7 +326,7 @@
     { value: MAIN, label: fileLabel(MAIN) },
     ...(fleet?.memoryDocs ?? []).map((doc) => ({
       value: doc.path,
-      label: `${docLabel(doc.path, doc.scope)}${drafts.paths.has(fileHref(doc.path)) ? words.unsavedShort : ""}`,
+      label: `${docLabel(doc.path, doc.scope)}${drafts.paths.has(fileHref(doc.path)) ? `, ${words.unsavedShort}` : ""}`,
     })),
   ]);
   const label = $derived(main ? fileLabel(path) : docLabel(path, savedScope));
@@ -558,7 +558,7 @@
       {/if}
       {#if dirty}
         <span class="font-medium text-tx" in:crossIn out:crossOut
-          >{words.unsaved}<span class="not-any-pointer-fine:hidden"
+          >{words.unsaved}<span class="ms-items not-any-pointer-fine:hidden"
             >{words.saveShortcut}</span
           ></span
         >

@@ -1,15 +1,18 @@
 <script lang="ts">
+  import { mergeProps } from "bits-ui";
   import { Button } from "#lib/components/ui/button/index.js";
   /**
    * A picker as a chip: what is chosen, and a popover listing the rest. Used
    * for the narrowings — machine, project, harness, model — where "every" is
    * the usual answer and the list can be long. Given `picked`, it holds
    * several: a pick toggles one in or out and the list stays open, and the
-   * empty-string option (picked when nothing is) clears them.
+   * empty-string option (picked when nothing is) clears them. A value too
+   * long for it ends in "…", and is whole in the tooltip.
    */
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconCheck, IconChevronDown, IconUnfold } from "#lib/icons.js";
 
   let {
@@ -39,6 +42,13 @@
   } = $props();
 
   let expanded = $state(false);
+  /** The value is cut short where it is drawn: read as the pointer or the focus reaches it. */
+  let cut = $state(false);
+  const readCut = (event: Event & { currentTarget: HTMLElement }) => {
+    cut = [
+      ...event.currentTarget.querySelectorAll("[data-slot=morph-text]"),
+    ].some((one) => one.scrollWidth > one.clientWidth);
+  };
   const labelOf = (of: string) =>
     options.find((option) => option.value === of)?.label ?? of;
   const isChosen = (of: string) =>
@@ -53,40 +63,51 @@
 </script>
 
 <Popover.Root bind:open={expanded}>
-  {#if field}
-    <Popover.Trigger>
-      {#snippet child({ props })}
-        <Button
-          {...props}
-          id={field.id}
-          align="trigger"
+  <Tip disabled={!cut || expanded} label={chosen}>
+    {#snippet children(tip)}
+      {const at = mergeProps(tip, {
+        onfocus: readCut,
+        onpointerenter: readCut,
+      })}
+      {#if field}
+        <Popover.Trigger>
+          {#snippet child({ props })}
+            <Button
+              {...mergeProps(at, props)}
+              id={field.id}
+              align="trigger"
+              aria-label="{label}: {chosen}"
+              class="w-full"
+              data-picker-field
+              variant="neutral"
+            >
+              <span
+                data-slot="num"
+                class="min-w-0 overflow-x-clip whitespace-nowrap num"
+                ><MorphText text={chosen} /></span
+              >
+              <IconUnfold class="text-tx-2" />
+            </Button>
+          {/snippet}
+        </Popover.Trigger>
+      {:else}
+        <Popover.Trigger
+          {...at}
+          data-picker-chip
           aria-label="{label}: {chosen}"
-          class="w-full"
-          data-picker-field
-          variant="neutral"
+          look="chip"
         >
+          <span class="text-tx-2">{label}</span>
           <span
             data-slot="num"
-            class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap num"
+            class="min-w-0 overflow-x-clip whitespace-nowrap num"
             ><MorphText text={chosen} /></span
           >
-          <IconUnfold class="text-tx-2" />
-        </Button>
-      {/snippet}
-    </Popover.Trigger>
-  {:else}
-    <Popover.Trigger
-      data-picker-chip
-      aria-label="{label}: {chosen}"
-      look="chip"
-    >
-      <span class="text-tx-2">{label}</span>
-      <span data-slot="num" class="min-w-0 truncate num"
-        ><MorphText text={chosen} /></span
-      >
-      <IconChevronDown data-slot="chevron" />
-    </Popover.Trigger>
-  {/if}
+          <IconChevronDown data-slot="chevron" />
+        </Popover.Trigger>
+      {/if}
+    {/snippet}
+  </Tip>
   <Popover.Content
     align="start"
     gap="none"
