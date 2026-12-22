@@ -125,6 +125,7 @@ import {
 import {
   type Answer,
   chainOf,
+  holdMarks,
   inHold,
   type Link,
   type MarkHold,
@@ -141,7 +142,7 @@ import {
   rootOf,
   type Setter,
   stands,
-  unmarkedOf,
+  unmarkedSteps,
 } from "./tune-cascade-read";
 import {
   ancestorClassesOf,
@@ -840,6 +841,8 @@ interface Lined {
 interface ReachPass {
   /** Each document's probe build, as it stood when first asked in the pass: asked again for every element a rule's reach tests, it read the version of every sheet of the page each time (280 ms of a pick in Chromium at 4x with 400 rows more). A sheet changed meanwhile draws every reach again. */
   built: Map<Document, Built | undefined>;
+  /** The chosen element's component use sites, once a pass: asked for every element a reach's places test ({@link holdsPlace}), its Svelte frames walked for each, 34 ms of one step in WebKit with 400 rows more. */
+  calls: WeakMap<Element, TuneCall[]>;
   keys: WeakMap<Element, LineKeys>;
   lined: Map<string, Lined>;
   matched: Map<string, Element[]>;
@@ -882,7 +885,12 @@ const holdsPlace = (
     return true;
   }
   const file = fileFrom(place.file, one.root);
-  const vue = callsOf(one.el).find(
+  let calls = reachPass?.calls.get(one.el);
+  if (!calls) {
+    calls = callsOf(one.el);
+    reachPass?.calls.set(one.el, calls);
+  }
+  const vue = calls.find(
     (call) => call.line === 0 && fileFrom(call.file, one.root) === file
   );
   return vue !== undefined && keys.includes(callKey(vue, one.root));
@@ -4459,6 +4467,7 @@ export function startTune(deps: TuneDeps) {
   const reachesSteps = function* (one: Chosen): Steps<true> {
     const pass: ReachPass = {
       built: new Map(),
+      calls: new WeakMap(),
       keys: new WeakMap(),
       lined: new Map(),
       matched: new Map(),
@@ -4554,13 +4563,14 @@ export function startTune(deps: TuneDeps) {
 
   /** The steps resolved where the element resolves them, with what each source makes of a step that isn't the step itself, in one box: the measures made as a step of their own, the slice's clock running over them too. */
   const offeredMeasures = function* (one: Chosen): Steps<Map<string, string>> {
-    const measures = [...stepMeasures(one.scales), ...givenMeasures(one)];
+    const given = yield* givenMeasures(one);
+    const measures = [...stepMeasures(one.scales), ...given];
     yield;
     return yield* measured(one, measures);
   };
 
-  /** The measures of what each source the host offers gives its part's side (tune-given.ts), each once. */
-  const givenMeasures = (one: Chosen): Measure[] => {
+  /** The measures of what each source the host offers gives its part's side (tune-given.ts), each once: a source a step, each ask reading the conditions it stands under (a WebKit pick's offers asked in one step was 13 to 16 ms). */
+  const givenMeasures = function* (one: Chosen): Steps<Measure[]> {
     const flow = one.read.flows.get(one.el) ?? "lt";
     const jobs = new Map<string, GivenJob>();
     for (const { link, part, source } of offeredSources(one)) {
@@ -4569,6 +4579,7 @@ export function startTune(deps: TuneDeps) {
       for (const job of one.given.ask(part, source, scale, flow, on)) {
         jobs.set(job.key, job);
       }
+      yield;
     }
     return jobMeasures(one.el, [...jobs.values()]);
   };
@@ -5101,9 +5112,28 @@ export function startTune(deps: TuneDeps) {
 
   /* Drawing ------------------------------------------------------------- */
 
-  const glideTimers = new Map<Element, ReturnType<typeof setTimeout>>();
   /** When each element's glide ends ({@link GLIDE_MS} after it was last given), ms on the page's clock. */
   const glideEnds = new Map<Element, number>();
+  /** The one timer that takes the glide off the elements whose time is up ({@link endGlides}). */
+  let glideTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The glide's attribute taken off each element whose glide has ended, then the timer set for the next one to end: one timer for every element, where a timer each was a timer's arming and clearing for each element drawn, a hundred and more on an every-use step, in the drawing's own task. */
+  const endGlides = () => {
+    glideTimer = undefined;
+    const now = performance.now();
+    let next = Number.POSITIVE_INFINITY;
+    for (const [el, ends] of glideEnds) {
+      if (ends <= now) {
+        el.removeAttribute(GLIDE);
+        glideEnds.delete(el);
+      } else {
+        next = Math.min(next, ends);
+      }
+    }
+    if (next < Number.POSITIVE_INFINITY) {
+      glideTimer = setTimeout(endGlides, next - now);
+    }
+  };
 
   /**
    * Each element given the glide's attribute for a moment: the rule that
@@ -5119,19 +5149,10 @@ export function startTune(deps: TuneDeps) {
         el.setAttribute(GLIDE, "");
         fresh.push(el);
       }
-      const prev = glideTimers.get(el);
-      if (prev) {
-        clearTimeout(prev);
-      }
       glideEnds.set(el, performance.now() + GLIDE_MS);
-      glideTimers.set(
-        el,
-        setTimeout(() => {
-          el.removeAttribute(GLIDE);
-          glideTimers.delete(el);
-          glideEnds.delete(el);
-        }, GLIDE_MS)
-      );
+    }
+    if (glideTimer === undefined && glideEnds.size > 0) {
+      glideTimer = setTimeout(endGlides, GLIDE_MS);
     }
     return fresh;
   };
@@ -5158,11 +5179,11 @@ export function startTune(deps: TuneDeps) {
   };
 
   const clearGlide = () => {
-    for (const [el, timer] of glideTimers) {
-      clearTimeout(timer);
+    clearTimeout(glideTimer);
+    glideTimer = undefined;
+    for (const el of glideEnds.keys()) {
       el.removeAttribute(GLIDE);
     }
-    glideTimers.clear();
     glideEnds.clear();
   };
 
@@ -5276,15 +5297,23 @@ export function startTune(deps: TuneDeps) {
         if (!(await payDebts(envFor(), batch, live, frames.settled))) {
           return null;
         }
-        // What the page, and what the debts' marks left, settled in tasks of their own: the batch's task pays its own marks alone.
+        // The batch's chains marked and held in a task of their own: the page's next frame (which the settle gives it, as its elements have changed) styles the marks, and the batch's task reads them with nothing of the marking to restyle. Marked in the batch's own task, their restyle was 6.8 to 11 ms of it in WebKit with 400 rows more in dev.
+        if (!(await between(live))) {
+          return null;
+        }
+        const marking = performance.now();
+        holdMarks(envFor(), batch, hold);
+        const marked = performance.now() - marking;
+        // What the page, and what the debts' and the batch's marks left, settled in tasks of their own.
         await frames.settled();
         if (!live()) {
           return null;
         }
         const began = performance.now();
         const readings = gateBatch(one, plan, batch, gate, hold);
+        // Sized by the longer of its two tasks, the marking's and the reading's.
         perMark = Math.max(
-          (performance.now() - began) / marks,
+          Math.max(performance.now() - began, marked) / marks,
           Number.MIN_VALUE
         );
         // What its reading took off again (a trial's, a runner-up's attributes) restyled in a task of its own, before anything reads a style again.
@@ -5292,8 +5321,12 @@ export function startTune(deps: TuneDeps) {
         if (!live()) {
           return null;
         }
-        // One WebKit's rule still leaves unmarked whose read couldn't answer from the selectors alone: what the write does there can't be told.
-        unread += unmarkedOf(envFor(), batch).filter((el) => {
+        // One WebKit's rule still leaves unmarked whose read couldn't answer from the selectors alone: what the write does there can't be told. In slices of their own, the batch's elements read one a step.
+        const unmarked = await sliced(unmarkedSteps(envFor(), batch), live);
+        if (unmarked === null) {
+          return null;
+        }
+        unread += unmarked.filter((el) => {
           const reading = readings.get(el);
           return !reading || untold(reading);
         }).length;
@@ -5332,7 +5365,7 @@ export function startTune(deps: TuneDeps) {
     return { batch, marks: batch.length + marked.size };
   };
 
-  /** A write some of whose elements can't be read (tune-cascade-read.ts `unmarkedOf`) made the agent's, as a proof that fails makes it ({@link proveDrawn}), the panel told its offer anew; whether it was a write. */
+  /** A write some of whose elements can't be read (tune-cascade-read.ts `unmarkedSteps`) made the agent's, as a proof that fails makes it ({@link proveDrawn}), the panel told its offer anew; whether it was a write. */
   const unreadDemotes = (
     one: Chosen,
     change: TuneChange,

@@ -64,7 +64,7 @@ import {
 } from "./tune-cascade-names";
 import { atRest, safeMatch, selectorHasClass } from "./tune-cascade-selectors";
 import { Containers } from "./tune-container";
-import { CUT, nextTask, type Steps } from "./tune-slices";
+import { CUT, nextTask, type Steps, sliced } from "./tune-slices";
 
 const BORDER_WIDTH = /^border-(top|right|bottom|left)-width$/u;
 /** A scope's root named in a selector: `&` at its top, or `:scope`. */
@@ -1082,15 +1082,16 @@ function markOne(
 }
 
 /**
- * The restyle the marks cause, paid by a read of `el`'s style in a step of
- * its own: the reads of the marked chain go on in the steps after it, which
- * a slicer may put in the next task (a fresh page's first pick in WebKit
- * with 400 rows more paid the marking, its restyle and the first answer in
- * one step of 10 to 12 ms).
+ * The restyle the marks cause, left to the page: a cut, whose turn (the
+ * slicer's: the chain at rest, and in WebKit the page's next frame, which
+ * has heard the marks) styles them before the reads of the marked chain go
+ * on, so no step of Tune's pays it. Paid by a read of the element in a step
+ * of its own, it was 10.5 ms of a task in WebKit, the context menu's pick
+ * with 400 rows more in dev; in the marking's own step before that, 10 to
+ * 12 ms on a fresh page's first pick.
  */
-function* restyled(reader: Reader, el: Element): Steps<void> {
-  reader.styleOf(el).getPropertyValue("display");
-  yield;
+function* restyled(): Steps<void> {
+  yield CUT;
 }
 
 /**
@@ -1127,13 +1128,13 @@ export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
   const reader = new Reader(env, marks);
   try {
     if (paying) {
-      yield* restyled(reader, el);
+      yield* restyled();
       paidAll(marks);
       yield CUT;
       reader.fresh();
     }
     unmark = markAt(env, marks, (one) => !one.pays);
-    yield* restyled(reader, el);
+    yield* restyled();
     for (const longhand of LONGHANDS) {
       answers.set(longhand, reader.answer(el, longhand, before.get(longhand)));
       yield;
@@ -1164,7 +1165,7 @@ export function* ownSteps(env: ReadEnv, el: Element, said: Read): Steps<void> {
   const unmark = markAt(env, marks);
   const reader = new Reader(env, marks);
   try {
-    yield* restyled(reader, el);
+    yield* restyled();
     for (const at of chain) {
       if (env.installedOf(rootOf(at))) {
         said.owns.set(at, reader.own(at));
@@ -1198,7 +1199,7 @@ export function* proofSteps(
   const unmark = markAt(env, marks);
   const reader = new Reader(env, marks);
   try {
-    yield* restyled(reader, el);
+    yield* restyled();
     const holders = new Set<Element>([el]);
     for (const answer of said.answers.values()) {
       for (const link of answer.links) {
@@ -1311,9 +1312,9 @@ function paidAll(marks: ReadonlyMap<Element, Marking>): void {
  * The page's debts that marking `els` would pay (tune-cascade.ts
  * `unmarkable`), paid ahead of a reading of them all at once (a drawing's
  * gate): each element of their chains that holds one marked, in groups
- * whose subtrees each fit one marking's {@link DEBT_BOUND}, a group a task,
- * the restyle it causes paid there and its marks taken off, each debt told
- * paid. One marking pays what fits its bound and leaves the rest unmarked,
+ * whose subtrees each fit one marking's {@link DEBT_BOUND}, a group a turn:
+ * marked, the restyle it causes left to the page's next frame (the `turn`
+ * gives it), then its marks taken off and each debt told paid. One marking pays what fits its bound and leaves the rest unmarked,
  * so a gate's reading of many elements left most of them unread (WebKit's
  * dashboard: 59 of 102 `mark-box` buttons hold a late `pointerenter`
  * listener's debt, four elements each). One whose own subtree passes the
@@ -1327,9 +1328,40 @@ export async function payDebts(
   live: () => boolean,
   turn: () => Promise<void> = nextTask
 ): Promise<boolean> {
+  const groups = await sliced(debtGroupsSteps(env, els), live);
+  if (groups === null) {
+    return false;
+  }
+  for (const group of groups) {
+    if (!live()) {
+      return false;
+    }
+    const marks = marksOf(
+      env,
+      group.map((el) => [el])
+    );
+    const unmark = markAt(env, marks, (one) => one.pays);
+    try {
+      // The marking's restyle, which resolves each debt's subtree, is the page's next frame's to style (the turn gives it the frame where it has changed): paid there, not read for in a task of Tune's. A read for it here was a restyle of 25 to 56 ms in WebKit, the context menu's every-use gate with 400 rows more in dev, a session row's mark each.
+      await turn();
+      paidAll(marks);
+    } finally {
+      unmark();
+    }
+    await turn();
+  }
+  return live();
+}
+
+/** The elements of `els`' chains that hold a debt marking them would pay ({@link payDebts}), in groups whose subtrees each fit one marking's {@link DEBT_BOUND}, as steps a slicer cuts apart: an element a step, each read of its style and its subtree's count, which a gate's batch of hundreds of elements made a task of 25 to 51 ms of in WebKit. */
+function* debtGroupsSteps(
+  env: ReadEnv,
+  els: readonly Element[]
+): Steps<Element[][]> {
   const groups: Element[][] = [];
   let left = 0;
   for (const el of new Set(els.flatMap(chainOf))) {
+    yield;
     const doc = el.ownerDocument;
     // `<html>` and `<body>` are never marked: their stand-ins are.
     if (el === doc.documentElement || el === doc.body) {
@@ -1351,34 +1383,27 @@ export async function payDebts(
     groups.at(-1)?.push(el);
     left -= cost;
   }
-  for (const group of groups) {
-    if (!live()) {
-      return false;
-    }
-    const marks = marksOf(
-      env,
-      group.map((el) => [el])
-    );
-    const unmark = markAt(env, marks, (one) => one.pays);
-    try {
-      getComputedStyle(group[0] as Element).getPropertyValue("display");
-      paidAll(marks);
-    } finally {
-      unmark();
-    }
-    await turn();
-  }
-  return live();
+  return groups;
 }
 
-/** Those of `els` WebKit's marking rule leaves unmarked once {@link payDebts} has paid what fits (tune-cascade.ts `unmarkable`): a debt whose own subtree passes the bound, or a frame whose listeners nothing of Tune's heard. A read answers for them from the selectors alone, or not at all. */
-export const unmarkedOf = (env: ReadEnv, els: readonly Element[]): Element[] =>
-  els.filter((el) => {
+/** Those of `els` WebKit's marking rule leaves unmarked once {@link payDebts} has paid what fits (tune-cascade.ts `unmarkable`): a debt whose own subtree passes the bound, or a frame whose listeners nothing of Tune's heard. A read answers for them from the selectors alone, or not at all. As steps a slicer cuts apart, an element a step. */
+export function* unmarkedSteps(
+  env: ReadEnv,
+  els: readonly Element[]
+): Steps<Element[]> {
+  const out: Element[] = [];
+  for (const el of els) {
+    yield;
     const built = env.installedOf(rootOf(el))?.built;
-    return built
-      ? unmarkable(el, built, getComputedStyle, { left: DEBT_BOUND })
-      : false;
-  });
+    if (
+      built &&
+      unmarkable(el, built, getComputedStyle, { left: DEBT_BOUND })
+    ) {
+      out.push(el);
+    }
+  }
+  return out;
+}
 
 /**
  * The marks a gate's batches hold from one to the next (a drawing's gate,
@@ -1412,6 +1437,15 @@ export const inHold = (env: ReadEnv, hold: MarkHold, el: Element): boolean => {
     one.installed.pinned.get(el)?.names === one.names
   );
 };
+
+/** `els`' chains marked and held ahead of a batch of a gate's reading (readMany with `hold`), in a task before it: the page's next frame styles the marks, and the batch's task reads them with nothing of the marking left to restyle. */
+export function holdMarks(
+  env: ReadEnv,
+  els: readonly Element[],
+  hold: MarkHold
+): void {
+  markHeld(env, els, hold);
+}
 
 /** `els`' chains marked for a batch of a gate, the elements the hold doesn't hold yet marked and held: every chain's marking, and nothing to take off but the stand-ins' values, which stay. */
 function markHeld(
@@ -1477,45 +1511,79 @@ export function readMany(
   env: ReadEnv,
   els: readonly Element[],
   longhands: readonly string[],
-  options: {
-    gone?: string | null;
-    off: readonly Entry[] | null;
-    trial: boolean;
-  },
+  options: ManyOptions,
   hold: MarkHold | null = null
 ): Map<Element, Reached> {
-  const out = new Map<Element, Reached>();
   const { marks, unmark } = hold ? markHeld(env, els, hold) : mark(env, els);
-  const reader = new Reader(env, marks);
   try {
-    for (const el of els) {
-      const answers = new Map<string, Answer>();
-      for (const longhand of longhands) {
-        answers.set(longhand, reader.answer(el, longhand, undefined));
-      }
-      out.set(el, {
-        answers,
-        owns: reader.own(el),
-        runnersUp: new Map(),
-        trials: null,
-      });
-    }
-    paidAll(marks);
-    if (options.trial) {
-      const trials = new Map<Element, Trials>();
-      trialsOn(reader, env, els, trials, ["n", "i"]);
-      for (const [el, one] of trials) {
-        const reached = out.get(el);
-        if (reached) {
-          reached.trials = one;
-        }
-      }
-    }
-    if (options.off !== null) {
-      runnersUpOff(reader, out, longhands, options.off, options.gone ?? null);
-    }
+    return readMarked(env, els, longhands, options, marks);
   } finally {
     unmark();
+  }
+}
+
+/** What a read of many elements is asked besides their answers ({@link readMany}). */
+interface ManyOptions {
+  gone?: string | null;
+  off: readonly Entry[] | null;
+  trial: boolean;
+}
+
+/** {@link readMany} as steps a slicer cuts apart: the chains marked, the marking's restyle left to the slicer's turn ({@link restyled}), then the reads, the marks taken off wherever the steps end. */
+export function* readManySteps(
+  env: ReadEnv,
+  els: readonly Element[],
+  longhands: readonly string[],
+  options: ManyOptions
+): Steps<Map<Element, Reached>> {
+  const { marks, unmark } = mark(env, els);
+  let read: Map<Element, Reached>;
+  try {
+    yield* restyled();
+    read = readMarked(env, els, longhands, options, marks);
+  } finally {
+    unmark();
+  }
+  // The marks' taking off restyles the chain too: left to the turn, as the marking's was. Read on in the same step, a box measured after it paid that restyle, 18 to 40 ms in WebKit with 400 rows more in dev.
+  yield* restyled();
+  return read;
+}
+
+/** Every element of `els` read with its chain's `marks` standing: each longhand's answer and what it owns, its debts told paid, then the slot tried on each and the runner-ups past `off`, where asked. */
+function readMarked(
+  env: ReadEnv,
+  els: readonly Element[],
+  longhands: readonly string[],
+  options: ManyOptions,
+  marks: ReadonlyMap<Element, Marking>
+): Map<Element, Reached> {
+  const out = new Map<Element, Reached>();
+  const reader = new Reader(env, marks);
+  for (const el of els) {
+    const answers = new Map<string, Answer>();
+    for (const longhand of longhands) {
+      answers.set(longhand, reader.answer(el, longhand, undefined));
+    }
+    out.set(el, {
+      answers,
+      owns: reader.own(el),
+      runnersUp: new Map(),
+      trials: null,
+    });
+  }
+  paidAll(marks);
+  if (options.trial) {
+    const trials = new Map<Element, Trials>();
+    trialsOn(reader, env, els, trials, ["n", "i"]);
+    for (const [el, one] of trials) {
+      const reached = out.get(el);
+      if (reached) {
+        reached.trials = one;
+      }
+    }
+  }
+  if (options.off !== null) {
+    runnersUpOff(reader, out, longhands, options.off, options.gone ?? null);
   }
   return out;
 }

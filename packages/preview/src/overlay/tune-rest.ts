@@ -31,7 +31,7 @@ import {
   pointerSets,
   type Read,
   type ReadEnv,
-  readMany,
+  readManySteps,
   rootOf,
 } from "./tune-cascade-read";
 import { boxLike, declareOn, measureNodeIn } from "./tune-outside";
@@ -195,7 +195,10 @@ class RestReader {
     let answer =
       at === this.said?.el ? this.said.read.answers.get(name) : undefined;
     if (answer === undefined) {
-      answer = readMany(this.env, [at], [name], { off: null, trial: false })
+      answer = (yield* readManySteps(this.env, [at], [name], {
+        off: null,
+        trial: false,
+      }))
         .get(at)
         ?.answers.get(name);
       yield;
