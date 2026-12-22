@@ -24,13 +24,10 @@
 
 <script lang="ts">
   /**
-   * The connection band: one strip under the top bar, a row of the page's
-   * own column, so it covers none of the page: the page moves down as it
-   * opens and back up as it leaves, with it, never jumping (owner: the band
-   * hid "No limits yet" under it on a phone). Its row opens from nothing on
-   * the band's own clock while the band slides down from under the bar,
-   * over --duration-slow on the drawer curve, and both go back up over
-   * --duration-base on ease-out (DESIGN.md, The Fast Exit Rule), as CSS
+   * The connection band: one strip under the top bar, drawn over the page's
+   * top, so opening and shutting moves nothing on the page. It slides down
+   * from under the bar over --duration-slow on the drawer curve, and goes
+   * back up over --duration-base on ease-out (DESIGN.md, The Fast Exit Rule), as CSS
    * transitions on its own `data-open`, so a socket that blips turns it
    * back from where it is drawn (The Interruptible Rule). With less motion
    * it fades in place. While it leaves it keeps the words it had, so it
@@ -40,14 +37,10 @@
    * moves nothing; a longer sentence (a refused address) grows it through
    * the house morph.
    *
-   * Under the drawer's line, where the bar is the phone's one row, the band
-   * stands under the bar as it does on a desk, at the top of every phone
-   * screen (JOURNEY.md: "The connection band persists at the top of the
-   * viewport across all mobile surfaces"), the bar staying where it is.
-   * Where the bar floats over a conversation's tabs it is one row with them,
-   * so the band stands over that row and the bar and the tabs move down
-   * together under it: under the bar it would stand behind the bar's
-   * controls.
+   * It stands clear of the bar on every screen (JOURNEY.md: "The connection
+   * band persists at the top of the viewport across all mobile surfaces"):
+   * where the bar floats over its column, the Shell says how much of the
+   * column's top it takes (`--bar-over`), and the band starts under that.
    *
    * The first connection is not a fault: `status` starts `disconnected`, a
    * socket not made yet reads like one that failed, so the band waits for
@@ -320,16 +313,11 @@
      drawn over the page's top, in a row clipped at the bar's foot, so it is
      uncovered from under the bar and closes back into it. The band slides
      by its own height and the air over it, so it starts wholly behind the
-     bar's foot.
-     Under the drawer's line (DRAWER_QUERY) a bar floating over a
-     conversation's tabs (the Shell's `peer/top`, `data-floating`) has the
-     band over it instead, with its tabs. Where the bar floats over the page
-     (`data-under`) the band's row stands at the page's top and is drawn a
-     bar's height down, under the bar's foot, the page's top padding
-     clearing both. -->
+     bar's foot, which is the column's top where the bar stands in flow over
+     it, and `--bar-over` down it where the bar floats (Shell). -->
 <div
   data-slot="hub-band-slot"
-  class="pointer-events-none relative z-(--layer-band) h-0 flex-none @container/hub-band max-desk:peer-data-floating/top:-order-1 peer-data-under/top:translate-y-control-lg"
+  class="pointer-events-none relative top-bar-over z-(--layer-band) h-0 flex-none @container/hub-band"
 >
   <!-- The live region stands from the first markup, so assistive tech has
        it registered before its words change; it says the band's words
@@ -342,10 +330,11 @@
   </p>
   {#if browser}
     <!-- The row's one item: it shuts to nothing, the band drawn whole inside
-         it, held up under the bar. -->
+         it, held up under the bar. Its foot keeps room for the band's edge
+         and shadow, which stand outside the band's box. -->
     <div
       data-slot="hub-band-row"
-      class="absolute inset-x-0 top-0 overflow-y-clip fold-flat"
+      class="absolute inset-x-0 top-0 overflow-y-clip fold-room-0"
     >
       <!-- The sentence and its button on one row, the row at least the
            button's height whether a state has one or not, and two lines tall

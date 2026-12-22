@@ -1688,7 +1688,7 @@
       data-under-drawer={underSides?.drawer || undefined}
       data-under-upright={underSides?.upright || undefined}
       class={[
-        "group/top peer/top @container/top relative h-top-bar shrink-0 flex data-peek-beside:me-peek-sheet-w data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-items py-0 ps-0 pe-top-inset-end desk:not-coarse:data-hosting:pe-shelf-end desk:not-portrait:data-hosting:pe-shelf-end coarse:portrait:desk:ps-inset max-desk:ps-top-inset-start max-desk:pe-top-inset-end max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline",
+        "group/top @container/top relative h-top-bar shrink-0 flex data-peek-beside:me-peek-sheet-w data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-items py-0 ps-0 pe-top-inset-end desk:not-coarse:data-hosting:pe-shelf-end desk:not-portrait:data-hosting:pe-shelf-end coarse:portrait:desk:ps-inset max-desk:ps-top-inset-start max-desk:pe-top-inset-end max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline",
         hosting && stepVariants({ step: "down" }),
       ]}
       {...reflow()}
@@ -2104,7 +2104,8 @@
          (the peek's surface brief, Peek), never cut under it. -->
       <div
         data-slot="shell-main"
-        class="relative flex-auto min-w-0 flex flex-col overflow-hidden fold-flat data-peek-beside:pe-peek-sheet-w"
+        class="relative flex-auto min-w-0 flex flex-col overflow-hidden fold-flat data-peek-beside:pe-peek-sheet-w under:bar-over max-desk:data-floating:bar-over-float"
+        data-floating={floating || undefined}
         data-peek-beside={peekBeside() || undefined}
         data-under={(!underSides && under) || undefined}
         data-under-wide={underSides?.wide || undefined}
@@ -2112,8 +2113,8 @@
         data-under-upright={underSides?.upright || undefined}
         bind:this={mainBox}
       >
-        <!-- The hub connection's band (HubBand): a row under the bar (over it
-           under the drawer's line) that moves the page down, never over it.
+        <!-- The hub connection's band (HubBand), over the page's top, under
+           the bar and whatever else floats at the column's top.
            A conversation in front says the hub's drops itself
            (pane-said.svelte.ts). -->
         {#if under}
