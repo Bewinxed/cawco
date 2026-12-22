@@ -914,13 +914,19 @@ export function forgetFound() {
   sourcesRead = new WeakMap();
 }
 
-/** The document `anchor` stands in: down its frames from this page's; null when one is not there or not of this origin. */
+/**
+ * The document `anchor` stands in: down its frames from this page's; null
+ * when one is not there, not of this origin, or navigating: its document has
+ * no root until its first bytes come, so it holds no page to read or to
+ * judge a mark by, and its load places the marks again (frames.ts
+ * `watchFrames`).
+ */
 export function documentOf(anchor: PageAnchor): Document | null {
   let within: Document | null = document;
   for (const selector of anchor.frames ?? []) {
     within = within && frameIn(within, selector);
   }
-  return within;
+  return within?.documentElement ? within : null;
 }
 
 /**
