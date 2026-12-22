@@ -47,7 +47,7 @@ import type { Reach } from "../reach";
 import type { ProblemsOf } from "../refusal";
 import type { CardsRouted, PageCards, Settler } from "../settling-answers";
 import type { createSetupPicksApply, SentPage } from "../setup";
-import type { BuildStanding } from "../stage-builds";
+import type { BuildStanding, BuildView } from "../stage-builds";
 import type { StateAsk } from "./component";
 import type { MachineFiles } from "./design-files";
 import type { ArtifactDocs } from "./docs";
@@ -138,14 +138,14 @@ export interface ArtifactServiceDeps {
    * a one-time entry and a pass of the session's own in host mode.
    */
   browse: (instance: InstanceRow, row: ArtifactRow) => Browsed | BrowseProblem;
-  /** How design graph `id` stands for a view of `stories` from its build, once that is known (stage-builds.ts `standing`): at once where the build held has them, else after a build of it. */
+  /** Whether design graph `id`'s build held does for `view` as it is (stage-builds.ts `shows`); true for anything the hub builds nothing of. */
+  buildShows: (id: string, view: BuildView) => boolean;
+  /** How design graph `id` stands for `view` from its build, once that is known (stage-builds.ts `standing`): at once where the build held does, else after a build of it, and a read of the stories the view shows where it needs one. */
   buildStanding: (
     id: string,
     why: string,
-    stories?: readonly string[]
+    view?: BuildView
   ) => Promise<BuildStanding>;
-  /** Whether design graph `id`'s build held has every story its graph shows (stage-builds.ts `stands`); true for anything the hub builds nothing of. */
-  buildStands: (id: string) => boolean;
   /** What a decision page's media says of design graph `id`'s build (stage-builds.ts `media`); none for anything the hub builds nothing of. */
   builtMedia: (id: string) => MediaBuild | undefined;
   /** Closes session `instanceId`'s panel: it shows nothing, and every view of it hears so. */

@@ -71,8 +71,8 @@ export interface StageBuild {
   files: string[];
   /** The key of the build the hub holds; none when it holds none. */
   have?: string;
-  /** Asks the sizes of build `have` ({@link BuiltSizes}), which it was answered without: measured now, the build answered with them; `fresh` where it has them or another build stands. */
-  sizes?: true;
+  /** Asks build `have` with these of its stories (`file:Story`) read at rest: drawn now where they aren't yet ({@link storiesUnread}), and the build answered with what each read came to ({@link StageBuilt} `sizes`, `unsized`); `fresh` where another build stands on its machine. */
+  read?: string[];
 }
 
 /** A design graph's build as the hub keeps it and its pages read it. */
@@ -87,20 +87,23 @@ export interface StageBuilt {
   key: string;
   /** How long the build took, ms. */
   ms: number;
-  /** Each story's size as its build draws it ({@link BuiltSizes}), a story nothing could draw left out; none until they are measured, which no answer of a build waits for ({@link StageBuild} `sizes`). */
+  /** Each story read at rest, as its build draws it ({@link BuiltSizes}): the stories a view was asked to show, read by name after the build is answered ({@link StageBuild} `read`). A story with none is unread, or `unsized`. */
   sizes?: BuiltSizes;
   /** Each states file's stories ({@link BuiltStories}). */
   stories: BuiltStories;
+  /** The stories (`file:Story`) whose read ended with no size: one that threw, said none in time, or had no browser to draw it. Not read again in this build. */
+  unsized?: string[];
   /** The window each story is laid out in ({@link BuiltWidths}). None in a build kept before it was written. */
   widths?: BuiltWidths;
 }
 
 /**
  * Each story's size as its build draws it in its own window, cropped
- * (core stage.ts `StoryCrop`), measured once on its machine after the build
- * is made: by states file, then story. What every view of the story stands at
- * from its first paint (reserved-shape.ts `reservedShape`); a view drawn
- * before they are in takes the size its drawing says.
+ * (core stage.ts `StoryCrop`), measured once on its machine: by states file,
+ * then story. What every view of the story stands at from its first paint
+ * (reserved-shape.ts `reservedShape`): a page, a quick pick and a reply's
+ * design are the person's only once the stories they show are read (hub
+ * stage-builds.ts `standing`), so none changes in front of them.
  */
 export type BuiltSizes = Record<string, Record<string, BuiltSize>>;
 
@@ -210,6 +213,18 @@ export const storiesHeld = (
         : []
     )
   );
+
+/** Each story `stories` names (none: every one) that `built` holds and that was never read at rest: neither sized nor `unsized`. Each as `file:Story`. */
+export const storiesUnread = (
+  built: Pick<StageBuilt, "sizes" | "stories" | "unsized">,
+  stories: readonly string[]
+): string[] =>
+  storiesHeld(built.stories, stories).flatMap(({ file, story }) => {
+    const ref = `${file}:${story}`;
+    return built.sizes?.[file]?.[story] || built.unsized?.includes(ref)
+      ? []
+      : [ref];
+  });
 
 /** The build a view of `stories` draws them from, as a shape it says names it (core stage.ts `SaidShape`): their keys in it, so a story built anew keeps nothing its old one said. */
 export const builtKeys = (

@@ -104,6 +104,7 @@ import {
   type DesignMoved,
   type DesignOpened,
   type DesignQuery,
+  fileStoryRef,
   HEALTH_PATH,
   PAGE_FILE,
   PAGES_PATH,
@@ -133,7 +134,7 @@ import {
 } from "@cawco/core/stage";
 import {
   BUILD_PATH,
-  type BuiltSizes,
+  type BuiltSize,
   builtFilesBase,
   type CanvasBuildAsk,
   type StageBuild,
@@ -142,6 +143,8 @@ import {
   type StageBuildDropped,
   type StageBuildFiles,
   type StageBuildFilesAsk,
+  storiesHeld,
+  storiesUnread,
 } from "@cawco/core/stage-build";
 import {
   TUNE_PATH,
@@ -224,9 +227,8 @@ import {
   builtFiles,
   dropBuild,
   keepBuild,
-  keepSizes,
+  keepRead,
   recordStands,
-  unsizedIn,
 } from "./stage-build";
 import {
   copyBack,
@@ -2528,7 +2530,7 @@ const buildsRunning = makeJoin<string, StageBuildAnswer, Error>();
  * one another as different stages' are, each in a process of its own
  * (stage-host host.ts `buildInChild`): one for every 16 GB of its memory
  * (the dashboard's New Session peaked at 1.1 GB, 2026-12-22). A build that
- * stands, and a story's measuring, take no room here.
+ * stands, and a story's read, take no room here.
  */
 const buildRoom = Semaphore.makeUnsafe(
   Math.max(1, Math.floor(totalmem() / (16 * 1024 ** 3)))
@@ -2550,8 +2552,8 @@ const CanvasBuildOutputSchema = z.object({
  * every file it read and the host that made it are as they were
  * (stage-build.ts `recordStands`), with no stage woken; else the one this machine kept, when it stands; else built
  * now by the stage of its states files, started or woken for it, and kept.
- * Answered as it is kept, whatever sizes its stories have yet: the hub
- * asks those apart (`sizes`, {@link sizedNow}).
+ * Answered as it is kept, whichever of its stories were read yet: the hub
+ * asks those a view shows by name (`read`, {@link readNow}).
  * A build that can't be made answers why, in the stage's words.
  */
 export async function buildStage(
@@ -2559,8 +2561,11 @@ export async function buildStage(
   workspace: WorkspaceRef,
   ask: StageBuild
 ): Promise<StageBuildAnswer> {
-  const [key, run] = ask.sizes
-    ? [`${workspace.id} ${ask.artifact} sizes`, sizedNow]
+  const [key, run] = ask.read
+    ? [
+        `${workspace.id} ${ask.artifact} ${ask.have} read ${ask.read.join(" ")}`,
+        readNow,
+      ]
     : [`${workspace.id} ${ask.artifact}`, buildNow];
   return await buildsRunning.runPromise(key, () =>
     run(ports, workspace, ask).catch((error: unknown): StageBuildAnswer => ({
@@ -2651,15 +2656,14 @@ async function buildNow(
 }
 
 /**
- * The sizes of the build the hub holds (`have`), which it was answered
- * without (core stage-build.ts `BuiltSizes`): each story the build before
- * it didn't size (stage-build.ts `carried`) measured now in the daemon's
- * Chromium (stage-render.ts `measureBuilt`), and the build answered with
- * them. `fresh` where that build has them, or is no longer this machine's.
- * One that can't be measured is left out, and its views stand at the size
- * a view last said.
+ * The build the hub holds (`have`) answered with the stories it asks read
+ * at rest (`read`, core stage-build.ts `StageBuild`): each never read before
+ * drawn now in the daemon's Chromium (stage-render.ts `measureBuilt`), and
+ * what came of it kept. `fresh` where another build stands here by now. One
+ * that can't be read is kept as `unsized`, and is not read again until its
+ * next build.
  */
-async function sizedNow(
+async function readNow(
   ports: StagePorts,
   workspace: WorkspaceRef,
   ask: StageBuild
@@ -2671,37 +2675,47 @@ async function sizedNow(
   }
   const { root } = stageFor(tree, storyPath(tree, first));
   const record = await buildRecord(root, ask.artifact);
-  if (!record || record.built.key !== ask.have || record.built.sizes) {
+  if (!record || record.built.key !== ask.have) {
     return { fresh: true };
   }
-  const { built, carried = {} } = record;
-  const unmeasured = unsizedIn(built.stories, carried);
+  const { built } = record;
+  // None named is every story to a view, and nothing to a read.
+  const asked = ask.read?.length ? storiesUnread(built, ask.read) : [];
+  const unread = storiesHeld(built.stories, asked)
+    .filter(({ file, story }) => asked.includes(fileStoryRef(file, story)))
+    .map(({ file, story }) => ({
+      file,
+      story,
+      width: storyWindow(built.widths?.[file]?.[story]),
+    }));
+  if (unread.length === 0) {
+    return { built };
+  }
   const measured = await measureBuilt(
     {
       base: builtFilesBase(ask.artifact),
       document: built.document,
       out: join(buildFolderOf(root, ask.artifact), "out"),
     },
-    unmeasured.map((one) => ({
-      ...one,
-      width: storyWindow(built.widths?.[one.file]?.[one.story]),
-    }))
+    unread
   ).catch((error: unknown) => {
-    // No browser here could draw them: kept unsized, never measured again until the next build.
+    // No browser here could draw them.
     console.warn(
-      `[stage] ${ask.artifact}: its stories weren't measured: ${error instanceof Error ? error.message : String(error)}`
+      `[stage] ${ask.artifact}: its stories weren't read: ${error instanceof Error ? error.message : String(error)}`
     );
-    return new Map<string, { h: number; w: number | null }>();
+    return new Map<string, BuiltSize>();
   });
-  const sizes: BuiltSizes = structuredClone(carried);
-  for (const { file, story } of unmeasured) {
-    const size = measured.get(`${file}\n${story}`);
-    if (size) {
-      sizes[file] = { ...sizes[file], [story]: size };
-    }
-  }
-  const sized = await keepSizes(root, ask.artifact, built.key, sizes);
-  return sized ? { built: sized } : { fresh: true };
+  const kept = await keepRead(
+    root,
+    ask.artifact,
+    built.key,
+    unread.map(({ file, story }) => ({
+      file,
+      story,
+      size: measured.get(`${file}\n${story}`) ?? null,
+    }))
+  );
+  return kept ? { built: kept } : { fresh: true };
 }
 
 /** Files of a design graph's build `ask.key` the hub doesn't hold yet, read off this machine's copy (stage-build.ts `builtFiles`); none from a tree no longer standing. */

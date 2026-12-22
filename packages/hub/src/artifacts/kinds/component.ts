@@ -1095,7 +1095,12 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     // Its maker's own reading is nobody else's to be handed; any other is handed over once it is built, beside the draw that warms its stage.
     const hand = () => handOver(making, before, row);
     const [shown, drawn] = await Promise.all([
-      making.reading ? hand() : ctx.onceBuilt(row, hand, draw),
+      making.reading
+        ? hand()
+        : ctx.onceBuilt(row, hand, {
+            inline: making.inline === true,
+            ready: draw,
+          }),
       draw(),
     ]);
     if (!(shown.started || before)) {

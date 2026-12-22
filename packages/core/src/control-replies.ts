@@ -495,6 +495,7 @@ const StageBuiltSchema = z.object({
       )
     )
     .optional(),
+  unsized: z.array(z.string()).optional(),
   widths: z
     .record(z.string(), z.record(z.string(), z.number().nullable()))
     .optional(),

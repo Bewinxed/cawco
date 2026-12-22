@@ -780,7 +780,7 @@ const SCHEMAS = {
       artifact: text,
       files: texts,
       have: optional(text),
-      sizes: optional(literal(true)),
+      read: optional(texts),
     }),
   ]),
   stageBuildFiles: tuple([
