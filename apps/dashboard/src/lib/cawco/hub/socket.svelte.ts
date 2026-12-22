@@ -28,6 +28,7 @@ import { announcingParts, clientLine } from "@cawco/core/wire";
 import { flushSync } from "svelte";
 import { on } from "svelte/events";
 import { WAKE_PROOF_MS, WS_RECONNECTS } from "#lib/config.js";
+import { socketProtocols } from "#lib/platform/page-key.js";
 import { mustPair, readAuth } from "../hub-auth.svelte";
 import { checkServedBuild, newerBuild } from "../served-build.svelte";
 import { ahead } from "../stores/clock.svelte";
@@ -391,7 +392,10 @@ function connect(): void {
   if (socketRun !== null && boardVersion !== null && !connectionState.older) {
     query.set(BOARD_HELD_PARAM, boardHeld(socketRun, boardVersion));
   }
-  const socket = new WebSocket(announcingParts(`${hubSocketUrl()}?${query}`));
+  const socket = new WebSocket(
+    announcingParts(`${hubSocketUrl()}?${query}`),
+    socketProtocols()
+  );
 
   // The hub is reached once its board on this socket is read (`bind`).
   bind(socket);

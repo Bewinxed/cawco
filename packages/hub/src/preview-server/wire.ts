@@ -73,6 +73,13 @@ export const LOCK_HEADER = "x-cawco-preview-lock";
 export const VIEWER_HEADER = "x-cawco-preview-viewer";
 export const VIEWER_PARAM = "viewer";
 export const AGENT_VIEWER = "agent";
+/**
+ * The paired browser whose pass opened the relayed request's page, by its
+ * device, said by the preview server alone; absent for the app's pass, a
+ * trusted hub's and a session's. On a doc socket too. Its page's write key
+ * stands on that device's page keys (artifacts/write-key.ts).
+ */
+export const BROWSER_HEADER = "x-cawco-preview-browser";
 
 const TOKEN_LABEL = "cawco preview server v1";
 

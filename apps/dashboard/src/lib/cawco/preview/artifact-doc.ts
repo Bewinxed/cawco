@@ -62,6 +62,7 @@ import { messageAuth, WebsocketProvider } from "y-websocket";
 import { applyUpdate, Doc, encodeStateAsUpdate } from "yjs";
 import { hub } from "#lib/platform/hub.js";
 import { hubDone, hubRefusal } from "#lib/platform/hub-read.js";
+import { socketProtocols } from "#lib/platform/page-key.js";
 import { openPageWrites } from "./open-pages";
 
 /**
@@ -429,6 +430,7 @@ export function joinArtifact(
     const joined = new WebsocketProvider(url, artifactId, into, {
       disableBc: true,
       resyncInterval: RESYNC_MS,
+      protocols: socketProtocols(),
     });
     joined.on("sync", (now: boolean) => {
       if (!now) {

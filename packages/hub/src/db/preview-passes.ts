@@ -2,7 +2,10 @@ import { and, eq, exists, gt, lte, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { ownerDevices, previewPasses, previewPassOrigins } from "./schema";
 
-export type PreviewPassRow = typeof previewPasses.$inferSelect;
+type PreviewPassRow = typeof previewPasses.$inferSelect;
+
+/** A pass that stands, and whether it is a paired browser's: its cookie proves less than the app's own (preview-access.ts). */
+export type LivePass = PreviewPassRow & { browser: boolean };
 
 /**
  * A pass as an entry gives it: its row's own fields, and the origins it
@@ -30,7 +33,7 @@ export interface PreviewPassesDb {
     tokenHash: string,
     now: Date,
     key: string | undefined
-  ) => PreviewPassRow | undefined;
+  ) => LivePass | undefined;
   /**
    * A pass given at an entry, `replacing` (the token hash the browser
    * presented, if any) gone in the same write, and every lapsed pass with
@@ -65,10 +68,11 @@ const revoked = (
 };
 
 export const previewPassesDb = (db: BunSQLiteDatabase): PreviewPassesDb => ({
-  live: (tokenHash, now, key) =>
-    db
-      .select()
+  live: (tokenHash, now, key) => {
+    const found = db
+      .select({ pass: previewPasses, kind: ownerDevices.kind })
       .from(previewPasses)
+      .leftJoin(ownerDevices, eq(ownerDevices.id, previewPasses.deviceId))
       .where(
         and(
           eq(previewPasses.tokenHash, tokenHash),
@@ -91,7 +95,9 @@ export const previewPassesDb = (db: BunSQLiteDatabase): PreviewPassesDb => ({
           )
         )
       )
-      .get(),
+      .get();
+    return found && { ...found.pass, browser: found.kind === "browser" };
+  },
   open: ({ opens, ...row }, replacing) =>
     db.transaction((tx) => {
       tx.delete(previewPasses)

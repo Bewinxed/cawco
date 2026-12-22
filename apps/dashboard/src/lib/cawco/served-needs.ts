@@ -4,8 +4,8 @@
  * Needs you's artifacts (`/api/pending`), the tasks waiting by themselves
  * (`/api/needs-rows`), the shell's needs the hub's greeting carries
  * (approved actions, fleet watch's notices, the offers, HTTPS on the
- * tailnet name, the stream relay's journey), and the pairings and machines
- * waiting to be let in. Read once for every address
+ * tailnet name, the stream relay's journey), and the machines waiting to be
+ * let in. Read once for every address
  * the page can open on, so Caw's count and Needs you stand from the first
  * frame wherever the page lands, never drawn in once the socket is up.
  *
@@ -18,7 +18,7 @@ import type { ApprovedActionView } from "@cawco/core/actions";
 import type { ArtifactNeedsFrame } from "@cawco/core/artifact-needs";
 import type { FleetWatchNotice } from "@cawco/core/fleet-watch";
 import type { ParkedAsk } from "@cawco/core/frames";
-import type { PairingRequest, WaitingMachine } from "@cawco/core/hub-auth";
+import type { WaitingMachine } from "@cawco/core/hub-auth";
 import type { NeedsRow } from "@cawco/core/needs-rows";
 import type { WaitingOffer } from "@cawco/core/project-conversation";
 import type { Envelope } from "@cawco/core/protocol";
@@ -31,8 +31,6 @@ export interface ServedNeeds {
   /** The machines waiting to be admitted (`/api/machines/waiting`). */
   admissions: WaitingMachine[];
   offers: WaitingOffer[];
-  /** The pairings other devices ask for (`/api/pair/requests`). */
-  pairings: PairingRequest[];
   /** `/api/pending`: each parked ask, and Needs you's artifacts as one `artifact.needs` frame. */
   pending: (ParkedAsk | Envelope<ArtifactNeedsFrame>)[];
   relay: RelayAnswer;

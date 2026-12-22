@@ -19,6 +19,7 @@ import {
   documentStands,
 } from "../db/artifact-documents";
 import { type ArtifactRow, artifactOf } from "../db/artifacts";
+import { pageKeysOf } from "../db/hub-auth";
 import { previewPassesDb } from "../db/preview-passes";
 import {
   artifactOrigin,
@@ -44,6 +45,7 @@ export const openPreviewStore = (path = DB_PATH) => {
   const db = drizzle({ client });
   const previews = previewsDb(db);
   const passes = previewPassesDb(db);
+  const pageKeys = pageKeysOf(db);
 
   const artifact = (id: string): ArtifactRow | undefined => {
     const row = db.select().from(artifacts).where(eq(artifacts.id, id)).get();
@@ -120,6 +122,9 @@ export const openPreviewStore = (path = DB_PATH) => {
     settings: () => previews.settings(),
     /** The live pass `tokenHash` names that opens origin `key` (db/preview-passes.ts `live`). */
     live: passes.live,
+    /** The dashboard origins paired browser `deviceId`'s pages hold a key at (db/hub-auth.ts). */
+    pageKeyOrigins: (deviceId: string): string[] =>
+      pageKeys.all({ deviceId }).map(({ origin }) => origin),
     artifact,
     document: (id: string): ArtifactDocumentRow | undefined =>
       documentOf(db, id),

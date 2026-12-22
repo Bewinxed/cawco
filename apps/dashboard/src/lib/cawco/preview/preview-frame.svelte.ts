@@ -6,6 +6,7 @@ import { type BackoffPolicy, backoffStep } from "@cawco/core/backoff";
 import type { FramePlace, FrameSays } from "@cawco/core/page-wire";
 import type { PreviewDown, ShownFailure } from "@cawco/core/preview/protocol";
 import { PAGE_SILENT_MS, probePreview } from "@cawco/core/preview/reach";
+import { markedPlace } from "@cawco/core/preview/routes";
 import { previewWords } from "@cawco/core/words/preview";
 import { sheetWords } from "@cawco/core/words/sheet";
 import { untrack } from "svelte";
@@ -118,7 +119,7 @@ export class PreviewFrame {
    */
   readonly frameKey = $derived.by(
     () =>
-      `${this.#deps.paneSubject.artifactId ?? ""}:${this.reload}:${this.#deps.previewReach.paneOrigin}`
+      `${this.#deps.paneSubject.artifactId ?? ""}:${this.reload}:${this.#deps.previewReach.paneOrigin}:${this.#deps.previewReach.mark ?? ""}`
   );
 
   /**
@@ -153,7 +154,7 @@ export class PreviewFrame {
   /** The current frame's address: the place it opens on the pane's origin. */
   readonly src = $derived.by(
     () =>
-      `${this.#deps.previewReach.paneOrigin}${this.#deps.previewReach.framePlace}`
+      `${this.#deps.previewReach.paneOrigin}${markedPlace(this.#deps.previewReach.framePlace, this.#deps.previewReach.mark)}`
   );
 
   /** The frame's load (its key) and its address; none while it waits to be shown. */

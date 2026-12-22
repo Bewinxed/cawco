@@ -30,6 +30,7 @@ import {
   OPENED_PARAM,
   ROUND_PARAM,
   ROUND_PATH,
+  vouchesNone,
   WRITE_KEY_GLOBAL,
   WRITE_KEY_SCRIPT_PATH,
   WRITE_TICKET_PARAM,
@@ -98,12 +99,13 @@ import {
   redeemTicket,
   roundOf,
   roundTo,
-  writeKeyOf,
+  type WriteGrant,
   writeTicketOf,
 } from "../artifacts/write-key";
 import { reached as answered, dataOf, refusalText, succeeded } from "../client";
 import { ARTIFACTS_ROOT, PREVIEW_PORTS_TEXT } from "../config";
 import type { ArtifactDocumentRow } from "../db/artifact-documents";
+import type { LivePass } from "../db/preview-passes";
 import { isLoadOrigin, loadOrigin } from "../db/previews";
 import { decisionHostFile } from "../decision-host";
 import { DECISION_ASSETS } from "../decision-program";
@@ -138,6 +140,7 @@ import { type HubLink, hubOrigin } from "./link";
 import type { PreviewStore } from "./store";
 import {
   AGENT_VIEWER,
+  BROWSER_HEADER,
   LOCK_HEADER,
   ORIGIN_PATH,
   REACHED_HEADER,
@@ -265,10 +268,15 @@ const markedLoad = (request: Request): boolean =>
   navigated(request) && request.headers.get("sec-fetch-site") !== "same-origin";
 
 /**
- * Whether `request` on origin `key` is a load the page's write key is
- * ticketed to: the person's load of a page ({@link ticketedLoad}), or one
- * their entry marked (`mark`, a link followed from any site,
- * {@link markedLoad}); never a session's pass's.
+ * What the load `request` makes on origin `key` is granted of its page's
+ * write key; null for one that is not the person's, and for a session's
+ * pass. A paired browser's load is theirs by its mark alone, which a request
+ * that showed the dashboard's page key had minted: its pass is sent to every
+ * port of the host, and a program there writes whatever `Sec-Fetch-*` it
+ * likes. On plain http, where a browser tells no load from another and keeps
+ * no opener policy, the mark grants the person's comments and no pick. The
+ * app's load and a trusted hub's are theirs as the browser says it
+ * ({@link ticketedLoad}), or as their entry marked it ({@link markedLoad}).
  */
 const personsLoad = (
   request: Request,
@@ -276,13 +284,23 @@ const personsLoad = (
   lock: PassCheck,
   key: string,
   dashboards: string[]
-): boolean => {
+): WriteGrant | null => {
   const pass = passOf(request, lock, key);
-  return (
-    !pass?.instanceId &&
-    (ticketedLoad(request, dashboards) ||
-      (mark !== null && markedLoad(request) && spendLoadMark(mark, pass)))
-  );
+  if (!pass || pass.instanceId !== null) {
+    return null;
+  }
+  if (pass.browser) {
+    const words = vouchesNone(new URL(request.url).origin);
+    const marked =
+      mark !== null && (words || markedLoad(request))
+        ? spendLoadMark(mark, pass, key)
+        : null;
+    return marked && { ...marked, words };
+  }
+  return ticketedLoad(request, dashboards) ||
+    (mark !== null && markedLoad(request) && spendLoadMark(mark, pass, key))
+    ? { page: null, words: false }
+    : null;
 };
 
 /**
@@ -362,12 +380,19 @@ const ownLoad = (request: Request, key: string): boolean =>
   request.headers.get("sec-fetch-dest") !== "iframe" ||
   (isLoadOrigin(key) && !wasKeyed(key));
 
+/** What a load of a folder preview, `granted` its page's write key, keeps of it: all where the load is its page's own ({@link ownLoad}). */
+const ticketsFolder = (
+  request: Request,
+  key: string,
+  granted: WriteGrant | null
+): WriteGrant | null => (ownLoad(request, key) ? granted : null);
+
 /** How a document is loaded. */
 interface LoadedAs {
   /** Only shown in another page's frame (core `FRAMED_PARAM`): it is served a framed preview's script, and never a ticket. */
   framed: boolean;
-  /** The person's load of it, which its write key is ticketed to ({@link personsLoad}). */
-  ticketed: boolean;
+  /** What the person's load of it is granted of its write key ({@link personsLoad}); null for any other load. */
+  ticketed: WriteGrant | null;
 }
 
 /** A file's headers, `type` its content type: kept for good at its folder's key (`versioned`), never kept at any other address. */
@@ -656,6 +681,25 @@ const downstreamHeaders = (response: Response, direct: boolean): Headers => {
   return headers;
 };
 
+/**
+ * Whose pass opened a relayed request's page, said to the hub here alone,
+ * whatever the page sent: a session's is an agent's, which picks nothing
+ * (hub person-acts.ts); a paired browser's names its device, whose pages'
+ * keys its write keys stand on.
+ */
+const sayViewer = (headers: Headers, url: URL, pass: LivePass | null): void => {
+  headers.delete(VIEWER_HEADER);
+  headers.delete(BROWSER_HEADER);
+  url.searchParams.delete(VIEWER_PARAM);
+  if (pass?.browser && pass.deviceId) {
+    headers.set(BROWSER_HEADER, pass.deviceId);
+  }
+  if (pass?.instanceId) {
+    headers.set(VIEWER_HEADER, AGENT_VIEWER);
+    url.searchParams.set(VIEWER_PARAM, AGENT_VIEWER);
+  }
+};
+
 export function createServe(env: ServeEnv, upstreams: Upstreams) {
   /** The hub's origin on loopback, for a relayed request. */
   const hubAt = (path: string): string => `${hubOrigin()}${path}`;
@@ -709,15 +753,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     headers.set(TOKEN_HEADER, env.link.token);
     headers.set(REACHED_HEADER, url.href);
     headers.set(LOCK_HEADER, lock.domain ?? "port");
-    // Whose pass opened the page: a session's is an agent's, which picks
-    // nothing (hub person-acts.ts). Said here alone, whatever the page sent.
-    const agent = Boolean(passOf(request, lock, key)?.instanceId);
-    headers.delete(VIEWER_HEADER);
-    url.searchParams.delete(VIEWER_PARAM);
-    if (agent) {
-      headers.set(VIEWER_HEADER, AGENT_VIEWER);
-      url.searchParams.set(VIEWER_PARAM, AGENT_VIEWER);
-    }
+    sayViewer(headers, url, passOf(request, lock, key));
     if (asksUpgrade(request)) {
       const synced = url.pathname.match(ARTIFACT_PATH);
       const stored = url.pathname.match(STORE_PATH)?.[1];
@@ -966,8 +1002,11 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         headers: { "retry-after": "1" },
       });
     }
-    const keyed =
-      ticketed && (!env.store.runsCode(artifactId) || ownLoad(request, owner));
+    const writeTicket =
+      !env.store.runsCode(artifactId) || ownLoad(request, owner)
+        ? writeTicketOf(artifactId, ticketed)
+        : undefined;
+    const keyed = writeTicket !== undefined;
     const ports = await embedPorts(row);
     const overlayAt = await keyedScriptPath(scriptOf(framed), env.parents());
     const shown = shownAt(artifactId, framed);
@@ -1000,7 +1039,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       pathname,
       session,
       versioned: versioned !== null,
-      writeTicket: keyed ? writeTicketOf(artifactId) : null,
+      writeTicket: writeTicket ?? null,
     });
     return new Response(composed.body, {
       headers: composed.links ? { ...headers, link: composed.links } : headers,
@@ -1085,12 +1124,13 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     // load a browser navigated to carries a ticket for the page's write
     // key, never kept.
     const html = await file.text();
+    const ticket = writeTicketOf(row.id, ticketed);
     const page = injectOverlay(html, folderData(row), pageHash(html), {
       script,
-      ticket: ticketed ? writeTicketOf(row.id) : undefined,
+      ticket,
     });
     headers.set(...OPENER_POLICY);
-    if (ticketed) {
+    if (ticket !== undefined) {
       headers.set("cache-control", "no-store");
       headers.set(TICKETED_HEADER, "1");
     }
@@ -1277,6 +1317,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     if (!served) {
       return;
     }
+    const ticket = writeTicketOf(row.id, ticketed);
     const keyed = await withKeyedOverlay(
       env,
       framed ? redirectedFramed(served, new URL(request.url)) : served,
@@ -1288,10 +1329,10 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
           revision: row.revision,
           session: env.store.sessionName(row.id),
         },
-        ticket: ticketed ? writeTicketOf(row.id) : undefined,
+        ticket,
       }
     );
-    return ticketed ? asTicketed(keyed, APP_OPENER_POLICY) : keyed;
+    return ticket === undefined ? keyed : asTicketed(keyed, APP_OPENER_POLICY);
   }
 
   /**
@@ -1398,7 +1439,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   ): Promise<Response> {
     const document = pathname === "/";
     const row = document ? await documentRow(artifactId) : undefined;
-    const keyed = document && ticketed && !embed;
+    const ticket =
+      document && !embed ? writeTicketOf(artifactId, ticketed) : undefined;
     const answer = await serveCanvas(
       artifactId,
       pathname,
@@ -1407,9 +1449,9 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         state: row?.seedState ?? "",
         ...sessionData(artifactId),
       }),
-      { embed, ticket: keyed ? writeTicketOf(artifactId) : undefined }
+      { embed, ticket }
     );
-    return keyed ? asTicketed(answer, OPENER_POLICY) : answer;
+    return ticket === undefined ? answer : asTicketed(answer, OPENER_POLICY);
   }
 
   /**
@@ -1551,8 +1593,9 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
    * page's write key handed to its overlay's witness, once, against the
    * load's ticket, for an artifact this origin serves, and only to the
    * browser's own load of a script (`Sec-Fetch-Dest: script`, which no
-   * `fetch` sends), whose text no script of the page's can read; never
-   * kept. Anything else is a script that hands nothing.
+   * `fetch` sends, and no browser on plain http), whose text no script of
+   * the page's can read; never kept. Anything else is a script that hands
+   * nothing.
    */
   const keyScript = (request: Request, url: URL, key: string): Response => {
     const headers = {
@@ -1560,11 +1603,13 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       "content-type": "text/javascript",
     };
     const ticket = url.searchParams.get(WRITE_TICKET_PARAM);
-    const artifactId =
-      request.headers.get("sec-fetch-dest") === "script" && ticket
+    const redeemed =
+      ticket &&
+      (request.headers.get("sec-fetch-dest") === "script" ||
+        vouchesNone(url.origin))
         ? redeemTicket(ticket)
         : null;
-    if (!(artifactId && env.store.servedOn(artifactId, key))) {
+    if (!(redeemed && env.store.servedOn(redeemed.artifact, key))) {
       return new Response("", { headers });
     }
     if (isLoadOrigin(key)) {
@@ -1574,7 +1619,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       );
     }
     return new Response(
-      `window[${JSON.stringify(WRITE_KEY_GLOBAL)}]=${JSON.stringify(writeKeyOf(artifactId))};`,
+      `window[${JSON.stringify(WRITE_KEY_GLOBAL)}]=${JSON.stringify(redeemed.key)};`,
       { headers }
     );
   };
@@ -1620,7 +1665,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     if (isEmbed(key) && isFolderRow(row)) {
       return serveFolder(request, row, url, {
         framed: as.framed,
-        ticketed: as.ticketed && ownLoad(request, key),
+        ticketed: ticketsFolder(request, key, as.ticketed),
       });
     }
     if (!(isEmbed(key) && servedByMachine(row))) {
@@ -1634,36 +1679,60 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       row,
       {
         framed: as.framed,
-        ticketed: as.ticketed && ticketsMachine(request, key, lock),
+        ticketed: ticketsMachine(request, key, lock, as.ticketed),
       },
       direct
     );
   }
 
   /**
-   * Whether a machine's app may be ticketed on origin `key`, in a load of
-   * the person's: in a tab of its own alone, as every frame of it stands on
+   * What a load of the person's, `granted` its page's write key, keeps of it
+   * where the page is a machine's app on origin `key`: all in a tab of its own alone, as every frame of it stands on
    * the one origin and any of them reaches another's window; and only where
-   * its app registered no service worker (workers.ts).
+   * its app registered no service worker (workers.ts). On plain http, whose
+   * browser names no tab, a grant of the person's comments goes to either:
+   * any script there writes them already.
    */
   const ticketsMachine = (
     request: Request,
     key: string,
-    lock: PassCheck
-  ): boolean =>
-    request.headers.get("sec-fetch-dest") === "document" &&
-    !hasWorker(key, passOf(request, lock, key)?.deviceId ?? null);
+    lock: PassCheck,
+    granted: WriteGrant | null
+  ): WriteGrant | null =>
+    granted &&
+    (granted.words || request.headers.get("sec-fetch-dest") === "document") &&
+    !hasWorker(key, passOf(request, lock, key)?.deviceId ?? null)
+      ? granted
+      : null;
 
-  /** The artifact whose document a tab loads on origin `key` at `pathname`, by its row's own origin: a page or a canvas by its id, else what the origin shows. */
-  const originLoaded = (key: string, pathname: string): string | undefined => {
+  /** The artifact whose document a tab loads on origin `key` at `pathname`: a page or a canvas by its id, else what the origin shows. */
+  const loadedAt = (key: string, pathname: string) => {
     const [, id] =
       pathname.match(PAGE_PATH) ?? pathname.match(CANVAS_PATH) ?? [];
     if (id !== undefined) {
-      return env.store.servedOn(id, key)
-        ? env.store.artifact(id)?.origin
-        : undefined;
+      return env.store.servedOn(id, key) ? env.store.artifact(id) : undefined;
     }
-    return hubsOwn(pathname) ? undefined : env.store.rowAt(key)?.origin;
+    return hubsOwn(pathname) ? undefined : env.store.rowAt(key);
+  };
+
+  /**
+   * The dashboard paired browser `deviceId` holds its page's key at, where a
+   * tab at `at` is sent round by it: one that may frame a preview (the hub's
+   * own record of its dashboards), on the tab's own host before any other.
+   */
+  const dashboardOf = (
+    deviceId: string | null,
+    at: URL
+  ): string | undefined => {
+    const parents = env.parents();
+    const held = deviceId
+      ? env.store
+          .pageKeyOrigins(deviceId)
+          .filter((origin) => parents.includes(origin))
+      : [];
+    return (
+      held.find((origin) => new URL(origin).hostname === at.hostname) ?? held[0]
+    );
   };
 
   /**
@@ -1680,6 +1749,11 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
    * the page that sends the tab round first asks whether it has an opener
    * ({@link roundPage}). A browser prefetching is no tab; a tab a service
    * worker answers stays unticketed either way. Null for any other load.
+   *
+   * A paired browser's goes round by its dashboard instead, whose page shows
+   * the key that a mark is minted for (dashboard routes/artifact/[id]): its
+   * pass alone brings no load a mark. So does its tab the person loaded again
+   * or typed, which no mark came with.
    */
   const sentRound = async (
     request: Request,
@@ -1689,25 +1763,35 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   ): Promise<Response | null> => {
     const said = (name: string) => request.headers.get(name);
     const pass = passOf(request, lock, key);
-    const origin = originLoaded(key, url.pathname);
+    const loaded = loadedAt(key, url.pathname);
+    const site = said("sec-fetch-site");
     if (
-      !(opens(request) && pass && origin) ||
+      !(opens(request) && pass && loaded) ||
       said("sec-fetch-dest") !== "document" ||
-      said("sec-fetch-site") !== "same-origin" ||
+      !(site === "same-origin" || (pass.browser && site !== "cross-site")) ||
       said("sec-purpose") !== null ||
       pass.instanceId !== null ||
       hasWorker(key, pass.deviceId)
     ) {
       return null;
     }
-    const round = loadOrigin(origin, "round");
+    if (pass.browser) {
+      const dashboard = dashboardOf(pass.deviceId, url);
+      if (!dashboard) {
+        return null;
+      }
+      const to = new URL(`/artifact/${loaded.id}`, dashboard);
+      to.searchParams.set(ROUND_PARAM, roundTo(url.href, key));
+      return roundPage(to.href);
+    }
+    const round = loadOrigin(loaded.origin, "round");
     const port = await portFor(round);
     if (typeof port !== "number") {
       previewFailed(HOP, key, `its tab wasn't sent round: ${port}`);
       return null;
     }
     const to = new URL(ROUND_PATH, originBeside(key, url, round, port));
-    to.searchParams.set(ROUND_PARAM, roundTo(url.href));
+    to.searchParams.set(ROUND_PARAM, roundTo(url.href, key));
     return roundPage(to.href);
   };
 
@@ -1720,11 +1804,18 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   ): Response => {
     const back = roundOf(url.searchParams.get(ROUND_PARAM) ?? "");
     const pass = passOf(request, lock, key);
-    if (!(back && pass)) {
+    // Never a paired browser's: a mark is minted for its page's key alone.
+    if (!(back && pass) || pass.browser) {
       return new Response("This address leads nowhere now.", { status: 404 });
     }
-    const to = new URL(back);
-    to.searchParams.set(LOAD_MARK_PARAM, mintLoadMark(pass.deviceId));
+    const to = new URL(back.address);
+    to.searchParams.set(
+      LOAD_MARK_PARAM,
+      mintLoadMark(
+        { deviceId: pass.deviceId, page: null },
+        { origin: back.key }
+      )
+    );
     return awayTo(to.href);
   };
 
@@ -1800,7 +1891,9 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     }
     const as = {
       framed,
-      ticketed: !framed && personsLoad(request, mark, lock, key, env.parents()),
+      ticketed: framed
+        ? null
+        : personsLoad(request, mark, lock, key, env.parents()),
     };
     const found =
       workerAsked(request, key, lock) ??

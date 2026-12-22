@@ -54,10 +54,19 @@
  * {@link KEEPS_ATTRIBUTE} for a value a control keeps with `cawco.set`, and
  * {@link SEND_ATTRIBUTE} on a Send.
  *
+ * All of that keeps a page's scripts out. A paired browser's preview pass,
+ * which its host's every port is sent, is kept out by the load's mark: the
+ * browser's word on a load is any program's to write, so such a load is
+ * ticketed only where the hub minted a mark for it, for a request that showed
+ * the dashboard's own page key (page-key.ts, hub preview-access.ts
+ * `mintLoadMark`), and its write key stands on that page key.
+ *
  * On a plain http address ({@link vouchesNone}) a browser sends no Fetch
- * Metadata and keeps no opener policy, so no load is ever ticketed: its
+ * Metadata and keeps no opener policy, so no page's script is kept out: its
  * pages write no pick, and their comments are kept as they come, a script's
- * too. The Apple app's page is its own host, in the page's own realm
+ * too. There a paired browser's marked load is ticketed for a key that
+ * writes the comments alone, kept in the page's own storage for its reloads.
+ * The Apple app's page is its own host, in the page's own realm
  * (PreviewController.swift `host`), so what it says there is believed.
  */
 

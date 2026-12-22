@@ -13,6 +13,7 @@
 
 import {
   type ArtifactAddress,
+  markedPlace,
   type PreviewAddress,
   previewRoute,
 } from "@cawco/core/preview/routes";
@@ -46,7 +47,7 @@ export async function pageSource(
   return {
     origin: route.origin,
     byHost: route.byHost,
-    src: `${route.origin}${wanted}`,
+    src: `${route.origin}${markedPlace(wanted, asked.address.mark)}`,
   };
 }
 
@@ -71,7 +72,7 @@ async function addressAt<A extends PreviewAddress>(
 /** Where `origin` (a project's, a session's) is served now, its listener started when it has none; or the hub's refusal. */
 export const originAddress = (
   origin: PageOrigin
-): Promise<{ address: PreviewAddress } | { problem: string }> =>
+): Promise<{ address: ArtifactAddress } | { problem: string }> =>
   "artifact" in origin
     ? addressAt(
         hubAsk(

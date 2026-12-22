@@ -1,24 +1,35 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import {
   machineKeys,
   ownerDevices,
+  ownerPageKeys,
   PAIRING_ID,
   pairingSettings,
   previewPasses,
 } from "./schema";
 
 type OwnerDeviceRow = typeof ownerDevices.$inferSelect;
+type OwnerPageKeyRow = typeof ownerPageKeys.$inferSelect;
 
 /** The rows hub-auth.ts keeps: the mode, the person's devices, the machines' keys. */
 export interface HubAuthDb {
   readonly addDevice: (row: OwnerDeviceRow) => void;
+  /**
+   * `row` is its device's key at its origin from now on, in place of the one
+   * there. An approved key also takes the place of one the device claimed at
+   * any origin, and no key of the device can be claimed after either. The
+   * hashes that no longer count.
+   */
+  readonly bindPageKey: (row: OwnerPageKeyRow) => string[];
   readonly deviceByHash: (tokenHash: string) => OwnerDeviceRow | undefined;
   /** Every paired device, oldest first. */
   readonly devices: () => OwnerDeviceRow[];
   readonly forgetMachineKey: (machineId: string) => void;
   /** An admitted machine's key, opened; undefined for a machine never admitted (or one whose seal no longer opens). */
   readonly machineKey: (machineId: string) => string | undefined;
+  /** The hashes of the page keys of device `deviceId`, one for each origin it was let in at. */
+  readonly pageKeys: (deviceId: string) => string[];
   /** Whether paired devices are required. */
   readonly pairingRequired: () => boolean;
   readonly putMachineKey: (machineId: string, key: string) => void;
@@ -36,6 +47,14 @@ export interface HubAuthDb {
   readonly touchDevice: (id: string, at: Date, address: string | null) => void;
 }
 
+/** A device's page keys, read at every request a paired browser makes: prepared once. */
+export const pageKeysOf = (db: BunSQLiteDatabase) =>
+  db
+    .select({ keyHash: ownerPageKeys.keyHash, origin: ownerPageKeys.origin })
+    .from(ownerPageKeys)
+    .where(eq(ownerPageKeys.deviceId, sql.placeholder("deviceId")))
+    .prepare();
+
 export const hubAuthDb = (db: BunSQLiteDatabase): HubAuthDb => {
   // Read at every request the gate sees (hub-auth.ts `mode`): prepared once.
   // Built and prepared afresh each time, it was the gate's largest cost in
@@ -46,6 +65,7 @@ export const hubAuthDb = (db: BunSQLiteDatabase): HubAuthDb => {
     .from(pairingSettings)
     .where(eq(pairingSettings.id, PAIRING_ID))
     .prepare();
+  const keys = pageKeysOf(db);
   return {
     devices: () =>
       db.select().from(ownerDevices).orderBy(asc(ownerDevices.createdAt)).all(),
@@ -55,6 +75,32 @@ export const hubAuthDb = (db: BunSQLiteDatabase): HubAuthDb => {
         .from(ownerDevices)
         .where(eq(ownerDevices.tokenHash, tokenHash))
         .get(),
+    pageKeys: (deviceId) =>
+      keys.all({ deviceId }).map(({ keyHash }) => keyHash),
+    bindPageKey: (row) =>
+      db.transaction((tx) => {
+        const gone = tx
+          .delete(ownerPageKeys)
+          .where(
+            and(
+              eq(ownerPageKeys.deviceId, row.deviceId),
+              or(
+                eq(ownerPageKeys.origin, row.origin),
+                row.claimed ? undefined : eq(ownerPageKeys.claimed, true)
+              )
+            )
+          )
+          .returning({ keyHash: ownerPageKeys.keyHash })
+          .all();
+        tx.insert(ownerPageKeys).values(row).run();
+        tx.update(ownerDevices)
+          .set({ claimable: false })
+          .where(eq(ownerDevices.id, row.deviceId))
+          .run();
+        return gone
+          .map(({ keyHash }) => keyHash)
+          .filter((hash) => hash !== row.keyHash);
+      }),
     addDevice: (row) => {
       db.insert(ownerDevices).values(row).run();
     },

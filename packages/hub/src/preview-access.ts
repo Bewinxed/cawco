@@ -45,6 +45,13 @@
  *   end, absolute, and goes with its session (preview-passes.ts `revoke`). A request on a name outside its scope is
  *   answered as one with no pass, so it learns nothing of other names.
  *
+ * **What the person's pass is not.** Every port of the host is sent it, so
+ * what presents it may be any server the browser visited. It opens the
+ * previews to read, and does there what a page's own script may. What the
+ * person writes on a page needs the page's write key (core page-writes.ts),
+ * which a paired browser's load is given on a mark alone
+ * ({@link mintLoadMark}).
+ *
  * The port's cookie over plain http carries no `Secure` and no prefix, the
  * one difference: a token on plain http is read by anyone on the path, as
  * the dashboard's own cookie on that host is.
@@ -94,7 +101,8 @@ import {
 import { DAY_MS } from "@cawco/core/time";
 import { GATED_PAGE_WORDS } from "@cawco/core/words/browser";
 import { z } from "zod";
-import type { PreviewPassesDb, PreviewPassRow } from "./db/preview-passes";
+import type { WriteGrant } from "./artifacts/write-key";
+import type { LivePass, PreviewPassesDb } from "./db/preview-passes";
 import { hubSecrets } from "./secret-box";
 
 /** How long a ticket stands: a client spends it at once, in the load it was asked for. */
@@ -157,8 +165,24 @@ type BaseBody = z.infer<typeof BaseBodySchema>;
 const TicketBodySchema = BaseBodySchema.extend({
   /** The paired device it was given to; null on a trusted hub, which pairs none. */
   d: z.string().nullable(),
+  /** The sha256 of the page key that asked for it (hub-auth.ts); null for a caller that has none. */
+  k: z.string().nullable(),
 });
 type TicketBody = z.infer<typeof TicketBodySchema>;
+
+/** A load's mark: the ticket's or the ask's own words, and the one load it is for. */
+const LoadBodySchema = TicketBodySchema.extend({
+  /** The artifact it loads, where the hub was asked for that one's address. */
+  a: z.string().optional(),
+  /** The origin (its key) the entry sends the browser on to. */
+  o: z.string().optional(),
+});
+
+/** Who asks for a ticket or a load: a paired device and its page's key, each null where there is none. */
+export interface Asker {
+  deviceId: string | null;
+  page: string | null;
+}
 
 /** A session's ticket (`artifact_browse`). */
 const SessionTicketBodySchema = BaseBodySchema.extend({
@@ -217,12 +241,13 @@ const signed = (kind: TicketKind, body: BaseBody): string => {
   return `${encoded}.${mac(kind, encoded)}`;
 };
 
-/** A ticket into the previews for paired device `deviceId` (null: a trusted hub's caller). */
-export const mintTicket = (deviceId: string | null): PreviewTicket => {
+/** A ticket into the previews for `asker`. */
+export const mintTicket = ({ deviceId, page }: Asker): PreviewTicket => {
   const minted = Date.now();
   const expiresAt = minted + TICKET_MS;
   const body: TicketBody = {
     d: deviceId,
+    k: page,
     n: randomBytes(16).toString("base64url"),
     i: minted,
     e: expiresAt,
@@ -258,10 +283,15 @@ export const mintSessionTicket = (
 const LOAD_MARK_MS = TICKET_MS;
 
 /**
- * A mark that the document load an entry sends the browser on to is the
- * person's own (core `LOAD_MARK_PARAM`), minted as the person's ticket for
- * `deviceId` is spent: signed apart from every ticket, good for
- * {@link LOAD_MARK_MS} and once, and bound to that device. Only the
+ * A mark that a document load is the person's own (core `LOAD_MARK_PARAM`):
+ * the one an entry sends the browser on to, minted as `asker`'s ticket is
+ * spent, or a frame of an artifact, minted as the dashboard asks where to
+ * load it. Signed apart from every ticket, good for {@link LOAD_MARK_MS} and
+ * once, and bound to that device and to `to`, the artifact or the origin.
+ * For a paired browser it is the only thing that makes a load the person's:
+ * the pass is sent to every port of its host and the rest of a request is
+ * whatever its sender writes, so a mark is minted for a request that showed
+ * the page's key and never for a pass. Only the
  * dashboard's signed-in redirect (`/artifact/<id>`) mints that ticket, and
  * its answer opens a window no page's script keeps (its
  * `Cross-Origin-Opener-Policy`), so a load that carries it is one no other
@@ -270,11 +300,14 @@ const LOAD_MARK_MS = TICKET_MS;
  * (preview-server/serve.ts `sentRound`).
  */
 export const mintLoadMark = (
-  deviceId: string | null,
+  { deviceId, page }: Asker,
+  to: { artifact: string } | { origin: string },
   now = Date.now()
 ): string => {
-  const body: TicketBody = {
+  const body: z.infer<typeof LoadBodySchema> = {
+    ...("artifact" in to ? { a: to.artifact } : { o: to.origin }),
     d: deviceId,
+    k: page,
     n: randomBytes(16).toString("base64url"),
     i: now,
     e: now + LOAD_MARK_MS,
@@ -283,25 +316,27 @@ export const mintLoadMark = (
 };
 
 /**
- * Whether `mark` is a live load mark (core `LOAD_MARK_PARAM`) for the
- * device the person's `pass` was given to, spent now; false for a forged,
- * lapsed or spent one, a session's pass, or another device's.
+ * What a load on origin `origin` is granted by `mark` (core
+ * `LOAD_MARK_PARAM`), spent now, where it is a live one for the device the
+ * person's `pass` was given to; null for a forged, lapsed or spent one, a
+ * session's pass, another device's, or another origin's.
  */
 export const spendLoadMark = (
   mark: string,
-  pass: Pick<PreviewPassRow, "deviceId" | "instanceId"> | null,
+  pass: Pick<LivePass, "deviceId" | "instanceId">,
+  origin: string,
   now = Date.now()
-): boolean => {
-  const body = opened(mark, "load", TicketBodySchema);
-  return (
-    !!body &&
-    !!pass &&
+): Omit<WriteGrant, "words"> | null => {
+  const body = opened(mark, "load", LoadBodySchema);
+  return body &&
     pass.instanceId === null &&
     pass.deviceId === body.d &&
+    (body.o ?? origin) === origin &&
     body.e > now &&
     body.i >= STARTED_AT &&
     spendName(body.n, body.e, now)
-  );
+    ? { page: body.k, ...(body.a === undefined ? {} : { artifact: body.a }) }
+    : null;
 };
 
 /** Why an entry did not open the door, in a word the journal carries. */
@@ -337,16 +372,15 @@ export const sessionTicketScope = (
 const spendTicket = (
   ticket: string,
   now: number
-):
-  | { deviceId: string | null }
-  | { session: SessionTicketBody }
-  | { refused: TicketRefusal } => {
+): Asker | { session: SessionTicketBody } | { refused: TicketRefusal } => {
   const person = opened(ticket, "ticket", TicketBodySchema);
   const session = person
     ? null
     : opened(ticket, "session", SessionTicketBodySchema);
   const body = person ?? session;
-  const spender = person ? { deviceId: person.d } : session && { session };
+  const spender = person
+    ? { deviceId: person.d, page: person.k }
+    : session && { session };
   if (!(body && spender)) {
     return { refused: "forged" };
   }
@@ -442,7 +476,7 @@ export const passOf = (
   lock: PassCheck,
   key: string | undefined,
   now = Date.now()
-): PreviewPassRow | null => {
+): LivePass | null => {
   const presented = tokensUnder(
     request,
     (name) =>
@@ -505,7 +539,7 @@ export const lockedResponse = (): Response =>
  */
 const passFor = (
   request: Request,
-  spending: { deviceId: string | null } | { session: SessionTicketBody },
+  spending: Asker | { session: SessionTicketBody },
   now: number,
   secure: boolean
 ) => {
@@ -563,7 +597,7 @@ export const enter = (
   const next = url.searchParams.get("next");
   // The person's entry marks the load it sends the browser on to as theirs.
   const mark =
-    "session" in spending ? null : mintLoadMark(spending.deviceId, now);
+    "session" in spending ? null : mintLoadMark(spending, { origin: key }, now);
   // The person's live pass the browser presents stays: an entry made beside
   // it (another tab, another origin of the same host) spends its ticket and
   // sets nothing, so no tab's entry rotates the pass another tab holds.
