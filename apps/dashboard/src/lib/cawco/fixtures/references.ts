@@ -1,19 +1,22 @@
 /**
- * The hub's answers a fixture's words read, held in the page: the names,
- * tasks and plans a reference chip asks for, and the artifacts and pins the
- * panes would hold, over product-shaped records. A fixture that draws a
+ * What a fixture's words read, over product-shaped records: the names,
+ * tasks and plans a reference chip asks the hub for ({@link REFERENCES_HUB}),
+ * and the artifacts and pins the panes would hold. A fixture that draws a
  * conversation's words (MessageBody) calls `standInReferences()` as it
- * sets up, so its `cawco:` links draw as the dashboard's chips.
+ * sets up, and its states file stands the page on these answers
+ * (`standHub`, hub/hub-fixture.ts), so its `cawco:` links draw as the
+ * dashboard's chips.
  */
 import type { ArtifactKind } from "@cawco/core/artifact-kinds";
 import type { Pin } from "@cawco/core/comments/model";
 import { shortId } from "@cawco/core/short-id";
+import { hubPath } from "@cawco/hub/client";
+import { HttpResponse, http, type RequestHandler } from "msw";
+import { hub } from "#lib/platform/hub.js";
 import { holdArtifact, noteArtifact } from "../artifact-names.svelte";
 import { provideMarkdownFleet } from "../markdown-fleet";
 import { liveMarkdown } from "../markdown-live";
 
-const TASK_PATH = /^\/api\/projects\/[^/]+\/tasks\/([^/]+)$/u;
-const PLAN_PATH = /^\/api\/instances\/[^/]+\/plan$/u;
 /** The sessions a fixture's words name (`cawco:session/<id>`). */
 export const SESSION = "f3a91c2e-7b40-4d1e-9a52-0c6e8d417b93";
 export const LONG_SESSION = "9d2c61b8-35aa-4e07-b1f4-62e7a0c9d815";
@@ -47,6 +50,8 @@ const SESSIONS = [
   ),
 ];
 
+/** The project the words' tasks are in (`cawco:task/cockpit/<id>`). */
+const PROJECT = "cockpit";
 const TASKS: Record<string, { title: string; stage: string }> = {
   "tsk-142": { title: "Tray chip overflow on a phone", stage: "todo" },
   "tsk-151": {
@@ -84,11 +89,30 @@ const PLAN = {
   ],
 };
 
-const json = (value: unknown, status = 200): Response =>
-  new Response(JSON.stringify(value), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
+/** A route's address as MSW matches it, on any origin. */
+const at = (route: { "~path": string }) => `*${hubPath(route)}`;
+
+/** The hub's answers to the reads a reference chip makes; it holds nothing else. */
+export const REFERENCES_HUB: RequestHandler[] = [
+  http.get(at(hub.api.find), () => HttpResponse.json({ results: SESSIONS })),
+  ...Object.entries(TASKS).map(([id, task]) =>
+    http.get(at(hub.api.projects({ id: PROJECT }).tasks({ taskId: id })), () =>
+      HttpResponse.json({
+        ...task,
+        id,
+        description: "",
+        todos: [],
+        comments: [],
+      })
+    )
+  ),
+  http.get(at(hub.api.instances({ id: SESSION }).plan), () =>
+    HttpResponse.json(PLAN)
+  ),
+  http.all("*/api/*", () =>
+    HttpResponse.json({ error: "Not found." }, { status: 404 })
+  ),
+];
 
 let noted = false;
 
@@ -136,58 +160,12 @@ export function noteReferenceArtifacts(): void {
   });
 }
 
-let installed = false;
-
-/** Answers the reference chips' reads in this page, once. */
-function install(): void {
-  if (installed) {
-    return;
-  }
-  installed = true;
-  const real = globalThis.fetch;
-  globalThis.fetch = new Proxy(real, {
-    apply: (_fetch, _this, [input, init]: Parameters<typeof fetch>) => {
-      const url = new URL(
-        input instanceof Request ? input.url : String(input),
-        location.href
-      );
-      const path = url.pathname;
-      if (path === "/api/find") {
-        return Promise.resolve(json({ results: SESSIONS }));
-      }
-      const task = path.match(TASK_PATH)?.[1];
-      if (task) {
-        const one = TASKS[task];
-        return Promise.resolve(
-          one
-            ? json({
-                ...one,
-                id: task,
-                description: "",
-                todos: [],
-                comments: [],
-              })
-            : json({ error: "No such task." }, 404)
-        );
-      }
-      if (PLAN_PATH.test(path)) {
-        return Promise.resolve(json(PLAN));
-      }
-      if (path.startsWith("/api/")) {
-        return Promise.resolve(json({ error: "Not found." }, 404));
-      }
-      return real(input, init);
-    },
-  });
-  noteReferenceArtifacts();
-}
-
 /**
  * The fixture's words draw their references as the dashboard does: the
- * hub's answers stood in (once a page), and the markdown's fleet provided
- * to what the fixture holds. Call it in the fixture's setup.
+ * artifacts they name held in the page (once a page), and the markdown's
+ * fleet provided to what the fixture holds. Call it in the fixture's setup.
  */
 export function standInReferences(): void {
-  install();
+  noteReferenceArtifacts();
   provideMarkdownFleet(() => liveMarkdown);
 }

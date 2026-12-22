@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { detach } from "@cawco/core/detach";
   import type { StagesView, TaskSummary } from "@cawco/core/task-views";
   import { DAY_MS, MINUTE_MS } from "@cawco/core/time";
+  import { http } from "msw";
   import { type Snippet, untrack } from "svelte";
   /**
    * Fixture for TaskBeside.stories.ts: a conversation and what stands
@@ -10,11 +12,13 @@
    * in the conversation its context names (tasks/beside-here.ts
    * `provideBeside`), so a press on one stands the task beside it. The task
    * stands as SessionPane stands it: TaskPane over the project's tasks and
-   * stages, or the side card's failure when the hub refused them. The hub's
-   * answers are held here, by path; the preview is the store's own, written
-   * through its writer.
+   * stages, or the side card's failure when the hub refused them. The page
+   * stands on a story's hub (hub/hub-fixture.ts) that answers by path, and is
+   * drawn once it does; the preview is the store's own, written through its
+   * writer.
    */
   import type { FrameOf } from "#lib/cawco/hub/frames.js";
+  import { standHub } from "#lib/cawco/hub/hub-fixture.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { hub } from "#lib/platform/hub.js";
@@ -194,29 +198,31 @@
     [LIST]: { tasks: [summary] },
     [STAGES]: stages,
   };
-  /** The hub's answer to a read of `path`; null for what is no read of the hub's. */
-  function answer(path: string): Response | null {
+  /** The hub's answer to a read of `path`. */
+  function answer(path: string): Response {
     if (refused && (path === LIST || path === STAGES)) {
       return Response.json(
         { error: "The project's folder is not on this machine." },
         { status: 503 }
       );
     }
-    if (path in held) {
-      return Response.json(held[path]);
-    }
-    return path.startsWith("/api/")
-      ? Response.json({ error: "Not found." }, { status: 404 })
-      : null;
+    return path in held
+      ? Response.json(held[path])
+      : Response.json({ error: "Not found." }, { status: 404 });
   }
-  const passOn = globalThis.fetch;
-  globalThis.fetch = Object.assign(
-    (input: RequestInfo | URL, init?: RequestInit) => {
-      const href = input instanceof Request ? input.url : String(input);
-      const answered = answer(new URL(href, location.href).pathname);
-      return answered ? Promise.resolve(answered) : passOn(input, init);
-    },
-    { preconnect: passOn.preconnect }
+  /** The page stands on the hub: what is drawn from here on reads it. */
+  let stood = $state(false);
+  detach(
+    standHub({
+      http: [
+        http.all("*/api/*", ({ request }) =>
+          answer(new URL(request.url).pathname)
+        ),
+      ],
+    }).then(() => {
+      stood = true;
+    }),
+    "story hub"
   );
 
   // The conversation's preview, as the hub's frame opens it.
@@ -309,19 +315,21 @@
 <!-- Drawn as a whole screen on the design graph's stage, its cards stand
      below the stage's head (`--stage-room`, its top inset there). -->
 <div class="flex h-dvh min-h-0 w-full pt-stage-room" {@attach measure}>
-  <SideSplit
-    active
-    phone={layoutPolicy.sideDrawer(width)}
-    task={taskCard}
-    taskOpen={!!beside}
-    viewId={VIEW}
-    visible
-  >
-    <div
-      class="h-full overflow-y-auto px-inset pt-inset fold-room-inset"
-      data-slot="transcript"
+  {#if stood}
+    <SideSplit
+      active
+      phone={layoutPolicy.sideDrawer(width)}
+      task={taskCard}
+      taskOpen={!!beside}
+      viewId={VIEW}
+      visible
     >
-      <MessageBody at="task-beside" source={REPLY} />
-    </div>
-  </SideSplit>
+      <div
+        class="h-full overflow-y-auto px-inset pt-inset fold-room-inset"
+        data-slot="transcript"
+      >
+        <MessageBody at="task-beside" source={REPLY} />
+      </div>
+    </SideSplit>
+  {/if}
 </div>

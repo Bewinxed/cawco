@@ -20,7 +20,8 @@
  * packages/preview's and packages/agent's source, the dev-hooks rule
  * (scripts/lint/design/dev-hooks.mjs) over the dashboard's and core's
  * source, the import rule (scripts/lint/import-handled.ts) over the code a
- * page runs, each with the fixtures that prove it (scripts/lint/fixtures). The
+ * page runs, the platform-patch rule (scripts/lint/no-platform-patch.ts) over
+ * the same code, each with the fixtures that prove it (scripts/lint/fixtures). The
  * files are those git tracks or would track, narrowed to the list
  * `CAWCO_CHECK_FILES` names (one repository path a line) when it is set.
  *
@@ -36,6 +37,7 @@ import { edenAnswersRead } from "./scripts/lint/eden-answers-read.ts";
 import { hubPathByHand } from "./scripts/lint/hub-path-by-hand.ts";
 import { importHandled } from "./scripts/lint/import-handled.ts";
 import { noFetchAlias } from "./scripts/lint/no-fetch-alias.ts";
+import { noPlatformPatch } from "./scripts/lint/no-platform-patch.ts";
 import { problemKept } from "./scripts/lint/problem-kept.ts";
 import { switchExhaustiveness } from "./scripts/lint/switch-exhaustiveness.ts";
 
@@ -59,6 +61,8 @@ const SCRIPT_CSS_FIXTURES = `${LINT_FIXTURES}shadow-css/*.ts`;
 const DEV_HOOK_FIXTURES = `${LINT_FIXTURES}dev-hooks/*.{svelte,ts}`;
 /** The dynamic imports nobody holds that the import rule must refuse. */
 const IMPORT_FIXTURES = `${LINT_FIXTURES}import-handled.ts`;
+/** The patches of a platform object the platform-patch rule must refuse. */
+const PLATFORM_PATCH_FIXTURES = `${LINT_FIXTURES}platform-patch.{ts,svelte}`;
 /** The bindings of `fetch` to another sender the alias rule must refuse. */
 const FETCH_ALIAS_FIXTURES = `${LINT_FIXTURES}fetch-alias*.ts`;
 
@@ -145,7 +149,8 @@ const product = within(
   )
 );
 // The code a page runs, whose dynamic imports must be heard when they fail
-// (scripts/lint/import-handled.ts): the dashboard's, core's and the
+// (scripts/lint/import-handled.ts) and which patches no platform object
+// (scripts/lint/no-platform-patch.ts): the dashboard's, core's and the
 // preview overlay's source.
 const paged = within(
   tracked(
@@ -214,6 +219,10 @@ export default defineConfig({
       {
         files: [...paged.map(literal), IMPORT_FIXTURES],
         rules: [importHandled],
+      },
+      {
+        files: [...paged.map(literal), PLATFORM_PATCH_FIXTURES],
+        rules: [noPlatformPatch],
       },
       {
         files: hub.map(literal),

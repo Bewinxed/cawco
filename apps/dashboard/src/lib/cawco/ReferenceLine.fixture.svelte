@@ -4,7 +4,7 @@
    * Fixture for ReferenceChips.stories.ts: one line of a reply's markdown as
    * a conversation draws it (MessageBody), its `cawco:` links drawn by the
    * dashboard's own registry (references.ts) over product-shaped records,
-   * the hub's answers held in the page (fixtures/references.ts).
+   * the hub's answers the states file's (fixtures/references.ts).
    */
   import MessageBody from "./MessageBody.svelte";
 

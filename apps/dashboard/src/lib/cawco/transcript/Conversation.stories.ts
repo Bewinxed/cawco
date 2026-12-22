@@ -7,8 +7,10 @@
  */
 import {
   LONG_SESSION as LONG_ID,
+  REFERENCES_HUB,
   SESSION as SESSION_ID,
 } from "../fixtures/references";
+import { standHub } from "../hub/hub-fixture";
 import ConversationFrame from "./conversation-frame.svelte";
 
 /** The sessions the stand-in hub holds, as the words link them. */
@@ -66,6 +68,9 @@ export default {
   component: ConversationFrame,
   parameters: { viewport: 1440 },
   args: { turns: TURNS },
+  async beforeEach() {
+    await standHub({ http: REFERENCES_HUB });
+  },
 };
 
 /** Your run of three messages between the agent's turns, chips in both. */

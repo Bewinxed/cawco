@@ -1,8 +1,11 @@
 <script lang="ts">
   import type { ListedBrowser } from "@cawco/core/browser";
+  import { detach } from "@cawco/core/detach";
   import { browserWords } from "@cawco/core/words/browser";
+  import { ws } from "msw";
   import { MediaQuery } from "svelte/reactivity";
   import { z } from "zod";
+  import { letGoOnClose, standHub } from "#lib/cawco/hub/hub-fixture.js";
   import BrowserAddress from "#lib/cawco/preview/BrowserAddress.svelte";
   import BrowserView from "#lib/cawco/preview/BrowserView.svelte";
   import { browserHead } from "#lib/cawco/preview/browser-head.js";
@@ -17,8 +20,8 @@
    * as PreviewPane builds it (the address in the centre, Open in new tab in
    * the glass, Take over or Hand back trailing, Close), and the real
    * BrowserView under it, its stream from this page instead of the hub:
-   * a stand-in for neko (`WebSocket` answered here, and its peer a stand-in
-   * too, handing the video the stream of a canvas the page draws: no WebRTC
+   * a stand-in for neko (its socket answered by a story's hub,
+   * hub/hub-fixture.ts, and its peer a stand-in here, handing the video the stream of a canvas the page draws: no WebRTC
    * runs, so any browser draws it with no flags), the agent's page drawn as
    * Northwind's billing settings. The bench reaches no hub.
    *
@@ -336,6 +339,11 @@
     g.restore();
   }
 
+  /** The view's sockets, as BrowserView dials them (browser-stream.ts `streamUrl`). */
+  const VIEW_SOCKET = /\/ws\/browser\//u;
+  /** The page stands on its hub, or on the live bench's server: the view may dial. */
+  let stood = $state(real);
+
   // The hub's view socket, answered here: neko's signaling for a container
   // browser, its peer a stand-in that hands the video a canvas's stream.
   if (typeof window !== "undefined" && !real) {
@@ -348,92 +356,71 @@
     // A canvas stream sends a frame only when it is drawn: drawn again each tick.
     setInterval(() => paint(canvas, scroll), 200);
 
-    class BenchSocket extends EventTarget {
-      static readonly OPEN = 1;
-      readonly OPEN = 1;
-      binaryType = "blob";
-      readyState = 0;
-      onmessage: ((event: MessageEvent) => void) | null = null;
-      onclose: ((event: CloseEvent) => void) | null = null;
-      onopen: (() => void) | null = null;
-      readonly url: string;
-      constructor(url: string) {
-        super();
-        this.url = url;
+    /** The view's sockets on the hub: neko's signaling, and one page's frames. */
+    const viewSocket = ws
+      .link(VIEW_SOCKET)
+      .addEventListener("connection", ({ client }) => {
+        letGoOnClose(client);
         if (asked === "connecting") {
           return;
         }
-        setTimeout(() => {
-          if (asked === "lost") {
-            this.readyState = 3;
-            this.onclose?.(
-              new CloseEvent("close", {
-                code: 1006,
-                reason: "The hub closed the view's link.",
-              })
-            );
-            return;
-          }
-          this.readyState = 1;
-          this.onopen?.();
-          if (url.includes("/cdp")) {
-            // The page's screencast: each frame its size, then its JPEG,
-            // at the layout the view asked for.
-            const frame = () =>
-              canvas.toBlob(async (jpeg) => {
-                if (!jpeg || this.readyState !== 1) {
-                  return;
-                }
-                const body = new Uint8Array(await jpeg.arrayBuffer());
-                const sent = new Uint8Array(4 + body.length);
-                new DataView(sent.buffer).setUint16(0, canvas.width);
-                new DataView(sent.buffer).setUint16(2, canvas.height);
-                sent.set(body, 4);
-                this.onmessage?.(
-                  new MessageEvent("message", { data: sent.buffer })
-                );
-              }, "image/jpeg");
-            frame();
-            setInterval(frame, 1000);
-            return;
-          }
-          this.#say("system/init", {
-            screen_size: { width: W, height: H },
-          });
-        }, 200);
-      }
-      #say(event: string, payload: unknown) {
-        this.onmessage?.(
-          new MessageEvent("message", {
-            data: JSON.stringify({ event, payload }),
-          })
-        );
-      }
-      send(data: string) {
-        if (this.url.includes("/cdp")) {
-          const said = Said.safeParse(JSON.parse(data));
-          if (said.success && said.data.t === "layout") {
-            // The page laid out again at the layout's size.
-            const laid = said.data.layout;
-            canvas.width = laid?.width ?? W;
-            canvas.height = laid?.height ?? H;
-            paint(canvas, scroll);
-          } else if (said.success && said.data.t !== "move") {
-            // A wheel or a finger moves the page under the person's hand.
-            scroll = Math.min(800, scroll + 120);
-          }
+        if (asked === "lost") {
+          client.close(1006, "The hub closed the view's link.");
           return;
         }
-        const { event } = Signal.parse(JSON.parse(data));
-        if (event === "signal/request") {
-          // neko offers its peer; the stand-in peer answers it (BenchPeer).
-          this.#say("signal/provide", { sdp: OFFER });
+        if (client.url.pathname.endsWith("/cdp")) {
+          sendFrames(client);
+        } else {
+          signal(client);
         }
-      }
-      close() {
-        this.readyState = 3;
-      }
+      });
+
+    type ViewClient = Parameters<typeof letGoOnClose>[0];
+
+    /** neko's signaling: its screen, then its peer once asked, which the stand-in answers (BenchPeer). */
+    function signal(client: ViewClient) {
+      const say = (event: string, payload: unknown) =>
+        client.send(JSON.stringify({ event, payload }));
+      client.addEventListener("message", ({ data }) => {
+        if (Signal.parse(JSON.parse(String(data))).event === "signal/request") {
+          say("signal/provide", { sdp: OFFER });
+        }
+      });
+      say("system/init", { screen_size: { width: W, height: H } });
     }
+
+    /** The page's screencast: each frame its size, then its JPEG, at the layout the view asked for. */
+    function sendFrames(client: ViewClient) {
+      const frame = () =>
+        canvas.toBlob(async (jpeg) => {
+          if (!jpeg) {
+            return;
+          }
+          const body = new Uint8Array(await jpeg.arrayBuffer());
+          const sent = new Uint8Array(4 + body.length);
+          new DataView(sent.buffer).setUint16(0, canvas.width);
+          new DataView(sent.buffer).setUint16(2, canvas.height);
+          sent.set(body, 4);
+          client.send(sent.buffer);
+        }, "image/jpeg");
+      frame();
+      const sending = setInterval(frame, 1000);
+      client.addEventListener("close", () => clearInterval(sending));
+      client.addEventListener("message", ({ data }) => {
+        const said = Said.safeParse(JSON.parse(String(data)));
+        if (said.success && said.data.t === "layout") {
+          // The page laid out again at the layout's size.
+          const laid = said.data.layout;
+          canvas.width = laid?.width ?? W;
+          canvas.height = laid?.height ?? H;
+          paint(canvas, scroll);
+        } else if (said.success && said.data.t !== "move") {
+          // A wheel or a finger moves the page under the person's hand.
+          scroll = Math.min(800, scroll + 120);
+        }
+      });
+    }
+
     /**
      * The view's peer, a stand-in for the browser's RTCPeerConnection: as
      * the offer lands it hands the video the canvas's stream (`ontrack`),
@@ -490,15 +477,12 @@
     window.RTCPeerConnection = new Proxy(window.RTCPeerConnection, {
       construct: () => new BenchPeer(),
     });
-    // Only the view's socket: the dev server's own (Vite's) stays the browser's.
-    const Real = window.WebSocket;
-    window.WebSocket = new Proxy(Real, {
-      construct(target, args: ConstructorParameters<typeof WebSocket>) {
-        return String(args[0]).includes("/ws/browser/")
-          ? new BenchSocket(String(args[0]))
-          : new target(...args);
-      },
-    });
+    detach(
+      standHub({ sockets: [viewSocket] }).then(() => {
+        stood = true;
+      }),
+      "story hub"
+    );
   }
 </script>
 
@@ -631,15 +615,17 @@
     placement={phone.current ? "sheet" : "beside"}
     title="Check the billing page after the plan change"
   >
-    <BrowserView
-      bind:this={view}
-      addressAtFoot={phone.current}
-      artifactId="northwind-billing"
-      {browser}
-      bind:form
-      instanceId="bench"
-      {machine}
-      bind:viewing
-    />
+    {#if stood}
+      <BrowserView
+        bind:this={view}
+        addressAtFoot={phone.current}
+        artifactId="northwind-billing"
+        {browser}
+        bind:form
+        instanceId="bench"
+        {machine}
+        bind:viewing
+      />
+    {/if}
   </SideSurface>
 </div>
