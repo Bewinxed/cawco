@@ -1,6 +1,6 @@
 /**
- * What stands under a rail row, inside its slot (`row-slot`): a fault, a
- * note, a question, a project's end. While any of it stands, the row and the
+ * What stands under a rail row, inside its slot (`row-slot`): a fault,
+ * a question, a project's end. While any of it stands, the row and the
  * next one don't touch, and their fills never join (`data-row-noted`,
  * variants.css `row-over-lit`, `row-under-lit`).
  *

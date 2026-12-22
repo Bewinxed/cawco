@@ -7,9 +7,7 @@
  * - `pending`: the word for what is on its way ("Archiving…"), set at the ask
  *   and cleared on the answer, never on the hope. A stop has none: the hub's
  *   `stopping` status says it, on every client (SessionRow);
- * - `fault`: why it did not go, with the way on (RowFault under the row);
- * - `note`: what it came to when the result is elsewhere (a continuation
- *   that started in a new session), with the place to go.
+ * - `fault`: why it did not go, with the way on (RowFault under the row).
  *
  * Nothing here throws: a failure is the fault on the row.
  */
@@ -30,10 +28,7 @@ export interface RowFaultState {
 
 export interface SessionAct {
   fault?: RowFaultState;
-  note?: { href: string; text: string };
   pending?: string;
-  /** What is on its way may be stopped from the row ("Cancel"): only beside `pending`. */
-  stop?: { label: string; run: () => Promise<unknown> };
 }
 
 const acts = new SvelteMap<string, SessionAct>();
@@ -61,26 +56,9 @@ export function faultOn(id: string, fault: RowFaultState | undefined): void {
   put(id, { fault });
 }
 
-/**
- * Says `pending` on `id`'s rows while something runs elsewhere, with `stop`
- * beside it when it may be stopped from there; undefined ends both.
- */
-export function pendingOn(
-  id: string,
-  pending: string | undefined,
-  stop?: SessionAct["stop"]
-): void {
-  put(
-    id,
-    pending
-      ? { pending, stop, fault: undefined, note: undefined }
-      : { pending, stop: undefined }
-  );
-}
-
-/** Says `note` under `id`'s rows; undefined takes it away. */
-export function noteOn(id: string, note: SessionAct["note"]): void {
-  put(id, { note });
+/** Says `pending` on `id`'s rows while something runs elsewhere; undefined ends it. */
+export function pendingOn(id: string, pending: string | undefined): void {
+  put(id, pending ? { pending, fault: undefined } : { pending });
 }
 
 /**
@@ -94,7 +72,7 @@ export async function onRow(
   work: () => Promise<unknown>,
   again?: () => unknown
 ): Promise<boolean> {
-  put(id, { pending, fault: undefined, note: undefined });
+  put(id, { pending, fault: undefined });
   try {
     await work();
     return true;
@@ -114,7 +92,7 @@ export async function onRow(
  * recorded, but the machine is offline" among them).
  */
 export function stopOnRow(instanceId: string, machineId: string): void {
-  put(instanceId, { fault: undefined, note: undefined });
+  put(instanceId, { fault: undefined });
   stopSession(instanceId, machineId)
     .then((read) =>
       answeredOr(machineId, read, "whether it stopped is not known")
