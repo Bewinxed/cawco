@@ -106,6 +106,11 @@ const ALLOWED: { file: string; text: string; why: string }[] = [
     text: "window.matchMedia =",
     why: "The widths a previewed page asks for only by script are read from its queries: no platform call lists a page's media queries.",
   },
+  {
+    file: "packages/preview/src/overlay/boot.ts",
+    text: "history[method] =",
+    why: "Safari 26.0–26.1 lack Navigation API currententrychange (MDN: Safari 26.2); swap to the event when PRODUCT.md's floor reaches 26.2",
+  },
 ];
 
 const MESSAGE =

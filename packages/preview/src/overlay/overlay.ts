@@ -12,7 +12,7 @@
  * - a same-origin parent carries the mark: the overlay above reaches this
  *   frame (frames.ts), so this one stands down, with no element, listener
  *   or socket of its own, and hands the overlay above the in-place
- *   navigations its history watch hears. The parent's overlay ran before any
+ *   navigations its history patch sees. The parent's overlay ran before any
  *   of its own scripts, so its mark stands before any frame of its exists;
  * - otherwise (the top document, a frame of another origin's page, the
  *   preview inside the dashboard's pane, or an artifact embedded in a page

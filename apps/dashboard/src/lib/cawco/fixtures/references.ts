@@ -79,12 +79,16 @@ const PLAN = {
       status: "in_progress",
     },
     {
-      id: "tsk-142:td-2",
-      task: "tsk-142",
-      todo: "td-2",
+      id: "s1",
+      content: "Read the chip's markup",
+      depth: 1,
+      status: "completed",
+    },
+    {
+      id: "s2",
       content: "Draw every chip on the canvas at both widths",
       depth: 1,
-      status: "pending",
+      status: "in_progress",
     },
   ],
 };
