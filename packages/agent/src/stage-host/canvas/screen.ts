@@ -51,6 +51,18 @@ export interface StoryScreen {
   wide: number;
 }
 
+/** Whether two screens are one size. */
+export const sameScreen = (
+  a: StoryScreen | null,
+  b: StoryScreen | null
+): boolean => a?.tall === b?.tall && a?.wide === b?.wide;
+
+/** The screen a story `width` px wide is drawn in (core stage.ts `screenHeight`). */
+export const screenFor = (width: number): StoryScreen => ({
+  tall: screenHeight(width),
+  wide: width,
+});
+
 /** What the platform puts in a document's top layer, over every z-index of it: a shown popover and a modal dialog. */
 export const TOP_LAYER = ":popover-open, :modal";
 
@@ -255,12 +267,12 @@ class ScreenHeld {
   readonly #doc: Document;
   /** The frame whose window is the screen: queries of its size are its answers. Made when one is first asked. */
   #probe: HTMLIFrameElement | null = null;
-  /** The width it is pinned at, px; 0 while it isn't. */
-  #width = 0;
+  /** The screen it is pinned to; null while it stands in its own window. */
+  #screen: StoryScreen | null = null;
   /** The ways its window may be bigger than that screen. */
   #ways: readonly Way[] = [DOWN];
-  /** The width whose `resize` the story's code last heard. */
-  #heard = 0;
+  /** The screen whose `resize` the story's code last heard. */
+  #heard: StoryScreen | null = null;
   /** The queries a script asked of the window's size, each one list. */
   readonly #asked = new Map<string, MediaQueryList>();
   /** The asked queries' changes are said now ({@link turned}). */
@@ -287,9 +299,7 @@ class ScreenHeld {
 
   /** The screen it is laid out in, px; null while it stands in its own window. */
   get screen(): StoryScreen | null {
-    return this.#width > 0
-      ? { tall: screenHeight(this.#width), wide: this.#width }
-      : null;
+    return this.#screen;
   }
 
   /** Its window may be wider than its screen too. */
@@ -297,37 +307,41 @@ class ScreenHeld {
     return this.#ways.includes(ACROSS);
   }
 
-  /** Stands in the screen `width` names from now on, however tall its window grows; `across`: however wide too, which holds until it is let go. */
-  pin(width: number, across: boolean): void {
+  /** Stands in `screen` from now on, however tall its window grows; `across`: however wide too, which holds until it is let go. */
+  pin(screen: StoryScreen, across: boolean): void {
     const wider = across && !this.#across;
-    if (width === this.#width && !wider) {
+    const first = this.#screen === null;
+    if (sameScreen(screen, this.#screen) && !wider) {
       return;
     }
-    const first = this.#width === 0;
     const said = new Map(
       [...this.#asked].map(([query, list]) => [query, list.matches])
     );
-    this.#width = width;
+    this.#screen = screen;
     if (wider) {
       this.#ways = [DOWN, ACROSS];
     }
     if (first) {
-      this.#heard = width;
+      this.#heard = screen;
     }
     const root = this.#doc.documentElement;
     const upright = styleOf(root).writingMode === "horizontal-tb";
-    const tall = screenHeight(width);
-    const wide1 = `${width / 100}px`;
-    const tall1 = `${tall / 100}px`;
+    const wide = `${screen.wide / 100}px`;
+    const tall = `${screen.tall / 100}px`;
     for (const [name, value] of [
-      ["vh", tall1],
-      ["vw", wide1],
-      ["vb", upright ? tall1 : wide1],
-      ["vi", upright ? wide1 : tall1],
-      ["screen-tall", `${tall}px`],
-      ["screen-wide", `${width}px`],
+      ["vh", tall],
+      ["vw", wide],
+      ["vb", upright ? tall : wide],
+      ["vi", upright ? wide : tall],
+      ["screen-tall", `${screen.tall}px`],
+      ["screen-wide", `${screen.wide}px`],
     ] as const) {
       root.style.setProperty(`--cawco-${name}`, value);
+    }
+    // What stood a box in the screen of before is no part of its own style.
+    this.#boxes.clear();
+    if (this.#rules) {
+      this.#write();
     }
     const known = new Map<string, string>();
     if (first) {
@@ -341,19 +355,23 @@ class ScreenHeld {
       this.#doc.addEventListener("load", this.#loaded, true);
     } else {
       this.#answer([...this.#lists], known);
-      this.#turned(said);
+      this.#turned(screen, said);
     }
-    this.#boxes.clear();
   }
 
-  /** Each query a script asked that the new screen answers other than it `said` before, told as changed. */
-  #turned(said: ReadonlyMap<string, boolean>): void {
+  /** The story's code told of its new `screen`, as a browser tells a window's: its `resize`, where its own window's comes for none (a screen of another height alone), then each query it asked that this one answers other than it `said` before. */
+  #turned(screen: StoryScreen, said: ReadonlyMap<string, boolean>): void {
+    const win = this.#win;
     this.#turning = true;
+    if (Math.round(win.innerWidth) === Math.round(screen.wide)) {
+      this.#heard = screen;
+      win.dispatchEvent(new win.Event("resize"));
+    }
     for (const [query, list] of this.#asked) {
       const { matches } = list;
       if (matches !== said.get(query)) {
         list.dispatchEvent(
-          new this.#win.MediaQueryListEvent("change", { matches, media: query })
+          new win.MediaQueryListEvent("change", { matches, media: query })
         );
       }
     }
@@ -362,10 +380,10 @@ class ScreenHeld {
 
   /** Stands in its own window again. */
   release(): void {
-    if (this.#width === 0) {
+    if (!this.#screen) {
       return;
     }
-    this.#width = 0;
+    this.#screen = null;
     this.#ways = [DOWN];
     this.#changes.disconnect();
     this.#doc.removeEventListener("load", this.#loaded, true);
@@ -425,12 +443,12 @@ class ScreenHeld {
       Object.defineProperty(list, "matches", {
         configurable: true,
         get: () =>
-          this.#width > 0 && this.#reads.test(query)
+          this.#screen && this.#reads.test(query)
             ? this.#holds(query)
             : own?.call(list),
       });
       list.addEventListener("change", (event) => {
-        if (this.#width > 0 && !this.#turning) {
+        if (this.#screen && !this.#turning) {
           event.stopImmediatePropagation();
         }
       });
@@ -441,15 +459,15 @@ class ScreenHeld {
       target?.addEventListener(
         "resize",
         (event) => {
-          if (this.#width === 0) {
+          if (!this.#screen || this.#turning) {
             return;
           }
-          if (this.#heard === this.#width) {
+          if (sameScreen(this.#heard, this.#screen)) {
             event.stopImmediatePropagation();
             win.dispatchEvent(new win.Event(WINDOW_GREW));
           } else if (target === win) {
             // Another screen's: said once.
-            this.#heard = this.#width;
+            this.#heard = this.#screen;
           }
         },
         true
@@ -568,7 +586,7 @@ class ScreenHeld {
 
   /** `lists` answered by the screen while the document is pinned: every feature asked before any is written, for each write restyles the document the next answer waits on. */
   #answer(lists: readonly MediaList[], known: Map<string, string>): void {
-    if (this.#width === 0) {
+    if (!this.#screen) {
       return;
     }
     const answer = (feature: string): string => {
@@ -807,9 +825,12 @@ export function holdScreen(win: Win): void {
   }
 }
 
-/** Window `win`, about to stand taller than the screen `width` px names, or wider (`across`), laid out in that screen from now on. */
-export const pinScreen = (win: Window, width: number, across = false): void =>
-  held.get(win)?.pin(width, across);
+/** Window `win`, about to stand taller than `screen`, or wider (`across`), laid out in that screen from now on. */
+export const pinScreen = (
+  win: Window,
+  screen: StoryScreen,
+  across = false
+): void => held.get(win)?.pin(screen, across);
 
 /** Window `win`'s document laid out in its own window again. */
 export const letScreen = (win: Window): void => held.get(win)?.release();
@@ -819,10 +840,7 @@ export const pinned = (win: Window): boolean => !!held.get(win)?.screen;
 
 /** The screen window `win`'s document is laid out in: the one it is pinned to, else the one its width names. */
 export const screenOf = (win: Window): StoryScreen =>
-  held.get(win)?.screen ?? {
-    tall: screenHeight(win.innerWidth),
-    wide: win.innerWidth,
-  };
+  held.get(win)?.screen ?? screenFor(win.innerWidth);
 
 /** Each of `boxes` that is placed against window `win` stood against its screen, where it is pinned to one ({@link ScreenHeld.stand}). */
 export const standInScreen = (

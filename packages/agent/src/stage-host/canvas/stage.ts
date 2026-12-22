@@ -150,6 +150,7 @@ import { holdCrop, drawnWidth as inkDrawnWidth } from "./ink";
 import {
   floatsOf,
   grownBy,
+  type Holding,
   holdLayers,
   type LayersHeld,
   layersOf,
@@ -199,7 +200,14 @@ import {
   Replays,
   valuesOf,
 } from "./replays";
-import { letScreen, pinned, pinScreen } from "./screen";
+import {
+  pinned,
+  pinScreen,
+  type StoryScreen,
+  sameScreen,
+  screenFor,
+  screenOf,
+} from "./screen";
 import type { StageAnswer } from "./window-events";
 
 /** The page's own window across inside its scroller's gutters: what the stage stands its drawing in. */
@@ -499,8 +507,8 @@ async function readyTarget(
 /**
  * `target`, made `ready`, mounted afresh in `drawing`'s body, whatever
  * stood there taken down first and the body then dressed for it (`dress`:
- * its scheme, its width, its marks), `moved` hearing it stand elsewhere in
- * its frame; what its mount said of itself is on its `into`.
+ * its scheme, its width, its marks), its frame held round it as `holding`
+ * says; what its mount said of itself is on its `into`.
  */
 function mountDrawing(
   page: Page,
@@ -508,7 +516,7 @@ function mountDrawing(
   { ready, target }: { ready: Ready; target: Target },
   was: Live | null,
   dress: () => void,
-  moved: () => void
+  holding: Holding
 ): Live {
   was?.mounted?.unmount();
   uncrops.get(drawing.body)?.();
@@ -529,7 +537,7 @@ function mountDrawing(
   if (!into.error) {
     layerHolds.set(
       drawing.body,
-      holdLayers(drawing.frame, drawing.body, { moved })
+      holdLayers(drawing.frame, drawing.body, holding)
     );
   }
   return { ...target, mounted, into, mountedAs: target.story.name };
@@ -1077,11 +1085,32 @@ export function bootStage(
     inkInView();
   }
 
-  /** The drawing stands elsewhere in its frame: what is placed over it is placed again. */
-  const drawnMoved = () => {
-    ringLit();
-    reread();
+  /** How tall the room the page's window gives a drawing at it is, px: the window less what the page keeps below (page-style.ts WINDOW_INSET, the column's padding there). */
+  const roomDown = (): number =>
+    windowHeight() -
+    Number.parseFloat(getComputedStyle(canvas).paddingBlockEnd);
+
+  /** The room the page's window gives a drawing at it, px: its screen. */
+  const roomGiven = (): StoryScreen => ({
+    tall: roomDown(),
+    wide: windowRoom(),
+  });
+
+  /** What the drawing's frame asks of the stage as it holds it, and tells it. */
+  const stageHolding: Holding = {
+    // It stands elsewhere in its frame: what is placed over it is placed again.
+    moved: () => {
+      ringLit();
+      reread();
+    },
+    room: roomGiven,
   };
+  // A drawing taller than the window it stands at is held to it as its screen, which nothing else says has another height: no other is measured as the person drags a split.
+  addEventListener("resize", () => {
+    if (adapting() && pinned(viewOf(drawing))) {
+      layersNow(stage);
+    }
+  });
 
   /** `target` mounted in the drawing, at rest. */
   async function mount(asked: Target): Promise<void> {
@@ -1119,7 +1148,7 @@ export function bootStage(
           }
           waiting.remove();
         },
-        drawnMoved
+        stageHolding
       );
       return live;
     };
@@ -1676,7 +1705,7 @@ export function bootStage(
   const inScreen = (slot: number, tall: number) => {
     const drawnIn = viewOf(drawing);
     if (tall > screenHeight(slot) || pinned(drawnIn)) {
-      pinScreen(drawnIn, slot);
+      pinScreen(drawnIn, screenFor(slot));
     }
   };
 
@@ -1736,8 +1765,7 @@ export function bootStage(
     const fit = fitFor(fitKey(on), windowAcross);
     laidFit = fit;
     drawnWidth = fit === null ? windowAcross : Math.min(windowAcross, fit);
-    // Its width's document as wide as the window and as tall as the room the window gives it, which is its screen.
-    letScreen(viewOf(drawing));
+    // Its width's document as wide as the window and as tall as the room the window gives it, or as the drawing where that is taller (layers.ts `holdLayers`).
     page.sizeFrame("window", "window");
     frame.style.setProperty(
       "--frame-w",
@@ -1745,6 +1773,10 @@ export function bootStage(
     );
     // What it shows past its sides stands inside the window with it.
     frame.style.setProperty("--frame-most", "100cqi");
+    const drawnIn = viewOf(drawing);
+    if (pinned(drawnIn) && !sameScreen(screenOf(drawnIn), roomGiven())) {
+      layersNow(stage);
+    }
     frame.style.zoom = "";
     canvas.style.setProperty(
       STAGE_GUTTER_VAR,
@@ -1898,9 +1930,7 @@ export function bootStage(
     if (key !== null) {
       const tall = drawing.offsetHeight;
       // Its screen: the window less what the page keeps below it (page-style.ts WINDOW_INSET, the column's padding there).
-      const down =
-        windowHeight() -
-        Number.parseFloat(getComputedStyle(canvas).paddingBlockEnd);
+      const down = roomDown();
       screen =
         key === screenKey ? tall >= down - 1 : Math.abs(tall - down) <= 1;
     }

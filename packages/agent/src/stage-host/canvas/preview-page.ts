@@ -268,9 +268,10 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
     }
     let now = shape();
     // Its window is to be as big as it: laid out in its screen from here on (screen.ts).
-    const { tall, wide } = screenOf(window);
-    if (now.height > tall || now.width > wide) {
-      pinScreen(window, wide, now.width > wide);
+    const screen = screenOf(window);
+    const wider = now.width > screen.wide;
+    if (now.height > screen.tall || wider) {
+      pinScreen(window, screen, wider);
       now = shape();
     }
     const news = stands !== saidStands && stands !== "moved";
