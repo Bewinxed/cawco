@@ -17,7 +17,8 @@
  *  - `--x: …` in a sheet, a `style` or a string of CSS, and `@property --x`;
  *  - `style:--x`, and a component's own `--x="…"` attribute;
  *  - a script's write: `setProperty("--x", …)`, a key `"--x"` of an object,
- *    and a constant that names the property to either;
+ *    and a constant that names the property to either, or to a template's
+ *    declaration (`${OWN_REM}:1em` in a string of CSS);
  *  - either of these with a name a template finishes (`--pin-${name}:`),
  *    which declares every name that starts so;
  *  - a library's own ({@link LIBRARIES}), where its published code names it.
@@ -70,7 +71,7 @@ const FAMILY =
   /(?:\bsetProperty\(\s*`(--[\w-]+-)\$\{|(?<![\w-])(--[\w-]+-)\$\{[^}]*\}`?\]?\s*:)/gu;
 /** A constant that names a property, and a constant named where a property is written. */
 const CONSTANT = /\bconst\s+(\w+)\s*=\s*["'`](--[\w-]+)["'`]/gu;
-const WRITTEN = /\bsetProperty\(\s*(\w+)\s*,|\[(\w+)\]\s*:/gu;
+const WRITTEN = /\bsetProperty\(\s*(\w+)\s*,|\[(\w+)\]\s*:|\$\{(\w+)\}\s*:/gu;
 
 interface Read {
   file: string;
@@ -99,7 +100,10 @@ function* named(
 ): Generator<{ at: number; name: string }> {
   for (const pattern of patterns) {
     for (const match of text.matchAll(pattern)) {
-      yield { at: match.index, name: (match[1] ?? match[2]) as string };
+      yield {
+        at: match.index,
+        name: (match[1] ?? match[2] ?? match[3]) as string,
+      };
     }
   }
 }
@@ -114,13 +118,21 @@ function undeclared(
   const constants = new Map<string, string>();
   const written = new Set<string>();
   for (const [file, source] of sources) {
-    if (!source.includes("--")) {
+    // A file that names no property may still write one a constant names (top-layer.ts writes `${OWN_REM}:1em`, own-rem.ts names it).
+    const names = source.includes("--");
+    if (!(names || source.includes("${") || source.includes("setProperty"))) {
       continue;
     }
     // Blanked in place, so a read keeps its line.
     const text = source.replace(COMMENT, (comment) =>
       comment.replace(/[^\n]/gu, " ")
     );
+    for (const { name } of named(text, [WRITTEN])) {
+      written.add(name);
+    }
+    if (!names) {
+      continue;
+    }
     for (const read of named(text, READS)) {
       reads.push({ ...read, file, text });
     }
@@ -129,9 +141,6 @@ function undeclared(
     }
     for (const { name } of named(text, [FAMILY])) {
       families.add(name);
-    }
-    for (const { name } of named(text, [WRITTEN])) {
-      written.add(name);
     }
     for (const [, constant, name] of text.matchAll(CONSTANT)) {
       constants.set(constant as string, name as string);
@@ -175,6 +184,7 @@ const PLANTED: [file: string, text: string][] = [
 <Part --attribute="1px" class="h-[calc(var(--attribute)*2)]" />
 <p style="--inline: 1px; width: var(--inline)"></p>`,
   ],
+  ["by-constant.ts", "const host = `${TEMPLATED}:1em;display:block`;"],
   [
     "write.ts",
     `const NAMED = "--named-by-constant";
@@ -184,8 +194,9 @@ node.style.setProperty(NAMED, "1px");
 const vars = { "--keyed": "1px" };
 const asked = wide ? "--only-chosen" : other;
 const family = names.map((name) => \`--family-\${name}:\${of(name)}\`);
+const TEMPLATED = "--named-in-a-template";
 const css = \`a { width: var(--named-by-constant); height: var(--keyed); top: var(--family-one);
-  left: var(--named-and-never-written); right: var(--only-chosen); }\`;`,
+  left: var(--named-and-never-written); right: var(--only-chosen); bottom: var(--named-in-a-template); }\`;`,
   ],
 ];
 const REFUSED = [
@@ -193,8 +204,8 @@ const REFUSED = [
   "sheet.css:6: --only-in-a-comment",
   "sheet.css:7: --only-queried",
   "part.svelte:1: --gone-from-class",
-  "write.ts:9: --named-and-never-written",
-  "write.ts:9: --only-chosen",
+  "write.ts:10: --named-and-never-written",
+  "write.ts:10: --only-chosen",
 ];
 const said = ({ file, line, name }: Read): string => `${file}:${line}: ${name}`;
 const planted = undeclared(PLANTED).map(said);
