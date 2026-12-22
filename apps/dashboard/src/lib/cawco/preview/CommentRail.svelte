@@ -130,6 +130,8 @@
     unsent = new Map(),
     ondeleteunsent = () => Promise.resolve(),
     awayOf = () => undefined,
+    draft = null,
+    onopendraft = () => undefined,
     filter = $bindable("open"),
     sort = $bindable("newest"),
     scroll = $bindable(0),
@@ -189,6 +191,10 @@
     ondeleteunsent?: () => Promise<void>;
     /** Why the page doesn't draw a pin on its element in its own view (pane-doc `awayOf`); undefined where the doc's moved mark says it. */
     awayOf?: (id: string) => Unplaced | undefined;
+    /** The half-written comment the page draws nowhere (pin-composer `strayDraft`): the Open list's first row. */
+    draft?: Pin | null;
+    /** That row pressed: its composer opens again. */
+    onopendraft?: () => void;
     filter?: RailList;
     sort?: RailSort;
     scroll?: number;
@@ -334,6 +340,8 @@
     };
     return sortedPins(inFront[filter], sort);
   });
+  /** The draft's row, in the Open list alone. */
+  const drafted = $derived(filter === "open" ? draft : null);
   const failed = $derived(typeof hold === "object" ? hold.failed : null);
   /** Another list chosen: the lists swap as the app swaps a view (motion/list-swap). */
   const listSwap = new ListSwap<never>();
@@ -347,7 +355,11 @@
    * chosen.
    */
   const lists = $derived([
-    { value: "open" as const, name: said.open, count: openPins.length },
+    {
+      value: "open" as const,
+      name: said.open,
+      count: openPins.length + (draft ? 1 : 0),
+    },
     {
       value: "resolved" as const,
       name: said.resolved,
@@ -1014,8 +1026,21 @@
                       <AskHere asker={asks} at="unsent" />
                     </div>
                   {/if}
-                  {#if shown.length > 0}
+                  {#if shown.length > 0 || drafted}
                     <ol class="m-0 flex list-none flex-col gap-0 p-0">
+                      {#if drafted}
+                        <PinRow
+                          aged={false}
+                          back={{ kind: "held" }}
+                          leave={rowOut}
+                          need="held"
+                          onhover={() => undefined}
+                          onopen={onopendraft}
+                          onretry={() => undefined}
+                          pin={drafted}
+                          title={said.offPage(awayOf(drafted.id))}
+                        />
+                      {/if}
                       {#each shown as pin (pin.id)}
                         {@render boundedRow(pin)}
                       {/each}

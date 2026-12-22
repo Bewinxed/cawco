@@ -566,6 +566,10 @@
   };
   /** The rail, for `/`: its search field takes the keyboard. */
   let rail = $state<ReturnType<typeof CommentRail>>();
+  /** What the head's Comments counts: the comments, and the draft the page draws nowhere, which its list alone shows. */
+  const stray = $derived(pinComposer.strayDraft ? 1 : 0);
+  const openCount = $derived(paneDoc.openCount + stray);
+  const unsentCount = $derived(paneDoc.heldCount + stray);
   /** The mode's glyph and word, for its one-button form. */
   const MODE_GLYPHS = {
     interact: IconInteract,
@@ -687,7 +691,7 @@
         menu: commentsMenu,
         count: {
           glyph: IconChat,
-          n: paneMode.listOpen ? 0 : paneDoc.openCount,
+          n: paneMode.listOpen ? 0 : openCount,
           of: "Comments",
         },
       });
@@ -1154,12 +1158,12 @@
 {#snippet commentsBar()}
   {#if paneLayout.railSheet || paneSubject.isCanvas}
     <CommentsButton
-      count={paneDoc.openCount}
+      count={openCount}
       down={paneDoc.linkDown ? previewWords.notReaching : null}
       label={paneMode.commentsTitle}
       onclick={() => paneMode.showList(!paneMode.listOpen)}
       open={paneLayout.railSheet ? pinThread.railSheetOpen : paneMode.listOpen}
-      held={paneDoc.heldCount}
+      held={unsentCount}
       pinsShown={paneMode.pinsShown}
       answers={pinThread.unread.size}
     />
@@ -1179,11 +1183,11 @@
     >
       {#snippet trigger(props)}
         <CommentsButton
-          count={paneDoc.openCount}
+          count={openCount}
           down={paneDoc.linkDown ? previewWords.notReaching : null}
           label={paneMode.commentsTitle}
           open={paneMode.listOpen}
-          held={paneDoc.heldCount}
+          held={unsentCount}
           pinsShown={paneMode.pinsShown}
           {props}
           answers={pinThread.unread.size}
@@ -1195,10 +1199,9 @@
 {/snippet}
 {#snippet commentsMenu()}
   <DropdownMenu.Item onSelect={() => paneMode.showList(!paneMode.listOpen)}>
-    <IconChat /><span>{commentWords.comments}</span
-    >{#if paneDoc.openCount > 0}<span
+    <IconChat /><span>{commentWords.comments}</span>{#if openCount > 0}<span
         class="ms-auto text-tx-2 num"
-        data-slot="count">{paneDoc.openCount}</span
+        data-slot="count">{openCount}</span
       >{/if}
   </DropdownMenu.Item>
 {/snippet}
@@ -1287,6 +1290,12 @@
       return Promise.resolve();
     }}
     awayOf={paneDoc.awayOf}
+    draft={pinComposer.strayDraft}
+    onopendraft={() => {
+      // Its composer has no pill to stand by: it stands in the page's corner, where the list would cover it.
+      paneMode.showList(false);
+      pinComposer.openStray();
+    }}
     pins={paneDoc.pins}
     retrying={paneSend.pinsRetrying}
     unread={pinThread.unread}

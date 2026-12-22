@@ -44,6 +44,7 @@
     chosen = false,
     focused = false,
     retrying = false,
+    aged = true,
     leave = () => ({ duration: 0 }),
     onopen,
     onhover,
@@ -64,6 +65,8 @@
     focused?: boolean;
     /** Its Try again is on its way. */
     retrying?: boolean;
+    /** Its last word's age stands at its end; none for a draft, whose words have none. */
+    aged?: boolean;
     /** How the row leaves the list. */
     leave?: (node: HTMLElement) => TransitionConfig;
     onopen: (id: string, via: "key" | "pointer") => void;
@@ -139,13 +142,15 @@
                   class="rounded-xs bg-highlight text-inherit">{part.text}</mark
                 >{:else}{part.text}{/if}{/each}</span
           >
-          <span
-            data-slot="age"
-            class={[
-              "ms-auto flex-none transition-opacity duration-(--duration-fast) ease-out type-meta num not-coarse:group-focus-within/row:opacity-0 not-coarse:group-hover/row:opacity-0",
-              "text-tx-2",
-            ]}>{formatAgeShort(Date.parse(lastActivity(pin)))}</span
-          >
+          {#if aged}
+            <span
+              data-slot="age"
+              class={[
+                "ms-auto flex-none transition-opacity duration-(--duration-fast) ease-out type-meta num not-coarse:group-focus-within/row:opacity-0 not-coarse:group-hover/row:opacity-0",
+                "text-tx-2",
+              ]}>{formatAgeShort(Date.parse(lastActivity(pin)))}</span
+            >
+          {/if}
         </span>
         {#if firstWords}
           <span

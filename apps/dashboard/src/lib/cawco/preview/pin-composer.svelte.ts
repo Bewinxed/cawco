@@ -2,6 +2,7 @@
  * The comment being written: its composer beside the pill the press put down, its draft kept per artifact, and the page's answer to Comment.
  */
 
+import { DRAFT_PIN } from "@cawco/core/comments/made-view";
 import type { CommentTarget, Pin, Said } from "@cawco/core/comments/model";
 import type { FrameSays } from "@cawco/core/page-wire";
 import { previewWords } from "@cawco/core/words/preview";
@@ -219,6 +220,38 @@ export class PinComposer {
       parked: place.parked,
     });
   }
+
+  /**
+   * The draft put away while the page draws it nowhere (its element gone,
+   * hidden, or another state's: overlay pins.ts `draftOff`), as the row it
+   * takes in the Comments list, where a comment whose element is gone
+   * stands; null while its pill stands on the page, its composer is open,
+   * or there is none.
+   */
+  readonly strayDraft = $derived.by((): Pin | null => {
+    const away = this.#deps.paneDoc.pageUnplaced[DRAFT_PIN];
+    const draft = this.#deps.commentKit.nextDraft;
+    if (
+      !(away && draft?.hasContent && this.#keeping?.place) ||
+      this.composing
+    ) {
+      return null;
+    }
+    return {
+      anchor: { element: DRAFT_PIN },
+      at: away.at,
+      by: "person",
+      elements: [],
+      id: DRAFT_PIN,
+      kind: "comment",
+      movedAt: away.at,
+      number: 0,
+      thread: [{ id: DRAFT_PIN, by: "person", at: away.at, text: draft.text }],
+    };
+  });
+
+  /** The stray draft's row pressed: its composer opens again with what it held ({@link strayDraft}). */
+  openStray = () => this.post({ type: "cawco:compose-open" });
 
   /** What the person sent, until the page says where it stands. */
   #sent: Said | null = null;
