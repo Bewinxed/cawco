@@ -26,9 +26,10 @@ export const FACE_SHEETS: Readonly<Record<FontSet, string>> = {
  * metric-matched fallback, which a character no piece holds is drawn in (a
  * session's hover card's mono asked for the mono's on first hover). A face
  * first asked for later, by a palette's ⌘ or a sidebar's wordmark, arrives in
- * the middle of what opened it: WebKit restyles the whole document as one does
- * (`Document::fontsNeedUpdate`, bugs.webkit.org 311368), and Chromium lays out
- * every text on the page again ("Fonts changed").
+ * the middle of what opened it, and WebKit restyles the whole document as one
+ * does (`Document::fontsNeedUpdate`, bugs.webkit.org 311368). A built page in
+ * Chromium lays out nothing again for a late face (measured 2026-12-22, 400
+ * rows, 0 "Fonts changed").
  */
 export const FIRST_FACES: readonly (readonly [font: string, text: string])[] = [
   [`1em "${SET_FAMILY.sans}"`, " "],
