@@ -18,7 +18,7 @@
  * - **Moments**: a session asks for permission or asks a question
  *   ({@link Push.onAsk}), a task enters a stage of kind `you`
  *   ({@link Push.taskChanged}). A failed attempt pushes nothing of its own:
- *   its parent hears it (dispatch.ts), and pushes by moving the task to you.
+ *   the session that hears it (dispatch.ts) pushes by moving the task to you.
  *   Each item pushes at most once per transition: an ask once per request,
  *   and one collapse id per task.
  * - **Bursts**: the phone gets one notification per moment of attention.

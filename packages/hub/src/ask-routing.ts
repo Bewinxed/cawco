@@ -15,7 +15,6 @@ import { sessionLink } from "@cawco/core/references";
 import { isHubParent, isThingParent } from "@cawco/core/triggers";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { configurePage } from "@cawco/core/words/configure";
-import { Effect } from "effect";
 import { ElysiaStatus } from "elysia";
 import { claudeCredentialRefused, signOutRefused } from "./accounts";
 import { AskCard } from "./ask-presentation";
@@ -23,12 +22,12 @@ import { eventContext, isProjectConversation } from "./caw";
 import type { ClosureContext } from "./closure-context";
 import type { DbShape } from "./db";
 import type { WorkItemRow } from "./db/project-work";
-import type { ProjectRow } from "./db/projects";
 import type { SentMessageRow } from "./db/sends";
 import type { StoredSendRefusal } from "./db/stored-types";
 import { HELD_REPORT, type HeldTriggerRow } from "./db/triggers";
 import type { ReportingSession, ReportTold } from "./hub-shapes";
 import { boardTitle, sessionLabel } from "./labels";
+import { soon } from "./lifetime";
 import { outlivesSession } from "./pending";
 import type { createSends } from "./sends";
 import { sessionWord } from "./session-word";
@@ -97,6 +96,7 @@ export type AskRoutingContext = Pick<
   | "connectAsks"
   | "db"
   | "delegateWaits"
+  | "dispatcher"
   | "endOwedNotices"
   | "homeLoginMoveOf"
   | "hubAsks"
@@ -104,7 +104,6 @@ export type AskRoutingContext = Pick<
   | "inputRefusal"
   | "keepPrompt"
   | "lead"
-  | "lifetime"
   | "machineName"
   | "machinePause"
   | "machinePresence"
@@ -591,44 +590,16 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
   };
 
   /**
-   * The item whose report is Caw's when its parent takes none now, with its
-   * project: a delegate of his, or an attempt at a task, whoever started it,
-   * since every attempt has a session that hears it. A routine's run and a
-   * check's verifier are read by the hub.
-   */
-  const cawsItem = (
-    delegate: ReportingSession
-  ): { item: WorkItemRow; project: ProjectRow } | undefined => {
-    const item = delegate.workItemId
-      ? ctx.db.workItem(delegate.workItemId)
-      : undefined;
-    const project = item?.projectId
-      ? ctx.db.project(item.projectId)
-      : undefined;
-    if (!(item && project)) {
-      return;
-    }
-    const { parentInstanceId, taskId } = item;
-    const attempt =
-      !!taskId &&
-      (isThingParent(parentInstanceId) || !isHubParent(parentInstanceId));
-    return attempt || parentInstanceId === project.conversationInstanceId
-      ? { item, project }
-      : undefined;
-  };
-
-  /**
-   * A report Caw cannot be told now (the project's triggers off and the work
-   * not the person's, his machine away, no conversation able to start), held
-   * on the project beside its triggers (`held_triggers`) until he can
+   * A report of Caw's own delegate he cannot be told now (the project's
+   * triggers off and the work not the person's, his machine away), held on
+   * the project beside its triggers (`held_triggers`) until he can
    * (triggers.ts `rerunHeld`, {@link reportHeld}).
    */
   const holdReport = (
     projectId: string,
     delegate: ReportingSession,
     body: string,
-    failed: boolean,
-    why: string
+    failed: boolean
   ): void => {
     const link = sessionLink(delegate.id, boardTitle(delegate));
     ctx.db.triggers.hold(projectId, {
@@ -640,35 +611,8 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
       who: link,
     });
     console.log(
-      `[asks] ${delegate.id}'s report is held on project ${projectId}: ${why}`
+      `[asks] ${delegate.id}'s report is held on project ${projectId}: Caw can't be told now`
     );
-  };
-
-  /** A report its parent takes none of now, to the project's Caw ({@link cawsItem}), started for it when the project has none; held while he can't be told. */
-  const reportToCaw = async (
-    { item, project }: { item: WorkItemRow; project: ProjectRow },
-    delegate: ReportingSession,
-    body: string,
-    failed: boolean,
-    told: ReportTold
-  ): Promise<void> => {
-    const lead = await ctx.lead?.lead(
-      project.id,
-      item.origin === "you" ? "you" : "event",
-      `${sessionLink(delegate.id, boardTitle(delegate))} ended with no session to report to`
-    );
-    if (lead && !(lead instanceof ElysiaStatus) && reachable(lead)) {
-      reportTo(lead, delegate, body, failed, told);
-      return;
-    }
-    let why = "the project's triggers are off";
-    if (lead) {
-      why =
-        lead instanceof ElysiaStatus
-          ? lead.response.detail
-          : "Caw's machine is away";
-    }
-    holdReport(project.id, delegate, body, failed, why);
   };
 
   /**
@@ -681,12 +625,12 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
    *
    * A project's Caw conversation hears the reports of the delegates it
    * started as they are, whatever its size (the owner's card "Where
-   * triggers go": "It goes in as it is"). An attempt always has a session
-   * that hears it: one whose parent has ended or takes no input reports to
-   * Caw ({@link reportToCaw}), and what Caw can't be told now waits on the
-   * project. Any other delegate's report such a parent takes none of stays
-   * on its work item, and nobody is started to read it (owner, 2026-12-07:
-   * "it shouldn't exist to begin with").
+   * triggers go": "It goes in as it is"), held while he can't be told
+   * ({@link holdReport}). An attempt at a task with no parent to hear it (one
+   * under its task, one whose parent has ended or takes no input) reports as
+   * a trigger on its task (dispatch.ts `attemptReported`), never to a chat
+   * that did not start it. Any other delegate's report such a parent takes
+   * none of stays on its work item.
    */
   const reportToParent = (
     delegate: ReportingSession,
@@ -703,28 +647,58 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     if (takers.length > 0) {
       return;
     }
-    const caws = told.notice ? undefined : cawsItem(delegate);
-    if (!caws) {
+    const item =
+      !told.notice && delegate.workItemId
+        ? ctx.db.workItem(delegate.workItemId)
+        : undefined;
+    if (!(item && unheard(item, delegate, body, failed, told.headline))) {
       console.log(
         `[asks] ${delegate.id}'s ${told.notice ? "notice is told to nobody" : "report is kept on its work item"}: its parent takes no input now`
       );
-      return;
     }
-    ctx.lifetime.fork(
-      "report to Caw",
-      Effect.tryPromise(() =>
-        reportToCaw(caws, delegate, body, failed, told).catch(
-          (error: unknown) =>
-            holdReport(
-              caws.project.id,
-              delegate,
-              body,
-              failed,
-              error instanceof Error ? error.message : String(error)
-            )
-        )
-      )
+  };
+
+  /**
+   * The report of `item`, which no parent takes now: held for Caw when it is
+   * his delegate's, a trigger on its task when it is an attempt's. False for
+   * any other's, for a routine's run and a check's verifier, which the hub
+   * reads, and for an attempt that was stopped, which whoever stopped it knows.
+   */
+  const unheard = (
+    item: WorkItemRow,
+    delegate: ReportingSession,
+    body: string,
+    failed: boolean,
+    headline: string | undefined
+  ): boolean => {
+    const { parentInstanceId, projectId, taskId } = item;
+    const project = projectId ? ctx.db.project(projectId) : undefined;
+    if (!project) {
+      return false;
+    }
+    if (parentInstanceId === project.conversationInstanceId) {
+      holdReport(project.id, delegate, body, failed);
+      return true;
+    }
+    if (
+      !taskId ||
+      item.state === "cancelled" ||
+      (isHubParent(parentInstanceId) && !isThingParent(parentInstanceId))
+    ) {
+      return false;
+    }
+    const link = sessionLink(delegate.id, boardTitle(delegate));
+    // The boot sweep ends items before the dispatcher is made.
+    soon(() =>
+      ctx.dispatcher.attemptReported(project.id, taskId, {
+        body: headline ? `${headline}\n\n${body}` : body,
+        by: delegate.id,
+        failed,
+        what: (task) =>
+          `${link}, an attempt at ${task}, ${failed ? "failed" : "reported"}.`,
+      })
     );
+    return true;
   };
 
   /** A report held on its project ({@link holdReport}), handed on again: to its parent, or back on the project while Caw still can't be told. */

@@ -3697,8 +3697,8 @@ export const createTasks = (store: TaskStore) => {
         .workItemsOfParents([
           thingParentId({ kind: "task", id: taskId(number) }),
         ])
-        // An attempt the hub started before 2026-12-22 carries its task as
-        // its parent: it is among the attempts already.
+        // An attempt the hub started under its task shares the parent id
+        // (dispatch.ts `taskParentOf`): it is among the attempts already.
         .filter((item) => item.projectId === projectId && !item.taskId)
         .map((item) =>
           attemptOf(

@@ -2,7 +2,8 @@
  * The trigger router (tsk-310; PRD §5.3 D3, D4; the owner's cards "Where
  * triggers go", "What a trigger wakes" and "When the owner of a thing has
  * gone quiet"). Every trigger on a project's thing (a task's comment or
- * the person's approval, a pin or a page's Send, a card to settle, a
+ * the person's approval, the report of an attempt no session hears, a pin
+ * or a page's Send, a card to settle, a
  * routine's run or report, an inbound event, fleet watch's call for an
  * overseer run) is one {@link TriggerEvent} through {@link route}.
  * Callers say what happened; this module alone decides who hears it. The
@@ -48,9 +49,10 @@
  *   switch turned on, a machine come online, the spend cap no longer
  *   quieting the project: project-caps.ts `freed`), one fresh session reads
  *   everything held, grouped by thing, a thing gone by then left out
- *   ({@link rerunHeld}); nothing held, nothing starts. A report Caw could not
- *   be told waits in the same list (ask-routing.ts `holdReport`), and at the
- *   same moments goes on to him, not to that session.
+ *   ({@link rerunHeld}); nothing held, nothing starts. A report of Caw's own
+ *   delegate he could not be told waits in the same list (ask-routing.ts
+ *   `holdReport`), and at the same moments goes on to him, not to that
+ *   session.
  */
 import { ANY_TYPE } from "@cawco/core/delegate-types";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
@@ -143,6 +145,7 @@ const settingKindOf = (event: TriggerEvent): TriggerKind | undefined => {
       return event.thing.kind === "artifact" ? "comments" : undefined;
     case "routine-run":
       return "routine-results";
+    case "attempt-report":
     case "task-move":
       return "task-moves";
     case "inbound-event":
@@ -286,8 +289,8 @@ export const createTriggers = (deps: TriggersDeps) => {
   const freshOn = (projectId: string, thing: Thing) => {
     const item = db
       .liveWorkItemsOf(thingParentId(thing))
-      // An attempt the hub started before 2026-12-22 carries its task as its
-      // parent; it is no fresh session.
+      // An attempt the hub started under its task (dispatch.ts
+      // `taskParentOf`) shares the parent id; it is no fresh session.
       .find(
         (one) => one.projectId === projectId && !one.taskId && isLive(one.state)
       );
@@ -327,13 +330,15 @@ export const createTriggers = (deps: TriggersDeps) => {
       .filter((one) => one.taskId === taskId && isLive(one.state))
       .flatMap((one) => row(one.instanceId) ?? []);
 
-  /** A task's owners for `event`: its running attempt; for a move the person approved with none, its filer. */
+  /** A task's owners for `event`: its running attempt, which judges no other attempt's end; for a move the person approved with none, its filer. */
   const taskOwners = async (
     project: ProjectRow,
     event: TriggerEvent
   ): Promise<InstanceRow[]> => {
     const taskId = event.thing.id;
-    const deaf = event.kind === "task-input" && !project.attemptsHearComments;
+    const deaf =
+      event.kind === "attempt-report" ||
+      (event.kind === "task-input" && !project.attemptsHearComments);
     const attempts = deaf ? [] : attemptsOf(project, taskId);
     if (attempts.length > 0 || event.kind !== "task-move") {
       return attempts;
@@ -1001,8 +1006,9 @@ export const createTriggers = (deps: TriggersDeps) => {
 
   /**
    * What the project held while nothing could start for it, once a session
-   * can: first each report held for Caw, handed on to him; then, its triggers on, under its spend cap, a machine of its online. One
-   * fresh session reads every held trigger whose thing still stands,
+   * can: first each report held for Caw, handed on to him; then, its
+   * triggers on, under its spend cap, a machine of its online, one fresh
+   * session reads every held trigger whose thing still stands,
    * grouped by thing, and decides what to act on; a trigger whose thing is
    * gone is closed, its reason logged. Nothing held, nothing starts. Taking
    * the list empties it, and one run at a time per project takes it, so a
