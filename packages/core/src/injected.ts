@@ -19,6 +19,7 @@
  * migration over its stored sends (hub db/tag-markers.ts).
  */
 
+import { namedAndMore } from "@cawco/providers/names";
 import {
   ARTIFACT_KINDS,
   type ArtifactDoes,
@@ -256,6 +257,8 @@ export interface FolderCut {
   again?: true;
   /** The commit it was cut at, and that commit's date (ISO). Absent on one cut before this was kept. */
   at?: { commit: string; date: string };
+  /** It retired while its session slept and is cut again where it stood: what of it differs. */
+  back?: FolderBack;
   /** The remote's default branch, which it was cut from unless `forkOf`; absent when none is known. */
   base?: string;
   /** The folder the session was started in. */
@@ -264,11 +267,31 @@ export interface FolderCut {
   forkOf?: string;
   /** The remote's default branch could not be fetched: `at` is what was here already. */
   stale?: true;
+  /** `cwd` is a checkout just copied here: it was cut at that one's commit, with its uncommitted changes laid on top. */
+  unsaved?: true;
+}
+
+/** What differs in a session's own folder cut again where it stood (agent own-folders.ts), of which at least one is there. */
+export interface FolderBack {
+  /** The branch it was on, which is elsewhere now, so it is on none. */
+  branch?: string;
+  /** What git ignores that it held and the new one lacks. */
+  missing?: string[];
 }
 
 /** Where a session's own folder starts, in its opening's words: the branch and commit. */
-const cutFromWords = ({ at, base, forkOf, stale }: FolderCut): string => {
+const cutFromWords = ({
+  at,
+  base,
+  cwd,
+  forkOf,
+  stale,
+  unsaved,
+}: FolderCut): string => {
   const commit = at ? ` at ${shortSha(at.commit)}` : "";
+  if (unsaved) {
+    return `${cwd}${commit}, with its uncommitted changes laid on top`;
+  }
   if (forkOf) {
     return `where the session you were forked from stood${commit}`;
   }
@@ -282,15 +305,43 @@ const cutFromWords = ({ at, base, forkOf, stale }: FolderCut): string => {
  * What a session is told as it opens in a folder of its own: that it is its
  * own, what it was cut from, what is not in it, and to take the remote's
  * newest before a new piece of work and before a push. CawCo never does
- * that under a running session, whose files it has read.
+ * that under a running session, whose files it has read. One cut again where
+ * it stood says only what differs ({@link folderBackLine}).
  */
 export const ownFolderLine = (cut: FolderCut): string => {
-  const { again, base, cwd, forkOf } = cut;
+  const { again, at, back, base, cwd, forkOf, unsaved } = cut;
+  const came = back ? [folderBackLine(back)] : [];
+  // Its cut was said already: only what differs since is.
+  if (back && !at) {
+    return came.join(" ");
+  }
   const fresh = base
-    ? `; before you start a new piece of work, and before you push, run \`git fetch origin && git rebase origin/${base}\``
+    ? ` ${unsaved ? "Commit them before" : "Before"} you start a new piece of work, and before you push, run \`git fetch origin && git rebase origin/${base}\`.`
     : "";
-  return `Your current directory is a folder of your own, a git worktree on no branch, ${again ? "cut again because it was gone, " : "cut "}from ${cutFromWords(cut)}. Uncommitted changes in ${forkOf ?? cwd} are not in it${fresh}.`;
+  const lacks = unsaved
+    ? ""
+    : ` Uncommitted changes in ${forkOf ?? cwd} are not in it.`;
+  return [
+    `Your current directory is a folder of your own, a git worktree on no branch, ${again ? "cut again because it was gone, " : "cut "}from ${cutFromWords(cut)}.${lacks}${fresh}`,
+    ...came,
+  ].join(" ");
 };
+
+/** What a session is told of its folder cut again where it stood: only what differs from before. */
+const folderBackLine = ({ branch, missing = [] }: FolderBack): string =>
+  [
+    "While you slept your folder was put away and cut again at the commit you left it on.",
+    ...(branch
+      ? [
+          `Its branch ${branch} has moved or is checked out elsewhere since, so you are on no branch.`,
+        ]
+      : []),
+    ...(missing.length > 0
+      ? [
+          `Files git ignores did not come back: ${namedAndMore(missing)}. ${INSTALL_AGAIN}`,
+        ]
+      : []),
+  ].join(" ");
 
 /** Where a work item's workspace keeps the folder it was made from (agent workspace.ts `kindAt`), as its session's opening says it. */
 export interface WorkspacePlace {

@@ -26,6 +26,9 @@
  * git ignores go with the clone; a delegate keeps one by handing it in as an
  * output.
  *
+ * The folder of its own a session with no work item runs in goes and comes
+ * back by the same rule, once that session is at rest (own-folder-settle.ts).
+ *
  * Settling follows the events that end a hold: an item's end, its session
  * asleep or ended, its stage asleep. This sweep
  * is the look that catches what no event reached (a hub restarted, a
@@ -47,6 +50,7 @@
 import { makeJoin } from "@cawco/core/effect/join";
 import { Effect, Schedule } from "effect";
 import type { HubLifetimeShape } from "./lifetime";
+import type { FolderSettled } from "./own-folder-settle";
 import type { WorkItems } from "./work-items";
 import type { HeldWork } from "./workspaces";
 
@@ -57,6 +61,8 @@ const RETIRE_SWEEP_MS = 60_000;
 export interface RetireSweep {
   /** Workspaces whose machine could not be asked, or whose archive failed, with why. */
   failed: { workspaceId: string; reason: string }[];
+  /** The sessions' own folders looked at (own-folder-settle.ts), each with what became of it. */
+  folders: { path: string; outcome: FolderSettled }[];
   /** Workspaces held this sweep: their clones hold work that is nowhere else. */
   held: HeldWork[];
   /** Workspaces left as they are for what holds them, in words. */
@@ -107,12 +113,19 @@ export const createWorkspaceRetire = (deps: WorkspaceRetireDeps) => {
 
   /** One look at every online machine; `asked`, someone asked for it, so a workspace whose settle failed is tried now. */
   const sweepOnce = async (asked: boolean): Promise<RetireSweep> => {
-    const done: RetireSweep = { failed: [], held: [], kept: [], retired: [] };
+    const done: RetireSweep = {
+      failed: [],
+      folders: [],
+      held: [],
+      kept: [],
+      retired: [],
+    };
     const online = deps.online();
     keepOn(online);
     for (const machineId of online) {
       const settled = await deps.workItems.settleOn(machineId, asked);
-      for (const { workspace, outcome } of settled) {
+      done.folders.push(...settled.folders);
+      for (const { workspace, outcome } of settled.workspaces) {
         switch (outcome.kind) {
           case "retired":
             done.retired.push({

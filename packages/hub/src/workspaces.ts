@@ -1,4 +1,3 @@
-import { type BackoffPolicy, backoffStep } from "@cawco/core/backoff";
 import type { CommandResult } from "@cawco/core/commands/controls";
 import type { ControlReply } from "@cawco/core/control-replies";
 import type { ControlArgs, ControlName } from "@cawco/core/control-table";
@@ -22,7 +21,7 @@ import {
   type StageCloneFrame,
 } from "@cawco/core/stage";
 import { WorkspaceCheckoutSchema } from "@cawco/core/stored-shapes";
-import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
+import { MINUTE_MS } from "@cawco/core/time";
 import { carryWords, type FolderCopy } from "@cawco/core/words/carry";
 import { workWords } from "@cawco/core/words/work";
 import { holdingWords, sizeWords } from "@cawco/core/words/workspace-holding";
@@ -42,6 +41,7 @@ import {
   CONTROL_WORKSPACE_WORK_END,
   OUTPUTS_DIR,
   type WorkspaceArchive,
+  type WorkspaceArchived,
   type WorkspaceBundleAsk,
   type WorkspaceCheckout,
   type WorkspaceCut,
@@ -76,7 +76,9 @@ import {
 } from "./machine-answers";
 import { machineName } from "./machine-name";
 import type { CommandOptions } from "./machine-pause";
+import { createOwnFolderSettle, type FolderSettled } from "./own-folder-settle";
 import { makeProjectFolder, writeFolderFiles } from "./project-folder";
+import { createSettleTries } from "./settle-tries";
 import { LIVE } from "./work-item-state";
 
 /**
@@ -92,6 +94,8 @@ export interface HeldWork extends WorkspaceHolding {
   machine: string;
   machineId: string;
   path: string;
+  /** For the folder a deleted session left behind (schema.ts `workspaces.sessionName`): that session's name, and its starter's id, or its own when the person started it. */
+  session?: { name: string; startedBy: string };
   /** The clone's size on disk, in words. */
   size: string;
   workspaceId: string;
@@ -147,6 +151,15 @@ export const excludedNamed = (excluded: readonly string[] = []): string =>
  */
 const holdsWorkWords = (held: HeldWork): string => {
   const named = excludedNamed(held.excluded);
+  if (held.session) {
+    return workWords.leftHeld(
+      held.session.name,
+      held.machine,
+      held.holds,
+      held.size,
+      held.path
+    );
+  }
   return held.refused
     ? workWords.refusedHeld(
         shortId(held.workspaceId),
@@ -156,24 +169,6 @@ const holdsWorkWords = (held: HeldWork): string => {
         held.path
       )
     : `Workspace ${shortId(held.workspaceId)} on ${held.machine} holds ${held.holds} (${held.size} at ${held.path}), so it was not archived and nothing was deleted: it is held.${named ? ` Kept out of git by its own excludes: ${named}.` : ""} Continue its work, or pass discard: true to archive it with its unlanded commits, changes, stashes and excluded files saved to a carry in ~/.cawco/carries on ${held.machine}.`;
-};
-
-/**
- * A failed settle tried again by the sweep (workspaces.ts `settleFailed`):
- * from the sweep's minute, doubling to an hour, for as long as it fails. A
- * settle that keeps failing is a machine's cleanup (its outputs unread, its
- * folder not removed) that a machine back, or a fix shipped to it, lets go
- * through on the next try with nobody asking; its session or the person
- * was told long before ({@link SETTLE_FAILS_LASTING}), in words that promise
- * these tries.
- */
-const SETTLE_RETRIES: BackoffPolicy = {
-  firstMs: MINUTE_MS,
-  mostMs: HOUR_MS,
-  giveUp: {
-    never:
-      "a stuck workspace's notice says CawCo tries again up to once an hour, and nothing else retires it once its machine is fixed",
-  },
 };
 
 /** Failures in a row after which a settle's failure is lasting, and its session is told once. */
@@ -214,6 +209,10 @@ const folderCopyOf = (workspace: WorkspaceRow): FolderCopy | undefined =>
  *   in a folder of its own cut from it (launches.ts `ownFolderOf`).
  * - `stageClone`: the clone a place's stage runs in (core
  *   `StageCloneFrame`): no work item, settled once that stage sleeps.
+ * - `sessionFolder`: the folder of its own a deleted session left behind
+ *   (db instances.ts `leaveOwnFolder`): a worktree with no work item and no
+ *   boundary, closed by own-folder-settle.ts `close`, held while it holds
+ *   work and discarded as any held one is.
  *
  * The columns never name two of these at once: each is filed by its own
  * path ({@link openWorkspace}, `startHost`, {@link fileStage}).
@@ -222,12 +221,16 @@ export type Workspace =
   | { kind: "clone"; row: WorkspaceRow }
   | { kind: "folderOverlay"; row: WorkspaceRow }
   | { kind: "hostFolder"; row: WorkspaceRow }
+  | { kind: "sessionFolder"; row: WorkspaceRow; session: string }
   | { kind: "stageClone"; row: WorkspaceRow; place: string };
 
 /** The member of {@link Workspace} `row` is. */
 export const workspaceOf = (row: WorkspaceRow): Workspace => {
   if (row.host) {
     return { kind: "hostFolder", row };
+  }
+  if (row.sessionName !== null) {
+    return { kind: "sessionFolder", row, session: row.sessionName };
   }
   if (row.stageFor) {
     return { kind: "stageClone", row, place: row.stageFor };
@@ -241,6 +244,10 @@ export const workspaceOf = (row: WorkspaceRow): Workspace => {
 export const isHostFolder = (row: WorkspaceRow): boolean =>
   workspaceOf(row).kind === "hostFolder";
 
+/** Whether `row` is the folder of its own a deleted session left behind: no work item and no boundary. */
+export const isSessionFolder = (row: WorkspaceRow): boolean =>
+  workspaceOf(row).kind === "sessionFolder";
+
 /** Whether `row` is a delegate's view of a folder, landed by its change set. */
 export const isFolderOverlay = (row: WorkspaceRow): boolean =>
   workspaceOf(row).kind === "folderOverlay";
@@ -252,6 +259,11 @@ export const isFolderOverlay = (row: WorkspaceRow): boolean =>
  * naming one throws.
  */
 export const refOf = (workspace: WorkspaceRow): WorkspaceRef => {
+  if (isSessionFolder(workspace)) {
+    throw new Error(
+      `workspace ${shortId(workspace.id)} is the folder ${workspace.path} a deleted session left behind: no clone and no boundary to act on`
+    );
+  }
   if (isHostFolder(workspace)) {
     throw new Error(
       `workspace ${shortId(workspace.id)} is a host-scope delegate's folder ${workspace.path}: no clone and no boundary to act on`
@@ -339,6 +351,12 @@ export type Settled =
   | { kind: "failed"; reason: string }
   | { kind: "none" };
 
+/** What one look at a machine's settling came to: each workspace's outcome, and each session's own folder's. */
+export interface SettledOn {
+  folders: { outcome: FolderSettled; path: string }[];
+  workspaces: { outcome: Settled; workspace: WorkspaceRow }[];
+}
+
 /**
  * What workspaces read of the hub that work items read nothing of: the hub
  * hands it to createWorkItems as one `forWorkspaces`, passed on whole.
@@ -386,6 +404,8 @@ export interface WorkspacesHub {
    * `makingFrom`): its retirement waits for it ({@link servedHold}).
    */
   readonly makingFrom?: (id: string) => boolean;
+  /** Whether the person has the session open in front (notifications.ts `reading`): it holds the session's own folder ({@link createOwnFolderSettle} `holdOf`). */
+  readonly reading: (instanceId: string) => boolean;
   /**
    * Whether a send pending for the session may start a turn in it (server.ts
    * `startsTurnIn`): it wakes the session in its workspace, which holds the
@@ -503,6 +523,7 @@ export const createWorkspaces = ({
   makingFrom,
   mayReopen,
   notPaused,
+  reading,
   report,
   sendWakes,
   stageRuns,
@@ -512,6 +533,16 @@ export const createWorkspaces = ({
   waitingOnPerson,
   workspaceChanged,
 }: WorkspacesDeps) => {
+  /** The sessions' own folders, settled by the rule workspaces are (own-folder-settle.ts). */
+  const ownFolders = createOwnFolderSettle({
+    call,
+    db,
+    lifetime,
+    placesUnder: (machineId, paths) => placesUnder(machineId, paths),
+    reading,
+    sessionHold: (sessions) => sessionHolds(sessions)[0]?.words,
+    treeHold: (key, machineId) => treeHold(key, machineId),
+  });
   /** Creates this hub is still waiting for; register recovery leaves those to their caller. */
   const opening = new Set<string>();
   /** Each create's discard on its machine in flight: a second ask while one runs joins it. */
@@ -588,6 +619,14 @@ export const createWorkspaces = ({
     machine: machineName(db, workspace.machineId),
     machineId: workspace.machineId,
     path: workspace.path,
+    ...(workspace.sessionName === null
+      ? {}
+      : {
+          session: {
+            name: workspace.sessionName,
+            startedBy: workspace.createdByInstanceId,
+          },
+        }),
     workspaceId: workspace.id,
   });
   /** Whether a workspace's row is held with what it holds on record. */
@@ -841,6 +880,30 @@ export const createWorkspaces = ({
       }
       return read;
     });
+  /** {@link closeWorkspace}'s ask of its machine: a clone's archive or discard, or a deleted session's folder let go of (own-folder-settle.ts `close`). */
+  const closedOn = async (
+    workspace: WorkspaceRow,
+    unlanded: WorkspaceUnlanded | "discard" | "carry",
+    skip: string[]
+  ): Promise<WorkspaceArchived> => {
+    const discard = unlanded === "discard" || unlanded === "carry";
+    if (isSessionFolder(workspace)) {
+      return await ownFolders.close(workspace, discard);
+    }
+    const landed = landedFrom(workspace.id);
+    const request: WorkspaceArchive = {
+      ...refOf(workspace),
+      base: workspace.base,
+      unlanded: discard ? "keep" : unlanded,
+      skip,
+      ...(landed.length > 0 ? { landed } : {}),
+    };
+    return await call(
+      workspace.machineId,
+      discard ? CONTROL_WORKSPACE_DISCARD : CONTROL_WORKSPACE_ARCHIVE,
+      [request]
+    );
+  };
   /**
    * A workspace closed on its machine ({@link CONTROL_WORKSPACE_ARCHIVE}):
    * its boundary killed first and never started, then what it holds that is
@@ -867,22 +930,9 @@ export const createWorkspaces = ({
     if (kept instanceof ElysiaStatus) {
       return kept;
     }
-    const discard = unlanded === "discard" || unlanded === "carry";
-    const landed = landedFrom(workspace.id);
-    const request: WorkspaceArchive = {
-      ...refOf(workspace),
-      base: workspace.base,
-      unlanded: discard ? "keep" : unlanded,
-      skip,
-      ...(landed.length > 0 ? { landed } : {}),
-    };
     // The machine's answer, as its type: what it holds and where its HEAD
     // was are kept on the workspace's row.
-    const { carry, head, held } = await call(
-      workspace.machineId,
-      discard ? CONTROL_WORKSPACE_DISCARD : CONTROL_WORKSPACE_ARCHIVE,
-      [request]
-    );
+    const { carry, head, held } = await closedOn(workspace, unlanded, skip);
     if (held) {
       const holding =
         db.updateWorkspace(workspace.id, {
@@ -893,17 +943,19 @@ export const createWorkspaces = ({
         }) ?? workspace;
       workspaceChanged?.(holding);
       const work = heldWork({ ...holding, holding: held });
-      console.log(
-        `[workspaces] ${workspace.id} on ${work.machine}: held, ${work.holds} (${work.size} at ${workspace.path}); the session that started its work continues it or discards it`
-      );
-      if (workspace.state !== "held") {
-        heldNotice(workspace, work);
-      }
       const inHold: ArchivedWorkspace = {
         workspace: holding,
         carry: null,
         held: work,
       };
+      // Held already, and read again: nothing new to say.
+      if (workspace.state === "held") {
+        return inHold;
+      }
+      console.log(
+        `[workspaces] ${workspace.id} on ${work.machine}: held, ${work.holds} (${work.size} at ${workspace.path}); ${work.session ? `its session “${work.session.name}” is deleted, and it is listed until it is discarded` : "the session that started its work continues it or discards it"}`
+      );
+      heldNotice(workspace, work);
       return inHold;
     }
     const archived =
@@ -1003,10 +1055,6 @@ export const createWorkspaces = ({
    * `keepWaitingUp`).
    */
   const servedHold = (workspace: WorkspaceRow): string | undefined => {
-    const stage = stageRuns(workspace.id, workspace.machineId);
-    if (stage) {
-      return stage;
-    }
     const revived = revivedAt.get(workspace.id);
     if (revived !== undefined) {
       if (Date.now() - revived < REVIVE_START_MS) {
@@ -1014,10 +1062,18 @@ export const createWorkspaces = ({
       }
       revivedAt.delete(workspace.id);
     }
+    return treeHold(workspace.id, workspace.machineId);
+  };
+  /** What tree `key` (a workspace, or a place over a folder) on `machineId` serves that holds it, in words, or nothing ({@link servedHold}). */
+  const treeHold = (key: string, machineId: string): string | undefined => {
+    const stage = stageRuns(key, machineId);
+    if (stage) {
+      return stage;
+    }
     // A create's server started there before its row names it: on
     // 2026-11-04 a hand-up's workspace retired between the two, its server
     // ended under the hand-up's check (probe preview-rehand).
-    if (makingFrom?.(workspace.id)) {
+    if (makingFrom?.(key)) {
       return "a preview is being made from it";
     }
   };
@@ -1056,8 +1112,13 @@ export const createWorkspaces = ({
    * retired with two live test projects' folders in its scratch dir, and they
    * went with it.
    */
-  const placesIn = (workspace: WorkspaceRow): string | undefined => {
-    const roots = rootsOf(workspace);
+  const placesIn = (workspace: WorkspaceRow): string | undefined =>
+    placesUnder(workspace.machineId, rootsOf(workspace));
+  /** The projects' places inside the folders `roots` on `machineId`, in words, or nothing ({@link placesIn}). */
+  const placesUnder = (
+    machineId: string,
+    roots: readonly string[]
+  ): string | undefined => {
     const inside = (path: string): boolean =>
       roots.some((root) => path === root || path.startsWith(`${root}/`));
     const places = db
@@ -1065,8 +1126,7 @@ export const createWorkspaces = ({
       .flatMap((project) =>
         project.places
           .filter(
-            (place) =>
-              place.machineId === workspace.machineId && inside(place.path)
+            (place) => place.machineId === machineId && inside(place.path)
           )
           .map((place) => `${project.name} at ${place.path}`)
       );
@@ -1080,6 +1140,8 @@ export const createWorkspaces = ({
    * retirement until it goes, never cancels it. What holds depends on what
    * the workspace is ({@link Workspace}):
    * - a stage clone: its place's stage while it runs, and nothing else;
+   * - a deleted session's folder: what holds any session's own folder
+   *   (own-folder-settle.ts `holdOf`);
    * - any other: the landing of one of its items still running (its run
    *   settles the workspace again as it ends, landing-run.ts `settleLanding`), a
    *   session of its items whose process may still run there (one asleep,
@@ -1110,6 +1172,10 @@ export const createWorkspaces = ({
     if (member.kind === "stageClone") {
       const stage = stageRuns(member.place, workspace.machineId);
       return stage ? [{ kind: "stage", words: stage }] : [];
+    }
+    if (member.kind === "sessionFolder") {
+      const hold = ownFolders.holdOf(workspace.machineId, workspace.path);
+      return hold ? [{ kind: "served", words: hold }] : [];
     }
     const holds = heldByItems(items);
     if (copyGone(workspace, clones)) {
@@ -1152,7 +1218,25 @@ export const createWorkspaces = ({
         words: `the landing of its item ${landing.id} still runs`,
       });
     }
-    const sessions = new Set(items.map((item) => item.instanceId));
+    const prepared = items.find((item) => continuing.has(item.id));
+    return [
+      ...holds,
+      ...sessionHolds(
+        new Set(items.map((item) => item.instanceId)),
+        prepared?.instanceId
+      ),
+    ];
+  };
+  /**
+   * What sessions `sessions` hold the folder they work in by: one whose
+   * process may still run there, a message on its way that wakes one, or a
+   * continuation of one under way (`prepared`, one being prepared).
+   */
+  const sessionHolds = (
+    sessions: ReadonlySet<string>,
+    prepared?: string
+  ): WorkspaceHold[] => {
+    const holds: WorkspaceHold[] = [];
     const rows = db.getInstancesByIds([...sessions]);
     const attached = rows.find((row) => ATTACHED.has(row.status));
     if (attached) {
@@ -1168,7 +1252,6 @@ export const createWorkspaces = ({
         words: `a message to its session ${awaited.id} is on its way`,
       });
     }
-    const prepared = items.find((item) => continuing.has(item.id));
     const job = db
       .continuationSlips()
       .find(
@@ -1177,7 +1260,7 @@ export const createWorkspaces = ({
     if (prepared || job) {
       holds.push({
         kind: "continuation",
-        words: `a continuation of its session ${job?.sourceInstanceId ?? prepared?.instanceId} is under way`,
+        words: `a continuation of its session ${job?.sourceInstanceId ?? prepared} is under way`,
       });
     }
     return holds;
@@ -1193,6 +1276,8 @@ export const createWorkspaces = ({
     frame: StageCloneFrame,
     createdBy: string
   ): void => {
+    // Cut from a session's own folder, which was made to stand for it.
+    db.ownFolders.stands(machineId, frame.repoRoot);
     const [row] = db.workspacesNamed(frame.id);
     if (!row) {
       const path = cutPath(machineId, frame.path);
@@ -1233,41 +1318,41 @@ export const createWorkspaces = ({
   };
   /**
    * Whether an active workspace is one to settle now: its items have all
-   * ended, or it is a stage clone, which has none (its place's sheet stage
-   * is what holds it).
+   * ended, or it is one that has none: a stage clone (its place's sheet
+   * stage is what holds it), or a deleted session's folder.
    */
   const settlable = (
     workspace: WorkspaceRow,
     items: readonly WorkItemRow[]
   ): boolean =>
-    (items.length > 0 || workspaceOf(workspace).kind === "stageClone") &&
+    (items.length > 0 ||
+      workspaceOf(workspace).kind === "stageClone" ||
+      isSessionFolder(workspace)) &&
     !items.some((item) => LIVE.has(item.state));
   /**
    * Each workspace's settle failures in a row ({@link settle}) in this hub's
-   * run: how many, and when the sweep may try it again
-   * ({@link SETTLE_RETRIES}). Whether it was told is on its row
+   * run: how many, and when the sweep may try it again (settle-tries.ts). Whether it was told is on its row
    * (`settleToldAt`), so a hub start never tells it again. On 2026-10-29
    * five workspaces failed every minute, each failure a log line of its own
    * (its carry's path, stamped with the time, made each reason new), and
    * nobody was told.
    */
-  const settleFailures = new Map<string, { count: number; retryAt: number }>();
+  const settleFailures = createSettleTries();
+  /** Each deleted session's folder found held in a row ({@link settleLeft}), and when the sweep reads it again. */
+  const heldLooks = createSettleTries();
   /**
    * A settle that failed: its first failure logged, the next try put off
-   * ({@link SETTLE_RETRIES}, up to an hour apart, for as long as it fails),
+   * (settle-tries.ts, up to an hour apart, for as long as it fails),
    * and once it has failed {@link SETTLE_FAILS_LASTING} times in a row and
    * was never told, told once in the workspace's life
    * ({@link tellStuck}), the log saying so once.
    */
   const settleFailed = (workspace: WorkspaceRow, reason: string): void => {
     const machine = machineName(db, workspace.machineId);
-    const count = (settleFailures.get(workspace.id)?.count ?? 0) + 1;
-    const step = backoffStep(SETTLE_RETRIES, count, 0);
-    const wait = step.kind === "wait" ? step.ms : HOUR_MS;
-    settleFailures.set(workspace.id, { count, retryAt: Date.now() + wait });
+    const { count, waitMs } = settleFailures.stayed(workspace.id);
     if (count === 1) {
       console.warn(
-        `[workspaces] ${workspace.id} on ${machine}: ${workWords.notRetired(reason)} ${workWords.retriedIn(Math.round(wait / MINUTE_MS))}`
+        `[workspaces] ${workspace.id} on ${machine}: ${workWords.notRetired(reason)} ${workWords.retriedIn(Math.round(waitMs / MINUTE_MS))}`
       );
     }
     if (count < SETTLE_FAILS_LASTING) {
@@ -1319,7 +1404,7 @@ export const createWorkspaces = ({
    * ever stick again, and its notice in Needs you gone.
    */
   const settleWent = (workspace: WorkspaceRow): void => {
-    settleFailures.delete(workspace.id);
+    settleFailures.went(workspace.id);
     const [now] = db.workspacesNamed(workspace.id);
     if (now?.id !== workspace.id || now.settleToldAt === null) {
       return;
@@ -1655,23 +1740,6 @@ export const createWorkspaces = ({
     return await closeOrFail(workspace, items);
   };
   /**
-   * The sessions of `items` whose own folders their machine lets go of as
-   * their work is over ({@link settleHost}), each only while nothing in it
-   * would be lost: not one another session goes on in, nor one an artifact
-   * was made from, which opening it again stages from.
-   */
-  const foldersOver = (items: readonly WorkItemRow[]): string[] => [
-    ...new Set(
-      items
-        .map((item) => item.instanceId)
-        .filter(
-          (id) =>
-            !db.ownFolderInUse(id) &&
-            db.artifacts.idsOfInstance(id).length === 0
-        )
-    ),
-  ];
-  /**
    * A host-scope workspace settled ({@link settle}): it has no clone, so
    * nothing of it closes on its machine but its scratch dir (agent
    * host-scratch.ts). Once its items have all ended and nothing holds it (a
@@ -1681,8 +1749,8 @@ export const createWorkspaces = ({
    * its `$TMPDIR/outputs/` is kept in its project's folder
    * ({@link keepScratchOutputs}), its machine removes the scratch dir, and
    * its row is archived, as a repository's is once its work is over. The
-   * folder it ran in is the machine's own and stays; a run the hub started
-   * lets go of the one it was cut ({@link foldersOver}). A handoff, a follow-up
+   * folder it ran in is the machine's own and stays; the one a run the hub
+   * started was cut retires as any session's does (own-folder-settle.ts). A handoff, a follow-up
    * or a continuation to its session files it active again ({@link recut});
    * that session's next spawn makes its scratch dir again. On 2026-11-22,
    * 666 host-scope rows on one machine were still active, their 722 items
@@ -1718,7 +1786,7 @@ export const createWorkspaces = ({
       await onHostScratch(
         workspace,
         CONTROL_HOST_SCRATCH_REMOVE,
-        [{ id: workspace.id, sessions: foldersOver(items) }],
+        [{ id: workspace.id }],
         undefined
       );
     } catch (error) {
@@ -1890,57 +1958,82 @@ export const createWorkspaces = ({
     return await closeOrFail(workspace, items);
   };
   /**
+   * The folder a deleted session left behind settled in its turn: closed
+   * once nothing holds it ({@link settle}), and read again while it is held,
+   * less and less often (settle-tries.ts), as no session is left to say its
+   * work went elsewhere.
+   */
+  const settleLeft = async (id: string): Promise<Settled> => {
+    const outcome = await inWorkspaceTurn(id, async (): Promise<Settled> => {
+      const [now] = db.workspacesNamed(id);
+      if (now?.state !== "held") {
+        return await settle(id);
+      }
+      const [hold] = holdsOf(now, []);
+      return hold
+        ? { kind: "deferred", hold: hold.words }
+        : await closeOrFail(now, []);
+    });
+    if (outcome.kind === "held") {
+      heldLooks.stayed(id);
+    }
+    return outcome;
+  };
+  /**
    * {@link settle} for each active workspace on `machineId`, one after
    * another, host-scope ones last ({@link settleHost}), then each held one whose starter will never decide it carried
    * off ({@link carryHeld}), then each archived one whose clone is still
    * there closed again ({@link closeLeftClones}): the sweep's look
    * (workspace-retire.ts), its machine's folders listed once for all of
-   * them ({@link clonesOn}). A timed look passes over a workspace whose last
+   * them ({@link clonesOn}); and each session's own folder
+   * (own-folder-settle.ts), those deleted sessions left behind among the
+   * workspaces ({@link settleLeft}). A timed look passes over a workspace whose last
    * settle failed until its wait is over ({@link settleFailed}); a look
-   * someone `asked` for tries it now. Answers each one's outcome by id.
+   * someone `asked` for tries it now. Answers each one's outcome.
    */
   const settleOn = async (
     machineId: string,
     asked: boolean
-  ): Promise<{ outcome: Settled; workspace: WorkspaceRow }[]> => {
-    const done: { outcome: Settled; workspace: WorkspaceRow }[] = [];
+  ): Promise<SettledOn> => {
+    const done: SettledOn["workspaces"] = [];
     const clones = await clonesOn(machineId);
     // Something runs in its turn now, or its last settle failed and its
     // wait is not over: a later look settles it.
     const passedOver = (workspace: WorkspaceRow): boolean =>
       workspaceTurns.isBusy(workspace.id) ||
       recutting.has(workspace.id) ||
-      (!asked && (settleFailures.get(workspace.id)?.retryAt ?? 0) > Date.now());
-    for (const workspace of db.activeWorkspacesOn(machineId)) {
-      if (!passedOver(workspace)) {
-        done.push({
-          workspace,
-          outcome: await settleNow(workspace.id, clones),
-        });
+      (!asked && settleFailures.waits(workspace.id));
+    const look = async (
+      rows: readonly WorkspaceRow[],
+      settled: (id: string) => Promise<Settled>
+    ): Promise<void> => {
+      for (const workspace of rows) {
+        if (!passedOver(workspace)) {
+          done.push({ workspace, outcome: await settled(workspace.id) });
+        }
       }
-    }
-    for (const workspace of db.hostWorkspacesOn(machineId)) {
-      if (!passedOver(workspace)) {
-        done.push({
-          workspace,
-          outcome: await settleNow(workspace.id, clones),
-        });
-      }
-    }
-    for (const workspace of db.heldWorkspaces()) {
-      if (workspace.machineId === machineId && !passedOver(workspace)) {
-        done.push({
-          workspace,
-          outcome: await inWorkspaceTurn(workspace.id, () =>
-            carryHeld(workspace.id, clones)
-          ),
-        });
-      }
-    }
+    };
+    await look(db.activeWorkspacesOn(machineId), (id) => settleNow(id, clones));
+    await look(db.hostWorkspacesOn(machineId), (id) => settleNow(id, clones));
+    await look(
+      db.ownFolders
+        .left(machineId)
+        .filter(({ id }) => asked || !heldLooks.waits(id)),
+      settleLeft
+    );
+    await look(
+      db
+        .heldWorkspaces()
+        .filter((one) => one.machineId === machineId && !isSessionFolder(one)),
+      (id) => inWorkspaceTurn(id, () => carryHeld(id, clones))
+    );
     if (clones) {
       done.push(...(await closeLeftClones(machineId, clones)));
     }
-    return done;
+    return {
+      folders: await ownFolders.settleOn(machineId, asked, clones),
+      workspaces: done,
+    };
   };
   /**
    * Workspace `id` read again, off the caller's step and in its turn, now
@@ -2017,7 +2110,8 @@ export const createWorkspaces = ({
       if (
         !workspace ||
         workspace.state === "archived" ||
-        isHostFolder(workspace)
+        isHostFolder(workspace) ||
+        isSessionFolder(workspace)
       ) {
         return;
       }
@@ -2192,6 +2286,10 @@ export const createWorkspaces = ({
     }
     if (member.kind === "hostFolder") {
       return true;
+    }
+    // No delegate goes on in it; a session resumed there cuts it again itself (launches.ts `ownFolderOf`).
+    if (member.kind === "sessionFolder") {
+      return false;
     }
     if (member.kind === "folderOverlay") {
       return workspace.carry === null;
@@ -2656,10 +2754,13 @@ export const createWorkspaces = ({
       });
     }
     const member = workspaceOf(workspace);
-    if (member.kind === "hostFolder") {
+    if (member.kind === "hostFolder" || member.kind === "sessionFolder") {
       return problem(409, {
         code: "workspace-continue-host-folder",
-        detail: `Workspace ${shortId(workspace.id)} is a host-scope delegate's folder ${workspace.path}, not a clone: continue its session with handoff, or delegate with host again.`,
+        detail:
+          member.kind === "sessionFolder"
+            ? workWords.leftNotContinued(member.session, workspace.path)
+            : `Workspace ${shortId(workspace.id)} is a host-scope delegate's folder ${workspace.path}, not a clone: continue its session with handoff, or delegate with host again.`,
       });
     }
     const items = db.workItemsIn(workspace.id);
@@ -2688,7 +2789,8 @@ export const createWorkspaces = ({
     if (
       !workspace ||
       workspace.state === "archived" ||
-      isHostFolder(workspace)
+      isHostFolder(workspace) ||
+      isSessionFolder(workspace)
     ) {
       return;
     }
@@ -2909,6 +3011,12 @@ export const createWorkspaces = ({
     }
     const items = db.workItemsIn(source.id);
     const member = workspaceOf(source);
+    if (member.kind === "sessionFolder") {
+      return problem(409, {
+        code: "workspace-from-no-branch",
+        detail: workWords.leftNotContinued(member.session, source.path),
+      });
+    }
     if (source.state === "archived" || member.kind === "hostFolder") {
       const why =
         member.kind === "hostFolder"
@@ -3132,6 +3240,7 @@ export const createWorkspaces = ({
     boundaryUp,
     askedIn,
     settleSoon,
+    settleFolderOf: ownFolders.settleFor,
     isHeld,
     onHostScratch,
     hostOutputsRead,

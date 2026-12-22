@@ -70,6 +70,7 @@ import {
 import { type MoveEndingsDb, moveEndingsDb } from "./move-endings";
 import { type MovesDb, movesDb } from "./moves";
 import { type OwedMovesDb, owedMovesDb } from "./owed-moves";
+import { type OwnFoldersDb, ownFoldersDb } from "./own-folders";
 import { type PageStoresDb, pageStoresDb } from "./page-stores";
 import { type PresenceDb, presenceDb } from "./presence";
 import { type PreviewPassesDb, previewPassesDb } from "./preview-passes";
@@ -191,6 +192,8 @@ interface HubStore {
   readonly onLogged: (listener: () => void) => void;
   /** The moves sessions owe to their next launch, one per session (owed-moves.ts). */
   readonly owedMoves: OwedMovesDb;
+  /** The folders of their own the sessions of a machine run in, and those deleted sessions left behind (own-folders.ts). */
+  readonly ownFolders: OwnFoldersDb;
   /** Pages' stores' update logs (page-stores.ts). */
   readonly pageStores: PageStoresDb;
   /** Host mode's preview passes, one per browser (preview-access.ts). */
@@ -456,6 +459,7 @@ const make = async (path: string): Promise<DbShape> => {
     previewPasses: previewPassesDb(db),
     documents: artifactDocumentsDb(db),
     pageStores: pageStoresDb(db),
+    ownFolders: ownFoldersDb(db),
     stagePlaces: stagePlacesDb(db),
     reachGrants: reachGrantsDb(db),
     streamRelay: streamRelayDb(db),

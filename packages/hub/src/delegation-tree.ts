@@ -223,7 +223,7 @@ export interface DelegateList {
   delegates: DelegateNode[];
   /** The grants of reach standing under the caller, a line each with its heading (reach-calls.ts `listed`); none when none stands. */
   grants: string[];
-  /** The held workspaces of the tree's delegates (work-items `heldWorkspaces`). */
+  /** The held workspaces of the tree's delegates, and the folders deleted sessions the caller started left behind (work-items `heldWorkspaces`). */
   held: HeldWork[];
   /** The delegates the caller may withdraw, still queued for owned files (work-items `queuedOf`). */
   queued: QueuedDelegate[];
@@ -858,7 +858,8 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
         .held()
         .filter(
           (work) =>
-            workspaces.has(work.workspaceId) &&
+            (workspaces.has(work.workspaceId) ||
+              work.session?.startedBy === caller.id) &&
             within(new Date(work.heldAt), query)
         ),
       // Still queued, so live: inside the window once queued before its end.

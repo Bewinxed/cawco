@@ -152,7 +152,12 @@ const InputsPlace = union([
 const HostScratchAsk = object({
   id: pipe(text, regex(HUB_ID, controlWords.notWorkspace)),
   read: optional(boolean()),
-  sessions: optional(texts),
+});
+const OwnFolderRetire = object({
+  discard: optional(pipe(text, regex(HUB_ID, controlWords.notWorkspace))),
+  over: optional(literal(true)),
+  path: absolute,
+  root: absolute,
 });
 /** A place in a file, or a length of it, in bytes. */
 const offset = pipe(count, integer(), minValue(0));
@@ -541,6 +546,7 @@ const SCHEMAS = {
   sessionServers: tuple([named]),
   hostOutputs: tuple([HostScratchAsk]),
   hostScratchRemove: tuple([HostScratchAsk]),
+  ownFolderRetire: tuple([OwnFolderRetire]),
   workspaceWorkEnd: tuple([
     object({
       id: named,

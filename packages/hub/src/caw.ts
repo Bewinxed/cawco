@@ -41,7 +41,6 @@
  *   origin `project` has cost, from the usage buckets budgets already read.
  */
 
-import { createHash } from "node:crypto";
 import { accountNameAmong, CLAUDE_PROVIDER } from "@cawco/core/accounts";
 import {
   BLOCK_PAGE_TITLES,
@@ -93,7 +92,6 @@ import { noticeWords } from "@cawco/core/words/notices";
 import { projectWords } from "@cawco/core/words/project";
 import { conversationWords } from "@cawco/core/words/project-conversation";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
-import { placeIdOf } from "@cawco/core/workspace-id";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { z } from "zod";
 import type { Blocks } from "./blocks";
@@ -108,6 +106,7 @@ import { awayProblem } from "./machine-answers";
 import { defineTool, type McpTool, sentence } from "./mcp-tool";
 import { personsTier } from "./memory";
 import { VIEW_PROMPT } from "./openui";
+import { placeRefOf } from "./place-ref";
 import {
   folderReadWords,
   folderWrittenWords,
@@ -276,18 +275,6 @@ export const cleanSpawn = ({
 export const stagePlaceRef = (
   row: Pick<InstanceRow, "machineId" | "cwd">
 ): WorkspaceRef => placeRefOf(row.machineId, row.cwd);
-
-/**
- * The place over folder `path` (absolute) on machine `machineId`: its id a
- * hash of the two, so every session staging from that folder shares one
- * stage clone.
- */
-export const placeRefOf = (machineId: string, path: string): WorkspaceRef => ({
-  id: placeIdOf(
-    createHash("sha256").update(`${machineId}\0${path}`).digest("hex")
-  ),
-  path,
-});
 
 /** What every event says of itself: its kind, and what triggered it in words with its link. */
 interface EventBase {

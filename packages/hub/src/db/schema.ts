@@ -1852,6 +1852,15 @@ export const workspaces = sqliteTable(
      */
     stageFor: text("stage_for"),
     /**
+     * The name of the deleted session whose own folder this is (agent
+     * own-folders.ts, core `ScratchWorktree`), filed as its end is confirmed
+     * (db instances.ts `confirmInstanceEnd`): no work items and no boundary,
+     * a worktree of `repo_root` at `path`. Settled as any workspace is
+     * (own-folder-settle.ts): archived once it holds nothing, held and
+     * listed by this name while it holds work. Null for every workspace.
+     */
+    sessionName: text("session_name"),
+    /**
      * A host-scope delegate's (work-items.ts `startHost`): no clone and no
      * boundary. `path` (and `repoRoot`) is the folder on the machine its
      * session runs in, on the host, with the machine's own network, processes
@@ -1955,7 +1964,7 @@ export const workspaces = sqliteTable(
 
 /**
  * The folder each place a port preview is staged from stands for (core
- * workspace-id.ts `place`; hub caw.ts `placeRefOf`): the top of the
+ * workspace-id.ts `place`; hub place-ref.ts `placeRefOf`): the top of the
  * repository its app's folder is in, else that folder, on its machine.
  * A place's id is a hash of its machine and folder, so the hub reads the
  * folder back here: a sheet's place is its session's folder, but a

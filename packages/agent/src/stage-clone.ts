@@ -933,18 +933,21 @@ const wholeAt = async (
  * earlier form, or of another repository), and brought in step with the
  * checkout: where its stage runs. A place in no repository has a copy of its
  * folder instead ({@link copyCut}). The hub hears of it each time
- * ({@link AgentPorts.stageClone}). {@link WorkspaceNotHere} when the cut
+ * ({@link AgentPorts.stageClone}). A session's own folder that is retired is
+ * cut again first (own-folders.ts `within`). {@link WorkspaceNotHere} when the cut
  * or step failed because the place's folder went ({@link folderGone}): its
  * workspace archived before or during it, so its preview says it is gone.
  */
 export const stageCloneOf = (
   place: WorkspaceRef,
-  ports: Pick<AgentPorts, "stageClone">
+  ports: Pick<AgentPorts, "inOwnFolder" | "stageClone">
 ): Promise<StageClone> => {
   const id = stageCloneId(place.id);
   return inCloneTurn(id, async () => {
     try {
-      return await cloneNow(id, place, ports);
+      return await ports.inOwnFolder(place.path, () =>
+        cloneNow(id, place, ports)
+      );
     } catch (error) {
       if (await folderGone(place.path)) {
         throw new WorkspaceNotHere(

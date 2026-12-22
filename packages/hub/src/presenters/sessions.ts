@@ -205,7 +205,10 @@ const queuedLine = (one: QueuedDelegate, now: number): string =>
 
 const heldLine = (work: HeldWork, now: number): string => {
   const excluded = excludedNamed(work.excluded);
-  return `- workspace ${shortId(work.workspaceId)} on ${work.machine} · held ${ago(work.heldAt, now)} · ${work.holds} · ${work.size}${excluded ? ` · kept out of git: ${excluded}` : ""}`;
+  const left = work.session
+    ? ` · left by the deleted session ${quote(work.session.name)}`
+    : "";
+  return `- workspace ${shortId(work.workspaceId)} on ${work.machine}${left} · held ${ago(work.heldAt, now)} · ${work.holds} · ${work.size}${excluded ? ` · kept out of git: ${excluded}` : ""}`;
 };
 
 /** One step as a line: the tool in words, its target, and how it ended. */
