@@ -39,6 +39,24 @@ export class PaneMode {
    */
   mode = $state<PreviewMode>("interact");
 
+  /** The mode the page in the frame said it is in (`cawco:mode-heard`); null before it has. */
+  #heard = $state<PreviewMode | null>(null);
+
+  /**
+   * The page hasn't heard it is in Comment or Draw yet: its presses and keys
+   * would still be its own, so its frame takes none (`inert`) until it has.
+   */
+  readonly unheard = $derived.by(
+    () =>
+      this.mode !== "interact" &&
+      !(this.#deps.previewFrame.connected && this.#heard === this.mode)
+  );
+
+  /** The page said which mode it is in, or a page stands that has heard none. */
+  heard(mode: PreviewMode | null) {
+    this.#heard = mode;
+  }
+
   readonly modeKey = $derived.by(
     () => `cawco-preview-mode:${this.#deps.instanceId()}`
   );

@@ -4,6 +4,7 @@
  * changes.
  */
 
+import { previewMode } from "@cawco/core/comments/model";
 import { ASK_MESSAGES } from "@cawco/core/element-asks";
 import {
   PAGE_TOUCHED_MESSAGE,
@@ -257,6 +258,8 @@ export class PageWire {
           }
           // A page loaded again holds no comment being written.
           pinComposer.composing = null;
+          // It has heard no mode yet: it stands still until it says so.
+          paneMode.heard(null);
           paneMode.setMode(paneMode.mode, paneMode.placing);
           if (!paneMode.pinsShown) {
             paneMode.showPins(false);
@@ -282,6 +285,9 @@ export class PageWire {
         }
         break;
       }
+      case "cawco:mode-heard":
+        paneMode.heard(previewMode(message.mode));
+        break;
       case "cawco:held":
         previewFrame.heardHeld(message);
         break;
