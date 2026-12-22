@@ -1362,18 +1362,17 @@ const fetchCut = async (
 };
 
 /**
- * The source checkout's own secret files (`SECRET_FILE_NAME`: `.env`,
- * `apps/web/.env.local`), copied into the new clone at the same paths with
- * the same modes. git ignores them, so a clone has none, and the boundary
- * withholds every one outside the workspace's own clone: a workspace runs
- * its repository with that repository's keys, and reads no other's. One in
- * a package or build tree is not the repository's own.
+ * The checkout at `repoRoot`'s own secret files (`SECRET_FILE_NAME`: `.env`,
+ * `apps/web/.env.local`), by their paths in it. git ignores them, so what is
+ * cut from it has none, and the boundary withholds every one outside a
+ * workspace's own clone: a workspace runs its repository with that
+ * repository's keys, and reads no other's. One in a package or build tree is
+ * not the repository's own.
  */
-export const copyOwnSecrets = async (
+export const ownSecretsIn = async (
   repoRoot: string,
-  path: string,
-  git: (root: string, ...args: string[]) => Promise<string>
-): Promise<void> => {
+  git: Git
+): Promise<string[]> => {
   const listed = await git(
     repoRoot,
     "ls-files",
@@ -1394,18 +1393,34 @@ export const copyOwnSecrets = async (
         isSecretFileName(basename(file)) &&
         !file.split("/").some((part) => PACKAGE_TREES.has(part))
     );
-  for (const file of files) {
-    const from = join(repoRoot, file);
-    const to = join(path, file);
-    const info = await stat(from).catch(() => undefined);
-    if (!info?.isFile()) {
-      continue;
-    }
-    await makeFolder(dirname(to));
-    await copyFile(from, to);
-    // chmod(2) takes the permission bits of a whole st_mode.
-    await chmod(to, info.mode);
+  const stands = await Promise.all(
+    files.map(
+      async (file) =>
+        (await stat(join(repoRoot, file)).catch(() => undefined))?.isFile() ??
+        false
+    )
+  );
+  return files.filter((_, at) => stands[at]);
+};
+
+/** {@link ownSecretsIn} copied into the new clone at the same paths with the same modes. */
+export const copyOwnSecrets = async (
+  repoRoot: string,
+  path: string,
+  git: Git
+): Promise<void> => {
+  for (const file of await ownSecretsIn(repoRoot, git)) {
+    await copyWithMode(join(repoRoot, file), join(path, file));
   }
+};
+
+/** `from` copied to `to` with its mode, the folder it goes in made. */
+export const copyWithMode = async (from: string, to: string): Promise<void> => {
+  const { mode } = await stat(from);
+  await makeFolder(dirname(to));
+  await copyFile(from, to);
+  // chmod(2) takes the permission bits of a whole st_mode.
+  await chmod(to, mode);
 };
 
 /** The largest bundle of a workspace's commits another machine takes. */

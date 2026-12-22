@@ -38,8 +38,9 @@
  *   as it starts means no process of it runs while its files move.
  * - A session in a folder of its own cut from the old one (agent
  *   own-folders.ts) stays in it: its row names the repository's new path (db
- *   `repointOwnFolders`), which its machine points the folder at as it next
- *   starts there.
+ *   `repointOwnFolders`), which its machine is told in the same step, for
+ *   what is opened from a retired one, and points a standing one at as it
+ *   next starts there.
  * - Sessions still running in a missing folder are stopped at once. One
  *   running in an old folder that still stands holds the locate back: its
  *   conversation is being written there.
@@ -65,6 +66,7 @@ import {
 } from "@cawco/core/words/project-locate";
 import {
   CONTROL_FOLDER_LOOK,
+  CONTROL_OWN_FOLDERS_POINT,
   type FolderLook,
 } from "@cawco/core/workspace/controls";
 import { ElysiaStatus, problem } from "elysia";
@@ -433,6 +435,32 @@ export const createProjectLocate = (ctx: ProjectLocateContext) => {
       await mergeSameRemote(ctx.merging, planned.remote);
     }
     ctx.projectsChanged();
+    await pointFolders(place.machineId, path);
+  };
+
+  /** The machine's records of the sessions' own folders say where their repository is now, as their rows do: what is opened from a retired one cuts it again there. One the machine did not take it learns at that session's next launch. */
+  const pointFolders = async (
+    machineId: string,
+    path: string
+  ): Promise<void> => {
+    const folders = ctx.db.ownFolders.cutFrom(machineId, path);
+    if (folders.length === 0) {
+      return;
+    }
+    const answer = await ctx.machineCalls.callAgent(
+      machineId,
+      CONTROL_OWN_FOLDERS_POINT,
+      [folders]
+    );
+    if (answer.kind === "unanswered" || !answer.value.ok) {
+      const why =
+        answer.kind === "unanswered"
+          ? "it didn't answer"
+          : (answer.value.error ?? "it gave no reason");
+      log(
+        `${ctx.machineName(machineId)} did not re-point its records of ${folders.length} session folder(s) cut from ${path}: ${why}`
+      );
+    }
   };
 
   /** What pointing checkout `placeId` of `projectId` at `raw` would do. */

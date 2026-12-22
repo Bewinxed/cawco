@@ -324,7 +324,7 @@ export const workWords = {
   /**
    * The folder of its own a deleted session left behind (hub
    * own-folder-settle.ts), asked to be archived while it holds work:
-   * `session` its name, `holds` what it holds in words.
+   * `session` its name, `holds` what it holds in words, `path` where that is.
    */
   leftHeld: (
     session: string,
@@ -333,7 +333,7 @@ export const workWords = {
     size: string,
     path: string
   ) =>
-    `The folder of the deleted session “${session}” on ${machine} holds ${holds} (${size} at ${path}), so nothing was deleted. Commit that work to a branch there and the folder goes by itself, or pass discard: true to save it to a carry in ~/.cawco/carries on ${machine} and remove the folder.`,
+    `The folder of the deleted session “${session}” on ${machine} holds ${holds} (${size} at ${path}), so nothing was deleted. Commit or move out what it holds and the folder goes by itself, or pass discard: true to save it to a carry in ~/.cawco/carries on ${machine} and remove the folder.`,
   /** A delegation asked to go on in such a folder, or from it, refused. */
   leftNotContinued: (session: string, path: string) =>
     `${path} is the folder the deleted session “${session}” left behind, not a delegate's workspace. Commit what it holds to a branch there, then delegate from the repository.`,

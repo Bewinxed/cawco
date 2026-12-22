@@ -487,8 +487,27 @@ export interface FolderStood {
   branch?: string;
   /** The commit its HEAD was on. */
   commit: string;
-  /** The paths git ignores it held, a folder ignored whole as one: what a cut again may lack. */
+  /** The folders git ignores whole that it held (`node_modules`, `data`): they went with it. */
   ignored?: string[];
+  /** The files git ignores that its session wrote, by their paths in it: kept beside its record (core `ownFolderKeptDir`) and put back as it is cut again. */
+  kept?: string[];
+}
+
+/**
+ * Each of these folders' repository is at `root` now, its project's folder
+ * having moved on this machine: the machine's records of them say so, a
+ * retired one's too, so what is opened from it cuts it again there. The hub
+ * sends it in the step that writes the same on its rows (hub folder-moves.ts,
+ * project-locate.ts). Args `[OwnFolderPointed[]]`; answers nothing. Only the
+ * hub sends it.
+ */
+export const CONTROL_OWN_FOLDERS_POINT = "ownFoldersPoint";
+
+/** One folder of {@link CONTROL_OWN_FOLDERS_POINT}, by its path: what core `ScratchWorktree` says of where it was cut from. */
+export interface OwnFolderPointed {
+  from?: string;
+  path: string;
+  root: string;
 }
 
 /** What {@link CONTROL_OWN_FOLDER_RETIRE} is asked: a session's own folder (core `ScratchWorktree`). */
@@ -604,6 +623,8 @@ export interface WorkspaceArchived {
  */
 export interface WorkspaceHolding {
   ahead: number;
+  /** Where it is, when that is not the workspace's own path: the files kept of a deleted session's folder that is gone itself ({@link FolderStood} `kept`). */
+  at?: string;
   bytes: number;
   dirty: number;
   /**
@@ -617,6 +638,8 @@ export interface WorkspaceHolding {
    * its landing this way, and retirement deleted it. Absent when none.
    */
   excluded?: string[];
+  /** For a deleted session's own folder, the files git ignores that its session wrote: no launch will put them back. */
+  ignored?: string[];
   /**
    * Set when CawCo does not run git in the clone, so nothing of it was read
    * and `ahead`, `dirty` and `stashes` are 0: why, as agent workspace.ts
@@ -649,7 +672,8 @@ export const holdsNothing = (holding: WorkspaceHolding): boolean =>
   holding.stashes === 0 &&
   !holding.refused &&
   !holding.strays &&
-  !holding.excluded?.length;
+  !holding.excluded?.length &&
+  !holding.ignored?.length;
 
 /**
  * A workspace's commit as another machine takes it: `head`, the clone's

@@ -7,10 +7,10 @@
  * session ran, once no session runs in it.
  */
 
-import { lstat, rm, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { lstat, realpath, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
-import { isSecretFileName } from "@cawco/core/paths/host-policy";
 import { workspaceCarriesDir } from "@cawco/core/paths/workspace";
 import { type Ran, runCaptured } from "@cawco/core/run-captured";
 import {
@@ -38,6 +38,7 @@ import {
 import { infoExcludeOf } from "./checkout-exclude";
 import { placedAsMade } from "./fleet";
 import type { Git } from "./git/run";
+import { keptDirOf, type Placed, rewritten } from "./kept-files";
 import { straysAmong } from "./stand-ins";
 
 const TRAILING_SLASH = /\/$/u;
@@ -63,86 +64,127 @@ const gitIn = async (
   return ran;
 };
 
-/** What a worktree holds: its {@link CarryHeld}, the paths kept out of git by no `.gitignore` alone, and everything git ignores there. */
+/** What a worktree holds: its {@link CarryHeld}, and what git ignores there that CawCo did not place, each by its path in it. */
 export interface WorktreeHeld extends CarryHeld {
+  /** The folders only the repository's own `info/exclude` keeps out of git: work, which keeps the worktree. */
   excluded: string[];
-  /** Every path git ignores in it, a folder ignored whole as one, its trailing slash kept. */
+  /** Every other folder git ignores whole: it goes with the worktree, and its session is told. */
   ignored: string[];
+  /** The files git ignores that its session wrote: kept as the worktree goes (kept-files.ts). */
+  own: string[];
 }
 
-/** Whether `held` is nothing: the worktree can go. */
+/** Whether `held` is nothing that keeps the worktree: its session's own ignored files go beside its record. */
 export const heldNothing = (held: WorktreeHeld): boolean =>
   held.ahead === 0 && held.dirty === 0 && held.excluded.length === 0;
 
-/** `held` as a workspace's holding is told ({@link WorkspaceHolding}), `bytes` its size. */
+/** `held` as a workspace's holding is told ({@link WorkspaceHolding}), `bytes` its size; with `files`, the session's own, where nothing would put them back. */
 export const holdingOf = (
-  { ahead, dirty, excluded, stashes }: WorktreeHeld,
-  bytes: number
+  { ahead, dirty, excluded, stashes }: Omit<WorktreeHeld, "ignored" | "own">,
+  bytes: number,
+  files: readonly string[] = []
 ): WorkspaceHolding => ({
   ahead,
   bytes,
   dirty,
   stashes,
-  ...(excluded.length > 0 ? { excluded } : {}),
+  // Each a folder, which its trailing slash says.
+  ...(excluded.length > 0
+    ? { excluded: excluded.map((path) => `${path}/`) }
+    : {}),
+  ...(files.length > 0 ? { ignored: [...files] } : {}),
 });
 
-/**
- * Of `ignored`, the paths only the repository's own `info/exclude` keeps out
- * of git, as a clone's own excludes hold it (core workspace-policy.ts
- * `excludedPaths`): notes the person keeps out of git unshared. What CawCo
- * placed there goes with the folder (fleet.ts `placedAsMade`), and so does a
- * secret file, which came from the checkout and comes again from it
- * (workspace.ts `copyOwnSecrets`).
- */
+/** Of `folders`, those the repository's own `info/exclude` alone keeps out of git: notes the person keeps unshared, as a clone's own excludes hold it (core workspace-policy.ts `excludedPaths`). */
 const excludedAmong = async (
   path: string,
-  ignored: readonly string[]
-): Promise<string[]> => {
-  const exclude = ignored.length > 0 ? await infoExcludeOf(path) : undefined;
+  folders: readonly string[]
+): Promise<ReadonlySet<string>> => {
+  const exclude = folders.length > 0 ? await infoExcludeOf(path) : undefined;
   if (!exclude) {
-    return [];
+    return new Set();
   }
   // Exit 1: none of them ignored, which a path listed a moment ago and gone
   // since can be.
   const { stdout } = await gitIn(
     path,
     ["check-ignore", "-v", "-z", "--stdin"],
-    { exits: [0, 1], input: `${ignored.join("\0")}\0` }
+    { exits: [0, 1], input: `${folders.join("\0")}\0` }
   );
   const fields = stdout.split("\0");
-  const own: string[] = [];
+  const own = new Set<string>();
   for (let at = 0; at + 3 < fields.length; at += 4) {
-    const entry = fields[at + 3].replace(TRAILING_SLASH, "");
-    if (fields[at] === exclude && !isSecretFileName(basename(entry))) {
-      own.push(entry);
+    if (fields[at] === exclude) {
+      own.add(fields[at + 3]);
     }
   }
-  return own.length > 0
-    ? await straysAmong(path, await placedAsMade(path), own)
-    : [];
+  return own;
+};
+
+/**
+ * What git ignores in the worktree at `path` (`listed`, as `git status`
+ * names it: a file by itself, a folder a rule matches whole as one), less
+ * what CawCo put there: the project's rows (fleet.ts `placedAsMade`) and the
+ * checkout's secret files still as they were `placed`. A folder that holds
+ * something of either is read inside, so what its session wrote beside it is
+ * found.
+ */
+const ignoredIn = async (
+  path: string,
+  listed: readonly string[],
+  placed: Placed
+): Promise<Pick<WorktreeHeld, "excluded" | "ignored" | "own">> => {
+  if (listed.length === 0) {
+    return { excluded: [], ignored: [], own: [] };
+  }
+  const folder = await realpath(path);
+  const strays = await straysAmong(
+    path,
+    [
+      ...(await placedAsMade(path)),
+      ...Object.keys(placed).map((file) => join(folder, file)),
+    ],
+    listed.map((entry) => entry.replace(TRAILING_SLASH, ""))
+  );
+  const own = await rewritten(path, placed);
+  const folders: string[] = [];
+  for (const entry of strays) {
+    const found = await lstat(join(path, entry)).catch(unlessGone(undefined));
+    if (found) {
+      (found.isDirectory() ? folders : own).push(entry);
+    }
+  }
+  const excluded = await excludedAmong(path, folders);
+  return {
+    excluded: folders.filter((entry) => excluded.has(entry)),
+    ignored: folders.filter((entry) => !excluded.has(entry)),
+    own,
+  };
 };
 
 /**
  * What would be lost with a session's own folder, the worktree at `path`:
  * the commits on its HEAD that no branch or remote of its repository has,
  * its `git status` entries (untracked files included, whatever the person's
- * config shows), and the files only the repository's own `info/exclude`
- * keeps out of git ({@link excludedAmong}). Its branches and its stash are
- * its repository's and stay; what a `.gitignore` covers goes with it, as
- * with a workspace's clone.
+ * config shows), and what git ignores there that CawCo did not place
+ * ({@link ignoredIn}). Its branches and its stash are its repository's and
+ * stay.
  */
-export const worktreeHeld = async (path: string): Promise<WorktreeHeld> => {
+export const worktreeHeld = async (
+  path: string,
+  placed: Placed = {}
+): Promise<WorktreeHeld> => {
   const [ahead, status] = await Promise.all([
     gitIn(path, ["rev-list", "--count", ...LOST_COMMITS.worktree.split(" ")]),
     gitIn(path, IGNORED_STATUS),
   ]);
-  const ignored: string[] = [];
+  const listed: string[] = [];
   let dirty = 0;
   const entries = status.stdout.split("\0");
   for (let at = 0; at < entries.length; at += 1) {
     const entry = entries[at];
     if (entry.startsWith("!! ")) {
-      ignored.push(entry.slice("!! ".length));
+      listed.push(entry.slice("!! ".length));
     } else if (entry) {
       dirty += 1;
       // A rename's or a copy's entry is followed by the path it came from.
@@ -152,29 +194,36 @@ export const worktreeHeld = async (path: string): Promise<WorktreeHeld> => {
   return {
     ahead: Number(ahead.stdout.trim()),
     dirty,
-    excluded: await excludedAmong(path, ignored),
-    ignored,
     stashes: 0,
+    ...(await ignoredIn(path, listed, placed)),
   };
 };
 
-/** Where the worktree at `path` stands now, `ignored` what git ignores in it: what a cut again starts from. */
+/** The branch the worktree at `path` is on; undefined on none. */
+export const branchAt = async (path: string): Promise<string | undefined> => {
+  // Exit 1: on no branch.
+  const { stdout } = await gitIn(
+    path,
+    ["symbolic-ref", "--quiet", "--short", "HEAD"],
+    { exits: [0, 1] }
+  );
+  return stdout.trim() || undefined;
+};
+
+/** Where the worktree at `path` stands now: what a cut again starts from, with the folders that go (`ignored`) and the files that are kept (`kept`). */
 export const stoodAt = async (
   path: string,
-  ignored: string[]
+  { ignored, kept }: { ignored: string[]; kept: string[] }
 ): Promise<FolderStood> => {
   const [commit, branch] = await Promise.all([
     gitIn(path, ["rev-parse", "--verify", "HEAD^{commit}"]),
-    // Exit 1: on no branch.
-    gitIn(path, ["symbolic-ref", "--quiet", "--short", "HEAD"], {
-      exits: [0, 1],
-    }),
+    branchAt(path),
   ]);
-  const on = branch.stdout.trim();
   return {
     commit: commit.stdout.trim(),
-    ...(on ? { branch: on } : {}),
+    ...(branch ? { branch } : {}),
     ...(ignored.length > 0 ? { ignored } : {}),
+    ...(kept.length > 0 ? { kept } : {}),
   };
 };
 
@@ -198,23 +247,49 @@ const carryFrom = async (
 };
 
 /**
- * What the worktree at `path` holds (`held`) saved to a carry named by `id`,
- * its folder answered. One that cannot be written whole is taken away
- * again and thrown: nothing is removed then.
+ * What a session's own folder at `path` leaves saved to a carry named by
+ * `id`, its folder answered: `held`, what the worktree holds, with its
+ * session's ignored files; and `kept`, those already beside its record, of a
+ * folder that is gone (`held` undefined, `stood` where it was) or was
+ * retiring. One that cannot be written whole is taken away again and
+ * thrown: nothing is removed then.
  */
 export const carryWorktree = async (
   id: string,
   path: string,
-  held: WorktreeHeld
+  {
+    held,
+    kept,
+    stood,
+  }: {
+    held: WorktreeHeld | undefined;
+    kept: readonly string[];
+    stood?: FolderStood;
+  }
 ): Promise<string> => {
   const carry = carryFolder(id);
   await makeFolder(workspaceCarriesDir(), { mode: 0o700 });
   try {
-    await carryFrom(path, carry, held);
-    const left =
-      held.excluded.length > 0
+    if (held) {
+      await carryFrom(path, carry, held);
+    } else {
+      await makeFolder(carry, { mode: 0o700 });
+      await writeFile(join(carry, "head"), `${stood?.commit ?? ""}\n`);
+    }
+    const own = held?.own ?? [];
+    // One in both was written in the folder since: the folder's is the later.
+    const beside = kept.filter((file) => !own.includes(file));
+    const left = [
+      ...(held?.excluded.length
         ? await copyStrays(path, held.excluded, join(carry, "excluded"))
-        : [];
+        : []),
+      ...(own.length > 0
+        ? await copyStrays(path, own, join(carry, "ignored"))
+        : []),
+      ...(beside.length > 0
+        ? await copyStrays(keptDirOf(path), beside, join(carry, "ignored"))
+        : []),
+    ];
     await ownFilesOnly(carry);
     await writeFile(
       join(carry, "README.md"),
@@ -222,7 +297,9 @@ export const carryWorktree = async (
         title: `The folder of session ${id}, saved before it was discarded`,
         checkout: "worktree",
         path,
-        words: holdingWords(holdingOf(held, 0)),
+        words: holdingWords(
+          holdingOf(held ?? NOTHING_HELD, 0, [...own, ...beside])
+        ),
         folder: carry,
         left,
       })
@@ -236,6 +313,14 @@ export const carryWorktree = async (
   }
   return carry;
 };
+
+/** A folder that is gone holds nothing itself. */
+export const NOTHING_HELD = {
+  ahead: 0,
+  dirty: 0,
+  excluded: [],
+  stashes: 0,
+} satisfies Omit<WorktreeHeld, "ignored" | "own">;
 
 /**
  * The uncommitted and untracked changes of the checkout `from` laid on the

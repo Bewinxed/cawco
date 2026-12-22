@@ -178,6 +178,7 @@ import { workWords } from "@cawco/core/words/work";
 import {
   CONTROL_WORKSPACE_WORK_END,
   CutCommitGone,
+  type OwnFolderPointed,
   type OwnFolderRetire,
   type OwnFolderRetired,
   type WorkspaceRef,
@@ -4833,6 +4834,11 @@ export class SessionSupervisor {
   /** {@link CONTROL_OWN_FOLDER_RETIRE} (own-folders.ts `retire`). */
   retireOwnFolder(asked: OwnFolderRetire): Promise<OwnFolderRetired> {
     return this.#ownFolders.retire(asked);
+  }
+
+  /** {@link CONTROL_OWN_FOLDERS_POINT} (own-folders.ts `point`). */
+  pointOwnFolders(folders: readonly OwnFolderPointed[]): Promise<void> {
+    return this.#ownFolders.point(folders);
   }
 
   /** `work` on what is at `path`, a session's own folder it is in standing for it (own-folders.ts `within`). */

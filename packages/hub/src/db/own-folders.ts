@@ -6,7 +6,10 @@
  * each stood on every session's row that names it.
  */
 import type { ScratchWorktree } from "@cawco/core/protocol";
-import type { FolderStood } from "@cawco/core/workspace/controls";
+import type {
+  FolderStood,
+  OwnFolderPointed,
+} from "@cawco/core/workspace/controls";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { keptInstances } from "./instances";
@@ -21,6 +24,8 @@ export interface OwnFolderRow {
 }
 
 export interface OwnFoldersDb {
+  /** Every own folder on `machineId` cut from the repository at `root`, or one inside it, those deleted sessions left behind among them, as its machine is told of it (core `OwnFolderPointed`). */
+  readonly cutFrom: (machineId: string, root: string) => OwnFolderPointed[];
   /** The folders deleted sessions left behind on `machineId` that are still to settle, or are held (schema.ts `workspaces.sessionName`). */
   readonly left: (machineId: string) => WorkspaceRow[];
   /** The folder a deleted session left behind on `machineId` that holds `path` ({@link left}), whatever became of it. */
@@ -86,19 +91,45 @@ export const ownFoldersDb = (db: BunSQLiteDatabase): OwnFoldersDb => {
       }
     });
   };
-  return {
-    left: (machineId) =>
-      db
-        .select()
-        .from(workspaces)
-        .where(
-          and(
-            eq(workspaces.machineId, machineId),
-            isNotNull(workspaces.sessionName),
-            inArray(workspaces.state, ["active", "held"])
-          )
+  const left: OwnFoldersDb["left"] = (machineId) =>
+    db
+      .select()
+      .from(workspaces)
+      .where(
+        and(
+          eq(workspaces.machineId, machineId),
+          isNotNull(workspaces.sessionName),
+          inArray(workspaces.state, ["active", "held"])
         )
-        .all(),
+      )
+      .all();
+  const on: OwnFoldersDb["on"] = (machineId) => [
+    ...new Map(
+      db
+        .select({ folder: instances.scratchWorktree })
+        .from(instances)
+        .where(and(eq(instances.machineId, machineId), comesBack()))
+        .all()
+        .flatMap(({ folder }) =>
+          folder ? [[folder.path, { folder, machineId }] as const] : []
+        )
+    ).values(),
+  ];
+  return {
+    cutFrom: (machineId, root) =>
+      [
+        ...on(machineId).map(({ folder: { from, path, root: at } }) => ({
+          path,
+          root: at,
+          ...(from ? { from } : {}),
+        })),
+        ...left(machineId).map(({ path, repoRoot }) => ({
+          path,
+          root: repoRoot,
+        })),
+      ].filter((one) => one.root === root || one.root.startsWith(`${root}/`)),
+    left,
+    on,
     leftHolding: (machineId, path) =>
       db
         .select()
@@ -124,18 +155,6 @@ export const ownFoldersDb = (db: BunSQLiteDatabase): OwnFoldersDb => {
         ? { folder: row.folder, machineId: row.machineId }
         : undefined;
     },
-    on: (machineId) => [
-      ...new Map(
-        db
-          .select({ folder: instances.scratchWorktree })
-          .from(instances)
-          .where(and(eq(instances.machineId, machineId), comesBack()))
-          .all()
-          .flatMap(({ folder }) =>
-            folder ? [[folder.path, { folder, machineId }] as const] : []
-          )
-      ).values(),
-    ],
     retired: (machineId, path, stood) =>
       change(machineId, or(sql`${ownFolder("path")} = ${path}`), (folder) => ({
         ...folder,

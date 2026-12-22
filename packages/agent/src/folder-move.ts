@@ -48,6 +48,7 @@ import type {
 } from "@cawco/core/folder-move";
 import { folderMoveStaging } from "@cawco/core/folder-move";
 import { makeFolder } from "@cawco/core/folders";
+import { ownFolderKeptDir } from "@cawco/core/paths/own-folder";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
 import { runCaptured } from "@cawco/core/run-captured";
 import { GIT_LOCALE } from "@cawco/core/safe-git";
@@ -153,9 +154,10 @@ const ownDirs = (): string[] => {
   return [...floor.own, join(floor.home, ".worktrees")];
 };
 
-/** Whether `path` is where a session's own folder stands (own-folders.ts): directly in this home's `~/.worktrees`. */
+/** Whether `path` is where a session's own folder stands (own-folders.ts), directly in this home's `~/.worktrees`, or where a retired one's kept files are (core `ownFolderKeptDir`). */
 const isOwnFolder = (path: string): boolean =>
-  dirname(path) === join(homedir(), ".worktrees");
+  dirname(path) === join(homedir(), ".worktrees") ||
+  path === ownFolderKeptDir(homedir(), path);
 
 /** Why the folder at `path` can't move from here, by what stands in the way. */
 const floorBlock = (path: string): FolderMoveBlock | undefined => {

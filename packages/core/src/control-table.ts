@@ -198,6 +198,7 @@ import type {
   InputsRead,
   InputsRoom,
   InputWant,
+  OwnFolderPointed,
   OwnFolderRetire,
   OwnFolderRetired,
   PlacePush,
@@ -462,6 +463,7 @@ interface ControlTable {
   moveRemoteCredential: Entry<[path: string], MoveRemoteAuth>;
   moveSnapshot: Entry<[request: MoveSnapshotRequest], MoveSnapshotResult>;
   ownFolderRetire: Entry<[asked: OwnFolderRetire], OwnFolderRetired>;
+  ownFoldersPoint: Unread<[folders: OwnFolderPointed[]]>;
   "passkey.scanStart": Unread<[ask: PasskeyScanArgs]>;
   "passkey.scanStop": Unread<[ask: PasskeyScanArgs]>;
   pauseForMove: Entry<[], PausedForMove>;

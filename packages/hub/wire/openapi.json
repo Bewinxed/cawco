@@ -49528,7 +49528,14 @@
             "type": "string"
           },
           "ignored": {
-            "description": "The paths git ignores it held, a folder ignored whole as one: what a cut again may lack.",
+            "description": "The folders git ignores whole that it held (`node_modules`, `data`): they went with it.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "kept": {
+            "description": "The files git ignores that its session wrote, by their paths in it: kept beside its record (core `ownFolderKeptDir`) and put back as it is cut again.",
             "type": "array",
             "items": {
               "type": "string"
@@ -51303,6 +51310,10 @@
           "ahead": {
             "type": "number"
           },
+          "at": {
+            "description": "Where it is, when that is not the workspace's own path: the files kept of a deleted session's folder that is gone itself ({@link FolderStood} `kept`).",
+            "type": "string"
+          },
           "bytes": {
             "type": "number"
           },
@@ -51323,6 +51334,13 @@
           "holds": {
             "description": "What it holds, in words: \"2 commits on no remote, 3 changed files, 1 stash\".",
             "type": "string"
+          },
+          "ignored": {
+            "description": "For a deleted session's own folder, the files git ignores that its session wrote: no launch will put them back.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "machine": {
             "type": "string"
@@ -73566,6 +73584,10 @@
           "ahead": {
             "type": "number"
           },
+          "at": {
+            "description": "Where it is, when that is not the workspace's own path: the files kept of a deleted session's folder that is gone itself ({@link FolderStood} `kept`).",
+            "type": "string"
+          },
           "bytes": {
             "type": "number"
           },
@@ -73574,6 +73596,13 @@
           },
           "excluded": {
             "description": "The untracked paths git ignores through no `.gitignore` the repository\ntracks: by a line of the clone's `.git/info/exclude`, or a `.gitignore`\nthat is itself untracked, each as `git status --ignored=matching` names\nit, relative to the clone (a folder ends in `/`). The paths `skip`\nnames, and what CawCo writes into a clone and lists there itself (its\ndeny paths' stand-ins, the placed skills and memory, its stage), are not\namong them. On 2026-10-17 a delegate kept a design page's source out of\nits landing this way, and retirement deleted it. Absent when none.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ignored": {
+            "description": "For a deleted session's own folder, the files git ignores that its session wrote: no launch will put them back.",
             "type": "array",
             "items": {
               "type": "string"
