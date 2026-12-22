@@ -137,14 +137,12 @@
    * opacity on the link): a parent's mark stands over the rows folding
    * under it only while that holds (app.css, by the group under the row).
    */
-  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconArchive, IconMaximize } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { cn } from "#lib/utils.js";
-  import { page } from "$app/state";
   import { landRegroup } from "../platform/motion/share.svelte";
   import AskHere from "./AskHere.svelte";
   import { stopWords } from "./accounts/switch.svelte";
@@ -160,8 +158,6 @@
   import StartedByMark from "./StartedByMark.svelte";
   import StoredSessionMenu from "./StoredSessionMenu.svelte";
   import {
-    faultOn,
-    noteOn,
     type RenameTarget,
     renameSession,
     sessionAct,
@@ -273,18 +269,6 @@
 
   /** What was asked of this session and is on its way, or did not go (session-acts). */
   const act = $derived(sessionId ? sessionAct(sessionId) : undefined);
-  /** Stops what is on its way, as the row offers it; a refusal is the row's fault. */
-  async function stopPending(): Promise<void> {
-    const stop = act?.stop;
-    if (!(stop && sessionId)) {
-      return;
-    }
-    try {
-      await stop.run();
-    } catch (error) {
-      faultOn(sessionId, { reason: failureWords(error) });
-    }
-  }
   /**
    * The word for what is on its way: what this person asked and is waiting
    * on (session-acts), or a stop the hub holds until the machine confirms it
@@ -387,14 +371,6 @@
       renameFault = failureWords(error);
     }
   }
-
-  // The new session a continuation started is open now: the note has done
-  // its work.
-  $effect(() => {
-    if (act?.note && page.url.pathname === act.note.href) {
-      noteOn(sessionId, undefined);
-    }
-  });
 
   // Named: the field gives way to the name it sent.
   $effect.pre(() => {
@@ -717,8 +693,8 @@
     {@render body({})}
   </StoredSessionMenu>
 {/if}
-<!-- Under the row: its question, fault, note and pending stop all start where
-     its title does (the wrapper only carries the indent they read). -->
+<!-- Under the row: its question and its faults start where its
+     title does (the wrapper only carries the indent they read). -->
 <div
   data-slot="session-row-under"
   class="contents session-row-under"
@@ -740,40 +716,4 @@
     data-compact={compact || undefined}
     reason={act?.fault?.reason}
   />
-  {#if act?.note}
-    <!-- A row's fault, note and question start where its title does: past the
-       row's own padding, its mark and the gap after it. -->
-    <Unfold
-      ><p
-        data-slot="session-row-note"
-        class="m-0 py-inside ps-fault-indent pe-fault-end type-meta text-tx-2"
-        data-compact={compact || undefined}
-      >
-        {act.note.text}
-        <a
-          class="text-tx underline underline-offset-2"
-          href={act.note.href}
-          onclick={() => noteOn(sessionId, undefined)}>Open</a
-        >
-      </p></Unfold
-    >
-  {/if}
-  <!-- What runs for this session elsewhere and may be stopped from here: a
-     continuation in a new session, in any stage before it starts. -->
-  {#if act?.pending && act.stop}
-    <Unfold
-      ><p
-        data-slot="session-row-note"
-        class="m-0 py-inside ps-fault-indent pe-fault-end type-meta text-tx-2"
-        data-compact={compact || undefined}
-      >
-        {act.pending}
-        <button
-          class="select-none border-none border-current bg-transparent p-0 font-inherit text-tx underline underline-offset-2"
-          onclick={stopPending}
-          type="button">{act.stop.label}</button
-        >
-      </p></Unfold
-    >
-  {/if}
 </div>
