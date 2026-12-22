@@ -65,9 +65,11 @@
   /** Bumped by Retry: the box is drawn again from scratch. */
   let attempt = $state(0);
 
-  /** The library's row height, the collapsed-context bar between hunks, the box's height before it scrolls. */
+  /** The library's row height, the bar over the lines it leaves out and the gap round it, the padding round its rows; the scroller's foot; the box's height before it scrolls. */
   const ROW = 20;
   const BAR = 32;
+  const GAP = 8;
+  const FOOT = 9;
   const CAP = 400;
 
   /**
@@ -95,17 +97,34 @@
     };
   });
 
-  /** The height the drawn rows will take, in the layout they draw in. */
+  /** The height the drawn rows will take, in the layout they draw in: none where the two sides are the same. */
   const expected = $derived.by(() => {
-    const { hunks } =
+    const { additionLines, hunks, isPartial } =
       fileDiff ?? parseDiffFromFile(files.oldFile, files.newFile);
+    if (hunks.length === 0) {
+      return 0;
+    }
     const split = diffLayout.style === "split";
     const rows = hunks.reduce(
       (sum, hunk) =>
         sum + (split ? hunk.splitLineCount : hunk.unifiedLineCount),
       0
     );
-    return Math.min(CAP, rows * ROW + hunks.length * BAR);
+    // A bar stands over the lines left out before a hunk, a gap off it on
+    // each side that has rows, and one after the last hunk of a whole file.
+    const bars = hunks.reduce(
+      (sum, { collapsedBefore }, at) =>
+        sum + (collapsedBefore > 0 ? BAR + (at === 0 ? GAP : 2 * GAP) : 0),
+      0
+    );
+    const last = hunks.at(-1);
+    const after =
+      last &&
+      !isPartial &&
+      last.additionStart + last.additionCount - 1 < additionLines.length
+        ? GAP + BAR
+        : 0;
+    return Math.min(CAP, 2 * GAP + rows * ROW + bars + after + FOOT);
   });
 
   /**
@@ -118,9 +137,15 @@
       disableFileHeader: true,
     });
     // In the next frame (frameObserver): drawn, the box stops holding its
-    // expected height.
+    // expected height. The rows' own element tells it: the box has its
+    // foot's padding before it has a row, and let go of that early it shuts
+    // to the padding and the rows then land at once.
     const sizes = frameObserver(() => {
-      if (box.offsetHeight > 0) {
+      const rows = box.firstElementChild;
+      if (
+        expected === 0 ||
+        (rows instanceof HTMLElement && rows.offsetHeight > 0)
+      ) {
         drawn = true;
         sizes.disconnect();
       }
@@ -130,7 +155,7 @@
         ...(fileDiff ? { fileDiff } : files),
         containerWrapper: box,
       });
-      sizes.observe(box);
+      sizes.observe(box.firstElementChild ?? box);
     } catch (caught) {
       failure = failureWords(caught);
     }
