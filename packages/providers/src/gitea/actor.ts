@@ -16,6 +16,7 @@
  * them, is someone Gitea does not vouch for.
  */
 import { Effect, Result, Schema } from "effect";
+import { personOrBot } from "../bots";
 import type { ExternalActor, OutsideActor, SourceEvent } from "../provider";
 import { type ProviderFailure, refusedWith } from "../read-stop";
 import { type GiteaClient, giteaJson, repoArgs } from "./client";
@@ -26,6 +27,8 @@ export const GiteaUserSchema = Schema.Struct({
   full_name: Schema.optional(Schema.NullOr(Schema.String)),
   html_url: Schema.optional(Schema.NullOr(Schema.String)),
   login: Schema.String,
+  /** `User`, `Organization` or `Bot`, from the Gitea that says it on (go-gitea/gitea modules/structs/user_type.go). */
+  type: Schema.optional(Schema.NullOr(Schema.String)),
 });
 type GiteaUser = (typeof GiteaUserSchema)["Type"];
 
@@ -46,7 +49,10 @@ export const giteaActorOf = (
     url:
       ("html_url" in whole ? whole.html_url : null) ||
       `https://${host}/${whole.login}`,
-    kind: "person",
+    kind: personOrBot(
+      whole.login,
+      "type" in whole ? whole.type === "Bot" : null
+    ),
     memberId: null,
   };
 };

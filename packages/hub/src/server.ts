@@ -11781,6 +11781,7 @@ export const createServer = (
         held: false,
         ours: arrived.row.origin === "ours",
       }),
+    routed: ({ event, row }) => eventRoutes.routed(row.projectId, event),
     tasks,
     turn: (projectId, work) => intake.turn(projectId, work),
   });

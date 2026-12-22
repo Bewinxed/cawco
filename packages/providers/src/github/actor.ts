@@ -3,6 +3,7 @@
  * vouches for them on the repository.
  */
 import { Schema } from "effect";
+import { personOrBot } from "../bots";
 import type { ExternalActor, OutsideActor } from "../provider";
 
 /**
@@ -39,7 +40,7 @@ export const githubActorOf = (
         name: null,
         avatarUrl: user.avatar_url ?? null,
         url: user.html_url ?? null,
-        kind: user.type === "Bot" ? "bot" : "person",
+        kind: personOrBot(user.login, user.type === "Bot"),
         memberId: null,
       }
     : null;

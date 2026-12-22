@@ -25,6 +25,8 @@
  *   label, which the sync took into its task, none for that task's attempt;
  *   the issue's owner hears its close and reopen all the same. The opening
  *   of an item a session opened is that session's own act, and raises none.
+ *   A bot's comment or review, member of the repository or not, raises none
+ *   (providers bots.ts): a route takes it as anyone's.
  *   An event the outsider rule held (outsiders.ts) goes to no route and
  *   raises none. An event
  *   CawCo's own write caused (writes.ts, its `origin` `ours`) goes to a
@@ -47,6 +49,7 @@ import type { WaitTarget } from "@cawco/core/wait-targets";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { externalItemWords } from "@cawco/core/words/external-items";
 import { taskLinkWords } from "@cawco/core/words/task-links";
+import { botWrote } from "@cawco/providers/bots";
 import { CONNECTOR_MIN_S } from "@cawco/providers/connection/descriptor";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { RE2JS } from "re2js";
@@ -470,6 +473,9 @@ export const createEventRoutes = ({
   ): string | undefined => {
     if (routing.ours) {
       return "CawCo's own write caused it";
+    }
+    if (botWrote(event.kind, event.author)) {
+      return "a bot wrote it";
     }
     if (OPENINGS.has(event.kind) && openedHere(row, event)) {
       return "a session opened it";
@@ -1083,6 +1089,9 @@ export const createEventRoutes = ({
     pollConnectorNow,
     pollGitHubNow,
     route,
+    /** Whether a route of the project's takes `event`. */
+    routed: (projectId: string, event: InboundEvent): boolean =>
+      matching(projectId, event).length > 0,
     tools,
     updatePoll,
     updateRoute,
