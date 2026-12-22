@@ -22,10 +22,13 @@ export const FACE_SHEETS: Readonly<Record<FontSet, string>> = {
  * `document.fonts.load` takes it: a font, and a character its first piece
  * holds. The set's two (served under one name each, whichever set), its mono
  * at each weight a set keeps a file for (Plex's three; one file answers all
- * of a variable face's), the wordmark's and the keys'. A face first asked
- * for later, by a palette's ⌘ or a sidebar's wordmark, arrives in the middle
- * of what opened it, and WebKit restyles the whole document as one does
- * (`Document::fontsNeedUpdate`, bugs.webkit.org 311368).
+ * of a variable face's), the wordmark's and the keys', and each one's
+ * metric-matched fallback, which a character no piece holds is drawn in (a
+ * session's hover card's mono asked for the mono's on first hover). A face
+ * first asked for later, by a palette's ⌘ or a sidebar's wordmark, arrives in
+ * the middle of what opened it: WebKit restyles the whole document as one does
+ * (`Document::fontsNeedUpdate`, bugs.webkit.org 311368), and Chromium lays out
+ * every text on the page again ("Fonts changed").
  */
 export const FIRST_FACES: readonly (readonly [font: string, text: string])[] = [
   [`1em "${SET_FAMILY.sans}"`, " "],
@@ -34,4 +37,7 @@ export const FIRST_FACES: readonly (readonly [font: string, text: string])[] = [
   [`700 1em "${SET_FAMILY.mono}"`, " "],
   ['1em "Nunito Variable"', " "],
   [`1em "${KEYS_FAMILY}"`, "⌘"],
+  [`1em "${SET_FAMILY.sans} Fallback"`, " "],
+  [`1em "${SET_FAMILY.mono} Fallback"`, " "],
+  ['1em "Nunito Variable Fallback"', " "],
 ];
