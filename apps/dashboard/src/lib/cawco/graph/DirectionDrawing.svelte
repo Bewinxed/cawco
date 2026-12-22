@@ -12,10 +12,9 @@
    * the args the direction sets. Until the design's media are first heard
    * its well says it is on its way; a design that can't be drawn says why,
    * with Try again. A frame its origin turns away (no pass in this browser
-   * yet, `cawco:locked`) has the browser enter that origin once, in a frame
-   * of its own off the page that loads nothing of the design's (preview/
-   * pass.ts `entryTo`), and the Preview loads again; turned away twice, it
-   * says why.
+   * yet, `cawco:locked`) has the browser enter that origin once, beside it
+   * (preview/pass.ts `enterBeside`), and the Preview loads again; turned
+   * away twice, it says why.
    */
   import { isRecord } from "@cawco/core/is-record";
   import { PREVIEW_LOCKED_MESSAGE } from "@cawco/core/preview/routes";
@@ -25,7 +24,6 @@
     type EmbedShape,
     fileStoryRef,
   } from "@cawco/core/stage";
-  import { BUILT_PATH } from "@cawco/core/stage-build";
   import { setContext } from "svelte";
   import { track } from "#lib/platform/track.js";
   import { theme } from "#lib/theme.svelte.js";
@@ -37,7 +35,7 @@
     type ToldShape,
   } from "../decisions/host/page.svelte.js";
   import Well from "../decisions/host/Well.svelte";
-  import { entryTo, turnedAwayWords } from "../preview/pass";
+  import { enterBeside, turnedAwayWords } from "../preview/pass";
   import DirectionWell, {
     type DirectionDrawing as DirectionDrawingState,
   } from "./DirectionWell.svelte";
@@ -78,8 +76,8 @@
   /** Try again's presses: each follows the design afresh. */
   let tries = $state(0);
 
-  /** The entry its origin's pass is set through, loading off the page; null while none is. */
-  let entering = $state<string | null>(null);
+  /** Its origin is being entered. */
+  let entering = false;
   /** Each entry made: the Preview loads again after it. */
   let entered = $state(0);
   /** Why it can't be drawn past its media: turned away twice, or no ticket given. */
@@ -115,7 +113,7 @@
         ) ||
         !isRecord(event.data) ||
         event.data.type !== PREVIEW_LOCKED_MESSAGE ||
-        entering !== null
+        entering
       ) {
         return;
       }
@@ -124,12 +122,10 @@
         refused = turnedAwayWords(at);
         return;
       }
-      const entry = await entryTo(at, `${BUILT_PATH}${artifact}/f/`);
-      if ("refused" in entry) {
-        ({ refused } = entry);
-      } else {
-        entering = entry.url;
-      }
+      entering = true;
+      refused = await enterBeside(at);
+      entering = false;
+      entered += 1;
     };
     addEventListener("message", heard);
     return () => removeEventListener("message", heard);
@@ -176,20 +172,6 @@
 
 {#snippet nothing(_value: unknown)}{/snippet}
 
-{#if entering}
-  <!-- The entry, off the page: it sets this browser's pass on the origin and lands on nothing of the design's. -->
-  <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: its load is the entry done, so the Preview loads again. -->
-  <!-- biome-ignore lint/security/useIframeSandbox: the entry sets a cookie on its own origin, which an opaque sandboxed origin never keeps. -->
-  <iframe
-    class="hidden"
-    onload={() => {
-      entering = null;
-      entered += 1;
-    }}
-    src={entering}
-    title={name}
-  ></iframe>
-{/if}
 {#if drawn && "media" in drawn && refused === null}
   <div bind:this={held} class="contents">
     {#key entered}
