@@ -66,6 +66,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
+import { totalmem } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { PictureCut } from "@cawco/core/artifact-picture";
 import type { BackoffPolicy } from "@cawco/core/backoff";
@@ -191,6 +192,7 @@ import {
   Schedule,
   Schema,
   Scope,
+  Semaphore,
 } from "effect";
 import { z } from "zod";
 import type { AgentPorts } from "./agent-ports";
@@ -2523,6 +2525,17 @@ export async function warmStage(
 /** Each design graph's build asked and not answered yet, by its artifact: a second ask meanwhile joins the one build. */
 const buildsRunning = makeJoin<string, StageBuildAnswer, Error>();
 
+/**
+ * How many builds run at once on this machine, each in a process of its own
+ * (stage-host host.ts `buildInChild`): one for every 16 GB of its memory, so
+ * they take about a quarter of it at most (three builds of the dashboard
+ * held 11 GB, 2026-12-08). A build that stands, and a story's measuring,
+ * take no room here.
+ */
+const buildRoom = Semaphore.makeUnsafe(
+  Math.max(1, Math.floor(totalmem() / (16 * 1024 ** 3)))
+);
+
 /** What a stage's build answers (core `CanvasBuildOutput`), read as the stage wrote it. */
 const CanvasBuildOutputSchema = z.object({
   document: z.string(),
@@ -2580,18 +2593,36 @@ async function buildNow(
       ? { fresh: true }
       : { built: kept.built };
   }
-  const stage = await storyStage(tree, first, `a build of ${ask.artifact}`);
-  const startedAt = Date.now();
-  const output = await answered(
-    stage,
-    BUILD_PATH,
-    "build its design graph",
-    CanvasBuildOutputSchema,
-    {
-      files,
-      name: ask.artifact,
-      base: builtFilesBase(ask.artifact),
-    } satisfies CanvasBuildAsk
+  const { output, stage, startedAt } = await runPromise(
+    buildRoom.withPermits(1)(
+      Effect.tryPromise({
+        try: async () => {
+          const woken = await storyStage(
+            tree,
+            first,
+            `a build of ${ask.artifact}`
+          );
+          const began = Date.now();
+          return {
+            output: await answered(
+              woken,
+              BUILD_PATH,
+              "build its design graph",
+              CanvasBuildOutputSchema,
+              {
+                files,
+                name: ask.artifact,
+                base: builtFilesBase(ask.artifact),
+              } satisfies CanvasBuildAsk
+            ),
+            stage: woken,
+            startedAt: began,
+          };
+        },
+        catch: (error) =>
+          error instanceof Error ? error : new Error(String(error)),
+      })
+    )
   );
   const unsized = await keepBuild(
     stage.root,

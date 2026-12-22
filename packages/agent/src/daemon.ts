@@ -288,6 +288,8 @@ import {
   folderMoveLane,
   folderMoveReadLane,
   moveLane,
+  stageBuildLane,
+  stageLane,
   workspaceCreateLane,
   workspaceLane,
 } from "./control-lanes";
@@ -3765,31 +3767,42 @@ const startDaemon = (rediscover = false) =>
     // one in a boundary that is handed over starts again in the new one (stage.ts `moveStages`).
     moveServersWith(moveStages);
     // A design folder's stage, started or woken, its pages compiled (stage.ts `ensureDesign`).
-    supervisor.declareFencedControl(STAGE_DESIGN, (ref, look) =>
-      ensureDesign(ports, ref, look)
+    supervisor.declareFencedControl(
+      STAGE_DESIGN,
+      (ref, look) => ensureDesign(ports, ref, look),
+      stageLane("design")
     );
     // A canvas's first states file, and (`{ file, files }`) every states file whose report it reads; `opening` as the canvas is made.
-    supervisor.declareFencedControl(STAGE_ENSURE, (ref, named) =>
-      typeof named === "string"
-        ? ensureStage(ports, ref, named)
-        : ensureStage(
-            ports,
-            ref,
-            String(named.file),
-            named.files,
-            named.opening === true
-          )
+    supervisor.declareFencedControl(
+      STAGE_ENSURE,
+      (ref, named) =>
+        typeof named === "string"
+          ? ensureStage(ports, ref, named)
+          : ensureStage(
+              ports,
+              ref,
+              String(named.file),
+              named.files,
+              named.opening === true
+            ),
+      stageLane("ensure")
     );
     // A design graph built for the views that only show it, or its build said to stand (stage.ts `buildStage`); and files of that build the hub doesn't hold yet.
-    supervisor.declareFencedControl(STAGE_BUILD, (ref, ask) =>
-      buildStage(ports, ref, ask)
+    supervisor.declareFencedControl(
+      STAGE_BUILD,
+      (ref, ask) => buildStage(ports, ref, ask),
+      stageBuildLane
     );
-    supervisor.declareFencedControl(STAGE_BUILD_FILES, (ref, ask) =>
-      stageBuildFiles(ports, ref, ask)
+    supervisor.declareFencedControl(
+      STAGE_BUILD_FILES,
+      (ref, ask) => stageBuildFiles(ports, ref, ask),
+      stageBuildLane
     );
     // A deleted design graph's build removed from this machine, never waking a stage (stage.ts `dropStageBuild`).
-    supervisor.declareFencedControl(STAGE_BUILD_DROP, (ref, ask) =>
-      dropStageBuild(ports, ref, ask)
+    supervisor.declareFencedControl(
+      STAGE_BUILD_DROP,
+      (ref, ask) => dropStageBuild(ports, ref, ask),
+      stageBuildLane
     );
     // A stage warmed for a decision page as it goes out: answered at once, the warm-up run after and never failing (stage.ts `warmStage`).
     supervisor.declareFencedControl(STAGE_WARM, (ref, warm) => {
@@ -3797,12 +3810,16 @@ const startDaemon = (rediscover = false) =>
       return Promise.resolve();
     });
     // A sheet's story file written by its stage: a story's args, a story added, duplicated, removed or moved, the person's and the agent's alike.
-    supervisor.declareFencedControl(STAGE_WRITE, (ref, write) =>
-      writeSheet(ports, ref, write)
+    supervisor.declareFencedControl(
+      STAGE_WRITE,
+      (ref, write) => writeSheet(ports, ref, write),
+      stageLane("write")
     );
     // A clicked element traced by its workspace's stage for Tune: where each value is set, its steps, and what each scope writes.
-    supervisor.declareFencedControl(STAGE_TUNE, (ref, dir, ask) =>
-      traceTune(ports, ref, dir, ask)
+    supervisor.declareFencedControl(
+      STAGE_TUNE,
+      (ref, dir, ask) => traceTune(ports, ref, dir, ask),
+      stageLane("tune")
     );
     // The pins whose files the hub has yet to move in, as this machine registers and on each sweep: every other one let go.
     supervisor.declareControl(STAGE_PINS, keepPins);
@@ -3830,12 +3847,16 @@ const startDaemon = (rediscover = false) =>
       renderStage(ports, ref, ask, signal)
     );
     // A workspace's components, read from its source (design-map), no stage started.
-    supervisor.declareFencedControl(STAGE_COMPONENTS, (ref, query) =>
-      stageComponents(ref, query ?? {})
+    supervisor.declareFencedControl(
+      STAGE_COMPONENTS,
+      (ref, query) => stageComponents(ref, query ?? {}),
+      stageLane("components")
     );
     // A preview's server, started or woken and kept up in its workspace or place (stage.ts): the one the person is served.
-    supervisor.declareFencedControl(STAGE_SERVE, (ref, serve) =>
-      ensureServed(ports, ref, serve)
+    supervisor.declareFencedControl(
+      STAGE_SERVE,
+      (ref, serve) => ensureServed(ports, ref, serve),
+      stageLane("serve")
     );
     // A preview's server no artifact is served from any more, stopped.
     supervisor.declareControl(STAGE_SERVE_STOP, (workspace, port) =>
