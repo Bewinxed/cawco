@@ -30,11 +30,13 @@
  * (`session:`) and Jump's (`jump`), so a session opened just after a regroup
  * flies its tab from where its row is now.
  */
+import { detach } from "@cawco/core/detach";
 import { tick } from "svelte";
 import { frameObserver } from "../frame-observer";
 import { animate } from "./animate";
-import { CURVE, dur, ease, motionOk } from "./curves.svelte";
+import { CURVE, dur, motionOk } from "./curves.svelte";
 import { reflowsFrom, handOver as restReflow } from "./rows.svelte";
+import { plays } from "./style-ran";
 
 interface Departure {
   at: number;
@@ -763,15 +765,6 @@ export function regroup(
   tick().then(() => {
     regroupingNow = false;
     const now = new Set<string>();
-    const fadeIn = {
-      duration: dur("--duration-slow"),
-      easing: ease("--ease-out"),
-    };
-    const fadeOut = {
-      duration: dur("--duration-base"),
-      easing: ease("--ease-out"),
-      fill: "forwards" as const,
-    };
     for (const box of root.querySelectorAll<HTMLElement>("[data-regroup]")) {
       const key = box.dataset.regroup;
       if (!key) {
@@ -780,7 +773,7 @@ export function regroup(
       now.add(key);
       // New here: it fades in where it stands, on the flights' clock.
       if (!before.has(key) && motionOk.current) {
-        animate(box, [{ opacity: 0 }, { opacity: 1 }], fadeIn);
+        detach(plays(box, "animate-fade-in anim-dur-slow"), "regroup");
       }
     }
     for (const { key, copy, rect } of parents) {
@@ -802,9 +795,7 @@ export function regroup(
         pointerEvents: "none",
       });
       root.append(copy);
-      animate(copy, [{ opacity: 1 }, { opacity: 0 }], fadeOut).finished.finally(
-        () => copy.remove()
-      );
+      plays(copy, "animate-fade-out").then(() => copy.remove());
     }
     const done = () => {
       settled?.();
