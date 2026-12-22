@@ -3,43 +3,26 @@
    * One direction of a design, drawn where a view only shows it (a reply's
    * block, the composer's parked pick): through the decision page's own
    * Preview (decisions/host/Preview.svelte), so it draws from the design's
-   * build (core stage-build.ts) with the same frame, boot order (three at
-   * once, the nearest the view first) and sizing (as wide and as tall as
-   * its story draws) as every Preview. The media it reads are what `follow`
-   * hears of the design (graph/design-drawing.ts), its frame on the
-   * artifact's origin at the direction's states file; it draws the
-   * direction's story (else its file's first as the build holds it) with
-   * the args the direction sets. Until the design's media are first heard
-   * its well says it is on its way; a design that can't be drawn says why,
-   * with Try again. A frame its origin turns away (no pass in this browser
-   * yet, `cawco:locked`) has the browser enter that origin once, beside it
-   * (preview/pass.ts `enterBeside`), and the Preview loads again; turned
-   * away twice, it says why.
+   * build (core stage-build.ts) as every Preview does, on its way and
+   * turned away as every piece outside its page is (FollowedDrawing). The
+   * media it reads are what `follow` hears of the design
+   * (graph/design-drawing.ts), its frame on the artifact's origin at the
+   * direction's states file; it draws the direction's story (else its
+   * file's first as the build holds it) with the args the direction sets.
    */
-  import { isRecord } from "@cawco/core/is-record";
-  import { PREVIEW_LOCKED_MESSAGE } from "@cawco/core/preview/routes";
   import {
     canvasOf,
     canvasPath,
     type EmbedShape,
     fileStoryRef,
   } from "@cawco/core/stage";
-  import { setContext } from "svelte";
-  import { track } from "#lib/platform/track.js";
-  import { theme } from "#lib/theme.svelte.js";
   import Preview from "../decisions/host/Preview.svelte";
-  import {
-    type MediaArtifact,
-    PREVIEW_SOURCE,
-    type PreviewSource,
-    type ToldShape,
+  import type {
+    MediaArtifact,
+    ToldShape,
   } from "../decisions/host/page.svelte.js";
-  import Well from "../decisions/host/Well.svelte";
-  import { enterBeside, turnedAwayWords } from "../preview/pass";
-  import DirectionWell, {
-    type DirectionDrawing as DirectionDrawingState,
-  } from "./DirectionWell.svelte";
   import type { DesignDrawn } from "./design-drawing";
+  import FollowedDrawing from "./FollowedDrawing.svelte";
 
   let {
     artifact,
@@ -72,133 +55,51 @@
     tell: (told: ToldShape) => void;
   } = $props();
 
-  let drawn = $state<DesignDrawn | null>(null);
-  /** Try again's presses: each follows the design afresh. */
-  let tries = $state(0);
-
-  /** Its origin is being entered. */
-  let entering = false;
-  /** Each entry made: the Preview loads again after it. */
-  let entered = $state(0);
-  /** Why it can't be drawn past its media: turned away twice, or no ticket given. */
-  let refused = $state<string | null>(null);
-  let turnedAway = 0;
-  /** What holds its Preview: only its own frame's words are heard, for every direction of a design stands on one origin. */
-  let held = $state<HTMLElement>();
-
-  $effect(() => {
-    track(tries);
-    drawn = null;
-    refused = null;
-    turnedAway = 0;
-    return follow((heard) => {
-      drawn = heard;
-    });
-  });
-
-  /** The origin its frame loads from, once heard. */
-  const origin = $derived(drawn && "media" in drawn ? drawn.origin : null);
-
-  // Its frame turned away by its origin: the browser enters it once, then the Preview loads again.
-  $effect(() => {
-    const at = origin;
-    if (!at) {
-      return;
-    }
-    const heard = async (event: MessageEvent) => {
-      if (
-        event.origin !== at ||
-        ![...(held?.querySelectorAll("iframe") ?? [])].some(
-          (frame) => frame.contentWindow === event.source
-        ) ||
-        !isRecord(event.data) ||
-        event.data.type !== PREVIEW_LOCKED_MESSAGE ||
-        entering
-      ) {
-        return;
-      }
-      turnedAway += 1;
-      if (turnedAway > 1) {
-        refused = turnedAwayWords(at);
-        return;
-      }
-      entering = true;
-      refused = await enterBeside(at);
-      entering = false;
-      entered += 1;
-    };
-    addEventListener("message", heard);
-    return () => removeEventListener("message", heard);
-  });
-
-  /** Its frame's address: the artifact's origin at its canvas, cut to the direction's states file. */
-  const embed = $derived.by(() => {
-    if (!(drawn && "media" in drawn)) {
-      return;
-    }
-    return `${drawn.origin}${canvasPath([file], canvasOf(path).spec)}`;
-  });
-
-  /** The story it draws: the one named, else its file's first as the build holds it; none for a design folder's page, whose file is its one drawing. */
-  const stories = $derived.by((): string[] => {
+  /** The stories it draws: the one named, else its file's first as the build holds it; none for a design folder's page, whose file is its one drawing. */
+  const storiesOf = (media: MediaArtifact): string[] => {
     if (story) {
       return [fileStoryRef(file, story)];
     }
-    const build = drawn && "media" in drawn ? drawn.media.build : undefined;
+    const build = media?.build;
     if (build?.state !== "built") {
       return [];
     }
     const [first] = Object.keys(build.stories[file] ?? {});
     // A file the build holds no story of: named so, the Preview says the build holds none.
     return [fileStoryRef(file, first ?? "")];
-  });
-
-  const source: PreviewSource = {
-    media: (id): MediaArtifact | undefined =>
-      drawn && "media" in drawn && id === drawn.media.id
-        ? { ...drawn.media, ...(embed ? { embed } : {}) }
-        : undefined,
-    scheme: () => theme.resolved,
-    tellShape: (_id, told) => tell(told),
   };
-  setContext(PREVIEW_SOURCE, source);
-
-  /** Its well's state while no Preview stands: why it can't be drawn, else on its way. */
-  const waitOrFault = $derived.by((): DirectionDrawingState => {
-    const why = refused ?? (drawn && "problem" in drawn ? drawn.problem : null);
-    return why === null ? { state: "loading" } : { state: "failed", why };
-  });
 </script>
 
 {#snippet nothing(_value: unknown)}{/snippet}
 
-{#if drawn && "media" in drawn && refused === null}
-  <div bind:this={held} class="contents">
-    {#key entered}
-      <Preview
-        props={{
-          artifact,
-          stories,
-          ...(args ? { args: $state.snapshot(args) } : {}),
-        }}
-        renderNode={nothing}
-      />
-    {/key}
-  </div>
-{:else}
-  <!-- On its way it stands at the size it will; why it can't be drawn is read at its tile's own width. -->
-  <Well
-    picture={waitOrFault.state === "loading"
-      ? (size?.w ?? undefined)
-      : undefined}
-  >
-    <DirectionWell
-      drawing={waitOrFault}
-      {name}
-      onretry={() => {
-        tries += 1;
+<FollowedDrawing
+  {artifact}
+  follow={(heard) =>
+    follow((drawn) => {
+      // Its frame's address: the artifact's origin at its canvas, cut to the direction's states file.
+      heard(
+        "media" in drawn
+          ? {
+              media: {
+                ...drawn.media,
+                embed: `${drawn.origin}${canvasPath([file], canvasOf(path).spec)}`,
+              },
+            }
+          : drawn
+      );
+    })}
+  {name}
+  {size}
+  {tell}
+>
+  {#snippet children(media)}
+    <Preview
+      props={{
+        artifact,
+        stories: storiesOf(media),
+        ...(args ? { args: $state.snapshot(args) } : {}),
       }}
-      {size}
+      renderNode={nothing}
     />
-  </Well>
-{/if}
+  {/snippet}
+</FollowedDrawing>

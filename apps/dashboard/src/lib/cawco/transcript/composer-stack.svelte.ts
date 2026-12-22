@@ -27,7 +27,7 @@ import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
 import { holdSkipped } from "#lib/platform/motion/rest.js";
 import { readJson, unstore, writeJson } from "#lib/platform/storage.js";
 import { track } from "#lib/platform/track.js";
-import type { RowDrawn } from "../graph/directions-drawn";
+import type { RowDrawn } from "../decisions/host/row-drawn";
 import {
   type FirstCard,
   type FirstStack,
@@ -369,6 +369,7 @@ export const sameWidened = (a: Widened | null, b: Widened | null): boolean =>
   (typeof a === "object" &&
     typeof b === "object" &&
     a?.count === b?.count &&
+    a?.of === b?.of &&
     a?.widest === b?.widest);
 
 /** Puts a card away, as its own Close or minimize does; whether it went. */

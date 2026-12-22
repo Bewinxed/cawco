@@ -87,7 +87,7 @@
   type Piece =
     | {
         typeName?: unknown;
-        props?: { children?: Piece | Piece[] };
+        props?: object & { children?: Piece | Piece[] };
       }
     | null
     | undefined;
@@ -206,21 +206,28 @@
    * options' (Option.svelte hands its media this ear). The options stand
    * by the widest of theirs, as every pick between drawings does (theme.css
    * `picture-tiles`), each at its real size, never shrunk (`tiles-real`):
-   * as many side by side as the card holds, in even rows past that.
+   * as many side by side as the card holds, in even rows past that. In the
+   * composer the host says the row (`DecisionHost.row`), as wide as the
+   * hub knew it before anything was drawn.
    */
   const pageWidths = getContext<MediaWidths | undefined>(MEDIA_WIDTHS);
   const cardMedia = hearWidths(pageWidths);
   const optionMedia = hearWidths(pageWidths);
   setContext(MEDIA_WIDTHS, cardMedia.hear);
   setContext("decision-option-widths", optionMedia.hear);
-  const storyWidth = $derived(optionMedia.widest());
+  /** In the composer, the row its options stand in, which the composer grew to hold (page.svelte.ts `DecisionHost.row`); a page has none. */
+  const row = $derived(host.row?.() ?? null);
+  const storyWidth = $derived(
+    host.row ? (row?.widest ?? 0) : optionMedia.widest()
+  );
   /**
    * Every option carries pictures and none a piece of a real width: the
    * options stand side by side in one equal column each, their pictures at
    * one scale, one under another under `@phone`.
    */
   const comparing = $derived(
-    storyWidth === 0 &&
+    !host.row &&
+      storyWidth === 0 &&
       options.length > 1 &&
       options.every((option) => option.picture)
   );
@@ -237,6 +244,12 @@
   });
   /** The options' columns: by their widest piece, one equal column each when comparing pictures, else as many words as fit. */
   const optionColumns = $derived.by(() => {
+    if (row) {
+      return [
+        "picture-tiles tiles-bare grid-cols-(--tiles-cols)",
+        row.of === "pictures" && "tiles-pictures",
+      ];
+    }
     if (storyWidth > 0) {
       return "picture-tiles tiles-real grid-cols-(--tiles-cols) has-data-fills:max-w-none";
     }
@@ -547,17 +560,19 @@
       rows="own"
       style="--tiles-cols: minmax(0, 1fr); --tiles-cols-phone: minmax(0, 1fr)"
     >
-      <!-- Options whose every one carries pictures (Image, which fits its slot) stand in one equal column each where the body holds them (`@phone`), one under another below. Options with a piece of a real width (a Preview's, a drawing's, a diagram's) stand at that width, never shrunk, as many side by side as the card holds and in even rows past that, no option wider than its picture; one wider than the card stands at the card's full width and scrolls sideways in its well (`picture-tiles`, `tiles-real`), and under the phone's line a well reaches the screen's edges as far as its picture does (`data-bleeds`, Well.svelte). Options of words stand at least 190px each. An option holding a page-sized Preview that names no width (a whole screen that lays itself out to its frame, `data-fills`) stands its card's options one to a row, so it has the card's whole width. -->
+      <!-- Options whose every one carries pictures (Image, which fits its slot) stand in one equal column each where the body holds them (`@phone`), one under another below. Options with a piece of a real width (a Preview's, a drawing's, a diagram's) stand at that width, never shrunk, as many side by side as the card holds and in even rows past that, no option wider than its picture; one wider than the card stands at the card's full width and scrolls sideways in its well (`picture-tiles`, `tiles-real`); in the composer they stand in the row it grew to hold, drawn smaller down to seven tenths where it couldn't (`tiles-bare`, `data-fits`), and under the phone's line a well reaches the screen's edges as far as its picture does (`data-bleeds`, Well.svelte). Options of words stand at least 190px each. An option holding a page-sized Preview that names no width (a whole screen that lays itself out to its frame, `data-fills`) stands its card's options one to a row, so it has the card's whole width. -->
       <div
         class={[
-          "grid w-full min-w-0 grid-flow-row-dense gap-items has-data-fills:grid-cols-1",
+          "grid w-full min-w-0 grid-flow-row-dense gap-items",
+          !host.row && "has-data-fills:grid-cols-1",
           optionColumns,
         ]}
-        data-bleeds={storyWidth > 0 ? "" : undefined}
+        data-bleeds={storyWidth > 0 && !row ? "" : undefined}
+        data-fits={host.row ? "" : undefined}
         data-slot="options"
         style:--options={comparing ? options.length : undefined}
         style:--picture-most={storyWidth > 0 ? `${storyWidth}px` : undefined}
-        style:--tiles-share={pictureShares(options.length)}
+        style:--tiles-share={pictureShares(row?.count ?? options.length)}
       >
         {@render renderNode(props.options)}
         {#if other}
@@ -568,7 +583,7 @@
           <div
             class={[
               "flex min-w-0 self-start",
-              storyWidth > 0 && "col-span-full",
+              (row || storyWidth > 0) && "col-span-full",
             ]}
             data-slot="option-other"
           >
@@ -658,9 +673,13 @@
     {/if}
     {#if advice}
       <!-- In the composer at a desk's width the parked card reads its
-           reason beside the card (transcript/ParkedPrompt, `ask-columns`). -->
+           reason beside a card of words (transcript/ParkedPrompt,
+           `ask-columns`). -->
       <p
-        class="max-w-measure text-pretty wrap-anywhere text-tx-2 type-body group-data-bare/card:@phone/ask:hidden"
+        class={[
+          "max-w-measure text-pretty wrap-anywhere text-tx-2 type-body",
+          host.beside?.() && "@phone/ask:hidden",
+        ]}
         data-slot="why"
       >
         <Words text={advice} />

@@ -143,6 +143,8 @@ const card = (
   over: Omit<ParkedCard["card"], "id" | "after" | "mockup" | "section">
 ): ParkedCard => ({
   kind: "card",
+  pick: "quick",
+  shows: {},
   key: `card:${id}`,
   artifact: {
     id: BILLING_PAGE.artifactId,

@@ -4,7 +4,9 @@ import {
   type CanvasAuthor,
   type CanvasRequestPayload,
   type CanvasRequestResult,
+  drawingBox,
   keptOnRemake,
+  type SceneBox,
 } from "@cawco/core/canvas";
 import { filledSkeletonOf } from "@cawco/core/canvas-skeleton";
 import { docMeta } from "@cawco/core/doc-meta";
@@ -539,46 +541,12 @@ const tellDrawn = (live: Doc): (() => void) => {
   return () => elements.unobserveDeep(tell);
 };
 
-/** The room round a drawing fitted to the view, px; the zoom it may take. The brief's numbers. */
-const FIT_MARGIN = 32;
+/** The zoom a drawing fitted to the view may take. The brief's numbers. */
 const FIT_ZOOM = { min: 0.25, max: 1.5 };
 
-/**
- * A drawing's box: its centre in scene units, and its size drawn at zoom 1
- * with the room a fitted view keeps round it (`margin`, view px at any zoom)
- * included each side.
- */
-export interface SceneBox {
-  cx: number;
-  cy: number;
-  height: number;
-  margin: number;
-  width: number;
-}
-
-/**
- * The drawing's box: every element's bounds, with {@link FIT_MARGIN} round
- * them, the room a drawing fitted to a view keeps (`fitScene`); null for an
- * empty canvas. The one reading of a drawing's shape: the view fits it, and
- * an embedded canvas tells its frame its shape by it (host.tsx).
- */
-export const sceneBox = (api: ExcalidrawImperativeAPI): SceneBox | null => {
-  const boxes = api.getSceneElements().map((el) => boxOf(el));
-  if (boxes.length === 0) {
-    return null;
-  }
-  const left = Math.min(...boxes.map((box) => box.x));
-  const top = Math.min(...boxes.map((box) => box.y));
-  const right = Math.max(...boxes.map((box) => box.x + box.width));
-  const bottom = Math.max(...boxes.map((box) => box.y + box.height));
-  return {
-    cx: (left + right) / 2,
-    cy: (top + bottom) / 2,
-    width: Math.max(1, right - left) + 2 * FIT_MARGIN,
-    height: Math.max(1, bottom - top) + 2 * FIT_MARGIN,
-    margin: FIT_MARGIN,
-  };
-};
+/** The drawing's box as the canvas holds it now (core `drawingBox`). */
+export const sceneBox = (api: ExcalidrawImperativeAPI): SceneBox | null =>
+  drawingBox(api.getSceneElements());
 
 /**
  * Fits the drawing to the view: its box ({@link sceneBox}, the margin round

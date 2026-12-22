@@ -174,7 +174,7 @@ export const decisionLibrary = <C>(
         ),
     })
   );
-  // A piece of media, or words, wherever the page shows one.
+  // A piece of media, or words, wherever the page shows one. An option's go to the composer as data: option-pieces.ts holds a shape for each of these.
   const media: z.ZodType = z.lazy(() =>
     z.union([
       Image.ref,

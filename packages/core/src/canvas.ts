@@ -182,6 +182,49 @@ export const boxOf = (
   };
 };
 
+/** The room round a drawing fitted to a view, px. The brief's number. */
+const FIT_MARGIN = 32;
+
+/**
+ * A drawing's box: its centre in scene units, and its size drawn at zoom 1
+ * with the room a fitted view keeps round it (`margin`, view px at any zoom)
+ * included each side.
+ */
+export interface SceneBox {
+  cx: number;
+  cy: number;
+  height: number;
+  margin: number;
+  width: number;
+}
+
+/**
+ * The box of the drawing `elements` make: every element's bounds, with
+ * {@link FIT_MARGIN} round them; null for an empty canvas. The one reading
+ * of a drawing's shape: its view fits it and an embedded canvas tells its
+ * frame its shape by it (agent canvas-host scene.ts), and the hub sends it
+ * with a card that shows the canvas (artifacts service `parkedCard`).
+ */
+export const drawingBox = (
+  elements: readonly CanvasElement[]
+): SceneBox | null => {
+  const boxes = elements.map(boxOf);
+  if (boxes.length === 0) {
+    return null;
+  }
+  const left = Math.min(...boxes.map((box) => box.x));
+  const top = Math.min(...boxes.map((box) => box.y));
+  const right = Math.max(...boxes.map((box) => box.x + box.width));
+  const bottom = Math.max(...boxes.map((box) => box.y + box.height));
+  return {
+    cx: (left + right) / 2,
+    cy: (top + bottom) / 2,
+    width: Math.max(1, right - left) + 2 * FIT_MARGIN,
+    height: Math.max(1, bottom - top) + 2 * FIT_MARGIN,
+    margin: FIT_MARGIN,
+  };
+};
+
 const round = (n: number) => Math.round(n);
 
 const boxText = (box: ReturnType<typeof boxOf>) =>

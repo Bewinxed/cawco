@@ -18,6 +18,8 @@ import {
   DIRECTIONS_IN_WORDS,
   DISMISSED_CARD,
   DISMISSED_PICK,
+  DRAWN_CARD,
+  ENLARGED_CARD,
   NOTE_ONLY,
   PICKED,
   THREE_DIRECTIONS,
@@ -55,6 +57,12 @@ export const EnlargedPick = {
 
 /** A decision card from the agent's page, its recommended option and why. */
 export const DecisionCard = { args: { items: [DECISION_CARD] } };
+
+/** The same card, each option showing its moves under its words. */
+export const DrawnCard = { args: { items: [DRAWN_CARD] } };
+
+/** A card whose options are too large to draw here: in words, decided on its page. */
+export const EnlargedCard = { args: { items: [ENLARGED_CARD] } };
 
 /** The agent's question about the nightly comes up first, as it holds its turn; the grey pick waits behind it. */
 export const QuestionQueued = {

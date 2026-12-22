@@ -1072,7 +1072,15 @@
       "--tiles-share",
       drawn ? pictureShares(drawn.count) : null
     );
-    el.style.setProperty("--picture-most", drawn ? `${drawn.widest}px` : null);
+    el.style.setProperty(
+      "--picture-most",
+      drawn && drawn.widest > 0 ? `${drawn.widest}px` : null
+    );
+    if (drawn) {
+      el.dataset.row = drawn.of;
+    } else {
+      delete el.dataset.row;
+    }
   }
 
   /**
@@ -1352,6 +1360,7 @@
           elsewhere={drawn.elsewhere}
           item={drawn.item}
           onanswered={drawn.onanswered}
+          piece={drawn.piece}
           onchoose={drawn.onchoose}
           onminimize={() => grown.minimizeAsk(drawn)}
           onopen={drawn.onopen}
@@ -1427,6 +1436,7 @@
   data-minimized={grown.minimized || undefined}
   data-flush={flush || undefined}
   data-widened={dockWidened}
+  data-row={rowDrawn?.of}
   class="group/dock dock-widened pointer-events-none z-(--layer-dock) grid dock-tracks grid-cols-1 justify-items-center not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-dock-foot not-data-flush:@container-size data-flush:relative"
   data-composer-dock
   data-keeps-draft
@@ -1436,7 +1446,9 @@
   style:--dock-foot={flush ? undefined : "var(--float-foot)"}
   style:--composer-w={flush ? "100%" : undefined}
   style:--tiles-share={rowDrawn ? pictureShares(rowDrawn.count) : undefined}
-  style:--picture-most={rowDrawn ? `${rowDrawn.widest}px` : undefined}
+  style:--picture-most={rowDrawn && rowDrawn.widest > 0
+    ? `${rowDrawn.widest}px`
+    : undefined}
 >
   <!-- The row standing on a conversation's composer, outside its box, on the
        composer's width and leading edge: one fixed row (design.css

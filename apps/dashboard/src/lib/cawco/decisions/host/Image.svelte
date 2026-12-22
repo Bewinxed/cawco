@@ -33,7 +33,11 @@
   import { getContext } from "svelte";
   import { loadPhotoSwipe } from "../../lightbox/photoswipe";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
-  import { PICTURE_RATIOS, type PictureRatios, served } from "./page.svelte.js";
+  import {
+    PICTURE_RATIOS,
+    type PictureRatios,
+    previewSourceHere,
+  } from "./page.svelte.js";
   import Well from "./Well.svelte";
 
   let {
@@ -44,9 +48,12 @@
   const alt = $derived(String(props.alt ?? ""));
   /** Its alt as a phrase inside its press's name: no closing stop. */
   const named = $derived(alt.trim().replace(/\.$/u, ""));
-  const src = $derived(served.files[file]);
+  /** Where the view that holds it serves its pictures (page.svelte.ts `PreviewSource`). */
+  const source = previewSourceHere();
+  const picture = $derived(source.picture(file));
+  const src = $derived(picture?.src);
   /** Its size as the hub read it: its pixels and the scale it was taken at. */
-  const size = $derived(src ? served.pictures[src] : undefined);
+  const size = $derived(picture?.size);
   let failed = $state(false);
   /** Its width over its height. */
   const ratio = $derived(size ? size.width / size.height : undefined);

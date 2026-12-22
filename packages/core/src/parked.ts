@@ -16,6 +16,7 @@
 import type { ArtifactPick } from "./artifact-kinds";
 import type { AskState } from "./asks";
 import type { DecisionCard } from "./decisions";
+import type { OptionPiece } from "./option-pieces";
 import type { EmbedShape } from "./stage";
 
 /** The artifact an item stands on. */
@@ -101,6 +102,10 @@ export interface ParkedCard extends ParkedBase {
   answer: { at: string; note: string; options: string[] } | null;
   card: DecisionCard;
   kind: "card";
+  /** How its agent judged its page's pick (core `ARTIFACT_PICKS`): `enlarged`, its options show more than a composer reads, so the card says them in words and opens the page. */
+  pick: ArtifactPick;
+  /** What each option shows, by the option's id, as its page draws it; an option of words alone is absent. */
+  shows: Record<string, OptionPiece[]>;
 }
 
 export type ParkedItem = ParkedPick | ParkedCard;

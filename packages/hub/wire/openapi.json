@@ -57849,6 +57849,14 @@
               "card"
             ]
           },
+          "pick": {
+            "$ref": "#/components/schemas/ArtifactPick",
+            "description": "How its agent judged its page's pick (core `ARTIFACT_PICKS`): `enlarged`, its options show more than a composer reads, so the card says them in words and opens the page."
+          },
+          "shows": {
+            "type": "object",
+            "description": "What each option shows, by the option's id, as its page draws it; an option of words alone is absent."
+          },
           "state": {
             "$ref": "#/components/schemas/ParkedState"
           },
@@ -57876,6 +57884,8 @@
           "card",
           "key",
           "kind",
+          "pick",
+          "shows",
           "state"
         ]
       },

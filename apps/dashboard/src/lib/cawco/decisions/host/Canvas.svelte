@@ -1,7 +1,7 @@
 <!--
   A drawing: a canvas artifact of the session's, shown live in its well. Its
   host page in a frame (`/__cawco/canvas/<id>/?embed=1`, `<id>` the version
-  the page's media draws: the canvas's newest), which runs its own
+  the view's media draws: the canvas's newest), which runs its own
   overlay, joins the canvas's doc and draws it read-only (canvas-host
   host.tsx `EMBEDDED`); this page names the canvas to it as the panel would,
   in the page's theme. The frame is the drawing's own box at its real size:
@@ -27,14 +27,21 @@
   import FrameDown from "../../preview/FrameDown.svelte";
   import { type Down, downIn } from "../../preview/frame-down";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
-  import { bridge, pieceName, served } from "./page.svelte.js";
-  import { scheme } from "./scheme.svelte.js";
+  import { bridge, pieceName, previewSourceHere } from "./page.svelte.js";
   import Well from "./Well.svelte";
 
   let { props }: OpenUIRenderProps<{ artifact: unknown; caption?: unknown }> =
     $props();
   const id = $derived(String(props.artifact ?? ""));
-  const held = $derived(served.media[id]);
+  /** Where the view that holds it finds its media: the decision page's, or a parked card's (page.svelte.ts `PreviewSource`). */
+  const source = previewSourceHere();
+  const held = $derived(source.media(id));
+  /** The canvas's own page, read-only: on the origin the view names, else the page's own, which serves its canvases too. */
+  const address = $derived(
+    held ? `${held.embed ?? `/__cawco/canvas/${held.id}/`}?embed=1` : ""
+  );
+  /** The origin its frame loads from: what this page says to it goes there alone. */
+  const origin = $derived(new URL(address, location.href).origin);
   /** What the page calls it, on screen, to a reader and to its frame: never its artifact's name (page.svelte.ts `pieceName`). */
   const named = pieceName(() => props.caption, "canvas");
   let frame = $state<HTMLIFrameElement>();
@@ -63,18 +70,18 @@
           name: named(),
         },
         sync: `/__cawco/artifact/${held?.id ?? id}`,
-        theme: scheme.now,
+        theme: source.scheme(),
       } satisfies FrameSays,
-      location.origin
+      origin
     );
   }
 
   // The frame follows the page's theme.
   $effect(() => {
-    const { now } = scheme;
+    const now = source.scheme();
     frame?.contentWindow?.postMessage(
       { type: "cawco:theme", theme: now } satisfies FrameSays,
-      location.origin
+      origin
     );
   });
 
@@ -130,7 +137,7 @@
         onretry={() => {
           down = null;
           if (frame) {
-            frame.src = `/__cawco/canvas/${held.id}/?embed=1`;
+            frame.src = address;
           }
         }}
         why={down.why}
@@ -155,7 +162,7 @@
         (!shape || down) && "absolute opacity-0",
       ]}
       onload={hello}
-      src={`/__cawco/canvas/${held.id}/?embed=1`}
+      src={address}
       style:block-size={shape ? `${shape.height}px` : undefined}
       style:inline-size={shape ? `${shape.width}px` : "100%"}
       tabindex="-1"

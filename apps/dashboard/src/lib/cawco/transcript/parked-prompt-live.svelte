@@ -204,6 +204,7 @@
           : kept,
         elsewhere: there?.said ?? null,
         drawing: direction,
+        piece: cardPiece,
         onpick: (key) => {
           choices[first.artifact.id] = {
             ...kept,
@@ -278,6 +279,9 @@
         }
       : { state: drawing === "failed" ? "drawn" : drawing };
 </script>
+
+<!-- A canvas or a preview has no hub to draw it here: its card's pictures and diagrams stand for what options show. -->
+{#snippet cardPiece()}{/snippet}
 
 <!-- A direction as the graph's stage draws it, in its grey at night. -->
 {#snippet direction(_pick: ParkedPick, one: ParkedDirection)}

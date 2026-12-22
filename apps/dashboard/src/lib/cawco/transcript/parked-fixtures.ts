@@ -90,6 +90,8 @@ export const DECISION_CARD: ParkedCard = {
   dismissed: null,
   words: null,
   answer: null,
+  pick: "quick",
+  shows: {},
   card: {
     id: "minimized-bar",
     question:
@@ -120,6 +122,30 @@ export const DECISION_CARD: ParkedCard = {
     ],
   },
 };
+
+/** The same card, each option showing the moves it makes. */
+export const DRAWN_CARD: ParkedCard = {
+  ...DECISION_CARD,
+  shows: {
+    tray: [
+      {
+        piece: "Diagram",
+        mermaid:
+          "flowchart LR\nA[Card] -->|Minimize| B[Bar on the tray row]\nB -->|Press| A",
+      },
+    ],
+    chip: [
+      {
+        piece: "Diagram",
+        mermaid:
+          "flowchart LR\nA[Card] -->|Minimize| B[Count goes up]\nB -->|Press| C[List]\nC -->|Press| A",
+      },
+    ],
+  },
+};
+
+/** The same card, its options more than a composer reads. */
+export const ENLARGED_CARD: ParkedCard = { ...DRAWN_CARD, pick: "enlarged" };
 
 /** A card he answered with a note alone, as the transcript keeps it. */
 export const NOTE_ONLY: ParkedCard = {

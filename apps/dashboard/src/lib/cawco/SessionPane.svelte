@@ -4,7 +4,9 @@
   import type { HarnessKind } from "@cawco/core/harness/kinds";
   import { descriptorOf } from "@cawco/core/harness/kinds";
   import { harnessSpec } from "@cawco/core/harness-refusal";
+  import type { CanvasPiece, PreviewPiece } from "@cawco/core/option-pieces";
   import {
+    type ParkedCard,
     type ParkedDirection,
     type ParkedItem,
     type ParkedPick,
@@ -87,6 +89,8 @@
   import MoveWait from "./move/MoveWait.svelte";
   import { moveOf } from "./move.svelte";
   import { paneSaid } from "./pane-said.svelte";
+  import CardPiece from "./parked/CardPiece.svelte";
+  import { followPiece } from "./parked/card-media";
   import { ParkedQueue, provideParked } from "./parked/parked-queue.svelte";
   import { planProgress, planShows } from "./plan";
   import PlanPane from "./plan/PlanPane.svelte";
@@ -1651,6 +1655,7 @@
     choices: parkedQueue.choicesOf(item),
     elsewhere: parkedQueue.elsewhereOf(item),
     drawing: directionDrawing,
+    piece: cardPiece,
     onpick: (file) => parkedQueue.pick(item, file),
     onchoose: (card, change) => parkedQueue.choose(item, card, change),
     onwords: (words) => parkedQueue.answerInWords(item, words),
@@ -2306,6 +2311,16 @@
     size={direction.size}
     story={direction.story}
     tell={(told) => tellDrawnShape(viewId, pick.artifact.id, told)}
+  />
+{/snippet}
+
+<!-- A canvas or a live preview an option of a decision card parked in the composer shows, drawn as its page draws it. -->
+{#snippet cardPiece(card: ParkedCard, piece: CanvasPiece | PreviewPiece)}
+  <CardPiece
+    follow={(heard) =>
+      followPiece(viewId, card.artifact.id, piece.artifact, heard)}
+    {piece}
+    tell={(told) => tellDrawnShape(card.askedBy, piece.artifact, told)}
   />
 {/snippet}
 
