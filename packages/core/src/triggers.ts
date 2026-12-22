@@ -228,7 +228,7 @@ export const STANDING_CONTEXT_SHARE = 0.5;
  * (the owner's card "Where triggers go", settings: "Its own setting per
  * kind of trigger"): comments (a task's comments and to-dos, a page's
  * pins and notes), a routine's runs (`routine-results`), task moves (a task
- * moved or created, or an attempt at it ended with no session to hear it) and fleet watch's runs (`inbound-events`; an event from
+ * moved or created, or an attempt at it failed with no session to hear it) and fleet watch's runs (`inbound-events`; an event from
  * outside starts no session). Any other trigger takes the project's Caw settings.
  */
 export const TRIGGER_KINDS = [
