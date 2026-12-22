@@ -111,7 +111,7 @@ export const chipVariants = tv({
       state:
         "mark-box h-6 ground-below type-meta whitespace-nowrap text-tx-2 [--mark-size:var(--spacing-icon-16)] mark-h-6 transition-chip-settle not-data-fail:hover:bg-ui data-fail:text-danger motion-safe:pressed:scale-(--press-scale)",
       setting:
-        "control hitbox mark-box h-control-sm max-w-full leading-none whitespace-nowrap hit-edge-hair mark-h-control-sm not-has-[[data-slot=lead]]:ps-items aria-disabled:opacity-50 variant-static:control-static pointer-coarse:hitbox:touch-area [&_[data-slot=chip-label]]:min-w-0 [&_[data-slot=chip-label]]:overflow-hidden [&_[data-slot=chip-label]]:text-ellipsis [&>[data-slot=chevron]]:text-tx-2 [&>[data-slot=chevron]]:[--mark-size:var(--spacing-icon-16)]",
+        "control hitbox mark-box h-control-sm max-w-full leading-none whitespace-nowrap hit-edge-hair mark-h-control-sm not-has-[[data-slot=lead]]:ps-items aria-disabled:opacity-50 variant-static:control-static pointer-coarse:hitbox:touch-area [&_[data-slot=chip-label]]:min-w-0 [&_[data-slot=chip-label]]:overflow-x-clip [&_[data-slot=chip-label]]:text-ellipsis [&>[data-slot=chevron]]:text-tx-2 [&>[data-slot=chevron]]:[--mark-size:var(--spacing-icon-16)]",
     },
     size: {
       regular: "",

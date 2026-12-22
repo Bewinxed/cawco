@@ -19,6 +19,12 @@
    * trimmed line's top at its trim (`lead-words`), which hung a dialog's
    * title 5px under its line.
    *
+   * Where its room is narrower than its words, they end in "…", once they
+   * rest: the box is an inline-block, which the line it stands in cuts mid
+   * letter, as an ellipsis there is only ever the line's own text's. While
+   * a morph runs the letters stand in boxes of their own, some past the
+   * box's edge, and nothing is cut but by what holds it.
+   *
    * `steady`: a figure beside other words (a count, a reading) that never
    * moves them. torph publishes no option to hold its box, so the
    * box is held from outside it: the old words and the new stand unseen in
@@ -78,6 +84,10 @@
     /** Holds its width through a morph, so its neighbours never slide. */
     steady?: boolean;
   } = $props();
+
+  /** The box no wider than its room, its words at rest (torph's `torph-item` boxes are a running morph's) ending in "…" where they are. */
+  const CUT =
+    "max-w-full not-has-[[torph-item]]:overflow-x-clip not-has-[[torph-item]]:text-ellipsis";
 
   /**
    * The text's element, where it is mounted, named as the kit's part: torph
@@ -152,7 +162,9 @@
 {#snippet morph()}
   {#if browser}
     <TextMorph
-      class={wrap ? "block" : "align-baseline!"}
+      class={wrap
+        ? "block"
+        : ["align-baseline!", !steady && CUT].filter(Boolean).join(" ")}
       {disabled}
       duration={morphMs}
       ease={morphEase}
@@ -167,7 +179,10 @@
          width in the first paint and pushed what stood beside them along
          as the page hydrated. The page's first render puts torph in its
          place, holding the same words. -->
-    <span class={wrap ? "block" : "relative inline-block whitespace-nowrap"}
+    <span
+      class={wrap
+        ? "block"
+        : ["relative inline-block whitespace-nowrap", !steady && CUT]}
       >{text}</span
     >
   {/if}
