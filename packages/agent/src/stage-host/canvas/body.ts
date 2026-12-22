@@ -14,13 +14,13 @@ import { SCREEN_UNITS } from "./screen";
 
 /**
  * A story's body and the frame round it, wherever it mounts: the body's
- * floor; and a frame as wide as its body, grown at its foot and its end
- * round the layers its story opened (layers.ts `holdLayers`), cut to its
+ * floor; and a frame as wide as its body, grown on each side round what its
+ * story shows past it (layers.ts `holdLayers`), cut to its
  * crop where its story names one (ink.ts `holdCrop`).
  */
 export const STORY_CSS = `.cawco-frame-body { position: relative; min-inline-size: 24px; min-block-size: 16px; }
-.cawco-column-frame { position: relative; box-sizing: content-box; padding-block-end: var(--layers-bottom, 0px);
-  padding-inline-end: var(--layers-right, 0px); }`;
+.cawco-column-frame { position: relative; box-sizing: content-box; padding-block: var(--layers-top, 0px) var(--layers-bottom, 0px);
+  padding-inline: var(--layers-left, 0px) var(--layers-right, 0px); }`;
 
 /**
  * A document stories draw in (a width's document, frame-doc.ts; a build's
@@ -32,12 +32,15 @@ export const STORY_CSS = `.cawco-frame-body { position: relative; min-inline-siz
  * (an app's observer of the root, as the dashboard's `deliverWithRoot` is,
  * delivered it again in the same frame and the browser held it back:
  * "ResizeObserver loop completed with undelivered notifications" at every
- * mount); and its drawings one under another from its top.
+ * mount); and its drawings one under another from its top, in by what the one
+ * the design graph stands there paints over and before itself (layers.ts
+ * `holdLayers`).
  */
 export const DOCUMENT_CSS = `${SCREEN_UNITS}
 html.cawco-frame-page, html.cawco-frame-page body { margin: 0; block-size: 100%; }
 html.cawco-frame-page { overflow: hidden; overscroll-behavior: auto; }
-#cawco-frame { display: flex; flex-direction: column; align-items: flex-start; }`;
+#cawco-frame { display: flex; flex-direction: column; align-items: flex-start;
+  padding-block-start: var(--layers-top, 0px); padding-inline: var(--layers-left, 0px) var(--layers-right, 0px); }`;
 
 /**
  * What the canvas page sets at the head of each width's document, ahead of

@@ -1807,6 +1807,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       parts,
       w: pictured.w,
       h: pictured.h,
+      ...(pictured.start ? { start: pictured.start } : {}),
     } satisfies ComparedStill;
   };
 

@@ -28,7 +28,6 @@ import {
   CANVAS_EMBED_SIZE,
   type EmbedStands,
   type Scheme,
-  screenHeight,
   sectionName,
   storyRefOf,
 } from "@cawco/core/stage";
@@ -48,7 +47,7 @@ import { cropHeld } from "./ink";
 import { keepShell } from "./layers";
 import { type MountedStory, type MountStory, StoryRefused } from "./mount";
 import { arriving, atEnd, SETTLE_MOST_MS } from "./page";
-import { holdScreen, pinScreen } from "./screen";
+import { holdScreen, pinScreen, screenOf } from "./screen";
 
 /** Between two stories, px: the gap a view reserves between them (dashboard Preview.svelte, `--spacing-items`). */
 const BETWEEN = 8;
@@ -268,9 +267,10 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
       return;
     }
     let now = shape();
-    // Its window is to be as tall as it: laid out in its screen from here on (screen.ts).
-    if (now.height > screenHeight(innerWidth)) {
-      pinScreen(window, innerWidth);
+    // Its window is to be as big as it: laid out in its screen from here on (screen.ts).
+    const { tall, wide } = screenOf(window);
+    if (now.height > tall || now.width > wide) {
+      pinScreen(window, wide, now.width > wide);
       now = shape();
     }
     const news = stands !== saidStands && stands !== "moved";

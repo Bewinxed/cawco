@@ -5,7 +5,7 @@
  * (`parameters.crop`, core `StoryCrop`) is laid out at its own width and
  * shown cut exactly to its element's border box and pad ({@link holdCrop});
  * any other is what it paints, laid out at its width but never padded out to
- * it ({@link drawnWidth}), and as far past its foot as it paints (paint.ts).
+ * it ({@link drawnWidth}), and as far past each side as it paints (paint.ts).
  * Either is grown to hold the floating layers its story opened outside it
  * (layers.ts).
  */
@@ -14,10 +14,10 @@ import { isA } from "@cawco/core/realm";
 import type { StoryCrop } from "@cawco/core/stage";
 import { rectOf } from "@cawco/preview/overlay/frames";
 import {
-  belowShown,
   CUT_FRAME,
   layersBox,
   layersOf,
+  pastShown,
   reachPast,
   watchLayers,
   windowOf,
@@ -158,22 +158,26 @@ export function holdCrop(
 /** Whether drawing `body` stands cut to its crop: its crop found what it names ({@link holdCrop}). */
 export const cropHeld = (body: HTMLElement): boolean => cutBoxes.has(body);
 
-/** The drawing's own box: its crop's, where its story names one ({@link holdCrop}); else at its start, as wide as it draws (paint.ts `inkWidth`), as tall as it lays out and as far past that as it paints (layers.ts `belowShown`). */
+/** The drawing's own box: its crop's, where its story names one ({@link holdCrop}); else as wide as it draws (paint.ts `inkWidth`), as tall as it lays out, and as far past each side as it paints (layers.ts `pastShown`). */
 function ownBox(body: HTMLElement, crop?: StoryCrop | null): DrawnBox {
   const box = crop ? cropBoxOf(body, crop) : (cutBoxes.get(body) ?? null);
   if (box) {
     return box;
   }
   const painted = paintedIn(body);
+  const past = pastShown(body, painted);
+  const own = past.right
+    ? body.offsetWidth + past.right
+    : inkWidth(body, painted);
   return {
-    x: 0,
-    y: 0,
-    w: inkWidth(body, painted),
-    h: body.offsetHeight + belowShown(body, painted.below),
+    x: -past.left,
+    y: -past.top,
+    w: past.left + own,
+    h: past.top + body.offsetHeight + past.bottom,
   };
 }
 
-/** Box `box` of drawing `body` grown to hold each of `layers` whole, on whichever side it reaches past, from the body's start: an uncut drawing's frame grows at its foot and its end (layers.ts `holdLayers`), the only sides a layer reaches past it, and a cut one's holds them on every side ({@link holdCrop}). */
+/** Box `box` of drawing `body` grown to hold each of `layers` whole, on whichever side it reaches past, from the body's start: an uncut drawing's frame grows for one at its foot and its end (layers.ts `holdLayers`), the only sides a layer reaches past it, and a cut one's holds them on every side ({@link holdCrop}). */
 function grownBox(
   body: HTMLElement,
   box: DrawnBox,
@@ -197,8 +201,9 @@ function grownBox(
     layersBox(layers, windowOf(body))
   );
   const own = (page: number) => Math.ceil(page / scale);
-  const up = own(reach.top);
-  const back = own(reach.left);
+  const cropped = cropHeld(body);
+  const up = cropped ? own(reach.top) : 0;
+  const back = cropped ? own(reach.left) : 0;
   return {
     x: box.x - back,
     y: box.y - up,

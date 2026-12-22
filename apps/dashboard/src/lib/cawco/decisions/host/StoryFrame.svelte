@@ -3,7 +3,7 @@
   of the build (core stage-build.ts `builtUrl`), which mounts them with no
   code but its own. Its window is as wide as they lay out and as tall as
   that width's screen, so what they lay out against it answers as in the
-  app's window, and once they say they stand taller, as tall as they
+  app's window, and once they say they stand bigger, as big as they
   say, so all of them is drawn; the box round it shows
   the part they draw on, 1 CSS px per px, their crop's where they name one
   (core stage.ts `StoryCrop`).
@@ -95,8 +95,8 @@
   let drawn = $state.raw<({ at: string; boot: number } & Stood) | null>(null);
   /** The last boot whose page said a shape: it has drawn, shown or not. */
   let spoke = $state<number | null>(null);
-  /** How tall each frame's stories last said they stand, px, by its boot: their window is as tall, where their screen is not. */
-  const talls = new SvelteMap<number, number>();
+  /** How big each frame's stories last said they stand, px, by its boot: their window is as big, where their screen is not. */
+  const sizes = new SvelteMap<number, EmbedShape>();
 
   const boot = new EmbedBoot({
     address: () => ({ at: address }),
@@ -186,7 +186,7 @@
       return;
     }
     const { height: h, width: w, stands = "moved" } = said;
-    talls.set(from, h);
+    sizes.set(from, { h, w });
     if (newest && spoke !== from) {
       spoke = from;
       boot.booted();
@@ -200,8 +200,8 @@
     }
     drawn = { at: src, boot: from, ...stoodAt({ h, w }, stands, was) };
     // Never dropped as its frame's element is let go: that runs again with each new `drawn`, and the window fell back to its screen with it.
-    for (const gone of [...talls.keys()].filter((one) => one < from)) {
-      talls.delete(gone);
+    for (const gone of [...sizes.keys()].filter((one) => one < from)) {
+      sizes.delete(gone);
     }
     if (stands === "rest" && rested !== from) {
       rested = from;
@@ -300,8 +300,8 @@
         }}
         name={framePlaceName({ theme: scheme })}
         src={one.at}
-        style:block-size={`${Math.max(screenHeight(width), talls.get(one.boot) ?? 0)}px`}
-        style:inline-size={`${width}px`}
+        style:block-size={`${Math.max(screenHeight(width), sizes.get(one.boot)?.h ?? 0)}px`}
+        style:inline-size={`${Math.max(width, sizes.get(one.boot)?.w ?? 0)}px`}
         title={name}
         {@attach (node) => {
           elements.set(one.boot, node);
