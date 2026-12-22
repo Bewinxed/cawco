@@ -1047,9 +1047,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   };
 
   /**
-   * Every decision page, by the artifact each of its Canvas and Preview
-   * pieces shows: in the version the panel stands at and in a next version
-   * held for its parent to open. Read off the shown version alone, a page a
+   * Each decision page that may wait on the person, by the artifact each of
+   * its Canvas and Preview pieces shows: in the version the panel stands at
+   * and in a next version held for its parent to open. Only those are asked
+   * whether they wait ({@link waitsOnPerson}), and every page's doc was read
+   * for it, each minute, however long it had been answered. Read off the shown version alone, a page a
    * delegate rebuilt on new canvases showed none of them until its parent
    * opened the new version, so the delegate's workspace serving them
    * retired the moment its work was over, and the page the person was
@@ -1057,13 +1059,23 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    */
   const pagesShowing = (): Map<string, ArtifactRow[]> => {
     const shown = new Map<string, ArtifactRow[]>();
-    for (const page of db.asking()) {
+    for (const page of db.pagesMayWait()) {
       for (const id of piecesShown(page)) {
         shown.set(id, [...(shown.get(id) ?? []), page]);
       }
     }
     return shown;
   };
+
+  /** Every artifact but a held next version, a few at a time by key and a turn of the loop between: what a start's sweeps read ({@link ArtifactsDb.walk}). */
+  async function* everyArtifact(): AsyncGenerator<ArtifactRow> {
+    let rows = db.walk(null);
+    while (rows.length > 0) {
+      yield* rows;
+      await nextTurn();
+      rows = db.walk(rows.at(-1)?.id ?? null);
+    }
+  }
 
   /** The artifacts decision page `page` shows as Canvas and Preview pieces, its held next version's among them ({@link pagesShowing}); none for any other row. */
   const piecesShown = (page: ArtifactRow): Set<string> => {
@@ -5681,10 +5693,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * The hub started: each reading whose maker's work item had ended
      * already goes ({@link discard}), those it kept before readings went
      * with their maker's item included. Only a session's own artifacts in
-     * its own panel are read for the mark, so one read of the rows and one
+     * its own panel are read for the mark, so one walk of the rows and one
      * doc per ended maker's own.
      */
-    readingsLeft: (): void => {
+    readingsLeft: async (): Promise<void> => {
       const judged = new Map<string, boolean>();
       const ended = (id: string): boolean => {
         let over = judged.get(id);
@@ -5695,7 +5707,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         }
         return over;
       };
-      for (const row of db.asking()) {
+      for await (const row of everyArtifact()) {
         if (
           row.instanceId !== null &&
           (row.madeBy ?? row.instanceId) === row.instanceId &&
@@ -6390,7 +6402,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     waitingUnder: (
       kind: string
     ): { cards: string[]; program: string; row: ArtifactRow }[] =>
-      db.asking().flatMap((row) => {
+      db.pages().flatMap((row) => {
         const program = programOf(row);
         if (program === undefined) {
           return [];
@@ -8244,7 +8256,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       // Only a row that asks the person can be, and each is read on a turn
       // of its own: every row's facts read in one piece held the loop 7.4 s
       // on a copy of the live database (2,231 rows, 2026-12-10).
-      for (const row of db.asking()) {
+      for await (const row of everyArtifact()) {
         if (asksPerson(row)) {
           await nextTurn();
           // The hub's own act, as docs.ts names the hub's writes.
