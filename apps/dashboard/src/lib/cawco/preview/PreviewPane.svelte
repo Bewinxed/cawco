@@ -1265,7 +1265,9 @@
 
 <!-- The page's one frame: in the well, or in a component artifact's design
      graph's stage. A new revision loads into it, its paint held until the
-     new page stands drawn. -->
+     new page stands drawn: at 1% opacity, never none, or the browser gives it
+     one animation frame a second (decisions/host/embed-boot.svelte.ts
+     `UNSHOWN`). -->
 <!-- Tune's Controls face (TuneFace), on a design graph or beside a served
      preview, loaded as Tune is first turned on. -->
 {#snippet tuneFace()}
@@ -1292,7 +1294,7 @@
       data-ready={(!covered &&
         (previewFrame.loaded || previewFrame.standing !== null)) ||
         undefined}
-      class="absolute start-0 top-0 block h-over-safe-foot w-full scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100"
+      class="absolute start-0 top-0 block h-over-safe-foot w-full scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-1 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100"
       data-safe-bottom={servedOnFoot || undefined}
       data-under-head
       allow="clipboard-write"
