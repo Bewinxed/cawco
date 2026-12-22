@@ -233,6 +233,8 @@ export interface FrameSaysBodies {
   "cawco:commented": { pin: Pin };
   /** The composer closed with nothing said: its pill goes. */
   "cawco:compose-cancel": Bare;
+  /** The draft's row in the host's list pressed, its pill standing nowhere on the page: its composer opens again. */
+  "cawco:compose-open": Bare;
   /** The composer closed with its words kept: its pill stays, saying it holds a draft. */
   "cawco:compose-park": Bare;
   /** The composer's target chip chose another of the press's chain. */

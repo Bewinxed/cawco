@@ -369,6 +369,7 @@ let headRoom = 0;
  * host's cancel of an empty composer, or its comment written, ends it.
  */
 let drafting: {
+  /** Empty while a draft brought back after a reload waits for its element ({@link draftEl}). */
   chain: Element[];
   chosen: number;
   /**
@@ -387,6 +388,8 @@ let drafting: {
     elements: PinnedElement[] | string[];
     id: string;
   };
+  /** Brought back open: its composer opens again as its element comes. */
+  opens?: boolean;
   /** Where in the viewport the press landed; none for the rail's whole-page comment. */
   press: { x: number; y: number } | null;
 } | null = null;
@@ -611,6 +614,8 @@ const pins: Pins = startPins({
   post,
   madeAway: awayHere,
   showsStory: (anchor) => showsStory(anchor, documentOf(anchor)),
+  draftAnchor: () =>
+    drafting?.ink?.anchor ?? drafting?.named[drafting.chosen]?.anchor ?? null,
   headRoom: () => headRoom,
   redraft: () => (draftEl() ? draftTarget() : null),
   reopenDraft: () => reopenDraft(),
@@ -1972,7 +1977,9 @@ function tellDraft() {
     return;
   }
   const { ink: inked } = drafting;
-  const point = draftTarget()?.point;
+  const point =
+    draftTarget()?.point ??
+    (drafting.chosen === 0 ? drafting.point : undefined);
   post("cawco:compose", {
     via: "pointer",
     chosen: drafting.chosen,
@@ -1999,7 +2006,9 @@ function reopenDraft() {
 /**
  * A draft the host kept across a reload (`cawco:compose-restore`): its
  * target found again by its anchor, at the point it stood on, parked or
- * with its composer open.
+ * with its composer open. A page may not hold it yet (a design's story
+ * mounts once its page has loaded): the draft waits, parked, and stands as
+ * a pin does, on the draw that finds its element ({@link draftEl}).
  */
 function restoreDraft(message: HostMessage) {
   const target = message.target as {
@@ -2012,39 +2021,38 @@ function restoreDraft(message: HostMessage) {
   if (!(anchor && typeof anchor.selector === "string" && artifact.keeps())) {
     return;
   }
-  const el = locate(anchor)?.el ?? null;
-  if (!el) {
-    return;
-  }
-  const parked = message.parked === true;
+  const el = draftOn(anchor);
+  const opens = message.parked !== true;
   const group =
     typeof target?.inkId === "string"
       ? (artifact.doc().getMap("ink") as DocMap<InkGroup>).get(target.inkId)
       : undefined;
+  const elements = Array.isArray(target?.elements)
+    ? (target.elements as PinnedElement[])
+    : [];
   const x = Number(target?.point?.x);
   const y = Number(target?.point?.y);
   const point = Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
-  const chain = group ? [el] : chainOf(el);
+  const chain = el && !group ? chainOf(el) : [el].flatMap((one) => one ?? []);
   drafting = {
     chain,
-    named: group ? [] : chain.map(named),
+    named: el && !group ? chain.map(named) : [{ anchor, elements }],
     chosen: 0,
-    press: pressOn(el, point),
-    parked,
+    press: el && pressOn(el, point),
+    parked: !(el && opens),
+    opens: opens && !el,
     ...(point ? { point } : {}),
     ...(group
       ? {
           ink: {
             anchor: group.anchor as PageAnchor,
-            elements: Array.isArray(target?.elements)
-              ? (target.elements as PinnedElement[])
-              : [],
+            elements,
             id: group.id,
           },
         }
       : {}),
   };
-  if (!parked) {
+  if (!drafting.parked) {
     tellDraft();
   }
   pins.draft(draftTarget());
@@ -2061,6 +2069,10 @@ const pressOn = (el: Element, point: { x: number; y: number } | undefined) => {
   return { x: left + x * width, y: top + y * height };
 };
 
+/** The element the comment on `anchor` stands on in this view; null while the page holds none, or shows another story or direction than it was started on. */
+const draftOn = (anchor: PageAnchor): Element | null =>
+  showsStory(anchor, documentOf(anchor)) ? (locate(anchor)?.el ?? null) : null;
+
 /**
  * The chosen element of the comment being written, as the page holds it
  * now: its own while it stands in the page; once the page has drawn it
@@ -2068,32 +2080,51 @@ const pressOn = (el: Element, point: { x: number; y: number } | undefined) => {
  * the press, finds now, which takes its place; null while none stands there.
  */
 function draftEl(): Element | null {
-  const el = drafting?.chain[drafting.chosen];
-  if (!(drafting && el)) {
+  if (!drafting) {
     return null;
   }
-  if (el.isConnected || drafting.ink) {
+  const el = drafting.chain[drafting.chosen] ?? null;
+  const atPress = drafting.named[drafting.chosen];
+  if (drafting.ink || !atPress) {
     return el;
   }
-  const atPress = drafting.named[drafting.chosen];
-  const found = atPress ? (locate(atPress.anchor)?.el ?? null) : null;
-  if (found) {
+  if (
+    el?.isConnected &&
+    showsStory(atPress.anchor, documentOf(atPress.anchor))
+  ) {
+    return el;
+  }
+  const found = draftOn(atPress.anchor);
+  if (found && el) {
     drafting.chain[drafting.chosen] = found;
+  } else if (found) {
+    // One brought back before the page held its element: here now.
+    const chain = chainOf(found);
+    Object.assign(drafting, {
+      chain,
+      named: chain.map(named),
+      press: pressOn(found, drafting.point),
+    });
+    if (drafting.opens) {
+      drafting.opens = false;
+      // Once the draw that found it is done: it is drawn again open.
+      queueMicrotask(reopenDraft);
+    }
   }
   return found;
 }
 
-/** The chosen target of the comment being written, as pins.ts draws its hollow pill. */
+/** The chosen target of the comment being written, as pins.ts draws its hollow pill; its element null while the page holds none. */
 function draftTarget(): DraftTarget | null {
   const el = draftEl();
-  if (!(drafting && el)) {
+  if (!drafting) {
     return null;
   }
   const parked = drafting.parked ? { parked: true } : {};
   if (drafting.ink) {
     return { el, ink: drafting.ink.id, ...parked };
   }
-  const point = draftPoint(drafting, el);
+  const point = el && draftPoint(drafting, el);
   return { el, ...(point ? { point } : {}), ...parked };
 }
 
@@ -2144,7 +2175,7 @@ function composeInk(target: DraftTarget, elements: PinnedElement[] | string[]) {
     return;
   }
   drafting = {
-    chain: [target.el],
+    chain: target.el ? [target.el] : [],
     named: [],
     chosen: 0,
     press: null,
@@ -3171,6 +3202,8 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
         composerClosed();
       }
     },
+    // Its row in the host's list pressed, its pill standing nowhere here: its composer opens again.
+    "cawco:compose-open": () => reopenDraft(),
     // A draft the host kept across a reload: brought back at its target.
     "cawco:compose-restore": (message) => restoreDraft(message),
     // The composer's target chip chose another of the press's chain: its pill and outline follow.

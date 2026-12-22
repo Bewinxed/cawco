@@ -8,7 +8,8 @@ import type { Box } from "./frames";
 
 /** What a comment being written stands on: an element and the point on it, or an ink group. */
 export interface DraftTarget {
-  el: Element;
+  /** Null while the page holds none its anchor finds. */
+  el: Element | null;
   /** The stroke group whose Comment the person picked. */
   ink?: string;
   /** Its composer is closed with its words kept: the pill holds a draft, and a press opens it again. */

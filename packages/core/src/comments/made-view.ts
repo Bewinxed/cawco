@@ -65,6 +65,9 @@ export type Unplaced =
       why: "story";
     };
 
+/** The id the comment being written answers to among the marks a page says it doesn't draw, and on its own pill (overlay pins.ts). */
+export const DRAFT_PIN = "draft";
+
 /** Why a view can't judge a mark ({@link Unplaced}): it shows another story, or draws the page otherwise than made. */
 export type MadeAway = Extract<Unplaced, { why: "elsewhere" | "story" }>;
 

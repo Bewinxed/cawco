@@ -90,7 +90,11 @@ import {
   type RereadView,
   wholePage,
 } from "@cawco/core/comments/anchor";
-import type { MadeAway, Unplaced } from "@cawco/core/comments/made-view";
+import {
+  DRAFT_PIN,
+  type MadeAway,
+  type Unplaced,
+} from "@cawco/core/comments/made-view";
 import {
   newId,
   type Pin,
@@ -139,9 +143,6 @@ const ECHOES = 3;
 
 /** A pin's element found, but drawn in no box in this view (`drawnHere`): it stands nowhere here. */
 const HIDDEN = Symbol("hidden");
-
-/** The id a parked draft's pill answers to (`data-pin-id`): a press on it opens its composer again. */
-const DRAFT_PIN = "draft";
 
 /**
  * The pills' styles, given every document a pill stands in (the page's,
@@ -471,6 +472,8 @@ export interface PinsDeps {
   compose: (target: DraftTarget, elements: PinnedElement[] | string[]) => void;
   /** The overlay's description of `el`, its markup left out. */
   describe: (el: Element) => PinnedElement;
+  /** What the comment being written stands on, as its element was last read; null while none is written. */
+  draftAnchor: () => PageAnchor | null;
   /** A placed ink group's box in the page, px, and the element it stands on; null when it is not on the page. */
   groupAt: (id: string) => { box: Box; el: Element } | null;
   /** How far down the viewport the host's floating head reaches over the page, px. */
@@ -1204,18 +1207,48 @@ export function startPins(deps: PinsDeps): Pins {
     return { hidden, missing, standing };
   };
 
-  /** Where the comment being written stands now: on its ink, or on its element (the one the page holds now); null where neither stands. */
+  /** Where the comment being written stands now: on its ink, or on its element (the one the page holds now); null where neither stands, or its element is drawn in no box here ({@link drawnHere}). */
   const draftSpot = (draft: DraftTarget): Spot | null => {
     if (draft.ink) {
       return onInk(draft.ink);
     }
-    // The page drew its element again: the pill stands on the one there now.
-    const now = draft.el.isConnected ? null : deps.redraft();
-    if (now) {
-      drafted = { ...now };
+    // Asked each draw: the page may have drawn its element again, or have it only now (a design's story mounts after its page), or show another story in its place.
+    const now = deps.redraft();
+    if (!now?.el) {
+      return null;
     }
-    const el = now?.el ?? draft.el;
-    return el.isConnected ? spotOn(el, (now ?? draft).point) : null;
+    drafted = { ...now };
+    return isPage(now.el) || drawnHere(now.el)
+      ? spotOn(now.el, now.point)
+      : null;
+  };
+
+  /** How long the comment being written has stood nowhere: said only after a while, as a pin gone is ({@link absent}). */
+  const draftAbsent = absences(() => draw());
+  let draftLost = false;
+  /**
+   * Why the comment being written stands nowhere in this view, for the
+   * host's list, where a pin whose element is gone stands: asked as a pin's
+   * is ({@link whyOff}), on any page, since a draft is on no list of its
+   * own. Null while it stands, or for the first while.
+   */
+  const draftOff = (): Unplaced | null => {
+    const anchor = drafted && !drafted.spot ? deps.draftAnchor() : null;
+    if (!anchor || deps.waiting(anchor)) {
+      draftAbsent.keep([]);
+      draftLost = false;
+      return null;
+    }
+    // Missed is said of one draw: lost, it stays so until it stands again.
+    draftLost ||= draftAbsent.missed(DRAFT_PIN);
+    if (!draftLost) {
+      return null;
+    }
+    return (
+      deps.madeAway(anchor) ?? {
+        why: deps.locate(anchor) ? "hidden" : "gone",
+      }
+    );
   };
 
   /**
@@ -1455,7 +1488,11 @@ export function startPins(deps: PinsDeps): Pins {
     const laid = standAll(standing, paint);
     layRows(laid.rows, laid.onPageAsWhole, paint);
     const gone = goneOf(missing);
-    sayUnplaced(unplacedOf(gone, [...hidden, ...laid.unanchored], missing));
+    const off = draftOff();
+    sayUnplaced({
+      ...unplacedOf(gone, [...hidden, ...laid.unanchored], missing),
+      ...(off ? { [DRAFT_PIN]: off } : {}),
+    });
     return gone;
   };
 
@@ -1968,14 +2005,22 @@ export function startPins(deps: PinsDeps): Pins {
       open(pin.id, true);
       return pin.id;
     },
-    anchored: () =>
-      onPage() && artifact.keeps()
-        ? [...pinsMap().values()].flatMap((pin) =>
-            "selector" in pin.anchor
-              ? [{ anchor: pin.anchor, on: placed.get(pin.id)?.el ?? null }]
-              : []
-          )
-        : [],
+    anchored: () => {
+      if (!(onPage() && artifact.keeps())) {
+        return [];
+      }
+      const drafting = drafted && deps.draftAnchor();
+      return [
+        ...[...pinsMap().values()].flatMap((pin) =>
+          "selector" in pin.anchor
+            ? [{ anchor: pin.anchor, on: placed.get(pin.id)?.el ?? null }]
+            : []
+        ),
+        ...(drafting
+          ? [{ anchor: drafting, on: drafted?.spot?.el ?? null }]
+          : []),
+      ];
+    },
     placedOn: (id) => {
       if (!looked.has(id)) {
         return null;
