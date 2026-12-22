@@ -48,10 +48,7 @@
   async function showPictures(
     view: Extract<LightboxView, { kind: "image" }>
   ): Promise<void> {
-    const [photoSwipe] = await Promise.all([
-      loadPhotoSwipe(),
-      import("photoswipe/style.css"),
-    ]);
+    const photoSwipe = await loadPhotoSwipe();
     // Closed again while PhotoSwipe was on its way.
     if (lightbox.current !== view) {
       return;

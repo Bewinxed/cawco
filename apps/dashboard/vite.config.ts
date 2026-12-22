@@ -305,7 +305,7 @@ const runningVersion = (): Plugin => ({
  *   A11yDescriptions, selection and edge-label components);
  * - a stylesheet a component imports from its script: Event Calendar 5.16.0
  *   (src/Calendar.svelte: `import './styles/index.css'`) and PhotoSwipe 5.4.4
- *   (lightbox/Lightbox.svelte: `import("photoswipe/style.css")`, which is
+ *   (lightbox/photoswipe.ts: `import("photoswipe/style.css")`, which is
  *   dist/photoswipe.css). This transform runs after Vite's own CSS plugin has
  *   inlined a sheet's `@import`s (Event Calendar's theme.css, toolbar.css, …),
  *   so the whole sheet takes the layer.

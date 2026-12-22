@@ -3,9 +3,11 @@
  * house's glyphs, clock and chrome (`cawco-pswp`, lightbox/photoswipe.css),
  * one setup for every page that opens a picture large: the dashboard's
  * Lightbox and a decision page's Image (decisions/host/Image.svelte).
- * PhotoSwipe loads the first time a picture is opened; its own sheet comes
- * with the page that opens it (Lightbox imports it, the decision host's
- * sheet carries it).
+ * PhotoSwipe loads the first time a picture is opened, its own sheet with it,
+ * so no opener can draw the viewer without it (a picture in a composer's card
+ * opened flat over the chat, no backdrop and no Close, 2026-12-22). A decision
+ * page's sheet carries it (host.css), its build taking the import here as
+ * nothing (hub decision-host.ts `partSheets`).
  *
  * Its slides are pictures, and drawings shown as they stand (a diagram's
  * SVG, on the house's diagram look, `[data-slot=diagram]`): PhotoSwipe's
@@ -89,7 +91,10 @@ export const slideOf = (shot: ViewerShot): SlideData =>
 export async function loadPhotoSwipe(): Promise<
   (options: PhotoSwipeOptions) => PhotoSwipe
 > {
-  const { default: PhotoSwipeCore } = await import("photoswipe");
+  const [{ default: PhotoSwipeCore }] = await Promise.all([
+    import("photoswipe"),
+    import("photoswipe/style.css"),
+  ]);
   return (options) =>
     new PhotoSwipeCore({
       mainClass: "cawco-pswp",
