@@ -77,6 +77,15 @@ export class PageFrames {
   private readonly touched = document.createElement("cawco-tune-touched");
   /** WebKit settles what is due in whichever task first asks for a style. One taken for another settles nothing, and reads the same. */
   private readonly settles = engine === "webkit";
+  /**
+   * Where the page has changed (Tune's marks on its elements included), a
+   * turn is its next frame, drawn before the task after it: in WebKit (see
+   * above) and in Firefox, where a style asked for between two refresh
+   * ticks is restyled in the asking task: a gate's batch read in the task
+   * after its marking paid their restyle, 13 to 16 ms of a task in Nightly
+   * 164 with 400 rows more.
+   */
+  private readonly framed = this.settles || engine === "gecko";
   /** The changes to the page's elements (its own and Tune's marks on them; the overlay's nodes left out), heard as they come. */
   private readonly heard: MutationObserver | null = null;
   /** Whether the page may have changed since the last settle: its elements, or a state its rules test. */
@@ -88,6 +97,8 @@ export class PageFrames {
       // There from the start: a node added to the marks' own costs a walk by itself.
       this.touched.hidden = true;
       own.appendChild(this.touched);
+    }
+    if (this.framed) {
       this.heard = new MutationObserver((records) => this.hear(records));
       this.heard.observe(document, {
         attributes: true,
@@ -169,9 +180,9 @@ export class PageFrames {
     return this.moved;
   }
 
-  /** The page's turn: in WebKit, where the page has changed, its next frame drawn; else a task. */
+  /** The page's turn: in WebKit and Firefox, where the page has changed, its next frame drawn; else a task. */
   private turn(): Promise<void> {
-    if (this.settles && this.looked()) {
+    if (this.framed && this.looked()) {
       this.moved = false;
       return nextFrame();
     }
