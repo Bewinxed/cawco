@@ -323,7 +323,9 @@ export interface LayersHeld {
 /**
  * `heard` called whenever drawing `body` or a layer of its document may
  * have moved: the drawing or a layer resized, moved (its kit writes its
- * style), came or went, or ended its motion, or its viewport resized.
+ * style), came or went, or ended its motion, or its viewport resized; or a
+ * popover shown or hidden, which writes nothing to the tree and is said by
+ * its `toggle` alone (it doesn't bubble: heard as it is captured).
  * Answers the watch's end.
  */
 export function watchLayers(body: HTMLElement, heard: () => void): () => void {
@@ -362,6 +364,7 @@ export function watchLayers(body: HTMLElement, heard: () => void): () => void {
   view.addEventListener("resize", heard);
   doc.addEventListener("animationend", heard, true);
   doc.addEventListener("transitionend", heard, true);
+  doc.addEventListener("toggle", heard, true);
   return () => {
     sizes.disconnect();
     changes.disconnect();
@@ -369,6 +372,7 @@ export function watchLayers(body: HTMLElement, heard: () => void): () => void {
     view.removeEventListener("resize", heard);
     doc.removeEventListener("animationend", heard, true);
     doc.removeEventListener("transitionend", heard, true);
+    doc.removeEventListener("toggle", heard, true);
   };
 }
 

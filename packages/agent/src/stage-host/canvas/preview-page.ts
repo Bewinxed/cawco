@@ -306,7 +306,8 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
   });
   for (const { story } of drawn) {
     laid.observe(story.body);
-    laid.observe(story.frame);
+    // By its border box: it grows round an opened menu by its padding (layers.ts `holdLayers`), which its content box never shows.
+    laid.observe(story.frame, { box: "border-box" });
   }
 
   await readWithin(SETTLE_MOST_MS, async () => {
