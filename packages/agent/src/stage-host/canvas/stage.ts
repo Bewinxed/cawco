@@ -199,7 +199,7 @@ import {
   Replays,
   valuesOf,
 } from "./replays";
-import { letScreen, pinnedTall, pinScreen } from "./screen";
+import { letScreen, pinned, pinScreen } from "./screen";
 import type { StageAnswer } from "./window-events";
 
 /** The page's own window across inside its scroller's gutters: what the stage stands its drawing in. */
@@ -241,7 +241,7 @@ const ARRIVING = "data-arriving";
 const SCREEN_CLASS = "cawco-stage-screen";
 /** How long the drawing holds still before the guides read it again. Ours: past a frame's burst of records, short of a person's notice. */
 const GUIDES_QUIET_MS = 120;
-/** The gap between the kept drawing and the compared one where the two stand side by side. */
+/** The gap between the kept drawing and the compared one where the two stand side by side (page-style.ts `.cawco-stage-beside`). */
 const BESIDE_GAP = "--spacing-groups";
 /**
  * How long after Compare turns on (or turns to another state) each read of
@@ -285,6 +285,8 @@ interface Still {
   h: number;
   parts: PartRead[];
   ref: StateRef;
+  /** Where its drawing's own corner stands in the picture, px. */
+  start: { x: number; y: number };
   w: number;
 }
 
@@ -497,15 +499,16 @@ async function readyTarget(
 /**
  * `target`, made `ready`, mounted afresh in `drawing`'s body, whatever
  * stood there taken down first and the body then dressed for it (`dress`:
- * its scheme, its width, its marks); what its mount said of itself is on
- * its `into`.
+ * its scheme, its width, its marks), `moved` hearing it stand elsewhere in
+ * its frame; what its mount said of itself is on its `into`.
  */
 function mountDrawing(
   page: Page,
   drawing: Drawing,
   { ready, target }: { ready: Ready; target: Target },
   was: Live | null,
-  dress: () => void
+  dress: () => void,
+  moved: () => void
 ): Live {
   was?.mounted?.unmount();
   uncrops.get(drawing.body)?.();
@@ -524,7 +527,10 @@ function mountDrawing(
   }
   // Its frame grown round the layers its story opens (layers.ts `holdLayers`).
   if (!into.error) {
-    layerHolds.set(drawing.body, holdLayers(drawing.frame, drawing.body));
+    layerHolds.set(
+      drawing.body,
+      holdLayers(drawing.frame, drawing.body, { moved })
+    );
   }
   return { ...target, mounted, into, mountedAs: target.story.name };
 }
@@ -594,6 +600,11 @@ function ownRoot(body: HTMLElement): Element | null {
   }
   return el;
 }
+
+/** Every outermost element of a story, as {@link ownRoot} reads its first: a story may draw several, one under another. */
+const ownRoots = (body: HTMLElement): Element[] => [
+  ...(ownRoot(body)?.parentElement?.children ?? []),
+];
 
 /** What stands for the drawings until the first mounts, seen only past the wait's grace (DESIGN.md's Real Wait Rule). */
 function waitingFor(name: string): HTMLElement {
@@ -1066,6 +1077,12 @@ export function bootStage(
     inkInView();
   }
 
+  /** The drawing stands elsewhere in its frame: what is placed over it is placed again. */
+  const drawnMoved = () => {
+    ringLit();
+    reread();
+  };
+
   /** `target` mounted in the drawing, at rest. */
   async function mount(asked: Target): Promise<void> {
     replays.load([]);
@@ -1077,26 +1094,33 @@ export function bootStage(
     posed = null;
     moved = new Map();
     const swap = () => {
-      live = mountDrawing(page, stage, made, live, () => {
-        frame.toggleAttribute(ARRIVING, false);
-        clearFault();
-        dress(drawing, target);
-        ground();
-        mark(target);
-        const slot = slotOf(target.story);
-        frame.style.setProperty(
-          "--frame-w",
-          slot === "window" ? "100cqi" : `${slot}px`
-        );
-        // A story mounted anew stands in a viewport as tall as its screen, so one drawn as tall as its screen is read so.
-        drawnTall = 0;
-        if (slot === "window") {
-          page.sizeFrame("window", "window");
-        } else {
-          page.sizeFrame(slot, screenHeight(slot));
-        }
-        waiting.remove();
-      });
+      live = mountDrawing(
+        page,
+        stage,
+        made,
+        live,
+        () => {
+          frame.toggleAttribute(ARRIVING, false);
+          clearFault();
+          dress(drawing, target);
+          ground();
+          mark(target);
+          const slot = slotOf(target.story);
+          frame.style.setProperty(
+            "--frame-w",
+            slot === "window" ? "100cqi" : `${slot}px`
+          );
+          // A story mounted anew stands in a viewport as tall as its screen, so one drawn as tall as its screen is read so.
+          drawnTall = 0;
+          if (slot === "window") {
+            page.sizeFrame("window", "window");
+          } else {
+            page.sizeFrame(slot, screenHeight(slot));
+          }
+          waiting.remove();
+        },
+        drawnMoved
+      );
       return live;
     };
     // Another states file in the drawing's place (a design's directions):
@@ -1607,12 +1631,20 @@ export function bootStage(
    * has just done.
    */
   function fitAt(key: string, width: number): number | null {
-    const own = ownRoot(drawing);
+    const roots = ownRoots(drawing);
     // Read at 1:1: a box on screen stands at the frame's zoom.
     const zoomed = Number(frame.style.zoom) || 1;
-    if (own) {
+    if (roots.length > 0) {
       const read = Math.ceil(
-        Math.max(rectOf(own).width / zoomed, own.scrollWidth)
+        Math.max(
+          ...roots.map((own) =>
+            Math.max(
+              rectOf(own).width / zoomed,
+              // What overflows it is measured to the nearest px, so as much as half of one may stand past that.
+              own.scrollWidth > own.clientWidth ? own.scrollWidth + 1 : 0
+            )
+          )
+        )
       );
       const known = fitOf.get(key);
       if (known !== undefined && width <= known.at) {
@@ -1643,7 +1675,7 @@ export function bootStage(
   /** The drawing `tall` px tall laid out in the screen of width `slot`, where its window is to be taller than that (screen.ts), or where it stood in another's. */
   const inScreen = (slot: number, tall: number) => {
     const drawnIn = viewOf(drawing);
-    if (tall > screenHeight(slot) || pinnedTall(drawnIn) !== null) {
+    if (tall > screenHeight(slot) || pinned(drawnIn)) {
       pinScreen(drawnIn, slot);
     }
   };
@@ -1677,12 +1709,15 @@ export function bootStage(
     inScreen(slot, drawnTall);
     page.sizeFrame(slot, Math.max(screenHeight(slot), drawnTall));
     frame.style.setProperty("--frame-w", `${drawn}px`);
+    frame.style.setProperty("--frame-most", "");
     layersNow(stage);
     const scale = scaleOf(drawn);
     frame.style.zoom = scale < 1 ? String(scale) : "";
+    // With what it paints past its sides, which stands in the window with it.
+    const { left, right } = grownBy(frame);
     canvas.style.setProperty(
       STAGE_GUTTER_VAR,
-      `${gutterBeside(drawn * scale)}px`
+      `${gutterBeside((left + drawn + right) * scale)}px`
     );
     layoutSoon();
   }
@@ -1708,6 +1743,8 @@ export function bootStage(
       "--frame-w",
       fit === null ? "100cqi" : `min(100cqi, ${fit}px)`
     );
+    // What it shows past its sides stands inside the window with it.
+    frame.style.setProperty("--frame-most", "100cqi");
     frame.style.zoom = "";
     canvas.style.setProperty(
       STAGE_GUTTER_VAR,
@@ -1824,7 +1861,7 @@ export function bootStage(
     const grown = grownBy(frame);
     const laidOut: StageLaid = {
       // Its layers with it: the frame stands grown round them (layers.ts).
-      tall: Math.ceil((ownTall() + grown.bottom) * scale),
+      tall: Math.ceil((grown.top + ownTall() + grown.bottom) * scale),
       scale,
       whole: wholeOf(drawn),
       width: drawn,
@@ -2314,10 +2351,25 @@ export function bootStage(
     comparing?.against ? found.filter((one) => one.kind !== "went") : [];
 
   /** Where a difference's ring stands in the frame: one that went on the compared picture, beside the kept drawing where the two stand side by side. */
-  const ringBox = (one: DifferenceRead): DrawingBox =>
-    beside && one.kind === "went"
-      ? { ...one.box, x: one.box.x + drawnWidth + tokenPx(BESIDE_GAP) }
-      : one.box;
+  const ringBox = (one: DifferenceRead): DrawingBox => {
+    if (one.kind !== "went") {
+      return one.box;
+    }
+    const { x, y } = againstAt();
+    return {
+      ...one.box,
+      x: one.box.x + x + (beside ? drawnWidth + tokenPx(BESIDE_GAP) : 0),
+      y: one.box.y + y,
+    };
+  };
+
+  /** Where the compared state's picture stands in the frame, its drawing's corner on the kept one's: what each paints over and before itself holds it in by as much ({@link arrange}). */
+  const againstAt = (): { x: number; y: number } => {
+    const { left, top } = grownBy(frame);
+    return compared
+      ? { x: left - compared.start.x, y: top - compared.start.y }
+      : { x: 0, y: 0 };
+  };
 
   /** A state's name as the states list says it: its own story's, whichever variant or width is drawn. */
   const stateName = (target: Target): string => {
@@ -2350,7 +2402,14 @@ export function bootStage(
     if (!el.isConnected) {
       frame.insertBefore(el, rings);
     }
-    compared = { el, h: drawn.h, parts: drawn.parts, ref, w: drawn.w };
+    compared = {
+      el,
+      h: drawn.h,
+      parts: drawn.parts,
+      ref,
+      start: drawn.start ?? { x: 0, y: 0 },
+      w: drawn.w,
+    };
     firstUntil = performance.now() + SETTLE_MS;
     reread();
   }
@@ -2406,6 +2465,24 @@ export function bootStage(
   const bothDrawn = (): boolean =>
     !!(compared && live && !live.into.error && !fault && !frame.hidden);
 
+  /** The compared state's picture placed in the frame, which stands at least as big as it. */
+  function stillPlaced(): void {
+    const { x, y } = againstAt();
+    const { h, w } = compared ?? { h: 0, w: 0 };
+    for (const [name, px] of Object.entries({ x, y, w, h: y + h })) {
+      frame.style.setProperty(
+        `--against-${name}`,
+        comparing && compared ? `${px}px` : ""
+      );
+    }
+  }
+
+  /** The kept drawing stood in from the frame's corner as far as the compared one is from its picture's, so the two corners meet. */
+  function cornersMet(): void {
+    const { x, y } = compared?.start ?? { x: 0, y: 0 };
+    layerHolds.get(drawing)?.inset({ left: x, top: y });
+  }
+
   /** What differs, read; the two arranged and ringed, and told the panel. */
   function readDifferences(): void {
     if (!(
@@ -2417,13 +2494,18 @@ export function bootStage(
       return;
     }
     const drawn = bothDrawn();
+    // Before anything is read: it may move the kept drawing.
+    cornersMet();
     found = drawn
       ? differences(
           compared.parts,
           partsRead(drawing, frame, Number(frame.style.zoom) || 1)
         )
       : [];
-    beside = drawn && room() >= 2 * drawnWidth + tokenPx(BESIDE_GAP);
+    beside =
+      drawn &&
+      room() >=
+        drawnWidth + tokenPx(BESIDE_GAP) + Math.max(drawnWidth, compared.w);
     arrange();
     tellDifferences();
     const [first] = ringed();
@@ -2454,12 +2536,10 @@ export function bootStage(
   function arrange(): void {
     const on = !!(comparing && compared);
     const flipped = on && !beside && comparing?.show === "compared";
+    cornersMet();
+    stillPlaced();
     frame.classList.toggle("cawco-stage-beside", on && beside);
     frame.classList.toggle("cawco-stage-flipped", flipped);
-    frame.style.setProperty(
-      "--against-h",
-      on && compared ? `${compared.h}px` : ""
-    );
     names.hidden = !(on && beside && live && compared);
     if (!names.hidden && live && compared) {
       names.style.setProperty("--frame-w", `${drawnWidth}px`);
@@ -2834,6 +2914,7 @@ export function bootStage(
     // As wide as what the story and its layers draw (ink.ts `drawnWidth`), from the frame's start; as tall as the frame, which stands grown round its layers (layers.ts).
     const ownWidth = Number.parseFloat(style.width) || 0;
     const width = Math.min(ownWidth, inkDrawnWidth(drawing, layersOf(drawing)));
+    const { left, top } = grownBy(frame);
     return {
       rect: {
         x: rect.x,
@@ -2845,6 +2926,7 @@ export function bootStage(
         w: width,
         h: Number.parseFloat(style.height) || 0,
       },
+      start: { x: left, y: top },
       scale: devicePixelRatio,
       whole:
         rect.left >= -0.5 &&

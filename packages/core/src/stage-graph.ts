@@ -417,6 +417,8 @@ export interface ComparedStill {
   h: number;
   parts: PartRead[];
   png: string;
+  /** Where the drawing's own corner stands in the picture, px; unsaid: at the picture's. */
+  start?: { x: number; y: number };
   w: number;
 }
 
@@ -853,8 +855,10 @@ export function comparedStillOf(value: unknown): ComparedStill | null {
     return null;
   }
   const parts = still.parts.map(partReadOf);
+  const at = isRecord(still.start) ? still.start : null;
+  const start = { x: finite(at?.x) ?? 0, y: finite(at?.y) ?? 0 };
   return parts.every((one) => one !== null)
-    ? { png: still.png, w, h, parts: parts as PartRead[] }
+    ? { png: still.png, w, h, start, parts: parts as PartRead[] }
     : null;
 }
 

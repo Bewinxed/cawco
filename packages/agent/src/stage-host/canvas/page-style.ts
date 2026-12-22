@@ -61,8 +61,8 @@ html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
 .cawco-section-failed-place > span:first-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .cawco-section-failed-place > span:last-child { flex: none; }
 /* A width's document (frame-doc.ts): a viewport as wide as its width and as tall as its screen, which the mode sizes
-   (runtime.ts \`sizeFrame\`), and as tall as what its drawing paints past that (layers.ts \`holdLayers\`); its document's own page drawn in it, no border of its own. */
-.cawco-width-frame { display: block; box-sizing: content-box; inline-size: var(--view-w, 100%); block-size: max(var(--view-h, 100dvh), var(--drawn-h, 0px));
+   (runtime.ts \`sizeFrame\`), and as big as what its drawing paints past that (layers.ts \`holdLayers\`); its document's own page drawn in it, no border of its own. */
+.cawco-width-frame { display: block; box-sizing: content-box; inline-size: max(var(--view-w, 100%), var(--drawn-w, 0px)); block-size: max(var(--view-h, 100dvh), var(--drawn-h, 0px));
   border: 0; margin: 0; padding: 0; background: transparent; }
 /* The rig's width's document (rig.ts): a viewport like any other, laid out and drawn where nobody sees it, under the page,
    so its frames come and its loops run as a drawing's in view do. */
@@ -109,8 +109,9 @@ html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0;
    scroll stays where it stood. What spills past its sides is cut, but no nearer than a popover's shadow reaches (DESIGN.md,
    Shadows: the overlay's 48px blur): cut at the gutter, a popover's shadow stood as a grey box beside it, its hard sides
    running down past its foot. */
-.cawco-stage-frame { position: relative; inline-size: calc(var(--frame-w) + var(--layers-right, 0px));
-  block-size: max(var(--held-h, 0px), var(--against-h, 0px), calc(var(--frame-h, 0px) + var(--layers-bottom, 0px)));
+.cawco-stage-frame { position: relative; inline-size: calc(var(--layers-left, 0px) + var(--frame-w) + var(--layers-right, 0px));
+  max-inline-size: var(--frame-most, none);
+  block-size: max(var(--held-h, 0px), var(--against-h, 0px), calc(var(--layers-top, 0px) + var(--frame-h, 0px) + var(--layers-bottom, 0px)));
   --stage-ink-reach: calc(2 * var(--spacing-sections)); overflow: clip; overflow-clip-margin: var(--stage-ink-reach); }
 .cawco-stage-frame[hidden] { display: none; }
 /* A press on another states file (stage.ts \`reach\`): the drawing that stood is the wait's stand-in at once, dimmed and
@@ -123,10 +124,12 @@ html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0;
 ::view-transition-old(cawco-stage-drawing), ::view-transition-new(cawco-stage-drawing) {
   animation-duration: var(--duration-base, 200ms); animation-timing-function: var(--ease-in-out, ease-in-out); }
 /* Compare (stage.ts compare): the hub's picture of the state compared with, laid hidden under the drawing at its width; side
-   by side it stands the gap past it, and flipped it stands in its place. Placed by the left edge, as the boxes its rings are read in are. */
-.cawco-stage-against { position: absolute; inset-block-start: 0; left: 0; max-inline-size: none; visibility: hidden; pointer-events: none; }
-.cawco-stage-frame.cawco-stage-beside { inline-size: calc(2 * var(--frame-w) + var(--spacing) * 6); }
-.cawco-stage-beside > .cawco-stage-against { left: calc(var(--frame-w) + var(--spacing) * 6); visibility: visible; }
+   by side it stands the gap past it, and flipped it stands in its place, each drawing's corner on the other's (stage.ts
+   \`arrange\` says how far in its own stands). Placed by the left edge, as the boxes its rings are read in are. */
+.cawco-stage-against { position: absolute; inset-block-start: var(--against-y, 0px); left: var(--against-x, 0px); max-inline-size: none; visibility: hidden; pointer-events: none; }
+.cawco-stage-frame.cawco-stage-beside { max-inline-size: none;
+  inline-size: calc(var(--frame-w) + var(--spacing-groups) + max(var(--layers-left, 0px) + var(--frame-w) + var(--layers-right, 0px), var(--against-x, 0px) + var(--against-w, 0px))); }
+.cawco-stage-beside > .cawco-stage-against { left: calc(var(--against-x, 0px) + var(--frame-w) + var(--spacing-groups)); visibility: visible; }
 .cawco-stage-flipped > .cawco-stage-against { visibility: visible; }
 .cawco-stage-flipped > .cawco-width-frame { visibility: hidden; }
 /* Side by side, each drawing named over its own column. */

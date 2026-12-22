@@ -1,7 +1,7 @@
 /**
  * What a drawing shows past its own box, and the frame that holds it: what
- * its story paints below its body in place (an absolute menu under its
- * button, paint.ts), and the floating layers it opens (a popover, a menu, a sheet or a
+ * its story paints past its body in place (an absolute menu under or over
+ * its button, a count on its corner, paint.ts), and the floating layers it opens (a popover, a menu, a sheet or a
  * dialog: one its kit portals to its document's body, or places fixed to
  * the viewport in place). A frame is as big as its drawing, what it
  * paints past it and every layer its story opened, so the graph and a
@@ -11,16 +11,17 @@
  * viewport shows it: one pinned to the screen's foot (a sheet, a toast)
  * grows the frame to the screen's foot and no further. What is painted in
  * place below the screen is on the page, which the app scrolls to: the frame
- * grows past the screen for it ({@link belowShown}).
+ * grows past the screen for it ({@link pastShown}).
  *
- * The frame grows by its foot and its end ({@link holdLayers}), never its
- * origin: the drawing keeps its frame's start, so the rings, the guides and
- * Compare, each placed from the frame's start, stand where they stood. Its
- * picture and the room the window lacks for it read the frame so grown
- * (stage.ts); the report's box reads the same reach off a drawing with no
- * frame (ink.ts `drawnBox`, rig.ts). Every box is read in the page's
- * viewport, through the overlay's mapping of each frame (preview overlay
- * frames.ts `rectOf`), and written in the frame's own px.
+ * The frame grows on every side ({@link holdLayers}). Over its top and
+ * before its start its body moves in by what it paints there, for a document
+ * paints nothing past its own corner; the frame grows as much, so whatever
+ * is placed from the frame's corner by where things stand (the rings, the
+ * guides) stands on them still. Its picture and the room the window lacks for it read
+ * the frame so grown (stage.ts); the report's box reads the same reach off a
+ * drawing with no frame (ink.ts `drawnBox`, rig.ts). Every box is read in
+ * the page's viewport, through the overlay's mapping of each frame (preview
+ * overlay frames.ts `rectOf`), and written in the frame's own px.
  */
 
 import {
@@ -30,7 +31,6 @@ import {
   styleOf,
   viewOf,
 } from "@cawco/core/realm";
-import { screenHeight } from "@cawco/core/stage";
 import {
   inTop,
   mapped,
@@ -42,25 +42,25 @@ import {
   cut,
   type Edges,
   inkWidth,
+  type Painted,
   paintedIn,
-  TOP_LAYER,
+  type Reach,
   unseen,
 } from "./paint";
-import { pinnedTall, pinScreen, standInScreen, WINDOW_GREW } from "./screen";
+import {
+  pinned,
+  pinScreen,
+  screenOf,
+  standInScreen,
+  TOP_LAYER,
+  WINDOW_GREW,
+} from "./screen";
 
 /** What a drawing mounts into: the stage's, a build's and the rig's bodies alike. */
 const BODY = ".cawco-frame-body";
 /** A width's document's own children of its body, none of them a layer: where its drawings stand, the app's empty page beside it, scripts and styles. */
 const PAGE_OWN =
   "#cawco-frame, #cawco-canvas, [data-cawco-probe], script, style, link, template, noscript";
-
-/** How far a frame's layers reach past each of its sides, px, 0 where they stand inside it. */
-export interface Reach {
-  bottom: number;
-  left: number;
-  right: number;
-  top: number;
-}
 
 const NONE: Reach = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -215,30 +215,39 @@ const atWindow = (body: HTMLElement): boolean =>
   body.style.inlineSize.endsWith("%");
 
 /**
- * How tall the window of drawing `body`'s document stands with nothing
- * painted past a drawing's foot: its screen, or the drawings in it where they
- * are taller. A window grown to show what is painted below them (a menu at
- * the foot of a tall page) is taller; a layer pinned to its foot counts as
- * far as this one, else it would hold the window at that height once the
- * menu has closed.
+ * The window of drawing `body`'s document with nothing painted past a
+ * drawing: its screen, or as far as the drawings in it reach where that is
+ * further. A window grown to show what is painted past them (a menu at the
+ * foot of a tall page) is bigger; a layer pinned to its foot or its end
+ * counts as far as this one, else it would hold the window at that size once
+ * the menu has closed.
  */
-function ownWindowTall(body: HTMLElement): number {
-  const { innerHeight, innerWidth } = viewOf(body);
+function ownWindow(body: HTMLElement): { tall: number; wide: number } {
+  const view = viewOf(body);
+  const { innerHeight, innerWidth } = view;
   if (atWindow(body)) {
-    return innerHeight;
+    return { tall: innerHeight, wide: innerWidth };
   }
-  const feet = [...body.ownerDocument.querySelectorAll(BODY)].map(
-    (one) => one.getBoundingClientRect().bottom
+  const { tall, wide } = screenOf(view);
+  const boxes = [...body.ownerDocument.querySelectorAll(BODY)].map((one) =>
+    one.getBoundingClientRect()
   );
-  return Math.min(innerHeight, Math.max(screenHeight(innerWidth), ...feet));
+  return {
+    tall: Math.min(
+      innerHeight,
+      Math.max(tall, ...boxes.map((one) => one.bottom))
+    ),
+    wide: Math.min(
+      innerWidth,
+      Math.max(wide, ...boxes.map((one) => one.right))
+    ),
+  };
 }
 
 /** The viewport drawing `body`'s layers stand in, its width's document's, in the page's viewport. */
 export function windowOf(body: HTMLElement): Edges {
-  const box = inTop(
-    body,
-    new DOMRect(0, 0, viewOf(body).innerWidth, ownWindowTall(body))
-  );
+  const { tall, wide } = ownWindow(body);
+  const box = inTop(body, new DOMRect(0, 0, wide, tall));
   return {
     left: box.left,
     top: box.top,
@@ -248,22 +257,42 @@ export function windowOf(body: HTMLElement): Edges {
 }
 
 /**
- * How far past its foot a frame grows for what drawing `body` paints
- * `below` it, in its own px: all of it, for the page scrolls to it in the
- * app. None where the drawing is its screen, exactly as tall (`100dvh`): the
- * app's window ends there, and a window grown for it would grow the drawing
- * too. At the page's own window ({@link atWindow}), as far as that shows.
+ * How far past each side a frame grows for what drawing `body` paints there
+ * in place (`painted`), in its own px: all of it. Below, the page scrolls to
+ * it in the app; none where the drawing is its screen, exactly as tall
+ * (`100dvh`), for the app's window ends there. Over its top and past its
+ * start and its end none where the drawing covers its screen, both ways: it
+ * is a page, whose edges are the app's window's (a skip link parked over
+ * it). At the page's own window ({@link atWindow}), as far as that shows.
+ * `lead`: how far in from its frame's own corner the body stands already (a
+ * margin of the story's first box, out through the body).
  */
-export function belowShown(body: HTMLElement, below: number): number {
-  if (below <= 0.5) {
-    return 0;
-  }
-  const { innerHeight, innerWidth } = viewOf(body);
+export function pastShown(
+  body: HTMLElement,
+  painted: Painted,
+  lead = { left: 0, top: 0 }
+): Reach {
+  const { past } = painted;
+  const { tall: screenTall } = screenOf(viewOf(body));
   const tall = body.offsetHeight;
+  const px = (far: number) => (far > 0.5 ? Math.ceil(far) : 0);
+  const page =
+    tall >= screenTall && inkWidth(body, painted) === body.offsetWidth;
+  const sides = page
+    ? NONE
+    : {
+        top: px(past.top - lead.top),
+        right: px(past.right),
+        bottom: 0,
+        left: px(past.left - lead.left),
+      };
+  const bottom = px(past.bottom);
   if (atWindow(body)) {
-    return Math.max(0, Math.min(Math.ceil(below), innerHeight - tall));
+    const room = Math.max(0, viewOf(body).innerHeight - tall);
+    const top = Math.min(sides.top, room);
+    return { ...sides, top, bottom: Math.min(bottom, room - top) };
   }
-  return tall === screenHeight(innerWidth) ? 0 : Math.ceil(below);
+  return { ...sides, bottom: tall === screenTall ? 0 : bottom };
 }
 
 /** Whether box `a` holds all of `b`. */
@@ -363,24 +392,21 @@ export const reachPast = (box: Edges, painted: Edges | null): Reach =>
       }
     : NONE;
 
-/** How far a frame stands grown past its foot and its end for what its drawing shows there, in its own px: the sides growing which moves nothing it holds. */
-export interface Grown {
-  bottom: number;
-  right: number;
+/** How far each frame stands grown past its own box on each side, in its own px, by its frame: none for one that shows nothing past it. */
+const grown = new WeakMap<HTMLElement, Reach>();
+
+/** How far frame `frame` stands grown past its own box on each side, in its own px ({@link holdLayers}). */
+export const grownBy = (frame: HTMLElement): Reach => grown.get(frame) ?? NONE;
+
+/** How far in from its frame's corner a drawing stands, px. */
+interface Inset {
+  left: number;
+  top: number;
 }
-
-const UNGROWN: Grown = { bottom: 0, right: 0 };
-
-/** The margins each frame stands grown by, by its frame: none for one that shows nothing past it. */
-const grown = new WeakMap<HTMLElement, Grown>();
-
-/** How far frame `frame` stands grown past its foot and its end, in its own px ({@link holdLayers}). */
-export const grownBy = (frame: HTMLElement): Grown =>
-  grown.get(frame) ?? UNGROWN;
 
 /** A frame held round what its drawing shows: measured again now, or let go. */
 export interface LayersHeld {
-  /** How wide the drawing and its layers are, px from the body's start, as last measured (ink.ts `drawnWidth`). */
+  /** How wide the drawing and its layers are, px from its frame's start, as last measured (ink.ts `drawnWidth`). */
   across: () => number;
   /**
    * How much of the height the drawing and what it shows stand at came of
@@ -391,6 +417,8 @@ export interface LayersHeld {
    * off. Such a drawing stands as tall as it does in its screen.
    */
   added: () => number;
+  /** Its body stood in from its frame's corner by no less than `room` from now on, px: what a picture laid over it stands in by (stage.ts `compare`). */
+  inset: (room: Inset) => void;
   /** Measured and grown now, as a reading of the frame wants it whole (a picture, the room it lacks). */
   now: () => void;
   release: () => void;
@@ -504,13 +532,25 @@ export function watchLayers(
   };
 }
 
+const SIDES = ["top", "right", "bottom", "left"] as const;
+
+/** Element `el` told how far a frame stands grown past each side (body.ts, page-style.ts); written only where it changes, for a write is a change of the tree. */
+function grow(el: HTMLElement, by: Reach): void {
+  for (const side of SIDES) {
+    const next = by[side] ? `${by[side]}px` : "";
+    if (el.style.getPropertyValue(`--layers-${side}`) !== next) {
+      el.style.setProperty(`--layers-${side}`, next);
+    }
+  }
+}
+
 /** The data attribute a frame cut to its story's crop carries (ink.ts `holdCrop`): its cut holds its layers on every side, so it is never grown for them here. */
 export const CUT_FRAME = "cawcoCut";
 
 /** Each float drawing `body` and its document hold stood in the screen the document is pinned to (screen.ts): each of them, read over the whole tree, for one that adds nothing to the drawing's size (paint.ts passes an empty box over) stands on the window all the same. */
 function standOnScreen(body: HTMLElement): void {
   const view = viewOf(body);
-  if (pinnedTall(view) !== null) {
+  if (pinned(view)) {
     const layers = layersOnPage(body.ownerDocument);
     standInScreen(view, [
       ...floatsUnder(body),
@@ -520,25 +560,29 @@ function standOnScreen(body: HTMLElement): void {
   }
 }
 
-/** What a frame is held at: how far it grows, and how wide its drawing and layers are. */
-interface Measured extends Grown {
+/** What a frame is held at: how far it grows, and how wide its drawing and layers are from the body's start. */
+interface Measured extends Reach {
   across: number;
+  /** How much of what it grows by at its end the drawing paints there in place: its body gives that way where its width is its window's ({@link atWindow}). */
+  ends: number;
 }
+const AT_REST: Measured = { ...NONE, across: 0, ends: 0 };
 
 /** What the holder of a frame hears and says of its drawing ({@link holdLayers}). */
 export interface Holding {
   /** Hears each measurement. */
   measured?: () => void;
+  /** Hears the drawing stand elsewhere in its frame: further in, or less, by what it paints over and before itself. */
+  moved?: () => void;
   /** Whether the drawing has come to rest once; unsaid as true. */
   rested?: () => boolean;
 }
 
 /**
- * Frame `frame` grown at its foot and its end to hold everything drawing
- * `body` shows past it: what it paints below its foot in place
- * ({@link belowShown}), and every layer it opened ({@link layersOf}) below
- * it and past its end, as far as its width's document's viewport shows
- * each. The page scrolls to it, a picture holds it, and the view holding a
+ * Frame `frame` grown to hold everything drawing `body` shows past it: what
+ * it paints in place past each side ({@link pastShown}), and every layer it
+ * opened ({@link layersOf}) below it and past its end, as far as its
+ * width's document's viewport shows each. The page scrolls to it, a picture holds it, and the view holding a
  * build's page sizes to it. Measured now and
  * again in the next animation frame after anything of it may have moved
  * ({@link watchLayers}), `measured` hearing each; and as its holder lays the
@@ -553,7 +597,8 @@ export interface Holding {
  * stands at before it grows, so growing it moves neither the drawing nor a
  * layer placed against it, and a layer read before its kit placed it is
  * read again where it lands. An uncut drawing stands at its viewport's
- * start, so no layer stands above it or before its start; a frame cut to
+ * start, but for what it paints over or before itself, so no layer grows it
+ * there; a frame cut to
  * its crop holds its layers in its cut (ink.ts `holdCrop`) and is not grown
  * here. A frame scaled on screen (Fit's zoom) is grown
  * in its own px. The release lets it go.
@@ -561,46 +606,56 @@ export interface Holding {
 export function holdLayers(
   frame: HTMLElement,
   body: HTMLElement,
-  { measured, rested }: Holding = {}
+  { measured, moved: stoodElsewhere, rested }: Holding = {}
 ): LayersHeld {
   let asked = 0;
   let across = 0;
-  /** How tall the drawing's document must be to draw all it shows (page-style.ts `.cawco-width-frame`), as last written; 0 where its window's own height does. */
-  let drawnTall = 0;
-  function writeTall(tall: number): void {
-    if (tall !== drawnTall) {
-      drawnTall = tall;
-      // Its window is to be as tall: laid out in its screen from here on.
-      const { innerWidth } = viewOf(body);
-      if (tall > screenHeight(innerWidth)) {
-        pinScreen(viewOf(body), innerWidth);
-      }
-      frame.style.setProperty("--drawn-h", tall ? `${tall}px` : "");
-    }
-  }
-  function write(next: Grown): void {
-    writeTall(
-      next.bottom && !atWindow(body)
-        ? body.offsetHeight + next.bottom - added
-        : 0
-    );
-    const was = grownBy(frame);
-    if (next.bottom === was.bottom && next.right === was.right) {
+  /** What holds the body in from its frame's corner: the frame itself, or where it stands in its width's document (body.ts). */
+  const within = frame.contains(body) ? frame : body.parentElement;
+  /** What a picture laid over it stands in by ({@link LayersHeld.inset}). */
+  let least: Inset = { left: 0, top: 0 };
+  /** How big the drawing's document must be to draw all it shows (page-style.ts `.cawco-width-frame`), as last written; 0 where its window's own size does. */
+  const drawn = { tall: 0, wide: 0 };
+  function writeDrawn(tall: number, wide: number): void {
+    if (tall === drawn.tall && wide === drawn.wide) {
       return;
     }
-    if (next.bottom || next.right) {
-      grown.set(frame, next);
+    Object.assign(drawn, { tall, wide });
+    // Its window is to be as big: laid out in its screen from here on.
+    const view = viewOf(body);
+    const screen = screenOf(view);
+    const wider = wide > screen.wide;
+    if (tall > screen.tall || wider) {
+      pinScreen(view, screen.wide, wider);
+    }
+    frame.style.setProperty("--drawn-h", tall ? `${tall}px` : "");
+    frame.style.setProperty("--drawn-w", wide ? `${wide}px` : "");
+  }
+  function write(next: Measured): void {
+    const { bottom, left, right, top } = next;
+    const past = SIDES.some((side) => next[side] > 0);
+    if (past && !atWindow(body)) {
+      writeDrawn(top + body.offsetHeight + bottom - added, left + next.across);
+    } else {
+      writeDrawn(0, 0);
+    }
+    const was = grownBy(frame);
+    // Its own document inherits nothing of the frame's.
+    if (within && within !== frame) {
+      grow(within, { top, left, right: next.ends, bottom: 0 });
+    }
+    if (SIDES.every((side) => next[side] === was[side])) {
+      return;
+    }
+    if (past) {
+      grown.set(frame, { top, right, bottom, left });
     } else {
       grown.delete(frame);
     }
-    frame.style.setProperty(
-      "--layers-bottom",
-      next.bottom ? `${next.bottom}px` : ""
-    );
-    frame.style.setProperty(
-      "--layers-right",
-      next.right ? `${next.right}px` : ""
-    );
+    grow(frame, next);
+    if (top !== was.top || left !== was.left) {
+      stoodElsewhere?.();
+    }
   }
 
   /** The drawing itself moved since it was last measured: what it stands at now is not its window's doing alone. */
@@ -610,18 +665,47 @@ export function holdLayers(
   let added = 0;
   /** What the window has added ({@link LayersHeld.added}), the drawing standing `tall` px with what it shows: none in a window no taller than its screen, or one the person sizes. */
   function windowAdds(tall: number): void {
-    const { innerHeight, innerWidth } = viewOf(body);
+    const view = viewOf(body);
+    const { innerHeight } = view;
+    const screen = screenOf(view);
     if (
       atWindow(body) ||
-      innerWidth !== last.across ||
-      innerHeight <= screenHeight(innerWidth)
+      screen.wide !== last.across ||
+      innerHeight <= screen.tall
     ) {
       added = 0;
     } else if (innerHeight !== last.window && !itself) {
       added = Math.max(0, added + tall - last.tall);
     }
-    last = { across: innerWidth, tall, window: innerHeight };
+    last = { across: screen.wide, tall, window: innerHeight };
     itself = false;
+  }
+
+  /** At the page's own window, what the drawing paints past its end stood by the body giving way, as last measured ({@link endsGiven}). */
+  let given = { over: 0, vain: false, wide: 0, window: 0 };
+  /**
+   * How far the body gives way at its end for the `over` px it paints past
+   * it, where its width is its window's: that far, but not for what follows
+   * the window and never the body (a bar of `100vw`). That reaches further
+   * past by as much as the body gave, so it was given in vain, and the
+   * window cuts it as the app's does.
+   */
+  function endsGiven(over: number): number {
+    if (!atWindow(body)) {
+      return over;
+    }
+    const window = viewOf(body).innerWidth;
+    const wide = body.offsetWidth;
+    const less = window === given.window ? given.wide - wide : 0;
+    given = {
+      over,
+      vain:
+        window === given.window &&
+        (given.vain || (less > 0 && over - given.over >= less - 1)),
+      wide,
+      window,
+    };
+    return given.vain ? 0 : over;
   }
 
   function measure(): Measured {
@@ -632,8 +716,8 @@ export function holdLayers(
     const was = grownBy(frame);
     // Its own box: as it stands, less what it is grown by now.
     const box = {
-      left: rect.left,
-      top: rect.top,
+      left: rect.left + was.left * scale,
+      top: rect.top + was.top * scale,
       right: rect.right - was.right * scale,
       bottom: rect.bottom - was.bottom * scale,
     };
@@ -642,10 +726,22 @@ export function holdLayers(
     const shown = layersBox(layersWith(body, painted.floats), windowOf(body));
     const reach = reachPast(box, shown);
     const px = (page: number) => (page > 0.5 ? Math.ceil(page / scale) : 0);
+    const past = pastShown(body, painted, {
+      left: (at.left - box.left) / scale,
+      top: (at.top - box.top) / scale,
+    });
+    const ends = endsGiven(past.right);
     return {
-      across: Math.max(ink, shown ? px(shown.right - at.left) : 0),
-      bottom: Math.max(px(reach.bottom), belowShown(body, painted.below)),
-      right: px(reach.right),
+      across: Math.max(
+        ink,
+        ends && body.offsetWidth + ends,
+        shown ? px(shown.right - at.left) : 0
+      ),
+      bottom: Math.max(px(reach.bottom), past.bottom),
+      ends,
+      left: Math.max(past.left, least.left),
+      right: Math.max(px(reach.right), ends),
+      top: Math.max(past.top, least.top),
     };
   }
 
@@ -658,12 +754,12 @@ export function holdLayers(
       CUT_FRAME in frame.dataset
     ) {
       added = 0;
-      write(UNGROWN);
+      write(AT_REST);
       return;
     }
     // At a new width it is read in that width's screen first, as it was mounted.
-    if (viewOf(body).innerWidth !== last.across) {
-      writeTall(0);
+    if (screenOf(viewOf(body)).wide !== last.across) {
+      writeDrawn(0, 0);
     }
     const runs = watch.moving();
     let next = runs.length > 0 ? atEnd(runs, measure) : measure();
@@ -672,10 +768,13 @@ export function holdLayers(
       next = {
         across: Math.max(next.across, shown.across),
         bottom: Math.max(next.bottom, shown.bottom),
+        ends: Math.max(next.ends, shown.ends),
+        left: Math.max(next.left, shown.left),
         right: Math.max(next.right, shown.right),
+        top: Math.max(next.top, shown.top),
       };
     }
-    ({ across } = next);
+    across = next.left + next.across;
     itself ||= runs.length > 0;
     windowAdds(body.offsetHeight + next.bottom);
     write(next);
@@ -690,11 +789,17 @@ export function holdLayers(
   return {
     across: () => across,
     added: () => added,
+    inset: (room) => {
+      if (room.left !== least.left || room.top !== least.top) {
+        least = room;
+        now();
+      }
+    },
     now,
     release: () => {
       cancelAnimationFrame(asked);
       watch.release();
-      write(UNGROWN);
+      write(AT_REST);
     },
   };
 }

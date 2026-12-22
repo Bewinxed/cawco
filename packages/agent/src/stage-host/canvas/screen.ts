@@ -1,25 +1,27 @@
 /**
- * A drawing taller than its screen, laid out as in its screen.
+ * A drawing bigger than its screen, laid out as in its screen.
  *
- * A story is shown whole in a window as tall as it, and one that sizes
- * itself by its window's height would then stretch with it: two sections
- * of `100dvh` each took the whole drawing's height. The page a person
+ * A story is shown whole in a window as big as it, and one that sizes
+ * itself by its window would then stretch with it: two sections of `100dvh`
+ * each took the whole drawing's height, and a bar of `100vw` with a count on
+ * its corner grew by that corner without end. The page a person
  * scrolls is laid out against their screen, and what stands past it is drawn
  * on; a browser's own full-page picture does that (Playwright's and
  * Chrome's draw beyond the viewport and leave it as it is), and tools that
  * resize the window instead stretch such a section. A live frame has no
- * such drawing, so what reads its window's height is answered with its
- * screen's (core stage.ts `screenHeight`):
- * - `vh`, `svh`, `dvh`, `lvh`, `vmin`, `vmax`, and `vb` or `vi` where the
- *   root's writing makes it the height: each length in a sheet, a keyframe,
+ * such drawing, so what reads its window's size is answered with its
+ * screen's (core stage.ts `screenHeight` for its width):
+ * - `vh`, `vw`, `vb`, `vi`, `vmin`, `vmax` and their `s`, `l` and `d`
+ *   kin: each length in a sheet, a keyframe,
  *   a custom property, an inline style, inside `calc()` or not, is written
  *   as a multiple of a property ({@link SCREEN_UNITS}) that is the browser's
  *   own unit until the document is pinned. The method of the published
  *   polyfills of these units; none reads a page's own sheets.
- * - A media query's height, aspect ratio and orientation, in a sheet or asked
- *   by script: the browser's own answer in a frame of that screen's size.
- * - A box placed against the window (`fixed`, or in the top layer): its foot
- *   and its heights in `%` against the screen's ({@link standInScreen}). One
+ * - A media query's height, aspect ratio and orientation, and its width
+ *   where the window grew across, in a sheet or asked by script: the
+ *   browser's own answer in a frame of that screen's size.
+ * - A box placed against the window (`fixed`, or in the top layer): its foot,
+ *   its end and its sizes in `%` against the screen's ({@link standInScreen}). One
  *   placed by an anchor keeps the whole window: it stands by what opened it,
  *   however far down the page that is.
  * - The window's `resize`, said as it grows for the drawing alone: the
@@ -40,24 +42,32 @@ import { isA, styleOf } from "@cawco/core/realm";
 import { screenHeight } from "@cawco/core/stage";
 import { holdsPositioned } from "./held-scroll";
 import { answerList, FAILS, HOLDS, ownText } from "./media-lists";
-import { TOP_LAYER } from "./paint";
 
 type Win = Window & typeof globalThis;
 
-/** The properties a length in the window's height is written by, each the browser's own unit until a document is pinned: set at every document stories draw in (body.ts `DOCUMENT_CSS`). */
+/** A story's screen, px. */
+export interface StoryScreen {
+  tall: number;
+  wide: number;
+}
+
+/** What the platform puts in a document's top layer, over every z-index of it: a shown popover and a modal dialog. */
+export const TOP_LAYER = ":popover-open, :modal";
+
+/** The properties a length in the window's size is written by, each the browser's own unit until a document is pinned: set at every document stories draw in (body.ts `DOCUMENT_CSS`). */
 export const SCREEN_UNITS =
-  ":root { --cawco-vh: 1vh; --cawco-vb: 1vb; --cawco-vi: 1vi; }";
+  ":root { --cawco-vw: 1vw; --cawco-vh: 1vh; --cawco-vb: 1vb; --cawco-vi: 1vi; }";
 
 /** A window told that it grew for its drawing alone, by what holds its drawing (layers.ts `watchLayers`): its own `resize` is kept from the story. */
 export const WINDOW_GREW = "cawco:window-grew";
 
-/** A string or an address, passed over; else a number in a unit that reads the window's height. */
+/** A string or an address, passed over; else a number in a unit that reads the window's size. */
 const LENGTHS =
-  /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|url\([^)"']*\)|(?<![\w-])(?<count>[+-]?(?:\d*\.)?\d+(?:e[+-]?\d+)?)[sld]?v(?<unit>h|b|i|min|max)(?![\w-])/giu;
+  /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|url\([^)"']*\)|(?<![\w-])(?<count>[+-]?(?:\d*\.)?\d+(?:e[+-]?\d+)?)[sld]?v(?<unit>w|h|b|i|min|max)(?![\w-])/giu;
 /** Text that may hold such a number. */
-const MAY_HOLD = /\d[sld]?v(?:h|b|i|min|max)(?![\w-])/iu;
+const MAY_HOLD = /\d[sld]?v(?:w|h|b|i|min|max)(?![\w-])/iu;
 
-/** `css` with each length in the window's height written by {@link SCREEN_UNITS}. */
+/** `css` with each length in the window's size written by {@link SCREEN_UNITS}. */
 const byScreen = (css: string): string =>
   css.replace(LENGTHS, (all, ...rest) => {
     const { count, unit } = rest.at(-1) as { count?: string; unit?: string };
@@ -66,7 +76,7 @@ const byScreen = (css: string): string =>
     }
     const of = unit.toLowerCase();
     return of === "min" || of === "max"
-      ? `calc(${count} * ${of}(1vw, var(--cawco-vh)))`
+      ? `calc(${count} * ${of}(var(--cawco-vw), var(--cawco-vh)))`
       : `calc(${count} * var(--cawco-v${of}))`;
   });
 
@@ -99,7 +109,7 @@ const IMPORTANT = /\s*!important\s*$/u;
 
 /**
  * Each declaration of `style`, whose text is `text`, that holds a length in
- * the window's height written by {@link byScreen}. One at a time, never the
+ * the window's size written by {@link byScreen}. One at a time, never the
  * whole text again: a longhand a shorthand of `var()` set is written there
  * as nothing (`margin: var(--gap); margin-top: 10vh`), and the text put back
  * lost it.
@@ -122,12 +132,16 @@ function writeByScreen(style: CSSStyleDeclaration, text: string): void {
 /** A media feature that reads the window's height; a device's own height is not the window's. */
 const READS_HEIGHT =
   /(?<!device-)(?:height|aspect-ratio)\b|\borientation\b|\d[sld]?v(?:h|b|i|min|max)\b/iu;
+/** A media feature that reads the window's size, its width among them. */
+const READS_SIZE =
+  /(?<!device-)(?:width|height|aspect-ratio)\b|\borientation\b|\d[sld]?v(?:w|h|b|i|min|max)\b/iu;
 /** What a group holds where it joins conditions, and is no feature itself. */
 const JOINS = /^\s*(?:\(|not\b)|\)\s*(?:and|or)\b/iu;
 
-/** `media` with each feature that reads the window's height as `answer` says it. */
-function heightsAnswered(
+/** `media` with each feature that `reads` finds in it as `answer` says it. */
+function sizesAnswered(
   media: string,
+  reads: RegExp,
   answer: (feature: string) => string
 ): string {
   let out = "";
@@ -145,9 +159,9 @@ function heightsAnswered(
     const group = media.slice(at, end);
     const inside = group.slice(1, -1);
     if (JOINS.test(inside)) {
-      out += `(${heightsAnswered(inside, answer)})`;
+      out += `(${sizesAnswered(inside, reads, answer)})`;
     } else {
-      out += READS_HEIGHT.test(inside) ? answer(group) : group;
+      out += reads.test(inside) ? answer(group) : group;
     }
     at = end - 1;
   }
@@ -199,18 +213,38 @@ function onWindow(el: Element): boolean {
   return true;
 }
 
-/** The heights a box on the window may take a share of it by. */
-const SHARES = ["top", "height", "min-height", "max-height"] as const;
+/** One way the window grows past the screen, and what places and sizes a box by it. */
+interface Way {
+  /** The side a box is placed by from the window's far edge. */
+  far: "bottom" | "right";
+  /** The properties {@link standInScreen} sets, which move at once: a transition would carry the box from the window's edge to the screen's. */
+  moved: RegExp;
+  /** The length of the screen it is by. */
+  of: keyof StoryScreen;
+  /** What a box may take a share of the window by. */
+  shares: readonly string[];
+}
+const DOWN: Way = {
+  far: "bottom",
+  moved:
+    /^(?:top|bottom|inset|inset-block.*|(?:min-|max-)?(?:height|block-size))$/u,
+  of: "tall",
+  shares: ["top", "height", "min-height", "max-height"],
+};
+const ACROSS: Way = {
+  far: "right",
+  moved:
+    /^(?:left|right|inset|inset-inline.*|(?:min-|max-)?(?:width|inline-size))$/u,
+  of: "wide",
+  shares: ["left", "width", "min-width", "max-width"],
+};
 const PERCENT = /(?<share>[\d.]+)%/gu;
-/** The properties {@link standInScreen} sets, which move at once: a transition would carry the box from the window's foot to the screen's. */
-const MOVED =
-  /^(?:top|bottom|inset|inset-block.*|(?:min-|max-)?(?:height|block-size))$/u;
-/** `transition-property: all` with none of them. */
+/** What `transition-property: all` moves in both ways, the ways' own left out. */
 const ALL_ELSE =
-  "opacity, transform, translate, scale, rotate, filter, backdrop-filter, clip-path, color, background-color, border-color, outline-color, box-shadow, left, right, width, padding, margin, border-radius, visibility, display, overlay";
+  "opacity, transform, translate, scale, rotate, filter, backdrop-filter, clip-path, color, background-color, border-color, outline-color, box-shadow, padding, margin, border-radius, visibility, display, overlay";
 
 /** A rule that places its box against the screen, past sizing it. */
-const PLACED = /(?:^|; )(?:top|bottom):/u;
+const PLACED = /(?:^|; )(?:top|bottom|left|right):/u;
 
 /** The attribute a box stands in its screen by ({@link standInScreen}). */
 const STANDS = "data-cawco-in-screen";
@@ -219,10 +253,18 @@ const STANDS = "data-cawco-in-screen";
 class ScreenHeld {
   readonly #win: Win;
   readonly #doc: Document;
-  /** The frame whose window is the screen: height queries are its answers. Made when one is first asked. */
+  /** The frame whose window is the screen: queries of its size are its answers. Made when one is first asked. */
   #probe: HTMLIFrameElement | null = null;
   /** The width it is pinned at, px; 0 while it isn't. */
   #width = 0;
+  /** The ways its window may be bigger than that screen. */
+  #ways: readonly Way[] = [DOWN];
+  /** The width whose `resize` the story's code last heard. */
+  #heard = 0;
+  /** The queries a script asked of the window's size, each one list. */
+  readonly #asked = new Map<string, MediaQueryList>();
+  /** The asked queries' changes are said now ({@link turned}). */
+  #turning = false;
   /** Sheets a script writes, which may stand in no list of the document's as it is pinned. */
   readonly #written = new Set<CSSStyleSheet>();
   /** The media lists answered by the screen while it is pinned. */
@@ -243,24 +285,50 @@ class ScreenHeld {
     this.#readWrites();
   }
 
-  /** The screen's height, px; null while the document stands in its own window. */
-  get tall(): number | null {
-    return this.#width > 0 ? screenHeight(this.#width) : null;
+  /** The screen it is laid out in, px; null while it stands in its own window. */
+  get screen(): StoryScreen | null {
+    return this.#width > 0
+      ? { tall: screenHeight(this.#width), wide: this.#width }
+      : null;
   }
 
-  /** Stands in the screen `width` names from now on, however tall its window grows. */
-  pin(width: number): void {
-    if (width === this.#width) {
+  /** Its window may be wider than its screen too. */
+  get #across(): boolean {
+    return this.#ways.includes(ACROSS);
+  }
+
+  /** Stands in the screen `width` names from now on, however tall its window grows; `across`: however wide too, which holds until it is let go. */
+  pin(width: number, across: boolean): void {
+    const wider = across && !this.#across;
+    if (width === this.#width && !wider) {
       return;
     }
     const first = this.#width === 0;
+    const said = new Map(
+      [...this.#asked].map(([query, list]) => [query, list.matches])
+    );
     this.#width = width;
+    if (wider) {
+      this.#ways = [DOWN, ACROSS];
+    }
+    if (first) {
+      this.#heard = width;
+    }
     const root = this.#doc.documentElement;
     const upright = styleOf(root).writingMode === "horizontal-tb";
-    const unit = `${screenHeight(width) / 100}px`;
-    root.style.setProperty("--cawco-vh", unit);
-    root.style.setProperty(upright ? "--cawco-vb" : "--cawco-vi", unit);
-    root.style.setProperty("--cawco-screen", `${screenHeight(width)}px`);
+    const tall = screenHeight(width);
+    const wide1 = `${width / 100}px`;
+    const tall1 = `${tall / 100}px`;
+    for (const [name, value] of [
+      ["vh", tall1],
+      ["vw", wide1],
+      ["vb", upright ? tall1 : wide1],
+      ["vi", upright ? wide1 : tall1],
+      ["screen-tall", `${tall}px`],
+      ["screen-wide", `${width}px`],
+    ] as const) {
+      root.style.setProperty(`--cawco-${name}`, value);
+    }
     const known = new Map<string, string>();
     if (first) {
       this.#sweep(known);
@@ -273,8 +341,23 @@ class ScreenHeld {
       this.#doc.addEventListener("load", this.#loaded, true);
     } else {
       this.#answer([...this.#lists], known);
+      this.#turned(said);
     }
     this.#boxes.clear();
+  }
+
+  /** Each query a script asked that the new screen answers other than it `said` before, told as changed. */
+  #turned(said: ReadonlyMap<string, boolean>): void {
+    this.#turning = true;
+    for (const [query, list] of this.#asked) {
+      const { matches } = list;
+      if (matches !== said.get(query)) {
+        list.dispatchEvent(
+          new this.#win.MediaQueryListEvent("change", { matches, media: query })
+        );
+      }
+    }
+    this.#turning = false;
   }
 
   /** Stands in its own window again. */
@@ -283,10 +366,11 @@ class ScreenHeld {
       return;
     }
     this.#width = 0;
+    this.#ways = [DOWN];
     this.#changes.disconnect();
     this.#doc.removeEventListener("load", this.#loaded, true);
     const { style } = this.#doc.documentElement;
-    for (const name of ["vh", "vb", "vi", "screen"]) {
+    for (const name of ["vh", "vw", "vb", "vi", "screen-tall", "screen-wide"]) {
       style.removeProperty(`--cawco-${name}`);
     }
     for (const list of this.#lists) {
@@ -298,35 +382,74 @@ class ScreenHeld {
     this.#rules = null;
   }
 
-  /** Whether `feature` holds in the screen. */
-  #media(query: string): MediaQueryList {
+  /** What of a media query the window's growth would answer other than the screen does. */
+  get #reads(): RegExp {
+    return this.#across ? READS_SIZE : READS_HEIGHT;
+  }
+
+  /** Whether `query` holds in the screen. */
+  #holds(query: string): boolean {
     if (!this.#probe) {
       const probe = this.#doc.createElement("iframe");
       probe.setAttribute(
         "style",
-        "position:fixed;inset:0 auto auto 0;border:0;visibility:hidden;inline-size:100vw;block-size:var(--cawco-screen,100%)"
+        "position:fixed;inset:0 auto auto 0;border:0;visibility:hidden;inline-size:var(--cawco-screen-wide,100%);block-size:var(--cawco-screen-tall,100%)"
       );
       probe.inert = true;
       probe.dataset.cawcoProbe = "";
       this.#doc.documentElement.append(probe);
       this.#probe = probe;
     }
-    return (this.#probe.contentWindow as Win).matchMedia(query);
+    // Laid out first: its window takes a new screen's size with its box.
+    this.#probe.getBoundingClientRect();
+    return (this.#probe.contentWindow as Win).matchMedia(query).matches;
   }
 
-  /** A script's own ask of the window's height answered by the screen, whenever it asks: a query it holds from before the document is pinned says no change as the window grows. */
+  /** A script's own ask of the window's size answered by the screen while the document is pinned, whenever it asked: neither a query it holds nor its listener of `resize` hears the window grow for the drawing alone. */
   #answerScript(): void {
     const win = this.#win;
-    const own = win.matchMedia.bind(win);
-    win.matchMedia = (query: string) =>
-      READS_HEIGHT.test(query) ? this.#media(query) : own(query);
+    const ask = win.matchMedia.bind(win);
+    const own = Object.getOwnPropertyDescriptor(
+      win.MediaQueryList.prototype,
+      "matches"
+    )?.get;
+    win.matchMedia = (query: string) => {
+      if (!READS_SIZE.test(query)) {
+        return ask(query);
+      }
+      const known = this.#asked.get(query);
+      if (known) {
+        return known;
+      }
+      const list = ask(query);
+      Object.defineProperty(list, "matches", {
+        configurable: true,
+        get: () =>
+          this.#width > 0 && this.#reads.test(query)
+            ? this.#holds(query)
+            : own?.call(list),
+      });
+      list.addEventListener("change", (event) => {
+        if (this.#width > 0 && !this.#turning) {
+          event.stopImmediatePropagation();
+        }
+      });
+      this.#asked.set(query, list);
+      return list;
+    };
     for (const target of [win, win.visualViewport]) {
       target?.addEventListener(
         "resize",
         (event) => {
-          if (this.#width > 0 && win.innerWidth === this.#width) {
+          if (this.#width === 0) {
+            return;
+          }
+          if (this.#heard === this.#width) {
             event.stopImmediatePropagation();
             win.dispatchEvent(new win.Event(WINDOW_GREW));
+          } else if (target === win) {
+            // Another screen's: said once.
+            this.#heard = this.#width;
           }
         },
         true
@@ -353,7 +476,7 @@ class ScreenHeld {
         const at = insert.call(this, text, index);
         const rule = this.cssRules[at];
         const sheet = this.parentStyleSheet ?? this;
-        if (rule && (MAY_HOLD.test(text) || READS_HEIGHT.test(text))) {
+        if (rule && (MAY_HOLD.test(text) || READS_SIZE.test(text))) {
           read(sheet, [rule]);
         }
         return at;
@@ -395,7 +518,7 @@ class ScreenHeld {
 
   #sheet(sheet: CSSStyleSheet): void {
     const node = sheet.ownerNode;
-    // The canvas's own rules name no window's height but the units themselves.
+    // The canvas's own rules name no window's size but the units themselves.
     if (isA(node, "HTMLElement") && node.dataset.cawcoCanvas !== undefined) {
       return;
     }
@@ -409,7 +532,7 @@ class ScreenHeld {
     this.#read(rules);
   }
 
-  /** `rules` and every rule inside them: their lengths written by the screen's, the media lists that read a height gathered, and the selectors placed by an anchor. */
+  /** `rules` and every rule inside them: their lengths written by the screen's, the media lists that read a size gathered, and the selectors placed by an anchor. */
   #read(rules: Iterable<CSSRule>): void {
     for (const rule of rules) {
       const { cssRules, media, style, styleSheet } = rule as CSSRule & {
@@ -438,7 +561,7 @@ class ScreenHeld {
   }
 
   #list(list: MediaList): void {
-    if (READS_HEIGHT.test(list.mediaText)) {
+    if (READS_SIZE.test(ownText(list))) {
       this.#lists.add(list);
     }
   }
@@ -449,15 +572,14 @@ class ScreenHeld {
       return;
     }
     const answer = (feature: string): string => {
-      const said =
-        known.get(feature) ?? (this.#media(feature).matches ? HOLDS : FAILS);
+      const said = known.get(feature) ?? (this.#holds(feature) ? HOLDS : FAILS);
       known.set(feature, said);
       return said;
     };
     for (const list of lists) {
-      heightsAnswered(ownText(list), answer);
+      sizesAnswered(ownText(list), this.#reads, answer);
     }
-    const read = (text: string) => heightsAnswered(text, answer);
+    const read = (text: string) => sizesAnswered(text, this.#reads, answer);
     for (const list of lists) {
       answerList(list, "screen", read);
     }
@@ -529,8 +651,8 @@ class ScreenHeld {
    * again where an attribute of it or of what holds it changed.
    */
   stand(boxes: readonly HTMLElement[]): void {
-    const { tall } = this;
-    if (tall === null) {
+    const { screen } = this;
+    if (!screen) {
       return;
     }
     let moved = false;
@@ -549,18 +671,18 @@ class ScreenHeld {
         this.#boxes.delete(el);
         this.#write();
       }
-      const rule = this.#ruleOf(el, tall);
+      const rule = this.#ruleOf(el, screen);
       this.#boxes.set(el, { rule, says });
       moved = true;
     }
     if (moved) {
       this.#write();
     }
-    this.#putAway(boxes, tall);
+    this.#putAway(boxes, screen);
   }
 
-  /** The declarations that stand `el` in a screen `tall` px tall; none for one no window places. */
-  #ruleOf(el: HTMLElement, tall: number): string {
+  /** The declarations that stand `el` in the screen; none for one no window places. */
+  #ruleOf(el: HTMLElement, screen: StoryScreen): string {
     if (
       !("computedStyleMap" in el && onWindow(el)) ||
       anchored(el, this.#anchors)
@@ -568,26 +690,37 @@ class ScreenHeld {
       return "";
     }
     const style = el.computedStyleMap();
-    const inScreen = (name: string): string =>
-      String(style.get(name) ?? "auto").replace(
-        PERCENT,
-        (_, share: string) => `${(Number(share) * tall) / 100}px`
-      );
-    const out = SHARES.filter((name) =>
-      String(style.get(name)).includes("%")
-    ).map((name) => `${name}: ${inScreen(name)} !important`);
-    const foot = inScreen("bottom");
-    if (foot !== "auto") {
-      out.push(`bottom: calc(${foot} + 100% - ${tall}px) !important`);
+    const out: string[] = [];
+    for (const { far, of, shares } of this.#ways) {
+      const long = screen[of];
+      const inScreen = (name: string): string =>
+        String(style.get(name) ?? "auto").replace(
+          PERCENT,
+          (_, share: string) => `${(Number(share) * long) / 100}px`
+        );
+      for (const name of shares) {
+        if (String(style.get(name)).includes("%")) {
+          out.push(`${name}: ${inScreen(name)} !important`);
+        }
+      }
+      const edge = inScreen(far);
+      if (edge !== "auto") {
+        out.push(`${far}: calc(${edge} + 100% - ${long}px) !important`);
+      }
     }
     if (out.length === 0) {
       return "";
     }
     const { transitionProperty } = styleOf(el);
+    const all = this.#across ? ALL_ELSE : `${ALL_ELSE}, left, right, width`;
     const still = transitionProperty
       .split(", ")
-      .map((name) => (MOVED.test(name) ? "--cawco-still" : name))
-      .map((name) => (name === "all" ? ALL_ELSE : name))
+      .map((name) =>
+        this.#ways.some(({ moved }) => moved.test(name))
+          ? "--cawco-still"
+          : name
+      )
+      .map((name) => (name === "all" ? all : name))
       .join(", ");
     if (still !== transitionProperty) {
       out.push(`transition-property: ${still} !important`);
@@ -595,13 +728,16 @@ class ScreenHeld {
     return out.join("; ");
   }
 
-  /** The boxes resting past the screen's foot shown as the app shows them: not at all. */
-  #putAway(boxes: readonly HTMLElement[], tall: number): void {
+  /** The boxes resting past the screen's foot, or its end, shown as the app shows them: not at all. */
+  #putAway(boxes: readonly HTMLElement[], { tall, wide }: StoryScreen): void {
     for (const el of boxes) {
-      const away =
+      const rests =
         PLACED.test(this.#boxes.get(el)?.rule ?? "") &&
-        el.getAnimations().length === 0 &&
-        el.getBoundingClientRect().top >= tall - 0.5;
+        el.getAnimations().length === 0;
+      const box = rests ? el.getBoundingClientRect() : null;
+      const away =
+        !!box &&
+        (box.top >= tall - 0.5 || (this.#across && box.left >= wide - 0.5));
       if (el.hasAttribute(AWAY) !== away) {
         el.toggleAttribute(AWAY, away);
       }
@@ -671,16 +807,22 @@ export function holdScreen(win: Win): void {
   }
 }
 
-/** Window `win`, about to stand taller than the screen `width` px names, laid out in that screen from now on. */
-export const pinScreen = (win: Window, width: number): void =>
-  held.get(win)?.pin(width);
+/** Window `win`, about to stand taller than the screen `width` px names, or wider (`across`), laid out in that screen from now on. */
+export const pinScreen = (win: Window, width: number, across = false): void =>
+  held.get(win)?.pin(width, across);
 
 /** Window `win`'s document laid out in its own window again. */
 export const letScreen = (win: Window): void => held.get(win)?.release();
 
-/** The height window `win`'s document is laid out in, px, where it is pinned to its screen; null where it is its window's own. */
-export const pinnedTall = (win: Window): number | null =>
-  held.get(win)?.tall ?? null;
+/** Whether window `win`'s document is laid out in a screen its window has grown past. */
+export const pinned = (win: Window): boolean => !!held.get(win)?.screen;
+
+/** The screen window `win`'s document is laid out in: the one it is pinned to, else the one its width names. */
+export const screenOf = (win: Window): StoryScreen =>
+  held.get(win)?.screen ?? {
+    tall: screenHeight(win.innerWidth),
+    wide: win.innerWidth,
+  };
 
 /** Each of `boxes` that is placed against window `win` stood against its screen, where it is pinned to one ({@link ScreenHeld.stand}). */
 export const standInScreen = (

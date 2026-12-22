@@ -1,8 +1,8 @@
 /**
  * What a drawing paints in place, read in one pass over it: how far right
- * its ink reaches, how far past its body's foot anything of it is painted
- * (an absolute menu under its button), and the floats it holds, which
- * layers.ts reads. The design graph's frame and a Preview's both stand at
+ * its ink reaches, how far past each side of its body anything of it is
+ * painted (an absolute menu over or under its button, a count on its
+ * corner), and the floats it holds, which layers.ts reads. The design graph's frame and a Preview's both stand at
  * what this answers, so neither cuts what the other shows.
  *
  * What a person can't see counts for nothing: a box at `visibility:
@@ -10,7 +10,9 @@
  * that running (a closed CSS dropdown keeps its space in the layout). One
  * fading in or out counts from its first frame to its last. Each box
  * counts as far as the ancestors that hold it let it show: one placed
- * `absolute` escapes a clipping ancestor it isn't placed against.
+ * `absolute` escapes a clipping ancestor it isn't placed against. One that
+ * stands clear of the body by half its screen is put out of sight on purpose
+ * (a word for a reader alone at `left: -9999px`), and counts for nothing.
  *
  * iframe-resizer's page reader walks a document the same way, every
  * element's box against the document's. `scrollHeight` says less: a
@@ -19,6 +21,7 @@
  */
 
 import { isA, viewOf } from "@cawco/core/realm";
+import { screenOf, TOP_LAYER } from "./screen";
 
 /** A box by its edges. */
 export interface Edges {
@@ -43,15 +46,20 @@ const UNCUT: Edges = {
   bottom: Number.POSITIVE_INFINITY,
 };
 
-/** What the platform puts in a document's top layer, over every z-index of it: a shown popover and a modal dialog. */
-export const TOP_LAYER = ":popover-open, :modal";
+/** How far something reaches past each side of a box, px, 0 where it stands inside it. */
+export interface Reach {
+  bottom: number;
+  left: number;
+  right: number;
+  top: number;
+}
 
 /** What a drawing paints in place, px of its own document, from its body's start. */
 export interface Painted {
-  /** How far past its body's foot, 0 where it ends inside it. */
-  below: number;
   /** Each outermost element of it that floats (fixed to the window, or in the top layer), in the tree's order: read apart (layers.ts), nothing of it counted here. */
   floats: HTMLElement[];
+  /** How far past each side of its body. */
+  past: Reach;
   /** Its rightmost edge; 0 where it paints nothing. */
   right: number;
   /** Its leftmost edge; infinite where it paints nothing. */
@@ -200,8 +208,8 @@ const places = (style: CSSStyleDeclaration): boolean =>
   style.perspective !== "none" ||
   PLACE_CONTAINED.test(style.contain);
 
-/** How far below its line's own height a line of text's box reaches, px: the face's ascent and descent stand past a tight line, with no ink in them. */
-function leadingBelow(style: CSSStyleDeclaration, range: Range): number {
+/** How far past its line's own height a line of text's box reaches over and under it, px: the face's ascent and descent stand past a tight line, with no ink in them. */
+function leadingPast(style: CSSStyleDeclaration, range: Range): number {
   const line = Number.parseFloat(style.lineHeight);
   const [first] = range.getClientRects();
   return first && line > 0 ? Math.max(0, (first.height - line) / 2) : 0;
@@ -210,11 +218,15 @@ function leadingBelow(style: CSSStyleDeclaration, range: Range): number {
 /** A pseudo-element's `content` that writes something. */
 const WRITES = /\w/u;
 
+/** Whether element `el` may have pseudo-elements: a replaced one and a drawing's strokes have none. */
+const hosts = (el: Element): boolean =>
+  el.namespaceURI !== SVG && !REPLACED.test(el.localName);
+
 /** What an `absolute` box is placed against: an element, and its box. */
 interface Against {
   box: DOMRect;
   el: Element;
-  /** Something placed in it may stand past its box ({@link spills}): the pseudo-elements placed against it are read only then, for a computed style of each costs the pass as much as all the rest. */
+  /** Something placed in it may stand past its box ({@link spills}): the pseudo-elements placed against it are read only then, for a computed style of each costs the pass as much as all the rest. The browser measures none that stand over its top or before its start: read wherever nothing cuts them there ({@link PaintRead.#opensPast}). */
   spills: boolean;
 }
 
@@ -332,11 +344,13 @@ interface Held {
 class PaintRead {
   readonly #across: number;
   readonly #at: DOMRect;
+  /** Where what is painted past the body is near enough to be seen with it. */
+  readonly #near: Edges;
   readonly #range: Range;
   readonly #view: Window & typeof globalThis;
   readonly painted: Painted = {
-    below: 0,
     floats: [],
+    past: { top: 0, right: 0, bottom: 0, left: 0 },
     right: 0,
     start: Number.POSITIVE_INFINITY,
   };
@@ -345,6 +359,13 @@ class PaintRead {
     this.#view = viewOf(body);
     this.#at = body.getBoundingClientRect();
     this.#across = this.#at.width;
+    const { tall, wide } = screenOf(this.#view);
+    this.#near = {
+      left: this.#at.left - wide / 2,
+      top: this.#at.top - tall / 2,
+      right: this.#at.right + wide / 2,
+      bottom: UNCUT.bottom,
+    };
     this.#range = body.ownerDocument.createRange();
     this.#each(body, this.#view.getComputedStyle(body), {
       absolute: {
@@ -375,26 +396,30 @@ class PaintRead {
     painted.start = Math.min(painted.start, box.left - left);
   }
 
-  /** Whether any of `box` past the body's foot shows in `within`. */
-  #isBelow(box: Edges, within: Edges): boolean {
-    if (box.bottom - this.#at.bottom <= 0.5) {
-      return false;
-    }
-    const shown = cut(box, within);
+  /** Whether `box` reaches further past a side of the body than what is read so far, by more than a rounding. */
+  #isPast(box: Edges): boolean {
+    const { past } = this.painted;
+    const at = this.#at;
     return (
-      shown.bottom - this.#at.bottom > 0.5 &&
-      shown.bottom > shown.top &&
-      shown.right > shown.left &&
-      shown.right > 0 &&
-      shown.left < this.#view.innerWidth
+      box.bottom - at.bottom > Math.max(past.bottom, 0.5) ||
+      at.top - box.top > Math.max(past.top, 0.5) ||
+      box.right - at.right > Math.max(past.right, 0.5) ||
+      at.left - box.left > Math.max(past.left, 0.5)
     );
   }
 
-  #down(box: Edges, within: Edges): void {
-    this.painted.below = Math.max(
-      this.painted.below,
-      Math.min(box.bottom, within.bottom) - this.#at.bottom
-    );
+  /** What of `box` shows in `within` past the body, near enough to it, kept. */
+  #reach(box: Edges, within: Edges): void {
+    const shown = cut(box, within);
+    const near = cut(shown, this.#near);
+    if (near.right <= near.left || near.bottom <= near.top) {
+      return;
+    }
+    const { past } = this.painted;
+    past.top = Math.max(past.top, this.#at.top - shown.top);
+    past.right = Math.max(past.right, shown.right - this.#at.right);
+    past.bottom = Math.max(past.bottom, shown.bottom - this.#at.bottom);
+    past.left = Math.max(past.left, this.#at.left - shown.left);
   }
 
   /** What `parent`, seen and of `style`, holds. */
@@ -422,17 +447,13 @@ class PaintRead {
     if (this.#widens(box, within)) {
       this.#wide(box, within);
     }
-    if (this.#isBelow(box, within)) {
+    if (this.#isPast(box)) {
       const { bottom, left, right, top } = box;
-      const ink = {
-        left,
-        right,
-        top,
-        bottom: bottom - leadingBelow(style, this.#range),
-      };
-      if (this.#isBelow(ink, within)) {
-        this.#down(ink, within);
-      }
+      const leading = leadingPast(style, this.#range);
+      this.#reach(
+        { left, right, top: top + leading, bottom: bottom - leading },
+        within
+      );
     }
   }
 
@@ -441,9 +462,10 @@ class PaintRead {
     const box = el.getBoundingClientRect();
     return !(
       this.#widens(box, UNCUT) ||
-      this.#isBelow(box, UNCUT) ||
+      this.#isPast(box) ||
       absolute.against.spills ||
-      spills(el, "")
+      spills(el, "") ||
+      (hosts(el) && this.#opensPast(absolute.clip))
     );
   }
 
@@ -504,18 +526,20 @@ class PaintRead {
     ) {
       this.#wide(box, within);
     }
-    if (
-      box.bottom - this.#at.bottom > this.painted.below &&
-      this.#isBelow(box, within) &&
-      inks(el, style)
-    ) {
-      this.#down(box, within);
+    if (this.#isPast(box) && inks(el, style)) {
+      this.#reach(box, within);
     }
+  }
+
+  /** Whether what `clip` lets show may stand over the drawing's top or before its start, further than what is read so far. */
+  #opensPast(clip: Edges): boolean {
+    const { left, top } = this.painted.past;
+    return clip.top < this.#at.top - top || clip.left < this.#at.left - left;
   }
 
   /** What `el`'s pseudo-elements placed `absolute` draw. */
   #pseudos(el: Element, { against, clip }: Held["absolute"]): void {
-    if (!against.spills) {
+    if (!(hosts(el) && (against.spills || this.#opensPast(clip)))) {
       return;
     }
     for (const pseudo of ["::before", "::after"]) {
@@ -524,8 +548,8 @@ class PaintRead {
       if (box && this.#widens(box, clip)) {
         this.#wide(box, clip);
       }
-      if (box && this.#isBelow(box, clip)) {
-        this.#down(box, clip);
+      if (box && this.#isPast(box)) {
+        this.#reach(box, clip);
       }
     }
   }

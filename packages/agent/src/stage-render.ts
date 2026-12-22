@@ -980,7 +980,14 @@ async function drawAsked(
       ...unread,
       ...(layout ? { layout } : {}),
       ...(parts
-        ? { parts, pictured: { w: pictured.clip.w, h: pictured.clip.h } }
+        ? {
+            parts,
+            pictured: {
+              w: pictured.clip.w,
+              h: pictured.clip.h,
+              start: pictured.read.start,
+            },
+          }
         : {}),
       png: pictured.png.toString("base64"),
     };

@@ -539,8 +539,8 @@ export interface StageRendered {
   measured?: MeasureRead;
   /** `state`'s parts, when `parts` was asked. */
   parts?: PartRead[];
-  /** The size of `state`'s picture in CSS px, when `parts` was asked: what it stands at beside the drawing it is compared with. */
-  pictured?: { h: number; w: number };
+  /** The size of `state`'s picture in CSS px, and where its drawing's own corner stands in it (unsaid by a daemon of before: at the picture's), when `parts` was asked: what it stands at beside the drawing it is compared with. */
+  pictured?: { h: number; start?: { x: number; y: number }; w: number };
   /** True when the page's plan (each states file's first story) could not be read: no section's `first` is known, which is not the same as none having one. */
   plansUnread?: true;
   png?: string;
@@ -954,6 +954,8 @@ export interface FramePictureRead {
   rect: { h: number; w: number; x: number; y: number };
   /** Device pixels per CSS px. */
   scale: number;
+  /** Where the drawing's own corner stands in it, CSS px: in by what it paints over its top and before its start. */
+  start: { x: number; y: number };
   /** Where the canvas stands, in words, for a refusal. */
   view: string;
   /** Whether it stands whole in the canvas and the window. */

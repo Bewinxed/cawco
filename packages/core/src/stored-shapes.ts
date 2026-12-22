@@ -7049,7 +7049,13 @@ const StageRenderedShape = /* @__PURE__ */ builtOnUse(() =>
       layout: LayoutReadShape.unwrap().optional(),
       measured: MeasureReadShape.unwrap().optional(),
       parts: z.array(PartReadShape.unwrap()).optional(),
-      pictured: z.object({ h: z.number(), w: z.number() }).optional(),
+      pictured: z
+        .object({
+          h: z.number(),
+          start: z.object({ x: z.number(), y: z.number() }).optional(),
+          w: z.number(),
+        })
+        .optional(),
       plansUnread: z.literal(true).optional(),
       png: z.string().optional(),
       report: RenderReportShape.unwrap(),
