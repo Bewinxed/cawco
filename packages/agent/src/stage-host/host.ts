@@ -1301,12 +1301,17 @@ export function mountStory(target, s, failed) {
   for (const decorator of s.decorators) { const inner = story; story = () => decorator(inner, s.context); }
   return { unmount: mountSolid(() => createComponent(story, {}), target, failed), update };
 }`,
-  preact: `import { h, render } from "preact";
-export function mountStory(target, s) {
+  preact: `import { Component, h, render } from "preact";
+// What the story throws, as it mounts or later (an effect, a state change), is its frame's alone.
+class Boundary extends Component {
+  componentDidCatch(error) { this.props.failed(error); this.setState({ threw: true }); }
+  render({ children }, { threw }) { return threw ? null : children; }
+}
+export function mountStory(target, s, failed) {
   const draw = () => {
     let story = () => s.render ? s.render(s.args, s.context) : h(s.component, s.args);
     for (const decorator of s.decorators) { const inner = story; story = () => decorator(inner, s.context); }
-    return story();
+    return h(Boundary, { failed }, story());
   };
   render(draw(), target);
   return {
