@@ -2124,7 +2124,7 @@
    its words' own room (56 steps); and how wide the tiles then stand together
    (`--tiles-w`; tan(atan2(a, b)) is a / b as a number, how many stand
    across). A tile keeps its place in the row while its drawing stands at
-   three quarters of its size or more, or at its whole size where the
+   seven tenths of its size or more, or at its whole size where the
    surface never shrinks one (`--tile-floor`, `tiles-real`). Where no
    drawing says its width (a picture that fills its tile), `--tile-cap` and
    `--tile-read` are invalid and the fallbacks stand: the whole row, and a
@@ -2137,7 +2137,7 @@
   --tile-cap: max(var(--spacing) * 56, var(--picture-most) + var(--tile-frame));
   --tile-read: max(
     var(--tile-words, var(--spacing) * 36),
-    var(--tile-floor, 0.75) * var(--picture-most) + var(--tile-frame)
+    var(--tile-floor, 0.7) * var(--picture-most) + var(--tile-frame)
   );
   --tile-least: var(
     --tile-read,
@@ -2615,13 +2615,13 @@
    of an option in the composer or a reply (`data-fits`): at its real size
    where the tile holds it, else drawn whole at the tile's width, taking the
    room it is drawn at (`--picture-h`, its own height) in whole pixels so its
-   foot's edge is never cut. Under three quarters of its size (`tiles-measured`,
+   foot's edge is never cut. Under seven tenths of its size (`tiles-measured`,
    a hair under for its rounding) it isn't shrunk: it stands at its real size
    and scrolls in its well. Its well is the container it is measured on
    (`100cqi`). */
 @utility well-fits {
   --fit: tan(atan2(100cqi, var(--picture-w)));
-  --drawn: min(1, var(--fit) + max(0, (0.745 - var(--fit)) * 9999));
+  --drawn: min(1, var(--fit) + max(0, (0.695 - var(--fit)) * 9999));
   display: block;
   flex: none;
   inline-size: var(--picture-w);
@@ -2636,6 +2636,11 @@
   }
 }
 
+/* A well at least as tall as the drawing on its way will stand (`--drawn-h`,
+   DirectionWell). */
+@utility min-h-drawn {
+  min-block-size: var(--drawn-h);
+}
 /* A live drawing in an option's well (a design's direction, DirectionWell),
    in its nearest container's width: laid out at least as wide as a picture
    is read (`--spacing-tile-picture`) and drawn smaller where the well is

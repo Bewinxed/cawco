@@ -47,6 +47,8 @@
     type MediaWidths,
   } from "../decisions/host/page.svelte.js";
 
+  import { widestDrawn } from "./directions-drawn";
+
   const primary = claimPrimary();
 
   let {
@@ -127,7 +129,7 @@
       : undefined}
     {question}
     readonly={still || !onpick}
-    widest={drawn.widest()}
+    widest={widestDrawn(directions, drawn)}
     bind:value={
       () => (picked && !still ? [picked] : []),
       (next) => {

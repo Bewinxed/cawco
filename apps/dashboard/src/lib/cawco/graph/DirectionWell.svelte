@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+  import type { EmbedShape } from "@cawco/core/stage";
   /**
    * The well one direction of a design is drawn in, wherever a pick between
    * directions stands outside its graph (the composer's parked pick,
@@ -35,12 +36,15 @@
   let {
     name,
     drawing,
+    size,
     onretry,
     children,
   }: {
     /** The direction's name, as its well is read. */
     name: string;
     drawing: DirectionDrawing;
+    /** The size its drawing stands at, once known: the well's own, at least; none, the well's floor. */
+    size?: EmbedShape | undefined;
     /** Try again on a failed drawing. */
     onretry?: () => void;
     /** The live drawing; it stands under the cover until drawn. */
@@ -51,12 +55,16 @@
 <figure
   class={wellVariants({
     flush: true,
-    class: "@container relative grid min-h-40 min-w-0",
+    class: [
+      "@container relative grid w-full min-w-0",
+      size ? "min-h-drawn" : "min-h-40",
+    ],
   })}
   aria-busy={drawing.state === "loading" || undefined}
   aria-label={graphWords.directionWell(name)}
   data-drawing={drawing.state}
   data-slot="direction-well"
+  style:--drawn-h={size ? `${size.h}px` : undefined}
 >
   {#if drawing.state !== "failed"}
     <!-- The drawing stands from the start, unseen until it is drawn, so its

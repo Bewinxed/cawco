@@ -45120,6 +45120,21 @@
           "y"
         ]
       },
+      "EmbedShape": {
+        "description": "A canvas embed's shape as it said it (`CANVAS_EMBED_SIZE`), CSS px: its height, and its widest story's width (null where none says one).",
+        "type": "object",
+        "properties": {
+          "h": {
+            "type": "number"
+          },
+          "w": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "h"
+        ]
+      },
       "EndedBy": {
         "description": "Who ended a session's process ({@link AccountMove} `ended`): a person (the\ndashboard's Stop), a session (its parent's `stop_delegate`, or its project's conversation's), the\nhub's own work (`why`: a work item over, a project\nforgotten), or a signal no part of CawCo sent (`outside`), after which the\nturn it cut is handed back when there was one (`resumes`).",
         "anyOf": [
@@ -57866,6 +57881,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "size": {
+            "$ref": "#/components/schemas/EmbedShape",
+            "description": "The size its drawing stands at, as the hub knows it when it lists the pick (reserved-shape.ts `reservedShape`, what the drawing itself reserves): its card opens as wide as they need. None where nothing has drawn it."
           },
           "story": {
             "description": "Its live story, the first the agent named of its file; null where it named none (the file's first).",

@@ -36,7 +36,7 @@
   stand at one height (`picture-row`). On a decision page a piece is never
   scaled. In the tile of an option in the composer or a reply (`data-fits`,
   OptionShown) it stands at its real size too where the tile holds it;
-  where the tile is narrower the piece is drawn whole, at three quarters of
+  where the tile is narrower the piece is drawn whole, at seven tenths of
   its size or more (`well-fits`), so the options stand beside each other to
   be compared.
 -->

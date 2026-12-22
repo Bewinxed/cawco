@@ -139,6 +139,7 @@ import {
   parseReference,
   sessionLink,
 } from "@cawco/core/references";
+import { reservedShape } from "@cawco/core/reserved-shape";
 import type {
   SessionQuestion,
   SessionQuestionsRead,
@@ -154,6 +155,7 @@ import {
   directionKey,
   distinctDirections,
   type EmbedShape,
+  fileStoryRef,
   isEmbedShape,
   STAGE_IDLE_MS,
   type StageFrame,
@@ -4560,6 +4562,29 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     return entry?.ownWords && words ? { at: entry.at, words } : null;
   };
 
+  /** The size direction `one` of design graph `row` draws at, by what its Preview reserves (core `reservedShape`): its story, else its file's first as the build holds it; none where nothing has drawn it. */
+  const directionSize = (
+    row: ArtifactRow,
+    one: CanvasDirection,
+    asked: string | null
+  ): Pick<ParkedDirection, "size"> => {
+    const build = deps.builtMedia(row.id);
+    const story =
+      asked ??
+      (build?.state === "built"
+        ? Object.keys(build.stories[one.file] ?? {})[0]
+        : undefined);
+    const [shape, ...more] = story
+      ? (reservedShape(
+          { shapes: shapesOf(row), ...(build ? { build } : {}) },
+          [fileStoryRef(one.file, story)],
+          null,
+          one.args
+        )?.parts ?? [])
+      : [];
+    return shape && more.length === 0 ? { size: shape } : {};
+  };
+
   /** A design graph's pick between `directions` (core parked.ts `ParkedPick`). */
   const parkedPick = (
     row: ArtifactRow,
@@ -4588,14 +4613,18 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       ask: row.ask,
       path: "path" in row.source ? (row.source.path ?? "") : "",
       pick: row.pick === "quick" ? "quick" : "enlarged",
-      directions: directions.map((one) => ({
-        file: one.file,
-        key: directionKey(one),
-        name: one.name,
-        line: one.line,
-        story: stories?.[one.file]?.[0] ?? null,
-        ...(one.args ? { args: one.args } : {}),
-      })),
+      directions: directions.map((one) => {
+        const story = stories?.[one.file]?.[0] ?? null;
+        return {
+          file: one.file,
+          key: directionKey(one),
+          name: one.name,
+          line: one.line,
+          story,
+          ...(one.args ? { args: one.args } : {}),
+          ...directionSize(row, one, story),
+        };
+      }),
       picked,
       pickedAt: picked && kept ? kept.at : null,
       // Open until a direction is picked or he answers in his own words: a note or a value alone answers his judgement, not the pick.
