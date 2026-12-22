@@ -44,7 +44,6 @@ import {
   type Levels,
   quantise,
   sideOf,
-  TEMPO,
 } from "./lib/dot-matrix/language";
 import { N, PATTERNS, STATUSES } from "./lib/dot-matrix/statuses";
 import { writeOrCheck } from "./lib/generated";
@@ -617,17 +616,20 @@ const barCss = [
 /** A box as wide as the whole columns its room holds, so what stands in it with a bar ends where the bar's last square does. */
 const columnsCss = [".dm-columns {", `  inline-size: ${wholeColumns};`, "}"];
 
-/** A spent bar's flicker: the thinking sparks' steps, lit and at the language's dim level by turns. */
-const USE_MS = TEMPO.think.reduce((sum, d) => sum + d, 0);
-/** Its loop, ms: about half the thinking sparks' pace, two dims a second. */
-const USE_LOOP_MS = 3000;
+/**
+ * A spent bar's beat: its top lit row lit, then at the language's dim level
+ * for a third of the loop, once a loop. Borrowed from the thinking sparks'
+ * irregular steps, it dimmed seven times in each 3 s and read as a flicker
+ * (the owner, 22 and 23 Dec: "the usage bar blinking is still too rapid").
+ */
+const USE_LOOP_MS = 2400;
 const useStops = heldStops(
   "opacity",
-  TEMPO.think.map((_, i) => ({
-    at: TEMPO.think.slice(0, i).reduce((sum, d) => sum + d, 0) / USE_MS,
-    value: i % 2 === 0 ? "1" : "0.45",
-  })),
-  "1"
+  [
+    { at: 0, value: "1" },
+    { at: 2 / 3, value: "0.45" },
+  ],
+  "0.45"
 );
 
 /**
@@ -683,8 +685,8 @@ const meterBarCss = [
   `  background-image: linear-gradient(transparent calc((${METER_BAR.rows} - var(--dm-lit, 0)) * ${PITCH}), var(--c) 0);`,
   ...gridMask(),
   "}",
-  "/* Its top lit row while sessions spend it: lit and dim on the thinking",
-  "   sparks' steps, at its own phase. */",
+  "/* Its top lit row while sessions spend it: lit, then dim, once a loop,",
+  "   at its own phase. */",
   ".dm-meter-use {",
   "  position: absolute;",
   "  inset-inline: 0;",
