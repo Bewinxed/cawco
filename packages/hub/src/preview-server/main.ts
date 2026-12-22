@@ -13,6 +13,7 @@
  * says what moved while it was away.
  */
 
+import { SQLiteError } from "bun:sqlite";
 import { rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
@@ -20,7 +21,15 @@ import { failureOf } from "@cawco/core/detach";
 import { makeFolder } from "@cawco/core/folders";
 import { previewServerSocket } from "@cawco/core/paths/hub";
 import { unhandled } from "@cawco/core/unhandled";
-import { Cause, Effect, Exit, FiberSet, Runtime } from "effect";
+import {
+  Cause,
+  Effect,
+  Exit,
+  FiberSet,
+  Runtime,
+  Schedule,
+  Schema,
+} from "effect";
 import { dataOf, reached, refusalText, succeeded } from "../client";
 import { LOCAL_DASHBOARD_PORT } from "../config";
 import { labelOf, originFor } from "../preview-hosts";
@@ -64,11 +73,63 @@ const runMain = Runtime.makeRunMain(({ fiber }) => {
   });
 });
 
+/** The hub's database not there yet, or not yet holding its tables: a first start, where this unit starts beside the hub's. */
+class NotMadeYet extends Schema.TaggedError<NotMadeYet>()("NotMadeYet", {
+  said: Schema.String,
+}) {}
+
+/** How often the hub's database is looked for while it isn't made: our call, a person waiting on an install notices nothing under a second. */
+const MADE_WAIT = Schedule.spaced("500 millis");
+
+/**
+ * The hub's database, read-only (store.ts), once the hub has made it and its
+ * tables: the store is opened and the rows the listeners stand on read, and
+ * a database not there yet or without its tables is waited for, said once.
+ */
+const madeStore = Effect.suspend(() => {
+  let told = false;
+  return Effect.try({
+    try: () => {
+      const store = openPreviewStore();
+      try {
+        store.ports();
+        store.settings();
+        return store;
+      } catch (error) {
+        store.close();
+        throw error;
+      }
+    },
+    catch: (error) => error,
+  }).pipe(
+    Effect.mapError((error) =>
+      error instanceof SQLiteError &&
+      (error.code === "SQLITE_CANTOPEN" ||
+        error.message.startsWith("no such table"))
+        ? new NotMadeYet({ said: error.message })
+        : error
+    ),
+    Effect.tapError((error) =>
+      error instanceof NotMadeYet && !told
+        ? Effect.sync(() => {
+            told = true;
+            console.log(
+              `[preview] waiting for the hub to make its database (${error.said})`
+            );
+          })
+        : Effect.void
+    ),
+    Effect.retry({
+      schedule: MADE_WAIT,
+      while: (error) => error instanceof NotMadeYet,
+    })
+  );
+});
+
 /** The preview server, for as long as its scope stands: what `cawco preview` runs. */
 const previewServer = Effect.gen(function* () {
-  const store = yield* Effect.acquireRelease(
-    Effect.sync(openPreviewStore),
-    (opened) => Effect.sync(() => opened.close())
+  const store = yield* Effect.acquireRelease(madeStore, (opened) =>
+    Effect.sync(() => opened.close())
   );
   /** Work started here and let go, interrupted when the server stops. */
   const forked = yield* FiberSet.makeRuntime();
