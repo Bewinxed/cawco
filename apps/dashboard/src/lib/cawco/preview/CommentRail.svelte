@@ -60,6 +60,8 @@
   import { waitWords } from "@cawco/core/words/waits";
   import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
+  import AskHere from "#lib/cawco/AskHere.svelte";
+  import { Asker, type AskHereRequest } from "#lib/cawco/ask-here.svelte.js";
   import RegionBoundary from "#lib/cawco/RegionBoundary.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import {
@@ -131,6 +133,8 @@
     onretrypin,
     onshown,
     whyNotSent = () => null,
+    unsent = new Map(),
+    ondeleteunsent = () => Promise.resolve(),
     awayOf = () => undefined,
     filter = $bindable("open"),
     sort = $bindable("newest"),
@@ -185,6 +189,10 @@
     onshown?: (ids: string[]) => void;
     /** Why a comment hasn't reached the session, in words, when its delivery reached no one or it stands only on the page; null while it is on its way. */
     whyNotSent?: (pin: Pin) => string | null;
+    /** What waits unsent from before an update (pane-doc `unsent`), by its comment; those the hub has never had (`whole`) are only sent or deleted. */
+    unsent?: ReadonlyMap<string, { whole: boolean }>;
+    /** All of it deleted. */
+    ondeleteunsent?: () => Promise<void>;
     /** Why the page doesn't draw a pin on its element in its own view (pane-doc `awayOf`); undefined where the doc's moved mark says it. */
     awayOf?: (id: string) => Unplaced | undefined;
     filter?: RailList;
@@ -448,7 +456,21 @@
     if (unread.has(pin.id)) {
       return "unread";
     }
-    return pinHeld(pin) ? "held" : null;
+    return pinHeld(pin) || unsent.has(pin.id) ? "held" : null;
+  };
+
+  /** The list's one question: everything unsent deleted at once. */
+  const asks = new Asker<AskHereRequest>();
+  const askDeleteUnsent = () => {
+    asks.ask({
+      at: "unsent",
+      title: said.deleteUnsentTitle(unsent.size),
+      body: said.deleteUnsentBody,
+      confirmLabel: said.deleteOne,
+      destructive: true,
+      pendingLabel: said.deleting,
+      run: ondeleteunsent,
+    });
   };
 
   /** Send all's note standing open under the bar, its words, and why the last Send all didn't go. */
@@ -508,7 +530,7 @@
   const backOf = (pin: Pin): PinBack => {
     // Held to send with the others: marked Unsent (the owner's pick, "When
     // does the agent hear a comment?", 2026-10-26).
-    if (pinHeld(pin)) {
+    if (pinHeld(pin) || unsent.has(pin.id)) {
       return { kind: "held" as const };
     }
     // Unsent, or a write of it the hub refused: the pane says when (`notSentWhy`).
@@ -545,7 +567,7 @@
       need={needOf(pin)}
       {onhover}
       {onopen}
-      {onresolve}
+      onresolve={unsent.get(pin.id)?.whole ? undefined : onresolve}
       onretry={onretrypin}
       {pin}
       retrying={retrying.has(pin.id)}
@@ -983,6 +1005,23 @@
                   style:--swap={listSwap.rowAnim(0)}
                   out:listSwap.leaveView
                 >
+                  {#if filter === "open" && unsent.size > 1}
+                    <!-- Everything unsent from before an update, let go at once. -->
+                    <div
+                      class="flex flex-col gap-items px-inset pb-inside"
+                      data-slot="unsent"
+                    >
+                      <div class="flex justify-end">
+                        <Button
+                          label={said.deleteUnsent(unsent.size)}
+                          onclick={askDeleteUnsent}
+                          size="sm"
+                          variant="neutral"
+                        />
+                      </div>
+                      <AskHere asker={asks} at="unsent" />
+                    </div>
+                  {/if}
                   {#if shown.length > 0}
                     <ol class="m-0 flex list-none flex-col gap-0 p-0">
                       {#each shown as pin (pin.id)}

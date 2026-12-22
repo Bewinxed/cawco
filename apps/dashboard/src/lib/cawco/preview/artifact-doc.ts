@@ -52,6 +52,7 @@ import {
   type TunedRecord,
   tunedRecords,
 } from "@cawco/core/tuned";
+import { sendDraft, type UnsentDraft } from "@cawco/core/unsent-words";
 import { commentWords } from "@cawco/core/words/comments";
 import { previewWords } from "@cawco/core/words/preview";
 import { IndexeddbPersistence } from "y-indexeddb";
@@ -93,6 +94,8 @@ export interface ArtifactView extends ArtifactChoices {
   activity: Readonly<Record<string, ActivityLine[]>>;
   /** What changed since the person looked, as the hub read it (`meta.changes`); null before any revision did. */
   changes: ArtifactChanges | null;
+  /** The comments deleted, by id (core `goneOf`). */
+  gone: ReadonlySet<string>;
   /** A decision page, carrying its own Send at its foot (`meta.ownSend`): the panel's head stands none for it. */
   ownSend: boolean;
   /** The pins, by number. */
@@ -175,6 +178,8 @@ export interface ArtifactDoc {
   see: (pin: string) => void;
   /** The person looked at these of revision `revision`'s changes: each is seen. */
   seeChanges: (revision: number, anchors: string[]) => void;
+  /** The person sends a comment or replies kept unsent from before an update (core unsent-words.ts `sendDraft`): the pin as it stands, or a sentence when it was not. */
+  sendDraft: (draft: UnsentDraft) => Pin | string;
   /** The person's Send all: every comment and reply they held let go with `note` (core `sendHeld`); a sentence when nothing went. */
   sendHeld: (note: string) => string | null;
 }
@@ -211,6 +216,7 @@ const viewOf = (doc: Doc): ArtifactView => {
       changes ? (seenOf(doc).get(String(changes.revision)) ?? []) : []
     ),
     choices: doc.getMap("state").toJSON(),
+    gone: new Set(gone.keys()),
     pageHash: meta.get("pageHash") ?? null,
     sentAt: meta.get("sentAt") ?? null,
     ownSend: meta.get("ownSend") === true,
@@ -573,6 +579,7 @@ export function joinArtifact(
     comment: (target, said) =>
       held ? commentOn(doc, target, said) : previewWords.notKeptYet,
     commentAgain: (pin) => writePin(doc, pin),
+    sendDraft: (draft) => sendDraft(doc, draft),
     reply: (pin, said) => replyToPin(doc, pin, said),
     resolve: (pin, resolved) => resolvePin(doc, pin, resolved),
     sendHeld: (note) => {

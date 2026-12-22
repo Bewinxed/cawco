@@ -517,6 +517,33 @@
       ? named(previewFrame.hubDown.machine)
       : paneSubject.ownerMachine
   );
+  /** What waits unsent from before an update, as the list marks it (pane-doc `unsent`). */
+  const unsentRows = $derived.by(() => {
+    const whole = new Set(paneDoc.unsentPins.map(({ pin }) => pin.id));
+    return new Map(
+      [...paneDoc.unsent.keys()].map((id) => [id, { whole: whole.has(id) }])
+    );
+  });
+  /** What of comment `id` waits so, as its thread draws it; null for none. */
+  const unsentIn = (id: string) => {
+    const draft = paneDoc.unsent.get(id);
+    return draft
+      ? {
+          entries: new Set(draft.pin.thread.map((entry) => entry.id)),
+          whole: unsentRows.get(id)?.whole === true,
+          ondelete: () => {
+            if (unsentRows.get(id)?.whole) {
+              return pinThread.deleteOpenPin();
+            }
+            paneDoc.endUnsent([id]);
+            return Promise.resolve();
+          },
+          onsend: () => {
+            pinThread.cardError = paneDoc.sendUnsent(id);
+          },
+        }
+      : null;
+  };
   /** The rail, for `/`: its search field takes the keyboard. */
   let rail = $state<ReturnType<typeof CommentRail>>();
   /** The mode's glyph and word, for its one-button form. */
@@ -1087,6 +1114,7 @@
       sending={pinThread.replying}
       retrying={paneSend.pinsRetrying.has(pin.id)}
       whyNotSent={paneSend.notSentWhy(pin)}
+      unsent={unsentIn(pin.id)}
     />
   {/if}
 {/snippet}
@@ -1231,6 +1259,11 @@
     }}
     open={pinThread.openPin}
     whyNotSent={paneSend.notSentWhy}
+    unsent={unsentRows}
+    ondeleteunsent={() => {
+      paneDoc.endUnsent([...paneDoc.unsent.keys()]);
+      return Promise.resolve();
+    }}
     awayOf={paneDoc.awayOf}
     pins={paneDoc.pins}
     retrying={paneSend.pinsRetrying}

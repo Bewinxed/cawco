@@ -176,6 +176,14 @@ export const commentWords = {
   /** Under {@link hubAway}: what becomes of what they write meanwhile. */
   hubAwayKept:
     "Your comments are kept on this device and go once the hub is back.",
+  /** In a page's own tab: how many comments wait unsent in CawCo, pressed to open them there. */
+  unsentHere: (n: number) => `${n} unsent ${n === 1 ? "comment" : "comments"}`,
+  /** What waits unsent from before an update (core unsent-words.ts): one comment's, or all of an artifact's at once, deleted. */
+  deleteOne: "Delete",
+  deleteUnsent: (n: number) => `Delete ${n} unsent`,
+  deleteUnsentTitle: (n: number) =>
+    n === 1 ? "Delete what you didn't send?" : `Delete ${n} unsent comments?`,
+  deleteUnsentBody: "This can't be undone.",
   /** A comment sent from a page the hub can't tell the person's words from a script's on (core page-writes.ts), its words still in the field. */
   notFromHere: "Not kept. Comment from CawCo's panel instead.",
   /** A comment sent once what it was put on is gone from the page. */

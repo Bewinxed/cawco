@@ -26,6 +26,7 @@
   import { fleetPane } from "#lib/cawco/preview/fleet-pane.svelte.js";
   import { setPaneFleet } from "#lib/cawco/preview/pane-fleet.js";
   import { loadPanesAhead } from "#lib/cawco/preview/preview-pane-module.js";
+  import { startUnsentMove } from "#lib/cawco/preview/unsent-start.js";
   import Shell from "#lib/cawco/Shell.svelte";
   import { startApp } from "#lib/cawco/start.js";
   import { tabIcon } from "#lib/cawco/tab-icon/tab-icon.svelte.js";
@@ -122,6 +123,8 @@
   onMount(startUpdateWatch);
   // An artifact's pane opens with its code here already.
   onMount(loadPanesAhead);
+  // What pages kept unsent before an update, moved here once (preview/unsent-words.ts).
+  onMount(startUnsentMove);
   // A hidden tab runs no loop on its page; its icon, still seen, keeps Caw's
   // plea while something needs the operator.
   onMount(restWhenHidden);

@@ -12,7 +12,10 @@ import {
   withKeptReplies,
 } from "@cawco/core/comments/model";
 import { hasPinParts } from "@cawco/core/comments/validate";
+import { detach } from "@cawco/core/detach";
+import { stillUnsent, type UnsentDraft } from "@cawco/core/unsent-words";
 import { artifactWords } from "@cawco/core/words/artifacts";
+import { commentWords } from "@cawco/core/words/comments";
 import { previewWords } from "@cawco/core/words/preview";
 import { untrack } from "svelte";
 import { z } from "zod";
@@ -33,6 +36,7 @@ import type { PaneSubject } from "./pane-subject.svelte";
 import { enterBeside } from "./pass";
 import type { PreviewFrame } from "./preview-frame.svelte";
 import type { PreviewReach } from "./preview-reach.svelte";
+import { endUnsent, onUnsent, unsentOf } from "./unsent-words";
 
 const refusedKey = (id: string) => `cawco-refused-replies:${id}`;
 const sendRefusedKey = (id: string) => `cawco-refused-send:${id}`;
@@ -91,6 +95,33 @@ export class PaneDoc {
    */
   sendRefused = $state.raw<{ note: string; why: string } | null>(null);
 
+  /** What a page's own storage kept unsent before the update core unsent-words.ts names, as this device holds it (unsent-words.ts). */
+  #kept = $state.raw<UnsentDraft[]>([]);
+
+  /** What of it the hub still lacks, once its doc is held: each the person's to send or delete, a comment of its own numbered after the rest. */
+  readonly unsent = $derived.by((): ReadonlyMap<string, UnsentDraft> => {
+    const { view } = this;
+    if (!view || this.#kept.length === 0 || this.listHold !== "ready") {
+      return new Map();
+    }
+    const pins = new Map(view.pins.map((pin) => [pin.id, pin]));
+    let last = Math.max(0, ...view.pins.map((pin) => pin.number));
+    return new Map(
+      stillUnsent(this.#kept, pins, view.gone).map((draft) => {
+        const on = pins.get(draft.pin.id);
+        last += on ? 0 : 1;
+        const pin = { ...draft.pin, number: on?.number ?? last };
+        return [pin.id, { ...draft, pin }];
+      })
+    );
+  });
+
+  /** Those of {@link unsent} that are comments of their own, not replies in a thread the hub holds. */
+  readonly unsentPins = $derived.by((): UnsentDraft[] => {
+    const held = new Set(this.view?.pins.map((pin) => pin.id));
+    return [...this.unsent.values()].filter(({ pin }) => !held.has(pin.id));
+  });
+
   /**
    * The pins the page doesn't draw on their element, and why, as the page
    * read them in its own view (overlay pins.ts `cawco:pins-unplaced`): gone
@@ -102,10 +133,14 @@ export class PaneDoc {
   pageUnplaced = $state.raw<Record<string, Unplaced & { at: string }>>({});
 
   readonly pins = $derived.by(() => {
-    const held = (this.view?.pins ?? []).map((pin) => {
+    const all = [
+      ...(this.view?.pins ?? []),
+      ...this.unsentPins.map((draft) => draft.pin),
+    ];
+    const held = all.map((pin) => {
       const thread = withKeptReplies(
-        pin.thread,
-        this.refusedReplies[pin.id]?.entries ?? []
+        withKeptReplies(pin.thread, this.refusedReplies[pin.id]?.entries ?? []),
+        this.unsent.get(pin.id)?.pin.thread ?? []
       );
       // Not drawn on its element in the page's view: it stands with the moved, read here alone.
       const away = pin.movedAt ? undefined : this.pageUnplaced[pin.id];
@@ -326,6 +361,56 @@ export class PaneDoc {
         this.doc = null;
       };
     });
+    // What pages kept unsent before the update, read as the pane opens and as the move brings more.
+    $effect(() => {
+      const id = this.#deps.paneSubject.artifactId;
+      this.#kept = [];
+      if (!id || this.#deps.paneSubject.isBrowser) {
+        return;
+      }
+      let live = true;
+      const read = () => {
+        unsentOf(id).then(
+          (drafts) => {
+            if (live) {
+              this.#kept = drafts;
+            }
+          },
+          (error: unknown) => console.warn("[unsent] not read:", error)
+        );
+      };
+      read();
+      const stop = onUnsent((changed) => {
+        if (changed === id) {
+          read();
+        }
+      });
+      return () => {
+        live = false;
+        stop();
+      };
+    });
+    // What the hub holds all of by now (sent meanwhile, or its comment deleted) is let go of.
+    $effect(() => {
+      if (this.docSync.state !== "synced" || !this.view) {
+        return;
+      }
+      const ended = this.#kept
+        .map(({ pin }) => pin.id)
+        .filter((id) => !this.unsent.has(id));
+      if (ended.length > 0) {
+        untrack(() => this.endUnsent(ended));
+      }
+    });
+    // Each drawn on the page at its place, once the page has said it is ready.
+    $effect(() => {
+      const drafts = this.unsentPins;
+      if (this.#deps.previewFrame.connected) {
+        untrack(() =>
+          this.#deps.previewFrame.post({ type: "cawco:unsent-pins", drafts })
+        );
+      }
+    });
     // What this pane holds names itself to the chips that name it: no chip asks the hub for it.
     $effect(() => {
       const shown = this.#deps.paneSubject.artifact;
@@ -374,6 +459,38 @@ export class PaneDoc {
       writeJson(refusedPinsKey(id), next);
     } else {
       unstore("local", refusedPinsKey(id));
+    }
+  }
+
+  /** The person's Send of what comment `id` holds unsent from before; why it wasn't, else null. */
+  readonly sendUnsent = (id: string): string | null => {
+    const draft = this.unsent.get(id);
+    if (!draft) {
+      return null;
+    }
+    // Only over a standing link: what the hub holds of it by now is what keeps it from going twice.
+    if (!(this.doc && this.docSync.state === "synced")) {
+      return commentWords.hubAway;
+    }
+    const sent = this.doc.sendDraft(draft);
+    if (typeof sent === "string") {
+      return sent;
+    }
+    // Words in a resolved thread reopen it, as a reply does.
+    if (sent.resolvedAt) {
+      this.doc.resolve(id, false);
+    }
+    this.#deps.previewFrame.post({ type: "cawco:commented", pin: sent });
+    this.endUnsent([id]);
+    return null;
+  };
+
+  /** What comments `ids` hold unsent from before let go: sent, or deleted. */
+  endUnsent(ids: string[]) {
+    const id = this.#deps.paneSubject.artifactId;
+    this.#kept = this.#kept.filter(({ pin }) => !ids.includes(pin.id));
+    if (id) {
+      detach(endUnsent(id, ids), "endUnsent");
     }
   }
 

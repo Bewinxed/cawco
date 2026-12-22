@@ -24,6 +24,7 @@
  * (page.ts `taken`), and a key typed in its fields never reaches the page.
  */
 import type { Pin, PreviewMode, ThreadEntry } from "@cawco/core/comments/model";
+import { UNSENT_ASKED } from "@cawco/core/unsent-words";
 import { commentWords } from "@cawco/core/words/comments";
 import { previewWords } from "@cawco/core/words/preview";
 import type { LinkedPlace } from "./boot";
@@ -38,6 +39,8 @@ const GLYPHS = solarGlyphs();
 type Message = Record<string, unknown>;
 
 export interface AloneDeps {
+  /** The artifact the page is, by id. */
+  artifact: () => string | null;
   /** The comment being written, its words sent: why it wasn't kept, or null once it is. */
   comment: (text: string) => Promise<string | null>;
   /** Hands the overlay a word as its host would say it (page.ts `fromHost`). */
@@ -114,6 +117,13 @@ const SHEET = `
     color: var(--color-danger); font-size: var(--text-sm); line-height: var(--leading-sm);
     white-space: nowrap;
   }
+  .a-unsent {
+    display: inline-flex; align-items: center; block-size: var(--spacing-row-compact);
+    padding-inline: var(--spacing-items) calc(var(--spacing) * 3); border-radius: var(--radius-pill);
+    color: var(--color-accent); font-weight: var(--font-weight-medium); text-decoration: none; white-space: nowrap;
+  }
+  .a-unsent:any-link:hover { background: var(--color-ui); }
+  .a-unsent:focus-visible { outline: var(--focus-ring-w, 2px) solid var(--color-accent); outline-offset: var(--focus-ring-offset, 2px); }
   .a-card {
     position: fixed; z-index: 4; inset-block-start: 0; inset-inline-start: 0;
     display: flex; flex-direction: column;
@@ -378,6 +388,18 @@ function arrive(card: HTMLElement) {
   }, UNPLACED_MS);
 }
 
+/** The dashboard this browser reaches by the page's own host, else the first the hub names on a name of its own (preview proxy.ts `scriptText`): one on `localhost` is this computer's, or no one's. None where the hub has heard of none yet. */
+const dashboardHere = (): string | undefined => {
+  const all =
+    (window as unknown as { __cawcoParents?: readonly string[] })
+      .__cawcoParents ?? [];
+  const hosts = all.map((one) => ({ host: new URL(one).hostname, one }));
+  return (
+    hosts.find(({ host }) => host === location.hostname) ??
+    hosts.find(({ host }) => host !== "localhost")
+  )?.one;
+};
+
 export function startAlone(deps: AloneDeps): Alone {
   const root = el("div", "alone");
   const sheet = document.createElement("style");
@@ -407,7 +429,16 @@ export function startAlone(deps: AloneDeps): Alone {
   away.title = commentWords.hubAwayKept;
   away.setAttribute("role", "status");
   away.hidden = true;
-  bar.append(interactSeg, commentSeg, away);
+  // Words this page kept from before (core unsent-words.ts), which only the
+  // dashboard may show for sending: how many, and the way to them. The tab
+  // carries them there itself, for a browser may keep a page's storage in
+  // its own tab apart from its storage in a frame (WebKit does); told from
+  // this origin (`origin`, whatever the page's own policy), which is what
+  // the dashboard takes them by.
+  const unsent = el("a", "a-unsent");
+  unsent.referrerPolicy = "origin";
+  unsent.hidden = true;
+  bar.append(interactSeg, commentSeg, unsent, away);
   // A canvas's bar says only that the hub is away.
   interactSeg.hidden = !deps.modes;
   commentSeg.hidden = !deps.modes;
@@ -437,7 +468,7 @@ export function startAlone(deps: AloneDeps): Alone {
     }
   };
   const drawBar = () => {
-    bar.hidden = !deps.modes && away.hidden;
+    bar.hidden = !deps.modes && away.hidden && unsent.hidden;
     requestAnimationFrame(tellRoom);
   };
   // The page's height moves as it draws (an app rendering after its load): the room follows it.
@@ -747,6 +778,17 @@ export function startAlone(deps: AloneDeps): Alone {
         away.title = commentWords.hubAwayKept;
       }
       away.hidden = message.state !== "lost";
+      drawBar();
+    },
+    "cawco:unsent": (message) => {
+      const drafts = Array.isArray(message.drafts) ? message.drafts : [];
+      const id = deps.artifact();
+      const at = dashboardHere();
+      unsent.hidden = drafts.length === 0;
+      unsent.textContent = commentWords.unsentHere(drafts.length);
+      if (id && at) {
+        unsent.href = `${at}/preview/${id}?${UNSENT_ASKED}#${encodeURIComponent(JSON.stringify(drafts))}`;
+      }
       drawBar();
     },
     // What the hub would not keep, in its words.

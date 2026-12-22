@@ -54,6 +54,7 @@ import {
 } from "@cawco/core/preview/routes";
 import { sourceKeyOf, type Upstream } from "@cawco/core/preview/upstream";
 import { BUILT_PATH } from "@cawco/core/stage-build";
+import { UNSENT_PATH, UNSENT_SCRIPT_PATH } from "@cawco/core/unsent-words";
 import { previewWords } from "@cawco/core/words/preview";
 import { DOWN_WORDS } from "@cawco/core/words/preview-down";
 import {
@@ -1743,7 +1744,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     return null;
   };
 
-  /** What of a write key's own is asked at `url` (core page-writes.ts): its script, or a tab sent round on its way back; null for any other path. */
+  /** What of CawCo's own is asked at `url`: a write key's script, or a tab sent round on its way back (core page-writes.ts), and the reader of what an origin kept unsent (core unsent-words.ts); null for any other path. */
   const keysPath = (
     request: Request,
     url: URL,
@@ -1755,6 +1756,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         return keyScript(request, url, key);
       case ROUND_PATH:
         return sentBack(request, url, key, lock);
+      case UNSENT_PATH:
+        return unsentPage(isLoadOrigin(key));
       default:
         return null;
     }
@@ -1888,6 +1891,18 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
 const roundPage = (address: string): Response =>
   new Response(
     `<!doctype html><meta name="color-scheme" content="light dark"><script>if(opener){const u=new URL(location.href);u.searchParams.set(${JSON.stringify(OPENED_PARAM)},"1");location.replace(u.href)}else{location.replace(${JSON.stringify(address)}+location.hash)}</script>`,
+    {
+      headers: {
+        "cache-control": "no-store",
+        "content-type": "text/html; charset=utf-8",
+      },
+    }
+  );
+
+/** The page a dashboard opens unseen to read what this origin kept unsent (core unsent-words.ts); `last`, no page comes back to the origin. */
+const unsentPage = (last: boolean): Response =>
+  new Response(
+    `<!doctype html><script src="${UNSENT_SCRIPT_PATH}"${last ? " data-last" : ""}></script>`,
     {
       headers: {
         "cache-control": "no-store",

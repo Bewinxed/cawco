@@ -53,15 +53,18 @@ import {
   goneOf,
   newId,
   type Pin,
+  readPins,
   replyToPin,
   resolvePin,
   writePin,
 } from "@cawco/core/comments/model";
-import { deviceDocName, tendDeviceDocs } from "@cawco/core/doc-link";
+import { pageDocName, tendDeviceDocs } from "@cawco/core/doc-link";
 import type { MapDoc } from "@cawco/core/doc-maps";
 import { mapsOf, PIN_MAPS } from "@cawco/core/doc-maps";
 import { docMeta } from "@cawco/core/doc-meta";
+import type { InkGroup } from "@cawco/core/ink";
 import { pageByOf } from "@cawco/core/stage";
+import { stillUnsent, type UnsentDraft } from "@cawco/core/unsent-words";
 import { commentWords } from "@cawco/core/words/comments";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { here } from "./boot";
@@ -70,6 +73,7 @@ import type { Act } from "./credit";
 import type { DeviceCopy, FromWorker, SendOutcome } from "./doc-wire";
 import { faultSaid } from "./faults";
 import { Mirror } from "./mirror";
+import { refusedOf } from "./refused-words";
 import { NOT_PRESSED, witness } from "./witness";
 
 /** Where an artifact's doc is synced: the listener's path, under the dashboard's preview prefix in its frame. */
@@ -145,6 +149,8 @@ export interface Watchers {
   state: (keys: Set<string> | null, remote: boolean) => void;
   /** The doc has the hub's state for the first time since it was joined. */
   synced: () => void;
+  /** What of the person's this origin kept unsent from before (core unsent-words.ts), for the dashboard to take over. */
+  unsent: (drafts: UnsentDraft[]) => void;
 }
 
 const sameEntry = (a: ChoiceEntry | undefined, b: ChoiceEntry): boolean =>
@@ -341,11 +347,11 @@ for (const name of ["ink", "moved", ...PIN_MAPS]) {
   });
 }
 
-/** The comments the panel wrote that this page draws before the hub brings them, by id. */
-const handedPins = new Set<string>();
+/** The comments the panel holds that this page draws before the hub brings them, by id, each with the ink handed with it. */
+const handedPins = new Map<string, string | null>();
 
-/** `pin`'s parts in the mirror alone, as if the hub had brought them; or, `null`, taken out of it. */
-const mirrorPin = (id: string, pin: Pin | null) => {
+/** `pin`'s parts, and the ink it stands on where that came with it, in the mirror alone, as if the hub had brought them; or, `null`, taken out of it. */
+const mirrorPin = (id: string, pin: Pin | null, ink?: InkGroup) => {
   const parts = new Mirror(() => undefined);
   if (pin) {
     writePin(parts, pin);
@@ -356,7 +362,7 @@ const mirrorPin = (id: string, pin: Pin | null) => {
     generation: mirror.generation,
     origin: "remote",
     seq: Number.POSITIVE_INFINITY,
-    set,
+    set: ink ? { ...set, ink: { [ink.id]: ink } } : set,
     deleted: pin
       ? {}
       : Object.fromEntries(
@@ -369,12 +375,29 @@ const mirrorPin = (id: string, pin: Pin | null) => {
         ),
   });
 };
+/** Comment `id`, drawn so, taken off the page with the ink that came with it. */
+const letGoHanded = (id: string) => {
+  const ink = handedPins.get(id);
+  if (ink === undefined) {
+    return;
+  }
+  handedPins.delete(id);
+  mirrorPin(id, null);
+  if (ink !== null) {
+    mirror.heard({
+      type: "changes",
+      generation: mirror.generation,
+      origin: "remote",
+      seq: Number.POSITIVE_INFINITY,
+      set: {},
+      deleted: { ink: [ink] },
+    });
+  }
+};
 // One deleted before the hub brought it here is only the mirror's to let go of.
 mirror.getMap("gone").observe(({ keysChanged }) => {
   for (const id of keysChanged) {
-    if (handedPins.delete(id)) {
-      mirrorPin(id, null);
-    }
+    letGoHanded(id);
   }
 });
 
@@ -410,9 +433,15 @@ const persons = <T>(act: Act, write: () => T): T | string => {
 /** What the worker says. */
 const heard = (message: FromWorker) => {
   switch (message.type) {
-    case "changes":
+    case "changes": {
+      // Brought by the hub, a comment is the doc's, and no longer the panel's to let go of.
+      const { pins: brought = {} } = message.set;
+      for (const id of Object.keys(brought)) {
+        handedPins.delete(id);
+      }
       mirror.heard(message);
       return;
+    }
     case "connecting":
       linked({
         state: link.state === "lost" ? "lost" : "connecting",
@@ -448,6 +477,16 @@ const heard = (message: FromWorker) => {
       return;
     case "replaced":
       restart(message.generation);
+      return;
+    case "unsent":
+      watchers.unsent?.([
+        ...message.drafts,
+        ...stillUnsent(
+          refusedOf(joined?.id ?? "", mirror),
+          readPins(mirror),
+          goneOf(mirror)
+        ),
+      ]);
       return;
     case "unkept":
       // A script of the page's wrote past the overlay: told to the page, and to its agent with the page's other faults.
@@ -513,7 +552,7 @@ const deviceCopy = (id: string): DeviceCopy => {
     return null;
   }
   tendDeviceDocs(id);
-  return deviceDocName(id);
+  return pageDocName(id);
 };
 
 /** The mirror filled from the hub's embedded maps, as the worker's doc will hold them once seeded. */
@@ -650,19 +689,18 @@ export const artifact = {
       resolvePin(mirror, pin, resolved)
     ),
 
-  /** A comment the panel wrote on its own link, drawn here before the hub brings it, and where that link is down. */
-  hold: (pin: Pin): void => {
+  /** A comment the panel wrote on its own link, or holds unsent, drawn here before the hub brings it, and where that link is down; `ink`, what it stands on where the doc lacks it. */
+  hold: (pin: Pin, ink?: InkGroup): void => {
     if (!(mirror.getMap("pins").has(pin.id) || goneOf(mirror).has(pin.id))) {
-      handedPins.add(pin.id);
-      mirrorPin(pin.id, pin);
+      const lent = ink && !mirror.getMap("ink").has(ink.id) ? ink : undefined;
+      handedPins.set(pin.id, lent?.id ?? null);
+      mirrorPin(pin.id, pin, lent);
     }
   },
+  /** Whether comment `id` stands here by the panel's hand alone ({@link artifact.hold}). */
+  handed: (id: string): boolean => handedPins.has(id),
   /** Comment `id`, held so, not kept after all: taken off the page. */
-  letGo: (id: string): void => {
-    if (handedPins.delete(id)) {
-      mirrorPin(id, null);
-    }
-  },
+  letGo: letGoHanded,
 
   /**
    * Whether this page is the one view that writes where the marks stand

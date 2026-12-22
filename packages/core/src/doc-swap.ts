@@ -134,6 +134,21 @@ export const retire = (
   return encodeRetired(vector, mergeUpdates([was.deletes, deletes]), founder);
 };
 
+/** A record of nothing let go: a doc the hub never replaced. */
+export const neverRetired = (): Retired => ({
+  vector: new Map(),
+  deletes: decodeUpdate(encodeStateAsUpdate(new Doc())).ds,
+  founder: 0,
+});
+
+/** Whether `stale` and `fresh` are copies of one doc, neither the other's replacement: what the hub wrote in `stale`'s meta stands in `fresh` too. */
+export const oneDoc = (stale: Doc, fresh: Doc): boolean => {
+  const vector = decodeStateVector(encodeStateVector(fresh));
+  return [...(stale.share.get("meta")?._map.values() ?? [])].some(({ id }) =>
+    reaches(vector, id)
+  );
+};
+
 /** The record a {@link MESSAGE_REPLACED} carries, read off its decoder past its type (a y-websocket message handler's). */
 export const retiredFrom = (decoder: Decoder): Retired =>
   readRetired(readVarUint8Array(decoder));
@@ -459,12 +474,15 @@ const carryValues = (fresh: Doc, name: string, item: Item): number => {
  * or as the device last saw it, so it never deletes what another wrote
  * since. A list value the device deleted is not carried: Yjs has emptied
  * the deleted item, so its id can't be read again.
+ *
+ * `only`, when given, names the root maps and lists carried.
  */
 export const carryOver = (
   stale: Doc,
   fresh: Doc,
   retired: Retired,
-  origin: unknown
+  origin: unknown,
+  only: (root: string) => boolean = () => true
 ): number => {
   if (!(typeRoots(stale) && typeRoots(fresh))) {
     return 0;
@@ -481,13 +499,14 @@ export const carryOver = (
     staleVector: decodeStateVector(encodeStateVector(stale)),
   };
   let carried = 0;
+  const wanted = ([name]: [string, unknown]) => only(name);
   fresh.transact(() => {
-    for (const [name, keys] of touched.keys) {
+    for (const [name, keys] of [...touched.keys].filter(wanted)) {
       for (const key of keys) {
         carried += carryKey(stale, fresh, name, key, seen) ? 1 : 0;
       }
     }
-    for (const [name, items] of touched.values) {
+    for (const [name, items] of [...touched.values].filter(wanted)) {
       for (const item of items) {
         carried += carryValues(fresh, name, item);
       }

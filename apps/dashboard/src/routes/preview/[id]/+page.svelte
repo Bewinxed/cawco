@@ -21,16 +21,21 @@
      app's stores, its socket or its shell is in what it loads. -->
 <script lang="ts">
   import { resolveSessionTitle } from "@cawco/core/title";
+  import { UNSENT_ASKED } from "@cawco/core/unsent-words";
   import { previewWords } from "@cawco/core/words/preview";
   import { sideWords } from "@cawco/core/words/side";
   import { waitWords } from "@cawco/core/words/waits";
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import CanvasStages from "#lib/cawco/canvas/CanvasStages.svelte";
   import Overlays from "#lib/cawco/Overlays.svelte";
   import { ArtifactSession } from "#lib/cawco/preview/artifact-session.svelte.js";
   import PreviewPane from "#lib/cawco/preview/PreviewPane.svelte";
   import { setPaneFleet } from "#lib/cawco/preview/pane-fleet.js";
   import { previewTabHref } from "#lib/cawco/preview/tab-href.js";
+  import {
+    startHandedOver,
+    startUnsentMove,
+  } from "#lib/cawco/preview/unsent-start.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import tabBones from "#lib/components/ui/skeleton/bones/files-preview-tab.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -39,6 +44,15 @@
   import { page } from "$app/state";
 
   const id = $derived(page.params.id ?? "");
+
+  // What pages kept unsent before an update, moved here once
+  // (preview/unsent-words.ts); a page's own tab that kept some brings them.
+  onMount(startUnsentMove);
+  onMount(() => {
+    if (page.url.searchParams.has(UNSENT_ASKED)) {
+      startHandedOver(id);
+    }
+  });
 
   /**
    * The one session the tab follows, the pane's store: the pane reads it,

@@ -322,6 +322,8 @@ export function createPreviewListeners(
     followed: (instanceId: string) => boolean;
     /** Origins that let their port go to another: what each shows is told again, without its old address. */
     letGo: (keys: string[]) => void;
+    /** Whether origin `key`, one load's own, keeps its port with no page on it (unsent-origins.ts). */
+    keepsLoad: (key: string) => boolean;
     /** The hub's timers: a load's own origin gives its port back a while after its last socket closed. */
     lifetime: Pick<HubLifetimeShape, "after" | "cancel">;
   },
@@ -405,7 +407,7 @@ export function createPreviewListeners(
    */
   const idleLoads = new Map<string, HubTimer>();
   const idleLoad = (key: string): void => {
-    if (!isLoadOrigin(key) || watched.has(key)) {
+    if (!isLoadOrigin(key) || watched.has(key) || deps.keepsLoad(key)) {
       return;
     }
     deps.lifetime.cancel(idleLoads.get(key));
