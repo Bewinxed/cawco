@@ -5,7 +5,7 @@
    * pane's own ground. The agent's turns stand bare on the pane; the
    * reader's run of turns is one surface with a hairline between its
    * messages, and every `cawco:` link in either is the dashboard's inline
-   * chip, read from records held in the page (fixtures/references.ts).
+   * chip, read from the hub its states file stands on (fixtures/references.ts).
    */
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
   import { standInReferences } from "../fixtures/references";

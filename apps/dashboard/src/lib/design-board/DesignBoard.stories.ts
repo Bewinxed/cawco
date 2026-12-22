@@ -4,6 +4,7 @@
  * own states file holds, each drawn once, in the scheme and at the width the
  * graph's selectors set.
  */
+import { REFERENCES_HUB } from "#lib/cawco/fixtures/references.js";
 import { standHub } from "#lib/cawco/hub/hub-fixture.js";
 import DesignBoard from "./DesignBoard.svelte";
 
@@ -22,7 +23,8 @@ export const Board = {
       await import("#lib/cawco/workspace/workspace.svelte.js");
     startWorkspace();
     // The hub reached (hub/hub-fixture.ts): the asks the board draws are
-    // live, their buttons as the person presses them.
-    await standHub({});
+    // live, their buttons as the person presses them, and the
+    // conversation's chips read their records.
+    await standHub({ http: REFERENCES_HUB });
   },
 };

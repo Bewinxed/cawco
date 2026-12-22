@@ -299,7 +299,7 @@ aimFaults();
 // Before any listener that stops a press: a morph waits for every pointer up.
 watchPointers();
 
-// The history patch (boot.ts) tells the host of each in-place navigation.
+// The history watch (boot.ts) tells the host of each in-place navigation.
 here.navigated = () => navigated();
 
 const host = document.createElement("cawco-overlay");

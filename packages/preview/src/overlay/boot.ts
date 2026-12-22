@@ -83,19 +83,16 @@ export function watchMedia(): void {
 }
 
 /**
- * Every in-place navigation of this document's history is told
- * (`here.navigated`), so the overlay places its marks again and the pane
- * reads the page's path. The page is served at the root of its own origin,
- * so nothing of its addresses is changed.
+ * Every in-place navigation of this document is told (`here.navigated`), so
+ * the overlay places its marks again and the pane reads the page's path:
+ * the browser's own `currententrychange`, which fires as a push, a replace
+ * or a move through the history lands, its address already the new one.
+ * Safari has it from 26.2 (MDN browser-compat-data, api.Navigation); on
+ * 26.0 and 26.1 there is no `navigation`, and a page's pushes go unheard.
  */
 export function watchHistory(): void {
-  for (const method of ["pushState", "replaceState"] as const) {
-    const original = history[method];
-    history[method] = function (...args: Parameters<History[typeof method]>) {
-      original.apply(this, args);
-      here.navigated();
-    };
-  }
+  const { navigation } = window as { navigation?: Navigation };
+  navigation?.addEventListener("currententrychange", () => here.navigated());
 }
 
 /**

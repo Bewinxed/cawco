@@ -69,7 +69,7 @@ const constraintAt = (name: string, at: Node): Node | undefined => {
  * constraint. Golar decodes no constraint of a type parameter, so it is the
  * type of the `extends` clause of the declaration in scope at `at`.
  */
-const constrained = (
+export const constrained = (
   program: Program,
   type: Type | undefined,
   at: Node

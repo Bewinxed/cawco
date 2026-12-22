@@ -91,6 +91,8 @@ const HUB_PATH_USERS: Record<string, string> = {
     "the story's hub answers these routes at the network's edge, matched by their path (MSW's request handlers)",
   "apps/dashboard/src/lib/cawco/routines/routine-form-fixture.ts":
     "the story's hub answers these routes at the network's edge, matched by their path (MSW's request handlers)",
+  "apps/dashboard/src/lib/cawco/fixtures/references.ts":
+    "the story's hub answers these routes at the network's edge, matched by their path (MSW's request handlers)",
   "apps/dashboard/src/lib/cawco/files/files-fixture.ts":
     "the story's hub answers these routes at the network's edge, matched by their path (MSW's request handlers)",
   "apps/dashboard/src/lib/design-board/parts/side-pane-shapes/side-fixture.ts":

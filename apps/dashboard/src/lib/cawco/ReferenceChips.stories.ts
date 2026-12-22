@@ -3,6 +3,8 @@
  * reply, through the transcript's own markdown and the dashboard's registry
  * of references (references.ts), over product-shaped records.
  */
+import { REFERENCES_HUB } from "./fixtures/references";
+import { standHub } from "./hub/hub-fixture";
 import ReferenceLine from "./ReferenceLine.fixture.svelte";
 
 const SESSION = "cawco:session/f3a91c2e-7b40-4d1e-9a52-0c6e8d417b93";
@@ -11,6 +13,9 @@ const LONG_SESSION = "cawco:session/9d2c61b8-35aa-4e07-b1f4-62e7a0c9d815";
 export default {
   title: "Conversation/Reference chips",
   component: ReferenceLine,
+  async beforeEach() {
+    await standHub({ http: REFERENCES_HUB });
+  },
 };
 
 /** A session in a sentence, with its short title. */
