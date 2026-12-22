@@ -8,30 +8,31 @@
    * its place, its width and its height move together on one clock, and its
    * words morph as the house swaps words (MorphText).
    *
-   * The shape moves on the tooltip itself, inside its layer's box, which
-   * stands on the item by CSS anchor positioning (anchored.svelte.ts): the
-   * box moves to the new item at once, centred on it at the width drawn
-   * then; the tooltip stands off it by how far its centre was from the new
-   * item's and closes that distance (its `transform`; its fade in owns its
-   * `translate`, kit-tip-in, whose fill would hold it), while its width and
-   * height go from the size drawn to the new words' size, both on one clock
-   * over `--duration-fast` on the drawer's curve (Web Animations, so each
-   * starts from the values given, not from a style the page must lay out
-   * first).
-   * So its centre and its width each go straight from the last item's to
-   * this one's, together; caught mid-way, it starts again from where it is
-   * drawn. The words' size is `sizer`'s, the same words laid out unseen,
-   * read by an observer after the frame's layout: a glide reads the page
-   * once, before it writes anything.
+   * It is a CSS transition of its own numbers (theme.css `tip-glides`), over
+   * `--duration-fast` on the drawer's curve: what is measured here, its
+   * words' size and how far the new item stands from the last, is written on
+   * it once per change. Its layer's box takes the new item and the new size
+   * at once (anchored.svelte.ts stands it there by CSS anchor positioning,
+   * which transitions in no engine, clear of the viewport's edges), and the
+   * bubble goes there inside it. So its two edges go straight from the last
+   * item's to this one's and never pass the viewport's; caught mid-way, it
+   * goes on from where it is drawn. Its size is `sizer`'s: the same words
+   * laid out unseen, read once the new ones are in the page.
+   *
+   * It is laid out on each frame, never scaled on the compositor: its ring,
+   * its shadow and its corners are drawn on its box, so a scale from 56 to
+   * 320 wide draws them nearly six times too wide, and a clip cuts the ring
+   * and the shadow away.
+   *
+   * Words that take more than a line land without a morph: torph sets a
+   * morph's words in one line that never breaks (MorphText `wrap`), and a
+   * long line stood cut at both ends. Plain, they break where the sizer's do.
    *
    * With reduced motion it moves to the new item at once and only its
    * words cross (MorphText's fade).
    */
   import { untrack } from "svelte";
-  import type { Attachment } from "svelte/attachments";
   import { frameObserver } from "#lib/platform/frame-observer.js";
-  import { animate } from "#lib/platform/motion/animate.js";
-  import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { KbdGroup } from "../kbd/index.js";
   import MorphText from "../morph-text/morph-text.svelte";
   import { type Glide, isGlideWords, type GlideWords as Words } from "./glide";
@@ -42,6 +43,9 @@
 
   /** How far it stands clear of the viewport's edges, px: it never touches one. */
   const CLEAR = 8;
+
+  /** How its words are laid out, seen and measured alike: the two break at the same places. */
+  const laid = "inline-flex w-max max-w-80 items-center gap-items px-inset";
 
   /** The properties whose run moves what stands inside the element run on: its place, its size, its transform. */
   const MOVES =
@@ -138,184 +142,95 @@
     const payload = tether.state.registry.activePayload;
     return isGlideWords(payload) ? payload : null;
   });
-  /** The item and words it was drawn for: a change of either glides. */
-  let drawnFor: { at: Element; said: string } | null = null;
-  const sayingOf = (said: Words) =>
-    [said.side, said.title ?? "", said.label, said.keys ?? ""].join("\n");
-
-  /** The glide in flight: its travel, and its size on the travel's clock. */
-  let travel: Animation | null = null;
-  let resize: Animation | null = null;
-  /** Where the size in flight started: the box drawn when the glide began. */
-  let sizedFrom: { h: number; w: number } | null = null;
-  /** The words' own size, as `sizer` was last laid out: what the box goes to. */
-  let fits: { h: number; w: number } | null = null;
-
-  const timing = (): KeyframeAnimationOptions => ({
-    duration: dur("--duration-fast"),
-    easing: ease("--ease-drawer"),
-  });
-
-  /** Its size and offset left to the tooltip's own fit: it is drawn as laid out. */
-  const settle = (node: HTMLElement) => {
-    travel?.cancel();
-    resize?.cancel();
-    travel = null;
-    resize = null;
-    sizedFrom = null;
-    node.style.removeProperty("width");
-    node.style.removeProperty("height");
-  };
+  /** The same words laid out unseen: the size the tooltip goes to. */
+  let sizer = $state<HTMLElement | null>(null);
+  /** The words fill the widest line a tooltip takes, so they break: plain until the sizer is read. */
+  let breaks = $state(true);
 
   /**
-   * The box goes from the size drawn when the glide began to `to`, on the
-   * travel's clock: begun again whenever the words' size is known anew, from
-   * the same start, so its first frame is never drawn twice.
+   * Its middle along the side it stands on once it is on `at` at `size`:
+   * its item's, kept CLEAR of the viewport's edges as its layer keeps it
+   * (anchored.svelte.ts); and how far its item's middle is off it.
    */
-  const sizeTo = (node: HTMLElement, to: { h: number; w: number }) => {
-    if (!sizedFrom) {
-      return;
-    }
-    resize?.cancel();
-    node.style.width = `${to.w}px`;
-    node.style.height = `${to.h}px`;
-    resize = animate(
-      node,
-      [
-        { width: `${sizedFrom.w}px`, height: `${sizedFrom.h}px` },
-        { width: `${to.w}px`, height: `${to.h}px` },
-      ],
-      timing()
-    );
-    const started = travel?.startTime ?? null;
-    if (started !== null) {
-      resize.startTime = started;
-    }
-    const ran = resize;
-    ran.finished.then(
-      () => {
-        if (resize === ran) {
-          sizedFrom = null;
-        }
-      },
-      () => undefined
-    );
+  const landsOn = (at: Element, size: DOMRect, side: Words["side"]) => {
+    const box = at.getBoundingClientRect();
+    const { clientWidth, clientHeight } = document.documentElement;
+    const [middle, half, room] =
+      side === "top" || side === "bottom"
+        ? [box.left + box.width / 2, size.width / 2, clientWidth]
+        : [box.top + box.height / 2, size.height / 2, clientHeight];
+    const lands = Math.min(Math.max(middle, CLEAR + half), room - CLEAR - half);
+    return { lands, off: middle - lands };
   };
 
-  /**
-   * Stands the tooltip where and as it is drawn, off the item it moves to,
-   * and lets its place go to the item's and its size to the new words'
-   * (`sizeTo`) on one clock. Both are read before anything is written, so
-   * the move costs one layout, and the new words' size is read where the
-   * page has been laid out anyway (`sizer`'s observer), never forced.
-   */
-  const glideTo = (node: HTMLElement, toward: Element, side: string) => {
-    const from = node.getBoundingClientRect();
-    const to = toward.getBoundingClientRect();
-    const across = side === "top" || side === "bottom";
-    const room = across
-      ? document.documentElement.clientWidth
-      : document.documentElement.clientHeight;
-    const size = across ? from.width : from.height;
-    // Where its layer's box stands this frame: centred on the item at the
-    // size held, kept CLEAR of the viewport's edges (anchored.svelte.ts).
-    const lands = Math.min(
-      Math.max(
-        across ? to.left + to.width / 2 : to.top + to.height / 2,
-        CLEAR + size / 2
-      ),
-      room - CLEAR - size / 2
-    );
-    const off =
-      (across ? from.left + from.width / 2 : from.top + from.height / 2) -
-      lands;
-    travel?.cancel();
-    travel = animate(
-      node,
-      [
-        { transform: across ? `translateX(${off}px)` : `translateY(${off}px)` },
-        { transform: "none" },
-      ],
-      timing()
-    );
-    sizedFrom = { w: from.width, h: from.height };
-    sizeTo(node, fits ?? sizedFrom);
-  };
+  /** What it last went to: its item, the size it took, and its place along its side, each move so far added up. */
+  let last: { along: number; at: Element; size: DOMRect } | null = null;
 
-  /** The words' own size, read after each layout that changed it. */
-  const measure: Attachment<HTMLElement> = (node) => {
-    // biome-ignore lint/style/noRestrictedGlobals: reads only, after the frame's layout: the size the tooltip's box goes to; what it writes is an animation of the tooltip, never of what it observes.
-    const watch = new ResizeObserver(([entry]) => {
-      const [box] = entry.borderBoxSize;
-      fits = { w: box.inlineSize, h: box.blockSize };
-      if (tip && sizedFrom) {
-        sizeTo(tip, fits);
-      } else if (tip?.style.width) {
-        // Its words changed size after the glide landed: it takes their size.
-        tip.style.width = `${fits.w}px`;
-        tip.style.height = `${fits.h}px`;
-      }
-    });
-    watch.observe(node, { box: "border-box" });
-    return () => {
-      watch.disconnect();
-      fits = null;
-    };
-  };
-
-  // Before the new words are written: what is drawn is the old item's.
-  $effect.pre(() => {
+  // Once the new words are in the page: the size they take, and the way from
+  // the last item to theirs, both as they stand now (the page may have
+  // scrolled since). A bubble just built, or one whose item is gone, has no
+  // way to go.
+  $effect(() => {
     const at = item;
     const now = words;
     const node = tip;
-    if (!(shown && node && at && now)) {
-      drawnFor = null;
-      if (node) {
-        settle(node);
-      }
+    const measured = sizer;
+    if (!(node && measured && at && now)) {
+      last = null;
       return;
     }
-    untrack(() => {
-      const was = drawnFor;
-      drawnFor = { at, said: sayingOf(now) };
-      if (was === null || (was.at === at && was.said === drawnFor.said)) {
-        return;
-      }
-      if (!(gliding && motionOk.current)) {
-        settle(node);
-        return;
-      }
-      glideTo(node, at, now.side);
-    });
+    const size = measured.getBoundingClientRect();
+    const { lands, off } = landsOn(at, size, now.side);
+    const from = last?.at.isConnected ? last : null;
+    const way = from ? lands - landsOn(from.at, from.size, now.side).lands : 0;
+    const along = (from?.along ?? 0) + way;
+    breaks =
+      size.width >= Number.parseFloat(getComputedStyle(measured).maxWidth);
+    last = { along, at, size };
+    const goesTo = {
+      "--tip-fit-w": size.width,
+      "--tip-fit-h": size.height,
+      "--tip-fit-off": off,
+      "--tip-fit-at": along,
+    };
+    for (const [property, px] of Object.entries(goesTo)) {
+      node.style.setProperty(property, `${px}px`);
+    }
   });
 </script>
 
 <Root {tether} bind:open>
   {#snippet children({ payload })}
     {#if payload && shown}
-      <!-- 8px clear of the viewport's edges: it never touches one. Its words
-           stand in its centre, so a box narrower or wider than them for a
-           frame of the glide clips them evenly. -->
+      <!-- 8px clear of the viewport's edges: it never touches one. -->
       <Content
+        class="tip-glides"
         collisionPadding={CLEAR}
         customAnchor={item}
+        data-gliding={gliding || undefined}
         side={payload.side}
         bind:ref={tip}
       >
-        <!-- The words, clipped to the box (never its arrow, which stands
-             outside it) and centred in it, so a box narrower or wider than
-             them for a frame of the glide cuts them evenly; MorphText's
-             letters stand centred too. -->
+        <!-- The words at their own size (`laid`, the padding the box gives
+             them taken back), clipped to the box (never its arrow, which
+             stands outside it) and centred in it, so a box narrower or
+             wider than them for a frame of the glide cuts them evenly and
+             never breaks them elsewhere. -->
         <span
-          class="flex min-w-0 flex-auto items-center justify-center gap-items overflow-clip fold-flat [&_[data-slot=letters]]:text-center"
-          >{@render said(payload)}</span
+          class="flex min-w-0 flex-auto items-center self-stretch justify-center overflow-clip fold-flat"
+          ><span class={["-mx-inset flex-none", laid]}
+            >{@render said(payload, breaks)}</span
+          ></span
         >
         <!-- The same words laid out unseen at their own size: the size the
              tooltip goes to. -->
         <span
+          bind:this={sizer}
           aria-hidden="true"
-          class="pointer-events-none invisible absolute start-0 top-0 inline-flex w-max max-w-80 items-center gap-items px-inset py-items"
-          {@attach measure}
+          class={[
+            "pointer-events-none invisible absolute start-0 top-0 py-items",
+            laid,
+          ]}
         >
           {@render said(payload, true)}
         </span>

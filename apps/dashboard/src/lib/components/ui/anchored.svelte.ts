@@ -842,9 +842,15 @@ const facing: Record<LayerSide, { x: number; y: number }> = {
 /** A layer's glide to a new anchor, by its animation's id. */
 const GLIDE = "kit-anchor-glide";
 
-/** The box moved to a new anchor, gliding there from where it was drawn, on the compositor. */
+/**
+ * The box moved to a new anchor, gliding there from where it was drawn, on
+ * the compositor. Measured: `position-area` transitions in no engine, and
+ * Firefox (162) starts none on an inset as its anchor changes. Caught
+ * mid-way it goes on from where it is drawn, so the way is read to where it
+ * lands (`landedBox`), never to where the last glide still draws it.
+ */
 function glideFrom(layer: HTMLElement, from: DOMRect): void {
-  const to = layer.getBoundingClientRect();
+  const to = landedBox(layer);
   const x = from.left - to.left;
   const y = from.top - to.top;
   if (Math.abs(x) >= 0.5 || Math.abs(y) >= 0.5) {

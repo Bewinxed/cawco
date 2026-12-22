@@ -29,7 +29,7 @@
 
   const name = anchorName("asked-ring");
   let ring = $state<HTMLElement | null>(null);
-  /** Where it last stood, for the glide to the next element. */
+  /** Where it was last drawn, for the glide to the next element. */
   let stood: DOMRect | null = null;
   /** With less motion, the crossfade from the element it left, run once it stands at the next. */
   let leaving: (() => void) | null = null;
@@ -49,6 +49,8 @@
     box.style.setProperty("position-anchor", name);
     box.style.setProperty("border-radius", borderRadius);
     if (from && to.width > 0 && to.height > 0) {
+      // Measured: Firefox (162) starts no transition as a box changes its
+      // anchor, and where one starts it trails the anchor on every scroll.
       animate(
         box,
         [
@@ -64,7 +66,10 @@
     leaving?.();
     leaving = null;
     return () => {
-      stood = element.getBoundingClientRect();
+      // Where it is drawn, mid-glide too. Off an element that left the page
+      // it stands on nothing: the next one is lit where it is.
+      const drawn = box.getBoundingClientRect();
+      stood = drawn.width > 0 && drawn.height > 0 ? drawn : null;
       if (!motionOk.current) {
         leaving = fadeAcross(box, element);
       }
