@@ -10,18 +10,22 @@
  * Tune's marks ask for one, from within each frame, while their observers
  * wait ({@link holdClock}). A pick asks for none all through it: a frame
  * asked for all through it was drawn inside it, 115 ms at 4x with 100 rows
- * more, and its tasks stood under 50 ms without it. Its settles go on in
- * the next frame's rendering step instead, once the browser has styled
- * and laid the page out (laid-out.ts), whether or not the page was heard
- * changing: a style read anywhere else pays what the page left due, and a
- * page still hydrating as Tune turned on leaves its layout due with no
- * change a mutation tells. A first pick's read of its chain's animations
- * paid it in its task, 350 to 1,520 ms at 4x in dev (313 to 1,468 ms of it
- * layout); read in the task after the page's next frame where it had
- * changed, 1,419 to 2,056 ms still, one of them after a turn that heard no
- * change. With Tune never pressed, the page's own frame paid the same
- * layout over the 8 s after the press, 385 to 446 ms, and 1,494 to 1,724
- * with 400 rows more (4 loads each).
+ * more, and its tasks stood under 50 ms without it. Where the page has
+ * changed, a settle goes on in the next frame's rendering step, once the
+ * browser has styled and laid the page out (laid-out.ts): a style read
+ * anywhere else pays what the page left due, and the page leaves it due
+ * with no change a mutation tells too: the rail's hover card, which a
+ * pick's press opens, loads its mono's fallback face (Tune never pressed
+ * alike), and a face landing lays all the page's text out anew. A first
+ * pick's read of its chain's animations paid it in its task, 350 to 2,426
+ * ms at 4x in dev (313 to 1,913 ms of it layout, 23,488 layout
+ * invalidations, "Fonts changed"). With Tune never pressed, the page's own
+ * frame paid the same layout over the 8 s after the press, 385 to 446 ms,
+ * and 1,494 to 1,724 with 400 rows more (4 loads each). Every settle
+ * there, changed or not, made each slice of a pick's reads wait for a frame
+ * (a re-pick's selection 9.0 s at machine load 61, the head's 1.8 at 31),
+ * and its reads after the marks' writes of the step paid their restyle, 53
+ * and 66 ms of tasks of 64 and 114 ms.
  *
  * WebKit settles what the page changed in whichever task first asks for a
  * style, and counts it as that task's style: the page's pending style, its
@@ -85,8 +89,10 @@ const laidOut = (own: Node): Promise<void> =>
 
 /**
  * The pointer and focus moves that change a state rules test (`:hover`,
- * `:active`, `:focus`): the page restyles for each, with no change to its
- * elements a mutation would tell.
+ * `:active`, `:focus`), and what lays the page out anew (an image, a sheet
+ * or a frame loaded, the window resized): the page restyles or lays out for
+ * each, with no change to its elements a mutation would tell. Its fonts are
+ * looked at as they stand ({@link PageFrames.looked}).
  */
 const STATES = [
   "pointerover",
@@ -95,6 +101,8 @@ const STATES = [
   "pointerup",
   "focusin",
   "focusout",
+  "load",
+  "resize",
 ] as const;
 
 /** What is due on the page, settled before a task of Tune's reads its styles. */
@@ -103,18 +111,16 @@ export class PageFrames {
   private readonly touched = document.createElement("cawco-tune-touched");
   /** WebKit settles what is due in whichever task first asks for a style. One taken for another settles nothing, and reads the same. */
   private readonly settles = engine === "webkit";
-  /** Chromium's turn is its next frame's rendering step, every time (above). */
-  private readonly inRendering = engine === "blink";
   /**
    * The changes to the page's elements (its own and Tune's marks on them;
-   * the overlay's nodes left out), heard as they come in WebKit and
-   * Firefox, where a turn is the page's next frame, drawn before the task
-   * after it, once the page has changed: a style asked for between two
-   * frames is resolved in the asking task, and in Firefox a gate's batch
-   * read in the task after its marking paid their restyle, 13 to 16 ms of a
-   * task in Nightly 164 with 400 rows more. None in Chromium.
+   * the overlay's nodes left out), heard as they come: where the page has
+   * changed, a turn is its next frame. In every engine a style asked for
+   * between two frames is resolved in the asking task: in Firefox a gate's
+   * batch read in the task after its marking paid their restyle, 13 to 16
+   * ms of a task in Nightly 164 with 400 rows more; in Chromium a first
+   * pick's read paid the page's pending layout (above).
    */
-  private readonly heard: MutationObserver | null = null;
+  private readonly heard: MutationObserver;
   /** Whether the page may have changed since the last settle: its elements, or a state its rules test. */
   private moved = true;
 
@@ -128,9 +134,6 @@ export class PageFrames {
       // There from the start: a node added to the marks' own costs a walk by itself.
       this.touched.hidden = true;
       own.appendChild(this.touched);
-    }
-    if (this.inRendering) {
-      return;
     }
     this.heard = new (observersOf(window).MutationObserver)((records) =>
       this.hear(records)
@@ -149,10 +152,10 @@ export class PageFrames {
     }
   }
 
-  /** The page changed, or may have: the next settle lets its frame come first. */
-  private stir(): void {
+  /** The page changed, or may have (by Tune's hand too: its probe sheets adopted, tune-cascade.ts): the next settle lets its frame come first. */
+  readonly stir = (): void => {
     this.moved = true;
-  }
+  };
 
   /**
    * Whether `records` hold a change that leaves the page's style due: any
@@ -179,50 +182,74 @@ export class PageFrames {
   }
 
   /**
-   * The page's turn, then, in WebKit, what is due settled in tasks of their
-   * own until a settle finds nothing and one after it in its task, with
-   * layout clean, finds no layers: the read that awaits this goes on in
-   * that task, with nothing left for it to pay. Where the page has changed
-   * (a press's `:active` let go, a hover card it opened, a drawing), its
-   * turn is its next frame, drawn before Tune settles anything, which pays
-   * what that change left in the browser's own rendering: a settle that
-   * paid it was a task of Tune's of 13 to 30 ms on a first pick in the rail
-   * with 400 rows more.
+   * The page's turn, then a look at what the page did meanwhile: its own
+   * tasks run between a turn and the task after it (a hover card's timer
+   * that opens it, a font face it loads), and a read in that task pays
+   * what they left due, so where the page changed, the turn is taken again,
+   * a frame. In WebKit, what is due is also settled in tasks of their own
+   * until a settle finds nothing and one after it in its task, with layout
+   * clean, finds no layers: the read that awaits this goes on in that task,
+   * with nothing left for it to pay. Where the page has changed (a press's
+   * `:active` let go, a hover card it opened, a drawing), its turn is its
+   * next frame, drawn before Tune settles anything, which pays what that
+   * change left in the browser's own rendering: a settle that paid it was a
+   * task of Tune's of 13 to 30 ms on a first pick in the rail with 400 rows
+   * more. In Chromium, a first pick's read in the task after a turn that
+   * had heard nothing paid 1,913 ms of layout at 4x with 400 rows more: the
+   * hover card had loaded a face meanwhile.
    */
   readonly settled = async (): Promise<void> => {
     await this.turn();
-    if (!this.settles) {
-      return;
-    }
     for (let pass = 1; pass < SETTLE_PASSES; pass += 1) {
-      if (
-        !this.looked() &&
-        this.settle() < SETTLED_MS &&
-        this.settle() < SETTLED_MS
-      ) {
+      if (!(this.looked() || (this.settles && this.dueFound()))) {
         return;
       }
       await this.turn();
     }
   };
 
-  /** Whether the page has changed since it was last given a frame: the changes heard so far taken in. */
-  private looked(): boolean {
-    if (this.heard) {
-      this.hear(this.heard.takeRecords());
-    }
-    return this.moved;
+  /** Whether a settle in WebKit found something due: style and layout, or once layout is clean, the layers ({@link settle}). */
+  private dueFound(): boolean {
+    return this.settle() >= SETTLED_MS || this.settle() >= SETTLED_MS;
   }
 
-  /** The page's turn: in Chromium its next frame laid out, the read going on in its rendering step; elsewhere, where the page has changed, its next frame drawn, else a task. */
-  private turn(): Promise<void> {
-    if (this.inRendering) {
-      this.moved = false;
-      return laidOut(this.own);
+  /**
+   * Whether the page has changed since it was last given a frame (the
+   * changes heard so far taken in), or may change before the next: a font
+   * face of its loading, or landed since the last turn, lays all its text
+   * out anew with no change a mutation tells. The dashboard's hover card
+   * loads its mono's fallback face as it first opens under a pick's press,
+   * Tune never pressed alike, and a read of Tune's in the task after it
+   * paid 1,690 ms of layout at 4x in Chromium with 400 rows more (23,488
+   * layout invalidations, "Fonts changed").
+   */
+  private looked(): boolean {
+    this.hear(this.heard.takeRecords());
+    const landed = this.facesLanded();
+    return document.fonts.status === "loading" || landed || this.moved;
+  }
+
+  /** How many of the document's font faces had loaded at the last look. */
+  private faces = 0;
+
+  /** Whether a font face has loaded since the last look. */
+  private facesLanded(): boolean {
+    let loaded = 0;
+    for (const face of document.fonts) {
+      if (face.status === "loaded") {
+        loaded += 1;
+      }
     }
+    const landed = loaded !== this.faces;
+    this.faces = loaded;
+    return landed;
+  }
+
+  /** The page's turn: where the page has changed, its next frame drawn (in Chromium laid out, the read going on in its rendering step); else a task. */
+  private turn(): Promise<void> {
     if (this.looked()) {
       this.moved = false;
-      return nextFrame();
+      return engine === "blink" ? laidOut(this.own) : nextFrame();
     }
     return nextTask();
   }
