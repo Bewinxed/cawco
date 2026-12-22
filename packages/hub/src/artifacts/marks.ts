@@ -21,8 +21,10 @@ import {
   readPins,
   stampHeard,
   unheardEntries,
+  writeDelivery,
 } from "@cawco/core/comments/model";
 import { docMeta, getMeta, setMeta } from "@cawco/core/doc-meta";
+import type { SendTaken } from "@cawco/core/held-sends";
 import {
   artifactCommentsNotice,
   artifactSavesNotice,
@@ -219,6 +221,8 @@ export interface MarksContext {
   notSent: (id: string, owed: Pin[], why: string) => void;
   sendAnswered: (id: string) => Promise<void>;
   store: ReturnType<typeof createPageStore>;
+  /** What came of a delivery that went, as each comment it carried is stamped. */
+  takenBy: (outcome: Exclude<MarksOutcome, { ok: false }>) => SendTaken;
 }
 
 /** The person's marks (pins, replies, resolves, ink) and a sheet's saves and errors, delivered to the session that holds the artifact once quiet, asked again when an update moved what they stand on, and retried. */
@@ -319,15 +323,15 @@ export const createMarks = (ctx: MarksContext) => {
    * it stands now, its entries that went stamped when unchanged and `heard`
    * what went (core `pinHeard`), so what the person wrote while it was on
    * its way stays owed; the stroke group each pin stands on, when it still
-   * stands as it went; and the address they were made at. `waited`: their
-   * project holds them, no session having them yet (core held-sends.ts).
+   * stands as it went; and the address they were made at. `taken`: by which
+   * session, or held on their project for one (core held-sends.ts).
    */
   const stampDelivered = (
     id: string,
     sent: Pin[],
     strokes: InkGroup[],
     url: string,
-    waited: boolean
+    taken: SendTaken
   ) => {
     const at = new Date().toISOString();
     const went = new Map(strokes.map((group) => [group.id, group]));
@@ -335,7 +339,7 @@ export const createMarks = (ctx: MarksContext) => {
       for (const pin of sent) {
         const now = readPin(live, pin.id);
         if (now) {
-          stampHeard(live, now, pin, at, waited);
+          stampHeard(live, now, pin, at, taken);
         }
       }
       const ink = live.getMap<InkGroup>("ink");
@@ -418,6 +422,22 @@ export const createMarks = (ctx: MarksContext) => {
           detail: `The session didn't get the comment: ${outcome.reason.replace(FINAL_STOP, "")}. Ask again.`,
         });
       }
+      // The same words again, to whoever heard them this time.
+      const at = new Date().toISOString();
+      const taken = ctx.takenBy(outcome);
+      docs.transact(row.id, "hub", (live) => {
+        for (const { id } of pins) {
+          const now = readPin(live, id);
+          if (now) {
+            writeDelivery(live, id, {
+              heard: now.heard,
+              notSent: now.notSent,
+              sentAt: now.sentAt,
+              ...("held" in taken ? { waitedAt: at } : { sentTo: taken.to }),
+            });
+          }
+        }
+      });
     } finally {
       delivering.delete(row.id);
     }
@@ -662,7 +682,7 @@ export const createMarks = (ctx: MarksContext) => {
       owed,
       inked.map(({ group }) => group),
       url,
-      outcome.held === true
+      ctx.takenBy(outcome)
     );
     errorsHeard(id, errors);
     savesHeard(id, saves);

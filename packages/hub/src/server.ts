@@ -10266,7 +10266,7 @@ export const createServer = (
     }
   };
   const triggers = createTriggers({
-    artifactWaits: (id, now) => artifacts.waits(id, now),
+    artifactWaits: (id, now, by) => artifacts.waits(id, now, by),
     caps,
     checking: (machineId, harness) =>
       harnessReportOf(machineId, harness) === undefined,

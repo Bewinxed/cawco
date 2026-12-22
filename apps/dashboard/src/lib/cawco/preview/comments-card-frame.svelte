@@ -80,7 +80,7 @@
       parent={null}
       {pin}
       problem={null}
-      session="s-pricing"
+      heardBy={{ id: "s-pricing", name: named(CLAUDE.words.name) }}
     />
   {/if}
 {/snippet}

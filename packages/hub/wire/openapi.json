@@ -60173,6 +60173,10 @@
             "description": "When it was first delivered to the session.",
             "type": "string"
           },
+          "sentTo": {
+            "$ref": "#/components/schemas/SentTo",
+            "description": "The session that heard the delivery that last carried it; none while its project holds it (core held-sends.ts)."
+          },
           "thread": {
             "description": "Oldest first.",
             "type": "array",
@@ -65624,6 +65628,22 @@
               "uuid"
             ]
           }
+        ]
+      },
+      "SentTo": {
+        "description": "The session that heard a send, as the hub stamps it: its id, and what it\nwas called then, for a view that doesn't hold the session. A send stamped\nbefore the hub kept it names none, and is said to be sent alone.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ]
       },
       "ServedMedia": {

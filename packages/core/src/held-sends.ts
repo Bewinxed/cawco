@@ -21,6 +21,19 @@
 export type HoldCause =
   "asleep" | "cap" | "checking" | "folder" | "machine" | "session";
 
+/**
+ * The session that heard a send, as the hub stamps it: its id, and what it
+ * was called then, for a view that doesn't hold the session. A send stamped
+ * before the hub kept it names none, and is said to be sent alone.
+ */
+export interface SentTo {
+  id: string;
+  name: string;
+}
+
+/** What came of a send that went: the session that heard it, or its project holding it for one that will. */
+export type SendTaken = { held: true } | { to: SentTo };
+
 /** What an artifact's project holds of it (`meta.waits`): the oldest, by when it was held, and why. */
 export interface HeldSends {
   at: string;

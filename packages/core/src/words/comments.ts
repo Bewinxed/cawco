@@ -68,6 +68,8 @@ export const commentWords = {
   working: "The agent is working on it",
   // A thread's status line: who has the comment, never a speaker line.
   sentTo: "Sent to",
+  /** The same, the hub having kept no word of which session heard it. */
+  sent: "Sent",
   workingOnIt: "working on it",
   resolvedAgo: (age: string) =>
     age === "now" ? "Resolved just now" : `Resolved ${age} ago`,

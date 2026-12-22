@@ -55,6 +55,7 @@ import { awayProblem, silentProblem } from "./machine-answers";
 import { externalizeImages } from "./media";
 import { placeRefOf } from "./place-ref";
 import { sendMode } from "./sends";
+import type { TriggerEvent } from "./trigger-event";
 import type { Routed } from "./triggers";
 import { turnAskersOf } from "./turn-askers";
 import { unreachable } from "./unreachable";
@@ -71,6 +72,20 @@ const CLOSING_STOP = /\.$/u;
 
 /** Why a send no session took wasn't, where its record says nothing. */
 const NOT_TAKEN = "The session didn't take them.";
+
+/** The pictures and files a trigger carries beside its words; nothing for one of words alone. */
+const carrying = (
+  images: MarksDelivery["images"],
+  attachments: MarksDelivery["attachments"]
+): Pick<TriggerEvent, "carried"> =>
+  images.length > 0 || attachments.length > 0
+    ? {
+        carried: {
+          ...(images.length > 0 ? { images } : {}),
+          ...(attachments.length > 0 ? { attachments } : {}),
+        },
+      }
+    : {};
 
 /** Who took a trigger, as the writer's line names them: the session that heard it, or why it waits. */
 const heardBy = (routed: Exclude<Routed, { to: "lost" }>): string =>
@@ -544,14 +559,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
           what: `The person marked the ${artifact.kind} ${link}, made by ${ctx.sessionName(instance)}, which takes no input now (${why.replace(CLOSING_STOP, "")}).`,
           delta: `${text}\n\n${reply}`,
           who: "you",
-          ...(images.length > 0 || attachments.length > 0
-            ? {
-                carried: {
-                  ...(images.length > 0 ? { images } : {}),
-                  ...(attachments.length > 0 ? { attachments } : {}),
-                },
-              }
-            : {}),
+          ...carrying(images, attachments),
           deliver: async (owner) =>
             (
               await marksToSession(
@@ -563,7 +571,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
             ).ok,
         })
       : { to: "lost" as const, why: "the hub is still starting" };
-    if (routed.to !== "lost") {
+    if (routed.to !== "lost" && routed.to !== "kept") {
       console.log(
         artifactToolWords.marksRouted(
           instance.id,
@@ -572,7 +580,9 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
           why.replace(CLOSING_STOP, "")
         )
       );
-      return routed.to === "held" ? { ok: true, held: true } : { ok: true };
+      return routed.to === "held"
+        ? { ok: true, held: true }
+        : { ok: true, by: routed.instanceId };
     }
     const reason = `This session takes no input now, and no session took them: ${routed.why.replace(CLOSING_STOP, "")}.`;
     recordUndelivered(instance, text, images, reason, attachments);
@@ -648,7 +658,8 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
           `${record.state}, ${record.mode}${withdrawn.length > 0 ? `, folding in ${withdrawn.length} unread earlier one(s)` : ""}`
         )
       );
-      return { ok: true };
+      // Its record's: a continuation that went on for the session has it.
+      return { ok: true, by: record.instanceId };
     }
     return {
       ok: false,

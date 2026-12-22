@@ -30,8 +30,9 @@
    * words wrapping as prose does (no word alone on a last line); what an entry
    * carries under its words in the transcript's gallery (a picture as the
    * 48px Shot, a text or a file as its DocThumb). At its foot, once the
-   * session has it, one quiet status line in meta, "Sent to" the session's
-   * chip, "· working on it" with the live dot while the session is on it;
+   * session has it, one quiet status line in meta, "Sent to" that session's
+   * chip ("Sent" alone where the hub kept no word of which), "· working on
+   * it" with the live dot while the session is on it;
    * never a speaker line, which would read as a reply. Then the chat
    * composer as the reply, with
    * its own Attach and the send glyph "Reply" ("Reply to reopen" once
@@ -103,7 +104,7 @@
     name,
     parent,
     agentName,
-    session = null,
+    heardBy = null,
     marked = false,
     link,
     live = false,
@@ -162,10 +163,10 @@
     name: string;
     /** Its element's nearest parent, in words; none for the whole page. */
     parent: string | null;
-    /** Who answers in the thread: the session the artifact belongs to, as its transcript names it; `lead` names its replies, `mid` stands in the status line. */
+    /** Who answers in the thread: the session the artifact belongs to, as its transcript names it; `lead` names its replies. */
     agentName: Named;
-    /** The session the comment goes to, by its id, named in the status line by its chip; none for a page no session owns. */
-    session?: string | null;
+    /** The session that heard it (core held-sends.ts `SentTo`), named in the status line by its chip; null when the hub kept no word of which. */
+    heardBy?: { id: string; name: Named } | null;
     /** The page's own pill stands in view beside the card: the head doesn't repeat it. */
     marked?: boolean;
     /** The pin's own address: its artifact's page, opening this thread. */
@@ -390,9 +391,9 @@
    */
   const fleet = markdownFleetHere();
   const sentTo = $derived(
-    session
+    heardBy
       ? (fleet()?.referenceOf ?? plainReferenceOf)(
-          referenceHref("session", session)
+          referenceHref("session", heardBy.id)
         )
       : null
   );
@@ -961,23 +962,23 @@
   data-slot="foot"
   class="flex shrink-0 flex-col gap-items px-inset"
 >
-  {#if sent && session && heldFor === null}
+  {#if sent && heldFor === null}
     <!-- Who has the comment, as its status, never as a reply: "Sent to" the
-         session's chip, and while the session is on it "working on it"
+         chip of the session that heard it, and while the session is on it "working on it"
          with the live dot (core `words/comments.ts`). -->
     <p
       data-slot="sent-to"
       class="m-0 flex min-w-0 flex-wrap items-center gap-x-inside gap-y-0 text-tx-2 type-meta"
     >
-      <span>{said.sentTo}</span>
-      {#if sentTo?.draw === "element"}
+      <span>{heardBy ? said.sentTo : said.sent}</span>
+      {#if heardBy && sentTo?.draw === "element"}
         <sentTo.element
           id={sentTo.id}
           kind={sentTo.kind}
-          label={agentName.mid}
+          label={heardBy.name.mid}
         />
-      {:else}
-        <span>{agentName.mid}</span>
+      {:else if heardBy}
+        <span>{heardBy.name.mid}</span>
       {/if}
       {#if live}
         <span

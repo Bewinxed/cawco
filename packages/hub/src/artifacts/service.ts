@@ -106,7 +106,12 @@ import {
   matchOf,
   parse,
 } from "@cawco/core/find-match";
-import type { HeldSends } from "@cawco/core/held-sends";
+import {
+  type HeldSends,
+  type SendTaken,
+  type SentTo,
+  waitsStill,
+} from "@cawco/core/held-sends";
 import type { InkGroup } from "@cawco/core/ink";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { machineLabel } from "@cawco/core/machine-names";
@@ -193,7 +198,7 @@ import {
   readKept,
 } from "../decision-program";
 import { HANDLE_MIN } from "../handles";
-import { sessionLabel } from "../labels";
+import { boardTitle, sessionLabel } from "../labels";
 import { type HubTimer, nextTurn } from "../lifetime";
 import {
   type OpenPassed,
@@ -1370,9 +1375,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
   /**
    * The pins a `comment_read` answered, stamped heard as they were read
-   * (core `pinHeard`): what the person writes after it still goes out.
+   * (core `pinHeard`), by its `reader`: what the person writes after it still goes out.
    */
-  const readHeard = (id: string, answered: Pin[], at: string) => {
+  const readHeard = (
+    id: string,
+    answered: Pin[],
+    at: string,
+    reader: InstanceRow
+  ) => {
     const owed = answered.filter(pinUnsent);
     if (owed.length === 0) {
       return;
@@ -1381,7 +1391,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       for (const pin of owed) {
         const now = readPin(live, pin.id);
         if (now) {
-          stampHeard(live, now, pin, at);
+          stampHeard(live, now, pin, at, { to: sentToOf(reader.id) });
         }
       }
     });
@@ -2644,7 +2654,18 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return sendAnswered;
     },
     store,
+    takenBy: (outcome) => takenBy(outcome),
   });
+
+  /** Session `id` as a send it heard is stamped with it (core held-sends.ts). */
+  const sentToOf = (id: string): SentTo => {
+    const session = deps.instance(id);
+    return { id, name: session ? boardTitle(session) : shortId(id) };
+  };
+
+  /** What came of a send that went, as it is stamped: the session that heard it, or its project holding it. */
+  const takenBy = (came: { by: string } | { held: unknown }): SendTaken =>
+    "by" in came ? { to: sentToOf(came.by) } : { held: true };
 
   /**
    * What a Send carries of an artifact's doc: every pick since the last
@@ -2678,12 +2699,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     return { picked, note };
   };
 
-  /** Page `id`'s Send stamped now, `by` whom and with `note`; `waited`: its project holds it, no session having it yet (core held-sends.ts). */
+  /** Page `id`'s Send stamped now, `by` whom and with `note`; `taken`: by which session, or held on its project for one (core held-sends.ts); null when it told no one. */
   const stampSent = (
     id: string,
     by: SentBy,
     note: string | null,
-    waited: boolean
+    taken: SendTaken | null
   ): void => {
     const at = new Date().toISOString();
     docs.transact(id, "hub", (live) => {
@@ -2692,10 +2713,15 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       meta.set("sentBy", by);
       meta.set("sentText", note);
       meta.delete("notSent");
-      if (waited) {
+      if (taken && "held" in taken) {
         meta.set("sentWaited", true);
       } else {
         meta.delete("sentWaited");
+      }
+      if (taken && "to" in taken) {
+        meta.set("sentTo", taken.to);
+      } else {
+        meta.delete("sentTo");
       }
       // His Send is a look at everything on this revision: every change and every answer. The hub's is none.
       const changes = by === "person" ? meta.get("changes") : undefined;
@@ -2778,7 +2804,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     if (came instanceof ElysiaStatus) {
       return came;
     }
-    stampSent(row.id, by, note, came !== null && "held" in came);
+    stampSent(row.id, by, note, came && takenBy(came));
     db.update(row.id, { deliveredSeq: stillThere(db.get(row.id), row.id).seq });
     tryNoMore(row.id);
     // What it answered leaves Needs you, and with it the writer's plan (core `planWaitsOf`).
@@ -2817,6 +2843,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           writeDelivery(live, pin.id, {
             heard: now.heard,
             sentAt: now.sentAt,
+            sentTo: now.sentTo,
             waitedAt: now.waitedAt,
             notSent: { at, why },
           });
@@ -7892,7 +7919,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           .filter((pin) => !query.since || newest(pin) > query.since)
           .sort((a, b) => a.number - b.number);
         if (query.bySession && takes(instance, row)) {
-          readHeard(row.id, pins, readAt);
+          readHeard(row.id, pins, readAt, instance);
         }
         const answered = pins.map((pin) => {
           const inkBox = pin.ink ? groups[pin.ink]?.page : undefined;
@@ -8042,7 +8069,16 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       const written: ThreadEntry = asked ? { ...entry, ask: asked.id } : entry;
       // An answer means everything before it was heard (core `pinHeard`).
       docs.transact(row.id, "hub", (doc) => {
-        stampHeard(doc, pin, pin, written.at);
+        // One it was the first to hear names it.
+        stampHeard(
+          doc,
+          pin,
+          pin,
+          written.at,
+          pin.sentTo && !pinUnsent(pin)
+            ? undefined
+            : { to: sentToOf(instanceId) }
+        );
         writeEntry(doc, pin.id, written);
         answeredHere(doc, pin.id, written.at);
       });
@@ -8127,6 +8163,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           writeDelivery(doc, pin.id, {
             notSent: pin.notSent,
             sentAt: pin.sentAt,
+            sentTo: pin.sentTo,
             waitedAt: pin.waitedAt,
             heard: pinSaid(resolved),
           });
@@ -8348,16 +8385,22 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return came;
     },
 
-    /** What a project holds of what the person sent of artifact `id` moved (triggers.ts `artifactWaits`): said on it, for every surface that shows it. */
-    waits: (id: string, now: HeldSends | null): void => {
-      if (
-        !db.get(id) ||
-        Bun.deepEquals(getMeta(docs.doc(id), "waits") ?? null, now)
-      ) {
+    /**
+     * What a project holds of what the person sent of artifact `id` moved
+     * (triggers.ts `artifactWaits`): said on it, for every surface that
+     * shows it. `by`: the session that has all of it now, which each send
+     * that waited names from here on.
+     */
+    waits: (id: string, now: HeldSends | null, by?: string): void => {
+      const was = db.get(id) ? getMeta(docs.doc(id), "waits") : undefined;
+      if (!db.get(id) || Bun.deepEquals(was ?? null, now)) {
         return;
       }
       docs.transact(id, "hub", (live) => {
         const meta = docMeta(live);
+        if (was && by !== undefined) {
+          stampTaken(live, was, sentToOf(by));
+        }
         if (now) {
           meta.set("waits", now);
         } else {
@@ -8380,6 +8423,24 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       docs.transact(id, "hub", (live) => markWaited(live, ats));
     },
   };
+};
+
+/** Each send of `doc` that waited among what `was` says was held, heard by `to` now. */
+const stampTaken = (doc: Doc, was: HeldSends, to: SentTo): void => {
+  const meta = docMeta(doc);
+  if (meta.get("sentWaited") && waitsStill(meta.get("sentAt"), was)) {
+    meta.set("sentTo", to);
+  }
+  for (const pin of readPins(doc).values()) {
+    if (waitsStill(pin.waitedAt, was)) {
+      writeDelivery(doc, pin.id, {
+        heard: pin.heard,
+        notSent: pin.notSent,
+        sentAt: pin.sentAt,
+        sentTo: to,
+      });
+    }
+  }
 };
 
 /** When each of the person's words in `pin`'s thread was sent. */
@@ -8407,6 +8468,7 @@ const markWaited = (doc: Doc, held: readonly string[]): void => {
         heard: pin.heard,
         notSent: pin.notSent,
         sentAt: pin.sentAt,
+        sentTo: pin.sentTo,
         waitedAt,
       });
     }

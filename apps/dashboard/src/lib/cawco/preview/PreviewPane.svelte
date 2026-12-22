@@ -1126,7 +1126,9 @@
         ? threadChanges
         : undefined}
       marked={!!pinThread.drawnAt?.mark}
-      session={paneSubject.owner ? instanceId : null}
+      heardBy={pin.sentTo
+        ? { id: pin.sentTo.id, name: paneSubject.nameOf(pin.sentTo) }
+        : null}
       {draft}
       link={pinThread.pinLink(pin.number)}
       live={pinThread.live.has(pin.id)}

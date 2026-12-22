@@ -46,7 +46,7 @@ import {
   type Retired,
   retiredFrom,
 } from "@cawco/core/doc-swap";
-import { type HeldSends, pageWaits } from "@cawco/core/held-sends";
+import { type HeldSends, pageWaits, type SentTo } from "@cawco/core/held-sends";
 import type { StageState } from "@cawco/core/stage";
 import {
   keepTuned,
@@ -112,6 +112,8 @@ export interface ArtifactView extends ArtifactChoices {
   revisedAt: string | null;
   /** The anchors of the latest changes the person has looked at (the doc's `seen`, core `seenOf`). */
   seen: ReadonlySet<string>;
+  /** The session that heard the last Send (`meta.sentTo`, core held-sends.ts); null when the hub kept no word of it. */
+  sentTo: SentTo | null;
   /** A sheet's stage, as the hub keeps it (live components): its status and the errors in the modules the sheet imports. */
   stage: StageState | null;
   /** A component's tuned timing, every move's records (the doc's `tuned` map, core tuned.ts). */
@@ -239,6 +241,7 @@ const viewOf = (doc: Doc): ArtifactView => {
     gone: new Set(gone.keys()),
     pageHash: meta.get("pageHash") ?? null,
     sentAt: meta.get("sentAt") ?? null,
+    sentTo: meta.get("sentTo") ?? null,
     notSent: meta.get("notSent")?.why ?? (held ? goesOnce(held) : null),
     ownSend: meta.get("ownSend") === true,
     pins: pins.sort((a, b) => a.number - b.number),
