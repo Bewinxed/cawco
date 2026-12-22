@@ -113,7 +113,7 @@
   data-slot="rows"
   class="kit-tree kit-tree-plan flex flex-col"
   style:--line-gap="var(--spacing-inside)"
-  {@attach reflow()}
+  {...reflow()}
   {@attach linkedBand}
 >
   {#each rows as { key, line, node } (key)}

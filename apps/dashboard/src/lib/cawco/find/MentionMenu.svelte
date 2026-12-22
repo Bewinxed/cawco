@@ -86,7 +86,7 @@
     aria-label="Name a session or machine"
     role="listbox"
     {@attach phone ? swipe(ondismiss) : undefined}
-    {@attach reflow()}
+    {...reflow()}
   >
     {#if mention.answer.state === "unreached"}
       <p

@@ -3899,6 +3899,9 @@
   :where([data-reflow]) {
     position: relative;
   }
+  :where([data-reflow]) {
+    overflow-anchor: none;
+  }
   /* A list's rows arriving and leaving (motion/rows `reflow`): a row fades
      in over --duration-slow, a chip or a count pops in (`pop`), and a copy of
      what left goes the same way back over --duration-base. The list says when

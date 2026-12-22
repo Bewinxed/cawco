@@ -635,7 +635,7 @@
          land in; it takes room only with one in it. -->
     <ul
       class="list-none m-0 p-0 flex flex-col gap-inside max-w-measure"
-      {@attach reflow()}
+      {...reflow()}
     >
       {#each waiting as ask, index (ask.key)}
         <!-- Below a phone's width the answers take their own row under

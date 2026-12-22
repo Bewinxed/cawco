@@ -85,7 +85,7 @@
   <div
     data-slot="body"
     class="flex min-w-0 flex-col items-start gap-items p-inset"
-    {@attach reflow()}
+    {...reflow()}
   >
     <h3 data-slot="question" class="type-label max-w-full text-pretty text-tx">
       {card.question}

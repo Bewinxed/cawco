@@ -146,12 +146,7 @@
             <FlowObject {flow} {form} />
             {#if words.meta}
               <!-- The words wrap beside their mark, never off it: the mark stands on their first line. -->
-              <TrayMeta
-                data-slot="meta"
-                meta={words.meta}
-                wrap
-                {@attach reflow()}
-              />
+              <TrayMeta data-slot="meta" meta={words.meta} wrap {...reflow()} />
             {/if}
           </div>
         {/key}

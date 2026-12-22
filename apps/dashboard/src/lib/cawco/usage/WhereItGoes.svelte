@@ -411,7 +411,7 @@
           data-slot="list"
           class="flex flex-col overflow-x-clip"
           bind:this={relayed.list}
-          {@attach reflow()}
+          {...reflow()}
         >
           {#each drawn as entry (entry.group.machineId)}
             {const id = $derived(entry.group.machineId)}

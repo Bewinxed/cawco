@@ -1,3 +1,4 @@
+import { type Attachment, createAttachmentKey } from "svelte/attachments";
 import {
   deliverWithRoot,
   type FrameObserver,
@@ -130,7 +131,7 @@ function anonymous(copy: HTMLElement): void {
 /**
  * Every other list moves the same way when what it shows changes, whatever
  * changed it: a machine coming back, a badge a deploy raises, a count, a
- * toggle, a re-sort. Attach to the container, `{@attach reflow()}`, and mark
+ * toggle, a re-sort. Attach to the container, `{...reflow()}`, and mark
  * what travels with `data-flip`:
  *
  * - `data-flip` (a row): arriving, it is uncovered top to bottom as it fades
@@ -2493,21 +2494,12 @@ const canMove = (record: MutationRecord, box: Node): boolean =>
 const isPutBack = (record: MutationRecord, element: HTMLElement): boolean =>
   [...record.addedNodes].some((node) => node.contains(element));
 
-/**
- * `on`: the attributes inside it that carry a state its rows' sizes follow
- * (motion/sizing): heard as a class turning is, each named by its site.
- */
-export function reflow({ on = [] }: { on?: readonly string[] } = {}) {
-  return (node: HTMLElement) => {
+/** A list's rows moved as they change, for as long as `node` stands. */
+const reflows =
+  (on: readonly string[]): Attachment<HTMLElement> =>
+  (node) => {
     hearFolds();
-    // Unpositioned, it is the containing block of the copies it draws by
-    // the sheet's own default for `[data-reflow]` (design.css); read here as
-    // it mounted, its computed position restyled the page mid-flush.
-    node.setAttribute("data-reflow", "");
     readStylesAhead();
-    // It anchors its own scroll (`#anchor`): the browser's would move every
-    // row a second time.
-    node.style.overflowAnchor = "none";
     const state = new Reflow(node);
     const watching = watchRendered(node, (shown) => state.rendered(shown));
     states.set(node, state);
@@ -2544,4 +2536,20 @@ export function reflow({ on = [] }: { on?: readonly string[] } = {}) {
       watching.stop();
     };
   };
+
+/**
+ * A list's own element, spread on it: the mark its style reads (design.css
+ * `data-reflow`: it is the containing block of what is drawn in it, and the
+ * browser's scroll anchoring is off, for it anchors its own scroll,
+ * `#anchor`), and the attachment that moves its rows.
+ *
+ * `on`: the attributes inside it that carry a state its rows' sizes follow
+ * (motion/sizing): heard as a class turning is, each named by its site.
+ */
+export function reflow({
+  on = [],
+}: {
+  on?: readonly string[];
+} = {}): { "data-reflow": ""; [attachment: symbol]: Attachment<HTMLElement> } {
+  return { "data-reflow": "", [createAttachmentKey()]: reflows(on) };
 }

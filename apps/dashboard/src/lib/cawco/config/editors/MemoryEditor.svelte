@@ -557,7 +557,7 @@
       <!-- Rows that come and go (Show all, a new version) go through
            reflow, what follows sliding; a row's compare folds open inside
            it. -->
-      <div class="flex flex-col gap-items" {@attach reflow()}>
+      <div class="flex flex-col gap-items" {...reflow()}>
         <ul data-slot="list" class="m-0 flex list-none flex-col p-0">
           {#each visibleVersions as row (row.id)}
             <li

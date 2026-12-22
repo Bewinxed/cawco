@@ -308,7 +308,7 @@
       style:--block-fill={fill === null ? undefined : `${fill}px`}
       style:--columns={columns}
       style:--block-cols="repeat(var(--columns), minmax(0, 1fr))"
-      {@attach reflow()}
+      {...reflow()}
     >
       {#each shown as place, index (place.block)}
         {const item = $derived(items[place.block])}

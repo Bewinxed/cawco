@@ -186,7 +186,7 @@
   data-home-variant={variant}
   data-flip={variant === "rail" ? "box" : undefined}
   data-regroup-root={variant === "page" || undefined}
-  {@attach reflow({ on: ["data-bare"] })}
+  {...reflow({ on: ["data-bare"] })}
 >
   <!-- Bare, nothing in it: in the rail, live and read with nothing needing
        the reader; on the page, the empty fleet, whose block stands where New

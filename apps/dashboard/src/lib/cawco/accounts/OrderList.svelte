@@ -229,7 +229,7 @@
     aria-labelledby="order-label"
     class="flex flex-col gap-items"
     bind:this={list}
-    {@attach reflow()}
+    {...reflow()}
   >
     {#each rows as account (account.id)}
       <li

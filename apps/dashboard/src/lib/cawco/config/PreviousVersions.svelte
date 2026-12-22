@@ -71,7 +71,7 @@
 </p>
 <!-- Rows that come and go (Show all, a restore's new version) go through
      reflow, what follows sliding. -->
-<div class="flex flex-col gap-items" {@attach reflow()}>
+<div class="flex flex-col gap-items" {...reflow()}>
   {#if failed}
     <p class="type-meta text-caution" role="alert">{failed}</p>
   {:else if versions.length === 0}

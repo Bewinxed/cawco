@@ -99,7 +99,7 @@
   ]}
   data-files-cards="attachments"
   style:--card-min="var(--spacing-artifact-card-min)"
-  {@attach reflow()}
+  {...reflow()}
 >
   {#each files as file (file.id)}
     {const parts = $derived(nameParts(file.name))}

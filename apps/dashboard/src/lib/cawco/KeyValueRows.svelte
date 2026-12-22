@@ -35,7 +35,7 @@
   }
 </script>
 
-<fieldset class="flex flex-col gap-inside" {@attach reflow()}>
+<fieldset class="flex flex-col gap-inside" {...reflow()}>
   <legend class="mb-inside type-label text-tx-2">{legend}</legend>
   <!-- Keyed by the line itself, so removing one removes that line rather
        than shifting every value after it up a box. -->

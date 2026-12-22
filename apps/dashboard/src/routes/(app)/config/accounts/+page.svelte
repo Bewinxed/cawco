@@ -54,7 +54,7 @@
       title={words.none}
     />
   {:else}
-    <div class="flex min-w-0 flex-col gap-groups" {@attach reflow()}>
+    <div class="flex min-w-0 flex-col gap-groups" {...reflow()}>
       {#each groups as group (group.provider)}
         <section
           data-slot="group"

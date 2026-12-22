@@ -1023,7 +1023,7 @@
          what the line is fitted from (`lineOf`), out of the arrow keys' way. -->
     <Unfold
       ><div data-slot="owners" class="relative grid min-w-0">
-        <div bind:this={stripBox} class="min-w-0" {@attach reflow()}>
+        <div bind:this={stripBox} class="min-w-0" {...reflow()}>
           <ToggleGroup.Root
             aria-label={spawnWords.location.owners}
             fill
@@ -1210,7 +1210,7 @@
     <div
       bind:this={rowsBox}
       class="col-span-full row-start-1 grid auto-rows-max grid-cols-subgrid"
-      {@attach reflow()}
+      {...reflow()}
     >
       <div
         aria-hidden="true"

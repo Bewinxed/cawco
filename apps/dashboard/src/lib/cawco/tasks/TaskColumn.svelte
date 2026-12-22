@@ -192,7 +192,7 @@
       "flex min-h-control-lg flex-auto list-none -mx-inset -my-inside flex-col gap-items overflow-y-auto px-inset pt-inside fold-room-inside max-phone:flex-none max-phone:overflow-visible",
     ]}
     bind:this={list}
-    {@attach reflow()}
+    {...reflow()}
   >
     {#each drawn as task (task.id)}
       {const fault = $derived(refused?.(task.id) ?? null)}

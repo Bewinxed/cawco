@@ -123,7 +123,7 @@
   </p>
   <!-- Its tiles are a reflow list: a tile arriving opens its place, one
        leaving closes it (Roster). -->
-  <div class="flex min-w-0 flex-col gap-items" {@attach reflow()}>
+  <div class="flex min-w-0 flex-col gap-items" {...reflow()}>
     {#if tiles}
       {@render tiles()}
     {:else}

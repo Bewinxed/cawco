@@ -366,7 +366,7 @@
         "isolate grid grid-cols-(--list-cols) gap-x-items @max-phone/decisions:grid-cols-(--list-cols-narrow)",
     })}
     data-slot="list"
-    {@attach reflow()}
+    {...reflow()}
     style="--list-cols: {COLS}; --list-cols-narrow: {COLS_NARROW}"
   >
     {#each shownGroups as group (group.key)}

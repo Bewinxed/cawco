@@ -191,7 +191,7 @@
     role="listbox"
     style:--card-min="var(--spacing-artifact-card-min)"
     {@attach echoBeat()}
-    {@attach reflow()}
+    {...reflow()}
   >
     {#each cards as card (card.artifact.id)}
       {const artifact = $derived(card.artifact)}
