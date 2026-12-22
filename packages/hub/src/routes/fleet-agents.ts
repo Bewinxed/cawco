@@ -12,7 +12,7 @@ import type { HubContext } from "../hub-context";
  * Why a write naming `expectedHash` may not land on subagent `name`: the
  * stored file when it moved since that read or when "" asked for a new one
  * under a taken name (409), a refusal when the read file is gone (404).
- * Undefined when it may, or when no hash was named (the dashboard's save).
+ * Undefined when it may, or when no hash was named.
  */
 const agentMoved = (
   db: Pick<HubContext["db"], "listFleetAgents">,
@@ -48,7 +48,8 @@ export const agentBody = t.Object({
  *
  * `expectedHash` is the hash the writer read, "" for a new file, as the
  * memory routes take it: a save against a row that moved, or a new file
- * under a name that is taken, answers with what is really there.
+ * under a name that is taken, answers with what is really there. A save that
+ * says what is there already is saved, the file as it stands.
  */
 export const fleetAgentCalls = ({
   db,
@@ -61,7 +62,8 @@ export const fleetAgentCalls = ({
     }
     const moved = agentMoved(db, name, body.expectedHash);
     if (moved) {
-      return moved;
+      const stored = db.listFleetAgents().find((row) => row.name === name);
+      return stored?.content === body.content ? stored : moved;
     }
 
     const agent = db.putFleetAgent({ name, content: body.content });

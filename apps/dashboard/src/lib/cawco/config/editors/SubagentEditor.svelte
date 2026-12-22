@@ -57,6 +57,10 @@ You are a <role>, working in one repository at a time.
   let refused = $state<string | undefined>(undefined);
   /** The file the hub has instead, when a save found it moved: a save writes nothing over what it never saw. */
   let conflict = $state<FleetAgent | null>(null);
+  /** The conflict while the draft still differs from it: one edited to say the same has nothing to settle. */
+  const clash = $derived(
+    conflict && conflict.content !== draft ? conflict : null
+  );
 
   const front = $derived(parseAgentFrontMatter(draft));
   const problem = $derived(agentProblem(front, agent?.name));
@@ -182,7 +186,7 @@ You are a <role>, working in one repository at a time.
   canSave={Boolean(target) && dirty}
   deleteLabel={agent ? "Remove from the fleet" : undefined}
   {deleting}
-  failed={refused !== undefined || conflict !== null}
+  failed={refused !== undefined || clash !== null}
   oncancel={cancel}
   ondelete={agent ? forget : undefined}
   onsubmit={() => save()}
@@ -218,17 +222,17 @@ You are a <role>, working in one repository at a time.
         figures="tabular"
       />
     {/snippet}
-    {#if conflict}
+    {#if clash}
       <Unfold
         ><div class="flex flex-col gap-items">
           <p class="type-meta text-caution">
             {memoryWords.changedElsewhere}
           </p>
-          {#key conflict.hash}
+          {#key clash.hash}
             <DiffView
-              filePath="{conflict.name}.md"
+              filePath="{clash.name}.md"
               newContent={draft}
-              oldContent={conflict.content}
+              oldContent={clash.content}
             />
           {/key}
           <div data-slot="acts" class="flex flex-wrap gap-items">
@@ -243,7 +247,7 @@ You are a <role>, working in one repository at a time.
             <Button
               disabled={saving && !forcing}
               label={memoryWords.saveMine}
-              onclick={() => save(conflict?.hash)}
+              onclick={() => save(clash?.hash)}
               pending={saving && forcing}
               pendingLabel={memoryWords.saving}
               size="sm"
