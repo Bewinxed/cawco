@@ -57,7 +57,7 @@ export interface ComposerBinding {
   readonly pageAnchor: string;
   /** A side surface has the pane's whole width: the composer is out of reach with its transcript. */
   readonly pageAway: boolean;
-  /** The width the page's words keep while a side surface slides beside them, in px; 0 at rest (Split `pageHold`). */
+  /** The width the page's words keep while a side surface has the whole pane, in px; 0 beside it (Split `pageHold`). */
   readonly pageHold: number;
   readonly paneVisible: boolean;
   readonly placeholder?: string;

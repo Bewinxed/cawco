@@ -285,7 +285,7 @@
 
   /** The side surface has this pane's whole width (SideSplit), or is sliding to it: the transcript is out of reach, and its composer with it. */
   let pageAway = $state(false);
-  /** The width the transcript's words keep while the side surface slides, in px; 0 at rest (Split). */
+  /** The width the transcript's words keep while the side surface has the whole pane, in px; 0 beside it (Split). */
   let pageHold = $state(0);
   /**
    * The pane's width as the layout below reads it: read as the pane mounts,

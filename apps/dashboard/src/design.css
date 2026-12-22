@@ -1340,21 +1340,14 @@
 @utility w-tab-kept {
   width: var(--tab-width, 100%);
 }
-/* The strip between where a split's edge was drawn and where it stands now,
-   the divider's own pixel in it (Split `shutter`): `--strip-at` from the
-   split's end, the surface's narrower width of the two. */
-@utility shutter-strip {
-  right: var(--strip-at);
-  width: var(--strip-width);
-}
-/* The side surface at the width it lands at while its pane slides (Split
-   `surfaceHold`), its end on the pane's end, so the pane's edge moves over
-   it and nothing in it is laid out again; its least width as at rest. */
-@utility w-surface-held {
-  width: var(--surface-hold);
-  margin-inline-start: calc(
-    100% - max(var(--surface-hold), var(--container-xs))
-  );
+/* A box over the page while a split's edge travels (Split `trip`), from
+   `--over-at`, `--over-width` wide or across the split: the strip it
+   travels, or the layer the side surface stands on and what that holds. */
+@utility over-page {
+  position: absolute;
+  inset-block: 0;
+  left: var(--over-at);
+  width: var(--over-width, 100%);
 }
 
 /* A field edited in place that spans its column, its box on the column's
@@ -3111,12 +3104,6 @@
     inset-inline-start var(--duration-base) var(--ease-in-out) 0ms,
     inset-inline-end var(--duration-base) var(--ease-in-out)
       var(--duration-fast);
-}
-@utility transition-split-surface {
-  transition:
-    opacity var(--duration-slow) var(--ease-out),
-    transform var(--duration-slow) var(--ease-out),
-    padding var(--duration-slow) var(--ease-drawer);
 }
 @utility transition-ring-arc {
   transition:

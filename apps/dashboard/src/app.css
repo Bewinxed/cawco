@@ -288,27 +288,6 @@
     text-transform: uppercase;
     color: var(--color-tx-2);
   }
-  /* A split's panes glide together while paneforge marks one collapsing or
-     expanding; a drag stays 1:1. Each pane asks it of itself and its
-     siblings (one collapsing or expanding before it, after it, or itself),
-     never of the group: a group's `:has()` before `> [data-pane]` stood
-     outside the rule's subject, where Blink's one shared invalidation set
-     restyles a whole subtree under every anchor on the page
-     (apps/dashboard/scripts/has-subject-check.ts). */
-  @media (prefers-reduced-motion: no-preference) {
-    [data-slot="pane"]
-      [data-pane-group]
-      > [data-pane]:is(
-        [data-pane-state="collapsing"],
-        [data-pane-state="expanding"],
-        [data-pane-state="collapsing"] ~ *,
-        [data-pane-state="expanding"] ~ *,
-        :has(~ [data-pane-state="collapsing"], ~ [data-pane-state="expanding"])
-      ) {
-      transition: flex-grow var(--duration-slow) var(--ease-in-out);
-    }
-  }
-
   /* While a split's divider is dragged, no pane's iframe takes the pointer
      from it. */
   [data-split-resizing] iframe {
@@ -869,15 +848,24 @@
   inherits: false;
 }
 
-/* The widths a split's page and surface keep while its panes slide (Split
-   `holdPanes`), each read by the box it is set on alone:
-   inherited, each write restyled every element of the conversation (525,
-   25ms) or of the surface (900, 30ms), as a slide began and as it ended. */
+/* What a split's page and surface stand at while its edge travels, and the
+   page while it is put away (Split `trip`, `pageRest`), each read by the box
+   it is set on alone: inherited, each write restyled every element of the
+   conversation (525, 25ms) or of the surface (900, 30ms), as a move began
+   and as it ended. */
+@property --page {
+  syntax: "*";
+  inherits: false;
+}
 @property --page-hold {
   syntax: "*";
   inherits: false;
 }
-@property --surface-hold {
+@property --over-at {
+  syntax: "*";
+  inherits: false;
+}
+@property --over-width {
   syntax: "*";
   inherits: false;
 }
