@@ -4,7 +4,8 @@
  * an event is CawCo's own ({@link originOf}).
  *
  * An event is `ours` when:
- * - it is a comment CawCo posted: its own id is a `comment` row's;
+ * - it is a comment CawCo posted: its own id, on its own host, is a
+ *   `comment` row's (two Giteas, or two GitLabs, number their comments apart);
  * - its key is one a write of CawCo's named as its own doing (`events`): the
  *   close at the `closed_at` CawCo's update set, a label it put on, an item
  *   it opened, with a task behind it or none (usability feedback's issue,
@@ -56,11 +57,17 @@ const rowsOf = (db: Reader, item: WrittenItem): ExternalWriteRow[] =>
     )
     .all();
 
-/** The row of a comment CawCo posted, by its service and own id. */
+/** A comment as the ledger names it: its service, the host it is on, and its own id there. */
+interface WrittenComment {
+  commentId: string;
+  host: string;
+  provider: ProviderId;
+}
+
+/** The row of a comment CawCo posted. */
 const postedComment = (
   db: Reader,
-  provider: ProviderId,
-  commentId: string
+  { commentId, host, provider }: WrittenComment
 ): ExternalWriteRow | undefined =>
   db
     .select()
@@ -68,6 +75,7 @@ const postedComment = (
     .where(
       and(
         eq(externalWrites.provider, provider),
+        eq(externalWrites.host, host),
         eq(externalWrites.commentId, commentId)
       )
     )
@@ -96,7 +104,11 @@ export const originOf = (db: Reader, event: OriginOf): InboundOrigin => {
   const written: WrittenItem = { ...item, provider: item.provider };
   if (COMMENT_KINDS.has(event.kind)) {
     return event.comment &&
-      postedComment(db, written.provider, event.comment.id)
+      postedComment(db, {
+        provider: written.provider,
+        host: written.host,
+        commentId: event.comment.id,
+      })
       ? "ours"
       : "outside";
   }
@@ -109,11 +121,8 @@ export const originOf = (db: Reader, event: OriginOf): InboundOrigin => {
 export interface WritesDb {
   /** The task entries the sync carried out as comments: each entry's heading time, ms. */
   readonly carried: (projectId: string, taskId: string) => number[];
-  /** The row of a comment CawCo posted, by its service and own id. */
-  readonly comment: (
-    provider: ProviderId,
-    commentId: string
-  ) => ExternalWriteRow | undefined;
+  /** The row of a comment CawCo posted; undefined for anyone else's. */
+  readonly comment: (comment: WrittenComment) => ExternalWriteRow | undefined;
   /** The item CawCo made, newest first; undefined when it made none. */
   readonly made: (item: WrittenItem) => ExternalWriteRow | undefined;
   /** Who caused an event, as the ledger says now. */
@@ -137,7 +146,7 @@ export const writesDb = (db: BunSQLiteDatabase): WritesDb => ({
       )
       .all()
       .flatMap((row) => (row.entryAt === null ? [] : [row.entryAt])),
-  comment: (provider, commentId) => postedComment(db, provider, commentId),
+  comment: (comment) => postedComment(db, comment),
   made: (item) => madeItem(db, item),
   origin: (event) => originOf(db, event),
   record: (row) => {
