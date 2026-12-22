@@ -79,6 +79,7 @@
   import { useLedger } from "./arrivals.svelte";
   import DocThumb from "./DocThumb.svelte";
   import { disclosure } from "./disclosure.svelte";
+  import Messaged from "./Messaged.svelte";
   import TranscriptRow from "./Row.svelte";
   import Shot from "./Shot.svelte";
 
@@ -655,6 +656,8 @@
                 Couldn't open {name}: {openFailed.get(callId(m))}
               </p>
             {/if}
+          {:else if m.metadata?.handoffKind === "handoff"}
+            <Messaged message={m} tool={d} />
           {:else if hasBody || exchange?.length}
             {const disclosed = $derived(disclosure(m))}
             {const body = $derived(`${uid}-${m.id ?? m.toolCallId}`)}

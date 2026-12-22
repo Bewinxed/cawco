@@ -1,4 +1,4 @@
-import type { ReachRight } from "../reach-rights";
+import { REACH_RIGHTS, type ReachRight } from "../reach-rights";
 
 /**
  * What the hub says of who reaches another agent or its work (hub reach.ts,
@@ -42,6 +42,39 @@ const WORK =
 /** What each right lets its holder do, as a `right` parameter says it. */
 const RIGHTS =
   "see: read its files, artifacts and report. copy: copy its tree or run a command there. message: handoff to its session.";
+
+/** {@link reachWords.askBody} read back: the right, the thing as it was named, its short id apart, and why. */
+const ASK_BODY =
+  /^reach_ask: the right to (see|copy and run in|message) (.+?)(?: \(([0-9a-f]{8})\))?\. Why: ([\s\S]*)$/u;
+
+/**
+ * A reach ask's body as the parent's transcript holds it, read back for the
+ * person: what it asks, on what (`kind` and `name` as the hub said them),
+ * and why. Null for any other ask's body.
+ */
+export const reachAskRead = (
+  body: string
+): {
+  id: string | null;
+  kind: string;
+  name: string;
+  reason: string;
+  right: ReachRight;
+} | null => {
+  const [, said, thing, id, reason] = ASK_BODY.exec(body.trim()) ?? [];
+  const right = REACH_RIGHTS.find((one) => rightSaid[one] === said);
+  if (!(right && thing)) {
+    return null;
+  }
+  const [kind = "", ...name] = thing.split(" ");
+  return {
+    id: id ?? null,
+    kind,
+    name: name.join(" "),
+    reason: reason ?? "",
+    right,
+  };
+};
 
 export const reachWords = {
   rightSaid,

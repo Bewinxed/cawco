@@ -102,7 +102,11 @@ const DELEGATE_KEYS: Handled<InstanceRow> = {
 /** What a reach ask records of itself, for its answer to grant (delegate_events `payload.input`). */
 interface AskedReach {
   at: string;
+  /** The parent can't reach it with this right, so it can't grant it: only the person can. */
+  onlyPerson: boolean;
   right: ReachRight;
+  /** The thing `at` named, as the `cawco:` link its chip is drawn by. */
+  thing: string;
 }
 
 export const createReachCalls = (deps: ReachCallsDeps) => {
@@ -388,7 +392,12 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
           detail: reachWords.parentAway(sessionSaid(parentRow)),
         });
       }
-      const asked: AskedReach = { at, right };
+      const asked: AskedReach = {
+        at,
+        onlyPerson: !deps.reach.reaches(parent, named.thing, right),
+        right,
+        thing: `cawco:${encodeURI(named.key.replace(":", "/"))}`,
+      };
       deps.askParent(caller, parent, {
         body: reachWords.askBody(right, named.said, reason),
         input: { ...asked, reason },

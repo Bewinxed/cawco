@@ -11,9 +11,15 @@ import {
   REACH_ASK_TOOL,
   type ReachRight,
 } from "@cawco/core/reach-rights";
-import { getToolGlance } from "@cawco/core/transcript-rules";
+import {
+  markdownLink,
+  referenceHref,
+  referenceIn,
+} from "@cawco/core/references";
+import { getToolGlance, sessionOfResult } from "@cawco/core/transcript-rules";
 import { delegateReachWords } from "@cawco/core/words/delegates";
 import { cutShort } from "@cawco/core/words/helpers";
+import { reachAskRead } from "@cawco/core/words/reach";
 import type { SubagentState } from "#lib/utils/flow-types.js";
 import type { Message } from "../types";
 
@@ -250,23 +256,16 @@ export function trimLeadingBlank(
 
 /**
  * An ask's one-line form: the tool plus its most telling argument, never raw
- * JSON — the first question where the ask is a question, and a reach ask's
- * session by its title. The tool name is what
+ * JSON — the first question where the ask is a question. The tool name is what
  * the hub recorded, and an ask that never named one still reads as an ask.
  */
 export function askShortOf(
   toolName: string | null,
-  input: Record<string, unknown>,
-  /** What a reach ask's handle names, by its title (session-names `sessionTitle`); null where it names none it knows. */
-  titleOf: (handle: string) => string | null = () => null
+  input: Record<string, unknown>
 ): string {
   const questions = questionBlocks(input);
   if (questions.length > 0) {
     return questions[0].split("\n")[0];
-  }
-  const reach = reachAsked(toolName, input);
-  if (reach) {
-    return delegateReachWords.asks(reach.right, titleOf(reach.at) ?? reach.at);
   }
   const tool = toolName ?? "ask";
   const filepath = input.filepath ?? input.filePath ?? input.path;
@@ -306,16 +305,89 @@ export function askDetailOf(
   return JSON.stringify(input, null, 2);
 }
 
-/** What a delegate's reach ask asks (hub reach-calls.ts `ask`): the right, the handle it names, and why; null for any other ask. */
-function reachAsked(
+/** A thing named by its `cawco:` link, and what it is called where the link names nothing the dashboard holds. */
+export interface Named {
+  href: string;
+  label: string;
+}
+
+/** A session's handle or id as a tool call writes one: `cockpit#5a167bde`, a short id, a whole one. */
+const HANDLE = /^(?:[\w.-]*#)?[0-9a-f]{6,8}(?:-[0-9a-f-]{27})?$/iu;
+
+/** What `written` names, a tool call's `target` or `at`: a link in either form, a session's handle or id, or its words. */
+function namedBy(written: string): Named {
+  const reference = referenceIn(written);
+  if (reference) {
+    return {
+      href: `cawco:${reference.kind}/${encodeURI(reference.id)}`,
+      label: delegateReachWords.unnamed,
+    };
+  }
+  const word = written.trim();
+  return {
+    href: referenceHref("session", word),
+    label: !word || HANDLE.test(word) ? delegateReachWords.unnamed : word,
+  };
+}
+
+/** Whom a `handoff` call went to: the session its answer names, else the target it was given. */
+export function messagedTo(call: Message): Named {
+  const reached = sessionOfResult(call.metadata?.toolResult);
+  if (reached) {
+    return {
+      href: referenceHref("session", reached.id),
+      label: reached.title || delegateReachWords.unnamed,
+    };
+  }
+  const target = call.metadata?.toolInput?.target;
+  return namedBy(typeof target === "string" ? target : "");
+}
+
+/** What a delegate's reach ask asks (hub reach-calls.ts `ask`): the right, the thing, why, and whether its parent can't grant it. */
+export interface ReachAsked {
+  /** Null for an ask made before the hub said. */
+  onlyPerson: boolean | null;
+  reason: string;
+  right: ReachRight;
+  thing: Named;
+}
+
+/** {@link ReachAsked} off an ask's tool input; null for any other ask. */
+export function reachAsked(
   toolName: string | null,
   input: Record<string, unknown>
-): { at: string; reason: string; right: ReachRight } | null {
-  const { at, reason, right } = input;
+): ReachAsked | null {
+  const { at, onlyPerson, reason, right, thing } = input;
   return toolName === REACH_ASK_TOOL &&
     typeof at === "string" &&
     isReachRight(right)
-    ? { at, reason: typeof reason === "string" ? reason : "", right }
+    ? {
+        onlyPerson: typeof onlyPerson === "boolean" ? onlyPerson : null,
+        reason: typeof reason === "string" ? reason : "",
+        right,
+        // An ask made before the hub linked its thing is named as it was written.
+        thing: namedBy(typeof thing === "string" ? thing : at),
+      }
+    : null;
+}
+
+/** {@link ReachAsked} off a transcript-derived ask's body, in either form the hub writes it. */
+export function reachAskedIn(body: string): ReachAsked | null {
+  const parts = askBodyParts(body);
+  if (parts) {
+    return reachAsked(parts.tool, parts.input);
+  }
+  const read = reachAskRead(body);
+  return read
+    ? {
+        onlyPerson: null,
+        reason: read.reason,
+        right: read.right,
+        thing: {
+          href: `cawco:${read.kind === "session" || read.kind === "workspace" ? read.kind : "artifact"}/${read.id ?? encodeURI(read.name)}`,
+          label: read.name || delegateReachWords.unnamed,
+        },
+      }
     : null;
 }
 
@@ -324,6 +396,10 @@ function reachAsked(
  * and one that never parsed (a question list) keeps its own first line.
  */
 export function askShort(body: string): string {
+  const reach = reachAskedIn(body);
+  if (reach) {
+    return delegateReachWords.asked(reach.right, reach.thing.label);
+  }
   const parts = askBodyParts(body);
   if (!parts) {
     return body.split("\n")[0];
@@ -338,6 +414,21 @@ export function askDetail(body: string): string {
     return body;
   }
   return askDetailOf(parts.tool, parts.input);
+}
+
+/** A transcript-derived ask as markdown: a reach ask in words with its thing linked, a tool's input as code, a question as written. */
+export function askProse(body: string): string {
+  const reach = reachAskedIn(body);
+  if (reach) {
+    const { label, href } = reach.thing;
+    return [
+      delegateReachWords.asked(reach.right, markdownLink(label, href)),
+      reach.reason,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  }
+  return askBodyParts(body) ? `~~~~\n${askDetail(body)}\n~~~~` : body;
 }
 
 /** A delegate's or a branch's headline: the first line of its words; the element wraps it. */
