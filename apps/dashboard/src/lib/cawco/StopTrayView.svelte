@@ -80,6 +80,7 @@
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { comes, goes, Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
+  import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconArchive, IconDeleteForGood, IconMoonSleep } from "#lib/icons.js";
   import {
     appear,
@@ -658,14 +659,14 @@
           id: row.s.id,
         })
     )}
-    <!-- Away, on a narrow tray, its status takes a second line: its mark
+    <!-- Away, on a phone's tray, its status takes a second line: its mark
          stands at the top of a first line as tall as the mark, and its
          lines meet it there. A row that leaves the list unflown (Caw off's
          kept rows as he is pressed off) or comes back to it (the press
          refused) folds; a stopped one has already folded shut behind its
          tile. -->
     <li
-      class="folds-away kit-tree-row col-span-full grid grid-cols-subgrid @max-sm/stop-tray:has-data-away:kit-tree-on-mark"
+      class="folds-away kit-tree-row col-span-full grid grid-cols-subgrid @min-xs/stop-tray:@max-sm/stop-tray:has-data-away:kit-tree-on-mark"
       {...lineAttrs(line)}
       data-row={row.s.id}
       style:--line-depth={line.depth}
@@ -725,20 +726,31 @@
               {/if}</span
             >
           </span>
-          <!-- Away, on a narrow tray: its long status takes a line of its
+          <!-- Away, on a phone's tray: its long status takes a line of its
                own under the title. -->
           <span
             data-slot="status"
-            class="inline-flex items-center gap-inside mark-line type-label whitespace-nowrap text-tx-2 @max-sm/stop-tray:group-data-away:col-span-full @max-sm/stop-tray:group-data-away:row-start-2 @max-sm/stop-tray:group-data-away:ps-stat-away-indent @max-sm/stop-tray:group-data-away:pb-inside"
+            class="inline-flex items-center gap-inside mark-line type-label whitespace-nowrap text-tx-2 @min-xs/stop-tray:@max-sm/stop-tray:group-data-away:col-span-full @min-xs/stop-tray:@max-sm/stop-tray:group-data-away:row-start-2 @min-xs/stop-tray:@max-sm/stop-tray:group-data-away:ps-stat-away-indent @min-xs/stop-tray:@max-sm/stop-tray:group-data-away:pb-inside"
             data-stop-tray-tone={status.tone}
             data-box
           >
-            <span
-              class="contents @min-xs/stop-tray:@max-sm/stop-tray:hidden"
-              data-box><StatusGlyph status={status.dot} /></span
+            <span class="contents @max-sm/stop-tray:hidden" data-box
+              ><StatusGlyph status={status.dot} /></span
             >
-            <!-- In the rail's room the glyph says it alone; the title's
-                 hidden words say it to a reader. -->
+            <!-- In the rail's room the glyph says it alone, at the row's
+                 end, its words in its tooltip; the title's hidden words say
+                 them to a reader. -->
+            <Tip label={status.word} tap>
+              {#snippet children(tip)}
+                <span
+                  {...tip}
+                  class="grid place-items-center @min-xs/stop-tray:hidden"
+                  data-box
+                  data-slot="status-mark"
+                  ><StatusGlyph status={status.dot} /></span
+                >
+              {/snippet}
+            </Tip>
             <!-- A new word cross-fades over the old one where it stands
                  (crossIn/crossOut, the leaving one pinned out of the flow),
                  the cell as wide as the widest word the stop says (a line

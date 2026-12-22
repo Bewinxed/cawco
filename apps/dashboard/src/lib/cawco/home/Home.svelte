@@ -177,7 +177,8 @@
   aria-label="Home"
   class={[
     "flex min-h-0 min-w-0 flex-col",
-    variant === "page" && "flex-auto overflow-y-auto fold-room-0",
+    variant === "page" &&
+      "flex-auto overflow-y-auto fold-room-0 has-data-sticky-foot:scroll-pb-sticky-foot-room",
     variant === "rail" && "flex-none",
   ]}
   data-chrome
@@ -312,6 +313,7 @@
       data-slot="dock"
       class="sticky bottom-0 z-1 mt-auto bg-(image:--dock-fade) px-inset pt-items pb-safe-inset"
       data-safe-bottom
+      data-sticky-foot
       style:--dock-fade={"linear-gradient(var(--ground-clear), var(--ground) calc(var(--spacing) * 4))"}
     >
       <Button

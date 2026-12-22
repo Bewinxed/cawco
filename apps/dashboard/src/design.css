@@ -5101,6 +5101,19 @@
    rows behind the words. Inside the list they are drawn with its rows. */
 @utility kit-tree {
   isolation: isolate;
+  /* A tree of its own, wherever it stands: inside another's row (a stop
+     tray or a question under a rail row) it takes neither that tree's
+     column nor what that row says of its own line. */
+  --tree-inset: initial;
+  --tree-glyph: initial;
+  --tree-arm: initial;
+  --tree-air: initial;
+  --tree-y: initial;
+  --tree-foot: initial;
+  --line-start-shown: initial;
+  --line-start-drawing: initial;
+  --line-start-held: initial;
+  --line-start-short: initial;
   /* The gap between the rows of a level, and between a parent and its
      first child; the gap between two rows at the root, the list's own. */
   --line-gap: var(--spacing-inside);
@@ -5484,6 +5497,9 @@
      from below while that group is held: the row says each from its own
      `:has()` (`--line-start-shown`, and the space toggles
      `--line-start-drawing` and `--line-start-held`, below the utility).
+     Over a tray that stands under the row, a card and no branch, it ends at
+     the row's own foot (`--line-start-short`), and its children's lines
+     start again under the tray.
      Unsaid, a toggle leaves its declaration invalid: the start has no clip
      and its foot cut rests (--nest-cut-b's initial value), as a stroke at
      rest does. A stroke of a group that is itself drawing or held takes the
@@ -5495,6 +5511,8 @@
       var(--dpx, 1px)
     );
     bottom: 0;
+    max-block-size: var(--line-start-short)
+      calc(var(--line-y) - var(--line-foot) - var(--line-air));
     --nest-cut-b: var(--line-start-held) var(--past-box);
   }
   & > [data-line-down][data-branch-cut] {
@@ -5546,6 +5564,9 @@
   }
   [data-line-row]:has(+ [data-branch-hold]) {
     --line-start-held: ;
+  }
+  [data-line-row]:has(> [data-slot="sidebar-end"] [data-stop-tray]) {
+    --line-start-short: ;
   }
 }
 /* What an anchor's parts take from what happens inside it, said by the
