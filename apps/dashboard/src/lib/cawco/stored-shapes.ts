@@ -550,6 +550,17 @@ const DelegateTypeFieldsShape = /* @__PURE__ */ builtOnUse(() =>
 export const DelegateTypeFieldsSchema = DelegateTypeFieldsShape;
 export type DelegateTypeFieldsOutput = z.output<typeof DelegateTypeFieldsShape>;
 
+const DraftPlaceShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    inkId: z.string().optional(),
+    parked: z.boolean(),
+    point: z.object({ x: z.number(), y: z.number() }).optional(),
+    target: ComposeTargetShape.unwrap(),
+  })
+);
+export const DraftPlaceSchema = DraftPlaceShape;
+export type DraftPlaceOutput = z.output<typeof DraftPlaceShape>;
+
 const KeptRecordShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
     box: z.string().optional(),
@@ -612,6 +623,7 @@ const DraftRecordShape = /* @__PURE__ */ builtOnUse(() =>
         name: z.string(),
       })
     ),
+    place: DraftPlaceShape.unwrap().nullable().optional(),
     sessionId: z.string(),
     size: z.number(),
     text: z.string(),

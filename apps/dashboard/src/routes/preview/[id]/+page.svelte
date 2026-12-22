@@ -25,7 +25,7 @@
   import { previewWords } from "@cawco/core/words/preview";
   import { sideWords } from "@cawco/core/words/side";
   import { waitWords } from "@cawco/core/words/waits";
-  import { onMount, untrack } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import CanvasStages from "#lib/cawco/canvas/CanvasStages.svelte";
   import Overlays from "#lib/cawco/Overlays.svelte";
   import { ArtifactSession } from "#lib/cawco/preview/artifact-session.svelte.js";
@@ -36,12 +36,20 @@
     startHandedOver,
     startUnsentMove,
   } from "#lib/cawco/preview/unsent-start.js";
+  import { startTabs } from "#lib/cawco/tabs.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import tabBones from "#lib/components/ui/skeleton/bones/files-preview-tab.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { reveal } from "#lib/platform/arrives.js";
+  import { browser } from "$app/env";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+
+  // This tab says it is open, so the words half-written in it stay its own
+  // (tabs.ts): before the pane reads any.
+  if (browser) {
+    onDestroy(startTabs());
+  }
 
   const id = $derived(page.params.id ?? "");
 

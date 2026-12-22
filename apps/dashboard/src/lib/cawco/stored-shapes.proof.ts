@@ -213,6 +213,7 @@ import type {
 } from "./config/editors/editor-fields";
 import type { MediaArtifact as MediaArtifactType } from "./decisions/host/page.svelte";
 import type {
+  DraftPlace as DraftPlaceType,
   DraftRecord as DraftRecordType,
   StoredFile as StoredFileType,
 } from "./draft-store";
@@ -302,6 +303,7 @@ import type {
   DelegateTypeFieldsOutput,
   DelegateTypeOutput,
   DraftCanvasOutput,
+  DraftPlaceOutput,
   DraftRecordOutput,
   EffortLevelOutput,
   EmbedShapeOutput,
@@ -540,6 +542,7 @@ prove<
     Same<StartingSetOutput, StartingSetType>,
     Same<DelegateTypeOutput, DelegateTypeType>,
     Same<DelegateTypeFieldsOutput, DelegateTypeFieldsType>,
+    Same<DraftPlaceOutput, DraftPlaceType>,
     Same<KeptRecordOutput, KeptRecordType>,
     Same<DraftCanvasOutput, DraftCanvasType>,
     Same<PendingFileOutput, PendingFileType>,

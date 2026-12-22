@@ -6,8 +6,13 @@ import type { CommentTarget, Pin, Said } from "@cawco/core/comments/model";
 import type { FrameSays } from "@cawco/core/page-wire";
 import { previewWords } from "@cawco/core/words/preview";
 import { z } from "zod";
-import { ComposeTargetSchema } from "#lib/cawco/stored-shapes.js";
-import { readJson, writeJson } from "#lib/platform/storage.js";
+import {
+  ComposeTargetSchema,
+  DraftPlaceSchema,
+} from "#lib/cawco/stored-shapes.js";
+import { readJson, unstore } from "#lib/platform/storage.js";
+import type { DraftKeeping } from "../draft-keeping";
+import type { DraftPlace } from "../draft-store";
 import { pressOutside } from "../press-outside";
 import type { CommentKit } from "./comment-kit.svelte";
 import { saidIn } from "./comment-kit.svelte";
@@ -18,19 +23,23 @@ import type { PaneSubject } from "./pane-subject.svelte";
 import type { PreviewFrame } from "./preview-frame.svelte";
 import { type ComposeTarget, type PreviewPinAt, previewPinAt } from "./wire";
 
-/**
- * Where the next comment's draft stands, kept on this device per artifact
- * beside its words (the draft store): its target as the page named it,
- * the point on it, and whether its composer is open or parked. A reload
- * brings it back at its target as it was.
- */
-const KeptDraftSchema = z.object({
-  inkId: z.string().optional(),
-  parked: z.boolean(),
-  point: z.object({ x: z.number(), y: z.number() }).optional(),
-  target: ComposeTargetSchema,
-});
-type KeptDraft = z.infer<typeof KeptDraftSchema>;
+/** Where every tab's next comment on artifact `id` stood, in one record, before each tab's draft held its own (draft-store `DraftPlace`). */
+const sharedPlace = (id: string) => `cawco-comment-draft:${id}`;
+
+/** The place every tab shared, moved to the draft that holds the words it was for: let go only once it is stored there. */
+function takeSharedPlace(keeping: DraftKeeping, artifactId: string) {
+  const key = sharedPlace(artifactId);
+  const place = readJson(key, DraftPlaceSchema.nullable(), null);
+  if (place) {
+    keeping.stand(place);
+    keeping.write().then(
+      () => unstore("local", key),
+      () => {
+        // Not stored: it stands where it was, for the next load.
+      }
+    );
+  }
+}
 
 /** Where the page says the comment being written stands (core `CommentTarget`): what of it the pane reads; the hub checks the rest as it takes the comment. */
 const PlaceSchema = ComposeTargetSchema.and(
@@ -98,24 +107,28 @@ export class PinComposer {
     this.composing = null;
     if (this.#deps.commentKit.nextDraft?.hasContent) {
       this.post({ type: "cawco:compose-park" });
-      this.keepDraftAt(
-        this.keptDraft ? { ...this.keptDraft, parked: true } : null
-      );
+      const place = this.#keeping?.place;
+      this.keepDraftAt(place ? { ...place, parked: true } : null);
     } else {
       this.post({ type: "cawco:compose-cancel" });
       this.keepDraftAt(null);
     }
   };
 
-  keptDraft: KeptDraft | null = null;
+  /** What keeps the next comment's draft, its words and where they stand; null until the kit is here. */
+  get #keeping() {
+    return this.#deps.commentKit.drafts?.keeping(NEXT_COMMENT) ?? null;
+  }
 
-  readonly draftKey = $derived.by(() =>
-    this.#deps.paneSubject.artifactId
-      ? `cawco-comment-draft:${this.#deps.paneSubject.artifactId}`
-      : null
-  );
   constructor(deps: PinComposerDeps) {
     this.#deps = deps;
+    // The words went back to the tab they were taken from: their pill goes too.
+    deps.commentKit.onback = (key) => {
+      if (key === NEXT_COMMENT) {
+        this.composing = null;
+        this.post({ type: "cawco:compose-cancel" });
+      }
+    };
     $effect(() => {
       if (!this.composing) {
         this.composingPage = false;
@@ -141,11 +154,10 @@ export class PinComposer {
     });
   }
 
-  keepDraftAt(next: KeptDraft | null) {
-    this.keptDraft = next;
-    if (this.draftKey) {
-      writeJson(this.draftKey, next);
-    }
+  keepDraftAt(next: DraftPlace | null) {
+    this.#deps.commentKit.withDrafts((drafts) =>
+      drafts.keeping(NEXT_COMMENT)?.stand(next)
+    );
   }
 
   /** What the page said of a draft it opened (`cawco:compose`): kept, open. */
@@ -173,21 +185,38 @@ export class PinComposer {
     });
   }
 
-  /** A page loaded again: the draft kept for it comes back at its target, parked or open, once per load. */
+  /**
+   * A page loaded, or loaded again under his hands: the draft kept for it
+   * comes back at its target, parked or open as it was, once per load. One a
+   * gone tab left comes back parked: its pill says it is there, and opens it.
+   */
   restoreDraft() {
-    const key = this.draftKey;
-    const kept = key ? readJson(key, KeptDraftSchema.nullable(), null) : null;
-    this.keptDraft = kept;
-    if (!kept?.target?.anchor || this.composing) {
+    const { artifactId } = this.#deps.paneSubject;
+    if (!artifactId) {
       return;
     }
-    if (!kept.parked) {
-      this.#deps.commentKit.loadKit();
+    this.#deps.commentKit.withDrafts((drafts) => {
+      const keeping = drafts.keeping(NEXT_COMMENT);
+      keeping?.opened.then(() => {
+        if (this.#deps.paneSubject.artifactId === artifactId) {
+          this.#comeBack(keeping, artifactId);
+        }
+      });
+    });
+  }
+
+  #comeBack(keeping: DraftKeeping, artifactId: string) {
+    if (keeping.place === undefined && keeping.held) {
+      takeSharedPlace(keeping, artifactId);
+    }
+    const { place } = keeping;
+    if (!place || this.composing) {
+      return;
     }
     this.#deps.previewFrame.post({
       type: "cawco:compose-restore",
-      target: { ...kept.target, point: kept.point, inkId: kept.inkId },
-      parked: kept.parked,
+      target: { ...place.target, point: place.point, inkId: place.inkId },
+      parked: place.parked,
     });
   }
 
