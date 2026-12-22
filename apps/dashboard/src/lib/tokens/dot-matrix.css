@@ -2678,92 +2678,29 @@
       );
     mask-composite: intersect;
   }
-  /* Its top lit row while sessions spend it: lit and dim on the thinking
-   sparks' steps, at its own phase. */
+  /* Its top lit row while sessions spend it: lit, then dim, once a loop,
+   at its own phase. */
   .dm-meter-use {
     position: absolute;
     inset-inline: 0;
     top: calc((7 - var(--dm-top)) * var(--dm-pitch));
     block-size: var(--dm-pitch);
     background-color: var(--c);
-    animation: dm-meter-use 3000ms linear infinite both;
-    animation-delay: calc(var(--loop-at, 0s) - 3000ms * var(--dm-phase, 0));
+    animation: dm-meter-use 2400ms linear infinite both;
+    animation-delay: calc(var(--loop-at, 0s) - 2400ms * var(--dm-phase, 0));
   }
   @keyframes dm-meter-use {
     0% {
       opacity: 1;
     }
-    8.7247% {
+    66.6666% {
       opacity: 1;
     }
-    8.7248% {
-      opacity: 0.45;
-    }
-    15.1006% {
-      opacity: 0.45;
-    }
-    15.1007% {
-      opacity: 1;
-    }
-    25.8388% {
-      opacity: 1;
-    }
-    25.8389% {
-      opacity: 0.45;
-    }
-    32.8858% {
-      opacity: 0.45;
-    }
-    32.8859% {
-      opacity: 1;
-    }
-    38.5905% {
-      opacity: 1;
-    }
-    38.5906% {
-      opacity: 0.45;
-    }
-    50.671% {
-      opacity: 0.45;
-    }
-    50.6711% {
-      opacity: 1;
-    }
-    58.3892% {
-      opacity: 1;
-    }
-    58.3893% {
-      opacity: 0.45;
-    }
-    65.1006% {
-      opacity: 0.45;
-    }
-    65.1007% {
-      opacity: 1;
-    }
-    75.1677% {
-      opacity: 1;
-    }
-    75.1678% {
-      opacity: 0.45;
-    }
-    81.208% {
-      opacity: 0.45;
-    }
-    81.2081% {
-      opacity: 1;
-    }
-    92.6173% {
-      opacity: 1;
-    }
-    92.6174% {
-      opacity: 0.45;
-    }
-    99.9999% {
+    66.6667% {
       opacity: 0.45;
     }
     100% {
-      opacity: 1;
+      opacity: 0.45;
     }
   }
   @media (prefers-reduced-motion: reduce) {
