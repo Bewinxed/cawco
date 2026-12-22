@@ -2128,6 +2128,12 @@
 @utility slider-fill {
   translate: calc((var(--at) - 1) * (100% - var(--kw)));
 }
+/* A stop on that track, `--at` along the way its thumb goes: a layer as wide
+   as the track with its mark at its start, so the mark moves as a transform.
+   It rests on a whole pixel: between two, a transform draws it blurred. */
+@utility slider-stop {
+  translate: round(var(--kw) / 2 + var(--at) * (100% - var(--kw)), 1px);
+}
 /* A drag handle's dots: a tile of one soft dot. */
 @utility drag-dots {
   background-image: radial-gradient(

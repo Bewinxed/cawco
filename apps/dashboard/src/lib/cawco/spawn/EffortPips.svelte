@@ -349,13 +349,15 @@
         data-slot="clip"
         class="pointer-events-none absolute inset-0 overflow-hidden fold-flat rounded-sm"
       >
+        <!-- Each as wide as the track with its pip at its start, so its place
+             is a share of its own width and it moves on the compositor. -->
         {#each pips as pip, i (i)}
           <span
             data-slot="pip"
-            class="pointer-events-none absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-pill bg-tx transition-[opacity] duration-(--duration-fast) ease-out motion-safe:transition-[left,opacity] motion-safe:duration-(--pip-durs) motion-safe:ease-(--pip-eases)"
+            class="pointer-events-none absolute inset-0 slider-stop transition-[opacity] duration-(--duration-fast) ease-out before:absolute before:top-1/2 before:left-0 before:size-1 before:-translate-1/2 before:rounded-pill before:bg-tx motion-safe:transition-[translate,opacity] motion-safe:duration-(--pip-durs) motion-safe:ease-(--pip-eases)"
             style:--pip-durs="var(--duration-base), var(--duration-fast)"
             style:--pip-eases="var(--ease-in-out), var(--ease-out)"
-            style:left={`calc(var(--kw) / 2 + ${pip.frac} * (100% - var(--kw)))`}
+            style:--at={pip.frac}
             style:opacity={pip.on ? 0.3 : 0}
           ></span>
         {/each}

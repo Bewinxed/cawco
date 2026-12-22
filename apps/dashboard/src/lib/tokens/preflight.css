@@ -125,6 +125,7 @@
   .\[\&\>li\:not\(\:first-child\)\]\:before\:top-0 > li:not(:first-child)
 )::before,
 :where(.active\:before\:bg-over-tile-press:active)::before,
+:where(.before\:-translate-1\/2)::before,
 :where(.before\:-translate-x-1\/2)::before,
 :where(.before\:-z-1)::before,
 :where(
@@ -135,6 +136,7 @@
 :where(.before\:bg-linear-to-b\/srgb)::before,
 :where(.before\:bg-suggest-tint)::before,
 :where(.before\:bg-transparent)::before,
+:where(.before\:bg-tx)::before,
 :where(.before\:bg-tx-3)::before,
 :where(.before\:bg-ui)::before,
 :where(.before\:bg-ui-2)::before,
@@ -163,6 +165,7 @@
 :where(.before\:inset-x-0)::before,
 :where(.before\:inset-x-inset)::before,
 :where(.before\:inset-y-0)::before,
+:where(.before\:left-0)::before,
 :where(.before\:left-1\/2)::before,
 :where(.before\:lift)::before,
 :where(.before\:opacity-0)::before,
@@ -171,6 +174,7 @@
 :where(.before\:rounded-lg)::before,
 :where(.before\:rounded-pill)::before,
 :where(.before\:rounded-sm)::before,
+:where(.before\:size-1)::before,
 :where(.before\:size-1\.5)::before,
 :where(.before\:start-plan-tree-band-start)::before,
 :where(.before\:surface)::before,
