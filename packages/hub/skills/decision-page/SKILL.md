@@ -64,7 +64,7 @@ Each row refuses the page until it is fixed.
 | Refuse | Fix |
 | --- | --- |
 | A design judged whole (a screen, a direction), or a wireframe, a mockup or a screenshot standing for a real element | The design graph (the `show` skill), the pick made there; a small change to a real element is a `Preview` of its story |
-| One design under a yes or no | Its design graph to judge (the `show` skill); a go-ahead is `ask` |
+| One design under a yes or no | Its design graph to judge (the `show` skill); a one-way door is `ask` |
 | A `look` card about an element of a screen with an artifact the person can open | `artifact_ask` on the screen's artifact, each option the value the element takes |
 | Any other `look` card with an option lacking a picture | Every option an `Image`, a `Canvas` or a `Preview` of the element live; media every option shares goes once in the Decision's media |
 | A card with no question | The choice in the person's plain words, ending in "?" |

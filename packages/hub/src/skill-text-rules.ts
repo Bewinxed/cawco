@@ -19,7 +19,7 @@ const SKILL_TEXT_BANS: readonly SkillTextBan[] = [
   },
   {
     pattern: /verdict card/iu,
-    rule: "one design is judged on its design graph, where pins are the answer, and a go-ahead is an ask",
+    rule: "one design is judged on its design graph, where pins are the answer, and a one-way door is an ask",
   },
   {
     pattern: /\bto: "parent"/u,
@@ -41,7 +41,7 @@ const SKILL_TEXT_BANS: readonly SkillTextBan[] = [
   {
     pattern:
       /\bpicks?\b[^.]{0,40}\bthrough `?ask\b|\bpick is (?:an )?`?ask\b/iu,
-    rule: "a pick between directions is made on the design graph with its Pick, read as artifact_read's `picked`; ask holds a go-ahead or a fact",
+    rule: "a pick between directions is made on the design graph with its Pick, read as artifact_read's `picked`; ask holds a fact or a one-way door",
   },
   {
     pattern: /over\W{0,3}budget|250 modules/iu,

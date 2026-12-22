@@ -9,7 +9,7 @@
 **Kit first.** Every part of what you build is one of two things before you write its markup:
 
 - **In the kit**: the map lists a component that draws it. Import it and pass its props; its card says which.
-- **A gap**: nothing the map lists draws it. Ask the person (`ask`) whether to build it, or add it to the kit first: its own component in the kit's folder, on the design system's tokens, with a states file of its states, then mounted like any other. A part drawn inline inside a screen is a gap left open.
+- **A gap**: nothing the map lists draws it. Add it to the kit first: its own component in the kit's folder, on the design system's tokens, with a states file of its states, then mounted like any other. A part drawn inline inside a screen is a gap left open.
 
 **The screen rule.** A screen is a real component that composes components. Its states file imports the screen; the screen imports its parts. A frame's `parts` (in `artifact_read` with `state`) is the proof: a screen whose frame shows a button's markup with no `Button` in its parts redrew it. `parts` reads the story's root: a part drawn only inside a layer portalled out of it (a popover's rows) is listed in that part's own states file.
 

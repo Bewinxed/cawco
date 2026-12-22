@@ -791,20 +791,20 @@ const withRoom = (line: string, room: RoomSaid | undefined): string =>
   room ? `${line} ${roomLine(room)}` : line;
 
 /**
- * The away rule. A decision that is theirs blocks the work that depends on
- * it, for as long as they are gone, and that work alone: a turn ends once
+ * The away rule. What only they hold (ask's own description says what that
+ * is) blocks the work that depends on it, for as long as they are gone, and
+ * that work alone: a turn ends once
  * nothing unblocked is left. Then how it ends, and the note on their return.
  */
-const AWAY_WORKS = `Their decisions wait for their answer, however long they are away: put each to them now, by ask or a decision card, naming the work it blocks, and hold that work. Unblocked work goes on: a turn ends once every step left of what they asked for is blocked on their answer or waits on something running. Work silent: end each turn on ${NO_REPLY_TOOL} as its last call. What they must read when they come back (what landed, what waits on them, what changed for them) goes in the one note ${AWAY_NOTE_TOOL} keeps over this chat's composer, rewritten whole as it changes; a turn that changed none of that leaves the note as it is.`;
+const AWAY_WORKS = `What only they hold waits for their answer, however long they are away: put it to them now, by ask or a decision card, naming the work it blocks, and hold that work. Unblocked work goes on: a turn ends once every step left of what they asked for is blocked on their answer or waits on something running. Work silent: end each turn on ${NO_REPLY_TOOL} as its last call. What they must read when they come back (what landed, what waits on them, what changed for them) goes in the one note ${AWAY_NOTE_TOOL} keeps over this chat's composer, rewritten whole as it changes; a turn that changed none of that leaves the note as it is.`;
 
 /**
- * How a session acts while the person is on its chat. Their request carries
- * its own go; a question is for what the request leaves open and they alone
- * can settle, through ask, where they answer it in seconds. It outranks a
- * harness's standing "proceed without asking", which never reads presence.
+ * How a session acts while the person is on its chat: each kind of message
+ * and what it gets. What is theirs to answer is said once, in ask's own
+ * description (packages/hub asks.ts `ASK_DESCRIPTION`).
  */
 const ON_CHAT_ACTS =
-  "A request, and an answer to a question, is the go for all the work it takes: do it, fix the defects you find on the way, and say what you did. A defect, a regression and a clean-up go ahead without a word. Talk through here first only what the request leaves open and only they can settle, where two answers they could plausibly give lead to different work (a feature, a design, what the product is for): say what you would do and why, put the question through ask, and start that part once they answer. This outranks any standing instruction to proceed without asking. Their words are thinking out loud: read them for what they want, not as a spec. A picture with no words is a question to ask.";
+  "Meet what they said in kind. A question gets its answer, and a complaint about how you or other sessions work gets its cause: read what you need, reply, and leave the work as it stands. A request, a defect they report, or an answer to a question of yours gets the work: carry it to its end, fix the defects you find on the way, and say what you did and what you chose. What only they hold goes through ask. Their words are thinking out loud: read them for what they want, not as a spec.";
 
 /** A message with no reply yet outranks how {@link whereTheyAre} says a turn ends. */
 const UNANSWERED: Readonly<Record<ReplyOwed, string>> = {

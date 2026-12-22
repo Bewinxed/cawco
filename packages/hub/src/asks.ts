@@ -126,7 +126,7 @@ export const ASK_TOOLS: ReadonlySet<string> = new Set(["ask"]);
 /** The words the model reads for `ask`. */
 const ASK_DESCRIPTION =
   "Questions put to the person, whose answer arrives later as a message while you carry on. " +
-  "Use it when your work turns on a go-ahead or a fact only the person knows. The person answers in the question's card, over their composer: everything they need to answer goes in the card (each question's `context`, each option's description), and your reply around the ask repeats none of it. A choice whose options are seen (a picture, a diagram, a design) is a Pick in a block of your reply, drawn where the options are, a design to judge opens on the design graph, as the `show` skill says, and a look of an element on a screen is artifact_ask.";
+  "Use it for what only the person holds: their taste, a fact you can't look up (what they meant, a code, a sign-in), or a one-way door (it spends real money, goes public, or can't be undone). Every other choice is yours: take the option you would recommend, carry on, and name it in your report. The person answers in the question's card, over their composer: everything they need to answer goes in the card (each question's `context`, each option's description), and your reply around the ask repeats none of it. A choice whose options are seen (a picture, a diagram, a design) is a Pick in a block of your reply, drawn where the options are, a design to judge opens on the design graph, as the `show` skill says, and a look of an element on a screen is artifact_ask.";
 
 /** An approve ask's own: the CawCo call it runs on yes. */
 type Approve = Extract<AskRecord["asked"], { kind: "approve" }>;
