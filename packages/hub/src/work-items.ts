@@ -616,8 +616,9 @@ export interface WorkItemRequest extends DelegateCall {
    */
   settlesCards?: true;
   /**
-   * The project task the item is an attempt at (dispatch.ts). Only for a new
-   * workspace; the item's session may write that task's to-dos.
+   * The project task the item is an attempt at, or whose routine's run it is
+   * (dispatch.ts). Only for a new workspace or a run on the host; the item's
+   * session may write that task's to-dos.
    */
   task?: { id: string; projectId: string };
   /** An attempt's cards and pins and the values they settled with as it was dispatched (dispatch.ts): its witnesses. */
@@ -1344,7 +1345,10 @@ const fromProblem = (request: WorkItemRequest): string | undefined => {
  * workspace's do (agent host-scratch.ts): `inputs` into its
  * `$TMPDIR/inputs/`, and what it leaves in `$TMPDIR/outputs/` back as its
  * item's assets. Declared `outputs` are paths from a clone's root, which a
- * host delegate has none of.
+ * host delegate has none of. A `task` is fine here: a routine's orchestrator
+ * run is a host item of its task (dispatch.ts `runRequest`), and an attempt
+ * asked for on the host is refused where it is asked (server.ts
+ * `delegatedAttempt`).
  */
 const hostProblem = (request: WorkItemRequest): string | undefined => {
   if (!request.host) {
@@ -1362,8 +1366,8 @@ const hostProblem = (request: WorkItemRequest): string | undefined => {
     request.lands !== undefined &&
       request.lands !== "none" &&
       `lands ${request.lands}: a host delegate lands nothing; leave lands out.`,
-    (request.reuse !== undefined || request.task !== undefined) &&
-      "a task's attempt runs in a clone of its project.",
+    request.reuse !== undefined &&
+      "reuse: a host delegate has no clone to run again in.",
   ].filter((line): line is string => typeof line === "string");
   return refused.length > 0 ? workWords.hostRefused(refused) : undefined;
 };
