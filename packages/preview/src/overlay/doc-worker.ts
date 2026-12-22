@@ -18,10 +18,13 @@
  * opens the socket with it and posts the Send with it, and hears the page
  * on the overlay's witness's port alone (witness.ts). A write of the
  * page's to `state` is kept only when a press the witness told of lets it
- * (credit.ts); one no press lets is put back as the doc holds it. What the
- * device kept of the doc is taken only when its seal, the key's HMAC of
- * its `state`, is the worker's own: a script of the page's may write the
- * page's IndexedDB, never a seal.
+ * (credit.ts); one no press lets is put back as the doc holds it. The
+ * person's words on a pin are kept the same way, only as an act of theirs
+ * in the overlay's own tools made them (credit.ts `unsaid`), and only where
+ * the hub will keep them ({@link vouches}). What the device kept of the doc
+ * is taken only when its seal, the key's HMAC of what it holds of the
+ * person's ({@link SEALED}), is the worker's own: a script of the page's may
+ * write the page's IndexedDB, never a seal.
  *
  * Built into the overlay's bundle as text (preview proxy.ts
  * `bundleScript`), and started from it as a blob (artifact.ts).
@@ -33,7 +36,6 @@ import {
   honourDeletions,
   indexEntries,
   isSendControl,
-  lostWrites,
 } from "@cawco/core/comments/model";
 import {
   ARTIFACT_GONE,
@@ -41,6 +43,7 @@ import {
   reopenStalled,
   type ShownDocument,
   type StallWatch,
+  unkeyedDocName,
   watchSilence,
 } from "@cawco/core/doc-link";
 import { MIRRORED_MAPS } from "@cawco/core/doc-maps";
@@ -54,10 +57,12 @@ import {
 } from "@cawco/core/doc-swap";
 import {
   sealedWrites,
+  vouchesNone,
   WRITE_KEY_HEADER,
   WRITE_KEY_PARAM,
 } from "@cawco/core/page-writes";
 import { cutShort } from "@cawco/core/words/helpers";
+import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { readAuthMessage } from "y-protocols/auth";
 import { messageAuth, WebsocketProvider } from "y-websocket";
@@ -73,12 +78,16 @@ import {
   type Map as YMap,
 } from "yjs";
 import {
+  type Acts,
+  actOf,
   type Credits,
   canonical,
   credit,
   credited,
+  heardAct,
   pressOf,
   sendPressed,
+  unsaid,
 } from "./credit";
 import {
   type ChangeOrigin,
@@ -122,6 +131,13 @@ const TRAILING_SLASH = /\/$/u;
 
 /** The presses the witness told of, standing now. */
 const credits: Credits = new Map();
+/** The person's acts in the comment tools the witness told of, not yet written. */
+const acts: Acts = [];
+
+/** Whether the hub keeps the person's words from this page (core page-writes.ts): it holds its key, or stands where a browser vouches for no load. */
+const vouches = (): boolean =>
+  writeKey !== null ||
+  (!!trust && vouchesNone(`${trust.said.protocol}//${trust.said.host}`));
 
 const textEncoder = new TextEncoder();
 /** The page's write key as an HMAC key, once the witness handed one. */
@@ -302,13 +318,20 @@ const handReplica = () => {
 /** The key a device copy's seal is kept under, in its own store (y-indexeddb's `custom`). */
 const SEAL = "cawco-seal";
 
-/** A doc's `state` sealed with the page's write key; null where the worker holds none. */
-const stateSeal = (of: Doc): Promise<string | null> =>
-  sealOf(textEncoder.encode(canonical(of.getMap("state").toJSON())));
+/** What a doc holds of the person's own, which a device copy's seal stands for: their answers, and their words on its pins. */
+const SEALED = ["state", "pins", "entries", "resolves", "gone"] as const;
+
+/** What a doc holds of the person's ({@link SEALED}) sealed with the page's write key; null where the worker holds none. */
+const personsSeal = (of: Doc): Promise<string | null> =>
+  sealOf(
+    textEncoder.encode(
+      canonical(SEALED.map((name) => of.getMap(name).toJSON()))
+    )
+  );
 
 /**
- * Whether what the device kept at `name` may be taken: it holds no
- * answer, or the seal kept beside it is its `state`'s under the page's
+ * Whether what the device kept at `name` may be taken: it holds nothing of
+ * the person's, or the seal kept beside it is its own under the page's
  * write key, which only this worker writes ({@link keepSealed}). One a
  * script of the page's wrote into the page's IndexedDB carries no such
  * seal, and the device's copy is let go whole (false). Throws where it
@@ -329,9 +352,9 @@ const deviceCopyHolds = async (name: string): Promise<boolean> => {
     // A database that won't open throws here: its copy is never taken.
     await read._db;
     await read.whenSynced;
-    const answers = staging.getMap("state").size;
+    const none = SEALED.every((map) => staging.getMap(map).size === 0);
     const sealed: unknown = await read.get(SEAL);
-    const holds = answers === 0 || sealed === (await stateSeal(staging));
+    const holds = none || sealed === (await personsSeal(staging));
     if (!holds) {
       await read.clearData();
     }
@@ -341,13 +364,13 @@ const deviceCopyHolds = async (name: string): Promise<boolean> => {
   }
 };
 
-/** The device copy's seal kept current: written as the doc's `state` changes, whoever changed it. */
+/** The device copy's seal kept current: written as what it stands for changes, whoever changed it. */
 const keepSealed = (own: IndexeddbPersistence, of: Doc) => {
   if (!sealKey) {
     return;
   }
   const seal = async () => {
-    const sealed = await stateSeal(of);
+    const sealed = await personsSeal(of);
     if (sealed !== null && kept === own) {
       await own.set(SEAL, sealed);
     }
@@ -356,7 +379,9 @@ const keepSealed = (own: IndexeddbPersistence, of: Doc) => {
     seal().catch(() => undefined);
   };
   sealNow();
-  of.getMap("state").observe(sealNow);
+  for (const name of SEALED) {
+    of.getMap(name).observe(sealNow);
+  }
 };
 
 /**
@@ -366,7 +391,10 @@ const keepSealed = (own: IndexeddbPersistence, of: Doc) => {
  * device then.
  */
 const keepOnDevice = async () => {
-  const device = joined?.device;
+  // A page whose words the hub wouldn't keep has a copy of its own: beside it, a tab of its own that holds the key keeps what the person wrote there while the hub was away.
+  const device =
+    joined?.device &&
+    (vouches() ? joined.device : unkeyedDocName(joined.device));
   const at = doc;
   const readable = device
     ? await deviceCopyHolds(device).then(
@@ -477,14 +505,6 @@ const connect = () => {
         carryOver(stale, doc, retired, CARRIED);
         stale.destroy();
       }
-      // The hub's doc is in after a refusal: what of the person's the
-      // refused doc held that it doesn't is the page's to keep aside.
-      if (refusing) {
-        const { copy, reason } = refusing;
-        refusing = null;
-        post({ type: "refused-writes", writes: lostWrites(copy, doc), reason });
-        copy.destroy();
-      }
       post({ type: "synced" });
       for (const heard of syncWaiters) {
         heard();
@@ -524,22 +544,14 @@ const connect = () => {
 };
 
 /**
- * What the page wrote the hub would not keep: once the hub's doc is in, the
- * page keeps aside every write of the person's it doesn't hold (core
- * `lostWrites`, said as `lost`), and the worker goes on from the
- * hub's doc in a fresh one, a new Yjs client on a socket of its own (Yjs
+ * What the page wrote the hub would not keep: the page hears why, and the
+ * worker goes on from the hub's doc in a fresh one, a new Yjs client on a socket of its own (Yjs
  * takes one client's updates in clock order only, so the old one's would
  * all wait on the refused write), the device's copy of the old one cleared
  * first so the refused write never comes back into it.
  */
-/** A refusal's reason and a copy of the refused doc, until the hub's doc is in (core `lostWrites`). */
-let refusing: { copy: Doc; reason: string } | null = null;
 const refused = (reason: string) => {
   const refusedCopy = kept;
-  const copy = new Doc();
-  applyUpdate(copy, encodeStateAsUpdate(doc));
-  refusing?.copy.destroy();
-  refusing = { copy, reason };
   replaceDoc(generation + 1);
   post({ type: "refused", generation, reason });
   (refusedCopy?.clearData() ?? Promise.resolve())
@@ -587,32 +599,56 @@ const replacedBy = (retired: Retired) => {
 const unheardWrites = (): Uint8Array =>
   encodeStateAsUpdate(doc, encodeStateVector(hubHolds));
 
+/** Whether the page's write `op` to `state` is one no press the witness told of lets, at `at`. */
+const unpressed = (op: WriteOp, at: number): boolean =>
+  op.map === "state" &&
+  !credited(
+    credits,
+    op.key,
+    doc.getMap<ChoiceEntry>("state").get(op.key),
+    "deleted" in op ? undefined : (op.value as ChoiceEntry),
+    at
+  );
+
+/** `ops`, writes not kept, told to the page's mirror as the doc holds each key, so it stands as the doc does. */
+const putBack = (ops: WriteOp[]) => {
+  const set: Record<string, Record<string, unknown>> = {};
+  const deleted: Record<string, string[]> = {};
+  for (const { key, map: name } of ops) {
+    const map = doc.getMap(name);
+    if (map.has(key)) {
+      set[name] ??= {};
+      set[name][key] = plain(map.get(key));
+    } else {
+      deleted[name] ??= [];
+      deleted[name].push(key);
+    }
+  }
+  post({ type: "changes", generation, origin: "remote", seq, set, deleted });
+};
+
 /**
  * The page's writes, in one transaction, as plain values: each to `state`
- * only where a press the witness told of lets it (credit.ts). One no press
- * lets is not written, and the page's mirror is told the doc's value at
- * that key, so it stands as the doc does.
+ * only where a press the witness told of lets it, and each of the person's
+ * words on a pin only where an act of theirs made it (credit.ts). One
+ * nothing of theirs made is not written: the page's mirror is put back as
+ * the doc stands, and the page told why ({@link putBack}). In the Apple
+ * app the comment tools are the app's own, outside the page, and what its
+ * host says there is believed.
  */
 const write = (ops: WriteOp[]) => {
-  const state = doc.getMap<ChoiceEntry>("state");
-  const unpressed: string[] = [];
   const at = performance.now();
+  const words = trust?.said.app
+    ? []
+    : unsaid(vouches() ? acts : [], ops, doc, at);
+  const picks = ops.filter((op) => unpressed(op, at));
+  const unkept = new Set([...words, ...picks]);
   doc.transact(() => {
     for (const op of ops) {
-      const map = doc.getMap(op.map);
-      if (
-        op.map === "state" &&
-        !credited(
-          credits,
-          op.key,
-          state.get(op.key),
-          "deleted" in op ? undefined : (op.value as ChoiceEntry),
-          at
-        )
-      ) {
-        unpressed.push(op.key);
+      if (unkept.has(op)) {
         continue;
       }
+      const map = doc.getMap(op.map);
       if ("deleted" in op) {
         map.delete(op.key);
       } else {
@@ -620,23 +656,14 @@ const write = (ops: WriteOp[]) => {
       }
     }
   }, PAGE);
-  if (unpressed.length > 0) {
-    const set: Record<string, unknown> = {};
-    const deleted: string[] = [];
-    for (const key of unpressed) {
-      if (state.has(key)) {
-        set[key] = plain(state.get(key));
-      } else {
-        deleted.push(key);
-      }
-    }
+  if (unkept.size > 0) {
+    putBack([...unkept]);
     post({
-      type: "changes",
-      generation,
-      origin: "remote",
-      seq,
-      set: { state: set },
-      deleted: { state: deleted },
+      type: "unkept",
+      reason:
+        words.length > 0
+          ? pageWritesWords.unkeyedWords
+          : pageWritesWords.notPressed,
     });
   }
 };
@@ -833,7 +860,7 @@ const tookKey = (key: string | null) => {
   keyCame();
 };
 
-/** What the witness's port carries: the page's write key, a press it saw, or what the page says. */
+/** What the witness's port carries: the page's write key, a press it saw, an act in the comment tools, or what the page says. */
 const heardOnPort = (data: unknown) => {
   if (typeof data !== "object" || data === null) {
     return;
@@ -847,6 +874,13 @@ const heardOnPort = (data: unknown) => {
       credit(credits, pressOf(JSON.parse(data.press)), performance.now());
     } catch {
       // Not a press the witness wrote.
+    }
+    return;
+  }
+  if ("act" in data && typeof data.act === "string") {
+    const act = actOf(JSON.parse(data.act));
+    if (act) {
+      heardAct(acts, act, performance.now());
     }
     return;
   }
@@ -875,6 +909,7 @@ worker.addEventListener("message", (event) => {
     port,
     said: {
       type: "trust",
+      app: data.app === true,
       keyed,
       artifact: typeof data.artifact === "string" ? data.artifact : null,
       host: data.host,

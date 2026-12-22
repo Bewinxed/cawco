@@ -217,6 +217,18 @@ export function faultThrown(thrown: unknown): void {
   heard(thrownFault(thrown));
 }
 
+/** `message` as a fault the page met: a write of its script's CawCo did not keep (artifact.ts), kept for its agent with the rest. */
+export function faultSaid(message: string): void {
+  heard({
+    kind: "error",
+    message,
+    source: null,
+    file: null,
+    line: null,
+    column: null,
+  });
+}
+
 /** Starts hearing the page's faults: once, before any script of the page's. */
 export function watchFaults(): void {
   // In the capture phase: an element's failed load does not bubble.

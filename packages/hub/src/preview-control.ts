@@ -9,7 +9,11 @@
 import type { ArtifactKind } from "@cawco/core/artifact-kinds";
 import { boundedRead } from "@cawco/core/effect/bounded";
 import type { PageFaultReport } from "@cawco/core/page-faults";
-import { WRITE_KEY_HEADER, WRITE_KEY_PARAM } from "@cawco/core/page-writes";
+import {
+  vouchesNone,
+  WRITE_KEY_HEADER,
+  WRITE_KEY_PARAM,
+} from "@cawco/core/page-writes";
 import {
   PREVIEW_ENTER_PATH,
   PREVIEW_ERRORS_PATH,
@@ -23,7 +27,7 @@ import { Context, Deferred, Effect, Layer } from "effect";
 import { Elysia, ElysiaStatus, problem } from "elysia";
 import { problemResponse } from "elysia/error";
 import type { ArtifactDocuments } from "./artifact-documents";
-import { AGENT_PICK } from "./artifacts/gate";
+import { AGENT_REFUSES, UNKEYED_REFUSES } from "./artifacts/gate";
 import type { artifactPictures, artifactSend } from "./artifacts/page-posts";
 import {
   ARTIFACT_PATH,
@@ -563,13 +567,18 @@ export const previewControlRoutes = (
             // The preview server's word on whose pass opened the page
             // (preview-server/serve.ts `toHub`): a session's is an agent's.
             ...(ws.query[VIEWER_PARAM] === AGENT_VIEWER
-              ? { agent: true as const, picksRefused: AGENT_PICK }
+              ? { agent: true as const, refuses: AGENT_REFUSES }
               : {}),
-            // A page's socket writes its picks only with its write key,
-            // which its overlay's worker alone holds (core page-writes.ts).
+            // A page's socket writes the person's picks and words only with
+            // its write key, which its overlay's worker alone holds (core
+            // page-writes.ts).
             ...(ws.query[VIEWER_PARAM] !== AGENT_VIEWER &&
             !isWriteKey(artifact, ws.query[WRITE_KEY_PARAM])
-              ? { picksRefused: pageWritesWords.unkeyedPick }
+              ? {
+                  refuses: vouchesNone(ws.headers.origin)
+                    ? { ...UNKEYED_REFUSES, words: null }
+                    : UNKEYED_REFUSES,
+                }
               : {}),
           },
           send: (message) => ws.send(message),

@@ -265,9 +265,14 @@ const LOAD_MARK_MS = TICKET_MS;
  * dashboard's signed-in redirect (`/artifact/<id>`) mints that ticket, and
  * its answer opens a window no page's script keeps (its
  * `Cross-Origin-Opener-Policy`), so a load that carries it is one no other
- * script of the page's origin holds (core page-writes.ts).
+ * script of the page's origin holds (core page-writes.ts). A tab whose page
+ * loaded itself again is marked the same way as it is sent round
+ * (preview-server/serve.ts `sentRound`).
  */
-const mintLoadMark = (deviceId: string | null, now: number): string => {
+export const mintLoadMark = (
+  deviceId: string | null,
+  now = Date.now()
+): string => {
   const body: TicketBody = {
     d: deviceId,
     n: randomBytes(16).toString("base64url"),

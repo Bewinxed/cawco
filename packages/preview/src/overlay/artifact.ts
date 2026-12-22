@@ -27,10 +27,11 @@
  * worker): what the person marks while the link is down stays through a
  * reload and goes to the hub as the socket syncs again (the hub asks for
  * what it lacks on every open, artifacts/sync.ts). A write the hub refused
- * is cleared from the device with the doc that held it; the person's
- * comments and replies in it the hub doesn't hold are kept aside on the
- * device with its reason, never let go ({@link artifact.refused},
- * {@link artifact.refusedReplies}). A browser that keeps no
+ * is cleared from the device with the doc that held it, and its reason said.
+ * The person's own words are written here only where the comment tools are
+ * the overlay's: a page in a tab of its own ({@link artifact.comment}). In
+ * the dashboard's panel the dashboard writes them, on its own link; the page
+ * draws the comment it hands over at once ({@link artifact.hold}). A browser that keeps no
  * IndexedDB keeps nothing on the device. Where the page may start no worker
  * (a Content-Security-Policy that refuses one), the page keeps no doc.
  */
@@ -47,26 +48,27 @@ import {
   choiceEntryProblem,
 } from "@cawco/core/choices";
 import {
-  deletePin,
+  type CommentTarget,
+  commentOn,
   goneOf,
-  keepAside,
   newId,
   type Pin,
-  type RefusedReplies,
-  type RefusedWrites,
   replyToPin,
   resolvePin,
-  writeAgain,
   writePin,
 } from "@cawco/core/comments/model";
 import { deviceDocName, tendDeviceDocs } from "@cawco/core/doc-link";
 import type { MapDoc } from "@cawco/core/doc-maps";
-import { PIN_MAPS } from "@cawco/core/doc-maps";
+import { mapsOf, PIN_MAPS } from "@cawco/core/doc-maps";
 import { docMeta } from "@cawco/core/doc-meta";
 import { pageByOf } from "@cawco/core/stage";
+import { commentWords } from "@cawco/core/words/comments";
+import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { here } from "./boot";
 import { NO_ARTIFACT, type State } from "./bridge";
+import type { Act } from "./credit";
 import type { DeviceCopy, FromWorker, SendOutcome } from "./doc-wire";
+import { faultSaid } from "./faults";
 import { Mirror } from "./mirror";
 import { NOT_PRESSED, witness } from "./witness";
 
@@ -312,8 +314,8 @@ const artifactGlobal: ArtifactGlobal = Object.freeze({
   },
 });
 Object.defineProperty(window, "cawcoArtifact", { value: artifactGlobal });
-/** "none": the host said this page has no artifact, so nothing is kept. */
-let status: "waiting" | "joined" | "none" = "waiting";
+/** "none": the host said this page has no artifact, so nothing is kept. "shown": another page only shows this one, and it keeps nothing ({@link artifact.show}). */
+let status: "waiting" | "joined" | "none" | "shown" = "waiting";
 let synced = false;
 let whenSynced: () => void = () => undefined;
 let syncedOnce = new Promise<void>((resolve) => {
@@ -339,9 +341,47 @@ for (const name of ["ink", "moved", ...PIN_MAPS]) {
   });
 }
 
+/** The comments the panel wrote that this page draws before the hub brings them, by id. */
+const handedPins = new Set<string>();
+
+/** `pin`'s parts in the mirror alone, as if the hub had brought them; or, `null`, taken out of it. */
+const mirrorPin = (id: string, pin: Pin | null) => {
+  const parts = new Mirror(() => undefined);
+  if (pin) {
+    writePin(parts, pin);
+  }
+  const { looks: _looks, ...set } = mapsOf(parts);
+  mirror.heard({
+    type: "changes",
+    generation: mirror.generation,
+    origin: "remote",
+    seq: Number.POSITIVE_INFINITY,
+    set,
+    deleted: pin
+      ? {}
+      : Object.fromEntries(
+          PIN_MAPS.map((name) => [
+            name,
+            [...mirror.getMap(name).keys()].filter(
+              (key) => key === id || key.startsWith(`${id}:`)
+            ),
+          ])
+        ),
+  });
+};
+// One deleted before the hub brought it here is only the mirror's to let go of.
+mirror.getMap("gone").observe(({ keysChanged }) => {
+  for (const id of keysChanged) {
+    if (handedPins.delete(id)) {
+      mirrorPin(id, null);
+    }
+  }
+});
+
 /** The doc started again as `generation`: the mirror emptied, nothing of the hub's held until it syncs. */
 const restart = (generation: number) => {
   mirror.reset(generation);
+  handedPins.clear();
   stored = false;
   restored = false;
   synced = false;
@@ -356,82 +396,15 @@ const restart = (generation: number) => {
 };
 
 /**
- * The person's words the hub refused (a write it would not keep, the
- * refusal's reason), kept on the device apart from the doc, per artifact:
- * whole comments the hub holds none of, and by pin a thread's replies, a
- * resolve or reopen and a delete (the app's `cawco:reply`, `cawco:resolve`
- * and `cawco:delete` on a comment the hub holds), as the pane keeps its own (PreviewPane.svelte `refusedReplies`). The
- * host draws each with why and Try again ({@link artifact.resend}), and a
- * reload keeps them. A browser that keeps no storage keeps them in memory.
+ * One write of the person's words by the overlay's own tools, as `act`: a
+ * sentence when it wasn't kept, as the witness saw the person do no such
+ * thing, or the hub would keep none from this page.
  */
-const REFUSED_KEY = (id: string) => `cawco-refused-pins:${id}`;
-/** The page's own key: a page the dashboard proxies shares its origin, whose `cawco-refused-replies:` are the pane's. */
-const REPLIES_KEY = (id: string) => `cawco-refused-page-replies:${id}`;
-let refusedPins: Pin[] = [];
-let refusedReplies: RefusedReplies = {};
-const keep = (key: string, value: unknown, any: boolean) => {
-  try {
-    if (any) {
-      localStorage.setItem(key, JSON.stringify(value));
-    } else {
-      localStorage.removeItem(key);
-    }
-  } catch {
-    // No storage here: they stand in memory for this page's life.
+const persons = <T>(act: Act, write: () => T): T | string => {
+  if (!witness.vouches()) {
+    return commentWords.notFromHere;
   }
-};
-const storeRefused = () => {
-  if (!joined) {
-    return;
-  }
-  keep(REFUSED_KEY(joined.id), refusedPins, refusedPins.length > 0);
-  keep(
-    REPLIES_KEY(joined.id),
-    refusedReplies,
-    Object.keys(refusedReplies).length > 0
-  );
-};
-const readKept = (key: string): unknown => {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? "null");
-  } catch {
-    return null;
-  }
-};
-const loadRefused = (id: string) => {
-  const pins = readKept(REFUSED_KEY(id));
-  refusedPins = Array.isArray(pins) ? (pins as Pin[]) : [];
-  const replies = readKept(REPLIES_KEY(id));
-  refusedReplies =
-    replies && typeof replies === "object" && !Array.isArray(replies)
-      ? (replies as RefusedReplies)
-      : {};
-};
-/**
- * The hub's doc is in after a refusal: what of the person's the refused
- * doc held that it doesn't (core `lostWrites`) is kept aside with the hub's
- * reason, as the pane keeps its own (PreviewPane.svelte `keepRefused`):
- * each whole comment, and by pin each reply, resolve or reopen and delete,
- * said on its pin with Try again ({@link artifact.resend}).
- */
-const keepRefused = (lost: RefusedWrites, why: string) => {
-  if (
-    lost.pins.length === 0 &&
-    lost.replies.length === 0 &&
-    lost.resolves.length === 0 &&
-    lost.deletes.length === 0
-  ) {
-    return;
-  }
-  const at = new Date().toISOString();
-  const ids = new Set(lost.pins.map((pin) => pin.id));
-  refusedPins = [
-    ...refusedPins.filter((pin) => !ids.has(pin.id)),
-    ...lost.pins.map((pin) => ({ ...pin, notSent: { at, why } })),
-  ];
-  refusedReplies = keepAside(refusedReplies, lost, why);
-  storeRefused();
-  watchers.ink?.(false);
+  return witness.did(act) ? write() : pageWritesWords.unkeyedWords;
 };
 
 /** What the worker says. */
@@ -469,16 +442,17 @@ const heard = (message: FromWorker) => {
       return;
     case "refused":
       // What this page wrote the hub would not keep: the worker starts
-      // again from the hub's. The person's writes in it are never let go:
-      // once the hub's doc is in, the worker says which it doesn't hold.
+      // again from the hub's.
       restart(message.generation);
       watchers.refused?.(message.reason);
       return;
     case "replaced":
       restart(message.generation);
       return;
-    case "refused-writes":
-      keepRefused(message.writes, message.reason || "The hub didn't keep it.");
+    case "unkept":
+      // A script of the page's wrote past the overlay: told to the page, and to its agent with the page's other faults.
+      console.error(`[cawco] ${message.reason}`);
+      faultSaid(message.reason);
       return;
     case "writes":
       writesAsked.get(message.id)?.(message.writes);
@@ -626,7 +600,6 @@ export const artifact = {
     joined = { id: raw.id, kind, name: raw.name };
     syncPath = sync as string;
     status = "joined";
-    loadRefused(joined.id);
     stored = false;
     const at = syncPath.lastIndexOf("/");
     const scheme = location.protocol === "https:" ? "wss" : "ws";
@@ -661,60 +634,34 @@ export const artifact = {
   /** The doc as it is now, its mirror: the ink (ink.ts) reads and writes its `ink`, `moved` and `pins`. */
   doc: (): MapDoc => mirror,
 
-  /** The person's comments the hub refused, each with its reason (`notSent`), kept on the device. */
-  refused: (): Pin[] => refusedPins,
+  /** The person's comment on `target`, sent in the overlay's own tools: its pin, or why it wasn't kept. */
+  comment: (target: CommentTarget, text: string): Pin | string =>
+    persons({ kind: "comment", text }, () =>
+      commentOn(mirror, target, { text })
+    ),
+  /** The person's words in pin `pin`'s thread, sent in the overlay's own tools; why they weren't kept, or null. */
+  reply: (pin: string, text: string): string | null =>
+    persons({ kind: "reply", pin, text }, () =>
+      replyToPin(mirror, pin, { text })
+    ),
+  /** The person resolved pin `pin`, or reopened it, in the overlay's own tools; why it wasn't kept, or null. */
+  resolve: (pin: string, resolved: boolean): string | null =>
+    persons({ kind: "resolve", pin, resolved }, () =>
+      resolvePin(mirror, pin, resolved)
+    ),
 
-  /**
-   * The person's replies the hub refused in threads it holds, by pin, each
-   * with its reason, kept on the device; a deleted pin's are let go.
-   */
-  refusedReplies: (): RefusedReplies => {
-    const gone = goneOf(mirror);
-    if (Object.keys(refusedReplies).some((pin) => gone.has(pin))) {
-      refusedReplies = Object.fromEntries(
-        Object.entries(refusedReplies).filter(([pin]) => !gone.has(pin))
-      );
-      storeRefused();
+  /** A comment the panel wrote on its own link, drawn here before the hub brings it, and where that link is down. */
+  hold: (pin: Pin): void => {
+    if (!(mirror.getMap("pins").has(pin.id) || goneOf(mirror).has(pin.id))) {
+      handedPins.add(pin.id);
+      mirrorPin(pin.id, pin);
     }
-    return refusedReplies;
   },
-
-  /** Refused comment `id` let go of the device's keep (the person deleted it); false when no such comment is kept. */
-  letGoRefused: (id: string): boolean => {
-    if (!refusedPins.some((one) => one.id === id)) {
-      return false;
+  /** Comment `id`, held so, not kept after all: taken off the page. */
+  letGo: (id: string): void => {
+    if (handedPins.delete(id)) {
+      mirrorPin(id, null);
     }
-    refusedPins = refusedPins.filter((one) => one.id !== id);
-    storeRefused();
-    return true;
-  },
-
-  /**
-   * Refused comment `id`, or its refused delete, resolve or reopen and
-   * replies, written into the doc again, for the hub to take (its Try again): they leave the device's
-   * keep; a reply the doc won't take stays with why, and one the hub refuses
-   * once more is kept again with the new reason. False when nothing of pin
-   * `id` is kept.
-   */
-  resend: (id: string): boolean => {
-    const pin = refusedPins.find((one) => one.id === id);
-    if (pin) {
-      const { notSent: _why, ...again } = pin;
-      refusedPins = refusedPins.filter((one) => one.id !== id);
-      storeRefused();
-      writePin(mirror, again);
-      return true;
-    }
-    if (!refusedReplies[id]) {
-      return false;
-    }
-    refusedReplies = writeAgain(refusedReplies, id, {
-      delete: (one) => deletePin(mirror, one),
-      reply: (one, said) => replyToPin(mirror, one, said),
-      resolve: (one, resolved) => resolvePin(mirror, one, resolved),
-    }).left;
-    storeRefused();
-    return true;
   },
 
   /**
@@ -780,6 +727,9 @@ export const artifact = {
     if (status === "none") {
       return NO_ARTIFACT;
     }
+    if (status === "shown") {
+      return pageWritesWords.onlyShown;
+    }
     const state = mirror.getMap<ChoiceEntry>("state");
     const before = state.get(change.choice);
     const entry = changedEntry(before, change, new Date().toISOString());
@@ -826,12 +776,13 @@ export const artifact = {
   /**
    * The doc the hub embedded in the overlay's tag of page `id`, only shown
    * (framed.ts): its maps fill the mirror, and no worker holds it, so it
-   * joins nothing and what is written here stays here.
+   * joins nothing and nothing is written to it.
    */
   show: (id: string, maps: string) => {
     fill(maps);
     seeded = id;
     seededKind = "page";
+    status = "shown";
     handed();
   },
 };

@@ -23,7 +23,7 @@
  * bodies are read by stage-graph.ts's readers, as they were.
  */
 
-import type { CommentAttachment, PreviewMode } from "./comments/model";
+import type { Pin, PreviewMode } from "./comments/model";
 import { PREVIEW_DOWNS, type PreviewDown } from "./preview/protocol";
 import { PREVIEW_LOCKED_MESSAGE } from "./preview/routes";
 import {
@@ -182,8 +182,8 @@ export const RAIL_SAYS = [
 
 /** Each message a page says to the frame holding it: its body (the fields beside `type`), by the message's name. */
 export interface PageSaysBodies {
-  /** The overlay's, on a Comment standing on a canvas's ink: the comment's page-side result (`ok` with its `pin`, or the words it was refused in); the composer reads each field. */
-  "cawco:comment-result": Fields;
+  /** The overlay's, asked where the comment being written stands: its `target` (core `CommentTarget`), or the `error` in words; the composer reads each field. */
+  "cawco:comment-placed": Fields;
   /** The overlay's: a press (or a radial's Comment) on a canvas's ink opened a composer; the chain of what it may stand on, read by the pane's `previewCompose`. */
   "cawco:compose": Fields;
   /** The overlay's: where on the canvas the composer's target stands, read by the pane's `previewPinAt`. */
@@ -225,12 +225,10 @@ export interface PageSaysBodies {
 /** Each message a frame says to the page it holds: its body, by the message's name. */
 export interface FrameSaysBodies {
   "cawco:canvas-view": { view: CanvasView };
-  /** The composer's words: the comment written, its files by reference, `held` to send with the others. */
-  "cawco:comment": {
-    attachments: CommentAttachment[];
-    held: boolean;
-    text: string;
-  };
+  /** The person sent the comment being written: the page says where it stands ("cawco:comment-placed"), and the pane writes it. */
+  "cawco:comment-place": Bare;
+  /** The pane wrote that comment on its own link: the page draws it at once. */
+  "cawco:commented": { pin: Pin };
   /** The composer closed with nothing said: its pill goes. */
   "cawco:compose-cancel": Bare;
   /** The composer closed with its words kept: its pill stays, saying it holds a draft. */
@@ -260,6 +258,8 @@ export interface FrameSaysBodies {
   "cawco:story-args": { args: Record<string, unknown> | null; story: string };
   "cawco:story-select": { story: string | null };
   "cawco:theme": { theme: Scheme };
+  /** The hub didn't keep comment `pin` after all: the page takes it off. */
+  "cawco:uncommented": { pin: string };
   /** The pane's pane is away, or back: a canvas holds its animation frames while away. */
   [CANVAS_AWAY]: { away: boolean };
   /** A framed page is asked its layout, told back as {@link PAGE_EMBED_LAID} as it moves. */

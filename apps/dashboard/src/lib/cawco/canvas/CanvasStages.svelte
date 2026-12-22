@@ -120,7 +120,7 @@
       // A Comment on the canvas's ink: the composer is its slot holder's.
       case "cawco:compose":
       case "cawco:compose-at":
-      case "cawco:comment-result":
+      case "cawco:comment-placed":
         actions?.composer?.(event.data);
         break;
       case SHORTCUT_MESSAGE: {

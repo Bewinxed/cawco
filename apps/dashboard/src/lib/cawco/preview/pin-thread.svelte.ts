@@ -309,14 +309,12 @@ export class PinThread {
     if (!id) {
       return Promise.resolve();
     }
+    const { paneDoc } = this.#deps;
     let refused: string | null = null;
-    if (this.#deps.paneDoc.onlyOnPage(id)) {
-      // The page holds it alone: deleted there, its answer saying any refusal.
-      this.#deps.previewFrame.post({ type: "cawco:delete", pin: id });
-      this.#deps.paneDoc.pageSays(id, null);
-    } else {
-      refused = this.#deps.paneDoc.doc
-        ? this.#deps.paneDoc.doc.delete(id)
+    // One the hub refused stands only in the pane's keep: it goes from there.
+    if (!paneDoc.letGoRefused(id)) {
+      refused = paneDoc.doc
+        ? paneDoc.doc.delete(id)
         : previewWords.lostComments.deleted;
     }
     if (refused) {
@@ -423,10 +421,7 @@ export class PinThread {
     // The open thread is looked at: what the agent answered there is seen, on every device. A hover's is not, until a press commits it.
     $effect(() => {
       const pin = this.cardOpen ? this.cardPin : null;
-      if (
-        !(pin && this.#deps.paneDoc.doc && newAnswer(pin)) ||
-        this.#deps.paneDoc.onlyOnPage(pin.id)
-      ) {
+      if (!(pin && this.#deps.paneDoc.doc && newAnswer(pin))) {
         return;
       }
       untrack(() => this.#deps.paneDoc.doc?.see(pin.id));
@@ -509,56 +504,6 @@ export class PinThread {
         this.railSheetDrawn = true;
       }
     });
-  }
-
-  /**
-   * The page's answer to a write the pane sent it: the pin as the page now
-   * holds it, drawn again; a refusal under the open card, a reply's words
-   * back in its field.
-   */
-  heardPageWrite(type: string, message: Record<string, unknown>) {
-    const id = typeof message.pin === "string" ? message.pin : null;
-    if (!(
-      id &&
-      (id in this.#deps.paneDoc.pagePins ||
-        this.#deps.paneDoc.pageWords.has(id))
-    )) {
-      return;
-    }
-    if (
-      "now" in message &&
-      !this.#deps.paneDoc.view?.pins.some((one) => one.id === id)
-    ) {
-      this.#deps.paneDoc.pageSays(id, message.now);
-    }
-    const words =
-      type === "cawco:reply-result"
-        ? this.#deps.paneDoc.pageWords.get(id)
-        : undefined;
-    if (type === "cawco:reply-result") {
-      this.#deps.paneDoc.pageWords.delete(id);
-      this.replying = false;
-    }
-    if (message.ok === true) {
-      if (words !== undefined) {
-        this.#deps.commentKit.drafts?.discard(id);
-      }
-      return;
-    }
-    const draft =
-      words === undefined
-        ? null
-        : (this.#deps.commentKit.drafts?.draft(id) ?? null);
-    if (draft?.unsent) {
-      draft.fill(draft.unsent);
-      draft.settle();
-    }
-    if (id === this.openPin) {
-      this.cardError =
-        typeof message.error === "string"
-          ? message.error
-          : previewWords.changeNotKept;
-    }
   }
 
   /**
@@ -665,23 +610,6 @@ export class PinThread {
     const { id } = pin;
     const said = { ...saidIn(draft, text), held };
     const reopens = !!pin.resolvedAt;
-    if (this.#deps.paneDoc.onlyOnPage(id)) {
-      // The page holds the pin and keeps the words on its device until the
-      // hub has them; its answer (`cawco:reply-result`) draws them, or puts
-      // them back in the field with why.
-      this.#deps.paneDoc.pageWords.set(id, text);
-      this.replying = true;
-      this.#deps.previewFrame.post({ type: "cawco:reply", pin: id, ...said });
-      if (reopens) {
-        this.#deps.previewFrame.post({
-          type: "cawco:resolve",
-          pin: id,
-          resolved: false,
-        });
-      }
-      this.cardError = null;
-      return;
-    }
     this.cardError = this.#deps.paneDoc.doc
       ? this.#deps.paneDoc.doc.reply(id, said)
       : previewWords.lostComments.reply;
@@ -706,15 +634,6 @@ export class PinThread {
       return;
     }
     this.focusPast(id, resolved);
-    if (this.#deps.paneDoc.onlyOnPage(id)) {
-      this.cardError = null;
-      this.#deps.previewFrame.post({
-        type: "cawco:resolve",
-        pin: id,
-        resolved,
-      });
-      return;
-    }
     const refused = this.#deps.paneDoc.doc
       ? this.#deps.paneDoc.doc.resolve(id, resolved)
       : previewWords.lostComments.resolved(resolved);

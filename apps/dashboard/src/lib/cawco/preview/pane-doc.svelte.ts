@@ -11,7 +11,7 @@ import {
   type RefusedWrites,
   withKeptReplies,
 } from "@cawco/core/comments/model";
-import { hasPinParts, isPin } from "@cawco/core/comments/validate";
+import { hasPinParts } from "@cawco/core/comments/validate";
 import { artifactWords } from "@cawco/core/words/artifacts";
 import { previewWords } from "@cawco/core/words/preview";
 import { untrack } from "svelte";
@@ -36,40 +36,8 @@ import type { PreviewReach } from "./preview-reach.svelte";
 
 const refusedKey = (id: string) => `cawco-refused-replies:${id}`;
 const sendRefusedKey = (id: string) => `cawco-refused-send:${id}`;
-/** One pin's refused writes as the page keeps them: what it says besides is left out. */
-const PageRepliesSchema = z.object({
-  entries: z.array(z.unknown()),
-  why: z.string(),
-  resolved: z.unknown().optional(),
-  deleted: z.unknown().optional(),
-});
-/** `said` as the page's refused replies, each part checked: what isn't one is left out. */
-function pageRepliesOf(said: unknown): RefusedReplies {
-  if (!said || typeof said !== "object" || Array.isArray(said)) {
-    return {};
-  }
-  const kept: RefusedReplies = {};
-  for (const [pin, one] of Object.entries(said)) {
-    const parsed = PageRepliesSchema.safeParse(one);
-    if (!parsed.success) {
-      continue;
-    }
-    const { entries, why, resolved, deleted } = parsed.data;
-    const valid = entries.flatMap((entry) => {
-      const found = ThreadEntrySchema.safeParse(entry);
-      return found.success && found.data.by === "person" ? [found.data] : [];
-    });
-    // Its delete, or its resolve or reopen, the hub refused, beside its replies.
-    const act = {
-      ...(typeof resolved === "boolean" ? { resolved } : {}),
-      ...(deleted === true ? { deleted: true as const } : {}),
-    };
-    if (valid.length > 0 || Object.keys(act).length > 0) {
-      kept[pin] = { entries: valid, why, ...act };
-    }
-  }
-  return kept;
-}
+/** The person's comments the hub refused, whole. */
+const refusedPinsKey = (id: string) => `cawco-refused-comments:${id}`;
 /** What closed the page's link, as the page said it (artifact.ts `closedBecause`). */
 const lostWhy = (error: unknown): string =>
   typeof error === "string" ? error : previewWords.linkClosed;
@@ -99,20 +67,17 @@ export class PaneDoc {
   doc: ArtifactDoc | null = null;
 
   /**
-   * Pins the page's doc holds that the pane's doesn't yet, as the page last
-   * said them (`cawco:pin-open`'s pin, a write's result): one made while the
-   * page's link to the hub is down reaches the pane's doc only through the
-   * hub. The card and the list read them beside the pane's own, and their
-   * words, resolve and delete go through the page ({@link onlyOnPage}).
+   * The person's comments the hub refused, whole, each with its reason
+   * (`notSent`), kept on the device: listed with the rest, never let go,
+   * and written again by Try again (`retryPin`).
    */
-  pagePins = $state.raw<Record<string, Pin>>({});
+  refusedPins = $state.raw<Pin[]>([]);
 
   /**
    * The person's writes on a pin the hub refused (artifact-doc.ts
    * `refusedBy`, core `lostWrites`), by pin: each reply as written, a
    * resolve or reopen, a delete, and the hub's reason. Kept on the device
-   * apart from the doc, as the page keeps its refused comments (overlay
-   * artifact.ts `keepRefused`), and said on the pin where it was made, not
+   * apart from the doc, and said on the pin where it was made, not
    * sent, with the reason and Try again (`retryPin`), its replies in
    * their thread where they stood. A reload keeps them.
    */
@@ -127,17 +92,6 @@ export class PaneDoc {
   sendRefused = $state.raw<{ note: string; why: string } | null>(null);
 
   /**
-   * The person's writes on a pin the hub refused that the page keeps (its
-   * replies, resolve or reopen and delete, written through the page, as the
-   * app writes them: overlay artifact.ts `refusedReplies`), by pin, as the
-   * page last said them
-   * (`cawco:page-pins`). Drawn in their thread beside the pane's own, with
-   * the reason and Try again, which the page writes again
-   * (`cawco:resend-pin`).
-   */
-  pageReplies = $state.raw<RefusedReplies>({});
-
-  /**
    * The pins the page doesn't draw on their element, and why, as the page
    * read them in its own view (overlay pins.ts `cawco:pins-unplaced`): gone
    * from the page as it draws it, hidden there, or made in a view it draws
@@ -149,10 +103,10 @@ export class PaneDoc {
 
   readonly pins = $derived.by(() => {
     const held = (this.view?.pins ?? []).map((pin) => {
-      const thread = withKeptReplies(pin.thread, [
-        ...(this.refusedReplies[pin.id]?.entries ?? []),
-        ...(this.pageReplies[pin.id]?.entries ?? []),
-      ]);
+      const thread = withKeptReplies(
+        pin.thread,
+        this.refusedReplies[pin.id]?.entries ?? []
+      );
       // Not drawn on its element in the page's view: it stands with the moved, read here alone.
       const away = pin.movedAt ? undefined : this.pageUnplaced[pin.id];
       return thread === pin.thread && !away
@@ -160,9 +114,7 @@ export class PaneDoc {
         : { ...pin, thread, ...(away ? { movedAt: away.at } : {}) };
     });
     const known = new Set(held.map((pin) => pin.id));
-    const more = Object.values(this.pagePins).filter(
-      (pin) => !known.has(pin.id)
-    );
+    const more = this.refusedPins.filter((pin) => !known.has(pin.id));
     return more.length > 0
       ? [...held, ...more].sort((a, b) => a.number - b.number)
       : held;
@@ -181,13 +133,6 @@ export class PaneDoc {
         }
       : away;
   };
-
-  /** Whether pin `id` stands only in the page's doc yet: written through the page's own messages, as the app's are. */
-  readonly onlyOnPage = (id: string) =>
-    id in this.pagePins && !this.view?.pins.some((pin) => pin.id === id);
-
-  /** Words sent through the page, kept until it says they were written: a refusal puts them back in the field. */
-  readonly pageWords = new Map<string, string>();
 
   /** Whether the pane holds the doc yet: until it does, no count or list reads as none. */
   docSync = $state<DocSync>({ state: "reading" });
@@ -328,10 +273,12 @@ export class PaneDoc {
       this.docSync = { state: "reading" };
       this.pageLost = null;
       this.pageSilent = false;
-      this.pagePins = {};
-      this.pageReplies = {};
       this.pageUnplaced = {};
-      this.pageWords.clear();
+      this.refusedPins = readJson(
+        refusedPinsKey(id),
+        z.array(z.unknown()),
+        []
+      ).filter(hasPinParts);
       this.refusedReplies = readJson(
         refusedKey(id),
         z.record(
@@ -358,16 +305,6 @@ export class PaneDoc {
         (next) => {
           this.view = next;
           hold.show({ pins: next.pins, choices: next.choices });
-          // A pin the pane's doc holds now is its own from here on: the page's
-          // copy goes, so a later delete or take-back there never brings it back.
-          const held = new Set(next.pins.map((pin) => pin.id));
-          if (Object.keys(this.pagePins).some((pinId) => held.has(pinId))) {
-            this.pagePins = Object.fromEntries(
-              Object.entries(this.pagePins).filter(
-                ([pinId]) => !held.has(pinId)
-              )
-            );
-          }
         },
         (sync) => {
           this.docSync = sync;
@@ -430,19 +367,47 @@ export class PaneDoc {
     }
   }
 
+  /** `next` as the pane keeps it, on the device too. */
+  keepPins(id: string, next: Pin[]) {
+    this.refusedPins = next;
+    if (next.length > 0) {
+      writeJson(refusedPinsKey(id), next);
+    } else {
+      unstore("local", refusedPinsKey(id));
+    }
+  }
+
+  /** Comment `pin`, which the hub refused, out of the device's keep (deleted, or written again); undefined when it is none of them. */
+  letGoRefused(pin: string): Pin | undefined {
+    const id = this.#deps.paneSubject.artifactId;
+    const kept = this.refusedPins.find((one) => one.id === pin);
+    if (id && kept) {
+      this.keepPins(
+        id,
+        this.refusedPins.filter((one) => one !== kept)
+      );
+    }
+    return kept;
+  }
+
   /** A refusal's writes the hub doesn't hold, each kept aside with its reason where it was made. */
   keepRefused(id: string, why: string, lost: RefusedWrites) {
     const next = keepAside(this.refusedReplies, lost, why);
     this.keepReplies(id, next);
+    const at = new Date().toISOString();
+    const pins = lost.pins.map((pin) => ({ ...pin, notSent: { at, why } }));
+    if (pins.length > 0) {
+      this.keepPins(id, [...this.refusedPins, ...pins]);
+      for (const pin of pins) {
+        this.#deps.previewFrame.post({
+          type: "cawco:uncommented",
+          pin: pin.id,
+        });
+      }
+    }
     if (lost.sendHeld) {
       this.keepSendRefused(id, { note: lost.sendHeld.note, why });
     }
-  }
-
-  /** Pin `id` as the page says it now (a valid pin), or gone from it (null). */
-  pageSays(id: string, now: unknown) {
-    const { [id]: _was, ...rest } = this.pagePins;
-    this.pagePins = isPin(now) && now.id === id ? { ...rest, [id]: now } : rest;
   }
 
   /**
@@ -466,31 +431,6 @@ export class PaneDoc {
       });
     }
     this.#deps.previewFrame.post({ type: "cawco:reconnect" });
-  }
-
-  /** What the page keeps of the writes the hub refused, and the pins it holds while its link isn't synced (`cawco:page-pins`). */
-  heardPagePins(message: Record<string, unknown>) {
-    // The replies the hub refused that the page keeps, every one each time: they stand in their threads.
-    this.pageReplies = pageRepliesOf(message.replies);
-    // The pins the page holds while its link isn't synced (a reload's, given back by the device among them): those the pane's doc lacks stand as the page's.
-    const pins: unknown[] = Array.isArray(message.pins) ? message.pins : [];
-    for (const pin of pins) {
-      if (
-        typeof pin !== "object" ||
-        pin === null ||
-        !("id" in pin) ||
-        typeof pin.id !== "string" ||
-        this.view?.pins.some((held) => held.id === pin.id)
-      ) {
-        continue;
-      }
-      // One the hub refused breaks a bound by its nature (the hub's reason says which): it is listed whole, so its words stay in reach.
-      if (hasPinParts(pin) && pin.notSent) {
-        this.pagePins = { ...this.pagePins, [pin.id]: pin };
-      } else {
-        this.pageSays(pin.id, pin);
-      }
-    }
   }
 
   /** The pins the page said it doesn't draw, and why (`cawco:pins-unplaced`), every one each time: each keeps when it was first heard so. */

@@ -8,6 +8,8 @@ import {
 import {
   type ActivityLine,
   activityOf,
+  type CommentTarget,
+  commentOn,
   deletePin,
   goneOf,
   honourDeletions,
@@ -24,6 +26,7 @@ import {
   seenOf,
   seePin,
   sendHeld,
+  writePin,
 } from "@cawco/core/comments/model";
 import {
   ARTIFACT_GONE,
@@ -61,9 +64,11 @@ import { openPageWrites } from "./open-pages";
 
 /**
  * The pane's hold on an artifact's live document (Projects spec §5.10): the
- * pins' threads, which the pane's rail and cards read and the person writes
- * (a reply, resolve, reopen, delete); the hub delivers them to the session
- * on the person's Send (artifacts/service.ts). The page in the pane joins the same doc itself
+ * pins and their threads, which the pane's rail and cards read and the
+ * person writes (a comment, a reply, resolve, reopen, delete), here and
+ * never through the page, whose script could write as they do (core
+ * page-writes.ts); the hub delivers them to the session once quiet
+ * (artifacts/marks.ts). The page in the pane joins the same doc itself
  * (the overlay), on its own preview origin, which writes its picks and
  * places its pins; the pane joins it on the dashboard's origin, through the
  * hub's `/ws/artifact/<session>/<artifact>`. Each keeps the doc on its
@@ -140,6 +145,10 @@ export interface ArtifactDoc {
     key: string,
     change: { options: string[] } | { note: string }
   ) => string | null;
+  /** The person's comment on `target`, where the page says it stands: its pin, or a sentence when it was not kept. */
+  comment: (target: CommentTarget, said: Said) => Pin | string;
+  /** A comment of theirs the hub refused, written again whole. */
+  commentAgain: (pin: Pin) => void;
   /** The person deletes pin `pin`, and the ink it alone stands on; a sentence when it was not. */
   delete: (pin: string) => string | null;
   destroy: () => void;
@@ -560,6 +569,10 @@ export function joinArtifact(
   }
 
   return {
+    // Numbered after the hub's own: none is written before they are held.
+    comment: (target, said) =>
+      held ? commentOn(doc, target, said) : previewWords.notKeptYet,
+    commentAgain: (pin) => writePin(doc, pin),
     reply: (pin, said) => replyToPin(doc, pin, said),
     resolve: (pin, resolved) => resolvePin(doc, pin, resolved),
     sendHeld: (note) => {

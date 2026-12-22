@@ -46,6 +46,14 @@ export const ARTIFACT_GONE = 4410;
 /** Where artifact `id`'s doc is kept on a device: its IndexedDB database's name. */
 export const deviceDocName = (id: string): string => `cawco-artifact:${id}`;
 
+/**
+ * Where a page the hub keeps no words of the person's from (core
+ * page-writes.ts) keeps artifact copy `name` on the device: beside the one a
+ * page that holds the artifact's key keeps on the same origin, whose unsent
+ * words this one could only have refused.
+ */
+export const unkeyedDocName = (name: string): string => `${name}:unkeyed`;
+
 /** How long a device keeps the doc of an artifact no one opened there, ms: 30 days. Our call. */
 const DEVICE_DOC_MS = 30 * DAY_MS;
 
@@ -70,14 +78,14 @@ export function tendDeviceDocs(id: string): void {
       const prefix = deviceDocName("");
       for (const { name } of databases) {
         const other = name?.startsWith(prefix)
-          ? name.slice(prefix.length)
+          ? name.slice(prefix.length).split(":")[0]
           : null;
-        if (!other || other === id) {
+        if (!(name && other) || other === id) {
           continue;
         }
         const used = Number(localStorage.getItem(usedKey(other)) ?? 0);
         if (Date.now() - used > DEVICE_DOC_MS) {
-          indexedDB.deleteDatabase(deviceDocName(other));
+          indexedDB.deleteDatabase(name);
           localStorage.removeItem(usedKey(other));
         }
       }

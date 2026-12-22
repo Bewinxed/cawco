@@ -37,7 +37,7 @@ export type Slot = "composer" | "panel";
 export interface SlotActions {
   /**
    * The page's word on a comment being written on its ink (`cawco:compose`,
-   * `cawco:compose-at`, `cawco:comment-result`): the slot's holder opens its
+   * `cawco:compose-at`, `cawco:comment-placed`): the slot's holder opens its
    * composer as it does for a page's (PreviewPane `heardComposer`).
    */
   composer?: (message: unknown) => void;

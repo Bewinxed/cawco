@@ -2,7 +2,12 @@
  * What the person sends to the session: Send, and each comment's Try again.
  */
 
-import { type Pin, pinUnsent, writeAgain } from "@cawco/core/comments/model";
+import {
+  type Pin,
+  pinHeld,
+  pinUnsent,
+  writeAgain,
+} from "@cawco/core/comments/model";
 import { commentWords } from "@cawco/core/words/comments";
 import { previewWords } from "@cawco/core/words/preview";
 import { failureWords } from "#lib/platform/hub-read.js";
@@ -12,7 +17,7 @@ import type { PaneNotice } from "./pane-notice.svelte";
 import type { PaneSubject } from "./pane-subject.svelte";
 import type { PreviewFrame } from "./preview-frame.svelte";
 
-/** How long a comment only the page holds is given to reach the hub, once its link is opened again, before its Try again says it didn't. Our call. */
+/** How long a comment the hub hasn't had is given to reach it, once the pane's link is opened again, before its Try again says it didn't. Our call. */
 const REACH_HUB_MS = 10_000;
 export interface PaneSendDeps {
   readonly instanceId: () => string;
@@ -29,20 +34,23 @@ export class PaneSend {
   /** The comments whose Try again is on its way. */
   pinsRetrying = $state.raw<ReadonlySet<string>>(new Set());
 
+  /** The pane's own link to the hub stands lost. */
+  get linkLost(): boolean {
+    return this.#deps.paneDoc.docSync.state === "lost";
+  }
+
   /**
    * Why comment `id` hasn't reached the session, in words, when it is
    * owed for a reason: a delivery of it no one took (the hub's `notSent`),
-   * or it stands only in the page's doc while the page's link has stood down
-   * past its grace ({@link linkDown}): the hub can't be reached, and it goes
+   * or the pane's link has stood down past its grace while it is unsent and
+   * not held back: the hub can't be reached, and it goes
    * once the hub is back. Inside the grace a reopening link says nothing,
    * and no close code is ever his to read here. Said while it is unsent,
    * and on a sent one too while a resolve, reopen or delete of it the hub
    * refused is kept (core `keepAside`): that act hasn't reached the hub.
    */
   readonly notSentWhy = (pin: Pin): string | null => {
-    const kept =
-      this.#deps.paneDoc.refusedReplies[pin.id] ??
-      this.#deps.paneDoc.pageReplies[pin.id];
+    const kept = this.#deps.paneDoc.refusedReplies[pin.id];
     if (kept && (kept.resolved !== undefined || kept.deleted)) {
       return kept.why;
     }
@@ -52,18 +60,16 @@ export class PaneSend {
     return (
       kept?.why ??
       pin.notSent?.why ??
-      (this.#deps.paneDoc.onlyOnPage(pin.id) && this.#deps.paneDoc.linkDown
-        ? commentWords.hubUnreached
-        : null)
+      (this.linkLost && !pinHeld(pin) ? commentWords.hubUnreached : null)
     );
   };
 
-  /** Resolves once the pane's doc holds comment `id` (the page's link carried it to the hub); rejects, saying why, when it doesn't within {@link REACH_HUB_MS}. */
-  readonly reachedHub = (id: string) =>
+  /** Resolves once the pane's link stands again, and what the person wrote is on the hub; rejects, saying why, when it doesn't within {@link REACH_HUB_MS}. */
+  readonly reachedHub = () =>
     new Promise<void>((resolve, reject) => {
       const started = Date.now();
       const look = setInterval(() => {
-        if (this.#deps.paneDoc.view?.pins.some((pin) => pin.id === id)) {
+        if (this.#deps.paneDoc.docSync.state === "synced") {
           clearInterval(look);
           resolve();
         } else if (Date.now() - started > REACH_HUB_MS) {
@@ -74,9 +80,9 @@ export class PaneSend {
     });
 
   /**
-   * A comment's Try again (its row's, its thread's), for one not sent. One
-   * only the page holds yet has its link opened again, and goes by itself
-   * once it is on the hub. One whose delivery no one took goes now. A Try
+   * A comment's Try again (its row's, its thread's), for one not sent. What
+   * the hub refused of it is written again. While the link is lost it is
+   * opened again, and the comment goes by itself once it is on the hub. One whose delivery no one took goes now. A Try
    * again no one took says why on the pin itself (the hub's `notSent`,
    * which the doc brings back) as well as in the band over the page.
    */
@@ -86,22 +92,19 @@ export class PaneSend {
     }
     this.pinsRetrying = new Set([...this.pinsRetrying, id]);
     try {
-      if (
-        this.#deps.paneDoc.refusedReplies[id] ||
-        this.#deps.paneDoc.pageReplies[id]
-      ) {
-        // The page's are written into its doc again, which tells what it still keeps; the pane's into the pane's.
-        if (this.#deps.paneDoc.pageReplies[id]) {
-          this.#deps.previewFrame.post({ type: "cawco:resend-pin", id });
+      const { doc, refusedReplies } = this.#deps.paneDoc;
+      if (doc && this.#deps.paneDoc.refusedPins.some((one) => one.id === id)) {
+        const pin = this.#deps.paneDoc.letGoRefused(id);
+        if (pin) {
+          const { notSent: _why, ...again } = pin;
+          doc.commentAgain(again);
+          this.#deps.previewFrame.post({ type: "cawco:commented", pin: again });
         }
-        if (this.#deps.paneDoc.refusedReplies[id]) {
-          this.retryRefused(this.#deps.paneSubject.artifact.id, id);
-        }
-      } else if (this.#deps.paneDoc.onlyOnPage(id)) {
-        // One the hub refused is written into the page's doc again; one its link held back goes as the link opens.
-        this.#deps.previewFrame.post({ type: "cawco:resend-pin", id });
+      } else if (refusedReplies[id]) {
+        this.retryRefused(this.#deps.paneSubject.artifact.id, id);
+      } else if (this.linkLost) {
         this.#deps.paneDoc.relink();
-        await this.reachedHub(id);
+        await this.reachedHub();
       } else {
         await retryComment(
           this.#deps.instanceId(),

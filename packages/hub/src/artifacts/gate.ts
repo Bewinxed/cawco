@@ -64,6 +64,7 @@ import {
 } from "@cawco/core/doc-meta";
 import { inkProblem } from "@cawco/core/ink";
 import { TUNED_MAP, tunedProblem } from "@cawco/core/tuned";
+import { pageWritesWords } from "@cawco/core/words/page-writes";
 import {
   AbstractType,
   applyUpdate,
@@ -671,11 +672,30 @@ const canvasProblem = (change: Change): string | null => {
 };
 
 /**
- * The words that refuse a pick written by an agent's browser: a page's
- * picks are the person's alone (hub person-acts.ts).
+ * What a client may not write, each with the words that refuse it: a pick
+ * (`state`), and the person's words on a comment ({@link wordsWritten});
+ * none for a page reached where a browser can't vouch for its loads (a
+ * plain http address: core page-writes.ts), whose comments stand as they
+ * came.
  */
-export const AGENT_PICK =
-  "A pick on a decision card is the person's alone: an agent's browser writes none.";
+export interface Refuses {
+  picks: string;
+  words: string | null;
+}
+
+/** An agent's browser writes no pick and no comment: both are the person's alone (hub person-acts.ts). */
+export const AGENT_REFUSES: Refuses = {
+  picks:
+    "A pick on a decision card is the person's alone: an agent's browser writes none.",
+  words:
+    "A comment on a page is the person's alone: an agent's browser writes none. Answer one with comment_reply.",
+};
+
+/** A page's socket that holds no write key (core page-writes.ts): no press of the person's stands behind what it writes. */
+export const UNKEYED_REFUSES: Refuses = {
+  picks: pageWritesWords.unkeyedPick,
+  words: pageWritesWords.unkeyedWords,
+};
 
 /** Whether the change wrote a pick (`state`) other than as it stood. */
 const pickWritten = (change: Change): boolean => {
@@ -684,6 +704,57 @@ const pickWritten = (change: Change): boolean => {
   return [...keysOf(change, "state")].some(
     (key) => !Bun.deepEquals(after.get(key), before.get(key))
   );
+};
+
+/**
+ * The maps that hold what the person said, as an agent reads it: a pin's
+ * head, its resolve, its thread and its deletion; what the hub delivered of
+ * it, which decides whether it is told again; and a component's tuned
+ * timing, which goes with a Send as a pick does.
+ */
+const WORD_MAPS = [
+  "pins",
+  "entries",
+  "resolves",
+  "deliveries",
+  "gone",
+  TUNED_MAP,
+];
+
+/**
+ * Whether the change wrote the person's words: a map of {@link WORD_MAPS}
+ * other than as it stood, a pin's place taken away (a pin with none reads
+ * as no pin), or Send all's note. Where a pin stands is the page's own
+ * reading of itself, moved as the page changes, and ink reaches a session
+ * only by the comment that stands on it: neither is the person's word.
+ */
+const wordsWritten = (change: Change): boolean => {
+  const { after, before } = change;
+  const moved = WORD_MAPS.some((name) =>
+    [...keysOf(change, name)].some(
+      (key) => !same(after.getMap(name).get(key), before.getMap(name).get(key))
+    )
+  );
+  return (
+    moved ||
+    [...keysOf(change, "places")].some(
+      (pin) =>
+        before.getMap("places").has(pin) && !after.getMap("places").has(pin)
+    ) ||
+    (keysOf(change, "meta").has("heldNote") &&
+      !same(getMeta(after, "heldNote"), getMeta(before, "heldNote")))
+  );
+};
+
+/** Why the change wrote what its client may not (`refuses`); null when it didn't. */
+const refusedProblem = (
+  change: Change,
+  refuses: Refuses | null
+): string | null => {
+  if (refuses && pickWritten(change)) {
+    return refuses.picks;
+  }
+  return refuses?.words && wordsWritten(change) ? refuses.words : null;
 };
 
 /** Why a person's update may not be kept; null when it may. */
@@ -747,12 +818,12 @@ export interface Gate {
   follow: (update: Uint8Array) => void;
   /**
    * Why `update`, from a client, may not be applied to the doc; null when
-   * it may, the copy holding it already. `picksRefused`: why the client
-   * writes no pick (an agent's browser, {@link AGENT_PICK}; a page's socket
-   * with no write key), which refuses any it writes. After a refusal the
-   * copy holds what the doc won't: the gate is let go (docs.ts).
+   * it may, the copy holding it already. `refuses`: what the client may not
+   * write, when there is any (an agent's browser, {@link AGENT_REFUSES}; a
+   * page's socket with no write key, {@link UNKEYED_REFUSES}). After a
+   * refusal the copy holds what the doc won't: the gate is let go (docs.ts).
    */
-  problem: (update: Uint8Array, picksRefused: string | null) => string | null;
+  problem: (update: Uint8Array, refuses: Refuses | null) => string | null;
 }
 
 /** A gate on `doc`: its copy made from the doc's whole state, once. */
@@ -793,16 +864,13 @@ export const createGate = (doc: Doc): Gate => {
   return {
     destroy: () => copy.destroy(),
     follow: (update) => ledger.keep(take(update)),
-    problem: (update, picksRefused) => {
+    problem: (update, refuses) => {
       let why: string | null;
       let moved: Moved | undefined;
       try {
         moved = take(update);
         const change = { after: copy, before: doc, ledger, moved };
-        why =
-          picksRefused !== null && pickWritten(change)
-            ? picksRefused
-            : stateProblem(change);
+        why = refusedProblem(change, refuses) ?? stateProblem(change);
       } catch {
         why = "That is not a Yjs update.";
       }

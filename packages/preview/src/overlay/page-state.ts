@@ -33,6 +33,8 @@ export interface PageStateDeps {
   failed: (of: "field" | "send" | "state", message: string) => void;
   /** Whether a press on an option picks: not while the overlay takes the page's presses. */
   interacting: () => boolean;
+  /** Another page only shows this one (framed.ts): its options take no pick and show none, and its script hears none; the page showing it asks for the pick itself. */
+  onlyShown?: true;
   /** The page as it was served, or morphed to since. */
   pageHash: () => string;
   /** What `failed` said of `of` is over. */
@@ -61,7 +63,7 @@ export interface PageState {
 
 /** Starts the page's state over the doc the overlay holds: once, before any script of the page's. */
 export function startPageState(deps: PageStateDeps): PageState {
-  const { failed, pageHash, resolved } = deps;
+  const { failed, onlyShown, pageHash, resolved } = deps;
   const listeners = new Set<(current: State) => void>();
   /** Who hears the hub's record of the person's last Send (`cawco.on("sent")`). */
   const sentListeners = new Set<(sentAt: string | null) => void>();
@@ -99,7 +101,7 @@ export function startPageState(deps: PageStateDeps): PageState {
     const problem = artifact.write(entry);
     if (problem) {
       // A write no press of the person's made is refused to the page's script alone: the person did nothing to hear about.
-      if (problem !== NOT_PRESSED) {
+      if (problem !== NOT_PRESSED && !onlyShown) {
         refusedWrite(problem);
       }
       return Promise.reject(new Error(problem));
@@ -114,6 +116,9 @@ export function startPageState(deps: PageStateDeps): PageState {
    * option group says `aria-checked`) keeps its role's state alone.
    */
   function reflect() {
+    if (onlyShown) {
+      return;
+    }
     const picks = artifact.state();
     for (const option of document.querySelectorAll("[data-option]")) {
       const choice = choiceOf(option)?.getAttribute("data-cawco-choice");
@@ -129,9 +134,19 @@ export function startPageState(deps: PageStateDeps): PageState {
     }
   }
 
+  /** The state as the page's script hears it: a page only shown hears nothing that was picked. */
+  const heardState = (): State =>
+    onlyShown
+      ? Object.fromEntries(
+          Object.entries(artifact.state()).filter(
+            ([, entry]) => entry.options.length === 0
+          )
+        )
+      : artifact.state();
+
   /** The page's own listeners hear the state as it stands. */
   function told() {
-    const current = artifact.state();
+    const current = heardState();
     for (const listener of listeners) {
       listener(current);
     }
@@ -144,7 +159,7 @@ export function startPageState(deps: PageStateDeps): PageState {
   const refusedFields = new Set<string>();
 
   trackFields((key, holds, el) => {
-    if (!keepsFields()) {
+    if (onlyShown || !keepsFields()) {
       return;
     }
     const problem = artifact.write({
@@ -194,7 +209,7 @@ export function startPageState(deps: PageStateDeps): PageState {
     const heard = listener as (current: State) => void;
     listeners.add(heard);
     if (artifact.known()) {
-      heard(artifact.state());
+      heard(heardState());
     }
     return () => listeners.delete(heard);
   }) as Window["cawco"]["on"];

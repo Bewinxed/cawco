@@ -220,6 +220,7 @@ export async function keyOverlay(
   {
     framed,
     named,
+    ticket,
   }: {
     /** The page is one another page only shows (core `FRAMED_PARAM`): its machine's overlay tag loads a framed preview's script. */
     framed: boolean;
@@ -229,10 +230,14 @@ export async function keyOverlay(
       revision: number;
       session: string | null;
     };
+    /** The load's one-time ticket for the artifact's write key, as {@link InjectedAs} carries it. */
+    ticket?: string | undefined;
   }
 ): Promise<Response> {
   const shown = await keyedScriptPath(FRAMED_PATH, parents);
   const at = framed ? shown : await keyedScriptPath(OVERLAY_PATH, parents);
+  /** The ticket still to write: with the first tag alone, the one the machine's listener put before all of the page's ({@link overlayAt}). */
+  let owed = framed ? undefined : ticket;
   const rewritten = new HTMLRewriter()
     .on(`script[src="${FRAMED_PATH}"]`, {
       element: (element) => {
@@ -252,6 +257,11 @@ export async function keyOverlay(
             element.setAttribute("data-session", named.session);
           }
         }
+        if (owed !== undefined) {
+          element.setAttribute(`data-${KEYED_DATA}`, "");
+          element.after(keyScript(owed), { html: true });
+          owed = undefined;
+        }
       },
     })
     .transform(answer);
@@ -261,6 +271,10 @@ export async function keyOverlay(
   headers.set("cache-control", "no-store");
   headers.delete("etag");
   headers.delete("last-modified");
+  if (ticket !== undefined) {
+    // Read as the machine's listener wrote it, UTF-8, whatever its app says: in any other encoding the tag is words on the page, its ticket among them.
+    headers.set("content-type", "text/html; charset=utf-8");
+  }
   return new Response(rewritten.body, {
     status: rewritten.status,
     statusText: rewritten.statusText,
@@ -584,6 +598,10 @@ function overlayAt(html: string): number {
 const GUTTER_FLOOR =
   "<style>@layer cawco-floor{:where(html){scrollbar-gutter:stable}}</style>";
 
+/** The tag of a load's key script, `ticket` its one-time ticket (core page-writes.ts). */
+const keyScript = (ticket: string): string =>
+  `<script src="${WRITE_KEY_SCRIPT_PATH}?${WRITE_TICKET_PARAM}=${encodeURIComponent(ticket)}"></script>`;
+
 /** How {@link injectOverlay} writes the tag. */
 export interface InjectedAs {
   /** The script it loads, unkeyed: the overlay, or a framed preview's. */
@@ -614,9 +632,7 @@ export function injectOverlay(
     .join("");
   // The load's key script, right after the overlay, which hands its key to
   // the overlay's witness (core page-writes.ts).
-  const key = ticket
-    ? `<script src="${WRITE_KEY_SCRIPT_PATH}?${WRITE_TICKET_PARAM}=${encodeURIComponent(ticket)}"></script>`
-    : "";
+  const key = ticket ? keyScript(ticket) : "";
   const tag = `<script src="${script}" data-page-hash="${hash}"${extra}></script>${key}`;
   const at = overlayAt(html);
   return html.slice(0, at) + GUTTER_FLOOR + tag + html.slice(at);
