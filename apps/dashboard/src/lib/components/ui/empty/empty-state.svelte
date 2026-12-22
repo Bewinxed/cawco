@@ -60,6 +60,7 @@
       centred: {
         true: "mx-auto my-auto self-center justify-self-center text-center",
       },
+      fits: { true: "h-full min-h-0" },
     },
   });
 
@@ -268,6 +269,11 @@
       cant?: string;
       /** The way by hand while `primary` can't start: then the primary. */
       byHand?: EmptyAct;
+      /**
+       * It fills a room of a set height (a capped list): the words and the
+       * ways stand whole, and the figure is drawn in what they leave.
+       */
+      fits?: boolean;
       /** Its actions at the small size, in a small room of its own (a pane's down state). */
       actionSize?: "sm";
       /**
@@ -292,6 +298,7 @@
     cant,
     byHand,
     actionSize,
+    fits = false,
     more,
     kind = "empty",
     clear,
@@ -416,7 +423,7 @@
        skeleton hands over keeps the hand-over's own fade. -->
   <div
     class={cn(
-      emptyStateVariants({ look: "scene", pad, centred }),
+      emptyStateVariants({ look: "scene", pad, centred, fits }),
       "motion-safe:not-in-data-[slot=skeleton-of]:animate-fade-in",
       className
     )}
@@ -428,18 +435,21 @@
     <!-- One reading measure: the figure centred over it, the words and the
          ways on its start edge. -->
     <div
-      class="grid w-full max-w-ch-60 justify-items-start gap-items data-centred:mx-auto data-centred:justify-items-center"
+      class="grid w-full max-w-ch-60 justify-items-start gap-items data-centred:mx-auto data-centred:justify-items-center data-fits:flex data-fits:h-full data-fits:flex-col data-fits:items-start"
       data-centred={centred || undefined}
+      data-fits={fits || undefined}
       data-slot="empty-measure"
     >
       <!-- The figure, Caw beside it on its ground line where he has a part;
            never wider than the measure. -->
       <div
-        class="mb-items flex max-w-full items-end gap-items justify-self-center"
+        class="mb-items flex max-w-full items-end gap-items justify-self-center data-fits:min-h-0 data-fits:self-center"
+        data-fits={fits || undefined}
         data-slot="empty-figure"
       >
-        <div class="min-w-0">
+        <div class="min-w-0 data-fits:h-full" data-fits={fits || undefined}>
           {#if scene}<EmptyFigure
+              {fits}
               svg={figureOf(scene)}
             />{:else}{@render figure?.()}{/if}
         </div>

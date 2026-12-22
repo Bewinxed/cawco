@@ -16,8 +16,11 @@
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 
   let {
+    fits = false,
     svg,
   }: {
+    /** It gives up height to its place, whole and at its own shape. */
+    fits?: boolean;
     /** The figure's whole drawing, as the build makes it. */
     svg: string;
   } = $props();
@@ -39,7 +42,8 @@
 <!-- The drawing is the build's own markup (scripts/empty-figures.ts), never
      anyone's input. -->
 <div
-  class="empty-figure figure-inks max-w-full"
+  class="empty-figure figure-inks max-w-full data-fits:h-full data-fits:grid-rows-1 data-fits:[&_.fig-blink]:h-full data-fits:[&_.fig-blink]:grid-rows-1 data-fits:[&_svg]:max-h-full"
+  data-fits={fits || undefined}
   data-run={seen && motionOk.current ? "" : undefined}
   {@attach watch}
 >

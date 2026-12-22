@@ -601,7 +601,10 @@
                    phone's short surface, a finger on them moving only them,
                    so the rows under the foot could not be reached. -->
               <div
-                class="grid max-h-49 content-box-start gap-0 overflow-auto p-rows fold-flat in-data-ns-dialog:max-h-none in-data-ns-dialog:overflow-visible"
+                class={[
+                  "grid content-box-start gap-0 overflow-auto p-rows fold-flat in-data-ns-dialog:max-h-none in-data-ns-dialog:overflow-visible",
+                  !listError && "max-h-49",
+                ]}
               >
                 {#if canGoUp}
                   <Button
@@ -625,18 +628,23 @@
                   </div>
                 {:else if listError}
                   <!-- Illustrated, meaningful, recoverable (L-adbeb0): Try
-                       again, or back to the folder that listed. -->
-                  <EmptyState
-                    actionSize="sm"
-                    kind="failed"
-                    retry={() => list(failedAt)}
-                    scene="page-missing"
-                    secondary={{
-                      label: spawnWords.location.backTo(path),
-                      onclick: () => list(path),
-                    }}
-                    title={listError}
-                  />
+                       again, or back to the folder that listed, whole in a
+                       room of its own past the folders' cap. -->
+                  <div class="h-60 max-phone:h-48">
+                    <EmptyState
+                      actionSize="sm"
+                      fits
+                      kind="failed"
+                      pad="pane"
+                      retry={() => list(failedAt)}
+                      scene="page-missing"
+                      secondary={{
+                        label: spawnWords.location.backTo(path),
+                        onclick: () => list(path),
+                      }}
+                      title={listError}
+                    />
+                  </div>
                 {:else}
                   {#each folders as folder (`${path}/${folder.name}`)}
                     <Button
