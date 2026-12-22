@@ -119,7 +119,13 @@ else
   preview_server & preview_server_pid=$!
 fi
 if [ -n "${SCRATCH_MACHINE_TURNS:-}" ]; then
-  (cd "$repo" && exec "${clean[@]}" bun scripts/scratch-machine.ts run "$dir/machine" "$hub_port" >> "$dir/machine.log" 2>&1) &
+  # The machine alone keeps what a session's boundary reaches the network by (scratch-machine.ts `WAY_OUT`):
+  # it installs a workspace's packages. Outside a boundary none of these is set.
+  way_out=()
+  for name in HTTPS_PROXY HTTP_PROXY NO_PROXY BUN_INSTALL_CACHE_DIR; do
+    if [ -n "${!name:-}" ]; then way_out+=("$name=${!name}"); fi
+  done
+  (cd "$repo" && exec "${clean[@]}" ${way_out[@]+"${way_out[@]}"} bun scripts/scratch-machine.ts run "$dir/machine" "$hub_port" >> "$dir/machine.log" 2>&1) &
   machine_pid=$!
 fi
 cd "$repo/apps/dashboard"
