@@ -1012,7 +1012,11 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       wrote.set(property, value);
       layer.style.setProperty(property, value);
     };
-    /** The side it took at its last placing. */
+    /**
+     * The side it took at its last placing; null once it has gone to rest
+     * (kept built and shut, `data-offscreen`), so an open that finds one
+     * has caught the layer still closing.
+     */
     let took: LayerSide | null = null;
     /** Its anchor stood in the screen's lower half at its last placing (`Placement.above`). */
     let roomAbove: boolean | undefined;
@@ -1402,6 +1406,21 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       }
     };
 
+    /**
+     * Opened again while it still closes: it stands placed, its side known,
+     * and turns back from where it is drawn. Placed afresh, it would first
+     * be put in its closed look. Its anchor is named and its side read again
+     * behind it, both as they may have changed since.
+     */
+    const reopen = () => {
+      surfaceOf(layer)?.toggleAttribute(
+        "data-keyed",
+        lastInput.current === "key" && !anchor?.matches(":hover")
+      );
+      seek();
+      ask(false);
+    };
+
     // Its place and its margins, as the site says them now, on the side
     // with more room as last read; its fallbacks, while it is placed, its
     // placing's own to write (`ask`).
@@ -1484,7 +1503,11 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         if (!mounting) {
           raise(layer);
         }
-        ask(true, mounting);
+        if (took) {
+          reopen();
+        } else {
+          ask(true, mounting);
+        }
         resizes.add(resized);
         hearResize();
         followers.add(follower);
@@ -1550,6 +1573,12 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       childList: true,
       subtree: true,
     });
+    const rests = new MutationObserver(() => {
+      if ("offscreen" in layer.dataset) {
+        took = null;
+      }
+    });
+    rests.observe(layer, { attributeFilter: ["data-offscreen"] });
     sync(true);
     if (!wasOpen) {
       delete layer.dataset.placing;
@@ -1562,6 +1591,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       unwatch();
       sized.disconnect();
       states.disconnect();
+      rests.disconnect();
       if (anchor) {
         nameOff(anchor, name);
       }

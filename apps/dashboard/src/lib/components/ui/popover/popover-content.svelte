@@ -10,16 +10,20 @@
    * `pop` (DESIGN.md, Navigation, menus and floating surfaces): it opens from its trigger's
    * side (`--kit-rise`, by the `data-side` its layer read once it was
    * placed, anchored.svelte.ts) over --duration-base on
-   * --ease-out, rising 8px and growing from --pop-scale as it fades
-   * in from --pop-clear (never 0, theme.css) in its @starting-style (which iOS 27.2 Safari applies to a surface
-   * just added: probe-kit ios-safari-motion, 2026-10-23), and leaves the
-   * same way over --duration-fast. Opened by a key it stands at once
+   * --ease-out, moving 8px away from its trigger and growing from
+   * --pop-scale as it fades in from --pop-clear (never 0, theme.css), and
+   * leaves the same way over --duration-fast. Opened by a key it stands at once
    * (`data-keyed`, its layer's: anchored.svelte.ts), in 1ms and not 0, since
    * a transition of no length says no end and `comesIn` waits on it.
-   * Transitions on `data-state`, so a close caught mid-open turns back from
-   * where it is; bits-ui holds it mounted until they end (getAnimations()).
-   * While its layer is placed (`data-placing`) it stands in its closed look,
-   * and opens from there once its side is known. It grows from its trigger
+   * Transitions on `data-state`, so a close caught mid-open, or an open
+   * caught mid-close, turns back from where it is; bits-ui holds it mounted
+   * until they end (getAnimations()).
+   * While its layer is placed (`data-placing`, on the layer, or on a surface
+   * that places itself) it stands in its closed look with no transition
+   * running, so the side it is given moves that look at once, and it opens
+   * from there. With one running, the open set out from the look it had
+   * before its side was known: a surface over its trigger came down onto it.
+   * One in no such layer opens from its @starting-style. It grows from its trigger
    * (`--kit-origin`, its layer's). With reduced motion only the fade runs.
    */
   /**
@@ -27,10 +31,11 @@
    * as every kit popover does (PinFloat's comment card, from its pill):
    * `data-state="open"` and the side of its anchor it stands on as
    * `data-side` (`top`, `right`, `bottom`, `left`), its origin set at its
-   * anchor; it leaves by `popOut` with the same side.
+   * anchor, `data-placing` until that side is known; it leaves by `popOut`
+   * with the same side.
    */
   export const popMotion =
-    "transition-opacity duration-(--duration-base) ease-out data-open:data-keyed:duration-1 [--kit-rise:0_calc(-1*var(--spacing-rise))] side-left:[--kit-rise:var(--spacing-rise)_0] side-right:[--kit-rise:calc(-1*var(--spacing-rise))_0] side-top:[--kit-rise:0_var(--spacing-rise)] data-closed:opacity-(--pop-clear) starting:data-open:opacity-(--pop-clear) data-closed:duration-(--duration-fast) motion-safe:data-closed:scale-(--pop-scale) motion-safe:starting:data-open:scale-(--pop-scale) motion-safe:[transition-property:opacity,translate,scale] motion-safe:data-closed:[translate:var(--kit-rise)] motion-safe:starting:data-open:[translate:var(--kit-rise)] in-data-placing:opacity-(--pop-clear) motion-safe:in-data-placing:scale-(--pop-scale) motion-safe:in-data-placing:[translate:var(--kit-rise)]";
+    "transition-opacity duration-(--duration-base) ease-out data-open:data-keyed:duration-1 [--kit-rise:0_calc(-1*var(--spacing-rise))] side-left:[--kit-rise:var(--spacing-rise)_0] side-right:[--kit-rise:calc(-1*var(--spacing-rise))_0] side-top:[--kit-rise:0_var(--spacing-rise)] data-closed:opacity-(--pop-clear) starting:data-open:opacity-(--pop-clear) data-closed:duration-(--duration-fast) motion-safe:data-closed:scale-(--pop-scale) motion-safe:starting:data-open:scale-(--pop-scale) motion-safe:[transition-property:opacity,translate,scale] motion-safe:data-closed:[translate:var(--kit-rise)] motion-safe:starting:data-open:[translate:var(--kit-rise)] in-data-placing:opacity-(--pop-clear) motion-safe:in-data-placing:scale-(--pop-scale) motion-safe:in-data-placing:[translate:var(--kit-rise)] in-data-placing:transition-none motion-safe:in-data-placing:transition-none data-placing:transition-none";
 
   export const floatingSurface = tv({
     base: "rounded-lg p-inset text-tx",
