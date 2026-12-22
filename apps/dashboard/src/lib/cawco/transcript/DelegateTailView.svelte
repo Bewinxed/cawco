@@ -25,6 +25,17 @@
     | { key: string; kind: "say" | "stream"; text: string }
     | { key: string; kind: "peer"; icon: Component; lead: string; name: string }
     | TailNote;
+
+  /** A row being taken: which one arrives, which one goes, and how. */
+  export interface TailLift {
+    /** The other of the lift's two names (design.css `tail-lift`), so one starts over right after another. */
+    again: boolean;
+    key: string;
+    leaving: string | null;
+    /** The column lifts under it; with less motion the row only fades in. */
+    moves: boolean;
+    over: string;
+  }
 </script>
 
 <script lang="ts">
@@ -32,7 +43,7 @@
   /**
    * A delegate's tail as it stands: its rows, one line each, oldest first,
    * or, with none, what the hub's names say of it (DelegateTail reads both
-   * and moves the column; /dev/bones draws this with mock rows).
+   * and says when a row is taken; /dev/bones draws this with mock rows).
    */
   import { IconCpu } from "#lib/icons.js";
   import { loopInStep } from "#lib/platform/motion/in-step.svelte.js";
@@ -41,26 +52,44 @@
   let {
     rows,
     facts,
+    lifts = null,
     column = $bindable(),
   }: {
     /** The rows on screen, by key; a row whose data is gone draws empty. */
     rows: { key: string; row: TailRow | undefined }[];
     /** Its facts as the hub has them, drawn where it has no rows. */
     facts?: readonly Fact[];
+    /** The row it is taking, while it does. */
+    lifts?: TailLift | null;
     /** The column of rows, which the tail lifts as a row arrives. */
     column?: HTMLElement;
   } = $props();
+  /** The lift under way, by the name it runs under. */
+  const liftName = $derived.by(() => {
+    if (!lifts?.moves) {
+      return;
+    }
+    return lifts.again ? "again" : "once";
+  });
 </script>
 
 {#if rows.length}
-  <div data-slot="column" class="flex-none flex flex-col" bind:this={column}>
+  <div
+    data-slot="column"
+    class="tail-lift flex-none flex flex-col"
+    data-lifts={liftName}
+    bind:this={column}
+    style:--lift-over={lifts?.over}
+  >
     {#each rows as { key, row } (key)}
       <div
         data-slot="row"
         data-bones-row
         class="mark-line flex-none h-delegate-tail-view-row flex items-center gap-items min-w-0 type-meta whitespace-nowrap kind-ask:text-needs kind-asked:text-tx-2 kind-fail:text-danger"
+        data-arrives={key === lifts?.key || undefined}
         data-delegate-tail-kind={row?.kind}
         data-kind={row?.kind}
+        data-leaves={key === lifts?.leaving || undefined}
       >
         {#if row?.kind === "tool"}
           {@const Icon = row.icon}

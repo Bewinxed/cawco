@@ -428,11 +428,16 @@
   /** The suggestion row, for Tab and Shift+Tab. */
   let chips = $state<ReturnType<ComposerFleet["SuggestionChips"]>>();
 
+  /** Words put back from outside are fading up in the field. */
+  let fieldLands = $state(false);
   landFocusRequests({
     draft: () => draft,
     field: () => field,
     focused: (value) => {
       fieldFold.focused = value;
+    },
+    landed: () => {
+      fieldLands = true;
     },
     mentionField: () => mentionField,
   });
@@ -1847,9 +1852,10 @@
             data-slot="find"
             data-away={findDock.away || undefined}
             data-offscreen={findDock.away || undefined}
+            data-finding={findDock.finding || undefined}
             data-folding={(!findDock.finding && findDock.leaving === "cut") ||
               undefined}
-            class="min-w-0 basis-full data-away:clipped-away data-away:content-visibility-hidden data-away:absolute data-away:inset-x-inset data-away:top-inset data-folding:absolute data-folding:inset-x-inset data-folding:top-inset"
+            class="min-w-0 basis-full opacity-0 data-finding:opacity-100 transition-[opacity] motion-safe:duration-(--duration-slow) motion-safe:ease-out motion-reduce:duration-(--duration-fast) motion-reduce:ease-linear data-away:clipped-away data-away:content-visibility-hidden data-away:absolute data-away:inset-x-inset data-away:top-inset data-folding:absolute data-folding:inset-x-inset data-folding:top-inset"
             {@attach holdSkipped(findDock.away, { kept: true })}
             {@attach (node: HTMLElement) => {
               findDock.row = node;
@@ -2050,12 +2056,13 @@
               : undefined}
             aria-expanded={menu.open || !!recalling.recall}
             aria-keyshortcuts={recallOf ? "ArrowUp" : undefined}
-            class="relative z-1 hint-fit no-scrollbar h-control-md min-h-control-md min-w-0 flex-auto translate-raw-(--roll-move) overflow-y-auto fold-flat bg-transparent px-0 py-field-pad type-body text-input-floor text-tx opacity-(--roll-o) clip-path-(--roll-clip) group-data-folded/field:overflow-hidden group-data-folded/field:mask-(--fold-fade) group-data-folded/field:clip-path-(--fold-clip) group-data-wheeling/cin:caret-transparent group-not-data-folded/field:data-cue-bottom:mask-(--cue-bottom-fade) group-not-data-folded/field:data-cue-top:mask-(--cue-top-fade) group-not-data-folded/field:data-cue-top:data-cue-bottom:mask-(--cue-both-fade) data-flying:text-transparent data-flying:caret-transparent data-mention-field-empty:before:absolute data-mention-field-empty:before:tracking-tight data-mention-field-empty:before:whitespace-nowrap data-mention-field-empty:before:text-tx-2 group-data-hint-back/cin:data-mention-field-empty:before:transition-[color] group-data-hint-back/cin:data-mention-field-empty:before:duration-(--duration-base) group-data-hint-back/cin:data-mention-field-empty:before:ease-out group-data-recalling/cin:data-mention-field-empty:before:text-transparent data-flying:data-mention-field-empty:before:text-transparent"
+            class="relative z-1 hint-fit no-scrollbar h-control-md min-h-control-md min-w-0 flex-auto translate-raw-(--roll-move) overflow-y-auto fold-flat bg-transparent px-0 py-field-pad type-body text-input-floor text-tx opacity-(--roll-o) clip-path-(--roll-clip) group-data-folded/field:overflow-hidden group-data-folded/field:mask-(--fold-fade) group-data-folded/field:clip-path-(--fold-clip) group-data-wheeling/cin:caret-transparent group-not-data-folded/field:data-cue-bottom:mask-(--cue-bottom-fade) group-not-data-folded/field:data-cue-top:mask-(--cue-top-fade) group-not-data-folded/field:data-cue-top:data-cue-bottom:mask-(--cue-both-fade) data-flying:text-transparent data-flying:caret-transparent data-lands:animate-fade-in data-lands:anim-dur-fast data-mention-field-empty:before:absolute data-mention-field-empty:before:tracking-tight data-mention-field-empty:before:whitespace-nowrap data-mention-field-empty:before:text-tx-2 group-data-hint-back/cin:data-mention-field-empty:before:transition-[color] group-data-hint-back/cin:data-mention-field-empty:before:duration-(--duration-base) group-data-hint-back/cin:data-mention-field-empty:before:ease-out group-data-recalling/cin:data-mention-field-empty:before:text-transparent data-flying:data-mention-field-empty:before:text-transparent"
             data-cue-bottom={(swap.cueBottom && !fieldFold.folded) || undefined}
             data-cue-top={(swap.cueTop && !fieldFold.folded) || undefined}
             data-flying={swap.flight !== null ||
               !queued.wordsLanded ||
               undefined}
+            data-lands={fieldLands || undefined}
             enterkeyhint="send"
             here={mentionsFrom}
             label={fieldHint.label}
@@ -2068,6 +2075,11 @@
             onclick={noteCaret}
             {ondragover}
             {ondrop}
+            onanimationend={(event) => {
+              if (event.target === event.currentTarget) {
+                fieldLands = false;
+              }
+            }}
             onfocus={() => {
               fieldFold.focused = true;
             }}
@@ -2115,26 +2127,33 @@
               data-slot="flight"
               aria-hidden="true"
               class="pointer-events-none absolute inset-0 z-2 grid grid-cols-1 content-unsafe-end items-unsafe-end px-0 py-field-pad type-body text-input-floor wrap-break-word whitespace-pre-wrap text-tx clip-path-(--flight-clip) group-data-folded/field:mask-(--fold-fade)"
+              style:--flight-dir={swap.flight.dir}
+              style:--flight-over="{swap.flightMs}ms"
               style:--flight-clip={"inset(0 calc(-1 * var(--spacing) * 2) 0 calc(-1 * var(--spacing) * 3))"}
             >
-              <span
-                data-slot="flight-text"
-                class="col-start-1 row-start-1 justify-self-box-start after:text-transparent after:content-rest"
-                data-rest="{swap.flight.outRest}&#8203;"
-                bind:this={swap.flightOut}
-                style:inline-size="{swap.flight.outWrap}px"
-                style:opacity={swap.flight.from.opacity}
-                style:transform={swap.flight.from.transform}
-                style:translate="0 {swap.flight.outDrop}px"
-                >{swap.flight.out}</span
-              >
-              <span
-                data-slot="flight-text"
-                class="col-start-1 row-start-1 justify-self-box-start opacity-0 after:text-transparent after:content-rest"
-                data-rest="{swap.flight.text.slice(swap.typed.length)}&#8203;"
-                bind:this={swap.flightIn}
-                style:translate="0 {swap.inDrop}px">{swap.typed}</span
-              >
+              <!-- A draft handed on while one still flies is a flight of its
+                   own, its words leaving from where they were drawn
+                   (`from`): its layers are its own, so both play from the
+                   start. -->
+              {#key swap.flight}
+                <span
+                  data-slot="flight-text"
+                  class="col-start-1 row-start-1 justify-self-box-start opacity-0 animate-flight-out after:text-transparent after:content-rest"
+                  data-rest="{swap.flight.outRest}&#8203;"
+                  style:--from-opacity={swap.flight.from.opacity}
+                  style:--from-transform={swap.flight.from.transform}
+                  style:inline-size="{swap.flight.outWrap}px"
+                  style:translate="0 {swap.flight.outDrop}px"
+                  >{swap.flight.out}</span
+                >
+                <span
+                  data-slot="flight-text"
+                  class="col-start-1 row-start-1 justify-self-box-start animate-flight-in after:text-transparent after:content-rest"
+                  data-rest="{swap.flight.text.slice(swap.typed.length)}&#8203;"
+                  bind:this={swap.flightIn}
+                  style:translate="0 {swap.inDrop}px">{swap.typed}</span
+                >
+              {/key}
             </span>
           {/if}
           {#if fieldFold.folded}

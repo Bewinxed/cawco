@@ -27,13 +27,7 @@
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
   import { IconCopy, IconFork, IconPenLine } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { animate } from "#lib/platform/motion/animate.js";
-  import {
-    CURVE,
-    dur,
-    motionOk,
-    staggered,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { CURVE, dur, staggered } from "#lib/platform/motion/curves.svelte.js";
   import { folds } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import {
@@ -718,30 +712,9 @@
    * down to hold it while the text flies in; a send that starts a run flies
    * in whole, header and well together.
    */
-  const joins = untrack(() => grouped && departed(sent));
+  let joins = $state(untrack(() => grouped && departed(sent)));
   /** The words, which fly on to the row a Send again draws. */
   let words = $state<HTMLElement>();
-  function openWell(node: HTMLElement): void {
-    if (!(joins && motionOk.current)) {
-      return;
-    }
-    requestAnimationFrame(() => {
-      const timing = {
-        duration: dur("--duration-slow"),
-        easing: CURVE.drawer,
-      };
-      animate(
-        node,
-        [{ clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0)" }],
-        { ...timing, pseudoElement: "::before" }
-      );
-      // The hairline above it comes in with it.
-      animate(node, [{ opacity: 0 }, { opacity: 1 }], {
-        ...timing,
-        pseudoElement: "::after",
-      });
-    });
-  }
 </script>
 
 <!-- The reader's message's actions on its speaker line, before the clock:
@@ -933,7 +906,14 @@
       headed={grouped}
       {lifted}
       {runsOn}
-      {@attach openWell}
+      class={joins
+        ? "motion-safe:before:animate-uncover-down motion-safe:after:animate-fade-in-with-drawer"
+        : undefined}
+      onanimationend={(event) => {
+        if (event.target === event.currentTarget) {
+          joins = false;
+        }
+      }}
     >
       <!-- Sending and queued: the words and their line at reduced presence,
            a note instead of a clock. The surface stays at full strength, so the
