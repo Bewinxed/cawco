@@ -13,6 +13,7 @@ const faultPlace = t.Union([t.Integer({ minimum: 0 }), t.Null()]);
 /** A page's fault (core page-faults.ts), as the preview overlay reports it. */
 const faultBody = t.Object({
   artifact: t.String({ minLength: 1 }),
+  build: t.Optional(t.String({ minLength: 1 })),
   revision: t.Integer({ minimum: 0 }),
   fault: t.Union([
     t.Object({
@@ -28,6 +29,7 @@ const faultBody = t.Object({
       line: faultPlace,
       message: faultText,
       source: t.Union([faultText, t.Null()]),
+      stories: t.Optional(t.Array(faultText)),
     }),
     t.Object({
       kind: t.Literal("asset"),

@@ -56,6 +56,7 @@ import { heldPictures } from "./held-pictures";
 import type { createPageStore } from "./page-store";
 import { servedOf, sheetOf } from "./served";
 import type { MarksDelivery, MarksOutcome } from "./shapes";
+import { heardWith, type OwedError, storyErrorsOwed } from "./story-errors";
 import { warned } from "./warned";
 
 /**
@@ -67,7 +68,8 @@ export const linkOfPin = (artifact: string, pin: Pin): string =>
   pinLink(artifact, pin.number, pinName(pin));
 
 /** A section's problem as a delivery has heard it: the same one again is not news. */
-const errorKey = (error: StageError): string =>
+const errorKey = (error: OwedError): string =>
+  error.previewed ??
   `${error.kind}:${error.file}:${error.line}:${error.column}:${error.message}`;
 
 /** Each problem's heading in a delivery, by its kind, before its place. */
@@ -78,10 +80,10 @@ const ERROR_HEADING: Record<NonNullable<StageError["kind"]>, string> = {
 };
 
 /** One section's problem in a delivery: what and where, the stage's or Vite's words, and its code frame. */
-const errorSection = (error: StageError): string => {
+const errorSection = (error: OwedError): string => {
   const at = `${error.file}${error.line ? `:${error.line}` : ""}${error.column ? `:${error.column}` : ""}`;
   return [
-    `## ${ERROR_HEADING[error.kind ?? "compile"]} ${at}`,
+    `## ${error.previewed ? "Threw in a Preview of" : ERROR_HEADING[error.kind ?? "compile"]} ${at}`,
     `- ${stageErrorReason(error.message)}`,
     ...(error.frame ? ["```", error.frame, "```"] : []),
   ].join("\n");
@@ -673,29 +675,29 @@ export const createMarks = (ctx: MarksContext) => {
     );
     return outcome;
   };
-  /** The sheet's compile errors the session has not heard. */
-  const errorsOwed = (row: ArtifactRow, doc: Doc): StageError[] => {
+  /** The sheet's errors the session has not heard: its stage's, and those its stories threw where a Preview shows them (story-errors.ts). */
+  const errorsOwed = (row: ArtifactRow, doc: Doc): OwedError[] => {
     if (row.kind !== "component") {
       return [];
     }
     const meta = docMeta(doc);
     const stage = meta.get("stage");
     const already = new Set(meta.get("errorsHeard") ?? []);
-    return (stage?.errors ?? []).filter(
-      (error) => !already.has(errorKey(error))
-    );
+    const staged = stage?.errors ?? [];
+    return [
+      ...staged.filter((error) => !already.has(errorKey(error))),
+      ...storyErrorsOwed(row.id, meta.get("faults"), staged, already),
+    ];
   };
-  /** A delivery carried these compile errors: the session has heard them. */
-  const errorsHeard = (id: string, errors: StageError[]) => {
+  /** A delivery carried these errors: the session has heard them. */
+  const errorsHeard = (id: string, errors: OwedError[]) => {
     if (errors.length === 0) {
       return;
     }
     docs.transact(id, "hub", (live) => {
       const meta = docMeta(live);
       const already = meta.get("errorsHeard") ?? [];
-      meta.set("errorsHeard", [
-        ...new Set([...already, ...errors.map(errorKey)]),
-      ]);
+      meta.set("errorsHeard", heardWith(already, errors.map(errorKey)));
     });
   };
   /** What the person saved from a sheet's inspector, or kept with Tune on a sheet's stage or a served preview, that the session has not heard: one section each. */
@@ -728,11 +730,17 @@ export const createMarks = (ctx: MarksContext) => {
   const worded = (
     row: ArtifactRow,
     by: MarksDelivery["by"],
-    said: { errors: StageError[]; marks: string[]; saves: string[] }
-  ): { by: "person"; text: string } | { by: "stage"; errors: string[] } =>
+    said: { errors: OwedError[]; marks: string[]; saves: string[] }
+  ):
+    | { by: "person"; text: string }
+    | { by: "stage"; errors: string[]; previewed: boolean } =>
     by === "person"
       ? { by, text: marksText(row, said.marks, said.errors, said.saves) }
-      : { by, errors: said.errors.map(errorSection) };
+      : {
+          by,
+          errors: said.errors.map(errorSection),
+          previewed: said.errors.every((error) => error.previewed),
+        };
   /**
    * A delivery of the person's acts in words: their marks under the
    * comments notice, a sheet's saves and compile errors with them; with no
@@ -741,7 +749,7 @@ export const createMarks = (ctx: MarksContext) => {
   const marksText = (
     row: ArtifactRow,
     marks: string[],
-    errors: StageError[],
+    errors: OwedError[],
     saves: string[]
   ): string =>
     marks.length > 0

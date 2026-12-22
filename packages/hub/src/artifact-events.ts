@@ -467,7 +467,12 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
   const stageErrors = (
     holder: InstanceRow,
     artifact: ArtifactRow,
-    { errors, images, attachments }: Extract<MarksDelivery, { by: "stage" }>
+    {
+      errors,
+      images,
+      attachments,
+      previewed,
+    }: Extract<MarksDelivery, { by: "stage" }>
   ): Promise<MarksOutcome> => {
     const [maker] =
       artifact.madeBy && artifact.madeBy !== holder.id
@@ -482,7 +487,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
         ARTIFACT_ERRORS_ORIGIN
       );
     if (maker && makerRefused === undefined) {
-      return told(maker, artifactErrorsNotice(artifact, errors));
+      return told(maker, artifactErrorsNotice(artifact, errors, { previewed }));
     }
     const refused = stageRefusal(holder);
     if (refused !== undefined) {
@@ -490,13 +495,13 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     }
     return told(
       holder,
-      artifactErrorsNotice(
-        artifact,
-        errors,
-        maker && makerRefused
-          ? { maker: ctx.sessionName(maker), why: makerRefused }
-          : undefined
-      )
+      artifactErrorsNotice(artifact, errors, {
+        of:
+          maker && makerRefused
+            ? { maker: ctx.sessionName(maker), why: makerRefused }
+            : undefined,
+        previewed,
+      })
     );
   };
   /** Who takes what the person did on an artifact `writer` made (artifacts/taker.ts). */

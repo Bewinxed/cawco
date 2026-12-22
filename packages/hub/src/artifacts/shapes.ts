@@ -818,7 +818,15 @@ export type MarksDelivery = {
   /** The texts folded in and the files the session's machine keeps (core attachments.ts), as a send carries them. */
   attachments: SendAttachment[];
   images: TurnImage[];
-} & ({ by: "person"; text: string } | { by: "stage"; errors: string[] });
+} & (
+  | { by: "person"; text: string }
+  | {
+      by: "stage";
+      errors: string[];
+      /** Each was thrown by a story where a Preview shows its build (story-errors.ts), none by its stage. */
+      previewed: boolean;
+    }
+);
 
 /** Whether someone took a delivery of the marks; why not, when no one did. */
 export type MarksOutcome = { ok: true } | { ok: false; reason: string };

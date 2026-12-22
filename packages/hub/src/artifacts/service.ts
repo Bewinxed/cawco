@@ -107,6 +107,7 @@ import {
 import type { InkGroup } from "@cawco/core/ink";
 import { machineLabel } from "@cawco/core/machine-names";
 import {
+  buildFaultsWith,
   faultsAt,
   faultsDroppedAt,
   faultsWith,
@@ -198,6 +199,7 @@ import {
   folderPath,
 } from "../project-folder";
 import type { AnyProblem } from "../refusal";
+import { heldBuild } from "../stage-builds-kept";
 import { artifactNamed, boardOf, createAccess, named } from "./access";
 import { canvasEntries } from "./canvas";
 import { quoteIn, recordOfRef } from "./cite";
@@ -291,6 +293,7 @@ import {
   type StoryChange,
   type WorkFolder,
 } from "./shapes";
+import { heldFaults, storyThrew } from "./story-errors";
 import { routeOf } from "./sync";
 import { type ElementAskInput, LIST_PAGE } from "./tools";
 import { createVersions } from "./versions";
@@ -1798,14 +1801,49 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       returned
     );
 
-  /** What a browser met drawing `row` at its revision now (`meta.faults`, {@link pageFault}); nothing when it met nothing. */
+  /**
+   * An error a story of design `row` threw where a Preview shows its build
+   * (story-errors.ts): kept with it (`meta.faults`) and owed to its agent,
+   * told once the burst is quiet as its stage's errors are. One met in a
+   * build the hub no longer holds, or kept already, is let go.
+   */
+  const storyFault = (row: ArtifactRow, report: PageFaultReport): void => {
+    const { build, fault } = report;
+    if (
+      build === undefined ||
+      heldBuild(row.id)?.built.key !== build ||
+      !storyThrew(fault)
+    ) {
+      return;
+    }
+    const kept = buildFaultsWith(
+      getMeta(docs.doc(row.id), "faults"),
+      build,
+      row.revision,
+      fault
+    );
+    if (!kept) {
+      return;
+    }
+    docs.transact(row.id, "hub", (doc) => {
+      setMeta(doc, "faults", kept);
+    });
+    if (errorsOwed(row, docs.doc(row.id)).length > 0) {
+      marked(row.id);
+    }
+  };
+
+  /** What a browser met drawing `row` at its revision now (`meta.faults`, {@link pageFault}), a design's in the build held; nothing when it met nothing. */
   const faultsOf = (
     row: ArtifactRow,
     doc: Doc
   ): Pick<ArtifactRead, "faults" | "faultsDropped"> => {
-    const kept = getMeta(doc, "faults");
-    const faults = faultsAt(kept, row.revision);
-    const dropped = faultsDroppedAt(kept, row.revision);
+    const had = getMeta(doc, "faults");
+    const kept =
+      row.kind === "component" ? (heldFaults(row.id, had) ?? undefined) : had;
+    const at = kept?.build === undefined ? row.revision : kept.revision;
+    const faults = faultsAt(kept, at);
+    const dropped = faultsDroppedAt(kept, at);
     return faults.length > 0
       ? { faults, ...(dropped > 0 ? { faultsDropped: dropped } : {}) }
       : {};
@@ -6906,10 +6944,15 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * (`meta.faults`) for `artifact_read`, the revision it is drawn at now
      * alone, each fault once and the first 20 (core `faultsWith`). A
      * report from a page served at another revision is let go: what it met
-     * is no longer what is drawn.
+     * is no longer what is drawn. A design's, from a Preview of its build,
+     * goes to its agent ({@link storyFault}).
      */
     pageFault: (report: PageFaultReport): void => {
       const row = db.get(report.artifact);
+      if (row?.kind === "component") {
+        storyFault(row, report);
+        return;
+      }
       if (
         !(row && (row.kind === "page" || row.kind === "preview")) ||
         report.revision !== row.revision

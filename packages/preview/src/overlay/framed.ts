@@ -22,12 +22,13 @@
 
 import { PAGE_TOUCHED_MESSAGE } from "@cawco/core/preview/routes";
 import { EMBEDDED } from "@cawco/core/stage";
+import { drawingAsked } from "@cawco/core/stage-build";
 import { artifact } from "./artifact";
 import { here, setMark, takeOwnAddress, watchMedia } from "./boot";
 import { NO_ARTIFACT } from "./bridge";
 import { greetEmbedder } from "./embedded";
 import type { FrameThere } from "./embeds";
-import { faultsGoTo, faultThrown, watchFaults } from "./faults";
+import { faultsGoTo, watchFaults } from "./faults";
 import { watchFrames } from "./frames";
 import { startPageState } from "./page-state";
 import { hearTouches, tellTouched } from "./touch";
@@ -42,9 +43,24 @@ takeOwnAddress();
 watchMedia();
 witness.standDown();
 
-const { artifact: id, maps, pageHash = "", revision } = here.tag?.dataset ?? {};
+const {
+  artifact: id,
+  build,
+  maps,
+  pageHash = "",
+  revision,
+} = here.tag?.dataset ?? {};
 if (id && revision) {
-  faultsGoTo(id, Number(revision));
+  faultsGoTo(
+    id,
+    Number(revision),
+    build
+      ? {
+          build,
+          stories: [...(drawingAsked(location.search)?.stories ?? [])],
+        }
+      : undefined
+  );
 }
 watchFaults();
 
@@ -115,9 +131,9 @@ greetEmbedder(
     answers().then(
       (answer) => answer(event),
       (error: unknown) => {
-        // The next ask loads it again.
+        // The next ask loads it again. CawCo's own failure, never the page's: no fault of its artifact's.
         answering = undefined;
-        faultThrown(error);
+        console.error("[cawco] what reads this preview didn't load:", error);
       }
     );
   }

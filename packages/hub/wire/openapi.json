@@ -6361,6 +6361,10 @@
                         "minLength": 1,
                         "type": "string"
                       },
+                      "build": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
                       "fault": {
                         "anyOf": [
                           {
@@ -6442,6 +6446,12 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "stories": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
@@ -57618,6 +57628,13 @@
               "source": {
                 "description": "Its line's words, when it was thrown in the page's own document: what to find it by in the page's source.",
                 "type": "string"
+              },
+              "stories": {
+                "description": "The stories (`file:Story`) the frame that met it draws, of a design's build ({@link PageFaultReport} `build`).",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             },
             "required": [
